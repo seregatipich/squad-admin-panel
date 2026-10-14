@@ -98,7 +98,6 @@ async function roleOf(steamId64: bigint): Promise<string | null> {
   return row?.roleId ?? null;
 }
 
-/** Submits as the applicant's own Steam-verified session (#375). */
 async function submit(steamId64: bigint): Promise<string> {
   const [player] = await h.db
     .select({ id: players.id })

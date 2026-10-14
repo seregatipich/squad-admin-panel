@@ -53,9 +53,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!sql) return;
-  // `beforeEach` inserts this fixture player, so without this the suite leaves a
-  // `geoip-*` row behind in whatever database it ran against. `player_ip_history`
-  // cascades on the player delete.
+  // `beforeEach` inserts this fixture player, so without this the suite leaves a `geoip-*` row
+  // behind in whatever database it ran against.
   await sql`DELETE FROM players WHERE id = ${PLAYER_ID}`;
   await sql.end();
 });
@@ -221,8 +220,8 @@ describeIfDb('recordIpObservation', () => {
       observedAt: new Date('2026-04-02T12:00:00Z'),
     });
 
-    // The line of the first IP is replayed after the second one was recorded,
-    // once as a known pair and once as a pair the table has never seen.
+    // The line of the first IP is replayed after the second one was recorded, once as a known pair
+    // and once as a pair the table has never seen.
     await recordIpObservation(db, {
       playerId: PLAYER_ID,
       ip: '203.0.113.71',

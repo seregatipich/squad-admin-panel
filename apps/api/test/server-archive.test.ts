@@ -129,9 +129,8 @@ describe('GET /api/v1/servers/archive', () => {
     expect(body.items[0]?.id).toBe(b.id);
   });
 
-  // #661: the list previously only ever returned `deleted_by_player_id`
-  // (an internal UUID) while the web archive pages read
-  // `deleted_by_steam_id64`, which was always undefined.
+  // The list must return `deleted_by_steam_id64`, which the web archive pages read, not only the internal
+  // `deleted_by_player_id` UUID.
   it("includes the deleting admin's steam_id64, joined from deleted_by_player_id", async () => {
     const a = await seedAndSoftDelete(h, 'archived-steamid');
     const cookie = await loginAsOwner(h);
@@ -186,7 +185,7 @@ describe('GET /api/v1/servers/archive/:id', () => {
       backups: Array<{ filename: string; sha256_hex: string }>;
     };
     expect(body.server.id).toBe(archived.id);
-    // #661: same fix as the list endpoint above.
+    // The detail endpoint must expose deleted_by_steam_id64 too.
     expect(body.server.deleted_by_player_id).toBe(h.seed.ownerPlayerId);
     expect(body.server.deleted_by_steam_id64).toBe(OWNER_STEAM_ID.toString());
     const filenames = body.backups.map((b) => b.filename);

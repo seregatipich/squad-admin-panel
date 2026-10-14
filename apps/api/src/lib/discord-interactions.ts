@@ -4,13 +4,11 @@ import { z } from 'zod';
 
 /**
  * Discord signs every interaction webhook with the application's Ed25519 key and
- * disables an endpoint that fails to verify it, so verification has to happen
- * against the raw body — re-serialising the parsed JSON changes the bytes and
- * breaks the signature.
+ * disables an endpoint that fails to verify it, so verification must use the raw
+ * body: re-serialising the parsed JSON changes the bytes.
  *
- * Discord publishes the key as 32 raw hex bytes while `node:crypto` speaks
- * SPKI DER, so the two helpers here convert in both directions. No Discord
- * library is involved: this repo talks to Discord over `fetch` only.
+ * Discord publishes the key as 32 raw hex bytes while `node:crypto` speaks SPKI
+ * DER, so the helpers here convert in both directions.
  */
 
 /** SPKI DER prefix for an Ed25519 public key; the remaining 32 bytes are the key. */

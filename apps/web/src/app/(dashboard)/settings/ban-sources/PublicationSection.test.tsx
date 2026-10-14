@@ -100,9 +100,7 @@ describe('PublicationSection', () => {
   );
 
   it(
-    // #676: a non-401/403 GET failure (network error, 5xx) must show an
-    // error banner with retry — not vanish entirely like the 401/403 case,
-    // which would hide the section from a user who does have permission.
+    // A non-401/403 GET failure must show an error banner with retry, unlike 401/403 which hides the section.
     'shows an error banner with retry (not nothing) on a non-permission GET failure',
     async () => {
       vi.stubGlobal('fetch', mockFetch({ getStatus: 500 }));

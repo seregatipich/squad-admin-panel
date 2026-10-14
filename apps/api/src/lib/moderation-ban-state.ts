@@ -12,16 +12,15 @@ export interface ModerationBanState {
 }
 
 /**
- * The single "is this player moderation-banned" rule shared by the alt
- * candidate engine and the pre-ban alt warning (#40, findings #1249/#216).
+ * The single "is this player moderation-banned" rule shared by the alt candidate
+ * engine and the pre-ban alt warning.
  *
- * Only `action_type = 'ban'` rows count — `unban`, `external_ban_kick`,
- * `ban_source.*` and every other type merely containing "ban" do not. A row
- * stops counting once `reverted_at` is set, and once its expiry passes. The
- * expiry is derived from `context.ban_length` and the row's `created_at`
- * with the same `AdminBan` grammar the banlist publisher and public appeals
- * use, because every ban writer records `ban_length` while only some record
- * `expires_at`.
+ * Only `action_type = 'ban'` rows count (`unban`, `external_ban_kick`,
+ * `ban_source.*` and other types merely containing "ban" do not), until
+ * `reverted_at` is set or the expiry passes. The expiry is derived from
+ * `context.ban_length` and the row's `created_at` with the `AdminBan` grammar the
+ * banlist publisher uses, because every ban writer records `ban_length` while
+ * only some record `expires_at`.
  *
  * @param db - The database client.
  * @param playerIds - Players to evaluate; players with no ban row are absent

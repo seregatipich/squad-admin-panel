@@ -16,9 +16,8 @@ export interface AnalyticsServerOption {
 }
 
 /**
- * Aggregations over a multi-day window are heavier than the panel's usual
- * reads, so they get the same generous bound `useApiResource` uses instead of
- * the 10 s default.
+ * Aggregations over a multi-day window are heavier than usual reads, so they get the generous
+ * bound `useApiResource` uses instead of the 10 s default.
  */
 const ANALYTICS_TIMEOUT_MS = 30_000;
 
@@ -36,9 +35,8 @@ export interface AnalyticsWindow<T> {
   /** Window of the last successful load; null until the first one. */
   range: { from: string; to: string } | null;
   /**
-   * CSV link for exactly the data on screen (the server and window of the last
-   * successful load, not the controls' current values); null until the first
-   * load succeeds.
+   * CSV link for exactly the data on screen (server and window of the last successful load, not
+   * the controls' current values); null until the first load succeeds.
    */
   csvHref: string | null;
   load: () => Promise<void>;
@@ -46,20 +44,16 @@ export interface AnalyticsWindow<T> {
 }
 
 /**
- * Loads an analytics endpoint for a server and a rolling window and owns the
- * state both analytics panels share.
+ * Loads an analytics endpoint for a server and a rolling window and owns the state both
+ * analytics panels share.
  *
- * `analyticsWindowRange()` reads the current clock, so it is recomputed on every
- * `load()` call (mount, server/period change, "Повторить") rather than once per
- * `windowDays` change: otherwise a retry or a server switch would replay a
- * stale `to`, and the CSV link would carry it too. `range` is committed only
- * after a successful load, past the first client render, so the server-rendered
- * HTML and the initial client render agree.
+ * `analyticsWindowRange()` reads the clock, so it is recomputed on every `load()` (mount,
+ * server/period change, "Повторить"): otherwise a retry would replay a stale `to`, and the CSV
+ * link too. `range` is committed only after a successful load, past the first client render, so
+ * server HTML and the initial client render agree.
  *
- * A request counter drops the response of any request that is no longer the
- * newest, so fast server/period switches cannot let a slower, older answer
- * overwrite a fresher one (ANALYTICS-538); `loading` clears only when the
- * newest request settles.
+ * A request counter drops the response of any request that is no longer the newest; `loading`
+ * clears only when the newest request settles.
  *
  * @param endpoint API path without a query string, e.g. `/api/v1/analytics/votes`.
  * @param defaultDays Initially selected window length in days.
@@ -129,8 +123,7 @@ export function useAnalyticsWindow<T>(endpoint: string, defaultDays: number): An
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      // The download can start asynchronously in some browsers; revoking in
-      // the same tick as click() risks an empty or cancelled download there.
+      // The download can start asynchronously in some browsers; revoking in the same tick as click() risks an empty download.
       setTimeout(() => URL.revokeObjectURL(url), 0);
     },
     [data],

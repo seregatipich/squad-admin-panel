@@ -24,7 +24,7 @@ export function resolveRconHost(
  * The host a *player* should dial to join, for `steam://connect/<host>:<port>`
  * links in seeding notifications: the hostname of the panel's public URL.
  * Never the RCON dial target above, which is `127.0.0.1` for a local server
- * and meaningless to a player's Steam client (#980). Returns `null` when
+ * and meaningless to a player's Steam client. Returns `null` when
  * `PANEL_PUBLIC_URL` is unset or unparsable, so callers omit the link rather
  * than fall back to a loopback address.
  */

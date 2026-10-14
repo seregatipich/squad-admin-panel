@@ -19,7 +19,7 @@ export const SESSION_COOKIE = '__Host-sid';
  * A browser only accepts a `__Host-`-prefixed cookie that is `Secure`, has
  * `Path=/` and no `Domain` (RFC 6265bis §4.1.3.2). That applies to the
  * expiring `Set-Cookie` a logout sends too: a deletion without `Secure` is
- * dropped whole, so the dead cookie would stay on the client (#1233). Pass
+ * dropped whole, so the dead cookie would stay on the client. Pass
  * this object to `reply.clearCookie` and spread it into `reply.setCookie`.
  */
 export const HOST_COOKIE_ATTRIBUTES = {
@@ -64,7 +64,7 @@ export default fp(async (app) => {
               .update(sessionsTable)
               .set({ expiresAt, lastActivityAt })
               .where(eq(sessionsTable.id, session.id));
-            // The cached entry still carries the pre-touch deadline (#52):
+            // The cached entry still carries the pre-touch deadline:
             // rewrite it rather than delete it, so the next request does not
             // fall through to Postgres.
             await refreshSessionCache(app.redis, { ...session, expiresAt, lastActivityAt });
@@ -95,14 +95,10 @@ export default fp(async (app) => {
           .limit(1);
         const token = tokenRows[0];
         const auth = token ? await loadAuthContext(app.db, token.playerId) : null;
-        // #7 — a token delegates its owner's *panel* access. Once the
-        // owner's live role no longer grants `panel_access` (demotion,
-        // expiry, removal) the token stops authenticating at all, instead
-        // of reaching the routes that authorise on `req.user` alone. The
-        // row is not revoked: restoring the role restores the token, the
-        // "live intersect" rule in docs/architecture/decisions.md. Role
-        // flags and Squad permissions are narrowed to the token's scopes
-        // as well as the catalogue set — see `narrowToTokenScopes`.
+        // A token delegates its owner's *panel* access: once the owner's live role no longer grants
+        // `panel_access` the token stops authenticating at all. It is not revoked: restoring the role
+        // restores the token (the "live intersect" rule in docs/architecture/decisions.md). Flags and Squad
+        // permissions are narrowed to the token's scopes, see `narrowToTokenScopes`.
         if (token && auth?.permissions.panelAccess) {
           const { player, permissions } = auth;
           req.user = {
@@ -118,23 +114,15 @@ export default fp(async (app) => {
       }
     }
 
-    // VIPSUB-5 (#171) — session without live panel access.
-    //
-    // `auth-steam.ts` mints a session for a player whose role has no
-    // `panel_access` so they can manage their own VIP on `/me`. That session is
-    // scoped `self_service`; a `panel` session whose owner later lost
-    // `panel_access` is treated the same way. Both are honoured ONLY on routes that opt in with
-    // `config.selfService`; anywhere else the request is downgraded to
-    // anonymous. Deny-by-default is required here rather than trusting the
-    // permission set, because `loadUserPermissions` still honours explicit
-    // `role_permissions` rows (flag-gated, #36), and because routes
-    // authorise on `req.user` alone (`message-templates.ts`, …) or on
-    // `squadPermissions`, which `rbac.ts` does not gate on `panel_access`.
-    // Downgrading instead of answering 403 keeps genuinely public routes
-    // public and leaks nothing about the caller.
-    //
-    // The scope never over-restricts a real admin: once the player actually
-    // holds `panel_access` the gate lifts without re-login.
+    // Session without live panel access: `auth-steam.ts` mints a `self_service` session for a player
+    // whose role has no `panel_access` (to manage their own VIP on `/me`); a `panel` session whose owner
+    // later lost `panel_access` is treated the same way. Both are honoured ONLY on routes that opt in
+    // with `config.selfService`; elsewhere the request is downgraded to anonymous. Deny-by-default is
+    // required because `loadUserPermissions` still honours explicit `role_permissions` rows, and routes
+    // authorise on `req.user` alone or on `squadPermissions`, which `rbac.ts` does not gate on
+    // `panel_access`. Downgrading instead of 403 keeps public routes public and leaks nothing about the
+    // caller. A real admin is never over-restricted: once the player holds `panel_access` the gate
+    // lifts without re-login.
     if (
       req.session &&
       !req.user?.permissions.panelAccess &&
@@ -145,12 +133,8 @@ export default fp(async (app) => {
       req.apiTokenId = undefined;
     }
 
-    // #246 — fail-closed default. A route is authenticated-required unless it
-    // explicitly opts out with `config.public: true`; declaring
-    // `config.permissions` further narrows it to specific permission holders.
-    // Before this hook was inverted, a route with neither `public` nor
-    // `permissions` was silently served to anonymous callers (`/api/docs*`,
-    // `GET /api/v1/host/bridge-status`, and others) — see #230 for the audit.
+    // Fail-closed default: a route requires authentication unless it opts out with `config.public: true`;
+    // `config.permissions` narrows it further to specific permission holders.
     if (req.routeOptions.config.public === true) return;
     if (!req.user) {
       reply.code(401).send({ error: 'unauthenticated' });

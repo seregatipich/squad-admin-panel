@@ -33,12 +33,10 @@ interface ReporterVerdict {
 
 /**
  * Pure computation of a reporter's trust verdict from raw report counts.
- * `accuracy` is the confirmed share of resolved reports (0 when nothing has
- * been resolved yet, never divides by zero). `trusted` requires both a
- * confirmed-report volume floor and an accuracy floor. `spamFlaggedAt`
- * transitions null -> now() when recentRejected reaches the threshold, is
- * preserved (not re-stamped) while still at/above threshold, and clears back
- * to null once recentRejected drops below it.
+ * `accuracy` is the confirmed share of resolved reports (0 when none resolved).
+ * `trusted` requires both a confirmed-report volume floor and an accuracy floor.
+ * `spamFlaggedAt` goes null -> now() when recentRejected reaches the threshold,
+ * is preserved while still at/above it, and clears once it drops below.
  */
 export function computeReporterVerdict(input: ReporterVerdictInput): ReporterVerdict {
   const accuracy = input.resolved > 0 ? input.confirmed / input.resolved : 0;
@@ -51,10 +49,9 @@ export function computeReporterVerdict(input: ReporterVerdictInput): ReporterVer
 }
 
 /**
- * The slice of a `custom` alert rule's free-form `config` this module reads.
- * `alert-rules.ts` stores config as an arbitrary record, so an out-of-range
- * severity (which `alert_events_severity_chk` would reject) degrades to
- * `warning` instead of aborting the alert.
+ * The slice of a `custom` alert rule's free-form `config` this module reads. An
+ * out-of-range severity (which `alert_events_severity_chk` would reject)
+ * degrades to `warning` instead of aborting the alert.
  */
 const customAlertRuleConfig = z.object({
   eventKind: z.string().optional().catch(undefined),
@@ -66,14 +63,12 @@ const SPAM_ALERT_EVENT_KIND = 'reports.spam_flagged';
 type Transaction = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
 
 /**
- * AUTO-3 style alert for a reporter transitioning into the spam flag: fires
- * only when an enabled `type = 'custom'` alert rule configured with
- * `config.eventKind = 'reports.spam_flagged'` exists (alert_events.rule_id is
- * a NOT NULL FK, so a rule is structurally required) — mirrors
- * apps/workers/src/ban-sync/alerts.ts raiseBanSyncFailureAlert.
+ * Alert for a reporter transitioning into the spam flag: fires only when an
+ * enabled `type = 'custom'` alert rule with `config.eventKind =
+ * 'reports.spam_flagged'` exists (`alert_events.rule_id` is a NOT NULL FK).
  *
- * Inserts the `alert_events` rows inside the caller's transaction (the one
- * that set the flag) and returns the payloads to announce after commit.
+ * Inserts the `alert_events` rows inside the caller's transaction (the one that
+ * set the flag) and returns the payloads to announce after commit.
  */
 async function insertSpamFlaggedAlerts(
   tx: Transaction,
@@ -110,19 +105,18 @@ async function insertSpamFlaggedAlerts(
 
 /**
  * Recomputes and upserts `reporter_stats` for one reporter from the current
- * `player_reports`/`moderation_actions` state, and raises the AUTO-3 spam
- * alert on a null -> set transition of `spam_flagged_at`. Called after any
- * report status change (resolve/reject/reopen) and after a moderation action
- * gets linked to (or a report's) reporter changes. No-ops safely when
- * `reporterPlayerId` has no reports (upserts a zeroed row) — callers should
- * still guard against a null reporter (ingame `target_raw` reports) before
- * calling.
+ * `player_reports`/`moderation_actions` state, and raises the spam alert on a
+ * null -> set transition of `spam_flagged_at`. Called after any report status
+ * change and after a moderation action is linked to a report. A reporter with no
+ * reports gets a zeroed row; callers still guard against a null reporter
+ * (ingame `target_raw` reports).
  *
  * The stats upsert, the `spam_flagged_at` transition and its alert rows commit
  * together, and the transition is a conditional `UPDATE … WHERE
  * spam_flagged_at IS NULL`: concurrent recomputes raise the alert once, and a
- * failed alert insert rolls the flag back so the next recompute retries it. Best-effort by convention: callers should wrap this in try/catch
- * so a stats failure never fails the moderation request that triggered it.
+ * failed alert insert rolls the flag back so the next recompute retries it.
+ * Callers should wrap this in try/catch so a stats failure never fails the
+ * moderation request that triggered it.
  */
 export async function recomputeReporterStats(
   db: DatabaseClient,
@@ -134,11 +128,9 @@ export async function recomputeReporterStats(
       total: sql<number>`count(*)::int`,
       resolved: sql<number>`count(*) FILTER (WHERE ${playerReports.status} = 'resolved')::int`,
       rejected: sql<number>`count(*) FILTER (WHERE ${playerReports.status} = 'rejected')::int`,
-      // The correlated column MUST stay fully qualified as `player_reports.id`:
-      // drizzle renders `${playerReports.id}` as the bare `"id"` (single-table
-      // FROM drops the qualifier), which then binds to `moderation_actions.id`
-      // inside this subquery (inner scope wins) instead of the outer report,
-      // silently making the EXISTS always false. `status` has no such clash.
+      // Keep the correlated column fully qualified as `player_reports.id`: drizzle
+      // renders `${playerReports.id}` as a bare `"id"`, which would bind to
+      // `moderation_actions.id` in this subquery and make the EXISTS always false.
       confirmed: sql<number>`count(*) FILTER (
         WHERE ${playerReports.status} = 'resolved'
           AND EXISTS (

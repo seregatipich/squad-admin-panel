@@ -13,13 +13,10 @@ import { players } from './players.js';
 import { servers } from './servers.js';
 
 /**
- * seed_schedule (SEED-3, #142): planned seed-layer starts for a server — a
- * one-off `starts_at` or a recurring 5-field cron expression (`recurrence`,
- * UTC).
- *
- * Retained for rollback compatibility only: the API routes that managed these
- * rows and the `worker-scheduler` tick that executed them were removed,
- * so nothing reads or writes the table any more.
+ * seed_schedule: planned seed-layer starts for a server — a one-off `starts_at` or a recurring
+ * 5-field cron expression (`recurrence`, UTC). Retained for rollback compatibility only: the API
+ * routes that managed these rows and the `worker-scheduler` tick that executed them were
+ * removed, so nothing reads or writes the table any more.
  */
 export const seedSchedule = pgTable(
   'seed_schedule',

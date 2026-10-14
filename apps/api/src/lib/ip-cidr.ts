@@ -1,21 +1,17 @@
 import net from 'node:net';
 
 /**
- * Validates a string as either a bare IPv4/IPv6 address or a CIDR block
- * whose host bits are all zero — i.e. exactly what PostgreSQL's `cidr`
- * column type accepts. `10.0.0.0/8` and a bare `10.0.0.5` are valid;
- * `10.0.0.1/8` is rejected because bit 8 (a host bit under a /8 mask) is
- * set. Used to reject malformed input as a 400 before it ever reaches
- * Postgres (which would otherwise surface an opaque `invalid cidr value`
- * error).
+ * Validates a string as either a bare IPv4/IPv6 address or a CIDR block whose
+ * host bits are all zero — exactly what PostgreSQL's `cidr` column accepts.
+ * `10.0.0.0/8` and a bare `10.0.0.5` are valid; `10.0.0.1/8` is rejected. Used to
+ * reject malformed input as a 400 before it reaches Postgres.
  *
  * IPv4-mapped IPv6 addresses (`::ffff:192.0.2.1`) and IPv6 zone ids
- * (`fe80::1%eth0`) are rejected, with or without a mask — the ALT-1 ignore list
- * only needs plain IPv4/IPv6 entries, and Postgres `cidr` refuses zone ids.
+ * (`fe80::1%eth0`) are rejected, with or without a mask.
  *
  * The input is validated exactly as given (no trimming), so callers must trim
- * before validating — e.g. `z.string().trim().refine(isValidIpOrCidr)` — and
- * then store the same trimmed value.
+ * first — e.g. `z.string().trim().refine(isValidIpOrCidr)` — and store the same
+ * trimmed value.
  */
 export function isValidIpOrCidr(input: string): boolean {
   const slashIdx = input.indexOf('/');

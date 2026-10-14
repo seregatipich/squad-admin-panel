@@ -42,13 +42,8 @@ const STATUS_DOT: Record<string, string> = {
 /**
  * The server switcher: every server as a chip carrying its live occupancy.
  *
- * On a multi-server panel "which server am I looking at, and where are the
- * players right now" is asked on every screen, so the answer sits above the
- * content instead of inside one card on one page. It is shown only on the
- * pages where a server is the subject — {@link CONTEXT_PREFIXES}.
- *
- * The player count is whatever the RCON poller last wrote to Redis; a server
- * that has never been polled shows no number rather than a misleading zero.
+ * It is shown only on pages where a server is the subject — {@link CONTEXT_PREFIXES}.
+ * A server that has never been polled shows no number rather than a misleading zero.
  *
  * Live updates are cheap on purpose, because the bar is mounted in the shared
  * layout of every page: events are ignored where the bar is hidden,
@@ -114,10 +109,8 @@ export function ServerBar() {
   useLiveSubscription('server.deleted', scheduleRefresh);
   useLiveSubscription('rcon.status', onRconStatus);
 
-  // Высота всей прилипающей хромы публикуется в `--chrome-h`, а не считается
-  // на месте: полоса серверов переносится на вторую строку, когда серверов
-  // много, поэтому её высота не константа. Липкие шапки таблиц отсчитываются
-  // от этой переменной и без неё уезжали бы под полосу.
+  // Sticky chrome height goes to `--chrome-h`: the bar wraps onto a second row with many
+  // servers, so its height is not a constant. Sticky table headers offset from it.
   const hasBar = inContext && servers.length > 0;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `hasBar` decides whether `barRef` is mounted.
   useLayoutEffect(() => {
@@ -149,9 +142,6 @@ export function ServerBar() {
     <nav
       ref={barRef}
       aria-label={t('nav.serverSwitcher')}
-      // Прилипает под верхней панелью: «какой сервер и сколько на нём людей» —
-      // вопрос, который оператор задаёт на каждом экране, а не один раз при
-      // загрузке страницы, поэтому ответ не должен уезжать вверх при прокрутке.
       className="sticky top-[var(--nav-h)] z-30 border-b border-line bg-bg"
     >
       <ul className="flex flex-wrap items-stretch gap-1.5 px-3 py-2">

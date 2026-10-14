@@ -49,7 +49,7 @@ const setupRoutes: FastifyPluginAsync = async (app) => {
 
       // Condition the UPDATE on setup_completed still being false so two
       // concurrent completions can't both report success; only the winner
-      // gets a returned row (finding #350).
+      // gets a returned row.
       const updated = await app.db
         .update(panelMeta)
         .set({

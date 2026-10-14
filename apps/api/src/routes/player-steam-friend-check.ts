@@ -23,7 +23,7 @@ const query = z.object({
 export const STEAM_FRIEND_CHECK_RATE_LIMIT_PER_MINUTE = 20;
 
 /**
- * ALT-5 Steam-friend edge check, gated by panel_access and rate-limited per
+ * Steam-friend edge check, gated by panel_access and rate-limited per
  * user ({@link STEAM_FRIEND_CHECK_RATE_LIMIT_PER_MINUTE}); the limit runs as a
  * `preHandler`, after authentication, so it is keyed on the caller's player id.
  */

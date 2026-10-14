@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify';
 
 /**
- * Caps concurrent long-lived WebSocket streams (#1298).
+ * Caps concurrent long-lived WebSocket streams.
  *
  * Every live log socket makes the root bridge spawn a `docker logs --follow`
  * process, and every depot progress socket opens its own Redis connection. An

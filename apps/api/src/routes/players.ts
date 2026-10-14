@@ -25,7 +25,7 @@ const playerIdParams = z.object({ playerId: z.guid() });
 const roleAssignBody = z.object({
   role_id: z.guid().nullable(),
   expires_at: z.iso.datetime({ offset: true }).nullable().optional(),
-  // Written into Admins.cfg after `//`, so it must stay on one line (#11).
+  // Written into Admins.cfg after `//`, so it must stay on one line.
   comment: z
     .string()
     .trim()
@@ -104,8 +104,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
    * Lists players, filtered by `q` (name, historical name, exact SteamID64 or
    * EOS id) and `filter=new`, ordered by `sort`/`dir` and paged with
    * `limit` (1–500, default 200) and `offset`. `total` is the number of
-   * players matching the filters across all pages, not the page size (#40,
-   * finding #236).
+   * players matching the filters across all pages, not the page size.
    */
   fast.get(
     '/api/v1/players',
@@ -207,7 +206,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(playerNameHistory.playerId, id))
         .orderBy(desc(playerNameHistory.lastSeenAt));
 
-      // ALT-8 (#126): IP history requires the dedicated player:view_ips
+      // IP history requires the dedicated player:view_ips
       // permission (gated by the role's can_view_ips flag), not just
       // panel_access — panel_access alone no longer implies IP visibility.
       const ipsVisible = requestUser(req).permissions.permissions.has('player:view_ips');
@@ -247,7 +246,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
           first_seen_at: row.firstSeenAt,
           last_seen_at: row.lastSeenAt,
           total_time_played_seconds: Number(row.totalTimePlayedSeconds),
-          // INT-1 (#76): stored Steam Web API snapshot. It is filled by the
+          // Stored Steam Web API snapshot. It is filled by the
           // manual refresh route or the periodic steam-refresh worker.
           avatar_url: row.avatarUrl,
           persona_name: row.personaName,
@@ -425,7 +424,7 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
         });
       });
       invalidatePermissionCache(playerId);
-      // DISCORD-5 (#152): published after the commit so worker-discord re-derives
+      // Published after the commit so worker-discord re-derives
       // this player's Discord roles within seconds. Best-effort — the worker's
       // hourly reconcile is the durability backstop.
       await publishDiscordRoleSync(

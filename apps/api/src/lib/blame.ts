@@ -1,9 +1,9 @@
 import { diffArrays } from 'diff';
 
 /**
- * Most versions of one file the blame route diffs. Older history is folded
- * into the oldest version inside the window, which bounds the synchronous
- * Myers-diff work per request (#36).
+ * Most versions of one file the blame route diffs. Older history is folded into
+ * the oldest version inside the window, bounding the synchronous Myers-diff
+ * work per request.
  */
 export const BLAME_MAX_VERSIONS = 200;
 
@@ -24,22 +24,19 @@ export interface BlameLine {
 
 /**
  * Walk the version chain from oldest to newest. `versions` MUST already be in
- * that order: callers sort in SQL on the full-precision `created_at` (plus
- * `id` as a tie-break), because the ISO strings here are truncated to
- * milliseconds and two saves within one millisecond would otherwise compare
- * equal and keep whatever order the query returned (#36). For each version we
- * compute the line-level diff against its predecessor and carry forward
- * the attribution for unchanged lines; changed / inserted lines get
- * assigned to the current version's author. The final blame array has
- * one entry per line in the tip version.
+ * that order: callers sort in SQL on the full-precision `created_at` (plus `id`
+ * as a tie-break), because the ISO strings here are truncated to milliseconds
+ * and two saves within one millisecond would otherwise compare equal. For each
+ * version we compute the line-level diff against its predecessor and carry
+ * forward the attribution for unchanged lines; changed / inserted lines go to
+ * the current version's author. The blame array has one entry per tip line.
  *
- * Deleted lines fall off naturally (they aren't present in the next
- * version's array). We use the `diff` library's Myers-based `diffArrays`
- * on per-line arrays so whitespace / newline handling is explicit.
+ * Deleted lines fall off naturally. We use the `diff` library's Myers-based
+ * `diffArrays` on per-line arrays so whitespace / newline handling is explicit.
  *
- * Myers runs synchronously in O((N+M)·D), so two large unrelated versions
- * would block the event loop for minutes (#283). All pairwise diffs share one
- * `timeoutMs` budget; when it runs out the walk is abandoned.
+ * Myers runs synchronously in O((N+M)·D), so two large unrelated versions would
+ * block the event loop for minutes. All pairwise diffs share one `timeoutMs`
+ * budget; when it runs out the walk is abandoned.
  *
  * @param versions - The versions to attribute, in any order.
  * @param opts.timeoutMs - Wall-clock budget for every diff together.
@@ -52,9 +49,7 @@ export function computeBlame(
   if (versions.length === 0) return [];
   const deadline = Date.now() + opts.timeoutMs;
 
-  // Initial version: every line attributed to it. versions[0] is defined
-  // because we returned early on empty input; the non-null assertion
-  // is safe here.
+  // Initial version: every line attributed to it (input is non-empty, checked above).
   const first = versions[0] as BlameVersion;
   let current: BlameLine[] = splitLines(first.content).map((text) => ({
     text,

@@ -34,14 +34,13 @@ export function httpUrlSchema(
     );
 }
 
-/** Schemes an operator-facing `<a href>` may safely navigate to. */
 const SAFE_URL_SCHEMES = new Set(['http:', 'https:']);
 
 /**
  * Whether `value` parses as an absolute URL on an http(s) scheme.
  *
  * The web app calls it before rendering an operator-supplied URL in `href`, in
- * case an older row was written before {@link httpUrlSchema} validated it (#445).
+ * case an older row was written before {@link httpUrlSchema} validated it.
  */
 export function isSafeHttpUrl(value: string): boolean {
   try {

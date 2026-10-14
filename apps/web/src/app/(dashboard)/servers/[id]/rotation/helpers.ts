@@ -1,4 +1,4 @@
-/** ROT-1 catalog row, as returned by `GET /api/v1/layers`. */
+/** Catalog row, as returned by `GET /api/v1/layers`. */
 export interface LayerRow {
   id: string;
   name: string;
@@ -27,7 +27,6 @@ export interface PoolFilter {
   query?: string;
 }
 
-/** Converts a catalog row into the shape stored in the ordered rotation list. */
 export function toRotationEntry(layer: LayerRow): RotationEntry {
   return {
     layer: layer.name,
@@ -59,17 +58,15 @@ export function moveEntry(
   return next;
 }
 
-/** Appends a layer (known or a manually entered unknown name) to the end of the rotation. */
 export function addLayer(list: readonly RotationEntry[], entry: RotationEntry): RotationEntry[] {
   return [...list, entry];
 }
 
-/** Removes the entry at `index`. */
 export function removeAt(list: readonly RotationEntry[], index: number): RotationEntry[] {
   return list.filter((_, i) => i !== index);
 }
 
-/** Filters the ROT-1 catalog pool for the add-from-pool picker. */
+/** Filters the catalog pool for the add-from-pool picker. */
 export function filterPool(layers: readonly LayerRow[], filter: PoolFilter): LayerRow[] {
   const query = filter.query?.trim().toLowerCase() ?? '';
   return layers.filter((layer) => {
@@ -81,7 +78,6 @@ export function filterPool(layers: readonly LayerRow[], filter: PoolFilter): Lay
   });
 }
 
-/** Builds the PUT body from the current display order. */
 export function buildSavePayload(entries: readonly RotationEntry[]): { layers: string[] } {
   return { layers: entries.map((entry) => entry.layer) };
 }

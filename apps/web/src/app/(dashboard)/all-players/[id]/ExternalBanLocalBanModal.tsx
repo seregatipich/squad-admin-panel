@@ -19,9 +19,8 @@ interface ServerSummary {
 }
 
 /**
- * Russian messages for the local-ban route's stable error codes (#443): the
- * UI is Russian-only, and `body.error` values like `external_ban_inactive`
- * or Fastify's generic `Bad Request` are neither.
+ * Russian messages for the local-ban route's stable error codes: the UI is Russian-only and
+ * `body.error` values like `external_ban_inactive` or Fastify's `Bad Request` are not.
  */
 const LOCAL_BAN_ERROR_MESSAGES_RU: Record<string, string> = {
   player_not_found: 'Игрок не найден.',
@@ -63,14 +62,12 @@ interface ExternalBanLocalBanModalProps {
 }
 
 /**
- * CBAN-4 confirmation form for turning an active external-ban match into a
- * local Squad ban. It preloads the external source/reason, requires an
- * explicit server choice, and submits through the audited AdminBan API.
+ * Confirmation form for turning an active external-ban match into a local Squad ban. It
+ * preloads the external source/reason, requires an explicit server choice, and submits through
+ * the audited AdminBan API.
  *
- * Поля живут в настоящей `<form>` внутри окна, а подтверждающая кнопка стоит в
- * подвале и связана с ней атрибутом `form`: подвал диалога по HIG находится
- * вне прокручиваемого содержимого, но проверка `pattern` у срока бана должна
- * остаться браузерной, а не переехать в самодельную валидацию.
+ * Поля живут в настоящей `<form>`, а кнопка в подвале связана с ней атрибутом `form`: подвал
+ * по HIG вне прокрутки, но `pattern` у срока бана должен остаться браузерной проверкой.
  */
 export function ExternalBanLocalBanModal({
   playerId,
@@ -88,10 +85,8 @@ export function ExternalBanLocalBanModal({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setError] = useState<string | null>(null);
   const serversRead = useCachedResource<ServersResponse>(target ? '/api/v1/servers' : null);
-  // No server is preselected (#442): AdminBan is destructive, and the
-  // docstring's "requires an explicit server choice" only holds if the
-  // operator has to pick one — the confirm button stays disabled via
-  // `!serverId` until they do.
+  // No server is preselected: AdminBan is destructive, so the operator must pick one
+  // (the confirm button stays disabled via `!serverId`).
   const servers = serversRead.data?.items ?? [];
   const loadingServers = serversRead.loading;
   const error =

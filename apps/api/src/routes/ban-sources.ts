@@ -21,7 +21,7 @@ const ON_MATCH_ACTIONS = ['none', 'alert', 'kick'] as const;
 
 /**
  * A ban-source URL is fetched unattended by `worker-ban-sync`, so it must not
- * reach the panel's own network (audit #100): `checkOutboundUrl` refuses
+ * reach the panel's own network: `checkOutboundUrl` refuses
  * non-http(s) schemes, embedded credentials, Compose service names and
  * non-public IP literals. The worker re-checks every resolved address.
  */
@@ -35,7 +35,7 @@ const sourceUrl = z
     }
   });
 
-/** Discord invite rendered as a link in the UI: https only (#104). */
+/** Discord invite rendered as a link in the UI: https only. */
 const discordUrl = z
   .url()
   .max(2048)
@@ -130,7 +130,7 @@ const updateBody = z.object({
 });
 
 /**
- * The feed URL as shown to panel users and written to audit snapshots (#103):
+ * The feed URL as shown to panel users and written to audit snapshots:
  * every query-parameter value is replaced by `***`, since feeds such as
  * BattleMetrics carry their API key there. The worker reads the real URL from
  * the database.
@@ -215,7 +215,7 @@ function auditSnapshot(source: PublicSource) {
 const banSourcesRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
-  // Only active records count (#107): ban-sync never deletes an entry that
+  // Only active records count: ban-sync never deletes an entry that
   // left the feed, it stamps `revoked_at`. Served by the partial index
   // external_bans_active_source_idx.
   async function recordCounts(): Promise<Map<string, number>> {
@@ -251,7 +251,7 @@ const banSourcesRoutes: FastifyPluginAsync = async (app) => {
   );
 
   // Picker feed for the registry filter: id and name only, so a page that just
-  // needs a dropdown does not pay for the `external_bans` aggregate (#561).
+  // needs a dropdown does not pay for the `external_bans` aggregate.
   fast.get(
     '/api/v1/ban-sources/options',
     { config: { audit: false, permissions: ['ban_source:view'] } },

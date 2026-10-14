@@ -167,10 +167,8 @@ export function MatchesBrowser() {
     if (filters.sort === 'started_at' && filters.order === 'desc') refreshHead();
   }, [filters.sort, filters.order, refreshHead]);
   /*
-   * There is no `match.started`/`match.ended` live-bus event: nothing
-   * publishes it (log-ingest only writes match.* rows to Redis Streams and
-   * the `events` table), so subscribing to it here was a dead listener
-   * (MATCHES-1296). New matches do reach the browser as
+   * There is no `match.started`/`match.ended` live-bus event (log-ingest only writes match.*
+   * rows to Redis Streams and `events`). New matches reach the browser as
    * `server.events.appended` batches, the same signal EventsBrowser uses.
    */
   const onEventsAppended = useCallback(

@@ -1,7 +1,7 @@
 import { BAN_LENGTH_PATTERN } from '@squad/shared-config';
 
 /**
- * Pure helpers for CBAN-5 outbound banlist federation: turning
+ * Pure helpers for outbound banlist federation: turning
  * `moderation_actions` ban rows into the public `squad_cfg`/`json` banlist
  * views served by `GET /api/v1/public/banlist`. Kept free of DB/Fastify
  * concerns so they can be unit-tested directly.
@@ -19,9 +19,7 @@ export const BAN_LENGTH_UNIT_MILLISECONDS: Readonly<Record<string, number>> = {
   h: 3_600_000,
   d: 86_400_000,
   w: 604_800_000,
-  // Calendar-approximate: matches the RCON-worker's "M"/"y" convention closely
-  // enough for federation purposes (exact calendar arithmetic is not needed
-  // to decide whether a ban has expired).
+  // Calendar-approximate, matching the RCON worker's "M"/"y" convention.
   M: 2_592_000_000,
   y: 31_536_000_000,
 };
@@ -53,9 +51,8 @@ export function parseBanLengthToExpiry(
   const unit = match[2] ?? 'd';
   const unitMs = BAN_LENGTH_UNIT_MILLISECONDS[unit] ?? BAN_LENGTH_UNIT_MILLISECONDS.d ?? 86_400_000;
   const expiry = new Date(issuedAt.getTime() + amount * unitMs);
-  // A duration past the Date range (e.g. '300000y') yields an Invalid Date,
-  // which every `expiresAt > now` comparison reads as "already expired".
-  // Such a ban is permanent for every practical purpose.
+  // A duration past the Date range (e.g. '300000y') yields an Invalid Date, which
+  // `expiresAt > now` reads as "already expired"; treat it as permanent.
   if (Number.isNaN(expiry.getTime())) return null;
   return expiry;
 }
@@ -104,8 +101,7 @@ function toEntry(row: ModerationBanRow): BanlistEntry & { expiresAtMs: number | 
 /**
  * Builds the deduplicated, filtered list of ban entries to publish.
  *
- * - Reverted bans (`revertedAt` set) are dropped — this is how "unban" is
- *   currently observable, since no route sets it yet (MOD-2 leftover).
+ * - Reverted bans (`revertedAt` set) are dropped.
  * - Expired temporary bans (`expiresAt <= now`) are dropped.
  * - `scope === 'permanent_only'` additionally drops every temporary ban.
  * - Multiple ban rows for the same player are deduplicated, keeping the
@@ -164,7 +160,7 @@ function singleLine(value: string | null): string {
  * Formats entries as a Squad `Bans.cfg`-style body: one line per ban,
  * `Banned:<SteamID64>:<unix-expiry>` (`0` for permanent) followed by an
  * optional `// <reason>` trailer. Consumed by `parseSquadBansCfg` on the
- * subscribing side (CBAN-2, `apps/workers/src/ban-sync/adapters/squad-bans-cfg.ts`).
+ * subscribing side (`apps/workers/src/ban-sync/adapters/squad-bans-cfg.ts`).
  * Entries without a `steam_id64` cannot be represented in this format and
  * are skipped (they remain visible in `format=json`).
  */

@@ -24,7 +24,7 @@ interface BonusRow {
 }
 
 /**
- * ECON-5 (#165): bonus leaderboard.
+ * Bonus leaderboard.
  *
  * `period=all` ranks straight off `players.bonus_balance` (served by
  * `players_bonus_balance_desc_idx`); `period=30d` ranks by the precomputed

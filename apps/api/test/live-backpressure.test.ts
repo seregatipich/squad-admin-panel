@@ -6,7 +6,7 @@ import diagPlugin from '../src/lib/diag.js';
 import liveBusPlugin, { type LiveEvent } from '../src/plugins/live-bus.js';
 import liveRoutes from '../src/routes/live.js';
 
-// #1297: a client that stops reading must not make the API buffer the live
+// a client that stops reading must not make the API buffer the live
 // stream for it without bound.
 const MAX_BUFFERED_BYTES = 64 * 1024;
 const SERVER_ID = '019dbac8-ceb0-77ab-859b-bfa9a282ee2d';
@@ -95,7 +95,7 @@ describe('/api/v1/ws/live backpressure', () => {
       if (frame.type === 'chat.message') received.push(frame.data.id);
     });
     await new Promise<void>((resolve) => ws.on('open', () => resolve()));
-    // `chat.message` is opt-in per socket (#69) and replays the buffered tail on subscribe.
+    // `chat.message` is opt-in per socket and replays the buffered tail on subscribe.
     await subscribeToChat(ws);
     received.length = 0;
 
@@ -140,9 +140,8 @@ describe('/api/v1/ws/live backpressure at the default buffer limit', () => {
     await defaultApp.close();
   });
 
-  // #1340 regression: a second, equal byte cap in the route used to return
-  // before the stall check ran, so past the default limit frames were dropped
-  // silently and the socket stayed open with a stale, gapped stream.
+  // Regression: a second, equal byte cap in the route returned before the stall check ran, so past the default
+  // limit frames were dropped silently and the socket stayed open with a stale, gapped stream.
   it('terminates a stalled client instead of silently dropping its frames', async () => {
     const ws = new WebSocket(`ws://127.0.0.1:${defaultPort}/api/v1/ws/live`);
     await new Promise<void>((resolve) => ws.on('open', () => resolve()));

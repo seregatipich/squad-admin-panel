@@ -3,7 +3,6 @@ import { memo } from 'react';
 import { Badge, type BadgeTone, Card, CardHeader } from '@/components/ui';
 import type { DriftItem } from './DriftPanel';
 
-/** Файл конфигурации сервера из списка `/configs`. */
 export interface FileItem {
   name: string;
   size: number;

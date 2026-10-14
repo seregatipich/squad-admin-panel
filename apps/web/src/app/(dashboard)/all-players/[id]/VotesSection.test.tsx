@@ -32,8 +32,7 @@ describe('VotesSection', () => {
     expect(screen.getByText('10')).toBeInTheDocument();
   });
 
-  // Regression (#468): 401/403 showed a red «HTTP 403» banner, unlike every
-  // sibling section, which hides for a viewer without access.
+  // Regression: 401/403 showed a red «HTTP 403» banner instead of hiding like sibling sections.
   it.each([401, 403])('hides entirely on %i', async (status) => {
     stub({ error: 'forbidden' }, status);
     const { container } = render(<VotesSection playerId="player-1" />);
@@ -41,7 +40,7 @@ describe('VotesSection', () => {
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
-  // Regression (#468): an unvalidated body crashed the whole player card.
+  // Regression: an unvalidated body crashed the whole player card.
   it('reports a malformed body instead of crashing', async () => {
     stub({ error: 'boom' });
     render(<VotesSection playerId="player-1" />);

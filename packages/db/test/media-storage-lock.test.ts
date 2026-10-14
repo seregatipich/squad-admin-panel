@@ -20,10 +20,10 @@ afterAll(async () => {
   if (pgsql) await pgsql.end({ timeout: 5 });
 });
 
-// Regression for #63 finding 944: withMediaStoragePathLock is what closes the
-// TOCTOU between worker-media-publisher's releaseIfEnabled and the api's
-// sha256-dedup insert; this proves it actually serializes two callers on the
-// same storage_path while leaving unrelated paths free to run concurrently.
+// Regression for  finding 944: withMediaStoragePathLock is what closes the TOCTOU between
+// worker-media-publisher's releaseIfEnabled and the api's sha256-dedup insert; this proves it
+// actually serializes two callers on the same storage_path while leaving unrelated paths free to
+// run concurrently.
 describeIfDb('withMediaStoragePathLock', () => {
   it('serializes two concurrent callers on the same storage_path', async () => {
     const order: number[] = [];
@@ -36,8 +36,7 @@ describeIfDb('withMediaStoragePathLock', () => {
 
     await Promise.all([run(1), run(2)]);
 
-    // One caller's enter/exit pair must fully complete before the other's
-    // enter, never interleaved.
+    // One caller's enter/exit pair must fully complete before the other's enter, never interleaved.
     expect(order).toHaveLength(4);
     expect([order[0], order[1]]).toEqual([order[0], -(order[0] as number)]);
   });
@@ -66,8 +65,8 @@ describeIfDb('withMediaStoragePathLock', () => {
       }),
     ).rejects.toThrow('forced');
 
-    // The lock must not still be held (or the transaction left open) after
-    // the throw — a second call on the same path should proceed promptly.
+    // The lock must not still be held (or the transaction left open) after the throw — a second
+    // call on the same path should proceed promptly.
     const started = Date.now();
     await withMediaStoragePathLock(db as never, '2026/07/throwing.mp4', async () => undefined);
     expect(Date.now() - started).toBeLessThan(1000);

@@ -1,5 +1,5 @@
 /**
- * Editable Discord embed templates (DISCORD-3).
+ * Editable Discord embed templates.
  *
  * Operators edit one template per Discord event type. The worker renders the
  * template for each delivered event and the panel UI renders the exact same
@@ -22,7 +22,6 @@
  * valid template never turns into an HTTP 400 at delivery time.
  */
 
-/** The Discord event types that own an editable template. */
 export const DISCORD_TEMPLATE_EVENT_TYPES = [
   'server_crashed',
   'ban_issued',
@@ -41,11 +40,9 @@ export const DISCORD_TEMPLATE_EVENT_TYPES = [
 
 export type DiscordTemplateEventType = (typeof DISCORD_TEMPLATE_EVENT_TYPES)[number];
 
-/** Supported template locales. */
 export const DISCORD_TEMPLATE_LOCALES = ['en', 'ru'] as const;
 export type DiscordTemplateLocale = (typeof DISCORD_TEMPLATE_LOCALES)[number];
 
-/** The placeholder tokens operators may reference in a template. */
 export const DISCORD_TEMPLATE_PLACEHOLDERS = [
   'player_name',
   'player_id',
@@ -62,7 +59,6 @@ export const DISCORD_TEMPLATE_PLACEHOLDERS = [
 
 export type DiscordTemplatePlaceholder = (typeof DISCORD_TEMPLATE_PLACEHOLDERS)[number];
 
-/** A single embed field. `name`/`value` may contain placeholders. */
 export interface DiscordEmbedField {
   name: string;
   value: string;
@@ -115,7 +111,6 @@ export function isDiscordEmbedTemplate(value: unknown): value is DiscordEmbedTem
   );
 }
 
-/** Values substituted for placeholders. Missing keys render empty. */
 export type DiscordTemplateContext = Partial<Record<string, string>>;
 
 export interface RenderOptions {
@@ -269,10 +264,9 @@ const PLAYER_FIELDS: DiscordEmbedField[] = [
 ];
 
 /**
- * The default template for every event type. Single source of truth shared by
- * the seed migration (`0037_discord_message_templates.sql`) and the API
- * "reset to default" endpoint. The migration seed is asserted against this
- * constant in an integration test so the two can never drift.
+ * The default template for every event type, shared by the seed migration
+ * (`0037_discord_message_templates.sql`, asserted against it in an integration test)
+ * and the API "reset to default" endpoint.
  */
 export const DEFAULT_DISCORD_TEMPLATES: readonly DefaultTemplate[] = [
   {
@@ -440,7 +434,6 @@ export const DEFAULT_DISCORD_TEMPLATES: readonly DefaultTemplate[] = [
   },
 ];
 
-/** Look up the default template for an event type, or `undefined`. */
 export function defaultDiscordTemplate(eventType: string): DefaultTemplate | undefined {
   return DEFAULT_DISCORD_TEMPLATES.find((entry) => entry.eventType === eventType);
 }

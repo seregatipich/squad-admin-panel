@@ -33,21 +33,16 @@ export interface A2sView {
 }
 
 /**
- * How the query-port row shows the server's listing (#127).
+ * How the query-port row shows the server's listing.
  *
- * Squad 10.x does not answer A2S: its game process never logs on to Steam
- * (`connection_log` of the embedded Steam client shows no logon since the first
- * start) and nothing reads the query socket, while the server is advertised
- * through an EOS session. So when RCON says the server is licensed, no A2S
- * answer is the normal state and reads as listed; an unlicensed server is the
- * one that is really not listed.
+ * Squad 10.x does not answer A2S (its game process never logs on to Steam; it is advertised
+ * through an EOS session), so when RCON says the server is licensed, no A2S answer reads as
+ * listed; an unlicensed server is the one that is really not listed.
  *
- * Without that signal, no answer from the query port is "запрос не отвечает"
- * with the time of the last answer, in the warning tone and never critical:
- * RCON may be connected and players playing, so it must not read as an offline
- * or hidden server. Only an answer that says the server is not visible is shown
- * as hidden. A `visible: false` entry whose reason is `timeout` was written by a
- * worker that predates this and is treated as no answer.
+ * Without that signal, no answer from the query port is "запрос не отвечает" with the time of
+ * the last answer, in the warning tone and never critical: RCON may be connected and players
+ * playing. Only an answer that says the server is not visible is shown as hidden. A
+ * `visible: false` entry whose reason is `timeout` is treated as no answer.
  *
  * @param status - the cached A2S check, `null` when there is none yet
  * @param listing - the licence and password flags RCON reported, if any

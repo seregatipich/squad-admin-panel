@@ -198,8 +198,6 @@ export function buildSharedTemplate(): Promise<string> {
  * Resolves the `TEMPLATE` source used to clone every isolated database. Prefers
  * the shared template injected by `global-setup.ts`; otherwise builds a
  * per-process one (fallback for callers running without the global setup).
- * Cloning with `CREATE DATABASE … TEMPLATE` copies the template at the storage
- * layer in ~80ms, versus ~2.5s to replay 40+ migrations.
  */
 function ensureTemplateDatabase(): Promise<string> {
   if (injectedTemplate) return Promise.resolve(injectedTemplate);

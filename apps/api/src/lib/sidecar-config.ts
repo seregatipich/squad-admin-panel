@@ -1,7 +1,6 @@
 import type { BridgeClient } from '@squad/bridge-client';
 import { PANEL_CONFIGS_ROOT } from '@squad/shared-config';
 
-/** Bridge surface needed to read a server's Rcon.cfg from the host. */
 export type RconCfgReader = Pick<BridgeClient, 'fileRead'>;
 
 const PASSWORD_RE = /^\s*Password\s*=\s*(.*)$/m;
@@ -9,9 +8,8 @@ const PASSWORD_RE = /^\s*Password\s*=\s*(.*)$/m;
 /**
  * Reads a server's RCON password out of its on-host `Rcon.cfg`.
  *
- * `Rcon.cfg` on disk is the only plaintext copy of the password — the
- * database holds it encrypted in `server_credentials` and masked in
- * `config_versions` (#10) — so the sidecar renders its config from it.
+ * `Rcon.cfg` on disk is the only plaintext copy of the password (the database holds it encrypted in
+ * `server_credentials` and masked in `config_versions`), so the sidecar renders its config from it.
  *
  * @param bridge - Bridge client used to read the host file.
  * @param serverId - Panel server UUID.

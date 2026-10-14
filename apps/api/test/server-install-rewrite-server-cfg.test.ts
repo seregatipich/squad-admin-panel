@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { rewriteServerCfg } from '../src/routes/server-install.js';
 
 /**
- * #293: rewriteServerCfg interpolates displayName unescaped into
- * `ServerName="${displayName}"`. The zod schema now rejects quotes/CR/LF at
+ * `rewriteServerCfg` interpolates displayName unescaped into
+ * `ServerName="${displayName}"`. The zod schema rejects quotes/CR/LF at
  * the API boundary (see packages/shared-types/test/api.test.ts), but this is
  * the last line of defense before the value becomes a raw Server.cfg
  * directive, so it must sanitize independently of upstream validation.

@@ -39,11 +39,9 @@ const STATE_TONE: Record<LinkedIssue['state'], BadgeTone> = {
 };
 
 /**
- * «Связанные тикеты» on the player card (ISSUE-3, #156) — the reverse of the
- * ticket card's link block. `GET /api/v1/players/:playerId/issues` is
- * `panel_access`-gated, so the section self-hides on 401/403 rather than
- * consulting a capability flag; it also hides when the player has no unclosed
- * linked ticket, keeping the card free of empty boxes.
+ * «Связанные тикеты» on the player card, the reverse of the ticket card's link block.
+ * `GET /api/v1/players/:playerId/issues` is `panel_access`-gated, so the section self-hides on
+ * 401/403, and also when the player has no unclosed linked ticket.
  */
 export function IssueLinksSection({ playerId }: { playerId: string }) {
   const { data, hidden, errorMessage, refresh } = useSectionResource<LinkedIssuesResponse>(

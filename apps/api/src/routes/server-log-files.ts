@@ -12,7 +12,7 @@ import { containerOnlyPreHandler } from '../lib/server-runtime.js';
  * `${PANEL_SAVED_ROOT}/<serverId>/Logs/` and are reachable only through the Go
  * bridge. `saved/<serverId>` is what the game container mounts at
  * `/squad/SquadGame/Saved`, so Squad's own `Saved/Logs` is `<serverId>/Logs` on
- * the host (#100). Both routes are gated behind `server:download_logs`.
+ * the host. Both routes are gated behind `server:download_logs`.
  *
  *   GET /api/v1/servers/:id/logs/files
  *     Lists `SquadGame*.log` files with size, mtime (RFC3339) and an `is_live`
@@ -24,7 +24,7 @@ import { containerOnlyPreHandler } from '../lib/server-runtime.js';
  *     reply, so a multi-hundred-megabyte log is never buffered in full — the
  *     hard acceptance criterion for this feature. When the client reads slower
  *     than the bridge sends, the bridge connection is paused until the reply
- *     stream drains (#291); an aborted download closes it, which cancels the
+ *     stream drains; an aborted download closes it, which cancels the
  *     read on the bridge side.
  */
 

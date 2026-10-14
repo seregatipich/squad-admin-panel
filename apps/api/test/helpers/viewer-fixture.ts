@@ -47,7 +47,7 @@ export async function ensureViewerFixture(db: DatabaseClient): Promise<string> {
         description: 'Test fixture — narrow read-only role.',
         isSystemRole: false,
         // A session of a role without panel_access is dropped to anonymous
-        // (#33 / finding #1079), so the fixture is a real panel role. Its
+        // so the fixture is a real panel role. Its
         // panel_access derives every key outside the flag gates
         // (apps/api/src/lib/rbac.ts); the explicit rows below stay for
         // fixtures that read them directly.

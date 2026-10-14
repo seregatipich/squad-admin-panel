@@ -37,7 +37,6 @@ const POSTGRES_END_TIMEOUT_SECONDS = 5;
 /** Default {@link TickJob.timeoutMs}: matches the 10 min statement timeout of long jobs, with headroom for a slow remote call. */
 const DEFAULT_TICK_TIMEOUT_MS = 10 * 60 * 1000;
 
-/** Default {@link WorkerSpec.staleAfterIntervals}. */
 const DEFAULT_STALE_AFTER_INTERVALS = 3;
 
 /**
@@ -60,7 +59,6 @@ export class TickTimeoutError extends Error {
 
 export type PostgresOptions = postgres.Options<Record<string, postgres.PostgresType>>;
 
-/** What a worker needs from Postgres. */
 export interface PostgresSpec {
   /**
    * `false` (default): an unset `DATABASE_URL` is fatal, exit code 1.
@@ -79,7 +77,6 @@ export interface PostgresSpec {
   drizzle?: boolean;
 }
 
-/** What a worker needs from Redis. */
 export interface RedisSpec {
   /**
    * `false` (default): an unset `REDIS_URL` is fatal, exit code 1.
@@ -103,12 +100,10 @@ type DbOf<P extends PostgresSpec | undefined> = P extends { drizzle: true }
 
 type RedisOf<R extends RedisSpec | undefined> = R extends { optional: true } ? Redis | null : Redis;
 
-/** The resources {@link runWorker} opened, handed to {@link WorkerSpec.setup}. */
 export interface WorkerContext<
   P extends PostgresSpec | undefined = undefined,
   R extends RedisSpec | undefined = undefined,
 > {
-  /** The worker name, without the `worker-` prefix. */
   name: string;
   log: Logger;
   /** Publishes to the panel's diagnostic stream; a no-op when Redis is optional and unset. */
@@ -118,32 +113,21 @@ export interface WorkerContext<
   redis: RedisOf<R>;
 }
 
-/** One recurring pass of a worker. */
 export interface TickJob {
   intervalMs: number;
-  /**
-   * Runs one pass. A rejection is logged by the runner (see `failureMessage`).
-   * The signal aborts when the pass exceeds `timeoutMs` or when a shutdown
-   * gave up waiting for it; a pass that honours it stops early, one that
-   * ignores it keeps running (the runner never kills the process).
-   */
+  /** Runs one pass; a rejection is logged by the runner. The signal aborts on timeout or when shutdown gave up waiting; a pass that ignores it keeps running. */
   run: (signal: AbortSignal) => Promise<void>;
   /**
-   * How long a pass may run before the runner abandons waiting for it: the
-   * `<name>.tick_timeout` diag event is emitted, the overrun is logged with
-   * `failureMessage` and the signal is aborted. Defaults to 10 minutes.
-   * A pass that ignores the signal still holds the overlap guard until it
-   * settles, so a hung pass is never run twice concurrently.
+   * How long a pass may run before the runner stops waiting: emits
+   * `<name>.tick_timeout`, logs the overrun and aborts the signal. Defaults to 10 minutes.
+   * A pass that ignores the signal still holds the overlap guard, so a hung pass never runs twice concurrently.
    */
   timeoutMs?: number;
   /**
-   * The heartbeat stops publishing when no pass of this job has completed for
-   * this long (the key then ages out and the API reports the worker as
-   * behind, then lost). Defaults to `intervalMs × staleAfterIntervals +
-   * timeoutMs`, so a pass that is merely slow is not reported stale.
+   * The heartbeat stops publishing when no pass has completed for this long.
+   * Defaults to `intervalMs × staleAfterIntervals + timeoutMs`.
    */
   staleAfterMs?: number;
-  /** Logged at `error` level, with `{ err }`, when a pass rejects. */
   failureMessage: string;
   /**
    * What happens when the interval fires while the previous pass still runs:
@@ -158,9 +142,7 @@ export interface TickJob {
   firstRunFailure?: 'fatal' | 'log';
 }
 
-/** What {@link WorkerSpec.setup} returns. */
 export interface WorkerPlan {
-  /** Passes to run once at startup, in order, then repeat on their intervals. */
   ticks: TickJob[];
   /** Payload of the `<name>.started` diag event; defaults to `{ pid }`. */
   startedPayload?: Record<string, unknown>;
@@ -178,9 +160,7 @@ export interface WorkerSpec<
    * dashes turned into underscores, the diag kind prefix (`role_expirer.started`).
    */
   name: string;
-  /** The module-level logger from `createWorkerLog`, shared with the worker's own code. */
   log: Logger;
-  /** The worker's `import.meta.url`; {@link runWorker} only starts when it is the entry script. */
   entrypoint: string;
   postgres?: P;
   redis?: R;
@@ -192,9 +172,7 @@ export interface WorkerSpec<
    * Defaults to 20 s; keep it below the container's `stop_grace_period`.
    */
   shutdownTickWaitMs?: number;
-  /** Heartbeat status text, or a function evaluated on every beat; defaults to `'running'`. */
   heartbeatStatus?: string | (() => string);
-  /** Emit `<name>.started` and `<name>.stopped` diag events; defaults to `true`. */
   lifecycleDiag?: boolean;
   /**
    * Builds the worker's passes from the opened resources. Runs synchronously,
@@ -205,9 +183,6 @@ export interface WorkerSpec<
   setup: (ctx: WorkerContext<P, R>) => WorkerPlan;
 }
 
-/**
- * Process-level collaborators of {@link startWorker}, replaceable in tests.
- */
 export interface WorkerRuntime {
   env: NodeJS.ProcessEnv;
   /** Ends the process; must not return in production. */
@@ -308,7 +283,6 @@ export async function startWorker<
   if (redisUrl) redis = rt.createRedis(redisUrl, log);
   else if (!spec.redis?.optional) failMissing('REDIS_URL');
 
-  // Set by the pass runner below once the intervals are armed.
   let isTickLoopStale: () => boolean = () => false;
   const stopHeartbeat = redis
     ? startHeartbeat({
@@ -404,12 +378,9 @@ export async function startWorker<
   }
 
   /**
-   * Builds the callable that runs one pass of `job` under its overlap policy
-   * and timeout. Records the pass in `inFlight` until the real promise settles,
-   * so shutdown can wait for it even after the timeout stopped the runner
-   * waiting, and the overlap guard stays held for a pass that ignores its
-   * signal. Marks the pass complete (feeding the stale-heartbeat check) when
-   * it resolves.
+   * Builds the callable that runs one pass of `job` under its overlap policy and timeout.
+   * The pass stays in `inFlight` until the real promise settles, so shutdown can wait for it
+   * and the overlap guard stays held for a pass that ignores its signal.
    */
   function createPassRunner(
     record: { job: TickJob; lastCompletedAt: number },
@@ -475,11 +446,7 @@ export async function startWorker<
       .catch((err) => log.warn({ err: (err as Error).message }, 'tick_timeout diag failed'));
   }
 
-  /**
-   * Waits for in-flight passes, at most `shutdownTickWaitMs`. After the cap the
-   * remaining passes are aborted (those that ignore the signal are abandoned)
-   * and shutdown carries on so the process exits before Docker's SIGKILL.
-   */
+  /** Waits for in-flight passes, at most `shutdownTickWaitMs`, then aborts the rest so the process exits before Docker's SIGKILL. */
   async function drainInFlightPasses(): Promise<void> {
     if (inFlight.size === 0) return;
     let capTimer: NodeJS.Timeout | undefined;

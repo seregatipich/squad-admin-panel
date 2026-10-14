@@ -13,9 +13,6 @@ import authPlugin, { SESSION_COOKIE } from '../src/plugins/auth.js';
  * that cache entry, so a warm request costs the session lookup (Redis) and no
  * Postgres query, while revocation still takes effect at once: the session and
  * the API-token row are read on every request, never from the auth cache.
- *
- * The database below records every query the hook issues, keyed by table, so
- * the tests can assert on query counts without a live Postgres.
  */
 
 const PLAYER_ID = '0190a7c4-0000-7000-8000-000000000001';

@@ -24,17 +24,14 @@ import {
   weaponsCountLabel,
 } from './dossier';
 
-/**
- * Порядок здесь всегда «сначала больше»: `sortWeapons` умеет только убывание,
- * и возрастающий порядок в таблице лучших видов оружия не имеет смысла.
- */
+/** Порядок всегда «сначала больше»: `sortWeapons` умеет только убывание. */
 const SORT_DIRECTION_TEXT: Record<SortDirection, string> = {
   asc: 'по возрастанию',
   desc: 'по убыванию',
 };
 
 /**
- * DOSSIER-6 (#193) «Оружие» tab: the top-N weapon table with kills/damage
+ * «Оружие» tab: the top-N weapon table with kills/damage
  * sorting.
  *
  * The damage column becomes sortable only when at least one row carries a

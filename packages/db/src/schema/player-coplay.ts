@@ -13,16 +13,8 @@ import { players } from './players.js';
 import { servers } from './servers.js';
 
 /**
- * Co-play graph (ALT-3): per (pair, server, UTC day) rollup of how long two
- * players were connected to the same server at the same time.
- *
- * Rows are stored once per unordered pair with the canonical ordering
- * `player_a_id < player_b_id` (enforced by a CHECK), so a lookup from either
- * side of the pair reads the same aggregate. `window_start` is the UTC day the
- * overlap is attributed to; the rolling 90-day co-play window is applied at read
- * time by summing the last 90 daily buckets. Keeping one row per day makes the
- * nightly incremental recompute (yesterday only) reconcile exactly with a full
- * window rebuild — the sum of daily increments equals a single-pass recompute.
+ * Co-play graph: per (pair, server, UTC day) rollup of how long two players were connected to the
+ * same server at the same time.
  */
 export const playerCoplay = pgTable(
   'player_coplay',
@@ -46,8 +38,8 @@ export const playerCoplay = pgTable(
     }),
     index('player_coplay_player_a_idx').on(table.playerAId, table.windowStart),
     index('player_coplay_player_b_idx').on(table.playerBId, table.windowStart),
-    // The hourly rebuild deletes a window by day and the retention prune deletes
-    // everything older than the read window; neither fits a pair-first key (0148).
+    // The hourly rebuild deletes a window by day and the retention prune deletes everything older
+    // than the read window; neither fits a pair-first key (0148).
     index('player_coplay_window_start_idx').on(table.windowStart),
     check('player_coplay_order_chk', sql`player_a_id < player_b_id`),
     check('player_coplay_nonneg_chk', sql`overlap_seconds >= 0 AND shared_session_count >= 0`),

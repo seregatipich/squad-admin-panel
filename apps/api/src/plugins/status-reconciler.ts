@@ -9,36 +9,29 @@ import type Redis from 'ioredis';
 import type { LiveBus } from './live-bus.js';
 
 /**
- * Periodically reconciles `servers.status` against what Docker actually
- * reports via container_inspect_batch (one docker fork for every server due in
- * a tick; a bridge that predates it is served by per-server container_inspect
- * calls, at most {@link INSPECT_CONCURRENCY} at once). Needed because:
+ * Periodically reconciles `servers.status` against what Docker reports via container_inspect_batch
+ * (one docker fork for every server due in a tick; a bridge that predates it is served by per-server
+ * container_inspect calls, at most {@link INSPECT_CONCURRENCY} at once). Needed because:
  *
- *   - POST /start sets status='starting' but nothing updates it to 'running'
- *     once Squad finishes booting inside the container.
+ *   - POST /start sets status='starting' but nothing updates it to 'running' once Squad finishes booting.
  *   - POST /stop sets status='stopping' but nothing updates it to 'stopped'.
- *   - Docker's `--restart unless-stopped` can resurrect a crashed container
- *     without the panel ever seeing it; status would otherwise go stale.
+ *   - Docker's `--restart unless-stopped` can resurrect a crashed container without the panel seeing it.
  *
- * Robustness invariants the production incident "сервер завис в Остановка"
- * forced into the design:
- *   - Bridge errors must NOT permanently mask a container's real state. We
- *     count consecutive failures per server and escalate the log line so a
- *     wedged reconciler is visible in journald.
- *   - Transient states older than `STUCK_AFTER_MS` are surfaced in
- *     `/api/v1/health/reconciler` so ops can trigger a manual reconcile.
- *   - The first tick fires on ready, not after `INTERVAL_MS`, so a freshly
- *     restarted API can resolve stuck rows immediately.
+ * Robustness invariants:
+ *   - Bridge errors must NOT permanently mask a container's real state: consecutive failures are
+ *     counted per server and the log line escalates, so a wedged reconciler is visible in journald.
+ *   - Transient states older than `STUCK_AFTER_MS` are surfaced in `/api/v1/health/reconciler` so ops
+ *     can trigger a manual reconcile.
+ *   - The first tick fires on ready, not after `INTERVAL_MS`, so a freshly restarted API resolves
+ *     stuck rows immediately.
  */
 export const RECONCILE_INTERVAL_MS = 4_000;
 /**
  * How often servers in the settled `stopped`/`ready` states are inspected.
- * Only a resurrection by Docker's restart policy or an out-of-band
- * `docker start` changes them, so the 4 s cadence of the converging states
- * would cost a root-owned docker fork per idle server for nothing.
+ * Only a resurrection by Docker's restart policy or an out-of-band `docker start` changes them, so the
+ * 4 s cadence of the converging states would cost a root-owned docker fork per idle server for nothing.
  */
 export const SETTLED_POLL_INTERVAL_MS = 30_000;
-/** Upper bound on concurrent bridge calls and per-server database writes of one tick. */
 export const INSPECT_CONCURRENCY = 6;
 /** Names per `container_inspect_batch` call; the bridge accepts at most 64. */
 const INSPECT_BATCH_SIZE = 64;
@@ -48,21 +41,16 @@ export const STALE_INSTALL_AFTER_MS = 30 * 60_000;
 export const CRASH_LOOP_THRESHOLD = 3;
 const CRASH_LOOP_WINDOW_MS = 5 * 60_000; // 5 minutes
 
-// Rows in these statuses are owned by docker — the reconciler reads
-// container_inspect and writes back the docker-derived state. `installing`
-// and `failed` are owned by other components (install-progress, operator)
-// and are deliberately NOT in this set: a no-op container would otherwise
-// flip a fresh `installing` row to `stopped` and mask a failed install.
+// Rows in these statuses are owned by docker: the reconciler reads container_inspect and writes back
+// the docker-derived state. `installing` and `failed` are owned by other components and are
+// deliberately NOT here: a no-op container would otherwise flip a fresh `installing` row to
+// `stopped` and mask a failed install.
 export const TRANSIENT_STATES = new Set(['starting', 'stopping', 'running', 'stopped', 'ready']);
 
-// The subset of TRANSIENT_STATES that settled: polled every
-// SETTLED_POLL_INTERVAL_MS instead of every RECONCILE_INTERVAL_MS.
 export const SETTLED_STATES = new Set(['stopped', 'ready']);
 
-// Statuses the stuck-server health endpoint flags when older than
-// STUCK_AFTER_MS. `installing` is special-cased here because the watchdog
-// (separate code path) flips it to `failed` after STALE_INSTALL_AFTER_MS,
-// but ops still want visibility on rows installing for >90s.
+// Statuses the stuck-server health endpoint flags when older than STUCK_AFTER_MS. `installing` is
+// included because the watchdog only flips it to `failed` after STALE_INSTALL_AFTER_MS.
 export const STUCK_CANDIDATE_STATES = new Set(['starting', 'stopping', 'installing']);
 
 // Of the rows the tick inspects, the ones Docker has not settled yet.
@@ -123,7 +111,6 @@ interface ReconcilerStats {
   last_tick_servers_inspected: number;
   last_tick_budget_exceeded: boolean;
   consecutive_tick_errors: number;
-  /** Rows the last tick left in `starting`/`stopping`, i.e. still converging. */
   servers_in_transient: number;
   stuck_servers: Array<{ id: string; status: string; updated_at: string; age_ms: number }>;
   stale_installs_failed: number;
@@ -157,7 +144,6 @@ interface TickDeps {
   diag: Pick<Diag, 'emit'>;
   bridgeFailures: Map<string, number>;
   knownRestartCounts: Map<string, number>;
-  /** Status each server was left in by this tick, when the tick changed it. */
   settledStatus?: Map<string, string>;
   state: {
     lastTickAt: number | null;
@@ -171,10 +157,8 @@ interface TickDeps {
 
 type InspectResult = Awaited<ReturnType<BridgeClient['containerInspect']>>;
 
-/** What the bridge answered for one server: the inspect result or the error that replaced it. */
 type InspectOutcome = { ok: true; res: InspectResult } | { ok: false; err: unknown };
 
-/** Runs `fn` over `items` with at most `limit` calls in flight; `fn` must not reject. */
 async function forEachWithLimit<T>(
   items: readonly T[],
   limit: number,
@@ -221,7 +205,6 @@ async function inspectRows(
       const { containers } = await bridge.containerInspectBatch({
         names: batch.map((row) => `squad-${row.id}`),
       });
-      // The bridge answers one entry per requested name, in request order.
       for (const [index, row] of batch.entries()) {
         const res = containers[index];
         outcomes.set(
@@ -278,7 +261,7 @@ async function reconcileServer(
   if (!mapped.status) return;
   if (mapped.status !== row.status) {
     // `containerId` is the Docker container id written by the install/start
-    // paths; inspect only reports a PID, so the reconciler leaves it alone (#78).
+    // paths; inspect only reports a PID, so the reconciler leaves it alone.
     await db
       .update(servers)
       .set({ status: mapped.status, updatedAt: new Date() })
@@ -307,7 +290,7 @@ async function reconcileServer(
   // Crash detection runs on every successful inspect, not only on a status
   // change: Docker's restart policy usually brings a crashed container back
   // between two ticks, so the reconciler sees running → running with a higher
-  // restart_count (#37).
+  // restart_count.
   const currentStatus = mapped.status;
   const crashInfo = detectCrash(
     row.id,
@@ -334,7 +317,6 @@ async function reconcileServer(
         data: { server_id: row.id, status: currentStatus, source: 'crash_detected' },
       });
 
-      // Check for crash loop
       const crashScores = await redis.zrangebyscore(
         `crashes:${row.id}`,
         String(Date.now() - CRASH_LOOP_WINDOW_MS),
@@ -408,7 +390,6 @@ async function emitContainerExitDiag(
 export default fp(async (app) => {
   let timer: NodeJS.Timeout | undefined;
   let inFlight = false;
-  /** When the settled (`stopped`/`ready`) rows were last inspected; 0 until the first tick. */
   let lastSettledPollAt = 0;
   let consecutiveTickErrors = 0;
   const bridgeFailures = new Map<string, number>();
@@ -445,8 +426,6 @@ export default fp(async (app) => {
     let overrun: Promise<unknown> | undefined;
     let budgetTimer: NodeJS.Timeout | undefined;
     try {
-      // Settled rows (`stopped`/`ready`) are only due every
-      // SETTLED_POLL_INTERVAL_MS; the converging and running ones every tick.
       const includeSettled = t0 - lastSettledPollAt >= SETTLED_POLL_INTERVAL_MS;
       const dueStates = Array.from(TRANSIENT_STATES).filter(
         (state) => includeSettled || !SETTLED_STATES.has(state),
@@ -466,10 +445,8 @@ export default fp(async (app) => {
         );
       if (includeSettled) lastSettledPollAt = t0;
       tickState.lastInspected = rows.length;
-      // Trim per-server counters for rows that are no longer in a transient
-      // state (dropped from the loop) — otherwise the maps grow unbounded
-      // across the API process lifetime. Only a tick that covers every
-      // transient state knows which rows left them.
+      // Trim per-server counters for rows that left the transient states, or the maps grow unbounded; only
+      // a tick covering every transient state knows which rows left.
       if (includeSettled) {
         const transientIds = new Set(rows.map((r) => r.id));
         for (const id of bridgeFailures.keys()) {
@@ -479,10 +456,8 @@ export default fp(async (app) => {
           if (!transientIds.has(id)) knownRestartCounts.delete(id);
         }
       }
-      // One tick budget bounds the bridge work as a whole, so a hung call
-      // does not push the report past a useful SLA. Work still running when it
-      // fires keeps `inFlight` set (see `overrun`) instead of being re-issued
-      // by the next tick.
+      // One tick budget bounds the bridge work as a whole; work still running when it fires keeps
+      // `inFlight` set (see `overrun`) instead of being re-issued by the next tick.
       let budgetExceeded = false;
       const budget = new Promise<'budget'>((resolve) => {
         budgetTimer = setTimeout(() => {
@@ -546,13 +521,10 @@ export default fp(async (app) => {
     }
   }
 
-  // Install owners (apps/api/src/routes/server-install.ts) flip 'installing' →
-  // 'running'/'failed' inside their own pipeline. If the API process dies
-  // mid-install — or the WebSocket caller disconnects without the pipeline
-  // catching the exit — the row is stuck on 'installing' forever.
-  // The watchdog flips long-stale 'installing' rows to 'failed' so the UI
-  // doesn't lie. The threshold is generous (30 min) because depot_update
-  // alone takes ~25 min on first install.
+  // Install owners (routes/server-install.ts) flip 'installing' → 'running'/'failed' in their own
+  // pipeline; if the API dies mid-install the row would stay 'installing' forever. The watchdog flips
+  // long-stale rows to 'failed'. The 30 min threshold is generous: depot_update alone takes ~25 min on
+  // first install.
   async function failStaleInstalls() {
     const cutoff = new Date(Date.now() - STALE_INSTALL_AFTER_MS);
     const stale = await app.db
@@ -686,8 +658,6 @@ export default fp(async (app) => {
   });
 
   app.addHook('onReady', async () => {
-    // Surface the boot-time state so an api restart immediately tells
-    // operations how many rows the reconciler is about to converge.
     const transientCount = await app.db
       .select({ id: servers.id })
       .from(servers)
@@ -702,8 +672,6 @@ export default fp(async (app) => {
       { rows: transientCount.length, intervalMs: RECONCILE_INTERVAL_MS },
       'reconciler: ready — running initial recovery tick',
     );
-    // Run an immediate tick so a fresh process resolves any rows already in
-    // a transient state at boot, then schedule the recurring loop.
     void tick().catch((err) =>
       app.log.error({ err: (err as Error).message }, 'reconciler: initial tick'),
     );

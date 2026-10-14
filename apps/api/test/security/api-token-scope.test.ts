@@ -314,7 +314,7 @@ describeIfDb('API token scopes narrow role flags and squad permissions (#7)', ()
 });
 
 /**
- * Issue #99 — the remaining reads that authorised on `panelAccess` alone, one
+ * The remaining reads that authorised on `panelAccess` alone, one
  * group per route module and the catalogue scope each belongs to. Each probe
  * addresses a missing resource (or an empty collection), so a request that
  * clears the guard answers 200 or 404, never 403.
@@ -404,10 +404,9 @@ function panelReadsByScope(): Array<{ url: () => string; scope: string; allowed:
 }
 
 /**
- * Audit #89/#101/#114 — reads that used to authorise on `panelAccess` alone
- * let a token delegated ANY single scope read the chat archive, automation
- * rules (with their RCON arguments), ban-source URLs and server analytics.
- * Each now also declares the catalogue scope it belongs to.
+ * Reads that authorised on `panelAccess` alone let a token delegated ANY single scope read the chat archive,
+ * automation rules (with their RCON arguments), ban-source URLs and server analytics; each must also
+ * declare the catalogue scope it belongs to.
  */
 const SCOPE_GATED_READS: Array<{ url: () => string; scope: string; allowed: number }> = [
   { url: () => '/api/v1/chat/messages', scope: 'events:view', allowed: 200 },
@@ -447,7 +446,7 @@ describeIfDb('panel reads narrow to their catalogue scope (#89/#101/#114)', () =
 });
 
 /**
- * Issue #99 — writes whose only guard was `panelAccess` (or a clan membership
+ * Writes whose only guard was `panelAccess` (or a clan membership
  * the token owner holds) now also need the module's catalogue scope. Probes
  * send an empty body: a request that clears the guard reaches the handler and
  * answers `clears` (400 for a body that fails validation, 404 for an unknown

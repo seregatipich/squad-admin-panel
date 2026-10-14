@@ -1,24 +1,20 @@
 import type { FastifyRequest } from 'fastify';
 
-/** The role columns the whitelist guard needs to recognise the system Owner role. */
 export interface GuardedRole {
   id: string;
   name: string;
   isSystemRole: boolean;
 }
 
-/** Why a whitelist-path role write was refused, with the HTTP status to answer. */
 export interface WhitelistRoleDenial {
   status: 403 | 409;
   error: 'owner_assignment_forbidden' | 'owner_role_protected' | 'role_assignment_forbidden';
 }
 
-/** True for the built-in Owner role (system role named `Owner`), matching `rbac.ts`. */
 export function isOwnerRole(role: Pick<GuardedRole, 'name' | 'isSystemRole'>): boolean {
   return role.isSystemRole && role.name === 'Owner';
 }
 
-/** Whether the caller holds `user:manage_roles` (the right the role-management routes require). */
 export function callerCanManageRoles(req: FastifyRequest): boolean {
   return req.user?.permissions.permissions.has('user:manage_roles') ?? false;
 }

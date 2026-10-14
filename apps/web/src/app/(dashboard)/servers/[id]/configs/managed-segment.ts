@@ -2,13 +2,12 @@ import { findManagedSegment } from '@squad/shared-config/admins-config';
 
 /**
  * The `//SQUAD-PANEL BEGIN … //SQUAD-PANEL END` block Admins.cfg carries is
- * owned by the config-sync worker; the CFG-1 editor must present it as
+ * owned by the config-sync worker; the editor must present it as
  * read-only. Monaco addresses text by 1-based line numbers, but
  * {@link findManagedSegment} reports character offsets, so these helpers bridge
  * the two representations for the editor's decorations + undo-guard.
  */
 
-/** Number of `\n` characters in `s` (CRLF counts as one, matching Monaco lines). */
 function countNewlines(s: string): number {
   let n = 0;
   for (let i = 0; i < s.length; i++) {

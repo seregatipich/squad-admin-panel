@@ -133,35 +133,29 @@ type Revalidation =
 /**
  * `GET /api/v1/ws/live` — the single live-bus push channel.
  *
- * Authorization is checked on the HTTP upgrade by the global auth hook and
- * then kept current for the life of the socket (#12):
- * - a `session.revoked` event for this socket's own session is forwarded (so
- *   the browser runs its forced logout) and the server then closes the socket
- *   with {@link WS_CLOSE_SESSION_REVOKED}, whatever the client does;
- * - every `revalidateIntervalMs` the session (or API token) is re-resolved and
- *   the player's permissions reloaded. A vanished session/token closes with
- *   {@link WS_CLOSE_SESSION_REVOKED}, a lost `server:view` with
- *   {@link WS_CLOSE_FORBIDDEN}, and the per-event access filters are
- *   refreshed from the fresh permissions — narrowed to the token's scopes for
- *   an API-token connection, exactly as the HTTP auth hook does.
+ * Authorization is checked on the HTTP upgrade by the global auth hook and then kept current for
+ * the life of the socket:
+ * - a `session.revoked` event for this socket's own session is forwarded (so the browser runs its
+ *   forced logout) and the server then closes the socket with {@link WS_CLOSE_SESSION_REVOKED},
+ *   whatever the client does;
+ * - every `revalidateIntervalMs` the session (or API token) is re-resolved and the player's
+ *   permissions reloaded. A vanished session/token closes with {@link WS_CLOSE_SESSION_REVOKED}, a
+ *   lost `server:view` with {@link WS_CLOSE_FORBIDDEN}, and the per-event access filters are
+ *   refreshed, narrowed to the token's scopes for an API-token connection exactly as the HTTP auth
+ *   hook does.
  *
- * Every frame, live or replayed, first passes `canReceiveLiveEvent`
- * (`lib/live-event-access.ts`): a type whose REST route needs more than
- * `server:view` (notes, reports, marks, issues, appeals, chat, votes, alerts,
- * external-ban matches) reaches only a socket holding that permission, and
- * combat, own-session and own-upload frames keep their narrower audiences.
- * A `chat.message` also has its `steam_id64`/`eos_id` nulled for a socket
- * without `player:view` (`redactLiveEventForViewer`), live or replayed.
+ * Every frame, live or replayed, first passes `canReceiveLiveEvent` (`lib/live-event-access.ts`): a
+ * type whose REST route needs more than `server:view` reaches only a socket holding that
+ * permission, and combat, own-session and own-upload frames keep their narrower audiences. A
+ * `chat.message` also has its `steam_id64`/`eos_id` nulled for a socket without `player:view`
+ * (`redactLiveEventForViewer`), live or replayed.
  *
- * Delivery is per socket (#69): `broadcast` types in {@link EVENT_DELIVERY}
- * reach every connection, `opt_in` types (and unmodelled worker types) only a
- * socket that subscribed with `{ type: 'subscribe', events: [...] }` (undone
- * by `{ type: 'unsubscribe', events: [...] }`; each is acknowledged with a
- * `subscribed` / `unsubscribed` frame). Subscribing to `chat.message` or
- * `combat.event` replays the buffered tail of every server — through the
- * same access filter, so the chat tail needs `events:view` and the combat tail
- * `combat:view` — so a page gets what it missed without every other
- * connection paying for it.
+ * Delivery is per socket: `broadcast` types in {@link EVENT_DELIVERY} reach every connection,
+ * `opt_in` types (and unmodelled worker types) only a socket that subscribed with `{ type:
+ * 'subscribe', events: [...] }` (undone by `unsubscribe`; each is acknowledged with a `subscribed`
+ * / `unsubscribed` frame). Subscribing to `chat.message` or `combat.event` replays the buffered
+ * tail of every server through the same access filter (`events:view` / `combat:view`), so a page
+ * gets what it missed without every other connection paying for it.
  */
 const liveRoutes: FastifyPluginAsync<LiveRoutesOptions> = async (app, opts) => {
   const revalidateIntervalMs = opts.revalidateIntervalMs ?? DEFAULT_REVALIDATE_INTERVAL_MS;
@@ -197,13 +191,12 @@ const liveRoutes: FastifyPluginAsync<LiveRoutesOptions> = async (app, opts) => {
 
       trackWsLifecycle(app, socket, req);
 
-      // Every bus event reaches every socket, so it is encoded once for all
-      // of them. A socket that stops reading (#1297), or a slow client that
-      // still answers pings (#1340), is terminated once its send buffer passes
-      // `maxBufferedBytes` instead of buffering the stream in memory. Frames
-      // are never dropped from a socket that stays open: the browser sees the
-      // abnormal close, reconnects and re-subscribes, so it cannot keep
-      // showing a stream with silent gaps (a missed `session.revoked`, note…).
+      // Every bus event reaches every socket, so it is encoded once for all of them. A socket that
+      // stops reading, or a slow client that still answers pings, is terminated once its send
+      // buffer passes `maxBufferedBytes` instead of buffering the stream in memory. Frames are
+      // never dropped from a socket that stays open: the browser sees the abnormal close,
+      // reconnects and re-subscribes, so it cannot keep showing a stream with silent gaps (a missed
+      // `session.revoked`, note…).
       const safeSend = (payload: object): void => {
         if (closed) return;
         try {

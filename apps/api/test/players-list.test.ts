@@ -14,11 +14,8 @@ const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
 
 /**
- * Fixture players with deliberately staggered values so that every sort key
- * produces a different, fully deterministic ordering. `q=ozz` matches exactly
- * Bravozz (old) and Echozz (new), which is what the filter/search composition
- * case relies on; no fixture name is a substring relationship with the seeded
- * owner's `owner`.
+ * Fixture players with deliberately staggered values so every sort key yields a distinct, deterministic
+ * ordering. `q=ozz` matches exactly Bravozz (old) and Echozz (new); no fixture name contains the seeded `owner`.
  */
 interface Fixture {
   name: string;
@@ -248,7 +245,7 @@ describe('GET /api/v1/players — sorting and filters', () => {
     expect((item as ListItem).total_time_played_seconds).toBe(400);
   });
 
-  // Regression (#40, #236): the list was cut at 200 rows with no offset and
+  // Regression: the list was cut at 200 rows with no offset and
   // `total` echoed the page size, so later players were unreachable and the
   // page showed «всего: 200».
   it('pages with limit/offset in the requested order', async () => {
@@ -286,7 +283,7 @@ describe('GET /api/v1/players — sorting and filters', () => {
     expect((await list('offset=-1')).status).toBe(400);
   });
 
-  // Regression (#40, #1328): search input went into LIKE unescaped, so `%` or
+  // Regression: search input went into LIKE unescaped, so `%` or
   // `_` matched every player; the SteamID64 match cast the column to text.
   it('matches LIKE wildcards in ?q= literally', async () => {
     expect((await list('q=%25')).body.total).toBe(0);

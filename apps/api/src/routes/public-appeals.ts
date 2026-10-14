@@ -32,7 +32,7 @@ const DAY_SECONDS = 86_400;
 
 /**
  * The tracking token is a bearer credential for the public status page, so
- * only its sha256 hex is stored (`ban_appeals.tracking_token_hash`, #1084); a
+ * only its sha256 hex is stored (`ban_appeals.tracking_token_hash`); a
  * database dump or backup therefore reveals no usable token.
  */
 function hashTrackingToken(token: string): string {
@@ -50,25 +50,19 @@ const submitBody = z.object({
 const tokenParams = z.object({ token: z.string().min(TOKEN_MIN).max(TOKEN_MAX) });
 
 /**
- * Player-facing half of the ban-appeal portal (MOD-5, #62).
+ * Player-facing half of the ban-appeal portal.
  *
- * Submitting requires proving ownership of the appealed account: the player
- * signs in through Steam OpenID (a banned player without a panel role gets a
- * `self_service` session, see `lib/authenticated-player.ts`), and the appeal
- * is filed for that session's SteamID64. An anonymous caller gets `401`, and
- * a `steam_id64` in the body that differs from the login gets
- * `403 steam_id_mismatch` (#40, finding #234): before this, anyone could open
- * an appeal in a victim's name, keep its tracking token, block the victim's
- * own appeal with `409` and burn their per-SteamID daily quota. The `409
- * appeal_already_open` answer now only ever reaches the account's owner.
+ * Submitting requires proving ownership of the appealed account: the player signs in through Steam
+ * OpenID (a banned player without a panel role gets a `self_service` session, see
+ * `lib/authenticated-player.ts`) and the appeal is filed for that session's SteamID64. An anonymous
+ * caller gets `401`, and a `steam_id64` in the body that differs from the login gets `403
+ * steam_id_mismatch`, so `409 appeal_already_open` only ever reaches the account's owner.
  *
- * Submission is audited through an explicit {@link writeAuditEntry} with the
- * verified player as a `steam` actor. Submitting still answers `201` whether
- * or not the player holds an active ban, so the portal does not reveal ban
- * state. The status route stays anonymous — the tracking token is the
- * credential — and projects only the five applicant-facing fields, answering
- * a single `404 appeal_not_found` for both an unknown and somebody else's
- * token.
+ * Submission is audited through an explicit {@link writeAuditEntry} with the verified player as a
+ * `steam` actor, and answers `201` whether or not the player holds an active ban, so the portal
+ * does not reveal ban state. The status route stays anonymous (the tracking token is the
+ * credential), projects only the five applicant-facing fields, and answers a single `404
+ * appeal_not_found` for both an unknown and somebody else's token.
  */
 const publicAppealsRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();

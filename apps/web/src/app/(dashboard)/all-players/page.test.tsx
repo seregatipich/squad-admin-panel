@@ -99,10 +99,8 @@ function mockFetch(opts: MockOptions = {}): {
     if (url.startsWith('/api/v1/players')) {
       listUrls.push(url);
       const source = opts.players ?? PLAYERS_RESPONSE;
-      // Mirrors GET /api/v1/players' own `q` search (nickname, SteamID64, EOS
-      // ID) so tests exercise the real contract: the page must send `q` and
-      // rely on the server to filter, not re-filter only the loaded page
-      // itself (#485).
+      // Mirrors GET /api/v1/players' own `q` search (nickname, SteamID64, EOS ID): the page must send
+      // `q` and rely on the server to filter.
       const q = new URL(url, 'http://test').searchParams.get('q')?.toLowerCase().trim();
       const items = q
         ? source.items.filter(
@@ -180,9 +178,8 @@ describe('PlayersPage', () => {
   });
 
   /*
-   * Ожидание строится через `formatAbsolute`, а не через `toLocaleString()`:
-   * второй вариант печатал бы то же, что и страница до починки, и тест прошёл
-   * бы на американском «1/2/2024, 3:04:05 AM» в русской панели.
+  // Ожидание строится через `formatAbsolute`, а не `toLocaleString()`: второй дал бы американский
+  // формат в русской панели.
    */
   it('renders the first_seen_at value in every body row, in the panel format', async () => {
     await renderPage();
@@ -222,8 +219,7 @@ describe('PlayersPage', () => {
     });
   });
 
-  // Regression (#40, #236): the list stopped at 200 players with no way to
-  // reach the rest, and «всего» showed the page size.
+  // Regression: the list stopped at 200 players with no way to reach the rest, and «всего» showed the page size.
   it('shows the server total and pages through players beyond the first 200', async () => {
     const listUrls = await renderPage({ players: { ...PLAYERS_RESPONSE, total: 450 } });
     expect(screen.getByText('всего: 450')).toBeInTheDocument();
@@ -365,9 +361,7 @@ describe('PlayersPage', () => {
   });
 
   /**
-   * The tint is a colour-only cue, so it is not what the test may assert:
-   * the row has to *say* the player carries a mark. That is the badge in the
-   * nickname cell, and only the marked row gets one.
+   * The tint is colour-only, so the test asserts the badge in the nickname cell, which only the marked row gets.
    */
   it('marks the row of a player carrying an active mark', async () => {
     await renderPage({ markSummary: [{ player_id: 'player-1', marks: [MARK_SUSPECT] }] });

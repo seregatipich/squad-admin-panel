@@ -3,9 +3,9 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
 
 /**
- * Migrations 0148-0150: the retention-delete indexes exist, the two unread
- * `audit_log` indexes are gone (the actor index stays: it backs a foreign key)
- * and the churn tables carry their autovacuum thresholds.
+ * Migrations 0148-0150: the retention-delete indexes exist, the two unread `audit_log` indexes are
+ * gone (the actor index stays: it backs a foreign key) and the churn tables carry their autovacuum
+ * thresholds.
  */
 const DATABASE_URL = process.env.DATABASE_URL;
 

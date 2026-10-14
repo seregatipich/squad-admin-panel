@@ -3,9 +3,8 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
 
 /**
- * Migration 0147: the chat archive's `flaggedOnly` list reads a partial index
- * of flagged rows in newest-first order instead of filtering the whole
- * newest-first walk.
+ * Migration 0147: the chat archive's `flaggedOnly` list reads a partial index of flagged rows in
+ * newest-first order instead of filtering the whole newest-first walk.
  */
 const DATABASE_URL = process.env.DATABASE_URL;
 

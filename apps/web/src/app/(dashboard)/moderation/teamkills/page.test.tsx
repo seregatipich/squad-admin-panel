@@ -169,8 +169,6 @@ describe('TeamkillsBrowser moderation column', () => {
             ),
           );
         }
-        // A fetch honoring AbortSignal rejects once the caller aborts it,
-        // exactly like the real browser fetch the fixed component relies on.
         const signal = init?.signal;
         return new Promise<Response>((resolve, reject) => {
           allRequest.resolve = () =>
@@ -181,7 +179,6 @@ describe('TeamkillsBrowser moderation column', () => {
       vi.stubGlobal('fetch', fetchMock);
 
       const { rerender } = render(<TeamkillsBrowser />);
-      // The "all" request is now in flight but not yet resolved.
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
 
       mockUseSearchParams.mockReturnValue(
@@ -190,8 +187,6 @@ describe('TeamkillsBrowser moderation column', () => {
       rerender(<TeamkillsBrowser />);
       await screen.findAllByText('Charlie TK');
 
-      // Now let the stale "all" response resolve, after the newer one, and
-      // give its `res.json()` a moment to actually run.
       allRequest.resolve?.();
       await new Promise((resolve) => setTimeout(resolve, 50));
 

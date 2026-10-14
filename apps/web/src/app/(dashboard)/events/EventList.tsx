@@ -15,12 +15,8 @@ import {
 import { type EventListItem, formatDateTime, kindLabel, shortServerName } from './helpers';
 
 /**
- * Тон пилюли типа события.
- *
- * Повторяет разбиение `kindTone` из `helpers.ts`, но выдаёт тон дизайн-системы,
- * а не строку классов: помощник — общий модуль со своим владельцем, и цвета
- * оформления в нём остаются те, что были. Смысл всё равно несёт подпись
- * `kindLabel`, а не цвет (§5).
+ * Тон пилюли типа события: повторяет разбиение `kindTone` из `helpers.ts`, но выдаёт тон
+ * дизайн-системы, а не классы; смысл несёт подпись `kindLabel`.
  */
 function kindBadgeTone(kind: string): BadgeTone {
   if (kind.startsWith('server.crashed') || kind.endsWith('.failed')) return 'crit';

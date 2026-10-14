@@ -34,14 +34,12 @@ function readRoleExpiryNotification(event: AlertTriggeredEvent): RoleExpiryNotif
 }
 
 /**
- * VIPSUB-4 (#170): surfaces `role_expiring` reminder frames from the live bus.
- * Несколько напоминаний подряд ложатся стопкой (не больше {@link MAX_NOTIFICATIONS}).
- * The server only fans these frames out to sockets holding `can_assign_roles`
- * (`apps/api/src/routes/live.ts`); this client-side filter is defense-in-depth.
+ * Показывает кадры `role_expiring` из live-шины стопкой (не больше {@link MAX_NOTIFICATIONS}).
+ * Сервер отдаёт их только сокетам с `can_assign_roles` (`apps/api/src/routes/live.ts`);
+ * клиентский фильтр — вторая линия защиты.
  *
- * Позицию задаёт общая область `ToastRegion` в layout панели, поэтому здесь
- * остаётся только `pointer-events-auto` — область намеренно не перехватывает
- * указатель, и вернуть перехват обязано каждое уведомление.
+ * Позицию задаёт `ToastRegion`, который не перехватывает указатель, поэтому каждое
+ * уведомление возвращает перехват через `pointer-events-auto`.
  */
 export function RoleExpiryToast() {
   const [notifications, setNotifications] = useState<RoleExpiryNotification[]>([]);

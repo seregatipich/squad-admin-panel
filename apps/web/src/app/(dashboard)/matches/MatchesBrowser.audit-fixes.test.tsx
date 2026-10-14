@@ -21,8 +21,6 @@ vi.mock('@/lib/use-live-bus', () => ({
 import { MatchesBrowser } from './MatchesBrowser';
 
 beforeEach(() => {
-  // happy-dom does not implement IntersectionObserver; the infinite-scroll
-  // sentinel only needs a no-op stand-in for these tests.
   class FakeIntersectionObserver {
     observe() {}
     disconnect() {}
@@ -132,7 +130,6 @@ describe('MatchesBrowser — open match row (#584)', () => {
 
     await vi.advanceTimersByTimeAsync(65_000);
 
-    // The open row's live duration keeps advancing…
     await vi.waitFor(() => expect(screen.getAllByText('1ч 0м')).toHaveLength(1));
     // …and the one instance left is the closed match's untouched, fixed duration.
     expect(screen.getByText('Closed_Layer').closest('tr')).toHaveTextContent('1ч 0м');
@@ -272,7 +269,6 @@ describe('MatchesBrowser — scroll restore with a failing page (#586)', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    // The browser's Back button brought the operator here from a match card.
     window.dispatchEvent(new PopStateEvent('popstate'));
     render(<MatchesBrowser />);
 

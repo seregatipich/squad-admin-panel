@@ -20,9 +20,12 @@
 #           a runner (no workflow has a pull_request trigger).
 #
 # Every runner lives in actions-runners.slice, which caps CPU and memory for
-# all of them together so a CI run cannot starve the stand. Override the caps
-# with RUNNER_CPU_QUOTA (default 500%, i.e. five cores) and RUNNER_MEMORY_MAX
-# (default 8G). Containers a job starts run under dockerd, outside the slice;
+# all of them together so a CI run cannot starve the stand: above
+# RUNNER_MEMORY_HIGH (default 5G) the kernel reclaims and throttles the runners
+# instead of letting the whole host run out, RUNNER_MEMORY_MAX (default 7G) is
+# the hard cap, and RUNNER_CPU_QUOTA (default 500%, i.e. five cores) caps CPU.
+# The runners' processes also carry OOMScoreAdjust=500, so if the host itself
+# runs out of memory the kernel kills a CI process before a stand container. Containers a job starts run under dockerd, outside the slice;
 # the workflows give them their own --cpus/--memory limits.
 set -euo pipefail
 
@@ -31,7 +34,8 @@ RUNNER_VERSION="${RUNNER_VERSION:-2.338.0}"
 RUNNER_SHA256="${RUNNER_SHA256:-af4b794c1bc41d73d40535e3fe092a39f9679cd8d965954c2aca25a05ca41d32}"
 RUNNER_ROOT="${RUNNER_ROOT:-/opt/actions-runner}"
 CPU_QUOTA="${RUNNER_CPU_QUOTA:-500%}"
-MEMORY_MAX="${RUNNER_MEMORY_MAX:-8G}"
+MEMORY_HIGH="${RUNNER_MEMORY_HIGH:-5G}"
+MEMORY_MAX="${RUNNER_MEMORY_MAX:-7G}"
 CI_USER=gha-ci
 
 fatal() {
@@ -97,13 +101,14 @@ sudo -u "$user" -H bash -c 'cd "$1" && ./config.sh --unattended --replace \
   --url "https://github.com/$2" --token "$3" --name "$4" --labels "$5" --work _work' \
   _ "$dir" "$REPO" "$token" "$name" "$label"
 
-echo "==> Writing actions-runners.slice (CPUQuota=$CPU_QUOTA, MemoryMax=$MEMORY_MAX) and $unit"
+echo "==> Writing actions-runners.slice (CPUQuota=$CPU_QUOTA, MemoryHigh=$MEMORY_HIGH, MemoryMax=$MEMORY_MAX) and $unit"
 sudo tee /etc/systemd/system/actions-runners.slice >/dev/null <<EOF
 [Unit]
 Description=GitHub Actions self-hosted runners (shared CPU and memory cap)
 
 [Slice]
 CPUQuota=$CPU_QUOTA
+MemoryHigh=$MEMORY_HIGH
 MemoryMax=$MEMORY_MAX
 EOF
 sudo tee "/etc/systemd/system/$unit" >/dev/null <<EOF
@@ -115,15 +120,19 @@ Wants=network-online.target
 [Service]
 User=$user
 WorkingDirectory=$dir
-ExecStart=$dir/run.sh
+ExecStart=$dir/bin/runsvc.sh
 Slice=actions-runners.slice
 Nice=10
+OOMScoreAdjust=500
 IOSchedulingClass=best-effort
 IOSchedulingPriority=7
 Restart=always
 RestartSec=10
-# run.sh forwards SIGTERM to the listener, which finishes or cancels the job.
-KillMode=process
+# runsvc.sh (the runner's own service entrypoint) turns SIGTERM into SIGINT for
+# the listener, which finishes or cancels its job; whatever is still running
+# after TimeoutStopSec is killed with the whole cgroup, so a restart never
+# leaves a second listener polling for jobs in the same work directory.
+KillMode=mixed
 KillSignal=SIGTERM
 TimeoutStopSec=5min
 

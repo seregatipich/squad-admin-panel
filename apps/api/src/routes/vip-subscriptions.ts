@@ -85,7 +85,7 @@ const vipSubscriptionRoutes: FastifyPluginAsync = async (app) => {
       .where(eq(vipTiers.id, tierId))
       .limit(1);
     if (!tier) return { ok: false, reason: 'tier_not_found' };
-    // A deactivated tier is off sale everywhere, not just hidden from /me/tiers (#363).
+    // A deactivated tier is off sale everywhere, not just hidden from /me/tiers.
     if (!tier.isActive || tier.priceBonuses == null || tier.defaultDays == null) {
       return { ok: false, reason: 'tier_not_purchasable' };
     }

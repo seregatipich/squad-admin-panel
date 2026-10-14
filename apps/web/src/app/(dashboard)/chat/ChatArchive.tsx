@@ -70,11 +70,8 @@ interface ServerOption {
 }
 
 /**
- * Тон пилюли канала.
- *
- * `helpers.ts` хранит для каждого канала готовую строку классов, но это общий
- * модуль со своим владельцем; здесь канал переводится в тон дизайн-системы.
- * Цвет только различает соседние категории (§5) — смысл несёт подпись.
+ * Тон пилюли канала: `helpers.ts` хранит готовые классы, но это общий модуль, поэтому здесь
+ * канал переводится в тон дизайн-системы; смысл несёт подпись.
  */
 const NO_SERVERS: ServerOption[] = [];
 
@@ -101,16 +98,14 @@ export function ChatArchive() {
   const [liveRows, setLiveRows] = useState<ChatRow[]>([]);
   const [liveEnabled, setLiveEnabled] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  // The filters a pending/in-flight head refetch is valid for; null while the
-  // live feed is off. A refetch whose filters no longer match is discarded.
+  // The filters a pending head refetch is valid for (null while the live feed is off); a mismatching refetch is discarded.
   const headRefetchFiltersRef = useRef<ChatFilters | null>(null);
   const headRefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const serversResource = useApiResource<{ items?: ServerOption[] }>('/api/v1/servers');
   const servers = serversResource.data?.items ?? NO_SERVERS;
 
-  // BANNAME-3 — derives the «Забанить ник» button's visibility the same way
-  // servers/[id]/page.tsx does: from the squad `ban` permission on /api/v1/me.
+  // Visibility of «Забанить ник» derives from the squad `ban` permission on /api/v1/me, as in servers/[id]/page.tsx.
   const canBan = useMe().me?.squad_permissions?.includes('ban') ?? false;
 
   const serverNames = useMemo(() => {
@@ -145,10 +140,9 @@ export function ChatArchive() {
     };
   }, [liveOn, filters]);
 
-  // The archive matches the player filter against past nicknames, SteamID64 and
-  // EOS ID, which a live frame cannot be checked against. While it is active the
-  // frame only triggers a throttled refetch of the archive head through the same
-  // endpoint and filters, and the new rows are merged into the list.
+  // The archive matches the player filter against past nicknames, SteamID64 and EOS ID, which a
+  // live frame cannot be checked against; while it is active a frame only triggers a throttled
+  // refetch of the archive head through the same endpoint, merged into the list.
   const scheduleHeadRefetch = useCallback(() => {
     if (headRefetchTimerRef.current) return;
     headRefetchTimerRef.current = setTimeout(async () => {

@@ -29,32 +29,17 @@ async function isSetupCompleted(): Promise<boolean> {
 }
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
-  // The two reads do not depend on each other, so they run side by side; the
-  // redirects below keep their order: no session, then no panel access, then
-  // unfinished setup.
   const [me, setupCompleted] = await Promise.all([requireSession(), isSetupCompleted()]);
 
-  // VIPSUB-5 (#171) made a session possible for a player without
-  // `panel_access`, and `GET /api/v1/me` is `selfService`, so `requireSession()`
-  // now succeeds for one. `/` already routes such a player to `/me`
-  // (`apps/web/src/app/page.tsx`), but that only covers the post-login hop —
-  // reaching a `(dashboard)` URL directly would otherwise render this shell
-  // around content every panel-gated route answers 401 for. Same panel check as
-  // the root page: `derivePanelPermissions` (`apps/api/src/lib/rbac.ts`) grants
-  // the whole non-gated catalogue to anyone with `panel_access`, so an empty set
-  // proves its absence.
-  //
-  // Deliberately outside the try/catch below: `redirect()` aborts by throwing,
-  // and that bare `catch` would swallow it.
+  // A session is possible without `panel_access` (`GET /api/v1/me` is `selfService`), and
+  // every panel-gated route answers 401 for such a player. An empty permission set proves the
+  // absence (`derivePanelPermissions` grants the non-gated catalogue to anyone with
+  // `panel_access`). Outside the try/catch below: `redirect()` aborts by throwing.
   if (me.permissions.length === 0) redirect('/me');
 
-  // #225: `redirect()` signals by throwing, so it stays outside the try/catch
-  // in `isSetupCompleted`, which would swallow its control-flow error.
+  // `redirect()` signals by throwing, so it stays outside the try/catch in `isSetupCompleted`.
   if (!setupCompleted) redirect('/setup');
 
-  // Navigation is a top bar, not a side column: the panel's work is wide
-  // tables, and a sidebar would spend a fixed slice of every screen on links
-  // that are read once per session.
   return (
     <div className="min-h-screen">
       <SkipToContent />

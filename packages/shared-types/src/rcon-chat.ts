@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * The in-game chat feed from worker-rcon to worker-log-ingest (#2).
+ * The in-game chat feed from worker-rcon to worker-log-ingest.
  *
  * Current Squad builds do not write chat to SquadGame.log; the only live
  * producer is the RCON broadcast worker-rcon listens to. Everything that

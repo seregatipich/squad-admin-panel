@@ -73,8 +73,6 @@ describe('GET /api/v1/auth/steam/login', () => {
     expect(location).toMatch(/openid\.return_to=.*n%3D[\w-]+/);
   });
 
-  // #40, finding #234: the ban-appeal portal sends a banned player through a
-  // Steam login and needs them back on /appeal, not on /me.
   async function storedNonce(res: { headers: Record<string, unknown> }) {
     const cookieHeader = (res.headers['set-cookie'] ?? '') as string | string[];
     const flat = Array.isArray(cookieHeader) ? cookieHeader.join('\n') : cookieHeader;
@@ -138,8 +136,6 @@ describe('GET /api/v1/auth/steam/callback', () => {
       cookies: { '__Host-steam-nonce': 'expected' },
     });
     expect(res.statusCode).toBe(400);
-    // #1233 — without `Secure` the browser ignores the deletion of a
-    // `__Host-` cookie and the spent nonce stays on the client.
     const cookieHeader = (res.headers['set-cookie'] ?? '') as string | string[];
     const headers = Array.isArray(cookieHeader) ? cookieHeader : [cookieHeader];
     const deletion = headers.find((header) => header.startsWith('__Host-steam-nonce=;'));
@@ -197,8 +193,6 @@ describe('GET /api/v1/auth/steam/callback', () => {
     expect(flat).toMatch(/__Host-sid=s_/);
   });
 
-  // #53 (#1188): profile enrichment is best-effort, yet a hung Steam Web API
-  // used to hold the login callback for undici's 300 s default.
   it('a hung Steam profile lookup does not block login past its short deadline', async () => {
     await h.cleanup();
     h = await buildApp({ dbUrl: schemaInfo.url, steamApiKey: 'test-key' });
@@ -252,7 +246,7 @@ describe('GET /api/v1/auth/steam/callback', () => {
     expect(flat).toMatch(/__Host-sid=s_/);
   }, 20_000);
 
-  // #115: with no Steam Web API key the profile lookup yields nothing; the
+  // With no Steam Web API key the profile lookup yields nothing; the
   // login must not overwrite the stored nickname with the 'Player NNNN' stand-in.
   it('keeps the stored nickname when the profile lookup yields nothing', async () => {
     const STEAM_ID = '76561198000000115';
@@ -456,12 +450,10 @@ describe('GET /api/v1/auth/steam/callback', () => {
     },
   );
 
-  // VIPSUB-5 (#171) deliberately replaces the two assertions that used to pin
+  // VIPSUB-5 deliberately replaces the two assertions that used to pin
   // "no panel access ⇒ no session at all". Self-service requires a session for
   // a player whose role has no `panel_access`, so the callback now mints one
   // with scope `self_service` and sends them to `/me` instead of `/no-access`.
-  // The panel stays unreachable for that session — enforced in
-  // `plugins/auth.ts` and proved by `test/security/self-service-session.test.ts`.
   it('player without role gets a self-service session and lands on /me (sentinel already claimed)', async () => {
     await h.db.update(panelMeta).set({ firstOwnerClaimed: true }).where(eq(panelMeta.id, 1));
     const NONCE = 'noaccess-nonce';

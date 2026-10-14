@@ -53,8 +53,7 @@ afterEach(() => {
 });
 
 describe('MediaPublishControl — rendering from the evidence listing', () => {
-  // Regression (#444): every instance used to fetch its own publications on
-  // mount; the evidence listing now carries them.
+  // Regression: every instance fetched its own publications on mount; the listing carries them.
   it(
     'renders the embedded publications without a request of its own',
     async () => {
@@ -147,8 +146,7 @@ describe('MediaPublishControl — rendering from the evidence listing', () => {
 });
 
 describe('MediaPublishControl — permission gating', () => {
-  // Regression (#440): a reader without can_manage_media was offered the
-  // button and only learned on submit, through a generic failure.
+  // Regression: a reader without can_manage_media was offered the button and failed on submit.
   it(
     'offers no publish action to a viewer without can_manage_media',
     () => {
@@ -191,7 +189,7 @@ describe('MediaPublishControl — permission gating', () => {
 });
 
 describe('MediaPublishControl — live status', () => {
-  // Regression (#444): a queued/uploading status used to hang until a reload.
+  // Regression: a queued/uploading status hung until a reload.
   it(
     'polls while a publication is pending and stops once it settles',
     async () => {
@@ -410,7 +408,6 @@ describe('MediaPublishControl — a failed publication can be retried, not stuck
       expect(url).toBe('/api/v1/media/media-1/publications/youtube');
       expect(init.method).toBe('DELETE');
 
-      // Once removed, the destination is free again and the publish action returns.
       await screen.findByRole('button', { name: 'Опубликовать' });
     },
     TEST_TIMEOUT_MS,

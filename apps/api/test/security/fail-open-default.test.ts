@@ -68,7 +68,7 @@ beforeAll(async () => {
   });
 
   // A player with no role at all: the session resolves but holds no
-  // panel_access, so the auth hook drops it to anonymous (#33).
+  // panel_access, so the auth hook drops it to anonymous.
   const [noRolePlayer] = await h.db
     .insert(players)
     .values({

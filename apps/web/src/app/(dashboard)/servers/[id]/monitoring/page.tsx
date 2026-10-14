@@ -24,7 +24,6 @@ const RANGE_MS: Record<Range, number> = {
   '24h': 86_400_000,
 };
 
-/** Подписи периода — рядом с сегментированным переключателем, а не в разметке. */
 const RANGE_ITEMS = [
   { value: '1h', label: '1 ч' },
   { value: '6h', label: '6 ч' },

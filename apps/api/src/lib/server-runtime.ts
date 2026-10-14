@@ -18,10 +18,7 @@ export function isExternalRuntime(runtime: string | null | undefined): boolean {
   return runtime === 'external';
 }
 
-/**
- * Sends the 409 `external_server` answer. Returns the body so a handler can
- * `return rejectExternalServer(reply)`.
- */
+/** Sends the 409 `external_server` answer and returns the body: `return rejectExternalServer(reply)`. */
 export function rejectExternalServer(reply: FastifyReply): typeof EXTERNAL_SERVER_ERROR {
   reply.code(409);
   return EXTERNAL_SERVER_ERROR;

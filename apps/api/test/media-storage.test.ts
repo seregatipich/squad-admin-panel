@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MediaSizeLimitExceededError, storeMediaUpload } from '../src/lib/media-storage.js';
 
 /**
- * Regression (#40, #196): `@fastify/multipart` caps a part at
+ * Regression: `@fastify/multipart` caps a part at
  * `limits.fileSize` by ending the stream early with `file.truncated = true`
  * instead of erroring. `storeMediaUpload` counted bytes against the same
  * limit, so its size check could never fire and a cut-off video was stored

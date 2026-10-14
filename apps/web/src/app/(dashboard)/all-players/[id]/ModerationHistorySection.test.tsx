@@ -68,8 +68,7 @@ describe('ModerationHistorySection', () => {
     expect(screen.getByText(/27\.07\.2026/)).toBeInTheDocument();
   });
 
-  // Regression (#441): the section used to fetch only the API's first page
-  // (50 rows) and present its length as the whole history.
+  // Regression: the section fetched only the API's first page (50 rows) and presented it as the whole history.
   it('pages through the history with the cursor of the last row shown', async () => {
     const firstPage = Array.from({ length: 51 }, (_, index) =>
       action({ id: `action-${index + 1}`, reason: `reason-${index + 1}` }),
@@ -203,7 +202,7 @@ describe('ModerationHistorySection', () => {
     expect(screen.queryByRole('button', { name: 'Открепить' })).not.toBeInTheDocument();
   });
 
-  // Regression (#446): one click used to fire the DELETE with no confirmation.
+  // Regression: one click fired the DELETE with no confirmation.
   it('asks for confirmation and sends nothing when the operator backs out', async () => {
     const fetchMock = stubFetch({
       actions: [action({ evidence: [evidence()], evidence_count: 1 })],
@@ -248,7 +247,7 @@ describe('ModerationHistorySection', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Открепить доказательство' }));
 
     await waitFor(() => expect(screen.queryByText('Аимбот на записи')).not.toBeInTheDocument());
-    // Regression (#446): the evidence section must learn about the detach.
+    // Regression: the evidence section must learn about the detach.
     expect(onEvidenceDetached).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/media/media-1/links?entity_type=moderation_action&entity_id=action-1',

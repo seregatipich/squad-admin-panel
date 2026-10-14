@@ -11,11 +11,9 @@ import {
 } from './helpers/isolated-database.js';
 
 /**
- * Migrations 0132-0135 (issues #77, #1089, #1084): the append-only tables'
- * foreign keys, the audit_log id order, config_versions parent integrity,
- * redundant and missing indexes, the ban-appeal tracking token at rest and the
- * events NOTIFY trigger. The v2 hash form and TRUNCATE guards are covered by
- * audit-integrity.test.ts. Runs against this worker's migrated clone.
+ * Migrations 0132-0135: the append-only tables' foreign keys, the audit_log id order,
+ * config_versions parent integrity, redundant and missing indexes, the ban-appeal tracking token at
+ * rest and the events NOTIFY trigger.
  */
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -135,8 +133,8 @@ describeIfDb('audit_log hash chain', () => {
 
   it('stays linear in id order when an inserter took its id before a later one took the lock', async () => {
     const first = await insertAudit('integrity.chain.first');
-    // A concurrent session that drew its id from the sequence but has not
-    // reached the trigger's advisory lock yet.
+    // A concurrent session that drew its id from the sequence but has not reached the trigger's
+    // advisory lock yet.
     const { reserved } = defined(
       (
         await sql<{ reserved: string }[]>`
@@ -147,8 +145,8 @@ describeIfDb('audit_log hash chain', () => {
     const late = await insertAudit('integrity.chain.late', BigInt(reserved));
 
     expect(late).toBeGreaterThan(overtaking);
-    // Each insert draws exactly one sequence value (no column default is
-    // consumed before the trigger assigns the id).
+    // Each insert draws exactly one sequence value (no column default is consumed before the
+    // trigger assigns the id).
     expect([BigInt(reserved), overtaking, late]).toEqual([first + 1n, first + 2n, first + 3n]);
     const breaks = await sql<{ id: string }[]>`
       SELECT id::text AS id FROM (
@@ -359,8 +357,8 @@ describeIfDb('upgrading a populated 0118 database', () => {
                prev_hash IS NOT DISTINCT FROM lag(row_hash) OVER (ORDER BY id) AS linked
         FROM audit_log ORDER BY id`;
       expect(chain.map((row) => row.id)).toEqual(['1', '2', '3']);
-      // Existing rows keep the v1 form and still verify; the new row is v2
-      // and continues the chain from the last v1 row.
+      // Existing rows keep the v1 form and still verify; the new row is v2 and continues the chain
+      // from the last v1 row.
       expect(chain.map((row) => row.version)).toEqual([1, 1, 2]);
       expect(chain.filter((row) => row.version === 1).every((row) => row.v1_ok)).toBe(true);
       expect(chain.every((row) => row.linked)).toBe(true);

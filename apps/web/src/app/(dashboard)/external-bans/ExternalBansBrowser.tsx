@@ -158,7 +158,6 @@ export function ExternalBansBrowser() {
     navigate({ q: '', permanentOnly: false, sourceId: '' });
   }
 
-  // Слот сброса у `Toolbar` — пара «обработчик + подпись» или ничего.
   const resetProps: ToolbarProps = filtersApplied
     ? { onReset: resetFilters, resetLabel: 'Сбросить фильтр' }
     : {};

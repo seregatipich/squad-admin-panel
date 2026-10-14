@@ -10,7 +10,6 @@ import fp from 'fastify-plugin';
 const WEBSOCKET_MAX_PAYLOAD_BYTES = 4096;
 
 interface WebSocketPluginOptions {
-  /** The panel's public URL (`PANEL_PUBLIC_URL`); only its origin is used. */
   allowedOrigin: string;
 }
 

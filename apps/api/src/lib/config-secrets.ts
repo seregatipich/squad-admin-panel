@@ -6,20 +6,19 @@ import { LICENSE_KEY_MASK } from './license-cfg.js';
 import { readRconPassword } from './sidecar-config.js';
 
 /**
- * Secret-bearing config files and the key whose value is a secret (#10).
+ * Secret-bearing config files and the key whose value is a secret.
  *
- * `Rcon.cfg` carries the RCON password (full game-server admin) and
- * `License.cfg` the Squad license key. Both values stay in the file on disk
- * only: every API response and every `config_versions` row the panel writes
- * carries {@link CONFIG_SECRET_MASK} instead (the table is append-only, so a
- * plaintext row could never be removed).
+ * `Rcon.cfg` carries the RCON password and `License.cfg` the Squad license key.
+ * Both values stay in the file on disk only: every API response and every
+ * `config_versions` row carries {@link CONFIG_SECRET_MASK} instead (the table is
+ * append-only, so a plaintext row could never be removed).
  */
 const SECRET_KEY_BY_FILE: Readonly<Record<string, string>> = {
   'Rcon.cfg': 'Password',
   'License.cfg': 'LicenseKey',
 };
 
-/** Substituted for a secret value; the same mask SRV-6 (#45) uses for the license key. */
+/** Substituted for a secret value; the mask the license key uses. */
 export const CONFIG_SECRET_MASK = LICENSE_KEY_MASK;
 
 function secretLineRe(key: string): RegExp {
@@ -89,10 +88,10 @@ class RconPasswordUnavailableError extends Error {
 }
 
 /**
+/**
  * Thrown when an `Rcon.cfg` write would move `Password=` or `Port=` away from
- * `server_credentials` (#280). The panel's RCON clients (worker-rcon, config
- * reload, graceful-stop broadcast) connect with the credentials row, so a file
- * that disagrees with it locks the panel out of the server after a restart.
+ * `server_credentials`. The panel's RCON clients connect with the credentials
+ * row, so a disagreeing file locks the panel out of the server after a restart.
  */
 class RconCredentialsManagedError extends Error {
   readonly statusCode = 422;
@@ -135,7 +134,7 @@ export async function unmaskRconPassword(
 
 /**
  * Refuses `Rcon.cfg` bytes whose `Password=` or `Port=` differ from
- * `server_credentials` (#280): those two values are panel-managed, and a file
+ * `server_credentials`: those two values are panel-managed, and a file
  * that disagrees with the credentials row splits the RCON secret into two
  * sources of truth. Every other line stays editable. A server without a
  * credentials row has nothing to diverge from and is not checked.

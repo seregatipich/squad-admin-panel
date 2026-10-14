@@ -1,14 +1,6 @@
 /**
- * Suite gates for tests that need Postgres or Redis.
- *
- * Every infrastructure-backed suite used to open with its own copy of
- * `process.env.DATABASE_URL ? describe : describe.skip`. A runner that lost its
- * database then reported a green run in which those suites had silently not
- * run. These gates keep the local convenience (no database, suite skipped) and
- * remove the silence: the skip is announced, and under `CI` it is an error.
- *
- * The helper lives beside the other cross-package test helpers because worker
- * and API suites import them by relative path as well.
+ * Suite gates for tests that need Postgres or Redis. A runner that lost its database then reported
+ * a green run in which those suites had silently not run.
  */
 import { describe } from 'vitest';
 
@@ -35,11 +27,9 @@ const vitestRuntime: SuiteGateRuntime = {
 };
 
 /**
- * Builds a suite declarer that runs only when every named variable is set.
- *
- * With a variable missing, the declarer throws while the file is being
- * collected when `CI` is set, so a runner without its services cannot go green
- * by skipping; otherwise it declares the suite skipped and warns with the
+ * Builds a suite declarer that runs only when every named variable is set. With a variable missing,
+ * the declarer throws while the file is being collected when `CI` is set, so a runner without its
+ * services cannot go green by skipping; otherwise it declares the suite skipped and warns with the
  * suite's name.
  *
  * @param requiredVariables - Environment variables that must all be non-empty.

@@ -153,12 +153,10 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
     },
   );
 
-  // BANNAME-3: lets any surface (player card, live roster, chat) check
-  // whether a nickname currently matches an active rule, so a «Ник забанен»
-  // badge / «Разбанить ник» action can be offered in place, without
-  // duplicating the enforcement matcher. Loads active rules in the same
-  // `created_at, id` order the log-ingest worker's rule cache uses, so the
-  // badge never disagrees with what actually gets kicked.
+  // Lets any surface (player card, live roster, chat) check whether a nickname matches an active
+  // rule, so a «Ник забанен» badge / «Разбанить ник» action can be offered in place without
+  // duplicating the enforcement matcher. Loads active rules in the same `created_at, id` order the
+  // log-ingest worker's rule cache uses, so the badge never disagrees with what actually gets kicked.
   fast.get(
     '/api/v1/banned-names/check',
     { schema: { querystring: checkQuery }, config: { permissions: ['player:view'], audit: false } },
@@ -177,7 +175,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
         .orderBy(asc(bannedNameRules.createdAt), asc(bannedNameRules.id));
       // The CHECK constraints make an unknown match_type/action unreachable;
       // should one appear, fail loudly rather than silently re-reading a
-      // regex rule as `exact` (#121).
+      // regex rule as `exact`.
       const activeRules = rows.map((row) => {
         const matchType = row.match_type;
         const action = row.action;
@@ -311,7 +309,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
           throw err;
         }
       }
-      // An empty RETURNING means a concurrent DELETE won the race (#121).
+      // An empty RETURNING means a concurrent DELETE won the race.
       if (!updated) return reply.code(404).send({ error: 'rule_not_found' });
       req.auditSnapshots = { before: snapshot(existing), after: snapshot(updated) };
       const authorRows = updated.createdBy

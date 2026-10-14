@@ -9,7 +9,7 @@ import {
   makeFakeBridge,
 } from './integration/harness.js';
 
-// #20: an install ends with a containerRun that mounts the one shared depot
+// an install ends with a containerRun that mounts the one shared depot
 // volume, exactly like /start. Neither the install request nor the container
 // boot at its end may happen while a depot update rewrites that volume.
 
@@ -147,7 +147,7 @@ describe('POST /api/v1/servers/:id/install during a depot update', () => {
   });
 });
 
-// Regression (#43 finding 321, install path): the depot-init SteamCMD run's
+// Regression (install path): the depot-init SteamCMD run's
 // non-zero exit code was ignored, so the install booted on a broken depot.
 describe('POST /api/v1/servers/:id/install with a failing depot-init run', () => {
   it('fails the install and never boots the container', async () => {

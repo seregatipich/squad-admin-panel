@@ -4,10 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * `toLocaleString()` and friends without an explicit locale format in the
- * *browser's* locale, not the panel's. A Russian panel then printed
- * `8/23/2026, 11:35:00 AM` next to `22.08.2026, 03:33` on the very same screen,
- * and the format changed with the viewer's machine and ICU version — so no
- * screenshot or test could pin it down.
+ * *browser's* locale, not the panel's, so the format varies with the viewer's machine and ICU version.
  *
  * The panel formats through `<DateTime>` / `formatAbsolute` with the
  * `INTL_LOCALE` tag. This test fails the build if a bare call comes back.

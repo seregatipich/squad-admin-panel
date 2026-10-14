@@ -7,9 +7,9 @@ export type BannedNameAction = (typeof BANNED_NAME_ACTIONS)[number];
 export const BANNED_NAME_PATTERN_MAX = 256;
 
 /**
- * Longest nickname `GET /api/v1/banned-names/check` accepts: twice Steam's
- * 32-character persona-name limit, so no real player name is refused while
- * the player-controlled input every regex rule runs against stays bounded.
+ * Longest nickname `GET /api/v1/banned-names/check` accepts: twice Steam's 32-character
+ * persona-name limit, so no real player name is refused while the player-controlled input every
+ * regex rule runs against stays bounded.
  */
 export const BANNED_NAME_NICK_MAX = 64;
 
@@ -36,11 +36,8 @@ function sanitizeKickReasonText(reason: string | null): string {
 }
 
 /**
- * RU+EN kick message shown to a player kicked by a banned-name rule,
- * interpolating the rule's reason. Shared by worker-log-ingest (rule
- * enforcement) and the API's "бан по нику" bulk subject (immediate kick), so
- * the player-facing text cannot drift between the two paths. Not an
- * admin-editable template: the panel has no settings KV for copy.
+ * RU+EN kick message shown to a player kicked by a banned-name rule, interpolating the rule's
+ * reason.
  */
 export function buildBannedNameKickMessage(reason: string | null): string {
   const clean = sanitizeKickReasonText(reason);
@@ -75,34 +72,27 @@ export function validateBannedNamePattern(
 }
 
 /**
- * Most repeating quantifiers (`*`, `+`, `{n,}`, `{n,m}` with `m > 1`) whose
- * atoms can match a common character that one rule may hold. Each one
- * multiplies the backtracking a failed match can do by up to the nickname
- * length: on a {@link BANNED_NAME_NICK_MAX}-character nickname four
- * overlapping `a*` cost ~100 ms and five ~10 s, three stay in single-digit
- * milliseconds.
+ * Most repeating quantifiers (`*`, `+`, `{n,}`, `{n,m}` with `m > 1`) whose atoms can match a
+ * common character that one rule may hold.
  */
 const MAX_OVERLAPPING_REPEATS = 3;
 
 /**
- * Budget for `5 × overlapping repeats + choice points`, where a choice point
- * is an optional atom (`?`, `{0,1}`) or a group (or the whole pattern) with
- * an alternation `|`. Choice points in sequence double the backtracking each
- * (`(?:a|aa)` × 20 took 2.3 s, `a?` × 24 about 0.1 s on 64 characters); a
- * repeat counts as five because 2⁵ ≈ the per-repeat factor on a 64-character
- * nickname. Every shape at the budget measured below ~100 ms.
+ * Budget for `5 × overlapping repeats + choice points`, where a choice point is an optional atom
+ * (`?`, `{0,1}`) or a group (or the whole pattern) with an alternation `|`.
  */
 const MAX_BACKTRACKING_SCORE = 15;
 const REPEAT_SCORE_WEIGHT = 5;
 
-/** Largest class range (`[a-z]`) enumerated for the overlap test; wider ranges count as "any character". */
+/**
+ * Largest class range (`[a-z]`) enumerated for the overlap test; wider ranges count as "any
+ * character".
+ */
 const MAX_ENUMERATED_CLASS_RANGE = 256;
 
 /**
- * Coarse, case-folded set of the characters one atom can match, used only to
- * decide whether two repeated atoms can compete for the same input. `'any'`
- * stands for "too broad to enumerate" (`.`, `\w`, a negated class, a group…),
- * which overlaps every non-empty set; anchors match no character.
+ * Coarse, case-folded set of the characters one atom can match, used only to decide whether two
+ * repeated atoms can compete for the same input.
  */
 type AtomChars = ReadonlySet<string> | 'any';
 
@@ -204,13 +194,7 @@ function readQuantifier(
   return { end, repeats: max > 1, optional: min === 0 && max === 1 };
 }
 
-/**
- * Index just past the escape that starts at `pattern[index]` (a `\`). Escapes
- * longer than two characters are read whole so a quantifier after them is
- * attributed to the right atom: `\xHH`, `\uHHHH`, `\cX` and the property
- * escapes `\p{Name}` / `\P{Name}` (a brace body without digits is never a
- * quantifier, so both the `u` and the legacy reading agree on it).
- */
+/** Index just past the escape that starts at `pattern[index]` (a `\`). */
 function escapeEnd(pattern: string, index: number): number {
   const rest = pattern.slice(index + 1);
   const long =
@@ -328,11 +312,10 @@ export function isSafeBannedNameRegex(pattern: string): boolean {
 }
 
 /**
- * Compiles `pattern` case-insensitively, with the `u` flag when the pattern
- * is valid in Unicode mode — so `\p{Script=Cyrillic}`, `\u{1F600}` and astral
- * characters behave as an operator expects — and in legacy mode otherwise, so
- * rules stored before the `u` flag was used (e.g. with an identity escape
- * such as `\-` outside a class) keep matching exactly as before.
+ * Compiles `pattern` case-insensitively, with the `u` flag when the pattern is valid in Unicode
+ * mode — so `\p{Script=Cyrillic}`, `\u{1F600}` and astral characters behave as an operator expects
+ * — and in legacy mode otherwise, so rules stored before the `u` flag was used (e.g. with an
+ * identity escape such as `\-` outside a class) keep matching exactly as before.
  *
  * @throws SyntaxError when the pattern is invalid in both modes.
  */
@@ -345,12 +328,11 @@ function compileRegexPreferringUnicode(pattern: string): RegExp {
 }
 
 /**
- * Compiles a banned-name regex rule the way every matcher must run it:
- * refused (`null`) when {@link isSafeBannedNameRegex} rejects it or it does
- * not compile — rules stored before a check tightened must not run either —
- * and otherwise case-insensitive, preferring Unicode mode. The log-ingest
- * worker's enforcement matcher and {@link matchBannedName} (the API check and
- * the web preview) both compile through here, so they never disagree.
+ * Compiles a banned-name regex rule the way every matcher must run it: refused (`null`) when
+ * {@link isSafeBannedNameRegex} rejects it or it does not compile — rules stored before a check
+ * tightened must not run either — and otherwise case-insensitive, preferring Unicode mode. The
+ * log-ingest worker's enforcement matcher and {@link matchBannedName} (the API check and the web
+ * preview) both compile through here, so they never disagree.
  *
  * @param pattern - The stored rule pattern.
  * @returns The compiled regex, or `null` for an unsafe or invalid pattern.
@@ -365,21 +347,18 @@ export function createBannedNameRegex(pattern: string): RegExp | null {
 }
 
 /**
- * Invisible format characters a player can splice into a nickname to dodge a
- * plain-text rule: soft hyphen, Mongolian vowel separator, zero-width
- * space/non-joiner/joiner, directional marks, bidi embeddings and isolates,
- * word joiner and invisible operators, and the BOM / zero-width no-break space.
+ * Invisible format characters a player can splice into a nickname to dodge a plain-text rule: soft
+ * hyphen, Mongolian vowel separator, zero-width space/non-joiner/joiner, directional marks, bidi
+ * embeddings and isolates, word joiner and invisible operators, and the BOM / zero-width no-break
+ * space.
  */
 const INVISIBLE_FORMAT_CHARS =
   /[\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
 
 /**
- * Folds text for `exact` and `substring` banned-name comparison: Unicode
- * NFKC (full-width and stylised compatibility letters become plain ones),
- * invisible format characters removed, then lower-cased. Applied to both the
- * rule pattern and the nickname, so `ＡＤＭＩＮ` or `ad\u200Bmin` still hit
- * an `admin` rule. Regex rules see the raw nickname instead, so a rule can
- * still target the invisible or full-width characters themselves.
+ * Folds text for `exact` and `substring` banned-name comparison: Unicode NFKC (full-width and
+ * stylised compatibility letters become plain ones), invisible format characters removed, then
+ * lower-cased.
  *
  * @param text - A rule pattern or a nickname.
  * @returns The folded comparison key.
@@ -389,7 +368,10 @@ export function foldBannedNameText(text: string): string {
 }
 
 const REGEX_CACHE_LIMIT = 512;
-/** Compiled regexes by pattern (see {@link createBannedNameRegex}); `null` marks an unsafe or invalid pattern. */
+/**
+ * Compiled regexes by pattern (see {@link createBannedNameRegex}); `null` marks an unsafe or
+ * invalid pattern.
+ */
 const compiledRegexCache = new Map<string, RegExp | null>();
 
 function compileBannedNameRegex(pattern: string): RegExp | null {
@@ -402,9 +384,9 @@ function compileBannedNameRegex(pattern: string): RegExp | null {
 }
 
 /**
- * Whether one rule matches `nickname`: `exact` and `substring` compare
- * {@link foldBannedNameText} keys, `regex` runs {@link createBannedNameRegex}
- * against the raw nickname. An empty, unsafe or invalid pattern never matches.
+ * Whether one rule matches `nickname`: `exact` and `substring` compare {@link foldBannedNameText}
+ * keys, `regex` runs {@link createBannedNameRegex} against the raw nickname. An empty, unsafe or
+ * invalid pattern never matches.
  */
 export function matchBannedName(
   pattern: string,
@@ -432,13 +414,12 @@ export interface BannedNameRuleForMatch {
 }
 
 /**
- * Finds the first rule matching `nickname`, mirroring the log-ingest worker's
- * evaluation order: exact rules first, then substring, then regex; within a
- * tier, rules are tried in the order they appear in `rules` (callers should
- * pass rules pre-sorted by `created_at`, `id` ascending, and pre-filtered to
- * active rules only — the same order `BannedNameRuleCache` loads). Invalid
- * regex rules never match (matchBannedName swallows compile errors) rather
- * than throwing, so one bad rule can't break a check for every other rule.
+ * Finds the first rule matching `nickname`, mirroring the log-ingest worker's evaluation order:
+ * exact rules first, then substring, then regex; within a tier, rules are tried in the order they
+ * appear in `rules` (callers should pass rules pre-sorted by `created_at`, `id` ascending, and
+ * pre-filtered to active rules only — the same order `BannedNameRuleCache` loads). Invalid regex
+ * rules never match (matchBannedName swallows compile errors) rather than throwing, so one bad rule
+ * can't break a check for every other rule.
  */
 export function findBannedNameRuleMatch<T extends BannedNameRuleForMatch>(
   rules: readonly T[],

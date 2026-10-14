@@ -82,7 +82,6 @@ export function ResourcesSection({ serverId, limits, onSaved }: ResourcesSection
       }
       payload[key] = parsed.value;
     }
-    // Same rule as the API; checking here saves a round trip.
     const soft =
       payload.memory_high_mb !== undefined ? payload.memory_high_mb : limits.memory_high_mb;
     const hard = payload.memory_max_mb !== undefined ? payload.memory_max_mb : limits.memory_max_mb;

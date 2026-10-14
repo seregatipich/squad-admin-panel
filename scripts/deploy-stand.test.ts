@@ -138,7 +138,8 @@ function deployFixture(): DeployFixture {
   );
   mkdirSync(path.join(root, 'docker'));
   writeFileSync(path.join(root, 'docker/compose.stand.yml'), 'services: {}\n');
-  writeFileSync(path.join(root, 'docker/Caddyfile.stand'), '{$APP_DOMAIN} {}\n');
+  writeFileSync(path.join(root, 'docker/compose.base.yml'), 'services: {}\n');
+  writeFileSync(path.join(root, 'docker/Caddyfile'), '{$APP_DOMAIN} {}\n');
   mkdirSync(path.join(root, 'packages/db/drizzle/meta'), { recursive: true });
   writeFileSync(path.join(root, 'packages/db/drizzle/0000_init.sql'), 'CREATE TABLE t ();\n');
   writeFileSync(path.join(root, 'packages/db/drizzle/meta/_journal.json'), '{"entries":[]}\n');
@@ -193,6 +194,17 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     const result = await runAsync('/bin/bash', [script], { env: { APP_DIR: root } });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /\.env\.stand is missing/);
+  });
+
+  it('fails before Docker when a file the stand compose file needs is absent', async () => {
+    for (const missing of ['docker/compose.base.yml', 'docker/Caddyfile']) {
+      const fixture = deployFixture();
+      rmSync(path.join(fixture.root, missing));
+      const result = await deploy(fixture);
+      assert.equal(result.status, 1, missing);
+      assert.match(result.stderr, new RegExp(`${missing.replaceAll('.', '\\.')} is missing`));
+      assert.deepEqual(logLines(fixture.log), [], missing);
+    }
   });
 
   it('refuses a malformed release or image reference before any Docker call', async () => {
@@ -663,8 +675,13 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     assert.equal(existsSync(path.join(fixture.root, '.release.env')), false);
   });
 
-  it('applies a Caddyfile or .env.stand edit even when no image changed', async () => {
-    for (const edited of ['docker/Caddyfile.stand', '.env.stand']) {
+  it('applies a Caddyfile, compose file or .env.stand edit even when no image changed', async () => {
+    for (const edited of [
+      'docker/Caddyfile',
+      'docker/compose.stand.yml',
+      'docker/compose.base.yml',
+      '.env.stand',
+    ]) {
       const fixture = deployFixture();
       assert.equal((await deploy(fixture)).status, 0);
       const first = releaseFile(fixture);
@@ -679,7 +696,7 @@ describe('the stand host release deploy', { concurrency: true }, () => {
         false,
       );
       const recorded = releaseFile(fixture);
-      const hash = edited === '.env.stand' ? 'COMPOSE_CONFIG_SHA' : 'CADDYFILE_SHA';
+      const hash = edited === 'docker/Caddyfile' ? 'CADDYFILE_SHA' : 'COMPOSE_CONFIG_SHA';
       assert.notEqual(recorded[hash], first[hash], edited);
     }
   });

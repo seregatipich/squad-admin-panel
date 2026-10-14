@@ -33,7 +33,7 @@ const WRITE_BODY_LIMIT_BYTES = MAX_CONTENT_CHARS * 4 + 512 * 1024;
 const bodySchema = z.object({
   content: z.string().max(MAX_CONTENT_CHARS),
   message: userMessage.optional(),
-  // Optional lost-update guard (#608): the sha256 the editor's content was
+  // Optional lost-update guard: the sha256 the editor's content was
   // last loaded from. When present, the write is rejected with 409 if the
   // file on disk no longer matches it; the check runs inside the write lock.
   base_sha256: z
@@ -97,7 +97,7 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
       if (!isAllowed(req.params.name)) {
         return reply.code(400).send({ error: 'file_not_in_allowlist' });
       }
-      // SRV-6 (#45): License.cfg is panel-managed and holds the license key in
+      // License.cfg is panel-managed and holds the license key in
       // plaintext on disk. The editor never sees the disk bytes — the response
       // is re-rendered from server_credentials with the key masked.
       if (req.params.name === 'License.cfg') {
@@ -118,7 +118,7 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
         const { content } = await app.bridge.fileRead({
           path: configPath(req.params.id, req.params.name),
         });
-        // #10: the RCON password in Rcon.cfg is masked like the license key;
+        // The RCON password in Rcon.cfg is masked like the license key;
         // the sha still describes the disk bytes so it matches what a PUT
         // reports and what drift detection compares.
         return {
@@ -148,7 +148,7 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
       if (!isAllowed(req.params.name)) {
         return reply.code(400).send({ error: 'file_not_in_allowlist' });
       }
-      // SRV-6 (#45): License.cfg is written exclusively by the server-settings
+      // License.cfg is written exclusively by the server-settings
       // license flow (syncLicenseCfg); an editor PUT would either leak the key
       // into config_versions or clobber the real key on disk.
       if (req.params.name === 'License.cfg') {

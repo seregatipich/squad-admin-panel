@@ -12,7 +12,6 @@ export interface RecomputeServerDailyStatsInput {
   fromDay: string;
   /** Inclusive last UTC day (`YYYY-MM-DD`) to rebuild. */
   toDay: string;
-  /** Clock used to close still-open sessions and to size the in-progress day. */
   now?: Date;
 }
 

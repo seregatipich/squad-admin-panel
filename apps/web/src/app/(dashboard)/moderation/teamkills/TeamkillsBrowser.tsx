@@ -52,7 +52,6 @@ interface ServersResponse {
   items: ServerOption[];
 }
 
-/** Подписи направления для `SortableTh`: примитивы не читают словарь переводов. */
 const NO_SERVERS: ServerOption[] = [];
 
 const SORT_DIRECTION_TEXT = { asc: 'по возрастанию', desc: 'по убыванию' } as const;
@@ -175,7 +174,6 @@ function TeamkillTable({
 }: {
   rows: TeamkillSummaryRow[];
   loading: boolean;
-  /** Выдача сужена фильтром — от этого зависит текст пустого состояния. */
   filtered: boolean;
   filters: TeamkillFilters;
   onResetFilters: () => void;

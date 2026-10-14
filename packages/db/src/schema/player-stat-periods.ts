@@ -37,17 +37,11 @@ export const playerStatPeriods = pgTable(
     bonusPoints: numeric('bonus_points', { mode: 'number' }).notNull().default(0),
   },
   (table) => [
-    // The row identity. There is deliberately no primary key: `server_id` is NULL
-    // for the cross-server rollup row, and a primary key would force it NOT NULL
-    // and rewrite the table. NULLS NOT DISTINCT makes that row unique per player
-    // and period.
+    // The row identity.
     unique('player_stat_periods_identity')
       .on(table.playerId, table.serverId, table.periodType, table.periodStart)
       .nullsNotDistinct(),
-    // One board-ordering index per leaderboard metric. The trailing `player_id`
-    // is the leaderboard tie-break, so `ORDER BY server_id, <metric> DESC,
-    // player_id LIMIT n` (the page query in routes/leaderboards.ts) is an index
-    // walk with no sort, forward for `desc` and backward for `asc`.
+    // One board-ordering index per leaderboard metric.
     index('player_stat_periods_online_idx').on(
       table.periodType,
       table.periodStart,

@@ -20,10 +20,9 @@ const cidr = customType<{ data: string }>({
 });
 
 /**
- * Default scoring weights and confidence thresholds for the ALT-1 candidate
- * engine — tunable at runtime via {@link altDetectionSettings}, but seeded
- * here as both the column defaults and the in-code fallback when the
- * singleton row is absent.
+ * Default scoring weights and confidence thresholds for the candidate engine — tunable at runtime
+ * via {@link altDetectionSettings}, but seeded here as both the column defaults and the in-code
+ * fallback when the singleton row is absent.
  */
 export const ALT_DETECTION_DEFAULT_WEIGHT_SHARED_IP = 50;
 export const ALT_DETECTION_DEFAULT_WEIGHT_SHARED_NAME = 25;
@@ -40,14 +39,16 @@ export const ALT_DETECTION_DEFAULT_HIGH_THRESHOLD = 75;
  * {@link computeAltScore} — never store or read this as a negative number.
  */
 export const ALT_DETECTION_DEFAULT_WEIGHT_COPLAY_OVERLAP = 30;
-/** Rolling-window `overlap_seconds` (see `player_coplay`) at/above which the coplay anti-signal fires. */
+/**
+ * Rolling-window `overlap_seconds` (see `player_coplay`) at/above which the coplay anti-signal
+ * fires.
+ */
 export const ALT_DETECTION_DEFAULT_COPLAY_OVERLAP_THRESHOLD_SECONDS = 36_000;
 
 /**
- * IP/CIDR exclusion list for the ALT-1 candidate engine (VPN exits, CGNAT
- * ranges, internet cafés, …). A shared address covered by an ignored CIDR
- * still surfaces in `matches[]` (with `ignored: true`) but is excluded from
- * `shared_ip_count` and the score's shared-IP signal.
+ * IP/CIDR exclusion list for the candidate engine (VPN exits, CGNAT ranges, internet cafés, …). A
+ * shared address covered by an ignored CIDR still surfaces in `matches[]` (with `ignored: true`)
+ * but is excluded from `shared_ip_count` and the score's shared-IP signal.
  */
 export const altIgnoredIps = pgTable(
   'alt_ignored_ips',
@@ -62,10 +63,9 @@ export const altIgnoredIps = pgTable(
 );
 
 /**
- * Singleton settings row (mirrors {@link coplaySettings}) holding the ALT-1
- * scoring weights and confidence-band thresholds. All four weights are
- * applied as on/off contributions (see `apps/api/src/lib/alt-score.ts`), not
- * scaled by signal magnitude.
+ * Singleton settings row (mirrors {@link coplaySettings}) holding the scoring weights and
+ * confidence-band thresholds. All four weights are applied as on/off contributions (see
+ * `apps/api/src/lib/alt-score.ts`), not scaled by signal magnitude.
  */
 export const altDetectionSettings = pgTable(
   'alt_detection_settings',

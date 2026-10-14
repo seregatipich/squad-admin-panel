@@ -47,8 +47,8 @@ export interface SeedingWindow {
 
 /**
  * Reconstructs the seeding windows for a single server from its ordered
- * `server.seeding_started` / `server.seeding_ended` transitions (SEED-1,
- * #140 — see `apps/workers/src/rcon/seeding.ts`).
+ * `server.seeding_started` / `server.seeding_ended` transitions (see
+ * `apps/workers/src/rcon/seeding.ts`).
  *
  * `transitions` must be sorted ascending by `atSec` and may include, as its
  * first element, the latest transition that occurred strictly before
@@ -225,7 +225,7 @@ export interface AccrueDailyBonusesResult {
   balanceDelta: number;
   /**
    * Bonuses forgiven through compensating `adjust` rows because a negative
-   * recompute delta exceeded a player's remaining balance (#18).
+   * recompute delta exceeded a player's remaining balance.
    */
   shortfallForgiven: number;
 }
@@ -252,7 +252,7 @@ interface PresenceAggRow {
   seed_seconds: number;
 }
 
-/** `events.kind` values for the SEED-1 (#140) seeding state-machine transitions. */
+/** `events.kind` values for the seeding state-machine transitions. */
 const SEEDING_EVENT_KINDS = ['server.seeding_started', 'server.seeding_ended'] as const;
 
 interface SeedingEventRow {
@@ -277,17 +277,17 @@ function toTransition(row: SeedingEventRow): SeedingTransitionEvent {
  *  2. derive `seed_seconds` per (player, server) from the day's connected
  *     sessions (every session overlapping the day, however long ago it
  *     connected — the same rule as {@link recomputeDailyPresence}): for a server that has ever emitted a `server.seeding_started`/
- *     `server.seeding_ended` event (SEED-1, #140), seed time is the
+ *     `server.seeding_ended` event, seed time is the
  *     intersection of the player's connected sessions with that server's
  *     reconstructed seeding windows ({@link computeSeedingWindows} /
  *     {@link computeSeedSecondsWithinWindows}); servers with no seeding
  *     events at all fall back to the legacy concurrency-vs-`seed_threshold`
  *     sweep ({@link computeSeedSecondsByPlayerServer}), preserving behavior
- *     for history predating SEED-1. The result is persisted into
+ *     for history predating seeding events. The result is persisted into
  *     `player_daily_presence.seed_seconds`. This attribution runs regardless
  *     of `economy_settings.economy_enabled`: seeding accounting feeds the
- *     LEAD-6 seeding leaderboard and must not be gated on the monetization
- *     flag (#177);
+ *     seeding leaderboard and must not be gated on the monetization
+ *     flag;
  *  3. if the economy is disabled, stop here — `seed_seconds` is persisted but
  *     no ledger rows or balances are touched;
  *  4. for each player, compute `round(k × seconds / 3600)` per bonus type and
@@ -298,7 +298,7 @@ function toTransition(row: SeedingEventRow): SeedingTransitionEvent {
  *     sessions); when the player already spent it and the balance cannot
  *     absorb the negative delta, the balance stops at zero and the uncovered
  *     part is forgiven with an `adjust` row (`reference = (player_id, day)`),
- *     so one player's spend never fails the whole day's transaction (#18).
+ *     so one player's spend never fails the whole day's transaction.
  *
  * Idempotent: existing accrual rows for the day are deleted and replaced, and
  * the balance is adjusted by the net delta, so re-running for the same day never
@@ -330,7 +330,7 @@ export async function accrueDailyBonuses(
     // regular tick racing a one-off `COPLAY_FULL_REBUILD=1` re-run): without
     // this, two transactions can both DELETE-then-INSERT before either commits,
     // each computing its own `removedSum` against a stale view of the ledger
-    // and double-accruing the day's bonus (#1102).
+    // and double-accruing the day's bonus.
     await tx`SELECT pg_advisory_xact_lock(hashtext('economy-accrual:' || ${day}))`;
 
     const [settings] = await tx<SettingsRow[]>`
@@ -422,7 +422,7 @@ export async function accrueDailyBonuses(
 
     await tx`UPDATE player_daily_presence SET seed_seconds = 0 WHERE day = ${day}::date`;
     // One set-based UPDATE instead of one round-trip per (player, server) key
-    // (#1107): a busy day can have thousands of entries in `seedByKey`.
+    // since a busy day can have thousands of entries in `seedByKey`.
     const seedRows = [...seedByKey]
       .map(([key, seconds]) => {
         const [playerId, serverId] = key.split('|');
@@ -469,10 +469,10 @@ export async function accrueDailyBonuses(
       GROUP BY player_id
     `;
 
-    // Set-based ledger rewrite (#1107): one DELETE, one INSERT, one balance
+    // Set-based ledger rewrite: one DELETE, one INSERT, one balance
     // read and one balance UPDATE for the whole day instead of a round-trip
     // per player, so the `players` row locks are held for milliseconds and VIP
-    // grants (`SELECT ... FOR UPDATE`) no longer queue behind a long loop.
+    // grants (`SELECT ... FOR UPDATE`) do not queue behind a long loop.
     const desiredRows: Array<{
       player_id: string;
       type: (typeof ACCRUAL_TX_TYPES)[number];

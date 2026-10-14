@@ -11,9 +11,7 @@ import { createDecipheriv } from 'node:crypto';
  * imported by the web bundle.
  */
 
-/** Serialized form of one encrypted secret: base64 fields of an AES-256-GCM encryption. */
 export interface EncryptedBlob {
-  /** Version tag; bumped whenever the scheme changes. */
   v: 1;
   /**
    * Key version recorded at encryption time. Informational only: key rotation
@@ -21,11 +19,8 @@ export interface EncryptedBlob {
    * single configured `APP_ENCRYPTION_KEY`.
    */
   kv: number;
-  /** Base64 IV ({@link IV_BYTES} bytes). */
   iv: string;
-  /** Base64 auth tag ({@link AUTH_TAG_BYTES} bytes). */
   tag: string;
-  /** Base64 ciphertext. */
   ct: string;
 }
 

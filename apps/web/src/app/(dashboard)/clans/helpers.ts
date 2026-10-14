@@ -14,10 +14,8 @@ export interface PriorityBadge {
 const DAY_MS = 86_400_000;
 
 /**
- * Maps a clan's `priority_expires_at` to a Russian status badge: no deadline
- * renders as «Бессрочно», a past/now deadline as «Истёк», and a future
- * deadline as «через N дн.» (rounded up so a same-day deadline still reads
- * as at least 1 day away).
+ * Maps a clan's `priority_expires_at` to a Russian badge: no deadline «Бессрочно», past «Истёк»,
+ * future «через N дн.» (rounded up so a same-day deadline reads as at least 1 day).
  */
 export function priorityBadge(
   priorityExpiresAt: string | null,
@@ -39,9 +37,8 @@ export type ClanSortField = 'name' | 'members' | 'priority';
 export type SortOrder = 'asc' | 'desc';
 
 /**
- * Russian reasons for the `error` codes the clan routes answer with
- * (`apps/api/src/routes/clans/`), phrased to follow a prefix such as
- * «Не удалось сохранить изменения: ».
+ * Russian reasons for the `error` codes the clan routes answer with (`apps/api/src/routes/clans/`),
+ * phrased to follow a prefix such as «Не удалось сохранить изменения: ».
  */
 const CLAN_ERROR_REASONS: Record<string, string> = {
   forbidden: 'недостаточно прав',
@@ -66,8 +63,7 @@ const CLAN_ERROR_REASONS: Record<string, string> = {
 };
 
 /**
- * Russian reason for an API error code. An unmapped code is reported as an
- * unknown error rather than echoed: a raw code never reaches the operator.
+ * Russian reason for an API error code; an unmapped code is reported as unknown, never echoed.
  *
  * @param code The `error` field of the response body, or the HTTP status when
  *   the body carried none.

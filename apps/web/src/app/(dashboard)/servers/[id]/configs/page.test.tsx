@@ -118,7 +118,6 @@ vi.mock('next/dynamic', () => ({
 
 import ConfigsPage from './page';
 
-/** Права редактора конфигов: без них «Изменить», сброс и восстановление заблокированы. */
 const WRITE_PERMISSIONS = ['config:edit', 'config:rollback'];
 
 const MANAGED_ROTATION_CONTENT = [
@@ -198,7 +197,6 @@ function installFetch(opts: {
   permissions?: string[];
   drift?: DriftItemFixture[];
   versions?: VersionFixture[];
-  /** Ответ на сохранение; 500 позволяет тесту получить полосу ошибки. */
   putStatus?: number;
 }): FetchCall[] {
   const calls: FetchCall[] = [];
@@ -325,11 +323,9 @@ async function openFile(name: string) {
     fileButton.click();
   });
   await screen.findByTestId('monaco-stub');
-  // flush the onMount effect + the decorations effect it schedules
   await act(async () => {});
 }
 
-/** Файловый стенд на два файла: нужен и переключению файлов, и режиму правки. */
 const BODIES: Record<string, string> = {
   'Server.cfg': '[SquadName]\nServerName="A"\n',
   'MOTD.cfg': 'добро пожаловать\n',
@@ -372,15 +368,11 @@ function installTwoFiles(): FetchCall[] {
   return calls;
 }
 
-/**
- * Снять режим только для чтения: файл открывается на просмотр, правка
- * включается зелёной кнопкой «Изменить» в углу редактора.
- */
+/** Снять режим только для чтения: правка включается кнопкой «Изменить». */
 async function startEditing() {
   await clickButton('Изменить');
 }
 
-/** Нажать кнопку с этим именем и дать React прогнать эффекты. */
 async function clickButton(name: string) {
   const button = await screen.findByRole('button', { name });
   await act(async () => {
@@ -388,7 +380,6 @@ async function clickButton(name: string) {
   });
 }
 
-/** Подтвердить открытый диалог его собственной кнопкой действия. */
 async function confirmDialog(confirmLabel: string) {
   await clickButton(confirmLabel);
 }
@@ -748,7 +739,6 @@ describe('ConfigsPage — CRLF round-trip', () => {
 describe('ConfigsPage — BOM и переводы строк при сохранении', () => {
   const BOM = '﻿';
   const BOM_CRLF_CONTENT = `${BOM}[SquadName]\r\nServerName="X"\r\nMaxPlayers=80\r\n`;
-  /** Что отдаёт Monaco: BOM отбрасывается, переводы строк — единые. */
   const EDITOR_TEXT = '[SquadName]\r\nServerName="X"\r\nMaxPlayers=80\r\n';
 
   function sentBody(calls: FetchCall[]): { content: string; base_sha256?: string } {
@@ -918,7 +908,6 @@ describe('ConfigsPage — config drift (CFG-2 #64)', () => {
     expect(within(banner).getByText('MOTD.cfg')).toBeInTheDocument();
     expect(within(banner).getByRole('button', { name: 'Принять' })).toBeInTheDocument();
     expect(within(banner).getByRole('button', { name: 'Откатить' })).toBeInTheDocument();
-    // drifting files are marked in the file list
     expect(await screen.findByTestId('file-drift-marker')).toBeInTheDocument();
   });
 
@@ -1340,8 +1329,6 @@ describe('ConfigsPage — гонка ответов при переключен�
             ),
           );
         }
-        // Server.cfg's response is deliberately delayed so it can resolve
-        // *after* MOTD.cfg's, even though the operator opened it first.
         if (url.endsWith('/configs/Server.cfg')) return serverCfgResponse;
         if (url.endsWith('/configs/MOTD.cfg')) {
           return Promise.resolve(
@@ -1371,8 +1358,6 @@ describe('ConfigsPage — гонка ответов при переключен�
     await screen.findByTestId('monaco-stub');
     await act(async () => {});
 
-    // The stale Server.cfg response finally arrives after MOTD.cfg is
-    // already open and must be discarded, not painted over MOTD.cfg.
     await act(async () => {
       resolveServerCfg(
         new Response(
@@ -1388,10 +1373,8 @@ describe('ConfigsPage — гонка ответов при переключен�
     });
     await act(async () => {});
 
-    // The editor content must be MOTD's — never Server.cfg's stale payload
-    // landing under MOTD's header (which would then get PUT back to
-    // /configs/MOTD.cfg on save, clobbering the live MOTD with Server.cfg's
-    // text).
+    // The editor content must be MOTD's, never Server.cfg's stale payload (which would be PUT back
+    // to /configs/MOTD.cfg on save).
     expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-value', BODIES['MOTD.cfg']);
   });
 });
@@ -1407,7 +1390,6 @@ describe('ConfigsPage — состояние файла и защита прав
     created_at: '2026-07-26T10:00:00.000Z',
   };
 
-  /** Два файла с историей: у History-запроса всегда одна версия. */
   function installFilesWithHistory(names: string[]): FetchCall[] {
     const calls: FetchCall[] = [];
     const json = (payload: unknown) =>
@@ -1505,7 +1487,6 @@ describe('ConfigsPage — состояние файла и защита прав
  * делает чужая запись, а `onPut`/`onPost` решают, чем ответить на изменение.
  */
 interface ScriptedDisk {
-  /** `null` — файл есть в списке, но читается с 404. */
   [name: string]: { content: string; sha256: string } | null;
 }
 
@@ -1587,7 +1568,6 @@ describe('ConfigsPage — конфликт сохранения (stale_base)', (
     await clickButton('Сохранить');
   }
 
-  /** Диск, на котором первое сохранение упирается в чужую правку. */
   function conflictingDisk(): { disk: ScriptedDisk; calls: () => FetchCall[] } {
     const disk: ScriptedDisk = { 'Server.cfg': { content: 'my base\n', sha256: 'base-sha' } };
     let attempt = 0;
@@ -1710,7 +1690,6 @@ describe('ConfigsPage — сохранение и закрытие страни�
 
     expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-readonly', 'true');
 
-    // Нажатие, успевшее пройти до блокировки редактора.
     await act(async () => {
       editorCapture.onChange?.('saved text\nand more\n');
     });
@@ -1967,7 +1946,6 @@ describe('ConfigsPage — подсветка managed-сегмента после
     await act(async () => {
       screen.getByRole('tab', { name: 'История' }).click();
     });
-    // Новый экземпляр Monaco приходит без декораций прежнего.
     editorCapture.decorations = [];
     await act(async () => {
       screen.getByRole('tab', { name: 'Редактор' }).click();

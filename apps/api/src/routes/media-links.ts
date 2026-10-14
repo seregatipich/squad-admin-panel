@@ -114,7 +114,7 @@ async function loadLinkedFiles(
 /**
  * Loads the `media_publications` rows of a set of media files in one query,
  * grouped by media id, so a listing can embed them instead of the UI fetching
- * each file's publications separately (#444).
+ * each file's publications separately.
  */
 async function loadPublicationsByMedia(
   db: DatabaseClient,
@@ -273,7 +273,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
       );
       // Publications and the caller's `can_manage_media` ride along so the
       // player card renders every publish control from this one response
-      // (#444) and offers «Опубликовать» only to a manager (#440).
+      // and offers «Опубликовать» only to a manager.
       return {
         items: rows.map((row) => ({
           link: serializeMediaLink(row.link),

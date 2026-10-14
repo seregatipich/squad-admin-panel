@@ -1,9 +1,8 @@
 /**
  * The config PUT schema caps `content` at 1 048 576 CHARACTERS, but Fastify's
  * default `bodyLimit` counts BYTES (1 MiB). A Cyrillic file takes two bytes
- * per character in UTF-8, so one above ~500k characters used to be answered
- * with a raw 413 before the schema was consulted. The route now carries its
- * own `bodyLimit` sized for the worst case (4 bytes per character).
+ * per character in UTF-8, so one above ~500k characters would get a raw 413 before the schema was consulted;
+ * the route carries its own `bodyLimit` sized for the worst case (4 bytes per character).
  */
 import Fastify, { type FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';

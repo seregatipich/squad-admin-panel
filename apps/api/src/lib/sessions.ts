@@ -10,13 +10,11 @@ import { z } from 'zod';
 export interface SessionRecord {
   id: string;
   playerId: string;
-  /** When the session was minted; the absolute lifetime cap counts from here. */
   createdAt: Date;
   expiresAt: Date;
   lastActivityAt: Date;
   ip: string | null;
   userAgent: string | null;
-  /** Authority the session carries; see `SESSION_SCOPES` in `@squad/db/schema`. */
   scope: SessionScope;
 }
 
@@ -44,15 +42,12 @@ const cachedSessionSchema = z.object({
 });
 
 /**
- * Key that authenticates this process's session cache entries (#30, finding
- * #1254). Redis is reachable by every local process and by the RNSquadJS
- * sidecar, so an unauthenticated `session:<id>` entry would let anyone who
- * can write Redis mint a session for any player. Each entry carries an
- * HMAC over its session id and contents under this key; an entry that fails
- * the check is treated as a cache miss and the session is re-read from
- * Postgres, which stays the only source of truth. The key never leaves the
- * process, so entries written by an earlier process (before a restart) are
- * simply re-read once from the database.
+ * Key that authenticates this process's session cache entries. Redis is reachable by every local
+ * process and by the RNSquadJS sidecar, so an unauthenticated `session:<id>` entry would let anyone
+ * who can write Redis mint a session for any player. Each entry carries an HMAC over its session id
+ * and contents; an entry that fails the check is a cache miss and the session is re-read from
+ * Postgres, the only source of truth. The key never leaves the process, so entries written before a
+ * restart are simply re-read once.
  */
 const CACHE_MAC_KEY = randomBytes(32);
 
@@ -61,9 +56,7 @@ function cacheMac(tokenId: string, payload: string): Buffer {
 }
 
 /**
- * Minimal live-bus surface needed to push a forced logout. `app.liveBus`
- * satisfies this structurally, so callers pass it directly without coupling
- * this module to the full plugin type.
+ * Minimal live-bus surface needed to push a forced logout; `app.liveBus` satisfies it structurally.
  */
 export interface SessionRevokePublisher {
   publish(event: {
@@ -74,16 +67,11 @@ export interface SessionRevokePublisher {
 }
 
 /**
- * Only an explicit `self_service` yields the restricted scope; anything else
- * resolves to `panel`.
+ * Only an explicit `self_service` yields the restricted scope; anything else resolves to `panel`.
  *
- * That direction is deliberate and safe: the column is `NOT NULL DEFAULT
- * 'panel'` under `sessions_scope_chk`, so an unknown value cannot exist in the
- * database. The only source of a missing value is a Redis cache entry written
- * by a process from before this migration — and every session that existed
- * then was a panel session, because a player without `panel_access` was never
- * issued one. Defaulting those to `self_service` would lock every admin out
- * mid-deploy for no security gain.
+ * Safe because the column is `NOT NULL DEFAULT 'panel'`: the only source of a missing value is an
+ * older Redis cache entry, and every session that existed then was a panel session. Defaulting
+ * those to `self_service` would lock admins out mid-deploy.
  */
 function normalizeScope(value: string | null | undefined): SessionScope {
   return value === 'self_service' ? 'self_service' : 'panel';
@@ -141,13 +129,13 @@ export async function createSession(
 }
 
 /**
- * Resolves a cookie token to its live session, serving from the Redis cache
- * when the cached entry is still within its deadline.
+ * Resolves a cookie token to its live session, serving from the Redis cache while the cached entry
+ * is within its deadline.
  *
- * A cached entry past its `expiresAt` is never trusted to revoke on its own:
- * `touchSession` extends the row in Postgres, so the cache can lag behind a
- * session that is still valid. Such an entry is dropped and the row re-read;
- * only a row that is expired in the database too is deleted (#52).
+ * A cached entry past its `expiresAt` is never trusted to revoke on its own: `touchSession` extends
+ * the row in Postgres, so the cache can lag behind a valid session. Such an entry is dropped and the
+ * row re-read;
+ * only a row that is expired in the database too is deleted.
  *
  * Independently of the sliding deadline, a session older than
  * `absoluteTtlSeconds` (counted from `createdAt`) is revoked and rejected, so
@@ -220,12 +208,9 @@ export async function revokeSession(
 }
 
 /**
- * Revokes every session belonging to `playerId` (DB rows + Redis cache).
- *
- * When a `publisher` is supplied, emits one `session.revoked` live-bus event
- * per revoked session so connected browser tabs for that player are force-
- * logged-out in real time (≤5 s) instead of only noticing on their next
- * request or account-page poll.
+ * Revokes every session belonging to `playerId` (DB rows + Redis cache). With a `publisher`, emits
+ * one `session.revoked` live-bus event per session so open browser tabs are logged out in real
+ * time (up to 5 s) instead of on their next request.
  */
 export async function revokeAllForPlayer(
   db: DatabaseClient,
@@ -300,9 +285,8 @@ export interface TouchSessionInput {
   redis: Pick<Redis, 'set'>;
   now: Date;
   /**
-   * The session's last recorded activity, when the caller already holds it
-   * (the resolved session record). A touch inside the throttle window of it is
-   * skipped without a Redis round trip.
+   * The session's last recorded activity, when the caller already holds it; a touch inside the
+   * throttle window of it is skipped without a Redis round trip.
    */
   lastActivityAt?: Date;
   ttlSeconds: number;
@@ -338,8 +322,7 @@ export async function touchSession(input: TouchSessionInput): Promise<boolean> {
 
 /**
  * Writes a touched session's new deadline through to its cache entry, so the
- * next request is still served from Redis (#52 only needs the cached deadline
- * to be no older than the row).
+ * next request is still served from Redis.
  *
  * `SET … XX` rewrites an entry that is still present and never creates one: a
  * revocation that deleted the entry between the touch's row update and this

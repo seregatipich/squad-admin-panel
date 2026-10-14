@@ -4,8 +4,7 @@ const COEFFICIENT_MIN = 0;
 const COEFFICIENT_MAX = 1000;
 export const SEED_THRESHOLD_MIN = 0;
 export const SEED_THRESHOLD_MAX = 100;
-// VIP expiry reminder bounds (VIPSUB-4, #170). Mirror the server zod schema in
-// apps/api/src/routes/settings-economy.ts — keep them in sync.
+// VIP expiry reminder bounds; mirror the zod schema in apps/api/src/routes/settings-economy.ts.
 const VIP_EXPIRY_WINDOW_DAYS_MIN = 1;
 const VIP_EXPIRY_WINDOW_DAYS_MAX = 90;
 const VIP_EXPIRY_WINDOWS_MAX_COUNT = 10;
@@ -158,8 +157,7 @@ export function validateEconomyForm(form: EconomyFormState): EconomyValidation {
   };
 }
 
-// VIP tier catalog (VIPSUB-3, #169). Bounds mirror the server zod schema in
-// apps/api/src/routes/vip-tiers.ts — keep them in sync.
+// VIP tier catalog bounds; mirror the zod schema in apps/api/src/routes/vip-tiers.ts.
 export const VIP_TIER_NAME_MAX = 64;
 const VIP_TIER_DESCRIPTION_MAX = 1024;
 export const VIP_TIER_DEFAULT_DAYS_MIN = 1;

@@ -230,7 +230,7 @@ export function buildChatFrame(
  *   nor a Steam id: it cannot be attributed (a name is not an identity), so it
  *   is shown live but never archived.
  * @param playerIds - Optional worker-local sender cache for identity lookups.
- * @param detector - Optional profanity/flag matcher (CHATLOG-5).
+ * @param detector - Optional profanity/flag matcher.
  * @returns The frame that was published, so callers can reuse it.
  */
 export async function handleChat(

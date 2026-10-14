@@ -98,7 +98,7 @@ const RULE_COLUMNS = {
 } as const;
 
 /**
- * BANIP-1: CRUD for `banned_ip_rules`, mirroring `banned-names.ts`. Squad's
+ * CRUD for `banned_ip_rules`, mirroring `banned-names.ts`. Squad's
  * AdminBan cannot take an IP, so these rules are enforced by
  * worker-log-ingest kicking matching `player.connected` payloads; this API
  * only maintains the rule set. Mutations need the squad `ban` permission —

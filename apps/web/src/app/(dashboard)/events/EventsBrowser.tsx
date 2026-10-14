@@ -41,7 +41,7 @@ import {
 
 /** Минимальный промежуток между живыми перечитываниями первой страницы. */
 const LIVE_REFRESH_MS = 5000;
-/** Верхняя граница страниц догонки в одном живом перечитывании (EVENTS-1336). */
+/** Верхняя граница страниц догонки в одном живом перечитывании. */
 const MAX_CATCHUP_PAGES = 10;
 /** Верхняя граница длины списка: не даёт долгоживущей вкладке расти вечно. */
 const ITEMS_CAP = 1000;
@@ -57,11 +57,8 @@ const eventId = (event: EventListItem) => event.event_id;
 /**
  * Журнал событий: список конвертов с фильтрами и постраничной подгрузкой.
  *
- * Собственного `<h1>` здесь нет ни в одном режиме. Тот же компонент
- * встраивается в `/servers/[id]/events`, где заголовок первого уровня — имя
- * сервера из layout раздела; второй `<h1>` лишил бы экранный диктор
- * единственной опоры. На верхнем уровне заголовок ставит `/events/page.tsx`,
- * а во вложенном режиме здесь появляется только заголовок раздела.
+ * Собственного `<h1>` нет: во вложенном режиме `/servers/[id]/events` заголовок первого
+ * уровня даёт layout раздела, на верхнем уровне — `/events/page.tsx`.
  *
  * @param lockedServerId Показывать события одного сервера; выключает выбор
  *   серверов в фильтрах и включает заголовок раздела.
@@ -119,11 +116,8 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
   const totalEstimated = count.data?.estimated === true;
   const addToTotal = count.setData;
 
-  // Живая лента: API шлёт `server.events.appended`, как только в `events`
-  // появилась строка, и список подтягивает свежую первую страницу сверху, не
-  // трогая уже догруженный хвост. Кадр не несёт самих событий — они приходят
-  // через тот же REST с проверкой прав. Не чаще раза в LIVE_REFRESH_MS: в
-  // разгар боя строки идут десятками в секунду.
+  // Живая лента: кадр `server.events.appended` не несёт событий, поэтому список подтягивает
+  // первую страницу через REST (с проверкой прав) не чаще раза в LIVE_REFRESH_MS.
   const refreshHead = useCallback(async () => {
     const live = liveRef.current;
     if (live.inFlight) {
@@ -134,12 +128,9 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
     live.lastAt = Date.now();
     const isCurrent = track();
     try {
-      // A single first-page refresh only ever sees PAGE_LIMIT=50 new rows: in
-      // a busy match, more than 50 events between two live refreshes used to
-      // vanish for good, since the cursor picks up only from the *old* head.
-      // Walk forward page by page (bounded) until a row already in the list
-      // is found, so a burst larger than one page is still caught up on
-      // instead of leaving a permanent gap (EVENTS-1336).
+      // One refresh sees only PAGE_LIMIT new rows and the cursor resumes from the *old* head, so
+      // walk forward page by page (bounded) until a known row is found; otherwise a burst larger
+      // than one page leaves a permanent gap.
       const known = new Set(itemsRef.current.map(eventId));
       let collected: EventListItem[] = [];
       let cursor: string | undefined;
@@ -178,9 +169,8 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
       // (the page budget ran out, or a page failed). Splicing would leave a
       // silent gap, so the fetched prefix replaces the list instead.
       const hasGap = collected.length > 0 && !joinsKnownRows && !reachedEnd;
-      // A long-lived tab must not grow this list forever (EVENTS-1336). The
-      // paging cursor points past the loaded tail, so trimming the tail would
-      // lose the trimmed rows for good; restart paging from the fetched prefix.
+      // A long-lived tab must not grow this list forever. The paging cursor points past the
+      // loaded tail, so trimming the tail would lose rows; restart paging from the fetched prefix.
       const overflows = mergeById(collected, itemsRef.current, eventId).length > ITEMS_CAP;
       if (hasGap || overflows) {
         replaceList(collected, tailCursor);
@@ -194,10 +184,8 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
       if (live.again && isCurrent()) {
         live.again = false;
         liveTimerRef.current = setTimeout(() => {
-          // Without this reset, `onEventsAppended`'s
-          // `if (liveTimerRef.current) return;` guard permanently blocks any
-          // further live refresh once this retry timer has fired once
-          // (EVENTS-551).
+          // Without this reset, `onEventsAppended`'s `if (liveTimerRef.current) return;` guard blocks
+          // every further live refresh once this retry timer has fired.
           liveTimerRef.current = null;
           void refreshHead();
         }, LIVE_REFRESH_MS);

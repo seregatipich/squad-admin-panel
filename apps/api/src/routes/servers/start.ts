@@ -83,7 +83,7 @@ const serverStartRoutes: FastifyPluginAsync = async (app) => {
           .update(servers)
           .set({ status: 'starting', updatedAt: new Date() })
           .where(eq(servers.id, s.id));
-        // Re-check the depot lock we already checked above (#20 follow-up):
+        // Re-check the depot lock we already checked above:
         // the initial check plus the containerInspect round-trip left a
         // window where a depot update could see this server as
         // 'stopped'/'ready' and proceed. Whichever side observes the other

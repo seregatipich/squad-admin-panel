@@ -88,7 +88,7 @@ async function seedAuthedPlayer(
 }
 
 /**
- * #1233 — a `__Host-` cookie is only accepted by a browser with `Secure`,
+ * A `__Host-` cookie is only accepted by a browser with `Secure`,
  * `Path=/` and no `Domain`; a deletion header without `Secure` is dropped
  * whole, leaving the dead session cookie on the client.
  */
@@ -159,7 +159,6 @@ describe('GET /api/v1/me', () => {
     // The touch extended the row, so the cache must not keep the old deadline,
     // and it must be rewritten in place rather than dropped (the next request is
     // then served from Redis instead of Postgres).
-    // The cache entry is `{ payload, mac }` (HMAC-signed), the payload a JSON string.
     const cachedExpiry = async (): Promise<number> => {
       const raw = await h.redis.get(cacheKey);
       if (!raw) return 0;

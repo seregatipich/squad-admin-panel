@@ -3,10 +3,6 @@
  * drives the LIVE panel + LIVE Squad container + LIVE RCON listener
  * and asserts the PUT response reports `reload.applied=true, via=rcon,
  * command=AdminReloadServerConfig`.
- *
- * Prerequisites: docker compose stack up, at least one Squad server in
- * status=running with a reachable RCON listener (ECONNREFUSED → test
- * is skipped with a clear message).
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

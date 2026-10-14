@@ -17,16 +17,13 @@ import { loadUserPermissions } from '../lib/rbac.js';
 import { containsPattern } from '../lib/sql-like.js';
 
 /**
- * DISCORD-6 (#153): Discord's HTTP interactions transport.
+ * Discord's HTTP interactions transport. Discord disables the endpoint outright if the Ed25519
+ * signature is not verified, so the raw request bytes must survive to the handler (re-serialising
+ * the parsed JSON changes them). The content-type parser below keeps the string; Fastify's plugin
+ * encapsulation scopes that override to this route.
  *
- * Discord POSTs slash commands here and disables the endpoint outright if the
- * Ed25519 signature is not verified, so the raw request bytes must survive to
- * the handler — re-serialising the parsed JSON changes them and every signature
- * fails. The content-type parser below keeps the string, and Fastify's plugin
- * encapsulation keeps that override scoped to this route.
- *
- * Every answer is ephemeral (`flags: 64`): a command is addressed to the caller
- * and its output can name players and admins.
+ * Every answer is ephemeral (`flags: 64`): a command is addressed to the caller and its output can
+ * name players and admins.
  */
 
 const PONG = 1;
@@ -37,9 +34,8 @@ const INTERACTION_PING = 1;
 const INTERACTION_APPLICATION_COMMAND = 2;
 
 /**
- * Largest accepted distance between `X-Signature-Timestamp` and now (#141).
- * The signature covers the timestamp, so bounding it stops a captured request
- * from being replayed indefinitely.
+ * Largest accepted distance between `X-Signature-Timestamp` and now. The signature covers the
+ * timestamp, so bounding it stops a captured request from being replayed indefinitely.
  */
 const SIGNATURE_MAX_AGE_SECONDS = 5 * 60;
 

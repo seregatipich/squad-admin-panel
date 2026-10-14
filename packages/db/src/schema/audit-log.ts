@@ -16,23 +16,12 @@ import { bytea } from './_types.js';
 import { playerApiTokens } from './player-api-tokens.js';
 import { players } from './players.js';
 
-/**
- * Append-only, SHA-256 hash-chained audit trail.
- *
- * The `trg_audit_log_ins` trigger (`audit_log_append()`, migration 0135) takes
- * an advisory lock, assigns {@link auditLog.id} from the `audit_log_id_seq`
- * sequence — the column has no default, so ids follow the chain order — and
- * computes `prev_hash`/`row_hash` with the v2 canonical form (every column,
- * length-prefixed, `created_at` in UTC; see `apps/api/src/lib/audit-chain.ts`).
- * UPDATE, DELETE and TRUNCATE are rejected by triggers, so the actor references are NO ACTION: a referenced player or token cannot
- * be deleted, only anonymised.
- */
+/** Append-only, SHA-256 hash-chained audit trail. */
 export const auditLog = pgTable(
   'audit_log',
   {
-    // No column default since migration 0135: the append trigger draws the id
-    // from this serial's sequence after taking the chain lock, so id order is
-    // chain order. Declared bigserial so inserts may omit it.
+    // No column default since migration 0135: the append trigger draws the id from this serial's
+    // sequence after taking the chain lock, so id order is chain order.
     id: bigserial('id', { mode: 'bigint' }).primaryKey(),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     actorKind: text('actor_kind').notNull(),
@@ -51,18 +40,15 @@ export const auditLog = pgTable(
     prevHash: bytea('prev_hash'),
     rowHash: bytea('row_hash').notNull(),
     /**
-     * Canonical-form version `row_hash` was computed with: 1 before migration
-     * 0135, 2 since. Always set by the `audit_log_append()` trigger.
+     * Canonical-form version `row_hash` was computed with: 1 before migration 0135, 2 since. Always
+     * set by the `audit_log_append()` trigger.
      */
     hashVersion: smallint('hash_version').notNull().default(1),
   },
   (table) => [
     index('audit_log_created_at_idx').on(table.createdAt),
-    // Kept for the `actor_player_id` foreign key: deleting a player checks it, and
-    // without an index that check would scan the whole append-only log. No query
-    // reads it. `audit_log_action_idx` and `audit_log_target_idx` were dropped by
-    // migration 0152: nothing filters on either column, and every audit insert
-    // maintained them inside the global audit advisory-lock section.
+    // Kept for the `actor_player_id` foreign key: deleting a player checks it, and without an index
+    // that check would scan the whole append-only log. No query reads it.
     index('audit_log_actor_player_idx').on(table.actorPlayerId, table.createdAt),
     check(
       'audit_log_actor_kind',

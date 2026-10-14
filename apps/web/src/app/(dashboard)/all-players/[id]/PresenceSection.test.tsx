@@ -78,8 +78,7 @@ describe('PresenceSection', () => {
     TEST_TIMEOUT_MS,
   );
 
-  // Regression (#452): the tile was titled «Бонусы» — which the economy
-  // balance is not — and its hint came from a client-side copy of the formula.
+  // Regression: the tile was titled «Бонусы» (not the economy balance) and its hint came from a client-side copy of the formula.
   it(
     'labels the weighted-time tile honestly and takes its formula from the API',
     async () => {
@@ -94,7 +93,7 @@ describe('PresenceSection', () => {
     TEST_TIMEOUT_MS,
   );
 
-  // Regression (#451): «Повторить» bypassed the effect and its cancellation.
+  // Regression: «Повторить» bypassed the effect and its cancellation.
   it(
     'retries a failed load through the effect',
     async () => {

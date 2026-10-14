@@ -102,7 +102,6 @@ describe('GET /api/v1/servers/:id/metrics', () => {
 
     const streamKey = `container:metrics:${id}`;
 
-    // Insert entry at a known timestamp: 2026-01-01T00:00:00Z
     const ts1 = new Date('2026-01-01T00:00:00Z').getTime();
     await h.redis.xadd(
       streamKey,
@@ -117,7 +116,6 @@ describe('GET /api/v1/servers/:id/metrics', () => {
       }),
     );
 
-    // Insert entry at a known timestamp: 2026-01-02T00:00:00Z
     const ts2 = new Date('2026-01-02T00:00:00Z').getTime();
     await h.redis.xadd(
       streamKey,
@@ -134,7 +132,6 @@ describe('GET /api/v1/servers/:id/metrics', () => {
 
     const cookie = await loginAsOwner(h);
 
-    // Query a range that only includes the first entry
     const res = await h.app.inject({
       method: 'GET',
       url: `/api/v1/servers/${id}/metrics`,
@@ -151,7 +148,7 @@ describe('GET /api/v1/servers/:id/metrics', () => {
     expect(body.points[0].cpu_percent).toBe(10);
   });
 
-  // Regression (#43 finding 300): XRANGE with COUNT stopped at the oldest
+  // Regression: XRANGE with COUNT stopped at the oldest
   // 2000 entries, so a wide window lost its newest points and never downsampled.
   it('downsamples a wide window and keeps the newest point', async () => {
     const id = uuidv7();

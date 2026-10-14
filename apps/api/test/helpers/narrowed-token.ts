@@ -7,7 +7,7 @@ import type { IntegrationHarness } from '../integration/harness.js';
  *
  * A session user with `panel_access` derives every catalogue key outside the
  * role-flag gates, and a session of a role without `panel_access` is dropped
- * to anonymous (#33), so a session cannot hold "everything but X" or a small
+ * to anonymous, so a session cannot hold "everything but X" or a small
  * exact set. A token of the seeded Owner is narrowed to `role ∩ scopes`
  * (`narrowToTokenScopes`), which can.
  *

@@ -35,16 +35,9 @@ function ConfiguredBadge({ configured }: { configured: boolean }) {
 }
 
 /**
- * "Публикация медиа" integration page (VIDEO-4, #160).
- *
- * Shows only whether each destination's credentials are present — the API
- * reports presence as a boolean and never returns a value, not even masked, so
- * there is nothing here to leak. The only editable setting is the
- * release-local-file switch, which the API only accepts from callers with
- * `can_manage_media`: the switch is enabled only when `GET /api/v1/me` reports
- * that flag, and locks for good if the API still refuses with 403. The
- * credentials themselves are environment-only and are read exclusively by
- * `worker-media-publisher`.
+ * "Публикация медиа" integration page. Shows only whether each destination's credentials are present: the API reports a boolean,
+ * never a value. The release-local-file switch needs `can_manage_media` (from `GET /api/v1/me`) and locks if the API still answers 403.
+ * Credentials are environment-only, read by `worker-media-publisher`.
  */
 export default function MediaPublishingIntegrationPage() {
   const {

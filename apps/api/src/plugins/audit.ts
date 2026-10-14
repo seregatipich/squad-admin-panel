@@ -10,7 +10,7 @@ import { writeRequestAudit } from '../lib/request-audit.js';
  * A failed anonymous request (an auth-hook 401/403, or a public route's
  * 4xx/5xx) is not recorded: it changed nothing, and letting unauthenticated
  * traffic append to the undeletable, globally locked hash chain would let
- * anyone bloat it and stall valid audit writes (#37). A request that names its
+ * anyone bloat it and stall valid audit writes. A request that names its
  * own actor (a signed webhook) counts as authenticated. The query string is
  * dropped and the path and User-Agent are capped, since both are
  * client-controlled.

@@ -183,8 +183,7 @@ describe('BanSourcesPage', () => {
     TEST_TIMEOUT_MS,
   );
 
-  // #680: a failed /api/v1/ban-sources GET (HTTP error or network rejection)
-  // previously left `sources` null forever with no error banner at all.
+  // A failed GET (HTTP error or network rejection) must show an error banner, not leave `sources` null forever.
   it(
     'shows an error banner with retry on an HTTP error from /ban-sources',
     async () => {

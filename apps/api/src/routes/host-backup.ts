@@ -16,19 +16,17 @@ const restoreParams = z.object({
 const restoreBody = z.object({ confirm: z.string().max(64).optional() }).optional();
 
 /**
- * Backup/restore surface for the restic mechanism delivered by INFRA-8 (#14).
- *
- * The API container has no docker socket, so every operation is delegated to
- * the Go host bridge (mirrors `host/docker-prune`): list snapshots, trigger a
- * one-off backup, and restore a chosen snapshot. Restore is destructive and is
- * gated by a typed confirmation token that must echo the snapshot id, on top of
- * the `host:manage` RBAC gate and the `backup.restore` audit entry.
+ * Backup/restore surface for the restic mechanism. The API container has no docker socket, so every
+ * operation is delegated to the Go host bridge (mirrors `host/docker-prune`): list snapshots,
+ * trigger a one-off backup, restore a chosen snapshot. Restore is destructive and gated by a typed
+ * confirmation token that must echo the snapshot id, on top of the `host:manage` RBAC gate and the
+ * `backup.restore` audit entry.
  */
 const hostBackupRoutes: FastifyPluginAsync = async (base) => {
   const app = base.withTypeProvider<ZodTypeProvider>();
 
-  // Lists the restic snapshots in the panel backup repository. Read-only, but
-  // gated by host:manage because the whole backup surface is operator-only.
+  // Lists the restic snapshots in the panel backup repository. Gated by host:manage like the whole
+  // backup surface.
   app.get(
     '/api/v1/host/backups',
     { config: { permissions: ['host:manage'], audit: false } },
@@ -49,9 +47,8 @@ const hostBackupRoutes: FastifyPluginAsync = async (base) => {
     },
   );
 
-  // Triggers a one-off restic backup (dumps + snapshot + retention) on the host.
-  // The bridge answers with the script's exit code; a non-zero code is a
-  // failed backup and is reported (and audited) as a 502, never as success.
+  // Triggers a one-off restic backup (dumps + snapshot + retention). A non-zero script exit code is
+  // a failed backup, reported (and audited) as a 502, never as success.
   app.post(
     '/api/v1/host/backups',
     {
@@ -86,12 +83,9 @@ const hostBackupRoutes: FastifyPluginAsync = async (base) => {
     },
   );
 
-  // Restores a chosen snapshot. DESTRUCTIVE: overwrites the live Postgres +
-  // Redis datasets. The body must carry `confirm` equal to the snapshot id in
-  // the URL — a typed confirmation the UI forces the operator to enter — so a
-  // stray or replayed POST cannot wipe live data. A non-zero exit code from
-  // the restore script means the live data may be half-restored, so it is
-  // reported (and audited) as a 502.
+  // DESTRUCTIVE: overwrites the live Postgres + Redis datasets. The body must carry `confirm` equal
+  // to the snapshot id in the URL, so a stray or replayed POST cannot wipe live data. A non-zero
+  // exit code means the data may be half-restored, so it is reported (and audited) as a 502.
   app.post(
     '/api/v1/host/backups/:id/restore',
     {

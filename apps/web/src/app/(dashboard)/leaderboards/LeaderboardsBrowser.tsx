@@ -74,7 +74,6 @@ interface SeasonsResponse {
   items: Season[];
 }
 
-/** Как читается направление сортировки колонок лидерборда. */
 const SORT_DIRECTION_TEXT: Record<SortDirection, string> = {
   asc: 'по возрастанию',
   desc: 'по убыванию',
@@ -93,7 +92,7 @@ export function LeaderboardsBrowser() {
       slug: entry.slug,
     }));
   }, [serversResource.data]);
-  // LEAD-7 (#178): the season list drives the period selector. A viewer without
+  // The season list drives the period selector. A viewer without
   // panel access simply gets no seasons, which collapses the selector rather
   // than surfacing an error — the leaderboard itself already reports auth.
   const seasonsResource = useApiResource<SeasonsResponse>('/api/v1/seasons');
@@ -138,10 +137,8 @@ export function LeaderboardsBrowser() {
     };
   }, [load]);
 
-  // The API always answers `combat_available: true` today (COMBAT_STATS_AVAILABLE
-  // in apps/api/src/routes/leaderboards.ts) — defaulting to `true` here too
-  // avoids flashing the "недоступны" banner during the initial load or after
-  // a transient fetch error, before `data` has ever been set.
+  // The API always answers `combat_available: true` today; defaulting to `true` here avoids
+  // flashing the «недоступны» banner before `data` has been set.
   const combatAvailable = data?.combat_available ?? true;
   const economyAvailable = data?.economy_enabled ?? false;
   // `available: false` is an answer, not a failure: the requested metric needs
@@ -547,10 +544,8 @@ function metricValue(row: LeaderboardRow, metric: Metric): number {
     case 'boost':
       return row.secondary.boost_seconds ?? 0;
     default: {
-      // Exhaustive: a column whose metric isn't handled above must not
-      // silently fall back to `row.metric_value` (LEAD-572) — the value of
-      // whichever metric the table is currently sorted by, shown under an
-      // unrelated column's label.
+      // Exhaustive: an unhandled metric must not fall back to `row.metric_value`, the value of
+      // whichever metric the table is sorted by, shown under an unrelated column's label.
       const exhaustive: never = metric;
       throw new Error(`Unhandled leaderboard metric: ${String(exhaustive)}`);
     }

@@ -37,7 +37,7 @@ const exportQuery = z.object({ ...filterShape, format: z.literal('csv').default(
 
 type FilterInput = z.infer<z.ZodObject<typeof filterShape>>;
 
-/** Shown in place of an author whose player row was deleted (#1137). */
+/** Shown in place of an author whose player row was deleted. */
 const DELETED_AUTHOR_NAME = 'Удалённый игрок';
 
 interface FeedRow {
@@ -173,9 +173,8 @@ const notesFeedRoutes: FastifyPluginAsync = async (app) => {
     if (query.dateFrom) clauses.push(gte(playerNotes.createdAt, query.dateFrom));
     if (query.dateTo) clauses.push(lte(playerNotes.createdAt, query.dateTo));
     if (query.player) {
-      // The normalised-name search the other feeds share: served by the
-      // pg_trgm indexes on both name columns (migration 0126), where the old
-      // ILIKE on `canonical_name` / `player_name_history.name` had none.
+      // The normalised-name search the other feeds share, served by the pg_trgm indexes on both
+      // name columns (migration 0126).
       clauses.push(playerNameMatch(playerNotes.playerId, query.player) ?? sql`false`);
     }
     return clauses;

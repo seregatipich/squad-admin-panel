@@ -3,18 +3,15 @@ import type { AutomationMatch } from './automation-engine.js';
 import type { RconOperatorCommandName } from './rcon-commands.js';
 
 /**
- * Action execution for AUTO-1 (#72). Turns an {@link AutomationMatch} into a
- * side effect — an RCON command enqueued onto worker-rcon's stream, or an admin
- * notification through the AUTO-3 sink — and records the outcome as one
- * `automation_runs` row plus one `audit_log` entry, both through injected deps
- * (no direct I/O), so the same code runs in the worker and in the API dry-run.
+ * Action execution for automation rules. Turns an {@link AutomationMatch} into a side effect
+ * (an RCON command enqueued onto worker-rcon's stream, or an admin notification) and records
+ * the outcome as one `automation_runs` row plus one `audit_log` entry, both through injected
+ * deps, so the same code runs in the worker and in the API dry-run.
  *
- * The dry-run guard is the single `if (opts.dryRun)` branch in {@link runMatch}:
- * a dry-run evaluates and records a history row (`dry_run=true`) but NEVER
- * enqueues a command or sends a notification.
+ * The dry-run guard is the single `if (opts.dryRun)` branch in {@link runMatch}: a dry-run
+ * records a history row (`dry_run=true`) but NEVER enqueues a command or sends a notification.
  */
 
-/** An RCON command ready to enqueue, resolved from an action + its target. */
 export interface RconDispatch {
   serverId: string;
   command: RconOperatorCommandName;
@@ -103,7 +100,6 @@ function buildRconDispatch(
         },
       };
     }
-    // notify_admin never reaches RCON (callers branch on it first), and an unknown action type must not dispatch.
     default:
       return null;
   }
@@ -129,10 +125,7 @@ function describeIntent(match: AutomationMatch): Record<string, unknown> {
   return { kind: match.actionType, error: built?.error ?? 'unbuildable' };
 }
 
-/**
- * Executes (or, for a dry-run, only simulates) one matched rule, then persists
- * a history row and audit entry for it. Returns the recorded draft.
- */
+/** Executes (or, for a dry-run, only simulates) one matched rule and persists its history row and audit entry; returns the recorded draft. */
 export async function runMatch(
   deps: RunMatchDeps,
   match: AutomationMatch,

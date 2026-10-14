@@ -124,7 +124,7 @@ const logsRoutes: FastifyPluginAsync = async (app) => {
         entries,
         newest_scanned_id: newestScannedId,
         oldest_scanned_id: oldestScannedId,
-        // Always-present tail cursor (#778/#779): the newest scanned id, else
+        // Always-present tail cursor: the newest scanned id, else
         // the id the request resumed from, else `0-0` ("from now on").
         cursor: newestScannedId ?? q.after ?? q.before ?? '0-0',
       };

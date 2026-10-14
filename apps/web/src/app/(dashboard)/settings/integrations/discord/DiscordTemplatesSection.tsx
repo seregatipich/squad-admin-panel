@@ -141,12 +141,9 @@ function toTemplate(form: FormState): EmbedTemplate {
 }
 
 /**
- * «Шаблоны сообщений» — per-event-type editor for the Discord embed templates
- * behind `/api/v1/integrations/discord/templates`. The preview is rendered by
- * the API through the same renderer the worker uses, which is what keeps the
- * preview and the delivered message in step. Gated on `integration:manage`:
- * a 401/403 on the list request hides the whole section, because the host page
- * already renders its own «Недостаточно прав» block for the same permission.
+ * «Шаблоны сообщений» — per-event-type editor for the Discord embed templates. The preview is rendered by the API through the
+ * worker's renderer, so it matches the delivered message. A 401/403 on the list hides the section (the host page renders its own
+ * «Недостаточно прав» block).
  */
 export default function DiscordTemplatesSection() {
   const [rows, setRows] = useState<TemplateRow[]>([]);

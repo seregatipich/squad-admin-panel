@@ -95,8 +95,6 @@ describe('NotesFeedPage', () => {
     render(<NotesFeedPage />);
 
     await screen.findByRole('table', { name: 'Лента заметок админов' });
-    // Reveals the "Показывать удалённые" checkbox once can_view_deleted comes
-    // back true, proving the privileged branch actually ran.
     await screen.findByLabelText('Показывать удалённые');
 
     const feedRequests = fetchMock.mock.calls.filter(
@@ -150,9 +148,7 @@ describe('NotesFeedPage', () => {
     const dateTo = url.searchParams.get('dateTo');
     expect(dateFrom).toMatch(/T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     expect(dateTo).toMatch(/T\d{2}:\d{2}:59\.999Z$/);
-    // Both must carry an explicit UTC offset (the trailing Z from toISOString),
-    // unlike the old `${dateFrom}T00:00:00` string the API parsed in its own
-    // timezone.
+    // Both must carry an explicit UTC offset (the trailing Z from toISOString).
     expect(new Date(dateFrom as string).getHours()).toBe(
       new Date('2026-01-05T00:00:00').getHours(),
     );
@@ -169,7 +165,6 @@ describe('NotesFeedPage', () => {
     const playerField = screen.getByLabelText('Игрок');
     await user.type(playerField, 'abc');
 
-    // The debounced field must not have committed a fetch per keystroke yet.
     const feedCallsDuringTyping = fetchMock.mock.calls.filter(([input]) =>
       String(input).includes('/api/v1/notes?'),
     );

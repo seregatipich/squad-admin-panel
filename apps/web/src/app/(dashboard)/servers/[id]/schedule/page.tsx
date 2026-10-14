@@ -35,9 +35,9 @@ type TaskType = 'restart' | 'set_next_layer' | 'change_layer' | 'broadcast';
 type ScheduleMode = 'one_off' | 'cron';
 type RunStatus = 'executed' | 'skipped_depot_update' | 'failed';
 
-/** MSG-4 (#187): minimum minutes between recurring broadcast fires (anti-spam floor). */
+/** Minimum minutes between recurring broadcast fires (anti-spam floor). */
 const MIN_BROADCAST_INTERVAL_MINUTES = 5;
-/** MSG-4 (#187): a broadcast rotation carries at most this many messages. */
+/** A broadcast rotation carries at most this many messages. */
 const MAX_ROTATION_MESSAGES = 10;
 /** Mirrors BROADCAST_MESSAGE_MAX in the scheduled-tasks API (AdminBroadcast cap). */
 const BROADCAST_MESSAGE_MAX = 300;
@@ -117,24 +117,22 @@ function isLayerType(taskType: TaskType): boolean {
   return taskType === 'set_next_layer' || taskType === 'change_layer';
 }
 
-/** Milliseconds of a `datetime-local` value read as UTC; `NaN` for an incomplete value. */
 function utcMillis(localValue: string): number {
   return Date.parse(`${localValue}Z`);
 }
 
-/** ISO form of a run timestamp; the raw value when it is not a valid date. */
 function formatRunTime(value: string): string {
   const time = new Date(value);
   return Number.isNaN(time.getTime()) ? value : time.toISOString();
 }
 
 /**
- * AUTO-2 (#73): manages the general `scheduled_tasks` for a server — restart,
- * layer change (`set_next_layer`/`change_layer`) and broadcast actions run on a
- * one-off instant or a recurring 5-field cron — plus a read-only execution
- * history. Backed by `/api/v1/servers/:id/scheduled-tasks`; execution happens
- * out-of-band in `worker-scheduler`. Actions the caller lacks permission
- * for (per the API's `capabilities`) are hidden.
+ * Manages the general `scheduled_tasks` for a server — restart, layer change
+ * (`set_next_layer`/`change_layer`) and broadcast actions run on a one-off instant or a
+ * recurring 5-field cron — plus a read-only execution history. Backed by
+ * `/api/v1/servers/:id/scheduled-tasks`; execution happens out-of-band in
+ * `worker-scheduler`. Actions the caller lacks permission for (per the API's
+ * `capabilities`) are hidden.
  */
 export default function SchedulePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -172,7 +170,6 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
   const pool = data?.pool ?? [];
   const templates = data?.templates ?? [];
   const serverList = data?.serverList ?? [];
-  // An action error and a failed reload share one banner.
   const [actionError, setErr] = useState<string | null>(null);
   const err = actionError ?? schedule.errorMessage;
   const [msg, setMsg] = useState<string | null>(null);
@@ -187,14 +184,13 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
   const [scheduledAt, setScheduledAt] = useState('');
   const [recurrence, setRecurrence] = useState('');
 
-  // MSG-4 (#187): broadcast rotation + fan-out targets.
+  // Broadcast rotation + fan-out targets.
   const [rotation, setRotation] = useState<string[]>([]);
   const [selectedServerIds, setSelectedServerIds] = useState<string[]>([]);
 
   const allowedTypes = useMemo(() => ALL_TASK_TYPES.filter((t) => caps[t]), [caps]);
   const canEditAny = allowedTypes.length > 0;
 
-  // Keep the selected task type valid as capabilities load in.
   useEffect(() => {
     if (allowedTypes.length > 0 && !allowedTypes.includes(taskType)) {
       setTaskType(allowedTypes[0] as TaskType);
@@ -349,7 +345,6 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
     }
   }
 
-  /** A broadcast may have copies on other servers, so its deletion is confirmed first. */
   function requestRemove(task: ScheduledTask) {
     if (task.task_type === 'broadcast') {
       setTaskToDelete(task);

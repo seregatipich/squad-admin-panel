@@ -70,9 +70,8 @@ export function ChatHistorySection({ playerId }: { playerId: string }) {
   const appliedRef = useRef<ChatFilters>(EMPTY_CHAT_FILTERS);
   const countRequestRef = useRef(0);
   const recountTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Tracks the most recently started load()/loadMore() request; a response is
-  // applied only if it is still current, so a slower loadMore() can never
-  // overwrite a fresher filter-driven load() (see finding #433).
+  // Latest load()/loadMore() request; a stale response is dropped so a slow loadMore()
+  // cannot overwrite a fresher filter-driven load().
   const requestIdRef = useRef(0);
   const serverFilterId = useId();
   const scopeFilterId = useId();
@@ -134,11 +133,8 @@ export function ChatHistorySection({ playerId }: { playerId: string }) {
       .catch(() => {});
   }, [playerId]);
 
-  // The 30-day badge is independent of the filters (#436): it does not need
-  // to be re-fetched on every "Применить"/"Сбросить"/search, only once per
-  // player. Live chat events schedule a recount (onLiveMessage) instead of
-  // adding to it, so the window keeps sliding and a message is never counted
-  // twice.
+  // The 30-day badge is independent of the filters: fetched once per player. Live messages
+  // schedule a recount instead of incrementing it, so the sliding window never counts one twice.
   useEffect(() => {
     setMonthlyCount(null);
     loadMonthlyCount();

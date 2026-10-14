@@ -283,7 +283,7 @@ describeIfDb('votes API (VOTE-2)', () => {
     expect(none.items).toEqual([]);
   });
 
-  // Audit #118 — clan-tagged searches match the normalised stored name.
+  // Clan-tagged searches match the normalised stored name.
   it('searches initiator by a nickname typed with a clan tag', async () => {
     const server = await seedServer(h.db, 'VoteClanTagSrv');
     const uniqueNick = `Krypton-${uuidv7().slice(0, 8)}`;
@@ -333,8 +333,7 @@ describeIfDb('votes API (VOTE-2)', () => {
       expect(count.statusCode).toBe(200);
       expect((count.json() as { total: number }).total).toBe(1);
 
-      // The old filter bound one parameter per matching player; past 65 535
-      // matches Postgres rejected the statement and both routes answered 500.
+      // The filter must not bind one parameter per matching player: past 65 535 matches Postgres rejects the statement.
       const paramCounts = unsafeSpy.mock.calls.map(
         (call) => (call[1] as unknown[] | undefined)?.length ?? 0,
       );

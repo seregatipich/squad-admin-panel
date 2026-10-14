@@ -3,9 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { appRoleFromEnv, provisionAppRole } from '../src/app-role.js';
 import { describeIfDb } from './helpers/describe-if.js';
 
-// #47 (#1250): api and workers must not reach Postgres as the superuser that
-// owns the schema. The migrator provisions a least-privilege login role; these
-// tests connect AS that role and prove what it can and cannot do.
+// #47: api and workers must not reach Postgres as the superuser that owns the schema.
 
 const DATABASE_URL = process.env.DATABASE_URL;
 

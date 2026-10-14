@@ -97,7 +97,6 @@ interface CapturedPost {
   body: any;
 }
 
-/** Broadcast-aware fetch mock: serves templates + servers and records POST bodies. */
 function mockBroadcastFetch(): CapturedPost[] {
   const posts: CapturedPost[] = [];
   vi.stubGlobal(
@@ -226,7 +225,6 @@ describe('SchedulePage', () => {
     await screen.findByTestId('scheduled-tasks-list');
 
     const submit = screen.getByRole('button', { name: 'Создать задачу' });
-    // Default type is restart, schedule mode one-off — name and datetime are required.
     expect(submit).toBeDisabled();
 
     fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
@@ -267,7 +265,6 @@ describe('SchedulePage', () => {
       await renderPage();
       await screen.findByTestId('scheduled-tasks-list');
 
-      // Default type is restart → no broadcast editor / template picker.
       expect(screen.queryByTestId('broadcast-editor')).not.toBeInTheDocument();
 
       await selectBroadcast();
@@ -358,7 +355,6 @@ describe('SchedulePage', () => {
       expect(screen.getByTestId('broadcast-interval-hint')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Создать задачу' })).toBeDisabled();
 
-      // Loosening to every 5 minutes clears the hint and enables submit.
       fireEvent.change(screen.getByPlaceholderText('* * * * *'), {
         target: { value: '*/5 * * * *' },
       });

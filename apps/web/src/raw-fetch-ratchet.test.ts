@@ -6,13 +6,9 @@ import { describe, expect, it } from 'vitest';
 /**
  * Ratchet against new raw `fetch(` calls in `@squad/web`.
  *
- * Pages talk to the API through `apiFetch`/`apiSend` (`src/lib/api.ts`) and the
- * `useApiResource`/`usePolledResource` hooks (`src/lib/use-polled-resource.ts`),
- * which own credentials, no-store caching, abort and error shape. A raw
- * `fetch(` re-implements all of that by hand, so the number of them per file
- * may only go down: `raw-fetch-baseline.tsv` records today's count per file
- * (`path<TAB>count`, sorted by path, one line per file so concurrent
- * migrations touch different lines).
+ * Pages go through `apiFetch`/`apiSend` and the `useApiResource`/`usePolledResource` hooks, which
+ * own credentials, caching, abort and error shape, so the number of raw `fetch(` calls per file
+ * may only go down: `raw-fetch-baseline.tsv` records it (`path<TAB>count`, one line per file).
  *
  * - A file that exceeds its baseline (or is new and has any raw fetch) fails.
  * - A file whose count dropped, or that no longer has any, also fails until

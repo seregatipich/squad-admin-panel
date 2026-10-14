@@ -2,12 +2,7 @@ import { sql } from 'drizzle-orm';
 import { check, index, integer, pgTable, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { players } from './players.js';
 
-/**
- * ECON-5 (#165): precomputed rolling 30-day bonus accrual window per player.
- * Plain aggregate table (house pattern — not a materialized view), fully
- * rebuilt by the leaderboard-aggregator tick via `recomputeBonusAccruals`.
- * Backs `GET /api/v1/leaderboards/bonuses?period=30d`.
- */
+/** ECON-5: precomputed rolling 30-day bonus accrual window per player. */
 export const playerBonusAccruals = pgTable(
   'player_bonus_accruals',
   {

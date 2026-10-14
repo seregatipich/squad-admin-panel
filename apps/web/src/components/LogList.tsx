@@ -1,8 +1,6 @@
 'use client';
 
-// Sources and their wire codes come from the shared table, never a local copy:
-// a hand-copied list once lacked config-sync, whose entries then vanished as
-// soon as any source box was unchecked (#781).
+// Sources and their wire codes come from the shared table, never a local copy.
 import { LOG_SOURCES, type LogSource, sourceCode } from '@squad/shared-config/log-stream';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { DownloadLink } from '@/components/DownloadLink';
@@ -209,10 +207,8 @@ export function LogList(props: {
     return () => controller.abort();
   }, [buildUrl, attempt]);
 
-  // One poll at a time: a slow response must not overlap the next tick, or
-  // both resume from the same cursor and prepend the same rows twice. The
-  // effect re-runs on a filter change, which aborts the poll still in flight,
-  // so a response for the previous filter is never prepended to the new list.
+  // One poll at a time: a slow response must not overlap the next tick (both would resume from the same cursor and prepend the same rows).
+  // A filter change re-runs the effect and aborts the in-flight poll.
   useEffect(() => {
     if (paused) return;
     const controller = new AbortController();
@@ -221,9 +217,7 @@ export function LogList(props: {
       if (inFlight || (typeof document !== 'undefined' && document.hidden)) return;
       inFlight = true;
       const after = lastIdRef.current;
-      // No cursor yet (the initial load returned zero entries) must not stop
-      // polling forever — fall back to the plain query so the first log to
-      // appear is still picked up, matching the "в реальном времени" promise.
+      // No cursor yet (the initial load returned zero entries) must not stop polling: fall back to the plain query.
       try {
         const body = await apiFetch<LogsResponse>(buildUrl(after ? { after } : {}), {
           signal: controller.signal,

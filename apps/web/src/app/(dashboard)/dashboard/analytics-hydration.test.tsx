@@ -19,12 +19,8 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-// Regression for the dashboard hydration mismatch: the analytics/votes CSV export
-// links must not embed a render-time `new Date()` value. Reading the clock during
-// render made the server HTML and the first client render disagree — React reported
-// a hydration mismatch (server `to=…375Z` vs client `to=…958Z`). The server render
-// must be deterministic: the range is resolved after mount, so the SSR markup carries
-// no CSV link at all (a disabled button) until the first load succeeds.
+// Regression: the analytics/votes CSV export links must not embed a render-time `new Date()`; the
+// range is resolved after mount, so SSR carries no CSV link (a disabled button) until the first load.
 describe('dashboard CSV export href is hydration-safe', () => {
   it('AnalyticsPanel server render omits the clock-derived from/to', async () => {
     const { AnalyticsPanel } = await import('./analytics-panel');

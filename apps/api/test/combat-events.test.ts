@@ -157,7 +157,6 @@ describeIfDb('combat-events API (COMBAT-3)', () => {
          NULL, NULL, 'Medic', false, ${BASE.toISOString()}::timestamptz + interval '3 hour')
     `);
 
-    // Issue #50 (#1073): combat rows reference matches(id) by uuid.
     matchB = uuidv7();
     await h.db.execute(sql`
       INSERT INTO matches (id, server_id, started_at)
@@ -285,7 +284,6 @@ describeIfDb('combat-events API (COMBAT-3)', () => {
     expect(body.rows[0]?.attacker?.current_name).toBe('FieldMedic');
   });
 
-  // Audit #138 — the name filter is normalised like the stored name.
   it('resolves attackerName typed with a clan tag and doubled spaces', async () => {
     const body = await list(
       `?serverId=${serverB}&attackerName=${encodeURIComponent('[TAG]  Medic')}`,
@@ -431,7 +429,7 @@ describeIfDb('combat-events API (COMBAT-3)', () => {
     expect(lines[1]).toContain('TargetDummy');
   });
 
-  // Audit #137 — a player picks their own nickname; the export must not hand
+  // A player picks their own nickname; the export must not hand
   // it to a spreadsheet as a formula.
   it('defuses formula-looking nicknames and weapons in the CSV export', async () => {
     const server = await seedServer(h.db, 'CombatCsvSrv');

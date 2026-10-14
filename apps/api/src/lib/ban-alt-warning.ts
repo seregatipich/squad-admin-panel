@@ -33,12 +33,11 @@ type BanStatusRow = {
 const CANDIDATE_SCAN_LIMIT = 100;
 
 /**
- * Loads the data needed by ALT-7 without exposing IPs. Candidates come from
- * {@link computeAltCandidates}, the same scoring the ALT-1 route serves, so
- * its settings remain the single source of truth; a failure there throws
- * instead of silently reading as "no candidates". Viewers without
- * `player:view_ips` receive only the confirmed-link count needed for the
- * privacy-degraded warning.
+ * Loads the data the pre-ban alt warning needs without exposing IPs. Candidates
+ * come from {@link computeAltCandidates}, the same scoring the alt-candidates
+ * route serves; a failure there throws instead of reading as "no candidates".
+ * Viewers without `player:view_ips` receive only the confirmed-link count needed
+ * for the privacy-degraded warning.
  *
  * @returns The warning, or null when the player does not exist.
  */

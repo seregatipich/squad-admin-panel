@@ -37,13 +37,11 @@ export const rconStatusCache = z.looseObject({
 });
 export type RconStatusCache = z.infer<typeof rconStatusCache>;
 
-/** The part of one `rcon:roster:<server id>` player entry the readers rely on. */
 const rconRosterCachePlayer = z.looseObject({
   steam_id64: z.string().nullable().optional(),
   eos_id: z.string().nullable().optional(),
 });
 
-/** The part of the `rcon:roster:<server id>` blob the readers rely on. */
 export const rconRosterCache = z.looseObject({
   players: z.array(rconRosterCachePlayer).optional(),
 });

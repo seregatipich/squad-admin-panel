@@ -15,7 +15,7 @@ import {
 } from './harness.js';
 
 /**
- * DISCORD-6 (#153): the operator-facing half of the status channel — the route
+ * The operator-facing half of the status channel — the route
  * that stores `servers.status_channel_id`. The worker half lives in
  * `apps/workers/test/discord/status-channel.test.ts`.
  */

@@ -199,7 +199,6 @@ describe('MapWidget', () => {
       fireEvent.click(await screen.findByText('Yehorivka RAAS v11'));
       fireEvent.click(screen.getByRole('button', { name: /применить/i }));
 
-      // Матч сбрасывается — вопрос задаётся отдельным диалогом, а не окном браузера.
       expect(
         await screen.findByRole('heading', { name: 'Сменить карту сейчас?' }),
       ).toBeInTheDocument();
@@ -403,8 +402,8 @@ describe('MapWidget', () => {
   );
 
   describe('live match boundaries', () => {
-    // #1315: the widget listened for `match.started`/`match.ended` frames the API
-    // never publishes. A match boundary arrives as `server.events.appended`.
+    // The widget must not listen for `match.started`/`match.ended` frames the API never publishes.
+    // A match boundary arrives as `server.events.appended`.
     it(
       'reloads the map when the events feed announces a match boundary for this server',
       async () => {

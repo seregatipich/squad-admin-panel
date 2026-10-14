@@ -13,9 +13,7 @@ export const presenceDailyPath = (playerId: string, range: string) =>
 export const activeBansPath = (playerId: string) =>
   `/api/v1/players/${playerId}/moderation-actions?active_bans=true&limit=50`;
 
-/** Пауза после последнего наведения, чтобы пролёт курсора по ростеру не стрелял запросами. */
 const PREFETCH_DEBOUNCE_MS = 150;
-/** Сколько не повторять префетч пути, который уже упал (нет права, сбой API). */
 const PREFETCH_RETRY_AFTER_MS = 60_000;
 
 const prefetchFailedAt = new Map<string, number>();
@@ -52,16 +50,13 @@ function prefetchSections(playerId: string, permissions: readonly string[]): voi
 }
 
 /**
- * Прогревает чтения карточки через общий кэш: ростер вызывает это по наведению
- * на имя игрока, и к моменту клика ответы уже лежат в `cachedApiGet` — карточка
- * открывается мгновенно вместо «пары секунд на спиннере».
+ * Прогревает чтения карточки через общий кэш: ростер вызывает это по наведению на имя, и к
+ * клику ответы уже лежат в `cachedApiGet`.
  *
- * Запрашиваются только разделы, на которые у пользователя есть право
- * (`player:view` — досье, журнал, метки, активность; `events:view` — чат), иначе
- * каждое наведение давало бы десяток заведомых 403. Вызовы схлопываются
- * (debounce {@link PREFETCH_DEBOUNCE_MS} мс: прогревается игрок, на котором
- * курсор задержался), а упавший путь не повторяется
- * {@link PREFETCH_RETRY_AFTER_MS} мс.
+ * Запрашиваются только разделы, на которые у пользователя есть право (`player:view` — досье,
+ * журнал, метки, активность; `events:view` — чат), иначе каждое наведение давало бы десяток
+ * заведомых 403. Вызовы схлопываются (debounce {@link PREFETCH_DEBOUNCE_MS} мс), упавший
+ * путь не повторяется {@link PREFETCH_RETRY_AFTER_MS} мс.
  *
  * @param playerId Игрок, над именем которого навели курсор.
  * @param permissions Панельные права из `GET /api/v1/me`.

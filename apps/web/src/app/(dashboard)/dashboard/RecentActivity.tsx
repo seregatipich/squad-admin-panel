@@ -23,8 +23,7 @@ import {
 import { ACTIVITY_FILTERS, type ActivityFilter } from './shared';
 import type { AuditRow } from './types';
 
-// Журнал сокращает только UUID: восемь первых символов однозначно узнаются
-// в таблице, а `localhost`, `days:30` или `1` от усечения лишь теряют смысл.
+// Журнал сокращает только UUID: у `localhost`, `days:30` или `1` усечение лишь теряет смысл.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Роль инициатора события из журнала; неизвестное значение показывается как есть. */
@@ -88,8 +87,7 @@ export const RecentActivity = memo(function RecentActivity({
         />
       </CardBody>
       {error && rows.length > 0 ? (
-        // Свежий опрос упал, а на экране остались строки прошлого успешного:
-        // без пометки они выглядят актуальными (DASH-545).
+        // Свежий опрос упал, а на экране строки прошлого успешного: без пометки они выглядят актуальными.
         <CardBody padding="sm" className="border-b border-line">
           <InlineBanner
             tone="warn"
@@ -103,9 +101,7 @@ export const RecentActivity = memo(function RecentActivity({
           <SkeletonTable rows={5} cols={4} label="Загружаем последние действия" />
         </CardBody>
       ) : rows.length === 0 && error ? (
-        // Ошибка молча проглатывалась: пустой журнал из-за сбоя API/Redis или
-        // отсутствия права audit:view выглядел неотличимо от «событий пока
-        // правда нет» (DASH-545).
+        // Ошибка не должна молча выглядеть как «событий пока нет» (сбой API/Redis или нет права audit:view).
         <EmptyState
           variant="initial"
           title={error.includes(' 403') ? 'Нет прав на просмотр журнала' : 'Журнал не загрузился'}
@@ -163,8 +159,7 @@ function ActivityRow({ ev }: { ev: AuditRow }) {
       : ev.target_id
     : null;
   const targetLabel = ev.target_type ? `${ev.target_type}${targetId ? ` · ${targetId}` : ''}` : '—';
-  // Без `interactive`: строка журнала никуда не ведёт, а этот флаг примитив
-  // резервирует за строками со ссылкой в первой ячейке.
+  // Без `interactive`: строка никуда не ведёт, а флаг резервируется за строками со ссылкой в первой ячейке.
   return (
     <TableRow>
       <Td className="whitespace-nowrap text-xs tabular-nums text-ink-3">

@@ -96,9 +96,7 @@ function channelLabel(channel: string): string {
   return CHANNEL_OPTIONS.find((option) => option.value === channel)?.label ?? channel;
 }
 
-// Read-only labels for rule types that exist but are not creatable through
-// the form (system-seeded, e.g. VIPSUB-4's role_expiring) — deliberately kept
-// out of TYPE_OPTIONS.
+// Read-only labels for system-seeded rule types (e.g. role_expiring) that are not creatable via the form; kept out of TYPE_OPTIONS.
 const READONLY_TYPE_LABELS: Record<string, string> = {
   role_expiring: 'Истечение VIP',
 };
@@ -179,9 +177,7 @@ function buildConfig(form: typeof EMPTY_FORM): Record<string, unknown> {
 }
 
 export default function AlertsPage() {
-  // A failed leg shows the retry banner and falls back to what was already
-  // loaded (or an empty list on the first load) instead of a permanent
-  // skeleton (#670).
+  // A failed leg shows the retry banner and falls back to what was already loaded.
   const rulesRead = useApiResource<AlertRule[]>('/api/v1/alert-rules');
   const eventsRead = useApiResource<AlertEvent[]>('/api/v1/alerts');
   const { me, loading: meLoading } = useMe();

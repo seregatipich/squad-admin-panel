@@ -148,11 +148,9 @@ describe('ChatArchive — race between loadMore() and a filter-driven load() (#5
     const { rerender } = render(<ChatArchive />);
     await screen.findByText('Alpha');
 
-    // Start "Показать ещё" — its response will be held back deliberately.
     fireEvent.click(screen.getByRole('button', { name: /показать ещё/i }));
     await vi.waitFor(() => expect(messagesCall).toBe(2));
 
-    // While that request is in flight, the operator changes the filter.
     currentSearchParams = new URLSearchParams({ scope: 'admin' });
     rerender(<ChatArchive />);
     await screen.findByText('new filter message');
@@ -165,8 +163,6 @@ describe('ChatArchive — race between loadMore() and a filter-driven load() (#5
         { status: 200 },
       ),
     );
-    // Give the stale response's promise chain and any resulting state update
-    // every chance to land before asserting it did not.
     await new Promise((r) => setTimeout(r, 20));
 
     // It must not have clobbered the newer filter's result.
@@ -303,9 +299,8 @@ function emitChatFrame(message: ChatMessage) {
 }
 
 /**
- * Fakes only the timers after the first load, so the head refetch delay is a
- * clock advance; testing-library's async helpers wait on a real `setTimeout`
- * and must not be used until `vi.useRealTimers()`.
+ * Fakes only the timers after the first load, so the head refetch delay is a clock advance;
+ * testing-library helpers wait on a real `setTimeout` and must not run until `vi.useRealTimers()`.
  */
 function fakeTimersAndAdvance() {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -349,8 +344,7 @@ describe('ChatArchive — живой поток и поиск по игроку'
     fireEvent.click(screen.getByRole('checkbox', { name: 'Живой поток' }));
     const advance = fakeTimersAndAdvance();
 
-    // The frame carries a nickname that does not contain «Rambo»: the old
-    // client-side match dropped it, the archive (past names) still returns it.
+    // The frame carries a nickname without «Rambo»: the archive (past names) still returns it.
     headLoaded = true;
     emitChatFrame(liveFrame({ player_name: 'SomethingElse' }));
     emitChatFrame(liveFrame({ id: 'live-2', player_name: 'SomethingElse' }));

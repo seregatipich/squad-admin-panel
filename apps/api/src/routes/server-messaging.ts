@@ -115,11 +115,8 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
         (entry) => entry.squad_id === squadId && entry.team_id === team_id,
       );
 
-      // #303: the worker-rcon queue serializes these regardless, so sending
-      // sequentially only added each recipient's up-to-4s Redis poll to the
-      // total request time (a 9-member squad could hold the HTTP request for
-      // ~36s). Sending concurrently keeps the same queue ordering but lets
-      // the polls overlap.
+      // The worker-rcon queue serializes these regardless; sending concurrently lets each
+      // recipient's up-to-4s Redis poll overlap instead of adding up.
       const actorPlayerId = requestUser(req).playerId;
       const recipients: RecipientOutcome[] = await Promise.all(
         members.map(async (member) => {

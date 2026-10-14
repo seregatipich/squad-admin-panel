@@ -8,11 +8,8 @@ export const dynamic = 'force-dynamic';
 export const metadata = pageTitle('nav.administration');
 
 /**
- * `/users` — panel-role registry, editable (assign/unassign) with
- * `user:manage_roles`. Gated the same way `/vips` and `/suspects` gate
- * themselves: `user:view` mirrors `GET /api/v1/users`'s own permission
- * requirement (finding #740), instead of relying on the client fetch's 403
- * to silently leave the page on its loading skeleton forever.
+ * `/users` — panel-role registry, editable (assign/unassign) with `user:manage_roles`. Gated like `/vips` and `/suspects`:
+ * `user:view` mirrors `GET /api/v1/users`, so a missing permission does not leave the page on its skeleton forever.
  */
 export default async function UsersPage() {
   const me = await requireSession();

@@ -9,12 +9,10 @@ vi.mock('@monaco-editor/react', () => ({
 
 describe('monaco loader origin', () => {
   /**
-   * Regression guard for the editor hanging on "Loading..." forever: the AMD
-   * loader used to point at cdn.jsdelivr.net, so any client whose network
-   * could not reach the CDN never got an editor — the request simply never
-   * resolved, and `@monaco-editor/react` has no timeout to surface it. The
-   * bundle is vendored into `public/monaco/vs` by `scripts/sync-monaco.mjs`,
-   * so the path must stay same-origin and CDN-free.
+   * Regression guard for the editor hanging on "Loading..." forever: the AMD loader must not
+   * point at a CDN some clients cannot reach (`@monaco-editor/react` has no timeout to surface
+   * it). The bundle is vendored into `public/monaco/vs` by `scripts/sync-monaco.mjs`, so the
+   * path must stay same-origin.
    */
   it('loads monaco from our own origin, never a third-party CDN', async () => {
     const { loader } = await import('@monaco-editor/react');

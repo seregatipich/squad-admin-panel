@@ -150,7 +150,7 @@ describeIfDb('GET /api/v1/players/:id/ban-alt-warning', () => {
     });
   });
 
-  // Regression (#40, #1249/#216): the warning's "active ban" matched any
+  // Regression: the warning's "active ban" matched any
   // action_type containing "ban", so an unbanned alt still showed as banned.
   it('reports an alt as not banned once only unban/kick rows or a reverted ban remain', async () => {
     await h.db.insert(moderationActions).values([
@@ -432,8 +432,6 @@ describeIfDb('loadBanAltWarning candidate lookup (#66)', () => {
       { playerId: candidateId, ip: '198.51.100.77' },
     ]);
 
-    // No cookie/authorization: the old app.inject round-trip answered 401 and
-    // the warning silently degraded to "no candidates".
     const warning = await loadBanAltWarning(h.app, { playerId: targetId, canViewIps: true });
 
     expect(warning?.candidates.map((candidate) => candidate.player_id)).toContain(candidateId);

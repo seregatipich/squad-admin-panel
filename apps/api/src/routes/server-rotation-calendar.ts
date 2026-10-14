@@ -16,9 +16,8 @@ import { rescheduledCursor } from '../lib/schedule-cursor.js';
 
 const serverIdParams = z.object({ id: z.guid() });
 const entryParams = z.object({ id: z.guid(), entryId: z.guid() });
-// #314: the raw querystring had no from<=to check and no maximum window, so
-// e.g. ?from=2000-01-01&to=2100-01-01 requested the server's entire match
-// history in one unbounded response.
+// The range is checked for from<=to and capped: an unbounded window (e.g. 2000 to 2100) would
+// return the server's entire match history in one response.
 const CALENDAR_MAX_WINDOW_DAYS = 90;
 const CALENDAR_MATCH_HISTORY_LIMIT = 500;
 const calendarQuery = z
@@ -152,7 +151,7 @@ async function scheduleWarnings(
   ];
 }
 
-/** ROT-4 calendar API: planned layer changes, match history, and weekly profiles. */
+/** Calendar API: planned layer changes, match history, and weekly profiles. */
 const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
@@ -310,7 +309,7 @@ const serverRotationCalendarRoutes: FastifyPluginAsync = async (app) => {
       if (req.body.mode !== undefined) updates.mode = req.body.mode;
       if (req.body.enabled !== undefined) updates.enabled = req.body.enabled;
       const cursor = rescheduledCursor({
-        // #312: a fired one-off entry edited to a new layer or mode must be
+        // A fired one-off entry edited to a new layer or mode must be
         // re-armed as well, or it stays on the calendar but never fires.
         scheduleChanged:
           (updates.scheduledAt !== undefined &&

@@ -25,13 +25,8 @@ import { type ApiError, apiResult } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 
 /**
- * Panel role → Discord role mapping management (DISCORD-5, #152) on
- * `/settings/integrations/discord`.
- *
- * Gating is self-hide-on-403: `GET /api/v1/me` does not expose a
- * `can_manage_integrations` boolean, and the API already answers 403 without
- * `integration:manage`, so the section simply renders nothing rather than
- * duplicating the permission rule in the client.
+ * Panel role → Discord role mapping management on `/settings/integrations/discord`.
+ * Self-hides on 403: `GET /api/v1/me` exposes no `can_manage_integrations` flag and the API already answers 403 without `integration:manage`.
  */
 
 export interface RoleMappingRow {
@@ -59,10 +54,8 @@ interface RoleOption {
 }
 
 /**
- * Turns the worker's last role-sync outcome into the banner text, or `null`
- * when there is nothing to warn about. The `missing_permissions` case gets its
- * own wording because it is the one failure an operator can actually fix, and
- * DISCORD-5's acceptance criteria require it to be visible rather than silent.
+ * Turns the worker's last role-sync outcome into the banner text, or `null` when there is nothing to warn about.
+ * `missing_permissions` gets its own wording because it is the one failure an operator can fix.
  */
 export function roleSyncStatusText(status: RoleSyncStatus | null): string | null {
   if (!status || status.state !== 'error') return null;

@@ -462,7 +462,6 @@ describe('POST /api/v1/depot/update', () => {
     });
   });
 
-  // Regression (#43 finding 321): a non-zero steamcmd exit code was reported as ok.
   it('background task writes depot:last_update=failed on a non-zero steamcmd exit code', async () => {
     h.bridge.depotUpdate = async () => ({ exit_code: 5 });
 
@@ -478,8 +477,6 @@ describe('POST /api/v1/depot/update', () => {
     expect(parsed.error).toContain('exit code 5');
   });
 
-  // Regression (#43 finding 322): the job deleted depot:updating even when
-  // another update owned it by then.
   it('does not release a depot lock another update owns by the time it finishes', async () => {
     h.bridge.depotUpdate = async () => {
       await h.redis.set('depot:updating', 'other-holder');

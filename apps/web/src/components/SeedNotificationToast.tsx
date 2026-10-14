@@ -40,11 +40,9 @@ function readSeedNotification(event: AlertTriggeredEvent): SeedNotification | nu
 
 /**
  * Shows recipient-scoped seed alerts delivered over the panel live bus.
- * Несколько тревог подряд ложатся стопкой (не больше {@link MAX_NOTIFICATIONS}),
- * повторная тревога по тому же серверу заменяет свою карточку, а не плодит новую.
- *
- * Позицию задаёт общая область `ToastRegion` в layout панели; уведомление
- * возвращает себе перехват указателя через `pointer-events-auto`.
+ * Несколько тревог ложатся стопкой (не больше {@link MAX_NOTIFICATIONS}), повтор по тому же
+ * серверу заменяет свою карточку. Позицию задаёт `ToastRegion`; уведомление возвращает
+ * перехват указателя через `pointer-events-auto`.
  */
 export function SeedNotificationToast() {
   const [notifications, setNotifications] = useState<SeedNotification[]>([]);

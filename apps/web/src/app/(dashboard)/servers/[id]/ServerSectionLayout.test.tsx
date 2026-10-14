@@ -47,8 +47,6 @@ afterEach(() => {
 
 describe('ServerSectionLayout', () => {
   it('holds the section width itself, so the header and the page share one left edge', async () => {
-    // Пока ширину выбирала подстраница, заголовок и вкладки оставались во всю
-    // ширину окна, а содержимое сжималось — раздел разъезжался по левому краю.
     pathnameMock.mockReturnValue(`/servers/${SERVER_ID}/settings`);
     stubServerFetch();
     const { container } = await renderLayout();
@@ -62,9 +60,6 @@ describe('ServerSectionLayout', () => {
   });
 
   it('widens the overview to the full grid so the live roster can spread', async () => {
-    // Обзор — это живой состав в две колонки по командам: на узкой `wide`
-    // строки с действиями теснятся, поэтому корневая вкладка идёт в `full`,
-    // а настройки и журналы остаются в читаемой `wide`.
     stubServerFetch();
     const { container } = await renderLayout();
 

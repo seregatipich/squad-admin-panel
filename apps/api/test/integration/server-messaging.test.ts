@@ -377,9 +377,7 @@ describeIfDb('POST /api/v1/servers/:serverId/squads/:squadId/message', () => {
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
   });
 
-  // #303: this route used to always answer 200 {ok:true} even when every
-  // recipient failed, unlike /broadcast and /players/:id/message, which
-  // answer 502 on a full failure.
+  // A full delivery failure answers 502, like /broadcast and /players/:id/message, not 200 {ok:true}.
   it('502s when every recipient fails to be delivered', async () => {
     vi.mocked(sendRconCommandViaWorker).mockResolvedValue({
       attempted: false,
@@ -579,7 +577,6 @@ describeIfDb('POST /api/v1/servers/:serverId/players/:playerId/message', () => {
     expect(rows[0]?.source).toBe('panel');
     expect(rows[0]?.message).toBe('behave please');
 
-    // The card's «Чат» section reads exactly this route, filtered by the addressee.
     const listed = await h.app.inject({
       method: 'GET',
       url: `/api/v1/chat/messages?playerId=${targetPlayerId}&scope=direct`,

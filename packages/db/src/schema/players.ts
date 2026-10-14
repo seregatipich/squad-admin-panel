@@ -39,9 +39,7 @@ export const players = pgTable(
       .notNull()
       .default(0),
     bonusBalance: integer('bonus_balance').notNull().default(0),
-    // INT-1 (#76): durable Steam Web API snapshot. `null` means "Steam did not
-    // tell us", never "false" — a private profile hides ownership and the
-    // account creation date, so those stay nullable on purpose.
+    // INT-1: durable Steam Web API snapshot.
     avatarUrl: text('avatar_url'),
     personaName: text('persona_name'),
     /** GetPlayerSummaries.communityvisibilitystate: 1 = private, 3 = public. */

@@ -23,7 +23,7 @@ import {
 
 const OWNER_STEAM_ID = testSteamId(173000);
 
-// A layer known to the ROT-1 fallback catalog (migration 0042).
+// A layer known to the fallback catalog (migration 0042).
 const CATALOG_LAYER = 'Yehorivka RAAS v11';
 
 let h: IntegrationHarness;
@@ -247,8 +247,7 @@ describe('POST /api/v1/servers/:id/scheduled-tasks', () => {
     expect(res.json()).toMatchObject({ error: 'missing_schedule' });
   });
 
-  // A one-off in the past used to be accepted and fire at the next scheduler
-  // tick, i.e. "now", although the operator asked for an earlier moment.
+  // A one-off in the past is rejected rather than firing at the next scheduler tick.
   it('rejects a one-off task scheduled in the past', async () => {
     const cookie = await login();
     const serverId = await createServer(cookie);
@@ -473,7 +472,7 @@ describe('PATCH /api/v1/servers/:id/scheduled-tasks/:taskId', () => {
   });
 });
 
-// Regression (#43 finding 311): PATCH left the worker's `last_executed_at`
+// Regression: PATCH left the worker's `last_executed_at`
 // cursor alone, so a re-enabled or re-timed recurring task replayed the latest
 // missed occurrence at once, and a rescheduled executed one-off never ran.
 describe('PATCH /api/v1/servers/:id/scheduled-tasks/:taskId — scheduler cursor', () => {
@@ -865,9 +864,7 @@ describe('MSG-4 (#187): broadcast rotation, fan-out, and the role:edit gate', ()
     expect(requestRows).toHaveLength(1);
   });
 
-  // #317: server_ids is documented as a broadcast-only fan-out, but any
-  // task_type used to accept it — one POST could create e.g. a restart on
-  // every listed server, undocumented.
+  // server_ids is a broadcast-only fan-out; other task types must reject it.
   it('rejects server_ids on a non-broadcast task_type', async () => {
     const cookie = await login();
     const serverA = await createServer(cookie);
@@ -945,10 +942,7 @@ describe('MSG-4 (#187): broadcast rotation, fan-out, and the role:edit gate', ()
     expect(rows).toHaveLength(0);
   });
 
-  // #315: capabilities.broadcast used to be squadPermissions.has('chat')
-  // alone, while taskTypeGuard (the actual gate on POST) also requires
-  // role:edit — a caller with chat but not role:edit saw the broadcast
-  // create form and only then got a 403 on submit.
+  // capabilities.broadcast must match taskTypeGuard, which also requires role:edit.
   it('reports capabilities.broadcast=false for a caller with chat but without role:edit', async () => {
     const ownerCookie = await login();
     const serverId = await createServer(ownerCookie);

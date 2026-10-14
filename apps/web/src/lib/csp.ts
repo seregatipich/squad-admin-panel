@@ -5,7 +5,7 @@
  * `script-src` allows same-origin files and the request's nonce, never
  * `'unsafe-inline'`: the panel renders player-supplied strings (names, chat,
  * notes) to an operator whose session can drive the privileged bridge, so an
- * injected `<script>` or `onerror=` must not run (#60, finding 424). Next.js
+ * injected `<script>` or `onerror=` must not run. Next.js
  * reads the nonce from the request's `Content-Security-Policy` header and puts
  * it on its own inline hydration scripts; that only happens at request time,
  * which is why the root layout renders every page dynamically.
@@ -45,10 +45,10 @@ const STEAM_AVATAR_HOSTS = 'https://avatars.steamstatic.com https://avatars.akam
 /**
  * Builds the policy for one response. It is the same for every page: App Router
  * soft navigation (`next/link`) keeps the policy of the document that was loaded
- * first, so a per-route policy would apply to the wrong pages (#1307).
+ * first, so a per-route policy would apply to the wrong pages.
  *
  * Besides the defaults it allows `img-src` for `data:` URIs (Monaco's editor
- * decorations) and the Steam avatar hosts (#1306), `font-src 'self' data:`
+ * decorations) and the Steam avatar hosts, `font-src 'self' data:`
  * (Monaco inlines its codicon font) and `worker-src 'self' blob:` (its language
  * workers start from blob URLs). The Monaco bundle is vendored into
  * `public/monaco/vs`, so no CDN is allowed.

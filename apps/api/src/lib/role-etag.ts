@@ -1,10 +1,8 @@
 import { createHash } from 'node:crypto';
 
 /**
- * Everything an edit of a role can change, as {@link roleEtag} hashes it. The
- * `roles` table has no `updated_at`, so the role editor's optimistic
- * concurrency (`PUT /api/v1/roles/:id` with `expected_etag`, #157) compares
- * this state instead of a timestamp.
+ * Everything an edit of a role can change, as {@link roleEtag} hashes it. The `roles` table has no
+ * `updated_at`, so the role editor's optimistic concurrency compares this state instead.
  */
 export interface RoleEtagState {
   name: string;
@@ -12,9 +10,7 @@ export interface RoleEtagState {
   description: string | null;
   /** Every boolean flag column of the role, keyed by column name. */
   flags: Readonly<Record<string, boolean>>;
-  /** Explicit `role_permissions` keys, in any order. */
   panelPermissions: readonly string[];
-  /** `role_squad_permissions` keys, in any order. */
   squadPermissions: readonly string[];
 }
 

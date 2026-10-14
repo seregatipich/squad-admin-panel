@@ -30,7 +30,6 @@ const PAGE_SIZE_DEFAULT = 25;
 const PAGE_SIZE_MAX = 100;
 const VETO_REASON_MAX = 500;
 
-/** Mirrors the `balancer_settings` column defaults for a panel with no row yet. */
 const DEFAULT_SETTINGS = {
   enabled: false,
   win_streak_threshold: DEFAULT_BALANCER_THRESHOLDS.winStreakThreshold,
@@ -173,7 +172,7 @@ const STATUS_AFTER_DECISION = {
 } as const;
 
 /**
- * GAME-2 (#81) balancer review + rules API.
+ * Balancer review + rules API.
  *
  * Read routes are gated on `balancer:view`, writes on `balancer:edit`, both
  * enforced declaratively by the `onRequest` hook in `plugins/auth.ts`. Snapshots
@@ -350,7 +349,7 @@ const balancerRoutes: FastifyPluginAsync = async (app) => {
       const decisionId = uuidv7();
       // The row lock serialises this decision with the ingest that supersedes
       // the snapshot (integrations-balancer.ts), so a decision can never
-      // overwrite `superseded` (#106).
+      // overwrite `superseded`.
       const outcome = await app.db.transaction(async (tx) => {
         const [proposal] = await tx
           .select({ id: balancerProposals.id, status: balancerProposals.status })

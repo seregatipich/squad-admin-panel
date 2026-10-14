@@ -1,6 +1,6 @@
 import { isNullableString } from '@/lib/json-guards';
 
-/** Shape returned by `GET /api/v1/players/:playerId/discord` (DISCORD-4, #151). */
+/** Shape returned by `GET /api/v1/players/:playerId/discord`. */
 export interface DiscordLinkResponse {
   linked: boolean;
   discord_user_id: string | null;
@@ -24,9 +24,8 @@ export function buildForceUnlinkUrl(playerId: string): string {
 }
 
 /**
- * Validates and narrows a decoded JSON body from the Discord link endpoint,
- * returning `null` for any shape mismatch so a malformed response renders as
- * an error instead of crashing the section.
+ * Validates and narrows a decoded JSON body from the Discord link endpoint; `null` on any shape
+ * mismatch so a malformed response renders as an error instead of crashing the section.
  */
 export function parseDiscordLink(json: unknown): DiscordLinkResponse | null {
   if (!json || typeof json !== 'object') return null;

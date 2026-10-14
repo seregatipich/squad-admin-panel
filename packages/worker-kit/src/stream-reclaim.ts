@@ -1,9 +1,7 @@
 /**
  * The pending-entry reclaim sweep of a Redis consumer group, with a dead-letter exit for poison
- * entries. Every stream consumer (log-ingest, automation, discord notify and role-sync) used to
- * carry its own copy that read only the first `XAUTOCLAIM` page and retried a throwing entry
- * forever, so a few dozen poison entries filled the 50-entry window for good and newer entries
- * that had failed transiently were never retried.
+ * entries. It walks every `XAUTOCLAIM` page and gives up on an entry that keeps failing, so poison
+ * entries cannot fill the window and starve newer entries that failed transiently.
  */
 import { STREAM_NAME } from '@squad/shared-types';
 import type { Redis } from 'ioredis';

@@ -67,12 +67,7 @@ export function PlayerMarks({ playerId, canEdit }: { playerId: string; canEdit: 
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pendingClear, setPendingClear] = useState<PlayerMark | null>(null);
 
-  /**
-   * Refetches mark types and the player's marks. Never rejects: it runs from
-   * `finally` blocks, the mount effect and live events, where a thrown error
-   * would skip `setBusy(false)` (freezing the widget) or go unhandled. A
-   * failure is reported through `loadError` instead.
-   */
+  /** Refetches mark types and marks. Never rejects (runs from `finally`, effects, live events); failures go to `loadError`. */
   // A reload that finishes after the component moved to another player must not overwrite
   // that player's marks, so every response is checked against the player it was requested for.
   const currentPlayerId = useRef(playerId);
@@ -175,8 +170,6 @@ export function PlayerMarks({ playerId, canEdit }: { playerId: string; canEdit: 
     }
   }
 
-  // Меню объявлено как меню и ведёт себя как меню: примитив даёт `role="menu"`,
-  // ходьбу стрелками, Home/End, Escape и возврат фокуса на триггер.
   const menuItems: MenuItem[] = markTypeMenuItems(types, active).map(({ type, activeMark }) => ({
     kind: 'action',
     disabled: busy,

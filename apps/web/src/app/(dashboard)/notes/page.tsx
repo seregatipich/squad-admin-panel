@@ -65,7 +65,6 @@ const BODY_TRUNCATE = 160;
 /** Rows `GET /api/v1/notes/export` stops at (`EXPORT_MAX` in the API route). */
 const EXPORT_MAX_ROWS = 10_000;
 
-/** Parses a `YYYY-MM-DD` `<input type="date">` value into local midnight, or null if malformed. */
 function parseDateInput(value: string): Date | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const [year = Number.NaN, month = Number.NaN, day = Number.NaN] = value
@@ -98,10 +97,8 @@ function buildParams(filters: {
   if (from) params.set('dateFrom', from.toISOString());
   const to = parseDateInput(filters.dateTo);
   if (to) params.set('dateTo', endOfDay(to).toISOString());
-  // The server enforces the `can_view_deleted` permission independently, so
-  // the client only needs to gate the checkbox itself — not double-check it
-  // against a value the server just echoed back (that value flipping after
-  // the first load must not, by itself, trigger a second identical request).
+  // The server enforces `can_view_deleted` itself; the client only gates the checkbox, so the
+  // echoed value flipping after the first load does not trigger a second identical request.
   if (filters.includeDeleted) params.set('includeDeleted', 'true');
   return params;
 }
@@ -202,7 +199,6 @@ export default function NotesFeedPage() {
     setIncludeDeleted(false);
   }
 
-  // Слот сброса у `Toolbar` — пара «обработчик + подпись» или ничего.
   const resetProps: ToolbarProps = filtersApplied
     ? { onReset: resetFilters, resetLabel: 'Сбросить фильтр' }
     : {};

@@ -42,7 +42,7 @@ async function createCustomRule(config: Record<string, unknown>) {
   });
 }
 
-// Regression for TZ #63 finding 912: an out-of-range config.severity used to
+// Regression: an out-of-range config.severity used to
 // pass validation here and only fail later, uncaught, at
 // worker-log-ingest's alert_events_severity_chk insert, aborting external-ban
 // enforcement for any later matches in the same connect event.

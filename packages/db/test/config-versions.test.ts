@@ -16,11 +16,7 @@ import { describeIfDb } from './helpers/describe-if.js';
 
 const SERVER_ID = '019f7800-0000-7000-8000-000000000001';
 
-// The lock key is shared by the API's config editor and the scheduler's
-// rotation-profile apply. These pins make a change of the key a deliberate,
-// visible edit: if one writer's key drifted from the other's, the two would
-// stop excluding each other and a read-modify-write of LayerRotation.cfg could
-// silently drop a write.
+// The lock key is shared by the API's config editor and the scheduler's rotation-profile apply.
 describe('config file lock key', () => {
   it('derives the lock name from the server id and the file name', () => {
     expect(configFileLockName(SERVER_ID, 'LayerRotation.cfg')).toBe(
