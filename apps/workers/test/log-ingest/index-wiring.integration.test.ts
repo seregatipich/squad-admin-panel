@@ -8,14 +8,16 @@ import {
   serverSettings,
   servers,
 } from '@squad/db';
-import { RCON_REFRESH_CHANNEL } from '@squad/shared-config';
+import { RCON_REFRESH_CHANNEL, startHeartbeat } from '@squad/shared-config';
+import { runWorker, startWorker, type WorkerSpec } from '@squad/worker-kit';
 import { and, eq, inArray } from 'drizzle-orm';
 import Redis from 'ioredis';
 import { afterAll, beforeAll, expect, it, type MockInstance, vi } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
 
 /**
- * Runs the real `main()` of log-ingest against real Postgres and Redis and
+ * Starts the real log-ingest worker (the spec `index.ts` hands to the worker-kit
+ * runner) against real Postgres and Redis and
  * feeds log lines through the `onLine` callback of the tail it attaches, which
  * is the per-server pipeline `index.ts` wires: parser -> `events` row ->
  * Redis stream -> rcon refresh hint -> player identity, plus the chat and
@@ -76,15 +78,15 @@ vi.mock('../../src/log-ingest/geoip/provider.js', () => ({
 }));
 vi.mock('@squad/shared-config', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@squad/shared-config')>()),
-  redisSinkStream: vi.fn(() => ({ write: vi.fn() })),
   startHeartbeat: vi.fn(() => vi.fn()),
 }));
 vi.mock('@squad/diag', () => ({
   createDiag: vi.fn(() => ({ emit: harness.diagEmit })),
 }));
-vi.mock('pino', () => ({
-  default: vi.fn(() => harness.log),
-  multistream: vi.fn(() => ({})),
+// Only the entry is captured: the runner itself is the real one, started below.
+vi.mock('@squad/worker-kit', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@squad/worker-kit')>()),
+  runWorker: vi.fn(),
 }));
 
 describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', () => {
@@ -167,6 +169,8 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
     await createServer(deletedId, { status: 'stopped', deletedAt: new Date() });
 
     await import('../../src/log-ingest/index.js');
+    const spec = vi.mocked(runWorker).mock.calls.at(-1)?.[0] as WorkerSpec;
+    await startWorker({ ...spec, log: harness.log as never });
     await waitFor(
       async () => tailFor(liveId),
       (tail) => tail !== undefined,
@@ -321,6 +325,21 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
     expect(harness.diagEmit).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'parser_error', serverId: liveId, severity: 'warn' }),
     );
+  });
+
+  it('keeps the heartbeat only while the reconcile pass and both stream consumers make progress', async () => {
+    const options = vi.mocked(startHeartbeat).mock.calls.at(-1)?.[0];
+    expect(options?.name).toBe('log-ingest');
+    expect(options?.shouldPublish?.()).toBe(true);
+
+    // The gates compare against the clock, so an hour later every one of them is silent.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60 * 60 * 1000 });
+    try {
+      expect(options?.shouldPublish?.()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(options?.shouldPublish?.()).toBe(true);
   });
 
   it('stops tails, the bridge and the stream consumers on SIGTERM and exits cleanly', async () => {

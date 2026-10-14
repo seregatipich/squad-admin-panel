@@ -1,28 +1,16 @@
 import { BridgeClient } from '@squad/bridge-client';
 import { ChatFlagDetector, handleChat, PlayerIdCache } from '@squad/chat-ingest';
+import { createMmdbLookup, serverLogSources, serverSettings, servers } from '@squad/db';
 import {
-  createDatabaseClient,
-  createMmdbLookup,
-  serverLogSources,
-  serverSettings,
-  servers,
-} from '@squad/db';
-import { createDiag } from '@squad/diag';
-import {
-  allProgressing,
-  createGracefulShutdownController,
-  createProgressGate,
   decryptString,
   deserializeBlob,
   loadEncryptionKey,
-  redisSinkStream,
-  startHeartbeat,
   tickStaleAfterMs,
 } from '@squad/shared-config';
 import { logSourceStatusKey } from '@squad/shared-types';
-import { createWorkerRedis, requiredEnv } from '@squad/worker-kit';
+import { runWorker, type WorkerContext, type WorkerPlan } from '@squad/worker-kit';
 import { and, eq, isNull } from 'drizzle-orm';
-import pino, { multistream } from 'pino';
+import type Redis from 'ioredis';
 import { sinkDepsFromEnv } from './alerts/sink.js';
 import { AlertRuleCache, handleAlertEvent } from './alerts/store.js';
 import { runAlertStreamConsumer } from './alerts/stream.js';
@@ -49,7 +37,6 @@ import { publish } from './publish.js';
 import { publishRconRefreshHint } from './rcon-hint.js';
 import { handleReport } from './report/store.js';
 import { scheduleLogRetentionSweep } from './retention.js';
-import { singleFlight } from './single-flight.js';
 import { tailSshLog } from './ssh-tail.js';
 import { tailContainerLogs } from './tail.js';
 import { listContainerTailTargets } from './tail-targets.js';
@@ -68,22 +55,12 @@ const CONSUMER_ITERATION_MS = 1_000;
 /** Longest shutdown waits for queued match/vote/report/combat work; the container grace period is 30 s. */
 const SHUTDOWN_DRAIN_MS = 10_000;
 
-async function main() {
-  const db = createDatabaseClient(requiredEnv('DATABASE_URL'));
-  const redis = createWorkerRedis(requiredEnv('REDIS_URL'), {
-    // Fails a command during a Redis blip instead of hanging the loop. Above the
-    // longest XREADGROUP BLOCK (<= 5 s), which the duplicated connections inherit.
-    commandTimeout: 15_000,
-  });
-  const log = pino(
-    { level: process.env.LOG_LEVEL ?? 'info', base: { service: 'worker-log-ingest' } },
-    multistream([
-      { stream: process.stdout },
-      { stream: redisSinkStream({ redis, defaultSource: 'log-ingest' }) },
-    ]),
-  );
-  redis.on('error', (err: Error) => log.warn({ err: err.message }, 'redis error (will retry)'));
-  redis.on('reconnecting', (delay: number) => log.info({ delay }, 'redis reconnecting'));
+function setup({
+  log,
+  db,
+  redis,
+  diag,
+}: WorkerContext<{ service: true }, { commandTimeoutMs: number }>): WorkerPlan {
   const openBridge = () =>
     new BridgeClient({
       socketPath: process.env.BRIDGE_SOCKET ?? '/run/panel-host-bridge/bridge.sock',
@@ -91,7 +68,6 @@ async function main() {
     });
   const bridge = openBridge();
 
-  const diag = createDiag({ redis, log });
   // SSH log sources carry a private key encrypted with APP_ENCRYPTION_KEY.
   // Without the key the worker still tails every panel-hosted container; the
   // external rows are skipped with one warning instead of a crash loop.
@@ -136,13 +112,7 @@ async function main() {
   // Optional GeoLite2 City database (bind-mounted by the operator, see
   // docs/components/db/data-model.md#geoip_settings). Without it connect IPs
   // are stored with NULL geo fields, as before.
-  const geoLookup = await createMmdbLookup(process.env.GEOIP_DB_PATH);
-  if (process.env.GEOIP_DB_PATH && !geoLookup) {
-    log.info(
-      { path: process.env.GEOIP_DB_PATH },
-      'GeoLite2 database not found or unreadable — geo lookup disabled',
-    );
-  }
+  let geoLookup: Awaited<ReturnType<typeof createMmdbLookup>> = null;
 
   const seedThreshold =
     Number(process.env.MATCH_SEED_ONLINE_THRESHOLD) || DEFAULT_SEED_ONLINE_THRESHOLD;
@@ -548,99 +518,83 @@ async function main() {
     }
     const active = await dropCutoverServers(redis, wanted);
     manager.reconcile(active);
-    reconcileProgress.markProgress();
   }
-
-  // The heartbeat reports the loops that keep this worker useful: the tail
-  // reconcile pass (re-dials dead tails) and the two stream consumers. Each
-  // marks progress when an iteration completes, so a blocking read that returns
-  // empty (an idle stream) counts and a loop stuck in a handler or a Redis call
-  // does not; once any of them is silent for its stale-after window the beats
-  // stop, the key ages out and `worker.heartbeat_lost` fires. A quiet tail is
-  // not a stall and is not part of the gate: a server may log nothing for hours.
-  const reconcileProgress = createProgressGate({
-    staleAfterMs: tickStaleAfterMs(RECONCILE_INTERVAL_MS),
-  });
-  const alertConsumerProgress = createProgressGate({
-    staleAfterMs: tickStaleAfterMs(CONSUMER_ITERATION_MS),
-  });
-  const rconChatConsumerProgress = createProgressGate({
-    staleAfterMs: tickStaleAfterMs(CONSUMER_ITERATION_MS),
-  });
-  const stopHeartbeat = startHeartbeat({
-    redis,
-    name: 'log-ingest',
-    shouldPublish: allProgressing([
-      reconcileProgress,
-      alertConsumerProgress,
-      rconChatConsumerProgress,
-    ]),
-    statusFn: () => `tails=${manager.size()}`,
-    onError: (err) => log.warn({ err: err.message }, 'heartbeat publish failed'),
-  });
 
   // Stream readers that work outside the log tail: the alert rules of events
   // worker-rcon publishes (#27) and the chat worker-rcon receives over RCON
-  // (#2). Each blocks on its own connection; the handlers use `redis`.
-  let stopping = false;
-  const consumerConnections = [redis.duplicate(), redis.duplicate()] as const;
-  for (const connection of consumerConnections) {
+  // (#2). Each blocks on its own connection; the handlers use `redis`. The runner gates the
+  // heartbeat on their iterations and on the reconcile pass, so a loop stuck in a handler or
+  // a Redis call lets `worker.heartbeat_lost` fire. A quiet tail is not a stall and is not part
+  // of the gate: a server may log nothing for hours.
+  const consumerConnections: Redis[] = [];
+  const consumerConnection = (): Redis => {
+    const connection = redis.duplicate();
     connection.on('error', (err: Error) =>
       log.warn({ err: err.message }, 'stream consumer redis error (will retry)'),
     );
-  }
-  const consumerLoops = [
-    runAlertStreamConsumer(
-      { db, redis, rules: alertRuleCache, sink: alertSink, log },
-      consumerConnections[0],
-      () => stopping,
-      alertConsumerProgress.markProgress,
-    ),
-    runRconChatConsumer(
-      { db, redis, playerIds, log },
-      consumerConnections[1],
-      () => stopping,
-      rconChatConsumerProgress.markProgress,
-    ),
-  ].map((loop) =>
-    loop.catch((err: Error) => log.error({ err: err.message }, 'stream consumer stopped')),
-  );
+    consumerConnections.push(connection);
+    return connection;
+  };
 
-  let interval: NodeJS.Timeout | null = null;
-  const shutdown = createGracefulShutdownController({
-    cleanup: async (sig) => {
-      log.info({ sig }, 'shutdown');
-      stopping = true;
-      stopHeartbeat();
+  return {
+    heartbeatStatus: () => `tails=${manager.size()}`,
+    beforeFirstTick: async () => {
+      geoLookup = await createMmdbLookup(process.env.GEOIP_DB_PATH);
+      if (process.env.GEOIP_DB_PATH && !geoLookup) {
+        log.info(
+          { path: process.env.GEOIP_DB_PATH },
+          'GeoLite2 database not found or unreadable — geo lookup disabled',
+        );
+      }
+    },
+    // A reconcile slower than the interval (database or bridge stall) must not stack:
+    // overlapping runs would each dial tails and decrypt SSH keys, so the runner skips the call.
+    ticks: [
+      { intervalMs: RECONCILE_INTERVAL_MS, run: reconcile, failureMessage: 'reconcile failed' },
+    ],
+    loops: [
+      {
+        name: 'alert-stream',
+        staleAfterMs: tickStaleAfterMs(CONSUMER_ITERATION_MS),
+        run: ({ shouldStop, markProgress }) =>
+          runAlertStreamConsumer(
+            { db, redis, rules: alertRuleCache, sink: alertSink, log },
+            consumerConnection(),
+            shouldStop,
+            markProgress,
+          ),
+      },
+      {
+        name: 'rcon-chat',
+        staleAfterMs: tickStaleAfterMs(CONSUMER_ITERATION_MS),
+        run: ({ shouldStop, markProgress }) =>
+          runRconChatConsumer(
+            { db, redis, playerIds, log },
+            consumerConnection(),
+            shouldStop,
+            markProgress,
+          ),
+      },
+    ],
+    cleanup: async () => {
       stopLogRetentionSweep();
       clearInterval(geoIpRefreshTimer);
-      if (interval) clearInterval(interval);
       manager.stopAll();
-      await Promise.all(consumerLoops);
       if (!(await inFlightWork.drain(SHUTDOWN_DRAIN_MS))) {
         log.warn({ pending: inFlightWork.size }, 'in-flight log work did not finish before exit');
       }
       for (const connection of consumerConnections) await connection.quit().catch(() => undefined);
-      await redis.quit().catch(() => undefined);
       await bridge.close();
     },
-    onError: (err) => log.error({ err: err.message }, 'shutdown failed'),
-  });
-
-  await reconcile();
-  await shutdown.markReady();
-  if (shutdown.isShutdownRequested()) return;
-  // A reconcile slower than the interval (database or bridge stall) must not
-  // stack: overlapping runs would each dial tails and decrypt SSH keys.
-  const reconcileOnce = singleFlight(reconcile);
-  interval = setInterval(() => {
-    reconcileOnce().catch((err) => log.error({ err: (err as Error).message }, 'reconcile failed'));
-  }, RECONCILE_INTERVAL_MS);
-
-  log.info('worker-log-ingest ready');
+  };
 }
 
-main().catch((err) => {
-  console.error('fatal:', err);
-  process.exit(1);
+runWorker({
+  name: 'log-ingest',
+  entrypoint: import.meta.url,
+  postgres: { service: true },
+  // Above the longest XREADGROUP BLOCK (<= 5 s), which the duplicated connections inherit.
+  redis: { commandTimeoutMs: 15_000, logSource: 'log-ingest' },
+  lifecycleDiag: false,
+  setup,
 });

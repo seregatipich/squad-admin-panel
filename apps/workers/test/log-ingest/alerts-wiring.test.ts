@@ -48,7 +48,9 @@ describe('log-ingest stream readers (#27, #2)', () => {
   });
 
   it('gives each reader a connection of its own, so the blocking reads never queue the worker', () => {
-    expect(indexSource).toMatch(/\[redis\.duplicate\(\), redis\.duplicate\(\)\]/);
+    expect(indexSource).toMatch(/const connection = redis\.duplicate\(\)/);
+    expect(indexSource).toMatch(/runAlertStreamConsumer\([^)]*consumerConnection\(\)/s);
+    expect(indexSource).toMatch(/runRconChatConsumer\([^)]*consumerConnection\(\)/s);
   });
 
   it('claims each chat line and report before reacting, so both producers cannot react twice', () => {

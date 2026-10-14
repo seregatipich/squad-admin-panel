@@ -6,4 +6,5 @@ export * from './logger.js';
 export * from './publish-envelope.js';
 export * from './redis.js';
 export * from './run-worker.js';
+export * from './stream-consumer.js';
 export * from './stream-reclaim.js';
