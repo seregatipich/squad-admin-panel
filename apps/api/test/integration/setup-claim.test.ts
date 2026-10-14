@@ -1,6 +1,6 @@
 import { panelMeta, players, roles } from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { auditLogMark, expectAuditRowSince } from '../helpers/audit-since.js';
 import { resetSetupState } from '../helpers/snapshot-restore.js';
@@ -17,20 +17,28 @@ const COOKIE_NAME = '__Host-setup-claim';
 let configured: IntegrationHarness;
 let unconfigured: IntegrationHarness;
 
-// Becoming Owner is a one-way latch (the last-Owner guard trigger forbids
-// undoing it), so every case gets a fresh pair of panels.
-beforeEach(async () => {
+// Becoming Owner is a one-way latch (the last-Owner guard trigger forbids undoing it), so the
+// shared panels below never get an Owner and the one case that makes one builds its own.
+beforeAll(async () => {
   configured = await buildIntegrationApp({ config: { PANEL_SETUP_TOKEN: SETUP_TOKEN } });
   unconfigured = await buildIntegrationApp();
+});
+
+afterAll(async () => {
+  await configured.cleanup();
+  await unconfigured.cleanup();
+});
+
+beforeEach(async () => {
+  await resetSetupState(configured.db);
+  await resetSetupState(unconfigured.db);
   vi.spyOn(globalThis, 'fetch').mockImplementation(
     async () => new Response('is_valid:true\n', { status: 200 }),
   );
 });
 
-afterEach(async () => {
+afterEach(() => {
   vi.restoreAllMocks();
-  await configured.cleanup();
-  await unconfigured.cleanup();
 });
 
 function claimToken(h: IntegrationHarness, token: string) {
@@ -137,16 +145,21 @@ describeIfDb('POST /api/v1/setup/claim-token', () => {
 
 describeIfDb('first-owner claim through the Steam callback', () => {
   it('makes the Steam login that spent a claim the Owner, once', async () => {
-    const claim = claimCookieOf(await claimToken(configured, SETUP_TOKEN));
+    const own = await buildIntegrationApp({ config: { PANEL_SETUP_TOKEN: SETUP_TOKEN } });
+    try {
+      const claim = claimCookieOf(await claimToken(own, SETUP_TOKEN));
 
-    const login = await steamCallback(configured, 'claim-login', claim);
+      const login = await steamCallback(own, 'claim-login', claim);
 
-    expect(login.statusCode).toBe(302);
-    expect(login.headers.location).toBe('/');
-    expect(await roleNameOfFirstLogin(configured)).toBe('Owner');
-    const [meta] = await configured.db.select().from(panelMeta).where(eq(panelMeta.id, 1));
-    expect(meta?.firstOwnerClaimed).toBe(true);
-    expect(await claimToken(configured, SETUP_TOKEN).then((r) => r.statusCode)).toBe(410);
+      expect(login.statusCode).toBe(302);
+      expect(login.headers.location).toBe('/');
+      expect(await roleNameOfFirstLogin(own)).toBe('Owner');
+      const [meta] = await own.db.select().from(panelMeta).where(eq(panelMeta.id, 1));
+      expect(meta?.firstOwnerClaimed).toBe(true);
+      expect(await claimToken(own, SETUP_TOKEN).then((r) => r.statusCode)).toBe(410);
+    } finally {
+      await own.cleanup();
+    }
   });
 
   // regression: a Steam login on an unowned panel used to be promoted with no secret
