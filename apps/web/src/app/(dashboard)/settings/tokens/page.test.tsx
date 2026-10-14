@@ -14,8 +14,10 @@ import TokensPage from './page';
 const ME = {
   steam_id64: '76561198000000001',
   canonical_name: 'Alpha',
-  permissions: ['role:view', 'server:view'],
+  permissions: ['role:view', 'server:view', 'api_token:create'],
 };
+
+let mePermissions = ME.permissions;
 
 const ACTIVE_TOKEN = {
   id: 'tok-1',
@@ -54,7 +56,9 @@ function installFetch() {
       );
     }
     if (url === '/api/v1/me') {
-      return Promise.resolve(new Response(JSON.stringify(ME), { status: 200 }));
+      return Promise.resolve(
+        new Response(JSON.stringify({ ...ME, permissions: mePermissions }), { status: 200 }),
+      );
     }
     if (url === '/api/v1/me/tokens') {
       return Promise.resolve(new Response(JSON.stringify(tokens), { status: 200 }));
@@ -84,6 +88,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   tokens = [ACTIVE_TOKEN];
   deleteStatus = 200;
+  mePermissions = ME.permissions;
 });
 
 describe('TokensPage', () => {
@@ -122,6 +127,18 @@ describe('TokensPage', () => {
       scopes: ['role:view'],
     });
     expect(await screen.findByText('sqp_secret_value')).toBeInTheDocument();
+  });
+
+  it('hides the create form from a user without api_token:create, which the API would answer with 403', async () => {
+    mePermissions = ['role:view', 'server:view'];
+    await renderPage();
+    expect(await screen.findByText('CI runner')).toBeInTheDocument();
+
+    expect(screen.queryByRole('button', { name: 'Создать токен' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Имя')).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'role:view' })).not.toBeInTheDocument();
+    expect(screen.getByText('api_token:create')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Отозвать' })).toBeInTheDocument();
   });
 
   it('refuses to create a token without a name and does not call the API', async () => {
