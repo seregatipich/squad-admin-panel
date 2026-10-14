@@ -14,9 +14,9 @@
   "scripts": {
     "test": "vitest run",
     "test:unit": "vitest run",
-    "typecheck": "tsc -p tsconfig.test.json",
-    "build": "tsc -p tsconfig.json",
-    "clean": "rm -rf dist .turbo"
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
+    "clean": "rm -rf dist .cache .turbo"
   },
   "dependencies": {
     "@squad/db": "workspace:*",

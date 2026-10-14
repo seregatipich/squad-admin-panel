@@ -1,6 +1,6 @@
 # Code style
 
-Rules enforced by the toolchain, plus the intent behind them for cases the tools cannot catch. Authoritative config: [`biome.json`](../../biome.json), [`packages/tsconfig.base.json`](../../packages/tsconfig.base.json), [`lefthook.yml`](../../lefthook.yml). Structure and workflow: [conventions.md](conventions.md).
+Rules enforced by the toolchain, plus the intent behind them for cases the tools cannot catch. Authoritative config: [`biome.json`](../../biome.json), [`tsconfig.base.json`](../../tsconfig.base.json), [`lefthook.yml`](../../lefthook.yml). Structure and workflow: [conventions.md](conventions.md).
 
 ## Formatter and linter (Biome)
 
@@ -10,7 +10,7 @@ All `recommended` rules apply, plus errors for `noUnusedImports`, `noUnusedVaria
 
 ## TypeScript
 
-`packages/tsconfig.base.json` sets `strict` plus `noUncheckedIndexedAccess` (`arr[i]` is `T | undefined`), `noUnusedLocals`/`noUnusedParameters`, `noImplicitOverride` (also set in `apps/web/tsconfig.json`, which does not extend the base), `verbatimModuleSyntax` and `exactOptionalPropertyTypes`. The last is `false` in the base and `true` per package, so an optional property rejects an explicit `undefined`; write `x?: T | undefined` when callers pass a possibly-undefined value. Still at `false`: `@squad/api` (`apps/api/tsconfig.json`); `@squad/web` does not set it. `@squad/workers` sets it for every worker (`apps/workers/tsconfig.json`, `tsconfig.build.json`). To retire one, remove the override and fix what `tsc` reports. Type errors are blockers; worker test code is type-checked too ([testing.md](testing.md#linters-and-type-checkers)).
+The root `tsconfig.base.json` sets `strict` plus `noUncheckedIndexedAccess` (`arr[i]` is `T | undefined`), `noUnusedLocals`/`noUnusedParameters`, `noImplicitOverride` (also set in `apps/web/tsconfig.json`, which does not extend the base), `verbatimModuleSyntax` and `exactOptionalPropertyTypes`. The last is `false` in the base and `true` per package, so an optional property rejects an explicit `undefined`; write `x?: T | undefined` when callers pass a possibly-undefined value. Still at `false`: `@squad/api` (`apps/api/tsconfig.json`); `@squad/web` does not set it. `@squad/workers` sets it for every worker (`apps/workers/tsconfig.json`, `tsconfig.build.json`). To retire one, remove the override and fix what `tsc` reports. Type errors are blockers; test code and `*.config.ts` files are type-checked under the same flags as `src` ([conventions.md](conventions.md#config-files)).
 
 ## Type-aware lint (typescript-eslint)
 
