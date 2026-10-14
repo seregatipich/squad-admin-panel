@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { BanLengthField } from '@/components/BanLengthField';
 import type { BulkModerationTarget } from '@/components/BulkModerationModal';
 import { RoleIcon, RoleName } from '@/components/RoleIcon';
 import {
@@ -27,7 +28,7 @@ import {
   UserIcon,
   WarningIcon,
 } from '@/components/ui';
-import { apiFetch, apiSend } from '@/lib/api';
+import { apiFetch, apiResult, apiSend } from '@/lib/api';
 import {
   CHART_AXIS,
   CHART_FRAME,
@@ -221,6 +222,15 @@ const PROFILE_LINK_CLASS =
 
 /** Типы действий, считающихся баном, — для поиска активного бана в журнале. */
 const BAN_ACTION_TYPES = new Set(['ban', 'name_ban', 'ip_ban']);
+
+/** Коды ошибок `POST /api/v1/ban-extensions` → подпись в диалоге заявки. */
+const EXTEND_ERROR_TEXT: Record<string, string> = {
+  moderation_action_not_found: 'Запись о бане не найдена — обновите карточку.',
+  action_not_extendable: 'Продлить можно только обычный бан.',
+  action_reverted: 'Этот бан уже снят.',
+  request_already_pending: 'Заявка на продление этого бана уже ждёт решения.',
+  forbidden: 'Недостаточно прав на запрос продления.',
+};
 
 /** Тон бордера метки по severity: 3+ — крит, 2 — warn, ниже — нейтральный акцент. */
 function markToneClass(severity: number): string {
@@ -500,6 +510,13 @@ export function PlayerActionCard({
   const [unbanReason, setUnbanReason] = useState('');
   const [unbanBusy, setUnbanBusy] = useState(false);
   const [unbanError, setUnbanError] = useState<string | null>(null);
+  const [extendOpen, setExtendOpen] = useState(false);
+  const [extendLength, setExtendLength] = useState('0');
+  const [extendReason, setExtendReason] = useState('');
+  const [extendBusy, setExtendBusy] = useState(false);
+  const [extendError, setExtendError] = useState<string | null>(null);
+  const [extendSent, setExtendSent] = useState(false);
+  const extendLengthId = useId();
   const [teamOpen, setTeamOpen] = useState(false);
   const [teamBusy, setTeamBusy] = useState(false);
   const [teamError, setTeamError] = useState<string | null>(null);
@@ -643,12 +660,23 @@ export function PlayerActionCard({
   const activeMarks = marks.filter((m) => m.active);
   const showUnban = canUnban && activeBan !== null;
   const canBanNick = panelPermissions.includes('mod:ban_temp');
+  // Продление просит тот же, кто банит временно (mod:ban_temp) — но только
+  // для обычного бана: name_ban/ip_ban — это правила, продлевать им нечего,
+  // а после отправки заявки кнопка прячется за баннером-подтверждением.
+  const canExtendBan =
+    canBanNick && activeBan !== null && activeBan.action_type === 'ban' && !extendSent;
   // Переброска доступна и без профиля цели? Нет: API решает цель по
   // players-строке, без player_id команду девать некуда.
   const canMoveTeam = canForceTeamChange && player.player_id !== null;
   const hasActions =
     target !== null &&
-    (abilities.warn || abilities.kick || abilities.ban || canChat || canMoveTeam || showUnban);
+    (abilities.warn ||
+      abilities.kick ||
+      abilities.ban ||
+      canChat ||
+      canMoveTeam ||
+      showUnban ||
+      canExtendBan);
   // Без сопоставленного профиля вкладки с данными досье бессмысленны.
   const visibleTabs = TABS.filter((t) => t.id !== 'chat' || canViewEvents);
 
@@ -700,6 +728,41 @@ export function PlayerActionCard({
     } finally {
       setUnbanBusy(false);
     }
+  }
+
+  async function submitExtend() {
+    if (!activeBan || extendBusy) return;
+    const trimmed = extendReason.trim();
+    if (!trimmed) {
+      setExtendError('Укажите причину продления — она попадёт в заявку.');
+      return;
+    }
+    if (!extendLength.trim()) {
+      setExtendError('Укажите новый срок бана.');
+      return;
+    }
+    setExtendBusy(true);
+    setExtendError(null);
+    const result = await apiResult<unknown>('/api/v1/ban-extensions', {
+      method: 'POST',
+      json: {
+        moderation_action_id: activeBan.id,
+        ban_length: extendLength,
+        reason: trimmed,
+      },
+      discardBody: true,
+    });
+    setExtendBusy(false);
+    if (!result.ok) {
+      const code = result.error.codeOrStatus();
+      setExtendError(
+        EXTEND_ERROR_TEXT[String(code)] ?? `Ошибка отправки (HTTP ${result.error.status}).`,
+      );
+      return;
+    }
+    setExtendOpen(false);
+    setExtendReason('');
+    setExtendSent(true);
   }
 
   const steamProfileUrl = steamId ? `https://steamcommunity.com/profiles/${steamId}` : null;
@@ -943,6 +1006,19 @@ export function PlayerActionCard({
                 Разбанить
               </Button>
             ) : null}
+            {canExtendBan ? (
+              <Button
+                fullWidth
+                className={ACTION_BUTTON}
+                onClick={() => {
+                  setExtendError(null);
+                  setExtendOpen(true);
+                }}
+              >
+                <BanIcon className="size-4 shrink-0" />
+                Запросить продление
+              </Button>
+            ) : null}
           </div>
         ) : (
           <InlineBanner
@@ -966,6 +1042,15 @@ export function PlayerActionCard({
             className="hatch-dense text-crit"
             title={`Забанен${activeBan.server_name ? ` на «${activeBan.server_name}»` : ''}`}
             description={activeBan.reason ?? 'Причина не указана.'}
+          />
+        ) : null}
+
+        {/* Заявка на продление ушла — баннер-подтверждение вместо кнопки. */}
+        {extendSent ? (
+          <InlineBanner
+            tone="good"
+            title="Заявка на продление отправлена"
+            description="Решение примет модератор с правом на перманентный бан в разделе «Продления банов»."
           />
         ) : null}
 
@@ -1194,6 +1279,44 @@ export function PlayerActionCard({
               invalid={unbanError !== null}
             />
             {unbanError ? <p className="text-xs text-crit">{unbanError}</p> : null}
+          </div>
+        }
+      />
+      {/* Запрос на продление: сам модератор бан не продлевает — заявку
+          решает держатель mod:ban_extend в очереди «Продления банов». */}
+      <AlertDialog
+        open={extendOpen && activeBan !== null}
+        onClose={() => setExtendOpen(false)}
+        title="Запросить продление бана"
+        confirmLabel="Отправить заявку"
+        cancelLabel="Отмена"
+        tone="default"
+        busy={extendBusy}
+        onConfirm={submitExtend}
+        body={
+          <div className="space-y-3">
+            <p>
+              Бан {player.name}
+              {activeBan?.server_name ? ` на «${activeBan.server_name}»` : ''} продлится после
+              одобрения заявки модератором с правом на перманентный бан.
+            </p>
+            <BanLengthField
+              id={extendLengthId}
+              value={extendLength}
+              onChange={setExtendLength}
+              canBanTemp
+              canBanPerm
+            />
+            <Textarea
+              aria-label="Причина продления"
+              value={extendReason}
+              onChange={(e) => setExtendReason(e.target.value)}
+              maxLength={300}
+              rows={2}
+              placeholder="Зачем продлевать бан"
+              invalid={extendError !== null}
+            />
+            {extendError ? <p className="text-xs text-crit">{extendError}</p> : null}
           </div>
         }
       />
