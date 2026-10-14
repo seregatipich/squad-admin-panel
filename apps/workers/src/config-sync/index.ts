@@ -1,16 +1,15 @@
 import { BridgeClient } from '@squad/bridge-client';
-import { createDatabaseClient, relayAdminsCfgSyncOutbox, servers } from '@squad/db';
+import { relayAdminsCfgSyncOutbox, servers } from '@squad/db';
+import { DEFAULT_ITERATION_ALLOWANCE_MS } from '@squad/shared-config';
 import {
-  createGracefulShutdownController,
-  createProgressGate,
-  DEFAULT_ITERATION_ALLOWANCE_MS,
-  redisSinkStream,
-  startHeartbeat,
-} from '@squad/shared-config';
-import { createWorkerRedis, redisReconnectDelayMs, requiredEnv } from '@squad/worker-kit';
+  redisReconnectDelayMs,
+  requiredEnv,
+  runWorker,
+  type WorkerContext,
+  type WorkerPlan,
+} from '@squad/worker-kit';
 import { and, eq, isNull } from 'drizzle-orm';
 import Redis from 'ioredis';
-import pino, { multistream } from 'pino';
 import { duplicateForBlockingRead } from './blocking-redis.js';
 import {
   ADMINS_CFG_SYNC_GROUP,
@@ -37,10 +36,6 @@ const RECLAIM_MIN_IDLE_MS = positiveIntEnv('ADMINS_CFG_RECLAIM_MIN_IDLE_MS', 60_
 // relay is the sole publisher for Admins.cfg streams.
 const RELAY_INTERVAL_MS = positiveIntEnv('ADMINS_CFG_RELAY_INTERVAL_MS', 1_000);
 const RELAY_XADD_TIMEOUT_MS = positiveIntEnv('ADMINS_CFG_RELAY_XADD_TIMEOUT_MS', 5_000);
-// How long shutdown waits for in-flight sweeps and the outbox relay before it
-// closes the bridge and Redis under them. A sweep stops between servers once
-// shutdown starts, so this only has to cover the server in progress.
-const SHUTDOWN_SWEEP_WAIT_MS = 20_000;
 // Stable across restarts (one worker instance): a fresh name per start would
 // leave a dead consumer entry behind in every stream's group after each deploy.
 const CONSUMER_NAME = 'config-sync';
@@ -60,23 +55,13 @@ async function ensureGroup(redis: Redis, serverId: string): Promise<void> {
   }
 }
 
-async function main() {
-  const db = createDatabaseClient(requiredEnv('DATABASE_URL'));
-  const redisUrl = requiredEnv('REDIS_URL');
-  const redis = createWorkerRedis(redisUrl, {
-    // Fails a command during a Redis blip instead of hanging the tick. The
-    // blocking stream read runs on `streamRedis` below, which outlives this timeout.
-    commandTimeout: 5_000,
-  });
-  const log = pino(
-    { level: process.env.LOG_LEVEL ?? 'info', base: { service: 'worker-config-sync' } },
-    multistream([
-      { stream: process.stdout },
-      { stream: redisSinkStream({ redis, defaultSource: 'config-sync' }) },
-    ]),
-  );
-  redis.on('error', (err: Error) => log.warn({ err: err.message }, 'redis error (will retry)'));
-  redis.on('reconnecting', (delay: number) => log.info({ delay }, 'redis reconnecting'));
+function setup({
+  log,
+  db,
+  redis,
+}: WorkerContext<{ service: true }, { logSource: 'config-sync' }>): WorkerPlan {
+  const redisUrl = requiredEnv('REDIS_URL', log);
+  // The blocking stream read runs on its own connection, which outlives the main client's timeout.
   const streamRedis = duplicateForBlockingRead(redis, STREAM_BLOCK_MS);
   streamRedis.on('error', (err: Error) =>
     log.warn({ err: err.message }, 'stream read redis error (will retry)'),
@@ -250,26 +235,7 @@ async function main() {
     }
   }
 
-  // Sweeps in progress, so shutdown can wait for them before closing the
-  // bridge and Redis they are using.
-  const sweepsInFlight = new Set<Promise<void>>();
   let stopped = false;
-
-  // Sweeps can outlast their interval (bridge and RCON waits). Skipping a tick
-  // while the previous pass runs keeps two passes from replaying the same work.
-  function skipWhileRunning(sweep: () => Promise<void>): () => Promise<void> {
-    let running: Promise<void> | null = null;
-    return () => {
-      if (running || stopped) return Promise.resolve();
-      const pass = sweep().finally(() => {
-        running = null;
-        sweepsInFlight.delete(pass);
-      });
-      running = pass;
-      sweepsInFlight.add(pass);
-      return pass;
-    };
-  }
 
   async function reclaimPendingMessages(): Promise<void> {
     // For every active server, take over any messages that have been
@@ -335,23 +301,16 @@ async function main() {
     }
   }
 
-  let relayInFlight: Promise<void> | null = null;
-  function relayOutbox(): Promise<void> {
-    if (relayInFlight) return relayInFlight;
-    relayInFlight = (async () => {
-      try {
-        const { relayed } = await relayAdminsCfgSyncOutbox(db, relayRedis, {
-          streamPrefix: ADMINS_CFG_SYNC_STREAM_PREFIX,
-          xaddTimeoutMs: RELAY_XADD_TIMEOUT_MS,
-        });
-        if (relayed > 0) log.info({ relayed }, 'relayed admins-cfg-sync outbox rows');
-      } catch (err) {
-        log.warn({ err: (err as Error).message }, 'admins-cfg-sync outbox relay failed');
-      }
-    })().finally(() => {
-      relayInFlight = null;
-    });
-    return relayInFlight;
+  async function relayOutbox(): Promise<void> {
+    try {
+      const { relayed } = await relayAdminsCfgSyncOutbox(db, relayRedis, {
+        streamPrefix: ADMINS_CFG_SYNC_STREAM_PREFIX,
+        xaddTimeoutMs: RELAY_XADD_TIMEOUT_MS,
+      });
+      if (relayed > 0) log.info({ relayed }, 'relayed admins-cfg-sync outbox rows');
+    } catch (err) {
+      log.warn({ err: (err as Error).message }, 'admins-cfg-sync outbox relay failed');
+    }
   }
 
   async function driftSweep(): Promise<void> {
@@ -379,116 +338,79 @@ async function main() {
     }
   }
 
-  const guardedReclaim = skipWhileRunning(reclaimPendingMessages);
-  const guardedDriftSweep = skipWhileRunning(driftSweep);
-
-  let refreshTimer: NodeJS.Timeout | null = null;
-  let driftTimer: NodeJS.Timeout | null = null;
-  let reclaimTimer: NodeJS.Timeout | null = null;
-  let relayTimer: NodeJS.Timeout | null = null;
-  let stopHeartbeat = () => {};
-  /**
-   * Waits, at most `SHUTDOWN_SWEEP_WAIT_MS`, for the sweeps and the outbox
-   * relay in progress, so closing the bridge and Redis does not cut a sync
-   * off between its file write and its bookkeeping.
-   */
-  async function waitForInFlightWork(): Promise<void> {
-    const inFlight = [...sweepsInFlight, ...(relayInFlight ? [relayInFlight] : [])];
-    if (inFlight.length === 0) return;
-    let timer: NodeJS.Timeout | undefined;
-    const timedOut = new Promise<'timeout'>((resolve) => {
-      timer = setTimeout(() => resolve('timeout'), SHUTDOWN_SWEEP_WAIT_MS);
-    });
-    const outcome = await Promise.race([Promise.allSettled(inFlight), timedOut]);
-    clearTimeout(timer);
-    if (outcome === 'timeout') {
-      log.warn(
-        { inFlight: inFlight.length, waitMs: SHUTDOWN_SWEEP_WAIT_MS },
-        'shutdown closed connections under sweeps still running',
-      );
-    }
-  }
-
-  const shutdown = createGracefulShutdownController({
-    cleanup: async (sig) => {
-      stopped = true;
-      log.info({ sig }, 'shutdown');
-      stopHeartbeat();
-      if (refreshTimer) clearInterval(refreshTimer);
-      if (driftTimer) clearInterval(driftTimer);
-      if (reclaimTimer) clearInterval(reclaimTimer);
-      if (relayTimer) clearInterval(relayTimer);
-      await waitForInFlightWork();
+  return {
+    heartbeatStatus: () => `servers=${activeServerIds.size}`,
+    // Connect eagerly for the log line, but do NOT die if the bridge is not up: `BridgeClient`
+    // dials on demand (`packages/bridge-client/src/client.ts`), so the per-server sync reconnects
+    // on its own. Nothing else on this boot path needs it, and exiting here meant no heartbeat,
+    // so the worker read as dead rather than degraded.
+    beforeFirstTick: () =>
+      bridge
+        .connect()
+        .catch((err: Error) => log.warn({ err: err.message }, 'bridge not reachable at startup')),
+    // The startup passes run in this order: the server list first, then the boot-time reclaim
+    // (picks up anything a prior process left pending) and the boot-time post-commit relay
+    // (publishes durable rows left by producers or a previous run). Sweeps can outlast their
+    // interval (bridge and RCON waits); the runner skips a call while the previous pass runs, so
+    // two passes never replay the same work, and waits for the passes in flight at shutdown
+    // before the bridge and Redis are closed under them.
+    ticks: [
+      {
+        intervalMs: SERVERS_REFRESH_MS,
+        run: refreshServerList,
+        failureMessage: 'server-list refresh failed',
+      },
+      {
+        intervalMs: RECLAIM_INTERVAL_MS,
+        run: reclaimPendingMessages,
+        failureMessage: 'reclaim sweep failed',
+        firstRunFailure: 'log',
+      },
+      {
+        intervalMs: RELAY_INTERVAL_MS,
+        run: relayOutbox,
+        failureMessage: 'outbox relay sweep failed',
+      },
+      {
+        intervalMs: DRIFT_INTERVAL_MS,
+        run: driftSweep,
+        failureMessage: 'drift sweep failed',
+        runAtStartup: false,
+      },
+    ],
+    // The stream loop completes an iteration at least every few seconds; one wedged inside a
+    // delivery stops the beats, so the key ages out and `worker.heartbeat_lost` fires instead of
+    // reporting a healthy sync worker.
+    loops: [
+      {
+        name: 'admins-cfg-stream',
+        staleAfterMs: DEFAULT_ITERATION_ALLOWANCE_MS,
+        run: async ({ shouldStop, markProgress }) => {
+          log.info({ consumer: CONSUMER_NAME }, 'worker-config-sync ready');
+          while (!shouldStop()) {
+            await processStreamEvents();
+            markProgress();
+          }
+        },
+        // The sweeps stop between servers once shutdown starts.
+        stop: () => {
+          stopped = true;
+        },
+      },
+    ],
+    cleanup: async () => {
       await bridge.close().catch(() => undefined);
       await relayRedis.quit().catch(() => undefined);
       await streamRedis.quit().catch(() => undefined);
-      await redis.quit().catch(() => undefined);
     },
-    onError: (err) => log.error({ err: err.message }, 'shutdown failed'),
-  });
-
-  // Connect eagerly for the log line, but do NOT die if the bridge is not up:
-  // `BridgeClient` dials on demand (`packages/bridge-client/src/client.ts`), so
-  // the per-server sync reconnects on its own. Nothing else on this boot path
-  // needs it — `refreshServerList` is DB+Redis and `relayOutbox` guards itself —
-  // and exiting here meant `startHeartbeat` below never ran, so the worker read
-  // as dead rather than degraded. Matches `metrics-sampler`, `log-ingest` and
-  // `scheduler`.
-  await bridge
-    .connect()
-    .catch((err: Error) => log.warn({ err: err.message }, 'bridge not reachable at startup'));
-  await refreshServerList();
-  // Boot-time reclaim pass — picks up anything orphaned by a prior
-  // process restart (consumer name regenerates each boot).
-  await reclaimPendingMessages().catch((err) =>
-    log.warn({ err: (err as Error).message }, 'boot reclaim failed'),
-  );
-  // Boot-time post-commit relay pass — publish durable pending rows left by
-  // producers or a previous worker run.
-  await relayOutbox();
-  // The stream loop below completes an iteration at least every few seconds; a
-  // loop wedged inside a delivery stops the beats, so the key ages out and
-  // `worker.heartbeat_lost` fires instead of reporting a healthy sync worker.
-  const loopProgress = createProgressGate({ staleAfterMs: DEFAULT_ITERATION_ALLOWANCE_MS });
-  stopHeartbeat = startHeartbeat({
-    redis,
-    name: 'config-sync',
-    shouldPublish: loopProgress.shouldPublish,
-    statusFn: () => `servers=${activeServerIds.size}`,
-    onError: (err) => log.warn({ err: err.message }, 'heartbeat publish failed'),
-  });
-  await shutdown.markReady();
-  if (shutdown.isShutdownRequested()) return;
-
-  refreshTimer = setInterval(() => {
-    refreshServerList().catch((err) =>
-      log.error({ err: (err as Error).message }, 'server-list refresh failed'),
-    );
-  }, SERVERS_REFRESH_MS);
-  driftTimer = setInterval(() => {
-    guardedDriftSweep().catch((err) =>
-      log.error({ err: (err as Error).message }, 'drift sweep failed'),
-    );
-  }, DRIFT_INTERVAL_MS);
-  reclaimTimer = setInterval(() => {
-    guardedReclaim().catch((err) =>
-      log.error({ err: (err as Error).message }, 'reclaim sweep failed'),
-    );
-  }, RECLAIM_INTERVAL_MS);
-  relayTimer = setInterval(() => {
-    relayOutbox().catch((err) =>
-      log.error({ err: (err as Error).message }, 'outbox relay sweep failed'),
-    );
-  }, RELAY_INTERVAL_MS);
-
-  log.info({ consumer: CONSUMER_NAME }, 'worker-config-sync ready');
-  while (!stopped) {
-    await processStreamEvents();
-    loopProgress.markProgress();
-  }
+  };
 }
 
-main().catch((err) => {
-  console.error('fatal', (err as Error).message);
-  process.exit(1);
+runWorker({
+  name: 'config-sync',
+  entrypoint: import.meta.url,
+  postgres: { service: true },
+  redis: { logSource: 'config-sync' },
+  lifecycleDiag: false,
+  setup,
 });

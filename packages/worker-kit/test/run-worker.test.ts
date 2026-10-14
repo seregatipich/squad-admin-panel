@@ -560,6 +560,21 @@ describe('startWorker passes', () => {
     expect(order.filter((entry) => entry === 'slow')).toHaveLength(1 + 1);
   });
 
+  it('skips the startup pass of a job that opts out and runs it one interval after startup', async () => {
+    const h = makeHarness();
+    const sweep = vi.fn().mockResolvedValue(undefined);
+    await startWorker(
+      makeSpec(h, { ticks: [tickJob({ run: sweep, runAtStartup: false })] }),
+      h.runtime,
+    );
+    await settle();
+    expect(sweep).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+
+    expect(sweep).toHaveBeenCalledTimes(1);
+  });
+
   it('aborts startup when a fatal first pass rejects and arms no interval', async () => {
     const h = makeHarness();
     const run = vi.fn().mockRejectedValue(new Error('first pass broke'));
