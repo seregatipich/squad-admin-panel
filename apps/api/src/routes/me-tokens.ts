@@ -79,6 +79,7 @@ const meTokensRoutes: FastifyPluginAsync = async (app) => {
         }),
       },
       config: {
+        permissions: ['api_token:create'],
         audit: { action: 'user.api_token.create', resource: 'api_token' },
         rateLimit: { max: 10, timeWindow: '1 minute' },
       },
