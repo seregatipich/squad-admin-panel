@@ -9,6 +9,7 @@ import discordAuthRoutes from './auth-discord.js';
 import steamRoutes from './auth-steam.js';
 import automationRulesRoutes from './automation-rules.js';
 import balancerRoutes from './balancer.js';
+import banExtensionsRoutes from './ban-extensions.js';
 import banSourcesRoutes from './ban-sources.js';
 import bannedIpsRoutes from './banned-ips.js';
 import bannedNamesRoutes from './banned-names.js';
@@ -167,6 +168,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(playerBanAltWarningRoutes);
   await app.register(playerLinksRoutes);
   await app.register(appealsRoutes);
+  await app.register(banExtensionsRoutes);
   await app.register(moderationActionsRoutes);
   await app.register(moderationBulkRoutes);
   await app.register(playerDossierRoutes);
