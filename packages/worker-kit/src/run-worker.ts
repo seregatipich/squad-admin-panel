@@ -186,8 +186,12 @@ export interface LoopJob {
    * consumer.
    */
   run: (control: LoopControl) => Promise<void>;
-  /** Longest silence between `markProgress` calls before the heartbeat stops. */
-  staleAfterMs: number;
+  /**
+   * Longest silence between `markProgress` calls before the heartbeat stops. Unset leaves the
+   * loop out of the heartbeat gate, for a loop that waits far longer than a pass is allowed to
+   * (a status refresh every ten minutes) or has nothing to report.
+   */
+  staleAfterMs?: number;
   /** Called at shutdown, before the loop is awaited, to end a blocked read at once. */
   stop?: () => void | Promise<void>;
 }
@@ -465,7 +469,7 @@ export async function startWorker<
     const now = Date.now();
     return (
       passes.some((pass) => now - pass.lastCompletedAt > pass.staleAfterMs) ||
-      loops.some(({ gate }) => !gate.shouldPublish()) ||
+      loops.some(({ gate }) => gate && !gate.shouldPublish()) ||
       plan.healthy?.() === false
     );
   };
@@ -484,20 +488,25 @@ export async function startWorker<
    * alone would keep reporting the worker healthy, so the process exits and the container restarts.
    */
   function startLoop(job: LoopJob): RunningLoop {
-    const gate = createProgressGate({ staleAfterMs: job.staleAfterMs });
-    const finished = job.run({ shouldStop: () => stopping, markProgress: gate.markProgress }).then(
-      () => {
-        if (stopping) return;
-        log.fatal({ loop: job.name }, 'loop exited unexpectedly; exiting so the worker restarts');
-        rt.exit(1);
-      },
-      (err: unknown) => {
-        const detail = { loop: job.name, err: (err as Error).message };
-        if (stopping) return log.error(detail, 'loop failed during shutdown');
-        log.fatal(detail, 'loop crashed; exiting so the worker restarts');
-        rt.exit(1);
-      },
-    );
+    const gate =
+      job.staleAfterMs === undefined
+        ? null
+        : createProgressGate({ staleAfterMs: job.staleAfterMs });
+    const finished = job
+      .run({ shouldStop: () => stopping, markProgress: gate?.markProgress ?? noop })
+      .then(
+        () => {
+          if (stopping) return;
+          log.fatal({ loop: job.name }, 'loop exited unexpectedly; exiting so the worker restarts');
+          rt.exit(1);
+        },
+        (err: unknown) => {
+          const detail = { loop: job.name, err: (err as Error).message };
+          if (stopping) return log.error(detail, 'loop failed during shutdown');
+          log.fatal(detail, 'loop crashed; exiting so the worker restarts');
+          rt.exit(1);
+        },
+      );
     return { job, gate, finished };
   }
 
@@ -592,7 +601,7 @@ export async function startWorker<
 /** A started {@link LoopJob} with its progress gate and the promise that settles when it ends. */
 interface RunningLoop {
   job: LoopJob;
-  gate: ProgressGate;
+  gate: ProgressGate | null;
   finished: Promise<void>;
 }
 
