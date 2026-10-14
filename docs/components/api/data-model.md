@@ -21,7 +21,7 @@ Request and response shapes are Zod schemas: shared ones in `packages/shared-typ
 
 ### `updateRole` body
 
-`PUT /api/v1/roles/:id`; every field of `createRole` is optional, judged on the merged (stored + requested) state; `squad_permissions` replaces the whole list. `expected_etag`: the `etag` the client loaded; if the role changed since, the update is refused with `409 { error:'role_changed', role }` carrying the current role. Omit it for last-writer-wins.
+`PUT /api/v1/roles/:id`; every field of `createRole` is optional, judged on the merged (stored + requested) state; `squad_permissions` replaces the whole list. `expected_etag` (required): the `etag` the client loaded; if the role changed since, the update is refused with `409 { error:'role_changed', role }` carrying the current role.
 
 ### `createApiToken` body
 
