@@ -11,8 +11,11 @@ export const DEFAULT_TRUST_PROXY = 'loopback,uniquelocal';
 
 const TRUST_KEYWORDS: ReadonlySet<string> = new Set(['loopback', 'linklocal', 'uniquelocal']);
 
-/** A value Fastify's `trustProxy` option accepts, as {@link parseTrustProxy} produces it. */
-export type TrustProxySetting = false | number | string;
+/**
+ * A value Fastify's `trustProxy` option accepts, as {@link parseTrustProxy} produces it: a peer
+ * list, no trust at all, or a predicate over `(peer address, hop index from the socket)`.
+ */
+export type TrustProxySetting = false | string | ((address: string, hop: number) => boolean);
 
 /**
  * Whether `value` is a valid `TRUST_PROXY`; the config schema's check.
@@ -34,7 +37,7 @@ export function isValidTrustProxy(value: string | undefined): boolean {
  * - blank or unset: {@link DEFAULT_TRUST_PROXY};
  * - `false` or `none`: trust no peer, `req.ip` is always the socket address;
  * - a whole number N: trust the N nearest hops (`1` for exactly one proxy
- *   in front of the API);
+ *   in front of the API), whatever their addresses;
  * - otherwise a comma-separated list of peers to trust: the keywords
  *   `loopback`, `linklocal`, `uniquelocal`, IP addresses and CIDR blocks.
  *
@@ -53,7 +56,10 @@ export function parseTrustProxy(value: string | undefined): TrustProxySetting {
   if (text === 'true') {
     throw new Error('TRUST_PROXY=true trusts every hop; list the proxy peers instead');
   }
-  if (/^\d+$/.test(text)) return Number(text) === 0 ? false : Number(text);
+  if (/^\d+$/.test(text)) {
+    const hops = Number(text);
+    return hops === 0 ? false : (_address, hop) => hop < hops;
+  }
 
   const entries = text.split(',').map((entry) => entry.trim());
   for (const entry of entries) {
