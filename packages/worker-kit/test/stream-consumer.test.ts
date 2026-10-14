@@ -399,7 +399,7 @@ describe('runStreamConsumer consumer groups', () => {
     const redis = fakeRedis({ reads: [new Error('NOGROUP No such key or consumer group'), null] });
     vi.useFakeTimers();
 
-    const loop = run(redis, { shouldStop: stopAfter(2) });
+    const loop = run(redis, { shouldStop: stopAfter(3) });
     await vi.advanceTimersByTimeAsync(1_000);
     await loop;
 
@@ -427,7 +427,7 @@ describe('runStreamConsumer consumer groups', () => {
     const redis = fakeRedis({ reads: [new Error('connection reset'), null] });
     vi.useFakeTimers();
 
-    const loop = run(redis, { shouldStop: stopAfter(2) });
+    const loop = run(redis, { shouldStop: stopAfter(3) });
     await vi.advanceTimersByTimeAsync(1_000);
     await loop;
 

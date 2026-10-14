@@ -56,6 +56,8 @@ function makeHarness(events: string[] = []) {
   const createPostgres = vi.fn((_url: string, _options: unknown) => sql);
   const createRedis = vi.fn((_url: string, _log: unknown) => redis);
   const createDatabase = vi.fn((_sql: unknown) => db);
+  const serviceDb = { fake: 'service-db', $client: sql };
+  const createServiceDatabase = vi.fn((_url: string, _timeouts: unknown) => serviceDb);
   const log = makeLog();
   const runtime = {
     env: { DATABASE_URL: 'postgres://db/test', REDIS_URL: 'redis://cache/0' },
@@ -63,6 +65,7 @@ function makeHarness(events: string[] = []) {
     createRedis,
     createPostgres,
     createDatabase,
+    createServiceDatabase,
     signalTarget: signals as unknown as WorkerRuntime['signalTarget'],
   } as unknown as Partial<WorkerRuntime> & { env: NodeJS.ProcessEnv };
 
@@ -86,6 +89,8 @@ function makeHarness(events: string[] = []) {
     createPostgres,
     createRedis,
     createDatabase,
+    createServiceDatabase,
+    serviceDb,
     log,
     runtime,
     diagKinds,
@@ -217,6 +222,41 @@ describe('startWorker resources', () => {
         idle_in_transaction_session_timeout: '600000',
       },
     });
+  });
+
+  it('opens the service database with the worker session timeouts and hands its pool to setup', async () => {
+    const h = makeHarness();
+    const setup = vi.fn(() => ({ ticks: [] }) satisfies WorkerPlan);
+    await startWorker(
+      {
+        name: 'automation',
+        log: h.log as unknown as Logger,
+        entrypoint: 'file:///unused.js',
+        postgres: { service: true },
+        setup,
+      },
+      h.runtime,
+    );
+
+    expect(h.createServiceDatabase).toHaveBeenCalledWith('postgres://db/test', {
+      statementTimeoutMs: 600_000,
+      lockTimeoutMs: 60_000,
+      idleInTransactionSessionTimeoutMs: 600_000,
+    });
+    expect(h.createPostgres).not.toHaveBeenCalled();
+    const ctx = (setup.mock.calls[0] as unknown[])[0] as { sql: unknown; db: unknown };
+    expect(ctx.db).toBe(h.serviceDb);
+    expect(ctx.sql).toBe(h.sql);
+  });
+
+  it('closes the service database pool at shutdown', async () => {
+    const h = makeHarness();
+    await startWorker(makeSpec(h, { ticks: [] }, { postgres: { service: true } }), h.runtime);
+
+    h.signals.emit('SIGTERM');
+    await settle();
+
+    expect(h.sql.end).toHaveBeenCalledWith({ timeout: 5 });
   });
 
   it('gives setup a null pool when the worker declares no Postgres', async () => {
