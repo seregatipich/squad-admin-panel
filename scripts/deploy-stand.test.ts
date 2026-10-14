@@ -306,7 +306,7 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     const envFile = path.join(fixture.root, '.env.stand');
     writeFileSync(
       envFile,
-      'ACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=token-value\nAPP_DOMAIN=stand.example\nPANEL_SETUP_TOKEN=',
+      `${STAND_SECRETS}ACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=token-value\nAPP_DOMAIN=stand.example\nPANEL_SETUP_TOKEN=`,
     );
     const env = { DOCKER_IDS_AFTER: 'postgres p1,redis r1,api a2,web w2,caddy c2,worker-rcon k2' };
     const setupTokens = () =>
