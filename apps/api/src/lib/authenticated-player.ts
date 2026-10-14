@@ -8,7 +8,14 @@ import { createSession } from './sessions.js';
 
 export type AuthenticatedPlayerSessionResult =
   | { ok: true; scope: 'panel' | 'self_service' }
-  | { ok: false; error: 'identity_rejected' | 'identity_persist_failed' | 'owner_role_missing' };
+  | {
+      ok: false;
+      error:
+        | 'identity_rejected'
+        | 'identity_persist_failed'
+        | 'owner_role_missing'
+        | 'setup_token_required';
+    };
 
 /** A player identity proven by an external login provider (Steam OpenID). */
 export interface PlayerIdentity {
@@ -29,6 +36,8 @@ export interface PlayerIdentity {
  *
  * @param options.sendErrorResponse - Whether failures also send the error
  *   response (default true).
+ * @param options.setupAuthorized - The login carries a spent one-time setup claim,
+ *   so it may become the panel's first Owner (see `lib/first-owner.ts`).
  * @param options.redirectTo - A same-origin path to land on after login; the
  *   caller must have allow-listed it. Defaults to `/` for a panel session and
  *   `/me` for a self-service one.
@@ -38,7 +47,7 @@ export async function establishAuthenticatedPlayerSession(
   req: FastifyRequest,
   reply: FastifyReply,
   identity: PlayerIdentity,
-  options: { sendErrorResponse?: boolean; redirectTo?: string } = {},
+  options: { sendErrorResponse?: boolean; redirectTo?: string; setupAuthorized?: boolean } = {},
 ): Promise<AuthenticatedPlayerSessionResult> {
   const sendErrorResponse = options.sendErrorResponse ?? true;
   const canonicalName = identity.canonicalName.trim();
@@ -69,7 +78,17 @@ export async function establishAuthenticatedPlayerSession(
     return { ok: false, error: 'identity_persist_failed' };
   }
 
-  const claim = await claimFirstOwner(app.db, app.bridge, playerId, identity.steamId64);
+  const claim = await claimFirstOwner(
+    app.db,
+    app.bridge,
+    playerId,
+    identity.steamId64,
+    options.setupAuthorized ?? false,
+  );
+  if (claim === 'setup_token_required') {
+    if (sendErrorResponse) reply.redirect('/setup?error=setup_token_required', 302);
+    return { ok: false, error: 'setup_token_required' };
+  }
   if (claim === 'no_owner_role') {
     req.log.error('Owner role missing — system roles not seeded?');
     if (sendErrorResponse) reply.code(500).send({ error: 'owner_role_missing' });

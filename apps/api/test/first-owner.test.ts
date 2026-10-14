@@ -95,7 +95,7 @@ afterEach(async () => {
 describeIfDb('claimFirstOwner', () => {
   it('claims Owner once and sets the singleton flag', async () => {
     const bridge = fakeBridge(false);
-    const result = await claimFirstOwner(db, bridge, playerId(TEST_PLAYER_A), TEST_PLAYER_A);
+    const result = await claimFirstOwner(db, bridge, playerId(TEST_PLAYER_A), TEST_PLAYER_A, true);
     expect(result).toBe('claimed');
 
     const player = await db
@@ -110,11 +110,49 @@ describeIfDb('claimFirstOwner', () => {
     expect(bridge.fileAtomicWrite).toHaveBeenCalledTimes(1);
   });
 
+  // regression: the first Steam login used to become Owner with no secret at all
+  it('refuses to promote a login without a setup claim and leaves the panel unclaimed', async () => {
+    const bridge = fakeBridge(false);
+    const result = await claimFirstOwner(db, bridge, playerId(TEST_PLAYER_A), TEST_PLAYER_A, false);
+    expect(result).toBe('setup_token_required');
+
+    const player = await db
+      .select({ roleId: players.roleId })
+      .from(players)
+      .where(eq(players.steamId64, TEST_PLAYER_A));
+    expect(player[0]?.roleId).toBeNull();
+    const meta = await db.select().from(panelMeta).where(eq(panelMeta.id, 1));
+    expect(meta[0]?.firstOwnerClaimed).toBe(false);
+    expect(bridge.fileAtomicWrite).not.toHaveBeenCalled();
+
+    const authorized = await claimFirstOwner(
+      db,
+      bridge,
+      playerId(TEST_PLAYER_B),
+      TEST_PLAYER_B,
+      true,
+    );
+    expect(authorized).toBe('claimed');
+  });
+
+  it('ignores the setup claim once an Owner exists', async () => {
+    await claimFirstOwner(db, fakeBridge(false), playerId(TEST_PLAYER_A), TEST_PLAYER_A, true);
+
+    const result = await claimFirstOwner(
+      db,
+      fakeBridge(false),
+      playerId(TEST_PLAYER_B),
+      TEST_PLAYER_B,
+      false,
+    );
+    expect(result).toBe('already_claimed');
+  });
+
   it('returns already_claimed on second call (DB anchor)', async () => {
-    await claimFirstOwner(db, fakeBridge(false), playerId(TEST_PLAYER_A), TEST_PLAYER_A);
+    await claimFirstOwner(db, fakeBridge(false), playerId(TEST_PLAYER_A), TEST_PLAYER_A, true);
 
     const bridge2 = fakeBridge(false);
-    const result = await claimFirstOwner(db, bridge2, playerId(TEST_PLAYER_B), TEST_PLAYER_B);
+    const result = await claimFirstOwner(db, bridge2, playerId(TEST_PLAYER_B), TEST_PLAYER_B, true);
     expect(result).toBe('already_claimed');
 
     const playerB = await db
@@ -127,7 +165,7 @@ describeIfDb('claimFirstOwner', () => {
   // regression: stale /var/lib/squad-panel/.first-owner-claimed sentinel blocked claim path
   it('DB is authoritative — stale sentinel does not block a fresh claim (regression)', async () => {
     const bridge = fakeBridge(true);
-    const result = await claimFirstOwner(db, bridge, playerId(TEST_PLAYER_A), TEST_PLAYER_A);
+    const result = await claimFirstOwner(db, bridge, playerId(TEST_PLAYER_A), TEST_PLAYER_A, true);
     expect(result).toBe('claimed');
 
     const meta = await db.select().from(panelMeta).where(eq(panelMeta.id, 1));
@@ -146,8 +184,8 @@ describeIfDb('claimFirstOwner', () => {
     const bridge1 = fakeBridge(false);
     const bridge2 = fakeBridge(false);
     const [r1, r2] = await Promise.all([
-      claimFirstOwner(db, bridge1, playerId(TEST_PLAYER_A), TEST_PLAYER_A),
-      claimFirstOwner(db, bridge2, playerId(TEST_PLAYER_B), TEST_PLAYER_B),
+      claimFirstOwner(db, bridge1, playerId(TEST_PLAYER_A), TEST_PLAYER_A, true),
+      claimFirstOwner(db, bridge2, playerId(TEST_PLAYER_B), TEST_PLAYER_B, true),
     ]);
     const claimed = [r1, r2].filter((r) => r === 'claimed');
     const alreadyClaimed = [r1, r2].filter((r) => r === 'already_claimed');
@@ -172,6 +210,7 @@ describeIfDb('claimFirstOwner', () => {
         fakeBridge(false),
         playerId(TEST_PLAYER_A),
         TEST_PLAYER_A,
+        true,
       );
       expect(result).toBe('no_owner_role');
     } finally {

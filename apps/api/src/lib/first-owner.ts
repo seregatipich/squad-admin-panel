@@ -2,7 +2,7 @@ import type { DatabaseClient } from '@squad/db';
 import { panelMeta, players, roles } from '@squad/db/schema';
 import { and, eq, sql } from 'drizzle-orm';
 
-export type ClaimResult = 'claimed' | 'already_claimed' | 'no_owner_role';
+export type ClaimResult = 'claimed' | 'already_claimed' | 'no_owner_role' | 'setup_token_required';
 
 /** The one bridge call the claim needs: writing the informational host sentinel. */
 export interface SentinelBridge {
@@ -11,11 +11,25 @@ export interface SentinelBridge {
 
 const SENTINEL_PATH = '/var/lib/squad-panel/.first-owner-claimed';
 
+/**
+ * Promotes the player to Owner when the panel has none yet.
+ *
+ * Without a proven setup claim (the one-time `PANEL_SETUP_TOKEN`, see
+ * `lib/setup-claim.ts`) nobody is promoted, so whoever reaches a fresh panel
+ * first cannot take it over.
+ *
+ * @param setupAuthorized - Whether this login carries a spent setup claim.
+ * @returns `claimed` when the player became Owner, `already_claimed` when an
+ *   Owner exists, `setup_token_required` when the panel is unclaimed but the
+ *   login did not prove the setup token, and `no_owner_role` when the system
+ *   roles were never seeded.
+ */
 export async function claimFirstOwner(
   db: DatabaseClient,
   bridge: SentinelBridge,
   playerId: string,
   steamId64: bigint | null,
+  setupAuthorized: boolean,
 ): Promise<ClaimResult> {
   const result = await db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('panel_first_owner'))`);
@@ -40,6 +54,8 @@ export async function claimFirstOwner(
       await tx.update(panelMeta).set({ firstOwnerClaimed: true }).where(eq(panelMeta.id, 1));
       return 'already_claimed' as const;
     }
+
+    if (!setupAuthorized) return 'setup_token_required' as const;
 
     await tx
       .update(players)

@@ -152,6 +152,9 @@ set_missing_env_value() {
 }
 ensure_env_secret REDIS_PASSWORD
 ensure_env_secret REDIS_SIDECAR_PASSWORD
+# One-time code the first Steam login must present to become the Owner of a
+# panel nobody has claimed yet (/setup asks for it; read it from $ENV_FILE).
+ensure_env_secret PANEL_SETUP_TOKEN
 
 # worker-diag-flush reads the host journal as an unprivileged user through the
 # host's systemd-journal group (#157); with a wrong GID it silently forwards
