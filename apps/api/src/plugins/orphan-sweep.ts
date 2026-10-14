@@ -33,8 +33,6 @@ export default fp<OrphanSweepOptions>(async (app, opts) => {
         db: app.db,
         bridge: app.bridge,
         log: app.log,
-        actorPlayerId: null,
-        actorIp: null,
       });
       const removed =
         result.removed_configs.length +

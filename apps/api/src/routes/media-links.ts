@@ -10,7 +10,6 @@ import {
 } from '@squad/db/schema';
 import {
   type MediaLinkEntityType,
-  type MediaLinkedFileResponse,
   type MediaLinkResponse,
   type MediaPublicationResponse,
   mediaLinkAttachInput,
@@ -33,7 +32,6 @@ export const PLAYER_MEDIA_LIMIT = 500;
 
 const mediaIdParams = z.object({ id: z.guid() });
 const playerIdParams = z.object({ playerId: z.guid() });
-const moderationActionIdParams = z.object({ id: z.guid() });
 
 function serializeMediaLink(row: typeof mediaLinks.$inferSelect): MediaLinkResponse {
   return {
@@ -88,27 +86,6 @@ export async function entityExists(
     default:
       return false;
   }
-}
-
-/** Loads the active `media_files` row for each of a set of `media_links` rows, pairing link + media. */
-async function loadLinkedFiles(
-  db: DatabaseClient,
-  links: (typeof mediaLinks.$inferSelect)[],
-): Promise<MediaLinkedFileResponse[]> {
-  if (links.length === 0) return [];
-  const mediaIds = Array.from(new Set(links.map((link) => link.mediaId)));
-  const mediaRows = await db
-    .select()
-    .from(mediaFiles)
-    .where(and(inArray(mediaFiles.id, mediaIds), isNull(mediaFiles.deletedAt)));
-  const byId = new Map(mediaRows.map((row) => [row.id, row]));
-  const items: MediaLinkedFileResponse[] = [];
-  for (const link of links) {
-    const media = byId.get(link.mediaId);
-    if (!media) continue;
-    items.push({ link: serializeMediaLink(link), media: serializeMediaFile(media) });
-  }
-  return items;
 }
 
 /**
@@ -282,28 +259,6 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
         })),
         can_manage_media: requestUser(req).permissions.canManageMedia,
       };
-    },
-  );
-
-  fast.get(
-    '/api/v1/moderation-actions/:id/media',
-    {
-      schema: { params: moderationActionIdParams },
-      config: { permissions: ['player:view'], audit: false },
-    },
-    async (req) => {
-      const links = await app.db
-        .select()
-        .from(mediaLinks)
-        .where(
-          and(
-            eq(mediaLinks.entityType, 'moderation_action'),
-            eq(mediaLinks.entityId, req.params.id),
-          ),
-        );
-
-      const items = await loadLinkedFiles(app.db, links);
-      return { items };
     },
   );
 };

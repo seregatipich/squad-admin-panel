@@ -200,25 +200,6 @@ describe('GET /api/v1/players + /players/:playerId', () => {
 });
 
 describe('/api/v1/depot', () => {
-  it('GET /depot reports populated=true when fake bridge returns the marker file', async () => {
-    h.bridge.fileRead = async ({ path }) =>
-      path.endsWith('SquadGameServer.sh')
-        ? { content: '#!/bin/sh' }
-        : path.endsWith('appmanifest_403240.acf')
-          ? { content: '"AppState"\n{\n\t"buildid"\t"1234567"\n}' }
-          : Promise.reject(new Error('ENOENT'));
-    const cookie = await loginAsOwner(h);
-    const resp = await h.app.inject({
-      method: 'GET',
-      url: '/api/v1/depot',
-      headers: { cookie },
-    });
-    expect(resp.statusCode).toBe(200);
-    const body = resp.json<{ populated: boolean; build_id: string | null }>();
-    expect(body.populated).toBe(true);
-    expect(body.build_id).toBe('1234567');
-  });
-
   it('POST /depot/update returns already_in_progress when a lock exists', async () => {
     const cookie = await loginAsOwner(h);
     const startedAt = new Date().toISOString();

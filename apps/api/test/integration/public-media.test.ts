@@ -193,7 +193,7 @@ describe('POST /api/v1/public/media', () => {
 
     const evidence = await h.app.inject({
       method: 'GET',
-      url: `/api/v1/moderation-actions/${actionId}/media`,
+      url: `/api/v1/players/${targetPlayerId}/media`,
       headers: { cookie: ownerCookie },
     });
     expect(evidence.statusCode).toBe(200);
