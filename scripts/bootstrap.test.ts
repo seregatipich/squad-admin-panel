@@ -159,6 +159,24 @@ describe('bootstrap and host-bridge preflight boundaries', () => {
     assert.match(heredoc.slice(0, heredoc.indexOf('\nEOF\n')), /^JOURNAL_GID=\$\{JOURNAL_GID\}$/m);
   });
 
+  it('bootstrap gives a new .env and an existing one the required least-privilege database login', () => {
+    const bootstrap = readFileSync(path.join(REPOSITORY_ROOT, 'scripts/bootstrap.sh'), 'utf8');
+    const heredoc = bootstrap.slice(bootstrap.indexOf('cat > "${REPO}/.env" <<EOF'));
+    const written = heredoc.slice(0, heredoc.indexOf('\nEOF\n'));
+    assert.match(written, /^PANEL_DB_USER=panel_app$/m);
+    assert.match(written, /^PANEL_DB_PASSWORD=\$\{APP_DB_PW\}$/m);
+    assert.match(bootstrap, /^ {2}APP_DB_PW=\$\(openssl rand -hex 32\)$/m);
+    // An .env from before the login was required gets both once, never rotated.
+    assert.match(
+      bootstrap,
+      /grep -qE '\^PANEL_DB_USER=\.\+' "\$\{REPO\}\/\.env" \|\| set_env_key PANEL_DB_USER panel_app/,
+    );
+    assert.match(
+      bootstrap,
+      /grep -qE '\^PANEL_DB_PASSWORD=\.\+' "\$\{REPO\}\/\.env" \|\| set_env_key PANEL_DB_PASSWORD "\$\(openssl rand -hex 32\)"/,
+    );
+  });
+
   it('install-host-bridge stops at the first binary install failure', () => {
     const { root, script } = copyScript('scripts/install-host-bridge.sh');
     const binary = path.join(root, 'apps/bridge/bin/panel-host-bridge');

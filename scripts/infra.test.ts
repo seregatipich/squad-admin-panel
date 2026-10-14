@@ -1,16 +1,21 @@
 /**
- * Invariants of the deployed stack, read from the compose files and `docker/Caddyfile`. Both
- * deployments, `docker/compose.yml` (an install) and `docker/compose.stand.yml` (the dev stand),
- * take every service from `docker/compose.base.yml` through `extends` and add only what differs.
- * The files are parsed as YAML with their `<<:` merge keys and `extends` resolved, so a check sees
- * each deployment's effective services and not their wording:
+ * Invariants of the deployed stack, read from the configuration Docker Compose renders for each
+ * deployment (`docker compose config --format json` with fake variables, so what is asserted is
+ * what would run: `extends`, merge keys, `!reset` and interpolation all resolved) and from
+ * `docker/Caddyfile`. Both deployments, `docker/compose.yml` (an install) and
+ * `docker/compose.stand.yml` (the dev stand), take every service from `docker/compose.base.yml`
+ * through `extends` and add only what differs:
  *
- * - container hardening (#47, #1268, #1270): every capability dropped and only the listed
- *   ones added back, no privilege gain, read-only root filesystems, memory limits, root
- *   only where a comment in the file says why, the bridge socket reached through the panel GID;
+ * - container hardening (#47, #1268, #1270, #157): every capability dropped and only the listed
+ *   ones added back, no privilege gain, read-only root filesystems, memory limits, uid 0 only
+ *   where the reason is written down, the bridge socket reached through the panel GID;
+ * - network segmentation: which service sits on which of the five networks, that the
+ *   databases are reachable only from the services that use them, that the edge carries no
+ *   database client, and what is published on the host;
  * - secrets and least privilege (#1034, #1250, #32): required secrets fail fast, the api and
- *   workers use the least-privilege database login, Redis requires a password and the
- *   third-party sidecar gets an ACL user limited to its own keys;
+ *   workers use the least-privilege database login, the stand carries its secrets as Docker
+ *   secret files instead of environment values, Redis requires a password and the third-party
+ *   sidecar gets an ACL user limited to its own keys;
  * - data safety: AOF persistence without eviction, logical backup dumps written owner-only,
  *   Postgres sized for the connection pools, and long enough stop grace periods;
  * - both deployments extend every base service; the stand runs the release images and matches
@@ -18,9 +23,11 @@
  *   ignores the checkout-isolation variables of an install;
  * - Caddy never exposes the operator-only endpoints and masks URL credentials in its log, and
  *   CADDY_PROFILE serves each deployment its own sites around the same panel routes.
+ *
+ * The rendered suites need Docker with Compose; without it they are skipped.
  */
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { type SpawnSyncReturns, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
@@ -29,6 +36,21 @@ import { parse } from 'yaml';
 const REPOSITORY_ROOT = path.resolve(import.meta.dirname, '..');
 const COMPOSE_FILES = ['docker/compose.yml', 'docker/compose.stand.yml'] as const;
 const BASE_FILE = 'docker/compose.base.yml';
+const COMPOSE_AVAILABLE = spawnSync('docker', ['compose', 'version']).status === 0;
+
+interface Port {
+  host_ip?: string;
+  target: number;
+  published: string;
+  protocol: string;
+}
+
+interface Mount {
+  type: string;
+  source?: string;
+  target: string;
+  read_only?: boolean;
+}
 
 interface Service {
   image?: string;
@@ -45,9 +67,25 @@ interface Service {
   mem_limit?: string;
   stop_grace_period?: string;
   command?: string[];
-  environment?: Record<string, unknown> | string[];
-  volumes?: string[];
+  entrypoint?: string[];
+  environment?: Record<string, string | null>;
+  volumes?: Mount[];
+  networks?: Record<string, unknown> | null;
+  network_mode?: string;
+  ports?: Port[];
+  secrets?: { source: string; target: string }[];
+  labels?: Record<string, string>;
+  depends_on?: Record<string, { condition: string }>;
+  extra_hosts?: string[];
   [key: string]: unknown;
+}
+
+interface Rendered {
+  name: string;
+  services: Record<string, Service>;
+  networks: Record<string, { internal?: boolean; name: string }>;
+  secrets?: Record<string, { file: string }>;
+  volumes: Record<string, { name: string }>;
 }
 
 function read(relativePath: string): string {
@@ -55,68 +93,108 @@ function read(relativePath: string): string {
 }
 
 /**
- * The services of FILE as written, merge keys resolved. The files share their fragments through
- * more aliases than the parser's default guard against alias bombs allows.
+ * The fake secrets every render is given. Each is distinct and long enough to be searched for,
+ * so a test can tell whether a value leaked into a service's rendered configuration.
  */
-function declaredServices(file: string): Record<string, Service> {
+const SECRET_VALUES = {
+  POSTGRES_PASSWORD: 'fake-postgres-password-0001',
+  APP_ENCRYPTION_KEY: 'fake-encryption-key-0002',
+  SESSION_SECRET: 'fake-session-secret-0003',
+  PANEL_DB_PASSWORD: 'fake-panel-db-password-0004',
+  REDIS_PASSWORD: 'fake-redis-password-0005',
+  REDIS_SIDECAR_PASSWORD: 'fake-sidecar-password-0006',
+};
+
+const INSTALL_VARIABLES: Record<string, string> = {
+  ...SECRET_VALUES,
+  PANEL_DB_USER: 'panel_app',
+  RESTIC_PASSWORD: 'fake-restic-password-0007',
+  PANEL_GID: '986',
+  JOURNAL_GID: '998',
+  DATA_DIR: '/srv/panel-data',
+};
+
+const STAND_VARIABLES: Record<string, string> = {
+  ...INSTALL_VARIABLES,
+  API_IMAGE: 'squad-panel/api:img-test',
+  WEB_IMAGE: 'squad-panel/web:img-test',
+  WORKERS_IMAGE: 'squad-panel/workers:img-test',
+  CADDY_IMAGE: 'squad-panel/caddy:img-test',
+  APP_DOMAIN: 'stand.example',
+  PANEL_PUBLIC_URL: 'https://stand.example',
+  ACME_EMAIL: 'ops@stand.example',
+  DUCKDNS_TOKEN: 'fake-duckdns-token-0008',
+  PANEL_SECRETS_DIR: '/srv/panel-secrets',
+  SECRETS_SHA: 'abc123',
+};
+
+/**
+ * Renders FILE with only `variables` set (and every profile on), so the caller's environment
+ * cannot leak in.
+ *
+ * @param file - The compose file, relative to the repository root.
+ * @param variables - The interpolation variables to set.
+ * @param omit - Variables to remove from `variables`, to see a required one fail.
+ */
+function renderResult(
+  file: string,
+  variables: Record<string, string>,
+  omit: string[] = [],
+): SpawnSyncReturns<string> {
+  const set = Object.fromEntries(Object.entries(variables).filter(([key]) => !omit.includes(key)));
+  return spawnSync(
+    'docker',
+    [
+      'compose',
+      '--profile',
+      'migrate',
+      '--profile',
+      'backup',
+      '--profile',
+      'images',
+      '-f',
+      file,
+      'config',
+      '--format',
+      'json',
+    ],
+    {
+      cwd: REPOSITORY_ROOT,
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '/tmp', ...set },
+    },
+  );
+}
+
+function render(
+  file: string,
+  variables: Record<string, string> = file.includes('stand') ? STAND_VARIABLES : INSTALL_VARIABLES,
+): Rendered {
+  const result = renderResult(file, variables);
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout) as Rendered;
+}
+
+/** One lazily rendered stack per deployment, with the default fake variables. */
+const stacks: Record<string, Rendered> = {};
+function stackOf(file: string): Rendered {
+  stacks[file] ??= render(file);
+  return stacks[file];
+}
+
+/** The declared `services:` of FILE with merge keys resolved, but without `extends` applied. */
+function declaredServices(file: string): Record<string, { extends?: unknown }> {
+  const reset = { tag: '!reset', resolve: () => null };
   return (
-    parse(read(file), { merge: true, maxAliasCount: -1 }) as { services: Record<string, Service> }
+    parse(read(file), { merge: true, maxAliasCount: -1, customTags: [reset] }) as {
+      services: Record<string, { extends?: unknown }>;
+    }
   ).services;
 }
 
-function isMapping(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/**
- * Compose's merge for the keys these files override: mappings (environment, healthcheck,
- * depends_on, build) merge key by key, scalars are replaced. Compose merges some lists instead
- * of replacing them (volumes by target, ports), so a list set on both sides is rejected rather
- * than guessed at.
- */
-function merge(base: unknown, override: unknown, where: string): unknown {
-  if (isMapping(base) && isMapping(override)) {
-    const merged: Record<string, unknown> = { ...base };
-    for (const [key, value] of Object.entries(override)) {
-      merged[key] = key in base ? merge(base[key], value, `${where}.${key}`) : value;
-    }
-    return merged;
-  }
-  assert.ok(
-    !(Array.isArray(base) && Array.isArray(override)),
-    `${where}: a list set on both sides`,
-  );
-  return override;
-}
-
-/** The effective services of FILE, every `extends` resolved. */
-function services(file: string): Record<string, Service> {
-  const resolved: Record<string, Service> = {};
-  for (const [name, service] of Object.entries(declaredServices(file))) {
-    const { extends: extended, ...own } = service;
-    if (!extended) {
-      resolved[name] = own;
-      continue;
-    }
-    const reference = extended as { file: string; service: string };
-    const baseFile = path.posix.join(path.posix.dirname(file), reference.file);
-    const base = services(baseFile)[reference.service];
-    assert.ok(base, `${file}: ${name} extends ${reference.service}, which ${baseFile} lacks`);
-    resolved[name] = merge(base, own, `${file}: ${name}`) as Service;
-  }
-  return resolved;
-}
-
 function environmentOf(service: Service | undefined): Record<string, string> {
-  const raw = service?.environment ?? {};
-  if (!Array.isArray(raw)) {
-    return Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, String(value)]));
-  }
   return Object.fromEntries(
-    raw.map((entry) => {
-      const [name = '', ...rest] = entry.split('=');
-      return [name, rest.join('=')];
-    }),
+    Object.entries(service?.environment ?? {}).map(([key, value]) => [key, String(value)]),
   );
 }
 
@@ -126,15 +204,14 @@ function isImageBuilder(service: Service): boolean {
 }
 
 function seconds(duration: string | undefined): number {
-  const match = /^(\d+)(s|m)$/.exec(duration ?? '');
-  if (!match) return 0;
-  return Number(match[1]) * (match[2] === 'm' ? 60 : 1);
+  const match = /^(?:(\d+)m)?(?:(\d+)s)?$/.exec(duration ?? '');
+  return Number(match?.[1] ?? 0) * 60 + Number(match?.[2] ?? 0);
 }
 
-/** Splits a shell statement into words, honouring single quotes and line continuations. */
+/** Splits a shell statement into words, honouring quotes and line continuations. */
 function shellWords(statement: string): string[] {
-  return [...statement.replace(/\\\n/g, ' ').matchAll(/'([^']*)'|(\S+)/g)].map(
-    (match) => match[1] ?? match[2] ?? '',
+  return [...statement.replace(/\\\n/g, ' ').matchAll(/'([^']*)'|"([^"]*)"|(\S+)/g)].map(
+    (match) => match[1] ?? match[2] ?? match[3] ?? '',
   );
 }
 
@@ -144,7 +221,7 @@ function shellWords(statement: string): string[] {
  * which first converts an existing RDB into the AOF.
  */
 function redisServerArguments(service: Service): string[] {
-  const command = service.command ?? [];
+  const command = (service.command ?? []).map(unescaped);
   if (command[0] !== 'sh') return command;
   const script = command[2] ?? '';
   const start = script.indexOf('exec docker-entrypoint.sh redis-server');
@@ -160,11 +237,44 @@ function argumentAfter(args: string[], flag: string): string | undefined {
   return index === -1 ? undefined : args[index + 1];
 }
 
-for (const file of COMPOSE_FILES) {
-  const stack = services(file);
-  const entries = Object.entries(stack);
+/** A rendered command with Compose's `$$` escape for a literal `$` undone. */
+function unescaped(text: string): string {
+  return text.replaceAll('$$', '$');
+}
 
-  describe(`${file} container hardening`, () => {
+/** The networks a rendered service is attached to, sorted. */
+function networksOf(service: Service): string[] {
+  return Object.keys(service.networks ?? {}).sort();
+}
+
+/** The services an image's default user makes root: the Caddy, Postgres, Redis and restic images. */
+const ROOT_BY_IMAGE = ['backup', 'caddy', 'postgres', 'redis'];
+
+/** The workers that call the internet (SSH log sources and GeoIP, Discord, Steam, bans, uploads). */
+const EGRESS_WORKERS = [
+  'worker-ban-sync',
+  'worker-discord',
+  'worker-log-ingest',
+  'worker-media-publisher',
+  'worker-steam-refresh',
+];
+
+/** The networks each service is on; `null` is a service on the host network or none. */
+function expectedNetworks(name: string, service: Service): string[] | null {
+  if (service.network_mode) return null;
+  if (name === 'caddy') return ['app', 'edge'];
+  if (name === 'web') return ['app'];
+  if (name === 'api') return ['app', 'data', 'egress'];
+  if (name === 'postgres' || name === 'redis') return ['data', 'loopback'];
+  if (name === 'backup') return ['data', 'egress'];
+  if (EGRESS_WORKERS.includes(name)) return ['data', 'egress'];
+  return ['data'];
+}
+
+for (const file of COMPOSE_FILES) {
+  describe(`${file} container hardening`, { skip: !COMPOSE_AVAILABLE }, () => {
+    const entries = Object.entries(stackOf(file).services);
+
     it('drops every capability and forbids privilege gain in every service but the image builders', () => {
       for (const [name, service] of entries.filter(([, service]) => !isImageBuilder(service))) {
         assert.deepEqual(service.cap_drop, ['ALL'], name);
@@ -179,7 +289,7 @@ for (const file of COMPOSE_FILES) {
           .map(([name, service]) => [name, service.cap_add]),
       );
       assert.deepEqual(added, {
-        // chgrp of the rnsquadjs sidecar config.
+        // chgrp of the rnsquadjs sidecar config, needed only when the api runs as uid 0.
         api: ['CHOWN'],
         // restic reads the media files, which the api's uid owns.
         backup: ['DAC_READ_SEARCH'],
@@ -188,6 +298,7 @@ for (const file of COMPOSE_FILES) {
         // The entrypoints chown their data directory and drop to the service user.
         postgres: ['CHOWN', 'DAC_READ_SEARCH', 'FOWNER', 'SETGID', 'SETUID'],
         redis: ['CHOWN', 'DAC_OVERRIDE', 'SETGID', 'SETUID'],
+        'rnsquadjs-permissions': ['CHOWN', 'DAC_READ_SEARCH', 'FOWNER'],
       });
     });
 
@@ -204,29 +315,83 @@ for (const file of COMPOSE_FILES) {
       }
     });
 
-    it('runs only the api and the media-permissions one-shot as uid 0 (#157)', () => {
-      const root = entries
+    it('runs as uid 0 only the two permission one-shots and the images whose entrypoint must (#157)', () => {
+      const explicitRoot = entries
         .filter(([, service]) => service.user?.startsWith('0:'))
         .map(([name]) => name)
         .sort();
-      assert.deepEqual(root, ['api', 'media-permissions']);
+      assert.deepEqual(explicitRoot, ['media-permissions', 'rnsquadjs-permissions']);
+
+      // No `user:` means the image's own: `node` for the web image (images.test.ts pins
+      // USER node), root for the third-party images that start as root to bind a port, fix a
+      // data directory's owner and drop privileges, or run restic.
+      const imageDefault = entries
+        .filter(([, service]) => service.user === undefined && !isImageBuilder(service))
+        .map(([name]) => name)
+        .sort();
+      assert.deepEqual(imageDefault, [...ROOT_BY_IMAGE, 'web'].sort());
+    });
+
+    it('runs the api, the migrator and every worker as uid 1000 with the panel GID as primary group', () => {
+      for (const [name, service] of entries) {
+        if (!(name === 'api' || name === 'migrator' || name.startsWith('worker-'))) continue;
+        assert.equal(service.user, '1000:986', name);
+      }
+    });
+
+    it('lets the api fall back to uid 0 with API_UID, for a host whose bridge predates the 0770 sidecar tree', () => {
+      const variables = file.includes('stand') ? STAND_VARIABLES : INSTALL_VARIABLES;
+      assert.equal(stackOf(file).services.api?.user, '1000:986');
+      assert.equal(render(file, { ...variables, API_UID: '0' }).services.api?.user, '0:986');
     });
 
     it('reaches the bridge through the runtime directory with the panel group as primary GID', () => {
       const consumers = entries.filter(([, service]) =>
-        (service.volumes ?? []).some((volume) => volume.startsWith('/run/panel-host-bridge')),
+        (service.volumes ?? []).some((volume) => volume.target === '/run/panel-host-bridge'),
       );
-      assert.ok(consumers.length > 0);
+      assert.deepEqual(consumers.map(([name]) => name).sort(), [
+        'api',
+        'worker-config-sync',
+        'worker-log-ingest',
+        'worker-metrics-sampler',
+        'worker-scheduler',
+      ]);
       for (const [name, service] of consumers) {
         // SO_PEERCRED sees only the primary GID; group_add would make every RPC fail.
-        assert.match(service.user ?? '', /^\d+:\$\{PANEL_GID:-987\}$/, name);
+        assert.match(service.user ?? '', /^\d+:986$/, name);
         assert.equal(service.group_add, undefined, name);
         // A bind of the socket file pins its inode; a bridge restart would orphan the client.
-        assert.ok(
-          service.volumes?.includes('/run/panel-host-bridge:/run/panel-host-bridge'),
-          `${name} must mount the bridge runtime directory, not the socket file`,
-        );
+        const mount = service.volumes?.find((volume) => volume.target === '/run/panel-host-bridge');
+        assert.equal(mount?.source, '/run/panel-host-bridge', `${name} must mount the directory`);
       }
+    });
+
+    it('reads the host journal through the journal group as a supplementary group only', () => {
+      const diagFlush = stackOf(file).services['worker-diag-flush'];
+      assert.deepEqual(diagFlush?.group_add, ['998']);
+      assert.equal(diagFlush?.user, '1000:986');
+    });
+
+    it('runs the permission one-shots offline, before the api that relies on them', () => {
+      const services = stackOf(file).services;
+      for (const name of ['media-permissions', 'rnsquadjs-permissions']) {
+        assert.equal(services[name]?.network_mode, 'none', name);
+        assert.equal(services[name]?.restart, 'no', name);
+        assert.equal(services.api?.depends_on?.[name]?.condition, 'service_completed_successfully');
+      }
+      assert.equal(
+        services['worker-media-publisher']?.depends_on?.['media-permissions']?.condition,
+        'service_completed_successfully',
+      );
+      const script = (services['rnsquadjs-permissions']?.command ?? []).map(unescaped).join('\n');
+      assert.match(script, /chgrp -h "\$PANEL_GID"/);
+      assert.match(script, /chmod 0770/);
+      // The tree's contents are the bridge's: only the root and each server's directory change.
+      assert.match(script, /-maxdepth 1 -type d/);
+      assert.deepEqual(
+        services['rnsquadjs-permissions']?.volumes?.map(({ source, target }) => [source, target]),
+        [['/run/squad-panel/rnsquadjs', '/run/squad-panel/rnsquadjs']],
+      );
     });
 
     it('stops long-running services gracefully enough to drain their work', () => {
@@ -247,44 +412,160 @@ for (const file of COMPOSE_FILES) {
     it('pins every third-party image by digest', () => {
       for (const [name, service] of entries) {
         const image = service.image;
-        if (!image || image.startsWith('${') || /^squad-(panel\/|server:)/.test(image)) continue;
+        if (!image || /^squad-(panel\/|server:)/.test(image)) continue;
         assert.match(image, /@sha256:[0-9a-f]{64}$/, name);
       }
     });
   });
 
-  describe(`${file} secrets and least privilege`, () => {
-    it('refuses to start without the database password, encryption key and session secret', () => {
-      assert.match(
-        environmentOf(stack.postgres).POSTGRES_PASSWORD ?? '',
-        /^\$\{POSTGRES_PASSWORD:\?/,
+  describe(`${file} network segmentation`, { skip: !COMPOSE_AVAILABLE }, () => {
+    const stack = stackOf(file);
+    const entries = Object.entries(stack.services);
+
+    it('declares the five networks, `app` and `data` without a route out', () => {
+      assert.deepEqual(Object.keys(stack.networks).sort(), [
+        'app',
+        'data',
+        'edge',
+        'egress',
+        'loopback',
+      ]);
+      const internal = Object.entries(stack.networks)
+        .filter(([, network]) => network.internal)
+        .map(([name]) => name);
+      assert.deepEqual(internal.sort(), ['app', 'data']);
+    });
+
+    it('puts every service on exactly the networks it needs', () => {
+      for (const [name, service] of entries) {
+        const expected = expectedNetworks(name, service);
+        if (expected === null) {
+          assert.deepEqual(networksOf(service), [], `${name} is on the host or no network`);
+          continue;
+        }
+        assert.deepEqual(networksOf(service), expected, name);
+      }
+      assert.equal(stack.services['worker-rcon']?.network_mode, 'host');
+      assert.deepEqual(
+        entries.filter(([, service]) => service.network_mode === 'host').map(([name]) => name),
+        ['worker-rcon'],
       );
-      const api = environmentOf(stack.api);
-      assert.match(api.APP_ENCRYPTION_KEY ?? '', /^\$\{APP_ENCRYPTION_KEY:\?/);
-      assert.match(api.SESSION_SECRET ?? '', /^\$\{SESSION_SECRET:\?/);
+    });
+
+    it('reaches postgres and redis only from the services that use them', () => {
+      const clients = (database: string): string[] =>
+        entries
+          .filter(([name, service]) => name !== database && networksOf(service).includes('data'))
+          .map(([name]) => name)
+          .sort();
+      const dataClients = clients('postgres');
+      // Nothing public-facing and nothing that only serves pages is a database client.
+      for (const outsider of ['caddy', 'web']) {
+        assert.ok(!dataClients.includes(outsider), outsider);
+      }
+      // The loopback network holds the two databases alone.
+      const onLoopback = entries
+        .filter(([, service]) => networksOf(service).includes('loopback'))
+        .map(([name]) => name)
+        .sort();
+      assert.deepEqual(onLoopback, ['postgres', 'redis']);
+      // The edge holds the reverse proxy alone.
+      assert.deepEqual(
+        entries.filter(([, service]) => networksOf(service).includes('edge')).map(([name]) => name),
+        ['caddy'],
+      );
+    });
+
+    it('gives only the services that call the internet a route out', () => {
+      const routedOut = entries
+        .filter(([, service]) =>
+          networksOf(service).some((network) => !stack.networks[network]?.internal),
+        )
+        .map(([name]) => name)
+        .sort();
+      assert.deepEqual(
+        routedOut,
+        ['api', 'backup', 'caddy', 'postgres', 'redis', ...EGRESS_WORKERS].sort(),
+      );
+    });
+
+    it('publishes only the proxy ports and the two databases on the host loopback', () => {
+      const published = entries
+        .filter(([, service]) => (service.ports ?? []).length > 0)
+        .map(([name, service]) => [
+          name,
+          (service.ports ?? []).map((port) => `${port.host_ip ?? '*'}:${port.published}`).sort(),
+        ]);
+      const expected =
+        file === 'docker/compose.yml'
+          ? [
+              ['caddy', ['*:443', '*:80']],
+              ['postgres', ['127.0.0.1:5432']],
+              ['redis', ['127.0.0.1:6379']],
+            ]
+          : [
+              ['caddy', ['*:443']],
+              ['postgres', ['127.0.0.1:5432']],
+              ['redis', ['127.0.0.1:6379']],
+            ];
+      assert.deepEqual(published, expected);
+    });
+  });
+
+  describe(`${file} secrets and least privilege`, { skip: !COMPOSE_AVAILABLE }, () => {
+    const stack = stackOf(file);
+    const entries = Object.entries(stack.services);
+    const isStand = file.includes('stand');
+    const variables = isStand ? STAND_VARIABLES : INSTALL_VARIABLES;
+
+    it('refuses to render without the database login, the secrets and the Redis passwords', () => {
+      const required = [
+        'POSTGRES_PASSWORD',
+        'PANEL_DB_USER',
+        'PANEL_DB_PASSWORD',
+        ...(isStand
+          ? ['PANEL_SECRETS_DIR']
+          : ['APP_ENCRYPTION_KEY', 'SESSION_SECRET', 'REDIS_PASSWORD', 'REDIS_SIDECAR_PASSWORD']),
+      ];
+      for (const variable of required) {
+        const result = renderResult(file, variables, [variable]);
+        assert.notEqual(result.status, 0, `${variable} is optional`);
+        assert.match(result.stderr, new RegExp(variable), variable);
+      }
     });
 
     it('never falls back to a well-known restic password', () => {
       assert.doesNotMatch(read(file) + read(BASE_FILE), /RESTIC_PASSWORD:-[^}]/);
-      if (file === 'docker/compose.yml') {
-        assert.match(environmentOf(stack.backup).RESTIC_PASSWORD ?? '', /^\$\{RESTIC_PASSWORD:\?/);
+      if (!isStand) {
+        const missing = renderResult(file, variables, ['RESTIC_PASSWORD']);
+        assert.notEqual(missing.status, 0);
+        assert.match(missing.stderr, /RESTIC_PASSWORD/);
       }
     });
 
     it('connects the api and workers through PANEL_DB_USER, only the DDL runners as the owner', () => {
       const owners: string[] = [];
       for (const [name, service] of entries) {
-        const url = environmentOf(service).DATABASE_URL;
+        const environment = environmentOf(service);
+        if (isStand) {
+          assert.equal(environment.DATABASE_URL, undefined, `${name}: inline DATABASE_URL`);
+          continue;
+        }
+        const url = environment.DATABASE_URL;
         if (!url) continue;
-        if (url.startsWith('postgres://admin:${POSTGRES_PASSWORD}@')) owners.push(name);
-        else assert.ok(url.startsWith('postgres://${PANEL_DB_USER:-admin}:'), `${name}: ${url}`);
+        if (url.startsWith('postgres://admin:')) owners.push(name);
+        else assert.ok(url.startsWith('postgres://panel_app:'), `${name}: ${url}`);
       }
-      assert.deepEqual(owners.sort(), ['migrator', 'worker-event-partition']);
+      if (!isStand) assert.deepEqual(owners.sort(), ['migrator', 'worker-event-partition']);
+      // The migrator provisions the login the others connect as.
+      assert.equal(environmentOf(stack.services.migrator).PANEL_DB_USER, 'panel_app');
     });
 
     it('requires REDIS_PASSWORD and limits the sidecar ACL user to its own keys and commands', () => {
-      const args = redisServerArguments(stack.redis as Service);
-      assert.match(argumentAfter(args, '--requirepass') ?? '', /^\$\{REDIS_PASSWORD:\?[^}]+\}$/);
+      const args = redisServerArguments(stack.services.redis as Service);
+      const password = argumentAfter(args, '--requirepass') ?? '';
+      if (isStand) assert.equal(password, '$REDISCLI_AUTH');
+      else assert.equal(password, SECRET_VALUES.REDIS_PASSWORD);
 
       const userAt = args.findIndex((arg, i) => arg === '--user' && args[i + 1] === 'rnsquadjs');
       assert.ok(userAt >= 0, 'no rnsquadjs ACL user');
@@ -292,9 +573,9 @@ for (const file of COMPOSE_FILES) {
       const next = rest.findIndex((arg) => arg.startsWith('--'));
       const rules = next === -1 ? rest : rest.slice(0, next);
       assert.ok(rules.includes('on') && rules.includes('resetchannels'));
-      assert.match(
-        rules.find((rule) => rule.startsWith('>')) ?? '',
-        /^>\$\{REDIS_SIDECAR_PASSWORD:\?/,
+      assert.equal(
+        rules.find((rule) => rule.startsWith('>')),
+        isStand ? '>$sidecar_password' : `>${SECRET_VALUES.REDIS_SIDECAR_PASSWORD}`,
       );
       assert.deepEqual(rules.filter((rule) => rule.startsWith('~')).sort(), [
         '~events:server:*',
@@ -321,35 +602,50 @@ for (const file of COMPOSE_FILES) {
       }
     });
 
-    it('puts credentials in every redis:// URL', () => {
-      const text = read(file) + read(BASE_FILE);
-      const urls = [...text.matchAll(/redis:\/\/[^\s'"]+/g)].map((match) => match[0]);
+    it('puts credentials in every redis:// URL an install carries, and none in the stand', () => {
+      const urls = entries.flatMap(([name, service]) =>
+        Object.entries(environmentOf(service))
+          .filter(([, value]) => value.startsWith('redis://'))
+          .map(([key, value]) => ({ name, key, value })),
+      );
+      if (isStand) {
+        assert.deepEqual(urls, []);
+        return;
+      }
       assert.ok(urls.length > 0);
-      for (const url of urls) {
+      for (const { name, value } of urls) {
         assert.match(
-          url,
-          /^redis:\/\/(:\$\{REDIS_PASSWORD\}|rnsquadjs:\$\{REDIS_SIDECAR_PASSWORD\})@/,
+          value,
+          new RegExp(
+            `^redis://(:${SECRET_VALUES.REDIS_PASSWORD}|rnsquadjs:${SECRET_VALUES.REDIS_SIDECAR_PASSWORD})@`,
+          ),
+          name,
         );
       }
       assert.match(
-        environmentOf(stack.api).SIDECAR_REDIS_URL ?? '',
-        /^redis:\/\/rnsquadjs:\$\{REDIS_SIDECAR_PASSWORD\}@127\.0\.0\.1:/,
+        environmentOf(stack.services.api).SIDECAR_REDIS_URL ?? '',
+        /^redis:\/\/rnsquadjs:fake-sidecar-password-0006@127\.0\.0\.1:/,
       );
-      assert.equal(environmentOf(stack.redis).REDISCLI_AUTH, '${REDIS_PASSWORD}');
-      assert.equal(environmentOf(stack.backup).REDISCLI_AUTH, '${REDIS_PASSWORD}');
+      assert.equal(environmentOf(stack.services.redis).REDISCLI_AUTH, SECRET_VALUES.REDIS_PASSWORD);
+      assert.equal(
+        environmentOf(stack.services.backup).REDISCLI_AUTH,
+        SECRET_VALUES.REDIS_PASSWORD,
+      );
     });
   });
 
-  describe(`${file} data safety`, () => {
+  describe(`${file} data safety`, { skip: !COMPOSE_AVAILABLE }, () => {
+    const stack = stackOf(file);
+
     it('keeps every Redis write in the AOF and never evicts stream data', () => {
-      const args = redisServerArguments(stack.redis as Service);
+      const args = redisServerArguments(stack.services.redis as Service);
       assert.equal(argumentAfter(args, '--appendonly'), 'yes');
       assert.equal(argumentAfter(args, '--maxmemory-policy'), 'noeviction');
     });
 
     it('sizes Postgres for the connection pools and keeps the worst case below mem_limit', () => {
       const flags = new Map(
-        (stack.postgres?.command ?? [])
+        (stack.services.postgres?.command ?? [])
           .filter((arg) => arg.includes('='))
           .map((arg) => arg.split('=') as [string, string]),
       );
@@ -365,16 +661,22 @@ for (const file of COMPOSE_FILES) {
         megabytes(flags.get('shared_buffers')) +
         pooledConnections * megabytes(flags.get('work_mem')) +
         3 * megabytes(flags.get('maintenance_work_mem'));
-      assert.equal(stack.postgres?.mem_limit, '4g');
+      assert.equal(Number(stack.services.postgres?.mem_limit), 4 * 1024 ** 3);
       assert.ok(worstCaseMb < 0.75 * 4 * 1024, `${worstCaseMb} MB`);
     });
 
     it('backs up owner-only logical dumps and the media, never the raw data volumes', () => {
-      const backup = stack.backup as Service;
+      const backup = stack.services.backup as Service;
       const environment = environmentOf(backup);
       assert.equal(environment.RESTIC_BACKUP_SOURCES, '/data /media');
-      assert.ok(backup.volumes?.includes('backup_dump:/data'));
-      assert.ok(!(backup.volumes ?? []).some((volume) => /postgres|redis/.test(volume)));
+      assert.ok(
+        backup.volumes?.some(
+          (volume) => volume.source === 'backup_dump' && volume.target === '/data',
+        ),
+      );
+      assert.ok(
+        !(backup.volumes ?? []).some((volume) => /postgres|redis/.test(volume.source ?? '')),
+      );
       const commands = (environment.PRE_COMMANDS ?? '').split('\n').map((line) => line.trim());
       assert.equal(commands[0], 'umask 077');
       assert.ok(commands.some((line) => /pg_dump .*-Fc/.test(line)));
@@ -383,171 +685,278 @@ for (const file of COMPOSE_FILES) {
   });
 }
 
-describe('docker/compose.stand.yml against docker/compose.yml', () => {
-  const compose = services('docker/compose.yml');
-  const stand = services('docker/compose.stand.yml');
-  /** Storage and edge services that differ by design (named volumes, DNS-01 certificates). */
-  const INFRASTRUCTURE = new Set(['caddy', 'postgres', 'redis']);
-  const SHARED_KEYS = [
-    'user',
-    'read_only',
-    'cap_drop',
-    'cap_add',
-    'security_opt',
-    'tmpfs',
-    'mem_limit',
-    'cpus',
-    'pids_limit',
-    'init',
-    'restart',
-    'stop_grace_period',
-    'network_mode',
-    'group_add',
-    'entrypoint',
-  ] as const;
-  const ENVIRONMENT_ONLY_IN_COMPOSE: Record<string, string[]> = { caddy: ['APP_IP', 'TLS_ISSUER'] };
-  const ENVIRONMENT_ONLY_IN_STAND: Record<string, string[]> = {
-    caddy: ['CADDYFILE_SHA', 'CADDY_PROFILE', 'DUCKDNS_TOKEN', 'SQUADCALC_UPSTREAM'],
-  };
+describe(
+  'docker/compose.yml keeps secrets in the environment',
+  { skip: !COMPOSE_AVAILABLE },
+  () => {
+    it('declares no Docker secret and no *_FILE variable: an install is configured by .env alone', () => {
+      const install = stackOf('docker/compose.yml');
+      assert.equal(install.secrets, undefined);
+      for (const [name, service] of Object.entries(install.services)) {
+        assert.equal(service.secrets, undefined, name);
+        const fileVariables = Object.keys(environmentOf(service)).filter((key) =>
+          key.endsWith('_FILE'),
+        );
+        assert.deepEqual(fileVariables, [], name);
+      }
+    });
+  },
+);
 
-  it('takes every service of both deployments from the base service of the same name', () => {
-    const base = Object.keys(declaredServices(BASE_FILE)).sort();
-    for (const file of COMPOSE_FILES) {
-      const declared = declaredServices(file);
-      assert.deepEqual(Object.keys(declared).sort(), base, file);
-      for (const [name, service] of Object.entries(declared)) {
-        assert.deepEqual(service.extends, { file: 'compose.base.yml', service: name }, name);
+describe('docker/compose.stand.yml Docker secrets', { skip: !COMPOSE_AVAILABLE }, () => {
+  const stand = stackOf('docker/compose.stand.yml');
+  const entries = Object.entries(stand.services);
+  const dockerSecretDirectory = '/run/secrets/';
+  /** Services that keep an inline secret because a host script reads it from their environment. */
+  const INLINE_SECRET_SERVICES = ['backup'];
+
+  it('carries no secret value in the rendered configuration of any service but backup', () => {
+    for (const [name, service] of entries) {
+      if (INLINE_SECRET_SERVICES.includes(name)) continue;
+      const text = JSON.stringify(service);
+      for (const [variable, value] of Object.entries(SECRET_VALUES)) {
+        assert.ok(!text.includes(value), `${name} renders ${variable}`);
       }
     }
   });
 
-  it('defines the same services', () => {
-    assert.deepEqual(Object.keys(stand).sort(), Object.keys(compose).sort());
-  });
-
-  it('gives every service the same runtime settings, environment variables and volumes', () => {
-    for (const [name, reference] of Object.entries(compose)) {
-      const counterpart = stand[name] as Service;
-      for (const key of SHARED_KEYS) {
-        assert.deepEqual(counterpart[key], reference[key], `${name}.${key}`);
+  it('names a mounted secret file for every NAME_FILE variable, from the secrets directory', () => {
+    const declared = stand.secrets ?? {};
+    assert.ok(Object.keys(declared).length > 0);
+    for (const [name, secret] of Object.entries(declared)) {
+      assert.equal(secret.file, `/srv/panel-secrets/${name}`, name);
+    }
+    for (const [name, service] of entries) {
+      const mounted = (service.secrets ?? []).map((secret) => secret.source).sort();
+      for (const secret of service.secrets ?? []) {
+        assert.equal(secret.target, `${dockerSecretDirectory}${secret.source}`, name);
+        assert.ok(declared[secret.source], `${name}: ${secret.source} is not declared`);
       }
-      const worker = reference.build?.args?.WORKER;
-      const here = Object.keys(environmentOf(reference)).filter(
-        (key) => !(ENVIRONMENT_ONLY_IN_COMPOSE[name] ?? []).includes(key),
-      );
-      const there = Object.keys(environmentOf(counterpart)).filter(
-        (key) =>
-          !(ENVIRONMENT_ONLY_IN_STAND[name] ?? []).includes(key) && !(key === 'WORKER' && worker),
-      );
-      assert.deepEqual(there.sort(), here.sort(), `${name} environment`);
-      // The stand runs one shared workers image and picks the worker at start-up.
-      if (worker) assert.equal(environmentOf(counterpart).WORKER, worker, name);
-      if (!INFRASTRUCTURE.has(name)) {
-        assert.deepEqual(counterpart.volumes, reference.volumes, `${name} volumes`);
-      }
+      const referenced = Object.entries(environmentOf(service))
+        .filter(([key]) => key.endsWith('_FILE'))
+        .map(([, value]) => {
+          assert.ok(value.startsWith(dockerSecretDirectory), `${name}: ${value}`);
+          return value.slice(dockerSecretDirectory.length);
+        });
+      for (const file of referenced)
+        assert.ok(mounted.includes(file), `${name} does not mount ${file}`);
     }
   });
 
-  it('runs the release images the deploy records and never builds them on the host', () => {
-    const variable = (name: string): string => {
-      if (name === 'migrator' || name === 'api' || name === 'media-permissions') return 'API_IMAGE';
-      if (name === 'caddy') return 'CADDY_IMAGE';
-      if (name === 'web') return 'WEB_IMAGE';
-      return 'WORKERS_IMAGE';
+  it('uses the secret each service is meant to read', () => {
+    const fileOf = (name: string, variable: string): string | undefined =>
+      environmentOf(stand.services[name])[`${variable}_FILE`];
+    assert.equal(fileOf('api', 'DATABASE_URL'), '/run/secrets/database_url');
+    assert.equal(fileOf('worker-rcon', 'DATABASE_URL'), '/run/secrets/database_url_host');
+    assert.equal(fileOf('worker-rcon', 'REDIS_URL'), '/run/secrets/redis_url_host');
+    assert.equal(
+      fileOf('worker-event-partition', 'DATABASE_URL'),
+      '/run/secrets/database_owner_url',
+    );
+    assert.equal(fileOf('migrator', 'DATABASE_URL'), '/run/secrets/database_owner_url');
+    assert.equal(fileOf('migrator', 'PANEL_DB_PASSWORD'), '/run/secrets/panel_db_password');
+    assert.equal(fileOf('api', 'SIDECAR_REDIS_URL'), '/run/secrets/sidecar_redis_url');
+    assert.equal(fileOf('postgres', 'POSTGRES_PASSWORD'), '/run/secrets/postgres_password');
+    for (const worker of [
+      'worker-log-ingest',
+      'worker-rcon',
+      'worker-ban-sync',
+      'worker-discord',
+    ]) {
+      assert.equal(fileOf(worker, 'APP_ENCRYPTION_KEY'), '/run/secrets/app_encryption_key', worker);
+    }
+    assert.equal(fileOf('worker-clan-guard', 'APP_ENCRYPTION_KEY'), undefined);
+    assert.equal(stand.services.redis?.environment?.REDISCLI_AUTH, undefined);
+  });
+
+  it('is read by the images through the variables their entrypoint loads', () => {
+    const loader = read('docker/load-secrets-entrypoint.sh');
+    const loaded = (/^for name in (.+); do$/m.exec(loader)?.[1] ?? '').split(' ').sort();
+    const used = new Set<string>();
+    for (const [name, service] of entries) {
+      for (const key of Object.keys(environmentOf(service))) {
+        if (!key.endsWith('_FILE')) continue;
+        // The official postgres image reads POSTGRES_PASSWORD_FILE itself.
+        if (name === 'postgres') continue;
+        used.add(key.slice(0, -'_FILE'.length));
+      }
+    }
+    assert.deepEqual([...used].sort(), loaded);
+  });
+
+  it('recreates every service that mounts a secret when a secret changes', () => {
+    for (const [name, service] of entries) {
+      if (!service.secrets?.length || name === 'migrator') continue;
+      assert.equal(service.labels?.['panel.secrets-sha'], 'abc123', name);
+    }
+  });
+
+  it('lets each reader open the files, which are group-readable by the panel group', () => {
+    // The files are bind-mounted as they are (mode 0640, group panel): a reader needs the panel
+    // group as its primary group, or a capability that overrides the file mode.
+    const capabilityReaders: Record<string, string> = {
+      postgres: 'DAC_READ_SEARCH',
+      redis: 'DAC_OVERRIDE',
     };
-    for (const [name, service] of Object.entries(stand)) {
-      if (['postgres', 'redis', 'backup'].includes(name) || isImageBuilder(service)) {
-        // A host-built short name must never resolve to somebody's Docker Hub image.
-        if (service.build) assert.equal(service.pull_policy, 'never', name);
+    for (const [name, service] of entries) {
+      if (!service.secrets?.length) continue;
+      const capability = capabilityReaders[name];
+      if (capability) {
+        assert.ok(service.cap_add?.includes(capability), `${name} needs ${capability}`);
         continue;
       }
-      assert.equal(service.image, `\${${variable(name)}:?${variable(name)}_is_required}`, name);
-      assert.equal(service.build, undefined, name);
+      assert.match(service.user ?? '', /^\d+:986$/, name);
     }
-  });
-
-  it('starts the migrator only from the deploy, so `up` never waits for it', () => {
-    assert.deepEqual(stand.migrator?.profiles, ['migrate']);
-    for (const [name, service] of Object.entries(stand)) {
-      assert.ok(!Object.keys(service.depends_on ?? {}).includes('migrator'), name);
-    }
-  });
-
-  it('lists every worker where scripts/smoke-test-images.sh looks for them', () => {
-    const listed = [...read('docker/compose.stand.yml').matchAll(/^ {6}WORKER: ([a-z0-9-]+)$/gm)]
-      .map((match) => `worker-${match[1]}`)
-      .sort();
-    const workers = Object.keys(stand).filter((name) => name.startsWith('worker-'));
-    assert.deepEqual(listed, workers.sort());
   });
 });
 
-describe('docker/compose.yml for several checkouts on one machine', () => {
-  const composeAvailable = spawnSync('docker', ['compose', 'version']).status === 0;
-
-  /** Renders FILE with only `variables` set, so the caller's environment cannot leak in. */
-  function render(
-    variables: Record<string, string> = {},
-    file = 'docker/compose.yml',
-  ): {
-    name: string;
-    services: Record<string, Service & { ports?: { published: string }[] }>;
-    volumes: Record<string, { name: string }>;
-  } {
-    const result = spawnSync('docker', ['compose', '-f', file, 'config', '--format', 'json'], {
-      cwd: REPOSITORY_ROOT,
-      encoding: 'utf8',
-      env: {
-        PATH: process.env.PATH ?? '',
-        HOME: process.env.HOME ?? '/tmp',
-        POSTGRES_PASSWORD: 'pgpw',
-        REDIS_PASSWORD: 'rpw',
-        REDIS_SIDECAR_PASSWORD: 'spw',
-        APP_ENCRYPTION_KEY: 'key',
-        SESSION_SECRET: 'secret',
-        RESTIC_PASSWORD: 'restic',
-        DATA_DIR: './data',
-        ...variables,
-      },
-    });
-    assert.equal(result.status, 0, result.stderr);
-    return JSON.parse(result.stdout);
-  }
-
-  function summary(rendered: ReturnType<typeof render>) {
-    return {
-      name: rendered.name,
-      ports: Object.values(rendered.services)
-        .flatMap((service) => service.ports ?? [])
-        .map((port) => Number(port.published))
-        .sort((a, b) => a - b),
-      rconDatabase: environmentOf(rendered.services['worker-rcon']).DATABASE_URL,
-      rconRedis: environmentOf(rendered.services['worker-rcon']).REDIS_URL,
-      sidecarRedis: environmentOf(rendered.services.api).SIDECAR_REDIS_URL,
-      postgresVolume: rendered.volumes.postgres18_data?.name,
+describe(
+  'docker/compose.stand.yml against docker/compose.yml',
+  { skip: !COMPOSE_AVAILABLE },
+  () => {
+    const compose = stackOf('docker/compose.yml').services;
+    const stand = stackOf('docker/compose.stand.yml').services;
+    /** Storage and edge services that differ by design (named volumes, DNS-01 certificates). */
+    const INFRASTRUCTURE = new Set(['caddy', 'postgres', 'redis']);
+    const SHARED_KEYS = [
+      'user',
+      'read_only',
+      'cap_drop',
+      'cap_add',
+      'security_opt',
+      'tmpfs',
+      'mem_limit',
+      'cpus',
+      'pids_limit',
+      'init',
+      'restart',
+      'stop_grace_period',
+      'network_mode',
+      'networks',
+      'group_add',
+      'entrypoint',
+    ] as const;
+    const ENVIRONMENT_ONLY_IN_COMPOSE: Record<string, string[]> = {
+      caddy: ['APP_IP', 'TLS_ISSUER'],
+      // The stand's redis-cli reads the password file instead.
+      redis: ['REDISCLI_AUTH'],
     };
-  }
+    const ENVIRONMENT_ONLY_IN_STAND: Record<string, string[]> = {
+      caddy: ['CADDYFILE_SHA', 'CADDY_PROFILE', 'DUCKDNS_TOKEN', 'SQUADCALC_UPSTREAM'],
+    };
 
-  it(
-    'keeps the project name and host ports existing installs run under',
-    { skip: !composeAvailable },
-    () => {
-      assert.deepEqual(summary(render()), {
+    /** The variable names of a service's environment, `NAME_FILE` counted as NAME. */
+    function variableNames(service: Service, drop: string[]): string[] {
+      return Object.keys(environmentOf(service))
+        .map((key) => key.replace(/_FILE$/, ''))
+        .filter((key) => !drop.includes(key));
+    }
+
+    it('takes every service of both deployments from the base service of the same name', () => {
+      const base = Object.keys(declaredServices(BASE_FILE)).sort();
+      for (const file of COMPOSE_FILES) {
+        const declared = declaredServices(file);
+        assert.deepEqual(Object.keys(declared).sort(), base, file);
+        for (const [name, service] of Object.entries(declared)) {
+          assert.deepEqual(service.extends, { file: 'compose.base.yml', service: name }, name);
+        }
+      }
+    });
+
+    it('defines the same services', () => {
+      assert.deepEqual(Object.keys(stand).sort(), Object.keys(compose).sort());
+    });
+
+    it('gives every service the same runtime settings, environment variables and volumes', () => {
+      for (const [name, reference] of Object.entries(compose)) {
+        const counterpart = stand[name] as Service;
+        for (const key of SHARED_KEYS) {
+          assert.deepEqual(counterpart[key], reference[key], `${name}.${key}`);
+        }
+        const worker = reference.build?.args?.WORKER;
+        const here = variableNames(reference, ENVIRONMENT_ONLY_IN_COMPOSE[name] ?? []);
+        const there = variableNames(counterpart, [
+          ...(ENVIRONMENT_ONLY_IN_STAND[name] ?? []),
+          ...(worker ? ['WORKER'] : []),
+        ]);
+        assert.deepEqual(there.sort(), here.sort(), `${name} environment`);
+        // The stand runs one shared workers image and picks the worker at start-up.
+        if (worker) assert.equal(environmentOf(counterpart).WORKER, worker, name);
+        if (!INFRASTRUCTURE.has(name)) {
+          const mounts = (service: Service): string[] =>
+            (service.volumes ?? []).map((mount) => `${mount.source}:${mount.target}`);
+          assert.deepEqual(mounts(counterpart), mounts(reference), `${name} volumes`);
+        }
+      }
+    });
+
+    it('runs the release images the deploy records and never builds them on the host', () => {
+      const variable = (name: string): string => {
+        if (name === 'migrator' || name === 'api' || name.endsWith('-permissions')) return 'api';
+        if (name === 'caddy') return 'caddy';
+        if (name === 'web') return 'web';
+        return 'workers';
+      };
+      for (const [name, service] of Object.entries(stand)) {
+        if (['postgres', 'redis', 'backup'].includes(name) || isImageBuilder(service)) {
+          // A host-built short name must never resolve to somebody's Docker Hub image.
+          if (service.build) assert.equal(service.pull_policy, 'never', name);
+          continue;
+        }
+        assert.equal(service.image, `squad-panel/${variable(name)}:img-test`, name);
+        assert.equal(service.build, undefined, name);
+      }
+    });
+
+    it('starts the migrator only from the deploy, so `up` never waits for it', () => {
+      assert.deepEqual(stand.migrator?.profiles, ['migrate']);
+      for (const [name, service] of Object.entries(stand)) {
+        assert.ok(!Object.keys(service.depends_on ?? {}).includes('migrator'), name);
+      }
+    });
+
+    it('lists every worker where scripts/smoke-test-images.sh looks for them', () => {
+      const listed = [...read('docker/compose.stand.yml').matchAll(/^ {6}WORKER: ([a-z0-9-]+)$/gm)]
+        .map((match) => `worker-${match[1]}`)
+        .sort();
+      const workers = Object.keys(stand).filter((name) => name.startsWith('worker-'));
+      assert.deepEqual(listed, workers.sort());
+    });
+  },
+);
+
+describe(
+  'docker/compose.yml for several checkouts on one machine',
+  { skip: !COMPOSE_AVAILABLE },
+  () => {
+    function summary(rendered: Rendered) {
+      return {
+        name: rendered.name,
+        ports: Object.values(rendered.services)
+          .flatMap((service) => service.ports ?? [])
+          .map((port) => Number(port.published))
+          .sort((a, b) => a - b),
+        rconDatabase: environmentOf(rendered.services['worker-rcon']).DATABASE_URL,
+        rconRedis: environmentOf(rendered.services['worker-rcon']).REDIS_URL,
+        sidecarRedis: environmentOf(rendered.services.api).SIDECAR_REDIS_URL,
+        postgresVolume: rendered.volumes.postgres18_data?.name,
+      };
+    }
+
+    it('keeps the project name and host ports existing installs run under', () => {
+      assert.deepEqual(summary(stackOf('docker/compose.yml')), {
         name: 'squad-admin-panel',
         ports: [80, 443, 5432, 6379],
-        rconDatabase: 'postgres://admin:pgpw@127.0.0.1:5432/admin',
-        rconRedis: 'redis://:rpw@127.0.0.1:6379',
-        sidecarRedis: 'redis://rnsquadjs:spw@127.0.0.1:6379',
+        rconDatabase: 'postgres://panel_app:fake-panel-db-password-0004@127.0.0.1:5432/admin',
+        rconRedis: 'redis://:fake-redis-password-0005@127.0.0.1:6379',
+        sidecarRedis: 'redis://rnsquadjs:fake-sidecar-password-0006@127.0.0.1:6379',
         postgresVolume: 'squad-admin-panel_postgres18_data',
       });
-    },
-  );
+    });
 
-  it(
-    'moves the project name, ports and loopback URLs with the isolation variables',
-    { skip: !composeAvailable },
-    () => {
-      const rendered = render({
+    it('moves the project name, ports and loopback URLs with the isolation variables', () => {
+      const rendered = render('docker/compose.yml', {
+        ...INSTALL_VARIABLES,
         COMPOSE_PROJECT_NAME: 'wt-two',
         CADDY_HTTP_PORT: '8080',
         CADDY_HTTPS_PORT: '8443',
@@ -557,48 +966,38 @@ describe('docker/compose.yml for several checkouts on one machine', () => {
       assert.deepEqual(summary(rendered), {
         name: 'wt-two',
         ports: [8080, 8443, 15432, 16379],
-        rconDatabase: 'postgres://admin:pgpw@127.0.0.1:15432/admin',
-        rconRedis: 'redis://:rpw@127.0.0.1:16379',
-        sidecarRedis: 'redis://rnsquadjs:spw@127.0.0.1:16379',
+        rconDatabase: 'postgres://panel_app:fake-panel-db-password-0004@127.0.0.1:15432/admin',
+        rconRedis: 'redis://:fake-redis-password-0005@127.0.0.1:16379',
+        sidecarRedis: 'redis://rnsquadjs:fake-sidecar-password-0006@127.0.0.1:16379',
         postgresVolume: 'wt-two_postgres18_data',
       });
-    },
-  );
+      // The networks follow the project name too, so two checkouts never share a database network.
+      assert.equal(rendered.networks.data?.name, 'wt-two_data');
+    });
 
-  it(
-    'leaves the stand on its own ports and loopback URLs whatever the isolation variables say',
-    { skip: !composeAvailable },
-    () => {
-      const rendered = render(
-        {
-          CADDY_HTTP_PORT: '8080',
-          CADDY_HTTPS_PORT: '8443',
-          POSTGRES_HOST_PORT: '15432',
-          REDIS_HOST_PORT: '16379',
-          API_IMAGE: 'squad-panel/api:img-test',
-          WEB_IMAGE: 'squad-panel/web:img-test',
-          WORKERS_IMAGE: 'squad-panel/workers:img-test',
-          CADDY_IMAGE: 'squad-panel/caddy:img-test',
-          APP_DOMAIN: 'stand.example',
-          PANEL_PUBLIC_URL: 'https://stand.example',
-          ACME_EMAIL: 'ops@stand.example',
-          DUCKDNS_TOKEN: 'token',
-        },
-        'docker/compose.stand.yml',
-      );
-      const { ports, rconDatabase, rconRedis, sidecarRedis } = summary(rendered);
+    it('leaves the stand on its own ports and loopback files whatever the isolation variables say', () => {
+      const rendered = render('docker/compose.stand.yml', {
+        ...STAND_VARIABLES,
+        CADDY_HTTP_PORT: '8080',
+        CADDY_HTTPS_PORT: '8443',
+        POSTGRES_HOST_PORT: '15432',
+        REDIS_HOST_PORT: '16379',
+      });
+      const { ports, sidecarRedis, name } = summary(rendered);
       assert.deepEqual(
-        { ports, rconDatabase, rconRedis, sidecarRedis },
+        { ports, sidecarRedis, name },
         {
           ports: [443, 5432, 6379],
-          rconDatabase: 'postgres://admin:pgpw@127.0.0.1:5432/admin',
-          rconRedis: 'redis://:rpw@127.0.0.1:6379',
-          sidecarRedis: 'redis://rnsquadjs:spw@127.0.0.1:6379',
+          sidecarRedis: undefined,
+          name: 'squad-admin-panel',
         },
       );
-    },
-  );
-});
+      const rcon = environmentOf(rendered.services['worker-rcon']);
+      assert.equal(rcon.DATABASE_URL_FILE, '/run/secrets/database_url_host');
+      assert.equal(rcon.REDIS_URL_FILE, '/run/secrets/redis_url_host');
+    });
+  },
+);
 
 describe('Caddy', () => {
   /** A `<field> regexp "<pattern>" "<replacement>"` log filter as a function. */
@@ -646,20 +1045,30 @@ describe('Caddy', () => {
     assert.equal(source.match(/^\s*import panel$/gm)?.length, 2);
   });
 
-  it('picks the sites and global options by CADDY_PROFILE: install by default, stand on the stand', () => {
-    assert.match(source, /^\timport \{\$CADDY_PROFILE:install\}-global$/m);
-    assert.match(source, /^import \{\$CADDY_PROFILE:install\}-sites$/m);
-    // The global options block can only import a snippet that is already defined.
-    assert.doesNotMatch(source.slice(source.indexOf('\n{\n')), /^\([\w-]+\) \{$/m);
-    assert.equal(environmentOf(services('docker/compose.stand.yml').caddy).CADDY_PROFILE, 'stand');
-    assert.equal(environmentOf(services('docker/compose.yml').caddy).CADDY_PROFILE, undefined);
-    for (const file of COMPOSE_FILES) {
-      assert.ok(
-        services(file).caddy?.volumes?.includes('./Caddyfile:/etc/caddy/Caddyfile:ro'),
-        file,
+  it(
+    'picks the sites and global options by CADDY_PROFILE: install by default, stand on the stand',
+    { skip: !COMPOSE_AVAILABLE },
+    () => {
+      assert.match(source, /^\timport \{\$CADDY_PROFILE:install\}-global$/m);
+      assert.match(source, /^import \{\$CADDY_PROFILE:install\}-sites$/m);
+      // The global options block can only import a snippet that is already defined.
+      assert.doesNotMatch(source.slice(source.indexOf('\n{\n')), /^\([\w-]+\) \{$/m);
+      assert.equal(
+        environmentOf(stackOf('docker/compose.stand.yml').services.caddy).CADDY_PROFILE,
+        'stand',
       );
-    }
-  });
+      assert.equal(
+        environmentOf(stackOf('docker/compose.yml').services.caddy).CADDY_PROFILE,
+        undefined,
+      );
+      for (const file of COMPOSE_FILES) {
+        const mount = stackOf(file).services.caddy?.volumes?.find(
+          (volume) => volume.target === '/etc/caddy/Caddyfile',
+        );
+        assert.ok(mount?.read_only && mount.source?.endsWith('/docker/Caddyfile'), file);
+      }
+    },
+  );
 
   it('issues install certificates through TLS_ISSUER and stand certificates through DuckDNS', () => {
     assert.match(installSite, /^\t\ttls \{\n\t\t\tissuer \{\$TLS_ISSUER:internal\}\n\t\t\}$/m);
@@ -674,18 +1083,19 @@ describe('Caddy', () => {
     assert.equal(snippet('stand-global').trim(), '');
   });
 
-  it('proxies calc.APP_DOMAIN on the stand to SQUADCALC_UPSTREAM through the host alias', () => {
-    assert.match(
-      calcSite,
-      /^\t\treverse_proxy \{\$SQUADCALC_UPSTREAM:host\.docker\.internal:9910\}$/m,
-    );
-    const caddy = services('docker/compose.stand.yml').caddy as Service;
-    assert.equal(
-      environmentOf(caddy).SQUADCALC_UPSTREAM,
-      '${SQUADCALC_UPSTREAM:-host.docker.internal:9910}',
-    );
-    assert.deepEqual(caddy.extra_hosts, ['host.docker.internal:host-gateway']);
-  });
+  it(
+    'proxies calc.APP_DOMAIN on the stand to SQUADCALC_UPSTREAM through the host alias',
+    { skip: !COMPOSE_AVAILABLE },
+    () => {
+      assert.match(
+        calcSite,
+        /^\t\treverse_proxy \{\$SQUADCALC_UPSTREAM:host\.docker\.internal:9910\}$/m,
+      );
+      const caddy = stackOf('docker/compose.stand.yml').services.caddy as Service;
+      assert.equal(environmentOf(caddy).SQUADCALC_UPSTREAM, 'host.docker.internal:9910');
+      assert.deepEqual(caddy.extra_hosts, ['host.docker.internal=host-gateway']);
+    },
+  );
 
   it('never proxies the operator-only /metrics and /ready to the api (#9)', () => {
     const matcher = panel.split('\n').find((line) => /^\s*@api\s+path\s/.test(line));

@@ -258,6 +258,10 @@ if [[ -f "${REPO}/.env" ]]; then
   for key in REDIS_PASSWORD REDIS_SIDECAR_PASSWORD; do
     grep -qE "^${key}=.+" "${REPO}/.env" || set_env_key "${key}" "$(openssl rand -hex 32)"
   done
+  # The least-privilege database login is required (docker/compose.base.yml);
+  # the migrator provisions it on the next `up`, before the services that use it.
+  grep -qE '^PANEL_DB_USER=.+' "${REPO}/.env" || set_env_key PANEL_DB_USER panel_app
+  grep -qE '^PANEL_DB_PASSWORD=.+' "${REPO}/.env" || set_env_key PANEL_DB_PASSWORD "$(openssl rand -hex 32)"
 else
   APP_DOMAIN_DEFAULT="${APP_DOMAIN:-squad-panel.lan}"
   PG_PW=$(openssl rand -base64 24 | tr -d '/+=' | head -c 32)

@@ -44,7 +44,7 @@ Created by `scripts/install-host-bridge.sh`:
 `SO_PEERCRED` inspects the peer's **primary** GID; supplementary groups (`usermod -aG`, compose `group_add`) are not visible across the Docker user-namespace boundary. Host shell: `sudo usermod -aG panel $USER; newgrp panel` or `sg panel -c '...'`. Containers (`api`, `worker-rcon`, `worker-log-ingest`, `worker-metrics-sampler`) must set the primary GID in compose:
 
 ```yaml
-user: "0:${PANEL_GID:-987}"   # workers use uid 1000; only the api keeps uid 0
+user: "1000:${PANEL_GID:-987}"   # the api (API_UID) and every worker use uid 1000
 ```
 
 `PANEL_GID` is resolved by the installer and written to `.env`. With only `group_add: [panel]` the socket is mounted but every call fails with `ECONNREFUSED`/`EPIPE` and the bridge logs `rejected untrusted peer ... uid:0` ([operator entry](../../operations/troubleshooting.md#worker-metrics-sampler-keeps-logging-socket-closed--write-epipe)).
