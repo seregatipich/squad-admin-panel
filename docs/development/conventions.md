@@ -8,6 +8,16 @@ Structure, language choices, commit style and invariants every contributor follo
 
 API, workers, packages and web are TypeScript (Node 26, strict) with React/Next.js 16 for the web; the Go bridge (version in `go.mod`, `CGO_ENABLED=0`) is the only non-TS code. Flags and `exactOptionalPropertyTypes` status: [code-style.md](code-style.md#typescript). Do not use `// @ts-ignore` or `as unknown as T` outside generated code and test scaffolding. JSON crossing a process boundary (external API response, Redis value, queue field) is validated with a zod schema through `parseJson` / `parseResponseJson` from `@squad/shared-types`, not cast with `as T` ([API reference](../components/shared-types/README.md)).
 
+### Config files
+
+How many config files a folder holds depends on its rank: anything that applies to more than one package lives once at the root, and a package spells out only how it differs.
+
+- **Repository root**: the workspace-wide configs: `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `tsconfig.base.json`, `vitest.shared.ts`, `biome.json`, `eslint.config.mjs`, `lefthook.yml`, `.gitignore`, `.dockerignore`, `.env.example`, `.nvmrc`, `.npmrc`.
+- **A workspace package**: `package.json` and `tsconfig.json`, plus `tsconfig.build.json` only when it emits with `tsc`; `vitest.config.ts` only when it differs from Vitest's defaults (packages build it with `packageTestConfig(thresholds, overrides)` from the root `vitest.shared.ts`; `@squad/chat-ingest`, `@squad/diag`, `@squad/steam-api` and `panel-bridge` have none); a tool config only where the tool needs a file (`drizzle.config.ts`, `stryker.config.json` + `vitest.stryker.config.ts`, `next.config.mjs`, `playwright*.config.ts`, `postcss.config.mjs`).
+- **Never in a package**: a `turbo.json` (a package-specific task is a root `"<package>#<task>"` entry; it replaces the root task for that package entirely, so it restates every key), a `.gitignore`, or a third `tsconfig.*.json`.
+
+`tsconfig.json` is what the editor, `typecheck` (`tsc -p tsconfig.json`) and `pnpm lint:types` use: `src`, `test` and `*.config.ts`, `noEmit`, incremental into `.cache/typecheck.tsbuildinfo` (the Turbo output of `typecheck`). `tsconfig.build.json` is the `build` (`tsc -p tsconfig.build.json`): `src` only into `dist/`, extending `./tsconfig.json` so both check with the same flags (`@squad/workers` extends the base directly; `clean` removes `.cache/`). `apps/web` (Next.js) and the RNSquadJS plugin `panel-bridge` keep their own compiler flags instead of extending the base.
+
 pnpm 9.15 only (pinned by `packageManager`), `workspace:*` for cross-package dependencies; Turbo orchestrates `build`, `typecheck` and `test` (`pnpm turbo run test --force` bypasses the cache). A `pnpm.overrides` entry that closes a security advisory a parent will not move on its own must be a `^` range and say which advisory it closes and when it can go ([local-development.md](local-development.md#pnpm-overrides-and-install-scripts)).
 
 ## UI language
