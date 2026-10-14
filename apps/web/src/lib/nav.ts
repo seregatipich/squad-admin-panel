@@ -229,6 +229,14 @@ export const NAV_GROUPS: NavGroup[] = [
             permission: 'mod:unban',
           },
           {
+            href: '/ban-extensions',
+            label: 'Продления банов',
+            labelKey: 'nav.banExtensions',
+            hint: 'запросы на продление',
+            hintKey: 'nav.hint.banExtensions',
+            permission: 'mod:ban_extend',
+          },
+          {
             href: '/issues',
             label: 'Тикеты',
             labelKey: 'nav.issues',
