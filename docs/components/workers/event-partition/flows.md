@@ -2,8 +2,8 @@
 
 ## Startup
 
-1. Read `DATABASE_URL` (fatal exit if missing); connect Postgres (`max: 1`) and Redis if `REDIS_URL` is set.
-2. Run `runPartitionTick({ sql, diag })` immediately: `ensureMonthlyPartitions` (events), `ensureDiagPartitions`, `ensurePlayerSessionPartitions` and `ensureDefaultBackedMonthlyPartitions` for each of `chat_messages`, `bonus_transactions`, `combat_events`, concurrently via `Promise.allSettled`, plus the journal retention; then emit `event_partition.run_ok` or `run_failed`.
+1. Read `DATABASE_URL` (fatal exit if missing) and the retention windows (`loadRetentionConfig`; an invalid value stops the worker); connect Postgres (`max: 1`) and Redis if `REDIS_URL` is set.
+2. Run `runPartitionTick({ sql, diag })` immediately: `ensureMonthlyPartitions` (events), `ensureDiagPartitions`, `ensurePlayerSessionPartitions` and `ensureDefaultBackedMonthlyPartitions` for each of `chat_messages`, `bonus_transactions`, `combat_events`, concurrently via `Promise.allSettled`, plus the journal retention and the opt-in monthly retention of `chat_messages`, `combat_events` and `player_sessions`; then emit `event_partition.run_ok` or `run_failed`.
 3. `setInterval(runPartitionTick, 3_600_000)` and start the heartbeat.
 
 Rotation details (create buffers, drop cutoffs, DEFAULT-move transaction) are in [api.md](./api.md) and [data-model.md](./data-model.md). The DEFAULT move normally finds DEFAULT empty for the next month, so the lock is held for milliseconds, once per table per month.
