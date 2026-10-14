@@ -8,6 +8,7 @@ import {
   YOUTUBE_QUOTA_RESET_TIMEZONE,
 } from '../../src/media-publisher/publishers/youtube.js';
 import type { MediaPublicationJob } from '../../src/media-publisher/tick.js';
+import { makeJob as baseJob, jsonResponse } from './fixtures.js';
 
 const CLIENT_ID = '1234-fake.apps.googleusercontent.com';
 const CLIENT_SECRET = 'GOCSPX-fake-client-secret';
@@ -15,34 +16,13 @@ const REFRESH_TOKEN = '1//0f-fake-refresh-token';
 const ACCESS_TOKEN = 'ya29.fake-access-token';
 const RESUMABLE_URL = 'https://www.googleapis.com/upload/youtube/v3/videos?upload_id=fake-session';
 
-function makeJob(overrides: Partial<MediaPublicationJob> = {}): MediaPublicationJob {
-  return {
-    id: '018f0000-0000-7000-8000-000000000001',
-    mediaId: '018f0000-0000-7000-8000-0000000000aa',
+const makeJob = (overrides: Partial<MediaPublicationJob> = {}) =>
+  baseJob({
     destination: 'youtube',
-    attempts: 0,
-    storagePath: '2026/07/clip.mp4',
-    mimeType: 'video/mp4',
     sizeBytes: 4,
-    title: 'Нарушение на Yehorivka',
     description: 'Доказательство бана',
-    originalFilename: 'clip.mp4',
-    interrupted: false,
-    uploadSessionUrl: null,
     ...overrides,
-  };
-}
-
-function jsonResponse(
-  status: number,
-  body: unknown,
-  headers: Record<string, string> = {},
-): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json', ...headers },
   });
-}
 
 /** Fetch double driving the three-leg OAuth + resumable-upload conversation. */
 function scriptedFetch(
