@@ -23,9 +23,6 @@ const log = createWorkerLog('scheduler');
 
 const TICK_INTERVAL_MS = intervalMsFromEnv(process.env.SCHEDULER_INTERVAL_MS, 30_000);
 
-/** When the last tick finished; shown as the heartbeat status. */
-let lastTickAt: string | null = null;
-
 const RUN_PRUNE_INTERVAL_MS = 60 * 60_000;
 const RUN_RETENTION_MS = 30 * 24 * 60 * 60_000;
 
@@ -45,6 +42,8 @@ runWorker({
   entrypoint: import.meta.url,
   postgres: { drizzle: true },
   setup: ({ db, redis, diag }) => {
+    /** When the last tick finished; shown as the heartbeat status. */
+    let lastTickAt: string | null = null;
     const bridge = new BridgeClient({
       socketPath: process.env.PANEL_BRIDGE_SOCKET ?? '/run/panel-host-bridge/bridge.sock',
       onLog: (message, meta, level) => log[level ?? 'info']({ ...meta }, message),
@@ -100,6 +99,7 @@ runWorker({
     }
 
     return {
+      heartbeatStatus: () => (lastTickAt ? `running (last tick ${lastTickAt})` : 'starting'),
       // Connect eagerly for the log line and early failure signal, but do NOT die if the bridge
       // is not up: `BridgeClient` dials on demand (`packages/bridge-client/src/client.ts`), so
       // every later call reconnects on its own. Only the rotation-profile and scheduled-task
@@ -112,5 +112,4 @@ runWorker({
       cleanup: () => bridge.close(),
     };
   },
-  heartbeatStatus: () => (lastTickAt ? `running (last tick ${lastTickAt})` : 'starting'),
 });
