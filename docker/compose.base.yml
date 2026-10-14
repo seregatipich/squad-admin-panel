@@ -13,9 +13,24 @@
 #
 # So the image (build or *_IMAGE), the migrator dependency, published ports,
 # the data volumes, the Redis command and Caddy's environment live in those
-# files, everything else here. `extends` does not carry top-level `volumes:`,
-# so each of them declares the volumes it mounts. Paths resolve from this
-# directory.
+# files, everything else here. `extends` does not carry top-level `volumes:`
+# or `networks:`, so each of them declares the volumes and networks it uses.
+# Paths resolve from this directory.
+#
+# Networks (every deployment declares the same five):
+#   edge      outbound-capable bridge of the reverse proxy; the only one that
+#             publishes the public ports.
+#   app       internal: caddy, web and api reach each other, nothing else.
+#   data      internal: postgres, redis and every service that talks to them.
+#             No outbound route, so a compromised worker that needs no internet
+#             cannot call out.
+#   egress    outbound-only bridge for the services that call the internet
+#             (api, ban-sync, discord, log-ingest, media-publisher,
+#             steam-refresh, backup). It carries no database.
+#   loopback  holds postgres and redis alone: Docker publishes a port only for
+#             a container on a non-internal network, and the host-network
+#             clients (worker-rcon, the rnsquadjs sidecars) reach both on
+#             127.0.0.1. Nothing else is attached, so nothing else can use it.
 
 x-logging: &default-logging
   driver: json-file
@@ -51,14 +66,18 @@ x-worker-limits: &worker-limits
 x-worker: &worker
   <<: [*hardening, *worker-limits]
   restart: unless-stopped
+  # Primary group = the panel group for every worker: the secret files of the
+  # stand (docker/compose.stand.yml) are group-readable by it, and the bridge
+  # clients below need it anyway. The panel group grants nothing else here: the
+  # bridge socket directory is mounted only into the bridge clients.
+  user: "1000:${PANEL_GID:-987}"
   stop_grace_period: 30s
   logging: *default-logging
 
 # Postgres through the least-privilege login (PANEL_DB_USER, provisioned by the
-# migrator; the owner when unset) and the authenticated Redis, both on the
-# compose network.
+# migrator, required) and the authenticated Redis, both on the data network.
 x-panel-env: &panel-env
-  DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/admin
+  DATABASE_URL: postgres://${PANEL_DB_USER:?PANEL_DB_USER_is_required}:${PANEL_DB_PASSWORD:?PANEL_DB_PASSWORD_is_required}@postgres:5432/admin
   REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
 
 # A worker that calls the host bridge. Bridge SO_PEERCRED checks the primary
@@ -91,6 +110,9 @@ services:
     cap_add: ['NET_BIND_SERVICE']
     <<: *hardening
     mem_limit: 256m
+    # The public side: outbound for certificates, and the app network to reach
+    # web and api. No route to postgres or redis.
+    networks: [edge, app]
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -111,12 +133,15 @@ services:
   migrator:
     restart: 'no'
     <<: *hardening
+    # The panel group, so it can read the stand's group-readable secret files.
+    user: "1000:${PANEL_GID:-987}"
+    networks: [data]
     environment:
       DATABASE_URL: postgres://admin:${POSTGRES_PASSWORD}@postgres:5432/admin
-      # When both are set, the migrator provisions this least-privilege login
+      # The migrator provisions this least-privilege login
       # (packages/db/src/app-role.ts) and the api and workers connect as it.
-      PANEL_DB_USER: ${PANEL_DB_USER:-}
-      PANEL_DB_PASSWORD: ${PANEL_DB_PASSWORD:-}
+      PANEL_DB_USER: ${PANEL_DB_USER:?PANEL_DB_USER_is_required}
+      PANEL_DB_PASSWORD: ${PANEL_DB_PASSWORD:?PANEL_DB_PASSWORD_is_required}
       # lock_timeout in ms (migrationSessionTimeouts in packages/db/src/client.ts):
       # empty keeps the 30000 default, 0 disables it. deploy-stand.sh passes 10000.
       MIGRATE_LOCK_TIMEOUT_MS: ${MIGRATE_LOCK_TIMEOUT_MS:-}
@@ -129,11 +154,16 @@ services:
     restart: unless-stopped
     stop_grace_period: 30s
     # chgrp of the rnsquadjs sidecar config to the sidecar gid (lib/rnsquadjs.ts),
-    # needed only under a bridge that does not re-own it at sidecar launch.
+    # needed only when API_UID is 0 under a bridge that does not re-own it at
+    # sidecar launch. An unprivileged api has no effective capability, so this
+    # entry is inert at uid 1000.
     cap_add: ['CHOWN']
     <<: *hardening
     mem_limit: 1g
     cpus: 2.0
+    # Reached by caddy and web (app), the database (data) and the internet for
+    # Steam, Discord and webhook calls (egress).
+    networks: [app, data, egress]
     environment:
       <<: *panel-env
       NODE_ENV: production
@@ -195,14 +225,27 @@ services:
       MEDIA_STORAGE_DIR: /var/lib/squad-panel/media
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    # A bridge client (see x-bridge-client) that stays uid 0, with only
-    # CAP_CHOWN: it writes the root-owned rnsquadjs tree and the media volume.
-    user: "0:${PANEL_GID:-987}"
+    # A bridge client (see x-bridge-client), unprivileged: the uid is 1000 (the
+    # image's `node`) wherever the host runs the bridge that keeps the rnsquadjs
+    # tree root:panel 0770 across a reboot (apps/bridge/deploy/
+    # panel-host-bridge.tmpfiles.conf, installed by install-host-bridge.sh).
+    # scripts/deploy-stand.sh sets API_UID=0 on a stand host that still has the
+    # older snippet (root:root 0755), where a non-root api could not write the
+    # sidecar config; see docs/operations/deployment.md#running-the-api-without-root.
+    # It writes the rnsquadjs tree (group panel, 0770) and the media volume
+    # (group panel, group-writable directories), which the two one-shots below
+    # bring in line before it starts.
+    user: "${API_UID:-1000}:${PANEL_GID:-987}"
     volumes:
       - /run/panel-host-bridge:/run/panel-host-bridge
       - /run/squad-panel/rnsquadjs:/run/squad-panel/rnsquadjs:rw
       - media_data:/var/lib/squad-panel/media
-    depends_on: *needs-postgres-redis
+    depends_on:
+      <<: *needs-postgres-redis
+      media-permissions:
+        condition: service_completed_successfully
+      rnsquadjs-permissions:
+        condition: service_completed_successfully
     healthcheck:
       # Liveness only: restarting the api cannot fix a down Postgres or Redis.
       # Caddy and the deploy gate use /ready (docs/operations/monitoring.md).
@@ -219,6 +262,8 @@ services:
     <<: *hardening
     mem_limit: 1g
     cpus: 2.0
+    # Talks to the api only; no database, no internet.
+    networks: [app]
     # the standalone Next server writes its cache here; owned by the image's
     # unprivileged node user (uid 1000).
     tmpfs:
@@ -248,6 +293,7 @@ services:
 
   worker-log-ingest:
     <<: [*worker, *bridge-client]
+    networks: [data, egress]
     environment:
       <<: *panel-env
       BRIDGE_SOCKET: /run/panel-host-bridge/bridge.sock
@@ -266,6 +312,7 @@ services:
 
   worker-config-sync:
     <<: [*worker, *bridge-client]
+    networks: [data]
     environment:
       <<: *panel-env
       PANEL_BRIDGE_SOCKET: /run/panel-host-bridge/bridge.sock
@@ -279,7 +326,7 @@ services:
     environment:
       # On --network host the compose service names do not resolve: Postgres
       # and Redis are reached on the host loopback, where they are published.
-      DATABASE_URL: postgres://${PANEL_DB_USER:-admin}:${PANEL_DB_PASSWORD:-${POSTGRES_PASSWORD}}@127.0.0.1:${POSTGRES_HOST_PORT:-5432}/admin
+      DATABASE_URL: postgres://${PANEL_DB_USER:?PANEL_DB_USER_is_required}:${PANEL_DB_PASSWORD:?PANEL_DB_PASSWORD_is_required}@127.0.0.1:${POSTGRES_HOST_PORT:-5432}/admin
       REDIS_URL: redis://:${REDIS_PASSWORD}@127.0.0.1:${REDIS_HOST_PORT:-6379}
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY}
       # On --network host, Squad's RCON listener is on the local loopback.
@@ -294,11 +341,13 @@ services:
 
   worker-audit-archiver:
     <<: *worker
+    networks: [data]
     environment: *panel-env
     depends_on: *needs-postgres
 
   worker-event-partition:
     <<: *worker
+    networks: [data]
     environment:
       <<: *panel-env
       # Always the schema owner: it creates and drops partitions (DDL).
@@ -307,11 +356,13 @@ services:
 
   worker-presence-daily:
     <<: *worker
+    networks: [data]
     environment: *panel-env
     depends_on: *needs-postgres
 
   worker-role-expirer:
     <<: *worker
+    networks: [data]
     environment:
       <<: *panel-env
       ROLE_EXPIRER_INTERVAL_MS: ${ROLE_EXPIRER_INTERVAL_MS:-60000}
@@ -321,6 +372,7 @@ services:
 
   worker-seed-reward:
     <<: *worker
+    networks: [data]
     environment:
       <<: *panel-env
       SEED_REWARD_INTERVAL_MS: ${SEED_REWARD_INTERVAL_MS:-86400000}
@@ -331,6 +383,7 @@ services:
   # no-op while heartbeat stays visible.
   worker-steam-refresh:
     <<: *worker
+    networks: [data, egress]
     environment:
       <<: *panel-env
       STEAM_API_KEY: ${STEAM_API_KEY:-}
@@ -342,6 +395,7 @@ services:
   # every publication instead of failing it, so it is safe to run unconfigured.
   worker-media-publisher:
     <<: *worker
+    networks: [data, egress]
     environment:
       <<: *panel-env
       MEDIA_STORAGE_DIR: /var/lib/squad-panel/media
@@ -354,10 +408,9 @@ services:
       # Telegram bot (both required, or Telegram stays off).
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
-    # Unprivileged: it deletes the media files it has published through group
-    # write on their directories, which the api creates group-writable and
-    # media-permissions fixes up for older ones.
-    user: "1000:${PANEL_GID:-987}"
+    # Unprivileged (x-worker): it deletes the media files it has published
+    # through group write on their directories, which the api creates
+    # group-writable and media-permissions fixes up for older ones.
     volumes:
       - media_data:/var/lib/squad-panel/media
     depends_on:
@@ -393,8 +446,43 @@ services:
       - media_data:/var/lib/squad-panel/media
     logging: *default-logging
 
+  # One-shot that runs on every `up`, before the api: brings the sidecar config
+  # tree the api writes (/run/squad-panel/rnsquadjs on the host) to
+  # root:panel 0770 down to each server's directory, so an api in the panel
+  # group can create and replace config.json in it. A host with the current
+  # tmpfiles.d snippet has the root right already; this covers the directories
+  # a uid-0 api created under the older bridge (root:root 0750, written only by
+  # root) and a host that has not been rebooted since. It leaves each server's
+  # `sock` directory (the sidecar's own, uid 1001) and every config.json to the
+  # bridge, which re-owns them at sidecar launch, and removes a stale
+  # config.json.tmp that a crashed root api left behind (any owner but the
+  # api's uid 1000), which an unprivileged api could neither open nor replace.
+  # Idempotent, and it only touches entries that are off.
+  rnsquadjs-permissions:
+    restart: 'no'
+    <<: *hardening
+    # Same capabilities as media-permissions: CHOWN (a group root is not a
+    # member of), FOWNER (entries root does not own) and DAC_READ_SEARCH
+    # (directories root could not traverse otherwise).
+    cap_add: ['CHOWN', 'DAC_READ_SEARCH', 'FOWNER']
+    user: '0:0'
+    network_mode: none
+    environment:
+      PANEL_GID: ${PANEL_GID:-987}
+    entrypoint: ['sh', '-euc']
+    command:
+      - |
+        root=/run/squad-panel/rnsquadjs
+        find "$$root" -maxdepth 1 -type d ! -group "$$PANEL_GID" -exec chgrp -h "$$PANEL_GID" {} +
+        find "$$root" -maxdepth 1 -type d ! -perm 0770 -exec chmod 0770 {} +
+        find "$$root" -mindepth 2 -maxdepth 2 -type f -name config.json.tmp ! -user 1000 -delete
+    volumes:
+      - /run/squad-panel/rnsquadjs:/run/squad-panel/rnsquadjs
+    logging: *default-logging
+
   worker-leaderboard-aggregator:
     <<: *worker
+    networks: [data]
     environment:
       <<: *panel-env
       LEADERBOARD_AGGREGATOR_INTERVAL_MS: ${LEADERBOARD_AGGREGATOR_INTERVAL_MS:-900000}
@@ -403,6 +491,7 @@ services:
 
   worker-diag-flush:
     <<: *worker
+    networks: [data]
     environment:
       <<: *panel-env
       DIAG_FLUSH_BATCH_SIZE: ${DIAG_FLUSH_BATCH_SIZE:-100}
@@ -411,11 +500,11 @@ services:
       DIAG_JOURNALD_SINCE: ${DIAG_JOURNALD_SINCE:-30s ago}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     # Reads the host journal (root:systemd-journal 0640) as the node user
-    # through the host's systemd-journal group, whose GID install-host-bridge.sh
-    # (an install's .env) or scripts/deploy-stand.sh (.env.stand) writes as
-    # JOURNAL_GID. With a wrong GID journalctl does not fail, it silently reads
-    # nothing. No bridge access, so group_add is fine here.
-    user: '1000:1000'
+    # (x-worker) through the host's systemd-journal group, whose GID
+    # install-host-bridge.sh (an install's .env) or scripts/deploy-stand.sh
+    # (.env.stand) writes as JOURNAL_GID. With a wrong GID journalctl does not
+    # fail, it silently reads nothing. No bridge access, so group_add is fine
+    # here.
     group_add: ['${JOURNAL_GID:-999}']
     volumes:
       - /var/log/journal:/var/log/journal:ro
@@ -424,6 +513,7 @@ services:
 
   worker-metrics-sampler:
     <<: [*worker, *bridge-client]
+    networks: [data]
     environment:
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       BRIDGE_SOCKET: /run/panel-host-bridge/bridge.sock
@@ -432,6 +522,7 @@ services:
 
   worker-clan-guard:
     <<: *worker
+    networks: [data]
     environment:
       <<: *panel-env
       CLAN_GUARD_INTERVAL_MS: ${CLAN_GUARD_INTERVAL_MS:-120000}
@@ -441,11 +532,13 @@ services:
   # and enqueues RCON actions / records firings. DB + Redis only, no bridge.
   worker-automation:
     <<: *worker
+    networks: [data]
     environment: *panel-env
     depends_on: *needs-postgres-redis
 
   worker-scheduler:
     <<: [*worker, *bridge-client]
+    networks: [data]
     # Waits up to 120 s for a running tick before it exits.
     stop_grace_period: 130s
     environment:
@@ -458,6 +551,7 @@ services:
 
   worker-ban-sync:
     <<: *worker
+    networks: [data, egress]
     environment:
       <<: *panel-env
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY}
@@ -466,6 +560,7 @@ services:
 
   worker-clan-priority-expirer:
     <<: *worker
+    networks: [data]
     environment:
       <<: *panel-env
       CLAN_PRIORITY_EXPIRER_INTERVAL_MS: ${CLAN_PRIORITY_EXPIRER_INTERVAL_MS:-60000}
@@ -473,6 +568,7 @@ services:
 
   worker-discord:
     <<: *worker
+    networks: [data, egress]
     environment:
       <<: *panel-env
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY}
@@ -498,6 +594,9 @@ services:
     # socket directory.
     cap_drop: ['ALL']
     cap_add: ['CHOWN', 'DAC_READ_SEARCH', 'FOWNER', 'SETGID', 'SETUID']
+    # Only the clients on `data` reach it; `loopback` exists to publish the
+    # host-loopback port (see the networks note at the top).
+    networks: [data, loopback]
     read_only: true
     tmpfs:
       - /tmp
@@ -557,6 +656,8 @@ services:
     # dataset aside ("Permission denied"). The server writes only /data and /tmp.
     cap_drop: ['ALL']
     cap_add: ['CHOWN', 'DAC_OVERRIDE', 'SETGID', 'SETUID']
+    # Same as postgres: `data` for the clients, `loopback` for the published port.
+    networks: [data, loopback]
     read_only: true
     tmpfs: ['/tmp']
     mem_limit: 1g
@@ -582,6 +683,7 @@ services:
     image: squad-server:latest
     profiles: ['images']
     command: ['/bin/true']
+    network_mode: none
     restart: 'no'
 
   depot-init-image:
@@ -591,6 +693,7 @@ services:
     image: squad-panel/depot-init:latest
     profiles: ['images']
     command: ['/bin/true']
+    network_mode: none
     restart: 'no'
 
   # The bridge launches one rnsquadjs sidecar per cutover server with
@@ -603,6 +706,7 @@ services:
     image: squad-panel/rnsquadjs:latest
     profiles: ['images']
     command: ['/bin/true']
+    network_mode: none
     restart: 'no'
 
   # Restic backup of LOGICAL dumps, not the raw data dirs. PRE_COMMANDS run
@@ -632,6 +736,8 @@ services:
     cap_drop: ['ALL']
     cap_add: ['DAC_READ_SEARCH']
     profiles: ['backup']
+    # The databases on `data`; the repository may be remote, so `egress` too.
+    networks: [data, egress]
     depends_on: *needs-postgres-redis
     environment:
       RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-/backup/repo}

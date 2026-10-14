@@ -10,7 +10,7 @@ Files in `apps/workers/test/clan-guard/`: `tick.test.ts` (mocked deps), `tick.in
 
 Isolation (see [testing.md](../../../development/testing.md), [local-test-setup.md](../../../development/local-test-setup.md)):
 
-- `test/clan-guard/global-setup.ts` migrates one template database per run (`setupPackageTemplateDatabase(project, 'clan_guard')`) on the server named by `TEST_DATABASE_URL` or `DATABASE_URL`; each Vitest slot gets its own clone. No `new-test-db.sh` call is needed, but Postgres must be reachable.
+- `test/_shared/global-setup.ts` migrates one template database per run and project (`setupPackageTemplateDatabase(project, 'clan_guard')` for this one) on the server named by `TEST_DATABASE_URL` or `DATABASE_URL`; each Vitest slot gets its own clone. No `new-test-db.sh` call is needed, but Postgres must be reachable.
 - `test/_shared/redis-per-worker.ts` gives each slot its own Redis logical database (1-7); `VITEST_MAX_FORKS` (default 4) bounds slots.
 - The integration tests create their own server, clan, players and sessions and assert only the rows they own (the tick processes every online player in the clone). Redis `xadd` is stubbed, so no RCON entries are produced.
 
