@@ -57,10 +57,10 @@ describe('RedisPublisher (production mode)', () => {
         JSON.stringify(ENVELOPE),
       ],
     });
-    expect(r.calls[1].cmd).toBe('set');
-    expect(r.calls[1].args[0]).toBe(`rnsquadjs:status:${SERVER_ID}`);
-    expect(r.calls[1].args[2]).toBe('EX');
-    expect(r.calls[1].args[3]).toBe(300);
+    expect(r.calls[1]?.cmd).toBe('set');
+    expect(r.calls[1]?.args[0]).toBe(`rnsquadjs:status:${SERVER_ID}`);
+    expect(r.calls[1]?.args[2]).toBe('EX');
+    expect(r.calls[1]?.args[3]).toBe(300);
   });
 });
 
@@ -70,8 +70,8 @@ describe('RedisPublisher (shadow mode)', () => {
     const pub = new RedisPublisher(asRedis(r), SERVER_ID, 'shadow');
     await pub.publishEvent(ENVELOPE);
     await pub.publishRconStatus({ state: 'connected', lastChange: '2026-04-24T10:00:00.000Z' });
-    expect(r.calls[0].args[0]).toBe(`events:server:${SERVER_ID}:shadow`);
-    expect(r.calls[1].args[0]).toBe(`rnsquadjs:status:${SERVER_ID}:shadow`);
+    expect(r.calls[0]?.args[0]).toBe(`events:server:${SERVER_ID}:shadow`);
+    expect(r.calls[1]?.args[0]).toBe(`rnsquadjs:status:${SERVER_ID}:shadow`);
   });
 
   // Regression for #16: nothing trims the shadow stream (only the operator's
@@ -132,9 +132,9 @@ describe('Heartbeat', () => {
     await vi.advanceTimersByTimeAsync(2500);
     hb.stop();
     expect(r.set).toHaveBeenCalledTimes(3);
-    expect(r.calls[0].args[0]).toBe(`worker:heartbeat:rnsquadjs:${SERVER_ID}`);
-    expect(r.calls[0].args[2]).toBe('EX');
-    expect(r.calls[0].args[3]).toBe(30);
+    expect(r.calls[0]?.args[0]).toBe(`worker:heartbeat:rnsquadjs:${SERVER_ID}`);
+    expect(r.calls[0]?.args[2]).toBe('EX');
+    expect(r.calls[0]?.args[3]).toBe(30);
     vi.useRealTimers();
   });
 });

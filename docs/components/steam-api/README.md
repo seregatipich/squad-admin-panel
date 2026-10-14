@@ -25,7 +25,7 @@ The package reads no environment variables. Callers read:
 | `STEAM_API_KEY` | `apps/api/src/config.ts`, `apps/workers/src/steam-refresh/index.ts` | Passed as `deps.apiKey` (`?? ''`). Unset or empty disables every call (fetchers return `null` without Redis or network). API route answers 503 `steam_api_key_missing`; worker reports heartbeat status `disabled` (diag event `steam_refresh.disabled`) |
 | `STEAM_REFRESH_INTERVAL_MS` | worker | Sweep interval (default 3 600 000) |
 
-See [environment-variables.md](../../operations/environment-variables.md). Constants (batch size 100, timeout, cache prefixes and TTLs) are fixed in source. The `development` export condition lets vitest and `tsx` import the source without a build; `test` and `test:unit` depend on `^build` in [`turbo.json`](../../../packages/steam-api/turbo.json).
+See [environment-variables.md](../../operations/environment-variables.md). Constants (batch size 100, timeout, cache prefixes and TTLs) are fixed in source. The `development` export condition lets vitest and `tsx` import the source without a build; `test` and `test:unit` depend on `^build` (root [`turbo.json`](../../../turbo.json)).
 
 ## Testing
 

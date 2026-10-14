@@ -8,7 +8,8 @@
  * docs/development/code-style.md ("Type-aware lint").
  *
  * Each workspace package is linted from its own directory against its own
- * tsconfig.json (`projectService`), test files are not part of that program.
+ * tsconfig.json (`projectService`), the program `typecheck` uses; test files are
+ * part of that program but are not linted (see `ignores`).
  */
 import tseslint from 'typescript-eslint';
 

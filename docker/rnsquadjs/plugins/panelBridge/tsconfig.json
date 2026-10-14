@@ -12,9 +12,10 @@
     "noImplicitOverride": true,
     "verbatimModuleSyntax": true,
     "esModuleInterop": true,
-    "outDir": "dist",
-    "declaration": false,
+    "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": ".cache/typecheck.tsbuildinfo",
     "skipLibCheck": true
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts"]
 }
