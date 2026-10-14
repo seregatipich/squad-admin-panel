@@ -76,8 +76,13 @@ describe('restore apply: staging, worker pause, transactional pg_restore, Redis 
         '    view=$(mktemp -d /tmp/ops-redis-view.XXXXXX)',
         '    ln -s "$OPS_DATA/redis" "$view/data"',
         '    ln -s "$OPS_DATA/backup-dump/restore" "$view/restore"',
+        // The container's environment: an install passes REDISCLI_AUTH, the stand mounts the
+        // password as a Docker secret instead.
+        `    export REDISCLI_AUTH="\${CONTAINER_REDISCLI_AUTH-env-password}"`,
+        '    mkdir "$view/secrets"',
+        `    [[ -z "\${CONTAINER_SECRET_PASSWORD:-}" ]] || printf "%s" "$CONTAINER_SECRET_PASSWORD" > "$view/secrets/redis_password"`,
         '    status=0',
-        '    sh -c "$(printf "%s" "$body" | sed -e "s#/restore#$view/restore#g" -e "s#/data#$view/data#g")" || status=$?',
+        '    sh -c "$(printf "%s" "$body" | sed -e "s#/restore#$view/restore#g" -e "s#/run/secrets#$view/secrets#g" -e "s#/data#$view/data#g")" || status=$?',
         '    rm -rf "$view"',
         '    exit "$status"',
         '    ;;',
@@ -90,6 +95,7 @@ describe('restore apply: staging, worker pause, transactional pg_restore, Redis 
       path.join(shims, 'redis-server'),
       [
         `printf '%s' "$$" > '${serverPid}'`,
+        `printf '%s\\n' "$@" > '${path.join(root, 'redis-server.args')}'`,
         `if [[ -n "\${REDIS_SERVER_CRASH:-}" ]]; then exit 1; fi`,
         'exec /bin/sleep 30',
       ].join('\n'),
@@ -257,6 +263,38 @@ describe('restore apply: staging, worker pause, transactional pg_restore, Redis 
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /did not answer PING after 5 attempts/);
     assert.equal(readFileSync(path.join(fixture.dataDir, 'redis/dump.rdb'), 'utf8'), 'live rdb');
+  });
+
+  describe('the password of the temporary Redis', () => {
+    const requirepass = (fixture: ReturnType<typeof restoreFixture>): string | undefined => {
+      const args = readFileSync(path.join(fixture.root, 'redis-server.args'), 'utf8').split('\n');
+      return args[args.indexOf('--requirepass') + 1];
+    };
+
+    it('is the REDISCLI_AUTH of the redis service on an install', () => {
+      const fixture = restoreFixture();
+      const result = apply(fixture, { CONTAINER_REDISCLI_AUTH: 'install-password' });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(requirepass(fixture), 'install-password');
+    });
+
+    it('is read from the redis_password Docker secret on the stand, which sets no REDISCLI_AUTH', () => {
+      const fixture = restoreFixture();
+      const result = apply(fixture, {
+        CONTAINER_REDISCLI_AUTH: '',
+        CONTAINER_SECRET_PASSWORD: 'stand-secret-password',
+      });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(requirepass(fixture), 'stand-secret-password');
+    });
+
+    it('fails the restore before the live dataset is moved when neither is available', () => {
+      const fixture = restoreFixture();
+      const result = apply(fixture, { CONTAINER_REDISCLI_AUTH: '' });
+      assert.notEqual(result.status, 0);
+      assert.equal(readFileSync(path.join(fixture.dataDir, 'redis/dump.rdb'), 'utf8'), 'live rdb');
+      assert.equal(existsSync(path.join(fixture.dataDir, 'redis/pre-restore')), false);
+    });
   });
 
   it('passes an ENV_FILE override to compose unless the bridge set COMPOSE_ENV_FILES', () => {
