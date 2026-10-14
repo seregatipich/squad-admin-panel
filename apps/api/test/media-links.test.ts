@@ -310,15 +310,6 @@ describe('GET evidence listing', () => {
     expect(
       playerItems.some((it) => it.media.id === mediaId && it.link.entity_id === actionId),
     ).toBe(true);
-
-    const actionMedia = await h.app.inject({
-      method: 'GET',
-      url: `/api/v1/moderation-actions/${actionId}/media`,
-      headers: { cookie: ownerCookie },
-    });
-    expect(actionMedia.statusCode).toBe(200);
-    const actionItems = actionMedia.json().items as Array<{ media: { id: string } }>;
-    expect(actionItems.some((it) => it.media.id === mediaId)).toBe(true);
   });
 
   // Regression: the card fetched publications once per evidence

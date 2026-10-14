@@ -423,22 +423,6 @@ const serverMapVoteRoutes: FastifyPluginAsync = async (app) => {
     },
   );
 
-  fast.get(
-    '/api/v1/servers/:serverId/map-vote/versions/:versionId',
-    { schema: { params: versionParams }, config: { permissions: ['server:view'], audit: false } },
-    async (req, reply) => {
-      const row = await loadVersionRow(req.params.serverId, req.params.versionId);
-      if (!row) return reply.code(404).send({ error: 'version_not_found' });
-      return {
-        id: row.id,
-        created_at: row.createdAt.toISOString(),
-        message: row.message,
-        content: row.content,
-        snapshot: parseMapVoteSnapshot(row.content),
-      };
-    },
-  );
-
   fast.post(
     '/api/v1/servers/:serverId/map-vote/versions/:versionId/restore',
     {
