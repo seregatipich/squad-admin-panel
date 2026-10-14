@@ -5,7 +5,7 @@
 Mutation (API / worker) -> PostgreSQL outbox row (same transaction) -> post-commit relay `XADD` to `events:admins-cfg-sync:<server_id>` -> `XREADGROUP` in the worker -> `syncServerAdminsCfg` -> bridge read/write, RCON reload for live servers, status + audit.
 
 1. The API or a mutation worker records the domain change and one `admins_cfg_sync_outbox` row per active-server snapshot in the same transaction. Force-sync inserts one single-server row; server installation commits its final `running` transition and the row atomically.
-2. A single-flight relay sees rows only after commit, does bounded `XADD` calls with a stable `_outbox_id`, then records `relayed_at`/`stream_id`. Failure leaves the row pending. The relay does not use `MAXLEN`; cleanup happens only after durable apply/`XACK`.
+2. A relay that never overlaps itself sees rows only after commit, does bounded `XADD` calls with a stable `_outbox_id`, then records `relayed_at`/`stream_id`. Failure leaves the row pending. The relay does not use `MAXLEN`; cleanup happens only after durable apply/`XACK`.
 3. New consumer groups are created with `0`, so entries published before the group existed stay visible.
 4. `syncServerAdminsCfg(ctx, serverId, opts)`:
    - publish `state: 'syncing'` to `admins-cfg:status:<server_id>`;

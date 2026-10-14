@@ -46,6 +46,18 @@ vi.mock('drizzle-orm/postgres-js', () => ({
   },
 }));
 
+const serviceClients: Array<{ url: string; options: unknown }> = [];
+vi.mock('@squad/db', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@squad/db')>();
+  return {
+    ...actual,
+    createDatabaseClient: (url: string, options: unknown) => {
+      serviceClients.push({ url, options });
+      return { $client: { end: vi.fn().mockResolvedValue(undefined) }, service: true };
+    },
+  };
+});
+
 import { startWorker } from '../src/index.js';
 
 describe('startWorker default runtime', () => {
@@ -103,6 +115,44 @@ describe('startWorker default runtime', () => {
     expect(redis?.options.maxRetriesPerRequest).toBeNull();
     expect(redis?.options.enableReadyCheck).toBe(true);
     expect(redis?.options.commandTimeout).toBe(5_000);
+  });
+
+  it('opens a service database through createDatabaseClient when asked to', async () => {
+    const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), fatal: vi.fn(), debug: vi.fn() };
+    const setup = vi.fn(() => ({ ticks: [] }));
+    serviceClients.length = 0;
+
+    await startWorker(
+      {
+        name: 'automation',
+        log: log as unknown as Logger,
+        entrypoint: 'file:///unused.js',
+        postgres: { service: true },
+        setup,
+      },
+      {
+        env: { DATABASE_URL: 'postgres://db/test', REDIS_URL: 'redis://cache/0' },
+        exit: vi.fn(),
+        signalTarget: new EventEmitter() as never,
+      },
+    );
+
+    expect(postgresCalls).toEqual([]);
+    expect(serviceClients).toEqual([
+      {
+        url: 'postgres://db/test',
+        options: {
+          timeouts: {
+            statementTimeoutMs: 600_000,
+            lockTimeoutMs: 60_000,
+            idleInTransactionSessionTimeoutMs: 600_000,
+          },
+        },
+      },
+    ]);
+    const ctx = (setup.mock.calls[0] as unknown[])[0] as { db: { service: boolean }; sql: unknown };
+    expect(ctx.db.service).toBe(true);
+    expect(ctx.sql).toBeDefined();
   });
 
   it('backs Redis reconnects off exponentially to a 2 s ceiling, randomised so workers do not reconnect in lockstep', async () => {

@@ -6,7 +6,7 @@ import {
   type DiscordRoleSyncRequest,
   discordRoleSyncRequest,
 } from '@squad/shared-types';
-import { reclaimPendingEntries } from '@squad/worker-kit';
+import { runStreamConsumer, type StreamConsumerOptions } from '@squad/worker-kit';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 import type { DiscordFailure } from './discord-rest.js';
@@ -20,12 +20,6 @@ import {
 
 /** Consumer group every worker-discord process shares on the role-sync stream. */
 export const ROLE_SYNC_CONSUMER_GROUP = DISCORD_ROLE_SYNC_GROUP;
-/** How long a single XREADGROUP call blocks waiting for new requests. */
-const DEFAULT_BLOCK_MS = 1_000;
-const DEFAULT_BATCH_SIZE = 50;
-/** A request idle this long is reclaimed from a dead consumer via XAUTOCLAIM. */
-const DEFAULT_RECLAIM_MIN_IDLE_MS = 30_000;
-const DEFAULT_RECLAIM_BATCH_SIZE = 50;
 /** How long the last-outcome status survives without a refresh, in seconds. */
 const STATUS_TTL_SECONDS = 7 * 24 * 3600;
 
@@ -44,12 +38,6 @@ export function parseRoleSyncRequest(fields: string[]): DiscordRoleSyncRequest |
   } catch {
     return null;
   }
-}
-
-function sleepMs(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms).unref?.();
-  });
 }
 
 /**
@@ -76,7 +64,17 @@ async function publishStatus(
   }
 }
 
-export interface RunRoleSyncLoopOpts {
+export interface RunRoleSyncLoopOpts
+  extends Pick<
+    StreamConsumerOptions<DiscordRoleSyncRequest>,
+    | 'shouldStop'
+    | 'onIteration'
+    | 'now'
+    | 'blockMs'
+    | 'batchSize'
+    | 'reclaimMinIdleMs'
+    | 'reclaimBatchSize'
+  > {
   redis: Redis;
   db: DatabaseClient;
   encryptionKey: Buffer;
@@ -85,24 +83,10 @@ export interface RunRoleSyncLoopOpts {
   log: Logger;
   group?: string;
   consumer?: string;
-  blockMs?: number;
-  batchSize?: number;
-  reclaimMinIdleMs?: number;
-  reclaimBatchSize?: number;
-  /** Polled once per loop iteration; the loop returns once this is true. */
-  shouldStop: () => boolean;
   /** Overridable so tests can inject a bot context without a database. */
   loadBotContext?: (db: DatabaseClient, encryptionKey: Buffer) => Promise<DiscordBotContext | null>;
   /** Reconcile interval; `0` disables the periodic tick (the stream still works). */
   reconcileIntervalMs?: number;
-  now?: () => number;
-  /**
-   * Called at the start of every loop iteration, i.e. each time the previous
-   * one ran to its end: an empty blocking read, a handled batch and a failed
-   * poll all count, an iteration stuck in a delivery or a Redis call does not.
-   * The worker feeds its heartbeat progress gate from it.
-   */
-  onIteration?: () => void;
 }
 
 /**
@@ -127,7 +111,7 @@ export interface RunRoleSyncLoopOpts {
  * with XAUTOCLAIM; each reclaimed request is isolated, so one that keeps
  * failing never blocks the others.
  */
-export async function runRoleSyncLoop(opts: RunRoleSyncLoopOpts): Promise<void> {
+export function runRoleSyncLoop(opts: RunRoleSyncLoopOpts): Promise<void> {
   const {
     redis,
     db,
@@ -135,32 +119,13 @@ export async function runRoleSyncLoop(opts: RunRoleSyncLoopOpts): Promise<void> 
     log,
     group = ROLE_SYNC_CONSUMER_GROUP,
     consumer = `discord-role-sync-${process.pid}`,
-    blockMs = DEFAULT_BLOCK_MS,
-    batchSize = DEFAULT_BATCH_SIZE,
-    reclaimMinIdleMs = DEFAULT_RECLAIM_MIN_IDLE_MS,
-    reclaimBatchSize = DEFAULT_RECLAIM_BATCH_SIZE,
     shouldStop,
     loadBotContext = loadDiscordBotContext,
     reconcileIntervalMs = 0,
     now = Date.now,
     onIteration,
+    ...streamOptions
   } = opts;
-
-  // Created inside the loop, not once up front: a Redis that is still loading
-  // its dataset (or that lost the group) must delay the loop, not end it
-  // while the heartbeat keeps reporting the worker healthy (#1292). A new group
-  // starts at `0`, so requests the API queued before it existed are still
-  // served; replaying one is harmless because a sync drives roles to the
-  // panel's current state.
-  let groupReady = false;
-  const ensureGroup = async (): Promise<void> => {
-    await redis
-      .xgroup('CREATE', DISCORD_ROLE_SYNC_STREAM, group, '0', 'MKSTREAM')
-      .catch((err: Error) => {
-        if (!String(err.message).includes('BUSYGROUP')) throw err;
-      });
-    groupReady = true;
-  };
 
   let nextReconcileAt =
     reconcileIntervalMs > 0 ? now() + reconcileIntervalMs : Number.POSITIVE_INFINITY;
@@ -174,7 +139,7 @@ export async function runRoleSyncLoop(opts: RunRoleSyncLoopOpts): Promise<void> 
     log,
   });
 
-  /** Tracks full reconciles within one read batch so duplicates are coalesced. */
+  /** Tracks full reconciles within one loop pass so duplicates are coalesced. */
   interface BatchState {
     reconciled: boolean;
   }
@@ -209,88 +174,30 @@ export async function runRoleSyncLoop(opts: RunRoleSyncLoopOpts): Promise<void> 
     await publishStatus(redis, log, result.error ?? null);
   };
 
-  const processEntry = async (id: string, fields: string[], batch: BatchState): Promise<void> => {
-    const request = parseRoleSyncRequest(fields);
-    if (!request) {
-      log.warn({ id }, 'malformed discord role-sync request; acking without action');
-    } else {
-      await handleRequest(request, batch);
-    }
-    await redis.xack(DISCORD_ROLE_SYNC_STREAM, group, id);
-  };
-
-  while (!shouldStop()) {
-    onIteration?.();
-    if (!groupReady) {
-      try {
-        await ensureGroup();
-      } catch (err) {
-        log.error({ err: (err as Error).message }, 'role-sync consumer group creation failed');
-        await sleepMs(1000);
-        continue;
-      }
-    }
-
-    const reclaimBatch: BatchState = { reconciled: false };
-    try {
-      await reclaimPendingEntries(
-        redis,
-        log,
-        {
-          stream: DISCORD_ROLE_SYNC_STREAM,
-          group,
-          consumer,
-          minIdleMs: reclaimMinIdleMs,
-          batchSize: reclaimBatchSize,
-        },
-        (id, fields) => processEntry(id, fields, reclaimBatch),
-      );
-    } catch (err) {
-      const message = (err as Error).message;
-      if (message.includes('NOGROUP')) groupReady = false;
-      else log.warn({ err: message }, 'role-sync xautoclaim failed');
-    }
-
-    const readBatch: BatchState = { reconciled: false };
-    try {
-      const res = (await redis.xreadgroup(
-        'GROUP',
-        group,
-        consumer,
-        'COUNT',
-        batchSize,
-        'BLOCK',
-        blockMs,
-        'STREAMS',
-        DISCORD_ROLE_SYNC_STREAM,
-        '>',
-      )) as [string, [string, string[]][]][] | null;
-      for (const [, entries] of res ?? []) {
-        for (const [id, fields] of entries) {
-          try {
-            await processEntry(id, fields, readBatch);
-          } catch (err) {
-            log.error(
-              { err: (err as Error).message, id },
-              'role-sync request failed; left pending for redelivery',
-            );
-          }
-        }
-      }
-    } catch (err) {
-      const message = (err as Error).message;
-      log.error({ err: message }, 'role-sync poll iteration failed');
-      if (message.includes('NOGROUP')) groupReady = false;
-      await sleepMs(1000);
-    }
-
-    if (now() >= nextReconcileAt) {
+  let passBatch: BatchState = { reconciled: false };
+  return runStreamConsumer({
+    ...streamOptions,
+    redis,
+    log,
+    group,
+    consumer,
+    shouldStop,
+    now,
+    discoverStreams: async () => [DISCORD_ROLE_SYNC_STREAM],
+    bootStartId: '0',
+    reclaimIntervalMs: 0,
+    parse: (_stream, fields) => parseRoleSyncRequest(fields),
+    handle: (request) => handleRequest(request, passBatch),
+    onIteration: async () => {
+      passBatch = { reconciled: false };
+      await onIteration?.();
+      if (now() < nextReconcileAt) return;
       nextReconcileAt = now() + reconcileIntervalMs;
       try {
         await handleRequest({ player_id: null, reason: 'scheduled_reconcile' });
       } catch (err) {
         log.error({ err: (err as Error).message }, 'scheduled discord role reconcile failed');
       }
-    }
-  }
+    },
+  });
 }

@@ -1,145 +1,88 @@
-import { afterAll, beforeAll, describe, expect, it, type MockInstance, vi } from 'vitest';
+import type { WorkerContext, WorkerPlan, WorkerSpec } from '@squad/worker-kit';
+import { runWorker } from '@squad/worker-kit';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createRedisMemoryWatch } from '../../src/metrics-sampler/redis-memory.js';
+import { createSampler } from '../../src/metrics-sampler/sampler.js';
 
-const harness = vi.hoisted(() => ({
-  bridgeClose: vi.fn().mockResolvedValue(undefined),
-  bridgeOnLog: undefined as ((message: string, meta?: Record<string, unknown>) => void) | undefined,
-  heartbeatOnError: undefined as ((err: Error) => void) | undefined,
-  logger: {
-    info: vi.fn(),
-    warn: vi.fn(),
-    debug: vi.fn(),
-    error: vi.fn(),
-  },
-  redisHandlers: new Map<string, (...args: never[]) => void>(),
-  redisOptions: undefined as { retryStrategy?: (times: number) => number } | undefined,
-  redisQuit: vi.fn().mockResolvedValue('OK'),
-  shutdownOptions: undefined as
-    | {
-        cleanup: (signal: NodeJS.Signals) => Promise<void>;
-        onError?: (err: Error) => void;
-      }
-    | undefined,
-  stopHeartbeat: vi.fn(),
-  stopSampler: vi.fn(),
+/**
+ * Loads the metrics-sampler entry with the runner replaced, to assert what the worker declares:
+ * the 15 s sampling pass with the Redis memory watch wired in, a bridge that is closed at cleanup
+ * and a short shutdown watchdog. What the runner does with the plan is covered in
+ * `@squad/worker-kit`; the real process is `contract.test.ts`.
+ */
+vi.mock('@squad/worker-kit', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@squad/worker-kit')>()),
+  runWorker: vi.fn(),
 }));
 
-vi.mock('ioredis', () => ({
-  default: vi.fn(function Redis(_url: string, options: typeof harness.redisOptions) {
-    harness.redisOptions = options;
-    return {
-      on: vi.fn((event: string, handler: (...args: never[]) => void) => {
-        harness.redisHandlers.set(event, handler);
-      }),
-      quit: harness.redisQuit,
-    };
-  }),
+const bridge = vi.hoisted(() => ({
+  close: vi.fn(),
+  onLog: undefined as ((message: string, meta: object) => void) | undefined,
 }));
-
 vi.mock('@squad/bridge-client', () => ({
-  BridgeClient: vi.fn(function BridgeClient(options: {
-    onLog?: (message: string, meta?: Record<string, unknown>) => void;
-  }) {
-    harness.bridgeOnLog = options.onLog;
-    return {
-      hostMetrics: vi.fn(),
-      close: harness.bridgeClose,
-    };
+  BridgeClient: vi.fn(function BridgeClient(options: { onLog: typeof bridge.onLog }) {
+    bridge.onLog = options.onLog;
+    return { close: bridge.close };
   }),
 }));
-
-vi.mock('@squad/shared-config', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@squad/shared-config')>();
-  return {
-    ...actual,
-    redisSinkStream: vi.fn(() => ({ write: vi.fn() })),
-    startHeartbeat: vi.fn((options: { onError?: (err: Error) => void }) => {
-      harness.heartbeatOnError = options.onError;
-      return harness.stopHeartbeat;
-    }),
-    createGracefulShutdownController: vi.fn(
-      (options: {
-        cleanup: (signal: NodeJS.Signals) => Promise<void>;
-        onError?: (err: Error) => void;
-      }) => {
-        harness.shutdownOptions = options;
-        return { markReady: vi.fn().mockResolvedValue(undefined) };
-      },
-    ),
-    HOST_METRICS_STREAM: 'host:metrics',
-    HOST_METRICS_MAXLEN: 8640,
-    packHostMetrics: vi.fn(() => []),
-  };
-});
-
-vi.mock('@squad/diag', () => ({
-  createDiag: vi.fn(() => ({ emit: vi.fn().mockResolvedValue(undefined) })),
-}));
-
-vi.mock('pino', () => {
-  const pinoFn = vi.fn(() => harness.logger);
-  (pinoFn as unknown as Record<string, unknown>).multistream = vi.fn(() => ({}));
-  return { default: pinoFn, multistream: vi.fn(() => ({})) };
-});
-
-vi.mock('../../src/metrics-sampler/lifecycle.js', () => ({
-  emitStarted: vi.fn().mockResolvedValue(undefined),
-  emitStopped: vi.fn().mockResolvedValue(undefined),
-}));
-
 vi.mock('../../src/metrics-sampler/sampler.js', () => ({
-  runSampler: vi.fn(() => harness.stopSampler),
+  createSampler: vi.fn(() => vi.fn(async () => undefined)),
+}));
+vi.mock('../../src/metrics-sampler/redis-memory.js', () => ({
+  createRedisMemoryWatch: vi.fn(() => vi.fn(async () => undefined)),
 }));
 
-let exitSpy: MockInstance<typeof process.exit>;
+const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), fatal: vi.fn(), debug: vi.fn() };
+const redis = { marker: 'redis' };
+const diag = { emit: vi.fn() };
 
-beforeAll(() => {
-  process.env.REDIS_URL = 'redis://localhost:6379/15';
-  process.env.BRIDGE_SOCKET = '/tmp/fake.sock';
-  exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+/** Imports the entry, runs `setup` with fake resources and returns the plan it built. */
+async function buildPlan(): Promise<{ plan: WorkerPlan; spec: WorkerSpec }> {
+  await import('../../src/metrics-sampler/index.js');
+  const spec = vi.mocked(runWorker).mock.calls.at(-1)?.[0] as WorkerSpec;
+  return { plan: spec.setup({ log, redis, diag } as unknown as WorkerContext), spec };
+}
+
+beforeEach(() => {
+  vi.resetModules();
+  vi.clearAllMocks();
+  bridge.close.mockResolvedValue(undefined);
 });
 
-afterAll(() => {
-  exitSpy.mockRestore();
-  process.removeAllListeners('SIGTERM');
-  process.removeAllListeners('SIGINT');
-});
+describe('metrics-sampler index', () => {
+  it('copies its logs into the panel log stream and bounds a stalled shutdown', async () => {
+    const { spec } = await buildPlan();
 
-describe('metrics-sampler index.ts', () => {
-  it('is importable and wires lifecycle + sampler', async () => {
-    const { emitStarted } = await import('../../src/metrics-sampler/lifecycle.js');
-    const { runSampler } = await import('../../src/metrics-sampler/sampler.js');
-    await import('../../src/metrics-sampler/index.js');
-    await new Promise((r) => setTimeout(r, 50));
-    expect(emitStarted).toHaveBeenCalled();
-    expect(runSampler).toHaveBeenCalled();
-    // The first import of the entry file also loads `@squad/worker-kit` and, through it, the
-    // whole `@squad/db` barrel, which takes longer than the default 10 s on a cold transform cache.
-  }, 60_000);
+    expect(spec.name).toBe('metrics-sampler');
+    expect(spec.redis).toEqual({ logSource: 'worker' });
+    expect(spec.shutdownWatchdogMs).toBe(3_000);
+  });
 
-  it('wires runtime callbacks and performs the complete cleanup sequence', async () => {
-    const retryDelay = harness.redisOptions?.retryStrategy?.(4) ?? 0;
-    expect(retryDelay).toBeGreaterThanOrEqual(1000);
-    expect(retryDelay).toBeLessThanOrEqual(2000);
+  it('samples every 15 s with the Redis memory watch wired in, and starts even when the first pass hangs', async () => {
+    const { plan } = await buildPlan();
 
-    harness.redisHandlers.get('error')?.(new Error('redis down') as never);
-    harness.redisHandlers.get('reconnecting')?.(250 as never);
-    harness.bridgeOnLog?.('bridge event', { requestId: 'r1' });
-    harness.heartbeatOnError?.(new Error('heartbeat down'));
-    harness.shutdownOptions?.onError?.(new Error('shutdown failed'));
-
-    await harness.shutdownOptions?.cleanup('SIGTERM');
-
-    expect(harness.stopSampler).toHaveBeenCalledOnce();
-    expect(harness.stopHeartbeat).toHaveBeenCalledOnce();
-    expect(harness.redisQuit).toHaveBeenCalledOnce();
-    expect(harness.bridgeClose).toHaveBeenCalledOnce();
-    expect(harness.logger.warn).toHaveBeenCalledWith(
-      { err: 'redis down' },
-      'redis error (will retry)',
+    expect(plan.ticks).toHaveLength(1);
+    expect(plan.ticks[0]).toMatchObject({ intervalMs: 15_000, firstRunFailure: 'log' });
+    expect(createRedisMemoryWatch).toHaveBeenCalledWith({ redis, diag, log });
+    expect(createSampler).toHaveBeenCalledWith(
+      expect.objectContaining({ redis, log, checkRedisMemory: expect.any(Function) }),
     );
-    expect(harness.logger.error).toHaveBeenCalledWith(
-      { err: 'shutdown failed' },
-      'shutdown failed',
-    );
+  });
+
+  it('logs bridge client messages at debug level under the bridge source', async () => {
+    await buildPlan();
+
+    bridge.onLog?.('dialled', { socket: '/x' });
+
+    expect(log.debug).toHaveBeenCalledWith({ src: 'bridge', socket: '/x' }, 'dialled');
+  });
+
+  it('closes the bridge at cleanup even when that fails', async () => {
+    const { plan } = await buildPlan();
+    bridge.close.mockRejectedValue(new Error('socket gone'));
+
+    await expect(plan.cleanup?.()).resolves.toBeUndefined();
+
+    expect(bridge.close).toHaveBeenCalledTimes(1);
   });
 });

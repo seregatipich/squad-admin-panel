@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { singleFlight } from '../../src/log-ingest/single-flight.js';
 import { WorkTracker } from '../../src/log-ingest/work-tracker.js';
 
 function deferred<T = void>() {
@@ -67,35 +66,5 @@ describe('WorkTracker', () => {
 
     await expect(tracked).rejects.toThrow('boom');
     await expect(tracker.drain(1000)).resolves.toBe(true);
-  });
-});
-
-describe('singleFlight', () => {
-  it('skips a call made while the previous one is still running', async () => {
-    const gate = deferred();
-    let runs = 0;
-    const run = singleFlight(async () => {
-      runs += 1;
-      await gate.promise;
-    });
-
-    const first = run();
-    await expect(run()).resolves.toBe(false);
-    expect(runs).toBe(1);
-
-    gate.resolve();
-    await expect(first).resolves.toBe(true);
-  });
-
-  it('runs again once the previous call settled, even when it failed', async () => {
-    let runs = 0;
-    const run = singleFlight(async () => {
-      runs += 1;
-      if (runs === 1) throw new Error('first run failed');
-    });
-
-    await expect(run()).rejects.toThrow('first run failed');
-    await expect(run()).resolves.toBe(true);
-    expect(runs).toBe(2);
   });
 });
