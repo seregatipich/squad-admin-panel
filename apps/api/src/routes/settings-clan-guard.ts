@@ -45,7 +45,10 @@ function serialize(row: ClanGuardSettingsRow | null): ClanGuardSettingsView {
 
 /**
  * Global kill-switch + grace-period settings for the clan-tag-protection
- * guard. Read is available to any panel user (`roleFlags:
+ * guard. Read is available to any panel user (`roleFlags: ['panelAccess']`); writes require
+ * `canManageClans`. Both are declared on the route and enforced by the global hook in
+ * `plugins/auth.ts`. The clan-guard worker reads this singleton row every tick and skips entirely
+ * when `enabled` is false.
  */
 const settingsClanGuardRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();

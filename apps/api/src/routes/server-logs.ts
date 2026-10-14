@@ -34,8 +34,8 @@ const LOG_STREAMS_TOTAL = 32;
  *
  * The container's stdout is the same content as `SquadGame.log`, including
  * player IPs (`AddClientConnection … RemoteAddr`), so the stream needs
- * `server:download_logs` like the log-file routes, not just `server:view`
- *. Every socket costs a root `docker logs --follow` process on the
+ * `server:download_logs` like the log-file routes, not just `server:view`.
+ * Every socket costs a root `docker logs --follow` process on the
  * bridge, so sockets are capped per caller and per process.
  */
 const serverLogsRoutes: FastifyPluginAsync = async (app) => {

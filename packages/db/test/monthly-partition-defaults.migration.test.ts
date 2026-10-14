@@ -9,7 +9,7 @@ import {
 } from './helpers/isolated-database.js';
 
 /**
- * Issue : `chat_messages` (0025) and `bonus_transactions` (0026) had only the monthly partitions
+ * Before the fix, `chat_messages` (0025) and `bonus_transactions` (0026) had only the monthly partitions
  * their migrations created and no DEFAULT partition, so on production every insert starts failing
  * the first day past that window.
  */

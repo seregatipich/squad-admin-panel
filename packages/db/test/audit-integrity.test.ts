@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
 
 /**
- * Issue : the audit_log hash chain covered only action/target/context/created_at::text, and neither
+ * Before the fix, the audit_log hash chain covered only action/target/context/created_at::text, and neither
  * audit_log nor config_versions blocked TRUNCATE (row-level deny triggers never fire on it).
  */
 

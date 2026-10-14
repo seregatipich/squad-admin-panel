@@ -1,7 +1,12 @@
 /**
  * Shared `AdminBan` duration syntax (see `buildAdminBanCommand` in
  * `apps/workers/rcon/src/commands.ts`): a bare number of days, or a number followed by a unit
- * suffix (`s`/`m`/`h`/`d`/`w`/`M`/`y`).
+ * suffix (`s`/`m`/`h`/`d`/`w`/`M`/`y`). A bare `0` means permanent.
+ *
+ * Both capture groups (amount, unit) are exposed for callers that resolve the duration (see
+ * `parseBanLengthToExpiry` in `apps/api/src/lib/banlist-publish.ts`). The pattern is the grammar
+ * only: use {@link isValidBanLength} to validate input, which also refuses a zero amount with a
+ * unit.
  */
 export const BAN_LENGTH_PATTERN = /^(\d+)([smhdwMy])?$/;
 

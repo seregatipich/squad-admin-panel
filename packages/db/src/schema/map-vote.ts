@@ -52,7 +52,9 @@ export type NewMapVoteCandidate = typeof mapVoteCandidates.$inferInsert;
 
 /**
  * One auto-selection decision per match. The unique `match_id` index is the tick's idempotency
- * guard: `INSERT ...
+ * guard: `INSERT ... ON CONFLICT DO NOTHING RETURNING` returning no row means another tick already
+ * owns the match. `candidate_snapshot` records the pool the rule saw; `rng_seed` makes the
+ * weighted-random pick reproducible.
  */
 export const mapVotePicks = pgTable(
   'map_vote_picks',
