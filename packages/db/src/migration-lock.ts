@@ -10,6 +10,15 @@ export const MIGRATION_ADVISORY_LOCK_KEY = 0x5351_4d49_4752_4154n;
 /**
  * Runs `run` while holding the migrator's advisory lock.
  *
+ * `drizzle-orm`'s `migrate()` takes no lock and its journal table has no unique constraint, so two
+ * migrators started at once (a manual `docker compose run --rm migrator` overlapping a deploy) race
+ * and fail with `duplicate key … pg_extension_name_index` or `deadlock detected` (40P01). With the
+ * lock the second run waits for the first and then finds nothing pending.
+ *
+ * The lock lives on its own connection, independent of the migration transaction, and carries no
+ * `lock_timeout`: waiting out another migrator's long migration is the point. If this process dies,
+ * Postgres drops the session and with it the lock.
+ *
  * @param url - PostgreSQL connection URL (the same database the migrations target).
  * @param run - The work to serialize, typically `migrate()` plus role provisioning.
  * @param onWait - Called once when another migrator holds the lock, before waiting for it.

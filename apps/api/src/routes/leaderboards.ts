@@ -350,8 +350,8 @@ const leaderboardsRoutes: FastifyPluginAsync = async (app) => {
         total = countRow?.total ?? 0;
 
         // Without a search the page is a slice of the board, so a row's rank is
-        // its position. A searched row keeps its place on the whole board
-        //: numbered by one window over the stat rows alone, which walks
+        // its position. A searched row keeps its place on the whole board,
+        // numbered by one window over the stat rows alone, which walks
         // the same index and needs no sort.
         let ranks: Map<string, number> | null = null;
         if (searchFilter && pageRows.length > 0) {

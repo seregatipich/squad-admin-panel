@@ -62,8 +62,8 @@ export const PUBLIC_STATS_RATE_LIMIT = 30;
 const HOUR_MS = 60 * 60 * 1000;
 
 /**
- * Computes, or reads from Redis, the payload for one hour-aligned window
- *: the route is anonymous and every miss costs five
+ * Computes, or reads from Redis, the payload for one hour-aligned window:
+ * the route is anonymous and every miss costs five
  * aggregate queries, so the window is widened to whole hours (start floored,
  * end ceiled) and the result cached under that key for
  * {@link PUBLIC_STATS_CACHE_TTL_SECONDS}. Without the rounding the default

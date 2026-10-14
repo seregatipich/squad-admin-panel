@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
 
 /**
- * Issue : nickname search is `LIKE '%…%'`, which a plain B-tree cannot serve, reporter lookups had
+ * Before the fix, nickname search is `LIKE '%…%'`, which a plain B-tree cannot serve, reporter lookups had
  * no index, and `processed_events` kept an index nothing queried while its retention delete had
  * none to use.
  */
