@@ -124,6 +124,16 @@ jobs:
             docker image rm "squad-ci/${image}:${TAG}" >/dev/null 2>&1 || true
           done
 
+  # Stryker on shared-config, only when the push changed it: the slowest check,
+  # so it gets its own job and time budget instead of extending `checks`.
+  mutation:
+    runs-on: [self-hosted, squad-ci]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - name: Decide whether shared-config changed
         id: shared-config
         env:
@@ -136,6 +146,8 @@ jobs:
           else
             echo "run=false" >> "${GITHUB_OUTPUT}"
           fi
+      - uses: ./.github/actions/setup-node-pnpm
+        if: steps.shared-config.outputs.run == 'true'
       - name: Mutation tests of shared-config (Stryker)
         if: steps.shared-config.outputs.run == 'true'
         run: pnpm turbo run test:mutation --filter=@squad/shared-config -- --concurrency 4
