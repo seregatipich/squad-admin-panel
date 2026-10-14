@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:unit": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
+    "lint:types": "eslint --max-warnings 0 src",
     "build": "tsc -p tsconfig.build.json",
     "clean": "rm -rf dist .cache .turbo"
   },

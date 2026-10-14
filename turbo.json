@@ -134,6 +134,15 @@
     },
     "clean": {
       "cache": false
+    },
+    "lint:types": {
+      "dependsOn": ["^build"],
+      "outputs": [],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/eslint.config.mjs",
+        "$TURBO_ROOT$/tsconfig.base.json"
+      ]
     }
   }
 }
