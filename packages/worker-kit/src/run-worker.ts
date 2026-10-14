@@ -163,6 +163,11 @@ export interface TickJob {
    * worker with exit code 1, `'log'` logs `failureMessage` and carries on.
    */
   firstRunFailure?: 'fatal' | 'log';
+  /**
+   * `false` skips the startup pass, so the first run happens one interval after the worker is
+   * ready; for a sweep that must not touch every server the moment the process boots.
+   */
+  runAtStartup?: boolean;
 }
 
 /** What a {@link LoopJob} receives from the runner. */
@@ -460,6 +465,7 @@ export async function startWorker<
   });
 
   for (const pass of passes) {
+    if (pass.job.runAtStartup === false) continue;
     if (pass.job.firstRunFailure === 'log') {
       await pass
         .run()
