@@ -1,5 +1,6 @@
 import { parsePrivateHostAllowlist } from '@squad/shared-types';
 import { z } from 'zod';
+import { isValidTrustProxy } from './lib/trust-proxy.js';
 
 /**
  * An optional secret that compose may pass as a blank string.
@@ -72,6 +73,13 @@ const envSchema = z
         },
         { message: 'must be blank, "none", or comma-separated IPv4/IPv6 addresses or CIDRs' },
       ),
+    // Which peers' X-Forwarded-For the API believes (see lib/trust-proxy.ts). Blank trusts
+    // loopback and private ranges, i.e. the Caddy container; `false`, a hop count or a
+    // list of peers narrows or moves that.
+    TRUST_PROXY: z.string().optional().refine(isValidTrustProxy, {
+      message:
+        'must be blank, "false", a hop count, or a comma-separated list of loopback, linklocal, uniquelocal, IPs and CIDRs',
+    }),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
     MEDIA_STORAGE_DIR: z.string().default('./media'),
     HOST_ORPHAN_SWEEP_INTERVAL_MS: hostIntervalMs(5 * 60_000),
