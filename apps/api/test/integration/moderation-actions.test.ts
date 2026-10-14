@@ -4,6 +4,7 @@ import {
   moderationActions,
   playerApiTokens,
   players,
+  rolePermissions,
   roleSquadPermissions,
   roles,
   servers,
@@ -109,6 +110,15 @@ async function seedActorWithSquadPermissions(opts: {
     .returning({ id: players.id });
   if (!row) throw new Error('failed to seed actor');
   return row.id;
+}
+
+async function roleIdOfPlayer(playerIdValue: string): Promise<string> {
+  const [row] = await h.db
+    .select({ roleId: players.roleId })
+    .from(players)
+    .where(eq(players.id, playerIdValue));
+  if (!row?.roleId) throw new Error('player has no role');
+  return row.roleId;
 }
 
 async function loginAsPlayerId(playerIdValue: string): Promise<string> {
@@ -750,6 +760,48 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
     expect(reverted?.revertedAt).not.toBeNull();
   });
 
+  // regression: a role that was handed the panel key `mod:unban` without the live-Squad
+  // `ban` permission must not unban (the key is derived from `ban`, not independent of it)
+  it('refuses a panel user who holds mod:unban but not the Squad ban permission', async () => {
+    const targetId = await seedPlayer(testSteamId(977170), 'NoBanTarget');
+    const [action] = await h.db
+      .insert(moderationActions)
+      .values({
+        playerId: targetId,
+        serverId,
+        actionType: 'ban',
+        authorPlayerId: actorId,
+        reason: 'aimbot',
+        context: { ban_length: '0' },
+      })
+      .returning({ id: moderationActions.id });
+    if (!action) throw new Error('failed to seed ban action');
+    const unbanOnlyActorId = await seedActorWithSquadPermissions({
+      steamId64: testSteamId(977171),
+      squadPermissionKeys: ['kick'],
+    });
+    await h.db.insert(rolePermissions).values({
+      roleId: await roleIdOfPlayer(unbanOnlyActorId),
+      permissionKey: 'mod:unban',
+    });
+    const cookie = await loginAsPlayerId(unbanOnlyActorId);
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/moderation-actions/${action.id}/revert`,
+      headers: { cookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({ reason: 'appeal accepted' }),
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toMatchObject({ error: 'forbidden' });
+    const [row] = await h.db
+      .select({ revertedAt: moderationActions.revertedAt })
+      .from(moderationActions)
+      .where(eq(moderationActions.id, action.id));
+    expect(row?.revertedAt).toBeNull();
+  });
+
   it('refuses a token without the mod:unban scope through the route permission', async () => {
     const targetId = await seedPlayer(testSteamId(977129), 'ScopeTarget');
     const [action] = await h.db
@@ -800,7 +852,7 @@ describe('GET /api/v1/players/:playerId/moderation-actions history filters', () 
 
   it('history filters by action_type and server_id', async () => {
     const cookie = await loginAsOwner(h);
-    const targetId = await seedPlayer(testSteamId(977131), 'FilterTarget');
+    const targetId = await seedPlayer(testSteamId(977196), 'FilterTarget');
     const serverA = await seedServer('Filter Server A');
     const serverB = await seedServer('Filter Server B');
 
