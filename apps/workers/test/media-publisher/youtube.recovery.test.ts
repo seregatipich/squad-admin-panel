@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createYouTubePublisher } from '../../src/media-publisher/publishers/youtube.js';
 import type { MediaPublicationJob, PublishOutcome } from '../../src/media-publisher/tick.js';
+import { makeJob as baseJob, jsonResponse } from './fixtures.js';
 
 /**
  * Recovery paths of the resumable upload and the guarantee that no credential
@@ -23,23 +24,14 @@ const ALL_SECRETS = [
   SECOND_ACCESS_TOKEN,
 ];
 
-function makeJob(overrides: Partial<MediaPublicationJob> = {}): MediaPublicationJob {
-  return {
-    id: '018f0000-0000-7000-8000-000000000001',
-    mediaId: '018f0000-0000-7000-8000-0000000000aa',
+const makeJob = (overrides: Partial<MediaPublicationJob> = {}) =>
+  baseJob({
     destination: 'youtube',
-    attempts: 0,
-    storagePath: '2026/07/clip.mp4',
-    mimeType: 'video/mp4',
     sizeBytes: 10,
     title: 'Clip',
     description: 'Evidence',
-    originalFilename: 'clip.mp4',
-    interrupted: false,
-    uploadSessionUrl: null,
     ...overrides,
-  };
-}
+  });
 
 interface Call {
   url: string;
@@ -97,12 +89,6 @@ function publisherFor(fetchImpl: typeof fetch, readStarts: number[] = []) {
   return publisher;
 }
 
-const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json', ...headers },
-  });
-
 function expectNoSecrets(outcome: PublishOutcome): void {
   const serialized = JSON.stringify(outcome);
   for (const secret of ALL_SECRETS) expect(serialized).not.toContain(secret);
@@ -123,7 +109,7 @@ describe('youtube resumable upload — recovery across attempts', () => {
       if (call.headers['content-length'] === '0') {
         return new Response(null, { status: 308, headers: { range: 'bytes=0-5' } });
       }
-      return json(200, { id: 'yt-done' });
+      return jsonResponse(200, { id: 'yt-done' });
     });
     const publisher = publisherFor(fetchImpl, starts);
 
@@ -158,7 +144,7 @@ describe('youtube resumable upload — recovery across attempts', () => {
   it('never sends the access token to the upload session URL', async () => {
     const { fetch: fetchImpl, calls } = scripted((call) =>
       call.url === SESSION_URL
-        ? json(200, { id: 'yt-1' })
+        ? jsonResponse(200, { id: 'yt-1' })
         : new Response(null, { status: 200, headers: { location: SESSION_URL } }),
     );
 
@@ -175,7 +161,7 @@ describe('youtube resumable upload — recovery across attempts', () => {
     const { fetch: fetchImpl, calls } = scripted((call) =>
       call.headers['content-length'] === '0'
         ? new Response(null, { status: 308 })
-        : json(200, { id: 'yt-from-zero' }),
+        : jsonResponse(200, { id: 'yt-from-zero' }),
     );
 
     const outcome = await publisherFor(
@@ -194,7 +180,7 @@ describe('youtube resumable upload — recovery across attempts', () => {
     const { fetch: fetchImpl } = scripted((call) =>
       call.headers['content-length'] === '0'
         ? new Response(null, { status: 308, headers: { range: 'bytes=garbage' } })
-        : json(200, { id: 'yt-1' }),
+        : jsonResponse(200, { id: 'yt-1' }),
     );
 
     await publisherFor(fetchImpl, starts)(makeJob({ uploadSessionUrl: SESSION_URL }));
@@ -204,8 +190,8 @@ describe('youtube resumable upload — recovery across attempts', () => {
 
   it('opens a new session when the status check answers 200 without a video id', async () => {
     const { fetch: fetchImpl, calls } = scripted((call) => {
-      if (call.url === SESSION_URL) return json(200, {});
-      if (call.url === NEW_SESSION_URL) return json(200, { id: 'yt-new' });
+      if (call.url === SESSION_URL) return jsonResponse(200, {});
+      if (call.url === NEW_SESSION_URL) return jsonResponse(200, { id: 'yt-new' });
       return new Response(null, { status: 200, headers: { location: NEW_SESSION_URL } });
     });
 
@@ -233,7 +219,7 @@ describe('youtube resumable upload — recovery across attempts', () => {
 
   it('defers to the quota reset on a quota error from the status check and keeps the session', async () => {
     const { fetch: fetchImpl } = scripted(() =>
-      json(403, { error: { errors: [{ reason: 'quotaExceeded' }] } }),
+      jsonResponse(403, { error: { errors: [{ reason: 'quotaExceeded' }] } }),
     );
 
     const outcome = await publisherFor(fetchImpl)(makeJob({ uploadSessionUrl: SESSION_URL }));
@@ -264,7 +250,7 @@ describe('youtube resumable upload — recovery across attempts', () => {
 
   it('fails permanently when the status check is rejected as a client error, without a session to keep', async () => {
     const { fetch: fetchImpl } = scripted(() =>
-      json(401, { error: { message: 'Invalid Credentials' } }),
+      jsonResponse(401, { error: { message: 'Invalid Credentials' } }),
     );
 
     const outcome = await publisherFor(fetchImpl)(makeJob({ uploadSessionUrl: SESSION_URL }));
@@ -280,7 +266,7 @@ describe('youtube resumable upload — recovery across attempts', () => {
   it('keeps the new session when the upload response carries no video id', async () => {
     const { fetch: fetchImpl } = scripted((call) =>
       call.url === SESSION_URL
-        ? json(200, {})
+        ? jsonResponse(200, {})
         : new Response(null, { status: 200, headers: { location: SESSION_URL } }),
     );
 
@@ -313,7 +299,7 @@ describe('youtube resumable upload — recovery across attempts', () => {
   it('keeps a quota wall hit mid-upload together with its session', async () => {
     const { fetch: fetchImpl } = scripted((call) =>
       call.url === SESSION_URL
-        ? json(403, { error: { errors: [{ reason: 'userRateLimitExceeded' }] } })
+        ? jsonResponse(403, { error: { errors: [{ reason: 'userRateLimitExceeded' }] } })
         : new Response(null, { status: 200, headers: { location: SESSION_URL } }),
     );
 
@@ -325,7 +311,7 @@ describe('youtube resumable upload — recovery across attempts', () => {
   it('does not attach a session to a permanent upload rejection', async () => {
     const { fetch: fetchImpl } = scripted((call) =>
       call.url === SESSION_URL
-        ? json(400, { error: { message: 'Bad video' } })
+        ? jsonResponse(400, { error: { message: 'Bad video' } })
         : new Response(null, { status: 200, headers: { location: SESSION_URL } }),
     );
 
@@ -369,9 +355,9 @@ describe('youtube token refresh', () => {
       const url = String(input);
       bodies.push(`${url} ${String(init?.body ?? '')} ${JSON.stringify(init?.headers ?? {})}`);
       if (url.startsWith('https://oauth2.googleapis.com/token')) {
-        return json(200, { access_token: FIRST_ACCESS_TOKEN });
+        return jsonResponse(200, { access_token: FIRST_ACCESS_TOKEN });
       }
-      if (url === SESSION_URL) return json(200, { id: 'yt-1' });
+      if (url === SESSION_URL) return jsonResponse(200, { id: 'yt-1' });
       return new Response(null, { status: 200, headers: { location: SESSION_URL } });
     }) as unknown as typeof fetch;
 
@@ -413,7 +399,7 @@ describe('youtube secret scrubbing in every leg', () => {
       const isUpload = url === SESSION_URL && !isStatus;
       if (isToken) {
         if (leg === 'token') throw echoing(echoed);
-        return json(200, { access_token: FIRST_ACCESS_TOKEN });
+        return jsonResponse(200, { access_token: FIRST_ACCESS_TOKEN });
       }
       if (isStatus) {
         if (leg === 'status') throw echoing(echoed);
@@ -444,22 +430,22 @@ describe('youtube secret scrubbing in every leg', () => {
     const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
       if (url.startsWith('https://oauth2.googleapis.com/token')) {
-        return json(200, { access_token: FIRST_ACCESS_TOKEN });
+        return jsonResponse(200, { access_token: FIRST_ACCESS_TOKEN });
       }
       const isStatus =
         url === SESSION_URL &&
         (init?.headers as Record<string, string> | undefined)?.['content-length'] === '0';
       if (isStatus) {
         return leg === 'status'
-          ? json(400, { error: { message: echoedMessage } })
+          ? jsonResponse(400, { error: { message: echoedMessage } })
           : new Response(null, { status: 308, headers: { range: 'bytes=0-1' } });
       }
       if (url.includes('uploadType=resumable')) {
         return leg === 'initiate'
-          ? json(400, { error: { message: echoedMessage } })
+          ? jsonResponse(400, { error: { message: echoedMessage } })
           : new Response(null, { status: 200, headers: { location: SESSION_URL } });
       }
-      return json(400, { error: { message: echoedMessage } });
+      return jsonResponse(400, { error: { message: echoedMessage } });
     }) as unknown as typeof fetch;
     const job = leg === 'status' ? makeJob({ uploadSessionUrl: SESSION_URL }) : makeJob();
 
@@ -475,7 +461,7 @@ describe('youtube secret scrubbing in every leg', () => {
   it('does not surface the access token on a quota outcome', async () => {
     const { fetch: fetchImpl } = scripted((call) =>
       call.url === SESSION_URL
-        ? json(403, {
+        ? jsonResponse(403, {
             error: { message: FIRST_ACCESS_TOKEN, errors: [{ reason: 'quotaExceeded' }] },
           })
         : new Response(null, { status: 200, headers: { location: SESSION_URL } }),

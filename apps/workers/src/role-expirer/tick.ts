@@ -252,9 +252,19 @@ export async function clearExpiredAssignments(
       cleared.push(assignment);
 
       // Session delete and audit entry happen inside this same transaction
-      // so they commit or roll back together with the role clear (#992).
-      const sessionIds = await deleteSessionRowsForPlayer(tx, assignment.playerId);
-      if (sessionIds.length > 0) revokedSessionIds.set(assignment.playerId, sessionIds);
+      // so they commit or roll back together with the role clear (#992). One
+      // statement, so a session created concurrently is either deleted and
+      // returned here (its Redis key is cleared afterwards) or survives untouched.
+      const deletedSessions = await tx
+        .delete(sessions)
+        .where(eq(sessions.playerId, assignment.playerId))
+        .returning({ id: sessions.id });
+      if (deletedSessions.length > 0) {
+        revokedSessionIds.set(
+          assignment.playerId,
+          deletedSessions.map((session) => session.id),
+        );
+      }
     }
     const { enqueued } =
       cleared.length === 0 ? { enqueued: 0 } : await enqueueAdminsCfgSyncForAllServers(tx, event);
@@ -283,28 +293,6 @@ export async function clearExpiredAssignments(
 }
 
 /**
- * Deletes every session row for `playerId` and returns the ids deleted (empty
- * when there were none). DB-only — no Redis — so `clearExpiredAssignments`
- * can run it inside its own transaction and have the delete roll back with
- * everything else on a later failure (#992).
- */
-/** Narrower than `DatabaseClient` so a transaction handle (which lacks `$client`) can be passed too. */
-type SessionDeleteExecutor = Pick<DatabaseClient, 'delete'>;
-
-async function deleteSessionRowsForPlayer(
-  db: SessionDeleteExecutor,
-  playerId: string,
-): Promise<string[]> {
-  // One statement, so a session created concurrently is either deleted and
-  // returned here (its Redis key is cleared) or survives untouched in the DB.
-  const rows = await db
-    .delete(sessions)
-    .where(eq(sessions.playerId, playerId))
-    .returning({ id: sessions.id });
-  return rows.map((row) => row.id);
-}
-
-/**
  * Clears the Redis session cache and pushes one `session.revoked` event per
  * session onto the live-bus channel, so a role that expires (panel access
  * lost) force-logs-out the player's open tabs in ≤5 s rather than only on
@@ -330,21 +318,4 @@ async function notifySessionsRevoked(
       }),
     );
   }
-}
-
-/**
- * Deletes every session for `playerId` (DB rows + Redis cache) and notifies
- * the live bus. Mirrors the API's `revokeAllForPlayer`
- * (`apps/api/src/lib/sessions.ts`); workers publish over Redis pub/sub because
- * they have no in-process `app.liveBus`. `clearExpiredAssignments` composes
- * `deleteSessionRowsForPlayer` and `notifySessionsRevoked` separately instead
- * of calling this, so the DB delete can run inside its own transaction.
- */
-export async function revokeAllSessionsForPlayer(
-  db: DatabaseClient,
-  redis: Pick<Redis, 'del' | 'publish'>,
-  playerId: string,
-): Promise<void> {
-  const sessionIds = await deleteSessionRowsForPlayer(db, playerId);
-  await notifySessionsRevoked(redis, playerId, sessionIds);
 }
