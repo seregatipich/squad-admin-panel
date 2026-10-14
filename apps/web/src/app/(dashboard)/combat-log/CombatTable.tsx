@@ -33,8 +33,7 @@ import {
 const DESKTOP_QUERY = '(min-width: 768px)';
 
 /**
- * Тип боевого события. Оттенки различают соседние категории и ничего не
- * сообщают о состоянии системы: смысл несёт подпись внутри метки (§5).
+ * Тип боевого события. Оттенки различают соседние категории; смысл несёт подпись в метке.
  */
 const EVENT_TONE: Record<string, BadgeTone> = {
   death: 'crit',
@@ -132,8 +131,7 @@ export function CombatTable({
     );
   }
 
-  // One layout, not both hidden by CSS: this table holds up to hundreds of
-  // rows and a live feed prepends to it.
+  // One layout, not both hidden by CSS: the table holds up to hundreds of rows and a live feed prepends to it.
   return isDesktop ? (
     <Card padding="none" className="overflow-hidden">
       <Table ariaLabel="Боевые события" className="min-w-[720px]">

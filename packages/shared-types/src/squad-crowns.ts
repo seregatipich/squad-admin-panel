@@ -20,14 +20,12 @@ export function squadCrownsKey(serverId: string): string {
   return `${SQUAD_CROWNS_KEY_PREFIX}${serverId}`;
 }
 
-/** One change of command away from the creator. */
 export const squadCrownHandoffSchema = z.strictObject({
   to_name: z.string(),
   reason: squadLeaderChangeReason,
   at: z.iso.datetime(),
 });
 
-/** One squad the creator made in the current match. */
 export const squadCrownSquadSchema = z.strictObject({
   squad_name: z.string(),
   team_id: z.number().int(),

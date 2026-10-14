@@ -11,10 +11,8 @@ import {
 } from './integration/harness.js';
 
 // A server whose install never finished (`pending`, or `failed` with no
-// container id) has settings rows but no container. /start and /restart used
-// to run a container for it anyway; they now answer 400 server_not_installed
-// and leave the row and the bridge untouched, so the operator has to retry
-// the install.
+// container id) has settings rows but no container. /start and /restart answer 400 server_not_installed
+// and leave the row and the bridge untouched, so the operator has to retry the install.
 
 const OWNER_STEAM_ID = testSteamId(933);
 

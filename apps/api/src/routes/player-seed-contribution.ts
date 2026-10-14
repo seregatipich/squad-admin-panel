@@ -30,10 +30,10 @@ function resolveWindow(days: number): { fromDay: string; toDay: string } {
 }
 
 /**
- * Read surface for a player's seed contribution (SEED-2, #141): aggregates
+ * Read surface for a player's seed contribution: aggregates
  * `player_daily_presence.seed_seconds` — attributed by the daily accrual job
  * (`packages/db/src/economy/accrual.ts`) from the intersection of the
- * player's sessions with each server's SEED-1 (#140) seeding windows, or the
+ * player's sessions with each server's seeding windows, or the
  * legacy concurrency-threshold sweep for servers with no seeding events — over
  * a rolling window, and the `earn_seed` bonus points the economy ledger paid
  * out for that window.

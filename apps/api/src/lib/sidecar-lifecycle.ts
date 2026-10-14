@@ -2,8 +2,6 @@ import type { BridgeClient } from '@squad/bridge-client';
 import { sidecarConfigDir, sidecarContainerName } from './rnsquadjs.js';
 
 /**
- * Stops a server's RNSquadJS sidecar.
- *
  * @param bridge - Bridge client.
  * @param serverId - Panel server UUID.
  * @param onError - Called when the stop failed; stopping is best-effort and
@@ -22,8 +20,6 @@ export async function stopSidecar(
 const MISSING_CONTAINER_RE = /not_found|no such container/i;
 
 /**
- * Removes a server's RNSquadJS sidecar container.
- *
  * A missing container is not an error: the sidecar may never have launched.
  *
  * @param bridge - Bridge client.

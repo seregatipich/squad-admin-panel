@@ -26,15 +26,11 @@ const WHITELIST_ERROR_TEXT: Record<string, string> = {
 };
 
 /**
- * One-click "add to / remove from whitelist" action (WL-1, #65). Assigning or
- * removing the whitelist role is idempotent server-side, so this component
- * only needs to know the configured whitelist role and the player's current
- * role. The API never replaces an Owner's role here and requires
- * `user:manage_roles` to replace any other role (#8), so the add button is
- * offered only for a roleless player, or — after a confirmation naming the
- * role being replaced — to a role manager. Reading the player's role needs
- * `user:view`; without it the card says so instead of pretending the player
- * has no role.
+ * One-click "add to / remove from whitelist". The role assignment is idempotent server-side.
+ * The API never replaces an Owner's role here and requires `user:manage_roles` to replace any
+ * other, so the add button is offered only for a roleless player or, after a confirmation naming
+ * the replaced role, to a role manager. Reading the role needs `user:view`; without it the card
+ * says so instead of pretending the player has no role.
  */
 export function WhitelistQuickAction({
   playerId,

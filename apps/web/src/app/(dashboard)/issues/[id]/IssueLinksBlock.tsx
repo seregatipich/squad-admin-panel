@@ -35,16 +35,13 @@ interface ServerOption {
 }
 
 /**
- * «Связанные объекты» on the ticket card (ISSUE-3, #156). Links come from the
+ * «Связанные объекты» on the ticket card. Links come from the
  * page's own `GET /api/v1/issues/:id` payload; every mutation calls
  * {@link onChanged} so the page refetches instead of this block keeping a
  * second copy of the list.
  *
- * The server picker is offered only when `GET /api/v1/servers` succeeds — that
- * route requires `server:view`, which every `panel_access` user is granted
- * (see `derivePanelPermissions` in apps/api/src/lib/rbac.ts), so in practice
- * the request only fails for an unauthenticated or de-provisioned session; a
- * failure still just hides the option rather than breaking the block.
+ * The server picker appears only when `GET /api/v1/servers` succeeds (it needs `server:view`,
+ * which every `panel_access` user has); a failure hides the option instead of breaking the block.
  */
 export function IssueLinksBlock({
   issueId,
@@ -56,7 +53,6 @@ export function IssueLinksBlock({
   issueId: string;
   links: IssueLinkView[];
   viewer: IssueLinkViewer | null;
-  /** Whether the viewer may attach objects (see `canAttachLink`); the attach controls are hidden otherwise. */
   canAttach: boolean;
   onChanged: () => void;
 }) {

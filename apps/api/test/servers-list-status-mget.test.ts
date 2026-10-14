@@ -5,8 +5,8 @@ import serverCatalogRoutes from '../src/routes/servers/catalog.js';
 
 /**
  * `GET /api/v1/servers` is polled by the dashboard and the server list. It
- * used to issue three Redis GETs per server (`rcon:status`, `a2s:status`,
- * `seeding:state`); it now reads all of them with one MGET.
+ * reads `rcon:status`, `a2s:status` and `seeding:state` for every server with a single MGET (not three GETs
+ * per server).
  */
 
 const AT = '2026-10-04T10:00:00.000Z';

@@ -1,4 +1,4 @@
-/** One row from the ROT-4 rotation schedule API. */
+/** One row from the rotation schedule API. */
 export interface RotationScheduleEntry {
   id: string;
   server_id: string;
@@ -51,7 +51,6 @@ export function startOfWeekUtc(date: Date): Date {
   return midnight;
 }
 
-/** The seven UTC midnights beginning at `weekStart`. */
 export function weekDays(weekStart: Date): Date[] {
   return Array.from({ length: 7 }, (_, index) => {
     const day = new Date(weekStart.getTime());
@@ -60,12 +59,10 @@ export function weekDays(weekStart: Date): Date[] {
   });
 }
 
-/** UTC `YYYY-MM-DD` key used for calendar buckets. */
 export function dayKey(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** Buckets calendar items by their UTC day. */
 export function bucketByDay<T>(items: readonly T[], getDate: (item: T) => Date): Map<string, T[]> {
   const buckets = new Map<string, T[]>();
   for (const item of items) {
@@ -80,10 +77,9 @@ export function bucketByDay<T>(items: readonly T[], getDate: (item: T) => Date):
 /**
  * Filters one-off entries to the currently rendered UTC range.
  *
- * Disabled entries are kept — the calendar is their only home (there is no
- * other consumer of GET /rotation-schedule), and the page renders them
- * dimmed with an «включить» action. Filtering them out here would make that
- * whole restore path dead code and turn «выключить» into a silent delete.
+ * Disabled entries are kept: the calendar is their only home and the page renders them
+ * dimmed with an «включить» action; dropping them would make that restore path dead and
+ * «выключить» a silent delete.
  */
 export function entriesInRange(
   entries: readonly RotationScheduleEntry[],
@@ -96,7 +92,6 @@ export function entriesInRange(
   });
 }
 
-/** Formats an instant for the UTC `datetime-local` control used by the planner. */
 export function toDatetimeLocalValue(date: Date): string {
   return date.toISOString().slice(0, 16);
 }

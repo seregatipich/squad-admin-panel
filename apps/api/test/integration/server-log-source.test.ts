@@ -225,10 +225,8 @@ describe('PUT /api/v1/servers/:id/log-source', () => {
     expect(rows).toHaveLength(0);
   });
 
-  // #297: two concurrent first PUTs used to both see no existing row via a
-  // plain SELECT-then-INSERT, so the second INSERT hit the server_id primary
-  // key and 500ed instead of upserting. The fix serializes concurrent PUTs
-  // for the same server with an advisory lock + SELECT ... FOR UPDATE.
+  // Concurrent first PUTs for the same server must upsert, not hit the server_id primary key;
+  // the route serializes them with an advisory lock + SELECT ... FOR UPDATE.
   it('serializes two concurrent PUTs instead of racing an INSERT into a 500', async () => {
     const cookie = await loginAsOwner(h);
     const id = await createExternal(cookie);

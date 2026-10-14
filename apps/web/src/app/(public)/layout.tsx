@@ -1,11 +1,6 @@
 /**
- * Layout for anonymous, no-session public pages (e.g. the public stats
- * portal). Deliberately minimal: no `TopNav`, no `requireSession()`
- * call, and no dependency on `/api/v1/setup/status` — this route group
- * must render without any authentication state.
- *
- * Вертикальные поля страницы задаёт этот `<main>` и только он: страницы группы
- * выбирают лишь ширину содержимого через `PageContainer`.
+ * Layout for anonymous, no-session public pages: no `TopNav`, no `requireSession()`, no `/api/v1/setup/status`.
+ * Вертикальные поля задаёт только этот `<main>`; страницы выбирают лишь ширину через `PageContainer`.
  */
 export default function PublicLayout({ children }: { children: React.ReactNode }) {
   return (

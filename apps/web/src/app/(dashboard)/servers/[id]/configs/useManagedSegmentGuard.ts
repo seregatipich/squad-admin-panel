@@ -9,7 +9,7 @@ type EditorInstance = Monaco.editor.IStandaloneCodeEditor;
 type MonacoInstance = typeof Monaco;
 
 /**
- * Admins.cfg managed-segment read-only enforcement (CFG-1, #63). monaco
+ * Admins.cfg managed-segment read-only enforcement. monaco
  * 0.56.0 has no read-only-range API, so the segment is guarded by a
  * decorations overlay plus an undo of any edit that touches it — the rest
  * of the file stays editable. The overlay is re-applied every time the editor

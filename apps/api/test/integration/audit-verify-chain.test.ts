@@ -276,8 +276,6 @@ describe('GET /api/v1/audit/verify-chain', () => {
     expect(await h.redis.get(AUDIT_VERIFY_LOCK_KEY)).toBeNull();
   });
 
-  // Issue #50 (#1251/#1064): the v1 canonical form ignored the actor and the
-  // snapshots, so rewriting who did something went unnoticed.
   it('detects a rewritten actor label on a stored row', async () => {
     const id = await insertAuditRow('action.actor', 'server', 'srv-actor', { seq: 'actor' });
     await overwriteColumns(id, "actor_system_label = 'someone-else'");

@@ -45,7 +45,7 @@ const BULK_DEADLINE_MS = 25_000;
 const BULK_CONCURRENCY = 4;
 
 /**
- * What a `ban` binds to (BANIP-1). `account`/`eos`/`steam` go through
+ * What a `ban` binds to. `account`/`eos`/`steam` go through
  * `AdminBan`; `nick` and `ip` cannot be written to `Bans.cfg` at all, so they
  * are enforced as a `banned_name_rules`/`banned_ip_rules` row plus an
  * immediate AdminKick — the "до смены ника" / "до смены IP" bans. Ignored for
@@ -92,7 +92,7 @@ interface BulkTargetResult {
 /**
  * The catalog key a bulk action requires. These four keys are themselves
  * gated on the role's live-Squad `kick`/`ban` permission by
- * `derivePanelPermissions` (`lib/rbac.ts`, MOD-2 #59), so checking them here
+ * `derivePanelPermissions` (`lib/rbac.ts`), so checking them here
  * enforces exactly that model — one permission model, read at the catalog
  * level so the 403 can name the specific key the caller is missing.
  *
@@ -115,7 +115,7 @@ function requiredKeyFor(
 }
 
 /**
- * Bulk moderation (MOD-4, #61): applies one warn/kick/ban to a list of
+ * Bulk moderation: applies one warn/kick/ban to a list of
  * players picked from the live roster in a single request.
  *
  * The operation is deliberately **not** transactional. Half of each target's
@@ -194,7 +194,7 @@ type ApplyRuleBanOutcome =
   | { ok: false; detail: string };
 
 /**
- * BANIP-1 rule bans: a `banned_name_rules`/`banned_ip_rules` row (the actual
+ * Rule bans: a `banned_name_rules`/`banned_ip_rules` row (the actual
  * ban — it kicks on every future connect) plus an immediate AdminKick for
  * the current session and one `name_ban`/`ip_ban` ledger row. The rule is
  * created *before* the kick so a kick failure never leaves the player

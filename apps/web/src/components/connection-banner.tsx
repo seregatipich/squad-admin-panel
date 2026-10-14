@@ -5,23 +5,12 @@ import { t } from '@/i18n/translate';
 import { apiResult } from '@/lib/api';
 import { getLiveBus } from '@/lib/live-bus';
 
-// Minimal connectivity indicator. We do NOT render an alarming sticky
-// banner anymore — historical "Связь с панелью потеряна" alerts fired
-// on every WebSocket hiccup and blocked the UI for users whose only
-// problem was the realtime channel optimization, while HTTP polling
-// (which is the actual panel data path) was perfectly fine.
-//
-// Behavior now:
-//   - On mount, fire-and-forget retain on the live bus (so the WS
-//     opens if it's going to). Do not visualise the WS state.
-//   - Probe `/api/v1/me` every 30 seconds, except on a hidden tab and while
-//     the live-bus socket is open (it already proves the panel is reachable).
-//     If two probes in a row fail
-//     (about a minute), render a small bottom-right toast that can be
-//     dismissed but does not block the UI.
-//   - A 401 means the session ended while the panel is reachable, so the
-//     tab is sent to `/login` instead of showing the toast.
-//   - Never sticky-block the top of the page.
+// Minimal connectivity indicator, deliberately not a sticky banner: it used to alert on every WebSocket hiccup while HTTP polling
+// (the real data path) was fine.
+//   - On mount, fire-and-forget retain on the live bus so the WS opens; its state is not shown.
+//   - Probe `/api/v1/me` every 30 seconds, except on a hidden tab and while the live-bus socket is open (it already proves reachability).
+//     Two failed probes in a row (about a minute) show a dismissible bottom-right toast that does not block the UI.
+//   - A 401 means the session ended while the panel is reachable, so the tab is sent to `/login` instead of showing the toast.
 
 const HTTP_PROBE_INTERVAL_MS = 30_000;
 // Require this many consecutive failures before showing anything.

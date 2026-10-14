@@ -26,7 +26,7 @@ const statusEnum = z.enum(['pending', 'approved', 'rejected']);
 const submitBody = z.object({
   /**
    * Optional and never trusted: the applicant is the Steam-verified session's
-   * SteamID64 (#375). When sent, it must match that SteamID64.
+   * SteamID64. When sent, it must match that SteamID64.
    */
   steam_id64: z.string().regex(STEAM_ID64_RE).optional(),
   body: z.string().trim().min(1).max(BODY_MAX),
@@ -103,23 +103,13 @@ function serializeApplication(row: ApplicationRow) {
 }
 
 /**
- * Public whitelist/VIP application portal + panel approval workflow (WL-3, #67).
+ * Public whitelist/VIP application portal + panel approval workflow.
  *
  * The public half (`/api/v1/public/whitelist/*`) is rate limited: anyone can
  * read whether the portal is open, and a player signed in through Steam
  * OpenID (a `self_service` session is enough) submits one pending application
- * for their own SteamID64 — never for a SteamID64 they merely typed in (#375). The panel half (`/api/v1/whitelist/applications*`)
+ * for their own SteamID64 — never for a SteamID64 they merely typed in. The panel half (`/api/v1/whitelist/applications*`)
  * is gated on `whitelist:view`/`whitelist:edit` and drives the review queue.
- *
- * Approving a pending application grants the resolved role to the matching
- * `players` row — time-bounded via `players.role_expires_at` (mirrored in
- * `granted_until`) so the existing `worker-role-expirer` clears it automatically
- * when the term lapses (VIPSUB-1 reuse; WL-3 adds no new expiry mechanic). The
- * grant fans out to every active server's Admins.cfg via the durable outbox,
- * exactly like a manual role assignment. Approval never grants the Owner role
- * or demotes an Owner, and a reviewer without `user:manage_roles` may only
- * grant the configured whitelist role to an applicant holding no other role
- * (#8, see `whitelistRoleWriteDenial`).
  */
 const whitelistApplicationsRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -210,7 +200,7 @@ const whitelistApplicationsRoutes: FastifyPluginAsync = async (app) => {
 
       // Ownership of the SteamID64 is proven by the Steam OpenID login behind
       // the session; a typed-in SteamID64 let anyone file (and block) an
-      // application in someone else's name (#375).
+      // application in someone else's name.
       if (!req.user) return reply.code(401).send({ error: 'steam_login_required' });
       const steamId64 = req.user.steamId64;
       if (steamId64 === null) return reply.code(403).send({ error: 'steam_account_required' });
@@ -419,7 +409,7 @@ const whitelistApplicationsRoutes: FastifyPluginAsync = async (app) => {
       const approved = await app.db.transaction(async (tx) => {
         // Claim the application first: only the decision that flips it out of
         // `pending` goes on to grant the role, so a concurrent approve/reject
-        // or a double click can never both land (#374).
+        // or a double click can never both land.
         const decided = await tx
           .update(whitelistApplications)
           .set({

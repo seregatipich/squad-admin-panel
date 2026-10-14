@@ -21,7 +21,7 @@ const listQuery = z.object({
 });
 const memberBody = z.object({
   player_id: z.guid(),
-  // Written into Admins.cfg after `//`, so it must stay on one line (#11).
+  // Written into Admins.cfg after `//`, so it must stay on one line.
   comment: z
     .string()
     .trim()

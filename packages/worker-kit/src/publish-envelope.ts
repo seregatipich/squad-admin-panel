@@ -50,12 +50,9 @@ export async function publishEnvelope(
  * key only stops a re-processed source (a replayed log line, a retried call)
  * from appending the same event to the stream again.
  *
- * The key is set after the XADD, never before: a claim taken first would
- * survive a failed XADD whose release (`DEL`) fails too during a Redis blip,
- * and the retry would then be skipped for good. This way a failed XADD leaves
- * nothing behind, and the one window left (XADD succeeded, the key write
- * failed) can only publish the envelope twice, which the consumers' dedup
- * absorbs.
+ * The key is set after the XADD, never before: a claim taken first would survive a failed XADD
+ * whose release (`DEL`) also fails, and the retry would be skipped for good. The one window left
+ * (XADD succeeded, key write failed) can only publish twice, which the consumers' dedup absorbs.
  *
  * @param redis - Anything with the ioredis `exists`, `xadd` and `set` signatures.
  * @param envelope - The envelope to publish.

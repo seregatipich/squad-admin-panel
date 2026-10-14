@@ -9,7 +9,7 @@ import { INTEGRATION_PERMISSION } from '../../lib/integrations-discord/common.js
 const discordStatusChannelRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
-  // DISCORD-6 (#153): one status channel per server. The worker renames that
+  // One status channel per server. The worker renames that
   // channel to the live server state, so the panel stores only which channel to
   // rename; NULL means "not configured" and the worker skips that server.
   fast.get(

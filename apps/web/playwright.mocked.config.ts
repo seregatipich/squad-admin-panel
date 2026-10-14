@@ -1,13 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * Playwright setup for the mocked specs in `e2e/mocked/`: no live panel, no
- * Postgres, no Redis. It starts `next dev` against a stub API
- * (`e2e/mocked/stub-api.mjs`) that answers only the server-side session
- * lookup; everything the browser requests is mocked per test with `page.route`.
- *
- * Run with `pnpm --filter @squad/web test:e2e:mocked`. The first page visit
- * compiles it on demand, hence the generous timeouts.
+ * Playwright setup for the mocked specs in `e2e/mocked/`: `next dev` against a stub API
+ * (`e2e/mocked/stub-api.mjs`) that answers only the session lookup; browser requests are
+ * mocked per test with `page.route`. Run with `pnpm --filter @squad/web test:e2e:mocked`.
  */
 const WEB_PORT = Number(process.env.MOCKED_WEB_PORT ?? 3107);
 const API_PORT = Number(process.env.MOCKED_API_PORT ?? 4107);

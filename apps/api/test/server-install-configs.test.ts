@@ -1,14 +1,9 @@
 import { createHash } from 'node:crypto';
 /**
- * Regression guard for the PANEL_DEPOT_HOST_PATH fix.
- *
- * Before the fix, `seedConfigs` read the SteamCMD depot defaults through
- * `/var/lib/docker/volumes/squad-depot/_data/...`, which Docker does not
- * populate for bind-mounted named volumes. The bridge returned ENOENT, the
- * install flow swallowed the error, and every new server got 19 zero-byte
- * cfg files. The fix plumbs PANEL_DEPOT_HOST_PATH through the API so the
- * operator can point at the real bind-mount source.
- *
+ * Regression guard for PANEL_DEPOT_HOST_PATH: `seedConfigs` read the SteamCMD depot defaults through
+ * `/var/lib/docker/volumes/squad-depot/_data/...`, which Docker does not populate for bind-mounted named
+ * volumes, so the bridge returned ENOENT and every new server got 19 zero-byte cfg files. The API now
+ * plumbs PANEL_DEPOT_HOST_PATH so the operator can point at the real bind-mount source.
  * This suite exercises the three shapes that matter:
  *   A) env unset → reads from the historical `/var/lib/docker/volumes/...`
  *      stub; proves we did not change the prod default.
@@ -204,7 +199,7 @@ describe('server install depot seeding', () => {
       expect(row?.status).toBe('running');
     });
 
-    // #157: the install's first container_run honours the stored limits too.
+    // the install's first container_run honours the stored limits too.
     it('starts the container with the stored resource limits, and without any when unset', async () => {
       const cookie = await loginAs(h);
       const containerRun = vi.spyOn(bridge, 'containerRun');
@@ -277,7 +272,7 @@ describe('server install depot seeding', () => {
 
       const rconVersion = versions.find((v) => v.filename === 'Rcon.cfg');
       expect(rconVersion?.content).toMatch(new RegExp(`Port=${createBody.rcon_port}`));
-      // #10: the history row keeps the RCON password masked while its sha
+      // the history row keeps the RCON password masked while its sha
       // still describes the bytes written to disk.
       const diskPassword = /^Password=(.+)$/m.exec(rcon)?.[1] ?? '';
       expect(diskPassword).not.toBe('********');
@@ -337,10 +332,8 @@ describe('server install depot seeding', () => {
 
     it('launches the sidecar through a bridge that enforces the Go write allowlist (#1352)', async () => {
       vi.mocked(relaunchSidecar).mockClear();
-      // Mirror apps/bridge validateWritablePath: file_atomic_write accepts only
-      // configs/{uuid}/ServerConfig/*.cfg and the first-owner sentinel. The
-      // permissive fake used to hide that install wrote a saved/ path the real
-      // bridge refuses, which skipped the sidecar launch on every install.
+      // Mirror apps/bridge validateWritablePath: file_atomic_write accepts only configs/{uuid}/ServerConfig/*.cfg
+      // and the first-owner sentinel; a permissive fake would hide an install writing a path the real bridge refuses.
       const permissive = bridge.fileAtomicWrite;
       bridge.fileAtomicWrite = async (params) => {
         if (

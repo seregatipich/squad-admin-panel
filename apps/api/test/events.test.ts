@@ -294,8 +294,6 @@ describeIfDb('events API (EVT-2)', () => {
     expect(none.items).toEqual([]);
   });
 
-  // Audit #118 — the query is normalised like the stored name, so a search
-  // that carries a clan tag still finds the player.
   it('searches player by a nickname typed with a clan tag', async () => {
     const server = await seedServer(h.db, 'EvtClanTagSrv');
     const uniqueNick = `Krypton-${uuidv7().slice(0, 8)}`;
@@ -663,7 +661,7 @@ describeIfDb('events API (EVT-2)', () => {
     });
   });
 
-  // #10 (finding #147): the journal must honour `events:view` (and therefore a
+  // The journal must honour `events:view` (and therefore a
   // token's scopes) and must not hand player IPs to callers that lack
   // `player:view_ips`.
   describe('sensitive data gating (#10)', () => {
@@ -773,7 +771,7 @@ describeIfDb('events API (EVT-2)', () => {
       expect((wide.json() as EnvelopeResponse).payload).toMatchObject({ ip: PLAYER_IP });
     });
 
-    // #157: `events:view` alone must not hand out Steam/EOS ids — they are
+    // `events:view` alone must not hand out Steam/EOS ids — they are
     // `player:view` data («Список игроков, ник, SteamID»).
     describe('player ids (#157)', () => {
       const SQUAD_EOS = 'abcdefabcdefabcdefabcdefabcdef01';

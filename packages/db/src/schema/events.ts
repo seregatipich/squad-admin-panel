@@ -34,16 +34,13 @@ export const events = pgTable(
       name: 'events_server_id_fkey',
     }).onDelete('cascade'),
     index('events_server_occurred_idx').on(table.serverId, table.occurredAt),
-    // Matches the partial index actually created by 0000_init.sql: it only
-    // covers the RCON-poll/connect/disconnect kinds it was built for, not every
-    // `kind`. Declaring it as a full index here drifted from that DDL and hid
-    // the fact that seeding lookups (SEEDING_EVENT_KINDS) were never indexed
-    // (#1324); see migration 0127 for their own partial index.
+    // Matches the partial index actually created by 0000_init.sql: it only covers the
+    // RCON-poll/connect/disconnect kinds it was built for, not every `kind`.
     index('events_kind_occurred_idx')
       .on(table.kind, table.occurredAt)
       .where(sql`kind IN ('player.connected','player.disconnected','rcon.players_polled')`),
-    // Partial index for the seeding lookups. `INCLUDE (server_id)` from
-    // 0127_events_indexes.sql cannot be expressed by drizzle-orm's index builder.
+    // Partial index for the seeding lookups. `INCLUDE (server_id)` from 0127_events_indexes.sql
+    // cannot be expressed by drizzle-orm's index builder.
     index('events_seeding_kind_occurred_idx')
       .on(table.kind, table.occurredAt.desc())
       .where(sql`kind IN ('server.seeding_started', 'server.seeding_ended')`),
@@ -61,10 +58,10 @@ export type EventRow = typeof events.$inferSelect;
 export type NewEvent = typeof events.$inferInsert;
 
 /**
- * Consumer-side idempotency claims: one row per persisted event id. Rows older
- * than the `events` retention window are deleted by worker-event-partition
- * (`pruneProcessedEvents`), whose delete `processed_at_idx` serves; by then the
- * event itself is gone, so there is nothing left to deduplicate against.
+ * Consumer-side idempotency claims: one row per persisted event id. Rows older than the `events`
+ * retention window are deleted by worker-event-partition (`pruneProcessedEvents`), whose delete
+ * `processed_at_idx` serves; by then the event itself is gone, so there is nothing left to
+ * deduplicate against.
  */
 export const processedEvents = pgTable(
   'processed_events',

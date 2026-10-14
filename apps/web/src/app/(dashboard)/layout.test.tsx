@@ -66,11 +66,8 @@ describe('DashboardLayout', () => {
     expect(typeof DashboardLayout).toBe('function');
   });
 
-  // VIPSUB-5 (#171) made a session possible without `panel_access`, and
-  // `GET /api/v1/me` is `selfService`, so `requireSession()` alone no longer
-  // proves the caller may see the panel. Without this guard such a player can
-  // navigate straight to a `(dashboard)` URL and get the admin shell with an
-  // empty sidebar over content that 401s.
+  // A session is possible without `panel_access` and `GET /api/v1/me` is `selfService`, so
+  // `requireSession()` alone does not prove the caller may see the panel.
   it('sends a panel-less self-service session to /me', async () => {
     requireSessionMock.mockResolvedValue(session([]));
     await expect(DashboardLayout({ children: null })).rejects.toThrow(/NEXT_REDIRECT/);
@@ -83,9 +80,8 @@ describe('DashboardLayout', () => {
     expect(redirectMock).not.toHaveBeenCalled();
   });
 
-  // #225: `redirect()` aborts by throwing, so calling it inside the
-  // setup-status `try` let the bare `catch` swallow it — an unfinished panel
-  // rendered the dashboard instead of being sent to `/setup`.
+  // `redirect()` aborts by throwing, so calling it inside the setup-status `try` let the bare
+  // `catch` swallow it.
   it('sends a session to /setup while setup is incomplete', async () => {
     requireSessionMock.mockResolvedValue(session(['servers.view']));
     apiFetchMock.mockResolvedValue({ setup_completed: false });

@@ -226,12 +226,9 @@ export function liveMessageToRow(message: ChatMessage): ChatRow {
 }
 
 /**
- * Whether a live frame passes the cheap client-side filters (server, channel, text).
- *
- * The player filter is deliberately not evaluated here: the archive matches it
- * against past nicknames, SteamID64 and EOS ID, which a live frame cannot be
- * checked against. While a player filter is active the caller refetches the
- * archive head instead of appending the frame.
+ * Whether a live frame passes the cheap client-side filters (server, channel, text). The player
+ * filter is not evaluated: the archive matches past nicknames, SteamID64 and EOS ID, so the
+ * caller refetches the archive head instead of appending the frame.
  */
 export function liveRowMatchesFilters(row: ChatRow, filters: ChatFilters): boolean {
   if (filters.flaggedOnly) return false;
@@ -253,10 +250,8 @@ export function prependLiveRow(
 
 /**
  * Prepends the rows of a freshly fetched archive head that the list does not hold yet.
- *
- * `head` is the newest archive page, newest first; rows already present (by key)
- * are dropped so the existing paging cursor stays valid. Returns `current`
- * unchanged when there is nothing new.
+ * `head` is the newest page, newest first; rows already present (by key) are dropped so the
+ * paging cursor stays valid. Returns `current` unchanged when nothing is new.
  */
 export function mergeHeadRows(current: ChatRow[], head: ChatRow[]): ChatRow[] {
   const known = new Set(current.map((row) => row.key));

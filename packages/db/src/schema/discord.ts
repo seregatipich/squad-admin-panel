@@ -73,14 +73,8 @@ export const discordWebhooks = pgTable(
 const DISCORD_TEMPLATE_LOCALE_VALUES = ['en', 'ru'] as const;
 
 /**
- * One editable embed template per Discord event type (DISCORD-3).
- *
- * `event_type` is unique, so an event has exactly one template and the sender
- * never selects by language. `locale` is descriptive metadata: the language the
- * stored embed text is written in, shown to operators and returned by the API.
- * It is not a lookup key. Making templates multilingual would relax the unique
- * key to `(event_type, locale)`, which the previous release's single-row
- * lookups cannot tolerate, so it stays a two-release change (#1127).
+ * One editable embed template per Discord event type (DISCORD-3). `event_type` is unique, so an
+ * event has exactly one template and the sender never selects by language.
  */
 export const discordMessageTemplates = pgTable(
   'discord_message_templates',

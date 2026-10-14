@@ -99,7 +99,6 @@ describe('ReportsAnalytics', () => {
     expect(screen.getByText('Доверенный')).toBeInTheDocument();
     expect(screen.getByText('Спам')).toBeInTheDocument();
     expect(screen.getByText('4 жалобы за 90 дн')).toBeInTheDocument();
-    // The non-recidivist target renders its raw count, not the badge.
     expect(screen.getByText('MinorOffender')).toBeInTheDocument();
   });
 
@@ -124,9 +123,7 @@ describe('ReportsAnalytics', () => {
   });
 
   it('still draws the SLA chart when no server has reports but a moderator has resolved some', async () => {
-    // The chart used to be gated on `by_server`, which carries no
-    // `avg_resolution_seconds` at all — so this payload hid a chart that had
-    // every number it needed.
+    // The chart must not be gated on `by_server`, which carries no `avg_resolution_seconds`.
     const handlersOnly: ReportAnalytics = { ...FIXTURE, by_server: [] };
     vi.stubGlobal(
       'fetch',

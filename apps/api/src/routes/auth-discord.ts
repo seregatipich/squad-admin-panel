@@ -29,7 +29,7 @@ const DISCORD_USER_ID_UNIQUE = 'player_discord_links_discord_user_id_unique';
 
 /**
  * Maps a unique violation on `player_discord_links` to the conflict it
- * reports (#95). The table has two unique constraints: the `player_id`
+ * reports. The table has two unique constraints: the `player_id`
  * primary key (the caller already has a link — also what two concurrent
  * callbacks of one player race into) and `discord_user_id` (the Discord
  * account belongs to another player).
@@ -122,7 +122,7 @@ const discordAuthRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(403).send({ error: 'state_mismatch' });
       }
 
-      // Single-use, atomically (#95): GETDEL hands the record to exactly one
+      // Single-use, atomically: GETDEL hands the record to exactly one
       // of any concurrent callbacks, so a replayed state never reaches the
       // exchange twice.
       const stored = await app.redis.getdel(`${STATE_REDIS_PREFIX}${state}`);
@@ -189,7 +189,6 @@ const discordAuthRoutes: FastifyPluginAsync = async (app) => {
     },
   );
 
-  /** Self-service unlink — available to any session, on the caller's own link. */
   app.delete(
     '/api/v1/players/me/discord/link',
     { config: { audit: { action: AUDIT_UNLINK, resource: AUDIT_RESOURCE } } },
@@ -203,7 +202,6 @@ const discordAuthRoutes: FastifyPluginAsync = async (app) => {
     },
   );
 
-  /** Forced unlink of somebody else's link — `can_assign_roles` only. */
   fast.delete(
     '/api/v1/players/:playerId/discord/link',
     {

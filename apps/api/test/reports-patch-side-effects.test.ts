@@ -26,7 +26,7 @@ const OWNER_STEAM = testSteamId(717001);
 const REPORTER_STEAM = testSteamId(717002);
 
 /**
- * Audit #71 (#262): the reporter-stats recompute and reporter notification
+ * The reporter-stats recompute and reporter notification
  * after a report PATCH are best-effort, but their failures must be logged and
  * recorded distinctly in the audit context instead of vanishing.
  */

@@ -85,7 +85,7 @@ export async function buildServer(config: AppConfig) {
     },
     transform: jsonSchemaTransform,
   });
-  // No `config`/`uiHooks` needed here (#246): `authPlugin`'s `onRequest` hook is
+  // No `config`/`uiHooks` needed here: `authPlugin`'s `onRequest` hook is
   // registered with `fastify-plugin` (`fp()`), so it is NOT encapsulated to its
   // registration point — Fastify applies it at the root scope to every route on
   // this instance, including these swagger-ui routes, regardless of the order

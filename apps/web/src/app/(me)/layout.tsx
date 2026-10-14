@@ -3,19 +3,11 @@ import { MAIN_CONTENT_ID, SkipToContent } from '@/components/SkipToContent';
 import { requireSession } from '@/lib/dal';
 
 /**
- * Layout for the VIPSUB-5 (#171) self-service tier: a real session is required,
- * but panel access is NOT. Deliberately renders no `TopNav`, no
- * `CommandPalette` and no live-bus widgets — every one of those calls a
- * panel-gated route that a `self_service` session cannot reach, and the whole
- * point of this group is that a plain VIP can use it.
+ * Layout for the self-service tier: a real session is required, panel access is NOT. Deliberately renders no `TopNav`,
+ * `CommandPalette` or live-bus widgets — each calls a panel-gated route a `self_service` session cannot reach.
+ * Distinct from `(dashboard)` (panel shell) and `(public)` (no session).
  *
- * Distinct from `(dashboard)` (which requires the panel shell) and from
- * `(public)` (which has no session at all).
- *
- * Оболочка повторяет каркас панели: та же верхняя полоса 46px, те же
- * поверхности и те же вертикальные поля страницы. Ширину содержимого выбирает
- * сама страница через `PageContainer`, здесь задан только внешний предел и
- * поля — иначе на одно приложение пришлось бы два разных ритма.
+ * Оболочка повторяет каркас панели (полоса 46px, поверхности, поля страницы); ширину выбирает страница через `PageContainer`.
  */
 export default async function MeLayout({ children }: { children: React.ReactNode }) {
   const me = await requireSession();

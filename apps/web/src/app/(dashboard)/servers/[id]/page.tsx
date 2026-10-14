@@ -56,7 +56,6 @@ interface RconStatus {
   backoffMs?: number;
   tickrate_rt?: number;
   current_map?: string;
-  /** `LICENSEDSERVER_b` из RCON `ShowServerInfo` (см. `a2s-view.ts`). */
   licensed_server?: boolean;
   password_protected?: boolean;
 }
@@ -86,7 +85,6 @@ interface ServerResponse {
   rcon_status: RconStatus;
   container: ContainerRuntime | null;
   host: HostInfo | null;
-  /** Только у внешнего сервера: куда панель ходит по RCON. */
   connection?: { rcon_host: string | null; rcon_port: number | null } | null;
   a2s_status?: A2sStatus | null;
   crash_loop?: boolean;
@@ -99,9 +97,8 @@ const POLL_INTERVAL_MS = 3000;
 const NO_PERMISSIONS: readonly string[] = [];
 
 /**
- * Состояние контейнера словами и тоном. Английские `running`/`stopped` в
- * русском интерфейсе не остаются: тон дублируется подписью (§5), а незнакомое
- * значение показывается как есть, а не молча теряется.
+ * Состояние контейнера словами и тоном. Английские `running`/`stopped` не остаются в русском
+ * интерфейсе; незнакомое значение показывается как есть (§5).
  */
 const STATUS_VIEW: Record<string, { state: StatusState; label: string }> = {
   running: { state: 'good', label: 'работает' },
@@ -114,7 +111,6 @@ const STATUS_VIEW: Record<string, { state: StatusState; label: string }> = {
   failed: { state: 'crit', label: 'сбой' },
 };
 
-/** Состояние соединения RCON словами — подпись точки в строке «Порт RCON». */
 function rconView(status: RconStatus): { state: StatusState; label: string } {
   if (status.state === 'connected') return { state: 'good', label: 'подключён' };
   if (status.state === 'connecting') {
@@ -126,27 +122,19 @@ function rconView(status: RconStatus): { state: StatusState; label: string } {
 }
 
 /**
- * Операционный экран сервера: то, на что оператор смотрит во время матча.
+ * Операционный экран сервера: то, на что оператор смотрит во время матча. Блоки идут по
+ * частоте обращения: ростер и карта, затем чат, и только внизу — служебное (адрес, порты,
+ * журналы). Кнопки жизненного цикла живут в «Настройках» — `settings/ServerControls.tsx`.
  *
- * Блоки идут по частоте обращения, а не по истории появления: сначала
- * ростер и карта, затем чат и то, что оператор отправляет игрокам, и только
- * внизу — служебное (адрес, порты, журналы), которое читают один раз при
- * настройке. Кнопки жизненного цикла (старт, стоп, удаление) живут в
- * «Настройках» — `settings/ServerControls.tsx`.
- *
- * `<h1>` с именем сервера принадлежит `layout.tsx`; здесь только заголовки
- * разделов.
+ * `<h1>` с именем сервера принадлежит `layout.tsx`; здесь только заголовки разделов.
  */
 export default function ServerDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  // Each GET /servers/:id triggers several DB/Redis reads and two privileged
-  // bridge RPCs (containerInspect, docker stats), so a slow response must not
-  // pile up behind the next poll tick or a live rcon.status/server.status
-  // nudge (#633): the hook skips a tick while a request is in flight, and the
-  // nudge below passes `skipIfInFlight`. server.status/rcon.status already
-  // push every change live; the poll is only a backstop, so it pauses while
-  // the tab is hidden instead of hammering the bridge/docker daemon for a
-  // screen no one is watching.
+  // Each GET /servers/:id costs several DB/Redis reads and two privileged bridge RPCs, so a slow
+  // response must not pile up behind the next poll tick or a live nudge: the hook skips a tick
+  // while a request is in flight and the nudge below passes `skipIfInFlight`. server.status and
+  // rcon.status already push every change live, so the poll is a backstop and pauses while the
+  // tab is hidden.
   const {
     data = null,
     errorMessage: err,
@@ -193,12 +181,11 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
 
   const currentStatus = data?.server.status ?? null;
   const isExternal = data?.server.runtime === 'external';
-  // У внешнего сервера нет контейнера, а значит и потока docker logs.
   const containerLogsExist =
     !isExternal &&
     (currentStatus === 'running' || currentStatus === 'starting' || currentStatus === 'stopping');
-  // В потоке те же строки, что в SquadGame.log, вместе с IP игроков, поэтому
-  // API пускает к нему только с server:download_logs (#1239).
+  // В потоке те же строки, что в SquadGame.log, вместе с IP игроков, поэтому API пускает к нему
+  // только с server:download_logs.
   const logsEnabled = containerLogsExist && canDownloadLogs;
 
   if (err && !data) {

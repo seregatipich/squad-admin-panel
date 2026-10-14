@@ -28,13 +28,8 @@ const SEND_ERROR_MESSAGES: Record<string, string> = {
 };
 
 /**
- * Inline composer for sending a server-wide RCON `AdminBroadcast`. Renders
- * nothing when the current user lacks the 'chat' squad permission — callers
- * pass that down as `canChat` (from `GET /api/v1/me`'s `squad_permissions`).
- *
- * Объявление уходит всем игрокам сервера и отменить его нельзя, поэтому отправку
- * подтверждает `AlertDialog` с полным текстом: системный `confirm()` не даёт ни
- * ловушки фокуса, ни возврата фокуса на кнопку, а его вид зависит от браузера.
+ * Inline composer for a server-wide RCON `AdminBroadcast`; renders nothing without the 'chat' squad permission (`canChat`).
+ * Объявление уходит всем игрокам и необратимо, поэтому отправку подтверждает `AlertDialog` с полным текстом (а не `confirm()`).
  */
 /**
  * Composer for the server-wide in-game announcement.

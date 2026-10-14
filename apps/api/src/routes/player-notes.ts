@@ -20,7 +20,7 @@ const listQuery = z.object({
   limit: z.coerce.number().int().min(1).max(PAGE_SIZE_MAX).optional(),
 });
 
-/** Shown in place of an author whose player row was deleted (#1137). */
+/** Shown in place of an author whose player row was deleted. */
 const DELETED_AUTHOR_NAME = 'Удалённый игрок';
 
 interface NoteRow {

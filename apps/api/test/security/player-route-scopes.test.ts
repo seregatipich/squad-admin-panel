@@ -12,8 +12,7 @@ import {
 } from '../integration/harness.js';
 
 /**
- * Player-dossier routes that authorised only on the `panelAccess` role flag
- * (#40 findings #185, #214, #215):
+ * Player-dossier routes must not authorise on the `panelAccess` role flag alone:
  *
  * - an API token scoped to an unrelated key (`server:view`) must not read or
  *   mutate player data — the routes now declare `config.permissions`, which

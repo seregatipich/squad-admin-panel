@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import nextConfig from '../next.config.mjs';
 
 /**
- * Regression for #22: the web image shipped next@15.5.22 and sharp@0.35.3,
+ * Regression: the web image shipped next@15.5.22 and sharp@0.35.3,
  * both below the releases that fix published advisories in the image
  * optimizer (GHSA-2xp9-vwfh-vxw4, fixed in next 15.5.24) and in sharp's
  * bundled libheif (GHSA-rgj7-g3m4-5g8c, fixed in sharp 0.35.4).

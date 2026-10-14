@@ -14,7 +14,7 @@ export interface SeedingSummary {
 
 /**
  * Reads the `seeding:state:<serverId>` redis cache maintained by
- * worker-rcon's seeding state machine (SEED-1, #140). Returns `null` when
+ * worker-rcon's seeding state machine. Returns `null` when
  * the server has no seeding state yet (worker never polled it, or the key
  * expired) so callers can render "unknown" rather than a stale zero.
  */
@@ -25,7 +25,6 @@ export async function readSeedingSummary(
   return parseSeedingSummary(await redis.get(seedingStateKey(serverId)));
 }
 
-/** Redis key of a server's seeding state; see {@link readSeedingSummary}. */
 export function seedingStateKey(serverId: string): string {
   return `seeding:state:${serverId}`;
 }
@@ -61,11 +60,8 @@ export function parseSeedingSummary(raw: string | null): SeedingSummary | null {
 }
 
 /**
- * Parses a JSON string cached by a background worker (a2s:status:<id>,
- * crashes:<id>) without letting a malformed or partially-written entry crash
- * the whole request. A single bad Redis key must not 500 the entire server
- * list/detail (finding #338) the way the parallel `rcon:status` parse below
- * is already guarded against.
+ * Parses a JSON string cached by a background worker (a2s:status:<id>, crashes:<id>) without
+ * letting a malformed or partially-written entry fail the whole server list/detail.
  */
 export function safeJsonParse(
   raw: string,
@@ -81,11 +77,10 @@ export function safeJsonParse(
 }
 
 /**
- * Reads the `a2s:status:<id>` entry for the server routes. Worker-rcon
- * (#127) writes `visible: null` when the query port gave no answer; releases
- * before it wrote `visible: false` with `reason: 'timeout'` for the same
- * thing. A timeout says nothing about visibility, so the old shape is
- * normalised to the new one and the panel never shows it as a hidden server.
+ * Reads the `a2s:status:<id>` entry for the server routes. Worker-rcon writes `visible: null` when
+ * the query port gave no answer; older releases wrote `visible: false` with `reason: 'timeout'`.
+ * A timeout says nothing about visibility, so the old shape is normalised and never shown as a
+ * hidden server.
  *
  * @param value - the parsed cache entry, or `null` when absent or unparseable
  * @returns the entry with `visible: null` and `last_success_at: null` for a legacy timeout, otherwise unchanged

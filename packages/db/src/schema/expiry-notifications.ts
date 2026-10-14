@@ -13,26 +13,16 @@ import { alertEvents } from './alert-rules.js';
 import { players } from './players.js';
 
 /**
- * The seeded, immutable `role_expiring` system alert rule (VIPSUB-4, #170).
- * The role-expirer reminder tick attributes its broadcast `alert_events` rows
- * to this rule; the API rejects PUT/DELETE on it with 409
- * `system_rule_immutable`.
+ * The seeded, immutable `role_expiring` system alert rule. The role-expirer reminder tick
+ * attributes its broadcast `alert_events` rows to this rule; the API rejects PUT/DELETE on it with
+ * 409 `system_rule_immutable`.
  */
 export const ROLE_EXPIRY_ALERT_RULE_ID = '00000000-0000-7000-8000-000000000170';
 
 export const EXPIRY_NOTIFICATION_RECIPIENTS = ['admin', 'player'] as const;
 export type ExpiryNotificationRecipient = (typeof EXPIRY_NOTIFICATION_RECIPIENTS)[number];
 
-/**
- * Dedup ledger for VIP expiry reminders (VIPSUB-4, #170). One row per
- * (player, role, expires_at, window, recipient): the `admin` row claims the
- * panel alert broadcast, the `player` row queues the one-shot in-game
- * AdminWarn that log-ingest sends on the player's next connect (`queued_at`
- * stamps delivery). Because `expires_at` is part of the unique key, renewing
- * a grant re-arms every window mechanically — no delete path required.
- * `role_id` deliberately carries NO foreign key: it is a historical reference
- * and must never block role deletion.
- */
+/** Dedup ledger for VIP expiry reminders. */
 export const expiryNotifications = pgTable(
   'expiry_notifications',
   {

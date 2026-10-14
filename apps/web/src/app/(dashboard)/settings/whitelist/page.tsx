@@ -148,8 +148,7 @@ export default function WhitelistSettingsPage() {
   }, [refresh]);
 
   const canEdit = hasPermission(me, 'whitelist:edit');
-  // Choosing the whitelist role decides what every whitelist editor can hand
-  // out, so the API requires user:manage_roles for it (#8).
+  // Choosing the whitelist role decides what every whitelist editor can hand out, so the API requires user:manage_roles for it.
   const canManageRoles = hasPermission(me, 'user:manage_roles');
   const canPickRole = canEdit && canManageRoles;
   const assignableRoles = roleOptions.filter((r) => !(r.is_system_role && r.name === 'Owner'));

@@ -16,7 +16,7 @@ import {
 } from './harness.js';
 
 /**
- * Issue #99 — routes that used to write their own audit row (success path
+ * Routes that used to write their own audit row (success path
  * only, after the commit) now declare `config.audit` and pass before/after
  * through `req.auditSnapshots`. This suite pins what that changes for a few
  * routes of each shape: a denied attempt, a rejected attempt and a success

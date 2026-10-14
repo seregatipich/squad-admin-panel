@@ -26,12 +26,9 @@ const STEAM_LINK_CLASS =
   'inline-flex h-8 items-center justify-center rounded-ctl bg-accent px-3 text-xs font-medium text-bg no-underline transition-colors duration-150 hover:brightness-110';
 
 /**
- * Public whitelist/VIP application portal (WL-3, #67). Reads the open/closed
- * master switch from `/api/v1/public/whitelist/settings` and, when open, lets a
- * player signed in through Steam submit one pending application for their own
- * SteamID64 via `POST /api/v1/public/whitelist/applications`. The SteamID64 is
- * taken from the Steam session (`/api/v1/me`), never typed in, so nobody can
- * apply — or block an application — in someone else's name (#375).
+ * Public whitelist/VIP application portal. Reads the open/closed switch from `/api/v1/public/whitelist/settings` and, when open,
+ * lets a Steam-signed-in player submit one pending application via `POST /api/v1/public/whitelist/applications`.
+ * The SteamID64 comes from the Steam session (`/api/v1/me`), never typed in, so nobody can apply in someone else's name.
  */
 export default function PublicWhitelistPage() {
   const [state, setState] = useState<PortalState>('loading');

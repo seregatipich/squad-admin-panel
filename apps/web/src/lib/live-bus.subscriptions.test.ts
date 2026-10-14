@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * #69 (finding #1305): the API pushes opt-in event types (chat, combat, roster
+ * The API pushes opt-in event types (chat, combat, roster
  * snapshots, …) only to sockets that subscribed to them, so the browser client
  * must declare what its mounted consumers listen to — on open, on the first
  * consumer of a type, after every reconnect — and withdraw it when the last

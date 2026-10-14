@@ -330,7 +330,7 @@ describeIfDb('PUT /api/v1/settings/economy', () => {
     expect(after).toEqual(before);
   });
 
-  // Regression test for finding #347: a previously-saved seed reward role
+  // Regression: a previously-saved seed reward role
   // that later becomes invalid (granted panel_access here) must not block an
   // unrelated economy update that never touches the seed reward fields.
   it('allows an unrelated update even when the saved seed reward role has since gained panel access', async () => {

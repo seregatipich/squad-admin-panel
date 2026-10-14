@@ -5,12 +5,6 @@
  * audit_log rows (checked below: its module must call writeAuditEntry), or
  * the explicit `false` for the short allowlist of machine-integration
  * endpoints that are deliberately unaudited (MACHINE_INTEGRATION_EXCEPTIONS).
- *
- * The route table comes from `registerRoutes()` — the single registration
- * list `server.ts` and the integration harness use — one route module at a
- * time, so every route is attributed to its source file. Nothing needs a live
- * DB/Redis/bridge: the decorations routes touch at registration are inert.
- * Paths under /api/docs (Swagger static UI) are excluded.
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -92,7 +86,7 @@ describe('audit coverage (TZ §17.12 CI guard)', () => {
     }
   });
 
-  // Audit #102/#116: ban-sources and banned-names used `audit: false` with a
+  // ban-sources and banned-names used `audit: false` with a
   // hand-written audit entry on the success path only, and escaped this guard
   // because their modules were not in its registration list.
   it.each([

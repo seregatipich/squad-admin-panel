@@ -44,9 +44,7 @@ import { describeReportError } from './report-errors';
 /**
  * Состояние жалобы в терминах индикаторов дизайн-системы.
  *
- * `in_review` и `rejected` делят тон `idle`: ни одна из этих жалоб не ждёт
- * действия оператора прямо сейчас, а различает их подпись бейджа — состояние
- * никогда не кодируется одним цветом (§5).
+ * `in_review` и `rejected` делят тон `idle`: различает их подпись бейджа, а не цвет (§5).
  */
 const STATUS_STATE: Record<ReportStatus, StatusState> = {
   pending: 'warn',
@@ -56,9 +54,8 @@ const STATUS_STATE: Record<ReportStatus, StatusState> = {
 };
 
 /**
- * The live-Squad permission a moderation action needs on the API side (`ban`
- * for a ban, `kick` for a warning or kick) when the operator lacks it; `null`
- * when it is held or the operator's permissions are not known yet.
+ * The live-Squad permission a moderation action needs (`ban` for a ban, `kick` for a
+ * warning or kick) when the operator lacks it; `null` when held or not known yet.
  */
 function missingSquadPermission(
   type: ReportActionType,

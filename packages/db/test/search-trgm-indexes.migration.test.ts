@@ -3,9 +3,8 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
 
 /**
- * Migration 0145: the external-ban registry search (`ILIKE '%q%'` over four
- * columns) and the matches layer filter are served by pg_trgm GIN indexes.
- * Before it both scanned the whole table.
+ * Migration 0145: the external-ban registry search (`ILIKE '%q%'` over four columns) and the
+ * matches layer filter are served by pg_trgm GIN indexes.
  */
 const DATABASE_URL = process.env.DATABASE_URL;
 

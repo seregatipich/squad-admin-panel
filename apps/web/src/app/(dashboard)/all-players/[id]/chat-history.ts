@@ -51,10 +51,8 @@ export const EMPTY_CHAT_FILTERS: ChatFilters = {
 
 export interface ChatMsg {
   /**
-   * Archive rows use the numeric `chat_messages.id`; a live row not yet
-   * reflected in the archive uses a synthetic `live:<uuid>` string key
-   * instead (see `liveToChatMsg`) — the live-bus frame's own id is a uuidv7,
-   * never the archive row's bigserial id.
+   * Archive rows use the numeric `chat_messages.id`; a live row not yet in the archive uses a
+   * synthetic `live:<uuid>` key (the live frame id is a uuidv7, never the bigserial id).
    */
   id: number | string;
   serverId: string;
@@ -139,12 +137,8 @@ export function prependLiveMessage(prev: ChatMsg[], incoming: ChatMsg): ChatMsg[
 
 export function liveToChatMsg(event: LiveChatMessage): ChatMsg | null {
   if (!event.player_id) return null;
-  // The live-bus frame's id is a uuidv7 (packages/chat-ingest/src/store.ts),
-  // never the archive row's numeric id — deriving a number from it always
-  // produced NaN, silently dropping every live message (#432, #470). A
-  // `live:`-prefixed string key is unique and never collides with an
-  // archive id, and the next full reload (which replaces the whole list)
-  // naturally drops it in favor of the real archived row.
+  // The live frame id is a uuidv7, so deriving a number from it gave NaN. A `live:` string key
+  // never collides with an archive id and drops out on the next full reload.
   return {
     id: `live:${event.id}`,
     serverId: event.server_id,

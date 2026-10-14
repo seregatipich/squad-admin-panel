@@ -35,7 +35,7 @@ const forceStopRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(409).send({ error: 'server_not_stoppable', status: s.status });
       }
 
-      // Same planned-stop fence as POST /stop (#285): the status reconciler
+      // Same planned-stop fence as POST /stop: the status reconciler
       // reads it to tell this exit apart from a crash.
       await app.redis.set(`stop:requested:${s.id}`, '1', 'EX', 300);
 

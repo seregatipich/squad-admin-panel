@@ -105,15 +105,10 @@ async function insertModerationAction(targetPlayerId: string): Promise<string> {
 type ConflictingLink = { mediaId: string; entityType: string; entityId: string };
 
 /**
- * Runs `body` with the `media_links` race window forced open: the conflicting row
- * is committed after the route's pre-check SELECT has already reported "no existing
- * link", but before the route's own INSERT executes. That is the interleaving two
- * concurrent attach requests produce, and the only way to reach the route's
- * unique-violation handler — the pre-check swallows every non-racing duplicate.
- *
- * Only the timing is simulated. The database, the drizzle client, the unique index
- * and the thrown `DrizzleQueryError` are all real, so the route's `23505` handling
- * is exercised exactly as it would be under a live race.
+ * Runs `body` with the `media_links` race window forced open: the conflicting row is committed after the
+ * route's pre-check SELECT reports no existing link but before its own INSERT, the only way to reach the
+ * unique-violation handler. Only the timing is simulated; the database, drizzle client, unique index and
+ * `DrizzleQueryError` are real, so the `23505` handling is exercised as under a live race.
  */
 async function withRacingDuplicateInsert<T>(
   conflicting: ConflictingLink,
@@ -326,7 +321,7 @@ describe('GET evidence listing', () => {
     expect(actionItems.some((it) => it.media.id === mediaId)).toBe(true);
   });
 
-  // Regression (#444, #440): the card fetched publications once per evidence
+  // Regression: the card fetched publications once per evidence
   // item and could not tell who may publish; both now ride on this listing.
   it('embeds each file publications and the caller can_manage_media flag', async () => {
     const targetPlayerId = await insertPlayer({

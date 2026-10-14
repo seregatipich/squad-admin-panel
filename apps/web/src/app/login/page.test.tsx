@@ -71,9 +71,7 @@ describe('LoginPage', () => {
 
   it('does not render a language selector', () => {
     render(<LoginPage />);
-    // LocaleSwitch (removed) rendered a <fieldset> — an implicit role="group" —
-    // as its outer element, and nothing else on this page uses that role, so
-    // its absence is a reliable guard against the selector coming back.
+    // Nothing else on this page uses role="group" (the removed LocaleSwitch rendered a <fieldset>), so its absence guards against the selector coming back.
     expect(screen.queryByRole('group')).not.toBeInTheDocument();
   });
 });

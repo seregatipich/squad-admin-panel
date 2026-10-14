@@ -72,9 +72,9 @@ export async function sendRconCommandViaWorker(
     actor_player_id: opts.actorPlayerId ?? null,
     enqueued_at: new Date(enqueuedAt).toISOString(),
   });
-  // The worker refuses to start the command once this wait is over, so a
-  // command reported here as `timeout` cannot run later without an audit row
-  // or a ledger entry, nor run twice when the operator retries (#36).
+  // The worker refuses to start the command once this wait is over, so a command
+  // reported here as `timeout` cannot run later without an audit row or ledger
+  // entry, nor run twice when the operator retries.
   const deadline = enqueuedAt + timeoutMs;
   try {
     await redis.xadd(
@@ -97,9 +97,8 @@ export async function sendRconCommandViaWorker(
   }
 
   const resultKey = rconCommandResultKey(request.request_id);
-  // A result usually lands within a couple of round trips, but one that does
-  // not (a slow squad message) used to cost ~40 GETs; the delay grows from the
-  // first interval to POLL_BACKOFF_CEILING times it.
+  // A result usually lands within a couple of round trips; the delay grows from the
+  // first interval to POLL_BACKOFF_CEILING times it so a slow one is not ~40 GETs.
   let pollIntervalMs = opts.pollIntervalMs ?? 100;
   const maxPollIntervalMs = pollIntervalMs * POLL_BACKOFF_CEILING;
   let pollError: string | undefined;

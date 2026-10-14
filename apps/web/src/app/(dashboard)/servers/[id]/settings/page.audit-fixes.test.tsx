@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-// Regression tests for issue #57 findings 651/652/653/654.
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +7,6 @@ vi.mock('react', async () => {
   const actual = await vi.importActual<typeof import('react')>('react');
   return { ...actual, use: vi.fn(() => ({ id: 'srv-1' })) };
 });
-// Кнопки жизненного цикла проверяются в ServerControls.test.tsx.
 vi.mock('./ServerControls', () => ({ ServerControls: () => null }));
 
 import SettingsPage from './page';

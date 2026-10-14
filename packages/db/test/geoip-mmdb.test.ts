@@ -6,9 +6,8 @@ import { createMmdbLookup } from '../src/geoip/mmdb.js';
 import { NULL_GEO, resolveGeo } from '../src/geoip/resolver.js';
 
 /**
- * Builds tiny MaxMind DB (v2.0, 24-bit records) files in memory so the lookup
- * closure of `createMmdbLookup` runs against a real reader instead of a stub.
- * Format reference: https://maxmind.github.io/MaxMind-DB/
+ * Builds tiny MaxMind DB (v2.0, 24-bit records) files in memory so the lookup closure of
+ * `createMmdbLookup` runs against a real reader instead of a stub.
  */
 type MmdbValue = string | number | MmdbValue[] | { [key: string]: MmdbValue };
 

@@ -14,7 +14,7 @@ export interface Me {
   avatar_url: string | null;
   permissions: string[];
   squad_permissions: string[];
-  /** ECON-5 (#165): economy module flag; gates economy-only nav items. */
+  /** Economy module flag; gates economy-only nav items. */
   economy_enabled?: boolean;
   can_manage_ban_sources?: boolean;
   can_manage_clans?: boolean;

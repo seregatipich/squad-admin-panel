@@ -102,9 +102,8 @@ function isPlayerEvent(value: unknown): value is TeamkillPlayerEvent {
 }
 
 /**
- * Validates a decoded `GET /api/v1/players/:id/teamkills` body, returning
- * `null` on any shape mismatch so the card shows an error instead of
- * crashing on a drifted field (#456).
+ * Validates a decoded `GET /api/v1/players/:id/teamkills` body, returning `null` on any
+ * shape mismatch so the card shows an error instead of crashing on a drifted field.
  */
 export function parseTeamkillPlayerResponse(json: unknown): TeamkillPlayerResponse | null {
   if (!isRecord(json)) return null;
@@ -207,9 +206,8 @@ interface ModerationStats {
 }
 
 /**
- * The latest non-reverted moderation action as «Тип · дата», with the action
- * type translated through {@link moderationActionLabel} so no machine code
- * reaches the Russian-only UI (#455).
+ * The latest non-reverted moderation action as «Тип · дата», with the action type translated
+ * through {@link moderationActionLabel} so no machine code reaches the Russian-only UI.
  */
 export function formatLastModeration(row: ModerationStats): string {
   const type = row.last_moderation_type ? moderationActionLabel(row.last_moderation_type) : '—';

@@ -26,17 +26,12 @@ interface UnlinkAttempt {
 }
 
 /**
- * "Discord" block on the player card (DISCORD-4, #151). Follows the card's
- * section contract: it fetches its own data and renders nothing at all when
- * the API answers 401/403, so the whole block self-hides for viewers without
- * `player:view`.
+ * "Discord" block on the player card. Fetches its own data and renders nothing on 401/403,
+ * so it self-hides for viewers without `player:view`.
  *
- * The forced-unlink button is gated by `me.permissions` (`user:manage_roles`,
- * granted only when the viewer's role can assign roles — see
- * `PANEL_PERMS_GATED_BY_ASSIGN` in `apps/api/src/lib/rbac.ts`), the same
- * permission `BonusSection` uses for its own manage/assign gates. A stale
- * `forceForbidden` fallback still hides the button on a live 403, in case the
- * viewer's permissions changed since `me` was loaded.
+ * The forced-unlink button is gated by `me.permissions` (`user:manage_roles`, see
+ * `PANEL_PERMS_GATED_BY_ASSIGN` in `apps/api/src/lib/rbac.ts`); a live 403 still hides it via
+ * the `forceForbidden` fallback in case permissions changed since `me` was loaded.
  */
 export function DiscordLinkSection({ playerId, me }: { playerId: string; me: Viewer | null }) {
   const { data, loading, hidden, error, refresh, setData } = useSectionResource(
@@ -69,8 +64,7 @@ export function DiscordLinkSection({ playerId, me }: { playerId: string; me: Vie
           setActionError({ message: 'Недостаточно прав для отвязки.', attempt });
           return;
         }
-        // The link was already removed elsewhere (another tab, another
-        // operator): re-sync instead of showing an error for a stale state.
+        // Already removed elsewhere (another tab or operator): re-sync instead of showing an error.
         if (res.error.status === 404) {
           setForceForbidden(false);
           void refresh();
@@ -156,9 +150,8 @@ export function DiscordLinkSection({ playerId, me }: { playerId: string; me: Vie
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="text-[13px] text-ink-3">Discord не привязан.</div>
             {isSelf ? (
-              // Адрес обслуживает API, а не маршрут Next: `ButtonLink` увёл бы
-              // переход в клиентскую навигацию, поэтому здесь обычный `<a>`
-              // с классами того же размера, что у вторичной кнопки (§6).
+              // Адрес обслуживает API, а не маршрут Next: `ButtonLink` увёл бы переход в клиентскую
+              // навигацию, поэтому обычный `<a>` с классами вторичной кнопки.
               <a
                 href={DISCORD_OAUTH_LOGIN_URL}
                 className="inline-flex h-7 items-center justify-center rounded-ctl border border-line bg-raised px-2.5 text-2xs font-medium text-ink no-underline transition-colors duration-150 hover:bg-line-2"

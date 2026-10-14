@@ -191,15 +191,13 @@ function mockFetch(
         new Response(JSON.stringify({ ...PREVIEW_RESPONSE, embed }), { status: 200 }),
       );
     }
-    // DISCORD-5 (#152): the role-mappings section mounted by the page loads its
-    // own data; without these branches every page test would reject here.
+    // The role-mappings section loads its own data; without these branches every page test would reject here.
     if (url.endsWith('/api/v1/integrations/discord/role-mappings') && init?.method === undefined) {
       return Promise.resolve(
         new Response(JSON.stringify({ items: [], status: null }), { status: 200 }),
       );
     }
-    // DISCORD-6 (#153): the page now mounts DiscordStatusChannelsSection, which
-    // fetches on mount. This router rejects anything unstubbed, so it needs the route.
+    // DiscordStatusChannelsSection fetches on mount; this router rejects anything unstubbed, so it needs the route.
     if (
       url.endsWith('/api/v1/integrations/discord/status-channels') &&
       init?.method === undefined
@@ -318,17 +316,12 @@ describe('Синхронизация ролей', () => {
 
 describe('фоновый опрос не затирает несохранённые правки формы бота (#705)', () => {
   it('keeps an in-progress Guild ID edit across a background poll', async () => {
-    // Fake timers must be installed before the component mounts, so the
-    // page's own `setInterval(load, POLL_MS)` is the one advanced below —
-    // installing them after mount would leave that interval running on the
-    // real clock and the test would pass regardless of the fix.
+    // Fake timers must be installed before mount so the page's own `setInterval(load, POLL_MS)` is the one advanced.
     vi.useFakeTimers();
     try {
       vi.stubGlobal('fetch', mockFetch());
       render(<DiscordIntegrationPage />);
-      // The initial load is two `Promise.all`-ed fetches already resolved by
-      // the mock; flush their microtasks without relying on real-timer-based
-      // `findBy*` polling.
+      // Flush the microtasks of the initial two fetches without real-timer-based `findBy*` polling.
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
       });

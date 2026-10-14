@@ -3,11 +3,6 @@
  * stream, watched by both the per-server "update game" button and the
  * fleet-wide depot update modal (both publish into the same
  * `depot:progress` Redis stream; see apps/api/src/lib/depot-progress.ts).
- *
- * Uses a real Redis connection (not a stub) because the route's
- * correctness hinges on actual Stream semantics: xrange backfill ordering,
- * blocking xread live-tail, and telling a stale backfilled 'done' sentinel
- * apart from a live one.
  */
 
 import Fastify from 'fastify';

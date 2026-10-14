@@ -7,9 +7,8 @@ import { z } from 'zod';
 import { idParam } from '../lib/id-param.js';
 import { requestUser } from '../lib/request-user.js';
 
-// `role_expiring` (VIPSUB-4, #170) is deliberately NOT creatable here: the one
-// system rule is seeded by migration 0092 and its events are produced by
-// worker-role-expirer's reminder tick.
+// `role_expiring` is deliberately NOT creatable here: the one system rule is seeded by a migration
+// and its events are produced by worker-role-expirer's reminder tick.
 const ALERT_RULE_TYPES = [
   'server_crashed',
   'unusual_activity',
@@ -37,7 +36,7 @@ interface ConfigIssue {
 /**
  * Per-type config requirements the alert engine relies on. A rule whose config
  * fails them never fires (the engine silently returns null), so both create
- * and update (#81) must reject such a config instead of storing it.
+ * and update must reject such a config instead of storing it.
  *
  * @param type - the rule's type (for an update: the stored, immutable type).
  * @param config - the candidate config object.
@@ -258,7 +257,7 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
       // `role_expiring` reminders are admin-audience alerts: hidden unless the
       // caller holds can_assign_roles (mirrors the live-bus frame gating).
       const canAssignRoles = requestUser(req).permissions.canAssignRoles;
-      // `admin_login_new_ip` alerts (#19) record the admin's address; it is
+      // `admin_login_new_ip` alerts record the admin's address; it is
       // an IP like any other and stays behind player:view_ips.
       const canViewIps = requestUser(req).permissions.permissions.has('player:view_ips');
       const ruleFilter = req.query.rule_id ? eq(alertEvents.ruleId, req.query.rule_id) : undefined;

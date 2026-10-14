@@ -1,5 +1,5 @@
 /**
- * Issue #30 (finding #1254): Redis is reachable by every local process and by
+ * Redis is reachable by every local process and by
  * the RNSquadJS sidecar, so a `session:<sha256(token)>` entry must not be able
  * to grant a session on its own — neither a forged entry for a token of the
  * attacker's choosing nor a tampered entry of the attacker's own session.

@@ -118,9 +118,8 @@ describe('buildGeoLite2DownloadUrl', () => {
     expect(url).toBe(
       'https://download.maxmind.com/geoip/databases/GeoLite2-City/download?suffix=tar.gz',
     );
-    // Regression guard for the legacy `app/geoip_download?license_key=...`
-    // endpoint, which leaked the license key into the query string (and so
-    // into access logs, proxies and request history).
+    // Regression guard for the legacy `app/geoip_download?license_key=...` endpoint, which leaked
+    // the license key into the query string (and so into access logs, proxies and request history).
     expect(url).not.toContain('license_key');
   });
 });
@@ -170,8 +169,6 @@ describe('refreshGeoLite2Db', () => {
   });
 
   it('skips the download when the account id is missing, even with a license key', async () => {
-    // MaxMind's current API authenticates with account id + license key
-    // together; a license key alone can no longer authenticate.
     const result = await refreshGeoLite2Db(
       makeOptions({ credentials: { accountId: null, licenseKey: 'lic-1' } }),
     );

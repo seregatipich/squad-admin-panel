@@ -22,10 +22,10 @@ export const LICENSE_KEY_MASK = '********';
  *
  * Deliberately BYPASSES `writeVersion` (server-configs.ts): the plaintext key
  * must never enter `config_versions` (its read permission, `config:view`, is
- * weaker than `server:edit_settings`), and `License.cfg` is a
- * `requires_restart` file, so no reload signal must be fired. Instead a MASKED
- * copy (`LicenseKey=********`, or the detach placeholder) is inserted as the
- * history row, deduped against the current tip by sha256.
+ * weaker than `server:edit_settings`), and `License.cfg` is a `requires_restart`
+ * file, so no reload signal must be fired. A MASKED copy (`LicenseKey=********`,
+ * or the detach placeholder) is inserted as the history row, deduped against the
+ * current tip by sha256.
  *
  * @param app - Fastify instance (db, bridge, encryptionKey).
  * @param serverId - Target server uuid; its credentials row is re-read here.

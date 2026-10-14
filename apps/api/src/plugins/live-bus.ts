@@ -73,7 +73,7 @@ function isLiveEventType(type: unknown): type is LiveEvent['type'] {
  * Checks the envelope of a frame read from the Redis `live-bus` channel:
  * workers publish there without the API's types, so a frame is forwarded only
  * when its `type` is a known LiveEvent type, `ts` is a string and `data` an
- * object (#37). The per-type payload shape is not validated.
+ * object. The per-type payload shape is not validated.
  */
 function toLiveFrame(frame: unknown): (LiveEvent & { _origin?: string }) | null {
   if (typeof frame !== 'object' || frame === null) return null;
@@ -86,7 +86,7 @@ function toLiveFrame(frame: unknown): (LiveEvent & { _origin?: string }) | null 
 const LIVE_BUS_CHANNEL = 'live-bus';
 const RCON_STATUS_CHANNEL = 'rcon:status:changed';
 
-/** Shape of an `rcon:status:changed` message; checked rather than cast (#1301). */
+/** Shape of an `rcon:status:changed` message; checked rather than cast. */
 const rconStatusMessage = z.object({
   server_id: z.string().min(1),
   state: z.string().min(1),
@@ -105,12 +105,9 @@ export default fp(async (app) => {
   const emitter = new EventEmitter();
   emitter.setMaxListeners(1024);
 
-  // Identifies events this instance already delivered to local subscribers
-  // via `localEmit`, so the Redis round-trip echo of our own publish (this
-  // instance is both publisher and subscriber of LIVE_BUS_CHANNEL) can be
-  // recognized and skipped instead of delivering every local publish twice.
-  // Events tagged with another instance's id (or untagged, e.g. published
-  // directly by a worker) are still emitted for cross-process fan-out.
+  // Tags events this instance already delivered locally via `localEmit`, so the Redis echo of our own
+  // publish (we both publish and subscribe LIVE_BUS_CHANNEL) is skipped. Events tagged with another
+  // instance's id (or untagged, e.g. from a worker) are still emitted for cross-process fan-out.
   const instanceId = randomUUID();
   // How `publish` serialises the tag below: `JSON.stringify` emits no spaces.
   const ownOriginTag = `"_origin":"${instanceId}"`;

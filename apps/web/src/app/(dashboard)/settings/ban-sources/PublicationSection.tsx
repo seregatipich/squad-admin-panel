@@ -31,16 +31,11 @@ const SCOPE_OPTIONS: ReadonlyArray<{ value: PublishScope; label: string }> = [
 ];
 
 /**
- * «Публикация банлиста» (CBAN-5) — секция на `/settings/ban-sources`
- * управляющая outbound-федерацией: master-свитч и выбор, что публиковать
- * (все активные баны / только перманентные). Источник данных для другого
- * инстанса панели — `GET /api/v1/public/banlist`, требующий API-токен со
- * scope `banlist:read`. Скрывается целиком для пользователей без
- * `can_manage_ban_sources` (эндпоинт настроек отвечает 401/403).
+ * «Публикация банлиста» — секция на `/settings/ban-sources` для outbound-федерации: master-свитч и выбор, что публиковать
+ * (все активные баны или только перманентные). Источник для другого инстанса — `GET /api/v1/public/banlist` (токен со scope `banlist:read`).
+ * Скрыта для пользователей без `can_manage_ban_sources`.
  *
- * Переключатель и радиокнопки применяются не сразу, а по кнопке «Сохранить»:
- * выключение публикации мгновенно обрывает выдачу чужому инстансу, и такой
- * шаг оператор должен подтвердить осознанно.
+ * Изменения применяются по кнопке «Сохранить»: выключение публикации сразу обрывает выдачу чужому инстансу.
  */
 export function PublicationSection() {
   const [settings, setSettings] = useState<PublicationSettings | null>(null);
@@ -115,9 +110,7 @@ export function PublicationSection() {
     );
   }
   if (!settings) {
-    // A failed GET that isn't 401/403 (network error, 5xx) must not make the
-    // whole section vanish for a user who does have can_manage_ban_sources —
-    // they need the error and a way to retry (#676).
+    // A failed GET that is not 401/403 must show the error and a retry, not hide the section.
     if (error) {
       return (
         <Card>

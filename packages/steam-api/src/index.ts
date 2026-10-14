@@ -29,35 +29,27 @@ export interface SteamApiDeps {
   redis: Pick<Redis, 'get' | 'set'>;
   fetch?: typeof fetch;
   /**
-   * Deadline for each Steam Web API request, response body included
-   * (default {@link STEAM_REQUEST_TIMEOUT_MS}). On expiry the request is
-   * aborted with a `TimeoutError` and handled like any other failed request
-   * (its batch is skipped; the call resolves `null` when nothing was
-   * recovered) instead of waiting out undici's 300 s default against a hung
-   * api.steampowered.com.
+   * Deadline for each Steam Web API request, response body included (default
+   * {@link STEAM_REQUEST_TIMEOUT_MS}). On expiry the request is aborted with a `TimeoutError`
+   * and handled like any other failed request.
    */
   timeoutMs?: number;
   /**
-   * Skip the Redis cache read and always ask Steam (fresh results are still
-   * written back). For an explicit user-requested refresh, where a cached ban
-   * list up to {@link BANS_CACHE_TTL_SECONDS} old would make "refresh" a
-   * no-op; background refreshes keep the cache to spare the API key's quota.
+   * Skip the Redis cache read and always ask Steam (fresh results are still written back), for an
+   * explicit user refresh. Background refreshes keep the cache to spare the API key's quota.
    */
   bypassCache?: boolean;
 }
 
 export const STEAM_BATCH_SIZE = 100;
 export const SQUAD_APP_ID = 393380;
-/** Default per-request deadline for Steam Web API calls. */
 export const STEAM_REQUEST_TIMEOUT_MS = 10_000;
 
 const PROFILE_CACHE_PREFIX = 'steam-profile:';
 const PROFILE_CACHE_TTL_SECONDS = 60 * 60;
 const BANS_CACHE_PREFIX = 'steam-bans:';
-/** How long a fetched ban list is served from Redis. */
 export const BANS_CACHE_TTL_SECONDS = 6 * 60 * 60;
 const OWNED_GAMES_CACHE_PREFIX = 'steam-owned-games:';
-/** How long a known owned-games answer (Squad owned or not) is served from Redis. */
 export const OWNED_GAMES_CACHE_TTL_SECONDS = 24 * 60 * 60;
 /**
  * How long an unknown owned-games answer (`ownsSquad: null` — a private game
@@ -85,7 +77,6 @@ const playerSummariesSchema = z.object({
     .optional(),
 });
 
-/** What the profile cache stores: a malformed field falls back to its empty value instead of dropping the profile. */
 const cachedProfileSchema = z.object({
   persona: z.string().catch(''),
   avatarUrl: z.string().catch(''),
@@ -143,7 +134,6 @@ function uniqueIds(steamIds: readonly bigint[]): string[] {
   return [...new Set(steamIds.map(String))];
 }
 
-/** What the bans cache stores; an entry that does not match is refetched. */
 const cachedBanSchema = z.object({
   steamId64: z.string(),
   communityBanned: z.boolean(),
@@ -154,7 +144,6 @@ const cachedBanSchema = z.object({
   economyBan: z.string().nullable(),
 });
 
-/** What the owned-games cache stores; an entry that does not match is refetched. */
 const cachedOwnedGamesSchema = z.object({
   ownsSquad: z.boolean().nullable(),
   playtimeMinutes: z.number().nullable(),
@@ -238,10 +227,7 @@ export async function fetchSteamProfiles(
       hadFailure = true;
     }
   }
-  // Only report total failure when nothing at all was recovered, so callers
-  // keep their existing "null means the whole call failed" contract; a
-  // partial success from other batches/the cache is returned instead of
-  // being thrown away.
+  // Report total failure only when nothing at all was recovered; partial successes are returned.
   if (hadFailure && result.size === 0) return null;
   return result;
 }

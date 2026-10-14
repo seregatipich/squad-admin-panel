@@ -217,8 +217,7 @@ async function renderPage() {
 }
 
 /**
- * Секции страницы сгруппированы по вкладкам: содержимое неактивной вкладки
- * скрыто, пока не кликнуть её заголовок.
+ * Секции сгруппированы по вкладкам: содержимое неактивной скрыто, пока не кликнуть заголовок.
  */
 async function openTab(name: string) {
   const tab = await screen.findByRole('tab', { name });
@@ -228,7 +227,7 @@ async function openTab(name: string) {
 }
 
 describe('PlayerDetailPage', () => {
-  // Regression (#472): a decoded route id reached API paths unchecked.
+  // Regression: a decoded route id reached API paths unchecked.
   it('refuses a route id that is not a UUID without calling the API', async () => {
     const fetchMock = vi.fn(() => Promise.resolve(new Response('{}', { status: 200 })));
     vi.stubGlobal('fetch', fetchMock);

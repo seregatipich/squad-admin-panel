@@ -26,7 +26,7 @@ export type PaletteResult =
  * Returns the nav pages visible to `permissions` whose label or href match
  * `query` (case-insensitive substring). An empty query matches every visible
  * page. Items with `requiresEconomy` are visible only while `economyEnabled`
- * is true (ECON-5 #165), mirroring the sidebar filter.
+ * is true, mirroring the sidebar filter.
  */
 export function filterPageResults(
   groups: NavGroup[],
@@ -67,10 +67,8 @@ export function shouldSearchPlayers(query: string): boolean {
 /**
  * Event the palette listens on so any chrome can open it.
  *
- * The palette and the top bar are sibling Client Components under a Server
- * Component layout, which cannot pass a callback between them; a DOM event
- * crosses that boundary without wrapping the whole panel in a provider whose
- * only job is one boolean.
+ * The palette and the top bar are sibling Client Components under a Server Component layout, which cannot pass a
+ * callback between them; a DOM event crosses that boundary without a provider.
  */
 export const PALETTE_OPEN_EVENT = 'squad:command-palette-open';
 

@@ -77,10 +77,9 @@ export function periodsToRecompute(now: Date = new Date()): PeriodDescriptor[] {
   const today = utcDayKey(now);
   const yesterday = utcDayKey(new Date(now.getTime() - DAY_MS));
   const lastWeek = utcDayKey(new Date(now.getTime() - 7 * DAY_MS));
-  // A fixed 31-day lookback lands in the wrong month whenever the current
-  // month is shorter than 31 days (e.g. 3 March minus 31 days is 31 January,
-  // skipping February entirely) — computed from the calendar instead, one
-  // month before the first day of the current month.
+  // A fixed 31-day lookback lands in the wrong month whenever the current month is shorter than 31
+  // days (e.g. 3 March minus 31 days is 31 January, skipping February entirely) — computed from the
+  // calendar instead, one month before the first day of the current month.
   const [currentYear, currentMonth] = periodStartFor('month', today).split('-').map(Number) as [
     number,
     number,
@@ -109,18 +108,7 @@ export function periodsToRecompute(now: Date = new Date()): PeriodDescriptor[] {
 export interface RecomputePeriodInput {
   periodType: StatPeriodType;
   periodStart: string;
-  /**
-   * Explicit day window, overriding `periodDayRange(periodType, periodStart)`.
-   *
-   * Required for `period_type = 'season'` (LEAD-7, #178): a season is an
-   * arbitrary named interval, so its bounds cannot be derived from
-   * `periodStart` the way day/week/month can. `periodDayRange` returns `null`
-   * for `'season'`, which would otherwise widen the slice to all time and pull
-   * in events from outside the season.
-   *
-   * Both ends are inclusive: presence is matched on `day`, and matches on
-   * `started_at < toDay + 1 day`, so an event at 23:30 on `toDay` counts.
-   */
+  /** Explicit day window, overriding `periodDayRange(periodType, periodStart)`. */
   range?: DayRange;
 }
 
@@ -135,22 +123,15 @@ export async function recomputeLeaderboardPeriod(
     ? sql`WHERE day >= ${range.fromDay}::date AND day <= ${range.toDay}::date`
     : sql``;
   // The day bounds are UTC days everywhere else in this file (`utcDayKey`, and
-  // `player_daily_presence.day`), so the match window must be anchored to UTC
-  // too. Writing it as `${toDay}::date + INTERVAL '1 day'` yields a *local*
-  // timestamp, which on a non-UTC Postgres session slides the window by the
-  // offset and makes the presence and match halves of one period cover
-  // different spans. `AT TIME ZONE 'UTC'` pins both edges.
+  // `player_daily_presence.day`), so the match window must be anchored to UTC too.
   const matchesFilter = range
     ? sql`WHERE m.started_at >= (${range.fromDay}::date)::timestamp AT TIME ZONE 'UTC'
         AND m.started_at < (${range.toDay}::date + INTERVAL '1 day')::timestamp AT TIME ZONE 'UTC'`
     : sql``;
 
-  // One statement rewrites the period in place: rows whose numbers are
-  // unchanged are not touched, so a 15-minute recompute of `alltime` does not
-  // rewrite every row and all twelve of their indexes (#1140). The upsert and
-  // the delete of vanished rows see the same snapshot and hit disjoint rows
-  // (present in `computed` versus absent from it), so their order is
-  // irrelevant.
+  // One statement rewrites the period in place: rows whose numbers are unchanged are not touched,
+  // so a 15-minute recompute of `alltime` does not rewrite every row and all twelve of their
+  // indexes.
   return sql.begin(async (tx) => {
     const [result] = await tx<{ total: number }[]>`
       WITH settings AS (
@@ -296,15 +277,7 @@ export async function recomputeLeaderboardPeriod(
   });
 }
 
-/**
- * Recomputes several periods in sequence.
- *
- * Accepts `RecomputePeriodInput[]` rather than `PeriodDescriptor[]` so a
- * caller can mix the derived day/week/month/alltime descriptors from
- * `periodsToRecompute` with a season descriptor carrying an explicit `range`
- * (LEAD-7, #178). `PeriodDescriptor` is structurally assignable, so existing
- * callers are unaffected.
- */
+/** Recomputes several periods in sequence. */
 export async function recomputeLeaderboardPeriods(
   sql: postgres.Sql,
   periods: RecomputePeriodInput[],
@@ -317,10 +290,9 @@ export async function recomputeLeaderboardPeriods(
 }
 
 /**
- * One-shot combat backfill (DOSSIER-4 #191): recomputes the `month` stat
- * periods for the last `months` calendar months (current UTC month included,
- * counting backwards), so historical `match_players` combat data lands in
- * `player_stat_periods` without waiting for the regular tick to walk past it.
+ * One-shot combat backfill: recomputes the `month` stat periods for the last `months` calendar
+ * months (current UTC month included, counting backwards), so historical `match_players` combat
+ * data lands in `player_stat_periods` without waiting for the regular tick to walk past it.
  *
  * @param sql - postgres.js connection.
  * @param months - how many months to recompute; `<= 0` is a no-op.

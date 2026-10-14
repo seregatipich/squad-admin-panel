@@ -89,7 +89,7 @@ const whitelistRoutes: FastifyPluginAsync = async (app) => {
    * revoking panel sessions when the role loses panel access. Returns whether
    * the player's role actually changed (used to pick 201 vs. 200 no-op), or the
    * `whitelistRoleWriteDenial` refusal when the player holds the Owner role or,
-   * for a caller without `user:manage_roles`, any other role (#8).
+   * for a caller without `user:manage_roles`, any other role.
    */
   async function assignWhitelistRole(
     req: FastifyRequest,
@@ -183,7 +183,7 @@ const whitelistRoutes: FastifyPluginAsync = async (app) => {
         if (!role) return reply.code(404).send({ error: 'role_not_found' });
         if (isOwnerRole(role)) return reply.code(403).send({ error: 'owner_role_forbidden' });
         // The whitelist role is what every `whitelist:edit` holder can hand out,
-        // so choosing it is role management (#8).
+        // so choosing it is role management.
         if (roleId !== before.whitelist_role_id && !callerCanManageRoles(req)) {
           return reply.code(403).send({ error: 'role_assignment_forbidden' });
         }
@@ -301,7 +301,7 @@ const whitelistRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(413).send({ error: 'too_many_rows', max_rows: IMPORT_MAX_ROWS });
       }
       const result: ImportResult = { total_rows: lines.length, imported: 0, skipped: [] };
-      // First pass: shape checks and in-file duplicates, no queries (#377).
+      // First pass: shape checks and in-file duplicates, no queries.
       const candidates: Array<{
         line: number;
         raw: string;
@@ -413,7 +413,7 @@ const whitelistRoutes: FastifyPluginAsync = async (app) => {
         if (changes.length === 0) return;
         // One batched UPDATE and one Admins.cfg fan-out for the whole file:
         // the sync regenerates every server's file from the current roles, so
-        // a task per imported row only repeated the same work (#377).
+        // a task per imported row only repeated the same work.
         const values = sql.join(
           changes.map((change) => sql`(${change.playerId}::uuid, ${change.comment}::text)`),
           sql`, `,

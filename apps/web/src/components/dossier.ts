@@ -1,11 +1,6 @@
 /**
- * DOSSIER-6 (#193): types, formatters and sorters behind the «Досье» block —
- * the player card's and the operator's own on «Аккаунт».
- *
- * Every conditional the four tabs need lives here rather than in the `.tsx`
- * files, so the feature's behaviour is unit-covered and the components stay
- * declarative. The shapes mirror the consolidated payload of
- * `GET /api/v1/players/:playerId/dossier` field for field.
+ * Types, formatters and sorters behind the «Досье» block. Every conditional the four tabs need lives here, so it is unit-covered and
+ * the components stay declarative. The shapes mirror `GET /api/v1/players/:playerId/dossier` field for field.
  */
 
 /** Default `weaponsLimit` sent to the dossier route (its own default is 20). */
@@ -20,12 +15,7 @@ export const VEHICLE_UNCATALOGUED_HINT = 'Нет в каталоге техни�
 /** Replaces the server selector on the tabs whose aggregates carry no server dimension. */
 export const LIFETIME_ONLY_NOTE = 'Пожизненно, без разбивки по серверам';
 
-/**
- * Body of the RNSquadJS sub-section. STATS-4 (#71) shipped
- * `GET /api/v1/servers/:id/rnsquadjs`, but that route is per-server sidecar
- * status; no per-player RNSquadJS aggregate exists, so this tab still has
- * nothing to read.
- */
+/** Body of the RNSquadJS sub-section. No per-player RNSquadJS aggregate exists (`GET /api/v1/servers/:id/rnsquadjs` is per-server sidecar status), so this tab has nothing to read. */
 export const RNSQUADJS_UNAVAILABLE = 'Данные RNSquadJS недоступны';
 
 export interface DossierSkill {

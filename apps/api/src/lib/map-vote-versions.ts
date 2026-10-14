@@ -5,14 +5,12 @@ import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 /**
- * Filename the map-vote screen's history is stored under in `config_versions`
- * — the same table, chain and author columns the config editor uses, so a
- * change made on that screen is versioned exactly like a change to a `.cfg`.
+ * Filename the map-vote screen's history is stored under in `config_versions`,
+ * so its changes are versioned like a `.cfg` change.
  *
- * It is deliberately NOT one of `ALLOWED_CONFIG_FILES`: map auto-selection
- * writes no file on the game server (the scheduler applies the pick over RCON
- * with `AdminSetNextLayer`), so `/configs` must never list it, offer it for
- * editing, or sweep it for drift against a disk that has no such file.
+ * Deliberately NOT one of `ALLOWED_CONFIG_FILES`: map auto-selection writes no
+ * file on the game server (the scheduler applies the pick over RCON), so
+ * `/configs` must never list it, offer it for editing, or check it for drift.
  */
 export const MAP_VOTE_VERSION_FILENAME = 'map-vote.json';
 
@@ -36,12 +34,9 @@ const snapshotSchema = z.object({
 export type MapVoteSnapshot = z.infer<typeof snapshotSchema>;
 
 /**
- * Renders a snapshot as the stored version content.
- *
- * Candidates are sorted by layer name and the key order is fixed, so two saves
- * that describe the same pool produce byte-identical content — otherwise the
- * sha256 comparison below would record a new version every time the UI
- * happened to send its rows in another order.
+ * Renders a snapshot as the stored version content. Candidates are sorted by
+ * layer name and the key order is fixed, so saves describing the same pool are
+ * byte-identical and the sha256 comparison does not record a spurious version.
  */
 function serializeMapVoteSnapshot(snapshot: MapVoteSnapshot): string {
   const ordered = {
@@ -87,12 +82,9 @@ export interface RecordMapVoteVersionResult {
 }
 
 /**
- * Appends one map-vote version, chained to the previous one.
- *
- * A save that changes nothing writes no row: the screen sends the whole form
- * on every click, and an unchanged history is more useful than one padded
- * with identical entries. Failure here must never fail the save that already
- * happened — the caller keeps its 200 and the history simply misses an entry.
+ * Appends one map-vote version, chained to the previous one. A save that changes
+ * nothing writes no row. Failure here must never fail the save that already
+ * happened: the caller keeps its 200 and the history simply misses an entry.
  */
 export async function recordMapVoteVersion(
   db: DatabaseClient,
@@ -127,8 +119,7 @@ export async function recordMapVoteVersion(
       sha256: sha,
       parentVersionId: tip?.id ?? null,
       authorPlayerId: input.authorPlayerId,
-      // The table requires an author, and a player id alone satisfies it; the
-      // label is what a system-issued restore or a token write falls back to.
+      // The table requires an author; a system restore or token write falls back to the label.
       authorLabel: input.authorPlayerId ? null : 'panel',
       authorIp: input.authorIp,
       message: input.message,

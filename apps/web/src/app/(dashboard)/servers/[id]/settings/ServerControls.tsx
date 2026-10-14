@@ -46,14 +46,8 @@ const ACTION_LABEL: Record<Lifecycle, string> = {
 const POLL_INTERVAL_MS = 3000;
 
 /**
- * Управление жизненным циклом сервера: старт, стоп (обычный и принудительный),
- * рестарт, обновление игры и удаление.
- *
- * Живёт в «Настройках», а не на обзоре: к кнопкам обращаются редко, а обзор
- * отдан тому, что меняется во время матча. Статус сервера нужен только для
- * того, чтобы включать и выключать кнопки, поэтому компонент сам опрашивает
- * `GET /api/v1/servers/:id` и слушает `server.status` — после старта кнопки
- * переключаются без перезагрузки страницы.
+ * Управление жизненным циклом сервера: старт, стоп (обычный и принудительный), рестарт, обновление игры и удаление.
+ * Статус нужен только для включения кнопок, поэтому компонент опрашивает `GET /api/v1/servers/:id` и слушает `server.status`.
  *
  * @param serverId — uuid сервера.
  */
@@ -69,12 +63,8 @@ export function ServerControls({ serverId }: { serverId: string }) {
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [updateRunning, setUpdateRunning] = useState(false);
 
-  // `server.status` already pushes every status change live (below); this
-  // poll is only a backstop, so it skips ticks while the tab is hidden instead
-  // of hammering the bridge/docker daemon for a screen no one is watching
-  // (#641). The hook also never lets a tick overlap a request still in flight:
-  // the route is expensive (containerInspect + docker stats via the privileged
-  // bridge) and must not pile up behind a slow response.
+  // `server.status` already pushes changes live; this poll is a backstop that skips hidden-tab ticks and never overlaps an in-flight
+  // request (containerInspect + docker stats via the bridge are expensive).
   const snapshot = useApiResource<ServerDetail>(`/api/v1/servers/${serverId}`, {
     intervalMs: POLL_INTERVAL_MS,
     pauseWhenHidden: true,
@@ -146,8 +136,7 @@ export function ServerControls({ serverId }: { serverId: string }) {
       });
       if (!r.ok) {
         const body = r.error.jsonBody<{ error?: string; server_ids?: string[] }>();
-        // The depot is one volume shared by every server on the host, so the
-        // API refuses while any other server is live (#20).
+        // The depot is shared by every server, so the API refuses while any other is live.
         if (body?.error === 'servers_running') {
           setErr(
             `Обновление меняет общий depot всех серверов хоста. Сначала остановите запущенные серверы: ${body.server_ids?.length ?? 0}.`,

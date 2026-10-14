@@ -46,8 +46,7 @@ export async function recomputeCoplayWindow(
   // The window's buckets are reconciled, not deleted and re-inserted: a bucket
   // whose values did not change is not rewritten (the settled yesterday, every
   // hour), one that changed is updated in place, and one the session data no
-  // longer produces is deleted. The hourly rebuild used to rewrite every pair
-  // row of two days, which is a day-sized burst of dead tuples per hour.
+  // longer produces is deleted. This avoids a day-sized burst of dead tuples per hour.
   return sql.begin(async (tx) => {
     const [result] = await tx`
       WITH new_rows AS (

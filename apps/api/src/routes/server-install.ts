@@ -28,29 +28,25 @@ import { sendUnlessStalled } from '../lib/ws-send.js';
 const paramsSchema = z.object({ id: z.guid() });
 
 /**
- * Statuses an install may start from (#290): a new or restored server
+ * Statuses an install may start from: a new or restored server
  * (`pending`) or a failed attempt. Installing over a server that already has
  * a container would re-seed every config file over the operator's edits.
  */
 const INSTALLABLE_STATUSES = ['pending', 'failed'] as const;
 
 /**
- * How often a running install refreshes `servers.updated_at` (#290). The
+ * How often a running install refreshes `servers.updated_at`. The
  * status reconciler fails an `installing` row whose `updated_at` is older than
  * `STALE_INSTALL_AFTER_MS` (30 min), and a first depot download alone can take
  * about 25 min, so a live install must keep proving it is alive.
  */
 export const INSTALL_HEARTBEAT_MS = 60_000;
 
-// For bind-mounted squad-depot volumes, Docker does not populate the
-// /var/lib/docker/volumes/${name}/_data stub directory, so reads through
-// it return ENOENT. PANEL_DEPOT_HOST_PATH overrides the root with the
-// actual bind-mount source (e.g. ${DATA_DIR}/depot). Same env var is
-// respected by the Go bridge at apps/bridge/internal/fsx/fsx.go.
-//
-// Resolved on every call so tests can override via vi.stubEnv without a
-// dynamic module reload; in production the env var is set once at boot by
-// docker-compose / the systemd unit, so the extra lookup is free.
+// Bind-mounted squad-depot volumes leave Docker's /var/lib/docker/volumes/${name}/_data stub
+// directory empty, so reads through it return ENOENT. PANEL_DEPOT_HOST_PATH overrides the root with
+// the actual bind-mount source (e.g. ${DATA_DIR}/depot); the Go bridge respects it too
+// (apps/bridge/internal/fsx/fsx.go). Resolved on every call so tests can override it via vi.stubEnv
+// without a module reload.
 function depotHostRoot(): string {
   const v = process.env.PANEL_DEPOT_HOST_PATH;
   return v && v !== '' ? v : `/var/lib/docker/volumes/${DEPOT_VOLUME_NAME}/_data`;
@@ -62,7 +58,7 @@ function depotMarker(): string {
 
 /**
  * Directory holding the SteamCMD depot's default `ServerConfig` templates.
- * Exported for the CFG-2 (#64) reset-to-depot-default route in
+ * Exported for the reset-to-depot-default route in
  * `server-configs.ts`, which re-seeds a single file from the same templates
  * (and re-applies the same Rcon/Server rewrites) as the installer.
  */
@@ -144,11 +140,10 @@ async function seedConfigs(
     }
     const seedFile = async (db: Pick<DatabaseClient, 'insert'>, protectedContent: string) => {
       await app.bridge.fileAtomicWrite({ path: `${destDir}/${file}`, content: protectedContent });
-      // Create the initial config_versions row so History / Blame / Diff
-      // are meaningful from day one. author_user_id=NULL means "system"
-      // (installer, not a logged-in user). Next human PUT becomes v2.
-      // #10: the history row keeps the RCON password masked; the sha still
-      // describes the disk bytes so drift detection compares like with like.
+      // Create the initial config_versions row so History / Blame / Diff are meaningful from day
+      // one. author_user_id=NULL means "system" (the installer); the next human PUT becomes v2. The
+      // history row keeps the RCON password masked; the sha still describes the disk bytes so drift
+      // detection compares like with like.
       await db.insert(configVersions).values({
         serverId,
         filename: file,
@@ -287,7 +282,7 @@ async function runInstall(
     }
   }
 
-  // #20: every Squad container mounts the one shared depot volume. A depot
+  // Every Squad container mounts the one shared depot volume. A depot
   // update may have started after the request-time check; booting now would
   // run the server on a half-written install, so fail the install instead.
   if ((await app.redis.get('depot:updating')) !== null) {
@@ -347,7 +342,7 @@ async function runInstall(
   // swallowed — the server is already running and the install must succeed.
   // The sidecar's read-only Logs bind source needs no preparation: `docker run
   // -v` creates a missing source directory, exactly as on start/restart
-  // (servers.ts). The bridge refuses file writes under saved/ (#1352).
+  // (servers.ts). The bridge refuses file writes under saved/.
   try {
     const sidecar = await relaunchSidecar(app, serverId);
     emit('sidecar', `rnsquadjs sidecar ${sidecar.containerId} started (${sidecar.mode})`);
@@ -380,7 +375,7 @@ export function rewriteRconCfg(existing: string, opts: { port: number; password:
 }
 
 export function rewriteServerCfg(existing: string, displayName: string): string {
-  // #293: display_name is validated (no quotes/CR/LF) at the zod schema, but
+  // display_name is validated (no quotes/CR/LF) at the zod schema, but
   // this is the last line of defense before it becomes a raw Server.cfg
   // directive — strip anything that could break out of the ServerName value
   // or inject additional lines.
@@ -428,7 +423,7 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
       if ((await app.redis.get('depot:updating')) !== null) {
         return reply.code(409).send({ error: 'depot_update_in_progress' });
       }
-      // #290: claim the server with one conditional UPDATE, so a double click
+      // Claim the server with one conditional UPDATE, so a double click
       // or a retrying client cannot start two installs, and an installed
       // server is never re-seeded over its operator's config edits.
       const claimed = await app.db
@@ -453,7 +448,7 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
           ? { error: 'install_in_progress' }
           : { error: 'server_not_installable', status: current.status };
       }
-      // #292: a retry must not replay the previous attempt's terminal line.
+      // A retry must not replay the previous attempt's terminal line.
       app.installProgress.reset(id);
       const actorPlayerId = requestUser(req).playerId;
       const actor = { kind: 'steam' as const, playerId: actorPlayerId, tokenId: null };
@@ -605,7 +600,7 @@ const serverInstallRoutes: FastifyPluginAsync = async (app) => {
       for (const line of snapshot) {
         if (!sendUnlessStalled(socket, JSON.stringify(line))) return;
       }
-      // #292: an install that ended before the socket connected publishes no
+      // An install that ended before the socket connected publishes no
       // further line, so the terminal frame must come from the snapshot.
       const last = snapshot.at(-1);
       if (last && (last.step === 'done' || last.step === 'error')) {

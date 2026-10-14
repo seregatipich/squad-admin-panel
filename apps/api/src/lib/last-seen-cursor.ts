@@ -4,9 +4,8 @@
  * Wire format: `<last_seen_at µs since epoch>_<player id>`.
  *
  * Microseconds, not `Date.getTime()` milliseconds: `last_seen_at` is a
- * microsecond `timestamptz` (often `DEFAULT now()`), and a millisecond key made
- * ascending pages repeat the cursor row and descending pages skip rows sharing
- * its millisecond (#352).
+ * microsecond `timestamptz`, and a millisecond key made ascending pages repeat
+ * the cursor row and descending pages skip rows sharing its millisecond.
  */
 import { splitUuidCursor } from './cursor.js';
 
@@ -28,8 +27,8 @@ export function encodeLastSeenCursor(row: LastSeenCursor): string {
  * Parses a client-supplied cursor.
  *
  * @returns the decoded cursor, or `null` when it is malformed or out of range
- * (a value past the bound would overflow bigint or `timestamptz` in Postgres
- * and answer 500 instead of 400, #353).
+ * (a value past the bound would overflow bigint or `timestamptz` in Postgres and
+ * answer 500 instead of 400).
  */
 export function parseLastSeenCursor(raw: string): LastSeenCursor | null {
   const parts = splitUuidCursor(raw);

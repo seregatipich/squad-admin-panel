@@ -126,7 +126,7 @@ describe('status-reconciler tick', () => {
 
     const [row] = await h.db.select().from(servers).where(eq(servers.id, id));
     expect(row?.status).toBe('running');
-    // #78: the reconciler must not replace the Docker container id with a PID.
+    // the reconciler must not replace the Docker container id with a PID.
     expect(row?.containerId).toBe('docker-container-abc');
   });
 
@@ -459,13 +459,9 @@ describe('reconciler — fail-safe behavior', () => {
       .set({ status: 'starting', updatedAt: new Date() })
       .where(eq(servers.id, slowId));
 
-    // Deterministic stand-in for a slow bridge call: the slow server's inspect
-    // only returns after the fast server's inspect has completed, and the fast
-    // one only completes once the slow one is in flight. A tick that inspected
-    // servers one at a time, in either order, would leave its first call
-    // waiting on one that never starts; the bounded waits turn that into a
-    // failed assertion instead of a hang, and a parallel tick never waits on
-    // the timer at all.
+    // Deterministic stand-in for a slow bridge call: the slow server's inspect only returns after the
+    // fast one's completes, and vice versa, so a sequential tick would wait forever; bounded waits
+    // turn that into a failed assertion, and a parallel tick never waits on the timer.
     let markSlowInFlight = (): void => undefined;
     const slowInFlight = new Promise<void>((resolve) => {
       markSlowInFlight = resolve;
@@ -518,10 +514,8 @@ describe('reconciler — fail-safe behavior', () => {
   });
 
   it('runs an immediate recovery tick on plugin ready (api-restart scenario)', async () => {
-    // The harness already registered the plugin with onReady-fired tick before
-    // this test runs. Re-create the same scenario by inserting a stuck row,
-    // then re-running the recovery via the public tickNow handle — this is
-    // the exact code path onReady invokes on a fresh process.
+    // The harness already ran the onReady tick; re-create the scenario by inserting a stuck row and
+    // re-running recovery via tickNow, the code path onReady invokes on a fresh process.
     const id = await createServer();
     await h.db
       .update(servers)
@@ -547,8 +541,7 @@ describe('reconciler — fail-safe behavior', () => {
 
 describe('GET /api/v1/health/reconciler', () => {
   it('returns stats including stuck servers and a healthy flag', async () => {
-    // #246: this route now requires host:view (previously unguarded under the
-    // fail-open default), so requests need the owner cookie.
+    // This route requires host:view, so requests need the owner cookie.
     const cookie = await loginAsOwner(h);
     const id = await createServer();
     const oldUpdate = new Date(Date.now() - 5 * 60_000);
@@ -571,9 +564,8 @@ describe('GET /api/v1/health/reconciler', () => {
       healthy: boolean;
     }>();
     expect(body.last_tick_at).not.toBeNull();
-    // After a successful tick the row was flipped to 'running' (default
-    // FakeBridge inspect returns running=true), so it's no longer stuck.
-    // Re-stick it and inspect again to verify the stuck path is observable.
+    // After a successful tick the row is 'running' (FakeBridge inspect), so it is no longer stuck;
+    // re-stick it to verify the stuck path is observable.
     await h.db
       .update(servers)
       .set({ status: 'stopping', updatedAt: oldUpdate })

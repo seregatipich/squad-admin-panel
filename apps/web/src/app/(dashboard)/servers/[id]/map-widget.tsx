@@ -54,7 +54,6 @@ type PickerMode = 'next' | 'change' | null;
 
 const NO_LAYERS: CatalogLayer[] = [];
 
-/** Служебный ярлык над значением — единственное место, где разрешён капслок (§1). */
 function MapSlot({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="rounded-ctl border border-line bg-raised p-3">
@@ -65,13 +64,11 @@ function MapSlot({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * ROT-3 (#146): current/next-map widget for the server detail page. Shows
- * the current layer (map/gamemode/elapsed match time) and the next layer —
- * "По ротации" when Squad hasn't got one queued (`ShowNextMap` → "to be
- * voted"). When `canChangeMap` (the `changemap` squad permission) is set,
- * renders three gated actions: queue a next layer, change the layer now
- * (with a reset warning), and end the current match — each backed by
- * `POST /api/v1/servers/:serverId/map/{next,change,end-match}`.
+ * Current/next-map widget for the server detail page. Shows the current layer
+ * (map/gamemode/elapsed match time) and the next layer, "По ротации" when Squad has none
+ * queued. When `canChangeMap` (the `changemap` squad permission) is set, renders three gated
+ * actions: queue a next layer, change the layer now (with a reset warning), and end the
+ * current match, each backed by `POST /api/v1/servers/:serverId/map/{next,change,end-match}`.
  */
 export const MapWidget = memo(function MapWidget({
   serverId,
@@ -125,10 +122,8 @@ export const MapWidget = memo(function MapWidget({
   );
   useLiveSubscription('rcon.status', onRconStatus);
   /*
-   * There is no `match.started`/`match.ended` live-bus event: nothing
-   * publishes it, so subscribing to it here was a dead listener
-   * (MATCHES-1296). A match starting or ending does reach the browser as a
-   * `server.events.appended` batch.
+   * There is no `match.started`/`match.ended` live-bus event: nothing publishes it. A match
+   * starting or ending reaches the browser as a `server.events.appended` batch.
    */
   const onEventsAppended = useCallback(
     (event: { data: { server_id: string | null; kinds: string[] } }) => {
@@ -332,8 +327,6 @@ export const MapWidget = memo(function MapWidget({
 
           <SearchField
             value={pickerQuery}
-            // Фильтр идёт по уже загруженному каталогу, запроса за ним нет —
-            // ждать паузы в наборе незачем.
             delay={0}
             onCommit={setPickerQuery}
             label="Поиск слоя"

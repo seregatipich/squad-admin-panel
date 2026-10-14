@@ -3,9 +3,7 @@ import { serverSettings, servers } from '@squad/db/schema';
 import { and, eq, isNull, ne, or } from 'drizzle-orm';
 
 /**
- * Cross-server port collision check shared by `POST /api/v1/servers`,
- * `PUT /api/v1/servers/:id/settings` and
- * `POST /api/v1/servers/archive/:id/restore`.
+ * Cross-server port collision check shared by server create, settings update and archive restore.
  *
  * Only active (not soft-deleted) `container` servers count: an archived
  * server holds no ports, and an external server lives on another host, so its

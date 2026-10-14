@@ -88,8 +88,7 @@ export function RosterRow({
             <span className="text-xs">роль</span>
           </span>
         ) : canTogglePriorityThis ? (
-          // Подпись скрыта визуально: колонка уже названа заголовком, но без
-          // доступного имени флажок нем для скринридера.
+          // Подпись скрыта визуально: без доступного имени флажок нем для скринридера.
           <Checkbox
             label={<span className="sr-only">Приоритет в очереди</span>}
             checked={member.has_priority}

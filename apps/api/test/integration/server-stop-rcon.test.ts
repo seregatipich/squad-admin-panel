@@ -121,7 +121,6 @@ describeIfDb('POST /api/v1/servers/:id/stop through worker-rcon', () => {
     const res = await stop(id);
 
     expect(res.statusCode).toBe(200);
-    // The successful broadcast is followed by the (shortened) grace period.
     expect(
       vi.mocked(globalThis.setTimeout).mock.calls.some(([, delay]) => delay === GRACE_PERIOD_MS),
     ).toBe(true);

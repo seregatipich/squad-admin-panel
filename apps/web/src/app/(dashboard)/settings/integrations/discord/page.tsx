@@ -108,10 +108,8 @@ export default function DiscordIntegrationPage() {
   const [enabled, setEnabled] = useState(false);
   const [botToken, setBotToken] = useState('');
   const [savingIntegration, setSavingIntegration] = useState(false);
-  // Guards the poll from clobbering an in-progress edit to Guild ID / enabled
-  // (finding #705): a ref (not state) so the always-running `load` closure
-  // below reads the latest value instead of the one from the first render.
-  // Cleared again once a save makes the form match the server.
+  // Guards the poll from clobbering an in-progress edit to Guild ID / enabled; a ref so the always-running `load` reads the latest value.
+  // Cleared once a save makes the form match the server.
   const formDirtyRef = useRef(false);
 
   const [newEventType, setNewEventType] = useState<DiscordEventType>('ban_issued');
@@ -132,7 +130,7 @@ export default function DiscordIntegrationPage() {
       ? { kind: 'err', text: (toBannerError(discord.error) as Error).message }
       : null);
 
-  // The poll syncs the form with the server unless the operator is editing it (#705).
+  // The poll syncs the form with the server unless the operator is editing it.
   useEffect(() => {
     if (integration === null || formDirtyRef.current) return;
     setGuildId(integration.guild_id ?? '');

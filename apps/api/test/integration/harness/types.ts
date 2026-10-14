@@ -29,7 +29,7 @@ export interface BuildAppOptions {
   reusePublicSchema?: boolean;
   /** Registers @fastify/swagger with the zod transform, as server.ts does, so `app.swagger()` works. */
   withOpenApi?: boolean;
-  /** DISCORD-6 (#153): raw Ed25519 public key the interactions route verifies against. */
+  /** Raw Ed25519 public key the interactions route verifies against. */
   discordInteractionsPublicKey?: string;
 }
 

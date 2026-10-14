@@ -22,11 +22,8 @@ export const servers = pgTable(
     description: text('description'),
     status: text('status').notNull().default('pending'),
     /**
-     * `container` — hosted by the panel (bridge-managed Docker container on
-     * this host); `external` — hosted elsewhere, reached only over RCON/A2S
-     * via `server_credentials.rcon_host`. External rows are excluded from
-     * every container-bound path (status reconciler, log tailing, config
-     * sync, install/start/stop) and stay `running` for as long as they exist.
+     * `container` — hosted by the panel (bridge-managed Docker container on this host); `external`
+     * — hosted elsewhere, reached only over RCON/A2S via `server_credentials.rcon_host`.
      */
     runtime: text('runtime').notNull().default('container'),
     containerId: text('container_id'),
@@ -34,11 +31,8 @@ export const servers = pgTable(
     timezone: text('timezone').notNull().default('UTC'),
     isCanary: boolean('is_canary').notNull().default(false),
     /**
-     * Discord channel whose name `apps/workers/discord` rewrites into this
-     * server's live status (DISCORD-6, #153). `null` — not configured, and the
-     * status-channel tick skips the server entirely. Stored as `text` because a
-     * Discord snowflake is an unsigned 64-bit id that does not fit `bigint`,
-     * matching `discord_role_mappings.discord_role_id`.
+     * Discord channel whose name `apps/workers/discord` rewrites into this server's live status.
+     * `null` — not configured, and the status-channel tick skips the server entirely.
      */
     statusChannelId: text('status_channel_id'),
     deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'date' }),

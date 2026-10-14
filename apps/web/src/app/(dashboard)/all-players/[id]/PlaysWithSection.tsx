@@ -22,9 +22,8 @@ import { coplayUrl, parseCoplayPartners } from './coplay';
 import { fmtDuration } from './presence';
 
 /**
- * ALT-6 co-play card block, gated by the existing panel_access API route.
- * Asks the API for exactly the partners it lists and no per-server split
- * (#453), validates the body (#456) and retries through the load effect (#451).
+ * Co-play card block, gated by the panel_access API route. Asks for exactly the partners it lists
+ * and no per-server split, validates the body and retries through the load effect.
  */
 export function PlaysWithSection({ playerId }: { playerId: string }) {
   const {

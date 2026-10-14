@@ -45,7 +45,6 @@ function renderDialog(action: 'warn' | 'kick' | 'ban' = 'ban', banSubject?: 'nic
 const subjectLabel = (value: string) =>
   BAN_SUBJECT_OPTIONS.find((o) => o.value === value)?.label ?? value;
 
-/** Выставить точный набор отмеченных видов: кликает только чекбоксы с неверным состоянием. */
 function checkOnly(...subjects: string[]) {
   const checked = new Set(subjects);
   for (const o of BAN_SUBJECT_OPTIONS) {
@@ -68,7 +67,6 @@ describe('QuickModerationDialog ban subject', () => {
 
   it('hides the duration picker once only rule kinds stay checked', async () => {
     renderDialog('ban');
-    // По умолчанию отмечен EOS — срок виден.
     expect(await screen.findByLabelText(/срок бана/i)).toBeTruthy();
 
     checkOnly('nick');
@@ -135,13 +133,11 @@ describe('QuickModerationDialog ban subject', () => {
     const eos = screen.getByLabelText(subjectLabel('eos')) as HTMLInputElement;
     expect(nick.checked).toBe(true);
     expect(eos.checked).toBe(false);
-    // Только вид-правило — срок бана не предлагается.
     expect(screen.queryByLabelText(/срок бана/i)).toBeNull();
   });
 });
 
 describe('QuickModerationDialog — несколько видов бана', () => {
-  /** Ответы на POST по очереди: по одному на вид бана. */
   function stubBulkSequence(...answers: Array<() => Response>) {
     const queue = [...answers];
     const fetchMock = vi.fn((input: RequestInfo | URL) => {

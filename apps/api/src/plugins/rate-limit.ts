@@ -1,7 +1,6 @@
 import rateLimit from '@fastify/rate-limit';
 import type { FastifyInstance } from 'fastify';
 
-/** Per-route budget for one client (IP + player), counted after authentication. */
 const ROUTE_RATE_LIMIT_MAX = 1200;
 /**
  * Per-IP budget counted before authentication. Generous enough for several
@@ -12,7 +11,6 @@ const PRE_AUTH_RATE_LIMIT_MAX = 3000;
 const RATE_LIMIT_WINDOW = '1 minute';
 
 export interface RateLimitOptions {
-  /** Overrides {@link PRE_AUTH_RATE_LIMIT_MAX}; used by tests. */
   preAuthMax?: number;
 }
 
@@ -23,7 +21,7 @@ export interface RateLimitOptions {
  * `onRequest` hook, and Fastify runs route-level hooks after the global ones.
  * The global auth hook answers 401 itself, so an unauthenticated request never
  * reaches that limiter — yet it already cost a Redis GET plus a Postgres
- * SELECT for its cookie or bearer token (#1234). A second, instance-level hook
+ * SELECT for its cookie or bearer token. A second, instance-level hook
  * registered here, ahead of the auth hook, counts every request per client IP
  * and answers 429 before any credential lookup.
  *

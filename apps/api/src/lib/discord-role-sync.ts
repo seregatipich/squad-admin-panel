@@ -9,15 +9,13 @@ import type { FastifyBaseLogger } from 'fastify';
 import type Redis from 'ioredis';
 
 /**
- * Publishes a role-sync request for `apps/workers/discord` to pick up
- * (DISCORD-5, #152).
+ * Publishes a role-sync request for `apps/workers/discord` to pick up.
  *
- * Deliberately best-effort and never throwing: it runs *after* the role-change
- * transaction has committed, so a Redis blip here must not turn a successful
- * role assignment into a 500. The worker's hourly reconcile tick re-derives
- * every linked player's Discord roles, so a dropped request self-heals within
- * an hour — which is why this does not use the transactional-outbox machinery
- * that `admins-cfg-sync.ts` needs.
+ * Best-effort and never throwing: it runs *after* the role-change transaction
+ * committed, so a Redis blip must not turn a successful role assignment into a
+ * 500. The worker's hourly reconcile re-derives every linked player's Discord
+ * roles, so a dropped request self-heals — which is why this does not use the
+ * transactional outbox that `admins-cfg-sync.ts` needs.
  *
  * @param redis  Redis client used for the XADD.
  * @param playerId Player whose Discord roles must be re-derived, or `null` to

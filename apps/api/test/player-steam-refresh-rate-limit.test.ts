@@ -8,7 +8,7 @@ import playerSteamRefreshRoutes, {
 } from '../src/routes/player-steam-refresh.js';
 
 /**
- * Audit #71 (#242): POST /players/:id/steam-refresh spends Steam Web API quota
+ * POST /players/:id/steam-refresh spends Steam Web API quota
  * on every uncached player, so it carries its own per-user limit on top of the
  * global 1200/min. The real `@fastify/rate-limit` plugin is registered around
  * the real route; the database is a stub that knows no player, so every

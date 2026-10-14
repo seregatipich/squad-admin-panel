@@ -7,10 +7,9 @@ import { defined } from './helpers/defined.js';
 import { describeIfDb } from './helpers/describe-if.js';
 
 /**
- * Issue #78 (finding 1123): the TypeScript schema must describe the indexes and
- * CHECK constraints the migrations really create, so the next
- * `drizzle-kit generate` does not drop or recreate them and reviewers read the
- * true index from the schema file.
+ * Issue  (finding 1123): the TypeScript schema must describe the indexes and CHECK constraints the
+ * migrations really create, so the next `drizzle-kit generate` does not drop or recreate them and
+ * reviewers read the true index from the schema file.
  */
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -103,8 +102,8 @@ describeIfDb('TypeScript schema vs migrated database', () => {
       .filter((row) => declaredTables.has(row.tablename) && !declared.has(row.conname))
       .map((row) => `${row.tablename}.${row.conname}`)
       .sort();
-    // Shrink this list as the checks get declared; a new entry means a
-    // migration added a CHECK the schema file does not describe.
+    // Shrink this list as the checks get declared; a new entry means a migration added a CHECK the
+    // schema file does not describe.
     expect(undeclared).toEqual([
       'role_squad_permissions.role_squad_permissions_key_enum',
       'roles.roles_color_format',

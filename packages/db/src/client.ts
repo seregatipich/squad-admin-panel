@@ -131,7 +131,7 @@ export function sessionTimeoutParameters(timeouts: SessionTimeouts): Record<stri
  * panel runs, that pool budget (~130+ connections) comfortably exceeds
  * Postgres's un-tuned `max_connections` default of 100, so a load spike can
  * starve everything else — including an operator's own `psql` and the
- * migrator — of a connection (#1097).
+ * migrator — of a connection.
  *
  * `DATABASE_POOL_MAX`, when set, overrides the per-process pool size; a
  * worker deployment can set it to 2–4 while the API keeps a larger pool,

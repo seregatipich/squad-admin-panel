@@ -10,7 +10,7 @@ function formatKitDate(iso: string | null): string {
 }
 
 /**
- * DOSSIER-6 (#193) «Киты» tab: kit → played time → last played, longest first.
+ * «Киты» tab: kit → played time → last played, longest first.
  *
  * @param kits Kit rows for the selected server, summed across servers for «Все серверы».
  */

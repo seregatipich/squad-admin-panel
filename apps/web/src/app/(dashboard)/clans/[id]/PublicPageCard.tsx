@@ -18,15 +18,12 @@ interface ClanSettingsResponse {
 }
 
 /**
- * Public-visibility toggle for the clan's own leader and deputies, who do not
- * see `ClanSettingsPanel` (it is limited to `can_manage_clans`). The API route
- * `PATCH /api/v1/clans/:id/settings` already accepts `is_public` from a clan's
- * leader/deputy, so this card is rendered only for them; `can_manage_clans`
- * viewers flip the same flag inside `ClanSettingsPanel`.
+ * Public-visibility toggle for a clan's leader and deputies, who do not see `ClanSettingsPanel`
+ * (limited to `can_manage_clans`). `PATCH /api/v1/clans/:id/settings` already accepts `is_public`
+ * from them; `can_manage_clans` viewers flip the same flag inside `ClanSettingsPanel`.
  *
- * Состояние переключателя продублировано словом: положение тумблера — это цвет
- * и геометрия, а по дизайн-системе (§5) ни то, ни другое не может быть
- * единственным носителем смысла.
+ * Состояние переключателя продублировано словом: положение тумблера — цвет и геометрия, они не
+ * могут быть единственным носителем смысла.
  */
 export default function PublicPageCard({ clanId, initialPublic, onSaved }: PublicPageCardProps) {
   const [isPublic, setIsPublic] = useState(initialPublic);

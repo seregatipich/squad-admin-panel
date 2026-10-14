@@ -13,10 +13,9 @@ import {
 export type AltConfidence = 'low' | 'medium' | 'high';
 
 /**
- * On/off inputs to {@link computeAltScore}. Each field is already resolved
- * to whatever unit the caller needs (a count for the two "how many" signals,
- * a boolean for the two "is it true" signals) — the score formula itself
- * only cares whether each signal is present, not its magnitude.
+ * On/off inputs to {@link computeAltScore}: a count for the two "how many"
+ * signals, a boolean for the two "is it true" signals. The formula only cares
+ * whether each signal is present, not its magnitude.
  */
 export interface AltScoreSignals {
   /** Count of *non-ignored* shared-IP matches (0 if none, or if every match is on the ignore list). */
@@ -28,9 +27,9 @@ export interface AltScoreSignals {
   /** Both accounts have a SteamID64 and their delta is below the configured threshold. */
   steamidClose: boolean;
   /**
-   * The pair's rolling-window `player_coplay.overlap_seconds` (ALT-3) is at or
-   * above the configured threshold — they regularly play *simultaneously* on
-   * the same server, which looks more like friends than an alt/twink pair.
+   * The pair's rolling-window `player_coplay.overlap_seconds` is at or above the
+   * configured threshold: they regularly play simultaneously, which looks more
+   * like friends than an alt/twink pair.
    */
   coplayOverlap: boolean;
 }
@@ -62,19 +61,13 @@ export const DEFAULT_ALT_SCORE_WEIGHTS: AltScoreWeights = {
 };
 
 /**
- * Computes a candidate's alt-detection score: the sum of the weights of
- * every triggered signal, minus the co-play anti-signal. Each signal
- * contributes its configured weight at most once — a candidate with five
- * shared (non-ignored) IPs scores the same `weightSharedIp` contribution as
- * one with a single shared IP, and a candidate whose only shared IPs are all
- * on the ignore list (`sharedIpCount === 0`) contributes nothing for the IP
- * signal, even though the ignored matches still render in the response for
- * context.
+ * Computes a candidate's alt-detection score: the sum of the weights of every
+ * triggered signal, minus the co-play anti-signal. Each signal contributes its
+ * weight at most once (five shared IPs score the same as one), and a candidate
+ * whose shared IPs are all ignored (`sharedIpCount === 0`) gets nothing for it.
  *
- * `coplayOverlap` (ALT-3 anti-signal) is *subtracted*, not added: a pair that
- * regularly plays simultaneously on the same server looks more like friends
- * than an alt/twink pair. The result is intentionally left unclamped and may
- * go negative — {@link confidenceFor} still maps any score below
+ * `coplayOverlap` is *subtracted*, not added. The result is left unclamped and
+ * may go negative; {@link confidenceFor} still maps any score below
  * `mediumThreshold` to `'low'`.
  */
 export function computeAltScore(signals: AltScoreSignals, weights: AltScoreWeights): number {

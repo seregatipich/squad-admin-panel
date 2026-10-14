@@ -25,9 +25,8 @@ function isReason(value: unknown): value is SteamFriendCheckReason {
 }
 
 /**
- * Validates a decoded `steam-friend-check` body, returning `null` for any
- * shape mismatch so an unexpected answer is reported as an error rather than
- * silently shown as «Проверка недоступна» (#467).
+ * Validates a decoded `steam-friend-check` body; `null` on shape mismatch so an unexpected
+ * answer is reported as an error, not shown as «Проверка недоступна».
  */
 export function parseSteamFriendCheck(json: unknown): SteamFriendCheckResult | null {
   if (!isRecord(json)) return null;
@@ -50,11 +49,9 @@ function resultLabel(result: SteamFriendCheckResult): string {
 }
 
 /**
- * Checks whether two player accounts are Steam friends when the API is
- * configured. A failed check offers «Повторить» and a shown result
- * «Перепроверить», so neither state is final until a reload (#467).
- * «Перепроверить» sends `fresh=true`, which skips the API's 24-hour cache, so
- * it really asks Steam again (the route is rate-limited per user).
+ * Checks whether two accounts are Steam friends when the API is configured. A failed check
+ * offers «Повторить», a shown result «Перепроверить» (`fresh=true` skips the API's 24-hour cache;
+ * the route is rate-limited per user).
  */
 export function SteamFriendCheck({
   playerId,

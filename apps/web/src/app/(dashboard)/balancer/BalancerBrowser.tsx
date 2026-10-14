@@ -178,9 +178,8 @@ const STATUS_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
 ];
 
 /**
- * Пояснение под панелью фильтров. Состояния `loading` здесь нет намеренно:
- * загрузка показывается заглушкой в форме таблицы, а не строкой «Загрузка…»
- * (дизайн-система, §8).
+ * Пояснение под панелью фильтров. Состояния `loading` нет намеренно: загрузка показывается
+ * заглушкой в форме таблицы.
  */
 const VIEW_STATE_NOTES: Record<string, string> = {
   empty:
@@ -190,9 +189,8 @@ const VIEW_STATE_NOTES: Record<string, string> = {
 };
 
 /**
- * Приглушённый тон строки предложения. Строка, которую предлагают перевести, —
- * это работа для оператора, а не поломка системы, поэтому она `warn`, а не
- * `crit`. Смысл всё равно несёт подпись состояния в последней ячейке (§5).
+ * Приглушённый тон строки предложения: перевод игрока — работа оператора, а не поломка, поэтому
+ * `warn`, а не `crit`; смысл несёт подпись состояния в последней ячейке.
  */
 const DIFF_ROW_TONE: Record<ProposalTone, TableRowTone> = {
   red: 'warn',
@@ -206,17 +204,12 @@ function signalValue(signals: Record<string, unknown>, key: string): string {
 }
 
 /**
- * Client half of `/balancer` (GAME-2, #81): the dry-run proposal review table
- * and the threshold rules form.
+ * Client half of `/balancer`: the dry-run proposal review table and the threshold rules form.
  *
- * Proposals are polled every 8 s, matching `players/page.tsx`; a live-bus event
- * would need the `LiveEvent` union extended in lockstep on both sides and is
- * deliberately left out of v1. Состояние строки диффа выводится исключительно
- * из `proposalStateTone`, поэтому увиденное оператором — чистая функция от
- * поля `state` в ответе, а не от свободного текста.
+ * Proposals are polled every 8 s, matching `players/page.tsx`; a live-bus event would need the
+ * `LiveEvent` union extended on both sides. Состояние строки диффа выводится только из
+ * `proposalStateTone`, т.е. из поля `state` ответа, а не из свободного текста.
  *
- * Every control here writes to the panel's own database only — there is no
- * button that moves a player on a live server.
  */
 export function BalancerBrowser({ canEdit }: { canEdit: boolean }) {
   const [detail, setDetail] = useState<ProposalDetail | null>(null);
@@ -234,11 +227,9 @@ export function BalancerBrowser({ canEdit }: { canEdit: boolean }) {
   const settingsRequestRef = useRef(0);
   const writeInFlightRef = useRef(false);
 
-  // Only proposals are polled: re-polling settings every POLL_INTERVAL_MS
-  // silently overwrote whatever the operator was mid-editing — an edit older
-  // than 8s vanished with no warning (#493). Settings are loaded once up front
-  // and refreshed explicitly after a save. The poll skips a hidden tab and
-  // catches up as soon as it is visible again; a filter change refetches.
+  // Only proposals are polled: re-polling settings silently overwrote what the operator was
+  // mid-editing. Settings load once and refresh after a save. The poll skips a hidden tab and
+  // catches up when visible again; a filter change refetches.
   const proposals = useApiResource<ProposalsResponse>(
     `/api/v1/balancer/proposals?${buildProposalsQuery(filters)}`,
     { intervalMs: POLL_INTERVAL_MS, pauseWhenHidden: true },
@@ -248,9 +239,8 @@ export function BalancerBrowser({ canEdit }: { canEdit: boolean }) {
   const loading = proposals.loading;
   const proposalsError = proposals.error ? describeLoadError(proposals.error) : null;
 
-  // The form starts from DEFAULT_SETTINGS only so the inputs have something to
-  // show; Save stays locked until the stored rules arrive, because the PUT
-  // replaces the whole object and would overwrite them with the defaults.
+  // The form starts from DEFAULT_SETTINGS only so inputs have something to show; Save stays locked
+  // until the stored rules arrive, because the PUT replaces the whole object.
   const loadSettings = useCallback(async () => {
     const requestId = ++settingsRequestRef.current;
     setSettingsError(null);

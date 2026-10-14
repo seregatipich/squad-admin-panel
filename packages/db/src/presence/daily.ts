@@ -45,22 +45,8 @@ export interface RecomputeDailyPresenceInput {
 }
 
 /**
- * Rebuilds `player_daily_presence` for the UTC days `[fromDay, toDay]` from
- * `player_sessions`, and resyncs `players.total_time_played_seconds` for every
- * player with a session in that window. The window's rows are reconciled with
- * the sessions in one transaction (unchanged rows are not rewritten), so the call
- * is idempotent.
- *
- * A session contributes when it overlaps the window, however long ago it
- * connected: `connected_at < windowEnd AND (disconnected_at > windowStart OR
- * still open)`. There is deliberately no lower bound on `connected_at` — a
- * session that stayed open for days (an AFK seeder, or one closed late by the
- * RCON worker after an outage) must keep its seconds on the days it covered,
- * or the rebuild would erase them and the economy accrual would claw back
- * bonuses already paid for them. The predicate is written on `disconnected_at`
- * rather than `COALESCE(disconnected_at, now)` so every partition is probed
- * through the partial `player_sessions_server_disconnected_idx` /
- * `player_sessions_open_idx` indexes instead of being scanned.
+ * Rebuilds `player_daily_presence` for the UTC days `[fromDay, toDay]` from `player_sessions`, and
+ * resyncs `players.total_time_played_seconds` for every player with a session in that window.
  *
  * @param sql postgres.js connection
  * @param input inclusive UTC day range and the reference clock for open sessions
@@ -79,9 +65,6 @@ export async function recomputeDailyPresence(
   const windowStartEpoch = fromDayNumber * DAY_SECONDS;
   const windowEndEpoch = (toDayNumber + 1) * DAY_SECONDS;
 
-  // Reconciled, not deleted and re-inserted: an unchanged row (the settled
-  // yesterday, every hour) is not rewritten, a changed one is updated in place
-  // and one the sessions no longer produce is deleted.
   return sql.begin(async (tx) => {
     const [rebuilt] = await tx`
       WITH new_rows AS (

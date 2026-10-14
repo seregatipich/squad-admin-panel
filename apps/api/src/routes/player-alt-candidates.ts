@@ -15,37 +15,29 @@ const listQuery = z.object({
 });
 
 /**
- * ALT-1 candidate engine. Serves the shared-IP-based "possible alt accounts"
- * list for a player: everyone who has ever logged in from an IP the target
- * also used, scored by a set of tunable heuristics on top of the raw
- * shared-IP signal (shared historical nicknames, a "young" account created
- * after the target's last ban, and SteamID64 proximity suggesting batch
- * registration), minus the ALT-3 co-play anti-signal: a pair whose rolling
- * `player_coplay.overlap_seconds` (see `@squad/db` `COPLAY_WINDOW_DAYS`) meets
- * the configured threshold looks more like friends than an alt/twink pair, so
- * it subtracts `weight_coplay_overlap` from the score. Gated on the fine
- * `player:view_ips` permission — without it the endpoint returns 403 and
- * leaks no IPs or candidates at all.
+ * Candidate engine for "possible alt accounts": everyone who has ever logged in from an IP the
+ * target also used, scored by tunable heuristics on top of the raw shared-IP signal (shared
+ * historical nicknames, a "young" account created after the target's last ban, SteamID64 proximity
+ * suggesting batch registration), minus the co-play anti-signal: a pair whose rolling
+ * `player_coplay.overlap_seconds` (see `@squad/db` `COPLAY_WINDOW_DAYS`) meets the configured
+ * threshold looks more like friends than an alt pair, so `weight_coplay_overlap` is subtracted from
+ * the score. Gated on the fine `player:view_ips` permission; without it the endpoint returns 403
+ * and leaks no IPs or candidates.
  *
- * Ban convention: `has_active_ban` is true when the candidate has either an
- * active moderation ban (see `loadModerationBanStates`: an unreverted,
- * unexpired `action_type = 'ban'` row) or an `external_bans` row that isn't
- * revoked and isn't expired; `has_permanent_ban` narrows that further to bans
- * with no expiry. The young-account signal dates from the target's latest
- * unreverted `ban` row — never from an `unban` or a kick.
+ * Ban convention: `has_active_ban` is true when the candidate has an active moderation ban (see
+ * `loadModerationBanStates`: an unreverted, unexpired `action_type = 'ban'` row) or an
+ * `external_bans` row that is neither revoked nor expired; `has_permanent_ban` narrows that to bans
+ * with no expiry. The young-account signal dates from the target's latest unreverted `ban` row,
+ * never an `unban` or a kick.
  *
- * Scale: at most {@link CANDIDATE_CAP} candidates are scored per request and
- * candidate ids travel as one array parameter, so a CGNAT-sized match set
- * neither overflows Postgres' bind-parameter limit nor scores unboundedly.
- * `total` counts the scored candidates.
+ * Scale: at most {@link CANDIDATE_CAP} candidates are scored per request and their ids travel as
+ * one array parameter, so a CGNAT-sized match set neither overflows Postgres' bind-parameter limit
+ * nor scores unboundedly. `total` counts the scored candidates.
  *
- * ALT-2 (issue #120) annotation: each candidate also carries `link`, the
- * durable admin verdict for that pair from `player_links` (`{id, link_type,
- * status, note, decided_by_name, decided_at}` or `null` if undecided).
- * Rejected pairs are deliberately NOT filtered out here — the full ALT-1
- * output always includes them, marked, so a caller can tell "no candidate"
- * apart from "considered and rejected". Filtering rejected pairs out of a
- * "possible alts" view is the web layer's job (ALT-6).
+ * Each candidate also carries `link`, the durable admin verdict for that pair from `player_links`
+ * (`{id, link_type, status, note, decided_by_name, decided_at}` or `null` if undecided). Rejected
+ * pairs are deliberately not filtered out here, so a caller can tell "no candidate" apart from
+ * "considered and rejected"; hiding them is the web layer's job.
  */
 const playerAltCandidatesRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();

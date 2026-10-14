@@ -76,15 +76,11 @@ function firstValue(value: string | string[] | undefined): string | undefined {
 }
 
 /**
- * `/vips` — read-only registry of every player currently holding a panel
- * role (VIPSUB-2, issue #168): role badge, SteamID64/EOS identity, expiry
- * (permanent vs. a relative countdown), and the assignment comment.
+ * `/vips` — read-only registry of every player holding a panel role: role badge, SteamID64/EOS identity, expiry
+ * (permanent vs. relative countdown) and the assignment comment.
  *
- * Server-rendered through `lib/dal.ts`/`lib/api.ts` against
- * `GET /api/v1/role-assignments`; the role and "expiring soon" filters are
- * plain query-string search params so the page works without client JS.
- * Поэтому фильтры собраны из примитивов, которые не требуют обработчиков:
- * форма отправляется браузером, а не React.
+ * Server-rendered against `GET /api/v1/role-assignments`; the role and "expiring soon" filters are plain query-string params,
+ * so the form is submitted by the browser, not React.
  */
 export default async function VipsPage({ searchParams }: VipsPageProps) {
   const me = await requireSession();
@@ -103,10 +99,8 @@ export default async function VipsPage({ searchParams }: VipsPageProps) {
 
   const expiringSoon = params.expiring_soon === 'true';
 
-  // Reminder windows drive the «истекает» badge (VIPSUB-4, #170); fall back
-  // to the server-side default when the settings endpoint is unavailable.
-  // They are read first because the «Истекают скоро» filter must use the same
-  // window as the badge.
+  // Reminder windows drive the «истекает» badge (server-side default when the settings endpoint is unavailable); read first so the
+  // «Истекают скоро» filter uses the same window.
   const economySettings = await apiFetch<{ vip_expiry_windows_days?: number[] }>(
     '/api/v1/settings/economy',
     { cookie },

@@ -162,7 +162,6 @@ describe('LivePlayers', () => {
         expect(table.className).toContain('[&_tr]:h-8');
         expect(table.className).toContain('[&_td]:py-1');
       }
-      // Compact rows keep every per-row control reachable.
       expect(screen.getByRole('button', { name: 'Leader' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Сообщение игроку: Leader' })).toBeInTheDocument();
     },
@@ -184,7 +183,6 @@ describe('LivePlayers', () => {
     async () => {
       render(<LivePlayers serverId="srv-1" canChat={true} />);
       await screen.findByText('Leader');
-      // Один на каждый отряд, у пула «без отряда» кнопки нет.
       const buttons = screen.getAllByRole('button', { name: /сообщение отряду/i });
       expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
         'Сообщение отряду: Команда 1 · Отряд 1 «Command Squad»',
@@ -210,7 +208,6 @@ describe('LivePlayers', () => {
     async () => {
       render(<LivePlayers serverId="srv-1" canChat={true} />);
       await screen.findByText('Leader');
-      // Only resolved rows (Cmd, Leader, Yankee) get a button; `Mate`/`Zulu` have none.
       const buttons = screen.getAllByRole('button', { name: /сообщение игроку/i });
       expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
         'Сообщение игроку: Cmd',
@@ -276,11 +273,8 @@ describe('LivePlayers', () => {
     async () => {
       render(<LivePlayers serverId="srv-1" modPermissions={['mod:kick', 'mod:ban_perm']} />);
       await screen.findByText('Leader');
-      // Глобального «Выделить всех» в шапке больше нет — выделение живёт в
-      // отряде, где оно и осмысленно.
       expect(screen.queryByLabelText('Выделить всех')).not.toBeInTheDocument();
       fireEvent.click(screen.getByLabelText(/Выделить отряд: Команда 1 · Отряд 2/));
-      // В отряде 2 сопоставлен с профилем только Leader.
       expect(screen.getByText('Выбрано: 1')).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
@@ -345,7 +339,6 @@ describe('LivePlayers', () => {
 });
 
 describe('LivePlayers — колонки команд и порядок в отряде', () => {
-  /** Имена игроков в порядке появления в DOM внутри данного региона. */
   function namesIn(region: HTMLElement): string[] {
     return Array.from(region.querySelectorAll('tbody tr'))
       .map(
@@ -367,7 +360,6 @@ describe('LivePlayers — колонки команд и порядок в от�
       expect(rgf).toHaveTextContent('2 игрока · 1 отряд');
       expect(namesIn(usa)).toEqual(['Cmd', 'Leader', 'Mate']);
       expect(namesIn(rgf)).toEqual(['Yankee', 'Zulu']);
-      // Идентификаторы ушли из колонок, но остались в подсказке имени.
       expect(screen.queryByText('76561198000000001')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Leader' })).toHaveAttribute(
         'title',
@@ -383,9 +375,7 @@ describe('LivePlayers — колонки команд и порядок в от�
       render(<LivePlayers serverId="srv-1" />);
       await screen.findByText('Leader');
       const grid = screen.getByRole('region', { name: 'United States Army' }).parentElement;
-      // Раскладка по умолчанию растягивает элементы грида по высоте самого
-      // высокого: колонка команды с меньшим числом игроков получала пустой
-      // хвост. `items-start` оставляет каждой команде её собственную высоту.
+      // `items-start`: колонка команды с меньшим числом игроков не растягивается до высоты соседней.
       expect(grid).toHaveClass('items-start');
     },
     TEST_TIMEOUT_MS,
@@ -415,13 +405,10 @@ describe('LivePlayers — колонки команд и порядок в от�
       const squadHeaders = Array.from(usa.querySelectorAll('th[scope="colgroup"]')).map((header) =>
         header.textContent?.replace(/\s+/g, ' ').trim(),
       );
-      // Командирский отряд первым, хотя у него не наименьший номер во всех фикстурах.
       expect(squadHeaders).toEqual(['1Command Squad1/9', '2INFОтряд закрыт для входа2/9']);
-      // Замок несёт подпись для скринридера и подсказку — не только цвет.
       const lock = screen.getByTitle('Отряд закрыт для входа');
       expect(lock).toHaveTextContent('Отряд закрыт для входа');
       expect(lock.querySelector('svg')).not.toBeNull();
-      // Кит рисуется иконкой из public/, имя кита живёт в alt картинки.
       expect(screen.getByRole('img', { name: 'Rifleman' })).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
@@ -505,7 +492,6 @@ describe('LivePlayers — колонки команд и порядок в от�
       view.rerender(<LivePlayers serverId="srv-1" canChat={false} />);
       await waitFor(() => expect(fetchMock.mock.calls.length).toBe(callsWhileDown + 1));
 
-      // Повторный рендер без смены состояния шины ничего не перечитывает.
       view.rerender(<LivePlayers serverId="srv-1" canChat />);
       expect(fetchMock.mock.calls.length).toBe(callsWhileDown + 1);
     },
@@ -520,7 +506,6 @@ describe('LivePlayers — колонки команд и порядок в от�
       await screen.findByText('Leader');
       const callsAfterLoad = fetchMock.mock.calls.length;
 
-      // Событие другого сервера трогать список не должно.
       await act(async () => {
         rosterEventHandler?.({ data: { server_id: 'srv-other' } });
       });
@@ -600,9 +585,7 @@ describe('LivePlayers — быстрые действия над игроком'
       await screen.findByText('Leader');
       expect(screen.getByRole('button', { name: 'Предупредить: Leader' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Кик: Leader' })).toBeInTheDocument();
-      // Только `mod:ban_temp`/`mod:ban_perm` открывают бан.
       expect(screen.queryByRole('button', { name: 'Бан: Leader' })).not.toBeInTheDocument();
-      // `Mate` не сопоставлен с профилем панели — целью действия быть не может.
       expect(screen.queryByRole('button', { name: 'Кик: Mate' })).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
@@ -613,7 +596,6 @@ describe('LivePlayers — быстрые действия над игроком'
     async () => {
       render(<LivePlayers serverId="srv-1" />);
       await screen.findByText('Leader');
-      // Имени больше не ссылка: клик открывает карточку действий по центру.
       fireEvent.click(screen.getByRole('button', { name: 'Leader' }));
       const card = await screen.findByRole('dialog');
       expect(within(card).getByRole('link', { name: 'Профиль' })).toHaveAttribute(
@@ -673,7 +655,6 @@ describe('LivePlayers — быстрые действия над игроком'
       await screen.findByRole('heading', { name: 'Забанить игрока' });
 
       expect(screen.getByLabelText(/Срок бана/)).toBeInTheDocument();
-      // Навсегда доступно только с `mod:ban_perm`.
       expect(screen.queryByRole('option', { name: 'Навсегда' })).not.toBeInTheDocument();
       expect(screen.queryByLabelText(/количество целей/i)).not.toBeInTheDocument();
 
@@ -684,7 +665,6 @@ describe('LivePlayers — быстрые действия над игроком'
 
       await waitFor(() => expect(bulkPosts(fetchMock)).toHaveLength(1));
       const body = JSON.parse(String(bulkPosts(fetchMock)[0]?.[1]?.body));
-      // Дефолтный срок — первый пресет BAN_LENGTHS ('1h' с часовыми пресетами).
       expect(body).toMatchObject({ action_type: 'ban', ban_length: '1h' });
     },
     TEST_TIMEOUT_MS,

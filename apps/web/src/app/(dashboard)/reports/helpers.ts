@@ -49,7 +49,6 @@ export function playerLabel(
   return fallbackRaw ?? '—';
 }
 
-/** Attachment count for a report card badge. Empty string when there is no evidence. */
 export function evidenceBadgeLabel(evidence: ReportEvidenceItem[] | undefined): string {
   const count = evidence?.length ?? 0;
   return count > 0 ? String(count) : '';
@@ -67,21 +66,19 @@ export function isExternalLinkEvidence(item: ReportEvidenceItem): boolean {
   return item.kind === 'external_link';
 }
 
-/** Display label for an evidence item: its title, or the original filename/URL as a fallback. */
 export function evidenceLabel(item: ReportEvidenceItem): string {
   return item.title ?? item.external_url ?? item.original_filename;
 }
 
 export type ReportActionType = 'warn' | 'kick' | 'ban';
 
-/** Button labels for the report-card enforcement actions (REPORT-3, #113). */
+/** Button labels for the report-card enforcement actions. */
 export const ACTION_LABELS: Record<ReportActionType, string> = {
   warn: 'Предупредить',
   kick: 'Кикнуть',
   ban: 'Забанить',
 };
 
-/** Labels for the "linked actions" list on the report card / moderation history. */
 const ACTION_TYPE_LABELS: Record<ReportActionType, string> = {
   warn: 'Предупреждение',
   kick: 'Кик',
@@ -101,10 +98,9 @@ export const NOTIFY_TEMPLATE_LABELS: Record<ReporterNotifyTemplate, string> = {
   resolved: 'Репорт рассмотрен',
 };
 
-/** Minimum target report count (90d window) to render the recidivist badge (REPORT-5, #115). */
+/** Minimum target report count (90d window) to render the recidivist badge. */
 export const RECIDIVIST_MIN_COUNT_90D = 3;
 
-/** True once a target has accumulated enough reports in the 90-day window to flag as a recidivist. */
 export function isRecidivist(count: number): boolean {
   return count >= RECIDIVIST_MIN_COUNT_90D;
 }
@@ -112,12 +108,10 @@ export function isRecidivist(count: number): boolean {
 export const REPORTER_TRUSTED_LABEL = 'Доверенный';
 export const REPORTER_SPAM_LABEL = 'Спам';
 
-/** Badge label for the target-recidivism count, e.g. "3 жалобы за 90 дн". */
 export function recidivistBadgeLabel(count: number): string {
   return `${count} ${reportsWord(count)} за 90 дн`;
 }
 
-/** Russian plural form for "report(s)" (жалоба/жалобы/жалоб) by count. */
 export function reportsWord(count: number): string {
   const mod10 = count % 10;
   const mod100 = count % 100;

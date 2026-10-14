@@ -9,7 +9,7 @@ function pngBytes(payloadLength = 512): Buffer {
 }
 
 /**
- * VIDEO-3 (#159) — browser confirmation of the delegated-upload acceptance
+ * Browser confirmation of the delegated-upload acceptance
  * criteria that only a real browser can prove: that `/upload/<token>` renders
  * and uploads with no panel cookie in the context at all, and that the link
  * dies after one use.

@@ -35,8 +35,7 @@ export function AddMemberModal({
   const [role, setRole] = useState('member');
   const addRoleId = useId();
 
-  // SearchField already debounces onCommit (see its own `delay` prop), so the
-  // committed `term` is the resource key; a stale answer never reaches state.
+  // SearchField already debounces onCommit, so the committed `term` is the resource key.
   const trimmed = term.trim();
   const search = useApiResource<{ items: SearchCandidate[] }>(
     trimmed.length < SEARCH_MIN_CHARS

@@ -8,11 +8,8 @@ import type { Metadata } from 'next';
 import { TITLE_TEMPLATE } from '@/lib/page-title';
 
 /**
- * Every page renders per request. The Content-Security-Policy allows inline
- * scripts only with the request's nonce (`src/lib/csp.ts`), and Next.js can
- * stamp that nonce on its hydration scripts only while rendering the request;
- * a page prerendered at build time would ship them without one and never
- * hydrate.
+ * Every page renders per request: the CSP allows inline scripts only with the request's nonce (`src/lib/csp.ts`),
+ * which Next.js can stamp on hydration scripts only while rendering the request.
  */
 export const dynamic = 'force-dynamic';
 

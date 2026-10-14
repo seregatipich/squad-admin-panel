@@ -22,11 +22,9 @@ function serialize(row: LayerDbRow): LayerRow {
 }
 
 /**
- * ROT-1 (#144): layer catalog powering the rotation editor (ROT-2), the
- * current/next-map widget (ROT-3), and the rotation calendar (ROT-4).
- *
- * Read-only for now: rows come from the static fallback dataset applied by
- * migration 0042. The depot-sync upsert/deprecate path is a follow-up.
+ * Layer catalog powering the rotation editor, the current/next-map widget and the rotation
+ * calendar. Read-only for now: rows come from the static fallback dataset applied by migration
+ * 0042.
  */
 const layersRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();

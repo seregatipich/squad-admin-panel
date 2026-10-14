@@ -13,11 +13,9 @@ type BonusType = (typeof BONUS_TYPE_OPTIONS)[number]['value'];
 const TYPE_LABELS = new Map(BONUS_TYPE_OPTIONS.map((option) => [option.value, option.label]));
 
 /**
- * `bonus_transactions.reference_type` values written today: the daily accrual
- * (`daily_presence`), the ECON-6 shop (`purchase`), VIP subscriptions — the
- * first charge from the API and each renewal from worker-role-expirer
- * (`vip_subscription`, #463) — and manual adjustments. An unknown value falls
- * through to the raw code rather than being hidden.
+ * `bonus_transactions.reference_type` values written today: `daily_presence`, `purchase` (shop),
+ * `vip_subscription` (first charge and each renewal) and manual adjustments. An unknown value
+ * falls through to the raw code rather than being hidden.
  */
 const REFERENCE_LABELS: Record<string, string> = {
   daily_presence: 'Начисление за день',
@@ -153,10 +151,8 @@ export function prependTransaction(
 }
 
 /**
- * Whether a freshly created transaction belongs in the currently filtered
- * table (#437) — mirrors `chat-history.ts#matchesFilters`, which the live
- * chat feed already uses for the same "only splice in a row that would
- * survive a reload" reasoning.
+ * Whether a freshly created transaction belongs in the currently filtered table; mirrors
+ * `chat-history.ts#matchesFilters` ("only splice in a row that would survive a reload").
  */
 export function matchesFilters(tx: BonusTransaction, filters: BonusFilters): boolean {
   if (filters.type && tx.type !== filters.type) return false;
@@ -185,7 +181,7 @@ export function formatAmount(amount: number): string {
   return amount > 0 ? `+${amount}` : String(amount);
 }
 
-/** Purchasable tier as served by `GET /api/v1/bonus-shop/tiers` (ECON-6). */
+/** Purchasable tier as served by `GET /api/v1/bonus-shop/tiers`. */
 export interface ShopTier {
   id: string;
   name: string;
@@ -220,9 +216,8 @@ const PURCHASE_ERROR_TEXT: Record<string, string> = {
 };
 
 /**
- * Russian text for an error code of the bonus-shop purchase and the VIP
- * subscription grant routes, which share the tier/ledger guards. An unmapped
- * code gets a generic Russian sentence instead of the raw identifier.
+ * Russian text for an error code of the bonus-shop purchase and VIP grant routes; an unmapped
+ * code gets a generic sentence instead of the raw identifier.
  */
 export function purchaseErrorText(code: string): string {
   return PURCHASE_ERROR_TEXT[code] ?? 'Сервер отклонил операцию. Обновите страницу и повторите.';

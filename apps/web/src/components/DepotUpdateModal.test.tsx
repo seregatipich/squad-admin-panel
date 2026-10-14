@@ -100,7 +100,7 @@ describe('DepotUpdateModal', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  // #774: the update stops live servers, so a refused start must be visible.
+  // The update stops live servers, so a refused start must be visible.
   it('shows why the update did not start when onStart rejects', async () => {
     const onStart = vi.fn(async () => {
       throw new Error('update_in_progress');

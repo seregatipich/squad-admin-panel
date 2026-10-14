@@ -144,10 +144,8 @@ function toLiveView(row: ReportRow): ReportLiveView {
 }
 
 /**
- * Report moderation queue (REPORT-2, #112). Exposes the `player_reports`
- * data layer written by REPORT-1 for panel review: a filterable/paginated
- * list, a detail view, and a status/handler-note PATCH gated by
- * `can_handle_reports`.
+ * Report moderation queue: a filterable/paginated list, a detail view, and a status/handler-note
+ * PATCH gated by `can_handle_reports`.
  */
 const reportsRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -422,7 +420,7 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
 
       // Recompute the reporter's trust metrics on ANY status change (resolve,
       // reject, or a re-open back to pending/in_review) so accuracy/trusted/
-      // spam_flagged stay in sync (REPORT-5, #115). Best-effort: a stats
+      // spam_flagged stay in sync. Best-effort: a stats
       // failure must never fail the moderation PATCH.
       let recomputeFailed = false;
       if (updates.status !== undefined && existing.reporterPlayerId) {
@@ -438,10 +436,9 @@ const reportsRoutes: FastifyPluginAsync = async (app) => {
       if (!updated) return reply.code(500).send({ error: 'update_failed' });
       const after = serializeReport(updated, evidence);
 
-      // Best-effort reporter notification on claim/resolve/reject (REPORT-3,
-      // #113 P2). Never blocks or fails the PATCH — a notify error is logged
-      // and recorded in the audit context as `notify_failed`, distinct from
-      // `notified: false` when no notification was due.
+      // Best-effort reporter notification on claim/resolve/reject. Never blocks or fails the PATCH:
+      // a notify error is logged and recorded in the audit context as `notify_failed`, distinct
+      // from `notified: false` when no notification was due.
       let notified = false;
       let notifyFailed = false;
       const statusChanged = updates.status !== undefined;

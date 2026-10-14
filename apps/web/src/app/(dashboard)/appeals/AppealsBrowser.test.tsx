@@ -265,10 +265,8 @@ describe('AppealsBrowser', () => {
           }
           if (url.startsWith('/api/v1/appeals')) {
             listCallCount += 1;
-            // First load: the single item on page 2 of 2 (total=21, page_size=20).
-            // Reload after the decision: total drops to 20 (1 page) — the
-            // second call must clamp `page` back to 1 rather than rendering
-            // page 2 as empty.
+            // First load: the single item on page 2 of 2; after the decision total drops to 20 and the
+            // reload must clamp `page` back to 1 instead of rendering an empty page 2.
             const body =
               listCallCount === 1
                 ? { items: [PENDING_APPEAL], total: 21, page: 2, page_size: 20 }
@@ -295,8 +293,7 @@ describe('AppealsBrowser', () => {
       render(<AppealsBrowser />);
       await screen.findByText('#7');
 
-      // Фильтр статусов — сегментированный переключатель (`role="tab"`),
-      // а не ряд кнопок: проверяем ту же связь «выбор → адрес».
+      // Фильтр статусов — сегментированный переключатель (`role="tab"`): проверяем связь «выбор → адрес».
       fireEvent.click(screen.getByRole('tab', { name: 'Одобренные' }));
       await waitFor(() => expect(replace).toHaveBeenCalled());
       expect(String(replace.mock.calls.at(-1)?.[0])).toContain('status=approved');
@@ -324,9 +321,7 @@ describe('AppealsBrowser', () => {
           if (listCalls === 1) {
             return Promise.resolve(new Response(body, { status: 200 }));
           }
-          // The refetch triggered by the live event: held back so we can
-          // observe whether the list is swapped for a Skeleton while it's
-          // in flight, same as a real (non-instant) network round trip.
+          // The refetch triggered by the live event is held back to observe whether the list is swapped for a Skeleton.
           return secondResponse.promise;
         }
         return Promise.reject(new Error(`unexpected fetch: ${url}`));
@@ -342,10 +337,8 @@ describe('AppealsBrowser', () => {
       fireEvent.change(noteField, { target: { value: 'draft in progress' } });
       expect(document.activeElement).toBe(noteField);
 
-      // A completely unrelated appeal.created/updated event fires — while its
-      // refetch is in flight, the list must not be swapped for a Skeleton
-      // (which would unmount noteField and drop the operator's focus/cursor
-      // and draft, per #486).
+      // An unrelated appeal event fires; while its refetch is in flight the list must not be swapped for a
+      // Skeleton (that would drop the operator's focus and draft in the note field).
       liveHandlers['appeal.created']?.();
       await waitFor(() => expect(listCalls).toBe(2));
 

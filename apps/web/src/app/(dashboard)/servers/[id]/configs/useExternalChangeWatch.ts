@@ -47,7 +47,6 @@ export function useExternalChangeWatch(
         }
       } catch (e) {
         if (isHardFailure(e)) stopped = true;
-        // other errors are transient during polling
       } finally {
         inFlight = false;
       }

@@ -3,10 +3,6 @@
  * surfaces correct ordering + authorship, blame attributes the added line
  * to its author, restore creates
  * a NEW version (non-destructive), no-op writes don't pollute history.
- *
- * Piggy-backs on a running server created by install-lifecycle.e2e.test
- * (same suffix pattern) OR reuses any existing installed server. If no
- * server is available it creates+installs one and tears it down.
  */
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

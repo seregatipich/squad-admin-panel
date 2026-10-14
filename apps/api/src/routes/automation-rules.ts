@@ -150,7 +150,7 @@ const RCON_COMMAND_REQUIREMENTS: Record<
 };
 
 /**
- * Rights missing for the caller to plan a rule's action (#111). A rule runs
+ * Rights missing for the caller to plan a rule's action. A rule runs
  * its action as the system actor on every matching server, so `trigger:edit`
  * alone must not let a caller schedule a ban, kick or map change they could
  * not perform themselves.
@@ -194,7 +194,6 @@ function isForeignKeyViolation(err: unknown): boolean {
 const automationRulesRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
-  /** False when `serverId` names no server (a null id is a global rule). */
   async function serverExists(serverId: string | null): Promise<boolean> {
     if (serverId === null) return true;
     const [row] = await app.db
@@ -393,7 +392,7 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
       const matches = evaluate(input, [{ ...toRuleInput(row), enabled: true }]);
 
       // Dry-run deps: runMatch's dry-run guard never dispatches, and the API
-      // deliberately holds no path onto worker-rcon's stream (#109) — should
+      // deliberately holds no path onto worker-rcon's stream — should
       // that guard ever regress, the dry-run fails loudly instead of sending a
       // real AdminBan/AdminEndMatch. writeAudit is a no-op here because the
       // route-level config.audit already records the dry-run.

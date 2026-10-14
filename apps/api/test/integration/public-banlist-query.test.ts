@@ -7,7 +7,7 @@ import { buildIntegrationApp, type IntegrationHarness } from './harness.js';
 const DAY_MS = 86_400_000;
 
 /**
- * Audit #71 (#239): the banlist query must drop temporary bans that have
+ * The banlist query must drop temporary bans that have
  * already expired in SQL, so the rows it loads no longer grow with the whole
  * ban history. Anything `parseBanLengthToExpiry` would keep — permanent,
  * malformed, absurdly long, still-running — must still be loaded.

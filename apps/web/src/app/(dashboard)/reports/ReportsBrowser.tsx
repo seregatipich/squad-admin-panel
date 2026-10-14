@@ -106,7 +106,7 @@ export function ReportsBrowser() {
   const pages = totalPages(total);
 
   // Pending queue: group reports sharing a target into a single block with a
-  // mass-resolve action (REPORT-3, #113 P2). Only meaningful with 2+ reports
+  // mass-resolve action. Only meaningful with 2+ reports
   // on the same target; singletons render as regular cards.
   const { grouped } = groupPendingByTarget(reports);
   const multiGroups = grouped.filter((g) => g.reports.length > 1);

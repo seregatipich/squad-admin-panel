@@ -2,12 +2,10 @@ import type { FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
 import { pruneExpired } from '../lib/sessions.js';
 
-/** How often expired `sessions` rows are deleted. */
 const SESSION_PRUNE_INTERVAL_MS = 60 * 60_000;
 
 declare module 'fastify' {
   interface FastifyInstance {
-    /** Deletes every expired session row once; exposed for tests. */
     sessionPruneTick: () => Promise<void>;
   }
 }
@@ -15,7 +13,7 @@ declare module 'fastify' {
 /**
  * Periodically deletes `sessions` rows whose `expires_at` has passed. Nothing
  * else removes them — logout, revoke and role changes only delete the rows
- * they target — so without this sweep the table grows without bound (#37).
+ * they target — so without this sweep the table grows without bound.
  * A failed sweep is logged and retried on the next tick; the timer is
  * unref'd so it never holds the process open.
  */

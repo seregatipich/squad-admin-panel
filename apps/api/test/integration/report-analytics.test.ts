@@ -170,7 +170,7 @@ beforeAll(async () => {
     steamId64: HANDLER_STEAM,
     panelAccess: true,
     canHandleReports: true,
-    // Report actions also require the live-Squad `ban`/`kick` permission (MOD-2).
+    // Report actions also require the live-Squad `ban`/`kick` permission.
     squadPermissions: ['kick', 'ban'],
   });
   await seedRoleWithPlayer({
@@ -596,7 +596,6 @@ describeIfDb('reporter stats recompute on report/action mutations (REPORT-5, #11
   });
 
   it('reflects reporter_trusted / reporter_spam_flagged / target_report_count_90d on GET /api/v1/reports', async () => {
-    // 3 reports on targetBId (from reporterAId) within 90d -> recidivist count.
     for (let i = 0; i < 3; i++) {
       await seedReport({
         serverId: serverAId,

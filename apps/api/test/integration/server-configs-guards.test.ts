@@ -1,6 +1,6 @@
-// #42 write guards for the config editor: per-file permissions (#1236), the
-// server-existence and backup-marker checks (#281), the Rcon.cfg credential
-// guard (#280), serialized writes (#282) and bounded diff/blame work (#283).
+// Write guards for the config editor: per-file permissions, the
+// server-existence and backup-marker checks, the Rcon.cfg credential
+// guard, serialized writes and bounded diff/blame work.
 import type { DatabaseClient } from '@squad/db';
 import {
   configVersions,
@@ -95,8 +95,8 @@ async function seedRoleCookie(
     color: 'neutral',
     isSystemRole: false,
     panelAccess: true,
-    // `config:edit` is an infrastructure key: panel_access alone no longer
-    // grants it (#36), and these roles exist to edit configs.
+    // `config:edit` is an infrastructure key that panel_access alone does not grant,
+    // grants it, and these roles exist to edit configs.
     canManageInfrastructure: true,
     canAssignRoles: opts.canAssignRoles ?? false,
   });

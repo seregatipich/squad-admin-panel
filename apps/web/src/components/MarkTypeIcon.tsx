@@ -14,13 +14,7 @@ import {
   WarningIcon,
 } from '@/components/ui';
 
-/**
- * Значок типа метки по её slug-строке из API.
- *
- * Слаги хранятся в базе (`mark_types.icon`), поэтому неизвестное значение —
- * не ошибка, а метка, заведённая после релиза фронта: такие типы рисуются
- * общим флажком, чтобы строка метки не теряла маркер.
- */
+/** Значок типа метки по slug из API (`mark_types.icon`). Неизвестный slug — метка, заведённая после релиза фронта, поэтому рисуется общим флажком. */
 const SLUG_ICON: Record<string, ComponentType<IconProps>> = {
   'scan-eye': EyeIcon,
   crosshair: CrosshairIcon,

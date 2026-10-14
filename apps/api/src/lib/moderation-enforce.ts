@@ -15,13 +15,7 @@ import { requestUser } from './request-user.js';
 
 /**
  * Shared RCON -> ledger -> EVT-1 enforcement pipeline for the panel's
- * moderation surfaces (MOD-2, #59). Extracted from the ban/kick/warn
- * enforcement inlined in `external-bans.ts`'s local-ban route so the
- * player-card action route (this task), the live-players action route
- * (#61), and the report action route (#62) share one implementation.
- *
- * This module's exported surface is a frozen contract: #61 and #62 import it
- * directly, so signatures here must not change once this task merges.
+ * moderation surfaces (player card, live players, reports).
  */
 
 export type EnforceActionType = 'warn' | 'kick' | 'ban';
@@ -62,11 +56,9 @@ export interface EnforceModerationActionInput {
   reason: string;
   banLength: string;
   /**
-   * Which identifier `AdminBan` receives: `auto` keeps the historic
-   * eos-first fallback, `eos`/`steam` force one side of the identity
-   * (BANIP-1's subject picker). Ignored for warn/kick. A requested target
-   * that the player lacks makes enforcement fail as `rcon_failed` before any
-   * RCON send rather than silently widening to the other identifier.
+   * Which identifier `AdminBan` receives: `auto` keeps the eos-first fallback,
+   * `eos`/`steam` force one side. Ignored for warn/kick. A requested target the
+   * player lacks fails as `rcon_failed` before any RCON send.
    */
   banTarget?: 'auto' | 'eos' | 'steam';
   actorPlayerId: string;
@@ -75,10 +67,7 @@ export interface EnforceModerationActionInput {
   source?: ModerationActionSource;
   /** Extra `context` jsonb keys the caller wants recorded (e.g. `external_ban_id`). */
   extraContext?: Record<string, unknown>;
-  /**
-   * The EVT-1 envelope's `correlation_id` — the record that caused the action
-   * (e.g. the external ban a local ban enforces). Defaults to `reportId`.
-   */
+  /** The EVT-1 envelope's `correlation_id`; defaults to `reportId`. */
   correlationId?: string | null;
 }
 
@@ -135,9 +124,7 @@ export async function enforceModerationAction(
         ? input.identity.steamId64
         : (input.identity.eosId ?? input.identity.steamId64);
   if (!target) {
-    // Caller precondition, not a recoverable outcome: the bulk route checks
-    // the requested identifier per target before calling, and the single-
-    // action route refuses `target_identity_missing` players up front.
+    // Caller precondition: callers refuse targets without an identity up front.
     throw new Error(
       `enforceModerationAction: identity lacks the requested ban target (${banTarget})`,
     );
@@ -203,17 +190,13 @@ export async function enforceModerationAction(
 }
 
 /**
- * Marks every currently-active `ban`-type ledger row for `playerId`+
- * `serverId` as reverted. Squad appends a fresh `Banned:` line on each
- * `AdminBan` rather than replacing one, so a player can accumulate more than
- * one active ban row; an unban must clear all of them, not just the row the
- * operator clicked through, to match the row set actually removed from
- * `Bans.cfg` by {@link removeBanLines}.
+ * Marks every currently-active `ban`-type ledger row for `playerId`+`serverId`
+ * as reverted. Squad appends a fresh `Banned:` line on each `AdminBan`, so a
+ * player can accumulate several active ban rows; an unban must clear all of
+ * them to match the lines {@link removeBanLines} removes from `Bans.cfg`.
  *
- * Rows that are already reverted are left untouched, so a repeated or
- * concurrent unban never overwrites who reverted a ban and when; the
- * `reverted_at IS NULL` predicate is re-checked under the row lock, so of two
- * concurrent calls only one claims a given row.
+ * Already-reverted rows are untouched, and `reverted_at IS NULL` is re-checked
+ * under the row lock, so concurrent unbans never overwrite who reverted a ban.
  *
  * @returns The ids of the rows this call marked reverted.
  */
@@ -298,7 +281,7 @@ async function insertModerationEvent(
 /**
  * XADDs the envelope onto the per-server stream consumed by discord-notify.
  * Best-effort: it runs after the ledger rows are committed, so a Redis fault
- * is logged and swallowed — the `events` row stays the durable record.
+ * is logged and swallowed.
  */
 async function streamModerationEvent(
   app: FastifyInstance,
@@ -324,10 +307,9 @@ async function streamModerationEvent(
 }
 
 /**
- * Persists a `moderation.<action_type>` row in the `events` ledger and
- * publishes its EVT-1 envelope onto the per-server Redis stream consumed by
- * discord-notify (DISCORD-2). The stream publish is best-effort (see
- * {@link streamModerationEvent}); only the ledger insert can throw.
+ * Persists a `moderation.<action_type>` row in the `events` ledger and publishes
+ * its EVT-1 envelope to the per-server Redis stream. The publish is best-effort
+ * (see {@link streamModerationEvent}); only the ledger insert can throw.
  */
 export async function publishModerationEvent(
   app: FastifyInstance,

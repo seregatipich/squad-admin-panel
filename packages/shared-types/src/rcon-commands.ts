@@ -4,24 +4,20 @@ export const RCON_COMMAND_STREAM_PREFIX = 'rcon:commands:';
 export const RCON_COMMAND_GROUP = 'worker-rcon:commands:v1';
 export const RCON_COMMAND_RESULT_PREFIX = 'rcon:command-result:';
 /**
- * Dedup marker kept apart from the result key: the API deletes
- * `rcon:command-result:<id>` as soon as it reads it, so that key alone cannot
- * tell a later `XAUTOCLAIM` redelivery (or a caller retry reusing the same
- * `request_id`) that the command already ran. Written once alongside every
- * result with a long TTL the API never touches (#1293).
+ * Dedup marker kept apart from the result key: the API deletes `rcon:command-result:<id>` as soon
+ * as it reads it, so that key alone cannot tell a later `XAUTOCLAIM` redelivery (or a retry reusing
+ * the same `request_id`) that the command already ran. Written once alongside every result with a
+ * long TTL the API never touches.
  */
 export const RCON_COMMAND_DONE_PREFIX = 'rcon:command-done:';
 /**
- * Optional stream-entry field (next to `request`) holding an ISO-8601 instant
- * after which worker-rcon must not execute the command: it acknowledges the
- * entry and stores an `expired` result instead (#36). A producer that stops
- * waiting for the result sets it to the end of its wait, so a command the
- * caller already reported as timed out cannot run later unaudited, or twice
- * after an operator retry. It lives outside the strict `request` JSON so a
- * worker that predates it still parses the request.
+ * Optional stream-entry field (next to `request`) holding an ISO-8601 instant after which
+ * worker-rcon must not execute the command: it acknowledges the entry and stores an `expired`
+ * result instead. A producer that stops waiting sets it to the end of its wait, so a command
+ * reported as timed out cannot run later unaudited. It lives outside the strict `request` JSON
+ * so older workers still parse the request.
  */
 export const RCON_COMMAND_DEADLINE_FIELD = 'deadline_at';
-/** `error` of the result worker-rcon stores for a request past its deadline. */
 export const RCON_COMMAND_EXPIRED_ERROR = 'expired';
 
 export const RCON_OPERATOR_COMMANDS = [
@@ -56,7 +52,6 @@ export const RCON_OPERATOR_COMMAND_ARG_COUNTS: Readonly<Record<RconOperatorComma
   AdminWarn: 2,
 };
 
-/** Upper bounds keeping a queued request within one RCON packet (Source RCON caps a body near 4 KiB). */
 export const RCON_ARG_MAX_LENGTH = 1024;
 export const RCON_ARGS_MAX_COUNT = 8;
 

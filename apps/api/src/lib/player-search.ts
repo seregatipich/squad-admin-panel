@@ -7,11 +7,10 @@ const PG_BIGINT_MAX = 9_223_372_036_854_775_807n;
 /**
  * Builds an exact SteamID64 match that can use the `steam_id64` btree index.
  *
- * Comparing `steam_id64::text = $1` casts the column and forces a scan of
- * every player row (#40, finding #1328); this compares the column to a
- * `bigint` parameter instead, and only when the query is a digit string that
- * fits in `bigint` — anything else can never equal a SteamID64, so it
- * renders as `false`.
+ * Comparing `steam_id64::text = $1` casts the column and forces a scan of every
+ * player row; this compares the column to a `bigint` parameter instead, and only
+ * when the query is a digit string that fits in `bigint` — anything else can
+ * never equal a SteamID64, so it renders as `false`.
  *
  * @param column - The `steam_id64` column (for a raw SQL alias, pass an
  *   `sql` fragment such as sql`p.steam_id64`).
@@ -32,11 +31,10 @@ export function steamId64Equals(column: AnyPgColumn | SQL, query: string): SQL {
  *
  * Written as `id = ANY(ARRAY(<one indexed lookup per kind> UNION ...))` rather
  * than an `OR` of the four conditions with a correlated `EXISTS` on the name
- * history: an `OR` cannot use the trigram and unique indexes, so a term that
- * matches nothing (or little) scanned every player (254 ms for the list and
- * 1.1 s for its count on 100k players), where the union is a few indexed
- * lookups (6 ms and 5 ms). The price is that a term matching most players
- * builds the whole id array first (26 ms against 96 ms for such a term).
+ * history: an `OR` cannot use the trigram and unique indexes, so a term matching
+ * little scanned every player (254 ms for the list, 1.1 s for its count on 100k
+ * players) where the union is a few indexed lookups (6 ms and 5 ms). The price:
+ * a term matching most players builds the whole id array first (26 ms vs 96 ms).
  *
  * @param idColumn - The player id to test: a column or an `sql` fragment such
  *   as sql`p.id`.

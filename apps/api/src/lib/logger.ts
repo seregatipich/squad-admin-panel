@@ -36,11 +36,10 @@ export function shouldDisableSensitiveAuthRequestLogging(request: { url: string 
 }
 
 /**
- * GETs the web client polls (every 3 s to 30 s per open tab: the dashboard
- * status cards, the server list and page, roster, metrics, map and config
- * drift). Their `incoming request`/`request completed` lines were the bulk of
- * the API's stdout and of the `panel:logs` stream, each one parsed, redacted
- * and XADDed, without saying anything the response itself does not.
+ * GETs the web client polls every 3 s to 30 s per open tab (dashboard status
+ * cards, server list and page, roster, metrics, map, config drift). Their
+ * request lines were the bulk of the API stdout and of the `panel:logs` stream
+ * while saying nothing the response does not.
  */
 export const QUIET_POLLING_ROUTES: ReadonlySet<string> = new Set([
   '/api/v1/health/dependencies',

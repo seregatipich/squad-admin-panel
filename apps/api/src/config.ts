@@ -5,11 +5,9 @@ import { z } from 'zod';
  * An optional secret that compose may pass as a blank string.
  *
  * Both compose files write `SOME_SECRET: ${SOME_SECRET:-}`, so an unconfigured
- * secret arrives as `''`, not as `undefined`. Plain `.optional()` permits only
- * `undefined`, so `.min()` rejected the blank value and the API exited 1 in a
- * restart loop — the 2026-07-28 production outage. Treat blank as absent, which
- * is what an operator who left the variable unset means, while still rejecting a
- * short-but-non-empty secret that is a genuine misconfiguration.
+ * secret arrives as `''`, not `undefined`, and a plain `.optional().min()` would
+ * reject it and crash-loop the API. Blank is treated as absent, while a
+ * short-but-non-empty secret is still rejected as a misconfiguration.
  */
 function optionalSecret(min: number) {
   return z.preprocess(
@@ -21,10 +19,9 @@ function optionalSecret(min: number) {
 /**
  * A millisecond interval for a periodic host task, at least one minute.
  *
- * Blank means unset (compose passes `${VAR:-}` as `''`). Anything that is not
- * a whole number of at least 60 000 — a typo like `5m`, `0`, `NaN` — fails
- * startup instead of reaching `setInterval`, which would treat it as ~1 ms and
- * hammer the privileged bridge (#85).
+ * Blank means unset (compose passes `${VAR:-}` as `''`). Anything that is not a
+ * whole number of at least 60 000 (`5m`, `0`, `NaN`) fails startup instead of
+ * reaching `setInterval`, which would treat it as ~1 ms and hammer the bridge.
  */
 function hostIntervalMs(defaultMs: number) {
   return z.preprocess(
@@ -55,8 +52,8 @@ const envSchema = z
     DISCORD_CLIENT_SECRET: z.string().optional(),
     DISCORD_PUBLIC_KEY: z.string().optional(),
     BALANCER_WEBHOOK_SECRET: optionalSecret(32),
-    // Private-LAN allowlist for external-server RCON hosts (audit #333). Blank or
-    // unset keeps every private range reachable; `none` or a CIDR list narrows it.
+    // Private-LAN allowlist for external-server RCON hosts. Blank or unset keeps
+    // every private range reachable; `none` or a CIDR list narrows it.
     EXTERNAL_HOST_PRIVATE_ALLOWLIST: z
       .string()
       .optional()
@@ -75,10 +72,9 @@ const envSchema = z
     MEDIA_STORAGE_DIR: z.string().default('./media'),
     HOST_ORPHAN_SWEEP_INTERVAL_MS: hostIntervalMs(5 * 60_000),
     HOST_DOCKER_PRUNE_INTERVAL_MS: hostIntervalMs(24 * 60 * 60_000),
-    // VIDEO-4 (#160) media publishing. Optional on both sides: the API only ever
-    // reports whether a destination is configured, and `worker-media-publisher`
-    // defers publications for a destination whose credentials are missing instead
-    // of failing them. Blank values therefore disable a destination cleanly.
+    // Media publishing. Optional on both sides: the API only reports whether a
+    // destination is configured, and `worker-media-publisher` defers publications
+    // for a destination with missing credentials, so blank values disable it cleanly.
     YOUTUBE_CLIENT_ID: z.string().optional(),
     YOUTUBE_CLIENT_SECRET: z.string().optional(),
     YOUTUBE_REFRESH_TOKEN: z.string().optional(),

@@ -49,10 +49,9 @@ const ACTION_LABELS: Record<AppealStatus, string> = {
 };
 
 /**
- * Одобрение — это разбан, то есть подтверждающее действие карточки, поэтому
- * оно первично. Отклонение ничего не разрушает необратимо (§5 дизайн-системы
- * оставляет `destructive` за уничтожением данных), поэтому остаётся вторичным
- * и отличается от одобрения подписью, а не цветом.
+ * Одобрение — это разбан, подтверждающее действие карточки, поэтому первично. Отклонение
+ * необратимо ничего не разрушает (`destructive` — только для уничтожения данных), поэтому
+ * вторично и отличается подписью, а не цветом.
  */
 const ACTION_VARIANT: Record<AppealStatus, 'primary' | 'secondary'> = {
   pending: 'secondary',
@@ -62,11 +61,8 @@ const ACTION_VARIANT: Record<AppealStatus, 'primary' | 'secondary'> = {
 };
 
 /**
- * Состояние заявки в терминах индикаторов дизайн-системы.
- *
- * `in_review` и `rejected` делят тон `idle`: ни то, ни другое не требует от
- * оператора действия прямо сейчас, а различает их подпись бейджа — состояние
- * никогда не кодируется одним цветом (§5).
+ * Состояние заявки в индикаторах дизайн-системы. `in_review` и `rejected` делят тон `idle`
+ * (действия сейчас не требуют), различает их подпись бейджа.
  */
 const STATUS_STATE: Record<AppealStatus, StatusState> = {
   pending: 'warn',
@@ -102,15 +98,11 @@ const PAGINATION_LABELS = {
 };
 
 /**
- * «Апелляции» (MOD-5, #62) — очередь рассмотрения апелляций на бан.
+ * «Апелляции» — очередь рассмотрения апелляций на бан. Гейт — ключ `mod:unban`; capability-флага в
+ * `GET /api/v1/me` нет, поэтому `403` от `GET /api/v1/appeals` прячет очередь целиком.
  *
- * Гейт — каталожный ключ `mod:unban`; отдельного capability-флага в
- * `GET /api/v1/me` нет, поэтому доступ определяется ответом самого списка:
- * `403` от `GET /api/v1/appeals` прячет очередь целиком (self-hide-on-403).
- *
- * Одобрение здесь — это разбан: API снимает бан через общий путь MOD-2, и
- * игрок исчезает из публикуемого банлиста. Публичный `decision_note` видит
- * заявитель на странице `/appeal/<token>`, `internal_note` — только панель.
+ * Одобрение — это разбан: API снимает бан общим путём, игрок исчезает из публикуемого банлиста.
+ * Публичный `decision_note` видит заявитель на `/appeal/<token>`, `internal_note` — только панель.
  */
 export function AppealsBrowser() {
   const { filters, navigate } = useUrlFilters(parseFilters, buildQueueQueryString, backToFirstPage);
@@ -120,16 +112,13 @@ export function AppealsBrowser() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
-  // Какое именно решение сейчас уходит на сервер: индикатор обязан остаться на
-  // нажатой кнопке, а не появиться сразу на всех решениях карточки (§8).
+  // Какое решение уходит на сервер: индикатор остаётся на нажатой кнопке, а не на всех решениях карточки.
   const [busyAction, setBusyAction] = useState<{ id: string; status: AppealStatus } | null>(null);
   const [decisionNote, setDecisionNote] = useState<Record<string, string>>({});
   const [internalNote, setInternalNote] = useState<Record<string, string>>({});
 
-  // `navigate` is recreated on every render (it closes over the freshly
-  // parsed `filters`), so `load` reads it through a ref instead of listing it
-  // as a dependency — otherwise the mount/poll effect below would refire on
-  // every render and never settle.
+  // `navigate` is recreated on every render, so `load` reads it through a ref instead of a dependency,
+  // otherwise the mount/poll effect would refire on every render.
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
   // Bumped by every list request: an older response must not overwrite a newer one.
@@ -138,11 +127,9 @@ export function AppealsBrowser() {
   const { status: filterStatus, page: filterPage } = filters;
   const load = useCallback(
     async (options?: { silent?: boolean }) => {
-      // A background refresh (a live event, or the reload after deciding one
-      // appeal) must not swap the whole list for a Skeleton: that unmounts
-      // every note-input field, losing focus/cursor in an operator's unrelated
-      // in-progress reply for no reason (#486). Only a real first load — or an
-      // explicit filter/page change — shows the loading skeleton.
+      // A background refresh (live event, reload after a decision) must not swap the list for a Skeleton:
+      // that unmounts the note fields and drops focus in an unrelated in-progress reply.
+      // Only a first load or an explicit filter/page change shows the skeleton.
       loadGeneration.current += 1;
       const generation = loadGeneration.current;
       if (!options?.silent) {
@@ -169,9 +156,7 @@ export function AppealsBrowser() {
         if (!parsed.success) throw new QueueLoadError('Неожиданный формат ответа сервера');
         const data = parsed.data;
         setForbidden(false);
-        // A decision made on the last remaining item of a page (or a status
-        // filter shrinking the list) can leave `filterPage` past the new last
-        // page — jump back to it instead of rendering an empty page (#487).
+        // A decision on the last item of a page (or a shrinking filter) can leave `filterPage` past the new last page: jump back.
         const pagesNow = totalPages(data.total);
         if (filterPage > pagesNow) {
           navigateRef.current({ page: pagesNow });
@@ -216,9 +201,7 @@ export function AppealsBrowser() {
       });
       if (!result.ok) {
         const parsed = appealErrorResponseSchema.safeParse(result.error.jsonBody());
-        // The queue is stale whenever a decision is refused (another moderator got
-        // there first, the status moved on): refresh it, then report the reason,
-        // because the reload clears the error banner.
+        // The queue is stale whenever a decision is refused: refresh it, then report the reason (the reload clears the banner).
         await load({ silent: true });
         setError(
           decideErrorText(parsed.success ? parsed.data.error : undefined, result.error.status),
@@ -235,8 +218,7 @@ export function AppealsBrowser() {
 
   const pages = totalPages(total);
 
-  // Заголовок страницы остаётся на всех ветках, включая отказ в доступе:
-  // единственный `h1` — та опора, по которой оператор понимает, где он.
+  // Заголовок остаётся на всех ветках, включая отказ в доступе: единственный `h1` ориентирует оператора.
   const header = (
     <PageHeader
       title="Апелляции"

@@ -9,8 +9,7 @@ import clanSettingsRoutes from './clans/settings.js';
 import clanStatsRoutes from './clans/stats.js';
 
 /**
- * Clan routes (`/api/v1/clans...`), one sub-plugin per concern, registered in the
- * order the routes were originally declared.
+ * Clan routes (`/api/v1/clans...`), one sub-plugin per concern.
  */
 const clansRoutes: FastifyPluginAsync = async (app) => {
   await app.register(clanDirectoryRoutes);

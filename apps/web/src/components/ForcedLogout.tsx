@@ -10,10 +10,8 @@ import { handleForcedLogout } from './forcedLogoutHandler';
 type SessionRevokedEvent = Extract<LiveEvent, { type: 'session.revoked' }>;
 
 /**
- * Global forced-logout listener. Mounted once in the dashboard layout so that,
- * on any page, a server-side session revoke (role removed, panel access lost,
- * revoke-all) pushed over the live bus logs this tab out within ≤5 s instead of
- * only being noticed on the next request or the 30 s account-page poll.
+ * Global forced-logout listener, mounted once in the dashboard layout: a server-side session revoke pushed over the live bus logs
+ * this tab out within ≤5 s instead of waiting for the next request or the 30 s account-page poll.
  */
 export function ForcedLogout() {
   const onRevoked = useCallback((_event: SessionRevokedEvent) => {

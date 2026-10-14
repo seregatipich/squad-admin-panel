@@ -160,7 +160,7 @@ describe('POST /api/v1/servers/:id/update', () => {
     expect(resp.json().error).toBe('depot_update_in_progress');
   });
 
-  // #20: the depot is one volume mounted into every Squad container, so the
+  // the depot is one volume mounted into every Squad container, so the
   // update must not rewrite it under any other live server of the host.
   // An installing server ends its install with a containerRun that mounts the
   // depot, so it counts as live too.
@@ -333,8 +333,8 @@ describe('POST /api/v1/servers/:id/update', () => {
       }
     });
 
-    // Regression (#43 finding 321): the bridge answers a failed steamcmd run
-    // with a normal `{ exit_code: N }`, which was recorded as a successful update.
+    // Regression: the bridge answers a failed steamcmd run with a normal `{ exit_code: N }`, which must not be recorded as
+    // a successful update.
     it('records a non-zero steamcmd exit code as a failed update', async () => {
       const id = await seedServer(h, 'stopped');
       h.bridge.depotUpdate = async () => ({ exit_code: 8 });
@@ -354,11 +354,9 @@ describe('POST /api/v1/servers/:id/update', () => {
       expect(lastUpdate.error).toContain('exit code 8');
     });
 
-    // Regression (#43 finding 322): the job deleted the key unconditionally,
-    // so a stale job could release a lock another update had taken since. The
-    // lock is now renewed for as long as the job runs (depot-lock.ts, covered
-    // by depot-lock.test.ts) instead of relying on one TTL that outlasts the
-    // RPC timeout, so the key only has to carry a full TTL while the job runs.
+    // Regression: a stale job must not release a lock another update has taken since. The lock is renewed
+    // while the job runs (depot-lock.ts, covered by depot-lock.test.ts), so the key only has to carry a full
+    // TTL while the job runs.
     it('holds the lock with a full TTL and never releases a lock it does not own', async () => {
       const id = await seedServer(h, 'stopped');
       let ttlDuringRun = 0;

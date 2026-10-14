@@ -23,9 +23,8 @@ const hostActionsRoutes: FastifyPluginAsync = async (app) => {
     },
   );
 
-  // Removes orphan host directories whose UUID has no row in `servers`
-  // (active or soft-deleted). Audit-logged via writeAuditEntry inside
-  // cleanupOrphans when at least one removal succeeds.
+  // Removes orphan host directories whose UUID has no row in `servers` (active or soft-deleted).
+  // Audit-logged by cleanupOrphans when at least one removal succeeds.
   app.post(
     '/api/v1/host/cleanup-orphans',
     {

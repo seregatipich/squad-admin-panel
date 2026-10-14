@@ -6,7 +6,6 @@ vi.mock('react', async () => {
   const actual = await vi.importActual<typeof import('react')>('react');
   return { ...actual, use: vi.fn(() => ({ id: 'srv-1' })) };
 });
-// Кнопки жизненного цикла проверяются в ServerControls.test.tsx.
 vi.mock('./ServerControls', () => ({ ServerControls: () => null }));
 
 import SettingsPage from './page';
@@ -34,10 +33,6 @@ const SETTINGS = {
   archive_logs_to_backup: false,
 };
 
-/**
- * Same shape as the router in page.chat-commands.test.tsx: any URL the page
- * requests that is not stubbed here rejects, so an unexpected fetch fails loudly.
- */
 function mockFetch(sidecar: Response | (() => Response)) {
   return vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();

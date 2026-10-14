@@ -14,7 +14,7 @@ const LIMIT_MAX = 300;
 const LIMIT_DEFAULT = 100;
 /** Longest `/chat/messages/count` may run before it answers `count: null`. */
 const COUNT_TIMEOUT_MS = 1_500;
-/** A SteamID64 is always 17 digits, so it always fits Postgres int8 (#119). */
+/** A SteamID64 is always 17 digits, so it always fits Postgres int8. */
 const STEAM_ID_RE = /^\d{17}$/;
 const scopeEnum = z.enum(CHAT_SCOPES);
 const sourceEnum = z.enum(CHAT_SOURCES);
@@ -53,7 +53,7 @@ const cursorCodec = timestampIdCursor(int8CursorId);
 
 /**
  * `direct` rows are private player-to-player messages, so reading them takes
- * `player:view` on top of the archive's `events:view` (#157). An explicit
+ * `player:view` on top of the archive's `events:view`. An explicit
  * request for the scope without it is refused; an unscoped query silently
  * leaves those rows out (see {@link chatRoutes}' `buildFilters`).
  *
@@ -75,7 +75,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
   /**
    * Chat rows of the player(s) `query` names: an exact SteamID64 or EOS id,
    * or a (normalised) nickname substring over current and past names. Kept
-   * as subqueries so no id list is materialised (audit #117/#118).
+   * as subqueries so no id list is materialised.
    */
   function playerQueryClause(query: string): SQL | undefined {
     const alternatives: SQL[] = [];

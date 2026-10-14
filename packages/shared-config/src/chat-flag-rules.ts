@@ -25,10 +25,9 @@ interface QuantifierRead {
 }
 
 /**
- * What an atom can start matching: one literal character (lower-cased, since
- * rules compile with the `i` flag), or `wide` for anything the scanner does
- * not model precisely — character classes, escapes, `.`, groups. `wide` is
- * assumed to overlap everything.
+ * What an atom can start matching: one literal character (lower-cased, since rules compile with the
+ * `i` flag), or `wide` for anything the scanner does not model precisely — character classes,
+ * escapes, `.`, groups.
  */
 type AtomStart = string | 'wide';
 
@@ -120,9 +119,9 @@ function finishAlternative(frame: GroupFrame): void {
 }
 
 /**
- * An alternation is unambiguous only when every alternative starts with its
- * own literal character: then the next input character alone picks the
- * branch, so a repeated group never has two ways to consume the same text.
+ * An alternation is unambiguous only when every alternative starts with its own literal character:
+ * then the next input character alone picks the branch, so a repeated group never has two ways to
+ * consume the same text.
  */
 function hasAmbiguousAlternation(frame: GroupFrame): boolean {
   if (frame.alternativeStarts.length < 2) return false;
@@ -282,7 +281,7 @@ export function compileChatFlagRule(rule: ChatFlagRuleInput): CompiledChatFlagRu
       return null;
     }
   }
-  // Rules stored before a stricter ReDoS scan landed are skipped, never run (#344).
+  // Rules stored before a stricter ReDoS scan landed are skipped, never run.
   if (!validateChatFlagPattern(rule.pattern, 'regex').ok) return null;
   // validateChatFlagPattern already compiled the pattern, so this cannot throw.
   const regex = new RegExp(rule.pattern, 'i');

@@ -67,8 +67,7 @@ const SORT_DIRECTION_TEXT = { asc: 'по возрастанию', desc: 'по у
 export default function ClansPage() {
   const router = useRouter();
   const [data, setData] = useState<ClansResponse | null>(null);
-  // Server names are a display nicety only, and a failed /me read leaves the
-  // create button hidden.
+  // Server names are a display nicety only, and a failed /me read leaves the create button hidden.
   const serversResource = useApiResource<{ items: ServerOption[] }>('/api/v1/servers');
   const servers = serversResource.data?.items ?? NO_SERVERS;
   const canManageClans = useMe().me?.can_manage_clans ?? false;
@@ -79,8 +78,7 @@ export default function ClansPage() {
   const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
 
-  // Only the newest request may update the table, so a slow response for an
-  // earlier query/sort/page can never overwrite a fresher one.
+  // Only the newest request may update the table, so a slow earlier response cannot overwrite a fresher one.
   const latestLoadRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -123,9 +121,7 @@ export default function ClansPage() {
 
   const pageCount = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
 
-  // Повторное нажатие по активной колонке разворачивает порядок, переход на
-  // другую — начинает с возрастания: так стрелка в шапке всегда объясняет,
-  // что именно произошло от нажатия.
+  // Повторное нажатие по активной колонке разворачивает порядок, другая колонка начинает с возрастания.
   const changeSort = useCallback(
     (key: string) => {
       const field = key as ClanSortField;
@@ -348,9 +344,7 @@ function CreateClanModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // The modal stays mounted between opens (only `open` toggles its
-  // visibility), so without this the form fields and a stale error banner
-  // from a previous attempt would still be there the next time it opens.
+  // The modal stays mounted between opens, so reset the form fields and stale error banner here.
   useEffect(() => {
     if (open) {
       setForm(EMPTY_CREATE_FORM);
@@ -359,8 +353,7 @@ function CreateClanModal({
   }, [open]);
 
   const submit = useCallback(async () => {
-    // Enter in a field submits the form without the footer button's own
-    // `loading` guard, so a second press would create the clan twice.
+    // Enter submits without the footer button's `loading` guard, so a second press would create the clan twice.
     if (submitting) return;
     const name = form.name.trim();
     if (!name) {

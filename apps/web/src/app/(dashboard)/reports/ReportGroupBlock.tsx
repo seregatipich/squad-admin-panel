@@ -6,7 +6,7 @@ import { ReportCard } from './ReportCard';
 import { describeReportError } from './report-errors';
 
 /**
- * A "N жалоб на игрока X" block for the pending queue (REPORT-3, #113 P2):
+ * A "N жалоб на игрока X" block for the pending queue:
  * groups the pending/in-review reports of one target shown in the queue under
  * a single "Закрыть группу" action that resolves exactly those reports (their
  * ids are sent explicitly) in one request, each still getting its own audit

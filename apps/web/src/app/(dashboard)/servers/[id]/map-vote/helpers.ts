@@ -1,6 +1,6 @@
 import type { ApiError } from '@/lib/api';
 
-/** One candidate row of the GAME-1 map-vote editor, as returned by `GET /map-vote`. */
+/** One candidate row of the map-vote editor, as returned by `GET /map-vote`. */
 export interface MapVoteCandidate {
   layer: string;
   map: string | null;
@@ -10,7 +10,6 @@ export interface MapVoteCandidate {
   deprecated: boolean;
 }
 
-/** Combined state of `GET /map-vote`. */
 export interface MapVoteResponse {
   enabled: boolean;
   selection: 'weighted_random' | 'least_recently_played';
@@ -21,14 +20,12 @@ export interface MapVoteResponse {
   candidates: MapVoteCandidate[];
 }
 
-/** What the next auto-pick would consider and choose. */
 export interface PreviewResponse {
   eligible: Array<{ layer: string; weight: number; probability: number }>;
   excluded: Array<{ layer: string; reason: string }>;
   would_pick: string | null;
 }
 
-/** One recorded auto-pick. */
 export interface PickRow {
   id: string;
   match_id: string;
@@ -39,7 +36,6 @@ export interface PickRow {
   created_at: string;
 }
 
-/** One saved version of the map-vote rules and pool. */
 export interface VersionRow {
   id: string;
   sha256: string;
@@ -49,7 +45,6 @@ export interface VersionRow {
   created_at: string;
 }
 
-/** A layer of the catalog the pool is picked from. */
 export interface CatalogLayer {
   id: string;
   name: string;
@@ -77,7 +72,6 @@ export interface MapVoteSettingsForm {
  */
 export type CandidateDraft = Omit<MapVoteCandidate, 'weight'> & { weight: string };
 
-/** Turns the candidates of `GET /map-vote` into editor rows. */
 export function toCandidateDrafts(candidates: readonly MapVoteCandidate[]): CandidateDraft[] {
   return candidates.map((candidate) => ({ ...candidate, weight: String(candidate.weight) }));
 }
@@ -184,7 +178,6 @@ export function buildCandidatesPayload(
   return body;
 }
 
-/** Appends a catalog layer as a new candidate; duplicates are ignored. */
 export function addCandidate(
   candidates: readonly CandidateDraft[],
   layer: { name: string; map: string; gamemode: string; deprecated: boolean },
@@ -203,7 +196,6 @@ export function addCandidate(
   ];
 }
 
-/** Removes the candidate at `index`. */
 export function removeCandidateAt(
   candidates: readonly CandidateDraft[],
   index: number,

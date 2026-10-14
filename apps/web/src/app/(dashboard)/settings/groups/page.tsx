@@ -59,10 +59,7 @@ interface RoleRow {
   can_handle_reports: boolean;
   squad_permissions: SquadPermissionKey[];
   assigned_users_count: number;
-  /**
-   * Отпечаток состояния роли от API: уходит в `expected_etag` при сохранении,
-   * чтобы чужая правка не затёрлась молча (#157). Старый API его не отдаёт.
-   */
+  /** Отпечаток состояния роли от API: уходит в `expected_etag`, чтобы чужая правка не затёрлась молча. Старый API его не отдаёт. */
   etag?: string;
 }
 
@@ -243,12 +240,8 @@ export default function GroupsPage() {
         prev
           ? prev.map((r) => {
               if (r.id !== role.id) return r;
-              // Only accept the server's value for a field sent in this
-              // request if nothing has changed it locally since the request
-              // was sent (i.e. it still equals what we asked the server to
-              // set). Otherwise a newer, still-unsent local edit (applied by
-              // `onLocal` while this request — or an even older, now-stale
-              // one — was in flight) would be silently discarded (#694).
+              // Accept the server's value for a field sent in this request only if nothing changed it locally since;
+              // otherwise a newer, still-unsent local edit would be silently discarded.
               const merged = { ...r };
               for (const key of Object.keys(patch) as (keyof RoleRow)[]) {
                 if (JSON.stringify(r[key]) === JSON.stringify(patch[key])) {

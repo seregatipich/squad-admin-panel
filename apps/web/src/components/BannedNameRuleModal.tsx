@@ -86,16 +86,10 @@ function describePatternError(error: string): string {
 }
 
 /**
- * Prefillable create/edit modal for a `banned_name_rules` row (BANNAME-1,
- * extracted for reuse by BANNAME-3's quick-add entry points: the player
- * card, live roster, and chat viewers all open this same modal pre-seeded
- * with a nickname so an admin can create a rule in two clicks while still
- * reviewing/adjusting match type, action and reason before saving.
+ * Prefillable create/edit modal for a `banned_name_rules` row, reused by the quick-add entry points (player card, live roster,
+ * chat viewers) that open it pre-seeded with a nickname.
  *
- * Окно построено на примитиве `Modal`, то есть на нативном `<dialog>`: отсюда
- * ловушка фокуса, верхний слой и Escape, которых у рукописной подложки не было.
- * Escape разрешён (`dismissible` по умолчанию), потому что форма короткая и
- * восстанавливается двумя кликами из той же точки входа.
+ * Построено на примитиве `Modal` (нативный `<dialog>`: ловушка фокуса, верхний слой, Escape). Escape разрешён: форма короткая.
  */
 export function BannedNameRuleModal({
   open,
@@ -116,9 +110,7 @@ export function BannedNameRuleModal({
   const actionId = useId();
   const reasonId = useId();
 
-  // Re-seed the form only on the open transition: `initial`/`editingId` are
-  // read once when the modal opens so the admin can freely edit fields
-  // afterwards without them snapping back on every parent re-render.
+  // Re-seed the form only on the open transition: `initial`/`editingId` are read once per open so edits do not snap back on parent re-render.
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentionally omits `initial` — read once per open, see comment above
   useEffect(() => {
     if (!open) return;
@@ -303,15 +295,10 @@ export function BannedNameRuleModal({
 }
 
 /**
- * Self-contained «Забанить ник» button used by surfaces that only need to
- * *create* a rule from a nickname (live roster, chat viewers) — hidden
- * without the `ban` squad permission, opens {@link BannedNameRuleModal}
- * prefilled with `pattern: nick, match_type: 'exact'` and closes it on save.
+ * Self-contained «Забанить ник» button for surfaces that only *create* a rule from a nickname (live roster, chat viewers): hidden
+ * without the `ban` squad permission, opens {@link BannedNameRuleModal} prefilled with `pattern: nick, match_type: 'exact'`.
  *
- * `className` остаётся полной заменой оформления, а не добавкой к нему: кнопка
- * встраивается в чужие строки — живой ростер, ленту чата — и там её вид задаёт
- * вмещающая строка. Своего оформления у кнопки поэтому ровно одно, штатное:
- * `Button size="sm"` из дизайн-системы.
+ * `className` полностью заменяет оформление: кнопка встраивается в чужие строки, и вид задаёт вмещающая строка; штатное — `Button size="sm"`.
  */
 export function BanNickButton({
   nick,

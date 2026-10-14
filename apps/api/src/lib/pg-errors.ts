@@ -1,10 +1,8 @@
 /**
- * Postgres error-code detection that survives driver wrapping.
- *
- * drizzle-orm wraps the postgres-js error, so the SQLSTATE (`23505`, `23503`,
- * …) can sit on `err.cause` — or deeper, when another layer wraps again —
- * rather than on the thrown object. A flat `err.code === '23505'` check then
- * silently misses it and the route answers 500 instead of its intended 4xx.
+ * Postgres error-code detection that survives driver wrapping: drizzle-orm wraps
+ * the postgres-js error, so the SQLSTATE can sit on `err.cause` (or deeper)
+ * rather than on the thrown object, and a flat `err.code === '23505'` check
+ * would miss it and answer 500 instead of the intended 4xx.
  *
  * @see https://www.postgresql.org/docs/current/errcodes-appendix.html
  */
@@ -66,14 +64,10 @@ export function isUniqueViolation(err: unknown, constraint?: string): boolean {
 }
 
 /**
- * Resolves the constraint a unique violation (SQLSTATE `23505`) broke, or
- * `null` when `err` is not a unique violation.
- *
- * drizzle-orm wraps driver errors: the wrapper carries only a
- * "Failed query: ..." message, while SQLSTATE and `constraint_name` sit on
- * `err.cause`, so the cause chain is walked. For a unique index the
- * constraint name is the index name. Returns `''` for a unique violation that
- * names no constraint.
+ * Resolves the constraint a unique violation (SQLSTATE `23505`) broke, or `null`
+ * when `err` is not one. The cause chain is walked because the drizzle wrapper
+ * carries only a "Failed query: ..." message. For a unique index the constraint
+ * name is the index name; `''` means the violation names no constraint.
  */
 export function uniqueViolationConstraint(err: unknown): string | null {
   let current: unknown = err;

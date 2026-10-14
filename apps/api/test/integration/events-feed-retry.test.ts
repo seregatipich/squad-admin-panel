@@ -12,7 +12,7 @@ import liveBusPlugin, { type LiveEvent } from '../../src/plugins/live-bus.js';
 import { hostDbUrl } from './isolated-db.js';
 
 /**
- * #73 — Postgres is unreachable when the API boots. The feed must keep
+ * Postgres is unreachable when the API boots. The feed must keep
  * retrying LISTEN and start delivering once the database answers, instead of
  * staying dead until the process restarts. A local TCP proxy stands in for
  * the database: closed at boot, then opened in front of the real Postgres.

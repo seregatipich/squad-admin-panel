@@ -3,17 +3,6 @@
  * worker rewrites a server's `Admins.cfg` managed segment it must fire RCON
  * `AdminReloadServerConfig` so permission changes take effect WITHOUT a
  * container restart.
- *
- * This drives the LIVE panel + LIVE config-sync worker + LIVE worker-rcon + a
- * LIVE Squad container: it force-syncs a running server (guaranteeing a write),
- * waits for the worker to publish `admins-cfg:status:<id> = in_sync`, and asserts
- * the corresponding outbox row reaches durable `reload_outcome=confirmed`.
- *
- * Prerequisites (this is a tier-3 / run-deferred spec — `test/e2e/**` is excluded
- * from the default vitest run): docker compose stack up, at least one Squad server
- * in status=running whose RCON listener is CONNECTED (`rcon:status:<id>.state ===
- * 'connected'`). When those aren't present the test SKIPS with a clear
- * `console.warn` rather than failing.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

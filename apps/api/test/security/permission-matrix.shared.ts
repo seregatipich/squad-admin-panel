@@ -45,9 +45,9 @@ const authHeaders = new Map<string, Record<string, string>>();
 /**
  * Holds exactly `perms`: an API token of the all-powerful seeded Owner narrowed
  * to `perms` (`role ∩ scopes`, `narrowToTokenScopes`). A session-based user
- * cannot do this: a role without `panel_access` is dropped to anonymous (#33)
+ * cannot do this: a role without `panel_access` is dropped to anonymous
  * and, with `panel_access`, derives far more than the set; flag-gated keys
- * additionally need role flags that the DB ties to `panel_access` (#36).
+ * additionally need role flags that the DB ties to `panel_access`.
  */
 async function createTokenUserWithPerms(key: string, perms: string[]): Promise<void> {
   const ownerPlayerId = h.seed.ownerPlayerId;

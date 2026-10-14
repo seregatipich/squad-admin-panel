@@ -20,7 +20,6 @@ interface ParamsLike {
   get(key: string): string | null;
 }
 
-/** Parses `/external-bans` search params into filter state, defaulting limit/offset/q. */
 export function parseFilters(params: ParamsLike): ExternalBansFilters {
   const q = params.get('q') ?? '';
   const permanentOnly = params.get('permanent_only') === 'true';
@@ -37,7 +36,6 @@ export function parseFilters(params: ParamsLike): ExternalBansFilters {
   };
 }
 
-/** Builds the URL query string for the browser's own address bar (omits defaults). */
 export function buildQueryString(filters: ExternalBansFilters): string {
   const params = new URLSearchParams();
   if (filters.q) params.set('q', filters.q);
@@ -48,7 +46,6 @@ export function buildQueryString(filters: ExternalBansFilters): string {
   return params.toString();
 }
 
-/** Builds the query string sent to `GET /api/v1/external-bans`. */
 export function buildApiQuery(filters: ExternalBansFilters): string {
   const params = new URLSearchParams();
   if (filters.q) params.set('q', filters.q);

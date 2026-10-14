@@ -117,7 +117,6 @@ export function appendComment(list: IssueComment[], incoming: IssueComment): Iss
   return [...list, incoming];
 }
 
-/** Russian text for the `error` codes the issues API returns. */
 const ISSUE_ERROR_MESSAGES: Record<string, string> = {
   unauthenticated: 'Сессия истекла, войдите заново.',
   forbidden: 'Недостаточно прав для этого действия.',

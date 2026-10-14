@@ -9,18 +9,8 @@ export type BalancerDecisionValue = 'acknowledge' | 'veto' | 'dismiss';
 export type BalancerVetoReasonKindValue = 'seeding' | 'event' | 'clan_match' | 'other';
 
 /**
- * balancer_decisions (GAME-2, #81): append-only audit trail of what an operator
- * decided about a {@link balancerProposals} snapshot. Modelled on
- * `automation_runs` — rows are never updated or deleted, so the full review
- * history of a snapshot survives even after its status settles.
- *
- * A `veto` must carry a free-text `veto_reason`; the CHECK enforces that at the
- * storage layer so the rule holds for any writer, not just the API route that
- * returns `400 veto_reason_required`. `veto_reason_kind` is the optional
- * structured category alongside it.
- *
- * Every insert is additionally mirrored into `audit_log` as
- * `balancer.proposal.decision` by the route's declarative `config.audit`.
+ * balancer_decisions: append-only audit trail of what an operator decided about a
+ * {@link balancerProposals} snapshot.
  */
 export const balancerDecisions = pgTable(
   'balancer_decisions',

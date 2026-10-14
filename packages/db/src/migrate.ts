@@ -15,16 +15,14 @@ const appRole = appRoleFromEnv(process.env);
 
 const timeouts = migrationSessionTimeouts(process.env);
 
-// Migrations may rewrite or index large tables: no statement or
-// idle-in-transaction timeout, whatever the role or database defaults say. The
-// lock timeout is finite (MIGRATE_LOCK_TIMEOUT_MS) so a migration queued behind
-// a long transaction fails the deploy instead of blocking it.
+// Migrations may rewrite or index large tables: no statement or idle-in-transaction timeout,
+// whatever the role or database defaults say.
 const sql = postgres(url, { max: 1, connection: sessionTimeoutParameters(timeouts) });
 const db = drizzle(sql);
 
-// drizzle's migrate() takes no lock: two concurrent migrators (a manual run
-// overlapping a deploy) fail with duplicate-key or deadlock errors, so the whole
-// run waits its turn behind an advisory lock.
+// drizzle's migrate() takes no lock: two concurrent migrators (a manual run overlapping a deploy)
+// fail with duplicate-key or deadlock errors, so the whole run waits its turn behind an advisory
+// lock.
 await withMigrationLock(
   url,
   async () => {

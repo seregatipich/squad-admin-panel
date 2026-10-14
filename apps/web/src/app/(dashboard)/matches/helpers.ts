@@ -331,12 +331,8 @@ export function buildMatchDetailHref(matchId: string, backHref: string = '/match
 }
 
 /**
- * Formats an ISO timestamp as the viewer's *local* calendar date
- * (`YYYY-MM-DD`), not its UTC date. combat-log's `custom` preset parses
- * `from`/`to` as local dates (`parseDateInput` → `new Date(y, m-1, d)`), so
- * building them from `slice(0, 10)` (the UTC date) mismatched for a viewer
- * ahead of UTC once a match's UTC date differed from its local one
- * (MATCHES-590).
+ * Formats an ISO timestamp as the viewer's *local* calendar date (`YYYY-MM-DD`), not its UTC
+ * date: combat-log's `custom` preset parses `from`/`to` as local dates.
  */
 function toLocalDateString(iso: string): string {
   const date = new Date(iso);
@@ -480,7 +476,6 @@ export function sortMatchRosterEntries(
 const ROSTER_ROW_BASE_CLASS = 'border-t border-neutral-900';
 const ROSTER_ROW_DIMMED_CLASS = `${ROSTER_ROW_BASE_CLASS} opacity-50`;
 
-/** A roster row is dimmed when the player disconnected before the match ended. */
 export function isDimmedRosterEntry(entry: Pick<MatchRosterEntry, 'left_early'>): boolean {
   return entry.left_early;
 }

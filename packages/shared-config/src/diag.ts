@@ -6,8 +6,7 @@
  * `worker-diag-flush` reads with `XREADGROUP` and batches inserts into
  * the `diagnostic_events` Postgres partitioned table.
  *
- * Kept here so consumers that only need the key (worker-diag-flush, the
- * wipe endpoint) don't have to take a runtime dep on `@squad/diag`.
+ * Kept here so consumers that only need the key do not depend on `@squad/diag`.
  */
 export const DIAG_STREAM_KEY = 'diag:queue';
 
