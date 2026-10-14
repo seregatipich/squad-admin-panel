@@ -67,7 +67,7 @@ describe('MessageTemplatesPage', () => {
       expect(
         await screen.findByRole('heading', { level: 1, name: 'Шаблоны сообщений' }),
       ).toBeVisible();
-      const table = screen.getByRole('table', { name: 'Шаблоны сообщений' });
+      const table = await screen.findByRole('table', { name: 'Шаблоны сообщений' });
       expect(within(table).getByText('Освободить технику')).toBeInTheDocument();
       expect(within(table).getByText('включён')).toBeInTheDocument();
     },
