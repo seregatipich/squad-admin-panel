@@ -148,6 +148,30 @@ describe('scheduler index', () => {
     expect(pruneScheduledTaskRuns).toHaveBeenCalledWith({}, expect.any(Date));
   });
 
+  it('keeps 30 days of run history unless SCHEDULER_RUN_RETENTION_DAYS says otherwise', async () => {
+    const DAY_MS = 86_400_000;
+    const prunedAgeDays = async () => {
+      const { plan } = await buildPlan();
+      await plan.ticks[0]?.run(signal);
+      const cutoff = vi.mocked(pruneScheduledTaskRuns).mock.calls.at(-1)?.[1] as Date;
+      return Math.round((Date.now() - cutoff.getTime()) / DAY_MS);
+    };
+
+    expect(await prunedAgeDays()).toBe(30);
+
+    vi.stubEnv('SCHEDULER_RUN_RETENTION_DAYS', '7');
+    vi.resetModules();
+    expect(await prunedAgeDays()).toBe(7);
+    vi.unstubAllEnvs();
+  });
+
+  it('refuses to start on a run-history window that is not a positive whole number of days', async () => {
+    vi.stubEnv('SCHEDULER_RUN_RETENTION_DAYS', '0');
+
+    await expect(buildPlan()).rejects.toThrow(/SCHEDULER_RUN_RETENTION_DAYS must be an integer/);
+    vi.unstubAllEnvs();
+  });
+
   it('shows the time of the last tick as the heartbeat status', async () => {
     const { plan } = await buildPlan();
     const status = plan.heartbeatStatus as () => string;

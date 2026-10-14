@@ -22,7 +22,7 @@ import { createSubTickRunner } from './sub-ticks.js';
 const TICK_INTERVAL_MS = intervalMsFromEnv(process.env.SCHEDULER_INTERVAL_MS, 30_000);
 
 const RUN_PRUNE_INTERVAL_MS = 60 * 60_000;
-const RUN_RETENTION_MS = 30 * 24 * 60 * 60_000;
+const DEFAULT_RUN_RETENTION_DAYS = 30;
 
 /**
  * `worker-scheduler`: hosts the one-off rotation schedule, weekly
@@ -56,6 +56,11 @@ runWorker({
       { min: 0, max: 23 },
     );
 
+    const runRetentionMs =
+      integerEnv('SCHEDULER_RUN_RETENTION_DAYS', DEFAULT_RUN_RETENTION_DAYS, {
+        min: 1,
+        max: 36_500,
+      }) * 86_400_000;
     let lastRunPruneAt = 0;
 
     /** Drops `scheduled_task_runs` rows past their retention, at most hourly (#1016). */
@@ -63,7 +68,7 @@ runWorker({
       const nowMs = Date.now();
       if (nowMs - lastRunPruneAt < RUN_PRUNE_INTERVAL_MS) return;
       lastRunPruneAt = nowMs;
-      await pruneScheduledTaskRuns(db, new Date(nowMs - RUN_RETENTION_MS));
+      await pruneScheduledTaskRuns(db, new Date(nowMs - runRetentionMs));
     }
 
     const runSubTicks = createSubTickRunner({
