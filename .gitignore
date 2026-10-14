@@ -30,6 +30,9 @@ docker/squad-mock-depot/content/
 /squad-experiment/
 *.tsbuildinfo
 
+# Vendored from the installed monaco-editor by apps/web/scripts/sync-monaco.mjs.
+apps/web/public/monaco/
+
 # Playwright artifacts
 apps/web/playwright-report/
 apps/web/test-results/

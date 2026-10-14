@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { packageTestConfig } from '../../vitest.shared.js';
 
 // Bounded worker count keeps parallel database clones within the Postgres
 // connection budget; overridable via VITEST_MAX_FORKS so a memory-constrained
@@ -7,30 +7,16 @@ import { defineConfig } from 'vitest/config';
 // (see workerRedisDatabase in isolated-db.ts).
 const maxWorkers = Math.min(Number(process.env.VITEST_MAX_FORKS) || 4, 8);
 
-export default defineConfig({
-  test: {
-    clearMocks: false,
+export default packageTestConfig(
+  { lines: 70, functions: 70, branches: 60, statements: 70 },
+  {
     exclude: ['**/node_modules/**', '**/dist/**', 'test/e2e/**'],
     globalSetup: ['./test/integration/global-setup.ts'],
     setupFiles: ['./test/integration/worker-setup.ts'],
-    testTimeout: 10_000,
     hookTimeout: 120_000,
     isolate: true,
     sequence: { concurrent: false, hooks: 'stack' },
     pool: 'forks',
     maxWorkers,
-    coverage: {
-      provider: 'v8',
-      reporter: ['text', 'lcov', 'json-summary'],
-      include: ['src/**/*.ts'],
-      exclude: ['src/**/*.test.ts', 'src/**/*.d.ts', 'src/**/types.ts'],
-      thresholds: {
-        lines: 70,
-        functions: 70,
-        branches: 60,
-        statements: 70,
-      },
-      reportsDirectory: './coverage',
-    },
   },
-});
+);

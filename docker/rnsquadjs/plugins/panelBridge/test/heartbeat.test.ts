@@ -11,7 +11,7 @@ describe('Heartbeat', () => {
     hb.start();
     await vi.advanceTimersByTimeAsync(0);
     hb.stop();
-    const [key, raw, ex, ttl] = set.mock.calls[0];
+    const [key, raw, ex, ttl] = set.mock.calls[0] ?? [];
     expect(key).toBe('worker:heartbeat:rnsquadjs:srv-1');
     expect(ex).toBe('EX');
     expect(ttl).toBe(30);
