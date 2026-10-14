@@ -4,12 +4,21 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { requestUser } from '../lib/request-user.js';
+import {
+  isSetupTokenValid,
+  issueSetupClaim,
+  SETUP_CLAIM_COOKIE,
+  SETUP_CLAIM_TTL_SECONDS,
+} from '../lib/setup-claim.js';
+import { HOST_COOKIE_ATTRIBUTES } from '../plugins/auth.js';
 
 const completeBody = z.object({
   // Trim before the length check so a whitespace-only name is rejected (400)
   // rather than persisted as an empty string into a setup that then locks (410).
   organization_name: z.string().trim().min(1).max(100),
 });
+
+const claimTokenBody = z.object({ token: z.string().min(1).max(256) });
 
 const setupRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -28,6 +37,40 @@ const setupRoutes: FastifyPluginAsync = async (app) => {
       first_owner_claimed: row?.firstOwnerClaimed ?? false,
     };
   });
+
+  // First step of claiming an unowned panel: the visitor proves the one-time
+  // PANEL_SETUP_TOKEN, and the browser gets a short-lived cookie that the Steam
+  // callback spends to promote that login to Owner. Throttled per IP because the
+  // token is the only thing standing between an anonymous visitor and the panel.
+  fast.post(
+    '/api/v1/setup/claim-token',
+    {
+      schema: { body: claimTokenBody },
+      config: {
+        audit: { action: 'setup.claim_token', resource: 'panel' },
+        public: true,
+        rateLimit: { max: 5, timeWindow: '1 minute' },
+      },
+    },
+    async (req, reply) => {
+      const meta = await app.db.select().from(panelMeta).where(eq(panelMeta.id, 1)).limit(1);
+      if (meta[0]?.firstOwnerClaimed) {
+        return reply.code(410).send({ error: 'first_owner_already_claimed' });
+      }
+      if (!app.config.PANEL_SETUP_TOKEN) {
+        return reply.code(503).send({ error: 'setup_token_not_configured' });
+      }
+      if (!isSetupTokenValid(app.config.PANEL_SETUP_TOKEN, req.body.token)) {
+        return reply.code(403).send({ error: 'invalid_setup_token' });
+      }
+
+      reply.setCookie(SETUP_CLAIM_COOKIE, await issueSetupClaim(app.redis), {
+        ...HOST_COOKIE_ATTRIBUTES,
+        maxAge: SETUP_CLAIM_TTL_SECONDS,
+      });
+      return { ok: true };
+    },
+  );
 
   fast.post(
     '/api/v1/setup/complete',

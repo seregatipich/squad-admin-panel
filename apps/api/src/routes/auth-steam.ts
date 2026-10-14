@@ -7,6 +7,7 @@ import {
   establishAuthenticatedPlayerSession,
   type PlayerIdentity,
 } from '../lib/authenticated-player.js';
+import { consumeSetupClaim, SETUP_CLAIM_COOKIE } from '../lib/setup-claim.js';
 import { buildLoginRedirectUrl, verifyWithSteam } from '../lib/steam-openid.js';
 import { HOST_COOKIE_ATTRIBUTES } from '../plugins/auth.js';
 
@@ -156,8 +157,12 @@ const steamRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const identity: PlayerIdentity = { steamId64, canonicalName, avatarUrl, nameIsPlaceholder };
+      // Spent on every login that carries it, so a claim authorizes one attempt.
+      const setupAuthorized = await consumeSetupClaim(app.redis, req.cookies[SETUP_CLAIM_COOKIE]);
+      reply.clearCookie(SETUP_CLAIM_COOKIE, HOST_COOKIE_ATTRIBUTES);
       await establishAuthenticatedPlayerSession(app, req, reply, identity, {
         redirectTo: landingPath,
+        setupAuthorized,
       });
       return reply;
     },

@@ -301,6 +301,32 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     assert.doesNotMatch(second.stdout, /generated REDIS/);
   });
 
+  it('generates the first-owner setup code into .env.stand once and never rotates it', async () => {
+    const fixture = deployFixture();
+    const envFile = path.join(fixture.root, '.env.stand');
+    writeFileSync(
+      envFile,
+      `${STAND_SECRETS}ACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=token-value\nAPP_DOMAIN=stand.example\nPANEL_SETUP_TOKEN=`,
+    );
+    const env = { DOCKER_IDS_AFTER: 'postgres p1,redis r1,api a2,web w2,caddy c2,worker-rcon k2' };
+    const setupTokens = () =>
+      readFileSync(envFile, 'utf8')
+        .split('\n')
+        .filter((line) => line.startsWith('PANEL_SETUP_TOKEN='));
+
+    const first = await deploy(fixture, env);
+    assert.equal(first.status, 0, first.stderr);
+    assert.match(setupTokens()[0] ?? '', /^PANEL_SETUP_TOKEN=[0-9a-f]{64}$/);
+    assert.equal(setupTokens().length, 1);
+    assert.match(first.stdout, /generated PANEL_SETUP_TOKEN in \.env\.stand/);
+
+    const generated = setupTokens();
+    const second = await deploy(fixture, env);
+    assert.equal(second.status, 0, second.stderr);
+    assert.deepEqual(setupTokens(), generated);
+    assert.doesNotMatch(second.stdout, /generated PANEL_SETUP_TOKEN/);
+  });
+
   it('deploys from a pre-Redis-auth .env.stand without either secret and keeps existing values (#97)', async () => {
     const fixture = deployFixture();
     const envFile = path.join(fixture.root, '.env.stand');

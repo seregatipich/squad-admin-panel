@@ -159,6 +159,21 @@ describe('bootstrap and host-bridge preflight boundaries', () => {
     assert.match(heredoc.slice(0, heredoc.indexOf('\nEOF\n')), /^JOURNAL_GID=\$\{JOURNAL_GID\}$/m);
   });
 
+  it('bootstrap generates the first-owner setup code for a new .env and an existing one', () => {
+    const bootstrap = readFileSync(path.join(REPOSITORY_ROOT, 'scripts/bootstrap.sh'), 'utf8');
+    assert.match(bootstrap, /^ {2}SETUP_TOKEN=\$\(openssl rand -hex 32\)$/m);
+    const heredoc = bootstrap.slice(bootstrap.indexOf('cat > "${REPO}/.env" <<EOF'));
+    assert.match(
+      heredoc.slice(0, heredoc.indexOf('\nEOF\n')),
+      /^PANEL_SETUP_TOKEN=\$\{SETUP_TOKEN\}$/m,
+    );
+    assert.match(
+      bootstrap,
+      /^ {2}for key in REDIS_PASSWORD REDIS_SIDECAR_PASSWORD PANEL_SETUP_TOKEN; do$/m,
+    );
+    assert.match(bootstrap, /step_info "first-login setup code: PANEL_SETUP_TOKEN in /);
+  });
+
   it('bootstrap gives a new .env and an existing one the required least-privilege database login', () => {
     const bootstrap = readFileSync(path.join(REPOSITORY_ROOT, 'scripts/bootstrap.sh'), 'utf8');
     const heredoc = bootstrap.slice(bootstrap.indexOf('cat > "${REPO}/.env" <<EOF'));

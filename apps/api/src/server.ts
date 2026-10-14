@@ -20,6 +20,7 @@ import {
 } from './lib/logger.js';
 import { MEDIA_MAX_UPLOAD_BYTES } from './lib/media-storage.js';
 import { addOpenApiDefaults } from './lib/openapi-defaults.js';
+import { parseTrustProxy } from './lib/trust-proxy.js';
 import auditPlugin from './plugins/audit.js';
 import authPlugin from './plugins/auth.js';
 import bridgePlugin from './plugins/bridge.js';
@@ -52,7 +53,7 @@ export async function buildServer(config: AppConfig) {
   const { logger, lateSink } = buildLogger(config.LOG_LEVEL);
   const app = Fastify({
     loggerInstance: logger,
-    trustProxy: true,
+    trustProxy: parseTrustProxy(config.TRUST_PROXY),
     disableRequestLogging: shouldDisableSensitiveAuthRequestLogging,
     genReqId: genRequestId,
   });

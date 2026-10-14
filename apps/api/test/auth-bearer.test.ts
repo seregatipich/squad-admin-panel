@@ -101,7 +101,7 @@ describe('Bearer auth via /api/v1/me', () => {
   });
 
   it('Bearer cannot manage tokens (POST /me/tokens requires session)', async () => {
-    const { plaintext } = await mintToken(h, cookie, ['user:manage_roles']);
+    const { plaintext } = await mintToken(h, cookie, ['api_token:create']);
     const res = await h.app.inject({
       method: 'POST',
       url: '/api/v1/me/tokens',
@@ -109,6 +109,18 @@ describe('Bearer auth via /api/v1/me', () => {
       payload: { name: 'nested', scopes: [] },
     });
     expect(res.statusCode).toBe(401);
+  });
+
+  it('Bearer without the api_token:create scope is refused by the route permission', async () => {
+    const { plaintext } = await mintToken(h, cookie, ['user:manage_roles']);
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/api/v1/me/tokens',
+      headers: { authorization: `Bearer ${plaintext}` },
+      payload: { name: 'nested', scopes: [] },
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['api_token:create'] });
   });
 
   it('garbage Bearer header is ignored', async () => {

@@ -25,7 +25,7 @@ The complete route list with access rule and audit policy is generated: [route-r
 | GET | `/api/v1/me` | `{ player_id, steam_id64, canonical_name, avatar_url, permissions, squad_permissions, can_manage_ban_sources, can_manage_clans, can_manage_issues, can_manage_economy, can_handle_reports, can_manage_media, combat_view, economy_enabled }` (schema in `routes/auth.ts`). `economy_enabled` is cached in-process for 5 s (`lib/economy-settings.ts`), invalidated by `PUT /api/v1/settings/economy`. The `can_*`/`combat_view` booleans are role flags without a catalogue key. |
 | GET | `/api/v1/me/names` | `{ canonical_name, persona_name, history[] }` from `player_name_history`, newest first, capped at 50. Separate from `/me`, which the nav fetches on every page. Panel-only. |
 | GET | `/api/v1/me/sessions` | Own unexpired sessions; the current one (`current: true`) first, rest by `last_activity_at` desc. `DELETE …/sessions/:id` revokes one (404 for a foreign id). |
-| GET/POST | `/api/v1/me/tokens` | List: active tokens plus the 50 most recently revoked; never plaintext or hash. Create `{ name (1..100), scopes[] }`: `scopes` must be ⊆ caller's permissions (422 `invalid_scopes`), max 25 active tokens (409 `too_many_active_tokens`, enforced under a per-player advisory lock). Returns `plaintext: 'sqp_<uuid>_<random>'` **once**. |
+| GET/POST | `/api/v1/me/tokens` | List: active tokens plus the 50 most recently revoked; never plaintext or hash. Create (needs `api_token:create`) `{ name (1..100), scopes[] }`: `scopes` must be ⊆ caller's permissions (422 `invalid_scopes`), max 25 active tokens (409 `too_many_active_tokens`, enforced under a per-player advisory lock). Returns `plaintext: 'sqp_<uuid>_<random>'` **once**. |
 | DELETE | `/api/v1/me/tokens/:id` | Soft-revoke (`revoked_at`); idempotent (`already_revoked: true`); 404 for a foreign token. |
 
 ## VIP self-service
@@ -43,7 +43,7 @@ The complete route list with access rule and audit policy is generated: [route-r
 
 The spend-and-grant transaction lives in [`packages/db/src/economy/vip-grant.ts`](../../../packages/db/src/economy/vip-grant.ts) (`planVipGrant`/`applyVipGrant`), shared by the privilege shop, these routes and the `role-expirer` renewal tick.
 
-First-time setup: `GET /api/v1/setup/status` → `{ setup_completed, first_owner_claimed }` (public). `POST /api/v1/setup/complete` `{ organization_name }` is Owner-only: sets `panel_meta.setup_completed`; 410 when already complete.
+First-time setup: `GET /api/v1/setup/status` → `{ setup_completed, first_owner_claimed }` (public). `POST /api/v1/setup/claim-token` `{ token }` (public, 5/min per IP) checks `PANEL_SETUP_TOKEN` and sets the `__Host-setup-claim` cookie the Steam callback needs to make the first login Owner: 403 `invalid_setup_token`, 503 `setup_token_not_configured`, 410 `first_owner_already_claimed`; audit `setup.claim_token`. `POST /api/v1/setup/complete` `{ organization_name }` is Owner-only: sets `panel_meta.setup_completed`; 410 when already complete.
 
 ## Team balancer
 
@@ -68,7 +68,7 @@ SquadJS owns the planner and any runtime vote; the panel owns review, thresholds
 |---|---|---|---|
 | GET | `/api/v1/roles`, `/roles/:id` | Roles with `permissions[]` and `assigned_users_count`, sorted `is_system_role DESC, name ASC`. | `role:view` |
 | POST | `/api/v1/roles` | Body in [data-model](data-model.md#createrole-body). 409 `role_name_taken`. 400 when `panel_access` is off but a panel flag is on: `panel_access_required_for_role_management` (`can_assign_roles`/`can_edit_roles`), `panel_access_required_for_view_ips`, or `panel_access_required` (other `can_*`). 403 `role_exceeds_actor_permissions` (`capabilities[]`) when a non-Owner requests a flag or Squad permission they lack. 201. Audit `role.create`. | `role:create` |
-| PUT | `/api/v1/roles/:id` | Same flag-dependency 400s, judged on the stored role merged with the request; 403 only for capabilities newly granted. 400 `owner_role_immutable` for Owner; 409 `role_name_taken`; 409 `role_changed` on a stale `expected_etag`. Invalidates the permission cache for role carriers. Audit `role.update` with `before`/`after`. | `role:edit` |
+| PUT | `/api/v1/roles/:id` | Same flag-dependency 400s, judged on the stored role merged with the request; 403 only for capabilities newly granted. 400 `owner_role_immutable` for Owner; 409 `role_name_taken`; `expected_etag` is required (400 without it); 409 `role_changed` on a stale one. Invalidates the permission cache for role carriers. Audit `role.update` with `before`/`after`. | `role:edit` |
 | DELETE | `/api/v1/roles/:id` | Cascades `players.role_id` to NULL; 400 `owner_role_immutable`. Audit `role.delete`. | `role:delete` |
 | GET | `/api/v1/users` | Players with a non-NULL `role_id`, `last_seen_at DESC, id DESC`, keyset-paginated (`limit` default 200, max 500, `cursor`; next cursor in `X-Next-Cursor`, body stays a bare array; bad cursor → 400 `invalid_cursor`). Includes `discord_linked` (boolean; the raw `discord_user_id` never appears). `assigned_at`/`assigned_by` are always NULL. | `user:view` |
 

@@ -8,7 +8,7 @@ Logs and metrics: `docker compose logs api --since 5m`, `curl -sk https://${APP_
 
 ## 429 on the Steam callback
 
-`@fastify/rate-limit` keys on IP. Behind Caddy with a correct `X-Forwarded-For` it is intentional; otherwise check `trustProxy` in [`server.ts`](../../../apps/api/src/server.ts).
+`@fastify/rate-limit` keys on IP. Behind Caddy with a correct `X-Forwarded-For` it is intentional; otherwise check `TRUST_PROXY` ([environment-variables.md](../../operations/environment-variables.md); `trustProxy` in [`server.ts`](../../../apps/api/src/server.ts)): a peer outside it has its `X-Forwarded-For` ignored.
 
 ## `DELETE /servers/:id` returns 500 `delete_failed: … could not back up <files>`
 
