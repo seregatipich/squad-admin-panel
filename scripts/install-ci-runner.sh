@@ -120,7 +120,7 @@ Wants=network-online.target
 [Service]
 User=$user
 WorkingDirectory=$dir
-ExecStart=$dir/run.sh
+ExecStart=$dir/bin/runsvc.sh
 Slice=actions-runners.slice
 Nice=10
 OOMScoreAdjust=500
@@ -128,8 +128,11 @@ IOSchedulingClass=best-effort
 IOSchedulingPriority=7
 Restart=always
 RestartSec=10
-# run.sh forwards SIGTERM to the listener, which finishes or cancels the job.
-KillMode=process
+# runsvc.sh (the runner's own service entrypoint) turns SIGTERM into SIGINT for
+# the listener, which finishes or cancels its job; whatever is still running
+# after TimeoutStopSec is killed with the whole cgroup, so a restart never
+# leaves a second listener polling for jobs in the same work directory.
+KillMode=mixed
 KillSignal=SIGTERM
 TimeoutStopSec=5min
 
