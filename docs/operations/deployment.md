@@ -319,7 +319,7 @@ docker compose config --quiet
 docker compose up -d --build
 ```
 
-`migrator` runs before `api` starts. When `api` becomes healthy, Caddy begins routing. Open `https://${APP_DOMAIN}/login` and sign in via Steam — the first login becomes Owner. The first Owner session is then redirected through `/setup` to save the organization name.
+`migrator` runs before `api` starts. When `api` becomes healthy, Caddy begins routing. Open `https://${APP_DOMAIN}/setup`, enter `PANEL_SETUP_TOKEN` from `.env` and sign in via Steam — that first login becomes Owner ([setup.md](setup.md)). The first Owner session is then redirected through `/setup` to save the organization name.
 
 ## Staging deployment gate
 

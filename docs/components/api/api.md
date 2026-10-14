@@ -43,7 +43,7 @@ The complete route list with access rule and audit policy is generated: [route-r
 
 The spend-and-grant transaction lives in [`packages/db/src/economy/vip-grant.ts`](../../../packages/db/src/economy/vip-grant.ts) (`planVipGrant`/`applyVipGrant`), shared by the privilege shop, these routes and the `role-expirer` renewal tick.
 
-First-time setup: `GET /api/v1/setup/status` → `{ setup_completed, first_owner_claimed }` (public). `POST /api/v1/setup/complete` `{ organization_name }` is Owner-only: sets `panel_meta.setup_completed`; 410 when already complete.
+First-time setup: `GET /api/v1/setup/status` → `{ setup_completed, first_owner_claimed }` (public). `POST /api/v1/setup/claim-token` `{ token }` (public, 5/min per IP) checks `PANEL_SETUP_TOKEN` and sets the `__Host-setup-claim` cookie the Steam callback needs to make the first login Owner: 403 `invalid_setup_token`, 503 `setup_token_not_configured`, 410 `first_owner_already_claimed`; audit `setup.claim_token`. `POST /api/v1/setup/complete` `{ organization_name }` is Owner-only: sets `panel_meta.setup_completed`; 410 when already complete.
 
 ## Team balancer
 

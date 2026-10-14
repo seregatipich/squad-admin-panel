@@ -354,7 +354,7 @@ audit hook writes after a mutating request.
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | GET | `/api/v1/me/tokens` | signed in | — |
-| POST | `/api/v1/me/tokens` | signed in | `user.api_token.create` on `api_token` |
+| POST | `/api/v1/me/tokens` | `api_token:create` | `user.api_token.create` on `api_token` |
 | DELETE | `/api/v1/me/tokens/:id` | signed in | `user.api_token.revoke` on `api_token` |
 
 ## media-links
@@ -836,6 +836,7 @@ audit hook writes after a mutating request.
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | GET | `/api/v1/setup/status` | public | — |
+| POST | `/api/v1/setup/claim-token` | public | `setup.claim_token` on `panel` |
 | POST | `/api/v1/setup/complete` | signed in | `setup.complete` on `panel` |
 
 ## statistics
