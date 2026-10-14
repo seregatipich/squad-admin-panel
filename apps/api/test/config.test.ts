@@ -152,6 +152,35 @@ describe('loadConfig', () => {
     expect(loadConfig().BALANCER_WEBHOOK_SECRET).toBe(secret);
   });
 
+  it('treats a blank PANEL_SETUP_TOKEN as unset and rejects a short one', async () => {
+    const loadConfig = await freshLoadConfig();
+    for (const key of Object.keys(process.env)) delete process.env[key];
+    Object.assign(process.env, VALID_ENV, { PANEL_SETUP_TOKEN: '' });
+    expect(loadConfig().PANEL_SETUP_TOKEN).toBeUndefined();
+
+    process.env.PANEL_SETUP_TOKEN = 'short';
+    expect(() => loadConfig()).toThrow();
+
+    process.env.PANEL_SETUP_TOKEN = 'f'.repeat(64);
+    expect(loadConfig().PANEL_SETUP_TOKEN).toBe('f'.repeat(64));
+  });
+
+  it('accepts a blank, false, numeric or listed TRUST_PROXY and refuses true and nonsense', async () => {
+    const loadConfig = await freshLoadConfig();
+    for (const key of Object.keys(process.env)) delete process.env[key];
+    Object.assign(process.env, VALID_ENV);
+    expect(loadConfig().TRUST_PROXY).toBeUndefined();
+
+    for (const accepted of ['', 'false', '1', 'loopback,172.16.0.0/12']) {
+      process.env.TRUST_PROXY = accepted;
+      expect(() => loadConfig(), accepted).not.toThrow();
+    }
+    for (const refused of ['true', 'everyone']) {
+      process.env.TRUST_PROXY = refused;
+      expect(() => loadConfig(), refused).toThrow();
+    }
+  });
+
   it('accepts an HTTPS PANEL_PUBLIC_URL origin in production', async () => {
     Object.assign(process.env, VALID_ENV, { NODE_ENV: 'production' });
     const loadConfig = await freshLoadConfig();

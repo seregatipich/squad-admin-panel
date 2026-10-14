@@ -19,9 +19,23 @@ interface SetupStatus {
   first_owner_claimed: boolean;
 }
 
+const SETUP_TOKEN_ERRORS: Record<number, string> = {
+  403: 'Неверный код настройки.',
+  429: 'Слишком много попыток. Повторите через минуту.',
+  503: 'На сервере не задан PANEL_SETUP_TOKEN. Задайте его в .env и перезапустите API либо создайте сессию владельца командой mint:owner-session.',
+};
+
 export default function SetupPage() {
   const [status, setStatus] = useState<SetupStatus | null>(null);
   const [orgName, setOrgName] = useState('');
+  const [setupToken, setSetupToken] = useState('');
+  const [tokenAccepted, setTokenAccepted] = useState(false);
+  const [tokenErr, setTokenErr] = useState<string | null>(() =>
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('error') === 'setup_token_required'
+      ? 'Вход через Steam без кода настройки не делает вас владельцем. Введите код ещё раз.'
+      : null,
+  );
   const [busy, setBusy] = useState(false);
   /* Две разные ошибки и два разных выхода из них: статус перечитывают кнопкой
      «Повторить», а неудачную отправку — самой кнопкой «Завершить настройку». */
@@ -44,6 +58,33 @@ export default function SetupPage() {
   useEffect(() => {
     loadStatus();
   }, [loadStatus]);
+
+  async function submitSetupToken() {
+    if (!setupToken) return;
+    setBusy(true);
+    setTokenErr(null);
+    try {
+      const r = await apiResult<void>('/api/v1/setup/claim-token', {
+        method: 'POST',
+        json: { token: setupToken },
+        discardBody: true,
+      });
+      if (!r.ok) {
+        if (r.error.status === 410) {
+          window.location.reload();
+          return;
+        }
+        setTokenErr(SETUP_TOKEN_ERRORS[r.error.status] ?? `HTTP ${r.error.status}`);
+        return;
+      }
+      setSetupToken('');
+      setTokenAccepted(true);
+    } catch (e) {
+      setTokenErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function complete() {
     if (!orgName.trim()) return;
@@ -104,11 +145,37 @@ export default function SetupPage() {
         <PageContainer width="form">
           <PageHeader
             title="Настройка панели"
-            subtitle="Для начала работы войдите через Steam. Первый вошедший автоматически станет Owner."
+            subtitle="Введите код настройки (PANEL_SETUP_TOKEN из .env панели), затем войдите через Steam: этот аккаунт станет Owner."
           />
           {statusBanner}
-          <Card>
-            <SteamLoginLink>Войти через Steam</SteamLoginLink>
+          {tokenErr ? <InlineBanner tone="crit" title={tokenErr} /> : null}
+          <Card padding="none">
+            <CardBody className="space-y-4">
+              {tokenAccepted ? (
+                <SteamLoginLink>Войти через Steam</SteamLoginLink>
+              ) : (
+                <>
+                  <FieldRow label="Код настройки" required>
+                    <TextInput
+                      type="password"
+                      autoComplete="off"
+                      value={setupToken}
+                      onChange={(e) => setSetupToken(e.target.value)}
+                      maxLength={256}
+                    />
+                  </FieldRow>
+                  <Button
+                    variant="primary"
+                    fullWidth
+                    onClick={submitSetupToken}
+                    disabled={!setupToken}
+                    loading={busy}
+                  >
+                    Подтвердить код
+                  </Button>
+                </>
+              )}
+            </CardBody>
           </Card>
         </PageContainer>
       </main>

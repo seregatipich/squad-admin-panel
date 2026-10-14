@@ -13,6 +13,7 @@ import {
   permissionCacheSize,
 } from '../src/lib/rbac.js';
 import { createSession } from '../src/lib/sessions.js';
+import { currentRoleEtag } from './helpers/role-etag.js';
 import { testSteamId } from './helpers/snapshot-restore.js';
 import {
   buildIntegrationApp,
@@ -251,7 +252,7 @@ describeIfDb('roles HTTP — description=null update and color validation', () =
       method: 'PUT',
       url: `/api/v1/roles/${id}`,
       headers: { cookie },
-      payload: { description: null },
+      payload: { expected_etag: await currentRoleEtag(h, id), description: null },
     });
     expect(update.statusCode).toBe(200);
     const body = update.json() as { description: string | null };
@@ -299,7 +300,7 @@ describeIfDb('roles HTTP — description=null update and color validation', () =
       method: 'PUT',
       url: `/api/v1/roles/${ownerRole.id}`,
       headers: { cookie },
-      payload: { name: 'Hacker' },
+      payload: { expected_etag: await currentRoleEtag(h, ownerRole.id), name: 'Hacker' },
     });
     expect(res.statusCode).toBe(400);
     expect(res.json()).toMatchObject({ error: 'owner_role_immutable' });
@@ -401,7 +402,7 @@ describeIfDb('roles HTTP — audit #71', () => {
       method: 'PUT',
       url: `/api/v1/roles/${id}`,
       headers: { cookie: await loginAsOwner(h) },
-      payload: { squad_permissions: ['chat', 'chat'] },
+      payload: { expected_etag: await currentRoleEtag(h, id), squad_permissions: ['chat', 'chat'] },
     });
     expect(res.statusCode).toBe(200);
     expect((res.json() as { squad_permissions: string[] }).squad_permissions).toEqual(['chat']);
@@ -432,7 +433,7 @@ describeIfDb('roles HTTP — audit #71', () => {
         method: 'PUT',
         url: `/api/v1/roles/${id}`,
         headers: { cookie: await loginAsOwner(h) },
-        payload,
+        payload: { ...payload, expected_etag: await currentRoleEtag(h, id) },
       });
       expect(res.statusCode).toBe(200);
     };
@@ -526,7 +527,10 @@ describeIfDb('roles HTTP — can_manage_media, /me flags and etag (#157)', () =>
     expect(role.can_manage_media).toBe(true);
     expect(await meOf(role.id)).toMatchObject({ can_manage_media: true, combat_view: true });
 
-    const off = await owner('PUT', `/api/v1/roles/${role.id}`, { can_manage_media: false });
+    const off = await owner('PUT', `/api/v1/roles/${role.id}`, {
+      can_manage_media: false,
+      expected_etag: role.etag,
+    });
     expect(off.statusCode).toBe(200);
     expect((off.json() as RoleBody).can_manage_media).toBe(false);
     const [stored] = await h.db
@@ -589,14 +593,52 @@ describeIfDb('roles HTTP — can_manage_media, /me flags and etag (#157)', () =>
     expect(conflict.role.squad_permissions).toEqual(['kick']);
     expect(conflict.role.etag).toBe(afterFirst.etag);
 
-    // Retrying with the fresh tag succeeds; omitting the tag keeps last-writer-wins.
+    // Retrying with the fresh tag succeeds.
     const retry = await owner('PUT', `/api/v1/roles/${loaded.id}`, {
       squad_permissions: ['chat'],
       expected_etag: conflict.role.etag,
     });
     expect(retry.statusCode).toBe(200);
-    const legacy = await owner('PUT', `/api/v1/roles/${loaded.id}`, { color: 'red' });
-    expect(legacy.statusCode).toBe(200);
+  });
+
+  // regression: PUT without expected_etag used to be last-writer-wins and could
+  // silently undo a concurrent edit of the same role
+  it('refuses an update that carries no expected_etag and leaves the role untouched', async () => {
+    const created = await owner('POST', '/api/v1/roles', { name: 'EtagMissing', color: 'blue' });
+    const loaded = created.json() as RoleBody;
+
+    const res = await owner('PUT', `/api/v1/roles/${loaded.id}`, { color: 'red' });
+
+    expect(res.statusCode).toBe(400);
+    const [stored] = await h.db
+      .select({ color: roles.color })
+      .from(roles)
+      .where(eq(roles.id, loaded.id));
+    expect(stored?.color).toBe('blue');
+  });
+
+  it('refuses a stale expected_etag even when the stale edit alone would have been valid', async () => {
+    const created = await owner('POST', '/api/v1/roles', { name: 'EtagStaleFlag', color: 'blue' });
+    const loaded = created.json() as RoleBody;
+    const first = await owner('PUT', `/api/v1/roles/${loaded.id}`, {
+      panel_access: true,
+      can_manage_media: true,
+      expected_etag: loaded.etag,
+    });
+    expect(first.statusCode).toBe(200);
+
+    const stale = await owner('PUT', `/api/v1/roles/${loaded.id}`, {
+      can_manage_media: false,
+      expected_etag: loaded.etag,
+    });
+
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json()).toMatchObject({ error: 'role_changed' });
+    const [stored] = await h.db
+      .select({ canManageMedia: roles.canManageMedia })
+      .from(roles)
+      .where(eq(roles.id, loaded.id));
+    expect(stored?.canManageMedia).toBe(true);
   });
 
   it('lets only one of two concurrent updates with the same tag win', async () => {

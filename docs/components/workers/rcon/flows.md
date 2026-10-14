@@ -2,7 +2,7 @@
 
 ## Startup and reconcile (every 15 s)
 
-Startup: read env (fatal-exit if `DATABASE_URL`, `REDIS_URL` or `APP_ENCRYPTION_KEY` is missing), connect to Postgres and Redis, run `reconcile()` once, start the 15 s interval and the heartbeat.
+Startup: `runWorker` fatal-exits if `DATABASE_URL` or `REDIS_URL` is missing, connects Postgres and Redis (log lines also go to the panel log stream) and starts the heartbeat; `setup` fatal-exits if `APP_ENCRYPTION_KEY` is missing or not 32 bytes, then the worker subscribes to the refresh hints, runs `reconcile()` once and arms the 15 s interval. The heartbeat stops while the reconcile pass is stale or no connected server's polling loop makes progress.
 
 Reconcile:
 
@@ -65,7 +65,7 @@ If the API accepted a command into the stream and then times out waiting, it doe
 
 ## Graceful shutdown
 
-Stop heartbeat, clear the reconcile interval, `supervisor.stop()` for all targets (stops consumers, closes sockets, rejects pending commands), `redis.quit()`, exit 0.
+Clear the reconcile interval, wait for a pass in flight, `supervisor.stop()` for all targets (stops consumers, closes sockets, rejects pending commands), quit the hint connection, stop the heartbeat, close Postgres, `redis.quit()`, exit 0. A shutdown that stalls is forced to exit 0 after 3 s.
 
 ## Error handling
 

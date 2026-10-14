@@ -187,4 +187,18 @@ describe('createWorkerLog', () => {
 
     expect(createWorkerLog('stats').level).toBe('debug');
   });
+
+  it('copies lines into the panel log stream when given a sink', async () => {
+    const xadd = vi.fn().mockResolvedValue('1-0');
+    const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    try {
+      createWorkerLog('rcon', { redis: { xadd } as never, source: 'rcon' }).info('ready');
+      await vi.waitFor(() => expect(xadd).toHaveBeenCalled());
+    } finally {
+      stdout.mockRestore();
+    }
+
+    expect(xadd.mock.calls[0]?.[0]).toBe('panel:logs');
+    expect(JSON.stringify(xadd.mock.calls[0])).toContain('ready');
+  });
 });

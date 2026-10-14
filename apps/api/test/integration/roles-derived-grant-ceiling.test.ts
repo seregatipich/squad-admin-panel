@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidatePermissionCache } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
+import { currentRoleEtag } from '../helpers/role-etag.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import { buildIntegrationApp, type IntegrationHarness } from './harness.js';
 
@@ -87,7 +88,10 @@ describeIfDb('role create/update refuse derived permissions the actor lacks', ()
       method: 'PUT',
       url: `/api/v1/roles/${plain.id}`,
       headers: { cookie: editorCookie },
-      payload: { can_manage_infrastructure: true },
+      payload: {
+        expected_etag: await currentRoleEtag(h, plain.id),
+        can_manage_infrastructure: true,
+      },
     });
 
     expect(res.statusCode).toBe(403);
@@ -109,7 +113,10 @@ describeIfDb('role create/update refuse derived permissions the actor lacks', ()
       method: 'PUT',
       url: `/api/v1/roles/${created.json<{ id: string }>().id}`,
       headers: { cookie: editorCookie },
-      payload: { description: 'edited by the editor' },
+      payload: {
+        description: 'edited by the editor',
+        expected_etag: created.json<{ etag: string }>().etag,
+      },
     });
     expect(updated.statusCode).toBe(200);
   });

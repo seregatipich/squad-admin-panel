@@ -153,11 +153,11 @@ GETs the web client polls (`QUIET_POLLING_ROUTES` in `src/lib/logger.ts`: dashbo
 
 ## First-owner claim
 
-[`lib/first-owner.ts`](../../../apps/api/src/lib/first-owner.ts) `claimFirstOwner(db, bridge, steamId64)` runs in the Steam callback. DB anchor: `panel_meta.first_owner_claimed` (singleton row id=1).
+[`lib/first-owner.ts`](../../../apps/api/src/lib/first-owner.ts) `claimFirstOwner(db, bridge, playerId, steamId64, setupAuthorized)` runs in the Steam callback. DB anchor: `panel_meta.first_owner_claimed` (singleton row id=1).
 
-1. Fast path: `bridge.fileRead('/var/lib/squad-panel/.first-owner-claimed')` succeeds → `already_claimed`.
-2. Transaction under `pg_advisory_xact_lock(hashtext('panel_first_owner'))` (serialises concurrent callbacks): flag already true → `already_claimed`; no system `Owner` role → `no_owner_role`; an Owner already exists → set the flag, `already_claimed`; otherwise set `players.role_id` to Owner and the flag → `claimed`.
-3. On `claimed`, `fileAtomicWrite` the sentinel `{steam_id64, claimed_at}`; failure is non-fatal because the DB flag is the source of truth and the sentinel is only a fast path.
+0. Before the login, `/setup` posts the one-time `PANEL_SETUP_TOKEN` to `POST /api/v1/setup/claim-token` (public, 5 per minute per IP, constant-time comparison; 503 `setup_token_not_configured` when the variable is blank, 410 once an Owner is claimed). On success the API stores a random claim in Redis (`setup-claim:<value>`, 10 minutes) and sets it as the `__Host-setup-claim` cookie. The callback spends the claim (`GETDEL`, on every login that carries one) and passes `setupAuthorized`.
+1. Transaction under `pg_advisory_xact_lock(hashtext('panel_first_owner'))` (serialises concurrent callbacks): flag already true → `already_claimed`; no system `Owner` role → `no_owner_role`; an Owner already exists → set the flag, `already_claimed`; no spent setup claim → `setup_token_required` (the callback redirects to `/setup?error=setup_token_required`, no session, no role); otherwise set `players.role_id` to Owner and the flag → `claimed`.
+2. On `claimed`, `fileAtomicWrite` the sentinel `{steam_id64, claimed_at}`; failure is non-fatal because the DB flag is the source of truth and the sentinel is only a fast path.
 
 ## Session lifecycle
 

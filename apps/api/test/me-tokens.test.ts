@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { playerApiTokens } from '@squad/db/schema';
+import { playerApiTokens, players, roles } from '@squad/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
+import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { invalidatePermissionCache } from '../src/lib/rbac.js';
+import { createSession } from '../src/lib/sessions.js';
 import { REVOKED_TOKENS_LISTED } from '../src/routes/me-tokens.js';
 import { auditLogMark, expectAuditRowSince } from './helpers/audit-since.js';
 import {
@@ -138,6 +141,80 @@ describe('POST /api/v1/me/tokens', () => {
       payload: { name: 'unauthenticated', scopes: [] },
     });
     expect(res.statusCode).toBe(401);
+  });
+
+  /** A panel player whose role has `panel_access` and the given infrastructure flag. */
+  async function sessionOfRole(opts: {
+    steamId64: bigint;
+    canManageInfrastructure: boolean;
+  }): Promise<{ cookie: string; playerId: string }> {
+    const roleId = uuidv7();
+    await h.db.insert(roles).values({
+      id: roleId,
+      name: `TokenRole-${roleId}`,
+      color: 'blue',
+      isSystemRole: false,
+      panelAccess: true,
+      canManageInfrastructure: opts.canManageInfrastructure,
+    });
+    const [player] = await h.db
+      .insert(players)
+      .values({
+        steamId64: opts.steamId64,
+        canonicalName: `Tok${String(opts.steamId64).slice(-6)}`,
+        canonicalNameNormalized: `tok${String(opts.steamId64).slice(-6)}`,
+        roleId,
+      })
+      .returning({ id: players.id });
+    if (!player) throw new Error('failed to seed the token-role player');
+    invalidatePermissionCache(player.id);
+    const { token } = await createSession(h.db, h.redis, {
+      playerId: player.id,
+      ip: null,
+      userAgent: 'me-tokens-test',
+      ttlMs: 21_600_000,
+    });
+    return { cookie: `__Host-sid=${token}`, playerId: player.id };
+  }
+
+  // regression: api_token:create was catalogued as dangerous but no route required it,
+  // so any signed-in panel user could mint tokens
+  it('403 for a panel user whose role lacks api_token:create, and no token is stored', async () => {
+    const plain = await sessionOfRole({
+      steamId64: 76561198000001101n,
+      canManageInfrastructure: false,
+    });
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/api/v1/me/tokens',
+      headers: { cookie: plain.cookie },
+      payload: { name: 'sneaky', scopes: [] },
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['api_token:create'] });
+    const stored = await h.db
+      .select({ id: playerApiTokens.id })
+      .from(playerApiTokens)
+      .where(eq(playerApiTokens.playerId, plain.playerId));
+    expect(stored).toHaveLength(0);
+  });
+
+  it('201 for a role that holds api_token:create through can_manage_infrastructure', async () => {
+    const infra = await sessionOfRole({
+      steamId64: 76561198000001102n,
+      canManageInfrastructure: true,
+    });
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/api/v1/me/tokens',
+      headers: { cookie: infra.cookie },
+      payload: { name: 'infra-token', scopes: [] },
+    });
+
+    expect(res.statusCode).toBe(201);
   });
 
   it('409 when 25 active tokens already exist', async () => {

@@ -11,9 +11,9 @@ Polls the host bridge every 15 s and appends a packed 8-integer host sample to t
 
 ## Code
 
-`apps/workers/src/metrics-sampler/`: `index.ts` (setup, heartbeat, shutdown), `sampler.ts` (`runSampler` timer loop), `redis-memory.ts`, `lifecycle.ts` (started/stopped diag events). Tests in `test/metrics-sampler/`.
+`apps/workers/src/metrics-sampler/`: `index.ts` (`runWorker` spec: the 15 s sampling tick, the bridge, the shutdown watchdog), `sampler.ts` (`createSampler`, the pass the runner repeats), `redis-memory.ts`. The started/stopped diag events come from the runner. Tests in `test/metrics-sampler/`.
 
-Uses `@squad/bridge-client`, `@squad/shared-config` (`startHeartbeat`, `redisSinkStream`, `HOST_METRICS_STREAM`, `HOST_METRICS_MAXLEN`, `packHostMetrics`) and `ioredis`.
+Uses `@squad/bridge-client`, `@squad/shared-config` (`HOST_METRICS_STREAM`, `HOST_METRICS_MAXLEN`, `packHostMetrics`) and `ioredis`.
 
 ## Bridge socket requirement
 

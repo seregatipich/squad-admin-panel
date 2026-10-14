@@ -17,16 +17,15 @@ Keeps the panel's copy of third-party ban lists current. For every enabled `exte
 
 - Delete `external_bans` rows (absent bans are revoked) or act on bans: kicks and alerts on a player match belong to `worker-log-ingest`, which reads the data and `external-bans:version`.
 - Create or edit sources: the API (`/api/v1/ban-sources`) does, and is the only writer of `auth_header_encrypted`.
-- Use `@squad/worker-kit` `runWorker`: it keeps its own `main()` because it runs a scheduled tick and a blocking stream consumer side by side.
 - Expose HTTP or open a port.
 
 ## Code location
 
-`apps/workers/src/ban-sync/`: `index.ts` (`main()`: env, Postgres/Redis, heartbeat, shutdown, tick timer, manual loop), `tick.ts` (`runBanSyncTick`, `isDue`, backoff, `syncExclusively`), `sync-source.ts` (decrypt, fetch, parse, merge, record outcome), `fetch-source.ts` (timeout, byte cap, SSRF policy, redirects), `adapters/`, `merge.ts` (`planMerge`, `applyMergePlan`), `manual-queue.ts`, `events.ts`, `alerts.ts`. Tests in `test/ban-sync/`.
+`apps/workers/src/ban-sync/`: `index.ts` (`runWorker` spec: the tick and the manual-queue loop with its own Redis connection), `tick.ts` (`runBanSyncTick`, `isDue`, backoff, `syncExclusively`), `sync-source.ts` (decrypt, fetch, parse, merge, record outcome), `fetch-source.ts` (timeout, byte cap, SSRF policy, redirects), `adapters/`, `merge.ts` (`planMerge`, `applyMergePlan`), `manual-queue.ts`, `events.ts`, `alerts.ts`. Tests in `test/ban-sync/`.
 
 ## Dependencies and consumers
 
-`@squad/db`, `@squad/shared-config` (`startHeartbeat`, `createGracefulShutdownController`, `checkOutboundUrl`, `isPublicUnicastAddress`), `@squad/shared-types` (`BAN_SYNC_MANUAL_STREAM`, `EXTERNAL_BAN_CACHE_VERSION_KEY`, `EventEnvelope`, dedup constants), `@squad/worker-kit` (`positiveIntEnv`), `@squad/diag`, `undici`, `ioredis`.
+`@squad/db`, `@squad/shared-config` (`checkOutboundUrl`, `isPublicUnicastAddress`, `tickStaleAfterMs`), `@squad/shared-types` (`BAN_SYNC_MANUAL_STREAM`, `EXTERNAL_BAN_CACHE_VERSION_KEY`, `EventEnvelope`, dedup constants), `@squad/worker-kit` (`runWorker`, `runStreamConsumer`, `positiveIntEnv`), `@squad/diag`, `undici`, `ioredis`.
 
 The API `POST /api/v1/ban-sources/:id/sync` appends manual jobs and its `/api/v1/ban-sources` / `/api/v1/external-bans` routes read the tables; `worker-log-ingest` reads `external-bans:version` to rebuild its cache; `events:global` consumers receive the `bansync.*` envelopes.
 

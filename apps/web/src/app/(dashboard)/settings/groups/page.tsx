@@ -59,8 +59,8 @@ interface RoleRow {
   can_handle_reports: boolean;
   squad_permissions: SquadPermissionKey[];
   assigned_users_count: number;
-  /** Отпечаток состояния роли от API: уходит в `expected_etag`, чтобы чужая правка не затёрлась молча. Старый API его не отдаёт. */
-  etag?: string;
+  /** Отпечаток состояния роли от API: обязательный `expected_etag` при сохранении, чтобы чужая правка не затёрлась молча. */
+  etag: string;
 }
 
 /** Флаги доступа роли в панели. `panel_access` — ворота ко всем остальным. */
@@ -130,7 +130,7 @@ export default function GroupsPage() {
   const [pendingDelete, setPendingDelete] = useState<RoleRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   // Последний известный etag каждой роли: из списка и из ответа на PUT.
-  const etagByRole = useRef<Record<string, string | undefined>>({});
+  const etagByRole = useRef<Record<string, string>>({});
   // Сохранения одной роли идут строго по очереди: каждое ждёт etag,
   // который вернёт предыдущее, иначе вторая правка споткнулась бы о первую.
   const saveQueueByRole = useRef<Record<string, Promise<void>>>({});
@@ -220,8 +220,7 @@ export default function GroupsPage() {
       if (patch.can_handle_reports !== undefined)
         body.can_handle_reports = patch.can_handle_reports;
       if (patch.squad_permissions !== undefined) body.squad_permissions = patch.squad_permissions;
-      const expectedEtag = etagByRole.current[role.id];
-      if (expectedEtag !== undefined) body.expected_etag = expectedEtag;
+      body.expected_etag = etagByRole.current[role.id] ?? role.etag;
       let fresh: RoleRow;
       try {
         fresh = await apiFetch<RoleRow>(`/api/v1/roles/${role.id}`, { method: 'PUT', json: body });

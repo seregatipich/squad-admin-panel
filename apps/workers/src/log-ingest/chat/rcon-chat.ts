@@ -6,13 +6,13 @@ import {
   rconChatEntrySchema,
   serverIdFromRconChatStream,
 } from '@squad/shared-types';
+import { runStreamConsumer, scanStreams } from '@squad/worker-kit';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 import { handleAutomationChat } from '../automation/chat.js';
 import type { ParsedChat } from '../parser/chat.js';
 import { parseReportFromChat } from '../parser/report.js';
 import { handleReport } from '../report/store.js';
-import { runStreamConsumer, scanStreams } from '../stream-consumer.js';
 import { type ChatRedis, handleChatCommand } from './commands.js';
 import { claimChatLine, claimReport } from './dedupe.js';
 
@@ -24,12 +24,21 @@ export interface RconChatDeps {
   log: Pick<Logger, 'warn' | 'error'>;
 }
 
+/** A chat line together with the server whose `rcon:chat:<serverId>` feed it came from. */
+interface RconChatEntry {
+  serverId: string;
+  chat: ParsedChat;
+}
+
 /**
  * Reads the entry out of the raw `XREADGROUP` field list.
  *
- * @returns the chat line, or `null` when the field is missing or does not match the feed's schema
+ * @returns the chat line, or `null` when the stream is not a server's feed, or the field is
+ *   missing or does not match the feed's schema
  */
-function readChatEntry(fields: string[]): ParsedChat | null {
+function readChatEntry(stream: string, fields: string[]): RconChatEntry | null {
+  const serverId = serverIdFromRconChatStream(stream);
+  if (!serverId) return null;
   const at = fields.indexOf('entry');
   const raw = at < 0 ? undefined : fields[at + 1];
   if (!raw) return null;
@@ -38,12 +47,15 @@ function readChatEntry(fields: string[]): ParsedChat | null {
     if (!parsed.success) return null;
     const entry = parsed.data;
     return {
-      ts: entry.ts,
-      channel: entry.channel,
-      eosId: entry.eos_id,
-      steamId64: entry.steam_id64,
-      playerName: entry.player_name,
-      message: entry.message,
+      serverId,
+      chat: {
+        ts: entry.ts,
+        channel: entry.channel,
+        eosId: entry.eos_id,
+        steamId64: entry.steam_id64,
+        playerName: entry.player_name,
+        message: entry.message,
+      },
     };
   } catch {
     return null;
@@ -63,21 +75,13 @@ function readChatEntry(fields: string[]): ParsedChat | null {
  * is already claimed.
  *
  * @param deps - database, Redis, the sender cache and a logger
- * @param stream - the `rcon:chat:<serverId>` key the entry came from
- * @param fields - the raw entry fields
+ * @param entry - the chat line and the server it came from
  * @throws when Redis is unreachable, so the entry stays pending and is retried
  */
 async function handleRconChatEntry(
   deps: RconChatDeps,
-  stream: string,
-  fields: string[],
+  { serverId, chat }: RconChatEntry,
 ): Promise<void> {
-  const serverId = serverIdFromRconChatStream(stream);
-  const chat = readChatEntry(fields);
-  if (!serverId || !chat) {
-    deps.log.warn({ stream }, 'malformed rcon chat entry dropped');
-    return;
-  }
   const redis: ChatRedis = deps.redis;
   const guard = <T>(label: string, work: Promise<T>) =>
     work.catch((err: Error) =>
@@ -124,8 +128,9 @@ export function runRconChatConsumer(
         `${RCON_CHAT_STREAM_PREFIX}*`,
         (key) => serverIdFromRconChatStream(key) !== null,
       ),
-    handle: (stream, _id, fields) => handleRconChatEntry(deps, stream, fields),
-    dedupeByEntry: true,
+    parse: readChatEntry,
+    dedupKey: (_entry, stream, id) => `${stream}:${id}`,
+    handle: (entry) => handleRconChatEntry(deps, entry),
     shouldStop,
     onIteration,
   });

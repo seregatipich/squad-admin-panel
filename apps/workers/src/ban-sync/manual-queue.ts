@@ -1,4 +1,5 @@
 import { BAN_SYNC_MANUAL_STREAM, parseJson } from '@squad/shared-types';
+import { runStreamConsumer } from '@squad/worker-kit';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 import { z } from 'zod';
@@ -27,13 +28,11 @@ const manualJobSchema = z.object({
 type ManualJob = z.infer<typeof manualJobSchema>;
 
 export interface ManualQueueDeps {
-  /** Connection used for XGROUP, XAUTOCLAIM and XACK. */
-  redis: Pick<Redis, 'xgroup' | 'xack' | 'xautoclaim'>;
   /**
-   * Connection dedicated to the blocking XREADGROUP, so heartbeat and diag
-   * writes never queue behind it and shutdown can end the read by closing it.
+   * Connection dedicated to the consumer: its `XREADGROUP` blocks, so heartbeat and diag writes
+   * never queue behind it, and shutdown can end the read by closing it.
    */
-  readRedis: Pick<Redis, 'xreadgroup'>;
+  redis: Redis;
   consumer: string;
   blockMs: number;
   loadSource: (sourceId: string) => Promise<DueSource | null>;
@@ -44,11 +43,9 @@ export interface ManualQueueDeps {
   onSynced?: (source: DueSource, report: SyncReport) => void;
   log: Pick<Logger, 'info' | 'warn' | 'error'>;
   shouldStop: () => boolean;
-  /** Pause after a failed read or group creation; injectable for tests. */
-  sleep?: (ms: number) => Promise<void>;
+  /** Called at the start of every loop iteration; feeds the heartbeat progress gate. */
+  onIteration?: () => void;
 }
-
-const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function parseJob(fields: string[]): ManualJob | null {
   const idx = fields.indexOf('job');
@@ -61,12 +58,7 @@ function parseJob(fields: string[]): ManualJob | null {
   }
 }
 
-async function runJob(deps: ManualQueueDeps, entryId: string, fields: string[]): Promise<void> {
-  const job = parseJob(fields);
-  if (!job) {
-    deps.log.warn({ entryId }, 'malformed bansync:manual job; acked without a sync');
-    return;
-  }
+async function runJob(deps: ManualQueueDeps, entryId: string, job: ManualJob): Promise<void> {
   const source = await deps.loadSource(job.source_id);
   if (!source) {
     deps.log.warn({ sourceId: job.source_id }, 'manual sync requested for unknown source');
@@ -92,129 +84,36 @@ async function runJob(deps: ManualQueueDeps, entryId: string, fields: string[]):
 }
 
 /**
- * Runs one job and acknowledges it whatever the outcome: a failed manual sync
- * is recorded on the source like any other, and the scheduled tick retries
- * the source, so redelivering the job would add nothing.
- */
-async function handleEntry(deps: ManualQueueDeps, entryId: string, fields: string[]) {
-  try {
-    await runJob(deps, entryId, fields);
-  } catch (err) {
-    deps.log.error({ err: (err as Error).message, entryId }, 'manual ban-sync failed');
-  }
-  await deps.redis.xack(MANUAL_STREAM, MANUAL_GROUP, entryId);
-}
-
-/**
- * Reclaims jobs left pending by a consumer that stopped before acking them
- * and runs each one. A job whose XACK fails is logged and left pending, so it
- * never stops the jobs after it.
+ * Consumes manual sync jobs from {@link MANUAL_STREAM} until `shouldStop`, through the shared
+ * `runStreamConsumer` loop.
  *
- * @returns false when the group no longer exists and must be re-created.
+ * The group is created at the start of the stream (`0`), so jobs the API queued before the worker
+ * first created it are still run; replaying one is harmless because a job already satisfied by a
+ * later sync is acked without syncing again. A job without a usable `source_id` is acked without
+ * a sync, and so is one whose sync fails: the failure is recorded on the source like any other
+ * and the scheduled tick retries it, so redelivering the job would add nothing.
  */
-async function reclaimStaleJobs(deps: ManualQueueDeps): Promise<boolean> {
-  let claimed: [string, [string, string[]][], string[]];
-  try {
-    claimed = (await deps.redis.xautoclaim(
-      MANUAL_STREAM,
-      MANUAL_GROUP,
-      deps.consumer,
-      RECLAIM_MIN_IDLE_MS,
-      '0-0',
-      'COUNT',
-      RECLAIM_BATCH_SIZE,
-    )) as [string, [string, string[]][], string[]];
-  } catch (err) {
-    const message = (err as Error).message;
-    if (message.includes('NOGROUP')) return false;
-    deps.log.warn({ err: message }, 'manual-queue xautoclaim failed');
-    return true;
-  }
-  for (const [entryId, fields] of claimed?.[1] ?? []) {
-    try {
-      await handleEntry(deps, entryId, fields);
-    } catch (err) {
-      deps.log.error(
-        { err: (err as Error).message, entryId },
-        'reclaimed manual ban-sync job could not be acknowledged; left pending',
-      );
-    }
-  }
-  return true;
-}
-
-/**
- * Consumes manual sync jobs from {@link MANUAL_STREAM} until `shouldStop`.
- *
- * The group is created at the start of the stream (`0`), so jobs the API
- * queued before the worker first created it are still run; replaying one is
- * harmless because a job already satisfied by a later sync is acked without
- * syncing again. Each iteration first reclaims jobs a dead consumer left
- * pending (`reclaimStaleJobs`), then reads new ones.
- *
- * Nothing inside it rejects the loop (#1292): group creation is retried until
- * it succeeds (and redone after a `NOGROUP` error), a failing read is retried
- * after a pause, and a job whose sync or XACK fails is logged while the loop
- * moves on to the next one.
- */
-export async function runManualQueueLoop(deps: ManualQueueDeps): Promise<void> {
-  const sleep = deps.sleep ?? defaultSleep;
-  let groupReady = false;
-
-  while (!deps.shouldStop()) {
-    if (!groupReady) {
+export function runManualQueueLoop(deps: ManualQueueDeps): Promise<void> {
+  return runStreamConsumer({
+    redis: deps.redis,
+    log: deps.log,
+    group: MANUAL_GROUP,
+    consumer: deps.consumer,
+    discoverStreams: async () => [MANUAL_STREAM],
+    bootStartId: '0',
+    blockMs: deps.blockMs,
+    reclaimMinIdleMs: RECLAIM_MIN_IDLE_MS,
+    reclaimBatchSize: RECLAIM_BATCH_SIZE,
+    reclaimIntervalMs: 0,
+    parse: (_stream, fields) => parseJob(fields),
+    handle: async (job, _stream, entryId) => {
       try {
-        await deps.redis
-          .xgroup('CREATE', MANUAL_STREAM, MANUAL_GROUP, '0', 'MKSTREAM')
-          .catch((err: Error) => {
-            if (!String(err.message).includes('BUSYGROUP')) throw err;
-          });
-        groupReady = true;
+        await runJob(deps, entryId, job);
       } catch (err) {
-        deps.log.error({ err: (err as Error).message }, 'manual-queue group creation failed');
-        await sleep(1000);
-        continue;
+        deps.log.error({ err: (err as Error).message, entryId }, 'manual ban-sync failed');
       }
-    }
-
-    if (!(await reclaimStaleJobs(deps))) {
-      groupReady = false;
-      continue;
-    }
-
-    let result: [string, [string, string[]][]][] | null;
-    try {
-      result = (await deps.readRedis.xreadgroup(
-        'GROUP',
-        MANUAL_GROUP,
-        deps.consumer,
-        'BLOCK',
-        deps.blockMs,
-        'STREAMS',
-        MANUAL_STREAM,
-        '>',
-      )) as [string, [string, string[]][]][] | null;
-    } catch (err) {
-      // Shutdown closed the connection under the blocked read.
-      if (deps.shouldStop()) return;
-      const message = (err as Error).message;
-      deps.log.warn({ err: message }, 'manual-queue xreadgroup failed');
-      if (message.includes('NOGROUP')) groupReady = false;
-      await sleep(1000);
-      continue;
-    }
-
-    for (const [, entries] of result ?? []) {
-      for (const [entryId, fields] of entries) {
-        try {
-          await handleEntry(deps, entryId, fields);
-        } catch (err) {
-          deps.log.error(
-            { err: (err as Error).message, entryId },
-            'manual ban-sync job could not be acknowledged; left pending',
-          );
-        }
-      }
-    }
-  }
+    },
+    shouldStop: deps.shouldStop,
+    onIteration: deps.onIteration,
+  });
 }

@@ -1,220 +1,179 @@
-import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
+import type { WorkerContext, WorkerSpec } from '@squad/worker-kit';
+import { runWorker } from '@squad/worker-kit';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { runNotifyLoop } from '../../src/discord/consume.js';
+import { runRoleSyncLoop } from '../../src/discord/role-sync-consume.js';
+import { runStatusChannelLoop } from '../../src/discord/status-channel-loop.js';
 
 /**
- * Boots `src/index.ts` with every loop mocked so the process-level wiring can
- * be asserted: which Redis connection each loop gets (#1294), what happens
- * when a loop dies unexpectedly (#880), and whether the notify chain's sleep
- * can be interrupted by shutdown (#893).
+ * Loads `src/index.ts` with the runner and every loop mocked, so the wiring the worker declares
+ * can be asserted: which Redis connection each loop gets (#1294), whether shutdown can interrupt
+ * a sleeping loop (#893) and which loops gate the heartbeat. What the runner does with a plan (a
+ * dying loop ends the process, a stale loop stops the heartbeat) is covered in `@squad/worker-kit`.
  */
 
-interface FakeRedis {
-  label: string;
-  on: ReturnType<typeof vi.fn>;
-  quit: ReturnType<typeof vi.fn>;
-  disconnect: ReturnType<typeof vi.fn>;
-  duplicate: ReturnType<typeof vi.fn>;
-}
-
-const created: FakeRedis[] = [];
-
-function makeFakeRedis(label: string): FakeRedis {
-  const redis: FakeRedis = {
-    label,
-    on: vi.fn(),
-    quit: vi.fn().mockResolvedValue('OK'),
-    disconnect: vi.fn(),
-    duplicate: vi.fn(() => makeFakeRedis(`${label}:dup${created.length}`)),
-  };
-  created.push(redis);
-  return redis;
-}
-
-vi.mock('ioredis', () => ({
-  default: vi.fn(function Redis() {
-    return makeFakeRedis('main');
-  }),
+vi.mock('@squad/worker-kit', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@squad/worker-kit')>()),
+  runWorker: vi.fn(),
 }));
-vi.mock('@squad/db', () => ({ createDatabaseClient: vi.fn(() => ({})) }));
-vi.mock('@squad/shared-config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@squad/shared-config')>()),
-  startHeartbeat: vi.fn(() => vi.fn()),
-  loadEncryptionKey: vi.fn(() => Buffer.alloc(32)),
-  createDiscordRedactingStream: vi.fn((inner) => inner),
-}));
-vi.mock('pino', () => {
-  const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() };
-  return { default: vi.fn(() => logger) };
-});
-vi.mock('../../src/discord/consume.js', () => ({
-  DEFAULT_RECLAIM_MIN_IDLE_MS: 60_000,
-  runNotifyLoop: vi.fn(),
-}));
+vi.mock('../../src/discord/consume.js', () => ({ runNotifyLoop: vi.fn() }));
 vi.mock('../../src/discord/role-sync-consume.js', () => ({ runRoleSyncLoop: vi.fn() }));
 vi.mock('../../src/discord/status-channel-loop.js', () => ({
   DEFAULT_STATUS_CHANNEL_TICK_MS: 600_000,
   runStatusChannelLoop: vi.fn(),
 }));
 
-let exitSpy: MockInstance<typeof process.exit>;
+interface FakeRedis {
+  label: string;
+  on: ReturnType<typeof vi.fn>;
+  quit: ReturnType<typeof vi.fn>;
+  duplicate: ReturnType<typeof vi.fn>;
+}
+
+let duplicates: FakeRedis[];
+
+function makeFakeRedis(label: string): FakeRedis {
+  return {
+    label,
+    on: vi.fn(),
+    quit: vi.fn().mockResolvedValue('OK'),
+    duplicate: vi.fn(() => {
+      const copy = makeFakeRedis(`${label}:dup${duplicates.length}`);
+      duplicates.push(copy);
+      return copy;
+    }),
+  };
+}
+
+/** Imports the worker entry and returns the spec it handed to `runWorker`. */
+async function loadSpec(): Promise<WorkerSpec> {
+  await import('../../src/discord/index.js');
+  return vi.mocked(runWorker).mock.calls.at(-1)?.[0] as WorkerSpec;
+}
+
+function context(redis: FakeRedis | null) {
+  return { db: {}, redis, log: {} } as unknown as WorkerContext;
+}
 
 beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
-  created.length = 0;
-  process.env.REDIS_URL = 'redis://localhost:6379/15';
-  process.env.DATABASE_URL = 'postgres://unused/unused';
-  process.env.APP_ENCRYPTION_KEY = 'unused';
-  exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+  duplicates = [];
+  process.env.APP_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
+  process.env.LOG_LEVEL = 'silent';
 });
-
-afterEach(() => {
-  exitSpy.mockRestore();
-  process.removeAllListeners('SIGTERM');
-  process.removeAllListeners('SIGINT');
-  delete process.env.DATABASE_URL;
-  delete process.env.APP_ENCRYPTION_KEY;
-});
-
-async function boot() {
-  const consume = await import('../../src/discord/consume.js');
-  const roleSync = await import('../../src/discord/role-sync-consume.js');
-  const statusChannel = await import('../../src/discord/status-channel-loop.js');
-  const shared = await import('@squad/shared-config');
-  return { consume, roleSync, statusChannel, shared };
-}
 
 describe('discord index wiring', () => {
+  it('runs without Postgres or Redis when they are unset and declares no lifecycle events', async () => {
+    const spec = await loadSpec();
+
+    expect(spec.name).toBe('discord');
+    expect(spec.postgres).toMatchObject({ optional: true });
+    expect(spec.redis).toMatchObject({ optional: true });
+    expect(spec.lifecycleDiag).toBe(false);
+  });
+
   it('gives each blocking XREADGROUP loop its own Redis connection (#1294)', async () => {
-    const { consume, roleSync, statusChannel, shared } = await boot();
-    vi.mocked(consume.runNotifyLoop).mockReturnValue(new Promise(() => {}));
-    vi.mocked(roleSync.runRoleSyncLoop).mockReturnValue(new Promise(() => {}));
-    vi.mocked(statusChannel.runStatusChannelLoop).mockReturnValue(new Promise(() => {}));
+    const spec = await loadSpec();
+    const main = makeFakeRedis('main');
+    const plan = spec.setup(context(main));
+    for (const loop of plan.loops ?? []) {
+      loop.run({ shouldStop: () => false, markProgress: () => undefined });
+    }
 
-    await import('../../src/discord/index.js');
-    await vi.waitFor(() => expect(consume.runNotifyLoop).toHaveBeenCalled());
-
-    const notifyRedis = vi.mocked(consume.runNotifyLoop).mock.calls.at(-1)?.[0].redis;
-    const roleSyncRedis = vi.mocked(roleSync.runRoleSyncLoop).mock.calls.at(-1)?.[0].redis;
-    const heartbeatRedis = vi.mocked(shared.startHeartbeat).mock.calls.at(-1)?.[0].redis;
+    const notifyRedis = vi.mocked(runNotifyLoop).mock.calls.at(-1)?.[0].redis;
+    const roleSyncRedis = vi.mocked(runRoleSyncLoop).mock.calls.at(-1)?.[0].redis;
+    const statusRedis = vi.mocked(runStatusChannelLoop).mock.calls.at(-1)?.[0].redis;
     expect(notifyRedis).toBeDefined();
     expect(roleSyncRedis).toBeDefined();
     expect(notifyRedis).not.toBe(roleSyncRedis);
-    expect(notifyRedis).not.toBe(heartbeatRedis);
-    expect(roleSyncRedis).not.toBe(heartbeatRedis);
+    expect(notifyRedis).not.toBe(main);
+    expect(roleSyncRedis).not.toBe(main);
+    expect(statusRedis).toBe(main);
   });
 
-  it('exits the process when a loop crashes before shutdown so compose restarts it (#880)', async () => {
-    const { consume, roleSync, statusChannel } = await boot();
-    vi.mocked(consume.runNotifyLoop).mockRejectedValue(new Error('LOADING'));
-    vi.mocked(roleSync.runRoleSyncLoop).mockReturnValue(new Promise(() => {}));
-    vi.mocked(statusChannel.runStatusChannelLoop).mockReturnValue(new Promise(() => {}));
+  it('gates the heartbeat on the two consumer loops and not on the ten-minute status loop', async () => {
+    const spec = await loadSpec();
+    const plan = spec.setup(context(makeFakeRedis('main')));
 
-    await import('../../src/discord/index.js');
-
-    await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(1));
+    expect(plan.loops?.map(({ name, staleAfterMs }) => [name, staleAfterMs !== undefined])).toEqual(
+      [
+        ['notify', true],
+        ['role-sync', true],
+        ['status-channel', false],
+      ],
+    );
   });
 
-  it('exits the process when a loop returns on its own before shutdown (#880)', async () => {
-    const { consume, roleSync, statusChannel } = await boot();
-    vi.mocked(consume.runNotifyLoop).mockReturnValue(new Promise(() => {}));
-    vi.mocked(roleSync.runRoleSyncLoop).mockResolvedValue(undefined);
-    vi.mocked(statusChannel.runStatusChannelLoop).mockReturnValue(new Promise(() => {}));
+  it('hands each loop the runner stop flag and progress mark', async () => {
+    const spec = await loadSpec();
+    const plan = spec.setup(context(makeFakeRedis('main')));
+    const shouldStop = vi.fn(() => false);
+    const markProgress = vi.fn();
+    for (const loop of plan.loops ?? []) loop.run({ shouldStop, markProgress });
 
-    await import('../../src/discord/index.js');
-
-    await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(1));
+    expect(vi.mocked(runNotifyLoop).mock.calls.at(-1)?.[0].onIteration).toBe(markProgress);
+    expect(vi.mocked(runRoleSyncLoop).mock.calls.at(-1)?.[0].onIteration).toBe(markProgress);
+    expect(vi.mocked(runStatusChannelLoop).mock.calls.at(-1)?.[0].shouldStop).toBe(shouldStop);
   });
 
-  it('lets shutdown interrupt the notify chain sleep instead of waiting out a retry delay (#893)', async () => {
-    const { consume, roleSync, statusChannel } = await boot();
-    vi.mocked(consume.runNotifyLoop).mockReturnValue(new Promise(() => {}));
-    vi.mocked(roleSync.runRoleSyncLoop).mockReturnValue(new Promise(() => {}));
-    vi.mocked(statusChannel.runStatusChannelLoop).mockReturnValue(new Promise(() => {}));
+  it('lets shutdown interrupt a sleeping loop instead of waiting out a retry delay (#893)', async () => {
+    const spec = await loadSpec();
+    const plan = spec.setup(context(makeFakeRedis('main')));
+    const notify = plan.loops?.[0];
+    notify?.run({ shouldStop: () => false, markProgress: () => undefined });
 
-    await import('../../src/discord/index.js');
-    await vi.waitFor(() => expect(consume.runNotifyLoop).toHaveBeenCalled());
-
-    const notifySleep = vi.mocked(consume.runNotifyLoop).mock.calls.at(-1)?.[0].sleep;
+    const notifySleep = vi.mocked(runNotifyLoop).mock.calls.at(-1)?.[0].sleep;
     const pending = notifySleep?.(3_600_000);
-    process.emit('SIGTERM', 'SIGTERM');
+    await notify?.stop?.();
+
     await expect(pending).resolves.toBeUndefined();
   });
 
-  describe('heartbeat gating', () => {
-    const HOUR_MS = 60 * 60 * 1000;
+  it('reports the delivery counters as the heartbeat status', async () => {
+    const spec = await loadSpec();
+    const plan = spec.setup(context(makeFakeRedis('main')));
+    plan.loops?.[0]?.run({ shouldStop: () => false, markProgress: () => undefined });
 
-    /** Boots the worker under a fake `Date` (the progress gates capture `Date.now` on creation). */
-    async function bootWithLoops(loops: {
-      notify: () => Promise<void>;
-      roleSync: () => Promise<void>;
-    }) {
-      const { consume, roleSync, statusChannel, shared } = await boot();
-      vi.mocked(consume.runNotifyLoop).mockImplementation(async (opts) => {
-        opts.onIteration?.();
-        await loops.notify();
-      });
-      vi.mocked(roleSync.runRoleSyncLoop).mockImplementation(async (opts) => {
-        opts.onIteration?.();
-        await loops.roleSync();
-      });
-      vi.mocked(statusChannel.runStatusChannelLoop).mockReturnValue(new Promise(() => {}));
-      await import('../../src/discord/index.js');
-      await vi.waitFor(() => expect(shared.startHeartbeat).toHaveBeenCalled());
-      const options = vi.mocked(shared.startHeartbeat).mock.calls.at(-1)?.[0];
-      return { options, consume, roleSync };
+    const onDelivery = vi.mocked(runNotifyLoop).mock.calls.at(-1)?.[0].onDelivery;
+    onDelivery?.({ sent: 2, failed: 1, unconfirmed: 0, rateLimited: 3 });
+    const status = (plan.heartbeatStatus as () => string)();
+
+    expect(status).toBe('sent=2 failed=1 rateLimited=3');
+  });
+
+  it('closes the loop connections once the loops have ended', async () => {
+    const spec = await loadSpec();
+    const plan = spec.setup(context(makeFakeRedis('main')));
+    for (const loop of plan.loops ?? []) {
+      loop.run({ shouldStop: () => false, markProgress: () => undefined });
     }
+    duplicates[0]?.quit.mockRejectedValueOnce(new Error('already closed'));
 
-    beforeEach(() => {
-      vi.useFakeTimers({ toFake: ['Date'] });
-    });
-    afterEach(() => {
-      vi.useRealTimers();
-    });
+    await plan.cleanup?.();
 
-    it('keeps beating while both loops keep iterating, even when nothing is delivered', async () => {
-      const { options, consume, roleSync } = await bootWithLoops({
-        notify: () => new Promise(() => {}),
-        roleSync: () => new Promise(() => {}),
-      });
-      expect(options?.shouldPublish?.()).toBe(true);
+    expect(duplicates).toHaveLength(2);
+    for (const connection of duplicates) expect(connection.quit).toHaveBeenCalled();
+  });
 
-      vi.setSystemTime(Date.now() + HOUR_MS / 2);
-      vi.mocked(consume.runNotifyLoop).mock.calls.at(-1)?.[0].onIteration?.();
-      vi.mocked(roleSync.runRoleSyncLoop).mock.calls.at(-1)?.[0].onIteration?.();
-      expect(options?.shouldPublish?.()).toBe(true);
-    });
+  it('stays idle without loops when the database or the encryption key is missing', async () => {
+    const spec = await loadSpec();
 
-    it('stops beating when the notify loop wedges although the role-sync loop is alive', async () => {
-      const { options, roleSync } = await bootWithLoops({
-        notify: () => new Promise(() => {}),
-        roleSync: () => new Promise(() => {}),
-      });
+    expect(spec.setup(context(null)).loops).toBeUndefined();
+    delete process.env.APP_ENCRYPTION_KEY;
+    expect(spec.setup(context(makeFakeRedis('main'))).loops).toBeUndefined();
+  });
 
-      vi.setSystemTime(Date.now() + HOUR_MS);
-      vi.mocked(roleSync.runRoleSyncLoop).mock.calls.at(-1)?.[0].onIteration?.();
-      expect(options?.shouldPublish?.()).toBe(false);
-    });
+  it('exits the process when the encryption key is not valid base64 of 32 bytes', async () => {
+    const spec = await loadSpec();
+    process.env.APP_ENCRYPTION_KEY = 'too-short';
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('exit');
+    }) as never);
 
-    it('stops beating when the role-sync loop wedges although the notify loop is alive', async () => {
-      const { options, consume } = await bootWithLoops({
-        notify: () => new Promise(() => {}),
-        roleSync: () => new Promise(() => {}),
-      });
+    expect(() => spec.setup(context(makeFakeRedis('main')))).toThrow('exit');
 
-      vi.setSystemTime(Date.now() + HOUR_MS);
-      vi.mocked(consume.runNotifyLoop).mock.calls.at(-1)?.[0].onIteration?.();
-      expect(options?.shouldPublish?.()).toBe(false);
-    });
-
-    it('keeps beating in the degraded idle mode, where no loop runs', async () => {
-      delete process.env.DATABASE_URL;
-      const { shared } = await boot();
-      await import('../../src/discord/index.js');
-      await vi.waitFor(() => expect(shared.startHeartbeat).toHaveBeenCalled());
-      const options = vi.mocked(shared.startHeartbeat).mock.calls.at(-1)?.[0];
-
-      vi.setSystemTime(Date.now() + HOUR_MS);
-      expect(options?.shouldPublish?.()).toBe(true);
-    });
+    expect(exit).toHaveBeenCalledWith(1);
+    exit.mockRestore();
   });
 });
