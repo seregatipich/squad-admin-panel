@@ -190,7 +190,7 @@ export function runRoleSyncLoop(opts: RunRoleSyncLoopOpts): Promise<void> {
     handle: (request) => handleRequest(request, passBatch),
     onIteration: async () => {
       passBatch = { reconciled: false };
-      onIteration?.();
+      await onIteration?.();
       if (now() < nextReconcileAt) return;
       nextReconcileAt = now() + reconcileIntervalMs;
       try {

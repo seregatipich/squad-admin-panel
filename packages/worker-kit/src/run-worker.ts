@@ -419,7 +419,7 @@ export async function startWorker<
       watchdog?.unref();
       stopping = true;
       for (const timer of timers) clearInterval(timer);
-      await Promise.all(loops.map(({ job }) => job.stop?.()));
+      for (const { job } of loops) await job.stop?.();
       await drainInFlightPasses();
       await Promise.all(loops.map(({ finished }) => finished));
       await plan.cleanup?.();
