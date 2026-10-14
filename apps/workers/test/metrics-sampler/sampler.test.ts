@@ -1,9 +1,14 @@
-import { CONTAINER_METRICS_MAXLEN, CONTAINER_METRICS_TTL_SECONDS } from '@squad/shared-config';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  CONTAINER_METRICS_MAXLEN,
+  CONTAINER_METRICS_TTL_SECONDS,
+  HOST_METRICS_MAXLEN,
+  HOST_METRICS_STREAM,
+} from '@squad/shared-config';
+import { describe, expect, it, vi } from 'vitest';
 import {
   collectContainerMetrics,
+  createSampler,
   getRunningServerIds,
-  runSampler,
 } from '../../src/metrics-sampler/sampler.js';
 
 interface XaddCall {
@@ -47,147 +52,136 @@ function makeRedis(getResponses?: Record<string, string | null>): {
   };
 }
 
-describe('runSampler', () => {
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
+const QUIET_LOG = { info: () => {}, warn: () => {}, debug: () => {}, error: () => {} } as never;
 
-  it('XADDs one packed sample per tick to host:metrics', async () => {
+const HOST_METRICS = {
+  cpu_percent: 50,
+  ram_used_bytes: 100,
+  ram_total_bytes: 200,
+  disk_used_bytes: 100,
+  disk_total_bytes: 1000,
+  net_rx_bytes_per_sec: 10,
+  net_tx_bytes_per_sec: 20,
+  load_avg_1m: 0.5,
+  load_avg_5m: 0.6,
+  load_avg_15m: 0.7,
+  sampled_at: '2026-04-25T00:00:00Z',
+};
+
+describe('createSampler', () => {
+  it('XADDs one packed sample per pass to host:metrics, capped by MAXLEN', async () => {
     const redis = makeRedis();
-    const bridgeMetrics = vi.fn(async () => ({
-      cpu_percent: 50,
-      ram_used_bytes: 100,
-      ram_total_bytes: 200,
-      disk_used_bytes: 100,
-      disk_total_bytes: 1000,
-      net_rx_bytes_per_sec: 10,
-      net_tx_bytes_per_sec: 20,
-      load_avg_1m: 0.5,
-      load_avg_5m: 0.6,
-      load_avg_15m: 0.7,
-      sampled_at: '2026-04-25T00:00:00Z',
-    }));
-    const stop = runSampler({
-      bridge: { hostMetrics: bridgeMetrics } as never,
+    const hostMetrics = vi.fn(async () => HOST_METRICS);
+    const sample = createSampler({
+      bridge: { hostMetrics } as never,
       redis: redis as never,
-      log: { info: () => {}, warn: () => {}, debug: () => {}, error: () => {} } as never,
-      intervalMs: 100,
+      log: QUIET_LOG,
     });
-    await vi.advanceTimersByTimeAsync(305);
-    stop();
-    expect(bridgeMetrics).toHaveBeenCalled();
-    expect(redis.calls.length).toBeGreaterThanOrEqual(3);
-    expect(redis.calls[0]!.stream).toBe('host:metrics');
-    const vEntry = redis.calls[0]!.entries.find(([k]) => k === 'v');
-    expect(vEntry).toBeDefined();
-    expect(JSON.parse(vEntry?.[1]!)).toEqual([5000, 100, 100, 10, 20, 50, 60, 70]);
+
+    await sample();
+    await sample();
+
+    expect(hostMetrics).toHaveBeenCalledTimes(2);
+    expect(redis.calls).toHaveLength(2);
+    expect(redis.calls[0]?.stream).toBe(HOST_METRICS_STREAM);
+    const vEntry = redis.calls[0]?.entries.find(([key]) => key === 'v');
+    expect(JSON.parse(vEntry?.[1] as string)).toEqual([5000, 100, 100, 10, 20, 50, 60, 70]);
   });
 
-  it('reports every finished pass, even a failed one, and nothing while a pass is wedged', async () => {
-    const log = { info: () => {}, warn: () => {}, debug: () => {}, error: () => {} } as never;
-    const onTickSettled = vi.fn();
-    const failing = runSampler({
-      bridge: { hostMetrics: vi.fn(async () => Promise.reject(new Error('bridge down'))) } as never,
-      redis: makeRedis() as never,
-      log,
-      intervalMs: 100,
-      onTickSettled,
+  it('passes MAXLEN ~ HOST_METRICS_MAXLEN to the host stream write', async () => {
+    const xadd = vi.fn(async (..._args: unknown[]) => '0-0');
+    const sample = createSampler({
+      bridge: { hostMetrics: vi.fn(async () => HOST_METRICS) } as never,
+      redis: { xadd } as never,
+      log: QUIET_LOG,
     });
-    await vi.advanceTimersByTimeAsync(305);
-    failing();
-    expect(onTickSettled).toHaveBeenCalledTimes(4);
 
-    const wedgedSettled = vi.fn();
-    const wedged = runSampler({
-      bridge: { hostMetrics: vi.fn(() => new Promise(() => undefined)) } as never,
-      redis: makeRedis() as never,
-      log,
-      intervalMs: 100,
-      onTickSettled: wedgedSettled,
-    });
-    await vi.advanceTimersByTimeAsync(1_000);
-    wedged();
-    expect(wedgedSettled).not.toHaveBeenCalled();
+    await sample();
+
+    expect(xadd.mock.calls[0]?.slice(0, 4)).toEqual([
+      HOST_METRICS_STREAM,
+      'MAXLEN',
+      '~',
+      String(HOST_METRICS_MAXLEN),
+    ]);
   });
 
-  it('runs the Redis memory check on the first tick and then every 4th tick', async () => {
+  it('runs the Redis memory check on the first pass and then every 4th pass', async () => {
     const checkRedisMemory = vi.fn(async () => {});
-    const stop = runSampler({
+    const sample = createSampler({
       bridge: { hostMetrics: vi.fn(async () => ({})) } as never,
       redis: makeRedis() as never,
-      log: { info: () => {}, warn: () => {}, debug: () => {}, error: () => {} } as never,
-      intervalMs: 100,
+      log: QUIET_LOG,
       checkRedisMemory,
     });
-    await vi.advanceTimersByTimeAsync(905);
-    stop();
-    // ticks 1..10 -> checks on ticks 1, 5, 9
+
+    for (let pass = 0; pass < 10; pass += 1) await sample();
+
+    // passes 1..10 -> checks on passes 1, 5, 9
     expect(checkRedisMemory).toHaveBeenCalledTimes(3);
   });
 
-  it('logs a failing Redis memory check and keeps ticking', async () => {
-    const checkRedisMemory = vi.fn(async () => {
-      throw new Error('redis memory probe failed');
-    });
+  it('logs a failing Redis memory check and keeps sampling', async () => {
     const warn = vi.fn();
-    const stop = runSampler({
+    const sample = createSampler({
       bridge: { hostMetrics: vi.fn(async () => ({})) } as never,
       redis: makeRedis() as never,
       log: { info: () => {}, warn, debug: () => {}, error: () => {} } as never,
-      intervalMs: 100,
-      checkRedisMemory,
+      checkRedisMemory: vi.fn(async () => {
+        throw new Error('redis memory probe failed');
+      }),
     });
-    await vi.advanceTimersByTimeAsync(505);
-    stop();
-    expect(checkRedisMemory).toHaveBeenCalledTimes(2);
+
+    await expect(sample()).resolves.toBeUndefined();
+
     expect(warn).toHaveBeenCalledWith(
       { err: 'redis memory probe failed' },
       'redis memory check failed: redis memory probe failed',
     );
   });
 
-  it('continues sampling after a bridge error', async () => {
+  it('logs a bridge error and samples again on the next pass', async () => {
     const redis = makeRedis();
-    let calls = 0;
-    const bridgeMetrics = vi.fn(async () => {
-      calls++;
-      if (calls === 1) throw new Error('bridge down');
-      return {
-        cpu_percent: 1,
-        ram_used_bytes: 1,
-        ram_total_bytes: 2,
-        disk_used_bytes: 1,
-        disk_total_bytes: 2,
-        net_rx_bytes_per_sec: 0,
-        net_tx_bytes_per_sec: 0,
-        load_avg_1m: 0,
-        load_avg_5m: 0,
-        load_avg_15m: 0,
-        sampled_at: '2026-04-25T00:00:00Z',
-      };
-    });
-    const stop = runSampler({
-      bridge: { hostMetrics: bridgeMetrics } as never,
+    const warn = vi.fn();
+    const hostMetrics = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('bridge down'))
+      .mockResolvedValue(HOST_METRICS);
+    const sample = createSampler({
+      bridge: { hostMetrics } as never,
       redis: redis as never,
-      log: { info: () => {}, warn: () => {}, debug: () => {}, error: () => {} } as never,
-      intervalMs: 100,
+      log: { info: () => {}, warn, debug: () => {}, error: () => {} } as never,
     });
-    await vi.advanceTimersByTimeAsync(305);
-    stop();
-    expect(redis.calls.length).toBeGreaterThanOrEqual(2);
+
+    await expect(sample()).resolves.toBeUndefined();
+    await sample();
+
+    expect(warn).toHaveBeenCalledWith({ err: 'bridge down' }, 'metrics sample failed: bridge down');
+    expect(redis.calls).toHaveLength(1);
   });
 
-  it('skips a tick while the previous one is still running', async () => {
-    const redis = makeRedis();
-    const bridgeMetrics = vi.fn(() => new Promise<never>(() => {}));
-    const stop = runSampler({
-      bridge: { hostMetrics: bridgeMetrics } as never,
-      redis: redis as never,
-      log: { info: () => {}, warn: () => {}, debug: () => {}, error: () => {} } as never,
-      intervalMs: 100,
+  it('collects container metrics on every second pass and logs a failing collection', async () => {
+    const warn = vi.fn();
+    const scan = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('scan failed'))
+      .mockResolvedValue(['0', []]);
+    const sample = createSampler({
+      bridge: { hostMetrics: vi.fn(async () => HOST_METRICS) } as never,
+      redis: { ...makeRedis(), scan } as never,
+      log: { info: () => {}, warn, debug: () => {}, error: () => {} } as never,
     });
-    await vi.advanceTimersByTimeAsync(505);
-    stop();
-    expect(bridgeMetrics).toHaveBeenCalledTimes(1);
+
+    await sample();
+    expect(scan).not.toHaveBeenCalled();
+    await sample();
+    expect(warn).toHaveBeenCalledWith(
+      { err: 'scan failed' },
+      'container metrics collection failed',
+    );
+    await sample();
+    await sample();
+    expect(scan).toHaveBeenCalledTimes(2);
   });
 });
 

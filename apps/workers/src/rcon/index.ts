@@ -1,20 +1,14 @@
 import { ChatFlagDetector, PlayerIdCache } from '@squad/chat-ingest';
-import { createDatabaseClient } from '@squad/db';
-import { createDiag } from '@squad/diag';
 import {
-  createProgressGate,
   decryptString,
   deserializeBlob,
   parseRconRefreshHint,
   RCON_REFRESH_CHANNEL,
-  redisSinkStream,
   resolveRconHost,
-  startHeartbeat,
   tickStaleAfterMs,
 } from '@squad/shared-config';
 import { type HostCidr, parsePrivateHostAllowlist } from '@squad/shared-types';
-import { createWorkerRedis, integerEnv, requiredEnv } from '@squad/worker-kit';
-import pino, { multistream } from 'pino';
+import { integerEnv, requiredEnv, runWorker } from '@squad/worker-kit';
 import { listLiveRconServers } from './live-servers.js';
 import { RconSupervisor, type Target } from './supervisor.js';
 
@@ -29,153 +23,104 @@ const RECONCILE_INTERVAL_MS = 15_000;
  */
 const POLL_STALE_AFTER_MS = tickStaleAfterMs(30_000);
 
-async function main() {
-  const db = createDatabaseClient(requiredEnv('DATABASE_URL'));
-  const redis = createWorkerRedis(requiredEnv('REDIS_URL'), {
-    // Fails a command during a Redis blip instead of hanging the loop. Above the
-    // longest XREADGROUP BLOCK (<= 5 s), which the duplicated connections inherit.
-    commandTimeout: 15_000,
-  });
-  const log = pino(
-    { level: process.env.LOG_LEVEL ?? 'info', base: { service: 'worker-rcon' } },
-    multistream([
-      { stream: process.stdout },
-      { stream: redisSinkStream({ redis, defaultSource: 'rcon' }) },
-    ]),
-  );
-  redis.on('error', (err: Error) => log.warn({ err: err.message }, 'redis error (will retry)'));
-  redis.on('reconnecting', (delay: number) => log.info({ delay }, 'redis reconnecting'));
-  const key = Buffer.from(requiredEnv('APP_ENCRYPTION_KEY'), 'base64');
-  if (key.byteLength !== 32) {
-    log.fatal('APP_ENCRYPTION_KEY must decode to 32 bytes');
-    process.exit(1);
-  }
-  let privateHostAllowlist: HostCidr[] | null;
-  try {
-    privateHostAllowlist = parsePrivateHostAllowlist(process.env.EXTERNAL_HOST_PRIVATE_ALLOWLIST);
-  } catch (err) {
-    log.fatal({ err: (err as Error).message }, 'EXTERNAL_HOST_PRIVATE_ALLOWLIST is invalid');
-    process.exit(1);
-  }
-
-  const diag = createDiag({ redis, log });
-  const supervisor = new RconSupervisor({
-    db,
-    redis,
-    log,
-    diag,
-    chatFlagDetector: new ChatFlagDetector(db, undefined, (ruleId, reason) =>
-      log.warn({ ruleId, reason }, 'chat flag rule skipped: invalid row'),
-    ),
-    playerIds: new PlayerIdCache(),
-    rosterIntervalMs: integerEnv('RCON_ROSTER_INTERVAL_MS', undefined, { min: 1 }),
-    infoIntervalMs: integerEnv('RCON_INFO_INTERVAL_MS', undefined, { min: 1 }),
-  });
-
-  // Refresh hints (log-ingest saw a join, a leave, a new match) get their own
-  // connection: a subscribed ioredis client cannot issue regular commands.
-  const hints = redis.duplicate();
-  hints.on('error', (err: Error) => log.warn({ err: err.message }, 'hint subscriber error'));
-  hints.on('message', (channel: string, raw: string) => {
-    if (channel !== RCON_REFRESH_CHANNEL) return;
-    const hint = parseRconRefreshHint(raw);
-    if (!hint) return;
-    supervisor.hint(hint.server_id, hint.scopes, hint.reason);
-  });
-  await hints.subscribe(RCON_REFRESH_CHANNEL).catch((err: Error) => {
-    // Hints only speed things up; the poll timers still keep the panel fresh.
-    log.warn({ err: err.message }, 'rcon refresh hint subscribe failed');
-  });
-
-  async function reconcile() {
-    const rows = await listLiveRconServers(db);
-    const targets: Target[] = [];
-    for (const row of rows) {
-      try {
-        targets.push({
-          serverId: row.serverId,
-          host: resolveRconHost(row.host),
-          port: row.port,
-          queryPort: row.queryPort,
-          tickrate: row.tickrate ?? undefined,
-          seedLiveAt: row.seedLiveAt ?? undefined,
-          seedHysteresis: row.seedHysteresis ?? undefined,
-          password: decryptString(key, deserializeBlob(Buffer.from(row.blob))),
-          refuseRestrictedAddresses: row.runtime === 'external',
-          privateHostAllowlist,
-        });
-      } catch (err) {
-        log.error(
-          { err: (err as Error).message, serverId: row.serverId },
-          'rcon credentials decrypt failed',
-        );
-      }
+/**
+ * `worker-rcon`: keeps one RCON supervisor per live server. The heartbeat stops (so the key ages
+ * out and `worker.heartbeat_lost` fires) when the reconcile pass is stuck or when every connected
+ * server's polling loop is. A server that is down is not a stall; see `RconSupervisor.isPolling`.
+ */
+runWorker({
+  name: 'rcon',
+  entrypoint: import.meta.url,
+  postgres: { service: true },
+  // The hint subscriber duplicates this client; the timeout stays above any blocking read.
+  redis: { commandTimeoutMs: 15_000, logSource: 'rcon' },
+  lifecycleDiag: false,
+  shutdownWatchdogMs: 3_000,
+  setup: ({ log, db, redis, diag }) => {
+    const key = Buffer.from(requiredEnv('APP_ENCRYPTION_KEY', log), 'base64');
+    if (key.byteLength !== 32) {
+      log.fatal('APP_ENCRYPTION_KEY must decode to 32 bytes');
+      process.exit(1);
     }
-    await supervisor.reconcile(targets);
-    reconcileProgress.markProgress();
-  }
+    let privateHostAllowlist: HostCidr[] | null;
+    try {
+      privateHostAllowlist = parsePrivateHostAllowlist(process.env.EXTERNAL_HOST_PRIVATE_ALLOWLIST);
+    } catch (err) {
+      log.fatal({ err: (err as Error).message }, 'EXTERNAL_HOST_PRIVATE_ALLOWLIST is invalid');
+      process.exit(1);
+    }
 
-  const reconcileProgress = createProgressGate({
-    staleAfterMs: tickStaleAfterMs(RECONCILE_INTERVAL_MS),
-  });
-  let interval: NodeJS.Timeout | undefined;
-  let stopHeartbeat: (() => void) | undefined;
-  let shuttingDown = false;
-  const shutdown = async (sig: NodeJS.Signals) => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    log.info({ sig }, 'shutdown');
-    const forceExit = setTimeout(() => {
-      log.warn('graceful shutdown timed out; forcing exit');
-      process.exit(0);
-    }, 3000);
-    forceExit.unref();
-    stopHeartbeat?.();
-    if (interval) clearInterval(interval);
-    await supervisor.stop().catch(() => undefined);
-    await hints.quit().catch(() => undefined);
-    await redis.quit().catch(() => undefined);
-    clearTimeout(forceExit);
-    process.exit(0);
-  };
-  // shutdown() catches every failure it can hit, so it never rejects; the listener is
-  // passed as is because the tests await it.
-  // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  process.on('SIGINT', shutdown);
-  // eslint-disable-next-line @typescript-eslint/no-misused-promises
-  process.on('SIGTERM', shutdown);
+    const supervisor = new RconSupervisor({
+      db,
+      redis,
+      log,
+      diag,
+      chatFlagDetector: new ChatFlagDetector(db, undefined, (ruleId, reason) =>
+        log.warn({ ruleId, reason }, 'chat flag rule skipped: invalid row'),
+      ),
+      playerIds: new PlayerIdCache(),
+      rosterIntervalMs: integerEnv('RCON_ROSTER_INTERVAL_MS', undefined, { min: 1 }),
+      infoIntervalMs: integerEnv('RCON_INFO_INTERVAL_MS', undefined, { min: 1 }),
+    });
 
-  await reconcile();
-  // Passes never overlap: supervisors are stopped and replaced during a pass, so
-  // a second one must not start while the first is still waiting on that.
-  let reconciling = false;
-  interval = setInterval(() => {
-    if (reconciling) return;
-    reconciling = true;
-    reconcile()
-      .catch((err) => log.error({ err: (err as Error).message }, 'reconcile failed'))
-      .finally(() => {
-        reconciling = false;
-      });
-  }, RECONCILE_INTERVAL_MS);
+    // Refresh hints (log-ingest saw a join, a leave, a new match) get their own
+    // connection: a subscribed ioredis client cannot issue regular commands.
+    const hints = redis.duplicate();
+    hints.on('error', (err: Error) => log.warn({ err: err.message }, 'hint subscriber error'));
+    hints.on('message', (channel: string, raw: string) => {
+      if (channel !== RCON_REFRESH_CHANNEL) return;
+      const hint = parseRconRefreshHint(raw);
+      if (!hint) return;
+      supervisor.hint(hint.server_id, hint.scopes, hint.reason);
+    });
 
-  // The beats stop (so the key ages out and `worker.heartbeat_lost` fires) when
-  // the reconcile pass is stuck or when every connected server's polling loop
-  // is. A server that is down is not a stall; see `RconSupervisor.isPolling`.
-  stopHeartbeat = startHeartbeat({
-    redis,
-    name: 'rcon',
-    shouldPublish: () =>
-      reconcileProgress.shouldPublish() && supervisor.isPolling(POLL_STALE_AFTER_MS),
-    statusFn: () =>
-      `targets=${supervisor.size()} stalled=${supervisor.stalledServers(POLL_STALE_AFTER_MS)}`,
-    onError: (err) => log.warn({ err: err.message }, 'heartbeat publish failed'),
-  });
+    /** Rebuilds the supervisors' targets from the live servers and their decrypted RCON passwords. */
+    async function reconcile(): Promise<void> {
+      const rows = await listLiveRconServers(db);
+      const targets: Target[] = [];
+      for (const row of rows) {
+        try {
+          targets.push({
+            serverId: row.serverId,
+            host: resolveRconHost(row.host),
+            port: row.port,
+            queryPort: row.queryPort,
+            tickrate: row.tickrate ?? undefined,
+            seedLiveAt: row.seedLiveAt ?? undefined,
+            seedHysteresis: row.seedHysteresis ?? undefined,
+            password: decryptString(key, deserializeBlob(Buffer.from(row.blob))),
+            refuseRestrictedAddresses: row.runtime === 'external',
+            privateHostAllowlist,
+          });
+        } catch (err) {
+          log.error(
+            { err: (err as Error).message, serverId: row.serverId },
+            'rcon credentials decrypt failed',
+          );
+        }
+      }
+      await supervisor.reconcile(targets);
+    }
 
-  log.info('worker-rcon ready');
-}
-
-main().catch((err) => {
-  console.error('fatal', (err as Error).message);
-  process.exit(1);
+    return {
+      heartbeatStatus: () =>
+        `targets=${supervisor.size()} stalled=${supervisor.stalledServers(POLL_STALE_AFTER_MS)}`,
+      healthy: () => supervisor.isPolling(POLL_STALE_AFTER_MS),
+      beforeFirstTick: () =>
+        hints.subscribe(RCON_REFRESH_CHANNEL).then(
+          () => undefined,
+          // Hints only speed things up; the poll timers still keep the panel fresh.
+          (err: Error) => log.warn({ err: err.message }, 'rcon refresh hint subscribe failed'),
+        ),
+      // Passes never overlap: supervisors are stopped and replaced during a pass, so a second one
+      // must not start while the first is still waiting on that.
+      ticks: [
+        { intervalMs: RECONCILE_INTERVAL_MS, run: reconcile, failureMessage: 'reconcile failed' },
+      ],
+      cleanup: async () => {
+        await supervisor.stop().catch(() => undefined);
+        await hints.quit().catch(() => undefined);
+      },
+    };
+  },
 });

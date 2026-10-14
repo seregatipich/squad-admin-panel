@@ -361,7 +361,7 @@ describeIfDbAndRedis('chat received over RCON reaches the chat handlers (#2)', (
     expect(pending[0]).toBe(0);
     expect(log.warn).toHaveBeenCalledWith(
       expect.objectContaining({ stream: rconChatStream(SERVER_ID) }),
-      'malformed rcon chat entry dropped',
+      'malformed stream entry; acked without handling',
     );
   });
 });

@@ -31,7 +31,7 @@
 | Constant | Value | Source |
 |---|---|---|
 | Manual-queue block time | 5 000 ms | `MANUAL_BLOCK_MS` in `src/index.ts` |
-| Pause after a failed read or group creation | 1 000 ms | `src/manual-queue.ts` |
+| Pause after a failed read or group creation | 1 000 ms | `runStreamConsumer` in `@squad/worker-kit` |
 | Backoff base / cap | 60 s / 60 min | `BASE_BACKOFF_MS`, `MAX_BACKOFF_MS` in `src/tick.ts` |
 | Failure-alert threshold | 3 consecutive failures | `src/sync-source.ts` |
 | Redirect hops | 5 | `MAX_REDIRECTS` |

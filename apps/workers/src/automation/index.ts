@@ -1,13 +1,7 @@
-import { createDatabaseClient } from '@squad/db';
-import {
-  createProgressGate,
-  DEFAULT_ITERATION_ALLOWANCE_MS,
-  startHeartbeat,
-} from '@squad/shared-config';
+import { DEFAULT_ITERATION_ALLOWANCE_MS } from '@squad/shared-config';
 import type { AutomationRuleInput } from '@squad/shared-types';
 import { runMatch } from '@squad/shared-types';
-import { createWorkerRedis, requiredEnv } from '@squad/worker-kit';
-import pino from 'pino';
+import { runWorker } from '@squad/worker-kit';
 import { runDispatchLoop } from './dispatch.js';
 import {
   automationRconRequestId,
@@ -20,93 +14,63 @@ import { processAutomationEnvelope } from './rules/runtime.js';
 /** How long the enabled-rules snapshot is reused before reloading from the DB. */
 const RULES_CACHE_TTL_MS = 15_000;
 
-const log = pino({
-  level: process.env.LOG_LEVEL ?? 'info',
-  base: { service: 'worker-automation' },
-});
-
 /**
  * Automation worker: runs a Redis-stream consumer that hands every
  * EventEnvelope (published by worker-log-ingest / worker-rcon) to the AUTO-1
  * rule engine. See `dispatch.ts` for the consumer loop.
  */
-async function main() {
-  const db = createDatabaseClient(requiredEnv('DATABASE_URL', log));
-  const redis = createWorkerRedis(requiredEnv('REDIS_URL', log), {
-    // Fails a command during a Redis blip instead of hanging the loop. Above the
-    // longest XREADGROUP BLOCK (<= 5 s), which the duplicated connections inherit.
-    commandTimeout: 15_000,
-    log,
-  });
+runWorker({
+  name: 'automation',
+  entrypoint: import.meta.url,
+  postgres: { service: true },
+  // The consumer blocks on this client for up to a second; the timeout stays well above that.
+  redis: { commandTimeoutMs: 15_000 },
+  lifecycleDiag: false,
+  setup: ({ log, db, redis }) => {
+    // AUTO-1 (#72): evaluate the trigger rules against each event. Enabled rules
+    // are cached briefly so a busy event stream does not hammer the DB.
+    let rulesCache: { at: number; rules: AutomationRuleInput[] } | null = null;
+    const loadRules = async (): Promise<AutomationRuleInput[]> => {
+      if (rulesCache && Date.now() - rulesCache.at < RULES_CACHE_TTL_MS) return rulesCache.rules;
+      const rules = await loadEnabledAutomationRules(db);
+      rulesCache = { at: Date.now(), rules };
+      return rules;
+    };
+    const runtimeDeps = {
+      loadRules,
+      resolvePlayerFlags: (ref: { steamId64: string | null; eosId: string | null }) =>
+        resolvePlayerFlags(db, ref),
+      runMatch: (
+        match: Parameters<typeof runMatch>[1],
+        opts: { dryRun: boolean },
+        eventId: string,
+      ) =>
+        runMatch(
+          createRunMatchDeps(db, redis, log, automationRconRequestId(eventId, match.ruleId)),
+          match,
+          opts,
+        ),
+      redis,
+      log,
+    };
 
-  // AUTO-1 (#72): evaluate the trigger rules against each event. Enabled rules
-  // are cached briefly so a busy event stream does not hammer the DB.
-  let rulesCache: { at: number; rules: AutomationRuleInput[] } | null = null;
-  const loadRules = async (): Promise<AutomationRuleInput[]> => {
-    if (rulesCache && Date.now() - rulesCache.at < RULES_CACHE_TTL_MS) return rulesCache.rules;
-    const rules = await loadEnabledAutomationRules(db);
-    rulesCache = { at: Date.now(), rules };
-    return rules;
-  };
-  const runtimeDeps = {
-    loadRules,
-    resolvePlayerFlags: (ref: { steamId64: string | null; eosId: string | null }) =>
-      resolvePlayerFlags(db, ref),
-    runMatch: (match: Parameters<typeof runMatch>[1], opts: { dryRun: boolean }, eventId: string) =>
-      runMatch(
-        createRunMatchDeps(db, redis, log, automationRconRequestId(eventId, match.ruleId)),
-        match,
-        opts,
-      ),
-    redis,
-    log,
-  };
-
-  let stopped = false;
-  // The loop polls `shouldStop` once per iteration, so a poll is proof of
-  // progress; a loop wedged inside an iteration stops the beats and the key
-  // ages out instead of reporting a healthy consumer.
-  const loopProgress = createProgressGate({ staleAfterMs: DEFAULT_ITERATION_ALLOWANCE_MS });
-  const dispatchLoop = runDispatchLoop({
-    redis,
-    log,
-    shouldStop: () => {
-      loopProgress.markProgress();
-      return stopped;
-    },
-    onEnvelope: (envelope) =>
-      processAutomationEnvelope(runtimeDeps, envelope).then(() => undefined),
-  }).catch((err) => {
-    // The loop contains its own failures, so reaching this is a bug. Exit
-    // rather than keep a heartbeat that reports a worker which no longer
-    // consumes anything; the container restart policy brings it back (#1292).
-    log.fatal({ err: (err as Error).message }, 'dispatch loop crashed; exiting');
-    process.exit(1);
-  });
-
-  const stopHeartbeat = startHeartbeat({
-    redis,
-    name: 'automation',
-    shouldPublish: loopProgress.shouldPublish,
-    onError: (err) => log.warn({ err: err.message }, 'heartbeat publish failed'),
-  });
-
-  const shutdown = async (sig: NodeJS.Signals) => {
-    if (stopped) return;
-    stopped = true;
-    log.info({ sig }, 'shutdown');
-    stopHeartbeat();
-    await dispatchLoop;
-    await redis.quit().catch(() => undefined);
-    process.exit(0);
-  };
-  process.on('SIGINT', (sig) => void shutdown(sig));
-  process.on('SIGTERM', (sig) => void shutdown(sig));
-
-  log.info('worker-automation ready');
-}
-
-main().catch((err) => {
-  log.fatal({ err: (err as Error).message }, 'fatal');
-  process.exit(1);
+    return {
+      ticks: [],
+      loops: [
+        {
+          name: 'dispatch',
+          run: ({ shouldStop, markProgress }) =>
+            runDispatchLoop({
+              redis,
+              log,
+              shouldStop,
+              onIteration: markProgress,
+              onEnvelope: (envelope) =>
+                processAutomationEnvelope(runtimeDeps, envelope).then(() => undefined),
+            }),
+          staleAfterMs: DEFAULT_ITERATION_ALLOWANCE_MS,
+        },
+      ],
+    };
+  },
 });
