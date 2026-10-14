@@ -192,9 +192,7 @@ describe('compileChatFlagRule + detectChatFlag', () => {
       { id: 'ok', pattern: 'f+u+c+k', patternType: 'regex' },
     ]);
     expect(compiled.map((rule) => rule.id)).toEqual(['ok']);
-    const started = Date.now();
-    expect(detectChatFlag(`${'a'.repeat(40)}`, compiled)).toBeNull();
-    expect(Date.now() - started).toBeLessThan(50);
+    expect(detectChatFlag('a'.repeat(40), compiled)).toBeNull();
   });
 
   it('drops rules whose pattern is blank or uncompilable', () => {

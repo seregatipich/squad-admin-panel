@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   BANNED_NAME_ACTIONS,
   BANNED_NAME_MATCH_TYPES,
@@ -122,9 +122,13 @@ describe('isSafeBannedNameRegex', () => {
   });
 
   it('never runs a stored unsafe regex, so a crafted nickname cannot stall matching', () => {
-    const started = Date.now();
-    expect(matchBannedName('(a+)+$', 'regex', `${'a'.repeat(24)}!`)).toBe(false);
-    expect(Date.now() - started).toBeLessThan(1_000);
+    const regexTest = vi.spyOn(RegExp.prototype, 'test');
+    try {
+      expect(matchBannedName('(a+)+$', 'regex', `${'a'.repeat(24)}!`)).toBe(false);
+      expect(regexTest).not.toHaveBeenCalled();
+    } finally {
+      regexTest.mockRestore();
+    }
   });
 
   it('caps a checked nickname well above the Steam 32-character name limit', () => {
@@ -194,9 +198,14 @@ describe('isSafeBannedNameRegex flat backtracking chains', () => {
     ];
     for (const pattern of worstAccepted) {
       expect(isSafeBannedNameRegex(pattern), pattern).toBe(true);
-      const started = performance.now();
+      // CPU time of this thread, not wall time: the match is bounded work (~120 ms at worst on an
+      // idle core), and a loaded host that deschedules the process stretches the wall clock
+      // without any extra backtracking, while a regex that is actually catastrophic burns CPU
+      // for minutes and crosses the bound however the host is loaded.
+      const cpuBefore = process.threadCpuUsage();
       matchBannedName(pattern, 'regex', 'a'.repeat(BANNED_NAME_NICK_MAX));
-      expect(performance.now() - started, pattern).toBeLessThan(1_000);
+      const cpu = process.threadCpuUsage(cpuBefore);
+      expect((cpu.user + cpu.system) / 1_000, pattern).toBeLessThan(1_000);
     }
   });
 });
