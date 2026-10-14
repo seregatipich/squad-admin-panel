@@ -24,8 +24,6 @@ const log = pino(
   createDiscordRedactingStream(process.stdout),
 );
 
-const counters: DeliveryResult = { sent: 0, failed: 0, unconfirmed: 0, rateLimited: 0 };
-
 /**
  * discord worker. Two independent loops share one process:
  *
@@ -66,8 +64,6 @@ runWorker({
   // The loop connections duplicate this client and block for up to a second.
   redis: { optional: true, commandTimeoutMs: 15_000 },
   lifecycleDiag: false,
-  heartbeatStatus: () =>
-    `sent=${counters.sent} failed=${counters.failed} rateLimited=${counters.rateLimited}`,
   setup: ({ db, redis }) => {
     const encryptionKeyRaw = process.env.APP_ENCRYPTION_KEY;
     if (!redis || !db || !encryptionKeyRaw) {
@@ -84,6 +80,7 @@ runWorker({
       process.exit(1);
     }
 
+    const counters: DeliveryResult = { sent: 0, failed: 0, unconfirmed: 0, rateLimited: 0 };
     const stopSignal = new AbortController();
     const loopConnections: Redis[] = [];
 
@@ -140,6 +137,8 @@ runWorker({
 
     return {
       ticks: [],
+      heartbeatStatus: () =>
+        `sent=${counters.sent} failed=${counters.failed} rateLimited=${counters.rateLimited}`,
       loops: [
         loop({
           name: 'notify',

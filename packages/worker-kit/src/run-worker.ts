@@ -200,6 +200,11 @@ export interface WorkerPlan {
   ticks: TickJob[];
   /** Long-running loops, started after the startup passes and awaited at shutdown. */
   loops?: LoopJob[];
+  /**
+   * Status published with each heartbeat, for a worker whose status reads what `setup` built;
+   * overrides {@link WorkerSpec.heartbeatStatus} once `setup` has returned. Defaults to `running`.
+   */
+  heartbeatStatus?: string | (() => string);
   /** Extra heartbeat gate: while it returns `false` the heartbeat stops, like a stale pass. */
   healthy?: () => boolean;
   /**
@@ -244,6 +249,7 @@ export interface WorkerSpec<
    * with code 0 anyway. Unset means no watchdog; the container's `stop_grace_period` then decides.
    */
   shutdownWatchdogMs?: number;
+  /** Status published with each heartbeat; a {@link WorkerPlan.heartbeatStatus} overrides it. */
   heartbeatStatus?: string | (() => string);
   lifecycleDiag?: boolean;
   /**
@@ -370,16 +376,17 @@ export async function startWorker<
     spec.log ??
     (redis && logSource ? createWorkerLog(name, { redis, source: logSource }) : startupLog);
 
+  let planStatus: WorkerPlan['heartbeatStatus'];
   let isTickLoopStale: () => boolean = () => false;
   const stopHeartbeat = redis
     ? startHeartbeat({
         redis,
         name,
         shouldPublish: () => !isTickLoopStale(),
-        statusFn: () =>
-          typeof spec.heartbeatStatus === 'function'
-            ? spec.heartbeatStatus()
-            : (spec.heartbeatStatus ?? 'running'),
+        statusFn: () => {
+          const status = planStatus ?? spec.heartbeatStatus;
+          return typeof status === 'function' ? status() : (status ?? 'running');
+        },
         onError: (err) => log.warn({ err: err.message }, 'heartbeat publish failed'),
       })
     : () => {};
@@ -388,6 +395,7 @@ export async function startWorker<
   // The conditional context types follow `spec.postgres` / `spec.redis`, which
   // the compiler cannot narrow from these runtime values.
   const plan = spec.setup({ name, log, diag, sql, db, redis } as unknown as WorkerContext<P, R>);
+  planStatus = plan.heartbeatStatus;
 
   const timers: NodeJS.Timeout[] = [];
   const inFlight = new Set<{ pass: Promise<void>; abort: () => void }>();

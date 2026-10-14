@@ -137,7 +137,7 @@ describe('discord index wiring', () => {
 
     const onDelivery = vi.mocked(runNotifyLoop).mock.calls.at(-1)?.[0].onDelivery;
     onDelivery?.({ sent: 2, failed: 1, unconfirmed: 0, rateLimited: 3 });
-    const status = (spec.heartbeatStatus as () => string)();
+    const status = (plan.heartbeatStatus as () => string)();
 
     expect(status).toBe('sent=2 failed=1 rateLimited=3');
   });

@@ -447,6 +447,27 @@ describe('startWorker heartbeat and lifecycle diag', () => {
     );
   });
 
+  it('lets the plan supply a status that reads what setup built', async () => {
+    const h = makeHarness();
+    let pending = 3;
+    await startWorker(
+      makeSpec(
+        h,
+        { ticks: [], heartbeatStatus: () => `pending=${pending}` },
+        { heartbeatStatus: 'from the spec' },
+      ),
+      h.runtime,
+    );
+    await settle();
+    pending = 1;
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+
+    const statuses = h.redis.set.mock.calls.map(
+      (call) => JSON.parse(String((call as unknown[])[1])).status,
+    );
+    expect(statuses).toEqual(['from the spec', 'pending=1']);
+  });
+
   it('logs a failed heartbeat publish instead of crashing', async () => {
     const h = makeHarness();
     h.redis.set.mockRejectedValue(new Error('redis down'));
