@@ -6,7 +6,7 @@
  * - `plainWorker`: nothing beyond the repo `.env` defaults (`load-env.ts`).
  * - `ban-sync`: adds a Redis logical database per Vitest worker slot.
  * - `cloneDbWorker`: a global setup migrates one template database per run and
- *   project (`test/<worker>/global-setup.ts`); every worker slot gets its own clone
+ *   project (`test/_shared/global-setup.ts`); every worker slot gets its own clone
  *   of it and its own Redis database, so the project's files run in parallel
  *   without sharing rows, streams or heartbeat keys. The shared
  *   `database-isolation.regression.test.ts` runs inside each of these projects.
@@ -25,6 +25,7 @@ const maxWorkers = Number(process.env.VITEST_MAX_FORKS) || 4;
 
 const LOAD_ENV = 'test/_shared/load-env.ts';
 const REDIS_PER_WORKER = 'test/_shared/redis-per-worker.ts';
+const GLOBAL_SETUP = 'test/_shared/global-setup.ts';
 const CLONE_PER_WORKER = '../../packages/db/test/helpers/clone-per-worker.ts';
 const DATABASE_ISOLATION_TEST = 'test/_shared/database-isolation.regression.test.ts';
 const TEST_FILES = '**/*.{test,spec}.?(c|m)[jt]s?(x)';
@@ -62,7 +63,7 @@ function cloneDbWorker(name: string, options: ProjectTestOptions = {}) {
     include: [`test/${name}/${TEST_FILES}`, DATABASE_ISOLATION_TEST],
     pool: 'forks',
     maxWorkers,
-    globalSetup: [`test/${name}/global-setup.ts`],
+    globalSetup: [GLOBAL_SETUP],
     hookTimeout: 120_000,
     setupFiles: [LOAD_ENV, CLONE_PER_WORKER, REDIS_PER_WORKER],
     sequence: { concurrent: false },

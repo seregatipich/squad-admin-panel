@@ -656,9 +656,10 @@ func TestValidateWritablePath_RejectsSentinelNeighbours(t *testing.T) {
 func TestHostAgentRestart_RespondsBeforeExec(t *testing.T) {
 	execCalled := make(chan []string, 1)
 	var execCount atomic.Int32
+	releaseRestart := make(chan struct{})
 
 	d := &Dispatcher{
-		restartDelay: 30 * time.Millisecond,
+		restartWait: func() { <-releaseRestart },
 		RestartCommand: func() *exec.Cmd {
 			execCount.Add(1)
 			args := []string{"systemctl", "restart", "panel-host-bridge.service"}
@@ -669,9 +670,7 @@ func TestHostAgentRestart_RespondsBeforeExec(t *testing.T) {
 	}
 
 	req := &rpc.Request{ID: "req-1", Method: "host_agent_restart"}
-	respondedAt := time.Now()
 	resp := d.Handle(context.Background(), req, func(rpc.StreamFrame) {})
-	respDuration := time.Since(respondedAt)
 
 	if !resp.OK {
 		t.Fatalf("expected OK response, got error: %+v", resp.Error)
@@ -686,11 +685,8 @@ func TestHostAgentRestart_RespondsBeforeExec(t *testing.T) {
 	if execCount.Load() != 0 {
 		t.Fatalf("exec ran before response was returned (count=%d)", execCount.Load())
 	}
-	// Sanity: Handle should return well under the 30ms restart delay.
-	if respDuration >= 30*time.Millisecond {
-		t.Fatalf("handler took %v; should return immediately", respDuration)
-	}
 
+	close(releaseRestart)
 	select {
 	case args := <-execCalled:
 		want := []string{"systemctl", "restart", "panel-host-bridge.service"}
@@ -1064,7 +1060,7 @@ func TestDispatcher_HostAgentRestartEmitsDiag(t *testing.T) {
 
 	d := &Dispatcher{
 		RestartCommand: func() *exec.Cmd { return exec.Command("true") },
-		restartDelay:   time.Millisecond,
+		restartWait:    func() {},
 	}
 
 	resp := d.Handle(context.Background(), &rpc.Request{
