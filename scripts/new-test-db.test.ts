@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
   type CommandResult,
   copyScript,
+  executable,
   loggingShim,
   logLines,
+  REPOSITORY_ROOT,
   run,
   shimDirectory,
+  temporaryRoot,
 } from './test-helpers/ops.ts';
 
 describe('new-test-db provisioning', () => {
@@ -202,5 +205,155 @@ describe('new-test-db provisioning', () => {
           line.includes('DROP DATABASE IF EXISTS "test_wave3" WITH (FORCE)'),
       ),
     );
+  });
+});
+
+describe('prune-test-dbs cleanup', () => {
+  interface PruneFixture {
+    checkout: string;
+    shims: string;
+    rows: string;
+    log: string;
+  }
+
+  /**
+   * A clone whose main checkout is `Main.Checkout`, with a live worktree `Wt-Live` and a
+   * deleted one `wt-gone`. The docker shim names one postgres container, answers the
+   * database listing from `rows` (`datname|age_days|connections`) and logs every other
+   * statement.
+   */
+  function pruneFixture(rows: string[]): PruneFixture {
+    const root = temporaryRoot('squad-prune');
+    const checkout = path.join(root, 'Main.Checkout');
+    mkdirSync(path.join(checkout, 'scripts'), { recursive: true });
+    for (const script of ['scripts/prune-test-dbs.sh', 'scripts/new-test-db.sh']) {
+      copyFileSync(path.join(REPOSITORY_ROOT, script), path.join(checkout, script));
+    }
+    const vcs = (...args: string[]) => {
+      const result = run(
+        'git',
+        [
+          '-c',
+          'core.hooksPath=/dev/null',
+          '-c',
+          'user.name=t',
+          '-c',
+          'user.email=t@example.com',
+          ...args,
+        ],
+        { cwd: checkout },
+      );
+      assert.equal(result.status, 0, result.stderr);
+    };
+    vcs('init', '-q', '-b', 'work');
+    vcs('commit', '-q', '--allow-empty', '-m', 'init');
+    vcs('worktree', 'add', '-q', path.join(root, 'Wt-Live'), '-b', 'live');
+    vcs('worktree', 'add', '-q', path.join(root, 'wt-gone'), '-b', 'gone');
+    rmSync(path.join(root, 'wt-gone'), { recursive: true, force: true });
+
+    const shims = shimDirectory();
+    const rowsFile = path.join(root, 'rows');
+    writeFileSync(rowsFile, `${rows.join('\n')}\n`);
+    executable(
+      path.join(shims, 'docker'),
+      [
+        'case "$1" in',
+        '  ps) echo shim-postgres-1 ;;',
+        '  exec)',
+        '    case "$*" in',
+        '      *pg_database*) cat "$FIXTURE_ROWS" ;;',
+        '      *) printf \'%s\\n\' "$*" >> "$OPS_LOG" ;;',
+        '    esac ;;',
+        'esac',
+      ].join('\n'),
+    );
+    return { checkout, shims, rows: rowsFile, log: path.join(root, 'docker.log') };
+  }
+
+  function prune(fixture: PruneFixture, args: string[] = []): { output: string; drops: string[] } {
+    rmSync(fixture.log, { force: true });
+    const result = run('/bin/bash', ['scripts/prune-test-dbs.sh', ...args], {
+      cwd: fixture.checkout,
+      env: {
+        PATH: `${fixture.shims}:${process.env.PATH ?? '/usr/bin:/bin'}`,
+        FIXTURE_ROWS: fixture.rows,
+        OPS_LOG: fixture.log,
+        PG_CONTAINER: '',
+        COMPOSE_PROJECT_NAME: '',
+      },
+    });
+    return {
+      output: `${result.stdout}${result.stderr}`,
+      drops: logLines(fixture.log).filter((line) => line.includes('DROP DATABASE')),
+    };
+  }
+
+  const AT_IDENTIFIER_LIMIT = `test_prepush_${'x'.repeat(50)}`;
+  const ROWS = [
+    'test_prepush_main_checkout|40|0',
+    'test_prepush_wt_live|2|0',
+    'test_prepush_wt_gone|1|0',
+    'test_prepush_wt_busy|1|2',
+    'test_agent_slug|20|0',
+    'test_fresh_slug|2|0',
+    'test_unknown_age|-1|0',
+    `${AT_IDENTIFIER_LIMIT}|1|0`,
+  ];
+
+  it('lists only the databases of deleted worktrees by default and drops nothing without --yes', () => {
+    const { output, drops } = prune(pruneFixture(ROWS));
+
+    assert.match(output, /would drop {2}test_prepush_wt_gone \(its worktree no longer exists\)/);
+    assert.match(
+      output,
+      /keep {2}test_prepush_wt_busy \(its worktree no longer exists, but 2 connection\(s\) are open\)/,
+    );
+    assert.match(output, /nothing was dropped — re-run with --yes/);
+    // The main checkout and the live worktree (directory names lower-cased) keep theirs, a
+    // non-worktree database needs --older-than, and a truncated name matches no worktree.
+    for (const kept of [
+      'test_prepush_main_checkout',
+      'test_prepush_wt_live',
+      'test_agent_slug',
+      AT_IDENTIFIER_LIMIT,
+    ]) {
+      assert.doesNotMatch(output, new RegExp(kept), kept);
+    }
+    assert.deepEqual(drops, []);
+  });
+
+  it('adds every database older than --older-than days, whatever created it', () => {
+    const { output } = prune(pruneFixture(ROWS), ['--older-than', '14']);
+
+    assert.match(output, /would drop {2}test_agent_slug \(created 20 days ago\)/);
+    assert.match(output, /would drop {2}test_prepush_main_checkout \(created 40 days ago\)/);
+    assert.match(output, /would drop {2}test_prepush_wt_gone/);
+    for (const kept of ['test_fresh_slug', 'test_unknown_age', 'test_prepush_wt_live']) {
+      assert.doesNotMatch(output, new RegExp(kept), kept);
+    }
+  });
+
+  it('drops the candidates with --yes, forcing out idle sessions', () => {
+    const fixture = pruneFixture(ROWS);
+    const orphans = prune(fixture, ['--yes']);
+    assert.equal(orphans.drops.length, 1);
+    assert.match(
+      orphans.drops[0] ?? '',
+      /DROP DATABASE IF EXISTS "test_prepush_wt_gone" WITH \(FORCE\)/,
+    );
+    assert.match(orphans.output, /dropped 1 of 2 candidate database\(s\)/);
+
+    assert.equal(prune(fixture, ['--yes', '--older-than', '14']).drops.length, 3);
+  });
+
+  it('never interpolates a name that is not a plain identifier into SQL', () => {
+    const fixture = pruneFixture(['test_agent_slug; DROP DATABASE admin|99|0']);
+    assert.deepEqual(prune(fixture, ['--yes', '--older-than', '1']).drops, []);
+  });
+
+  it('rejects an unknown option and a non-numeric --older-than', () => {
+    const fixture = pruneFixture(ROWS);
+    assert.match(prune(fixture, ['--bogus']).output, /usage: prune-test-dbs\.sh/);
+    assert.match(prune(fixture, ['--older-than', 'soon']).output, /whole number of days/);
   });
 });

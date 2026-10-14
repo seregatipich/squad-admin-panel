@@ -1,27 +1,22 @@
-# worker-automation — Flows
+# worker-automation - Flows
 
 ## Startup
 
-1. Connect to Postgres (`DATABASE_URL`, required — AUTO-1) and Redis (`REDIS_URL`, required — the process exits 1 if either is missing).
-2. Start the dispatch loop (`runDispatchLoop`, see below) with the AUTO-1 `onEnvelope` hook, in the background.
-3. Start the Redis heartbeat (`worker:heartbeat:automation`, `@squad/shared-config`).
-4. Register `SIGINT`/`SIGTERM` handlers.
+Connect Postgres and Redis (exit 1 if either URL is missing), start the dispatch loop in the background, start the heartbeat, register `SIGINT`/`SIGTERM`.
 
-## Dispatch loop (`src/dispatch.ts`, `runDispatchLoop`)
+## Dispatch loop (`runDispatchLoop`, `src/dispatch.ts`)
 
-Repeats until told to stop:
-
-1. Discover event streams — `events:global` plus every `events:server:<id>` key in Redis (`SCAN events:server:*`) — at most every 30 s (`DEFAULT_STREAM_REFRESH_MS`), not on every poll: the `SCAN` walks the whole keyspace. A failed discovery keeps the previous stream set.
-2. For any stream without a consumer group yet, create it (`XGROUP CREATE ... 0 MKSTREAM`, idempotent — `BUSYGROUP` is swallowed). The group starts at `0`, so events a new server published before its stream was discovered are still delivered. A failed creation (e.g. `LOADING`) skips that stream for this iteration and is retried on the next one; it never stops the loop.
-3. Every 30 s (and once at boot), `XAUTOCLAIM` entries idle for more than 30 s from any consumer — a crashed process, or an entry whose processing failed — and process them like new ones.
-4. `XREADGROUP` across every stream with a group (`BLOCK` 1s, `COUNT` 50). A `NOGROUP` error (Redis lost its data) forgets the created groups so they are re-created on the next iteration.
-5. For each entry read or reclaimed:
-   a. Parse the `envelope` field and validate it against `eventEnvelope` (malformed → log + ack, skip).
-   b. Consumer-side dedup: `GET dedup:<group>:<event_id>` — present → the event was already fully handled, ack, skip.
-   c. Run the AUTO-1 `onEnvelope` hook (`processAutomationEnvelope`): map the envelope to a trigger input (`player_count` from `rcon.players_polled`; `player_flag` + player ref from `player.connected`; `time_of_day` off any event), load the enabled rules (cached ~15s), `evaluate` them, and for each match `runMatch` (real firing) — enqueuing an RCON command / notifying, and writing an `automation_runs` + `audit_log` row. The RCON command carries the request id `automation:<event_id>:<ruleId>`, so an envelope redelivered after its rules fired (the dedup write or `XACK` failed) cannot run the same kick, warn or command twice: worker-rcon runs a request id at most once. A `time_of_day` match is gated by the per-server `automation:tod:<ruleId>:<serverId>` cooldown (`global` for a serverless envelope, which only a `notify_admin` rule can use — an RCON action never spends the window on it); a firing that throws or records `failed` releases the cooldown. If the trigger input or the rule set cannot be loaded (e.g. the database is down) the hook rejects before anything fired.
-   d. `SET dedup:<group>:<event_id> ... NX`, then ack the stream entry.
-6. Delivery is at-least-once: any failure in step 5 (a rejected hook, a Redis blip) is logged and leaves the entry pending without a dedup key, so step 3 retries it. Nothing inside an iteration rejects the loop. If the loop ever does reject, the process exits 1 so the container restarts instead of heartbeating while consuming nothing.
+1. Discover streams (`events:global` + `SCAN events:server:*`) at most every 30 s; a failed discovery keeps the previous set.
+2. Create a missing consumer group (`XGROUP CREATE ... 0 MKSTREAM`, `BUSYGROUP` swallowed). It starts at `0` so events published before discovery are delivered. A failed creation is retried next iteration.
+3. Every 30 s and at boot, `XAUTOCLAIM` entries idle over 30 s and process them like new ones.
+4. `XREADGROUP` over all streams (`BLOCK` 1 s, `COUNT` 50). `NOGROUP` (Redis lost data) forgets the created groups so they are re-created.
+5. Per entry:
+   a. Parse and validate the `envelope` field (malformed: log, ack, skip).
+   b. `GET dedup:<group>:<event_id>`: present means already handled, ack, skip.
+   c. Run `processAutomationEnvelope`: map the envelope to a trigger input (`player_count` from `rcon.players_polled`; `player_flag` from `player.connected`; `time_of_day` from any event), load rules, `evaluate`, and `runMatch` each match - enqueue the RCON command or notify, write `automation_runs` + `audit_log`. The RCON request id is `automation:<event_id>:<ruleId>`, so a redelivered envelope cannot run the same kick/warn/command twice (worker-rcon runs a request id at most once). A `time_of_day` match is gated by the `automation:tod:<ruleId>:<serverId>` cooldown; a firing that throws or records `failed` releases it. If the rule set or trigger input cannot be loaded (e.g. database down) the hook rejects before anything fired.
+   d. `SET dedup:<group>:<event_id> ... NX`, then `XACK`.
+6. Delivery is at-least-once: any failure in step 5 leaves the entry pending without a dedup key and the reclaim retries it. If the loop itself ever rejects, the process exits 1 so the container restarts.
 
 ## Shutdown
 
-1. On `SIGINT`/`SIGTERM`: flip the loop's stop flag, stop the heartbeat, await the in-flight dispatch-loop iteration, `redis.quit()`, `process.exit(0)`.
+Set the stop flag, stop the heartbeat, await the in-flight iteration, `redis.quit()`, exit 0.

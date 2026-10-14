@@ -126,7 +126,7 @@ describe('docker/backup-check.sh', { concurrency: true }, () => {
   });
 
   it('is wired as the backup services post-success command with the check settings', () => {
-    // Both deployments extend this backup service (compose-stand-parity.test.ts).
+    // Both deployments extend this backup service (scripts/infra.test.ts checks the extends).
     const compose = readFileSync(path.join(REPOSITORY_ROOT, 'docker/compose.base.yml'), 'utf8');
     assert.match(compose, /POST_COMMANDS_SUCCESS: \/usr\/local\/bin\/backup-check/);
     assert.match(compose, /BACKUP_CHECK_WEEKDAY: \$\{BACKUP_CHECK_WEEKDAY:-7\}/);

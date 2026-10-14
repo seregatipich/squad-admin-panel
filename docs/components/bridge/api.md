@@ -1,345 +1,163 @@
 # `bridge` — RPC API
 
-The bridge speaks length-prefixed JSON-RPC over `/run/panel-host-bridge/bridge.sock`. Method names are pinned by [`packages/shared-config/src/bridge-methods.ts`](../../../packages/shared-config/src/bridge-methods.ts) — keep that file, [`packages/bridge-client/src/client.ts`](../../../packages/bridge-client/src/client.ts), and [`apps/bridge/internal/handlers/handlers.go`](../../../apps/bridge/internal/handlers/handlers.go) in sync in the same commit.
+Length-prefixed JSON-RPC over `/run/panel-host-bridge/bridge.sock`. The method set is a closed allowlist kept in lockstep in [`packages/shared-config/src/bridge-methods.ts`](../../../packages/shared-config/src/bridge-methods.ts) (names, per-method timeout/retry policy), [`packages/bridge-client/src/client.ts`](../../../packages/bridge-client/src/client.ts) (typed wrappers, param/result types in `types.ts`) and [`apps/bridge/internal/handlers/handlers.go`](../../../apps/bridge/internal/handlers/handlers.go) (dispatch switch; handlers sit beside it in `fs.go`, `container.go`, `backup.go`, `diskusage.go`, `retention.go`, `firewall.go`). Argument allowlists: `apps/bridge/internal/validate/`.
 
 ## Wire format
 
-Every frame (request, response, stream chunk) is:
+Every frame (request, response, stream chunk) is a 4-byte big-endian uint32 length followed by a UTF-8 JSON payload (`apps/bridge/internal/rpc/`).
 
-```
-4-byte big-endian uint32 length  |  UTF-8 JSON payload
-```
-
-`MaxFrame = 16 MiB` (`BRIDGE_MAX_FRAME_BYTES`) caps every **encoded** frame. An incoming frame above it drops the connection. A response whose encoding would exceed it (e.g. a `file_read` of a ~10 MiB file whose bytes expand under JSON escaping) is replaced by a `runtime_error` response for the same `id`; use `file_read_stream` for large files. A stream frame that cannot be sent closes the connection. Each frame is written with a single `write(2)`, so concurrent responses on one connection never interleave. Once a frame's first byte has arrived the rest must follow within 30 s, otherwise the bridge closes the connection (`frame_read_timeout` in the `bridge.client.disconnected` diag event); an idle connection is never timed out.
+- `MaxFrame = 16 MiB` (`BRIDGE_MAX_FRAME_BYTES`) caps every encoded frame. An incoming frame above it drops the connection. A response that would exceed it (e.g. `file_read` of a ~10 MiB file expanded by JSON escaping) is replaced by `runtime_error` for the same `id`; use `file_read_stream` for large files. A stream frame that cannot be sent closes the connection.
+- Each frame is one `write(2)`, so concurrent responses never interleave. Once a frame's first byte has arrived the rest must follow within 30 s or the bridge closes the connection (`frame_read_timeout` in the `bridge.client.disconnected` diag event); an idle connection is never timed out.
 
 ```json
-// request
-{ "id": "req-uuid-v7", "method": "container_run", "params": { /* see below */ } }
-
-// stream frame(s) — for streaming methods only
-{ "id": "req-uuid-v7", "stream": "stdout", "data": "Update state (0x61) downloading, progress: 50.0%" }
-
-// final response
-{ "id": "req-uuid-v7", "ok": true, "result": { "exit_code": 0 } }
-// or
-{ "id": "req-uuid-v7", "ok": false, "code": "forbidden", "message": "image not in allowlist" }
+{ "id": "req-uuid-v7", "method": "container_run", "params": { } }                       // request
+{ "id": "req-uuid-v7", "stream": "stdout", "data": "…" }                                 // stream frame (streaming methods)
+{ "id": "req-uuid-v7", "ok": true, "result": { "exit_code": 0 } }                        // final response
+{ "id": "req-uuid-v7", "ok": false, "error": { "code": "forbidden", "message": "…" } }  // final error
 ```
 
-Streaming methods (`BRIDGE_STREAMING_METHODS`): `container_logs_follow`, `depot_update`, `docker_prune`, `backup_run`, `backup_restore`, `file_read_stream`. `docker_prune` runs `docker system prune -a -f --filter label!=panel.preserve=true`; every panel-built image (`docker/*.Dockerfile`) carries `LABEL panel.preserve=true`, so unused panel images — the stopped rnsquadjs/restic sidecars' images and the previous release's images that `scripts/rollback-stand.sh` restarts — survive it. They interleave `stream:'stdout'` / `stream:'stderr'` chunks with the final response on the same connection.
+`params` is omitted for methods that take none (`panel_disk_usage` still accepts `{}`). `stream` is `stdout`, `stderr` or `event`.
 
-A client can also send a cancel frame, `{ "cancel": "<id>" }`, to cancel its in-flight request `<id>` on the same connection; it gets no response. The `bridge-client` sends one when its timeout for that request fires. Older bridges answer it with an inert `invalid_args` error for id `""` — see [data-model.md](data-model.md#request-envelope).
+Streaming methods (`BRIDGE_STREAMING_METHODS`): `container_logs_follow`, `depot_update`, `docker_prune`, `backup_run`, `backup_restore`, `file_read_stream`. They interleave stream frames with the final response on the same connection.
 
-## Concurrency and shutdown
+**Cancel frame.** `{ "cancel": "<id>" }` (no `id`/`method`) cancels the in-flight request `<id>` on the same connection; no response is sent and an unknown id is ignored. `bridge-client` sends it when its timeout fires. The field is optional both ways, so releases interoperate: an older bridge decodes the frame as a request with an empty id and answers `invalid_args` "unknown method" for id `""`, which no client waits on.
 
-Each request on a connection runs in its own goroutine. At most **256** requests may run at once on one connection (`maxConcurrentRequests` in `cmd/panel-host-bridge/requests.go`); `container_logs_follow` does not count against the limit. A request over the limit is rejected at once with `runtime_error` `bridge busy: 256 requests already running on this connection` rather than queued, so the read loop — and the cancel frames it reads — never blocks.
-
-### Shutdown
-
-On SIGTERM/SIGINT the bridge notifies systemd `STOPPING=1`, closes its listener and starts a **drain**:
-
-1. Every connection stops reading new requests (requests that were already buffered get `runtime_error` `bridge is shutting down`), and `container_logs_follow` handlers are cancelled at once — they never end on their own.
-2. Requests already running keep their contexts for up to **20 s** (`shutdownDrainTimeout`) and their responses are still written; a connection closes as soon as its last request finishes.
-3. After the 20 s the remaining handler contexts are cancelled (killing their child processes), and the process exits at most **5 s** later (`shutdownHardStopGrace`) even if a handler ignores cancellation.
-
-The whole stop therefore takes at most ~25 s, well inside the unit's `TimeoutStopSec` (systemd default 90 s). Clients see the connection close and reconnect; systemd keeps the socket, so new connections queue until the restarted bridge accepts them.
-
-## Authentication
-
-For every new connection the bridge reads `SO_PEERCRED` and looks up the caller's primary group. Non-`panel` callers get an error frame and the connection is closed.
-
-## Error codes
+### Error codes
 
 | Code | Meaning |
 |---|---|
-| `forbidden` | Argument violated the allowlist (path, image, container name, etc.). |
-| `invalid_args` | Parameter validation failed (missing required field, wrong shape). |
-| `not_found` | The file or directory a read targeted does not exist (`file_read`, `file_read_stream`, `file_read_tail`). |
-| `runtime_error` | External command exited non-zero, timed out, or OS error. |
-| `timeout` | Client-only: timeout before the reply arrived; the client sends a cancel frame for the request. |
-| `internal` | Unexpected bridge bug — logged with full context. |
-| `transport` | Client-only: socket closed mid-call, or the client's circuit breaker is open. |
+| `forbidden` | Path, image, container name, mode, port or argument rejected by policy (chosen by `errors.Is(validate.ErrForbidden)`, never by error text). |
+| `invalid_args` | JSON unmarshal failure, missing required field, unknown param key. |
+| `not_found` | A read (`file_read`, `file_read_stream`) targeted a path that does not exist. |
+| `runtime_error` | External command exited non-zero, OS error, or an over-limit/busy condition. |
+| `timeout` | Operation exceeded its context deadline (the client also uses it for its own timeout, sending a cancel frame). |
+| `internal` | Unexpected bridge bug (logged with full context). |
+| `transport` | Client-only: socket closed mid-call or circuit breaker open. |
+
+### Authentication
+
+For every new connection the bridge reads `SO_PEERCRED` and checks the caller's **primary** GID against the `panel` group; others get an error frame and are closed. See [README](README.md#group-membership).
+
+### Concurrency and shutdown
+
+Each request runs in its own goroutine, at most **256** at once per connection (`maxConcurrentRequests`, `cmd/panel-host-bridge/requests.go`; `container_logs_follow` is exempt). A request over the limit is rejected at once with `runtime_error` `bridge busy: 256 requests already running on this connection`.
+
+On SIGTERM/SIGINT the bridge notifies systemd `STOPPING=1`, closes its listener and drains: buffered new requests get `runtime_error` `bridge is shutting down`; `container_logs_follow` handlers are cancelled at once; running requests keep their contexts for up to **20 s** (`shutdownDrainTimeout`), then are cancelled, and the process exits at most **5 s** later (`shutdownHardStopGrace`). Clients see the close and reconnect; systemd keeps the socket, so new connections queue until the restarted bridge accepts them.
+
+## Path allowlists
+
+`apps/bridge/internal/validate/docker.go` and `paths.go`. `{uuid}` is a canonical lowercase UUID v4/v7. The check is lexical; readers additionally resolve inside a trust root through `os.Root` (`configs/{uuid}`, `saved/{uuid}`, the depot root, `/var/lib/squad-panel` for the sentinel), so a symlink or `..` leaving it fails, and a non-regular target (FIFO, socket, device) is `forbidden`.
+
+| Operation | Allowed paths |
+|---|---|
+| Read | `/var/lib/squad-panel/configs/{uuid}/ServerConfig/<allowed>.cfg`; `/var/lib/squad-panel/saved/{uuid}/**`; depot `/var/lib/docker/volumes/squad-depot/_data` (override `PANEL_DEPOT_HOST_PATH`); `/var/lib/squad-panel/.first-owner-claimed` (exact) |
+| Write (`file_atomic_write`) | `…/configs/{uuid}/ServerConfig/<allowed>.cfg`; `.first-owner-claimed` (exact). The depot is read-only. |
+| Delete (`directory_delete`) | Exactly `/var/lib/squad-panel/configs/{uuid}`, `/var/lib/squad-panel/saved/{uuid}` or `/run/squad-panel/rnsquadjs/{uuid}`; no children, trailing slash or traversal |
+
+Allowed cfg names are `ALLOWED_CONFIG_FILES` in `shared-config` (19 files, `Admins.cfg` … `VoteConfig.cfg`). Images: `squad-server:latest`, `squad-panel/depot-init:latest`. Container names: `^squad-<uuid>$` (`SERVER_CONTAINER_REGEX`) and `^squad-depot-init-[0-9]{14}(-[a-f0-9]{8})?$`. The `.first-owner-claimed` sentinel: see [decisions](../../architecture/decisions.md#steam-only-login-identity-anchor-is-playerssteam_id64).
 
 ## Methods
 
-All RPC methods from `BRIDGE_METHODS`. The dispatch switch is in `handlers/handlers.go`; the handlers live in one file per domain next to it (`fs.go`, `container.go`, `backup.go`, `diskusage.go`, `retention.go`, `firewall.go`). Request shapes match the Go handlers; the TS client mirrors them in [`packages/bridge-client/src/client.ts`](../../../packages/bridge-client/src/client.ts).
-
 ### Liveness / host
 
-#### `ping()` → `{ pong, version, hostname }`
-
-Liveness probe. Always succeeds.
-
-#### `host_info()` → `HostInfo`
-
-Static host snapshot.
-
-```ts
-{
-  hostname: string;
-  os_name: string;
-  os_version: string;
-  kernel: string;
-  arch: string;
-  cpu_model: string;
-  cpu_cores: number;
-  ram_total_bytes: number;
-}
-```
-
-#### `host_metrics()` → `HostMetrics`
-
-Live sample. CPU% and net rates are deltas against the previous `host_metrics` call's cached counters (the first call, or one within 200 ms of the previous, reports 0). Net rates sum only physical interfaces — `lo`, `veth*`, `docker*` and `br-*` are skipped so container traffic is not counted several times — and an interface that appeared, disappeared or reset its counters contributes 0 instead of wrapping around. `cpu_percent` is clamped to 0–100.
+- `ping()` -> `{ pong, version, hostname }`. Always succeeds.
+- `host_info()` -> `{ hostname, os_name, os_version, kernel, arch, cpu_model, cpu_cores, ram_total_bytes, uptime_seconds, docker_version, ip_addresses[] }` (`apps/bridge/internal/metrics/host.go`).
+- `host_metrics()` -> `{ cpu_percent, ram_used_bytes, ram_total_bytes, disk_used_bytes, disk_total_bytes, net_rx_bytes_per_sec, net_tx_bytes_per_sec, load_avg_1m/5m/15m, sampled_at }`. CPU% and net rates are deltas against the previous call's cached counters (the first call, or one within 200 ms, reports 0); `cpu_percent` is clamped 0-100. Net rates sum physical interfaces only (`lo`, `veth*`, `docker*`, `br-*` skipped); an interface that appeared, vanished or reset contributes 0.
+- `host_agent_restart()` -> `{ status: 'restarting' }`. Schedules `systemctl restart panel-host-bridge.service` after a 250 ms flush delay so the response reaches the client; the socket stays activated, callers reconnect.
 
 ### Files
 
-All file methods are restricted to:
-
-- `/var/lib/squad-panel/configs/{uuid}/ServerConfig/<allowed-cfg-name>` (RW)
-- `/var/lib/squad-panel/saved/{uuid}/**` (RW)
-- `/var/lib/docker/volumes/squad-depot/**` (RO)
-- `/var/lib/squad-panel/.first-owner-claimed` (read + atomic_write, exact-match only — sentinel for the first-owner claim trick; see [`docs/architecture/decisions.md`](../../architecture/decisions.md#2026-04-25--steam-only-login--steam_id64-pk--dual-anchor-first-owner-trick))
-
-Allowed cfg filenames are pinned by `ALLOWED_CONFIG_FILES` in `shared-config` (19 files: `Admins.cfg`, `Bans.cfg`, …, `VoteConfig.cfg`).
-
-#### `file_read({ path })` → `{ content }`
-
-Up to 16 MiB. Anything outside the allowlist returns `forbidden`.
-
-#### `file_atomic_write({ path, content, mode? })` → `{ status: 'written' }`
-
-Writes a unique hidden sibling temp file (`os.CreateTemp`, `.<name>.*.tmp`), fsyncs, chmods it to `mode`, then `rename(2)`s it over the target, so concurrent writers of one path never interleave (the last rename wins). Missing parent directories are created at `0755`; directories that already exist keep their mode (the installer's `0750` on `configs/` and `saved/` is never widened).
-
-`mode` is optional: omitted or `0` means `0644`; only `0644`, `0640` and `0600` are accepted, anything else (world-writable, setuid/setgid/sticky bits, bits above the permission mask) is rejected with `forbidden`.
-
-#### `directory_delete({ path })` → `{ removed: boolean }`
-
-`os.RemoveAll(path)` against the **exact** per-server data root. Used by the soft-delete orchestrator after backing up configs into `config_versions`.
-
-Path allowlist (validated by `validate.PanelServerRoot` against the fixed roots in [`apps/bridge/internal/validate/docker.go`](../../../apps/bridge/internal/validate/docker.go)): the path must be **exactly** one of:
-
-- `/var/lib/squad-panel/configs/{uuid}` — the per-server config root.
-- `/var/lib/squad-panel/saved/{uuid}` — the per-server saved-state root.
-
-Where `{uuid}` matches the canonical UUID v4/v7 regex. No trailing slash, no traversal, no children of the root, no other prefix. Anything else (including a `ServerConfig` subpath, the depot root, or `/etc/passwd`) returns `forbidden`.
-
-**Idempotent**: a missing directory returns `{ removed: false }` (not an error). A real removal returns `{ removed: true }`. Any non-`ENOENT` failure surfaces as `runtime_error`.
-
-```json
-// success
-{ "id": "req-1", "ok": true, "result": { "removed": true } }
-// idempotent miss
-{ "id": "req-2", "ok": true, "result": { "removed": false } }
-// allowlist miss (sub-path, traversal, bad uuid, unknown root, file path)
-{ "id": "req-3", "ok": false, "code": "forbidden", "message": "..." }
-```
+- `file_read({ path })` -> `{ content }`. Up to 16 MiB; outside the allowlist is `forbidden`.
+- `file_read_stream({ path, chunk_size? })` -> stream frames, then `{ bytes_sent }`. Chunk default 1 MiB, capped at 8 MiB. Stops when the connection ends.
+- `file_atomic_write({ path, content, mode? })` -> `{ status: 'written' }`. Writes a unique hidden temp file (`.<name>.*.tmp`), fsyncs, chmods, `rename(2)`s over the target, so concurrent writers never interleave (last rename wins). Missing parents are created `0755`; existing directories keep their mode. `mode` is a decimal integer: omitted/`0` = `0644`; only `0644` (420), `0640` (416), `0600` (384) are accepted, anything else is `forbidden`.
+- `directory_delete({ path })` -> `{ removed }`. `os.RemoveAll` on an exact per-server root (table above), used by soft-delete after backing configs up into `config_versions` ([`server-delete.ts`](../../../apps/api/src/lib/server-delete.ts)). Idempotent: missing dir is `{ removed: false }`; other failures are `runtime_error`.
+- `list_panel_dirs()` -> immediate child directory names of `configs`, `saved` and the sidecar root (`sidecars`). Takes no path. The api uses it to find orphan directories whose UUID is not in the DB.
+- `squad_log_list({ path })` -> `{ files: [{ name, size, mtime, is_live }] }`. Lists `SquadGame*.log` in a `saved/{uuid}/Logs` directory; `is_live` marks the active `SquadGame.log`.
 
 ### Network
 
-#### `ufw_rule({ action, proto, port, comment? })` → `{ output, status }`
-
-Adds/removes a panel-managed firewall rule. Only ports ≥ 1024 are accepted; `proto` is `tcp` | `udp`. `comment` is optional; when present it must match `^[a-z][a-z0-9-]{0,63}$` (the panel's own `squad-<kind>-<8 hex>` tags), otherwise `forbidden`.
+- `ufw_rule({ action, proto, port, comment? })` -> `{ output, status }`. `action` is `add` | `remove`, `proto` `tcp` | `udp`, `port` 1024-65535, `comment` optional `^[a-z][a-z0-9-]{0,63}$` (panel tags `squad-<kind>-<8 hex>`); violations are `forbidden`. `remove` is idempotent: ufw's "Could not delete non-existent rule" (exit 0 or 1 by version) is reported as success.
 
 ### Containers
 
-The bridge composes `docker run` from structured params. Allowed images: `squad-server:latest` and `squad-panel/depot-init:latest`. Container names must match `SERVER_CONTAINER_REGEX` (`squad-<uuid>`).
+The bridge composes `docker run` from structured params, never raw flags.
 
-#### `container_run({ image, name, env, mounts, host_network, user, read_only, ports? })` → `{ container_id }`
+- `container_run({ server_id, image, game_port, query_port, beacon_port, rcon_port, max_players?, tickrate?, multihome?, configs_host, saved_host, depot_volume, extra_args?, ulimit_nofile?, memory_mb?, memory_reservation_mb?, pids_limit? })` -> `{ container_id, status: 'started' }`. Equivalent to:
 
-The bridge composes (for a Squad server):
+  ```
+  docker run -d --network host --user 1001:1001 --read-only \
+    --log-driver json-file --log-opt max-size=10m --log-opt max-file=5 \
+    -v squad-depot:/squad:ro \
+    -v /var/lib/squad-panel/configs/{uuid}/ServerConfig:/squad/SquadGame/ServerConfig:rw \
+    -v /var/lib/squad-panel/saved/{uuid}:/squad/SquadGame/Saved:rw \
+    squad-server:latest RANDOM=ALWAYS Port=… QueryPort=… … -log [extra_args…]
+  ```
 
-```
-docker run -d --network host --user 1001:1001 --read-only \
-  --log-driver json-file --log-opt max-size=10m --log-opt max-file=5 \
-  -v squad-depot:/squad:ro \
-  -v /var/lib/squad-panel/configs/{uuid}/ServerConfig:/squad/SquadGame/ServerConfig:rw \
-  -v /var/lib/squad-panel/saved/{uuid}:/squad/SquadGame/Saved:rw \
-  squad-server:latest RANDOM=ALWAYS Port=… QueryPort=… … -log [extra_args…]
-```
+  `forbidden` on: image outside the allowlist; `server_id` not a UUID; `configs_host` other than exactly `/var/lib/squad-panel/configs/{server_id}/ServerConfig` or `saved_host` other than exactly `/var/lib/squad-panel/saved/{server_id}` after cleaning (the cleaned path is mounted); `depot_volume` other than `squad-depot`; a port outside `1024..65535`; `multihome` that is not a literal IP; an `extra_args` token that is not `-?Name[=value]` (no whitespace, quotes, `:` or `[`), names `ExecCmds`/`Exec`, or names a setting the bridge derives (`Port`, `QueryPort`, `BeaconPort`, `RCONPORT`, `RCONIP`, `MULTIHOME`, `FIXEDMAXPLAYERS`, `FIXEDMAXTICKRATE`).
 
-Both `container_run` and `container_run_rnsquadjs` cap container logs at 10 MiB x 5 files, like the compose services' `x-logging`. Docker fixes log options at creation, so containers created before this change keep unbounded logs until they are recreated (reinstall or remove + start the server). The sidecar also gets `--label panel.preserve=true` so `docker_prune` spares it and its `--pull never` image.
+  Resource limits `memory_mb` (256..1048576 MiB), `memory_reservation_mb` (at most `memory_mb`) and `pids_limit` (64..32768) are optional; omitted/`null`/`0` leaves the limit unset. They become `--memory <n>m --memory-swap <n>m` (swap equal, so a real ceiling), `--memory-reservation <n>m`, `--pids-limit <n>`. Violations answer `forbidden` before docker runs. An old bridge ignores the fields (container starts unlimited), so update the host bridge before relying on them. Bounds live in `validate/server.go` and `packages/shared-types/src/server-settings.ts`; a shared-types test fails when they differ.
 
-#### RNSquadJS sidecar config tree
+  Logs are capped at 10 MiB x 5 files (Docker fixes log options at creation, so older containers stay unbounded until recreated).
+- `container_run_rnsquadjs({ server_id, env })` runs the per-server RNSquadJS sidecar (`--user 1001:1001`, read-only, no capabilities, `--label panel.preserve=true`, `--pull never`, same log cap). See [sidecar config tree](#rnsquadjs-sidecar-config-tree).
+- `container_start({ name })` -> `{ status: 'started' }`.
+- `container_stop({ name, timeout_sec? })` -> `{ status: 'stopped' }`. SIGTERM, wait `timeout_sec` (default 60), then SIGKILL.
+- `container_rm({ name })` -> `{ status: 'removed' }`. Always `docker rm -f`; a missing container succeeds silently.
+- `container_inspect({ name })` -> `{ name, state, running, pid, started_at, finished_at, exit_code, image, restart_count, labels, oom_killed, error? }`. A gone container is `state: "not_found"` (not an error). `oom_killed` is Docker `State.OOMKilled`; `error` is `State.Error`, omitted when empty.
+- `container_inspect_batch({ names })` -> `{ containers[] }`. Up to 64 names, one docker fork, same allowlist as the single call; duplicates collapsed, first-seen order, unknown = `state: "not_found"`. A name outside the allowlist or a list over 64 is `forbidden` and nothing reaches docker. Used by the status-reconciler every tick.
+- `container_stats({ name })` -> `{ name, found, cpu_percent, mem_used_bytes, mem_limit_bytes, mem_percent, pids, sampled_at }`. One `docker stats --no-stream` sample (about 2 s).
+- `container_stats_batch({ names })` -> `{ stats[] }`. As the inspect batch, unknown = `found: false`. docker aborts at the first unknown name, so the bridge drops it and repeats for the rest. Used by the metrics-sampler every 30 s.
+- `container_logs_follow({ name, tail?, drop_stderr? })` -> stream frames, then `{ exit_code }`. Chunks are merged per pipe (buffered up to 50 ms or 64 KiB per frame; stdout and stderr may reorder by up to 50 ms). `tail` is always passed to `docker logs` (default 0, clamped to 5000), so history is never replayed in full. `drop_stderr: true` discards stderr. At most 64 follows run per bridge process; beyond that `runtime_error` `too many concurrent log follows (limit 64)`. Long-lived: use a per-WebSocket client (`app.makeBridgeClient()`), never the shared `app.bridge`. Cancelled when the client closes or half-closes its connection, which kills `docker logs --follow`.
+- `list_squad_containers()` -> `{ containers[], sidecars[] }`: names matching `squad-{uuid}` and `rnsquadjs-{uuid}`. Used to find orphans.
 
-`container_run_rnsquadjs({ server_id, env })` runs the per-server RNSquadJS sidecar (`--user 1001:1001`, read-only, no capabilities). The api renders `/run/squad-panel/rnsquadjs/{uuid}/config.json` itself (tmp file + rename, [`apps/api/src/lib/rnsquadjs.ts`](../../../apps/api/src/lib/rnsquadjs.ts)) right before it calls this method, and the bridge then owns every permission on that tree. On each launch it asserts:
+### Depot, prune, backup
+
+- `depot_update({ validate? })` -> stream, `{ exit_code }`. Spawns a transient `squad-panel/depot-init` container (`squad-depot-init-<UTC timestamp>-<8 hex>`) running `steamcmd +app_update 403240 [validate] +quit` against the `squad-depot` volume; steamcmd args are composed inside the bridge. First run takes ~25 min. A second call while one runs fails at once with `runtime_error` `operation already in progress`.
+- `docker_prune()` -> stream, `{ exit_code }`. `docker system prune -a -f --filter label!=panel.preserve=true`. Every panel-built image (`docker/*.Dockerfile`) carries `LABEL panel.preserve=true`, so images of stopped sidecars and the previous release's images (used by `scripts/rollback-stand.sh`) survive.
+- `backup_snapshots()` -> `{ snapshots: [{ id, short_id, time, hostname, paths, tags }] }`: restic snapshots of the panel backup repository.
+- `backup_run()` -> stream, `{ exit_code }`. One-off restic backup (dumps + snapshot + retention).
+- `backup_restore({ snapshot_id })` -> stream, `{ exit_code }`. Restores Postgres + Redis from a snapshot id or `latest`; destructive, id validated before it reaches the shell. `backup_run` and `backup_restore` exclude each other (`runtime_error`); neither conflicts with `depot_update`.
+
+### Disk usage and log retention
+
+- `panel_disk_usage({ force? })` -> `PanelDiskUsageResult`. Combines `du -sb` walks of `<panel_root>/{configs,saved,audit-archive}` (`panel_root` defaults to `/var/lib/squad-panel`; run under `ionice -c3 nice -n 19` when present), `docker image ls` filtered to panel images (`squad-server`, `squad-panel/depot-init`, `squad-panel/api`, `squad-panel/web`, `squad-panel/worker`), sizes of the volumes `squad-depot`, `squad-panel_pg-data`, `squad-panel_redis-data`, and `statfs` of `panel_root`. No caller input feeds any path. Missing directories count as zero.
+
+  Stale-while-revalidate: a cached report is always answered at once with `cache_age_seconds` advanced; once older than 5 minutes (`panelDiskCacheTTL`) a refresh starts in the background, retried at most every 30 s on failure. `force: true` is only a refresh hint (starts a background recompute unless the last began under 30 s ago; still answers from cache). Only a call with no cached report (the first after a restart) waits, for at most 25 s (below the client's 30 s timeout), then fails with `runtime_error` "still being computed for the first time; retry in a few seconds" while the walk fills the cache. One computation at a time; every probe has a 2-minute deadline. The API exposes `force` as `?refresh=1` on `GET /api/v1/host/disk-usage`.
+
+  Result: `configs_bytes`; `saved_total_bytes` (sum of `saved_per_server`); `saved_per_server: [{ uuid, bytes }]`; `depot_volume_bytes` (already inside `docker_volumes`, not added to the total again); `docker_volumes: [{ name, bytes }]` and `docker_images: [{ repository, tag, bytes }]` (always non-null arrays); `audit_archive_bytes`; `total_panel_bytes` = configs + saved + audit archive + sum(volumes) + sum(images); `host_total_bytes` = `Blocks*Bsize` and `host_used_bytes` = `(Blocks-Bavail)*Bsize` of `panel_root` (or its parent); `computed_at` (RFC 3339 UTC, stable across cache hits); `cache_age_seconds`.
+- `squad_log_retention_sweep({ archive_server_ids })` -> `{ retention_days: 10, cutoff, servers_scanned, log_dirs_scanned, files_scanned, deleted_count, deleted_bytes, archived_count, archived_bytes, error_count, errors[<=20: { server_id?, file?, error }] }`. The only param is the list of server UUIDs whose expiring logs must be archived first; unknown keys or non-UUID entries are `invalid_args`. The bridge owns all paths: it scans only `saved/{uuid}/Logs/` and stages archives under `$PANEL_BACKUP_DUMP_ROOT/log-archive/{uuid}/{name}` (`${DATA_DIR}/backup-dump`, snapshotted by the restic sidecar). Policy: delete only regular files named `SquadGame*.log` with `mtime + 10d < now`, never the exact `SquadGame.log`; skip non-UUID directories; archive-then-delete for listed servers, and a failed copy is recorded and the file is **not** deleted; per-file errors do not fail the RPC.
+
+### RNSquadJS sidecar config tree
+
+The api renders `/run/squad-panel/rnsquadjs/{uuid}/config.json` itself (tmp file + rename, [`rnsquadjs.ts`](../../../apps/api/src/lib/rnsquadjs.ts)) right before `container_run_rnsquadjs`; the bridge then owns every permission on the tree and asserts on each launch:
 
 | Path | Owner | Mode | Why |
 | --- | --- | --- | --- |
 | `/run/squad-panel/rnsquadjs` | `root:panel` | `0770` | the api creates `{uuid}` in it, as uid 0 or as an unprivileged uid in the panel group |
-| `{uuid}/` | `root:panel` | `0770` | the api replaces `config.json` here; root ownership keeps a uid-0 api without `CAP_DAC_OVERRIDE` able to write as the owner |
-| `{uuid}/config.json` | `root:1001` | `0640` | bound read-only at `/app/config.json`; the sidecar reads it through the group bits and cannot change it |
+| `{uuid}/` | `root:panel` | `0770` | the api replaces `config.json` here; root ownership keeps a uid-0 api without `CAP_DAC_OVERRIDE` able to write as owner |
+| `{uuid}/config.json` | `root:1001` | `0640` | bound read-only at `/app/config.json`; the sidecar reads it via group bits and cannot change it |
 | `{uuid}/sock/` | `1001` | `0770` | bound rw at `/run/panelBridge`, the only sidecar-writable level |
 
-Every level is opened `O_PATH|O_NOFOLLOW` relative to its parent descriptor and changed through that descriptor (`fchownat(AT_EMPTY_PATH)`, and `chmod` through its `/proc/self/fd` link), so a symlink swapped in by a writer of the tree fails closed and the bridge never needs read access to a directory a non-root api created. The launch fails before `docker run` when `config.json` is missing, a symlink or anything else than a regular file (docker would otherwise create a directory at the bind source), and with `forbidden` when it has more than one hard link (a hard link would aim the chown at another file).
-
-Whatever wrote `config.json` — a uid-0 api, an older api that chowned it to `1001:1001 0600`, or an api in the panel group that cannot chown at all — the launch leaves the same state, which is what lets the api move off uid 0 without a flag day: see [Running the api without root](../../operations/deployment.md#running-the-api-without-root).
-
-`forbidden` on:
-
-- image outside allowlist
-- name not matching `SERVER_CONTAINER_REGEX`
-- `configs_host` other than exactly `/var/lib/squad-panel/configs/{server_id}/ServerConfig`, or `saved_host` other than exactly `/var/lib/squad-panel/saved/{server_id}` (the cleaned path is what gets mounted)
-- any port outside `1024..65535`
-- `multihome` that is not a literal IPv4/IPv6 address
-- an `extra_args` token that is not `-?Name[=value]` (no whitespace, quotes, `:` or `[`), or that names `ExecCmds`/`Exec` or a setting the bridge derives itself (`Port`, `QueryPort`, `BeaconPort`, `RCONPORT`, `RCONIP`, `MULTIHOME`, `FIXEDMAXPLAYERS`, `FIXEDMAXTICKRATE`)
-
-#### `container_start({ name })` → `{ status: 'started' }`
-
-#### `container_stop({ name, timeout? })` → `{ status: 'stopped' }`
-
-Sends SIGTERM, waits up to `timeout` seconds, then SIGKILL.
-
-#### `container_rm({ name, force? })` → `{ status: 'removed' }`
-
-#### `container_inspect({ name })` → `ContainerInspectResult`
-
-Wraps `docker inspect <name>`. Returns `state: "not_found"` when the container is gone (not an error). Includes `oom_killed` (Docker `State.OOMKilled`) and, when non-empty, `error` (Docker `State.Error`), which the API's crash diagnostics read.
-
-#### `container_inspect_batch({ names })` → `{ containers: ContainerInspectResult[] }`
-
-`docker inspect` for up to 64 containers with **one** docker fork instead of one per container (about 29 MB RSS and 0.1-0.25 s each on the reference host). `names` are checked against the same container-name allowlist as `container_inspect`; duplicates are collapsed. The result has one entry per distinct name in first-seen order; a container docker does not know is reported with `state: "not_found"`, exactly like the single call. A name outside the allowlist or a list over 64 is `forbidden` and nothing reaches docker. The status-reconciler uses it for every tick.
-
-#### `container_stats({ name })` → `ContainerStatsResult`
-
-One-shot `docker stats --no-stream` sample of one container (about 2 s on the reference host).
-
-#### `container_stats_batch({ names })` → `{ stats: ContainerStatsResult[] }`
-
-`docker stats --no-stream` for up to 64 containers with **one** fork. `docker stats` takes about two seconds per call however many containers it covers, so sampling N servers one by one cost N times that. Same allowlist, ordering and deduplication as `container_inspect_batch`; an unknown container is reported with `found: false`. docker aborts the whole call at the first unknown name, so the bridge drops that name and repeats the call for the rest. The metrics-sampler uses it every 30 s.
-
-#### `container_logs_follow({ name, tail?, drop_stderr? })` → streams stdout/stderr, returns `{ exit_code }`
-
-Output is delivered as stream frames merged per pipe: text is buffered for up to 50 ms or 64 KiB and sent as one frame, so a burst of 8 KiB pipe reads is one frame, not dozens. The text a client reassembles is unchanged; stdout and stderr frames may be reordered against each other by up to 50 ms. `drop_stderr: true` skips the container's stderr entirely (the bridge discards the pipe), for callers that only read `stdout` frames. Backfill is `tail` lines (0 = none, clamped to 5000); the bridge never follows without `--tail`, so the whole log history is never replayed. Long-lived — clients should use a per-WebSocket bridge connection (`app.makeBridgeClient()`), not the shared `app.bridge`.
-
-At most 64 follows run at once per bridge process; past that the call fails with `runtime_error` `too many concurrent log follows (limit 64)` instead of spawning another root `docker logs --follow` (#1298).
-
-### Depot
-
-#### `depot_update({ validate? })` → streams stdout/stderr, returns `{ exit_code }`
-
-Spawns a transient `squad-panel/depot-init` container that runs `steamcmd +app_update 403240 [validate] +quit` against the shared `squad-depot` volume. `steamcmd` arg composition happens **inside the bridge** — callers don't pass tokens. Initial run takes ~25 minutes.
-
-### Operational visibility
-
-#### `panel_disk_usage({ force? })` → `PanelDiskUsageResult`
-
-Reports panel-owned on-disk footprint by combining `du -sb` walks of `/var/lib/squad-panel/{configs,saved,audit-archive}`, `docker image ls --format '{{json .}}'` filtered to panel-owned images (plus `docker volume inspect` and a `du` for the panel-owned volumes), and `statfs(/var/lib/squad-panel)` for whole-host capacity. The walks run as `ionice -c3 nice -n 19 du -sb` (each prefix only when the binary exists) so they do not compete with the game servers.
-
-The method is stale-while-revalidate. A cached report is always answered at once, however old, with `cache_age_seconds` advanced. Once it is older than 5 minutes a refresh starts in the background and a later call sees it; a failing refresh keeps the stale report on offer and is retried at most every 30 s. Only a call that finds no report at all (the first after a bridge restart) waits for the computation, for at most 25 s, which stays below the client's 30 s timeout: past that it fails with `runtime_error` "still being computed for the first time; retry in a few seconds" while the walk carries on and fills the cache. At most one computation runs at a time. Every `du`/`docker` probe runs under a 2-minute deadline, and a `docker volume inspect` failure other than "no such volume" fails the computation instead of being reported as a missing volume.
-
-Optional params:
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `force` | bool | `false` | A hint to refresh: starts a background recompute (`du` + `docker image ls` + `statfs`) unless the last one began less than 30 s ago, and **still answers from the cache** without waiting (only a call with no cached report waits). The recomputed report replaces the cache for the next call. The API exposes this as `?refresh=1` on `GET /api/v1/host/disk-usage`. |
-
-The wire input has no caller-controlled paths, so there is no path allowlist. The method's allowlist is internal:
-
-- Filesystem walks: `<panel_root>/configs`, `<panel_root>/saved` (plus per-server subdirs by listing immediate children), `<panel_root>/audit-archive`. Missing directories are reported as zero, never as an error. `panel_root` defaults to `/var/lib/squad-panel`.
-- Docker volumes counted: `squad-depot`, `squad-panel_pg-data`, `squad-panel_redis-data`. All other volumes are dropped.
-- Docker images counted (any tag): `squad-server`, `squad-panel/depot-init`, `squad-panel/api`, `squad-panel/web`, `squad-panel/worker`. All other images are dropped.
-
-Response shape:
-
-| Field | Type | Description |
-|---|---|---|
-| `configs_bytes` | int64 | `du -sb /var/lib/squad-panel/configs` |
-| `saved_total_bytes` | int64 | Sum of `saved_per_server` (the saved tree is walked once, per server; loose files directly under `saved/` are not counted) |
-| `saved_per_server` | array of `{ uuid, bytes }` | Per-server `du` of each immediate subdir of `saved/`. Empty array when `saved/` is missing or has no children. |
-| `depot_volume_bytes` | int64 | Bytes attributed to the `squad-depot` Docker named volume. Already included in `docker_volumes`; surfaced separately for convenience. **Not added to `total_panel_bytes` to avoid double-counting.** |
-| `docker_volumes` | array of `{ name, bytes }` | Panel-owned Docker volume sizes. Always a non-null JSON array. |
-| `docker_images` | array of `{ repository, tag, bytes }` | Panel-owned Docker image sizes. Always a non-null JSON array. |
-| `audit_archive_bytes` | int64 | `du -sb /var/lib/squad-panel/audit-archive`, 0 when missing. |
-| `total_panel_bytes` | int64 | `configs_bytes + saved_total_bytes + audit_archive_bytes + sum(docker_volumes.bytes) + sum(docker_images.bytes)`. Depot volume is **not** added separately. |
-| `host_total_bytes` | int64 | `statfs.Blocks * statfs.Bsize` for `panel_root` (or its parent if `panel_root` is missing). |
-| `host_used_bytes` | int64 | `(statfs.Blocks - statfs.Bavail) * statfs.Bsize` for the same target. |
-| `computed_at` | string | RFC 3339 UTC timestamp of the underlying compute. Stable across cache hits within the 5-minute TTL. |
-| `cache_age_seconds` | int | `0` on a fresh compute; `floor(seconds since computed_at)` on a cache hit. |
-
-Errors: returns `runtime_error` with a descriptive message when `du`, `statfs`, or `docker image ls` fail and no cached report exists. There is no `forbidden` path because no caller input feeds into a path or shell argument.
-
-#### `squad_log_retention_sweep({ archive_server_ids })` → `SquadLogRetentionSweepResult`
-
-Deletes expired rotated Squad log files from the host saved tree. The only accepted param is `archive_server_ids: string[]` (LOG-3, #51) — the set of server UUIDs whose expiring logs must be archived before deletion. Callers still cannot pass a path, glob, or retention duration, and the bridge owns every filesystem path: it scans only `/var/lib/squad-panel/saved/{uuid}/Logs/` and stages archives only under `$PANEL_BACKUP_DUMP_ROOT` (`${DATA_DIR}/backup-dump`). Unknown keys (e.g. a caller-supplied `path`) are rejected as `invalid_args`.
-
-Deletion policy:
-
-- delete only regular files whose basename matches `SquadGame*.log`;
-- never delete exact `SquadGame.log`, even if its `mtime` is older than 10 days;
-- delete only when `mtime + 10d < now`;
-- skip non-UUID saved subdirectories and missing log directories;
-- for a server in `archive_server_ids`, copy the expiring file into `$PANEL_BACKUP_DUMP_ROOT/log-archive/{uuid}/{name}` **before** deleting it (the restic `backup` sidecar snapshots this path via `RESTIC_BACKUP_SOURCES=/data`). A copy failure is recorded as an error and the file is **not** deleted — never removed unarchived;
-- continue on per-file/per-server errors and return a bounded error summary.
-
-Response shape:
-
-| Field | Type | Description |
-|---|---|---|
-| `retention_days` | int | Fixed at `10`. Not configurable in this slice. |
-| `cutoff` | string | RFC 3339 UTC cutoff timestamp (`now - 10d`). |
-| `servers_scanned` | int | Count of valid UUID saved directories inspected. |
-| `log_dirs_scanned` | int | Count of existing `saved/{uuid}/Logs` directories read successfully. |
-| `files_scanned` | int | Count of regular files found in scanned log dirs. |
-| `deleted_count` | int | Count of files removed. |
-| `deleted_bytes` | int64 | Sum of removed file sizes before deletion. |
-| `archived_count` | int | Count of files copied into the backup staging tree before deletion. |
-| `archived_bytes` | int64 | Sum of archived file sizes. |
-| `error_count` | int | Total errors encountered while continuing the sweep. |
-| `errors` | array | First 20 error summaries: `{ server_id?, file?, error }`. |
-
-Errors: `invalid_args` if an unknown param key is supplied or an `archive_server_ids` entry is not a valid server UUID. OS-level per-file failures (including archive-copy failures) are captured in the response instead of failing the whole RPC.
-
-### Self
-
-#### `host_agent_restart()` → `{ status: 'restarting' }`
-
-Asks systemd to restart `panel-host-bridge.service`. Used by the panel's "rotate bridge" admin action; the socket stays activated so callers reconnect transparently.
+Each level is opened `O_PATH|O_NOFOLLOW` relative to its parent descriptor and changed through that descriptor (`fchownat(AT_EMPTY_PATH)`, chmod via `/proc/self/fd`), so a swapped-in symlink fails closed and the bridge never needs read access to a directory a non-root api created. The launch fails before `docker run` when `config.json` is missing, a symlink or not a regular file (docker would create a directory at the bind source), and with `forbidden` when it has more than one hard link. Whatever wrote `config.json` (uid-0 api, an older api that chowned it `1001:1001 0600`, or a panel-group api that cannot chown), the launch leaves the same state, which is what lets the api run without root: [Running the api without root](../../operations/deployment.md#running-the-api-without-root).
 
 ## Diagnostic events (journald)
 
-The bridge does NOT connect to Redis directly — pulling Redis credentials into the privileged daemon would widen the attack surface. Instead the bridge writes structured JSON lines to **stderr**, which systemd captures into the journal. `worker-diag-flush` runs `journalctl -u panel-host-bridge -o json -f` as a subprocess, parses each line, and `XADD`s entries with `DIAG_EVENT == '1'` into `diag:queue` under the same shape as native producers.
-
-Every emit is a single line of JSON on `os.Stderr`:
+The bridge never connects to Redis. It writes one JSON line per event to **stderr** (journald); `worker-diag-flush` follows `journalctl -u panel-host-bridge -o json -f` and `XADD`s lines with `DIAG_EVENT == '1'` into `diag:queue` (journald mounts and `DIAG_JOURNALD_*`: [diag-flush configuration](../workers/worker-diag-flush/configuration.md)). Payload keys are merged flat into the record. Helper: `handlers.DiagLog` (writer `handlers.DiagSink`, tests swap it).
 
 ```json
-{
-  "DIAG_EVENT": "1",
-  "ts": "2026-04-29T10:00:00Z",
-  "component": "bridge",
-  "kind": "bridge.client.connected",
-  "severity": "info",
-  "message": "panel peer connected",
-  "uid": 1000,
-  "pid": 4242,
-  "user": "squad"
-}
+{ "DIAG_EVENT": "1", "ts": "…", "component": "bridge", "kind": "bridge.client.connected",
+  "severity": "info", "message": "panel peer connected", "uid": 1000, "pid": 4242, "user": "squad" }
 ```
-
-The `DIAG_EVENT` field is the marker the forwarder filters on — any other stderr line (slog logs, journald metadata) is ignored. Payload keys are merged flat into the top-level record; the forwarder splits them back out into the `payload` JSON field on the Redis Stream.
-
-Helper: [`handlers.DiagLog(component, kind, severity, message, payload)`](../../../apps/bridge/internal/handlers/handlers.go) in `apps/bridge/internal/handlers/handlers.go`. Its writer is `handlers.DiagSink` (defaults to `os.Stderr`; tests swap it for a buffer).
-
-### Emitted kinds
 
 | Kind | Severity | When | Payload |
 |---|---|---|---|
-| `bridge.client.connected` | `info` | After `auth.ResolvePeer` succeeds in `cmd/panel-host-bridge/main.go::serveConn`. | `{ uid, pid, user }` |
-| `bridge.client.disconnected` | `info` (peer EOF) / `warn` (untrusted-peer reject) | `defer` inside `serveConn`. | `{ reason: 'eof' \| 'shutdown' \| 'read_frame_error' \| 'untrusted_peer', uid, pid, user, err? }` |
-| `bridge.panic` | `fatal` | Inside the `defer recover()` block of `Dispatcher.Handle`. The handler still returns `rpc.NewErrorResponse(req.ID, internal, ...)` so the client sees a normal error frame. | `{ method, request_id, recovered }` |
-| `bridge.signal.sigterm` | `info` | First line of the SIGTERM/SIGINT handler in `main.go`, before the listener is closed and the [shutdown drain](#shutdown) starts. | `{ signal, version }` |
-| `bridge.host_agent_restart` | `info` | First line of the `host_agent_restart` handler, before the delayed `systemctl restart` goroutine is scheduled. | `{ request_id }` |
+| `bridge.client.connected` | info | peer passed `auth.ResolvePeer` | `{ uid, pid, user }` |
+| `bridge.client.disconnected` | info (EOF) / warn (untrusted peer) | end of `serveConn` | `{ reason: 'eof' \| 'shutdown' \| 'read_frame_error' \| 'frame_read_timeout' \| 'untrusted_peer', uid, pid, user, err? }` |
+| `bridge.panic` | fatal | recovered panic in `Dispatcher.Handle` (client still gets an `internal` error frame) | `{ method, request_id, recovered }` |
+| `bridge.signal.sigterm` | info | SIGTERM/SIGINT, before the drain | `{ signal, version }` |
+| `bridge.host_agent_restart` | info | start of the `host_agent_restart` handler | `{ request_id }` |
 
-These are complementary to the API-side `bridge.client.connected` / `bridge.client.disconnected` / `bridge.rpc.error` emits produced by `apps/api/src/plugins/bridge.ts` from the TS bridge-client perspective. The Go-side emits cover the case where the API is offline or the bridge restarts independently.
-
-### Forwarder requirements
-
-`worker-diag-flush` runs the forwarder; see [`docs/components/workers/worker-diag-flush/configuration.md`](../workers/worker-diag-flush/configuration.md) for the journald bind-mounts and the `DIAG_JOURNALD_*` knobs.
+These complement the API-side `bridge.client.*` / `bridge.rpc.error` emits from `apps/api/src/plugins/bridge.ts`; the Go side covers the API being offline or the bridge restarting alone.
 
 ## Adding a new method
 
-If you add a method, three sources must change in the same commit:
-
-1. Append to `BRIDGE_METHODS` in [`packages/shared-config/src/bridge-methods.ts`](../../../packages/shared-config/src/bridge-methods.ts).
-2. Add the typed wrapper in [`packages/bridge-client/src/client.ts`](../../../packages/bridge-client/src/client.ts).
-3. Implement the handler + validator in [`apps/bridge/internal/handlers/handlers.go`](../../../apps/bridge/internal/handlers/handlers.go) and the matching `validate.*` package.
-
-Add a case to [`apps/api/test/e2e/bridge-rpc.e2e.test.ts`](../../../apps/api/test/e2e/bridge-rpc.e2e.test.ts) covering both the success and the forbidden paths.
+Change in the same commit: append to `BRIDGE_METHODS` and add its `BRIDGE_METHOD_POLICY` entry in `bridge-methods.ts`; add the typed wrapper in `bridge-client/src/client.ts`; implement the handler and `validate.*` check behind the `handlers.go` switch. Add a success and a forbidden case to [`apps/api/test/e2e/bridge-rpc.e2e.test.ts`](../../../apps/api/test/e2e/bridge-rpc.e2e.test.ts), and document the method above.

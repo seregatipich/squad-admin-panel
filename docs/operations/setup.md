@@ -44,42 +44,16 @@ After `docker compose up -d`, the API, web, DB, Redis, workers, and bridge shoul
 
 After the Owner session is created, the dashboard layout checks `GET /api/v1/setup/status`. If `setup_completed=false`, the browser is redirected to `/setup`. Enter the organization/community name and submit; `POST /api/v1/setup/complete` stores it and marks setup complete. A completed panel redirects `/setup` back to `/`.
 
-## Resetting first-owner (e.g., after rebuilding a test panel)
+## Re-arming first-owner / transferring Owner
 
-The trick is one-shot. To re-arm it:
-
-1. Drop the database: `docker compose exec postgres psql -U admin -c 'DROP DATABASE admin; CREATE DATABASE admin;'` (**DESTRUCTIVE — all data lost**).
-2. Apply migrations: `pnpm db:migrate`.
-3. Log in via Steam — the first login becomes Owner again.
-
-## Transferring Owner to a different Steam account
-
-If the last Owner lost Steam access, do **not** reset the trick or hand-edit the
-session tables. Run the repository command against the target database:
+The first-owner claim is one-shot (`panel_meta.first_owner_claimed`). To re-arm it on a test panel, reset the database as in [migrations.md](migrations.md#full-db-reset-dev--staging-only) and log in again. If the last Owner lost Steam access on a real panel, do not reset it or hand-edit sessions; run, with `DATABASE_URL` loaded from the deployment's protected environment (not pasted into shell history):
 
 ```bash
 pnpm --silent mint:owner-session -- \
-  --steam-id64 '<new SteamID64>' \
-  --confirm-steam-id64 '<new SteamID64>' \
-  --name '<current player name>'
+  --steam-id64 '<new SteamID64>' --confirm-steam-id64 '<new SteamID64>' --name '<current player name>'
 ```
 
-Load `DATABASE_URL` from the deployment's protected environment before running
-the command; do not paste the credential into shell history.
-
-The command atomically creates or updates the player, assigns the system Owner
-role without an expiry, queues `Admins.cfg` reconciliation, appends a hash-chain
-audit row, and prints a six-hour panel session token. For an existing player it
-preserves the identity already collected from Squad. The database stores only
-the token hash. Treat stdout as a secret: do not paste it into logs, issues, or
-chat. Use the token only as the `__Host-sid` cookie on the target panel, then
-revoke the temporary session from the account page after recovery. An API
-process that cached this player's old permissions can take up to 30 seconds to
-observe the new role.
-
-Clearing the former Owner is a separate, deliberate action. Use the panel after
-signing in with the recovered account so the last-Owner invariant remains in
-force.
+It atomically creates or updates the player, assigns the system Owner role without expiry, queues `Admins.cfg` reconciliation, appends an audit row and prints a six-hour session token (only its hash is stored). Treat stdout as a secret: use it only as the `__Host-sid` cookie on the target panel and revoke the session from the account page afterwards. An API process that cached the old permissions needs up to 30 s to see the new role. Clearing the former Owner is a separate step done in the panel, so the last-Owner invariant stays in force.
 
 ## Verifying the install
 
@@ -90,12 +64,7 @@ docker compose exec api wget -qO- http://localhost:3000/ready   # {"status":"ok"
 curl -skI https://${APP_DOMAIN}/api/docs       # API docs UI responds
 ```
 
-`scripts/verify-bridge.sh` calls `ping`, `host_info`, `host_metrics`, `process_info` and
-`container_inspect` (each must succeed) and three allowlist probes — `file_read` of
-`/etc/shadow`, `file_atomic_write` outside the permitted roots, and `container_run` with a
-non-allowlisted image — that must each be refused with error code `forbidden`. It exits
-non-zero on any other response, and never prints the body of a probe that should have been
-refused.
+`scripts/verify-bridge.sh` calls `ping`, `host_info`, `host_metrics`, `process_info` and `container_inspect` (each must succeed) and three allowlist probes (`file_read` of `/etc/shadow`, `file_atomic_write` outside the permitted roots, `container_run` with a non-allowlisted image) that must each be refused with `forbidden`; any other response exits non-zero, and a refused probe's body is never printed.
 
 ## First Squad server
 
@@ -117,30 +86,8 @@ A server the panel does not host — running on another machine, possibly manage
 
 What you get over RCON alone: live players, squads and teams, queue, current and next layer, A2S visibility, seeding state, and every RCON admin action (kick, ban, warn, broadcast, change/set next layer, disband/remove from squad, force team). What stays empty until that host's `SquadGame.log` is available to the panel: combat log, match history, chat lines, connect/disconnect events with IPs, and everything derived from them (dossiers, leaderboards, alt detection). Container controls (start/stop/restart, game update, config editor, rotation files, monitoring, log files) are hidden — the API answers 409 `external_server` for them.
 
-## Updating the panel itself
+## Updating
 
-```bash
-git pull
-docker compose build api web worker-rcon worker-log-ingest worker-config-sync worker-audit-archiver worker-event-partition worker-role-expirer worker-seed-reward worker-metrics-sampler worker-media-publisher
-docker compose up -d
-DATABASE_URL=postgres://admin:$PASS@127.0.0.1:5432/admin pnpm db:migrate
-```
+The panel: `git pull && docker compose up -d --build`, then `DATABASE_URL=postgres://admin:$PASS@127.0.0.1:5432/admin pnpm db:migrate` unless the `migrator` service already ran (stand and release procedure: [deployment.md](deployment.md)). The bridge is deployed separately: `cd apps/bridge && make build && sudo install -m 0755 bin/panel-host-bridge /usr/local/bin/panel-host-bridge && sudo systemctl restart panel-host-bridge.service`.
 
-The bridge is deployed separately:
-
-```bash
-cd apps/bridge && make build
-sudo install -m 0755 bin/panel-host-bridge /usr/local/bin/panel-host-bridge
-sudo systemctl restart panel-host-bridge.service
-```
-
-## Updating Squad
-
-```bash
-# Trigger from the UI (Settings → Depot → Update), OR from a host shell:
-curl -sk -X POST https://${APP_DOMAIN}/api/v1/depot/update \
-     -H "Cookie: __Host-sid=${SID}" \
-     | tee /tmp/depot-update.log
-```
-
-After `depot_update` finishes, restart each running server container so it picks up the new files. The depot volume is RO-mounted into the server container, so an existing container keeps the old code until it's restarted.
+Squad: trigger **Settings -> Depot -> Update** in the UI, or `curl -sk -X POST https://${APP_DOMAIN}/api/v1/depot/update -H "Cookie: __Host-sid=${SID}"`. Restart each running server container afterwards: the depot volume is mounted read-only, so a running container keeps the old files until restarted.

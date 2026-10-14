@@ -1,48 +1,43 @@
 # `shared-config` — invariants pinned at build time
 
-Constants that have to match across multiple components. Importable as `@squad/shared-config`.
+Constants and pure helpers that must match across components, importable as `@squad/shared-config`. It reads no environment variables itself. It depends on `@squad/shared-types` for `parseIpv6Groups` (used by `outbound-url.ts` and `banned-ips.ts`). Details: [api.md](api.md).
 
-## Package exports
+## Export paths
 
-The package exposes the full barrel (`@squad/shared-config`) and two browser-safe sub-paths for use in client-side code (Next.js forbids bundling `node:stream`):
+| Path | Browser-safe | Contents |
+|---|:---:|---|
+| `@squad/shared-config` | No (`node:stream`) | Full barrel for API, workers, server components |
+| `@squad/shared-config/permissions` | Yes | `PERMISSIONS`, `PERMISSION_KEYS`, `PERMISSION_CATEGORIES`, `PermissionDef`, `PermissionKey`, `isPermissionKey` |
+| `@squad/shared-config/role-colors` | Yes | `ROLE_COLORS`, `RoleColor`, `ROLE_COLOR_SET`, `isRoleColor` |
+| `@squad/shared-config/log-stream` | Yes | `LOG_SOURCES`, `LOG_LEVELS`, `sourceCode`, `encodeLogEntry`/`decodeLogEntry`, `PANEL_LOGS_STREAM` |
 
-| Export path | Contents |
-|---|---|
-| `@squad/shared-config` | Full barrel — use in API, workers, server components |
-| `@squad/shared-config/role-colors` | `ROLE_COLORS`, `RoleColor`, `ROLE_COLOR_SET`, `isRoleColor` |
-| `@squad/shared-config/permissions` | `PERMISSIONS`, `PERMISSION_KEYS`, `PermissionDef`, `PermissionKey`, `isPermissionKey` |
-| `@squad/shared-config/log-stream` | `LOG_SOURCES`, `LOG_LEVELS`, `sourceCode`, `encodeLogEntry`/`decodeLogEntry`, `PANEL_LOGS_STREAM` — the `/logs` page builds its source filter from it |
+Client components must use the sub-paths: the barrel re-exports `log-stream-sink.ts`, and Next.js fails with `Module not found: Can't resolve 'node:stream'` when a client bundle imports the barrel.
 
-Client components (e.g. `RoleColorDot`, `MetricHistoryModal`) import from the sub-paths to avoid pulling in `log-stream-sink.ts` which depends on `node:stream`.
+## Source files
 
-The package depends on `@squad/shared-types` for the IPv6 literal parser (`parseIpv6Groups`) used by `outbound-url.ts` and `banned-ips.ts`.
-
-## Contents
-
-- [`bridge-methods.ts`](../../../packages/shared-config/src/bridge-methods.ts) — `BRIDGE_METHODS`, `BRIDGE_STREAMING_METHODS`, image/container-name allowlists, `ALLOWED_CONFIG_FILES`, `HOT_RELOAD_FILES`, `ROTATION_FILES`, `configFileClass()`.
-- [`permissions.ts`](../../../packages/shared-config/src/permissions.ts) — `PERMISSIONS` registry array (each entry: `key`, `category`, `label`, optional `dangerous: true`, optional `unimplemented: true`), `PERMISSION_KEYS`, `PERMISSION_CATEGORIES`, `PermissionDef`, `PermissionKey`, `isPermissionKey()`.
-- [`role-colors.ts`](../../../packages/shared-config/src/role-colors.ts) — `ROLE_COLORS` (16-entry palette matching the `roles_color_palette` SQL CHECK constraint), `RoleColor`, `ROLE_COLOR_SET`, `isRoleColor()`.
-- [`encryption.ts`](../../../packages/shared-config/src/encryption.ts) — `loadEncryptionKey`, `deserializeBlob`, `decryptString`: the AES-256-GCM secret envelope read by the API and the workers (node-only, barrel only).
-- [`heartbeat.ts`](../../../packages/shared-config/src/heartbeat.ts) — helper for workers that publish `worker:heartbeat:{name}`.
-- [`graceful-shutdown.ts`](../../../packages/shared-config/src/graceful-shutdown.ts) — a single shutdown controller for workers: registers `SIGINT`/`SIGTERM` before the first asynchronous startup step, remembers an early signal and runs cleanup exactly once.
-- [`log-stream.ts`](../../../packages/shared-config/src/log-stream.ts) + [`log-stream-sink.ts`](../../../packages/shared-config/src/log-stream-sink.ts) — connector-logs encoding (`encodeLogEntry`/`decodeLogEntry`, source/level codes, `PANEL_LOGS_STREAM = 'panel:logs'`, `PANEL_LOGS_MAXLEN`) and the pino multistream sink that producers attach to.
-- [`metrics-pack.ts`](../../../packages/shared-config/src/metrics-pack.ts) — `HOST_METRICS_STREAM = 'host:metrics'`, `packHostMetrics`/`unpackHostMetrics`, the wire shape used by `worker-metrics-sampler` and the `/host/metrics/history` consumer.
+[`packages/shared-config/src/`](../../../packages/shared-config/src/): `bridge-methods.ts`, `permissions.ts`, `role-colors.ts`, `encryption.ts`, `heartbeat.ts`, `graceful-shutdown.ts` (one shutdown controller: registers `SIGINT`/`SIGTERM` before the first async startup step, remembers an early signal, runs cleanup once), `log-stream.ts`, `log-stream-sink.ts`, `metrics-pack.ts`, `outbound-url.ts`, `rcon-host.ts`.
 
 ## Why these are shared
 
-- The bridge-method allowlist must be enforced identically in [`apps/bridge`](../bridge/README.md) (Go) and the TS clients in [`bridge-client`](../bridge-client/README.md). The Go side hardcodes the list; the TS side imports from here. The end-to-end suite ([`apps/api/test/e2e/bridge-rpc.e2e.test.ts`](../../../apps/api/test/e2e/bridge-rpc.e2e.test.ts)) cross-checks every method on the actual socket.
-- Permission keys are written into RBAC route configs and the DB seed. Drift would silently break authorization.
-- `ROLE_COLORS` must match the `roles_color_palette` SQL CHECK constraint; the `role-colors.test.ts` suite validates this automatically.
-- `HOT_RELOAD_FILES` decides whether a config save triggers a "restart required" banner in the web UI.
+- The bridge-method allowlist must be identical in [`apps/bridge`](../bridge/README.md) (Go hardcodes it) and the TS clients. `test/bridge-go-parity.test.ts` checks methods, config files, roots, images, container pattern and `BRIDGE_MAX_FRAME_BYTES` against the Go source (`handlers.go`, `rpc/frame.go`); `apps/api/test/e2e/bridge-rpc.e2e.test.ts` cross-checks every method on the live socket. Drift shows up as `invalid_args`/`forbidden`, a rejected config write, or `container_run` failing on an image.
+- Permission keys are written into route configs and the DB; drift silently breaks authorization.
+- `ROLE_COLORS` must equal the `roles_color_palette` SQL CHECK; `role-colors.test.ts` reads that constraint from `0009_panel_rbac.sql` (if it fails with "CHECK constraint not found", the migration was renamed or the format changed: `grep -n roles_color_palette packages/db/drizzle/*.sql`).
+- `HOT_RELOAD_FILES` decides whether a config save needs a "restart required" banner.
 
-## Adding a new permission key
+## Adding a permission key
 
-1. Append an entry to `PERMISSIONS` in [`packages/shared-config/src/permissions.ts`](../../../packages/shared-config/src/permissions.ts).
-2. The `PermissionKey` union type and `PERMISSION_KEYS` array are derived automatically.
-3. Reference the new key in route `config.permissions` arrays in `apps/api`.
+Append an entry to `PERMISSIONS` in `permissions.ts` (`PermissionKey` and `PERMISSION_KEYS` are derived), then reference it in route `config.permissions` in `apps/api`. Enforcement model: [`architecture/rbac.md`](../../architecture/rbac.md). Adding a bridge method: [`bridge/api.md`](../bridge/api.md#adding-a-new-method).
 
-See [`architecture/rbac.md`](../../architecture/rbac.md) for the full enforcement model.
+## Environment variables used by callers
 
-## Adding a new bridge method
+Not read here, but they shape how callers use the values: `RCON_HOST_DEFAULT` (`resolveRconHost()` callers) and `BRIDGE_SOCKET` (`PANEL_BRIDGE_SOCKET` in `worker-scheduler` and `worker-config-sync`) overriding `BRIDGE_SOCKET_DEFAULT`. See [environment-variables.md](../../operations/environment-variables.md).
 
-See [`components/bridge/api.md`](../bridge/api.md#adding-a-new-method).
+## Testing
+
+`pnpm --filter @squad/shared-config exec vitest run`; no services needed. See [testing.md](../../development/testing.md).
+
+## Troubleshooting
+
+- `BridgeError('forbidden')` on a write under `PANEL_CONFIGS_ROOT`: the Go path allowlist in `apps/bridge/internal/handlers/handlers.go` drifted from `bridge-methods.ts`.
+- Worker shown dead while its container runs: the heartbeat key has a 30 s TTL; a long event-loop stall or a wedged loop (see the progress gate in [api.md](api.md#heartbeatts)) lets it expire. Check `redis-cli TTL worker:heartbeat:<name>` and the worker logs.
+- A source missing from `panel:logs`: the worker is down or its pino logger is not wired to `redisSinkStream`.
