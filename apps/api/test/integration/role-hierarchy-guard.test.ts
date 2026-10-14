@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
+import { currentRoleEtag } from '../helpers/role-etag.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import { buildIntegrationApp, type IntegrationHarness, makeFakeBridge } from './harness.js';
 
@@ -280,7 +281,11 @@ describeIfDb('POST/PUT/DELETE /api/v1/roles — role hierarchy (#267)', () => {
       method: 'PUT',
       url: `/api/v1/roles/${editorRoleId}`,
       headers: { cookie: await loginAs(EDITOR_STEAM) },
-      payload: { can_assign_roles: true, can_view_ips: true },
+      payload: {
+        expected_etag: await currentRoleEtag(h, editorRoleId),
+        can_assign_roles: true,
+        can_view_ips: true,
+      },
     });
     expect(res.statusCode).toBe(403);
     expect(res.json()).toMatchObject({ error: 'cannot_edit_own_role' });
@@ -295,7 +300,7 @@ describeIfDb('POST/PUT/DELETE /api/v1/roles — role hierarchy (#267)', () => {
       method: 'PUT',
       url: `/api/v1/roles/${narrowRoleId}`,
       headers: { cookie },
-      payload: { can_view_ips: true },
+      payload: { expected_etag: await currentRoleEtag(h, narrowRoleId), can_view_ips: true },
     });
     expect(flag.statusCode).toBe(403);
     expect(flag.json()).toMatchObject({
@@ -307,7 +312,10 @@ describeIfDb('POST/PUT/DELETE /api/v1/roles — role hierarchy (#267)', () => {
       method: 'PUT',
       url: `/api/v1/roles/${narrowRoleId}`,
       headers: { cookie },
-      payload: { squad_permissions: ['ban'] },
+      payload: {
+        expected_etag: await currentRoleEtag(h, narrowRoleId),
+        squad_permissions: ['ban'],
+      },
     });
     expect(squad.statusCode).toBe(403);
     expect(squad.json()).toMatchObject({ missing: expect.arrayContaining(['squad:ban']) });
@@ -338,7 +346,7 @@ describeIfDb('POST/PUT/DELETE /api/v1/roles — role hierarchy (#267)', () => {
       method: 'PUT',
       url: `/api/v1/roles/${wideRoleId}`,
       headers: { cookie },
-      payload: { can_view_ips: false },
+      payload: { expected_etag: await currentRoleEtag(h, wideRoleId), can_view_ips: false },
     });
     expect(edit.statusCode).toBe(403);
 
@@ -357,7 +365,10 @@ describeIfDb('POST/PUT/DELETE /api/v1/roles — role hierarchy (#267)', () => {
       method: 'PUT',
       url: `/api/v1/roles/${narrowRoleId}`,
       headers: { cookie: await loginAs(EDITOR_STEAM) },
-      payload: { description: 'edited within grants' },
+      payload: {
+        expected_etag: await currentRoleEtag(h, narrowRoleId),
+        description: 'edited within grants',
+      },
     });
     expect(res.statusCode).toBe(200);
   });
@@ -367,7 +378,7 @@ describeIfDb('POST/PUT/DELETE /api/v1/roles — role hierarchy (#267)', () => {
       method: 'PUT',
       url: `/api/v1/roles/${editorRoleId}`,
       headers: { cookie: await loginAs(OWNER_STEAM) },
-      payload: { can_view_ips: true },
+      payload: { expected_etag: await currentRoleEtag(h, editorRoleId), can_view_ips: true },
     });
     expect(res.statusCode).toBe(200);
   });

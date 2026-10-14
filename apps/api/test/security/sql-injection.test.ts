@@ -7,6 +7,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { invalidatePermissionCache } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
+import { currentRoleEtag } from '../helpers/role-etag.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   buildIntegrationApp,
@@ -214,7 +215,7 @@ describe('SQL injection — PUT /api/v1/roles/:id (name body)', () => {
         method: 'PUT',
         url: `/api/v1/roles/${freshId}`,
         headers: { cookie: ownerCookie },
-        payload: { name: value },
+        payload: { expected_etag: await currentRoleEtag(h, freshId), name: value },
       });
 
       const [stored] = await db

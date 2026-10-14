@@ -11,6 +11,7 @@ import {
   PANEL_PERMS_WITH_FLAG_GATE,
 } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
+import { currentRoleEtag } from '../helpers/role-etag.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   buildIntegrationApp,
@@ -179,7 +180,10 @@ describeIfDb('roles API — can_manage_infrastructure', () => {
       method: 'PUT',
       url: `/api/v1/roles/${role.id}`,
       headers: { cookie },
-      payload: { can_manage_infrastructure: true },
+      payload: {
+        expected_etag: await currentRoleEtag(h, role.id),
+        can_manage_infrastructure: true,
+      },
     });
     expect(updated.statusCode).toBe(200);
     expect(updated.json()).toMatchObject({ id: role.id, can_manage_infrastructure: true });

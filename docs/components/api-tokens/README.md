@@ -47,7 +47,7 @@ All three are cookie-only (Bearer gets 401).
 | Route | Behaviour |
 |---|---|
 | `GET /api/v1/me/tokens` | Lists the caller's tokens: `id, name, scopes, last_used_at, created_at, revoked_at`; never plaintext or hash. |
-| `POST /api/v1/me/tokens` | Body `{name (trimmed, 1..100), scopes: PermissionKey[]}`; `scopes` must be `⊆ caller.permissions` (empty allowed). 201 returns `{id, name, scopes, created_at, plaintext}` once. Audit `user.api_token.create` / `api_token`. |
+| `POST /api/v1/me/tokens` | Requires `api_token:create` (403 otherwise). Body `{name (trimmed, 1..100), scopes: PermissionKey[]}`; `scopes` must be `⊆ caller.permissions` (empty allowed). 201 returns `{id, name, scopes, created_at, plaintext}` once. Audit `user.api_token.create` / `api_token`. |
 | `DELETE /api/v1/me/tokens/:id` | Soft revoke; 200 `{ok: true}`, repeat call `{ok: true, already_revoked: true}`. Audit `user.api_token.revoke`. |
 
 Errors: 401 `unauthenticated`; `POST` 409 `{error: "too_many_active_tokens", limit: 25}`, 422 `{error: "invalid_scopes", unknown: [...], not_granted: [...]}`; `DELETE` 404 `token_not_found` (also for another user's token, to prevent enumeration).

@@ -554,6 +554,33 @@ describeIfDb('POST /api/v1/integrations/balancer/proposals', () => {
     expect(keys.sort()).toEqual(['current', 'other-server-old', 'recent-superseded']);
   });
 
+  it('keeps aged snapshots for as long as BALANCER_PROPOSAL_RETENTION_DAYS says', async () => {
+    const config = h.app.config as { BALANCER_PROPOSAL_RETENTION_DAYS: number };
+    const configured = config.BALANCER_PROPOSAL_RETENTION_DAYS;
+    config.BALANCER_PROPOSAL_RETENTION_DAYS = 60;
+    try {
+      await postSnapshot(snapshotPayload({ source_snapshot_id: 'aged-45d' }));
+      await postSnapshot(snapshotPayload({ source_snapshot_id: 'aged-90d', mode: 'player' }));
+      await postSnapshot(snapshotPayload({ source_snapshot_id: 'next-open' }));
+      await postSnapshot(snapshotPayload({ source_snapshot_id: 'next-player', mode: 'player' }));
+      await h.db
+        .update(balancerProposals)
+        .set({ receivedAt: new Date(Date.now() - 45 * 86_400_000) })
+        .where(eq(balancerProposals.sourceSnapshotId, 'aged-45d'));
+      await h.db
+        .update(balancerProposals)
+        .set({ receivedAt: new Date(Date.now() - 90 * 86_400_000) })
+        .where(eq(balancerProposals.sourceSnapshotId, 'aged-90d'));
+      await postSnapshot(snapshotPayload({ source_snapshot_id: 'trigger-prune' }));
+
+      const keys = (await h.db.select().from(balancerProposals)).map((row) => row.sourceSnapshotId);
+      expect(keys).toContain('aged-45d');
+      expect(keys).not.toContain('aged-90d');
+    } finally {
+      config.BALANCER_PROPOSAL_RETENTION_DAYS = configured;
+    }
+  });
+
   it('accepts a snapshot that omits the optional team fields', async () => {
     // Regression: a Zod `.default(null)` on current_team/target_team rewrites
     // req.body, so the HMAC would be checked against a value the exporter never

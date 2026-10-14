@@ -95,7 +95,7 @@ describe('role flags require panel_access', () => {
     const res = await app.inject({
       method: 'PUT',
       url: `/api/v1/roles/${STORED_ROLE.id}`,
-      payload: { [flag]: true },
+      payload: { [flag]: true, expected_etag: 'unused-the-edit-is-refused-before-storage' },
     });
     expect(res.statusCode).toBe(400);
     expect(res.json()).toEqual({ error: 'panel_access_required' });
