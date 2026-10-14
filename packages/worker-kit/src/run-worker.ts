@@ -8,6 +8,9 @@ import * as schema from '@squad/db/schema';
 import { createDiag, type Diag } from '@squad/diag';
 import {
   createGracefulShutdownController,
+  createProgressGate,
+  type LogSource,
+  type ProgressGate,
   type ShutdownSignalTarget,
   startHeartbeat,
 } from '@squad/shared-config';
@@ -16,6 +19,7 @@ import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 import postgres from 'postgres';
 import { isMainEntrypoint } from './entrypoint.js';
+import { createWorkerLog } from './logger.js';
 import { createWorkerRedis } from './redis.js';
 
 /** Re-exported so a worker can pick its session-timeout profile without depending on `@squad/db`. */
@@ -46,8 +50,8 @@ const DEFAULT_STALE_AFTER_INTERVALS = 3;
  */
 const DEFAULT_SHUTDOWN_TICK_WAIT_MS = 20_000;
 
-/** `commandTimeout` of the default Redis client: a Redis blip fails a tick instead of hanging it. */
-const REDIS_COMMAND_TIMEOUT_MS = 5_000;
+/** Default {@link RedisSpec.commandTimeoutMs}: a Redis blip fails a tick instead of hanging it. */
+const DEFAULT_REDIS_COMMAND_TIMEOUT_MS = 5_000;
 
 /** Rejection of a pass that exceeded {@link TickJob.timeoutMs}. */
 export class TickTimeoutError extends Error {
@@ -84,6 +88,17 @@ export interface RedisSpec {
    * and `ctx.redis` is `null`.
    */
   optional?: boolean;
+  /**
+   * ioredis `commandTimeout` in milliseconds; defaults to 5 s. A client whose
+   * `duplicate()`s run blocking reads (`XREADGROUP ... BLOCK`) needs a value above the
+   * longest block, because the duplicates inherit it.
+   */
+  commandTimeoutMs?: number;
+  /**
+   * Also copies the worker's log lines into the panel log stream under this source.
+   * Applies to the logger the runner creates, so it is ignored when {@link WorkerSpec.log} is set.
+   */
+  logSource?: LogSource;
 }
 
 type SqlOf<P extends PostgresSpec | undefined> = P extends undefined
@@ -142,8 +157,44 @@ export interface TickJob {
   firstRunFailure?: 'fatal' | 'log';
 }
 
+/** What a {@link LoopJob} receives from the runner. */
+export interface LoopControl {
+  /** True once shutdown started; the loop must return soon after. */
+  shouldStop: () => boolean;
+  /**
+   * Marks one completed iteration. The heartbeat stops while any loop has not marked progress for
+   * {@link LoopJob.staleAfterMs}, so an iteration stuck in a handler lets the key age out.
+   */
+  markProgress: () => void;
+}
+
+/** A long-running loop of a worker, e.g. a stream consumer with a blocking read. */
+export interface LoopJob {
+  /** Names the loop in the log line written when it dies. */
+  name: string;
+  /**
+   * Runs until `shouldStop()` is true. Returning or throwing before shutdown is fatal: the runner
+   * logs it and exits with code 1, so the container restarts instead of heartbeating without a
+   * consumer.
+   */
+  run: (control: LoopControl) => Promise<void>;
+  /** Longest silence between `markProgress` calls before the heartbeat stops. */
+  staleAfterMs: number;
+  /** Called at shutdown, before the loop is awaited, to end a blocked read at once. */
+  stop?: () => void | Promise<void>;
+}
+
 export interface WorkerPlan {
   ticks: TickJob[];
+  /** Long-running loops, started after the startup passes and awaited at shutdown. */
+  loops?: LoopJob[];
+  /** Extra heartbeat gate: while it returns `false` the heartbeat stops, like a stale pass. */
+  healthy?: () => boolean;
+  /**
+   * Closes what the plan opened. Runs at shutdown after the loops ended and the passes drained,
+   * before the stopped event and before Postgres and Redis are closed.
+   */
+  cleanup?: () => Promise<void>;
   /** Payload of the `<name>.started` diag event; defaults to `{ pid }`. */
   startedPayload?: Record<string, unknown>;
   /** Runs after the started event and before the first pass, e.g. a one-shot backfill. */
@@ -160,7 +211,11 @@ export interface WorkerSpec<
    * dashes turned into underscores, the diag kind prefix (`role_expirer.started`).
    */
   name: string;
-  log: Logger;
+  /**
+   * Defaults to {@link createWorkerLog}, which also copies the lines into the panel log
+   * stream when {@link RedisSpec.logSource} is set.
+   */
+  log?: Logger;
   entrypoint: string;
   postgres?: P;
   redis?: R;
@@ -172,6 +227,11 @@ export interface WorkerSpec<
    * Defaults to 20 s; keep it below the container's `stop_grace_period`.
    */
   shutdownTickWaitMs?: number;
+  /**
+   * Upper bound, in milliseconds, on the whole shutdown: when it runs longer the process exits
+   * with code 0 anyway. Unset means no watchdog; the container's `stop_grace_period` then decides.
+   */
+  shutdownWatchdogMs?: number;
   heartbeatStatus?: string | (() => string);
   lifecycleDiag?: boolean;
   /**
@@ -187,7 +247,7 @@ export interface WorkerRuntime {
   env: NodeJS.ProcessEnv;
   /** Ends the process; must not return in production. */
   exit: (code: number) => void;
-  createRedis: (url: string, log: Logger) => Redis;
+  createRedis: (url: string, log: Logger, commandTimeoutMs: number) => Redis;
   createPostgres: (url: string, options: PostgresOptions) => postgres.Sql;
   createDatabase: (sql: postgres.Sql) => DatabaseClient;
   signalTarget?: ShutdownSignalTarget;
@@ -196,10 +256,8 @@ export interface WorkerRuntime {
 const defaultRuntime: WorkerRuntime = {
   env: process.env,
   exit: (code) => process.exit(code),
-  // Workers on this client never issue blocking reads (XREADGROUP BLOCK); those workers run
-  // their own `main()` and a duplicated connection.
-  createRedis: (url, log) =>
-    createWorkerRedis(url, { commandTimeout: REDIS_COMMAND_TIMEOUT_MS, log }),
+  createRedis: (url, log, commandTimeoutMs) =>
+    createWorkerRedis(url, { commandTimeout: commandTimeoutMs, log }),
   createPostgres: (url, options) => postgres(url, options),
   createDatabase: (sql): DatabaseClient => drizzle(sql, { schema }),
 };
@@ -218,7 +276,7 @@ export function runWorker<
 >(spec: WorkerSpec<P, R>): void {
   if (!isMainEntrypoint(spec.entrypoint)) return;
   startWorker(spec).catch((err) => {
-    spec.log.fatal({ err: (err as Error).message }, 'fatal');
+    (spec.log ?? createWorkerLog(spec.name)).fatal({ err: (err as Error).message }, 'fatal');
     defaultRuntime.exit(1);
   });
 }
@@ -251,13 +309,15 @@ export async function startWorker<
   const R extends RedisSpec | undefined = undefined,
 >(spec: WorkerSpec<P, R>, runtime: Partial<WorkerRuntime> = {}): Promise<void> {
   const rt: WorkerRuntime = { ...defaultRuntime, ...runtime };
-  const { log, name } = spec;
+  const { name } = spec;
+  // Reports startup failures and Redis connection errors; a Redis outage cannot take log lines anyway.
+  const startupLog = spec.log ?? createWorkerLog(name);
   const component = `worker-${name}`;
   const kindPrefix = name.replaceAll('-', '_');
   const lifecycleDiag = spec.lifecycleDiag ?? true;
 
   const failMissing = (variable: string): never => {
-    log.fatal(`${variable} is required`);
+    startupLog.fatal(`${variable} is required`);
     rt.exit(1);
     throw new Error(`${variable} is required`);
   };
@@ -280,8 +340,17 @@ export async function startWorker<
 
   let redis: Redis | null = null;
   const redisUrl = rt.env.REDIS_URL;
-  if (redisUrl) redis = rt.createRedis(redisUrl, log);
-  else if (!spec.redis?.optional) failMissing('REDIS_URL');
+  if (redisUrl) {
+    redis = rt.createRedis(
+      redisUrl,
+      startupLog,
+      spec.redis?.commandTimeoutMs ?? DEFAULT_REDIS_COMMAND_TIMEOUT_MS,
+    );
+  } else if (!spec.redis?.optional) failMissing('REDIS_URL');
+  const logSource = spec.redis?.logSource;
+  const log =
+    spec.log ??
+    (redis && logSource ? createWorkerLog(name, { redis, source: logSource }) : startupLog);
 
   let isTickLoopStale: () => boolean = () => false;
   const stopHeartbeat = redis
@@ -305,11 +374,24 @@ export async function startWorker<
   const timers: NodeJS.Timeout[] = [];
   const inFlight = new Set<{ pass: Promise<void>; abort: () => void }>();
   const shutdownTickWaitMs = spec.shutdownTickWaitMs ?? DEFAULT_SHUTDOWN_TICK_WAIT_MS;
+  const loops: RunningLoop[] = [];
+  let stopping = false;
   const shutdown = createGracefulShutdownController({
     cleanup: async (sig) => {
       log.info({ sig }, 'shutdown');
+      const watchdog = spec.shutdownWatchdogMs
+        ? setTimeout(() => {
+            log.warn('graceful shutdown timed out; forcing exit');
+            rt.exit(0);
+          }, spec.shutdownWatchdogMs)
+        : undefined;
+      watchdog?.unref();
+      stopping = true;
       for (const timer of timers) clearInterval(timer);
+      await Promise.all(loops.map(({ job }) => job.stop?.()));
       await drainInFlightPasses();
+      await Promise.all(loops.map(({ finished }) => finished));
+      await plan.cleanup?.();
       if (lifecycleDiag) {
         await diag.emit({
           component,
@@ -322,6 +404,7 @@ export async function startWorker<
       stopHeartbeat();
       await sql?.end({ timeout: POSTGRES_END_TIMEOUT_SECONDS });
       await redis?.quit().catch(() => undefined);
+      clearTimeout(watchdog);
     },
     onError: (err) => log.error({ err: err.message }, 'shutdown failed'),
     exit: rt.exit,
@@ -363,9 +446,14 @@ export async function startWorker<
   if (shutdown.isShutdownRequested()) return;
 
   for (const pass of passes) pass.lastCompletedAt = Date.now();
+  for (const job of plan.loops ?? []) loops.push(startLoop(job));
   isTickLoopStale = () => {
     const now = Date.now();
-    return passes.some((pass) => now - pass.lastCompletedAt > pass.staleAfterMs);
+    return (
+      passes.some((pass) => now - pass.lastCompletedAt > pass.staleAfterMs) ||
+      loops.some(({ gate }) => !gate.shouldPublish()) ||
+      plan.healthy?.() === false
+    );
   };
   for (const pass of passes) {
     timers.push(
@@ -375,6 +463,28 @@ export async function startWorker<
           .catch((err) => log.error({ err: (err as Error).message }, pass.job.failureMessage));
       }, pass.job.intervalMs),
     );
+  }
+
+  /**
+   * Starts one loop of the plan. A loop that settles before shutdown is dead, and the heartbeat
+   * alone would keep reporting the worker healthy, so the process exits and the container restarts.
+   */
+  function startLoop(job: LoopJob): RunningLoop {
+    const gate = createProgressGate({ staleAfterMs: job.staleAfterMs });
+    const finished = job.run({ shouldStop: () => stopping, markProgress: gate.markProgress }).then(
+      () => {
+        if (stopping) return;
+        log.fatal({ loop: job.name }, 'loop exited unexpectedly; exiting so the worker restarts');
+        rt.exit(1);
+      },
+      (err: unknown) => {
+        const detail = { loop: job.name, err: (err as Error).message };
+        if (stopping) return log.error(detail, 'loop failed during shutdown');
+        log.fatal(detail, 'loop crashed; exiting so the worker restarts');
+        rt.exit(1);
+      },
+    );
+    return { job, gate, finished };
   }
 
   /**
@@ -463,6 +573,13 @@ export async function startWorker<
     );
     for (const entry of inFlight) entry.abort();
   }
+}
+
+/** A started {@link LoopJob} with its progress gate and the promise that settles when it ends. */
+interface RunningLoop {
+  job: LoopJob;
+  gate: ProgressGate;
+  finished: Promise<void>;
 }
 
 const noop = (): void => undefined;
