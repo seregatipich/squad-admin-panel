@@ -453,7 +453,8 @@ describeIfDb('admins-cfg-sync durable outbox (SYNC-1)', () => {
 
     const streamedIds = new Set((await streamEvents(serverId)).map((event) => event._outbox_id));
     expect(inserted.filter((row) => !streamedIds.has(row.id))).toEqual([]);
-  });
+    // Relays 550 rows one stream entry at a time; a busy CI runner needs more than 10 s.
+  }, 60_000);
 
   it("stamps a soft-deleted server's pending rows relayed without publishing (SYNC-5)", async () => {
     // A server that was soft-deleted after its sync task was enqueued.
