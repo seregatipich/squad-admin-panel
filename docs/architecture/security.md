@@ -24,16 +24,18 @@
 
 - Browser to Caddy: TLS terminates at Caddy; only 80/443 are published.
 - Containers to bridge: the unix socket is bind-mounted only into `api`, `worker-log-ingest`, `worker-config-sync`, `worker-metrics-sampler` and `worker-scheduler` (both compose files); `worker-rcon` does not mount it. Group membership is checked on every connection.
-- Container users: every panel container drops all capabilities and runs `no-new-privileges`. Only `api` (with `CAP_CHOWN`, for the root-owned `/run/squad-panel/rnsquadjs` tree) and the network-less `media-permissions` one-shot run as uid 0. Details: [deployment.md](../operations/deployment.md#container-hardening).
+- Container users: every panel container drops all capabilities and runs `no-new-privileges`. The api, the migrator and every worker run as uid 1000 with the panel group as primary group; the api falls back to uid 0 (with only `CAP_CHOWN`) on a stand host whose bridge predates the `root:panel 0770` sidecar tree, until the host re-runs `install-host-bridge.sh`. Uid 0 is otherwise left to the network-less `media-permissions` and `rnsquadjs-permissions` one-shots (`chgrp`/`chmod` only) and to the third-party images that start as root and drop privileges themselves or must (`caddy`, `postgres`, `redis`, `backup`). Details and reasons: [deployment.md](../operations/deployment.md#container-hardening).
+- Container networks: five compose networks (`edge`, `app`, `data`, `egress`, `loopback`). Postgres and Redis are on the internal `data` network with the services that use them, so `caddy` and `web`, which take untrusted input, have no route to either; a service that does not call the internet has no route out; no worker publishes a port; the only published ports are Caddy's and the two databases on `127.0.0.1` (the host-network `worker-rcon` and the rnsquadjs sidecars connect there). `scripts/infra.test.ts` asserts the layout from the rendered configuration. Details: [deployment.md](../operations/deployment.md#networks).
 - Bridge to host: root with `CAP_NET_ADMIN` (ufw) and `CAP_CHOWN`/`CAP_FOWNER` (sidecar socket directory). File paths are allowlisted under `/var/lib/squad-panel/configs/{uuid}/ServerConfig/*.cfg`, `/var/lib/squad-panel/saved/{uuid}/**` and `/var/lib/docker/volumes/squad-depot/**` (RO). The unit [`panel-host-bridge.service`](../../apps/bridge/deploy/panel-host-bridge.service) targets a `systemd-analyze security` score below 3.0 (offline 2.7).
 
 ## Secrets and TLS
 
-Secrets live in `.env`, never in git.
+Secrets live in `.env` (an install) or `.env.stand` (the dev stand), never in git. On the stand `scripts/deploy-stand.sh` turns them into Docker secret files in a `0700` directory outside the synced tree (`0640`, panel group), and the services get `<NAME>_FILE` variables instead of the values, so `docker inspect` and `docker compose config` show none of the database, Redis, encryption or session secrets ([environment-variables.md](../operations/environment-variables.md#docker-secrets)). The database login is least-privilege on both: `PANEL_DB_USER` / `PANEL_DB_PASSWORD` are required, and only the migrator and `worker-event-partition` hold the owner's URL.
 
 | Variable | Purpose | Rotation |
 |---|---|---|
-| `POSTGRES_PASSWORD` | DB superuser | Restart DB and api; sessions stay valid. |
+| `POSTGRES_PASSWORD` | DB superuser (the migrator and `worker-event-partition`) | Restart DB and api; sessions stay valid. |
+| `PANEL_DB_PASSWORD` | `PANEL_DB_USER`, the least-privilege login of the api and workers | Change it in `.env` / `.env.stand`; the migrator rotates the role (the stand deploy runs it before recreating the services). |
 | `APP_ENCRYPTION_KEY` | 32-byte base64; decrypts `server_credentials.rcon_password_encrypted` and `license_key_encrypted`. Losing it breaks those decrypts. | Bumps `key_version` and re-encrypts. `openssl rand -base64 32`, keep a copy offline. |
 | `SESSION_SECRET` | Cookie signing | Rotating invalidates sessions. |
 
@@ -42,7 +44,7 @@ Secrets live in `.env`, never in git.
 ## Rate limiting and attack surface
 
 - Steam callback is rate-limited by IP; all API calls are limited to 300/min per `(IP, steamId64)`; static assets bypass the limiter.
-- Public: 80/443 only. Postgres stays on the internal compose network. Per server: game/query/beacon UDP are opened by ufw, RCON TCP is not.
+- Public: 80/443 only (the stand: 443). Postgres and Redis sit on an internal compose network and are published only on `127.0.0.1`. Per server: game/query/beacon UDP are opened by ufw, RCON TCP is not.
 
 ## Hardening checks
 

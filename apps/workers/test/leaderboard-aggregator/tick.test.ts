@@ -24,10 +24,6 @@ vi.mock('@squad/db', () => ({
   recomputeBonusAccruals,
   recomputeLeaderboardPeriods,
 }));
-vi.mock('ioredis', () => ({ default: vi.fn(() => ({ on: vi.fn(), quit: vi.fn() })) }));
-vi.mock('@squad/shared-config', () => ({ startHeartbeat: vi.fn(() => vi.fn()) }));
-vi.mock('@squad/diag', () => ({ createDiag: vi.fn(() => ({ emit: vi.fn() })) }));
-vi.mock('postgres', () => ({ default: vi.fn(() => ({})) }));
 vi.mock('pino', () => {
   const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() };
   return { default: vi.fn(() => logger) };
@@ -36,7 +32,6 @@ vi.mock('pino', () => {
 import {
   invalidateLeaderboardCache,
   resolveBackfillMonths,
-  resolveTickIntervalMs,
   runLeaderboardAggregatorTick,
   runStartupBackfill,
 } from '../../src/leaderboard-aggregator/index.js';
@@ -261,32 +256,9 @@ describe('runLeaderboardAggregatorTick', () => {
   });
 });
 
-describe('interval and backfill configuration (DOSSIER-4)', () => {
+describe('backfill configuration (DOSSIER-4)', () => {
   beforeEach(() => {
     backfillMonths.mockReset();
-  });
-
-  it('respects LEADERBOARD_AGGREGATOR_INTERVAL_MS', () => {
-    expect(resolveTickIntervalMs({ LEADERBOARD_AGGREGATOR_INTERVAL_MS: '60000' })).toBe(60_000);
-    expect(resolveTickIntervalMs({})).toBe(15 * 60 * 1000);
-    expect(resolveTickIntervalMs({ LEADERBOARD_AGGREGATOR_INTERVAL_MS: 'not-a-number' })).toBe(
-      15 * 60 * 1000,
-    );
-    expect(resolveTickIntervalMs({ LEADERBOARD_AGGREGATOR_INTERVAL_MS: '-5' })).toBe(
-      15 * 60 * 1000,
-    );
-  });
-
-  it('rejects an interval too large for a timer, which setInterval would run every millisecond', () => {
-    expect(resolveTickIntervalMs({ LEADERBOARD_AGGREGATOR_INTERVAL_MS: '2147483647' })).toBe(
-      2_147_483_647,
-    );
-    expect(resolveTickIntervalMs({ LEADERBOARD_AGGREGATOR_INTERVAL_MS: '2147483648' })).toBe(
-      15 * 60 * 1000,
-    );
-    expect(resolveTickIntervalMs({ LEADERBOARD_AGGREGATOR_INTERVAL_MS: '1e12' })).toBe(
-      15 * 60 * 1000,
-    );
   });
 
   it('parses LEADERBOARD_BACKFILL_MONTHS with a disabled default', () => {

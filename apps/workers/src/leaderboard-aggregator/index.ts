@@ -7,6 +7,7 @@ import {
   recomputeLeaderboardPeriods,
 } from '@squad/db';
 import type { Diag } from '@squad/diag';
+import { intervalMsFromEnv } from '@squad/shared-config';
 import { createWorkerLog, LONG_JOB_SESSION_TIMEOUTS, runWorker } from '@squad/worker-kit';
 import type Redis from 'ioredis';
 import type postgres from 'postgres';
@@ -14,23 +15,7 @@ import type postgres from 'postgres';
 const log = createWorkerLog('leaderboard-aggregator');
 
 const COMPONENT = 'worker-leaderboard-aggregator';
-const DEFAULT_TICK_INTERVAL_MS = 15 * 60 * 1000;
-/** Largest delay `setInterval` honours; anything bigger fires every millisecond. */
-const MAX_TIMER_DELAY_MS = 2_147_483_647;
 export const LEADERBOARD_CACHE_PREFIX = 'leaderboard:';
-
-/**
- * Tick interval in milliseconds, from `LEADERBOARD_AGGREGATOR_INTERVAL_MS`.
- * Falls back to 15 minutes when unset, non-numeric, not positive, or above
- * what a timer can hold (~24.8 days), which `setInterval` would turn into a
- * 1 ms loop of full recomputes.
- */
-export function resolveTickIntervalMs(env: NodeJS.ProcessEnv = process.env): number {
-  const parsed = Number(env.LEADERBOARD_AGGREGATOR_INTERVAL_MS);
-  return Number.isFinite(parsed) && parsed > 0 && parsed <= MAX_TIMER_DELAY_MS
-    ? parsed
-    : DEFAULT_TICK_INTERVAL_MS;
-}
 
 /**
  * Startup backfill depth in months, from `LEADERBOARD_BACKFILL_MONTHS`
@@ -224,7 +209,10 @@ runWorker({
       },
       ticks: [
         {
-          intervalMs: resolveTickIntervalMs(),
+          intervalMs: intervalMsFromEnv(
+            process.env.LEADERBOARD_AGGREGATOR_INTERVAL_MS,
+            15 * 60 * 1000,
+          ),
           // A tick can outlast the interval on a large database; skipping the overlap
           // stops recomputes from queueing on the single pooled connection.
           overlap: { warn: 'previous leaderboard tick still running, skipping this interval' },
