@@ -1165,6 +1165,21 @@ describe('startWorker loops, health gate, cleanup and watchdog', () => {
     expect(h.redis.set.mock.calls.length).toBeGreaterThan(beatsAtStale);
   });
 
+  it('keeps beating for a loop without a stale window, however long it stays silent', async () => {
+    const h = makeHarness();
+    const loop = controlledLoop();
+    const { staleAfterMs: _omitted, ...ungated } = loop.job;
+    await startWorker(makeSpec(h, { ticks: [], loops: [ungated] }), h.runtime);
+    await settle();
+
+    loop.controls[0]?.markProgress();
+    await vi.advanceTimersByTimeAsync(60 * SECOND);
+    const beats = h.redis.set.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60 * SECOND);
+
+    expect(h.redis.set.mock.calls.length).toBeGreaterThan(beats);
+  });
+
   it('stops publishing the heartbeat while the plan reports itself unhealthy', async () => {
     const h = makeHarness();
     let healthy = true;
