@@ -16,7 +16,7 @@ Long-lived per-user API tokens for scripts, CI, monitoring and Discord integrati
 | `narrowToTokenScopes` | [`apps/api/src/lib/rbac.ts`](../../../apps/api/src/lib/rbac.ts) |
 | CRUD routes | [`apps/api/src/routes/me-tokens.ts`](../../../apps/api/src/routes/me-tokens.ts) |
 | Table | [`packages/db/src/schema/player-api-tokens.ts`](../../../packages/db/src/schema/player-api-tokens.ts) |
-| Web UI | `apps/web/src/app/(dashboard)/settings/tokens/page.tsx` |
+| Web UI | `apps/web/src/app/(dashboard)/settings/tokens/page.tsx` (the create form is shown only to users whose `/me` permissions include `api_token:create`; everyone can list and revoke their tokens) |
 
 ## Token format and storage
 

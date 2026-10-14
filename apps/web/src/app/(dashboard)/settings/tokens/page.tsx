@@ -25,7 +25,7 @@ import { ApiError, apiFetch, apiSend } from '@/lib/api';
 import { describeKnownError } from '@/lib/api-error-text';
 import { formatDateOrDash } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
-import { useMe } from '@/lib/me-context';
+import { hasPermission, useMe } from '@/lib/me-context';
 
 const POLL_MS = 30_000;
 
@@ -59,6 +59,9 @@ export default function TokensPage() {
   const [justCreated, setJustCreated] = useState<CreateResponse | null>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const nameInputId = useId();
+
+  // POST /me/tokens answers 403 without api_token:create, so the form is offered only to those who hold it.
+  const canCreate = hasPermission(me, 'api_token:create');
 
   const sortedPermissions = useMemo(() => (me ? [...me.permissions].sort() : []), [me]);
 
@@ -229,46 +232,45 @@ export default function TokensPage() {
       <Card padding="none">
         <CardHeader title="Создать токен" />
         <CardBody>
-          <form onSubmit={createToken} className="space-y-3">
-            <FieldRow label="Имя" htmlFor={nameInputId}>
-              <TextInput
-                id={nameInputId}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                maxLength={100}
-                placeholder="напр. CI runner, Discord bot"
-              />
-            </FieldRow>
-            <fieldset className="space-y-1">
-              <legend className="text-xs font-medium text-ink-2">
-                Скоупы ({selectedScopes.size} из {sortedPermissions.length})
-              </legend>
-              <div className="grid max-h-72 grid-cols-1 gap-x-4 gap-y-1 overflow-y-auto rounded-ctl border border-line bg-raised p-3 sm:grid-cols-2">
-                {me === null ? (
-                  <div className="sm:col-span-2">
-                    <SkeletonTable rows={3} cols={2} label="Загрузка списка прав" />
-                  </div>
-                ) : sortedPermissions.length === 0 ? (
-                  <div className="text-xs text-ink-3 sm:col-span-2">
-                    У вас нет разрешений — токен можно создать только с пустым набором скоупов
-                    (только для интроспекции профиля).
-                  </div>
-                ) : (
-                  sortedPermissions.map((key) => (
+          {me === null ? (
+            <SkeletonTable rows={3} cols={2} label="Загрузка списка прав" />
+          ) : !canCreate ? (
+            <p className="text-sm text-ink-2">
+              Создавать токены может только пользователь с разрешением{' '}
+              <span className="font-mono">api_token:create</span>. Обратитесь к администратору
+              панели; уже выпущенные токены можно отозвать ниже.
+            </p>
+          ) : (
+            <form onSubmit={createToken} className="space-y-3">
+              <FieldRow label="Имя" htmlFor={nameInputId}>
+                <TextInput
+                  id={nameInputId}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  maxLength={100}
+                  placeholder="напр. CI runner, Discord bot"
+                />
+              </FieldRow>
+              <fieldset className="space-y-1">
+                <legend className="text-xs font-medium text-ink-2">
+                  Скоупы ({selectedScopes.size} из {sortedPermissions.length})
+                </legend>
+                <div className="grid max-h-72 grid-cols-1 gap-x-4 gap-y-1 overflow-y-auto rounded-ctl border border-line bg-raised p-3 sm:grid-cols-2">
+                  {sortedPermissions.map((key) => (
                     <Checkbox
                       key={key}
                       label={<span className="font-mono">{key}</span>}
                       checked={selectedScopes.has(key)}
                       onChange={() => toggleScope(key)}
                     />
-                  ))
-                )}
-              </div>
-            </fieldset>
-            <Button type="submit" variant="primary" loading={creating}>
-              Создать токен
-            </Button>
-          </form>
+                  ))}
+                </div>
+              </fieldset>
+              <Button type="submit" variant="primary" loading={creating}>
+                Создать токен
+              </Button>
+            </form>
+          )}
         </CardBody>
       </Card>
 
