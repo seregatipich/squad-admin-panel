@@ -7,7 +7,6 @@ No HTTP surface, no bridge RPC, no port, no stream consumption.
 From [`src/index.ts`](../../../../apps/workers/src/leaderboard-aggregator/index.ts); the worker only starts when the module is the entry script, so tests can import them.
 
 - `LEADERBOARD_CACHE_PREFIX` = `'leaderboard:'`.
-- `resolveTickIntervalMs(env?)`: reads `LEADERBOARD_AGGREGATOR_INTERVAL_MS`; 900000 when unset, non-numeric or not positive.
 - `resolveBackfillMonths(env?)`: reads `LEADERBOARD_BACKFILL_MONTHS`; floors positive values, 0 otherwise.
 - `invalidateLeaderboardCache(redis)`: `SCAN MATCH leaderboard:* COUNT 200`, `UNLINK` each batch, returns keys removed.
 - `runLeaderboardAggregatorTick(deps)`: one recompute pass (`sql`, `diag`, optional `invalidateCache`, `now`, `alltimeState`).

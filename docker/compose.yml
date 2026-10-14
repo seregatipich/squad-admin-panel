@@ -49,6 +49,10 @@ services:
     extends: { file: compose.base.yml, service: media-permissions }
     build: { context: .., dockerfile: docker/api.Dockerfile }
 
+  rnsquadjs-permissions:
+    extends: { file: compose.base.yml, service: rnsquadjs-permissions }
+    build: { context: .., dockerfile: docker/api.Dockerfile }
+
   # One image per worker, picked by the WORKER build argument.
   worker-log-ingest:
     extends: { file: compose.base.yml, service: worker-log-ingest }
@@ -208,6 +212,17 @@ services:
       # No default: the repository holds full database and Redis dumps, so an
       # empty or well-known password must stop compose rather than encrypt it.
       RESTIC_PASSWORD: ${RESTIC_PASSWORD:?RESTIC_PASSWORD_is_required}
+
+# The five networks of docker/compose.base.yml: only the services listed there
+# are attached to each. `app` and `data` are internal (no route out).
+networks:
+  edge: {}
+  app:
+    internal: true
+  data:
+    internal: true
+  egress: {}
+  loopback: {}
 
 # Every data volume is a bind mount under DATA_DIR, which bootstrap.sh creates.
 volumes:

@@ -11,21 +11,39 @@
 # only what differs from the running release:
 #
 #   nothing differs (docs, tests)  -> exit before any Docker call
-#
-# A missing REDIS_PASSWORD or REDIS_SIDECAR_PASSWORD is generated into
-# .env.stand first (see ensure_env_secret), and a missing JOURNAL_GID is set to
-# the host's systemd-journal group. A RESTIC_REPOSITORY without a
-# RESTIC_PASSWORD aborts the deploy; an empty RESTIC_PASSWORD alone only warns
-# (backups are an opt-in profile).
 #   an image differs               -> it must already be on this host
-#   packages/db/drizzle differs    -> pg_dump into $BACKUP_DIR, then run the
-#                                     migrator; a failure stops the deploy
+#   packages/db/drizzle or the     -> pg_dump into $BACKUP_DIR, then run the
+#   database login differs            migrator; a failure stops the deploy
 #                                     before any app container is replaced
 #
 # then `compose up -d --remove-orphans`, which recreates only the services
 # whose image or configuration changed, waits for exactly those to become
 # healthy (a recreated api must also answer /ready), and probes /health
 # through Caddy.
+#
+# Before it decides anything, .env.stand is completed and turned into the
+# stand's runtime inputs:
+#
+# - A missing REDIS_PASSWORD, REDIS_SIDECAR_PASSWORD, PANEL_DB_PASSWORD or
+#   PANEL_DB_USER (default panel_app) is generated into .env.stand (see
+#   ensure_env_secret), and a missing JOURNAL_GID is set to the host's
+#   systemd-journal group. A RESTIC_REPOSITORY without a RESTIC_PASSWORD aborts
+#   the deploy; an empty RESTIC_PASSWORD alone only warns (backups are an
+#   opt-in profile).
+# - The secrets reach the containers as Docker secrets: one file per secret is
+#   written from .env.stand into SECRETS_DIR (mode 0700, outside the synced
+#   tree; files 0640 in the panel group), and the directory and a hash of the
+#   files are recorded in the release file. Compose mounts them under
+#   /run/secrets (docker/compose.stand.yml); a changed secret changes the hash,
+#   which recreates the services that mount it.
+# - The api runs as uid 1000 only on a host whose bridge keeps the rnsquadjs
+#   tree writable for the panel group (API_UID, see api_uid below); otherwise
+#   it stays uid 0 until the operator re-runs scripts/install-host-bridge.sh.
+#
+# Once something differs, and before any container is touched, the one-shots
+# media-permissions and rnsquadjs-permissions bring the media volume and the
+# sidecar config tree to the group-writable state the unprivileged api needs; a
+# failure stops the deploy there.
 #
 # Environment:
 #   RELEASE_SHA       required — the commit being deployed
@@ -34,6 +52,10 @@
 #                     squad-panel/<image>:img-<image id prefix>
 #   BACKUP_DIR        pre-migration dumps (default ~/backups); the newest
 #                     5 are kept
+#   SECRETS_DIR       where the secret files go (default
+#                     ${XDG_CONFIG_HOME:-~/.config}/squad-admin-panel/secrets)
+#   BRIDGE_TMPFILES   the host bridge's tmpfiles.d snippet that decides API_UID
+#                     (default /etc/tmpfiles.d/panel-host-bridge.conf)
 #   HEALTH_TIMEOUT    seconds to wait for recreated services (default 180)
 #   MIGRATE_LOCK_TIMEOUT_MS
 #                     lock_timeout of the migrator in milliseconds (default 10000, 0
@@ -43,6 +65,8 @@ set -euo pipefail
 
 APP_DIR="${APP_DIR:-$HOME/apps/squad-admin-panel}"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/backups}"
+SECRETS_DIR="${SECRETS_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/squad-admin-panel/secrets}"
+BRIDGE_TMPFILES="${BRIDGE_TMPFILES:-/etc/tmpfiles.d/panel-host-bridge.conf}"
 # How many pre-migration dumps to keep.
 KEPT_BACKUPS=5
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
@@ -59,7 +83,7 @@ NEXT_FILE=".release.next.env"
 IMAGE_KEYS=(API_IMAGE WEB_IMAGE WORKERS_IMAGE CADDY_IMAGE)
 IMAGE_NAMES=(api web workers caddy)
 # Compose services that run to completion on every `up` instead of staying up.
-ONE_SHOT_SERVICES=(media-permissions)
+ONE_SHOT_SERVICES=(media-permissions rnsquadjs-permissions)
 
 fatal() {
   echo "fatal: $*" >&2
@@ -118,9 +142,10 @@ for i in "${!IMAGE_KEYS[@]}"; do
   fi
 done
 # Compose prefers the process environment over any --env-file, so a stray
-# APP_VERSION or CADDYFILE_SHA in the caller's shell would override the
-# release file below; the image variables are written there verbatim.
-unset APP_VERSION CADDYFILE_SHA
+# APP_VERSION, CADDYFILE_SHA, API_UID, PANEL_SECRETS_DIR or SECRETS_SHA in the
+# caller's shell would override the release file below; the image variables
+# are written there verbatim.
+unset APP_VERSION CADDYFILE_SHA API_UID PANEL_SECRETS_DIR SECRETS_SHA
 for dependency in packages/db/drizzle "$CADDYFILE" "$COMPOSE_FILE" "$COMPOSE_BASE_FILE"; do
   [[ -e "$dependency" ]] || fatal "$APP_DIR/$dependency is missing"
 done
@@ -167,6 +192,93 @@ if ! grep -qE '^JOURNAL_GID=.+' "$ENV_FILE"; then
   set_missing_env_value JOURNAL_GID "$journal_gid"
 fi
 
+# The least-privilege database login is required (docker/compose.base.yml): the
+# migrator provisions it, and every service but the schema owner's connects as
+# it. A .env.stand from before gets the default name and a generated password
+# once; existing values are never rotated.
+grep -qE '^PANEL_DB_USER=.+' "$ENV_FILE" || set_missing_env_value PANEL_DB_USER panel_app
+ensure_env_secret PANEL_DB_PASSWORD
+
+# Prints KEY's value from .env.stand, quotes stripped, or nothing.
+env_value() {
+  local value
+  value="$(sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1)"
+  printf '%s' "${value//[\"\']/}"
+}
+
+panel_gid="$(env_value PANEL_GID)"
+[[ "$panel_gid" =~ ^[0-9]+$ ]] ||
+  fatal "PANEL_GID in $APP_DIR/$ENV_FILE must be the numeric gid of the host's panel group (got '${panel_gid}'); scripts/install-host-bridge.sh writes it to .env"
+[[ "$SECRETS_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] ||
+  fatal "SECRETS_DIR must be an absolute path of plain characters (got '${SECRETS_DIR}')"
+
+# Writes one secret file: NAME's content VALUE, mode 0640, group panel. The
+# files are bind-mounted into the containers as they are, so the group (not the
+# owner) is what lets the unprivileged services read them. An unchanged file is
+# left alone, so a running container keeps seeing the inode it mounted.
+write_secret() {
+  local name="$1" value="$2" target staged
+  target="$SECRETS_DIR/$name"
+  if [[ -z "$value" || "$value" == *$'\n'* ]]; then
+    fatal "the value behind the $name secret in $APP_DIR/$ENV_FILE is empty or spans several lines"
+  fi
+  if [[ ! -f "$target" || "$(cat "$target")" != "$value" ]]; then
+    staged="$(mktemp "$SECRETS_DIR/.$name.XXXXXX")"
+    printf '%s' "$value" > "$staged"
+    mv -f "$staged" "$target"
+  fi
+  chgrp "$panel_gid" "$target" ||
+    fatal "cannot give $target to group $panel_gid: the user running the deploy must be in the panel group"
+  chmod 0640 "$target"
+}
+
+# The secrets mounted by docker/compose.stand.yml, built from .env.stand. The
+# URLs embed the passwords verbatim, as compose used to (so they are URL-safe).
+for required in POSTGRES_PASSWORD APP_ENCRYPTION_KEY SESSION_SECRET; do
+  [[ -n "$(env_value "$required")" ]] || fatal "$required in $APP_DIR/$ENV_FILE must be set (see .env.example)"
+done
+mkdir -p "$SECRETS_DIR"
+chmod 0700 "$SECRETS_DIR"
+db_user="$(env_value PANEL_DB_USER)"
+db_password="$(env_value PANEL_DB_PASSWORD)"
+postgres_password="$(env_value POSTGRES_PASSWORD)"
+redis_password="$(env_value REDIS_PASSWORD)"
+sidecar_password="$(env_value REDIS_SIDECAR_PASSWORD)"
+write_secret database_url "postgres://${db_user}:${db_password}@postgres:5432/admin"
+write_secret database_url_host "postgres://${db_user}:${db_password}@127.0.0.1:5432/admin"
+write_secret database_owner_url "postgres://admin:${postgres_password}@postgres:5432/admin"
+write_secret redis_url "redis://:${redis_password}@redis:6379"
+write_secret redis_url_host "redis://:${redis_password}@127.0.0.1:6379"
+write_secret sidecar_redis_url "redis://rnsquadjs:${sidecar_password}@127.0.0.1:6379"
+write_secret app_encryption_key "$(env_value APP_ENCRYPTION_KEY)"
+write_secret session_secret "$(env_value SESSION_SECRET)"
+write_secret panel_db_password "$db_password"
+write_secret postgres_password "$postgres_password"
+write_secret redis_password "$redis_password"
+write_secret redis_sidecar_password "$sidecar_password"
+secrets_sha="$(
+  cd "$SECRETS_DIR"
+  for name in $(printf '%s\n' * | LC_ALL=C sort); do
+    printf '%s\0' "$name"
+    cat "$name"
+  done | sha256sum | cut -d' ' -f1
+)"
+# Changes when the login or its password does; the migrator provisions the role
+# before the services that use it are recreated.
+db_role_sha="$(printf '%s:%s' "$db_user" "$db_password" | sha256sum | cut -d' ' -f1)"
+
+# The api runs as uid 1000 (docker/compose.base.yml) once the host's bridge
+# keeps the sidecar config tree /run/squad-panel/rnsquadjs at root:panel 0770
+# across reboots, which its tmpfiles.d snippet says. A host that still has the
+# older snippet (root:root 0755) would lose the api's sidecar config writes
+# after a reboot, so the api stays uid 0 there until the operator re-runs
+# `sudo scripts/install-host-bridge.sh` (this deploy cannot: it has no root).
+api_uid=1000
+if ! grep -qE '^d /run/squad-panel/rnsquadjs 0770 root panel( |$)' "$BRIDGE_TMPFILES" 2>/dev/null; then
+  api_uid=0
+  echo "warning: $BRIDGE_TMPFILES does not keep /run/squad-panel/rnsquadjs at root:panel 0770: the api stays uid 0 until the host runs 'sudo scripts/install-host-bridge.sh' from this checkout" >&2
+fi
+
 # Prints KEY's value from a release file, or nothing. The files are data this
 # script writes, so they are read rather than sourced.
 release_value() {
@@ -204,6 +316,10 @@ trap 'rm -f "$NEXT_FILE"' EXIT
   echo "CADDYFILE_SHA=$caddyfile_sha"
   echo "MIGRATIONS_SHA=$migrations_sha"
   echo "COMPOSE_CONFIG_SHA=$compose_config_sha"
+  echo "PANEL_SECRETS_DIR=$SECRETS_DIR"
+  echo "SECRETS_SHA=$secrets_sha"
+  echo "DB_ROLE_SHA=$db_role_sha"
+  echo "API_UID=$api_uid"
 } > "$NEXT_FILE"
 
 if [[ -f "$RELEASE_FILE" ]] &&
@@ -288,8 +404,28 @@ for i in "${!IMAGE_KEYS[@]}"; do
   echo "==> ${IMAGE_NAMES[$i]}: ${!key}"
 done
 
-if changed MIGRATIONS_SHA; then
-  echo "==> packages/db/drizzle changed: backing up the database before migrating"
+# docker/compose.stand.yml hands the secrets over as NAME_FILE variables, which
+# only the images' entrypoint turns into NAME. A release built before that (a
+# rollback to the previous release, which keeps this compose file) would start
+# without a database URL and crash every service, so refuse it here.
+for key in API_IMAGE WORKERS_IMAGE; do
+  entrypoint="$(docker image inspect --format '{{json .Config.Entrypoint}}' "${!key}" 2>/dev/null || true)"
+  [[ "$entrypoint" == *load-secrets* ]] ||
+    fatal "${!key} does not start through /usr/local/bin/load-secrets, which docker/compose.stand.yml needs to read the stand's Docker secrets; redeploy the older commit with 'gh workflow run deploy.yml --ref dev -f sha=<sha>' (it brings that commit's own compose file) instead of rolling back to it here"
+done
+
+# The two one-shots also run on every `up` (the api waits for them); running
+# them here first means a failure stops the deploy before any container is
+# replaced. The first run on a large media tree takes a while, later ones touch
+# only what is off.
+echo "==> Preparing the media volume and the rnsquadjs config tree for the unprivileged api"
+for one_shot in "${ONE_SHOT_SERVICES[@]}"; do
+  compose run --rm --no-deps -T "$one_shot" ||
+    fatal "$one_shot failed; no container was recreated (docker compose logs $one_shot names the path)"
+done
+
+if changed MIGRATIONS_SHA || changed DB_ROLE_SHA; then
+  echo "==> packages/db/drizzle or the database login changed: backing up the database before migrating"
   compose up -d postgres
   wait_until_ready postgres
   mkdir -p "$BACKUP_DIR"
