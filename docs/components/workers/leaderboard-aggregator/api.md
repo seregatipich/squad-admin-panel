@@ -4,7 +4,7 @@ No HTTP surface, no bridge RPC, no port, no stream consumption.
 
 ## Exported functions
 
-From [`src/index.ts`](../../../../apps/workers/leaderboard-aggregator/src/index.ts); the worker only starts when the module is the entry script, so tests can import them.
+From [`src/index.ts`](../../../../apps/workers/src/leaderboard-aggregator/index.ts); the worker only starts when the module is the entry script, so tests can import them.
 
 - `LEADERBOARD_CACHE_PREFIX` = `'leaderboard:'`.
 - `resolveTickIntervalMs(env?)`: reads `LEADERBOARD_AGGREGATOR_INTERVAL_MS`; 900000 when unset, non-numeric or not positive.

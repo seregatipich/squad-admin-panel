@@ -22,7 +22,7 @@ Keeps the panel's copy of third-party ban lists current. For every enabled `exte
 
 ## Code location
 
-`apps/workers/ban-sync/src/`: `index.ts` (`main()`: env, Postgres/Redis, heartbeat, shutdown, tick timer, manual loop), `tick.ts` (`runBanSyncTick`, `isDue`, backoff, `syncExclusively`), `sync-source.ts` (decrypt, fetch, parse, merge, record outcome), `fetch-source.ts` (timeout, byte cap, SSRF policy, redirects), `adapters/`, `merge.ts` (`planMerge`, `applyMergePlan`), `manual-queue.ts`, `events.ts`, `alerts.ts`. Tests in `test/`.
+`apps/workers/src/ban-sync/`: `index.ts` (`main()`: env, Postgres/Redis, heartbeat, shutdown, tick timer, manual loop), `tick.ts` (`runBanSyncTick`, `isDue`, backoff, `syncExclusively`), `sync-source.ts` (decrypt, fetch, parse, merge, record outcome), `fetch-source.ts` (timeout, byte cap, SSRF policy, redirects), `adapters/`, `merge.ts` (`planMerge`, `applyMergePlan`), `manual-queue.ts`, `events.ts`, `alerts.ts`. Tests in `test/ban-sync/`.
 
 ## Dependencies and consumers
 

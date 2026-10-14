@@ -2,12 +2,12 @@
 
 `@squad/chat-ingest` holds everything downstream of "a chat line was observed". Chat arrives from two producers, the log tailer ([`worker-log-ingest`](../workers/log-ingest/README.md)) and the RCON broadcast listener ([`worker-rcon`](../workers/rcon/README.md), `source: 'rcon'`). Both normalise a line to a `ChatInput` and call `handleChat()`, so storage and fan-out cannot drift. API reference: [api.md](api.md).
 
-It does not parse lines (producers do: `apps/workers/rcon/src/chat.ts`, the log-ingest parser), own the schema ([`db`](../db/README.md)), own pattern semantics (`compileChatFlagRules` / `detectChatFlag` in [`shared-config`](../shared-config/README.md)), read environment variables, or open connections; the caller passes `db` and a Redis publisher. No other package imports it. Source: [`src/store.ts`](../../../packages/chat-ingest/src/store.ts) (`handleChat`, `resolvePlayerId`, `PlayerIdCache`, `buildChatFrame`, `recordChatMessage`) and [`src/flag-rules.ts`](../../../packages/chat-ingest/src/flag-rules.ts) (`ChatFlagDetector`).
+It does not parse lines (producers do: `apps/workers/src/rcon/chat.ts`, the log-ingest parser), own the schema ([`db`](../db/README.md)), own pattern semantics (`compileChatFlagRules` / `detectChatFlag` in [`shared-config`](../shared-config/README.md)), read environment variables, or open connections; the caller passes `db` and a Redis publisher. No other package imports it. Source: [`src/store.ts`](../../../packages/chat-ingest/src/store.ts) (`handleChat`, `resolvePlayerId`, `PlayerIdCache`, `buildChatFrame`, `recordChatMessage`) and [`src/flag-rules.ts`](../../../packages/chat-ingest/src/flag-rules.ts) (`ChatFlagDetector`).
 
 ## Consumers
 
-- `apps/workers/log-ingest`: one `ChatFlagDetector`, `handleChat` and `PlayerIdCache` per process; `resolvePlayerId` in `src/chat/commands.ts` for in-game commands. Each `onChat` starts its own `handleChat` call.
-- `apps/workers/rcon`: detector and cache created in `src/index.ts`, `handleChat` in `src/supervisor/per-server.ts`; calls are chained on a per-server `chatQueue` promise so one server's lines are handled in order. Every parsed RCON chat line also goes to `worker-log-ingest` on `rcon:chat:{serverId}` for command, `chat_keyword` and `!report` handling (outside `handleChat`; see [worker-log-ingest](../workers/log-ingest/api.md#chat-reactions-from-rcon-rconchatserverid)).
+- `apps/workers/src/log-ingest`: one `ChatFlagDetector`, `handleChat` and `PlayerIdCache` per process; `resolvePlayerId` in `src/chat/commands.ts` for in-game commands. Each `onChat` starts its own `handleChat` call.
+- `apps/workers/src/rcon`: detector and cache created in `src/index.ts`, `handleChat` in `src/supervisor/per-server.ts`; calls are chained on a per-server `chatQueue` promise so one server's lines are handled in order. Every parsed RCON chat line also goes to `worker-log-ingest` on `rcon:chat:{serverId}` for command, `chat_keyword` and `!report` handling (outside `handleChat`; see [worker-log-ingest](../workers/log-ingest/api.md#chat-reactions-from-rcon-rconchatserverid)).
 - Both consumers call `handleChat` without awaiting and attach a `.catch` that logs. The API subscribes to `live-bus` and forwards `chat.message` frames to browsers ([`live-bus`](../live-bus/README.md)).
 
 ## Flow
@@ -42,7 +42,7 @@ No environment variables. Constructor tunables: `ChatFlagDetector` `ttlMs` 5 000
 
 ## Testing
 
-Unit tests with hand-written stubs (`packages/chat-ingest/test/store.test.ts`, `flag-rules.test.ts`); no Postgres or Redis. Real insert and identity behavior is covered by `apps/workers/log-ingest/test/chat-store.test.ts`, `chat-log.test.ts` and `chat-flag-detector.test.ts` against a real Postgres (`chat-store.test.ts` throws without `DATABASE_URL`; use the isolated database from [local-test-setup.md](../../development/local-test-setup.md)).
+Unit tests with hand-written stubs (`packages/chat-ingest/test/store.test.ts`, `flag-rules.test.ts`); no Postgres or Redis. Real insert and identity behavior is covered by `apps/workers/test/log-ingest/chat-store.test.ts`, `chat-log.test.ts` and `chat-flag-detector.test.ts` against a real Postgres (`chat-store.test.ts` throws without `DATABASE_URL`; use the isolated database from [local-test-setup.md](../../development/local-test-setup.md)).
 
 ```bash
 pnpm --filter @squad/chat-ingest exec vitest run

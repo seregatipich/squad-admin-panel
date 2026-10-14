@@ -20,7 +20,7 @@ Every hour rebuilds the daily rollups derived from `player_sessions` for the two
 
 ## Code
 
-Worker: [`src/index.ts`](../../../../apps/workers/presence-daily/src/index.ts) (uses `runWorker` from `@squad/worker-kit`, Postgres pool `max: 1`, Redis optional). SQL lives in `packages/db`: [`presence/daily.ts`](../../../../packages/db/src/presence/daily.ts), [`statistics/daily.ts`](../../../../packages/db/src/statistics/daily.ts), [`coplay/aggregate.ts`](../../../../packages/db/src/coplay/aggregate.ts), [`economy/accrual.ts`](../../../../packages/db/src/economy/accrual.ts).
+Worker: [`src/index.ts`](../../../../apps/workers/src/presence-daily/index.ts) (uses `runWorker` from `@squad/worker-kit`, Postgres pool `max: 1`, Redis optional). SQL lives in `packages/db`: [`presence/daily.ts`](../../../../packages/db/src/presence/daily.ts), [`statistics/daily.ts`](../../../../packages/db/src/statistics/daily.ts), [`coplay/aggregate.ts`](../../../../packages/db/src/coplay/aggregate.ts), [`economy/accrual.ts`](../../../../packages/db/src/economy/accrual.ts).
 
 ## Runtime
 

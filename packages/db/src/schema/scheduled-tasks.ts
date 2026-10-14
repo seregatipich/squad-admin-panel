@@ -39,8 +39,8 @@ export interface ScheduledTaskParams {
 }
 
 /**
- * scheduled_tasks: general server actions run on a schedule by `@squad/worker-scheduler`
- * (`apps/workers/scheduler/src/scheduled-task-tick.ts`) and managed via
+ * scheduled_tasks: general server actions run on a schedule by `worker-scheduler`
+ * (`apps/workers/src/scheduler/scheduled-task-tick.ts`) and managed via
  * `/api/v1/servers/:id/scheduled-tasks`.
  */
 export const scheduledTasks = pgTable(

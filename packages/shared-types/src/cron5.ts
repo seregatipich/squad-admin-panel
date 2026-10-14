@@ -3,7 +3,7 @@
  * day-of-week`), evaluated in UTC. No `cron-parser` dependency: this single
  * pure module is shared by the scheduled-task API validation
  * (`apps/api/src/routes/server-scheduled-tasks.ts`) and the scheduler worker
- * tick (`apps/workers/scheduler/src/scheduled-task-tick.ts`) so both agree on
+ * tick (`apps/workers/src/scheduler/scheduled-task-tick.ts`) so both agree on
  * identical semantics.
  *
  * Supported syntax per field: `*`, a single integer, a comma-separated list

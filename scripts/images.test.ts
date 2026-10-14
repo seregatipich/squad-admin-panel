@@ -181,9 +181,7 @@ describe('image runtime dependencies', () => {
     const directories = [
       'apps/api',
       ...readdirSync(path.join(REPOSITORY_ROOT, 'packages')).map((name) => `packages/${name}`),
-      ...readdirSync(path.join(REPOSITORY_ROOT, 'apps/workers')).map(
-        (name) => `apps/workers/${name}`,
-      ),
+      'apps/workers',
     ].filter(
       (directory) =>
         existsSync(path.join(REPOSITORY_ROOT, directory, 'package.json')) &&

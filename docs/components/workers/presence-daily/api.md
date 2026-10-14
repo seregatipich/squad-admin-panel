@@ -1,6 +1,6 @@
 # worker-presence-daily - API surface
 
-No HTTP surface, no bridge RPC. Exports of [`src/index.ts`](../../../../apps/workers/presence-daily/src/index.ts) (the worker only starts when the module is the entry script): `PresenceTickDeps` (`{ sql, diag, now? }`), `runPresenceDailyTick`, `runEconomyAccrual` (each day in its own `try`), `runCoplayFullRebuild` (failures reported, never thrown).
+No HTTP surface, no bridge RPC. Exports of [`src/index.ts`](../../../../apps/workers/src/presence-daily/index.ts) (the worker only starts when the module is the entry script): `PresenceTickDeps` (`{ sql, diag, now? }`), `runPresenceDailyTick`, `runEconomyAccrual` (each day in its own `try`), `runCoplayFullRebuild` (failures reported, never thrown).
 
 ## Redis
 

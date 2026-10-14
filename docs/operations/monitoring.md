@@ -1,6 +1,6 @@
 # Monitoring
 
-Observability is deliberately minimal: two capped Redis Streams (logs, metrics), worker heartbeat keys, and the audit log. No Prometheus, Grafana or external push; the API keeps an in-process `@prometheus-io/client` registry at `GET /metrics` (route-template labels only, needs `host:metrics`, not routed by Caddy). Rationale: [decisions.md](../architecture/decisions.md#observability-two-capped-redis-streams-and-a-pino-sink). Operator alerting is built into the panel: alert rules (`/api/v1/alert-rules`) are evaluated by `worker-log-ingest` against log-derived events, stored in `alert_events`, pushed to the UI as `alert.triggered` and delivered by e-mail and web push (`apps/workers/log-ingest/src/alerts/`). `worker-discord` relays server events to webhooks and is not an alert channel.
+Observability is deliberately minimal: two capped Redis Streams (logs, metrics), worker heartbeat keys, and the audit log. No Prometheus, Grafana or external push; the API keeps an in-process `@prometheus-io/client` registry at `GET /metrics` (route-template labels only, needs `host:metrics`, not routed by Caddy). Rationale: [decisions.md](../architecture/decisions.md#observability-two-capped-redis-streams-and-a-pino-sink). Operator alerting is built into the panel: alert rules (`/api/v1/alert-rules`) are evaluated by `worker-log-ingest` against log-derived events, stored in `alert_events`, pushed to the UI as `alert.triggered` and delivered by e-mail and web push (`apps/workers/src/log-ingest/alerts/`). `worker-discord` relays server events to webhooks and is not an alert channel.
 
 ## Panel logs
 
@@ -17,7 +17,7 @@ Stream `host:metrics` (`MAXLEN ~ 5760`, 24 h at 4 samples/min): `worker-metrics-
 
 ## Redis memory
 
-Redis runs with `maxmemory 768mb` and `noeviction`, so once full every `XADD` (logs, metrics, diag events) fails. `worker-metrics-sampler` reads `INFO memory` about once a minute (`apps/workers/metrics-sampler/src/redis-memory.ts`) and emits a `redis.memory.high` diag event (`warn`, payload `used_bytes`, `max_bytes`, `ratio`) when usage reaches 80%; it repeats at most hourly and re-arms below the threshold. Find it with `SELECT ts, message FROM diagnostic_events WHERE kind = 'redis.memory.high' ORDER BY ts DESC`. `diag:queue` is transient (`worker-diag-flush` `XDEL`s after the committed insert; the producers' `MAXLEN ~ 100000` only bounds it if the flusher stalls). `panel:logs` keeps its cap on purpose: `GET /api/v1/logs` pages through the whole stream and the export reads all of it.
+Redis runs with `maxmemory 768mb` and `noeviction`, so once full every `XADD` (logs, metrics, diag events) fails. `worker-metrics-sampler` reads `INFO memory` about once a minute (`apps/workers/src/metrics-sampler/redis-memory.ts`) and emits a `redis.memory.high` diag event (`warn`, payload `used_bytes`, `max_bytes`, `ratio`) when usage reaches 80%; it repeats at most hourly and re-arms below the threshold. Find it with `SELECT ts, message FROM diagnostic_events WHERE kind = 'redis.memory.high' ORDER BY ts DESC`. `diag:queue` is transient (`worker-diag-flush` `XDEL`s after the committed insert; the producers' `MAXLEN ~ 100000` only bounds it if the flusher stalls). `panel:logs` keeps its cap on purpose: `GET /api/v1/logs` pages through the whole stream and the export reads all of it.
 
 ## Worker liveness
 

@@ -70,7 +70,7 @@ Merge only when the dispatched `ci` is green. A major bump of the runtime or a d
 
 ## Type-aware lint
 
-`pnpm run lint:types` runs typescript-eslint with type information over `apps/api`, `apps/web`, `apps/workers/*` and `packages/*`, four packages at a time (`PNPM_WORKSPACE_CONCURRENCY` overrides), zero warnings. It runs after `typecheck` because it needs the declaration output, and catches what Biome does not (floating promises, async timer callbacks, non-exhaustive `switch`, `any` from `JSON.parse`). Rules and the suppression policy: [code-style.md](code-style.md#type-aware-lint-typescript-eslint). A cold run of one package takes one to six minutes, so the pre-push checklist does not run it; run it locally with `pnpm run lint:types` or `pnpm --filter <pkg> exec eslint src`.
+`pnpm run lint:types` runs typescript-eslint with type information over `apps/api`, `apps/web`, `apps/workers` and `packages/*`, four packages at a time (`PNPM_WORKSPACE_CONCURRENCY` overrides), zero warnings. It runs after `typecheck` because it needs the declaration output, and catches what Biome does not (floating promises, async timer callbacks, non-exhaustive `switch`, `any` from `JSON.parse`). Rules and the suppression policy: [code-style.md](code-style.md#type-aware-lint-typescript-eslint). A cold run of one package takes one to six minutes, so the pre-push checklist does not run it; run it locally with `pnpm run lint:types` or `pnpm --filter <pkg> exec eslint src`.
 
 ## Local pre-check
 

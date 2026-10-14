@@ -1,11 +1,11 @@
 # Testing
 
-The Vitest config provisions a migrated template database once per run and gives every worker slot its own clone and Redis database, so the suite needs Postgres and Redis. Build first (the contract test starts `dist/index.js`):
+The Vitest config provisions a migrated template database once per run and gives every worker slot its own clone and Redis database, so the suite needs Postgres and Redis. Build first (the contract test starts `dist/role-expirer/index.js`):
 
 ```bash
 eval "$(bash scripts/new-test-db.sh role-expirer)"
-pnpm --filter @squad/worker-role-expirer build
-pnpm --filter @squad/worker-role-expirer exec vitest run
+pnpm --filter @squad/workers build
+pnpm --filter @squad/workers exec vitest run --project role-expirer
 ```
 
 - `tick.test.ts`, `reminders.test.ts` and `renewal.test.ts` use injected dependencies and need no services.

@@ -41,7 +41,7 @@ Monaco loads from the vendored `/monaco/vs` ([configuration](configuration.md#mo
 
 ## Map auto-vote (`/servers/:id/map-vote`)
 
-Controls which layer the panel sets next. It writes **nothing** to the game server's `.cfg` files; the decision lives in the panel DB and is applied over RCON with `AdminSetNextLayer`, sent once per match by the scheduler tick (`apps/workers/scheduler/src/map-vote-tick.ts`), so it also works for external servers. File-based rotation is the separate «Ротация» screen (`/servers/:id/rotation`), which rewrites `LayerRotation.cfg`.
+Controls which layer the panel sets next. It writes **nothing** to the game server's `.cfg` files; the decision lives in the panel DB and is applied over RCON with `AdminSetNextLayer`, sent once per match by the scheduler tick (`apps/workers/src/scheduler/map-vote-tick.ts`), so it also works for external servers. File-based rotation is the separate «Ротация» screen (`/servers/:id/rotation`), which rewrites `LayerRotation.cfg`.
 
 | Field | Stored in | Effect |
 |---|---|---|

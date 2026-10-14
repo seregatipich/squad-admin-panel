@@ -137,7 +137,7 @@ SquadJS owns the planner and any runtime vote; the panel owns review, thresholds
 
 ## Server scheduled tasks
 
-Definitions are run by `@squad/worker-scheduler`; these routes manage definitions and show run history. A task fires on a one-off `scheduled_at` or a recurring 5-field UTC cron `recurrence`. Reads need panel access; mutations are gated per `task_type`: `restart` → `server:restart`; `set_next_layer`/`change_layer` → Squad `changemap`; `broadcast` → Squad `chat` **and** `role:edit`.
+Definitions are run by `worker-scheduler`; these routes manage definitions and show run history. A task fires on a one-off `scheduled_at` or a recurring 5-field UTC cron `recurrence`. Reads need panel access; mutations are gated per `task_type`: `restart` → `server:restart`; `set_next_layer`/`change_layer` → Squad `changemap`; `broadcast` → Squad `chat` **and** `role:edit`.
 
 | Method | Path | Behaviour |
 |---|---|---|

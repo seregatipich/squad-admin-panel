@@ -23,7 +23,7 @@ It also prunes the unpartitioned journal tables (`pruneJournalTables`, `src/rete
 ## Code location
 
 ```
-apps/workers/event-partition/src/
+apps/workers/src/event-partition/
   index.ts      - hourly loop, Postgres connection, heartbeat, partition rotation
   retention.ts  - journal-table retention (pruneJournalTables, JOURNAL_RETENTION)
 ```

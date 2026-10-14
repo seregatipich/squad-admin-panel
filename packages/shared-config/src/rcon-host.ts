@@ -6,7 +6,7 @@
  * panel services so the same Squad listener is reachable from both
  * planes:
  *   - apps/api          (compose bridge network)  → host.docker.internal
- *   - apps/workers/rcon (--network host)          → 127.0.0.1
+ *   - apps/workers/src/rcon (--network host)          → 127.0.0.1
  *
  * An explicit non-null value in credentials always wins — that's the
  * escape hatch for pinning a remote Squad instance.

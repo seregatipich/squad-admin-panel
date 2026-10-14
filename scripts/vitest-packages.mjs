@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
  * Package directory globs of the workspace.
  *
  * @param {string} root - Repository root.
- * @returns {string[]} Patterns such as `apps/*` or `apps/workers/*`.
+ * @returns {string[]} Patterns such as `apps/*` or `packages/*`.
  */
 function workspacePatterns(root) {
   const yaml = readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8');

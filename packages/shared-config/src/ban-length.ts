@@ -1,6 +1,6 @@
 /**
  * Shared `AdminBan` duration syntax (see `buildAdminBanCommand` in
- * `apps/workers/rcon/src/commands.ts`): a bare number of days, or a number followed by a unit
+ * `apps/workers/src/rcon/commands.ts`): a bare number of days, or a number followed by a unit
  * suffix (`s`/`m`/`h`/`d`/`w`/`M`/`y`). A bare `0` means permanent.
  *
  * Both capture groups (amount, unit) are exposed for callers that resolve the duration (see

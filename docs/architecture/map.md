@@ -21,7 +21,7 @@ browser ─▶ Caddy ─┬─▶ web (Next.js 16)
                           │  ▲               ▲
                           │  └── Redis ◀─────┤  Streams, pub/sub, heartbeats
                           ▼                  │
-              workers (apps/workers/*) ──────┘
+              workers (apps/workers) ────────┘
                           │
    unix socket /run/panel-host-bridge/bridge.sock
                           ▼
@@ -35,7 +35,7 @@ browser ─▶ Caddy ─┬─▶ web (Next.js 16)
 |---|---|
 | `apps/api` | Fastify 5 HTTP + WebSocket API: `src/server.ts`, `src/plugins/`, `src/routes/`, `src/lib/` |
 | `apps/web` | Next.js 16 App Router dashboard, Russian-only UI; route groups `(dashboard)`, `(me)`, `(public)`, plus `login` and `setup` |
-| `apps/workers/*` | One deployable per directory; `_test-shared` holds the shared contract test |
+| `apps/workers` | One package (`@squad/workers`): one deployable per `src/<worker>/`, its tests in `test/<worker>/`; `test/_shared` holds the shared contract test |
 | `apps/bridge` | Go host daemon (`cmd/panel-host-bridge`, `internal/{auth,fsx,handlers,metrics,rpc,runner,sysd,validate}`) |
 | `packages/` | `db`, `shared-types`, `shared-config`, `diag`, `bridge-client`, `chat-ingest`, `steam-api` |
 | `docker/` | Dockerfiles (`api`, `web`, `worker`, `restic`, ...), `compose.base.yml` (every service) extended by `compose.yml` (install) and `compose.stand.yml` (dev stand), `compose.local.yml` (local dev overlay), the `Caddyfile` of both, `rnsquadjs/` sidecar overlay ([deployment.md](../operations/deployment.md#compose-files)) |
@@ -59,7 +59,7 @@ No server-state library: pages use `useState`/`useEffect`, inline `fetch('/api/v
 
 ## Workers (`apps/workers`)
 
-Independent deployables that share types, not code. Each `src/index.ts` hand-rolls env, Postgres, Redis, `createDiag`, optionally the bridge, `startHeartbeat`, signal handling and a tick loop; copy-paste between workers is deliberate. All build from `docker/worker.Dockerfile` with `ARG WORKER`. Health is Redis-only (`worker:heartbeat:<name>`, TTL 30 s) and no worker opens a port. The heartbeat and SIGTERM contract is tested by `apps/workers/_test-shared/contract.ts`. Directory list: `ls apps/workers`.
+Independent deployables that share types, not code. Each `src/<worker>/index.ts` (in the one `@squad/workers` package) hand-rolls env, Postgres, Redis, `createDiag`, optionally the bridge, `startHeartbeat`, signal handling and a tick loop; copy-paste between workers is deliberate. All build from `docker/worker.Dockerfile` with `ARG WORKER`. Health is Redis-only (`worker:heartbeat:<name>`, TTL 30 s) and no worker opens a port. The heartbeat and SIGTERM contract is tested by `apps/workers/test/_shared/contract.ts`. Directory list: `ls apps/workers/src`.
 
 | Group | Workers |
 |---|---|

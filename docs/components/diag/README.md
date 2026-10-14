@@ -40,4 +40,4 @@ Types and constants are in [`types.ts`](../../../packages/diag/src/types.ts); `D
 
 ## Testing
 
-`packages/diag/test/emit.test.ts` uses `vi.fn()` stubs for `xadd` and the logger (no Redis): it asserts the stream key, `MAXLEN`, field serialization (payload as JSON) and that a rejecting `xadd` results in `log.warn` without throwing. Real-Redis and flush coverage live in `apps/workers/diag-flush/test/`. Run: `pnpm --filter @squad/diag test`. See [testing](../../development/testing.md).
+`packages/diag/test/emit.test.ts` uses `vi.fn()` stubs for `xadd` and the logger (no Redis): it asserts the stream key, `MAXLEN`, field serialization (payload as JSON) and that a rejecting `xadd` results in `log.warn` without throwing. Real-Redis and flush coverage live in `apps/workers/test/diag-flush/`. Run: `pnpm --filter @squad/diag test`. See [testing](../../development/testing.md).

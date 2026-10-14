@@ -15,7 +15,7 @@ import {
 } from './harness.js';
 
 // Mirrors the exact line grammar `parseSquadBansCfg` (CBAN-2,
-// apps/workers/ban-sync/src/adapters/squad-bans-cfg.ts) consumes — replicated
+// apps/workers/src/ban-sync/adapters/squad-bans-cfg.ts) consumes — replicated
 // inline rather than importing the worker package (not a dependency of
 // @squad/api) to prove our squad_cfg output round-trips through it.
 const SQUAD_BANS_CFG_LINE_PATTERN =

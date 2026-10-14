@@ -36,4 +36,4 @@ The service `worker-diag-flush` (see `docker/compose.yml`) needs neither the bri
 - Replicas: consumers in the group see disjoint entries and the pid suffix keeps names unique; a dead replica's pending entries are taken over by the reclaim sweep.
 - `BLOCK_MS` is not env-configurable.
 
-Local run: `DATABASE_URL=... REDIS_URL=... pnpm --filter @squad/worker-diag-flush dev`.
+Local run: `DATABASE_URL=... REDIS_URL=... WORKER=diag-flush pnpm --filter @squad/workers dev`.

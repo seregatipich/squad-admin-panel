@@ -20,7 +20,7 @@ Not in scope: arbitrary inbound RCON commands (only the P0 allow-list), containe
 
 ## Code location
 
-`apps/workers/rcon/`: `src/index.ts` (entry, reconcile loop), `src/supervisor.ts` + `src/supervisor/` (`per-server.ts` connect loop and backoff, `server-poller.ts` refreshes and sessions, `status-publisher.ts` status/roster/squads writes, `seeding-tracker.ts`, `squad-history.ts`, `admin-command-queue.ts`, `a2s-probe.ts`), `client.ts` (TCP and framing), `commands.ts` (command queue), `protocol.ts`, `parse-*.ts`, `persist.ts`; tests in `test/`.
+`apps/workers/src/rcon/`: `src/index.ts` (entry, reconcile loop), `src/supervisor.ts` + `src/supervisor/` (`per-server.ts` connect loop and backoff, `server-poller.ts` refreshes and sessions, `status-publisher.ts` status/roster/squads writes, `seeding-tracker.ts`, `squad-history.ts`, `admin-command-queue.ts`, `a2s-probe.ts`), `client.ts` (TCP and framing), `commands.ts` (command queue), `protocol.ts`, `parse-*.ts`, `persist.ts`; tests in `test/rcon/`.
 
 Dependencies: `@squad/db`, `@squad/diag`, `@squad/shared-config`, `@squad/shared-types`, `@squad/worker-kit` (`BoundedChain`), `ioredis`, `pino`. The API reads `rcon:status:{id}` and writes `rcon:commands:{id}`; the web shows the RCON state badge via the API.
 

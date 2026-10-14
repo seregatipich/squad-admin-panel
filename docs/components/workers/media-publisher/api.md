@@ -15,7 +15,7 @@ Served by [`apps/api/src/routes/media-publications.ts`](../../../../apps/api/src
 
 ## Code surface
 
-`runMediaPublisherTick(deps)` in [`src/tick.ts`](../../../../apps/workers/media-publisher/src/tick.ts) returns `{ claimed, published, retried, failed, skipped, released }`; `computeBackoffMs(attempts) = min(60 s * 2^(attempts - 1), 6 h)`; `MEDIA_PUBLISH_*` constants hold the backoff, retry budget, lease and delays. `createMediaPublisherDeps(db, options)` in [`src/deps.ts`](../../../../apps/workers/media-publisher/src/deps.ts) builds the publishers and DB operations. `createTelegramPublisher`, `telegramMessageUrl`, `createYouTubePublisher`, `msUntilQuotaReset`, `isQuotaError` live in `src/publishers/`; `redactSecrets(message, secrets)` replaces each secret of 8+ characters with `[redacted]`.
+`runMediaPublisherTick(deps)` in [`src/tick.ts`](../../../../apps/workers/src/media-publisher/tick.ts) returns `{ claimed, published, retried, failed, skipped, released }`; `computeBackoffMs(attempts) = min(60 s * 2^(attempts - 1), 6 h)`; `MEDIA_PUBLISH_*` constants hold the backoff, retry budget, lease and delays. `createMediaPublisherDeps(db, options)` in [`src/deps.ts`](../../../../apps/workers/src/media-publisher/deps.ts) builds the publishers and DB operations. `createTelegramPublisher`, `telegramMessageUrl`, `createYouTubePublisher`, `msUntilQuotaReset`, `isQuotaError` live in `src/publishers/`; `redactSecrets(message, secrets)` replaces each secret of 8+ characters with `[redacted]`.
 
 A publisher is `(job) => Promise<PublishOutcome>`: `{ ok: true, externalId, externalUrl }` (`externalUrl` may be `null`) or `{ ok: false, retryable, error, quota?, retryAfterMs?, uploadSessionUrl? }`.
 

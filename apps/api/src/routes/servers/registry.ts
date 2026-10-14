@@ -101,7 +101,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
           const blob = encrypt(app.encryptionKey, rconPassword);
           // Leave rconHost unset so each downstream caller (api vs worker-rcon)
           // resolves it against its own RCON_HOST_DEFAULT env var at connect
-          // time — see apps/workers/rcon/src/index.ts reconcile() and
+          // time — see apps/workers/src/rcon/index.ts reconcile() and
           // server-configs.ts reloadServerConfig().
           await tx.insert(serverCredentials).values({
             serverId: id,

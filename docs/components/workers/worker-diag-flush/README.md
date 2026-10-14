@@ -1,6 +1,6 @@
 # worker-diag-flush
 
-Drains the `diag:queue` Redis Stream into the partitioned Postgres table `diagnostic_events` in batches. It is the durable consumer half of [`@squad/diag`](../../diag/README.md): producers (API, workers, the bridge via journald) `XADD` events, this worker reads them with `XREADGROUP` and inserts them so the diagnostic bundle can serve historical queries. Code: `apps/workers/diag-flush/` (directory name; package `@squad/worker-diag-flush`).
+Drains the `diag:queue` Redis Stream into the partitioned Postgres table `diagnostic_events` in batches. It is the durable consumer half of [`@squad/diag`](../../diag/README.md): producers (API, workers, the bridge via journald) `XADD` events, this worker reads them with `XREADGROUP` and inserts them so the diagnostic bundle can serve historical queries. Code: `apps/workers/src/diag-flush/` (directory name; package `worker-diag-flush`).
 
 ## Responsibilities
 

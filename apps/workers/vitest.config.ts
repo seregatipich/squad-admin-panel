@@ -1,0 +1,127 @@
+/**
+ * The one Vitest config of `@squad/workers`: a test project per worker, named after
+ * its directory, so each suite keeps the setup it ran with as a package of its own.
+ *
+ * Three shapes of suite:
+ * - `plainWorker`: nothing beyond the repo `.env` defaults (`load-env.ts`).
+ * - `ban-sync`: adds a Redis logical database per Vitest worker slot.
+ * - `cloneDbWorker`: a global setup migrates one template database per run and
+ *   project (`test/<worker>/global-setup.ts`); every worker slot gets its own clone
+ *   of it and its own Redis database, so the project's files run in parallel
+ *   without sharing rows, streams or heartbeat keys. The shared
+ *   `database-isolation.regression.test.ts` runs inside each of these projects.
+ *
+ * Projects do not inherit the root `test` options (no `extends: true`, whose merge
+ * would concatenate `include` and `setupFiles`), so each one is spelled out below.
+ * Coverage is global; per-worker thresholds are keyed by the worker's `src` glob.
+ */
+import { defineConfig, type TestProjectInlineConfiguration } from 'vitest/config';
+
+// Every worker slot holds its own database clone, Redis database and connection
+// pools, so the slot count is what a run costs the shared servers; CI lowers it
+// through VITEST_MAX_FORKS when several packages run at once. It also stays at or
+// below the seven Redis databases `redis-per-worker.ts` hands out.
+const maxWorkers = Number(process.env.VITEST_MAX_FORKS) || 4;
+
+const LOAD_ENV = 'test/_shared/load-env.ts';
+const REDIS_PER_WORKER = 'test/_shared/redis-per-worker.ts';
+const CLONE_PER_WORKER = '../../packages/db/test/helpers/clone-per-worker.ts';
+const DATABASE_ISOLATION_TEST = 'test/_shared/database-isolation.regression.test.ts';
+const TEST_FILES = '**/*.{test,spec}.?(c|m)[jt]s?(x)';
+
+type ProjectTestOptions = NonNullable<TestProjectInlineConfiguration['test']>;
+
+/**
+ * A project running `test/<name>/` with the options every worker suite shares.
+ *
+ * @param name - The worker's directory under `src/` and `test/`.
+ * @param options - Options added to (or replacing) the shared ones.
+ * @returns The inline project configuration.
+ */
+function workerProject(name: string, options: ProjectTestOptions): TestProjectInlineConfiguration {
+  return {
+    test: {
+      name,
+      include: [`test/${name}/${TEST_FILES}`],
+      exclude: ['**/node_modules/**', '**/dist/**'],
+      clearMocks: false,
+      testTimeout: 40_000,
+      ...options,
+    },
+  };
+}
+
+/** A worker whose suite needs only the repo `.env` defaults. */
+function plainWorker(name: string, options: ProjectTestOptions = {}) {
+  return workerProject(name, { setupFiles: [LOAD_ENV], ...options });
+}
+
+/** A worker whose files run on per-slot clones of a migrated template database. */
+function cloneDbWorker(name: string, options: ProjectTestOptions = {}) {
+  return workerProject(name, {
+    include: [`test/${name}/${TEST_FILES}`, DATABASE_ISOLATION_TEST],
+    pool: 'forks',
+    maxWorkers,
+    globalSetup: [`test/${name}/global-setup.ts`],
+    hookTimeout: 120_000,
+    setupFiles: [LOAD_ENV, CLONE_PER_WORKER, REDIS_PER_WORKER],
+    sequence: { concurrent: false },
+    ...options,
+  });
+}
+
+/** Coverage options of the workers that enforce thresholds, per `src/<worker>/**` glob. */
+const COVERAGE_THRESHOLDS = {
+  'src/log-ingest/**': { lines: 31, functions: 68, branches: 74, statements: 31 },
+  'src/metrics-sampler/**': { lines: 34, functions: 62, branches: 55, statements: 34 },
+  'src/rcon/**': { lines: 85, functions: 68, branches: 77, statements: 85 },
+};
+
+export default defineConfig({
+  test: {
+    maxWorkers,
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'lcov', 'json-summary'],
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.test.ts', 'src/**/*.d.ts', 'src/**/types.ts'],
+      thresholds: COVERAGE_THRESHOLDS,
+      reportsDirectory: './coverage',
+    },
+    projects: [
+      // Package-wide checks such as test/worker-boundaries.test.ts.
+      { test: { name: 'layout', include: ['test/*.test.ts'] } },
+      plainWorker('audit-archiver'),
+      cloneDbWorker('automation'),
+      // Each worker slot gets its own Redis database: `contract.test.ts` and
+      // `shutdown.regression.test.ts` both spawn the worker, which shares one
+      // heartbeat key and one manual-queue stream across processes.
+      workerProject('ban-sync', {
+        pool: 'forks',
+        maxWorkers,
+        setupFiles: [LOAD_ENV, REDIS_PER_WORKER],
+      }),
+      cloneDbWorker('clan-guard'),
+      // The integration files share one database: a tick enqueues a sync for
+      // every active server, which races another file deleting its server.
+      plainWorker('clan-priority-expirer', { fileParallelism: false }),
+      plainWorker('config-sync'),
+      plainWorker('diag-flush'),
+      plainWorker('discord'),
+      // `contract.test.ts` boots the real worker, whose startup partition tick
+      // recreates the partitions `partition.test.ts` drops and asserts on; on
+      // per-slot clones the two only meet one after another in the same slot.
+      cloneDbWorker('event-partition'),
+      plainWorker('leaderboard-aggregator'),
+      cloneDbWorker('log-ingest', { testTimeout: 10_000 }),
+      plainWorker('media-publisher'),
+      plainWorker('metrics-sampler', { testTimeout: 10_000 }),
+      plainWorker('presence-daily'),
+      cloneDbWorker('rcon', { testTimeout: 10_000 }),
+      cloneDbWorker('role-expirer'),
+      plainWorker('scheduler'),
+      cloneDbWorker('seed-reward'),
+      plainWorker('steam-refresh'),
+    ],
+  },
+});

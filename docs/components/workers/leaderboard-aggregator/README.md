@@ -18,7 +18,7 @@ Rebuilds the materialised leaderboard aggregates every 15 minutes by default: `p
 
 ## Code location
 
-Worker: [`src/index.ts`](../../../../apps/workers/leaderboard-aggregator/src/index.ts) (tick, backfill, cache invalidation, `runWorker` wiring). The SQL lives in `packages/db`: [`leaderboard/aggregate.ts`](../../../../packages/db/src/leaderboard/aggregate.ts), [`leaderboard/season.ts`](../../../../packages/db/src/leaderboard/season.ts), [`economy/accruals-aggregate.ts`](../../../../packages/db/src/economy/accruals-aggregate.ts).
+Worker: [`src/index.ts`](../../../../apps/workers/src/leaderboard-aggregator/index.ts) (tick, backfill, cache invalidation, `runWorker` wiring). The SQL lives in `packages/db`: [`leaderboard/aggregate.ts`](../../../../packages/db/src/leaderboard/aggregate.ts), [`leaderboard/season.ts`](../../../../packages/db/src/leaderboard/season.ts), [`economy/accruals-aggregate.ts`](../../../../packages/db/src/economy/accruals-aggregate.ts).
 
 Depends on `@squad/db`, `@squad/worker-kit` (lifecycle, heartbeat, diag, shutdown), `postgres` (pool of one), `ioredis` (optional: `redis: { optional: true }`, but compose always sets `REDIS_URL`).
 

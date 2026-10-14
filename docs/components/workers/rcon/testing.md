@@ -1,14 +1,14 @@
 # worker-rcon — Testing
 
 ```bash
-pnpm --filter @squad/worker-rcon test
+pnpm --filter @squad/workers exec vitest run --project rcon
 ```
 
-Tests live in `apps/workers/rcon/test/`. General test tiers and local setup: [testing.md](../../../development/testing.md), [local-test-setup.md](../../../development/local-test-setup.md).
+Tests live in `apps/workers/test/rcon/`. General test tiers and local setup: [testing.md](../../../development/testing.md), [local-test-setup.md](../../../development/local-test-setup.md).
 
 - `*.integration.test.ts` files need real Postgres and Redis (persist, kit time, sessions, status publisher, roster format change, squad history, chat broadcast); the rest are unit tests.
 - `supervisor*.test.ts` and `supervisor-diag.test.ts` drive the connect loop against an in-process `net.createServer()` fixture that speaks the Squad two-packet AUTH dance.
-- `contract.test.ts` is the shared heartbeat/SIGTERM subprocess contract (Redis DB 14, spawns `dist/index.js`, so build first).
+- `contract.test.ts` is the shared heartbeat/SIGTERM subprocess contract (Redis DB 14, spawns `dist/rcon/index.js`, so build first).
 - Parser tests use hardcoded Squad v10 output samples; the new (`Party ID` / `Vehicle` / `Tickets`) and old layouts are both pinned.
 - `rcon.disconnected` and `rcon.reconnect_attempt` diag emits are not asserted in unit tests because the backoff sleep makes timing brittle under fake timers.
 - The command queue is at-least-once around the real RCON side effect; only the crash window after the result write is covered (result-key guard).

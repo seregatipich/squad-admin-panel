@@ -17,8 +17,8 @@ export type ChatCommandResponseSource = (typeof CHAT_COMMAND_RESPONSE_SOURCES)[n
 
 /**
  * chat_command_invocations: append-only history of in-game chat commands (`!stats`, `!rules`,
- * `!report`) recognized by `@squad/worker-log-ingest`
- * (`apps/workers/log-ingest/src/chat/commands.ts`) and answered over RCON.
+ * `!report`) recognized by `worker-log-ingest`
+ * (`apps/workers/src/log-ingest/chat/commands.ts`) and answered over RCON.
  */
 export const chatCommandInvocations = pgTable(
   'chat_command_invocations',

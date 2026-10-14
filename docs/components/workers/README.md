@@ -1,6 +1,19 @@
 # Workers
 
-All workers live under [`apps/workers/`](../../../apps/workers/). Each is a standalone Node 26 process that reports liveness via `worker:heartbeat:{name}` (TTL 30 s, [`packages/shared-config/src/heartbeat.ts`](../../../packages/shared-config/src/heartbeat.ts)) and shuts down gracefully on `SIGINT`/`SIGTERM`, including a signal received during the first call to the database, Redis or the bridge. The API aggregates heartbeats at `/api/v1/health/workers`.
+All workers live in one workspace package, `@squad/workers` ([`apps/workers/`](../../../apps/workers/)), and ship as one `workers` image. Each is a standalone Node 26 process that reports liveness via `worker:heartbeat:{name}` (TTL 30 s, [`packages/shared-config/src/heartbeat.ts`](../../../packages/shared-config/src/heartbeat.ts)) and shuts down gracefully on `SIGINT`/`SIGTERM`, including a signal received during the first call to the database, Redis or the bridge. The API aggregates heartbeats at `/api/v1/health/workers`.
+
+## Package layout
+
+| Path | Holds |
+|---|---|
+| `src/<worker>/` | One worker's code; the entry point is `src/<worker>/index.ts` |
+| `test/<worker>/` | That worker's tests |
+| `test/_shared/` | The shared heartbeat/`SIGTERM` contract (`contract.ts`), the Vitest setup files and the database-isolation regression test |
+| `dist/<worker>/index.js` | Build output (`tsconfig.build.json`, `src` only); the workers image runs it from `/app/apps/workers` with `WORKER=<worker>` |
+
+One `package.json`, one `tsconfig.json` (type-checks `src` and `test` without emitting) and one [`vitest.config.ts`](../../../apps/workers/vitest.config.ts) with a project per worker, named after its directory, carrying that worker's setup (global setup and per-slot database clone, Redis database per slot, timeouts, `fileParallelism`). Coverage thresholds are keyed by `src/<worker>/**`. Run one worker's suite with `pnpm --filter @squad/workers exec vitest run --project <worker>`; coverage is global, so use `--coverage` on the whole suite (a single project leaves the other thresholded workers at 0 %).
+
+Workers do not depend on each other: a file under `src/<a>/` never imports from `src/<b>/`. [`test/worker-boundaries.test.ts`](../../../apps/workers/test/worker-boundaries.test.ts) enforces it and also requires every worker to have an entry point, a test directory and a Vitest project. Code two workers need goes into a workspace package such as [`@squad/worker-kit`](#worker-kit).
 
 ## Startup and shutdown contract
 
@@ -8,7 +21,7 @@ Workers with asynchronous startup create `createGracefulShutdownController()` be
 
 ## Worker kit
 
-[`packages/worker-kit`](../../../packages/worker-kit/) holds the lifecycle the periodic workers share. A worker's `src/index.ts` creates its logger with `createWorkerLog(name)` and ends with one `runWorker({ name, log, entrypoint: import.meta.url, ... })` call:
+[`packages/worker-kit`](../../../packages/worker-kit/) holds the lifecycle the periodic workers share. A worker's `src/<worker>/index.ts` creates its logger with `createWorkerLog(name)` and ends with one `runWorker({ name, log, entrypoint: import.meta.url, ... })` call:
 
 - `postgres` / `redis` declare what the worker opens. A missing `DATABASE_URL` or `REDIS_URL` is logged `fatal` and exits `1`; `optional: true` lets the worker run without it (no Redis means no heartbeat and a no-op diag emitter). `postgres.drizzle` builds the Drizzle client as `ctx.db`; `postgres.options` overrides the default `{ max: 4, prepare: false }`. Pools get session timeouts as startup parameters: `WORKER_SESSION_TIMEOUTS` (10 min statement, 60 s lock wait, 10 min idle in a transaction) unless `postgres.timeouts` names another profile (`LONG_JOB_SESSION_TIMEOUTS`: no statement or lock timeout); a `connection` entry in `postgres.options` wins. See [db configuration](../db/configuration.md#session-timeouts).
 - The heartbeat is published with `heartbeatStatus` (default `running`); `<name_with_underscores>.started` / `.stopped` diag events are emitted unless `lifecycleDiag: false`.
@@ -17,7 +30,7 @@ Workers with asynchronous startup create `createGracefulShutdownController()` be
 - The heartbeat reflects tick progress: once intervals are armed, the beat is skipped while any tick has not completed within `staleAfterMs` (default `intervalMs × staleAfterIntervals + timeoutMs`; `staleAfterIntervals` defaults to 3). The API sees `ts` age past `2 × interval` (behind), then a missing key (lost, `worker.heartbeat_lost`). Startup passes and `beforeFirstTick` are exempt.
 - On `SIGINT`/`SIGTERM` the kit clears the intervals, waits for in-flight passes (at most `shutdownTickWaitMs`, default 20 s, then logs `shutdown gave up waiting for in-flight passes` and aborts them), emits `stopped`, stops the heartbeat, closes Postgres and quits Redis. Keep `shutdownTickWaitMs` below the container `stop_grace_period` (30 s for every worker in `docker/compose.yml` and `docker/compose.stand.yml`, 130 s for the scheduler). Importing a worker's entry file from a test does not start it.
 
-Exports for workers with their own loops: `positiveIntEnv(name, fallback)`, `integerEnv(name, fallback, { min, max })` (both fail fast on a malformed value), `requiredEnv(name, log?)` (exits 1 when unset), `createWorkerRedis(url, { commandTimeout, log? })` (shared ioredis options; reconnect delay exponential 400 ms to 2 s, half of each step randomised), `BoundedChain(maxDepth, onDrop)` (serialized promise chain that drops and reports new work past `maxDepth`; worker-rcon's per-server chat queue), `publishEnvelope(redis, envelope)` (XADD to `events:server:<id>` or `events:global`, capped at `EVENT_STREAM_MAXLEN`) and `publishEnvelopeOnce(redis, envelope, dedupGroup)` (adds the producer-side `dedup:<group>:<event_id>` key, written only after the XADD so a failed publish can be retried). Worker `tsconfig.json` files extend [`apps/workers/tsconfig.base.json`](../../../apps/workers/tsconfig.base.json); plain worker `vitest.config.ts` files spread [`_test-shared/vitest.base.ts`](../../../apps/workers/_test-shared/vitest.base.ts).
+Exports for workers with their own loops: `positiveIntEnv(name, fallback)`, `integerEnv(name, fallback, { min, max })` (both fail fast on a malformed value), `requiredEnv(name, log?)` (exits 1 when unset), `createWorkerRedis(url, { commandTimeout, log? })` (shared ioredis options; reconnect delay exponential 400 ms to 2 s, half of each step randomised), `BoundedChain(maxDepth, onDrop)` (serialized promise chain that drops and reports new work past `maxDepth`; worker-rcon's per-server chat queue), `publishEnvelope(redis, envelope)` (XADD to `events:server:<id>` or `events:global`, capped at `EVENT_STREAM_MAXLEN`) and `publishEnvelopeOnce(redis, envelope, dedupGroup)` (adds the producer-side `dedup:<group>:<event_id>` key, written only after the XADD so a failed publish can be retried). Worker `tsconfig.json` files extend [`apps/workers/tsconfig.base.json`](../../../apps/workers/tsconfig.base.json); plain worker `vitest.config.ts` files spread [`test/_shared/vitest.base.ts`](../../../apps/workers/test/_shared/vitest.base.ts).
 
 Workers with a different lifecycle (supervisor, stream consumer, several loops with ordered teardown) keep their own `main()`.
 
@@ -33,11 +46,11 @@ A Redis blip must fail a command, not hang a tick, so worker clients set ioredis
 | `automation`, `diag-flush`, `rcon`, `log-ingest`, `ban-sync`, `discord` main client and their `duplicate()`s | 15 s | They issue `XREADGROUP ... BLOCK` (at most 5 s); the timeout must stay above the longest block window, and `duplicate()` inherits it. |
 | `config-sync` outbox relay client | 5 s (`ADMINS_CFG_RELAY_XADD_TIMEOUT_MS`) | |
 
-Every worker contract test uses [`apps/workers/_test-shared/contract.ts`](../../../apps/workers/_test-shared/contract.ts): it clears the heartbeat key, waits for a new heartbeat, sends `SIGTERM` twice and requires exit code `0`.
+Every worker contract test uses [`apps/workers/test/_shared/contract.ts`](../../../apps/workers/test/_shared/contract.ts): it clears the heartbeat key, waits for a new heartbeat, sends `SIGTERM` twice and requires exit code `0`.
 
 ## Implemented workers
 
-Every directory under `apps/workers/` (except `_test-shared`) has a row here, each with a `worker-<name>` service in `docker/compose.yml`.
+Every directory under `apps/workers/src/` has a row here, each with a `worker-<name>` service in `docker/compose.yml`.
 
 | Worker | Purpose |
 |---|---|
@@ -54,19 +67,19 @@ Every directory under `apps/workers/` (except `_test-shared`) has a row here, ea
 | [clan-guard](./clan-guard/README.md) | Warns then kicks online players wearing a protected clan tag they do not own, via RCON commands queued for worker-rcon |
 | [clan-priority-expirer](./clan-priority-expirer/README.md) | Records expired clan reserved-slot priority windows once and enqueues an Admins.cfg sync per active server |
 | [metrics-sampler](./metrics-sampler/README.md) | Polls `bridge.host_metrics` every 15 s, writes a packed 8-int tuple to the `host:metrics` stream |
-| [worker-diag-flush](./worker-diag-flush/README.md) | Reads the `diag:queue` stream via `XREADGROUP`, batches inserts into `diagnostic_events` (directory `apps/workers/diag-flush/`) |
+| [worker-diag-flush](./worker-diag-flush/README.md) | Reads the `diag:queue` stream via `XREADGROUP`, batches inserts into `diagnostic_events` (directory `apps/workers/src/diag-flush/`) |
 | [media-publisher](./media-publisher/README.md) | Publishes stored media to YouTube/Telegram from the `media_publications` queue, with backoff and YouTube quota deferral |
 | [discord](./discord/README.md) | Event relay to webhooks, panel-role sync to a guild, status-channel rename and read-only slash commands |
 | [automation](./automation/README.md) | Trigger-rule engine: evaluates `automation_rules` against events and executes the matching action |
 | [scheduler](./scheduler/README.md) | Rotation calendar, scheduled tasks, map auto-selection and season finalisation, ticking every 30 s by default |
 | [audit-archiver](./audit-archiver/README.md) | Deployed stub: heartbeat only, archiving of `audit_log` rows older than 90 days is not implemented |
 
-Directories are `apps/workers/<name>/`.
+Directories are `apps/workers/src/<name>/`, tests `apps/workers/test/<name>/`.
 
 ## Adding a worker
 
-1. Create `apps/workers/<name>/` with `package.json`, `tsconfig.json` (`{ "extends": "../tsconfig.base.json" }`), `src/index.ts`, and add `@squad/worker-kit` to its dependencies.
-2. Build `src/index.ts` on `createWorkerLog` and `runWorker`. A worker that cannot use `runWorker` must call `startHeartbeat` from [`shared-config`](../shared-config/README.md) and register `createGracefulShutdownController()` before asynchronous startup, calling `markReady()` before it reports readiness.
-3. Cover heartbeat and repeated `SIGTERM` through the shared contract test.
-4. Define its `worker-<name>` service in `docker/compose.base.yml` and add an `extends` entry to `docker/compose.yml` (with its `build:` and `WORKER` build argument) and to `docker/compose.stand.yml` (with `image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}` and `WORKER: <name>`); `scripts/infra.test.ts` fails when a deployment misses it ([deployment.md](../../operations/deployment.md#compose-files)). Its tests join `pnpm test:cov` and `ci` on their own ([ci.md](../../development/ci.md#jobs)). A worker that needs the bridge socket sets `user: "0:${PANEL_GID:-987}"`: the bridge's `SO_PEERCRED` check looks at the peer's primary GID, and `group_add` groups are not visible across the user-namespace boundary.
+1. Create `apps/workers/src/<name>/index.ts` and `apps/workers/test/<name>/`, add any new dependency to `apps/workers/package.json`, and add a project named `<name>` to `apps/workers/vitest.config.ts` (`test/worker-boundaries.test.ts` fails without one).
+2. Build `src/<name>/index.ts` on `createWorkerLog` and `runWorker`. A worker that cannot use `runWorker` must call `startHeartbeat` from [`shared-config`](../shared-config/README.md) and register `createGracefulShutdownController()` before asynchronous startup, calling `markReady()` before it reports readiness.
+3. Cover heartbeat and repeated `SIGTERM` through the shared contract test (`test/_shared/contract.ts`, spawning `dist/<name>/index.js`).
+4. Define its `worker-<name>` service in `docker/compose.base.yml` and add an `extends` entry to `docker/compose.yml` (with its `build:` and `WORKER` build argument) and to `docker/compose.stand.yml` (with `image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}` and `WORKER: <name>`); `scripts/infra.test.ts` fails when a deployment misses it ([deployment.md](../../operations/deployment.md#compose-files)). Its tests run with the rest of `@squad/workers` in `pnpm test:cov` and `ci` ([ci.md](../../development/ci.md#jobs)). A worker that needs the bridge socket sets `user: "0:${PANEL_GID:-987}"`: the bridge's `SO_PEERCRED` check looks at the peer's primary GID, and `group_add` groups are not visible across the user-namespace boundary.
 5. Document it in `docs/components/workers/<name>/README.md` (plus any further pages the worker needs), add a row to the table above and link it from [`docs/README.md`](../../README.md).

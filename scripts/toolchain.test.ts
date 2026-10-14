@@ -129,7 +129,7 @@ describe('@squad/bridge package scripts', () => {
 });
 
 describe('worker test infrastructure', () => {
-  const SHARED = 'apps/workers/_test-shared';
+  const SHARED = 'apps/workers/test/_shared';
 
   it(
     'hashes the shared worker test code into the worker test task',
@@ -139,7 +139,7 @@ describe('worker test infrastructure', () => {
         'turbo is not installed',
     },
     () => {
-      const worker = '@squad/worker-scheduler';
+      const worker = '@squad/workers';
       const contract = path.join(REPOSITORY_ROOT, SHARED, 'contract.ts');
       const original = readFileSync(contract, 'utf8');
       const hash = (): string => {
@@ -226,13 +226,13 @@ describe('worker test infrastructure', () => {
         if (statSync(file).isDirectory()) return testFiles(file);
         return entry.endsWith('.test.ts') && entry !== 'contract.test.ts' ? [file] : [];
       });
-    const directories = ['apps/workers', 'packages']
-      .flatMap((root) =>
-        readdirSync(path.join(REPOSITORY_ROOT, root)).map((name) =>
-          path.join(REPOSITORY_ROOT, root, name, 'test'),
-        ),
-      )
-      .filter((directory) => existsSync(directory));
+    const directories = [
+      path.join(REPOSITORY_ROOT, 'apps/workers/test'),
+      ...readdirSync(path.join(REPOSITORY_ROOT, 'packages')).map((name) =>
+        path.join(REPOSITORY_ROOT, 'packages', name, 'test'),
+      ),
+    ].filter((directory) => existsSync(directory));
+    assert.ok(directories.some((directory) => directory.endsWith('apps/workers/test')));
     assert.ok(directories.some((directory) => directory.endsWith('packages/db/test')));
 
     const ungated = directories

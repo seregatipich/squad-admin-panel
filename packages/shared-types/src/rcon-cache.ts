@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /**
  * Redis caches `worker-rcon` keeps per server (`rcon:status`, `rcon:roster`,
- * `rcon:squads`; the writer is `apps/workers/rcon/src/supervisor/status-publisher.ts`)
+ * `rcon:squads`; the writer is `apps/workers/src/rcon/supervisor/status-publisher.ts`)
  * and the tolerant readers other services use. A reader never throws on a
  * missing, expired or hand-edited entry: it gets `null` and treats the server
  * as offline or unknown.

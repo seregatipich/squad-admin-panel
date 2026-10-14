@@ -31,7 +31,7 @@ export const servers = pgTable(
     timezone: text('timezone').notNull().default('UTC'),
     isCanary: boolean('is_canary').notNull().default(false),
     /**
-     * Discord channel whose name `apps/workers/discord` rewrites into this server's live status.
+     * Discord channel whose name `apps/workers/src/discord` rewrites into this server's live status.
      * `null` — not configured, and the status-channel tick skips the server entirely.
      */
     statusChannelId: text('status_channel_id'),

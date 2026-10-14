@@ -28,7 +28,6 @@ scripts
 **/e2e
 **/*.test.ts
 **/*.test.tsx
-apps/workers/_test-shared
 # Vendored from the installed monaco-editor during the web build; a stale local
 # copy must not stand in for it.
 apps/web/public/monaco
