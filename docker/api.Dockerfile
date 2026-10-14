@@ -89,8 +89,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends wget ca-certifi
 COPY --from=prod-deps /app /app
 COPY --from=builder /out /app
 WORKDIR /app/apps/api
-# Unprivileged by default (#47): the migrator runs as `node`. The api service
-# overrides this with `user: "0:<panel gid>"` in compose, and says why there.
+# Exports NAME from the file NAME_FILE names (Docker secrets on the stand) and
+# execs the command; with no NAME_FILE it only execs. See the script.
+COPY --chmod=0755 docker/load-secrets-entrypoint.sh /usr/local/bin/load-secrets
+ENTRYPOINT ["/usr/local/bin/load-secrets"]
+# Unprivileged by default (#47): the migrator runs as `node`. Compose sets the
+# api's user to `<uid>:<panel gid>` (a bridge client), and says why there.
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \

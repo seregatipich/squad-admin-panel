@@ -39,6 +39,16 @@ export function temporaryRoot(prefix: string): string {
   return root;
 }
 
+/**
+ * A temporary directory whose path has no spaces, for what the scripts under test restrict to plain
+ * path characters (the stand's secrets directory ends up in an env file that Compose reads).
+ */
+export function plainTemporaryRoot(prefix: string): string {
+  const root = mkdtempSync(path.join(tmpdir(), `${prefix}-`));
+  temporaryRoots.push(root);
+  return root;
+}
+
 export function copyScript(relativePath: string): { root: string; script: string } {
   const root = temporaryRoot('squad-operations');
   const script = path.join(root, relativePath);

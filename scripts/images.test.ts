@@ -91,6 +91,27 @@ describe('Dockerfiles', () => {
     });
   }
 
+  it('starts the api and worker images through the secret loader, and only those', () => {
+    for (const file of NODE_IMAGES) {
+      const runtime = finalStage(read(file));
+      const copied = runtime.some((line) =>
+        line.endsWith('docker/load-secrets-entrypoint.sh /usr/local/bin/load-secrets'),
+      );
+      const entrypoint = runtime.find((line) => line.startsWith('ENTRYPOINT'));
+      if (file === 'docker/web.Dockerfile') {
+        assert.equal(copied, false, file);
+        assert.equal(entrypoint, undefined, file);
+        continue;
+      }
+      assert.ok(copied, file);
+      assert.ok(
+        runtime.some((line) => /^COPY --chmod=0?755 /.test(line)),
+        file,
+      );
+      assert.equal(entrypoint, 'ENTRYPOINT ["/usr/local/bin/load-secrets"]', file);
+    }
+  });
+
   it('the rnsquadjs runtime copies only lib/, node_modules/ and package.json of upstream', () => {
     const copied = finalStage(read('docker/rnsquadjs.Dockerfile'))
       .map((line) => /^COPY --from=upstream (\S+)/.exec(line)?.[1])

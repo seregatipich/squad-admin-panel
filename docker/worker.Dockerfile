@@ -107,7 +107,11 @@ WORKDIR /app/apps/workers
 # GeoLite2 database written by worker-log-ingest (GEOIP_DATA_DIR); owned by the
 # unprivileged user so a named volume mounted here is writable.
 RUN mkdir -p /var/lib/panel-geoip && chown node /var/lib/panel-geoip
-# Unprivileged by default (#47). Compose overrides the user only where a
-# worker needs it: the panel GID for the bridge socket, root for host files.
+# Exports NAME from the file NAME_FILE names (Docker secrets on the stand) and
+# execs the command; with no NAME_FILE it only execs. See the script.
+COPY --chmod=0755 docker/load-secrets-entrypoint.sh /usr/local/bin/load-secrets
+ENTRYPOINT ["/usr/local/bin/load-secrets"]
+# Unprivileged by default (#47). Compose gives every worker the panel GID as
+# its primary group (bridge socket, group-readable secrets).
 USER node
 CMD ["sh", "-c", "test -n \"$WORKER\" || { echo 'WORKER is not set' >&2; exit 64; }; exec node --enable-source-maps \"dist/$WORKER/index.js\""]
