@@ -171,7 +171,6 @@ audit hook writes after a mutating request.
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| GET | `/api/v1/depot` | `server:view` | — |
 | POST | `/api/v1/depot/update` | `server:install` | `depot.update` on `depot` |
 | GET | `/api/v1/depot/progress/ws` | `server:view` | — |
 
@@ -187,7 +186,6 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | GET | `/api/v1/players/:playerId/bonus-balance` | `player:view` | — |
 | GET | `/api/v1/players/:playerId/bonus-transactions` | `player:view` | — |
-| GET | `/api/v1/players/:playerId/bonus-transactions/count` | `player:view` | — |
 | POST | `/api/v1/players/:playerId/bonus-adjustments` | role flag `canManageEconomy` | `player.bonus.adjust` on `player` |
 | GET | `/api/v1/bonus-shop/tiers` | `player:view` | — |
 | POST | `/api/v1/players/:playerId/bonus-purchases` | role flag `canManageEconomy`, `canAssignRoles` | `player.bonus.purchase` on `player` |
@@ -214,7 +212,6 @@ audit hook writes after a mutating request.
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | POST | `/api/v1/host/restart` | `host:manage` | `host.bridge.restart` on `host` |
-| POST | `/api/v1/host/cleanup-orphans` | `host:manage` | `host.cleanup_orphans` on `host` |
 | POST | `/api/v1/host/docker-prune` | `host:manage` | `host.docker_prune` on `host` |
 
 ## host-backup
@@ -364,7 +361,6 @@ audit hook writes after a mutating request.
 | POST | `/api/v1/media/:id/links` | `player:view` | `media.link.attach` on `media_link` |
 | DELETE | `/api/v1/media/:id/links` | signed in | `media.link.detach` on `media_link` |
 | GET | `/api/v1/players/:playerId/media` | `player:view` | — |
-| GET | `/api/v1/moderation-actions/:id/media` | `player:view` | — |
 
 ## media-publications
 
@@ -458,7 +454,6 @@ audit hook writes after a mutating request.
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | GET | `/api/v1/players/:playerId/geo-anomalies` | `player:view` | — |
-| GET | `/api/v1/geo-anomalies` | `player:view` | — |
 
 ## player-links
 
@@ -683,7 +678,6 @@ audit hook writes after a mutating request.
 | PUT | `/api/v1/servers/:serverId/map-vote/candidates` | squad permission `changemap` | `server.map_vote.candidates.write` on `server` |
 | GET | `/api/v1/servers/:serverId/map-vote/preview` | `server:view` | — |
 | GET | `/api/v1/servers/:serverId/map-vote/versions` | `server:view` | — |
-| GET | `/api/v1/servers/:serverId/map-vote/versions/:versionId` | `server:view` | — |
 | POST | `/api/v1/servers/:serverId/map-vote/versions/:versionId/restore` | squad permission `changemap` | `server.map_vote.restore` on `server` |
 | GET | `/api/v1/servers/:serverId/map-vote/picks` | `server:view` | — |
 
