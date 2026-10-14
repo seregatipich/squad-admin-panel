@@ -71,9 +71,12 @@ type Dispatcher struct {
 	// restart. Tests inject a recorder; production leaves it nil and the
 	// real systemctl invocation is used.
 	RestartCommand func() *exec.Cmd
-	// restartDelay overrides restartFlushDelay; tests use this to bring the
-	// observation window down to a few milliseconds.
-	restartDelay time.Duration
+	// restartWait blocks the restart goroutine before it runs the restart
+	// command; production leaves it nil and waits restartFlushDelay. Tests
+	// inject a gate they release themselves, so that "the response is
+	// returned before the command runs" is asserted by ordering rather than
+	// by a wall-clock window the scheduler can overrun.
+	restartWait func()
 
 	// streamChunkBytes overrides fileReadStreamDefaultChunkBytes, the read size
 	// file_read_stream uses when the caller pins no chunk_size. Tests set it so
@@ -186,9 +189,9 @@ func (d *Dispatcher) hostAgentRestart(req *rpc.Request) rpc.Response {
 	DiagLog("bridge", "bridge.host_agent_restart", "info", "host_agent_restart invoked", map[string]any{
 		"request_id": req.ID,
 	})
-	delay := d.restartDelay
-	if delay <= 0 {
-		delay = restartFlushDelay
+	wait := d.restartWait
+	if wait == nil {
+		wait = func() { time.Sleep(restartFlushDelay) }
 	}
 	cmdFactory := d.RestartCommand
 	if cmdFactory == nil {
@@ -197,7 +200,7 @@ func (d *Dispatcher) hostAgentRestart(req *rpc.Request) rpc.Response {
 		}
 	}
 	go func() {
-		time.Sleep(delay)
+		wait()
 		cmd := cmdFactory()
 		if cmd == nil {
 			return
