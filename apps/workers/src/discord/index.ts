@@ -9,9 +9,10 @@ import {
   startHeartbeat,
   tickStaleAfterMs,
 } from '@squad/shared-config';
+import { DEFAULT_RECLAIM_MIN_IDLE_MS } from '@squad/worker-kit';
 import Redis from 'ioredis';
 import pino from 'pino';
-import { DEFAULT_RECLAIM_MIN_IDLE_MS, runNotifyLoop } from './consume.js';
+import { runNotifyLoop } from './consume.js';
 import { positiveIntEnv } from './env.js';
 import { runRoleSyncLoop } from './role-sync-consume.js';
 import type { DeliveryResult, SenderDeps } from './sender.js';

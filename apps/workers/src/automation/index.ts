@@ -63,17 +63,14 @@ async function main() {
   };
 
   let stopped = false;
-  // The loop polls `shouldStop` once per iteration, so a poll is proof of
-  // progress; a loop wedged inside an iteration stops the beats and the key
-  // ages out instead of reporting a healthy consumer.
+  // A loop wedged inside an iteration stops marking progress, so the beats stop
+  // and the key ages out instead of reporting a healthy consumer.
   const loopProgress = createProgressGate({ staleAfterMs: DEFAULT_ITERATION_ALLOWANCE_MS });
   const dispatchLoop = runDispatchLoop({
     redis,
     log,
-    shouldStop: () => {
-      loopProgress.markProgress();
-      return stopped;
-    },
+    shouldStop: () => stopped,
+    onIteration: loopProgress.markProgress,
     onEnvelope: (envelope) =>
       processAutomationEnvelope(runtimeDeps, envelope).then(() => undefined),
   }).catch((err) => {
