@@ -269,7 +269,8 @@ redis_stopped=1
 # AOF, not from dump.rdb. The one-off container moves the live dataset aside,
 # boots a server with AOF off to load the RDB, then CONFIG SET appendonly yes to
 # rewrite the dataset into a fresh AOF. The server takes the service's password,
-# which redis-cli sends from REDISCLI_AUTH. Both waits give up when the server
+# which redis-cli sends from REDISCLI_AUTH (read from the redis_password Docker
+# secret on the stand, which has no such variable). Both waits give up when the server
 # exits or the attempt budget runs out, so a corrupt RDB fails the restore
 # instead of hanging it; every failure puts the moved-aside dataset back.
 "${COMPOSE[@]}" run --rm --no-deps \
@@ -278,6 +279,11 @@ redis_stopped=1
   -e REDIS_REWRITE_ATTEMPTS="${REDIS_REWRITE_ATTEMPTS:-2000}" \
   -T redis sh -c '
   set -e
+  # The stand mounts the password as a Docker secret instead of REDISCLI_AUTH.
+  if [ -z "${REDISCLI_AUTH:-}" ]; then
+    REDISCLI_AUTH="$(cat /run/secrets/redis_password)"
+    export REDISCLI_AUTH
+  fi
   mkdir /data/pre-restore
   for item in appendonlydir dump.rdb; do
     if [ -e "/data/$item" ]; then mv "/data/$item" "/data/pre-restore/$item"; fi

@@ -1,5 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process';
+import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import Redis from 'ioredis';
 import { afterEach, expect, it } from 'vitest';
 import { describeIfRedis } from '../../../../packages/db/test/helpers/describe-if.js';
 
@@ -29,11 +31,14 @@ const HEARTBEAT_TIMEOUT_MS = 30_000;
 const SHUTDOWN_TIMEOUT_MS = 8_000;
 
 export interface ContractOpts {
+  /** The worker's directory under `src/`; the defaults below are derived from it. */
   name: string;
-  entryPath: string;
-  expectedHeartbeatKey: string;
-  /** Creates a Redis client from the worker package that owns the contract test. */
-  createRedis: (url: string) => RedisContractClient;
+  /** Built entry point; defaults to `dist/<name>/index.js`. */
+  entryPath?: string;
+  /** Redis key of the heartbeat; defaults to `worker:heartbeat:<name>`. */
+  expectedHeartbeatKey?: string;
+  /** Creates the Redis client the test watches the heartbeat with; defaults to a plain `ioredis` client. */
+  createRedis?: (url: string) => RedisContractClient;
   envOverrides?: Record<string, string>;
 }
 
@@ -68,13 +73,18 @@ function waitForExit(child: ChildProcess, timeoutMs: number): Promise<ChildExit>
 }
 
 export function workerContract(opts: ContractOpts) {
+  const entryPath =
+    opts.entryPath ?? path.resolve(import.meta.dirname, '../../dist', opts.name, 'index.js');
+  const expectedHeartbeatKey = opts.expectedHeartbeatKey ?? `worker:heartbeat:${opts.name}`;
+  const createRedis =
+    opts.createRedis ?? ((url: string) => new Redis(url, { maxRetriesPerRequest: null }));
   let child: ChildProcess | null = null;
   let redis: RedisContractClient | null = null;
   let stderr = '';
 
   const spawnWorker = (): ChildProcess => {
     stderr = '';
-    const spawned = spawn('node', [opts.entryPath], {
+    const spawned = spawn('node', [entryPath], {
       env: { ...process.env, DATABASE_URL, ...opts.envOverrides, REDIS_URL, NODE_ENV: 'test' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -93,11 +103,11 @@ export function workerContract(opts: ContractOpts) {
           `worker ${opts.name} exited before heartbeat: code=${String(spawned.exitCode)} signal=${String(spawned.signalCode)}\n${stderr}`,
         );
       }
-      const ttl = await redis?.ttl(opts.expectedHeartbeatKey);
+      const ttl = await redis?.ttl(expectedHeartbeatKey);
       if (typeof ttl === 'number' && ttl > 0) return ttl;
       await sleep(250);
     }
-    throw new Error(`heartbeat key ${opts.expectedHeartbeatKey} never appeared\n${stderr}`);
+    throw new Error(`heartbeat key ${expectedHeartbeatKey} never appeared\n${stderr}`);
   };
 
   afterEach(async () => {
@@ -120,16 +130,16 @@ export function workerContract(opts: ContractOpts) {
   // Gated like every Redis suite (#120): skipped locally without REDIS_URL, refused under CI.
   describeIfRedis(`${opts.name} worker contract`, () => {
     it('publishes heartbeat within 30s of start', async () => {
-      redis = opts.createRedis(REDIS_URL);
-      await redis.del(opts.expectedHeartbeatKey);
+      redis = createRedis(REDIS_URL);
+      await redis.del(expectedHeartbeatKey);
       const spawned = spawnWorker();
       const ttl = await waitForHeartbeat(spawned);
       expect(ttl).toBeLessThanOrEqual(30);
     }, 35_000);
 
     it('exits 0 on repeated SIGTERM after publishing readiness', async () => {
-      redis = opts.createRedis(REDIS_URL);
-      await redis.del(opts.expectedHeartbeatKey);
+      redis = createRedis(REDIS_URL);
+      await redis.del(expectedHeartbeatKey);
       const spawned = spawnWorker();
       await waitForHeartbeat(spawned);
 
