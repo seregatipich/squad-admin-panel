@@ -24,7 +24,6 @@ All tables live in the `public` schema of Postgres 18+. The Drizzle schema in [`
 | `vip_subscriptions` | `vip-subscriptions.ts` | Recurring VIP subscriptions paid in bonus points |
 | `seed_subscriptions` | `seed-subscriptions.ts` | Per-player "need seeders" notification opt-ins |
 | `geoip_settings` | `geoip-settings.ts` | Singleton MaxMind configuration |
-| `balancer_settings`, `balancer_proposals`, `balancer_decisions` | `balancer-*.ts` | Team-balancer review surface |
 
 ## `audit_log`
 
@@ -95,14 +94,6 @@ Singleton (`id = 00000000-0000-0000-0000-0000006e01ff`, `GEOIP_SETTINGS_SINGLETO
 
 - worker-log-ingest opens the GeoLite2 City database at `GEOIP_DB_PATH` once at start (`createMmdbLookup`) and stores country/city of each `player.connected` IP in `player_ip_history`; without the file the geo fields stay NULL. Compose bind-mounts `${GEOIP_DB_DIR:-/var/lib/squad-panel/geoip}` read-only at `/geoip`; place `GeoLite2-City.mmdb` there and restart the worker after replacing it.
 - Scheduled download is not wired: `refreshGeoLite2Db` and `shouldRefreshGeoIpDb` are unused by any worker. `refreshGeoLite2Db` ([`packages/db/src/geoip/refresh.ts`](../../../packages/db/src/geoip/refresh.ts)) returns `skipped_no_key`, `download_failed`, `archive_too_large` (over `GEOIP_MAX_ARCHIVE_BYTES`, 200 MiB) or `ok`, and aborts after `GEOIP_DOWNLOAD_TIMEOUT_MS` (30 s).
-
-## Balancer tables
-
-The panel is a review and configuration surface only: it stores proposals and decisions and never executes a team change.
-
-- `balancer_settings`: singleton (`id = 1`). The `*_threshold` columns feed `evaluateBalancerSignals` in `@squad/shared-types`; `quorum`, `pass_threshold_pct` and `require_moderator_veto` describe the vote model SquadJS owns and are stored here so operators configure one place.
-- `balancer_proposals`: one row per dry-run snapshot from `POST /api/v1/integrations/balancer/proposals`. Unique `source_snapshot_id` makes redelivery idempotent; unique `(server_id, mode) WHERE status = 'open'` keeps one current snapshot per granularity. `signals` and `proposal` are stored verbatim and versioned by `schema_version`; `proposal` entries are `{subject_type, subject_id, label, current_team, target_team, state}` with `state` in `on_target|no_change|should_move`. Each newly ingested snapshot deletes that server's `superseded`/`dismissed` rows received more than 30 days earlier.
-- `balancer_decisions`: append-only (`acknowledge|veto|dismiss`); CHECK `balancer_decisions_veto_reason_required` enforces a veto reason at the storage layer.
 
 ## Migrations
 
