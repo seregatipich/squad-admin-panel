@@ -974,6 +974,13 @@
       "when": 1791738107000,
       "tag": "0153_autovacuum_churn_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1792088763083,
+      "tag": "0154_drop_balancer",
+      "breakpoints": true
     }
   ]
 }
