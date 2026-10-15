@@ -45,23 +45,6 @@ The spend-and-grant transaction lives in [`packages/db/src/economy/vip-grant.ts`
 
 First-time setup: `GET /api/v1/setup/status` → `{ setup_completed, first_owner_claimed }` (public). `POST /api/v1/setup/claim-token` `{ token }` (public, 5/min per IP) checks `PANEL_SETUP_TOKEN` and sets the `__Host-setup-claim` cookie the Steam callback needs to make the first login Owner: 403 `invalid_setup_token`, 503 `setup_token_not_configured`, 410 `first_owner_already_claimed`; audit `setup.claim_token`. `POST /api/v1/setup/complete` `{ organization_name }` is Owner-only: sets `panel_meta.setup_completed`; 410 when already complete.
 
-## Team balancer
-
-`POST /api/v1/integrations/balancer/proposals` is the signed endpoint the SquadJS balancer exporter pushes one dry-run proposal snapshot to. 503 `balancer_webhook_disabled` unless `BALANCER_WEBHOOK_SECRET` is set. HMAC only.
-
-- `x-balancer-timestamp`: ISO-8601 or unix seconds, within 300 s of the panel clock either way (else 401).
-- `x-balancer-signature`: `sha256=<hex>` HMAC-SHA256 of `<timestamp>.<canonical-json-body>`.
-- Body: `{ source_snapshot_id, server_id, mode: 'squad'|'player', generated_at, layer, gamemode, schema_version, signals, proposal[] }`; each proposal entry has `subject_type`, `subject_id`, `label`, `current_team`, `target_team`, `state` (`on_target`|`no_change`|`should_move`, the only input to the review UI colouring). `signals`/`proposal` are stored verbatim as `jsonb`; extra fields survive.
-- `source_snapshot_id` is the idempotency key: a redelivery returns `200 { ok: true, duplicate: true }` and only refreshes `received_at` of a still-`open` row; a different `server_id`/`mode` → 409 `snapshot_identity_mismatch`. A new snapshot returns 202, supersedes the open one for the same `(server_id, mode)` (serialised by an advisory lock) and prunes that server's `superseded`/`dismissed` snapshots older than 30 days. Unknown/soft-deleted server → 404 `server_not_found`; bad signature → 401 `invalid_signature`; stale timestamp → 401 `stale_timestamp`.
-
-SquadJS owns the planner and any runtime vote; the panel owns review, thresholds and decision history and **never executes a team change** (`RCON_OPERATOR_COMMANDS` has no team-change verb).
-
-| Method | Path | Behaviour | Permissions |
-|---|---|---|---|
-| GET/PUT | `/api/v1/balancer/settings` | Singleton thresholds row (defaults when absent). PUT is a partial upsert (`enabled`, `win_streak_threshold` ≥1, `ticket_diff_threshold` ≥0, `one_sided_rounds_threshold` ≥1, `quorum` ≥0, `pass_threshold_pct` 0–100, `require_moderator_veto`, `prefer_squad_grouping`, `player_level_enabled`); empty body → 400. Audit `balancer.settings.update`. | `balancer:view` / `balancer:edit` |
-| GET | `/api/v1/balancer/proposals` | Cursor page, newest `generated_at` first (`server_id` uuid\|`all`, `status`, `mode`, `cursor`, `limit` ≤100); each item has `signals`, `proposal` and an `evaluation` `{triggered, reasons[]}` from current thresholds. Malformed cursor → 400 `invalid_cursor`. `GET …/:id` adds `decisions[]`. | `balancer:view` |
-| POST | `/api/v1/balancer/proposals/:id/decision` | `{ decision: 'acknowledge'\|'veto'\|'dismiss', veto_reason_kind?, veto_reason? }`; veto without reason → 400 `veto_reason_required`; superseded → 409 `proposal_superseded`. Returns 201. Audit `balancer.proposal.decision`. | `balancer:edit` |
-
 ## RBAC reference
 
 | Method | Path | Behaviour | Permissions |

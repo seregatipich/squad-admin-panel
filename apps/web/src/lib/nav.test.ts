@@ -58,13 +58,6 @@ describe('NAV_GROUPS', () => {
     expect(players?.items.find((item) => item.href === '/users')?.permission).toBe('user:view');
   });
 
-  it('exposes the team balancer under «Инструменты» → «Разбор», gated on balancer:view (GAME-2, #81)', () => {
-    const tools = NAV_GROUPS.find((group) => group.label === 'Инструменты');
-    const analysis = tools?.items.find((item) => item.label === 'Разбор');
-    const balancer = analysis?.children?.find((child) => child.href === '/balancer');
-    expect(balancer?.permission).toBe('balancer:view');
-  });
-
   it('splits «Инструменты» into the statistics, analysis and requests columns', () => {
     const tools = NAV_GROUPS.find((group) => group.label === 'Инструменты');
     expect(tools?.items.map((item) => item.label)).toEqual(['Статистика', 'Разбор', 'Обращения']);
@@ -77,7 +70,6 @@ describe('NAV_GROUPS', () => {
       '/combat-log',
       '/moderation/teamkills',
       '/votes',
-      '/balancer',
       '/reports',
       '/appeals',
       '/issues',

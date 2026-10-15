@@ -58,8 +58,6 @@
     "trigger:edit",
     "scheduler:view",
     "scheduler:edit",
-    "balancer:view",
-    "balancer:edit",
     "issue:view"
   ],
   "squad_permissions": ["reserve", "canseeadminchat", "changemap", "kick", "ban"],
