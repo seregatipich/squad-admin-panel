@@ -56,12 +56,6 @@ const envSchema = z
     // Unset leaves a panel without an Owner unclaimable through the web (use
     // `mint:owner-session`); it is ignored once an Owner exists.
     PANEL_SETUP_TOKEN: optionalSecret(16),
-    BALANCER_WEBHOOK_SECRET: optionalSecret(32),
-    // Days a superseded or dismissed balancer proposal is kept after it was received.
-    BALANCER_PROPOSAL_RETENTION_DAYS: z.preprocess(
-      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
-      z.coerce.number().int().min(1).max(3650).default(30),
-    ),
     // Private-LAN allowlist for external-server RCON hosts. Blank or unset keeps
     // every private range reachable; `none` or a CIDR list narrows it.
     EXTERNAL_HOST_PRIVATE_ALLOWLIST: z

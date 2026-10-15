@@ -175,12 +175,6 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
             labelKey: 'nav.votes',
             hintKey: 'nav.hint.votes',
           },
-          {
-            href: '/balancer',
-            labelKey: 'nav.balancer',
-            hintKey: 'nav.hint.balancer',
-            permission: 'balancer:view',
-          },
         ],
       },
       {

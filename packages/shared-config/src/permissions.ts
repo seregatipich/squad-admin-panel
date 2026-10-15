@@ -14,7 +14,6 @@ export const PERMISSION_CATEGORIES = [
   'api_tokens',
   'discord',
   'triggers',
-  'balancer',
   'issues',
 ] as const;
 export type PermissionCategory = (typeof PERMISSION_CATEGORIES)[number];
@@ -179,12 +178,6 @@ export const PERMISSIONS = [
     category: 'triggers',
     label: 'Редактировать авто-правила',
     dangerous: true,
-  },
-  { key: 'balancer:view', category: 'balancer', label: 'Видеть балансировщик команд' },
-  {
-    key: 'balancer:edit',
-    category: 'balancer',
-    label: 'Менять правила и решать по предложениям балансировщика',
   },
   { key: 'issue:view', category: 'issues', label: 'Видеть и вести трекер задач' },
 ] as const satisfies readonly PermissionDef[];

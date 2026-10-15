@@ -82,16 +82,6 @@ describe('PERMISSIONS registry', () => {
     expect(byKey.get('mod:unban')?.unimplemented).toBeUndefined();
   });
 
-  it('exposes the balancer category with a production-active view/edit pair (GAME-2, #81)', () => {
-    const byKey = new Map<string, PermissionDef>(PERMISSIONS.map((p) => [p.key, p]));
-
-    expect(PERMISSION_CATEGORIES).toContain('balancer');
-    expect(byKey.get('balancer:view')?.category).toBe('balancer');
-    expect(byKey.get('balancer:edit')?.category).toBe('balancer');
-    expect(byKey.get('balancer:view')?.unimplemented).toBeUndefined();
-    expect(byKey.get('balancer:edit')?.unimplemented).toBeUndefined();
-  });
-
   // The automation-rule and ban-source reads authorise on these
   // keys, so an API token reaches them only when delegated the scope.
   it('exposes production-active read keys for automation rules and ban sources', () => {

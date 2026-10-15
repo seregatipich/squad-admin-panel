@@ -9,7 +9,6 @@ import { collectRoutes } from './helpers/route-table.js';
 const LIMITED_ROUTES: ReadonlyArray<{ method: string; url: string; maxPerMinute: number }> = [
   { method: 'POST', url: '/api/v1/me/tokens', maxPerMinute: 10 },
   { method: 'POST', url: '/api/v1/integrations/discord/interactions', maxPerMinute: 120 },
-  { method: 'POST', url: '/api/v1/integrations/balancer/proposals', maxPerMinute: 30 },
 ];
 
 /** Registering ~150 route modules is slow on a cold cache; do it once for the file. */
