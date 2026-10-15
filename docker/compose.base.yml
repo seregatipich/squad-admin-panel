@@ -211,12 +211,6 @@ services:
       SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-21600}
       SESSION_ABSOLUTE_TTL_SECONDS: ${SESSION_ABSOLUTE_TTL_SECONDS:-2592000}
       SESSION_TOUCH_THROTTLE_SECONDS: ${SESSION_TOUCH_THROTTLE_SECONDS:-60}
-      # Shared secret for the inbound team-balancer proposal webhook (GAME-2,
-      # #81). Unset leaves POST /api/v1/integrations/balancer/proposals
-      # disabled (503), which is the safe default for a deployment with no
-      # SquadJS exporter wired up.
-      BALANCER_WEBHOOK_SECRET: ${BALANCER_WEBHOOK_SECRET:-}
-      BALANCER_PROPOSAL_RETENTION_DAYS: ${BALANCER_PROPOSAL_RETENTION_DAYS:-30}
       EXTERNAL_HOST_PRIVATE_ALLOWLIST: ${EXTERNAL_HOST_PRIVATE_ALLOWLIST:-}
       # VIDEO-1/VIDEO-4: uploaded media lives here, on a persistent volume shared
       # with worker-media-publisher. Both containers have different WORKDIRs, so

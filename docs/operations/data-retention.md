@@ -20,7 +20,6 @@ Every window of `worker-event-partition` is an environment variable of that work
 | `chat_messages` (partitioned monthly) | keep everything | `worker-event-partition` | `CHAT_MESSAGES_RETENTION_MONTHS` (0 or blank keeps everything) |
 | `combat_events` (partitioned monthly) | keep everything | `worker-event-partition` | `COMBAT_EVENTS_RETENTION_MONTHS` (0 or blank keeps everything) |
 | `player_sessions` (partitioned monthly) | keep everything | `worker-event-partition` | `PLAYER_SESSIONS_RETENTION_MONTHS` (0 or blank keeps everything) |
-| `balancer_proposals` (`superseded`, `dismissed`) | 30 days after receipt, pruned on the next snapshot for that server | api | `BALANCER_PROPOSAL_RETENTION_DAYS` |
 | `sessions` | deleted once `expires_at` has passed, swept hourly | api (`session-prune`) | the session lifetime: `SESSION_TTL_SECONDS`, `SESSION_ABSOLUTE_TTL_SECONDS` |
 | Redis event streams (`events:server:*`, `events:global`) | about 10 000 entries each (`MAXLEN ~`) | `@squad/worker-kit` | constant |
 | Redis panel log and diagnostic streams | about 100 000 entries each | `@squad/shared-config` | constant |

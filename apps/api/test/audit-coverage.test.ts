@@ -2,9 +2,8 @@
  * CI guard for TZ §17.12: every mutating route (POST/PUT/PATCH/DELETE)
  * must declare config.audit — either an {action, resource} object that
  * plugins/audit.ts persists, `'manual'` for a handler that writes its own
- * audit_log rows (checked below: its module must call writeAuditEntry), or
- * the explicit `false` for the short allowlist of machine-integration
- * endpoints that are deliberately unaudited (MACHINE_INTEGRATION_EXCEPTIONS).
+ * audit_log rows (checked below: its module must call writeAuditEntry).
+ * `audit: false` is rejected on every mutating route.
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -20,9 +19,6 @@ import {
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const SWAGGER_PREFIX = '/api/docs';
-
-/** Machine-to-machine endpoints that answer before any panel state changes. */
-const MACHINE_INTEGRATION_EXCEPTIONS = new Set(['POST /api/v1/integrations/balancer/proposals']);
 
 const routeKey = (r: { method: string; url: string }): string => `${r.method} ${r.url}`;
 
@@ -71,19 +67,15 @@ describe('audit coverage (TZ §17.12 CI guard)', () => {
     }
   });
 
-  it('mutating-verb routes with audit: false are limited to explicit machine-integration exceptions', async () => {
+  it('no mutating-verb route opts out with audit: false', async () => {
     const routes = await routesPromise;
-    const falsy = routes.filter(
-      (r) =>
-        MUTATING.has(r.method) && !r.url.startsWith(SWAGGER_PREFIX) && r.config.audit === false,
-    );
-    for (const r of falsy) {
-      const key = routeKey(r);
-      expect(
-        MACHINE_INTEGRATION_EXCEPTIONS.has(key),
-        `unexpected audit:false on ${key} — declare config.audit: { action, resource }`,
-      ).toBe(true);
-    }
+    const falsy = routes
+      .filter(
+        (r) =>
+          MUTATING.has(r.method) && !r.url.startsWith(SWAGGER_PREFIX) && r.config.audit === false,
+      )
+      .map(routeKey);
+    expect(falsy, 'declare config.audit: { action, resource } instead of audit: false').toEqual([]);
   });
 
   // ban-sources and banned-names used `audit: false` with a

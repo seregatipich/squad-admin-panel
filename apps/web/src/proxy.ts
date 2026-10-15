@@ -18,7 +18,6 @@ const SESSION_REDIRECT_PREFIXES = [
   '/all-players',
   '/appeals',
   '/audit',
-  '/balancer',
   '/banned-names',
   '/chat',
   '/clans',
