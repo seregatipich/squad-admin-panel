@@ -89,16 +89,6 @@ audit hook writes after a mutating request.
 | POST | `/api/v1/automation-rules/:id/dry-run` | `trigger:edit` | `automation_rule.dry_run` on `automation_rule` |
 | GET | `/api/v1/automation-runs` | `trigger:view` | — |
 
-## balancer
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/balancer/settings` | `balancer:view` | — |
-| PUT | `/api/v1/balancer/settings` | `balancer:edit` | `balancer.settings.update` on `balancer_settings` |
-| GET | `/api/v1/balancer/proposals` | `balancer:view` | — |
-| GET | `/api/v1/balancer/proposals/:id` | `balancer:view` | — |
-| POST | `/api/v1/balancer/proposals/:id/decision` | `balancer:edit` | `balancer.proposal.decision` on `balancer_proposal` |
-
 ## ban-sources
 
 | Method | Path | Access | Audit |
@@ -231,12 +221,6 @@ audit hook writes after a mutating request.
 | GET | `/api/v1/host/disk-usage` | `host:view` | — |
 | GET | `/api/v1/host/bridge-status` | `host:view` | — |
 | GET | `/api/v1/host/metrics/history` | `host:metrics` | — |
-
-## integrations-balancer
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| POST | `/api/v1/integrations/balancer/proposals` | public | — |
 
 ## integrations-discord-role-mappings
 

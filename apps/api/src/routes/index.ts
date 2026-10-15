@@ -8,7 +8,6 @@ import authRoutes from './auth.js';
 import discordAuthRoutes from './auth-discord.js';
 import steamRoutes from './auth-steam.js';
 import automationRulesRoutes from './automation-rules.js';
-import balancerRoutes from './balancer.js';
 import banSourcesRoutes from './ban-sources.js';
 import bannedIpsRoutes from './banned-ips.js';
 import bannedNamesRoutes from './banned-names.js';
@@ -23,7 +22,6 @@ import externalBansRoutes from './external-bans.js';
 import hostRoutes from './host.js';
 import hostActionsRoutes from './host-actions.js';
 import hostBackupRoutes from './host-backup.js';
-import integrationsBalancerRoutes from './integrations-balancer.js';
 import integrationsDiscordRoutes from './integrations-discord.js';
 import integrationsDiscordRoleMappingsRoutes from './integrations-discord-role-mappings.js';
 import integrationsGeoipRoutes from './integrations-geoip.js';
@@ -200,7 +198,6 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(externalBansRoutes);
   await app.register(alertRulesRoutes);
   await app.register(automationRulesRoutes);
-  await app.register(balancerRoutes);
   await app.register(auditRoutes);
   await app.register(logsRoutes);
   await app.register(integrationsDiscordRoutes);
@@ -218,7 +215,6 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(steamRoutes);
   await app.register(discordAuthRoutes);
   await app.register(setupRoutes);
-  await app.register(integrationsBalancerRoutes);
   await app.register(whitelistRoutes);
   await app.register(whitelistApplicationsRoutes);
 }

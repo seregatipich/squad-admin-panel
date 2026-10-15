@@ -46,7 +46,6 @@ const ALL_PERMISSIONS = [
   'server:view',
   'server:install',
   'user:view',
-  'balancer:view',
   'mod:unban',
   'role:view',
   'role:edit',

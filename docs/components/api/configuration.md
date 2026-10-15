@@ -11,7 +11,6 @@ Project-wide table: [environment-variables.md](../../operations/environment-vari
 | `PANEL_PUBLIC_URL` | yes | — | Full public URL. Base of the Steam OpenID `return_to`/`realm` and the trusted `Origin` for cookie-authenticated mutations and WebSocket handshakes (`plugins/csrf.ts`). |
 | `APP_ENCRYPTION_KEY` | yes | — | 32-byte base64 AES-256-GCM key for `server_credentials.*_encrypted` (sensitive). |
 | `SESSION_SECRET` | yes | — | Cookie-signing secret (sensitive). |
-| `BALANCER_WEBHOOK_SECRET` | no | — | HMAC secret for the team-balancer proposal endpoint, shared with the SquadJS exporter; unset disables it. Ingestion only (sensitive). |
 | `EXTERNAL_HOST_PRIVATE_ALLOWLIST` | no | blank | Private LAN networks an external server's RCON host may be in: blank = all, `none` = none, else comma-separated addresses/CIDRs. Violations return `400 rcon_host_private_not_allowed`; a malformed value stops startup. |
 | `STEAM_API_KEY` | no | — | Steam Web API key for persona/avatar enrichment; without it the persona is `Player <last 4 of steam_id64>` (sensitive). |
 | `SESSION_TTL_SECONDS` | no | `21600` (6 h) | Sliding session lifetime. |
