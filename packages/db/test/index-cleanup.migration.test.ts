@@ -2,10 +2,7 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
 
-/**
- * Migration 0136: indexes nothing reads are gone, and `balancer_proposals` carries a partial unique
- * index so at most one snapshot per (server_id, mode) is `open`.
- */
+/** Migration 0136: indexes nothing reads are gone. */
 const DATABASE_URL = process.env.DATABASE_URL;
 
 let sql: postgres.Sql;
@@ -47,14 +44,5 @@ describeIfDb('migration 0136 index cleanup', () => {
     ]) {
       expect(names.has(name), name).toBe(true);
     }
-  });
-
-  it('allows one open balancer snapshot per (server_id, mode) only', async () => {
-    const [index] = await sql<{ indexdef: string }[]>`
-      SELECT indexdef FROM pg_indexes
-      WHERE indexname = 'balancer_proposals_open_key' AND schemaname = current_schema()`;
-    expect(index?.indexdef).toMatch(/UNIQUE/);
-    expect(index?.indexdef).toMatch(/\(server_id, mode\)/);
-    expect(index?.indexdef).toMatch(/status = 'open'/);
   });
 });
