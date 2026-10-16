@@ -11,13 +11,38 @@ const MESSAGE_MIN = 2;
 const MESSAGE_MAX = 300;
 
 const serverIdParams = z.object({ serverId: z.string().uuid() });
+// Bounds mirror the worker's SQUAD_INDEX_PATTERN (^\d{1,3}$) so a malformed
+// index fails validation here as 400 instead of exploding in the worker as
+// a 502. Squad only ever has teams 1 and 2.
 const squadParams = z.object({
   serverId: z.string().uuid(),
-  squadId: z.coerce.number().int(),
+  squadId: z.coerce.number().int().min(0).max(999),
 });
 // team_id disambiguates squads: Squad numbers squads per-team (both teams have
 // a "Squad 1"), so squad_id alone does not identify a unique in-game squad.
-const squadQuery = z.object({ team_id: z.coerce.number().int() });
+const squadQuery = z.object({ team_id: z.coerce.number().int().min(1).max(2) });
+
+/**
+ * Members without EOS/Steam id can't be addressed by RCON — the worker's
+ * assertSafeTarget rejects bare names with spaces, and counting them as
+ * failed recipients hid what actually happened. Skipped members surface as
+ * their own counter instead.
+ */
+function addressable<T extends { eos_id: string | null; steam_id64: string | null; name: string }>(
+  members: T[],
+): { eligible: Array<{ member: T; target: string }>; skipped: number } {
+  const eligible: Array<{ member: T; target: string }> = [];
+  let skipped = 0;
+  for (const member of members) {
+    const target = member.eos_id || member.steam_id64;
+    if (target) eligible.push({ member, target });
+    else skipped += 1;
+  }
+  return { eligible, skipped };
+}
+
+/** RCON sends run in slices so a 40-member squad can't flood the worker queue. */
+const SQUAD_FANOUT_CONCURRENCY = 8;
 const messageBody = z.object({ message: z.string().trim().min(MESSAGE_MIN).max(MESSAGE_MAX) });
 const playerMessageParams = z.object({
   serverId: z.string().uuid(),
@@ -158,27 +183,31 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
       // ~36s). Sending concurrently keeps the same queue ordering but lets
       // the polls overlap.
       const actorPlayerId = req.user.playerId;
-      const recipients: RecipientOutcome[] = await Promise.all(
-        members.map(async (member) => {
-          const target = member.eos_id || member.steam_id64 || member.name;
-          const viaWorker = await sendRconCommandViaWorker(app.redis, {
-            serverId,
-            command: 'AdminWarn',
-            args: [target, message],
-            actorPlayerId,
-          });
-          return {
-            target,
-            name: member.name,
-            ok: viaWorker.attempted && viaWorker.ok,
-            reason: viaWorker.attempted
-              ? viaWorker.ok
-                ? undefined
-                : viaWorker.reason
-              : viaWorker.reason,
-          };
-        }),
-      );
+      const { eligible, skipped } = addressable(members);
+      const recipients: RecipientOutcome[] = [];
+      for (let i = 0; i < eligible.length; i += SQUAD_FANOUT_CONCURRENCY) {
+        const slice = await Promise.all(
+          eligible.slice(i, i + SQUAD_FANOUT_CONCURRENCY).map(async ({ member, target }) => {
+            const viaWorker = await sendRconCommandViaWorker(app.redis, {
+              serverId,
+              command: 'AdminWarn',
+              args: [target, message],
+              actorPlayerId,
+            });
+            return {
+              target,
+              name: member.name,
+              ok: viaWorker.attempted && viaWorker.ok,
+              reason: viaWorker.attempted
+                ? viaWorker.ok
+                  ? undefined
+                  : viaWorker.reason
+                : viaWorker.reason,
+            };
+          }),
+        );
+        recipients.push(...slice);
+      }
 
       // #303: this used to always answer 200 {ok:true} even when every
       // recipient failed (e.g. worker_not_connected), unlike /broadcast and
@@ -193,13 +222,13 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
       await auditMessagingAction(req, reply, {
         actionType: 'server.squad_message',
         serverId,
-        after: { squad_id: squadId, team_id, message, recipients },
+        after: { squad_id: squadId, team_id, message, recipients, skipped },
       });
 
       if (fullyFailed) {
-        return { error: 'squad_message_failed', squad_id: squadId, team_id, recipients };
+        return { error: 'squad_message_failed', squad_id: squadId, team_id, recipients, skipped };
       }
-      return { ok: true, squad_id: squadId, team_id, recipients };
+      return { ok: true, squad_id: squadId, team_id, recipients, skipped };
     },
   );
 
@@ -485,42 +514,61 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const actorPlayerId = req.user.playerId;
-      const recipients: RecipientOutcome[] = await Promise.all(
-        members.map(async (member) => {
-          const target = member.eos_id || member.steam_id64 || member.name;
-          const viaWorker = await sendRconCommandViaWorker(app.redis, {
-            serverId,
-            command: 'AdminForceTeamChange',
-            args: [target],
-            actorPlayerId,
-          });
-          return {
-            target,
-            name: member.name,
-            ok: viaWorker.attempted && viaWorker.ok,
-            reason: viaWorker.attempted
-              ? viaWorker.ok
-                ? undefined
-                : viaWorker.reason
-              : viaWorker.reason,
-          };
-        }),
-      );
+      const { eligible, skipped } = addressable(members);
+      const recipients: RecipientOutcome[] = [];
+      for (let i = 0; i < eligible.length; i += SQUAD_FANOUT_CONCURRENCY) {
+        const slice = await Promise.all(
+          eligible.slice(i, i + SQUAD_FANOUT_CONCURRENCY).map(async ({ member, target }) => {
+            const viaWorker = await sendRconCommandViaWorker(app.redis, {
+              serverId,
+              command: 'AdminForceTeamChange',
+              args: [target],
+              actorPlayerId,
+            });
+            return {
+              target,
+              name: member.name,
+              ok: viaWorker.attempted && viaWorker.ok,
+              reason: viaWorker.attempted
+                ? viaWorker.ok
+                  ? undefined
+                  : viaWorker.reason
+                : viaWorker.reason,
+            };
+          }),
+        );
+        recipients.push(...slice);
+      }
 
       const moved = recipients.filter((r) => r.ok).length;
+      // fullyFailed means every *attempted* member failed — a squad whose
+      // members were all skipped sent zero commands, which is also a failure.
       const fullyFailed = !recipients.some((r) => r.ok);
       if (fullyFailed) reply.code(502);
 
       await auditMessagingAction(req, reply, {
         actionType: 'server.squad_force_team',
         serverId,
-        after: { squad_id: squadId, team_id, moved, recipients },
+        after: { squad_id: squadId, team_id, moved, skipped, recipients },
       });
 
       if (fullyFailed) {
-        return { error: 'squad_force_team_failed', squad_id: squadId, team_id, recipients };
+        return {
+          error: 'squad_force_team_failed',
+          squad_id: squadId,
+          team_id,
+          recipients,
+          skipped,
+        };
       }
-      return { ok: true, squad_id: squadId, team_id, moved, total: recipients.length };
+      return {
+        ok: true,
+        squad_id: squadId,
+        team_id,
+        moved,
+        total: recipients.length,
+        skipped,
+      };
     },
   );
 };
