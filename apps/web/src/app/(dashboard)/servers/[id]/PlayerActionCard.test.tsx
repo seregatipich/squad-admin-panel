@@ -327,6 +327,107 @@ describe('PlayerActionCard — разбан', () => {
   });
 });
 
+describe('PlayerActionCard — состояние принадлежит игроку', () => {
+  const OTHER: RosterPlayer = {
+    ...PLAYER,
+    player_id: '019e2000-0000-7000-8000-0000000000bb',
+    eos_id: 'eos-other',
+    name: 'Other',
+  };
+
+  function cardFor(player: RosterPlayer) {
+    return (
+      <PlayerActionCard
+        player={player}
+        serverId={SERVER_ID}
+        canChat={false}
+        abilities={ABILITIES}
+        panelPermissions={ALL_PERMISSIONS}
+        onClose={() => {}}
+        onQuickAction={() => {}}
+        onMessage={() => {}}
+      />
+    );
+  }
+
+  const banRoute: [string, Route] = ['active_bans=true', () => json({ actions: [ACTIVE_BAN] })];
+
+  it('regression: the unban reason and dialog do not leak to the next player', async () => {
+    stubCardApi([banRoute]);
+    const { rerender } = await renderCard();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
+    fireEvent.change(screen.getByLabelText('Причина разбана'), { target: { value: 'ошибка' } });
+    const dialog = screen.getByLabelText('Причина разбана').closest('dialog') as HTMLElement;
+    expect(dialog).toHaveAttribute('open');
+
+    rerender(cardFor(OTHER));
+    await act(async () => {});
+
+    expect(screen.getByLabelText('Причина разбана').closest('dialog')).not.toHaveAttribute('open');
+    fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
+    expect(screen.getByLabelText('Причина разбана')).toHaveValue('');
+  });
+
+  it('regression: the selected tab and chart range reset for the next player', async () => {
+    stubCardApi();
+    const { rerender } = await renderCard();
+    fireEvent.click(screen.getByRole('tab', { name: /заходы/i }));
+    fireEvent.click(screen.getByRole('tab', { name: '90д' }));
+
+    rerender(cardFor(OTHER));
+    await act(async () => {});
+
+    expect(screen.getByRole('tab', { name: /история/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: '30д' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('keeps the typed reason when the same player arrives again with fresh roster data', async () => {
+    stubCardApi([banRoute]);
+    const { rerender } = await renderCard();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
+    fireEvent.change(screen.getByLabelText('Причина разбана'), { target: { value: 'ошибка' } });
+
+    rerender(cardFor({ ...PLAYER, team_id: 2, squad_id: 1 }));
+    await act(async () => {});
+
+    expect(screen.getByLabelText('Причина разбана')).toHaveValue('ошибка');
+    expect(screen.getByText(/Команда 2 · Отряд 1/)).toBeInTheDocument();
+  });
+
+  it('carries the team and squad currently shown when the roster moves the player', async () => {
+    stubCardApi();
+    const onSquadAction = vi.fn();
+    const { rerender } = await renderCard(ALL_PERMISSIONS, false, {
+      canSquadActions: true,
+      onSquadAction,
+    });
+
+    rerender(
+      <PlayerActionCard
+        player={{ ...PLAYER, team_id: 2, squad_id: 1 }}
+        serverId={SERVER_ID}
+        canChat={false}
+        canSquadActions
+        onSquadAction={onSquadAction}
+        abilities={ABILITIES}
+        panelPermissions={ALL_PERMISSIONS}
+        onClose={() => {}}
+        onQuickAction={() => {}}
+        onMessage={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /перекинуть в другую команду/i }));
+
+    expect(onSquadAction).toHaveBeenCalledWith({
+      kind: 'team-change',
+      serverId: SERVER_ID,
+      player: { eosId: 'eos-leader', name: 'Leader', teamId: 2 },
+    });
+  });
+});
+
 describe('PlayerActionCard — вкладка «История»', () => {
   const page = (from: number, count: number) =>
     Array.from({ length: count }, (_, index) => ({
@@ -501,7 +602,7 @@ describe('PlayerActionCard — действия со составом', () => {
     expect(screen.queryByRole('button', { name: /убрать из отряда/i })).toBeNull();
   });
 
-  it('с правом отдаёт команду и отряд игрока на момент открытия карточки', async () => {
+  it('с правом отдаёт команду и отряд игрока, показанные на карточке', async () => {
     stubCardApi();
     const onSquadAction = vi.fn();
     await renderCard(ALL_PERMISSIONS, false, { canSquadActions: true, onSquadAction });

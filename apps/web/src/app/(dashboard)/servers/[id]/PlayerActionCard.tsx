@@ -132,29 +132,7 @@ function markToneClass(severity: number): string {
   return 'border-l-accent text-ink';
 }
 
-/**
- * Карточка игрока по клику в живом составе: крупные действия с подписями, метки, боевая
- * сводка и последние наказания с автором. Сама карточка действий не выполняет:
- * предупреждение/кик/бан передаёт выше в `QuickModerationDialog`, сообщение — в
- * `DirectMessageModal`, чтобы вся модерация шла по одному проверенному пути.
- *
- * Досье, метки и журнал догружаются лениво и по отдельности: секция, не сумевшая загрузиться,
- * просто не показывается. Боевые вкладки без флага роли `combat_view` не показываются и не
- * запрашиваются.
- */
-export function PlayerActionCard({
-  player,
-  serverId,
-  canChat,
-  canSquadActions = false,
-  onSquadAction,
-  abilities,
-  panelPermissions = [],
-  canViewCombat = false,
-  onClose,
-  onQuickAction,
-  onMessage,
-}: {
+interface PlayerActionCardProps {
   player: RosterPlayer | null;
   /** Сервер, с ростера которого открыта карточка, — для приоритета бана этого сервера. */
   serverId: string;
@@ -176,14 +154,43 @@ export function PlayerActionCard({
   onClose: () => void;
   onQuickAction: (request: QuickRequest) => void;
   onMessage: (player: RosterPlayer) => void;
-}) {
-  const playerId = player?.player_id ?? null;
+}
+
+/**
+ * Карточка игрока по клику в живом составе: крупные действия с подписями, метки, боевая
+ * сводка и последние наказания с автором. Сама карточка действий не выполняет:
+ * предупреждение/кик/бан передаёт выше в `QuickModerationDialog`, сообщение — в
+ * `DirectMessageModal`, чтобы вся модерация шла по одному проверенному пути.
+ *
+ * Досье, метки и журнал догружаются лениво и по отдельности: секция, не сумевшая загрузиться,
+ * просто не показывается. Боевые вкладки без флага роли `combat_view` не показываются и не
+ * запрашиваются.
+ *
+ * Игрок приходит из живого ростера, а не снимком с момента клика: после смены команды карточка
+ * показывает новую команду и отряд, и действия уходят с ними. Состояние карточки (вкладка,
+ * диапазон графика, окно разбана с причиной) принадлежит игроку и сбрасывается при смене
+ * `eos_id`, поэтому текст, набранный для одного игрока, не переходит к следующему.
+ */
+export function PlayerActionCard({ player, ...props }: PlayerActionCardProps) {
+  if (!player) return null;
+  return <PlayerCard key={player.eos_id} player={player} {...props} />;
+}
+
+function PlayerCard({
+  player,
+  serverId,
+  canChat,
+  canSquadActions = false,
+  onSquadAction,
+  abilities,
+  panelPermissions = [],
+  canViewCombat = false,
+  onClose,
+  onQuickAction,
+  onMessage,
+}: PlayerActionCardProps & { player: RosterPlayer }) {
+  const playerId = player.player_id;
   const [tab, setTab] = useState<CardTab>('history');
-  const [tabPlayerId, setTabPlayerId] = useState(playerId);
-  if (tabPlayerId !== playerId) {
-    setTabPlayerId(playerId);
-    setTab('history');
-  }
   const [presenceRange, setPresenceRange] = useState<PresenceRange>(PRESENCE_DEFAULT_RANGE);
   const [historyVersion, setHistoryVersion] = useState(0);
   const [unbanOpen, setUnbanOpen] = useState(false);
@@ -223,8 +230,6 @@ export function PlayerActionCard({
     live?: { online: boolean; since: string | null };
   }>(playerId && presenceDailyPath(playerId, presenceRange));
 
-  if (!player) return null;
-
   const target: BulkModerationTarget | null = player.player_id
     ? { playerId: player.player_id, name: player.name }
     : null;
@@ -248,10 +253,9 @@ export function PlayerActionCard({
   const activeMarks = marks.filter((m) => m.active);
   const showUnban = canUnban && activeBan !== null;
   const canBanNick = panelPermissions.includes('mod:ban_temp');
-  // Карточка хранит игрока на момент клика; действие уходит с этой командой и отрядом, и API
-  // откажет, если ростер уже другой.
-  const teamId = player?.team_id ?? null;
-  const squadId = player?.squad_id ?? null;
+  // Действие уходит с командой и отрядом, показанными на карточке; API откажет, если ростер уже другой.
+  const teamId = player.team_id;
+  const squadId = player.squad_id;
   const canMovePlayer = canSquadActions && onSquadAction !== undefined && teamId !== null;
   const hasActions =
     target !== null &&
@@ -515,7 +519,7 @@ export function PlayerActionCard({
                 Забанить по нику
               </Button>
             ) : null}
-            {canMovePlayer && player ? (
+            {canMovePlayer ? (
               <Button
                 fullWidth
                 className={ACTION_BUTTON}
@@ -531,7 +535,7 @@ export function PlayerActionCard({
                 Перекинуть в другую команду
               </Button>
             ) : null}
-            {canMovePlayer && player && squadId !== null ? (
+            {canMovePlayer && squadId !== null ? (
               <Button
                 fullWidth
                 className={ACTION_BUTTON}

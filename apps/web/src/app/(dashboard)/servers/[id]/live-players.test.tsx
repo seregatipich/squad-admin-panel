@@ -735,6 +735,86 @@ describe('LivePlayers — быстрые действия над игроком'
   );
 });
 
+describe('LivePlayers — карточка игрока следует за ростером', () => {
+  const LEADER_ID = '019e2000-0000-7000-8000-0000000000aa';
+
+  function movedRoster(leaderPatch: Partial<(typeof ROSTER.players)[number]>) {
+    return {
+      ...ROSTER,
+      players: ROSTER.players.map((player) =>
+        player.eos_id === 'eos-leader' ? { ...player, ...leaderPatch } : player,
+      ),
+    };
+  }
+
+  async function openLeaderCard(roster: () => unknown) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify(String(url).endsWith('/roster') ? roster() : { items: [], actions: [] }),
+            { status: 200 },
+          ),
+        ),
+      ),
+    );
+    render(<LivePlayers serverId="srv-1" />);
+    await screen.findByText('Leader');
+    fireEvent.click(screen.getByRole('button', { name: 'Leader' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Открыть карточку' }));
+    return screen.findByRole('dialog');
+  }
+
+  async function refreshRoster() {
+    await act(async () => {
+      rosterEventHandler?.({ data: { server_id: 'srv-1' } });
+    });
+  }
+
+  it(
+    'shows the new team and squad on an open card after the player is moved',
+    async () => {
+      let current: unknown = ROSTER;
+      const card = await openLeaderCard(() => current);
+      expect(within(card).getByText(/Команда 1 · Отряд 2/)).toBeInTheDocument();
+
+      current = movedRoster({ team_id: 2, squad_id: 1 });
+      await refreshRoster();
+
+      await waitFor(() =>
+        expect(within(card).getByText(/Команда 2 · Отряд 1/)).toBeInTheDocument(),
+      );
+      expect(within(card).queryByText(/Команда 1 · Отряд 2/)).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'keeps the last known data on the card when the player leaves the server',
+    async () => {
+      let current: unknown = ROSTER;
+      const card = await openLeaderCard(() => current);
+
+      current = {
+        ...ROSTER,
+        players: ROSTER.players.filter((player) => player.eos_id !== 'eos-leader'),
+      };
+      await refreshRoster();
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: 'Предупредить: Leader' })).toBeNull(),
+      );
+
+      expect(within(card).getByText(/Команда 1 · Отряд 2/)).toBeInTheDocument();
+      expect(within(card).getByRole('link', { name: 'Профиль' })).toHaveAttribute(
+        'href',
+        `/all-players/${LEADER_ID}`,
+      );
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
 describe('LivePlayers — шаблоны в окне модерации', () => {
   it(
     'substitutes the server display name for {server} in a picked template',
