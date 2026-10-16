@@ -4,7 +4,7 @@
  * without rendering.
  */
 
-export type RequestStatus = 'pending' | 'approved' | 'rejected';
+export type RequestStatus = 'pending' | 'applying' | 'approved' | 'rejected';
 
 export const PAGE_SIZE = 20;
 export const NOTE_MAX = 2000;
@@ -16,6 +16,7 @@ export interface ExtensionFilters {
 
 export const STATUS_LABELS: Record<RequestStatus, string> = {
   pending: 'На рассмотрении',
+  applying: 'Применяется',
   approved: 'Одобрено',
   rejected: 'Отклонено',
 };
@@ -23,19 +24,27 @@ export const STATUS_LABELS: Record<RequestStatus, string> = {
 export const STATUS_FILTERS: Array<{ value: '' | RequestStatus; label: string }> = [
   { value: '', label: 'Все' },
   { value: 'pending', label: 'На рассмотрении' },
+  { value: 'applying', label: 'Применяется' },
   { value: 'approved', label: 'Одобренные' },
   { value: 'rejected', label: 'Отклонённые' },
 ];
 
-/** Requests are decided in one step: pending -> approved | rejected. */
+/**
+ * `pending` is claimable either way; `applying` is the transient claim an
+ * approve holds while AdminBan is in flight — no UI action may follow it
+ * (a failed enforcement rolls the row back to `pending` server-side).
+ */
 const TRANSITIONS: Record<RequestStatus, RequestStatus[]> = {
   pending: ['approved', 'rejected'],
+  applying: [],
   approved: [],
   rejected: [],
 };
 
 function isRequestStatus(value: string | null): value is RequestStatus {
-  return value === 'pending' || value === 'approved' || value === 'rejected';
+  return (
+    value === 'pending' || value === 'applying' || value === 'approved' || value === 'rejected'
+  );
 }
 
 interface ParamsLike {
