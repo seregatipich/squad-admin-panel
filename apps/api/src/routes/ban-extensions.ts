@@ -1,5 +1,5 @@
 import { banExtensionRequests, moderationActions, players, servers } from '@squad/db/schema';
-import { and, desc, eq, isNull, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -12,10 +12,17 @@ const PAGE_SIZE_MAX = 100;
 const NOTE_MAX = 2000;
 const REASON_MAX = 1000;
 
-type RequestStatus = 'pending' | 'approved' | 'rejected';
+/**
+ * `applying` is the transient claim an approve takes between `pending` and
+ * the terminal statuses: the CAS into it happens *before* `AdminBan` is sent,
+ * so a second concurrent decision loses the race without having already
+ * banned the player. A crashed request stays `applying` until an operator
+ * re-touches the row — it never transitions itself.
+ */
+type RequestStatus = 'pending' | 'applying' | 'approved' | 'rejected';
 
 const listQuery = z.object({
-  status: z.enum(['pending', 'approved', 'rejected']).optional(),
+  status: z.enum(['pending', 'applying', 'approved', 'rejected']).optional(),
   player_id: z.string().uuid().optional(),
   page: z.coerce.number().int().min(1).default(1),
   page_size: z.coerce.number().int().min(1).max(PAGE_SIZE_MAX).default(PAGE_SIZE_DEFAULT),
@@ -185,6 +192,25 @@ const banExtensionsRoutes: FastifyPluginAsync = async (app) => {
         return { error: 'action_reverted' };
       }
 
+      // The open-request index only covers `status='pending'`; an `applying`
+      // row is still open for our purposes and must also block a second
+      // request, otherwise the approve rollback pending<-applying could hit
+      // the unique index while a fresh pending row exists.
+      const [open] = await app.db
+        .select({ id: banExtensionRequests.id })
+        .from(banExtensionRequests)
+        .where(
+          and(
+            eq(banExtensionRequests.moderationActionId, action.id),
+            inArray(banExtensionRequests.status, ['pending', 'applying']),
+          ),
+        )
+        .limit(1);
+      if (open) {
+        reply.code(409);
+        return { error: 'request_already_pending' };
+      }
+
       let insertedId: string;
       try {
         const [row] = await app.db
@@ -286,13 +312,13 @@ const banExtensionsRoutes: FastifyPluginAsync = async (app) => {
   );
 
   /**
-   * Decides a pending request. Both transitions claim the row with a
-   * compare-and-set on `status='pending'` so two concurrent reviewers cannot
-   * split the decision; an approve additionally enforces the extension ban
-   * through {@link enforceModerationAction} and records the new ledger row as
-   * `applied_action_id`. A failed enforcement hands the request back to
-   * `pending` so the reviewer can retry, mirroring `appeals.ts`'s partial-
-   * approval rollback.
+   * Decides a pending request. Reject claims the row with a compare-and-set
+   * on `status='pending'`; approve first claims it `pending -> 'applying'`
+   * so a concurrent decision loses the race *before* `AdminBan` is sent,
+   * then enforces the extension ban through {@link enforceModerationAction}
+   * and finalizes to `approved` with the new ledger row as
+   * `applied_action_id`. A failed enforcement hands the row back to
+   * `pending` so the reviewer can retry.
    */
   fast.patch(
     '/api/v1/ban-extensions/:id',
@@ -334,6 +360,26 @@ const banExtensionsRoutes: FastifyPluginAsync = async (app) => {
           return { error: 'target_identity_missing' };
         }
 
+        // Claim first, ban second: taking the row pending->applying is the
+        // atomic point of no return, so a concurrent approve (or double
+        // click) loses the CAS before either side has sent AdminBan. Without
+        // this ordering the loser would still ban and leave an orphaned
+        // ledger row behind.
+        const claimed = await app.db
+          .update(banExtensionRequests)
+          .set({ status: 'applying', updatedAt: new Date() })
+          .where(
+            and(
+              eq(banExtensionRequests.id, existing.id),
+              eq(banExtensionRequests.status, 'pending'),
+            ),
+          )
+          .returning({ id: banExtensionRequests.id });
+        if (claimed.length === 0) {
+          reply.code(409);
+          return { error: 'request_already_decided' };
+        }
+
         const result = await enforceModerationAction(app, {
           serverId: existing.serverId,
           playerId: existing.playerId,
@@ -348,6 +394,17 @@ const banExtensionsRoutes: FastifyPluginAsync = async (app) => {
           extraContext: { ban_extension_request_id: existing.id },
         });
         if (!result.ok) {
+          // Enforcement never happened: hand the claim back so the request
+          // can be decided again instead of rotting in `applying`.
+          await app.db
+            .update(banExtensionRequests)
+            .set({ status: 'pending', updatedAt: new Date() })
+            .where(
+              and(
+                eq(banExtensionRequests.id, existing.id),
+                eq(banExtensionRequests.status, 'applying'),
+              ),
+            );
           const { outcome } = result;
           reply.code(502);
           if (!outcome.attempted || !outcome.ok) {
@@ -362,7 +419,7 @@ const banExtensionsRoutes: FastifyPluginAsync = async (app) => {
           return { error: 'action_failed' };
         }
 
-        const claimed = await app.db
+        const finalized = await app.db
           .update(banExtensionRequests)
           .set({
             status: 'approved',
@@ -375,14 +432,15 @@ const banExtensionsRoutes: FastifyPluginAsync = async (app) => {
           .where(
             and(
               eq(banExtensionRequests.id, existing.id),
-              eq(banExtensionRequests.status, 'pending'),
+              eq(banExtensionRequests.status, 'applying'),
             ),
           )
           .returning({ id: banExtensionRequests.id });
-        if (claimed.length === 0) {
-          // The extension ban is already live; the lost CAS means a concurrent
-          // reviewer decided first. Report the race rather than implying the
-          // ban did not happen — the applied action id is in the audit entry.
+        if (finalized.length === 0) {
+          // The extension ban is already live; losing the applying->approved
+          // CAS means an admin intervened between claim and finalize. Report
+          // the race rather than implying the ban did not happen — the
+          // applied action id is in the audit entry.
           await writeAuditEntry(app.db, {
             actor: { kind: 'steam', playerId: actor.playerId, tokenId: req.apiTokenId ?? null },
             actorIp: req.ip ?? null,
