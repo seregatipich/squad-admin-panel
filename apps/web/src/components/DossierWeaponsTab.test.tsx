@@ -105,4 +105,20 @@ describe('DossierWeaponsTab', () => {
 
     expect(weaponOrder()).toEqual(['High', 'Low']);
   });
+
+  it('puts a decorative icon before the name of a weapon that has one', () => {
+    render(
+      <DossierWeaponsTab
+        weapons={[weapon({ weapon: 'BP_AK74M' }), weapon({ weapon: 'BP_Soldier_RU_Medic' })]}
+        weaponsTotal={2}
+      />,
+    );
+    const [withIcon, withoutIcon] = screen.getAllByRole('row').slice(1);
+
+    expect(withIcon?.querySelector('img')).toHaveAttribute('src', '/weapons/ak74m.webp');
+    expect(withIcon?.querySelector('img')).toHaveAttribute('alt', '');
+    expect(within(withIcon as HTMLElement).getByText('BP_AK74M')).toBeInTheDocument();
+    expect(withoutIcon?.querySelector('img')).toBeNull();
+    expect(within(withoutIcon as HTMLElement).getByText('BP_Soldier_RU_Medic')).toBeInTheDocument();
+  });
 });

@@ -93,4 +93,38 @@ describe('CombatTable layout', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.getByRole('list')).toBeInTheDocument();
   });
+
+  it('puts a decorative weapon icon before the weapon name, on a wide and on a narrow viewport', () => {
+    for (const wide of [true, false]) {
+      stubViewport(wide);
+      const { container, unmount } = render(
+        <CombatTable
+          rows={[{ ...ROWS[0]!, weapon: 'BP_AK74M' }]}
+          loading={false}
+          failed={false}
+          filtersApplied={false}
+          onReset={() => {}}
+          showServer={false}
+          serverNames={new Map()}
+          damageVisible={true}
+          damageSort="desc"
+          onToggleDamageSort={() => {}}
+        />,
+      );
+
+      const icon = container.querySelector('img');
+      expect(icon).toHaveAttribute('src', '/weapons/ak74m.webp');
+      expect(icon).toHaveAttribute('alt', '');
+      expect(screen.getByText('BP_AK74M')).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('prints a weapon that has no icon as plain text', () => {
+    stubViewport(true);
+    const { container } = renderTable();
+
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByText('M4A1')).toBeInTheDocument();
+  });
 });

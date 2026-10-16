@@ -72,8 +72,9 @@ describe('next.config.mjs headers() cache policy of public/ files', () => {
     return entry?.headers.find((header) => header.key === 'Cache-Control')?.value;
   }
 
-  it('lets the browser reuse kit icons and vendored monaco for a day', async () => {
-    for (const source of ['/kits/:path*', '/monaco/:path*']) {
+  it('lets the browser reuse kit icons, game images, sounds and vendored monaco for a day', async () => {
+    for (const folder of ['kits', 'maps', 'weapons', 'vehicles', 'audio', 'monaco']) {
+      const source = `/${folder}/:path*`;
       const value = await cacheControl(source);
       expect(value).toMatch(/max-age=86400/);
       expect(value).toMatch(/stale-while-revalidate=/);
