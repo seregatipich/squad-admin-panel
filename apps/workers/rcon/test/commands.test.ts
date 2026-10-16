@@ -279,6 +279,74 @@ describe('buildOperatorCommand', () => {
       ).toThrow(/exceeds 128 characters/i);
     },
   );
+
+  it('builds AdminForceTeamChange with a single EOS/Steam target', () => {
+    expect(
+      buildOperatorCommand(
+        commandRequest({ command: 'AdminForceTeamChange', args: ['76561198000000123'] }),
+      ),
+    ).toBe('AdminForceTeamChange 76561198000000123');
+    expect(
+      buildOperatorCommand(
+        commandRequest({
+          command: 'AdminForceTeamChange',
+          args: ['0123456789abcdef0123456789abcdef'],
+        }),
+      ),
+    ).toBe('AdminForceTeamChange 0123456789abcdef0123456789abcdef');
+  });
+
+  it('rejects AdminForceTeamChange with the wrong argument count or a name target', () => {
+    expect(() =>
+      buildOperatorCommand(commandRequest({ command: 'AdminForceTeamChange', args: [] })),
+    ).toThrow(/exactly one argument/i);
+    expect(() =>
+      buildOperatorCommand(commandRequest({ command: 'AdminForceTeamChange', args: ['a', 'b'] })),
+    ).toThrow(/exactly one argument/i);
+    // A bare in-game name with spaces would address a different player.
+    expect(() =>
+      buildOperatorCommand(
+        commandRequest({ command: 'AdminForceTeamChange', args: ['Bob Smith'] }),
+      ),
+    ).toThrow(/must not contain whitespace/i);
+  });
+
+  it.each(['AdminDisbandSquad', 'AdminRenameSquad'] as const)(
+    'builds %s with team id and squad index',
+    (command) => {
+      expect(buildOperatorCommand(commandRequest({ command, args: ['1', '2'] }))).toBe(
+        `${command} 1 2`,
+      );
+    },
+  );
+
+  it.each(['AdminDisbandSquad', 'AdminRenameSquad'] as const)(
+    '%s rejects the wrong argument count',
+    (command) => {
+      expect(() => buildOperatorCommand(commandRequest({ command, args: ['1'] }))).toThrow(
+        /exactly two arguments/i,
+      );
+      expect(() =>
+        buildOperatorCommand(commandRequest({ command, args: ['1', '2', '3'] })),
+      ).toThrow(/exactly two arguments/i);
+    },
+  );
+
+  it.each(['AdminDisbandSquad', 'AdminRenameSquad'] as const)(
+    '%s rejects squad indexes the worker must not forward',
+    (command) => {
+      // assertSquadIndex: ^\d{1,3}$ — negatives, words, whitespace and >999
+      // would otherwise reach the game as a broken command line.
+      for (const bad of ['-1', 'abc', '', '1 2', '1234', '  ']) {
+        expect(() => buildOperatorCommand(commandRequest({ command, args: ['1', bad] }))).toThrow(
+          /small integer/i,
+        );
+        expect(() => buildOperatorCommand(commandRequest({ command, args: [bad, '1'] }))).toThrow(
+          /small integer/i,
+        );
+      }
+    },
+  );
 });
 
 describe('RconCommandQueue', () => {
