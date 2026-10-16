@@ -48,6 +48,8 @@ export interface RosterSquadMeta {
   size: number;
   locked: boolean;
   is_command_squad: boolean;
+  /** EOS id of the squad's creator; with the name it tells the squad from a later one reusing the number. */
+  creator_eos_id: string | null;
 }
 
 export interface RosterResponse {
@@ -166,6 +168,8 @@ export interface SquadGroup {
   name: string | null;
   locked: boolean;
   is_command_squad: boolean;
+  /** From the squads snapshot, like `name`; `null` when the game names no creator or there is no snapshot row. */
+  creator_eos_id: string | null;
 }
 
 /**
@@ -199,6 +203,7 @@ export function groupRosterBySquad(
         name: meta?.name ?? null,
         locked: meta?.locked ?? false,
         is_command_squad: meta?.is_command_squad ?? false,
+        creator_eos_id: meta?.creator_eos_id ?? null,
       });
     }
     const group = groups[idx];

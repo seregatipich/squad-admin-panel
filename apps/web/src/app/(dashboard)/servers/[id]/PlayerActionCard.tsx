@@ -24,6 +24,7 @@ import {
   Textarea,
   TextInput,
   UserIcon,
+  UsersIcon,
   WarningIcon,
 } from '@/components/ui';
 import { handleTablistKeyDown } from '@/components/ui/roving-tabs';
@@ -54,6 +55,7 @@ import {
   squadLabel,
   teamLabel,
 } from './roster-format';
+import type { SquadActionRequest } from './SquadActionDialog';
 import { CrownGlyph } from './squad-crown';
 
 const ACTION_BUTTON = 'h-11 justify-start gap-2.5 px-3 text-sm';
@@ -144,6 +146,8 @@ export function PlayerActionCard({
   player,
   serverId,
   canChat,
+  canSquadActions = false,
+  onSquadAction,
   abilities,
   panelPermissions = [],
   canViewCombat = false,
@@ -155,6 +159,9 @@ export function PlayerActionCard({
   /** Сервер, с ростера которого открыта карточка, — для приоритета бана этого сервера. */
   serverId: string;
   canChat: boolean;
+  /** Squad `forceteamchange`: «Перекинуть в другую команду» и «Убрать из отряда». */
+  canSquadActions?: boolean;
+  onSquadAction?: (request: SquadActionRequest) => void;
   abilities: ReturnType<typeof quickAbilities>;
   /**
    * Панельные ключи из `GET /api/v1/me` (`permissions`, без фильтра `mod:`):
@@ -241,8 +248,14 @@ export function PlayerActionCard({
   const activeMarks = marks.filter((m) => m.active);
   const showUnban = canUnban && activeBan !== null;
   const canBanNick = panelPermissions.includes('mod:ban_temp');
+  // Карточка хранит игрока на момент клика; действие уходит с этой командой и отрядом, и API
+  // откажет, если ростер уже другой.
+  const teamId = player?.team_id ?? null;
+  const squadId = player?.squad_id ?? null;
+  const canMovePlayer = canSquadActions && onSquadAction !== undefined && teamId !== null;
   const hasActions =
-    target !== null && (abilities.warn || abilities.kick || abilities.ban || canChat || showUnban);
+    target !== null &&
+    (abilities.warn || abilities.kick || abilities.ban || canChat || showUnban || canMovePlayer);
   const visibleTabs = TABS.filter((t) => {
     if (t.id === 'chat') return canViewEvents;
     if (COMBAT_TABS.has(t.id)) return canViewCombat;
@@ -500,6 +513,38 @@ export function PlayerActionCard({
               >
                 <BanIcon className="size-4 shrink-0" />
                 Забанить по нику
+              </Button>
+            ) : null}
+            {canMovePlayer && player ? (
+              <Button
+                fullWidth
+                className={ACTION_BUTTON}
+                onClick={() =>
+                  onSquadAction({
+                    kind: 'team-change',
+                    serverId,
+                    player: { eosId: player.eos_id, name: player.name, teamId },
+                  })
+                }
+              >
+                <UsersIcon className="size-4 shrink-0" />
+                Перекинуть в другую команду
+              </Button>
+            ) : null}
+            {canMovePlayer && player && squadId !== null ? (
+              <Button
+                fullWidth
+                className={ACTION_BUTTON}
+                onClick={() =>
+                  onSquadAction({
+                    kind: 'remove-from-squad',
+                    serverId,
+                    player: { eosId: player.eos_id, name: player.name, teamId, squadId },
+                  })
+                }
+              >
+                <LogoutIcon className="size-4 shrink-0" />
+                Убрать из отряда
               </Button>
             ) : null}
             {showUnban ? (

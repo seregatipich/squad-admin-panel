@@ -36,6 +36,7 @@ import {
   type RosterResponse,
   sortRoster,
 } from './roster-format';
+import type { SquadActionRequest } from './SquadActionDialog';
 
 // The card, the moderation dialogs and the squad-message modal are closed on
 // arrival and weigh far more than the roster itself, so they are separate
@@ -49,6 +50,10 @@ const QuickModerationDialog = dynamic(
 );
 const BulkModerationModal = dynamic(
   () => import('@/components/BulkModerationModal').then((mod) => mod.BulkModerationModal),
+  { ssr: false },
+);
+const SquadActionDialog = dynamic(
+  () => import('./SquadActionDialog').then((mod) => mod.SquadActionDialog),
   { ssr: false },
 );
 const SquadMessageModal = dynamic(
@@ -83,12 +88,15 @@ const BULK_KEYS = ['mod:warn', 'mod:kick', 'mod:ban_temp', 'mod:ban_perm'] as co
 export const LivePlayers = memo(function LivePlayers({
   serverId,
   canChat = false,
+  canSquadActions = false,
   modPermissions = [],
   panelPermissions = [],
   canViewCombat = false,
 }: {
   serverId: string;
   canChat?: boolean;
+  /** The caller holds the Squad `forceteamchange` permission: team change, remove from squad, disband. */
+  canSquadActions?: boolean;
   /**
    * The caller's `mod:*` catalog keys from `GET /api/v1/me`.
    * Multi-select and the bulk action bar stay hidden unless at least one of
@@ -125,6 +133,7 @@ export const LivePlayers = memo(function LivePlayers({
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
   const [quick, setQuick] = useState<QuickRequest | null>(null);
+  const [squadAction, setSquadAction] = useState<SquadActionRequest | null>(null);
   // Карточка игрока по клику на имя; личное сообщение из карточки ведёт в
   // общий DirectMessageModal (карточку при этом закрываем — два окна друг над
   // другом только мешают).
@@ -206,10 +215,13 @@ export const LivePlayers = memo(function LivePlayers({
   const cardOpened = useOpenedOnce(cardPlayer !== null);
   const bulkOpened = useOpenedOnce(bulkOpen);
   const quickOpened = useOpenedOnce(quick !== null);
+  const squadActionOpened = useOpenedOnce(squadAction !== null);
 
   const rowProps = {
     serverId,
     canChat,
+    canSquadActions,
+    onSquadAction: setSquadAction,
     canBulk,
     abilities,
     selected,
@@ -294,6 +306,7 @@ export const LivePlayers = memo(function LivePlayers({
                         name: null,
                         locked: false,
                         is_command_squad: false,
+                        creator_eos_id: null,
                       },
                     ],
                     player_count: unaffiliated.length,
@@ -374,6 +387,11 @@ export const LivePlayers = memo(function LivePlayers({
           player={cardPlayer}
           serverId={serverId}
           canChat={canChat}
+          canSquadActions={canSquadActions}
+          onSquadAction={(request) => {
+            setCardPlayer(null);
+            setSquadAction(request);
+          }}
           abilities={abilities}
           panelPermissions={panelPermissions}
           canViewCombat={canViewCombat}
@@ -417,6 +435,17 @@ export const LivePlayers = memo(function LivePlayers({
           onClose={() => setQuick(null)}
           onApplied={() => {
             setQuick(null);
+            void load();
+          }}
+        />
+      ) : null}
+
+      {squadActionOpened ? (
+        <SquadActionDialog
+          request={squadAction}
+          onClose={() => setSquadAction(null)}
+          onDone={() => {
+            setSquadAction(null);
             void load();
           }}
         />

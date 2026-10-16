@@ -103,9 +103,26 @@ const ROSTER = {
       size: 1,
       locked: false,
       is_command_squad: true,
+      creator_eos_id: 'eos-cmd',
     },
-    { team_id: 1, squad_id: 2, name: 'INF', size: 2, locked: true, is_command_squad: false },
-    { team_id: 2, squad_id: 1, name: 'БМП', size: 2, locked: false, is_command_squad: false },
+    {
+      team_id: 1,
+      squad_id: 2,
+      name: 'INF',
+      size: 2,
+      locked: true,
+      is_command_squad: false,
+      creator_eos_id: 'eos-leader',
+    },
+    {
+      team_id: 2,
+      squad_id: 1,
+      name: 'БМП',
+      size: 2,
+      locked: false,
+      is_command_squad: false,
+      creator_eos_id: null,
+    },
   ],
 };
 
@@ -895,6 +912,49 @@ describe('LivePlayers — нагрузка на API и таймеры', () => {
       } finally {
         clearIntervalSpy.mockRestore();
       }
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+describe('LivePlayers — роспуск отряда', () => {
+  it('не показывает «Распустить отряд» без права forceteamchange', async () => {
+    render(<LivePlayers serverId="srv-1" />);
+    await screen.findByText('Leader');
+    expect(screen.queryByRole('button', { name: /распустить отряд/i })).not.toBeInTheDocument();
+  });
+
+  it('показывает кнопку у каждого отряда с правом', async () => {
+    render(<LivePlayers serverId="srv-1" canSquadActions />);
+    await screen.findByText('Leader');
+    const buttons = screen.getAllByRole('button', { name: /распустить отряд/i });
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Распустить отряд: Команда 1 · Отряд 1 «Command Squad»',
+      'Распустить отряд: Команда 1 · Отряд 2 «INF»',
+      'Распустить отряд: Команда 2 · Отряд 1 «БМП»',
+    ]);
+  });
+
+  it(
+    'после подтверждения шлёт имя и создателя отряда и перечитывает ростер',
+    async () => {
+      const fetchMock = stubRosterFetch();
+      render(<LivePlayers serverId="srv-1" canSquadActions />);
+      await screen.findByText('Leader');
+      const rosterReads = () =>
+        fetchMock.mock.calls.filter(([, init]) => init?.method !== 'POST').length;
+      const before = rosterReads();
+
+      fireEvent.click(screen.getByRole('button', { name: /распустить отряд: .*«INF»/i }));
+      fireEvent.click(await screen.findByRole('button', { name: /^распустить$/i }));
+
+      await waitFor(() => expect(rosterReads()).toBeGreaterThan(before));
+      const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+      expect(post?.[0]).toBe('/api/v1/servers/srv-1/squads/1/2/disband');
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({
+        expected_name: 'INF',
+        expected_creator_eos_id: 'eos-leader',
+      });
     },
     TEST_TIMEOUT_MS,
   );
