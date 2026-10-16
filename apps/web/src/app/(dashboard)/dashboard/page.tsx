@@ -5,6 +5,7 @@ import { DiskBreakdownModal } from '@/components/DiskBreakdownModal';
 import { UpdateProgressModal } from '@/components/UpdateProgressModal';
 import {
   Button,
+  InlineBanner,
   PageContainer,
   PageHeader,
   RefreshIcon,
@@ -300,6 +301,22 @@ export default function DashboardPage() {
           className="sm:col-span-2"
         />
       </div>
+
+      {/* Тревоги: bridge отвалился, сервер failed, RCON не connected —
+          сигнал не должен теряться за плитками статистики. */}
+      {alerts.length > 0 ? (
+        <InlineBanner
+          tone="warn"
+          title={`Тревоги: ${alerts.length}`}
+          description={
+            <ul className="list-disc space-y-0.5 pl-4">
+              {alerts.map((alert) => (
+                <li key={alert}>{alert}</li>
+              ))}
+            </ul>
+          }
+        />
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-12">
         <div className="lg:col-span-8">
