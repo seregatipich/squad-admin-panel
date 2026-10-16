@@ -17,7 +17,7 @@ import {
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
-import { type A2sStatus, a2sView } from './a2s-view';
+import { type A2sStatus, a2sView, currentMapName } from './a2s-view';
 import { ChatPanel } from './ChatPanel';
 import { ContainerLogPanel } from './ContainerLogPanel';
 import { LivePlayers } from './live-players';
@@ -222,6 +222,7 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
   };
   const rcon = rconView(rcon_status);
   const a2s = a2sView(data.a2s_status, rcon_status);
+  const currentMap = currentMapName(rcon_status.current_map, data.a2s_status);
 
   return (
     <PageContainer>
@@ -261,9 +262,7 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
               </span>
             </div>
             <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-2">
-              {rcon_status.current_map ? (
-                <span className="truncate font-mono">{rcon_status.current_map}</span>
-              ) : null}
+              {currentMap ? <span className="truncate font-mono">{currentMap}</span> : null}
               {typeof rcon_status.player_count === 'number' ? (
                 <span className="tabular-nums">
                   {rcon_status.player_count}
