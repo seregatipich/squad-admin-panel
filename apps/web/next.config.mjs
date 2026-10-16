@@ -9,25 +9,20 @@ const apiUrl = process.env.API_URL ?? 'http://api:3000';
 /**
  * Cache-Control of the files served from `public/`, which carry no content
  * hash in their URL (Next sends them `max-age=0`, so every page load
- * revalidates each kit icon and monaco module). The kit icons and the vendored
- * monaco (`scripts/sync-monaco.mjs`) change only with a release, so a day of
+ * revalidates each icon, map preview and monaco module). The kit icons, the
+ * game images (`public/{maps,weapons,vehicles}`, docs/components/web/game-assets.md),
+ * the sounds (`public/audio`) and the vendored monaco
+ * (`scripts/sync-monaco.mjs`) change only with a release, so a day of
  * freshness plus a stale-while-revalidate week is safe: a release is picked up
  * on the next revalidation without ever mixing monaco versions for long.
  */
-const staticAssetCacheHeaders = [
-  {
-    source: '/kits/:path*',
-    headers: [
-      { key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' },
-    ],
-  },
-  {
-    source: '/monaco/:path*',
-    headers: [
-      { key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' },
-    ],
-  },
-];
+const STATIC_ASSET_CACHE_CONTROL = 'public, max-age=86400, stale-while-revalidate=604800';
+const staticAssetCacheHeaders = ['kits', 'maps', 'weapons', 'vehicles', 'audio', 'monaco'].map(
+  (folder) => ({
+    source: `/${folder}/:path*`,
+    headers: [{ key: 'Cache-Control', value: STATIC_ASSET_CACHE_CONTROL }],
+  }),
+);
 
 /** @type {import('next').NextConfig} */
 export default {
