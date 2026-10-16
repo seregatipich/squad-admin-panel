@@ -614,12 +614,30 @@ describe('LivePlayers — быстрые действия над игроком'
       render(<LivePlayers serverId="srv-1" />);
       await screen.findByText('Leader');
       fireEvent.click(screen.getByRole('button', { name: 'Leader' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Открыть карточку' }));
       const card = await screen.findByRole('dialog');
       expect(within(card).getByRole('link', { name: 'Профиль' })).toHaveAttribute(
         'href',
         '/all-players/019e2000-0000-7000-8000-0000000000aa',
       );
       expect(screen.queryByRole('link', { name: /досье/i })).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'opens the card straight from the name when the browser has no clipboard',
+    async () => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+      try {
+        render(<LivePlayers serverId="srv-1" />);
+        await screen.findByText('Leader');
+        fireEvent.click(screen.getByRole('button', { name: 'Leader' }));
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        expect(await screen.findByRole('dialog')).toBeInTheDocument();
+      } finally {
+        Reflect.deleteProperty(navigator, 'clipboard');
+      }
     },
     TEST_TIMEOUT_MS,
   );
