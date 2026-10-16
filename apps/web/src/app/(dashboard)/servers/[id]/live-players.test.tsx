@@ -614,12 +614,30 @@ describe('LivePlayers — быстрые действия над игроком'
       render(<LivePlayers serverId="srv-1" />);
       await screen.findByText('Leader');
       fireEvent.click(screen.getByRole('button', { name: 'Leader' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Открыть карточку' }));
       const card = await screen.findByRole('dialog');
       expect(within(card).getByRole('link', { name: 'Профиль' })).toHaveAttribute(
         'href',
         '/all-players/019e2000-0000-7000-8000-0000000000aa',
       );
       expect(screen.queryByRole('link', { name: /досье/i })).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'opens the card straight from the name when the browser has no clipboard',
+    async () => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+      try {
+        render(<LivePlayers serverId="srv-1" />);
+        await screen.findByText('Leader');
+        fireEvent.click(screen.getByRole('button', { name: 'Leader' }));
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        expect(await screen.findByRole('dialog')).toBeInTheDocument();
+      } finally {
+        Reflect.deleteProperty(navigator, 'clipboard');
+      }
     },
     TEST_TIMEOUT_MS,
   );
@@ -712,6 +730,132 @@ describe('LivePlayers — быстрые действия над игроком'
 
       expect(await screen.findByRole('alert')).toHaveTextContent('Игрок не в сети');
       expect(screen.getByRole('heading', { name: 'Предупредить игрока' })).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+describe('LivePlayers — карточка игрока следует за ростером', () => {
+  const LEADER_ID = '019e2000-0000-7000-8000-0000000000aa';
+
+  function movedRoster(leaderPatch: Partial<(typeof ROSTER.players)[number]>) {
+    return {
+      ...ROSTER,
+      players: ROSTER.players.map((player) =>
+        player.eos_id === 'eos-leader' ? { ...player, ...leaderPatch } : player,
+      ),
+    };
+  }
+
+  async function openLeaderCard(roster: () => unknown) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify(String(url).endsWith('/roster') ? roster() : { items: [], actions: [] }),
+            { status: 200 },
+          ),
+        ),
+      ),
+    );
+    render(<LivePlayers serverId="srv-1" />);
+    await screen.findByText('Leader');
+    fireEvent.click(screen.getByRole('button', { name: 'Leader' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Открыть карточку' }));
+    return screen.findByRole('dialog');
+  }
+
+  async function refreshRoster() {
+    await act(async () => {
+      rosterEventHandler?.({ data: { server_id: 'srv-1' } });
+    });
+  }
+
+  it(
+    'shows the new team and squad on an open card after the player is moved',
+    async () => {
+      let current: unknown = ROSTER;
+      const card = await openLeaderCard(() => current);
+      expect(within(card).getByText(/Команда 1 · Отряд 2/)).toBeInTheDocument();
+
+      current = movedRoster({ team_id: 2, squad_id: 1 });
+      await refreshRoster();
+
+      await waitFor(() =>
+        expect(within(card).getByText(/Команда 2 · Отряд 1/)).toBeInTheDocument(),
+      );
+      expect(within(card).queryByText(/Команда 1 · Отряд 2/)).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'keeps the last known data on the card when the player leaves the server',
+    async () => {
+      let current: unknown = ROSTER;
+      const card = await openLeaderCard(() => current);
+
+      current = {
+        ...ROSTER,
+        players: ROSTER.players.filter((player) => player.eos_id !== 'eos-leader'),
+      };
+      await refreshRoster();
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: 'Предупредить: Leader' })).toBeNull(),
+      );
+
+      expect(within(card).getByText(/Команда 1 · Отряд 2/)).toBeInTheDocument();
+      expect(within(card).getByRole('link', { name: 'Профиль' })).toHaveAttribute(
+        'href',
+        `/all-players/${LEADER_ID}`,
+      );
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+describe('LivePlayers — шаблоны в окне модерации', () => {
+  it(
+    'substitutes the server display name for {server} in a picked template',
+    async () => {
+      const template = {
+        id: 't-1',
+        title: 'Правила',
+        body: '{player}, правила сервера {server}',
+        category: 'warn',
+        locale: 'ru',
+        sort_order: 0,
+        is_enabled: true,
+        created_by: null,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      };
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string) =>
+          Promise.resolve(
+            new Response(
+              JSON.stringify(String(url).includes('message-templates') ? [template] : ROSTER),
+            ),
+          ),
+        ),
+      );
+      render(
+        <LivePlayers
+          serverId="srv-1"
+          serverName="Deadline Training"
+          modPermissions={['mod:warn']}
+        />,
+      );
+      await screen.findByText('Leader');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Предупредить: Leader' }));
+      fireEvent.click(await screen.findByRole('button', { name: /правила/i }));
+
+      expect(screen.getByLabelText(/Причина/)).toHaveValue(
+        'Leader, правила сервера Deadline Training',
+      );
     },
     TEST_TIMEOUT_MS,
   );

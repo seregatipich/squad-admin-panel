@@ -2,7 +2,7 @@
 
 import { type ReactNode, useEffect, useId, useState } from 'react';
 import { Button } from './Button';
-import { Modal } from './Modal';
+import { Modal, type ModalSize } from './Modal';
 
 /** Цена ошибки: `destructive` — необратимое разрушение данных (§5). */
 export type AlertDialogTone = 'default' | 'destructive';
@@ -33,6 +33,8 @@ export type AlertDialogProps = {
   /** Действие выполняется: окно заперто до ответа сервера. */
   busy?: boolean;
   challenge?: AlertDialogChallenge;
+  /** Ширина окна (§7). По умолчанию `sm` — компактный вопрос; форме с несколькими полями, например бану, подойдёт `lg`. */
+  size?: ModalSize;
 };
 
 /**
@@ -64,6 +66,7 @@ export function AlertDialog({
   onConfirm,
   busy = false,
   challenge,
+  size = 'sm',
 }: AlertDialogProps) {
   const [typed, setTyped] = useState('');
   const inputId = useId();
@@ -92,7 +95,7 @@ export function AlertDialog({
       open={open}
       onClose={handleClose}
       title={title}
-      size="sm"
+      size={size}
       closeLabel={cancelLabel}
       dismissible={!busy}
       footer={

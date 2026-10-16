@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Menu, type MenuItem } from './Menu';
+import { Menu, type MenuItem, type MenuTrigger } from './Menu';
 
 const onRefresh = vi.fn();
 const onDelete = vi.fn();
@@ -25,20 +25,25 @@ const ITEMS: MenuItem[] = [
 function Harness({
   items = ITEMS,
   columns,
+  portal,
+  trigger: triggerOptions = { label: 'Игроки' },
   onOpenChange,
 }: {
   items?: MenuItem[];
   columns?: 1 | 2;
+  portal?: boolean;
+  trigger?: MenuTrigger;
   onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Menu
-        trigger={{ label: 'Игроки' }}
+        trigger={triggerOptions}
         items={items}
         open={open}
         columns={columns}
+        portal={portal}
         onOpenChange={(next) => {
           setOpen(next);
           onOpenChange?.(next);
@@ -326,5 +331,113 @@ describe('Menu', () => {
 
     fireEvent.click(button);
     expect(screen.getByRole('menu', { name: 'Меню пользователя' })).toBeInTheDocument();
+  });
+  describe('Escape inside a surface that has its own Escape', () => {
+    it('closes only the menu: the keystroke never reaches the surface around it', () => {
+      const surfaceKeyDown = vi.fn();
+      const surfaceDocumentKeyDown = vi.fn();
+      document.addEventListener('keydown', surfaceDocumentKeyDown);
+      render(
+        // biome-ignore lint/a11y/noStaticElementInteractions: stands in for a dialog that closes on Escape
+        <div onKeyDown={surfaceKeyDown}>
+          <Harness />
+        </div>,
+      );
+      const menu = openMenu();
+      fireEvent.keyDown(menu.querySelector('[role="menuitem"]') as HTMLElement, { key: 'Escape' });
+      document.removeEventListener('keydown', surfaceDocumentKeyDown);
+
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      expect(surfaceKeyDown).not.toHaveBeenCalled();
+      expect(surfaceDocumentKeyDown).not.toHaveBeenCalled();
+    });
+
+    it('prevents the default action so a native dialog does not close on the same keystroke', () => {
+      render(<Harness />);
+      openMenu();
+      const notPrevented = fireEvent.keyDown(trigger(), { key: 'Escape' });
+      expect(notPrevented).toBe(false);
+    });
+
+    it('leaves Escape alone when the menu is closed', () => {
+      render(<Harness />);
+      expect(fireEvent.keyDown(trigger(), { key: 'Escape' })).toBe(true);
+    });
+  });
+
+  describe('portal panel', () => {
+    it('renders the panel on document.body, outside the trigger container', () => {
+      const { container } = render(<Harness portal />);
+      const menu = openMenu();
+      expect(container.contains(menu)).toBe(false);
+      expect(menu.parentElement).toBe(document.body);
+      expect(menu).toHaveAttribute('aria-labelledby', trigger().id);
+    });
+
+    it('keeps the keyboard contract: arrows move, Escape closes and focus returns to the trigger', () => {
+      render(<Harness portal />);
+      fireEvent.keyDown(trigger(), { key: 'Enter' });
+      expect(screen.getByRole('menuitem', { name: /Все игроки/ })).toHaveFocus();
+
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'ArrowDown' });
+      expect(screen.getByRole('menuitem', { name: /Баны/ })).toHaveFocus();
+
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      expect(trigger()).toHaveFocus();
+    });
+
+    it('selecting an action runs it, closes the panel and returns focus to the trigger', () => {
+      render(<Harness portal />);
+      openMenu();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Обновить' }));
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      expect(trigger()).toHaveFocus();
+    });
+
+    it('treats a press inside the portal panel as inside and a press elsewhere as outside', () => {
+      render(<Harness portal />);
+      const menu = openMenu();
+      fireEvent.pointerDown(menu);
+      expect(screen.getByRole('menu')).toBeInTheDocument();
+
+      fireEvent.pointerDown(document.body);
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
+
+    it('closes when the window is resized, because the panel is positioned from the trigger', () => {
+      render(<Harness portal />);
+      openMenu();
+      fireEvent(window, new Event('resize'));
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('bare trigger', () => {
+    it('takes the caller styling, drops the chevron and forwards title and hover/focus hooks', () => {
+      const onPointerEnter = vi.fn();
+      const onFocus = vi.fn();
+      render(
+        <Harness
+          trigger={{
+            label: 'Игроки',
+            className: 'nick-trigger',
+            title: 'EOS: abc',
+            onPointerEnter,
+            onFocus,
+          }}
+        />,
+      );
+      expect(trigger()).toHaveClass('nick-trigger');
+      expect(trigger()).not.toHaveClass('h-10');
+      expect(trigger().querySelector('svg')).toBeNull();
+      expect(trigger()).toHaveAttribute('title', 'EOS: abc');
+
+      fireEvent.pointerEnter(trigger());
+      fireEvent.focus(trigger());
+      expect(onPointerEnter).toHaveBeenCalledTimes(1);
+      expect(onFocus).toHaveBeenCalledTimes(1);
+    });
   });
 });

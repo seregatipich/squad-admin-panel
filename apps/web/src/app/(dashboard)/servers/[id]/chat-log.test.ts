@@ -4,7 +4,11 @@ import {
   appendChatMessage,
   CHAT_LOG_CAP,
   channelMeta,
+  chatHistoryPath,
   formatChatTime,
+  historyToMessages,
+  isInChannel,
+  mergeHistoryWithLive,
   playerHref,
 } from './chat-log';
 
@@ -104,5 +108,79 @@ describe('formatChatTime', () => {
 
   it('renders a HH:MM:SS clock for a valid timestamp', () => {
     expect(formatChatTime('2026-04-23T11:30:20.485Z')).toMatch(/^\d{2}:\d{2}:\d{2}$/);
+  });
+});
+
+describe('chatHistoryPath', () => {
+  it('asks for one scope when a channel is chosen', () => {
+    const query = new URL(chatHistoryPath(SERVER_A, 'squad'), 'http://x').searchParams;
+    expect(query.get('serverId')).toBe(SERVER_A);
+    expect(query.getAll('scope')).toEqual(['squad']);
+    expect(query.get('limit')).toBe('100');
+  });
+
+  it('asks for the four live scopes, never broadcast or direct, when no channel is chosen', () => {
+    const query = new URL(chatHistoryPath(SERVER_A, null), 'http://x').searchParams;
+    expect(query.getAll('scope')).toEqual(['all', 'team', 'squad', 'admin']);
+  });
+});
+
+describe('isInChannel', () => {
+  it('matches a live line by its channel, and everything when no channel is chosen', () => {
+    expect(isInChannel(message({ channel: 'ChatTeam' }), 'team')).toBe(true);
+    expect(isInChannel(message({ channel: 'ChatAll' }), 'team')).toBe(false);
+    expect(isInChannel(message({ channel: 'ChatAdmin' }), null)).toBe(true);
+  });
+});
+
+describe('historyToMessages', () => {
+  const item = (id: number, scope: string, sentAt: string, source = 'log') => ({
+    id,
+    serverId: SERVER_A,
+    scope,
+    message: `m${id}`,
+    source,
+    isFlagged: false,
+    teamId: null,
+    squadId: null,
+    sentAt,
+    player: { id: `p${id}`, nickname: `N${id}` },
+  });
+
+  it('returns the lines oldest first with the channel of their scope', () => {
+    const lines = historyToMessages([
+      item(2, 'team', '2026-07-01T10:02:00.000Z'),
+      item(1, 'admin', '2026-07-01T10:01:00.000Z'),
+    ]);
+    expect(lines.map((line) => [line.message, line.channel, line.player_name])).toEqual([
+      ['m1', 'ChatAdmin', 'N1'],
+      ['m2', 'ChatTeam', 'N2'],
+    ]);
+    expect(lines[0]).toMatchObject({ player_id: 'p1', ts: '2026-07-01T10:01:00.000Z' });
+  });
+
+  it('skips scopes the live view cannot show and keeps ids distinct from live ids', () => {
+    const lines = historyToMessages([
+      item(3, 'broadcast', '2026-07-01T10:03:00.000Z'),
+      item(4, 'direct', '2026-07-01T10:04:00.000Z'),
+      item(5, 'all', '2026-07-01T10:05:00.000Z', 'panel'),
+    ]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ id: 'db:5', source: 'panel' });
+  });
+});
+
+describe('mergeHistoryWithLive', () => {
+  const at = (ts: string, id: string) => message({ id, ts });
+
+  it('appends only live lines newer than the history', () => {
+    const history = [at('2026-07-01T10:01:00.000Z', 'h1'), at('2026-07-01T10:02:00.000Z', 'h2')];
+    const live = [at('2026-07-01T10:02:00.000Z', 'l1'), at('2026-07-01T10:03:00.000Z', 'l2')];
+    expect(mergeHistoryWithLive(history, live).map((line) => line.id)).toEqual(['h1', 'h2', 'l2']);
+  });
+
+  it('keeps every live line when the history is empty', () => {
+    const live = [at('2026-07-01T10:03:00.000Z', 'l1')];
+    expect(mergeHistoryWithLive([], live)).toBe(live);
   });
 });

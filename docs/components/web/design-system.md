@@ -49,7 +49,7 @@ Colour means state. `accent` = clickable/selection; `good` / `warn` / `crit` = s
 
 ## 6. Focus, keyboard, states, motion
 
-- `:focus-visible { outline: 2px solid accent; offset 2px }` is global; no component removes it. Menus: `role="menu"`/`menuitem`, arrows, Home/End, Escape, focus returns to the trigger. Modals use native `<dialog>` (focus trap, top layer, Escape from the browser). Sortable headers are `<button>` with `aria-sort` on the `<th>`.
+- `:focus-visible { outline: 2px solid accent; offset 2px }` is global; no component removes it. Menus: `role="menu"`/`menuitem`, arrows, Home/End, Escape (captured and cancelled, so a surrounding `<dialog>` stays open), focus returns to the trigger; `portal` renders the panel on `document.body` for triggers inside clipping tables, and a `trigger.className` makes the trigger a plain button (no bar styling, no chevron). Modals use native `<dialog>` (focus trap, top layer, Escape from the browser). Sortable headers are `<button>` with `aria-sort` on the `<th>`.
 - Every screen answers: loading = `Skeleton` in the shape of the content (not a «Загрузка…» string); empty = `EmptyState` with title, explanation and action, distinguishing "nothing exists" from "nothing matched"; error = `InlineBanner tone="crit"` with text and «Повторить»; in progress = the button switches to `loading` without changing width.
 - Motion only explains a change: `transition-colors duration-150`, appearing layers `duration-200 ease-out`; `prefers-reduced-motion` is handled globally.
 
