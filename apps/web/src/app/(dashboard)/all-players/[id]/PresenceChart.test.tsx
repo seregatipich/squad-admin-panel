@@ -108,14 +108,58 @@ describe('PresenceChart — Y axis', () => {
       ),
     );
     render(<PresenceChart playerId="player-1" />);
-    await screen.findByRole('img', { name: 'График онлайна по дням' });
+    await screen.findByRole('slider', { name: 'График онлайна по дням' });
 
     const labels = screen
-      .getByRole('img', { name: 'График онлайна по дням' })
+      .getByRole('slider', { name: 'График онлайна по дням' })
       .querySelectorAll('text');
     const hourLabels = Array.from(labels)
       .map((node) => node.textContent ?? '')
       .filter((text) => text.endsWith('ч'));
     expect(hourLabels).toEqual(['0ч', '1ч']);
+  });
+});
+
+describe('PresenceChart — tooltip for keyboard users', () => {
+  it('shows the figures of a day when the chart is reached by keyboard and moved with the arrows', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          json({
+            ...daily(30, 5400),
+            from: '2026-06-09',
+            to: '2026-06-10',
+            series: [
+              {
+                day: '2026-06-09',
+                online_seconds: 3600,
+                boost_seconds: 0,
+                queue_seconds: 0,
+                seed_seconds: 0,
+              },
+              {
+                day: '2026-06-10',
+                online_seconds: 1800,
+                boost_seconds: 0,
+                queue_seconds: 0,
+                seed_seconds: 0,
+              },
+            ],
+          }),
+        ),
+      ),
+    );
+    render(<PresenceChart playerId="player-1" />);
+    const chart = await screen.findByRole('slider', { name: 'График онлайна по дням' });
+    expect(screen.getByText(/выберите день стрелками/)).toBeInTheDocument();
+
+    chart.focus();
+    fireEvent.keyDown(chart, { key: 'End' });
+    expect(screen.getByRole('tooltip')).toHaveTextContent('2026-06-10');
+    fireEvent.keyDown(chart, { key: 'ArrowLeft' });
+    expect(screen.getByRole('tooltip')).toHaveTextContent('2026-06-09');
+    fireEvent.keyDown(chart, { key: 'Escape' });
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 });
