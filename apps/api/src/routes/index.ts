@@ -88,6 +88,7 @@ import serverScheduledTasksRoutes from './server-scheduled-tasks.js';
 import serverSeedNotificationRoutes from './server-seed-notifications.js';
 import serverSeedingRoutes from './server-seeding.js';
 import serverSettingsRoutes from './server-settings.js';
+import serverSquadActionRoutes from './server-squad-actions.js';
 import serverUpdateRoutes from './server-update.js';
 import serverRoutes from './servers.js';
 import settingsAltDetectionRoutes from './settings-alt-detection.js';
@@ -132,6 +133,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(serverMapRoutes);
   await app.register(serverMapVoteRoutes);
   await app.register(serverMessagingRoutes);
+  await app.register(serverSquadActionRoutes);
   await app.register(serverMetricsRoutes);
   await app.register(serverConfigRoutes);
   await app.register(serverRotationRoutes);

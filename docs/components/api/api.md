@@ -132,6 +132,24 @@ Definitions are run by `worker-scheduler`; these routes manage definitions and s
 
 `POST /api/v1/servers/:id/players/:playerId/message` (Squad `chat`): one `AdminWarn <target> <message>` through the worker-rcon queue. The addressee comes from the `players` row (EOS id, else SteamID64). Body `{ message (2..300 after trim), log_to_card? (default false) }`; 300 is the worker's `BROADCAST_MAX_CHARS`. `log_to_card: true` also writes a `chat_messages` row keyed on the addressee (`scope:'direct'`, `source:'panel'`) so it shows in the player card. Errors: 403 `{error:'forbidden', required:'chat'}`, 404 `player_not_found` / `player_not_addressable`, 502 `{error:'message_failed', reason, detail}` when the worker is not connected (nothing stored). Success `{ ok:true, request_id, response }`. Audit `server.player_message`.
 
+## Squad actions
+
+Three operator actions on the live roster, all through the worker-rcon queue and all gated by the Squad `forceteamchange` permission (API tokens do not delegate it, so they cannot call these). Each acts on the roster / squads snapshot in Redis (`rcon:roster:{id}`, `rcon:squads:{id}`), which must be at most 10 s old (`SQUAD_ACTION_SNAPSHOT_MAX_AGE_MS`); an older snapshot answers 409 `roster_stale` / `squads_stale` and nothing is sent. The client names what the operator saw and the API refuses with 409 when the live state differs, so a stale card cannot hit another player or squad.
+
+| Route | Body | Command | Refusals |
+|---|---|---|---|
+| `POST /api/v1/servers/:serverId/players/:eosId/team-change` | `{ from_team_id: 1\|2 }` | `AdminForceTeamChangeById <rcon_id>` | 404 `player_not_in_roster`; 409 `team_changed` `{current_team_id}`; 409 `team_change_in_progress` |
+| `POST /api/v1/servers/:serverId/players/:eosId/remove-from-squad` | `{ from_team_id, from_squad_id }` | `AdminRemovePlayerFromSquadById <rcon_id>` | 404 `player_not_in_roster`; 409 `squad_changed` `{current_team_id, current_squad_id}` |
+| `POST /api/v1/servers/:serverId/squads/:teamId/:squadId/disband` | `{ expected_name, expected_creator_eos_id }` | `AdminDisbandSquad <team> <squad>` | 404 `squad_not_found`; 409 `squad_changed` `{current_name, current_creator_eos_id}` |
+
+`AdminForceTeamChangeById` "changes a player's team" and takes no target team, so the panel treats it as a flip (that a repeat moves the player back is assumed from the signature, not yet confirmed on a test server) and `team-change` also takes a 5 s Redis lock per player (`SET NX PX`): a double click or a second operator inside the roster refresh window gets 409 `team_change_in_progress` instead of flipping the player back. The lock is released only when the worker was provably not reached.
+
+The game answers with text and worker-rcon reports `ok:true` whenever the socket delivered it, so the API reads the reply: `Indexed Squad not found`, `Unable to find player…`, `Player Id is incorrect` and `Could not find player…` answer 409 `{error:'game_rejected', code:'squad_not_found'|'player_not_found'}`; an argument-format error or an unknown command answers 502 with `code:'bad_arguments'|'unsupported_command'`. Any other reply counts as success. Worker not connected, timed out or refused: 502 `{error:'team_change_failed'|'remove_from_squad_failed'|'squad_disband_failed', reason, detail}`. Success `{ ok:true, request_id, response }`.
+
+Audit: `server.player_team_change`, `server.player_squad_remove` and `server.squad_disband`, each on `server`. `before` keeps the player (EOS id, name, in-game id, team, squad) or the squad (name, size, locked, creator and member list) as the roster showed it, because squad numbers are reused and say nothing later.
+
+`GET /api/v1/servers/:id/roster` squads now carry `creator_eos_id` (nullable) so a client can pass the creator back to `disband`.
+
 ## Live event bus
 
 `WS /api/v1/ws/live` (`server:view`): typed `LiveEvent` frames (`server.status`, `server.deleted`, `server.restored`, `rcon.status`, `bridge.connection`). Server pings every 10 s; clients must answer `{"type":"pong"}` within 30 s or the socket closes (4000). The server closes on session revocation (4001) and re-checks session/token and `server:view` about every 30 s (jittered ±20%; 4001/4003). High-volume types (`chat.message`, `combat.event`, `rcon.roster`, …) are opt-in via `{"type":"subscribe","events":[…]}`, which also replays the chat/combat tail. Wire formats: [live-bus](../live-bus/README.md).

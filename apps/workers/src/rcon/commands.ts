@@ -5,13 +5,13 @@ import {
   RCON_COMMAND_GROUP,
   type RconCommandRequest,
   type RconCommandResult,
-  type RconOperatorCommandName,
+  type RconQueueCommandName,
   rconCommandDoneKey,
   rconCommandRequestSchema,
   rconCommandResultKey,
   rconCommandResultSchema,
   rconCommandStream,
-  rconOperatorCommandNameSchema,
+  rconQueueCommandNameSchema,
 } from '@squad/shared-types';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
@@ -90,6 +90,12 @@ export function buildOperatorCommand(input: unknown): string {
       return buildAdminKickCommand(request.args);
     case 'AdminBan':
       return buildAdminBanCommand(request.args);
+    case 'AdminForceTeamChangeById':
+      return `AdminForceTeamChangeById ${singleNumericArgument(request, 'player id')}`;
+    case 'AdminRemovePlayerFromSquadById':
+      return `AdminRemovePlayerFromSquadById ${singleNumericArgument(request, 'player id')}`;
+    case 'AdminDisbandSquad':
+      return buildAdminDisbandSquadCommand(request.args);
   }
 }
 
@@ -501,6 +507,31 @@ function assertSafeTarget(value: string | undefined, label: string): string {
   return text;
 }
 
+/** The in-game player id or squad index of a squad action: a plain decimal of at most four digits. */
+function assertGameNumber(value: string | undefined, label: string): string {
+  if (value === undefined || !/^\d{1,4}$/.test(value)) {
+    throw new Error(`${label} must be a whole number`);
+  }
+  return value;
+}
+
+function singleNumericArgument(request: RconCommandRequest, label: string): string {
+  if (request.args.length !== 1) {
+    throw new Error(`${request.command} expects exactly one argument: ${label}`);
+  }
+  return assertGameNumber(request.args[0], `${request.command} ${label}`);
+}
+
+/** Builds `AdminDisbandSquad <team 1|2> <squad index>`; the game numbers squads per team. */
+function buildAdminDisbandSquadCommand(args: string[]): string {
+  if (args.length !== 2) {
+    throw new Error('AdminDisbandSquad expects exactly two arguments: team and squad index');
+  }
+  const [team, squadIndex] = args;
+  if (team !== '1' && team !== '2') throw new Error('AdminDisbandSquad team must be 1 or 2');
+  return `AdminDisbandSquad ${team} ${assertGameNumber(squadIndex, 'AdminDisbandSquad squad index')}`;
+}
+
 function ensureNoArgs(request: RconCommandRequest): void {
   if (request.args.length > 0) throw new Error(`${request.command} does not accept arguments`);
 }
@@ -517,9 +548,9 @@ function requestIdOf(value: unknown): string | null {
   return typeof requestId === 'string' && requestId.length > 0 ? requestId : null;
 }
 
-function commandNameOf(value: unknown): RconOperatorCommandName | null {
+function commandNameOf(value: unknown): RconQueueCommandName | null {
   if (!isRecord(value)) return null;
-  const parsed = rconOperatorCommandNameSchema.safeParse(value.command);
+  const parsed = rconQueueCommandNameSchema.safeParse(value.command);
   return parsed.success ? parsed.data : null;
 }
 
