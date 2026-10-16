@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, LiveEvent } from '@/lib/live-bus';
+import { json } from '@/test-support';
 import { CHAT_LOG_CAP } from './chat-log';
 
 type ChatHandler = (event: Extract<LiveEvent, { type: 'chat.message' }>) => void;
@@ -36,8 +37,16 @@ function chatEvent(seq: number): Extract<LiveEvent, { type: 'chat.message' }> {
   return { type: 'chat.message', ts: new Date().toISOString(), data: message(seq) };
 }
 
+beforeEach(() => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => Promise.resolve(json({ items: [], next_cursor: null }))),
+  );
+});
+
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   chatHandler = null;
 });
 
