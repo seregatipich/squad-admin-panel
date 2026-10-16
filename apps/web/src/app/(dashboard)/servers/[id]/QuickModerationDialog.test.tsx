@@ -259,6 +259,79 @@ describe('QuickModerationDialog — несколько видов бана', () 
   });
 });
 
+describe('QuickModerationDialog layout and templates', () => {
+  const TEMPLATE = {
+    id: 't-1',
+    title: 'Правила',
+    body: '{player}, правила сервера {server}: без читов',
+    category: 'warn',
+    locale: 'ru',
+    sort_order: 0,
+    is_enabled: true,
+    created_by: null,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  };
+
+  function stubTemplates() {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify([TEMPLATE]), { status: 200 }))),
+    );
+  }
+
+  function renderWithServerName(serverName: string | undefined) {
+    return render(
+      <QuickModerationDialog
+        serverId="srv-1"
+        {...(serverName ? { serverName } : {})}
+        request={{ action: 'warn', target: TARGET }}
+        permissions={ALL_PERMS}
+        onClose={() => {}}
+        onApplied={() => {}}
+      />,
+    );
+  }
+
+  it('puts the reason field before the template list', async () => {
+    stubTemplates();
+    renderWithServerName('Deadline Training');
+    const templates = await screen.findByRole('list', { name: /шаблоны сообщений/i });
+    const reason = screen.getByLabelText(/причина/i);
+    expect(
+      reason.compareDocumentPosition(templates) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('fills {player} and {server} from the target and the server name when a template is picked', async () => {
+    stubTemplates();
+    renderWithServerName('Deadline Training');
+    fireEvent.click(await screen.findByRole('button', { name: /правила/i }));
+    expect((screen.getByLabelText(/причина/i) as HTMLTextAreaElement).value).toBe(
+      'ProCheater, правила сервера Deadline Training: без читов',
+    );
+  });
+
+  it('leaves {server} as written when the server name is unknown', async () => {
+    stubTemplates();
+    renderWithServerName(undefined);
+    fireEvent.click(await screen.findByRole('button', { name: /правила/i }));
+    expect((screen.getByLabelText(/причина/i) as HTMLTextAreaElement).value).toContain('{server}');
+  });
+
+  it('opens the ban form wide and keeps warn and kick compact', async () => {
+    stubTemplates();
+    const ban = renderDialog('ban');
+    await screen.findByLabelText(subjectLabel('eos'));
+    expect(ban.container.querySelector('dialog')?.className).toContain('max-w-[860px]');
+    cleanup();
+
+    const warn = renderDialog('warn');
+    await screen.findByLabelText(/причина/i);
+    expect(warn.container.querySelector('dialog')?.className).toContain('max-w-[420px]');
+  });
+});
+
 describe('truncateReason', () => {
   it('leaves a short text alone', () => {
     expect(truncateReason('читы')).toBe('читы');

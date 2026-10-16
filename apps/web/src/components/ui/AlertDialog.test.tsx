@@ -147,4 +147,12 @@ describe('AlertDialog', () => {
     fireEvent.click(confirmButton());
     await vi.waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
   });
+  it('is a compact 420px dialog unless a wider size is requested', () => {
+    const compact = renderAlert();
+    expect(dialogIn(compact.container).className).toContain('max-w-[420px]');
+    cleanup();
+
+    const wide = renderAlert({ size: 'lg' });
+    expect(dialogIn(wide.container).className).toContain('max-w-[860px]');
+  });
 });

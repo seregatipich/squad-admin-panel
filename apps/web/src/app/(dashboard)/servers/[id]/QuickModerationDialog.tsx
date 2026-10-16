@@ -102,12 +102,15 @@ const REQUEST_ERROR_LABEL: Record<string, string> = {
  */
 export function QuickModerationDialog({
   serverId,
+  serverName,
   request,
   permissions,
   onClose,
   onApplied,
 }: {
   serverId: string;
+  /** Название сервера для подстановки `{server}` в шаблонах; без него маркер остаётся как есть. */
+  serverName?: string;
   request: QuickRequest | null;
   permissions: readonly string[];
   onClose: () => void;
@@ -260,6 +263,7 @@ export function QuickModerationDialog({
       title={QUICK_TITLE[action]}
       confirmLabel={partiallyApplied ? 'Закрыть' : QUICK_CONFIRM[action]}
       tone={action === 'ban' && !partiallyApplied ? 'destructive' : 'default'}
+      size={action === 'ban' ? 'lg' : 'sm'}
       busy={busy}
       onConfirm={partiallyApplied ? dismiss : submit}
       body={
@@ -267,10 +271,20 @@ export function QuickModerationDialog({
           <p>
             {target.name} — {QUICK_EXPLANATION[action]}
           </p>
+          <FieldRow label="Причина" htmlFor={reasonId} required error={error}>
+            <Textarea
+              id={reasonId}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              maxLength={REASON_MAX_LENGTH}
+              rows={3}
+              invalid={error !== null}
+            />
+          </FieldRow>
           {pickableTemplates(templates).length > 0 ? (
             <TemplatePicker
               templates={templates}
-              context={{ player: target.name }}
+              context={{ player: target.name, ...(serverName ? { server: serverName } : {}) }}
               onSelect={(text) => setReason(truncateReason(text))}
             />
           ) : null}
@@ -284,16 +298,6 @@ export function QuickModerationDialog({
               Создать шаблон
             </ButtonLink>
           </p>
-          <FieldRow label="Причина" htmlFor={reasonId} required error={error}>
-            <Textarea
-              id={reasonId}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              maxLength={REASON_MAX_LENGTH}
-              rows={3}
-              invalid={error !== null}
-            />
-          </FieldRow>
           {action === 'ban' ? (
             <fieldset className="space-y-2">
               <legend className="text-xs font-medium text-ink-2">Что банить</legend>
