@@ -71,7 +71,10 @@ export const banExtensionRequests = pgTable(
       .where(sql`status = 'pending'`),
     statusCheck: check(
       'ban_extension_requests_status_enum',
-      sql`status IN ('pending','approved','rejected')`,
+      // 'applying' is the transient claim between pending and decided: an
+      // approve takes it before enforcing the AdminBan so a second decider
+      // loses the CAS and never applies a duplicate ban.
+      sql`status IN ('pending','applying','approved','rejected')`,
     ),
     banLengthCheck: check(
       'ban_extension_requests_ban_length_len',
