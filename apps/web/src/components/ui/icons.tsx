@@ -641,14 +641,3 @@ export function HeartIcon(props: IconProps) {
     </Icon>
   );
 }
-
-export function PaletteIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M8 1.5a6.5 6.5 0 0 0 0 13h1a1.75 1.75 0 0 0 0-3.5h-.75a1.25 1.25 0 0 1 0-2.5h4.5A2.75 2.75 0 0 0 14.5 7 6.5 6.5 0 0 0 8 1.5Z" />
-      <circle cx="5" cy="5" r="0.9" fill="currentColor" stroke="none" />
-      <circle cx="8" cy="4" r="0.9" fill="currentColor" stroke="none" />
-      <circle cx="11" cy="5" r="0.9" fill="currentColor" stroke="none" />
-    </Icon>
-  );
-}
