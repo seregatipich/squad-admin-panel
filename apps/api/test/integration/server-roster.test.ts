@@ -166,7 +166,15 @@ describeIfDb('GET /api/v1/servers/:id/roster', () => {
       { team_id: 2, name: 'Russian Ground Forces' },
     ]);
     expect(body.squads).toEqual([
-      { team_id: 1, squad_id: 2, name: 'INF', size: 2, locked: true, is_command_squad: false },
+      {
+        team_id: 1,
+        squad_id: 2,
+        name: 'INF',
+        size: 2,
+        locked: true,
+        is_command_squad: false,
+        creator_eos_id: LINKED_EOS,
+      },
       {
         team_id: 2,
         squad_id: 1,
@@ -174,10 +182,12 @@ describeIfDb('GET /api/v1/servers/:id/roster', () => {
         size: 1,
         locked: false,
         is_command_squad: true,
+        creator_eos_id: null,
       },
     ]);
-    // The creator's identity stays in Redis: the roster rows already say who leads.
-    expect(JSON.stringify(body.squads)).not.toContain(LINKED_EOS);
+    // Only the creator's EOS id (already on the roster rows) leaves Redis, not their name or SteamID.
+    expect(JSON.stringify(body.squads)).not.toContain(LINKED_STEAM);
+    expect(JSON.stringify(body.squads)).not.toContain('LinkedPlayer');
   });
 
   it('resolves player_id for known players and keeps EOS-only entries', async () => {

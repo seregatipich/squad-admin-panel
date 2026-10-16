@@ -60,6 +60,11 @@ export interface RosterApiSquad {
   size: number;
   locked: boolean;
   is_command_squad: boolean;
+  /**
+   * EOS id of the player who created the squad; `null` when the game did not name one. Squad
+   * numbers are reused, so name plus creator is what tells a squad apart from its successor.
+   */
+  creator_eos_id: string | null;
 }
 
 export interface RosterApiResponse {
@@ -191,7 +196,7 @@ export function collectRosterLookups(entries: StoredRosterEntry[]): {
 /**
  * Projects the cached `ListSquads` rows onto the response: one `teams` entry
  * per distinct team id (first name wins) and one `squads` entry per row,
- * without the creator identity — the roster rows already say who leads.
+ * carrying only the creator's EOS id (the roster rows already say who leads).
  */
 export function buildSquadMeta(stored: StoredSquads | null): {
   teams: RosterApiTeam[];
@@ -209,6 +214,7 @@ export function buildSquadMeta(stored: StoredSquads | null): {
       size: squad.size,
       locked: squad.locked,
       is_command_squad: squad.is_command_squad,
+      creator_eos_id: squad.creator_eos_id,
     });
   }
   return {

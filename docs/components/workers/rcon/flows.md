@@ -56,7 +56,7 @@ No false events: the first snapshot after start or (re)connect is a baseline (cr
 The API writes P0 commands to `rcon:commands:{id}`; the worker consumes the stream only while that server's RCON client is authenticated.
 
 1. `RconCommandQueue.ensureGroup()` creates group `worker-rcon:commands:v1` at id `0` with `MKSTREAM`, so commands accepted before the first worker start are not skipped.
-2. `XREADGROUP ... >` receives up to 10 entries; each request is validated against the shared contract and mapped to one whitelisted command (`AdminBroadcast <message>`, `AdminEndMatch`, `AdminReloadServerConfig`).
+2. `XREADGROUP ... >` receives up to 10 entries; each request is validated against the shared contract and mapped to one whitelisted command (`AdminBroadcast <message>`, `AdminEndMatch`, `AdminReloadServerConfig`, the squad actions `AdminForceTeamChangeById`, `AdminDisbandSquad`, `AdminRemovePlayerFromSquadById`, ...).
 3. If the entry carries a passed `deadline_at`, the worker skips execution, writes an `ok:false` result with `error: "expired"` and `XACK`s: the API already answered `timeout`, so running it now would leave no audit record and could double-apply after a retry.
 4. Otherwise it executes through `RconClient.exec()` (same FIFO as polling and keepalive), writes `rcon:command-result:{request_id}` (TTL 120 s) and `XACK`s. Validation or RCON failures write `ok:false` and still `XACK`; malformed entries without `request_id` are only acknowledged.
 5. Every 30 s the consumer `XAUTOCLAIM`s entries idle over 60 s and replays them; if `rcon:command-result:{request_id}` already exists it only `XACK`s.

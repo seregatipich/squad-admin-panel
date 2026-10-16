@@ -136,7 +136,7 @@ describe('buildSquadMeta', () => {
     expect(buildSquadMeta(null)).toEqual({ teams: [], squads: [] });
   });
 
-  it('names each team once, orders teams by id, and strips the creator identity', () => {
+  it('names each team once, orders teams by id, and keeps only the creator EOS id', () => {
     const meta = buildSquadMeta(
       storedSquads([
         squad({ team_id: 2, team_name: 'Russian Ground Forces', squad_id: 1, name: 'БМП' }),
@@ -149,7 +149,15 @@ describe('buildSquadMeta', () => {
       { team_id: 2, name: 'Russian Ground Forces' },
     ]);
     expect(meta.squads).toEqual([
-      { team_id: 2, squad_id: 1, name: 'БМП', size: 9, locked: false, is_command_squad: false },
+      {
+        team_id: 2,
+        squad_id: 1,
+        name: 'БМП',
+        size: 9,
+        locked: false,
+        is_command_squad: false,
+        creator_eos_id: LINKED_EOS,
+      },
       {
         team_id: 1,
         squad_id: 1,
@@ -157,11 +165,20 @@ describe('buildSquadMeta', () => {
         size: 2,
         locked: false,
         is_command_squad: true,
+        creator_eos_id: LINKED_EOS,
       },
-      { team_id: 1, squad_id: 2, name: 'INF', size: 9, locked: true, is_command_squad: false },
+      {
+        team_id: 1,
+        squad_id: 2,
+        name: 'INF',
+        size: 9,
+        locked: true,
+        is_command_squad: false,
+        creator_eos_id: LINKED_EOS,
+      },
     ]);
     for (const row of meta.squads) {
-      expect(row).not.toHaveProperty('creator_eos_id');
+      expect(row).not.toHaveProperty('creator_name');
       expect(row).not.toHaveProperty('creator_steam_id64');
     }
   });
@@ -246,7 +263,15 @@ describe('buildRosterResponse', () => {
     );
     expect(response.teams).toEqual([{ team_id: 1, name: 'United States Army' }]);
     expect(response.squads).toEqual([
-      { team_id: 1, squad_id: 2, name: 'INF', size: 9, locked: true, is_command_squad: false },
+      {
+        team_id: 1,
+        squad_id: 2,
+        name: 'INF',
+        size: 9,
+        locked: true,
+        is_command_squad: false,
+        creator_eos_id: LINKED_EOS,
+      },
     ]);
     expect(response.players).toHaveLength(1);
   });
