@@ -51,6 +51,7 @@ Open-source, self-hosted control panel for Squad dedicated servers. Owns the ful
 - [Code style](development/code-style.md) — formatting, naming, imports, Biome config
 - [CI pipeline and pre-check](development/ci.md) — the `ci` workflow, self-hosted runners and trust model, promotion, pins, the pre-push checklist
 - [Completion evidence](development/completion-evidence.md) — issue evidence comments and the parallel-wave handoff
+- [Writing issues](development/issue-writing.md) — the four-point analysis (expert view, primary sources, methods, independent evidence) every issue carries
 - [Agent enforcement harness](development/agent-harness.md) — branch-model guards, rulesets, `verify-done.sh`
 - [Solving issues in parallel](development/solve-issues-parallel.md) — `pnpm solve:issues` with Claude Managed Agents
 
