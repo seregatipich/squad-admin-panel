@@ -96,9 +96,14 @@ export function formatDateTime(iso: string | null): string {
   });
 }
 
-/** True once a request has been decided and can no longer change status. */
+/**
+ * True once a request has been *decided* (approved/rejected). `applying` is
+ * not terminal: it is the transient claim an approve holds while AdminBan is
+ * in flight — the card shows neither decision buttons nor the "decided at"
+ * footer for it.
+ */
 export function isTerminal(status: RequestStatus): boolean {
-  return TRANSITIONS[status].length === 0;
+  return status === 'approved' || status === 'rejected';
 }
 
 /** The statuses a request in `status` may still move to. */
