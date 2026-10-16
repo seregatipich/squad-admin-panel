@@ -88,6 +88,10 @@ Full procedure: [deployment.md](docs/operations/deployment.md#dev-stand); CI pip
 
 The branch model is machine-enforced (Claude Code `PreToolUse` hook, lefthook `branch-guard`, GitHub rulesets, the master-ancestry step of `ci`); setup and caveats are in [agent-harness.md](docs/development/agent-harness.md). If the guard denies a command, do not work around it — follow the workflow above; `bash scripts/git-guard.sh doctor` checks your clone's wiring.
 
+## Writing issues (MANDATORY)
+
+Every issue, including one an agent is asked to write, carries the best available solution, not just the symptom, and is written only after thinking through four points: the **expert view** (what a leading specialist would do that is being missed), the **primary sources** (rawest data, read and cited, with verified facts kept apart from assumptions), the **methods and tools** that fit, and the **independent evidence** (not from the author or the reviewing agent) that would prove the result correct, with acceptance criteria stated in those terms. Go deeper on the problem, do not widen it. Search for duplicates first; no secrets, production addresses or personal data; never probe production servers to gather evidence. The full checklist and the required sections: [issue-writing.md](docs/development/issue-writing.md).
+
 ## Documentation
 
 `docs/` is part of the source of truth: update the affected docs in the same task as the code, schema, configuration or workflow change (code wins when they disagree, and the doc is fixed in the same change). Docs are written in English. Put each doc where the existing structure in [docs/README.md](docs/README.md) puts it, link new docs from that table of contents, and prefer linking to a doc over restating it.
@@ -138,5 +142,6 @@ A self-hosted control plane for Squad game servers on **one Linux host**, deploy
 - [local-test-setup.md](docs/development/local-test-setup.md), [testing.md](docs/development/testing.md), [local-development.md](docs/development/local-development.md) — databases, test tiers, running the stack.
 - [ci.md](docs/development/ci.md), [deployment.md](docs/operations/deployment.md#dev-stand), [agent-harness.md](docs/development/agent-harness.md) — CI pipeline, runners and pre-check; stand deploy and rollback; branch-model enforcement.
 - [completion-evidence.md](docs/development/completion-evidence.md) — issue evidence comments and the parallel-wave handoff.
+- [issue-writing.md](docs/development/issue-writing.md) — how to write an issue: the four-point analysis and the required sections.
 - [conventions.md](docs/development/conventions.md) (bridge-RPC checklist, commit style `<type>(<scope>): <subject>`) and [code-style.md](docs/development/code-style.md).
 - [solve-issues-parallel.md](docs/development/solve-issues-parallel.md) — fanning the issue backlog out to Managed Agents.
