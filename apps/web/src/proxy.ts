@@ -81,10 +81,9 @@ export const config = {
     {
       // Every page. The API (served by Fastify behind the same origin), the
       // health probes, build assets and the static files in `public/` (kit
-      // icons, vendored monaco, the theme bootstrap script) need no document
+      // icons, vendored monaco) need no document
       // policy, and none of them is a session-gated page.
-      source:
-        '/((?!api|health|ready|_next/static|_next/image|favicon.ico|kits/|monaco/|theme-init.js).*)',
+      source: '/((?!api|health|ready|_next/static|_next/image|favicon.ico|kits/|monaco/).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

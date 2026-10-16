@@ -208,14 +208,13 @@ describe('config.matcher', () => {
       '/kits/medic.png',
       '/monaco/vs/loader.js',
       '/monaco/vs/editor/editor.main.js',
-      '/theme-init.js',
     ]) {
       expect(pattern.test(path)).toBe(false);
     }
   });
 
   it('still covers pages whose names merely start like a static folder', () => {
-    for (const path of ['/kitsune', '/monaco-settings', '/theme-init']) {
+    for (const path of ['/kitsune', '/monaco-settings']) {
       expect(pattern.test(path)).toBe(true);
     }
   });

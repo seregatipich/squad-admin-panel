@@ -61,8 +61,8 @@ describe('TextInput', () => {
 });
 
 // WCAG 1.4.11: the hairline `border-line` is ~1.3:1 on the page background; the
-// edge of a field uses the stronger `line-field` token (verified per theme in
-// ThemeCustomizer.contrast.test.ts).
+// edge of a field uses the stronger `line-field` token (contrast verified in
+// styles/design-tokens.test.ts).
 describe('рамка полей', () => {
   it('рисует рамку TextInput, Textarea и Select токеном line-field, а не волосяной линией', () => {
     render(
