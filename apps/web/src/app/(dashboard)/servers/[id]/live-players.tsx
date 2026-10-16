@@ -87,6 +87,7 @@ const BULK_KEYS = ['mod:warn', 'mod:kick', 'mod:ban_temp', 'mod:ban_perm'] as co
 
 export const LivePlayers = memo(function LivePlayers({
   serverId,
+  serverName,
   canChat = false,
   canSquadActions = false,
   modPermissions = [],
@@ -94,6 +95,8 @@ export const LivePlayers = memo(function LivePlayers({
   canViewCombat = false,
 }: {
   serverId: string;
+  /** Display name of the server, substituted for `{server}` in moderation message templates. */
+  serverName?: string;
   canChat?: boolean;
   /** The caller holds the Squad `forceteamchange` permission: team change, remove from squad, disband. */
   canSquadActions?: boolean;
@@ -430,6 +433,7 @@ export const LivePlayers = memo(function LivePlayers({
       {quickOpened ? (
         <QuickModerationDialog
           serverId={serverId}
+          {...(serverName ? { serverName } : {})}
           request={quick}
           permissions={modPermissions}
           onClose={() => setQuick(null)}

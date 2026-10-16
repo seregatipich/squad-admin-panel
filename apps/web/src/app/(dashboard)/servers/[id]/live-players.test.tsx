@@ -717,6 +717,52 @@ describe('LivePlayers — быстрые действия над игроком'
   );
 });
 
+describe('LivePlayers — шаблоны в окне модерации', () => {
+  it(
+    'substitutes the server display name for {server} in a picked template',
+    async () => {
+      const template = {
+        id: 't-1',
+        title: 'Правила',
+        body: '{player}, правила сервера {server}',
+        category: 'warn',
+        locale: 'ru',
+        sort_order: 0,
+        is_enabled: true,
+        created_by: null,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      };
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url: string) =>
+          Promise.resolve(
+            new Response(
+              JSON.stringify(String(url).includes('message-templates') ? [template] : ROSTER),
+            ),
+          ),
+        ),
+      );
+      render(
+        <LivePlayers
+          serverId="srv-1"
+          serverName="Deadline Training"
+          modPermissions={['mod:warn']}
+        />,
+      );
+      await screen.findByText('Leader');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Предупредить: Leader' }));
+      fireEvent.click(await screen.findByRole('button', { name: /правила/i }));
+
+      expect(screen.getByLabelText(/Причина/)).toHaveValue(
+        'Leader, правила сервера Deadline Training',
+      );
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
 describe('LivePlayers — устойчивость к ответам API', () => {
   async function submitWarn(reply: Response) {
     vi.stubGlobal(
