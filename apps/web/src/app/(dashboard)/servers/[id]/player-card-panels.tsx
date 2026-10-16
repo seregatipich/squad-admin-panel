@@ -97,7 +97,8 @@ function topCounts<T>(
 /** Бар-чарт топ-значений: подпись слева, полоска и счётчик справа. */
 function TopBreakdown({ title, entries }: { title: string; entries: Array<[string, number]> }) {
   if (entries.length === 0) return null;
-  const max = entries[0][1];
+  // biome-ignore lint/style/noNonNullAssertion: entries.length guard above
+  const max = entries[0]![1];
   return (
     <div className="min-w-0 flex-1 rounded-ctl border border-line bg-raised/50 p-2.5">
       <p className="mb-1.5 text-2xs font-medium uppercase tracking-[0.08em] text-ink-3">{title}</p>
