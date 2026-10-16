@@ -132,6 +132,15 @@ function onlinePlayers(server: Server): number | null {
   return server.a2s_status?.players ?? server.player_count;
 }
 
+/** Server states with a coloured left edge on the card; the status pill on the card carries the same state as text. */
+const STATUS_EDGE: Record<string, string> = {
+  running: 'shadow-[inset_4px_0_0_var(--color-good)]',
+  failed: 'shadow-[inset_4px_0_0_var(--color-crit)]',
+  starting: 'shadow-[inset_4px_0_0_var(--color-warn)]',
+  stopping: 'shadow-[inset_4px_0_0_var(--color-warn)]',
+  installing: 'shadow-[inset_4px_0_0_var(--color-warn)]',
+};
+
 export default function ServersPage() {
   const {
     data,
@@ -334,11 +343,21 @@ export default function ServersPage() {
     ) : undefined;
 
   const summary = data ? `Показано: ${rows.length} из ${data.total}` : undefined;
+  const runningCount = rows.filter((server) => server.status === 'running').length;
+  const playersOnline = rows.reduce((sum, server) => sum + (onlinePlayers(server) ?? 0), 0);
 
   return (
     <PageContainer>
       <PageHeader
         title="Серверы"
+        meta={
+          data ? (
+            <>
+              <span>работают: {runningCount}</span>
+              <span>игроков на серверах: {playersOnline}</span>
+            </>
+          ) : null
+        }
         actions={
           <ButtonLink href="/servers/new" variant="primary">
             <PlusIcon />
@@ -484,7 +503,11 @@ function ServerListCard({
   const team2 = factions.find((f) => f.team_id === 2)?.faction ?? null;
 
   return (
-    <li className="flex flex-col overflow-hidden rounded-card border border-line bg-surface transition-colors hover:border-line-2">
+    <li
+      className={`flex flex-col overflow-hidden rounded-card border border-line bg-surface transition-colors hover:border-line-2 ${
+        STATUS_EDGE[server.status] ?? ''
+      }`}
+    >
       <Link href={`/servers/${server.id}`} className="block no-underline">
         {/* Видимые подписи (карта, статус) остаются частью имени ссылки (WCAG 2.5.3):
             aria-label заменил бы их, поэтому имя сервера добавлено скрытым текстом. */}

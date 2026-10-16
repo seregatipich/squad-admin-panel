@@ -370,3 +370,35 @@ describe('ServersPage — подтверждение, права и устано
     );
   });
 });
+
+describe('ServersPage — сводка и состояние на карточке', () => {
+  it('в шапке считает работающие серверы и игроков только на них', async () => {
+    mockServersFetch([
+      { ...makeServer({ id: 'srv-1', display_name: 'EU Main', tags: [] }), player_count: 40 },
+      { ...makeServer({ id: 'srv-2', display_name: 'NA Main', tags: [] }), player_count: 12 },
+      {
+        ...makeServer({ id: 'srv-3', display_name: 'Old', tags: [] }),
+        status: 'stopped',
+        player_count: 99,
+      },
+    ]);
+    await renderPage();
+    expect(await screen.findByText('работают: 2')).toBeTruthy();
+    expect(screen.getByText('игроков на серверах: 52')).toBeTruthy();
+  });
+
+  it('ставит работающему серверу полосу состояния, а остановленному нет', async () => {
+    mockServersFetch([
+      makeServer({ id: 'srv-1', display_name: 'EU Main', tags: [] }),
+      { ...makeServer({ id: 'srv-2', display_name: 'NA Main', tags: [] }), status: 'stopped' },
+    ]);
+    await renderPage();
+    await screen.findByText('EU Main');
+    const cardOf = (name: string) =>
+      screen.getAllByRole('link', { name: new RegExp(`^Сервер ${name}: `) })[0]?.closest('li');
+    const running = cardOf('EU Main');
+    const stopped = cardOf('NA Main');
+    expect(running?.className).toContain('--color-good');
+    expect(stopped?.className ?? '').not.toContain('inset_4px');
+  });
+});
