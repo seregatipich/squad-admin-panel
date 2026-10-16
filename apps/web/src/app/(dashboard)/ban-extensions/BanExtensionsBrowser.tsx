@@ -62,7 +62,7 @@ const ACTION_VARIANT: Record<RequestStatus, 'primary' | 'secondary'> = {
 /** Состояние заявки в терминах индикаторов дизайн-системы. */
 const STATUS_STATE: Record<RequestStatus, StatusState> = {
   pending: 'warn',
-  applying: 'info',
+  applying: 'idle',
   approved: 'good',
   rejected: 'idle',
 };
