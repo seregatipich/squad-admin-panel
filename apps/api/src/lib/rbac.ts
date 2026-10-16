@@ -113,6 +113,9 @@ const PANEL_PERMS_GATED_BY_SQUAD_BAN: ReadonlySet<PermissionKey> = new Set<Permi
   'mod:ban_temp',
   'mod:ban_perm',
   'mod:unban',
+  // Approving an extension fires a real AdminBan (up to permanent), so the
+  // request queue must not be reachable without the same live-Squad gate.
+  'mod:ban_extend',
 ]);
 /**
  * Keys that change the host or the servers' files rather than moderate
@@ -179,8 +182,8 @@ interface RoleFlagGates {
  * row).
  *
  * The live-Squad gate closes the RBAC gap where `mod:kick`/`mod:warn`/
- * `mod:ban_temp`/`mod:ban_perm`/`mod:unban` would otherwise be handed to
- * every `panel_access` user: those five keys additionally require the
+ * `mod:ban_temp`/`mod:ban_perm`/`mod:unban`/`mod:ban_extend` would otherwise
+ * be handed to every `panel_access` user: those six keys additionally require the
  * role's live-Squad `kick`/`ban` permission (`role_squad_permissions`),
  * mirroring the enforcement already applied to `POST
  * /api/v1/external-bans` (`localBanGuard` in `external-bans.ts`).
@@ -517,7 +520,8 @@ export function grantsBeyond(actor: PermissionContext, target: PermissionContext
  *   `role:create`+`role:edit`+`role:delete`, `canManageIntegrations` ←
  *   `integration:manage`, `canViewIps` ← `player:view_ips`);
  * - live-Squad `kick` survives only with `mod:kick`+`mod:warn`, and `ban`
- *   only with `mod:ban_temp`+`mod:ban_perm`+`mod:unban`; every other Squad
+ *   only with `mod:ban_temp`+`mod:ban_perm`+`mod:unban`+`mod:ban_extend`;
+ *   every other Squad
  *   permission (`chat`, `changemap`, …) has no catalogue key, so a token
  *   never carries it;
  * - flags with no catalogue key (`isOwner`, `canManageIssues`,
