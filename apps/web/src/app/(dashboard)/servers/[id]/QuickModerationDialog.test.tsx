@@ -137,14 +137,21 @@ describe('QuickModerationDialog ban subject', () => {
 });
 
 describe('QuickModerationDialog redesign', () => {
-  it('opens the ban form at lg width and keeps warn/kick compact', async () => {
+  it('opens ban and warn at lg width and keeps kick compact', async () => {
     const { container } = renderDialog('ban');
     await screen.findByLabelText(subjectLabel('eos'));
     expect(container.querySelector('dialog')?.className).toContain('max-w-[860px]');
     cleanup();
 
+    // Warn is lg too: the template list must fit without scrolling the form.
     const warn = renderDialog('warn');
-    expect(warn.container.querySelector('dialog')?.className).toContain('max-w-[420px]');
+    await screen.findByLabelText(/причина/i);
+    expect(warn.container.querySelector('dialog')?.className).toContain('max-w-[860px]');
+    cleanup();
+
+    const kick = renderDialog('kick');
+    await screen.findByLabelText(/причина/i);
+    expect(kick.container.querySelector('dialog')?.className).toContain('max-w-[420px]');
   });
 
   it('tints each checked subject tile with its own color and hatch', async () => {
