@@ -227,3 +227,19 @@ describeIfDb('legacy role_permissions rows (#36 finding 41)', () => {
     expect([...ctx.permissions].sort()).toEqual(['host:manage', 'mod:ban_perm', 'server:view']);
   });
 });
+
+describeIfDb('squad-ban gate — mod:ban_extend', () => {
+  it('keeps mod:ban_extend out of a role without the squad ban permission', async () => {
+    // panel_access derives every catalogue key, but the gate must refuse this
+    // one: approving an extension fires a real AdminBan up to permanent.
+    const gated = await createRole({ panelAccess: true });
+    await h.db.insert(rolePermissions).values({ roleId: gated, permissionKey: 'mod:ban_extend' });
+    const denied = await loadUserPermissions(h.db, (await seedPlayerOnRole(gated)).playerId);
+    expect(denied.permissions.has('mod:ban_extend')).toBe(false);
+
+    const ungated = await createRole({ panelAccess: true });
+    await h.db.insert(roleSquadPermissions).values({ roleId: ungated, squadPermissionKey: 'ban' });
+    const granted = await loadUserPermissions(h.db, (await seedPlayerOnRole(ungated)).playerId);
+    expect(granted.permissions.has('mod:ban_extend')).toBe(true);
+  });
+});
