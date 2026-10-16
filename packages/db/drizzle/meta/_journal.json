@@ -883,6 +883,13 @@
       "when": 1788739200000,
       "tag": "0140_ban_extension_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1788739260000,
+      "tag": "0141_ban_extension_applying_status",
+      "breakpoints": true
     }
   ]
 }
