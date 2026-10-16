@@ -111,6 +111,21 @@ describe('TopNav', () => {
     expect(screen.queryByRole('menuitem', { name: /Все игроки/ })).not.toBeInTheDocument();
   });
 
+  it('switches to the neighbouring section on pointer enter only while a menu is open', () => {
+    renderNav();
+    const players = screen.getByRole('button', { name: /^Игроки/ });
+    const tools = screen.getByRole('button', { name: /^Инструменты/ });
+
+    // Nothing is open: pointing at a section opens nothing.
+    fireEvent.mouseEnter(tools.closest('li') as HTMLElement);
+    expect(tools).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(players);
+    fireEvent.mouseEnter(tools.closest('li') as HTMLElement);
+    expect(tools).toHaveAttribute('aria-expanded', 'true');
+    expect(players).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('closes an open menu on Escape and on a click outside the bar', () => {
     renderNav();
     const trigger = screen.getByRole('button', { name: /^Игроки/ });
