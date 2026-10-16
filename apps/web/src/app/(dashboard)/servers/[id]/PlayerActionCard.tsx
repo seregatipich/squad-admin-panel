@@ -864,7 +864,7 @@ function PresenceChart({
                 ) : null}
               </span>
             ) : (
-              <span className="text-ink-3">Наведите на столбец — покажу точные часы</span>
+              <span className="text-ink-3">Наведите на столбец или выберите день стрелками</span>
             )
           }
         />

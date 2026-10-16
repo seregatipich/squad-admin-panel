@@ -136,6 +136,38 @@ describe('PlayerActionCard — график активности', () => {
     expect(screen.getByText(/Наведите на столбец/)).toBeInTheDocument();
   });
 
+  it('график доступен с клавиатуры: подсказка дня по стрелкам и закрытие по Escape', async () => {
+    stubCardApi([
+      [
+        '/presence/daily',
+        () =>
+          json({
+            series: [
+              {
+                day: new Date().toISOString().slice(0, 10),
+                online_seconds: 7200,
+                boost_seconds: 0,
+              },
+            ],
+            live: { online: false, since: null },
+          }),
+      ],
+    ]);
+    await renderCard();
+
+    const chart = screen.getByRole('slider', { name: /график ежедневной активности за 30 дней/i });
+    chart.focus();
+    fireEvent.keyDown(chart, { key: 'End' });
+    expect(screen.getByRole('tooltip')).toHaveTextContent('2ч');
+    expect(chart).toHaveAttribute('aria-describedby', screen.getByRole('tooltip').id);
+
+    fireEvent.keyDown(chart, { key: 'ArrowLeft' });
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    fireEvent.keyDown(chart, { key: 'Escape' });
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(screen.getByText(/выберите день стрелками/)).toBeInTheDocument();
+  });
+
   it('не содержит демо-режима с синтетическими данными', async () => {
     stubCardApi();
     await renderCard();
