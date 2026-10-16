@@ -23,6 +23,7 @@ import {
   type WeaponSortKey,
   weaponsCountLabel,
 } from './dossier';
+import { GameAssetIcon } from './GameAssetIcon';
 
 /** Порядок всегда «сначала больше»: `sortWeapons` умеет только убывание. */
 const SORT_DIRECTION_TEXT: Record<SortDirection, string> = {
@@ -102,7 +103,12 @@ export function DossierWeaponsTab({
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.weapon}>
-              <Td className="font-mono">{row.weapon}</Td>
+              <Td>
+                <span className="flex items-center gap-2">
+                  <GameAssetIcon kind="weapon" asset={row.weapon} />
+                  <span className="font-mono">{row.weapon}</span>
+                </span>
+              </Td>
               <Td numeric>{row.kills}</Td>
               <Td numeric>{row.teamkills}</Td>
               <Td numeric>
