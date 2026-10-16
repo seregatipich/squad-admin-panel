@@ -3,10 +3,11 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { BAN_LENGTHS, BanLengthField, isBanLengthValid } from '@/components/BanLengthField';
 import { type BulkModerationTarget, TARGET_ERROR_LABEL } from '@/components/BulkModerationModal';
 import { TemplatePicker } from '@/components/TemplatePicker';
-import { AlertDialog, ButtonLink, Checkbox, FieldRow, Textarea } from '@/components/ui';
+import { AlertDialog, BanIcon, ButtonLink, Checkbox, FieldRow, Textarea } from '@/components/ui';
 import { ApiError, ApiResponseError, apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 import { type MessageTemplate, pickableTemplates } from '@/lib/messageTemplates';
+import { triggerPermach } from '@/lib/permach';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useApiResource } from '@/lib/use-polled-resource';
 
@@ -54,6 +55,9 @@ export type BanSubject = (typeof BAN_SUBJECT_OPTIONS)[number]['value'];
 
 /** Бан-правило действует без срока: срок в `Bans.cfg` применим только к EOS/Steam. */
 const isRuleBanSubject = (subject: BanSubject) => subject === 'nick' || subject === 'ip';
+
+const isPermanentBanLength = (banLength: string) =>
+  BAN_LENGTHS.some((entry) => entry.permanent && entry.value === banLength);
 
 interface BulkResponse {
   applied: number;
@@ -186,6 +190,7 @@ export function QuickModerationDialog({
     try {
       const subjectsToApply = action === 'ban' ? subjects : (['account'] as const);
       const failures: string[] = [];
+      let permachApplied = false;
       for (const subject of subjectsToApply) {
         let body: BulkResponse | null;
         try {
@@ -226,6 +231,15 @@ export function QuickModerationDialog({
           continue;
         }
         const failure = body.results.find((row) => row.status === 'failed');
+        if (
+          !failure &&
+          action === 'ban' &&
+          !isRuleBanSubject(subject) &&
+          isPermanentBanLength(banLength) &&
+          body.results.some((row) => row.status === 'applied')
+        ) {
+          permachApplied = true;
+        }
         if (failure) {
           const label =
             TARGET_ERROR_LABEL[failure.error ?? ''] ?? failure.error ?? 'Не удалось применить';
@@ -235,6 +249,7 @@ export function QuickModerationDialog({
           );
         }
       }
+      if (permachApplied) triggerPermach();
       if (failures.length === subjectsToApply.length) {
         setError(failures.join(' '));
         return;
@@ -336,6 +351,15 @@ export function QuickModerationDialog({
                 canBanPerm={canBanPerm}
               />
             </FieldRow>
+          ) : null}
+          {action === 'ban' && hasAccountSubject && isPermanentBanLength(banLength) ? (
+            <div className="flex items-center gap-3 rounded-card border border-crit/60 bg-crit/10 px-4 py-3">
+              <BanIcon className="size-6 shrink-0 text-crit" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold uppercase tracking-wide text-crit">Пермач</p>
+                <p className="text-xs text-ink-3">Игрок не вернётся, пока бан не снимут вручную.</p>
+              </div>
+            </div>
           ) : null}
         </div>
       }
