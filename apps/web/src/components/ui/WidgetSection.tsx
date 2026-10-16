@@ -8,7 +8,7 @@ const STORAGE_PREFIX = 'sq-widget:';
 
 function readCollapsed(id: string): boolean {
   try {
-    return localStorage.getItem(`${STORAGE_PREFIX}${id}`) === '0';
+    return localStorage.getItem(`${STORAGE_PREFIX}${id}`) === '1';
   } catch {
     return false;
   }
