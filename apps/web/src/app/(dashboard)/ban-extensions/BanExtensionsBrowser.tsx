@@ -42,6 +42,7 @@ import {
 
 const ACTION_LABELS: Record<RequestStatus, string> = {
   pending: 'В очередь',
+  applying: 'Применяется',
   approved: 'Одобрить',
   rejected: 'Отклонить',
 };
@@ -53,6 +54,7 @@ const ACTION_LABELS: Record<RequestStatus, string> = {
  */
 const ACTION_VARIANT: Record<RequestStatus, 'primary' | 'secondary'> = {
   pending: 'secondary',
+  applying: 'secondary',
   approved: 'primary',
   rejected: 'secondary',
 };
@@ -60,6 +62,7 @@ const ACTION_VARIANT: Record<RequestStatus, 'primary' | 'secondary'> = {
 /** Состояние заявки в терминах индикаторов дизайн-системы. */
 const STATUS_STATE: Record<RequestStatus, StatusState> = {
   pending: 'warn',
+  applying: 'info',
   approved: 'good',
   rejected: 'idle',
 };
