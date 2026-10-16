@@ -373,6 +373,43 @@
   }
 }
 
+/* Page shake while the permanent-ban sound plays: `triggerPermach` (src/lib/permach.ts) puts the
+   class on <body> for 2100 ms and skips it under prefers-reduced-motion. */
+@keyframes permach-shake {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  10% {
+    transform: translate(-4px, 2px);
+  }
+  20% {
+    transform: translate(4px, -2px);
+  }
+  30% {
+    transform: translate(-3px, -2px);
+  }
+  40% {
+    transform: translate(3px, 2px);
+  }
+  50% {
+    transform: translate(-2px, 1px);
+  }
+  60% {
+    transform: translate(2px, -1px);
+  }
+  70% {
+    transform: translate(-1px, 1px);
+  }
+  80% {
+    transform: translate(1px, -1px);
+  }
+}
+
+body.permach-shake {
+  animation: permach-shake 2100ms ease-out;
+}
+
 /* CFG-1 (#63): the Admins.cfg //SQUAD-PANEL managed segment is panel-owned and
    read-only inside the Monaco editor — highlight it so operators see why their
    edits are rejected. Applied via editor.createDecorationsCollection. */
