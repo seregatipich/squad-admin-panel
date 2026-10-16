@@ -1,7 +1,6 @@
 'use client';
 
 import { EmptyState, Table, TableBody, TableHead, TableRow, Td, Th } from '@/components/ui';
-
 import {
   DAMAGE_UNAVAILABLE_HINT,
   type DossierVehicle,
@@ -11,6 +10,7 @@ import {
   vehicleDisplayName,
   vehicleTitle,
 } from './dossier';
+import { GameAssetIcon } from './GameAssetIcon';
 
 /**
  * «Техника» tab: «На технике» from `vehicles` and
@@ -59,7 +59,14 @@ export function DossierVehiclesTab({
               {vehicles.map((row) => (
                 <TableRow key={row.vehicle_asset_id}>
                   <Td>
-                    <span title={vehicleTitle(row)}>{vehicleDisplayName(row)}</span>
+                    <span className="flex items-center gap-2" title={vehicleTitle(row)}>
+                      <GameAssetIcon
+                        kind="vehicle"
+                        asset={row.vehicle_asset_id}
+                        vehicleClass={row.vehicle_class}
+                      />
+                      {vehicleDisplayName(row)}
+                    </span>
                   </Td>
                   <Td numeric>{row.kills}</Td>
                   <Td numeric>
@@ -92,18 +99,29 @@ export function DossierVehiclesTab({
                 <TableRow key={`${row.victim_vehicle_asset_id}:${row.weapon}`}>
                   <Td>
                     <span
+                      className="flex items-center gap-2"
                       title={vehicleTitle({
                         vehicle_asset_id: row.victim_vehicle_asset_id,
                         unlocalized: row.unlocalized,
                       })}
                     >
+                      <GameAssetIcon
+                        kind="vehicle"
+                        asset={row.victim_vehicle_asset_id}
+                        vehicleClass={row.vehicle_class}
+                      />
                       {vehicleDisplayName({
                         ...row,
                         vehicle_asset_id: row.victim_vehicle_asset_id,
                       })}
                     </span>
                   </Td>
-                  <Td className="font-mono">{row.weapon}</Td>
+                  <Td>
+                    <span className="flex items-center gap-2">
+                      <GameAssetIcon kind="weapon" asset={row.weapon} />
+                      <span className="font-mono">{row.weapon}</span>
+                    </span>
+                  </Td>
                   <Td numeric>{row.destroyed_count}</Td>
                 </TableRow>
               ))}

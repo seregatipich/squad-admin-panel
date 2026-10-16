@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DossierVehiclesTab } from './DossierVehiclesTab';
 import {
@@ -85,5 +85,42 @@ describe('DossierVehiclesTab', () => {
     expect(screen.getByRole('heading', { name: 'Уничтожено' })).toBeInTheDocument();
     expect(screen.getByText('BP_Rocket_C')).toBeInTheDocument();
     expect(screen.getByText('4')).toBeInTheDocument();
+  });
+
+  it('picks the vehicle icon by catalog class and keeps the name as text', () => {
+    const wheeledApc: DossierVehicle = {
+      ...BRADLEY,
+      vehicle_asset_id: 'BTR80',
+      vehicle_class: 'APC',
+    };
+    const trackedIfv: DossierVehicle = {
+      ...BRADLEY,
+      vehicle_asset_id: 'M2A3',
+      vehicle_class: 'IFV',
+    };
+    const unknown: DossierVehicle = { ...UNKNOWN_VEHICLE, vehicle_asset_id: 'BP_Mystery_C' };
+    render(<DossierVehiclesTab vehicles={[wheeledApc, trackedIfv, unknown]} vehicleKills={[]} />);
+    const rows = screen.getAllByRole('row').slice(1);
+
+    expect(rows[0]?.querySelector('img')).toHaveAttribute('src', '/vehicles/map_apc.webp');
+    expect(rows[1]?.querySelector('img')).toHaveAttribute('src', '/vehicles/map_trackedifv.webp');
+    expect(rows[2]?.querySelector('img')).toBeNull();
+    expect(rows[0]?.querySelector('img')).toHaveAttribute('alt', '');
+    expect(within(rows[0] as HTMLElement).getByText('Брэдли')).toBeInTheDocument();
+  });
+
+  it('shows icons in the destroyed-vehicles table for both the vehicle and the weapon', () => {
+    const kill: DossierVehicleKill = {
+      ...KILL,
+      victim_vehicle_asset_id: 'T72B3',
+      vehicle_class: 'MBT',
+      weapon: 'BP_RPG7_Heat_Proj2',
+    };
+    render(<DossierVehiclesTab vehicles={[]} vehicleKills={[kill]} />);
+    const icons = screen.getAllByRole('row')[1]?.querySelectorAll('img');
+
+    expect(icons).toHaveLength(2);
+    expect(icons?.[0]).toHaveAttribute('src', '/vehicles/map_tank.webp');
+    expect(icons?.[1]).toHaveAttribute('src', '/weapons/rpg7heat.webp');
   });
 });
