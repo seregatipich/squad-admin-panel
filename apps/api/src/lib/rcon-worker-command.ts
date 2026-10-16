@@ -1,6 +1,6 @@
 import {
   RCON_COMMAND_DEADLINE_FIELD,
-  type RconOperatorCommandName,
+  type RconQueueCommandName,
   rconCommandRequestSchema,
   rconCommandResultKey,
   rconCommandResultSchema,
@@ -33,7 +33,7 @@ const POLL_BACKOFF_CEILING = 2.5;
 
 export interface SendRconCommandViaWorkerOptions {
   serverId: string;
-  command: RconOperatorCommandName;
+  command: RconQueueCommandName;
   args?: string[];
   actorPlayerId?: string | null;
   requestId?: string;

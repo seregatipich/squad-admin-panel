@@ -748,6 +748,14 @@ audit hook writes after a mutating request.
 | PUT | `/api/v1/servers/:id/settings` | `server:edit_settings` | `server.update_settings` on `server` |
 | PATCH | `/api/v1/servers/:id` | `server:edit_settings` | `server.patch` on `server` |
 
+## server-squad-actions
+
+| Method | Path | Access | Audit |
+|---|---|---|---|
+| POST | `/api/v1/servers/:serverId/players/:eosId/team-change` | squad permission `forceteamchange` | `server.player_team_change` on `server` |
+| POST | `/api/v1/servers/:serverId/players/:eosId/remove-from-squad` | squad permission `forceteamchange` | `server.player_squad_remove` on `server` |
+| POST | `/api/v1/servers/:serverId/squads/:teamId/:squadId/disband` | squad permission `forceteamchange` | `server.squad_disband` on `server` |
+
 ## server-update
 
 | Method | Path | Access | Audit |

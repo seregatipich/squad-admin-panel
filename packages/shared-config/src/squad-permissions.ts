@@ -46,7 +46,8 @@ export const SQUAD_PERMISSIONS = [
   {
     key: 'forceteamchange',
     label: 'forceteamchange',
-    description: 'ForceTeamChange command.',
+    description:
+      'Перекидывать игроков между командами, убирать их из отряда и распускать отряды (панель и ForceTeamChange).',
   },
   {
     key: 'canseeadminchat',

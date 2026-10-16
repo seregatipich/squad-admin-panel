@@ -35,6 +35,31 @@ export const rconOperatorCommandNameSchema = z.enum(RCON_OPERATOR_COMMANDS);
 export type RconOperatorCommandName = z.infer<typeof rconOperatorCommandNameSchema>;
 
 /**
+ * Live-roster commands that only a panel operator's own click may send. They are queued like the
+ * operator commands but are not in {@link RCON_OPERATOR_COMMANDS}, so automation rules, scheduled
+ * tasks and chat commands (which are typed over that list) can never plan them.
+ *
+ * Syntax as `ShowCommandInfo` reports it on game v10.6.2 (success replies were never observed):
+ * - `AdminForceTeamChangeById <PlayerId>` "changes a player's team" and takes no target team, so the
+ *   panel treats it as a flip: a repeat is assumed to move the player back.
+ * - `AdminDisbandSquad <TeamNumber 1|2> <SquadIndex>`.
+ * - `AdminRemovePlayerFromSquadById <PlayerId>`.
+ */
+export const RCON_SQUAD_ACTION_COMMANDS = [
+  'AdminDisbandSquad',
+  'AdminForceTeamChangeById',
+  'AdminRemovePlayerFromSquadById',
+] as const;
+
+/** Every command worker-rcon's queue accepts: the operator commands plus the squad actions. */
+export const RCON_QUEUE_COMMANDS = [
+  ...RCON_OPERATOR_COMMANDS,
+  ...RCON_SQUAD_ACTION_COMMANDS,
+] as const;
+export const rconQueueCommandNameSchema = z.enum(RCON_QUEUE_COMMANDS);
+export type RconQueueCommandName = z.infer<typeof rconQueueCommandNameSchema>;
+
+/**
  * Exact argument count worker-rcon's `buildOperatorCommand`
  * (apps/workers/src/rcon/commands.ts) demands for each operator command; any
  * other count is rejected there. Producers that persist a command for later
@@ -57,7 +82,7 @@ export const RCON_ARGS_MAX_COUNT = 8;
 
 export const rconCommandRequestSchema = z.strictObject({
   request_id: z.string().min(1).max(128),
-  command: rconOperatorCommandNameSchema,
+  command: rconQueueCommandNameSchema,
   args: z.array(z.string().max(RCON_ARG_MAX_LENGTH)).max(RCON_ARGS_MAX_COUNT).default([]),
   actor_player_id: z.string().min(1).max(64).nullable().optional(),
   enqueued_at: z.iso.datetime().optional(),
@@ -68,7 +93,7 @@ export const rconCommandResultSchema = z.strictObject({
   ok: z.boolean(),
   server_id: z.string().min(1),
   request_id: z.string().min(1).max(128),
-  command: rconOperatorCommandNameSchema.optional(),
+  command: rconQueueCommandNameSchema.optional(),
   response: z.string().optional(),
   error: z.string().optional(),
   completed_at: z.iso.datetime(),
