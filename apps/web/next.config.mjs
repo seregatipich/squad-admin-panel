@@ -13,8 +13,6 @@ const apiUrl = process.env.API_URL ?? 'http://api:3000';
  * monaco (`scripts/sync-monaco.mjs`) change only with a release, so a day of
  * freshness plus a stale-while-revalidate week is safe: a release is picked up
  * on the next revalidation without ever mixing monaco versions for long.
- * `theme-init.js` blocks the first paint and must follow the snapshot format
- * the theme customizer writes, so it stays short-lived.
  */
 const staticAssetCacheHeaders = [
   {
@@ -27,12 +25,6 @@ const staticAssetCacheHeaders = [
     source: '/monaco/:path*',
     headers: [
       { key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' },
-    ],
-  },
-  {
-    source: '/theme-init.js',
-    headers: [
-      { key: 'Cache-Control', value: 'public, max-age=3600, stale-while-revalidate=86400' },
     ],
   },
 ];

@@ -81,11 +81,6 @@ describe('next.config.mjs headers() cache policy of public/ files', () => {
     }
   });
 
-  it('keeps the unhashed theme bootstrap script short-lived', async () => {
-    const value = await cacheControl('/theme-init.js');
-    expect(value).toMatch(/max-age=3600/);
-  });
-
   it('adds no cache policy to the catch-all route, so pages and API answers stay uncached', async () => {
     const entries = await getHeaderEntries();
     const base = entries.find((entry) => entry.source === '/(.*)');
