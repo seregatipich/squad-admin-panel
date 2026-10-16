@@ -2,7 +2,7 @@
 
 Next.js 16 (App Router, webpack) + React 19 + Tailwind CSS 4. **The UI is Russian-only**: every user-visible string is Russian and `src/i18n` holds one `ru` dictionary covering only the shell. Server components handle auth gates; client components poll and take live updates over one WebSocket. The web app never calls the bridge; everything goes through [`api`](../api/README.md) (Zod schemas and permission keys come from [`shared-types`](../shared-types/README.md) / [`shared-config`](../shared-config/README.md); client code imports sub-paths such as `@squad/shared-config/role-colors` and `/permissions`, not the barrel, to avoid bundling server-only `node:stream` modules). Pages live in `apps/web/src/app/`; the page inventory is the file tree, this page keeps only what the tree does not show.
 
-Related: [design system](design-system.md), [configuration, CSP and Monaco](configuration.md), [UX flows](flows.md). Data fetching (`apiFetch` / `apiSend` / `apiResult`, `usePolledResource` / `useApiResource`, the raw-`fetch` ratchet) is documented in [conventions.md](../../development/conventions.md).
+Related: [design system](design-system.md), [game assets](game-assets.md), [configuration, CSP and Monaco](configuration.md), [UX flows](flows.md). Data fetching (`apiFetch` / `apiSend` / `apiResult`, `usePolledResource` / `useApiResource`, the raw-`fetch` ratchet) is documented in [conventions.md](../../development/conventions.md).
 
 ## Auth and routing
 
