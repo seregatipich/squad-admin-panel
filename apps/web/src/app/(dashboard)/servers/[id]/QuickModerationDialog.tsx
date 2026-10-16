@@ -234,6 +234,7 @@ export function QuickModerationDialog({
         if (
           !failure &&
           action === 'ban' &&
+          subject !== 'account' &&
           !isRuleBanSubject(subject) &&
           isPermanentBanLength(banLength) &&
           body.results.some((row) => row.status === 'applied')
