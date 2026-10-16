@@ -13,6 +13,7 @@ import {
   SkeletonTable,
   StatusDot,
   type StatusState,
+  WidgetSection,
 } from '@/components/ui';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useLiveSubscription } from '@/lib/use-live-bus';
@@ -296,10 +297,16 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
       />
 
       {/* 2. Карта — управление матчем, который сейчас идёт. */}
-      <MapWidget serverId={server.id} canChangeMap={canChangeMap} />
+      <WidgetSection panelId={`server-${server.id}-map`} title="Карта и матч">
+        <MapWidget serverId={server.id} canChangeMap={canChangeMap} />
+      </WidgetSection>
 
       {/* 3. Чат и объявления — то, что оператор отправляет в игру. */}
-      {canViewChat ? <ChatPanel serverId={id} canBan={canBan} /> : null}
+      {canViewChat ? (
+        <WidgetSection panelId={`server-${server.id}-chat`} title="Чат">
+          <ChatPanel serverId={id} canBan={canBan} />
+        </WidgetSection>
+      ) : null}
 
       <BroadcastComposer serverId={server.id} serverName={server.display_name} canChat={canChat} />
 
@@ -357,14 +364,16 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
       </GroupedList>
 
       {external ? null : (
-        <ContainerLogPanel
-          serverId={id}
-          logsEnabled={logsEnabled}
-          containerLogsExist={containerLogsExist}
-          canDownloadLogs={canDownloadLogs}
-          serverStatus={server.status}
-          statusLabel={statusView.label}
-        />
+        <WidgetSection panelId={`server-${server.id}-logs`} title="Логи контейнера">
+          <ContainerLogPanel
+            serverId={id}
+            logsEnabled={logsEnabled}
+            containerLogsExist={containerLogsExist}
+            canDownloadLogs={canDownloadLogs}
+            serverStatus={server.status}
+            statusLabel={statusView.label}
+          />
+        </WidgetSection>
       )}
     </PageContainer>
   );
