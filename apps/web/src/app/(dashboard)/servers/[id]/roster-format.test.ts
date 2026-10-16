@@ -174,6 +174,9 @@ describe('groupRosterBySquad', () => {
       is_command_squad: true,
     });
     expect(groups[1]).toMatchObject({ name: 'БМП', locked: true, is_command_squad: false });
+    // The creator comes from the snapshot, so a squad without a row has none.
+    expect(groups[0]?.creator_eos_id).toBe('eos-creator');
+    expect(groups[2]?.creator_eos_id).toBeNull();
     // Squad 7 was created after the snapshot: it still shows up, just unnamed.
     expect(groups[2]).toMatchObject({ squad_id: 7, name: null, locked: false });
   });
@@ -187,6 +190,7 @@ function squadMeta(overrides: Partial<RosterSquadMeta>): RosterSquadMeta {
     size: 9,
     locked: false,
     is_command_squad: false,
+    creator_eos_id: 'eos-creator',
     ...overrides,
   };
 }

@@ -19,6 +19,7 @@ import {
   TableRow,
   Td,
   Th,
+  TrashIcon,
   WarningIcon,
 } from '@/components/ui';
 import type { RosterMark } from './live-players';
@@ -36,11 +37,15 @@ import {
   type TeamColumn,
   teamLabel,
 } from './roster-format';
+import type { SquadActionRequest } from './SquadActionDialog';
 import { LeaderCrown, SquadCrown } from './squad-crown';
 
 export interface RosterRowsProps {
   serverId: string;
   canChat: boolean;
+  /** Squad `forceteamchange`: shows «Распустить отряд» in a squad header. */
+  canSquadActions: boolean;
+  onSquadAction: (request: SquadActionRequest) => void;
   canBulk: boolean;
   abilities: ReturnType<typeof quickAbilities>;
   selected: ReadonlySet<string>;
@@ -151,6 +156,8 @@ function SquadGroupRows({
   group,
   serverId,
   canChat,
+  canSquadActions,
+  onSquadAction,
   canBulk,
   abilities,
   selected,
@@ -163,6 +170,10 @@ function SquadGroupRows({
   marksByPlayer,
 }: RosterRowsProps & { group: SquadGroup }) {
   const messageable = canChat && group.team_id != null && group.squad_id != null;
+  // Без строки в снимке ListSquads нет имени, а имя вместе с создателем и защищает от
+  // роспуска чужого отряда, занявшего тот же номер, поэтому такой группе кнопки нет.
+  const disbandable =
+    canSquadActions && group.team_id != null && group.squad_id != null && group.name !== null;
   const squadTitle =
     group.squad_id == null
       ? 'Без отряда'
@@ -233,23 +244,47 @@ function SquadGroupRows({
                   : group.players.length}
               </span>
             </span>
-            {messageable ? (
-              <IconButton
-                icon={<ChatIcon className="size-4" />}
-                label={`Сообщение отряду: ${label}`}
-                onClick={() =>
-                  onMessageSquad({
-                    serverId,
-                    // biome-ignore lint/style/noNonNullAssertion: guarded by `messageable`
-                    teamId: group.team_id!,
-                    // biome-ignore lint/style/noNonNullAssertion: guarded by `messageable`
-                    squadId: group.squad_id!,
-                    label,
-                    leaderName: group.leader?.name ?? null,
-                  })
-                }
-              />
-            ) : null}
+            <span className="flex shrink-0 items-center gap-1">
+              {disbandable ? (
+                <IconButton
+                  icon={<TrashIcon className="size-4" />}
+                  label={`Распустить отряд: ${label}`}
+                  onClick={() =>
+                    onSquadAction({
+                      kind: 'disband',
+                      serverId,
+                      squad: {
+                        // biome-ignore lint/style/noNonNullAssertion: guarded by `disbandable`
+                        teamId: group.team_id!,
+                        // biome-ignore lint/style/noNonNullAssertion: guarded by `disbandable`
+                        squadId: group.squad_id!,
+                        // biome-ignore lint/style/noNonNullAssertion: guarded by `disbandable`
+                        name: group.name!,
+                        creatorEosId: group.creator_eos_id,
+                        memberCount: group.players.length,
+                      },
+                    })
+                  }
+                />
+              ) : null}
+              {messageable ? (
+                <IconButton
+                  icon={<ChatIcon className="size-4" />}
+                  label={`Сообщение отряду: ${label}`}
+                  onClick={() =>
+                    onMessageSquad({
+                      serverId,
+                      // biome-ignore lint/style/noNonNullAssertion: guarded by `messageable`
+                      teamId: group.team_id!,
+                      // biome-ignore lint/style/noNonNullAssertion: guarded by `messageable`
+                      squadId: group.squad_id!,
+                      label,
+                      leaderName: group.leader?.name ?? null,
+                    })
+                  }
+                />
+              ) : null}
+            </span>
           </div>
         </th>
       </tr>
