@@ -3,7 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import type { BulkModerationTarget } from '@/components/BulkModerationModal';
 import { DirectMessageButton } from '@/components/DirectMessageModal';
 import { FactionFlag } from '@/components/FactionFlag';
-import { RoleIcon, roleTextColor } from '@/components/RoleIcon';
+import { RoleIcon } from '@/components/RoleIcon';
 import type { SquadMessageTarget } from '@/components/SquadMessageModal';
 import {
   BanIcon,
@@ -23,6 +23,7 @@ import {
   WarningIcon,
 } from '@/components/ui';
 import type { RosterMark } from './live-players';
+import { PlayerNickMenu } from './PlayerNickMenu';
 import type { QuickRequest, quickAbilities } from './QuickModerationDialog';
 import {
   formatTimeOnServer,
@@ -371,6 +372,9 @@ function RosterRow({
   const target: BulkModerationTarget | null = player.player_id
     ? { playerId: player.player_id, name: player.name }
     : null;
+  const playerId = player.player_id;
+  const prefetchCard =
+    playerId !== null && onPrefetchPlayer ? () => onPrefetchPlayer(playerId) : undefined;
   const kit = kitLabel(player.role);
   const marks = player.player_id ? (marksByPlayer.get(player.player_id) ?? []) : [];
   // Колонок SteamID64/EOS в половине ширины нет — идентификаторы остаются в
@@ -423,25 +427,17 @@ function RosterRow({
           {player.panel_role ? (
             <RoleIcon name={player.panel_role.name} color={player.panel_role.color} />
           ) : null}
-          {/* Имя — кнопка, а не ссылка: клик открывает карточку игрока с
-              крупными действиями, а досье открывается уже из карточки.
-              У игрока с панельной ролью имя красится её цветом из RBAC —
-              админа видно в списке из ста строк с первого взгляда. */}
-          <button
-            type="button"
-            className="truncate text-left text-[17px] font-medium text-ink transition-colors hover:brightness-125"
-            style={player.panel_role ? roleTextColor(player.panel_role.color) : undefined}
-            title={identity}
-            onPointerEnter={() =>
-              player.player_id !== null ? onPrefetchPlayer?.(player.player_id) : undefined
-            }
-            onFocus={() =>
-              player.player_id !== null ? onPrefetchPlayer?.(player.player_id) : undefined
-            }
-            onClick={() => onOpenPlayer(player)}
-          >
-            {player.name}
-          </button>
+          {/* Ник — кнопка, а не ссылка: клик открывает меню (скопировать ID, открыть
+              карточку), а без буфера обмена — сразу карточку игрока с крупными
+              действиями; досье открывается уже из карточки. У игрока с панельной
+              ролью ник красится её цветом из RBAC — админа видно в списке из ста
+              строк с первого взгляда. */}
+          <PlayerNickMenu
+            player={player}
+            identity={identity}
+            onOpenPlayer={onOpenPlayer}
+            onPrefetch={prefetchCard}
+          />
           {isNewPlayer(player.played_seconds) ? (
             <span
               className="shrink-0 rounded-sm bg-good/20 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-good-ink"

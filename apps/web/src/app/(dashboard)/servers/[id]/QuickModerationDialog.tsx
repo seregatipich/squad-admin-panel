@@ -3,10 +3,11 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { BAN_LENGTHS, BanLengthField, isBanLengthValid } from '@/components/BanLengthField';
 import { type BulkModerationTarget, TARGET_ERROR_LABEL } from '@/components/BulkModerationModal';
 import { TemplatePicker } from '@/components/TemplatePicker';
-import { AlertDialog, ButtonLink, Checkbox, FieldRow, Textarea } from '@/components/ui';
+import { AlertDialog, BanIcon, ButtonLink, Checkbox, FieldRow, Textarea } from '@/components/ui';
 import { ApiError, ApiResponseError, apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 import { type MessageTemplate, pickableTemplates } from '@/lib/messageTemplates';
+import { triggerPermach } from '@/lib/permach';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useApiResource } from '@/lib/use-polled-resource';
 
@@ -55,6 +56,9 @@ export type BanSubject = (typeof BAN_SUBJECT_OPTIONS)[number]['value'];
 /** Бан-правило действует без срока: срок в `Bans.cfg` применим только к EOS/Steam. */
 const isRuleBanSubject = (subject: BanSubject) => subject === 'nick' || subject === 'ip';
 
+const isPermanentBanLength = (banLength: string) =>
+  BAN_LENGTHS.some((entry) => entry.permanent && entry.value === banLength);
+
 interface BulkResponse {
   applied: number;
   failed: number;
@@ -102,12 +106,15 @@ const REQUEST_ERROR_LABEL: Record<string, string> = {
  */
 export function QuickModerationDialog({
   serverId,
+  serverName,
   request,
   permissions,
   onClose,
   onApplied,
 }: {
   serverId: string;
+  /** Название сервера для подстановки `{server}` в шаблонах; без него маркер остаётся как есть. */
+  serverName?: string;
   request: QuickRequest | null;
   permissions: readonly string[];
   onClose: () => void;
@@ -183,6 +190,7 @@ export function QuickModerationDialog({
     try {
       const subjectsToApply = action === 'ban' ? subjects : (['account'] as const);
       const failures: string[] = [];
+      let permachApplied = false;
       for (const subject of subjectsToApply) {
         let body: BulkResponse | null;
         try {
@@ -223,6 +231,16 @@ export function QuickModerationDialog({
           continue;
         }
         const failure = body.results.find((row) => row.status === 'failed');
+        if (
+          !failure &&
+          action === 'ban' &&
+          subject !== 'account' &&
+          !isRuleBanSubject(subject) &&
+          isPermanentBanLength(banLength) &&
+          body.results.some((row) => row.status === 'applied')
+        ) {
+          permachApplied = true;
+        }
         if (failure) {
           const label =
             TARGET_ERROR_LABEL[failure.error ?? ''] ?? failure.error ?? 'Не удалось применить';
@@ -232,6 +250,7 @@ export function QuickModerationDialog({
           );
         }
       }
+      if (permachApplied) triggerPermach();
       if (failures.length === subjectsToApply.length) {
         setError(failures.join(' '));
         return;
@@ -260,6 +279,7 @@ export function QuickModerationDialog({
       title={QUICK_TITLE[action]}
       confirmLabel={partiallyApplied ? 'Закрыть' : QUICK_CONFIRM[action]}
       tone={action === 'ban' && !partiallyApplied ? 'destructive' : 'default'}
+      size={action === 'ban' ? 'lg' : 'sm'}
       busy={busy}
       onConfirm={partiallyApplied ? dismiss : submit}
       body={
@@ -267,10 +287,20 @@ export function QuickModerationDialog({
           <p>
             {target.name} — {QUICK_EXPLANATION[action]}
           </p>
+          <FieldRow label="Причина" htmlFor={reasonId} required error={error}>
+            <Textarea
+              id={reasonId}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              maxLength={REASON_MAX_LENGTH}
+              rows={3}
+              invalid={error !== null}
+            />
+          </FieldRow>
           {pickableTemplates(templates).length > 0 ? (
             <TemplatePicker
               templates={templates}
-              context={{ player: target.name }}
+              context={{ player: target.name, ...(serverName ? { server: serverName } : {}) }}
               onSelect={(text) => setReason(truncateReason(text))}
             />
           ) : null}
@@ -284,16 +314,6 @@ export function QuickModerationDialog({
               Создать шаблон
             </ButtonLink>
           </p>
-          <FieldRow label="Причина" htmlFor={reasonId} required error={error}>
-            <Textarea
-              id={reasonId}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              maxLength={REASON_MAX_LENGTH}
-              rows={3}
-              invalid={error !== null}
-            />
-          </FieldRow>
           {action === 'ban' ? (
             <fieldset className="space-y-2">
               <legend className="text-xs font-medium text-ink-2">Что банить</legend>
@@ -332,6 +352,15 @@ export function QuickModerationDialog({
                 canBanPerm={canBanPerm}
               />
             </FieldRow>
+          ) : null}
+          {action === 'ban' && hasAccountSubject && isPermanentBanLength(banLength) ? (
+            <div className="flex items-center gap-3 rounded-card border border-crit/60 bg-crit/10 px-4 py-3">
+              <BanIcon className="size-6 shrink-0 text-crit" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold uppercase tracking-wide text-crit">Пермач</p>
+                <p className="text-xs text-ink-3">Игрок не вернётся, пока бан не снимут вручную.</p>
+              </div>
+            </div>
           ) : null}
         </div>
       }

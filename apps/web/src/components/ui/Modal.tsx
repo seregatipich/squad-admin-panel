@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { IconButton } from './Button';
 
 /** Ширина окна: `sm` — 420px, `md` — 560px, `lg` — 860px, `xl` — 1040px, `2xl` — 1280px (дизайн-система, §7). */
-type ModalSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+export type ModalSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 
 /**
  * Классы перечислены целиком, а не собраны из кусков (`max-w-[${w}px]`): сканер

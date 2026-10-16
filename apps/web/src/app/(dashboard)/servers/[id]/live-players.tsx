@@ -87,6 +87,7 @@ const BULK_KEYS = ['mod:warn', 'mod:kick', 'mod:ban_temp', 'mod:ban_perm'] as co
 
 export const LivePlayers = memo(function LivePlayers({
   serverId,
+  serverName,
   canChat = false,
   canSquadActions = false,
   modPermissions = [],
@@ -94,6 +95,8 @@ export const LivePlayers = memo(function LivePlayers({
   canViewCombat = false,
 }: {
   serverId: string;
+  /** Display name of the server, substituted for `{server}` in moderation message templates. */
+  serverName?: string;
   canChat?: boolean;
   /** The caller holds the Squad `forceteamchange` permission: team change, remove from squad, disband. */
   canSquadActions?: boolean;
@@ -136,8 +139,10 @@ export const LivePlayers = memo(function LivePlayers({
   const [squadAction, setSquadAction] = useState<SquadActionRequest | null>(null);
   // Карточка игрока по клику на имя; личное сообщение из карточки ведёт в
   // общий DirectMessageModal (карточку при этом закрываем — два окна друг над
-  // другом только мешают).
-  const [cardPlayer, setCardPlayer] = useState<RosterPlayer | null>(null);
+  // другом только мешают). Состояние хранит игрока, на которого кликнули: карточка показывает
+  // его строку из текущего ростера по `eos_id` (после смены команды — уже новую), а снимок
+  // остаётся запасным вариантом, пока игрок вышел с сервера.
+  const [clickedPlayer, setClickedPlayer] = useState<RosterPlayer | null>(null);
   const [dmTarget, setDmTarget] = useState<DirectMessageTarget | null>(null);
   // Активные метки игроков — один сводный запрос на весь ростер вместо
   // запроса на строку; без `player:view` флажок меток просто не рисуется.
@@ -210,6 +215,9 @@ export const LivePlayers = memo(function LivePlayers({
       return next.size === current.size ? current : next;
     });
   }, [roster]);
+  const cardPlayer =
+    clickedPlayer &&
+    (roster?.players.find((player) => player.eos_id === clickedPlayer.eos_id) ?? clickedPlayer);
   const abilities = quickAbilities(modPermissions);
   const squadOpened = useOpenedOnce(squadTarget !== null);
   const cardOpened = useOpenedOnce(cardPlayer !== null);
@@ -229,7 +237,7 @@ export const LivePlayers = memo(function LivePlayers({
     onSelectGroup: setSelected,
     onMessageSquad: setSquadTarget,
     onQuickAction: setQuick,
-    onOpenPlayer: setCardPlayer,
+    onOpenPlayer: setClickedPlayer,
     onPrefetchPlayer: (playerId: string) => {
       void loadPlayerActionCard();
       prefetchPlayerCard(playerId, panelPermissions);
@@ -389,19 +397,19 @@ export const LivePlayers = memo(function LivePlayers({
           canChat={canChat}
           canSquadActions={canSquadActions}
           onSquadAction={(request) => {
-            setCardPlayer(null);
+            setClickedPlayer(null);
             setSquadAction(request);
           }}
           abilities={abilities}
           panelPermissions={panelPermissions}
           canViewCombat={canViewCombat}
-          onClose={() => setCardPlayer(null)}
+          onClose={() => setClickedPlayer(null)}
           onQuickAction={(request) => {
-            setCardPlayer(null);
+            setClickedPlayer(null);
             setQuick(request);
           }}
           onMessage={(player) => {
-            setCardPlayer(null);
+            setClickedPlayer(null);
             if (player.player_id) {
               setDmTarget({ serverId, playerId: player.player_id, playerName: player.name });
             }
@@ -430,6 +438,7 @@ export const LivePlayers = memo(function LivePlayers({
       {quickOpened ? (
         <QuickModerationDialog
           serverId={serverId}
+          {...(serverName ? { serverName } : {})}
           request={quick}
           permissions={modPermissions}
           onClose={() => setQuick(null)}

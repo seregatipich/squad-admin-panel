@@ -140,7 +140,7 @@ function DailyBarChart({ bars }: { bars: DailyBar[] }) {
             {active.seed_seconds > 0 ? ` · сид ${fmtDuration(active.seed_seconds)}` : ''}
           </span>
         ) : (
-          <span className="text-ink-3">Наведите на столбец для точных чисел</span>
+          <span className="text-ink-3">Наведите на столбец или выберите день стрелками</span>
         )
       }
     />

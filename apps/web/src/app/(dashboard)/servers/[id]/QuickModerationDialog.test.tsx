@@ -1,13 +1,17 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { triggerPermach } from '@/lib/permach';
 import {
   BAN_SUBJECT_OPTIONS,
   QuickModerationDialog,
   truncateReason,
 } from './QuickModerationDialog';
 
+vi.mock('@/lib/permach', () => ({ triggerPermach: vi.fn() }));
+
 afterEach(() => {
+  vi.mocked(triggerPermach).mockClear();
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -256,6 +260,219 @@ describe('QuickModerationDialog — несколько видов бана', () 
 
     expect(await screen.findByText(/Некорректный ответ сервера/)).toBeTruthy();
     expect(onApplied).not.toHaveBeenCalled();
+  });
+});
+
+describe('QuickModerationDialog layout and templates', () => {
+  const TEMPLATE = {
+    id: 't-1',
+    title: 'Правила',
+    body: '{player}, правила сервера {server}: без читов',
+    category: 'warn',
+    locale: 'ru',
+    sort_order: 0,
+    is_enabled: true,
+    created_by: null,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  };
+
+  function stubTemplates() {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify([TEMPLATE]), { status: 200 }))),
+    );
+  }
+
+  function renderWithServerName(serverName: string | undefined) {
+    return render(
+      <QuickModerationDialog
+        serverId="srv-1"
+        {...(serverName ? { serverName } : {})}
+        request={{ action: 'warn', target: TARGET }}
+        permissions={ALL_PERMS}
+        onClose={() => {}}
+        onApplied={() => {}}
+      />,
+    );
+  }
+
+  it('puts the reason field before the template list', async () => {
+    stubTemplates();
+    renderWithServerName('Deadline Training');
+    const templates = await screen.findByRole('list', { name: /шаблоны сообщений/i });
+    const reason = screen.getByLabelText(/причина/i);
+    expect(
+      reason.compareDocumentPosition(templates) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('fills {player} and {server} from the target and the server name when a template is picked', async () => {
+    stubTemplates();
+    renderWithServerName('Deadline Training');
+    fireEvent.click(await screen.findByRole('button', { name: /правила/i }));
+    expect((screen.getByLabelText(/причина/i) as HTMLTextAreaElement).value).toBe(
+      'ProCheater, правила сервера Deadline Training: без читов',
+    );
+  });
+
+  it('leaves {server} as written when the server name is unknown', async () => {
+    stubTemplates();
+    renderWithServerName(undefined);
+    fireEvent.click(await screen.findByRole('button', { name: /правила/i }));
+    expect((screen.getByLabelText(/причина/i) as HTMLTextAreaElement).value).toContain('{server}');
+  });
+
+  it('opens the ban form wide and keeps warn and kick compact', async () => {
+    stubTemplates();
+    const ban = renderDialog('ban');
+    await screen.findByLabelText(subjectLabel('eos'));
+    expect(ban.container.querySelector('dialog')?.className).toContain('max-w-[860px]');
+    cleanup();
+
+    const warn = renderDialog('warn');
+    await screen.findByLabelText(/причина/i);
+    expect(warn.container.querySelector('dialog')?.className).toContain('max-w-[420px]');
+  });
+});
+
+describe('QuickModerationDialog permach effect', () => {
+  const appliedRow = { player_id: 'p-1', status: 'applied' };
+  const failedRow = { player_id: 'p-1', status: 'failed', error: 'target_offline' };
+  const answer = (row: object) => () =>
+    new Response(JSON.stringify({ applied: 1, failed: 0, results: [row] }), { status: 200 });
+
+  function stubBulk(...answers: Array<() => Response | Promise<Response>>) {
+    const queue = [...answers];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        if (String(input).includes('message-templates')) {
+          return Promise.resolve(new Response('[]', { status: 200 }));
+        }
+        const next = queue.shift();
+        if (!next) throw new Error('unexpected extra bulk POST');
+        return Promise.resolve(next());
+      }),
+    );
+  }
+
+  async function banWith(subjects: string[], length: string | null) {
+    renderDialog('ban');
+    await screen.findByLabelText(subjectLabel('eos'));
+    if (length) fireEvent.click(screen.getByRole('button', { name: length }));
+    checkOnly(...subjects);
+    fireEvent.change(screen.getByLabelText(/причина/i), { target: { value: 'читы' } });
+    fireEvent.click(screen.getByRole('button', { name: /^забанить$/i }));
+  }
+
+  const settled = () => waitFor(() => expect(fetch).toHaveBeenCalled());
+
+  it('fires once a permanent EOS ban is reported applied', async () => {
+    stubBulk(answer(appliedRow));
+    await banWith(['eos'], 'Навсегда');
+    await waitFor(() => expect(triggerPermach).toHaveBeenCalledTimes(1));
+  });
+
+  it('fires for a permanent Steam ban', async () => {
+    stubBulk(answer(appliedRow));
+    await banWith(['steam'], 'Навсегда');
+    await waitFor(() => expect(triggerPermach).toHaveBeenCalledTimes(1));
+  });
+
+  it('fires once, not once per subject, when EOS and Steam are both applied', async () => {
+    stubBulk(answer(appliedRow), answer(appliedRow));
+    await banWith(['eos', 'steam'], 'Навсегда');
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    expect(triggerPermach).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not fire before the API has answered', async () => {
+    let release: (value: Response) => void = () => {};
+    const pending = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    stubBulk(() => pending);
+    await banWith(['eos'], 'Навсегда');
+    await settled();
+    expect(triggerPermach).not.toHaveBeenCalled();
+
+    release(answer(appliedRow)());
+    await waitFor(() => expect(triggerPermach).toHaveBeenCalledTimes(1));
+  });
+
+  it('does not fire for a temporary ban', async () => {
+    stubBulk(answer(appliedRow));
+    await banWith(['eos'], '7 дней');
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(triggerPermach).not.toHaveBeenCalled();
+  });
+
+  it('does not fire when the permanent ban failed for the target', async () => {
+    stubBulk(answer(failedRow));
+    await banWith(['eos'], 'Навсегда');
+    await screen.findByText(/игрок не в сети/i);
+    expect(triggerPermach).not.toHaveBeenCalled();
+  });
+
+  it('does not fire when the request is refused or the answer is malformed', async () => {
+    stubBulk(() => new Response('{"error":"forbidden"}', { status: 403 }));
+    await banWith(['eos'], 'Навсегда');
+    await screen.findByText(/недостаточно прав/i);
+    expect(triggerPermach).not.toHaveBeenCalled();
+    cleanup();
+
+    stubBulk(() => new Response('{"oops":1}', { status: 200 }));
+    await banWith(['eos'], 'Навсегда');
+    await screen.findByText(/некорректный ответ сервера/i);
+    expect(triggerPermach).not.toHaveBeenCalled();
+  });
+
+  it('does not fire for rule subjects (nick, IP) even with the permanent length picked', async () => {
+    stubBulk(answer(appliedRow), answer(appliedRow));
+    await banWith(['nick', 'ip'], 'Навсегда');
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    expect(triggerPermach).not.toHaveBeenCalled();
+  });
+
+  it('fires for the account subject that was applied even if the rule subject failed', async () => {
+    stubBulk(answer(appliedRow), answer(failedRow));
+    await banWith(['eos', 'nick'], 'Навсегда');
+    await screen.findByText(/часть видов не применилась/i);
+    expect(triggerPermach).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not fire when only the rule subject was applied and the account subject failed', async () => {
+    stubBulk(answer(failedRow), answer(appliedRow));
+    await banWith(['eos', 'nick'], 'Навсегда');
+    await screen.findByText(/часть видов не применилась/i);
+    expect(triggerPermach).not.toHaveBeenCalled();
+  });
+
+  it('does not fire for warn or kick', async () => {
+    for (const action of ['warn', 'kick'] as const) {
+      stubBulk(answer(appliedRow));
+      renderDialog(action);
+      fireEvent.change(await screen.findByLabelText(/причина/i), { target: { value: 'r' } });
+      fireEvent.click(
+        screen.getByRole('button', { name: action === 'warn' ? /^предупредить$/i : /^кик$/i }),
+      );
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+      cleanup();
+    }
+    expect(triggerPermach).not.toHaveBeenCalled();
+  });
+
+  it('shows the «Пермач» banner only for a permanent account-level ban', async () => {
+    renderDialog('ban');
+    await screen.findByLabelText(subjectLabel('eos'));
+    expect(screen.queryByText('Пермач')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Навсегда' }));
+    expect(screen.getByText('Пермач')).toBeTruthy();
+
+    checkOnly('nick');
+    expect(screen.queryByText('Пермач')).toBeNull();
   });
 });
 
