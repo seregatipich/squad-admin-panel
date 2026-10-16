@@ -117,6 +117,9 @@ export function QuickModerationDialog({
   const [banLength, setBanLength] = useState('');
   const [banSubjects, setBanSubjects] = useState<Set<BanSubject>>(new Set(['eos']));
   const [error, setError] = useState<string | null>(null);
+  // Часть видов бана прошла, часть нет: окно остаётся с предупреждением, а повторная отправка
+  // закрыта, чтобы прошедший вид не применился второй раз.
+  const [partiallyApplied, setPartiallyApplied] = useState(false);
   const [busy, setBusy] = useState(false);
   // Шаблоны подгружаются один раз на открытие окна и являются необязательным
   // украшением: при ошибке (или не-массиве: ошибка прокси, устаревший бэкенд)
@@ -144,6 +147,7 @@ export function QuickModerationDialog({
     setBanLength(banLengths[0]?.value ?? '0');
     setBanSubjects(new Set([request?.banSubject ?? 'eos']));
     setError(null);
+    setPartiallyApplied(false);
     // banSubject в deps — примитив: пока окно открыто, его значение не
     // меняется, и набранные отметки не перетираются пересозданием request.
   }, [open, banLengths, request?.banSubject]);
@@ -234,6 +238,8 @@ export function QuickModerationDialog({
       }
       if (failures.length > 0) {
         setError(`Часть видов не применилась: ${failures.join(' ')}`);
+        setPartiallyApplied(true);
+        return;
       }
       onApplied();
     } catch (submitError) {
@@ -244,15 +250,18 @@ export function QuickModerationDialog({
     }
   }
 
+  // Применённое уже изменило журнал и список: закрытие окна после частичного успеха обновляет их.
+  const dismiss = partiallyApplied ? onApplied : onClose;
+
   return (
     <AlertDialog
       open={open}
-      onClose={onClose}
+      onClose={dismiss}
       title={QUICK_TITLE[action]}
-      confirmLabel={QUICK_CONFIRM[action]}
-      tone={action === 'ban' ? 'destructive' : 'default'}
+      confirmLabel={partiallyApplied ? 'Закрыть' : QUICK_CONFIRM[action]}
+      tone={action === 'ban' && !partiallyApplied ? 'destructive' : 'default'}
       busy={busy}
-      onConfirm={submit}
+      onConfirm={partiallyApplied ? dismiss : submit}
       body={
         <div className="space-y-3">
           <p>
