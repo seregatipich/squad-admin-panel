@@ -311,6 +311,55 @@ describe('ServerDetailPage — внешний сервер', () => {
   });
 });
 
+describe('ServerDetailPage — карта в шапке', () => {
+  const A2S_ANSWER = {
+    visible: true,
+    map: 'Gorodok_RAAS_v1',
+    queried_at: '2026-10-16T10:00:00.000Z',
+    last_success_at: '2026-10-16T10:00:00.000Z',
+  };
+
+  async function renderPage(extra: Record<string, unknown>) {
+    stubServerFetch('running', {
+      server: { ...serverResponseFixture('running').server, runtime: 'external' },
+      ...extra,
+    });
+    await act(async () => {
+      render(
+        <Suspense fallback={null}>
+          <ServerDetailPage params={Promise.resolve({ id: SERVER_ID })} />
+        </Suspense>,
+      );
+    });
+    await screen.findByText('Test Server');
+  }
+
+  it('shows the map from the A2S answer when RCON reports none (external server)', async () => {
+    await renderPage({ rcon_status: { state: 'not_polled' }, a2s_status: A2S_ANSWER });
+
+    expect(screen.getByText('Gorodok_RAAS_v1')).toBeInTheDocument();
+  });
+
+  it('prefers the RCON map over the A2S one', async () => {
+    await renderPage({
+      rcon_status: { state: 'connected', current_map: 'Narva_AAS_v1' },
+      a2s_status: A2S_ANSWER,
+    });
+
+    expect(screen.getByText('Narva_AAS_v1')).toBeInTheDocument();
+    expect(screen.queryByText('Gorodok_RAAS_v1')).not.toBeInTheDocument();
+  });
+
+  it('shows no map when neither RCON nor an A2S answer names one', async () => {
+    await renderPage({
+      rcon_status: { state: 'not_polled' },
+      a2s_status: { visible: null, reason: 'timeout', queried_at: A2S_ANSWER.queried_at },
+    });
+
+    expect(screen.queryByText(/_(?:RAAS|AAS)_v\d/)).not.toBeInTheDocument();
+  });
+});
+
 describe('ServerDetailPage — живой статус RCON', () => {
   function serverFetches(fetchMock: ReturnType<typeof stubServerFetch>): number {
     return fetchMock.mock.calls.filter(([url]) => url === `/api/v1/servers/${SERVER_ID}`).length;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatDateTimeRu } from '@/lib/format';
-import { a2sView } from './a2s-view';
+import { a2sView, currentMapName } from './a2s-view';
 
 const AT = '2026-10-02T10:05:00.000Z';
 
@@ -100,5 +100,24 @@ describe('a2sView (#127)', () => {
       });
       expect(a2sView(null, {})).toBeNull();
     });
+  });
+});
+
+describe('currentMapName', () => {
+  const answered = { visible: true, map: 'Gorodok_RAAS_v1' };
+
+  it('prefers the map RCON reports', () => {
+    expect(currentMapName('Narva_AAS_v1', answered)).toBe('Narva_AAS_v1');
+  });
+
+  it('falls back to the A2S map when RCON names none', () => {
+    expect(currentMapName(undefined, answered)).toBe('Gorodok_RAAS_v1');
+    expect(currentMapName('', answered)).toBe('Gorodok_RAAS_v1');
+  });
+
+  it('is null when neither source names a map', () => {
+    expect(currentMapName(undefined, null)).toBeNull();
+    expect(currentMapName(undefined, undefined)).toBeNull();
+    expect(currentMapName(undefined, { visible: null })).toBeNull();
   });
 });
