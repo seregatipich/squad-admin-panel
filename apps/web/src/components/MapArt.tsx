@@ -1,6 +1,13 @@
 import type { ReactNode } from 'react';
+import { mapImageSrc } from '@/lib/squad-assets';
 
-/** Процедурная «картинка карты»: у слоёв в каталоге нет изображений, поэтому рисуется стилизованный ландшафт, детерминированный именем карты. */
+/**
+ * Map artwork: a stylised landscape that is stable per map name, with the
+ * preview from `public/maps` over it when the layer has one (`mapImageSrc`).
+ * The landscape shows while the preview loads and stays when there is no file
+ * or it fails to load. The map name is the caption passed as `children`, so
+ * the image itself is decorative.
+ */
 
 interface MapPalette {
   skyTop: string;
@@ -111,6 +118,7 @@ export function MapArt({
   const ridge2 = 66 + (seed(4) % 14);
   const sunX = 30 + (seed(8) % 140);
   const roadBend = 96 + (seed(12) % 40);
+  const imageSrc = mapImageSrc(map);
 
   return (
     // Не `role="img"`: дети роли img — презентационные, и подписи карты и статуса,
@@ -156,6 +164,16 @@ export function MapArt({
           ))}
         </g>
       </svg>
+      {imageSrc ? (
+        // biome-ignore lint/performance/noImgElement: small static map preview from public/
+        <img
+          src={imageSrc}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="absolute inset-0 size-full object-cover"
+        />
+      ) : null}
       {children}
     </div>
   );

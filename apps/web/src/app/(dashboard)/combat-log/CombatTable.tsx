@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { GameAssetIcon } from '@/components/GameAssetIcon';
 import {
   Badge,
   type BadgeTone,
@@ -73,6 +74,16 @@ function TeamkillBadge() {
 function EventTypeBadge({ eventType }: { eventType: string }) {
   const meta = eventTypeMeta(eventType);
   return <Badge tone={EVENT_TONE[eventType] ?? 'neutral'}>{meta.labelRu}</Badge>;
+}
+
+/** The weapon name with its icon in front, or a dash when the row has no weapon. */
+function WeaponLabel({ weapon }: { weapon: string | null }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <GameAssetIcon kind="weapon" asset={weapon} />
+      {weapon ?? '—'}
+    </span>
+  );
 }
 
 export function CombatTable({
@@ -174,9 +185,9 @@ export function CombatTable({
                 <PlayerLink player={row.victim} />
               </Td>
               <Td>
-                <span className="flex items-center gap-2">
+                <span className="flex items-center gap-2 text-xs">
                   <EventTypeBadge eventType={row.eventType} />
-                  <span className="text-xs">{row.weapon ?? '—'}</span>
+                  <WeaponLabel weapon={row.weapon} />
                 </span>
               </Td>
               {damageVisible ? (
@@ -210,7 +221,7 @@ export function CombatTable({
               {row.isTeamkill ? <TeamkillBadge /> : null}
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-ink-3">
-              <span>{row.weapon ?? '—'}</span>
+              <WeaponLabel weapon={row.weapon} />
               {showServer ? <span>{shortServerLabel(serverNames, row.serverId)}</span> : null}
               {damageVisible ? (
                 <span className="tabular-nums">Урон: {formatDamage(row.damage)}</span>
