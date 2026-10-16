@@ -25,4 +25,21 @@ describe('MapArt', () => {
     const { container } = render(<MapArt map={null} />);
     expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
+
+  it('shows the map preview as a decorative, lazy image over the landscape', () => {
+    const { container } = render(<MapArt map="Gorodok_RAAS_v1" />);
+    const image = container.querySelector('img');
+
+    expect(image).toHaveAttribute('src', '/maps/Gorodok.webp');
+    expect(image).toHaveAttribute('alt', '');
+    expect(image).toHaveAttribute('loading', 'lazy');
+    expect(container.querySelector('svg')).not.toBeNull();
+  });
+
+  it('keeps only the landscape for a map without a preview', () => {
+    const { container } = render(<MapArt map="Harju_RAAS_v1" />);
+
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('svg')).not.toBeNull();
+  });
 });
