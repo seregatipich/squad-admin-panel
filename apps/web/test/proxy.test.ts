@@ -206,6 +206,10 @@ describe('config.matcher', () => {
   it('skips the static files from public/, which are no pages', () => {
     for (const path of [
       '/kits/medic.png',
+      '/maps/Gorodok.webp',
+      '/weapons/ak74m.webp',
+      '/vehicles/map_tank.webp',
+      '/audio/alert.m4a',
       '/monaco/vs/loader.js',
       '/monaco/vs/editor/editor.main.js',
     ]) {
@@ -214,7 +218,7 @@ describe('config.matcher', () => {
   });
 
   it('still covers pages whose names merely start like a static folder', () => {
-    for (const path of ['/kitsune', '/monaco-settings']) {
+    for (const path of ['/kitsune', '/monaco-settings', '/maps', '/weaponsmith', '/audiobook']) {
       expect(pattern.test(path)).toBe(true);
     }
   });
