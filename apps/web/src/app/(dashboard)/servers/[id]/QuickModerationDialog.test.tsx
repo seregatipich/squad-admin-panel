@@ -186,7 +186,7 @@ describe('QuickModerationDialog — несколько видов бана', () 
     const onApplied = vi.fn();
     await submitTwoSubjects(onApplied);
 
-    await waitFor(() => expect(onApplied).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/Часть видов не применилась/)).toBeTruthy();
     const posts = fetchMock.mock.calls.filter(([url]) => String(url).includes('bulk'));
     expect(posts).toHaveLength(2);
   });
@@ -199,7 +199,7 @@ describe('QuickModerationDialog — несколько видов бана', () 
     const onApplied = vi.fn();
     await submitTwoSubjects(onApplied);
 
-    await waitFor(() => expect(onApplied).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/Часть видов не применилась/)).toBeTruthy();
     expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('bulk'))).toHaveLength(2);
   });
 
@@ -218,7 +218,32 @@ describe('QuickModerationDialog — несколько видов бана', () 
     const onApplied = vi.fn();
     await submitTwoSubjects(onApplied);
 
-    await waitFor(() => expect(onApplied).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/Часть видов не применилась/)).toBeTruthy();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('bulk'))).toHaveLength(2);
+  });
+
+  it('regression: a partly applied ban keeps the warning on screen and refreshes the list only on close', async () => {
+    stubBulkSequence(appliedBody, () => new Response('{"oops":1}', { status: 200 }));
+    const onApplied = vi.fn();
+    await submitTwoSubjects(onApplied);
+
+    expect(await screen.findByText(/Часть видов не применилась/)).toBeTruthy();
+    expect(onApplied).not.toHaveBeenCalled();
+    // The retry button is gone: sending again would re-apply the subject that already went through.
+    expect(screen.queryByRole('button', { name: /^забанить$/i })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /^закрыть$/i }));
+    expect(onApplied).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes the list when a partly applied ban is dismissed with Отмена', async () => {
+    stubBulkSequence(appliedBody, () => new Response('{"oops":1}', { status: 200 }));
+    const onApplied = vi.fn();
+    await submitTwoSubjects(onApplied);
+
+    await screen.findByText(/Часть видов не применилась/);
+    fireEvent.click(screen.getAllByRole('button', { name: /^отмена$/i }).at(-1) as HTMLElement);
+    expect(onApplied).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the dialog open with the error when every subject fails', async () => {
