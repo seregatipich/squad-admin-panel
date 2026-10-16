@@ -184,6 +184,13 @@ describe('narrowToTokenScopes', () => {
     ).toEqual(['ban']);
   });
 
+  it('never delegates forceteamchange, so a token cannot move players or disband squads', () => {
+    const everyScope = Array.from(owner.permissions);
+    expect(narrowToTokenScopes(owner, everyScope).squadPermissions.has('forceteamchange')).toBe(
+      false,
+    );
+  });
+
   it('never raises a flag the role itself does not hold', () => {
     const editor: PermissionContext = {
       ...owner,

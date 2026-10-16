@@ -832,3 +832,41 @@ describe('RconCommandQueue', () => {
     expect(redis.xack).not.toHaveBeenCalled();
   });
 });
+
+describe('buildOperatorCommand squad actions', () => {
+  it.each([
+    ['AdminForceTeamChangeById', ['12'], 'AdminForceTeamChangeById 12'],
+    ['AdminRemovePlayerFromSquadById', ['0'], 'AdminRemovePlayerFromSquadById 0'],
+    ['AdminDisbandSquad', ['2', '14'], 'AdminDisbandSquad 2 14'],
+  ])('builds %s', (command, args, expected) => {
+    expect(buildOperatorCommand(commandRequest({ command, args }))).toBe(expected);
+  });
+
+  it.each([
+    ['AdminForceTeamChangeById', []],
+    ['AdminForceTeamChangeById', ['1', '2']],
+    ['AdminRemovePlayerFromSquadById', []],
+    ['AdminDisbandSquad', ['1']],
+    ['AdminDisbandSquad', ['1', '2', '3']],
+  ])('rejects %s with %j arguments', (command, args) => {
+    expect(() => buildOperatorCommand(commandRequest({ command, args }))).toThrow(/exactly/i);
+  });
+
+  it.each([
+    ['AdminForceTeamChangeById', ['abc']],
+    ['AdminForceTeamChangeById', ['1 2']],
+    ['AdminForceTeamChangeById', ['-1']],
+    ['AdminForceTeamChangeById', ['12345']],
+    ['AdminRemovePlayerFromSquadById', ['1;AdminKillServer 1']],
+    ['AdminDisbandSquad', ['1', 'abc']],
+    ['AdminDisbandSquad', ['1', '2\nAdminEndMatch']],
+  ])('rejects %s with the non-numeric argument %j', (command, args) => {
+    expect(() => buildOperatorCommand(commandRequest({ command, args }))).toThrow(/whole number/i);
+  });
+
+  it.each(['0', '3', 'x', ''])('rejects AdminDisbandSquad for team %j', (team) => {
+    expect(() =>
+      buildOperatorCommand(commandRequest({ command: 'AdminDisbandSquad', args: [team, '1'] })),
+    ).toThrow(/team must be 1 or 2/i);
+  });
+});
