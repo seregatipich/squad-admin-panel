@@ -59,6 +59,7 @@ const ROSTER = {
 
 afterEach(() => {
   cleanup();
+  Reflect.deleteProperty(navigator, 'clipboard');
   vi.unstubAllGlobals();
 });
 
@@ -68,6 +69,8 @@ describe('LivePlayers heavy dialogs', () => {
       'fetch',
       vi.fn(async () => new Response(JSON.stringify(ROSTER))),
     );
+    // Without a clipboard the nickname opens the card directly; the nickname menu has its own tests.
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
     render(<LivePlayers serverId="srv-1" />);
     const name = await screen.findByRole('button', { name: 'Leader' });
 

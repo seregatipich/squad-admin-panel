@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
-import { useEffect, useId, useRef, useState } from 'react';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDownIcon } from './icons';
 
 type MenuLinkItem = {
@@ -44,6 +45,16 @@ export type MenuTrigger = {
   ariaLabel?: string;
   /** Меню владеет текущей страницей: раздел остаётся текущим и после закрытия меню. */
   active?: boolean;
+  /**
+   * Заменяет полосное оформление бара: триггер рисуется обычной кнопкой с этим классом и без шеврона.
+   * Так меню прикрепляется к тексту внутри строки (ник игрока), а не к панели навигации.
+   */
+  className?: string;
+  /** Применяется вместе с `className` (например, цвет роли в имени). */
+  style?: CSSProperties;
+  title?: string;
+  onPointerEnter?: () => void;
+  onFocus?: () => void;
 };
 
 /** Разложенное дерево: у каждого выбираемого пункта — его место в порядке обхода. */
@@ -110,6 +121,9 @@ const ITEM_BASE_CLASS =
  * Меню раскрывается **по клику, а не по наведению**, чтобы курсор, едущий по бару, не закрывал
  * страницу; Tab не запирает фокус, а закрывает меню — меню не диалог.
  *
+ * Escape обрабатывается в фазе перехвата и гасится целиком (`stopPropagation`, `preventDefault`):
+ * закрывается только меню, а окно вокруг него (карточка игрока, `<dialog>`) остаётся открытым.
+ *
  * Состояние `open` живёт снаружи: в баре одновременно раскрыто не больше одного
  * меню, и решает это владелец бара, а не сами меню.
  *
@@ -119,6 +133,9 @@ const ITEM_BASE_CLASS =
  * @param onOpenChange Вызывается с новым состоянием при открытии и любом закрытии.
  * @param align Край триггера, к которому прижата панель.
  * @param columns Число колонок панели: широкое меню раскладывается в две.
+ * @param portal Рисовать панель в `document.body` с `position: fixed` от триггера: меню внутри
+ *   таблицы или прокручиваемого блока иначе обрезается. Позиция считается при открытии, поэтому
+ *   прокрутка и изменение размера окна закрывают меню.
  */
 export function Menu({
   trigger,
@@ -127,6 +144,7 @@ export function Menu({
   onOpenChange,
   align = 'start',
   columns = 1,
+  portal = false,
 }: {
   trigger: MenuTrigger;
   items: MenuItem[];
@@ -134,20 +152,37 @@ export function Menu({
   onOpenChange: (open: boolean) => void;
   align?: 'start' | 'end';
   columns?: 1 | 2;
+  portal?: boolean;
 }) {
   const id = useId();
   const panelId = `${id}-menu`;
   const triggerId = `${id}-trigger`;
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLAnchorElement | HTMLButtonElement | null)[]>([]);
   // Куда встать при открытии: стрелка вверх открывает меню на последнем пункте.
   const pendingFocus = useRef<'first' | 'last'>('first');
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [anchor, setAnchor] = useState<CSSProperties | null>(null);
 
   const counter = { next: 0 };
   const entries = buildEntries(items, counter, '');
   const focusableCount = counter.next;
+
+  // Панель в портале встаёт под триггер до первой отрисовки: этот эффект выполняется до того, как браузер
+  // покажет кадр, поэтому положение по умолчанию (угол окна) никто не видит, а фокус на пункт уже ставится.
+  useLayoutEffect(() => {
+    if (!portal || !open || !triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const top = rect.bottom + 4;
+    setAnchor({
+      position: 'fixed',
+      top,
+      maxHeight: `calc(100vh - ${top}px - 0.5rem)`,
+      ...(align === 'end' ? { right: window.innerWidth - rect.right } : { left: rect.left }),
+    });
+  }, [portal, open, align]);
 
   useEffect(() => {
     if (!open) {
@@ -165,23 +200,40 @@ export function Menu({
     if (!open) return;
 
     const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) onOpenChange(false);
+      const target = event.target as Node;
+      if (rootRef.current?.contains(target) || panelRef.current?.contains(target)) return;
+      onOpenChange(false);
     };
-    // Escape слушается на документе, а не на панели: закрыть меню обязано и
-    // нажатие, сделанное при фокусе на неинтерактивном месте панели.
+    // Escape слушается на документе в фазе перехвата, а не на панели: закрыть меню обязано и
+    // нажатие, сделанное при фокусе на неинтерактивном месте панели, а окно вокруг меню не должно
+    // закрыться тем же нажатием.
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
       onOpenChange(false);
       triggerRef.current?.focus();
     };
+    // Панель в портале привязана к координатам триггера: прокрутка страницы или смена размера
+    // её не двигает, поэтому меню закрывается. Прокрутка самой панели не в счёт.
+    const onViewportChange = (event: Event) => {
+      if (event.target instanceof Node && panelRef.current?.contains(event.target)) return;
+      onOpenChange(false);
+    };
 
     document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('keydown', onKeyDown, true);
+    if (portal) {
+      window.addEventListener('resize', onViewportChange);
+      window.addEventListener('scroll', onViewportChange, true);
+    }
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('resize', onViewportChange);
+      window.removeEventListener('scroll', onViewportChange, true);
     };
-  }, [open, onOpenChange]);
+  }, [open, portal, onOpenChange]);
 
   const close = (returnFocus: boolean) => {
     onOpenChange(false);
@@ -371,8 +423,31 @@ export function Menu({
     );
   };
 
+  const panel = (
+    <div
+      ref={panelRef}
+      id={panelId}
+      role="menu"
+      aria-labelledby={triggerId}
+      onKeyDown={onPanelKeyDown}
+      style={portal ? (anchor ?? { position: 'fixed' }) : undefined}
+      className={`z-50 min-w-56 overflow-y-auto overscroll-contain rounded-card border border-line-2 bg-surface p-1 shadow-lg ${
+        portal
+          ? ''
+          : `absolute mt-1 max-h-[calc(100vh-var(--chrome-h)-1.5rem)] ${ALIGN_CLASS[align]}`
+      } ${COLUMNS_CLASS[columns]}`}
+    >
+      {entries.map(renderEntry)}
+    </div>
+  );
+
+  const isBare = trigger.className !== undefined;
+
   return (
-    <div ref={rootRef} className="relative inline-block">
+    <div
+      ref={rootRef}
+      className={isBare ? 'relative inline-flex min-w-0' : 'relative inline-block'}
+    >
       <button
         ref={triggerRef}
         id={triggerId}
@@ -381,31 +456,29 @@ export function Menu({
         aria-expanded={open}
         aria-controls={panelId}
         aria-label={trigger.ariaLabel}
+        title={trigger.title}
+        style={trigger.style}
+        onPointerEnter={trigger.onPointerEnter}
+        onFocus={trigger.onFocus}
         onClick={() => (open ? close(false) : openFrom('first'))}
         onKeyDown={onTriggerKeyDown}
-        className={`flex h-10 items-center gap-1.5 whitespace-nowrap rounded-ctl px-4 text-sm font-medium transition-colors duration-150 ${
-          open || trigger.active
-            ? 'bg-raised text-ink'
-            : 'text-ink-2 hover:bg-raised/60 hover:text-ink'
-        } ${trigger.active ? 'shadow-[inset_2px_0_0_var(--color-accent)]' : ''}`}
+        className={
+          isBare
+            ? trigger.className
+            : `flex h-10 items-center gap-1.5 whitespace-nowrap rounded-ctl px-4 text-sm font-medium transition-colors duration-150 ${
+                open || trigger.active
+                  ? 'bg-raised text-ink'
+                  : 'text-ink-2 hover:bg-raised/60 hover:text-ink'
+              } ${trigger.active ? 'shadow-[inset_2px_0_0_var(--color-accent)]' : ''}`
+        }
       >
         {trigger.icon}
         {trigger.label}
         {trigger.badge !== undefined && trigger.badge !== null && <span>{trigger.badge}</span>}
-        <ChevronDownIcon className="size-4 text-ink-3" />
+        {isBare ? null : <ChevronDownIcon className="size-4 text-ink-3" />}
       </button>
 
-      {open && (
-        <div
-          id={panelId}
-          role="menu"
-          aria-labelledby={triggerId}
-          onKeyDown={onPanelKeyDown}
-          className={`absolute z-50 mt-1 max-h-[calc(100vh-var(--chrome-h)-1.5rem)] min-w-56 overflow-y-auto overscroll-contain rounded-card border border-line-2 bg-surface p-1 shadow-lg ${ALIGN_CLASS[align]} ${COLUMNS_CLASS[columns]}`}
-        >
-          {entries.map(renderEntry)}
-        </div>
-      )}
+      {open && (portal ? createPortal(panel, document.body) : panel)}
     </div>
   );
 }
