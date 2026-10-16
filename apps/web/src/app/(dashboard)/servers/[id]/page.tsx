@@ -147,6 +147,7 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
   const { me } = useMe();
   const panelPermissions = me?.permissions ?? NO_PERMISSIONS;
   const canChat = me?.squad_permissions?.includes('chat') ?? false;
+  const canSquadActions = me?.squad_permissions?.includes('forceteamchange') ?? false;
   const canChangeMap = me?.squad_permissions?.includes('changemap') ?? false;
   const canBan = me?.squad_permissions?.includes('ban') ?? false;
   // Лента чата читается через `GET /api/v1/chat/messages` и WS, обе требуют `events:view`.
@@ -289,6 +290,7 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
       <LivePlayers
         serverId={server.id}
         canChat={canChat}
+        canSquadActions={canSquadActions}
         modPermissions={modPermissions}
         panelPermissions={panelPermissions}
         canViewCombat={me?.combat_view === true}

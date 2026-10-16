@@ -71,12 +71,21 @@ function urlsOf(fetchMock: ReturnType<typeof stubCardApi>): string[] {
   return fetchMock.mock.calls.map(([input]) => String(input));
 }
 
-async function renderCard(permissions: string[] = ALL_PERMISSIONS, canViewCombat = false) {
+async function renderCard(
+  permissions: string[] = ALL_PERMISSIONS,
+  canViewCombat = false,
+  squadActions: { canSquadActions: boolean; onSquadAction: () => void; player?: RosterPlayer } = {
+    canSquadActions: false,
+    onSquadAction: () => {},
+  },
+) {
   const view = render(
     <PlayerActionCard
-      player={PLAYER}
+      player={squadActions.player ?? PLAYER}
       serverId={SERVER_ID}
       canChat={false}
+      canSquadActions={squadActions.canSquadActions}
+      onSquadAction={squadActions.onSquadAction}
       abilities={ABILITIES}
       panelPermissions={permissions}
       canViewCombat={canViewCombat}
@@ -480,5 +489,49 @@ describe('prefetchPlayerCard', () => {
     prefetchPlayerCard('p-denied', ['events:view']);
     await vi.advanceTimersByTimeAsync(500);
     expect(chatCalls()).toBe(2);
+  });
+});
+
+describe('PlayerActionCard — действия со составом', () => {
+  it('не показывает перенос и выход из отряда без права forceteamchange', async () => {
+    stubCardApi();
+    await renderCard();
+
+    expect(screen.queryByRole('button', { name: /перекинуть в другую команду/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /убрать из отряда/i })).toBeNull();
+  });
+
+  it('с правом отдаёт команду и отряд игрока на момент открытия карточки', async () => {
+    stubCardApi();
+    const onSquadAction = vi.fn();
+    await renderCard(ALL_PERMISSIONS, false, { canSquadActions: true, onSquadAction });
+
+    fireEvent.click(screen.getByRole('button', { name: /перекинуть в другую команду/i }));
+    fireEvent.click(screen.getByRole('button', { name: /убрать из отряда/i }));
+
+    expect(onSquadAction.mock.calls.map(([request]) => request)).toEqual([
+      {
+        kind: 'team-change',
+        serverId: SERVER_ID,
+        player: { eosId: 'eos-leader', name: 'Leader', teamId: 1 },
+      },
+      {
+        kind: 'remove-from-squad',
+        serverId: SERVER_ID,
+        player: { eosId: 'eos-leader', name: 'Leader', teamId: 1, squadId: 2 },
+      },
+    ]);
+  });
+
+  it('не предлагает убрать из отряда игрока без отряда', async () => {
+    stubCardApi();
+    await renderCard(ALL_PERMISSIONS, false, {
+      canSquadActions: true,
+      onSquadAction: () => {},
+      player: { ...PLAYER, squad_id: null },
+    });
+
+    expect(screen.getByRole('button', { name: /перекинуть в другую команду/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /убрать из отряда/i })).toBeNull();
   });
 });
