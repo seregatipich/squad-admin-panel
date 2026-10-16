@@ -135,6 +135,11 @@ export function LivePlayers({
   } | null>(null);
   const [squadBusy, setSquadBusy] = useState(false);
   const [squadError, setSquadError] = useState<string | null>(null);
+  // Один баннер ошибки на все три squad-диалога: без него отказ сервера
+  // (RCON недоступен, нет права) просто снимал busy без объяснения.
+  const squadErrorBanner = squadError ? (
+    <InlineBanner tone="crit" title="Не удалось выполнить" description={squadError} />
+  ) : null;
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
   const [quick, setQuick] = useState<QuickRequest | null>(null);
@@ -483,9 +488,12 @@ export function LivePlayers({
         onClose={() => setSquadAction(null)}
         title="Перекинуть отряд"
         body={
-          squadAction
-            ? `Весь состав «${squadActionLabel(squadAction.group)}» (${squadAction.group.players.length} чел.) отправится в другую команду. Игра может отклонить переход, если та заполнена.`
-            : ''
+          <>
+            {squadAction
+              ? `Весь состав «${squadActionLabel(squadAction.group)}» (${squadAction.group.players.length} чел.) отправится в другую команду. Игра может отклонить переход, если та заполнена.`
+              : ''}
+            {squadErrorBanner}
+          </>
         }
         confirmLabel={squadBusy ? 'Перекидываю…' : 'Перекинуть'}
         cancelLabel="Отмена"
@@ -498,9 +506,12 @@ export function LivePlayers({
         onClose={() => setSquadAction(null)}
         title="Сбросить название отряда"
         body={
-          squadAction?.group.name
-            ? `Название «${squadAction.group.name}» сбросится на стандартное «Отряд ${squadAction.group.squad_id}».`
-            : 'У отряда нет собственного названия — сбрасывать нечего.'
+          <>
+            {squadAction?.group.name
+              ? `Название «${squadAction.group.name}» сбросится на стандартное «Отряд ${squadAction.group.squad_id}».`
+              : 'У отряда нет собственного названия — сбрасывать нечего.'}
+            {squadErrorBanner}
+          </>
         }
         confirmLabel={squadBusy ? 'Сбрасываю…' : 'Сбросить'}
         cancelLabel="Отмена"
@@ -517,9 +528,7 @@ export function LivePlayers({
             {squadAction
               ? `Отряд «${squadActionLabel(squadAction.group)}» будет расформирован: ${squadAction.group.players.length} игроков останутся на сервере без отряда.`
               : ''}
-            {squadError ? (
-              <InlineBanner tone="crit" title="Не удалось выполнить" description={squadError} />
-            ) : null}
+            {squadErrorBanner}
           </>
         }
         confirmLabel={squadBusy ? 'Расформировываю…' : 'Расформировать'}
@@ -532,6 +541,11 @@ export function LivePlayers({
       <DirectMessageModal target={dmTarget} onOpenChange={(open) => !open && setDmTarget(null)} />
 
       <PlayerActionCard
+        // Смена игрока = новый экземпляр карточки: диалоги, баннеры и
+        // черновики (разбан, продление, team-change) не переживают переход
+        // от игрока A к игроку B — иначе у B скрывалась бы кнопка продления
+        // после отправленной заявки у A.
+        key={cardPlayer ? cardPlayer.eos_id : 'closed'}
         player={cardPlayer}
         serverId={serverId}
         canChat={canChat}
