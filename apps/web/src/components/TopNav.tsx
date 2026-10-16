@@ -324,7 +324,14 @@ export function TopNav({
                 </Link>
               </li>
             ) : (
-              <li key={entry.key}>
+              // Once a menu is open, pointing at a neighbouring section opens that one instead,
+              // as in a menu bar; with every panel closed the pointer opens nothing.
+              <li
+                key={entry.key}
+                onMouseEnter={() => {
+                  if (open !== null && open !== entry.groupLabel) setOpen(entry.groupLabel);
+                }}
+              >
                 <Menu
                   trigger={{
                     label: entry.label,
@@ -355,6 +362,11 @@ export function TopNav({
           <li
             ref={moreRef}
             className={overflowed.length === 0 ? 'invisible w-0 overflow-hidden' : ''}
+            onMouseEnter={() => {
+              if (overflowed.length > 0 && open !== null && open !== OVERFLOW_KEY) {
+                setOpen(OVERFLOW_KEY);
+              }
+            }}
           >
             <Menu
               align="end"
