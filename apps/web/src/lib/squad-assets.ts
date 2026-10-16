@@ -90,7 +90,7 @@ const VEHICLE_ICON_SET = new Set(VEHICLE_ICON_SLUGS);
 export function vehicleIconSrc(vehicle: string | null | undefined): string | null {
   if (!vehicle) return null;
   let slug = VEHICLE_CLASS_ICON[vehicle];
-  if (!slug) slug = guessVehicleSlug(assetCore(vehicle));
+  if (!slug) slug = guessVehicleSlug(assetCore(vehicle)) ?? undefined;
   if (!slug || !VEHICLE_ICON_SET.has(slug)) return null;
   return `/vehicles/${slug}.png`;
 }
