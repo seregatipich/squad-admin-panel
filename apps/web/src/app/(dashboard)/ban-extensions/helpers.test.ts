@@ -92,14 +92,18 @@ describe('isTerminal', () => {
     expect(isTerminal('rejected')).toBe(true);
   });
 
-  it('marks pending as open', () => {
+  it('marks pending and the transient applying claim as open', () => {
     expect(isTerminal('pending')).toBe(false);
+    expect(isTerminal('applying')).toBe(false);
   });
 });
 
 describe('allowedTransitions', () => {
   it('mirrors the API transition table', () => {
     expect(allowedTransitions('pending')).toEqual(['approved', 'rejected']);
+    // 'applying' has no UI decision: a failed enforcement rolls the row back
+    // to pending server-side, so the card offers no buttons while it shows.
+    expect(allowedTransitions('applying')).toEqual([]);
     expect(allowedTransitions('approved')).toEqual([]);
     expect(allowedTransitions('rejected')).toEqual([]);
   });
@@ -163,7 +167,7 @@ describe('isExtensionItem', () => {
 
 describe('status label tables', () => {
   it('labels every status', () => {
-    const statuses: RequestStatus[] = ['pending', 'approved', 'rejected'];
+    const statuses: RequestStatus[] = ['pending', 'applying', 'approved', 'rejected'];
     for (const status of statuses) {
       expect(STATUS_LABELS[status]).toBeTruthy();
     }
@@ -171,6 +175,6 @@ describe('status label tables', () => {
 
   it('offers an "all" option plus one filter per status', () => {
     expect(STATUS_FILTERS[0]).toEqual({ value: '', label: 'Все' });
-    expect(STATUS_FILTERS).toHaveLength(4);
+    expect(STATUS_FILTERS).toHaveLength(5);
   });
 });
