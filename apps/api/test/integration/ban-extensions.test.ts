@@ -408,6 +408,27 @@ describeIfDb('PATCH /api/v1/ban-extensions/:id', () => {
     expect((applied?.context as { ban_length?: string }).ban_length).toBe('30d');
   });
 
+  it('two concurrent approvals apply exactly one AdminBan', async () => {
+    const { actionId } = await seedBanAction(testSteamId(988126), 'ExtTarget126');
+    const created = await createRequest(requesterCookie, {
+      moderation_action_id: actionId,
+      ban_length: '0',
+      reason: 'гонка апрувов',
+    });
+    const { id } = created.json() as { id: string };
+
+    const [first, second] = await Promise.all([
+      decide(reviewerCookie, id, { action: 'approve' }),
+      decide(reviewerCookie, id, { action: 'approve' }),
+    ]);
+
+    // One side claims pending->applying; the other loses the CAS and bails
+    // before any RCON call, so exactly one AdminBan can exist.
+    const codes = [first.statusCode, second.statusCode].sort();
+    expect(codes).toEqual([200, 409]);
+    expect(vi.mocked(sendRconCommandViaWorker)).toHaveBeenCalledTimes(1);
+  });
+
   it('409 request_already_decided on a second decision', async () => {
     const { actionId } = await seedBanAction(testSteamId(988123), 'ExtTarget123');
     const created = await createRequest(requesterCookie, {
