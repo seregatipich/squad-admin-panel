@@ -16,7 +16,7 @@ Reconcile:
 `PerServerSupervisor.connectLoop` repeats:
 
 1. Write `rcon:status:{id}` = `{ state: "connecting" }`; open TCP (5 s timeout); send `SERVERDATA_AUTH` and wait for Squad's two-packet reply (empty `SERVERDATA_RESPONSE_VALUE` id 0, then `SERVERDATA_AUTH_RESPONSE` with the request id).
-2. Success: `state: "connected"`, `rcon.connected` envelope and diag event, start the command-queue consumer, then the poll timers.
+2. Success: `state: "connected"`, `rcon.connected` envelope and diag event, start the command-queue consumer, then the poll timers. A full poll runs at once (not after the 30 s timer), so a reconnect reconciles `player_sessions` right away.
 3. Failure: `rcon auth rejected` (id=-1) or `rcon auth timeout` also emits diag `rcon.auth_failed`. Always emit the `rcon.disconnected` envelope and diag event (`reason`: `remote-close`, `explicit-close`, the auth error string or `unknown`), write `state: "connecting"` with `reason: "reconnect-backoff"`, emit `rcon.reconnect_attempt`, sleep with exponential backoff (1 s to 60 s) and retry. Authenticating does not reset the backoff; only a session that stayed up 60 s does, so a server that accepts auth and then drops is redialled at growing intervals.
 
 Every 90 s `RconClient.keepalive()` sends `ShowServerInfo` so the socket does not die silently from inactivity.
@@ -49,7 +49,7 @@ No false events: the first snapshot after start or (re)connect is a baseline (cr
 2. `reconcilePlayerSessions()` opens a `player_sessions` row for every roster player without one and closes rows of players no longer listed. Best-effort: a failure is logged and is not a poll failure.
 3. `ListSquads` to `rcon:squads:{id}`; `ShowServerInfo`; `ShowNextMap`; A2S probe.
 4. Emit `rcon.players_polled`; write `rcon:status:{id}`.
-5. After 3 consecutive poll failures the client is closed and the reconnect loop runs, which closes the server's open sessions at the last successful poll (`closeServerSessions()`) so the unobserved gap is not credited as play time.
+5. After 3 consecutive poll failures the client is closed and the reconnect loop runs. Open sessions are **not** closed by the disconnect: the first reconcile after the reconnect keeps players still on the roster and closes the others at the last successful poll, so the unobserved gap is not credited as play time. If RCON stays unobservable for `sessionOutageCapMs` (120 s), the outage timer closes every open session at the last successful poll. A roster the parse guard distrusts is not reconciled and keeps the sessions open until the cap. The timer starts once per outage; failed redials do not restart it.
 
 ## Operator command queue
 
@@ -65,7 +65,7 @@ If the API accepted a command into the stream and then times out waiting, it doe
 
 ## Graceful shutdown
 
-Clear the reconcile interval, wait for a pass in flight, `supervisor.stop()` for all targets (stops consumers, closes sockets, rejects pending commands), quit the hint connection, stop the heartbeat, close Postgres, `redis.quit()`, exit 0. A shutdown that stalls is forced to exit 0 after 3 s.
+Clear the reconcile interval, wait for a pass in flight, `supervisor.stop()` for all targets (stops consumers, closes sockets, rejects pending commands), quit the hint connection, stop the heartbeat, close Postgres, `redis.quit()`, exit 0. A shutdown that stalls is forced to exit 0 after 3 s. A shutdown, a deploy or an endpoint redial leaves `player_sessions` open for the next supervisor to resume (see the presence marker in [data-model.md](data-model.md)); only a target removed from the set closes its sessions.
 
 ## Error handling
 

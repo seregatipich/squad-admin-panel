@@ -272,6 +272,7 @@ async function applyRuleBan(
   const kickTarget = params.identity.eosId ?? params.identity.steamId64;
   let kickEnqueued = false;
   let kickDetail: string | null = null;
+  let kickOutcome: 'not_sent' | 'indeterminate' | 'rejected' | 'replied' | null = null;
   if (kickTarget) {
     const kick = await sendRconCommandViaWorker(app.redis, {
       serverId: params.serverId,
@@ -284,8 +285,15 @@ async function applyRuleBan(
       ],
       actorPlayerId: params.actorPlayerId,
     });
-    kickEnqueued = kick.attempted;
+    kickEnqueued = kick.attempted && kick.ok;
     kickDetail = !kick.attempted || !kick.ok ? kick.reason : null;
+    kickOutcome = !kick.attempted
+      ? 'not_sent'
+      : kick.ok
+        ? 'replied'
+        : kick.reason === 'game_rejected'
+          ? 'rejected'
+          : kick.stage;
   }
 
   const [action] = await app.db
@@ -302,6 +310,7 @@ async function applyRuleBan(
         pattern,
         kick_enqueued: kickEnqueued,
         kick_detail: kickDetail,
+        kick_outcome: kickOutcome,
         source: 'live_players',
         ...params.extraContext,
       },

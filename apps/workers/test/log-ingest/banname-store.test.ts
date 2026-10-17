@@ -11,7 +11,7 @@ import { rconCommandRequestSchema } from '@squad/shared-types';
 import { and, eq, inArray } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { BannedNameRuleCache } from '../../src/log-ingest/banname/rules-cache.js';
 import {
@@ -42,6 +42,9 @@ function makeRedis() {
       return next;
     }),
     expire: vi.fn(async () => 1),
+    del: vi.fn(async (key: string) => (store.delete(key) ? 1 : 0)),
+    /** worker-rcon results; empty unless a test stores one, so a kick stays pending. */
+    get: vi.fn(async (key: string) => store.get(key) ?? null),
     /** Queues INCR + EXPIRE so both are sent as one transaction, like ioredis MULTI. */
     multi: vi.fn(() => {
       const queued: Array<() => Promise<number>> = [];
@@ -440,6 +443,70 @@ describeIfDb('handleBannedNameEvent', () => {
     expect(redis.expire).toHaveBeenCalledWith(`banname:kicks:${eosId}`, 600, 'NX');
   });
 
+  describe('worker-rcon outcome of the connect-time kick (#192)', () => {
+    /** Answers every AdminKick queued on the RCON stream with `result` (stored like worker-rcon does). */
+    function answerKicks(redis: ReturnType<typeof makeRedis>, result: Record<string, unknown>) {
+      redis.xadd.mockImplementation(async (...args: string[]) => {
+        if (args[0] === `rcon:commands:${SERVER_ID}`) {
+          const request = JSON.parse(args[args.indexOf('request') + 1] ?? '{}');
+          await redis.set(
+            `rcon:command-result:${request.request_id}`,
+            JSON.stringify({
+              server_id: SERVER_ID,
+              request_id: request.request_id,
+              completed_at: new Date().toISOString(),
+              duration_ms: 1,
+              ...result,
+            }),
+          );
+        }
+        return 'stream-id';
+      });
+    }
+    const cooldownKey = `banname:cooldown:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1:${KICK_RULE_ID}`;
+
+    it('releases the cooldown and records not_sent when the kick is dropped twice', async () => {
+      const redis = makeRedis();
+      answerKicks(redis, { ok: false, error: 'stale' });
+      const result = await handleBannedNameEvent(
+        db,
+        redis,
+        { serverId: SERVER_ID, event: connectEvent() },
+        new BannedNameRuleCache(db, 0),
+      );
+
+      expect(result).toMatchObject({ outcome: 'handled', kickEnqueued: false });
+      expect(rconXaddCalls(redis)).toHaveLength(2);
+      expect(redis.del).toHaveBeenCalledWith(cooldownKey);
+      if (result.outcome !== 'handled') throw new Error('expected handled outcome');
+      const rows = await db
+        .select()
+        .from(moderationActions)
+        .where(eq(moderationActions.playerId, result.playerId as string));
+      expect(rows[0]?.context).toMatchObject({ kick_enqueued: false, kick_outcome: 'not_sent' });
+    });
+
+    it('keeps the cooldown and records the kick as replied when the worker ran it', async () => {
+      const redis = makeRedis();
+      answerKicks(redis, { ok: true, response: '' });
+      const result = await handleBannedNameEvent(
+        db,
+        redis,
+        { serverId: SERVER_ID, event: connectEvent() },
+        new BannedNameRuleCache(db, 0),
+      );
+
+      expect(result).toMatchObject({ outcome: 'handled', kickEnqueued: true });
+      expect(redis.del).not.toHaveBeenCalled();
+      if (result.outcome !== 'handled') throw new Error('expected handled outcome');
+      const rows = await db
+        .select()
+        .from(moderationActions)
+        .where(eq(moderationActions.playerId, result.playerId as string));
+      expect(rows[0]?.context).toMatchObject({ kick_enqueued: true, kick_outcome: 'replied' });
+    });
+  });
+
   it('swallows an rcon xadd failure and still writes the ledger with kick_enqueued=false', async () => {
     const redis = makeRedis();
     redis.xadd.mockRejectedValueOnce(new Error('worker-rcon unreachable'));
@@ -457,7 +524,14 @@ describeIfDb('handleBannedNameEvent', () => {
       .select()
       .from(moderationActions)
       .where(eq(moderationActions.playerId, result.playerId as string));
-    expect(rows[0]!.context).toMatchObject({ kick_enqueued: false });
+    expect(rows[0]!.context).toMatchObject({
+      kick_enqueued: false,
+      kick_outcome: 'enqueue_failed',
+    });
+    // The kick never ran, so it must not hold the cooldown: a reconnect inside 60 s is enforced.
+    expect(redis.del).toHaveBeenCalledWith(
+      `banname:cooldown:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1:${KICK_RULE_ID}`,
+    );
 
     const kickRule = await db
       .select()

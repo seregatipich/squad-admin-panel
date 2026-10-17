@@ -163,6 +163,32 @@ describeIfDb('reconcilePlayerSessions', () => {
     expect(stayRow?.disconnectedAt).toBeNull();
   });
 
+  it('closes a player who left during an outage at closedAt, not at the later poll (#173)', async () => {
+    const stays = makePlayer();
+    const leaves = makePlayer();
+    await upsertPlayers(db, [stays, leaves]);
+    await reconcilePlayerSessions(db, {
+      serverId,
+      onlinePlayers: [stays, leaves],
+      pollAt: new Date(`${MONTH}-02T00:00:00.000Z`),
+    });
+
+    const lastObserved = new Date(`${MONTH}-02T00:05:00.000Z`);
+    const result = await reconcilePlayerSessions(db, {
+      serverId,
+      onlinePlayers: [stays],
+      pollAt: new Date(`${MONTH}-02T00:10:00.000Z`),
+      closedAt: lastObserved,
+    });
+    expect(result).toEqual({ opened: 0, closed: 1 });
+
+    const [leftRow] = await sessionsFor(await playerIdByEos(leaves.eos_id));
+    expect(leftRow?.disconnectedAt?.toISOString()).toBe(lastObserved.toISOString());
+    expect(leftRow?.durationSeconds).toBe(300);
+    const [stayRow] = await sessionsFor(await playerIdByEos(stays.eos_id));
+    expect(stayRow?.disconnectedAt).toBeNull();
+  });
+
   it('closes every open session when the roster is empty', async () => {
     const solo = makePlayer();
     await upsertPlayers(db, [solo]);

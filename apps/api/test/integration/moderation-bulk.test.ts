@@ -58,6 +58,7 @@ function okOutcome(overrides: Partial<WorkerRconCommandOutcome> = {}): WorkerRco
     ok: true,
     requestId: 'req-bulk-test',
     response: 'ok',
+    reply: { verdict: 'unknown' },
     via: 'worker-rcon',
     ...overrides,
   } as WorkerRconCommandOutcome;
@@ -69,6 +70,7 @@ function rejectedOutcome(): WorkerRconCommandOutcome {
     ok: false,
     requestId: 'req-bulk-test',
     reason: 'worker_rejected',
+    stage: 'not_sent',
     detail: 'server said no',
     via: 'worker-rcon',
   };
@@ -1004,8 +1006,46 @@ describeIfDb('POST /api/v1/moderation-actions/bulk — ban_subject', () => {
       rule_id: rule?.id,
       pattern: 'BulkTarget0',
       kick_enqueued: true,
+      kick_outcome: 'replied',
     });
   });
+
+  it.each([
+    ['timeout', { reason: 'timeout', stage: 'indeterminate' }, 'indeterminate'],
+    ['worker_rejected', { reason: 'worker_rejected', stage: 'not_sent' }, 'not_sent'],
+    [
+      'game_rejected',
+      { reason: 'game_rejected', code: 'player_not_found', detail: 'Could not find player x' },
+      'rejected',
+    ],
+  ])(
+    'does not record the nick-ban kick as enqueued when the worker outcome is %s (#192)',
+    async (_name, failure, kickOutcome) => {
+      vi.mocked(sendRconCommandViaWorker).mockResolvedValue({
+        attempted: true,
+        ok: false,
+        requestId: 'req-bulk-kick',
+        via: 'worker-rcon',
+        ...failure,
+      } as WorkerRconCommandOutcome);
+
+      const res = await h.app.inject({
+        method: 'POST',
+        url: URL,
+        headers: { cookie: await loginAsOwner(h) },
+        payload: banPayload({ ban_subject: 'nick', reason: 'Ник читера' }),
+      });
+
+      expect(res.statusCode).toBe(200);
+      const rows = await ledgerRows([targetIds[0] as string]);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.context).toMatchObject({
+        kick_enqueued: false,
+        kick_outcome: kickOutcome,
+        kick_detail: failure.reason,
+      });
+    },
+  );
 
   it('reusing an existing nick rule still applies and ledgers the same rule_id', async () => {
     const cookie = await loginAsOwner(h);

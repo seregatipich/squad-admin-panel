@@ -41,7 +41,7 @@ function makeDeps(overrides: Partial<ClanGuardTickDeps> = {}): ClanGuardTickDeps
     loadOnlinePlayers: vi.fn().mockResolvedValue([makePlayer()]),
     findLastWarn: vi.fn().mockResolvedValue(null),
     hasRecordedKick: vi.fn().mockResolvedValue(false),
-    sendRconCommand: vi.fn().mockResolvedValue(undefined),
+    sendRconCommand: vi.fn().mockResolvedValue('replied'),
     recordModerationAction: vi.fn().mockResolvedValue(undefined),
     writeAuditEntry: vi.fn().mockResolvedValue(undefined),
     diag: { emit: vi.fn().mockResolvedValue(undefined) },
@@ -164,6 +164,36 @@ describe('runClanGuardTick', () => {
     );
   });
 
+  it.each(['not_sent', 'pending', 'rejected', 'enqueue_failed'] as const)(
+    'leaves no warn marker when the warn ends %s, so the next tick retries and no kick follows (#192)',
+    async (delivery) => {
+      const deps = makeDeps({ sendRconCommand: vi.fn().mockResolvedValue(delivery) });
+
+      const result = await runClanGuardTick(deps);
+
+      expect(result).toEqual({ skipped: false, warned: 0, kicked: 0, errors: 0 });
+      expect(deps.recordModerationAction).not.toHaveBeenCalled();
+      expect(deps.writeAuditEntry).not.toHaveBeenCalled();
+      expect(deps.diag.emit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: 'clan_guard.warn_undelivered',
+          payload: expect.objectContaining({ delivery }),
+        }),
+      );
+    },
+  );
+
+  it('starts the grace period for a warn whose delivery is ambiguous after it may have reached the game', async () => {
+    const deps = makeDeps({ sendRconCommand: vi.fn().mockResolvedValue('indeterminate') });
+
+    const result = await runClanGuardTick(deps);
+
+    expect(result.warned).toBe(1);
+    expect(deps.recordModerationAction).toHaveBeenCalledWith(
+      expect.objectContaining({ phase: 'warn' }),
+    );
+  });
+
   it('warn older than grace: kicks and records phase kick + audit entry', async () => {
     const lastWarnAt = new Date('2026-07-14T11:54:00.000Z'); // 6 min before NOW
     const deps = makeDeps({ findLastWarn: vi.fn().mockResolvedValue({ createdAt: lastWarnAt }) });
@@ -251,7 +281,7 @@ describe('runClanGuardTick', () => {
     expect(deps.sendRconCommand).not.toHaveBeenCalled();
   });
 
-  it('writes the warn ledger row before sending the command, so a failed write never re-warns', async () => {
+  it('writes the warn marker only after the warn was sent and read back (#192)', async () => {
     const calls: string[] = [];
     const deps = makeDeps({
       recordModerationAction: vi.fn(async () => {
@@ -259,19 +289,19 @@ describe('runClanGuardTick', () => {
       }),
       sendRconCommand: vi.fn(async () => {
         calls.push('rcon');
+        return 'replied' as const;
       }),
     });
     await runClanGuardTick(deps);
-    expect(calls).toEqual(['ledger', 'rcon']);
+    expect(calls).toEqual(['rcon', 'ledger']);
   });
 
-  it('sends nothing when the warn ledger write fails', async () => {
+  it('counts no warn and writes no audit entry when the marker write fails after the send', async () => {
     const deps = makeDeps({
       recordModerationAction: vi.fn().mockRejectedValue(new Error('insert failed')),
     });
     const result = await runClanGuardTick(deps);
     expect(result).toEqual({ skipped: false, warned: 0, kicked: 0, errors: 1 });
-    expect(deps.sendRconCommand).not.toHaveBeenCalled();
     expect(deps.writeAuditEntry).not.toHaveBeenCalled();
   });
 
@@ -286,7 +316,7 @@ describe('runClanGuardTick', () => {
       sendRconCommand: vi
         .fn()
         .mockRejectedValueOnce(new Error('rcon down'))
-        .mockResolvedValueOnce(undefined),
+        .mockResolvedValueOnce('replied'),
     });
     const result = await runClanGuardTick(deps);
     expect(result).toEqual({ skipped: false, warned: 1, kicked: 0, errors: 1 });

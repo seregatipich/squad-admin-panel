@@ -67,6 +67,7 @@ function okOutcome(): WorkerRconCommandOutcome {
     ok: true,
     requestId: 'appeal-test-rcon',
     response: 'ok',
+    reply: { verdict: 'unknown' },
     via: 'worker-rcon',
   } as WorkerRconCommandOutcome;
 }

@@ -1,10 +1,13 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
+  classifyRconResult,
   RCON_COMMAND_DEADLINE_FIELD,
   RCON_COMMAND_EXPIRED_ERROR,
   RCON_COMMAND_GROUP,
+  RCON_STALE_ERROR,
   type RconCommandRequest,
   type RconCommandResult,
+  type RconNotSentReason,
   type RconQueueCommandName,
   rconCommandDoneKey,
   rconCommandRequestSchema,
@@ -40,8 +43,6 @@ const DEFAULT_RECLAIM_INTERVAL_MS = 30_000;
 const DEFAULT_MAX_COMMAND_AGE_MS = 45_000;
 /** How long the dedup marker (see `rconCommandDoneKey`) outlives a command. */
 const DONE_MARKER_TTL_SECONDS = 24 * 3_600;
-/** `error` of the result stored for a command dropped for its age. */
-const STALE_COMMAND_ERROR = 'stale';
 // Squad RCON ban-length syntax: a bare integer (days) or an integer with a
 // unit suffix (seconds/minutes/hours/days/weeks/months/years); '0' = permanent.
 const BAN_LENGTH_PATTERN = /^\d+[smhdwMy]?$/;
@@ -63,6 +64,15 @@ export interface RconCommandQueueOptions {
   maxCommandAgeMs?: number;
   /** Overridable clock (epoch ms) for tests; production uses the wall clock. */
   now?: () => number;
+  /**
+   * Called when a command is dropped or fails before it could reach the game (`stale`, `expired`,
+   * the client not connected), so the drop rate is measurable. Never awaited; a throw is ignored.
+   */
+  onNotSent?: (info: {
+    requestId: string;
+    command: RconQueueCommandName | null;
+    reason: RconNotSentReason;
+  }) => void;
 }
 
 export function buildOperatorCommand(input: unknown): string {
@@ -254,10 +264,11 @@ export class RconCommandQueue {
           server_id: this.opts.serverId,
           request_id: requestId,
           ...(commandName ? { command: commandName } : {}),
-          error: STALE_COMMAND_ERROR,
+          error: RCON_STALE_ERROR,
           completed_at: new Date(this.now()).toISOString(),
           duration_ms: 0,
         });
+        this.reportNotSent(requestId, commandName, 'stale');
       }
       await this.opts.redis.xack(streamName, RCON_COMMAND_GROUP, streamId);
       return;
@@ -281,6 +292,7 @@ export class RconCommandQueue {
           completed_at: new Date(this.now()).toISOString(),
           duration_ms: 0,
         });
+        this.reportNotSent(requestId, commandName, 'expired');
       }
       await this.opts.redis.xack(streamName, RCON_COMMAND_GROUP, streamId);
       return;
@@ -320,12 +332,19 @@ export class RconCommandQueue {
     }
 
     if (requestId) {
+      if (!result.ok) {
+        const outcome = classifyRconResult(result);
+        if (outcome.stage === 'not_sent' && outcome.reason === 'not_connected') {
+          this.reportNotSent(requestId, commandName, outcome.reason);
+        }
+      }
       try {
         await this.writeResult(result);
       } catch (err) {
         // A command that already ran must not be reported as failed nor run again
         // on redelivery, so a lost success result is logged and acknowledged.
-        // A lost failure result stays pending and is retried after reclaim.
+        // A lost failure result is not retried either: the claim above already holds the
+        // done marker, so a redelivery is acknowledged silently and the producer times out.
         if (!result.ok) throw err;
         this.opts.log.error(
           { err: (err as Error).message, requestId, serverId: this.opts.serverId },
@@ -347,6 +366,18 @@ export class RconCommandQueue {
     if (Number.isFinite(enqueuedAtMs)) return this.now() - enqueuedAtMs;
     const idMs = Number(streamId.split('-')[0]);
     return Number.isFinite(idMs) ? this.now() - idMs : 0;
+  }
+
+  private reportNotSent(
+    requestId: string,
+    command: RconQueueCommandName | null,
+    reason: RconNotSentReason,
+  ): void {
+    try {
+      this.opts.onNotSent?.({ requestId, command, reason });
+    } catch {
+      // Telemetry must not derail command processing.
+    }
   }
 
   private async writeResult(result: RconCommandResult): Promise<void> {

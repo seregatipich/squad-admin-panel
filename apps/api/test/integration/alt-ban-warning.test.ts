@@ -56,6 +56,7 @@ function okOutcome(): WorkerRconCommandOutcome {
     ok: true,
     requestId: 'alt-warning-test',
     response: 'ok',
+    reply: { verdict: 'unknown' },
     via: 'worker-rcon',
   };
 }
