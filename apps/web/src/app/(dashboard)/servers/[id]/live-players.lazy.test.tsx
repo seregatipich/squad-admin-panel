@@ -59,18 +59,15 @@ const ROSTER = {
 
 afterEach(() => {
   cleanup();
-  Reflect.deleteProperty(navigator, 'clipboard');
   vi.unstubAllGlobals();
 });
 
 describe('LivePlayers heavy dialogs', () => {
-  it('loads none of the closed dialogs with the roster; the card starts loading on hover', async () => {
+  it('loads none of the closed dialogs with the roster; the card starts loading on hover and opens from the nickname menu', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response(JSON.stringify(ROSTER))),
     );
-    // Without a clipboard the nickname opens the card directly; the nickname menu has its own tests.
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
     render(<LivePlayers serverId="srv-1" />);
     const name = await screen.findByRole('button', { name: 'Leader' });
 
@@ -85,6 +82,7 @@ describe('LivePlayers heavy dialogs', () => {
     expect(evaluated.card).toHaveBeenCalledTimes(1);
 
     fireEvent.click(name);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Открыть карточку' }));
     expect(await screen.findByText('карточка Leader')).toBeInTheDocument();
     expect(evaluated.quick).not.toHaveBeenCalled();
     expect(evaluated.bulk).not.toHaveBeenCalled();
