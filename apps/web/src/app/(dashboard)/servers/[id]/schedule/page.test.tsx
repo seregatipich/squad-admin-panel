@@ -80,6 +80,18 @@ const TEMPLATES = [
     created_at: '2026-07-01T00:00:00.000Z',
     updated_at: '2026-07-01T00:00:00.000Z',
   },
+  {
+    id: 't3',
+    title: 'Greeting',
+    body: '{player}, welcome to {server}',
+    category: 'info',
+    locale: 'ru',
+    sort_order: 3,
+    is_enabled: true,
+    created_by: null,
+    created_at: '2026-07-01T00:00:00.000Z',
+    updated_at: '2026-07-01T00:00:00.000Z',
+  },
 ];
 
 const SERVERS = {
@@ -271,6 +283,17 @@ describe('SchedulePage', () => {
       expect(screen.getByTestId('broadcast-editor')).toBeInTheDocument();
       expect(screen.getByText('Rules')).toBeInTheDocument();
       expect(screen.getByText('Discord')).toBeInTheDocument();
+    });
+
+    // A scheduled broadcast has no addressee: the worker fills in {server} only (#189).
+    it('offers {server} templates but not {player} ones', async () => {
+      mockBroadcastFetch();
+      await renderPage();
+      await screen.findByTestId('scheduled-tasks-list');
+      await selectBroadcast();
+
+      expect(screen.getByText('Rules')).toBeInTheDocument();
+      expect(screen.queryByText('Greeting')).not.toBeInTheDocument();
     });
 
     it('posts the ordered rotation keeping the {server} token raw for two picked templates', async () => {
@@ -618,6 +641,9 @@ describe('SchedulePage — ошибки, гонки и повторные наж
     vi.stubGlobal(
       'fetch',
       vi.fn((url: string) => {
+        if (url.startsWith('/api/v1/message-templates')) {
+          return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+        }
         if (url.includes('/scheduled-tasks/history')) {
           return Promise.resolve(
             new Response(

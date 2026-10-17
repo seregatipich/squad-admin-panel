@@ -1,4 +1,5 @@
 import type { Diag } from '@squad/diag';
+import { findUnresolvedTokens } from '@squad/shared-config/message-tokens';
 import { errorMessage, type RconOperatorCommandName } from '@squad/shared-types';
 import { resolveCronDueOccurrence, type SendRconCommandInput } from './due-occurrence.js';
 
@@ -187,6 +188,13 @@ async function dispatchTask(
       // Texts are stored with the raw token so a broadcast fanned out to several
       // servers names each target, not the server it was authored on (#640).
       const text = template.replace(/\{server\}/g, () => entry.serverName);
+      // A broadcast has no addressee, so a surviving token would reach every
+      // player as written; fail the run (recorded, not retried) instead.
+      const unresolved = findUnresolvedTokens(text);
+      if (unresolved.length > 0)
+        throw new Error(
+          `scheduled_task ${entry.id} (broadcast) still contains ${unresolved.join(', ')} after substitution`,
+        );
       await deps.sendRconCommand(
         { serverId: entry.serverId, command: 'AdminBroadcast', args: [text] },
         scheduledTaskRequestId(entry.id, occurrence),

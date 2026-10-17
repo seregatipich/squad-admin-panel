@@ -1142,3 +1142,26 @@ describeIfDb('POST /api/v1/moderation-actions/bulk — ban_subject', () => {
     expect(rule?.isActive).toBe(false);
   });
 });
+
+describeIfDb('POST /api/v1/moderation-actions/bulk reason tokens', () => {
+  it('refuses a reason that still carries a template token and sends nothing', async () => {
+    vi.mocked(sendRconCommandViaWorker).mockReset();
+    const cookie = await loginAsOwner(h);
+    const res = await h.app.inject({
+      method: 'POST',
+      url: URL,
+      headers: { cookie },
+      payload: {
+        server_id: '019e2000-0000-7000-8000-000000000001',
+        action_type: 'warn',
+        player_ids: ['019e2000-0000-7000-8000-000000000002'],
+        reason: 'Rules of {server}',
+        confirm_bulk: true,
+      },
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toContain('unresolved_template_token');
+    expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
+  });
+});

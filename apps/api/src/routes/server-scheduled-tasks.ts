@@ -12,6 +12,7 @@ import { and, desc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { hasNoUnresolvedTokens, UNRESOLVED_TOKEN_ERROR } from '../lib/message-tokens.js';
 import { requestUser } from '../lib/request-user.js';
 import { rescheduledCursor } from '../lib/schedule-cursor.js';
 
@@ -43,12 +44,25 @@ function isInPast(scheduledAt: string): boolean {
   return new Date(scheduledAt).getTime() < Date.now() - PAST_SCHEDULE_TOLERANCE_MS;
 }
 
+/**
+ * The scheduler fills in `{server}` per target at send time, so a stored text may keep it;
+ * any other token (`{player}`: a broadcast has no addressee) would go out literally.
+ */
+const hasOnlyServerToken = hasNoUnresolvedTokens(['{server}']);
+
 const taskTypeSchema = z.enum(SCHEDULED_TASK_TYPES);
 const paramsSchema = z.object({
   layer: z.string().min(1).max(128).optional(),
-  message: z.string().min(1).max(512).optional(),
+  message: z.string().min(1).max(512).refine(hasOnlyServerToken, UNRESOLVED_TOKEN_ERROR).optional(),
   messages: z
-    .array(z.string().trim().min(1).max(BROADCAST_MESSAGE_MAX))
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1)
+        .max(BROADCAST_MESSAGE_MAX)
+        .refine(hasOnlyServerToken, UNRESOLVED_TOKEN_ERROR),
+    )
     .min(1)
     .max(MAX_ROTATION_MESSAGES)
     .optional(),

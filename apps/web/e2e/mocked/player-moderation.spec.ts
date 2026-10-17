@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, SERVER_ID, serverDetail, test } from './fixtures';
 
 const PLAYER_ID = '019dc169-7777-7000-a000-000000000777';
@@ -29,6 +30,17 @@ const APPLIED = {
   results: [{ player_id: PLAYER_ID, status: 'applied' }],
 };
 
+/**
+ * Opens the player card the way a user with a clipboard does: the nickname opens
+ * a menu, and its «Открыть карточку» item opens the card. Asserts the card is up
+ * so a UI drift fails here in seconds instead of as a 120 s locator timeout.
+ */
+async function openPlayerCard(page: Page) {
+  await page.getByRole('button', { name: PLAYER_NAME, exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Открыть карточку' }).click();
+  await expect(page.getByRole('button', { name: 'Кикнуть', exact: true })).toBeVisible();
+}
+
 test.describe('kick and ban from the player card (mocked API)', () => {
   test.beforeEach(async ({ panel }) => {
     const { page, api } = panel;
@@ -40,7 +52,7 @@ test.describe('kick and ban from the player card (mocked API)', () => {
       json: { actions: [] },
     });
     await page.goto(`/servers/${SERVER_ID}`);
-    await page.getByRole('button', { name: PLAYER_NAME, exact: true }).click();
+    await openPlayerCard(page);
   });
 
   test('кик: карточка → окно с причиной → POST /moderation-actions/bulk → окно закрывается и ростер перечитывается', async ({
