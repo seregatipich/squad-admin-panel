@@ -27,7 +27,7 @@ import {
 
 const OWNER_STEAM = testSteamId(960001);
 const OUTSIDER_STEAM = testSteamId(960002);
-const ADMIN_STEAM = testSteamId(960003);
+const TEST_PLAYER_ADMIN_STEAM = testSteamId(960003);
 const ADMIN_EOS = '0002b10186d9414e8e15c66eb3dbf733';
 const PERMANENT_STEAM = testSteamId(960010);
 const TEMPORARY_STEAM = testSteamId(960011);
@@ -128,7 +128,7 @@ beforeAll(async () => {
     { roleId: adminRoleId, squadPermissionKey: 'ban' },
   ]);
   await h.db.insert(players).values({
-    steamId64: ADMIN_STEAM,
+    steamId64: TEST_PLAYER_ADMIN_STEAM,
     eosId: ADMIN_EOS,
     canonicalName: 'RemoteListsAdminPlayer',
     canonicalNameNormalized: 'remotelistsadminplayer',
@@ -267,7 +267,10 @@ describeIfDb('GET /api/v1/public/remote-lists/admins.cfg', () => {
     const before = await fetchList('admins.cfg', token);
     expect(before.body).toContain(`Admin=${ADMIN_EOS}:`);
 
-    await h.db.update(players).set({ roleId: null }).where(eq(players.steamId64, ADMIN_STEAM));
+    await h.db
+      .update(players)
+      .set({ roleId: null })
+      .where(eq(players.steamId64, TEST_PLAYER_ADMIN_STEAM));
     const after = await fetchList('admins.cfg', token);
     expect(after.statusCode).toBe(200);
     expect(after.body).not.toContain(ADMIN_EOS);
