@@ -53,6 +53,8 @@ export interface DossierWeapon {
 
 export interface DossierVehicle {
   vehicle_asset_id: string;
+  /** The `vehicle_catalog` id the stored id resolved to (`BMP1` for `BP_BMP1_INS`); absent in responses cached by an older API. */
+  catalog_asset_id?: string | null;
   name_en: string | null;
   name_ru: string | null;
   vehicle_class: string | null;
@@ -63,6 +65,8 @@ export interface DossierVehicle {
 
 export interface DossierVehicleKill {
   victim_vehicle_asset_id: string;
+  /** See {@link DossierVehicle.catalog_asset_id}. */
+  catalog_asset_id?: string | null;
   name_en: string | null;
   name_ru: string | null;
   vehicle_class: string | null;

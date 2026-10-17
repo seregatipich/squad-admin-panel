@@ -144,3 +144,65 @@ describe('aggregateCombatStats', () => {
     });
   });
 });
+
+describe('aggregateCombatStats self-inflicted and non-weapon rows (#195)', () => {
+  it('counts a death caused by the player themselves as a death only, even when flagged as a teamkill', () => {
+    const stats = aggregateCombatStats([death(ALICE, ALICE, { isTeamkill: true })]);
+
+    expect(stats.byPlayer.get(ALICE)).toEqual({
+      kills: 0,
+      deaths: 1,
+      teamkills: 0,
+      wounds: 0,
+      revives: 0,
+    });
+  });
+
+  it('does not credit a wound the player inflicted on themselves', () => {
+    const stats = aggregateCombatStats([wound(ALICE, ALICE)]);
+
+    expect(stats.byPlayer.get(ALICE)?.wounds ?? 0).toBe(0);
+  });
+
+  it.each([
+    [
+      'a pawn cause in weapon (rows written before #195)',
+      { weapon: 'BP_Soldier_RU_Medic', damage: 0 },
+    ],
+    ['a pawn cause kept in cause', { weapon: null, cause: 'BP_Soldier_RU_Medic', damage: 0 }],
+  ])('does not credit a zero-damage wound with %s', (_name, extra) => {
+    const stats = aggregateCombatStats([
+      {
+        kind: 'combat_wound',
+        payload: { attacker_player_id: ALICE, victim_player_id: BOB, ...extra },
+      },
+    ]);
+
+    expect(stats.byPlayer.get(ALICE)?.wounds ?? 0).toBe(0);
+  });
+
+  it('still counts a pawn-cause wound that did real damage and a normal weapon wound', () => {
+    const stats = aggregateCombatStats([
+      {
+        kind: 'combat_wound',
+        payload: {
+          attacker_player_id: ALICE,
+          victim_player_id: BOB,
+          weapon: 'BP_Soldier_RU_Medic',
+          damage: 90,
+        },
+      },
+      {
+        kind: 'combat_wound',
+        payload: {
+          attacker_player_id: ALICE,
+          victim_player_id: CAROL,
+          weapon: 'BP_AK74M',
+          damage: 40,
+        },
+      },
+    ]);
+
+    expect(stats.byPlayer.get(ALICE)?.wounds).toBe(2);
+  });
+});

@@ -12,11 +12,10 @@ import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { handleVehicle, LIVE_BUS_CHANNEL } from '../../src/log-ingest/combat/store.js';
-import {
-  parseCombatVehicle,
-  type VehicleRecordCommand,
+import type {
+  ParsedVehicleEvent,
+  VehicleRecordCommand,
 } from '../../src/log-ingest/parser/combat.js';
-import { parseLine } from '../../src/log-ingest/parser/patterns.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -27,12 +26,11 @@ const ALICE_ID = uuidv7();
 const ALICE_EOS = '0002fa11000000000000000000000001';
 const ALICE_STEAM = '76561198000009901';
 
-function command(raw: string, attackerVehicle: string | null = null): VehicleRecordCommand {
-  const parsed = parseLine(raw);
-  if (!parsed) throw new Error(`fixture did not parse: ${raw}`);
-  const vehicle = parseCombatVehicle(parsed);
-  if (!vehicle) throw new Error(`fixture did not match a vehicle rule: ${raw}`);
-  return { ...vehicle, attackerVehicle, serverId: SERVER_ID };
+function command(
+  event: ParsedVehicleEvent,
+  attackerVehicle: string | null = null,
+): VehicleRecordCommand {
+  return { ...event, attackerVehicle, serverId: SERVER_ID };
 }
 
 function makeRedis() {
@@ -42,8 +40,27 @@ function makeRedis() {
   };
 }
 
-const VEHICLE_KILL = `[2026.07.05-12.20.05:000][405]LogSquadTrace: [DedicatedServer]ASQVehicle::Die(): Vehicle:BP_MBT_ArbitraryUnknownAsset_C_2147480000 KillingDamage=-2500.000000 from AttackerAlice (Online IDs: EOS: ${ALICE_EOS} steam: ${ALICE_STEAM}) caused by BP_Projectile_HEAT_C`;
-const VEHICLE_ENV_DAMAGE = `[2026.07.05-12.20.10:000][410]LogSquad: Vehicle:BP_Logi_Truck_C_2147480020 ActualDamage=80.000000 from nullptr caused by BP_FireDamage_C`;
+const VEHICLE_KILL: ParsedVehicleEvent = {
+  kind: 'vehicle_destroyed',
+  ts: '2026-07-05T12:20:05.000Z',
+  tick: 405,
+  attacker: { eosId: ALICE_EOS, steamId64: ALICE_STEAM, name: 'AttackerAlice' },
+  victimVehicle: 'BP_MBT_ArbitraryUnknownAsset',
+  attackerVehicle: null,
+  weapon: 'BP_Projectile_HEAT',
+  damage: 2500,
+};
+// The store still records `vehicle_damage`, although no parser rule produces it today (#193).
+const VEHICLE_ENV_DAMAGE: ParsedVehicleEvent = {
+  kind: 'vehicle_damage',
+  ts: '2026-07-05T12:20:10.000Z',
+  tick: 410,
+  attacker: null,
+  victimVehicle: 'BP_Logi_Truck',
+  attackerVehicle: null,
+  weapon: 'BP_FireDamage',
+  damage: 80,
+};
 
 beforeAll(async () => {
   await db.insert(servers).values({

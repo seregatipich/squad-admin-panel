@@ -368,6 +368,38 @@ describeIfDb('suicides in the dossier aggregates', () => {
   });
 });
 
+// Rows written before the store resolved self-damage (before 2026-09-28) flag a player who hit
+// themselves as a teamkill (#195). The kill paths already excluded them; the teamkill counters must too.
+describeIfDb('self-inflicted rows flagged as teamkills (#195)', () => {
+  const selfTeamkill = (overrides: Partial<DossierCombatEvent> = {}) =>
+    death({ victimPlayerId: ATTACKER, isTeamkill: true, ...overrides });
+
+  it('does not count a self-inflicted death as a teamkill when folding', async () => {
+    await ingest(selfTeamkill());
+
+    const weapon = await sql<{ kills: number; teamkills: number }[]>`
+      SELECT kills, teamkills FROM player_weapon_stats
+      WHERE player_id = ${ATTACKER} AND weapon = 'BP_AK74'`;
+    expect(weapon.map((r) => [r.kills, r.teamkills])).toEqual([[0, 0]]);
+  });
+
+  it('reconciles and rebuilds the same teamkill counts the fold produces, in every path', async () => {
+    await ingest(selfTeamkill({ occurredAt: new Date(monthStart.getTime() + 1000) }));
+    await ingest(death({ isTeamkill: true, occurredAt: new Date(monthStart.getTime() + 2000) }));
+
+    expect((await reconcileDossierAggregates(sql)).discrepancies.total).toBe(0);
+    expect(
+      (await reconcileDossierAggregates(sql, { windowHours: 24 * 62 })).discrepancies.total,
+    ).toBe(0);
+
+    await reconcileDossierAggregates(sql, { repair: true });
+    const [weapon] = await sql<{ kills: number; teamkills: number }[]>`
+      SELECT kills, teamkills FROM player_weapon_stats
+      WHERE player_id = ${ATTACKER} AND weapon = 'BP_AK74'`;
+    expect([weapon?.kills, weapon?.teamkills]).toEqual([0, 1]);
+  });
+});
+
 describeIfDb('reconcileDossierAggregates', () => {
   it('reports no drift when incremental aggregates match combat_events', async () => {
     await ingest(death({ occurredAt: new Date(monthStart.getTime() + 1000) }));

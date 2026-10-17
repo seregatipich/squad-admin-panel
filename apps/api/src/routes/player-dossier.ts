@@ -10,6 +10,7 @@ import {
   playerWeaponStats,
   vehicleCatalog,
 } from '@squad/db/schema';
+import { resolveCatalogAssetId } from '@squad/shared-config/vehicle-catalog';
 import { and, asc, desc, eq, isNull, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -58,11 +59,13 @@ function toNumber(value: string | null): number | null {
  * - `weapons` (top `weaponsLimit` by kills) + `weapons_total` (full distinct
  *   weapon count) from `player_weapon_stats`.
  * - `vehicles` / `vehicle_kills` from `player_vehicle_stats` /
- *   `player_vehicle_kills`, LEFT-JOIN-enriched from `vehicle_catalog`
- *   (`unlocalized: true` + null names when the asset id is uncatalogued),
- *   each capped at {@link DOSSIER_VEHICLE_ROWS_LIMIT} rows.
+ *   `player_vehicle_kills`, enriched from `vehicle_catalog` through
+ *   `resolveCatalogAssetId` (the stored engine class name `BP_BMP1_INS` finds
+ *   its catalog row `BMP1`; the matching id is returned as `catalog_asset_id`).
+ *   `unlocalized: true` + null names when no catalog row matches. Each is
+ *   capped at {@link DOSSIER_VEHICLE_ROWS_LIMIT} rows.
  *
- * The eight section queries are independent and run concurrently.
+ * The section queries are independent and run concurrently.
  * - `kits` from `player_kit_time`, summed across servers for `serverId=all`.
  *
  * `serverId=<uuid>` filters only `kits` and `skill`/`kd_trend` — the
@@ -204,12 +207,8 @@ const playerDossierRoutes: FastifyPluginAsync = async (app) => {
           vehicleAssetId: playerVehicleStats.vehicleAssetId,
           kills: playerVehicleStats.kills,
           damage: playerVehicleStats.damage,
-          nameEn: vehicleCatalog.nameEn,
-          nameRu: vehicleCatalog.nameRu,
-          vehicleClass: vehicleCatalog.vehicleClass,
         })
         .from(playerVehicleStats)
-        .leftJoin(vehicleCatalog, eq(vehicleCatalog.assetId, playerVehicleStats.vehicleAssetId))
         .where(eq(playerVehicleStats.playerId, playerId))
         .orderBy(desc(playerVehicleStats.kills))
         .limit(DOSSIER_VEHICLE_ROWS_LIMIT);
@@ -219,18 +218,20 @@ const playerDossierRoutes: FastifyPluginAsync = async (app) => {
           victimVehicleAssetId: playerVehicleKills.victimVehicleAssetId,
           weapon: playerVehicleKills.weapon,
           destroyedCount: playerVehicleKills.destroyedCount,
+        })
+        .from(playerVehicleKills)
+        .where(eq(playerVehicleKills.playerId, playerId))
+        .orderBy(desc(playerVehicleKills.destroyedCount))
+        .limit(DOSSIER_VEHICLE_ROWS_LIMIT);
+
+      const catalogQuery = app.db
+        .select({
+          assetId: vehicleCatalog.assetId,
           nameEn: vehicleCatalog.nameEn,
           nameRu: vehicleCatalog.nameRu,
           vehicleClass: vehicleCatalog.vehicleClass,
         })
-        .from(playerVehicleKills)
-        .leftJoin(
-          vehicleCatalog,
-          eq(vehicleCatalog.assetId, playerVehicleKills.victimVehicleAssetId),
-        )
-        .where(eq(playerVehicleKills.playerId, playerId))
-        .orderBy(desc(playerVehicleKills.destroyedCount))
-        .limit(DOSSIER_VEHICLE_ROWS_LIMIT);
+        .from(vehicleCatalog);
 
       const kitConditions: (SQL | undefined)[] = [eq(playerKitTime.playerId, playerId)];
       if (serverId !== 'all') kitConditions.push(eq(playerKitTime.serverId, serverId));
@@ -254,6 +255,7 @@ const playerDossierRoutes: FastifyPluginAsync = async (app) => {
         [weaponCount],
         vehicleRows,
         vehicleKillRows,
+        catalogRows,
         kitRows,
       ] = await Promise.all([
         skillQuery,
@@ -263,8 +265,16 @@ const playerDossierRoutes: FastifyPluginAsync = async (app) => {
         weaponCountQuery,
         vehicleQuery,
         vehicleKillQuery,
+        catalogQuery,
         kitQuery,
       ]);
+      const catalog = new Map(catalogRows.map((row) => [row.assetId, row]));
+      const catalogIds = [...catalog.keys()];
+      const catalogEntryFor = (storedId: string) => {
+        const catalogAssetId = resolveCatalogAssetId(storedId, catalogIds);
+        const entry = catalogAssetId === null ? undefined : catalog.get(catalogAssetId);
+        return { catalogAssetId, entry };
+      };
 
       // A grand-total aggregate always yields one row; the fallback only
       // satisfies the type system.
@@ -307,24 +317,32 @@ const playerDossierRoutes: FastifyPluginAsync = async (app) => {
           last_used_at: row.lastUsedAt?.toISOString() ?? null,
         })),
         weapons_total: weaponCount?.total ?? 0,
-        vehicles: vehicleRows.map((row) => ({
-          vehicle_asset_id: row.vehicleAssetId,
-          name_en: row.nameEn,
-          name_ru: row.nameRu,
-          vehicle_class: row.vehicleClass,
-          unlocalized: row.nameEn === null,
-          kills: row.kills,
-          damage: toNumber(row.damage),
-        })),
-        vehicle_kills: vehicleKillRows.map((row) => ({
-          victim_vehicle_asset_id: row.victimVehicleAssetId,
-          name_en: row.nameEn,
-          name_ru: row.nameRu,
-          vehicle_class: row.vehicleClass,
-          unlocalized: row.nameEn === null,
-          weapon: row.weapon,
-          destroyed_count: row.destroyedCount,
-        })),
+        vehicles: vehicleRows.map((row) => {
+          const { catalogAssetId, entry } = catalogEntryFor(row.vehicleAssetId);
+          return {
+            vehicle_asset_id: row.vehicleAssetId,
+            catalog_asset_id: catalogAssetId,
+            name_en: entry?.nameEn ?? null,
+            name_ru: entry?.nameRu ?? null,
+            vehicle_class: entry?.vehicleClass ?? null,
+            unlocalized: entry === undefined,
+            kills: row.kills,
+            damage: toNumber(row.damage),
+          };
+        }),
+        vehicle_kills: vehicleKillRows.map((row) => {
+          const { catalogAssetId, entry } = catalogEntryFor(row.victimVehicleAssetId);
+          return {
+            victim_vehicle_asset_id: row.victimVehicleAssetId,
+            catalog_asset_id: catalogAssetId,
+            name_en: entry?.nameEn ?? null,
+            name_ru: entry?.nameRu ?? null,
+            vehicle_class: entry?.vehicleClass ?? null,
+            unlocalized: entry === undefined,
+            weapon: row.weapon,
+            destroyed_count: row.destroyedCount,
+          };
+        }),
         kits: kitRows.map((row) => ({
           kit: row.kit,
           seconds: Number(row.seconds),

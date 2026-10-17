@@ -1,5 +1,6 @@
 import { type DatabaseClient, events, matchPlayers } from '@squad/db';
 import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import { isPawnCause } from '../parser/combat.js';
 
 /** Event kinds that contribute to per-player totals. */
 const COMBAT_COUNTED_KINDS: string[] = ['combat_death', 'combat_wound', 'combat_revive'];
@@ -49,23 +50,29 @@ export function aggregateCombatStats(rows: CombatEventRow[]): MatchCombatStats {
   for (const row of rows) {
     const payload = row.payload ?? {};
     const isTeamkill = payload.is_teamkill === true;
-    const isSuicide = payload.is_suicide === true;
+    const victimId = readId(payload, 'victim_player_id');
+    const attackerId = readId(payload, 'attacker_player_id');
+    // Rows written before the store resolved self-damage can carry is_teamkill for a player who hit
+    // themselves, so the ids are compared here too (#195).
+    const isSuicide =
+      payload.is_suicide === true || (attackerId !== null && attackerId === victimId);
 
     if (row.kind === 'combat_death') {
-      const victimId = readId(payload, 'victim_player_id');
       if (victimId) bucket(byPlayer, victimId).deaths += 1;
 
-      const attackerId = readId(payload, 'attacker_player_id');
-      if (attackerId) {
+      if (attackerId && !isSuicide) {
         if (isTeamkill) bucket(byPlayer, attackerId).teamkills += 1;
-        else if (!isSuicide) bucket(byPlayer, attackerId).kills += 1;
+        else bucket(byPlayer, attackerId).kills += 1;
       }
       continue;
     }
 
     if (row.kind === 'combat_wound') {
-      const attackerId = readId(payload, 'attacker_player_id');
-      if (attackerId && !isTeamkill && !isSuicide) bucket(byPlayer, attackerId).wounds += 1;
+      const cause = typeof payload.cause === 'string' ? payload.cause : payload.weapon;
+      const isNonWeaponWound = isPawnCause(cause as string | null) && !(Number(payload.damage) > 0);
+      if (attackerId && !isTeamkill && !isSuicide && !isNonWeaponWound) {
+        bucket(byPlayer, attackerId).wounds += 1;
+      }
       continue;
     }
 

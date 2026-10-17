@@ -20,7 +20,7 @@ const NO_ROSTER_SNAPSHOT: RosterSnapshotReader = { mget: async () => [null, null
 
 /**
  * Regression: production writes two `matches` rows per round — a ~3 ms "ghost"
- * carrying the layer and the real round with `layer = NULL` (issue #330). While
+ * carrying the layer and the real round with `layer = NULL` (issue #191, now fixed at the source by deduplicating the state lines; this filter stays as defence in depth). While
  * `player_sessions` was empty this was invisible, because every roster came back
  * empty. Once the RCON presence projection started filling sessions, the ghost's
  * window overlaps every open session, so `handleMatchClose` would write a full

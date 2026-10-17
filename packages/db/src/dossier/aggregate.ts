@@ -281,8 +281,10 @@ export async function applyCombatEventsToDossier(
       // victim_player_id`), so the incremental and rebuilt aggregates agree.
       const isSuicide = event.victimPlayerId === attackerPlayerId;
       const row = weaponRow(attackerPlayerId, weapon, occurredAt);
-      if (event.isTeamkill) row.teamkills += 1;
-      else if (!isSuicide) row.kills += 1;
+      if (!isSuicide) {
+        if (event.isTeamkill) row.teamkills += 1;
+        else row.kills += 1;
+      }
       if (attackerVehicle && !event.isTeamkill && !isSuicide) {
         vehicleRow(attackerPlayerId, attackerVehicle).kills += 1;
       }
@@ -401,7 +403,8 @@ async function countWeaponDrift(sql: DossierSql, retainedOnly: boolean): Promise
       SELECT attacker_player_id AS player_id, weapon,
         COUNT(*) FILTER (WHERE event_type = 'death' AND NOT is_teamkill
           AND attacker_player_id IS DISTINCT FROM victim_player_id)::int AS kills,
-        COUNT(*) FILTER (WHERE event_type = 'death' AND is_teamkill)::int AS teamkills,
+        COUNT(*) FILTER (WHERE event_type = 'death' AND is_teamkill
+          AND attacker_player_id IS DISTINCT FROM victim_player_id)::int AS teamkills,
         SUM(damage) FILTER (WHERE event_type = 'damage') AS damage,
         COUNT(*) FILTER (WHERE event_type = 'damage')::int AS shots_events,
         MAX(occurred_at) AS last_used_at
@@ -493,7 +496,8 @@ async function countWeaponDriftWindowed(sql: DossierSql, windowHours: number): P
       SELECT attacker_player_id AS player_id, weapon,
         COUNT(*) FILTER (WHERE event_type = 'death' AND NOT is_teamkill
           AND attacker_player_id IS DISTINCT FROM victim_player_id)::int AS kills,
-        COUNT(*) FILTER (WHERE event_type = 'death' AND is_teamkill)::int AS teamkills,
+        COUNT(*) FILTER (WHERE event_type = 'death' AND is_teamkill
+          AND attacker_player_id IS DISTINCT FROM victim_player_id)::int AS teamkills,
         COUNT(*) FILTER (WHERE event_type = 'damage')::int AS shots_events
       FROM combat_events
       WHERE attacker_player_id IS NOT NULL AND weapon IS NOT NULL
@@ -588,7 +592,8 @@ async function rebuildFromEvents(
     SELECT attacker_player_id, weapon,
       COUNT(*) FILTER (WHERE event_type = 'death' AND NOT is_teamkill
         AND attacker_player_id IS DISTINCT FROM victim_player_id)::int,
-      COUNT(*) FILTER (WHERE event_type = 'death' AND is_teamkill)::int,
+      COUNT(*) FILTER (WHERE event_type = 'death' AND is_teamkill
+          AND attacker_player_id IS DISTINCT FROM victim_player_id)::int,
       SUM(damage) FILTER (WHERE event_type = 'damage'),
       COUNT(*) FILTER (WHERE event_type = 'damage')::int,
       MAX(occurred_at)

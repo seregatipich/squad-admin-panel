@@ -62,7 +62,7 @@ export function DossierVehiclesTab({
                     <span className="flex items-center gap-2" title={vehicleTitle(row)}>
                       <GameAssetIcon
                         kind="vehicle"
-                        asset={row.vehicle_asset_id}
+                        asset={row.catalog_asset_id ?? row.vehicle_asset_id}
                         vehicleClass={row.vehicle_class}
                       />
                       {vehicleDisplayName(row)}
@@ -107,7 +107,7 @@ export function DossierVehiclesTab({
                     >
                       <GameAssetIcon
                         kind="vehicle"
-                        asset={row.victim_vehicle_asset_id}
+                        asset={row.catalog_asset_id ?? row.victim_vehicle_asset_id}
                         vehicleClass={row.vehicle_class}
                       />
                       {vehicleDisplayName({

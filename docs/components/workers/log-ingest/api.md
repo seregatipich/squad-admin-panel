@@ -21,8 +21,8 @@ Field `envelope` holds a JSON `EventEnvelope`; published with MAXLEN ~10 000.
 | `server.crashed` | `LogCore: RequestExit(... ReturnCode=<other non-zero>)` | `{ exit_code }` |
 | `player.connected` | `Join succeeded` correlated with `EOS Connection` within 2500 ms; `ip` comes from a correlated `AddClientConnection … RemoteAddr:` line, else `null` | `{ name, eos_id, steam_id64, ip }` |
 | `player.disconnected` | `LogNet: UChannel::Close … UniqueId: EOS:…\|STEAM:…` | `{ eos_id, steam_id64, reason: null }` |
-| `match.started` | `Match State Changed from WaitingToStart to InProgress` | `{ from_state, to_state }` |
-| `match.ended` | `Match State Changed from InProgress to WaitingPostMatch` | `{ from_state, to_state }` |
+| `match.started` | `Match State Changed from WaitingToStart to InProgress` (once, although logged under two categories) | `{ from_state, to_state }` |
+| `match.ended` | `Match State Changed from InProgress to WaitingPostMatch` (once, although logged under two categories) | `{ from_state, to_state }` |
 
 Dedup key `dedup:log-ingest:v1:{event_id}` is checked (`EXISTS`) before each `XADD` and set (`SET … EX 86400`) after it succeeded; an existing key drops the event. A failed `XADD` leaves no key so a replay publishes again; a failed key write can publish twice, which consumers' own dedup absorbs.
 
