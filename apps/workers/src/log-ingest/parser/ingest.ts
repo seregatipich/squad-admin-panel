@@ -76,6 +76,11 @@ export class LogIngestor {
   private readonly onCombat?: ((command: CombatRecordCommand) => void) | undefined;
   private readonly onVehicle?: ((command: VehicleRecordCommand) => void) | undefined;
   private readonly occupiedVehicleByPlayer = new Map<string, string>();
+  // Squad prints every `Match State Changed` line twice, under LogGameMode and
+  // under LogGameState a few milliseconds apart (squad v10.3.1 capture, see
+  // patterns.test.ts), so a transition is applied only when it changes the state.
+  // Reset on a new world and on a server exit, where the sequence starts over.
+  private matchState: string | null = null;
 
   constructor(params: {
     serverId: string;
@@ -162,6 +167,7 @@ export class LogIngestor {
         this.feedMatch(this.matchAssembler.onNewGame(newGame.layer, ts));
         this.feedVote(this.voteAssembler.onServerDown(ts));
         this.occupiedVehicleByPlayer.clear();
+        this.matchState = null;
       }
       return events;
     }
@@ -215,6 +221,8 @@ export class LogIngestor {
       const ms = MATCH_STATE_CHANGED.exec(message);
       if (ms) {
         const [, from, to] = ms;
+        if (to === this.matchState) return events;
+        this.matchState = to ?? null;
         if (from === 'WaitingToStart' && to === 'InProgress') {
           events.push(this.build('match.started', ts, { from_state: from, to_state: to }));
           this.feedMatch(this.matchAssembler.onMatchStarted(ts));
@@ -260,6 +268,7 @@ export class LogIngestor {
         );
         this.feedVote(this.voteAssembler.onServerDown(ts));
         this.occupiedVehicleByPlayer.clear();
+        this.matchState = null;
       }
       return events;
     }

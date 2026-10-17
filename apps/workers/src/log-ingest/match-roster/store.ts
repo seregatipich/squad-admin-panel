@@ -1,6 +1,6 @@
 import { type DatabaseClient, matches, matchPlayers, playerSessions, players } from '@squad/db';
 import { rconRosterKey, rconSquadsKey } from '@squad/shared-types';
-import { and, desc, eq, gt, gte, inArray, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, or, type SQL, sql } from 'drizzle-orm';
 import type { MatchCommand } from '../parser/match.js';
 import { applyMatchCombatStats, loadMatchCombatStats } from './combat.js';
 
@@ -305,7 +305,12 @@ async function loadClosedMatch(
             endedAt: matches.endedAt,
           })
           .from(matches)
-          .where(eq(matches.serverId, command.serverId))
+          .where(
+            and(
+              eq(matches.serverId, command.serverId),
+              lte(matches.startedAt, new Date(command.endedAt)),
+            ),
+          )
           .orderBy(desc(matches.startedAt))
           .limit(1);
 
@@ -349,7 +354,7 @@ export async function handleMatchClose(
   if (!match) return null;
 
   // The join-grace floor is what keeps ghost rounds out of the statistics.
-  // Production opens two `matches` rows per round (#330) — a ~3 ms row carrying
+  // Production opens two `matches` rows per round (#191) — a ~3 ms row carrying
   // the layer and the real round — and the ghost's window overlaps every open
   // session, so without this filter it collects a full roster of
   // `play_seconds = 0` rows and doubles `COUNT(DISTINCT matches.id)` in the

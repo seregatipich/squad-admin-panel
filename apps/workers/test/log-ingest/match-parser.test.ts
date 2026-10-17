@@ -165,9 +165,9 @@ describe('MatchAssembler', () => {
         team1Tickets: 342,
         team2Tickets: 0,
         winner: 'team1',
+        layer: 'Harju_RAAS_v1',
       },
     ]);
-    expect(asm.onServerDown('server_crashed', END)).toEqual([]);
   });
 
   it('closes the open match as server_crashed on a server-down signal, winner null', () => {
@@ -184,12 +184,19 @@ describe('MatchAssembler', () => {
         endReason: 'server_crashed',
       },
     ]);
-    expect(asm.onServerDown('server_crashed', END)).toEqual([]);
   });
 
-  it('emits no command on server-down when no match is open', () => {
+  it('reports a server-down with no open match as a close with an unknown start (#186)', () => {
     const asm = new MatchAssembler(SERVER_ID);
-    expect(asm.onServerDown('server_crashed', END)).toEqual([]);
+    expect(asm.onServerDown('server_crashed', END)).toEqual<MatchCommand[]>([
+      {
+        kind: 'close_server_down',
+        serverId: SERVER_ID,
+        startedAt: null,
+        endedAt: END,
+        endReason: 'server_crashed',
+      },
+    ]);
   });
 
   it('closes a stale open match as server_restarted when a new game starts', () => {
@@ -220,11 +227,36 @@ describe('MatchAssembler', () => {
     expect(commands[0]).toMatchObject({ kind: 'close', winner: 'draw' });
   });
 
-  it('ignores ticket and end signals with no open match', () => {
+  it('ignores ticket signals with no open match', () => {
     const asm = new MatchAssembler(SERVER_ID);
     expect(
       asm.onRoundTickets({ team: 1, faction: 'A', outcome: 'won', tickets: 1, layer: 'L' }),
     ).toEqual([]);
-    expect(asm.onMatchEnded(END)).toEqual([]);
+  });
+
+  it('reports a round end with no open match as a close with an unknown start (#186)', () => {
+    const asm = new MatchAssembler(SERVER_ID);
+    expect(asm.onMatchEnded(END)).toEqual<MatchCommand[]>([
+      {
+        kind: 'close_server_down',
+        serverId: SERVER_ID,
+        startedAt: null,
+        endedAt: END,
+        endReason: 'ended',
+      },
+    ]);
+  });
+
+  it('never stores the human layer name from the ticket line as the layer (#191)', () => {
+    const asm = new MatchAssembler(SERVER_ID);
+    asm.onMatchStarted(START);
+    asm.onRoundTickets({
+      team: 1,
+      faction: 'A',
+      outcome: 'won',
+      tickets: 1,
+      layer: 'Harju RAAS v1',
+    });
+    expect(asm.onMatchEnded(END)[0]).toMatchObject({ kind: 'close', layer: null });
   });
 });
