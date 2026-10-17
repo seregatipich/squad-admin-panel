@@ -152,6 +152,20 @@ describeIfDb('appendConfigVersion', () => {
     });
   });
 
+  it('orders versions appended in one transaction, so the later one is the tip', async () => {
+    const serverId = await insertServer();
+
+    await db.transaction(async (tx) => {
+      await appendConfigVersion(tx, input(serverId, 'snapshot\r\n'));
+      await appendConfigVersion(tx, input(serverId, 'write\r\n'));
+    });
+
+    // A third append sees the second as its parent only when `created_at` strictly increases.
+    const third = await appendConfigVersion(db, input(serverId, 'next\r\n'));
+    if (third.unchanged) throw new Error('expected an insert');
+    expect(third.previousSha256?.equals(digest('write\r\n'))).toBe(true);
+  });
+
   it('adds no row when the content equals the current tip', async () => {
     const serverId = await insertServer();
     await appendConfigVersion(db, input(serverId, 'same\r\n'));

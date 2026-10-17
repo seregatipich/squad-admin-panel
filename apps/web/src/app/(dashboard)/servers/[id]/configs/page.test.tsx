@@ -1919,6 +1919,25 @@ describe('ConfigsPage — права на запись', () => {
     expect(screen.getByText(/нужно право user:manage_roles/)).toBeInTheDocument();
   });
 
+  it('для Bans.cfg убирает сброс и восстановление версий: файл дописывает игра (#200)', async () => {
+    installScriptedFetch({
+      disk: { 'Bans.cfg': { content: 'Banned:76561198000000001:0\n', sha256: 'a' } },
+      permissions: [...WRITE_PERMISSIONS, 'mod:ban_perm'],
+    });
+    await renderPage();
+    await openFile('Bans.cfg');
+    await act(async () => {});
+
+    expect(screen.queryByRole('button', { name: 'Сброс к дефолту' })).not.toBeInTheDocument();
+
+    await act(async () => {
+      screen.getByRole('tab', { name: 'История' }).click();
+    });
+
+    expect(screen.queryByRole('button', { name: 'Восстановить' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Файл дописывает сама игра/)).toBeInTheDocument();
+  });
+
   it('оставляет правку доступной, если права не удалось прочитать: решает API', async () => {
     installScriptedFetch({
       disk: { 'Server.cfg': { content: 'base\n', sha256: 'a' } },

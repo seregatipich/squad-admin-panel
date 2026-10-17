@@ -14,6 +14,20 @@ export const DRIFT_SWEEP_FILES: readonly AllowedConfigFile[] = ALLOWED_CONFIG_FI
   (f) => f !== 'License.cfg' && !MANAGED_SEGMENT_FILES.includes(f),
 );
 
+/**
+ * Files an external process appends to while the server runs (the game writes a line to `Bans.cfg`
+ * on every `AdminBan`). The panel's version is never the whole truth for them, so the
+ * whole-file overwrites (drift revert, reset to the depot default, history restore) are refused;
+ * `drift/accept` and the editor `PUT` with `base_sha256` stay available, and bans are removed
+ * line by line through the unban path.
+ */
+const GAME_WRITTEN_FILES: readonly string[] = ['Bans.cfg'];
+
+/** `'game_written_file'` when `name` is written by the game and must not be overwritten whole, else `null`. */
+export function gameWrittenFileError(name: string): 'game_written_file' | null {
+  return GAME_WRITTEN_FILES.includes(name) ? 'game_written_file' : null;
+}
+
 export type DriftState = 'in_sync' | 'drift' | 'missing' | 'unreachable' | 'unknown';
 
 /** Why a file is excluded from generic drift resolution (not allowlisted, panel-managed, or owned by the managed-segment machinery), or `null` when it takes part. */

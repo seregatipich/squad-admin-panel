@@ -1,4 +1,5 @@
 import {
+  configVersions,
   mediaFiles,
   mediaLinks,
   moderationActions,
@@ -1483,6 +1484,33 @@ describe('POST /api/v1/moderation-actions/:id/revert — EOS-keyed bans and exte
     expect(res.statusCode).toBe(200);
     expect((res.json() as { removed_lines: number }).removed_lines).toBe(1);
     expect(h.bridge.files.get(bansCfgPath(serverId))?.toString('utf-8')).toBe(other);
+  });
+
+  // The game appends a line per AdminBan that the panel never recorded; the unban rewrites the
+  // whole file, so it must keep the bytes it read in history first.
+  it('keeps the Bans.cfg bytes it read in history before rewriting the file', async () => {
+    const serverId = await seedServer('Snapshot Revert Server');
+    const targetId = await seedPlayer(
+      testSteamId(977198),
+      'SnapshotTarget',
+      EOS.replace(/^0002/, '0004'),
+    );
+    const gameLines = `N/A Banned:${EOS.replace(/^0002/, '0004')}:0 //perma\nN/A Banned:${EOS}:0 //another player\n`;
+    h.bridge.files.set(bansCfgPath(serverId), Buffer.from(gameLines, 'utf-8'));
+    const actionId = await seedBan(targetId, serverId, { ban_length: '0', ban_subject: 'eos' });
+
+    const res = await revert(actionId);
+
+    expect(res.statusCode).toBe(200);
+    const versions = await h.db
+      .select({ content: configVersions.content })
+      .from(configVersions)
+      .where(and(eq(configVersions.serverId, serverId), eq(configVersions.filename, 'Bans.cfg')))
+      .orderBy(configVersions.createdAt);
+    expect(versions.map((v) => v.content)).toEqual([
+      gameLines,
+      `N/A Banned:${EOS}:0 //another player\n`,
+    ]);
   });
 
   it('removes the EOS line of a player who has no SteamID64 at all', async () => {

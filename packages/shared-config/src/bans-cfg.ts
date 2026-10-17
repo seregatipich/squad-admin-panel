@@ -57,13 +57,15 @@ export function parseBanLine(line: string): ParsedBanLine | null {
   const trimmed = line.trim();
   if (trimmed === '' || trimmed.startsWith('//') || trimmed.startsWith('#')) return null;
 
-  const groups = trimmed.match(BAN_LINE_PATTERN)?.groups;
-  if (!groups?.id || !groups.expiry) return null;
+  const match = trimmed.match(BAN_LINE_PATTERN);
+  if (!match) return null;
+  // `prefix`, `id` and `expiry` take part in every match; only `comment` is optional.
+  const groups = match.groups as { prefix: string; id: string; expiry: string; comment?: string };
 
   const expiryUnix = Number(groups.expiry);
   if (!Number.isSafeInteger(expiryUnix)) return null;
 
-  const prefix = (groups.prefix ?? '').trim();
+  const prefix = groups.prefix.trim();
   return {
     idKind: groups.id.length === 17 ? 'steam' : 'eos',
     id: groups.id.toLowerCase(),

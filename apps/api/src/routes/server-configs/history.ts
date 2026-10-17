@@ -15,6 +15,7 @@ import {
   nameParams,
   restoreBody,
 } from '../../lib/server-configs/common.js';
+import { gameWrittenFileError } from '../../lib/server-configs/drift.js';
 import { writeVersion } from '../../lib/server-configs/write.js';
 
 const versionParams = z.object({
@@ -228,6 +229,8 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
       }
       const forbidden = fileWriteForbidden(req, reply, req.params.name);
       if (forbidden) return forbidden;
+      const gameWritten = gameWrittenFileError(req.params.name);
+      if (gameWritten) return reply.code(409).send({ error: gameWritten });
       const target = await app.db.query.configVersions.findFirst({
         where: and(
           eq(configVersions.id, req.params.vid),
