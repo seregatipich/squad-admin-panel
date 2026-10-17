@@ -1,4 +1,4 @@
-import { BAN_LENGTH_PATTERN } from '@squad/shared-config';
+import { BAN_LENGTH_PATTERN, formatBanLine } from '@squad/shared-config';
 
 /**
  * Pure helpers for outbound banlist federation: turning
@@ -151,31 +151,30 @@ export function buildBanlistEntries(
   return out;
 }
 
-function singleLine(value: string | null): string {
-  if (!value) return '';
-  return value.replace(/[\r\n]+/g, ' ').trim();
-}
-
 /**
- * Formats entries as a Squad `Bans.cfg`-style body: one line per ban,
- * `Banned:<SteamID64>:<unix-expiry>` (`0` for permanent) followed by an
- * optional `// <reason>` trailer. Consumed by `parseSquadBansCfg` on the
- * subscribing side (`apps/workers/src/ban-sync/adapters/squad-bans-cfg.ts`).
- * Entries without a `steam_id64` cannot be represented in this format and
- * are skipped (they remain visible in `format=json`).
+ * Formats entries as a Squad `Bans.cfg`-style body: one line per entry (`formatBanLine` from
+ * `@squad/shared-config`), `Banned:<id>:<unix-expiry>` (`0` for permanent) followed by an optional
+ * `// <reason>` trailer. Consumed by `parseSquadBansCfg` on the subscribing side
+ * (`apps/workers/src/ban-sync/adapters/squad-bans-cfg.ts`).
+ *
+ * The id is the SteamID64 when the player has one, which keeps older Steam-only subscribers
+ * working, and the EOS id otherwise. Never both: a subscriber would store two `external_bans` rows
+ * for one ban and enforce it twice. Entries with neither id are skipped.
  */
 export function formatSquadBansCfg(entries: readonly BanlistEntry[]): string {
   const lines: string[] = [];
   for (const entry of entries) {
-    if (!entry.steamId64) continue;
-    const unixExpiry = entry.expiresAt ? Math.floor(entry.expiresAt.getTime() / 1000) : 0;
-    const reason = singleLine(entry.reason);
-    const line = reason
-      ? `Banned:${entry.steamId64}:${unixExpiry} // ${reason}`
-      : `Banned:${entry.steamId64}:${unixExpiry}`;
-    lines.push(line);
+    const id = entry.steamId64 || entry.eosId;
+    if (!id) continue;
+    const expiryUnix = entry.expiresAt ? Math.floor(entry.expiresAt.getTime() / 1000) : 0;
+    lines.push(formatBanLine({ id, expiryUnix, reason: entry.reason }));
   }
   return lines.length > 0 ? `${lines.join('\n')}\n` : '';
+}
+
+function singleLine(value: string | null): string {
+  if (!value) return '';
+  return value.replace(/[\r\n]+/g, ' ').trim();
 }
 
 /**

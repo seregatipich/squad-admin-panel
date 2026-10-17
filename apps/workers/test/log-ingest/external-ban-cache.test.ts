@@ -36,6 +36,27 @@ describe('ExternalBanCache', () => {
     expect(db.select).toHaveBeenCalledTimes(1);
   });
 
+  it('matches an EOS ID regardless of letter case', async () => {
+    const row = {
+      externalBanId: '00000000-0000-7000-8000-000000000001',
+      sourceId: '00000000-0000-7000-8000-000000000002',
+      sourceName: 'Trusted list',
+      trustLevel: 'trusted',
+      onMatch: 'kick',
+      steamId64: null,
+      eosId: 'A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1',
+      nickname: 'Cheater',
+      reason: 'reason',
+    };
+    const cache = new ExternalBanCache(fakeDb([row]) as never, {
+      get: vi.fn().mockResolvedValue('1'),
+    });
+
+    await expect(
+      cache.match('76561198000000001', 'a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1'),
+    ).resolves.toHaveLength(1);
+  });
+
   it('refreshes after CBAN-2 changes the shared version key', async () => {
     const db = fakeDb([]);
     const getVersion = vi.fn().mockResolvedValueOnce('1').mockResolvedValueOnce('2');

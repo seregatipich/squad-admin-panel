@@ -138,7 +138,7 @@ const publicBanlistRoutes: FastifyPluginAsync = async (app) => {
         description:
           'Publishes this panel’s active bans for outbound federation (CBAN-5). ' +
           'Requires an API token (or session) with the `banlist:read` scope. ' +
-          '`format=squad_cfg` returns `Banned:<SteamID64>:<unix-expiry> // <reason>` lines ' +
+          '`format=squad_cfg` returns `Banned:<id>:<unix-expiry> // <reason>` lines (the SteamID64, or the EOS id when the player has none) ' +
           'consumable by another instance’s ban-sync worker (`squad_bans_cfg`); ' +
           '`format=json` returns the same data with `eos_id`/`nickname`/`issued_at` included. ' +
           'Never includes IP addresses or admin notes. Supports `ETag`/`If-None-Match` caching.',

@@ -218,7 +218,8 @@ describeIfDb('Rcon.cfg password masking (#10)', () => {
     expect(readDisk(id, 'Rcon.cfg')).toBe(rconCfg(RCON_SECRET, 7));
     expect(second.sha256).toBe(sha256Hex(rconCfg(RCON_SECRET, 7)));
     const stored = await storedContents(id, 'Rcon.cfg');
-    expect(stored).toHaveLength(2);
+    // The seeded disk file was never recorded, so the first write snapshots it (masked).
+    expect(stored).toHaveLength(3);
     for (const content of stored) expect(content).not.toContain(RCON_SECRET);
 
     for (const body of await historyReads(id, 'Rcon.cfg', first.version_id!, second.version_id!)) {
@@ -332,10 +333,16 @@ describeIfDb('Rcon.cfg password masking (#10)', () => {
       payload: {},
     });
     expect(res.statusCode, res.body).toBe(200);
-    expect(res.json()).toMatchObject({ unchanged: true, disk_repaired: true });
+    // The out-of-band bytes are snapshotted before the tip is re-applied, so the response is a new version.
+    expect(res.json()).toMatchObject({ unchanged: false });
     expect(readDisk(id, 'Rcon.cfg')).toBe(rconCfg(panelPassword, 6));
     expect(await rconDriftState(id)).toBe('in_sync');
-    expect(await storedContents(id, 'Rcon.cfg')).toHaveLength(1);
+    const stored = await storedContents(id, 'Rcon.cfg');
+    expect(stored).toContain(rconCfg(MASK, 6));
+    for (const content of stored) {
+      expect(content).not.toContain(panelPassword);
+      expect(content).not.toContain(OUT_OF_BAND_PASSWORD);
+    }
   });
 
   it('restoring a version after an out-of-band change writes the panel password', async () => {
@@ -372,7 +379,7 @@ describeIfDb('Rcon.cfg password masking (#10)', () => {
     expect(res.statusCode, res.body).toBe(200);
     expect(readDisk(id, 'Rcon.cfg')).toBe(rconCfg(RCON_SECRET, 8));
     const stored = await storedContents(id, 'Rcon.cfg');
-    expect(stored).toHaveLength(2);
+    expect(stored).toHaveLength(3);
     expect(stored).toContain(rconCfg(MASK, 8));
     for (const content of stored) expect(content).not.toContain(RCON_SECRET);
     expect(await rconDriftState(id)).toBe('in_sync');
@@ -393,7 +400,8 @@ describeIfDb('Rcon.cfg password masking (#10)', () => {
     expect(res.statusCode, res.body).toBe(422);
     expect(res.body).toContain('rcon_credentials_managed');
     expect(res.body).not.toContain(OUT_OF_BAND_PASSWORD);
-    expect(await storedContents(id, 'Rcon.cfg')).toHaveLength(1);
+    // Only the snapshot of the seeded disk and the first write; the refused accept adds nothing.
+    expect(await storedContents(id, 'Rcon.cfg')).toHaveLength(2);
   });
 });
 

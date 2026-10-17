@@ -92,6 +92,10 @@ export async function appendConfigVersion(
       authorLabel: input.authorPlayerId ? null : input.authorLabel,
       authorIp: input.authorIp,
       message: input.message,
+      // `now()` is the transaction start: two versions appended in one transaction (a snapshot of
+      // out-of-band disk bytes and the write that follows it) would tie, and the tip lookup orders
+      // by this column.
+      createdAt: sql`clock_timestamp()`,
     })
     .returning({ id: configVersions.id, createdAt: configVersions.createdAt });
   if (!inserted) throw new Error('config_versions insert returned no row');

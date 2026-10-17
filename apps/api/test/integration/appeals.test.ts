@@ -1074,6 +1074,43 @@ describeIfDb('PATCH /api/v1/appeals/:id (status transitions)', () => {
     expect(appeal?.status).toBe('pending');
   });
 
+  // Regression: an approval used to revert the ledger even when the ban line was nowhere in
+  // Bans.cfg, so the appellant was told they were unbanned while the game kept refusing them.
+  it('refuses to approve when an enforced ban has no line in Bans.cfg, reverting nothing', async () => {
+    const steamId64 = testSteamId(987201);
+    const appealId = await openAppeal(steamId64, 'AppealTarget201');
+    const path = bansCfgPath(serverId);
+    const withoutLine = (h.bridge.files.get(path)?.toString('utf-8') ?? '')
+      .split('\n')
+      .filter((line) => !line.includes(String(steamId64)))
+      .join('\n');
+    h.bridge.files.set(path, Buffer.from(withoutLine, 'utf-8'));
+
+    const res = await patch(appealId, { status: 'approved' });
+
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: 'ban_line_not_found', partial_revert: null });
+    const [player] = await h.db
+      .select({ id: players.id })
+      .from(players)
+      .where(eq(players.steamId64, steamId64));
+    const bans = await h.db
+      .select({ revertedAt: moderationActions.revertedAt })
+      .from(moderationActions)
+      .where(
+        and(
+          eq(moderationActions.playerId, player?.id ?? ''),
+          eq(moderationActions.actionType, 'ban'),
+        ),
+      );
+    expect(bans.every((ban) => ban.revertedAt === null)).toBe(true);
+    const [appeal] = await h.db
+      .select({ status: banAppeals.status })
+      .from(banAppeals)
+      .where(eq(banAppeals.id, appealId));
+    expect(appeal?.status).toBe('pending');
+  });
+
   it('publishes the decision to the applicant status page', async () => {
     const steamId64 = testSteamId(987191);
     await seedBannedPlayer(steamId64, 'AppealTarget191');

@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/lib/api';
 import { apiError } from '@/test-support';
 import {
+  confirmationText,
   decodeFile,
   describeConfigError,
   encodeFile,
+  gameWrittenBlockedReason,
   mixedEolNotice,
   writeBlockedReason,
 } from './config-model';
@@ -152,5 +154,36 @@ describe('decodeFile / encodeFile', () => {
     const { format } = decodeFile(`${BOM}a\r\nb\r\nc\n`);
     expect(format).toEqual({ hasBom: true, eol: 'CRLF', mixed: true });
     expect(mixedEolNotice(format.eol).description).toContain('приведены к CRLF');
+  });
+});
+
+describe('files the game writes to (#200)', () => {
+  it('refuses whole-file overwrites of Bans.cfg with a reason that points to unban and accept', () => {
+    const reason = gameWrittenBlockedReason('Bans.cfg');
+    expect(reason).toContain('разбан');
+    expect(reason).toContain('Принять');
+  });
+
+  it('leaves every other file overwritable', () => {
+    expect(gameWrittenBlockedReason('Server.cfg')).toBeNull();
+    expect(gameWrittenBlockedReason('RemoteBanListHosts.cfg')).toBeNull();
+  });
+
+  it('translates the API code game_written_file', () => {
+    const text = describeConfigError(apiError(409, { error: 'game_written_file' }));
+    expect(text).toContain('дописывает сама игра');
+    expect(text).not.toContain('game_written_file');
+  });
+
+  it('tells the operator the disk bytes are kept in history before they are overwritten', () => {
+    expect(confirmationText({ kind: 'drift', name: 'MOTD.cfg', action: 'revert' }).body).toContain(
+      'сохранит их в историю',
+    );
+    expect(confirmationText({ kind: 'overwrite-disk-version' }).body).toContain(
+      'сохранит их в историю',
+    );
+    expect(confirmationText({ kind: 'restore', versionId: 'v1' }).body).not.toContain(
+      'восстановить будет нечем',
+    );
   });
 });
