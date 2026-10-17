@@ -20,6 +20,7 @@ import { describeLoadError } from '@/lib/load-error';
 import { moderationActionLabel, moderationActionTone } from '@/lib/moderation-actions';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useSectionResource } from '@/lib/use-section-resource';
+import { describeUnbanError } from '../../servers/[id]/player-card-helpers';
 import {
   authorLabel,
   canDetachEvidence,
@@ -213,7 +214,7 @@ export function ModerationHistorySection({
       setUnbanReason('');
       void refresh();
     } catch (err) {
-      setUnbanError(describeLoadError(err));
+      setUnbanError(describeUnbanError(err));
     } finally {
       setUnbanBusy(false);
     }
