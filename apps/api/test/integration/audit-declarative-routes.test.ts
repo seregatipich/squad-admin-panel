@@ -59,9 +59,16 @@ async function rowsSince(mark: bigint, action: string) {
     headers: { cookie: ownerCookie },
     payload: {},
   });
+  // The sentinel is rejected with a 400, which a case's own PATCH (a 200) never is: waiting
+  // for any row of the action could be satisfied by a case's row that lands after the mark and
+  // return before the sentinel's row exists.
   await waitForAuditRows(
     h.db,
-    and(eq(auditLog.actionType, SENTINEL_ACTION), gt(auditLog.id, sentinelMark)),
+    and(
+      eq(auditLog.actionType, SENTINEL_ACTION),
+      eq(auditLog.statusCode, 400),
+      gt(auditLog.id, sentinelMark),
+    ),
   );
   return h.db
     .select()
