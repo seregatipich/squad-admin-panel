@@ -35,14 +35,6 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | GET | `/api/v1/analytics/dashboard` | `server:view` | — |
 
-## appeals
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/appeals` | `mod:unban` | — |
-| GET | `/api/v1/appeals/:id` | `mod:unban` | — |
-| PATCH | `/api/v1/appeals/:id` | `mod:unban` | `appeal.status_change` on `ban_appeal` |
-
 ## audit
 
 | Method | Path | Access | Audit |
@@ -500,13 +492,6 @@ audit hook writes after a mutating request.
 | PUT | `/api/v1/players/:playerId/role` | `user:manage_roles` | `player.role.assign` on `player` |
 | DELETE | `/api/v1/players/:playerId/role` | `user:manage_roles` | `player.role.unassign` on `player` |
 
-## public-appeals
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| POST | `/api/v1/public/appeals` | self-service session | `appeal.create` on `ban_appeal` |
-| GET | `/api/v1/public/appeals/:token` | public | — |
-
 ## public-banlist
 
 | Method | Path | Access | Audit |
@@ -661,18 +646,6 @@ audit hook writes after a mutating request.
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | GET | `/api/v1/servers/:id/logs/ws` | `server:download_logs` | — |
-
-## server-map-vote
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/servers/:serverId/map-vote` | `server:view` | — |
-| PUT | `/api/v1/servers/:serverId/map-vote/settings` | squad permission `changemap` | `server.map_vote.settings.write` on `server` |
-| PUT | `/api/v1/servers/:serverId/map-vote/candidates` | squad permission `changemap` | `server.map_vote.candidates.write` on `server` |
-| GET | `/api/v1/servers/:serverId/map-vote/preview` | `server:view` | — |
-| GET | `/api/v1/servers/:serverId/map-vote/versions` | `server:view` | — |
-| POST | `/api/v1/servers/:serverId/map-vote/versions/:versionId/restore` | squad permission `changemap` | `server.map_vote.restore` on `server` |
-| GET | `/api/v1/servers/:serverId/map-vote/picks` | `server:view` | — |
 
 ## server-map
 
@@ -888,21 +861,6 @@ audit hook writes after a mutating request.
 | POST | `/api/v1/vip-tiers` | role flag `canEditRoles` | `vip_tier.create` on `vip_tier` |
 | PUT | `/api/v1/vip-tiers/:id` | role flag `canEditRoles` | `vip_tier.update` on `vip_tier` |
 | DELETE | `/api/v1/vip-tiers/:id` | role flag `canEditRoles` | `vip_tier.delete` on `vip_tier` |
-
-## vote-analytics
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/analytics/votes` | `events:view` | — |
-| GET | `/api/v1/players/:playerId/vote-stats` | `player:view` | — |
-
-## votes
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/votes` | `events:view` | — |
-| GET | `/api/v1/votes/count` | `events:view` | — |
-| GET | `/api/v1/votes/:id` | `events:view` | — |
 
 ## whitelist-applications
 

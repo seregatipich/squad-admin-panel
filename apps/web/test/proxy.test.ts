@@ -83,18 +83,13 @@ describe('proxy', () => {
     expect((res as { status: number }).status).toBe(200);
   });
 
-  it.each([
-    '/appeal',
-    '/appeal/abc',
-    '/stats',
-    '/public/clans',
-    '/public/whitelist',
-    '/upload',
-    '/setup',
-  ])('leaves the public page %s reachable without a session', (pathname) => {
-    const res = proxy(makeRequest(pathname, false));
-    expect((res as { status: number }).status).toBe(200);
-  });
+  it.each(['/stats', '/public/clans', '/public/whitelist', '/upload', '/setup'])(
+    'leaves the public page %s reachable without a session',
+    (pathname) => {
+      const res = proxy(makeRequest(pathname, false));
+      expect((res as { status: number }).status).toBe(200);
+    },
+  );
 
   it('matches whole path segments, not string prefixes', () => {
     const res = proxy(makeRequest('/auditing-guide', false));

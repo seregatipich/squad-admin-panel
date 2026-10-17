@@ -18,6 +18,10 @@ import { servers } from './servers.js';
 /**
  * Selection rules for GAME-1 panel-driven map auto-selection ("automatic voting" is reframed as
  * candidate selection + `AdminSetNextLayer`).
+ *
+ * Retained for rollback compatibility only, like `map_vote_candidates` and `map_vote_picks`
+ * below: the map auto-selection was removed from the panel, so nothing reads or writes them any
+ * more. A later migration drops them once no release that still uses them can be rolled back to.
  */
 export const MAP_VOTE_SELECTIONS = ['weighted_random', 'least_recently_played'] as const;
 export type MapVoteSelection = (typeof MAP_VOTE_SELECTIONS)[number];

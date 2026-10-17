@@ -124,8 +124,7 @@ function toCsv(payload: ReportAnalytics): string {
  * Report analytics: SLA/status/handler breakdowns, trend,
  * top targets (fixed 30/90d windows), and the reporter ranking for the
  * requested server/window with each reporter's trust flags from
- * `reporter_stats`. Modeled on GET /api/v1/analytics/votes
- * (vote-analytics.ts). Gated by `panelAccess` and `can_handle_reports`
+ * `reporter_stats`. Gated by `panelAccess` and `can_handle_reports`
  * since this exposes reporter/handler performance data.
  */
 const reportAnalyticsRoutes: FastifyPluginAsync = async (app) => {

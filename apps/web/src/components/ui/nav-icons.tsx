@@ -29,7 +29,6 @@ import {
   LockIcon,
   NoteIcon,
   RadarIcon,
-  ScaleIcon,
   ServerIcon,
   ServerPlusIcon,
   ShieldCheckIcon,
@@ -43,7 +42,6 @@ import {
   TrophyIcon,
   UserIcon,
   UsersIcon,
-  VoteIcon,
   WarningIcon,
   WrenchIcon,
 } from './icons';
@@ -86,9 +84,7 @@ const BY_HREF: Record<string, Entry> = {
   '/matches': [SwordsIcon, 'amber'],
   '/combat-log': [CrosshairIcon, 'amber'],
   '/moderation/teamkills': [SkullIcon, 'amber'],
-  '/votes': [VoteIcon, 'amber'],
   '/reports': [FlagIcon, 'amber'],
-  '/appeals': [ScaleIcon, 'amber'],
   '/issues': [TicketIcon, 'amber'],
 
   '/clans': [ShieldIcon, 'pink'],

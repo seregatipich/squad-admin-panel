@@ -2,7 +2,7 @@
 // under hardcoded eos_id/steam_id64 literals. Two files claiming the same literal collide on
 // players_eos_id_unique_idx / players_steam_id64_unique_idx against a persistent
 // (non-recreated) database — invisible in CI, which provisions a fresh database per run.
-// See #228 (combat-store/vote-store/match-roster-store) and #257 (chat-store/chat-commands).
+// See #228 (combat-store/vote-store/match-roster-store; vote-store was removed with the vote journal) and #257 (chat-store/chat-commands).
 //
 // The guarded set is DERIVED, not hand-listed (#289): it is every `*.test.ts` in this directory
 // whose source inserts into `players`. The previous hardcoded allowlist was extended reactively
@@ -74,7 +74,6 @@ describe('log-ingest player-fixture isolation (#228, #257, #289)', () => {
     // ever stops finding them, the guard has silently narrowed and the regression can return.
     for (const file of [
       'combat-store.test.ts',
-      'vote-store.test.ts',
       'match-roster-store.test.ts',
       'chat-store.test.ts',
       'chat-commands.test.ts',

@@ -56,7 +56,10 @@ export const serverSettings = pgTable(
      * the existing 7d/4w/6m retention.
      */
     archiveLogsToBackup: boolean('archive_logs_to_backup').notNull().default(false),
-    /** Master switch for the GAME-1 map auto-selection tick. */
+    /**
+     * Master switch for the removed GAME-1 map auto-selection. This and the other `map_vote_*`
+     * columns are retained for rollback compatibility only; nothing reads them any more.
+     */
     mapVoteEnabled: boolean('map_vote_enabled').notNull().default(false),
     /** GAME-1 selection rule applied by the scheduler tick. */
     mapVoteSelection: text('map_vote_selection')

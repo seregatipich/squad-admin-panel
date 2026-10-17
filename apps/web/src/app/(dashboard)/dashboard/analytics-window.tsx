@@ -55,7 +55,7 @@ export interface AnalyticsWindow<T> {
  * A request counter drops the response of any request that is no longer the newest; `loading`
  * clears only when the newest request settles.
  *
- * @param endpoint API path without a query string, e.g. `/api/v1/analytics/votes`.
+ * @param endpoint API path without a query string, e.g. `/api/v1/analytics/dashboard`.
  * @param defaultDays Initially selected window length in days.
  */
 export function useAnalyticsWindow<T>(endpoint: string, defaultDays: number): AnalyticsWindow<T> {

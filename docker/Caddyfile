@@ -85,8 +85,7 @@
 	}
 
 	# Credentials that travel in the URL must not reach the access log: the
-	# upload token (?token= and /upload/<token>), and the appeal tracking token
-	# (/appeal/<token> and /api/v1/public/appeals/<token>). The API masks the
+	# upload token (?token= and /upload/<token>). The API masks the
 	# same values in its own request logs (apps/api/src/lib/logger.ts). One
 	# regexp filter per field: Caddy accepts a single filter per log field, and
 	# the browser sends the page URL as the Referer of its API calls.
@@ -94,8 +93,8 @@
 		output stdout
 		format filter {
 			wrap json
-			request>uri regexp "(?i)(/upload/|/appeal/|/api/v1/public/appeals/|[?&]token=)[^/?&#]+" "$1[REDACTED]"
-			request>headers>Referer regexp "(?i)(/upload/|/appeal/|[?&]token=)[^/?&#]+" "$1[REDACTED]"
+			request>uri regexp "(?i)(/upload/|[?&]token=)[^/?&#]+" "$1[REDACTED]"
+			request>headers>Referer regexp "(?i)(/upload/|[?&]token=)[^/?&#]+" "$1[REDACTED]"
 		}
 	}
 }

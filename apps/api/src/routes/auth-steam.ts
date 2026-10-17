@@ -23,20 +23,6 @@ const RESPONSE_NONCE_TTL_SECONDS = 3600;
 const STEAM_LOGIN_PROFILE_TIMEOUT_MS = 3_000;
 
 /**
- * Pages a Steam login may send the player back to (`?return_to=` on the login
- * route). An exact allow-list, never a prefix or URL check, so the login can
- * never become an open redirect. `/appeal` is the ban-appeal portal, which
- * needs a verified Steam identity to accept a submission.
- * Without an allow-listed value the callback keeps its default: `/` for a
- * panel session, `/me` for a self-service one.
- */
-const STEAM_LOGIN_RETURN_PATHS: ReadonlySet<string> = new Set(['/appeal']);
-
-function allowedReturnPath(value: unknown): string | undefined {
-  return typeof value === 'string' && STEAM_LOGIN_RETURN_PATHS.has(value) ? value : undefined;
-}
-
-/**
  * Steam OpenID callback query: our nonce `n` plus the provider's
  * `openid.*` fields. Every value must be a single string — a repeated key
  * (which the querystring parser turns into an array) is a 400 instead of
@@ -58,10 +44,9 @@ const steamRoutes: FastifyPluginAsync = async (app) => {
     { config: { audit: false, public: true, rateLimit: { max: 30, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const nonce = randomBytes(16).toString('base64url');
-      const returnTo = allowedReturnPath((req.query as { return_to?: unknown }).return_to);
       await app.redis.set(
         `${NONCE_REDIS_PREFIX}${nonce}`,
-        JSON.stringify({ ts: Date.now(), ip: req.ip, ...(returnTo ? { returnTo } : {}) }),
+        JSON.stringify({ ts: Date.now(), ip: req.ip }),
         'EX',
         NONCE_TTL_SECONDS,
       );
@@ -95,12 +80,6 @@ const steamRoutes: FastifyPluginAsync = async (app) => {
 
       const stored = await app.redis.getdel(`${NONCE_REDIS_PREFIX}${queryNonce}`);
       if (!stored) return reply.code(400).send({ error: 'nonce_expired' });
-      let landingPath: string | undefined;
-      try {
-        landingPath = allowedReturnPath((JSON.parse(stored) as { returnTo?: unknown }).returnTo);
-      } catch {
-        landingPath = undefined;
-      }
 
       const expectedReturnPrefix = `${app.config.PANEL_PUBLIC_URL.replace(/\/+$/, '')}/api/v1/auth/steam/callback`;
       const returnTo = q['openid.return_to'];
@@ -160,10 +139,7 @@ const steamRoutes: FastifyPluginAsync = async (app) => {
       // Spent on every login that carries it, so a claim authorizes one attempt.
       const setupAuthorized = await consumeSetupClaim(app.redis, req.cookies[SETUP_CLAIM_COOKIE]);
       reply.clearCookie(SETUP_CLAIM_COOKIE, HOST_COOKIE_ATTRIBUTES);
-      await establishAuthenticatedPlayerSession(app, req, reply, identity, {
-        redirectTo: landingPath,
-        setupAuthorized,
-      });
+      await establishAuthenticatedPlayerSession(app, req, reply, identity, { setupAuthorized });
       return reply;
     },
   );

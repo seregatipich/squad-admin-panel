@@ -220,24 +220,6 @@ export type LiveEvent =
       };
     }
   | {
-      type: 'vote.ended';
-      ts: string;
-      data: {
-        vote_id: string;
-        server_id: string;
-        vote_type: string;
-        initiator_player_id: string | null;
-        map_current: string | null;
-        map_next: string | null;
-        map_target: string | null;
-        votes_collected: number;
-        votes_required: number;
-        result: string | null;
-        started_at: string;
-        ended_at: string;
-      };
-    }
-  | {
       type: 'report.created';
       ts: string;
       data: { report: ReportLiveView };
@@ -246,16 +228,6 @@ export type LiveEvent =
       type: 'report.updated';
       ts: string;
       data: { report: ReportLiveView };
-    }
-  | {
-      type: 'appeal.created';
-      ts: string;
-      data: { appeal_id: string; number: number; status: string };
-    }
-  | {
-      type: 'appeal.updated';
-      ts: string;
-      data: { appeal_id: string; number: number; status: string };
     }
   | {
       type: 'server.map.changed';

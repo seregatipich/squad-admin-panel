@@ -23,7 +23,6 @@ import { ServerCards } from './ServerCards';
 import { type ActivityFilter, HEALTH_LABEL, pluralize } from './shared';
 import type { DiskBreakdown } from './types';
 import { useDashboardData } from './use-dashboard-data';
-import { VoteAnalyticsPanel } from './vote-analytics-panel';
 
 const HEALTH_TILE_TINT: Record<HealthLevel, StatTileTint> = {
   healthy: 'teal',
@@ -35,7 +34,6 @@ const HEALTH_TILE_TINT: Record<HealthLevel, StatTileTint> = {
 // Memoized so the 4 s poll does not re-render the heavy charts while their
 // `servers` prop is unchanged.
 const MemoAnalyticsPanel = memo(AnalyticsPanel);
-const MemoVoteAnalyticsPanel = memo(VoteAnalyticsPanel);
 
 export default function DashboardPage() {
   const {
@@ -63,7 +61,6 @@ export default function DashboardPage() {
   const canManageHost = hasPermission(me, 'host:manage');
   const canRestartServers = hasPermission(me, 'server:restart');
   const canViewServerAnalytics = hasPermission(me, 'server:view');
-  const canViewVoteAnalytics = hasPermission(me, 'events:view');
   // Auxiliary: a transient error keeps the last breakdown.
   const { data: diskBreakdown = null, setData: setDiskBreakdown } = useApiResource<DiskBreakdown>(
     '/api/v1/host/disk-usage',
@@ -220,8 +217,6 @@ export default function DashboardPage() {
       </div>
 
       {canViewServerAnalytics ? <MemoAnalyticsPanel servers={analyticsServers} /> : null}
-
-      {canViewVoteAnalytics ? <MemoVoteAnalyticsPanel servers={analyticsServers} /> : null}
 
       <DiskBreakdownModal
         open={diskModalOpen}
