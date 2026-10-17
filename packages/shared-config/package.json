@@ -64,6 +64,11 @@
       "development": "./src/log-stream.ts",
       "default": "./dist/log-stream.js"
     },
+    "./vehicle-catalog": {
+      "types": "./dist/vehicle-catalog.d.ts",
+      "development": "./src/vehicle-catalog.ts",
+      "default": "./dist/vehicle-catalog.js"
+    },
     "./heartbeat": {
       "types": "./dist/heartbeat.d.ts",
       "development": "./src/heartbeat.ts",
