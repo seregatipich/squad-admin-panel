@@ -55,6 +55,10 @@ describe('classifyRconReply', () => {
 describe('classifyRconResult', () => {
   const failed = (error: string) => classifyRconResult({ ok: false, error });
 
+  it('reads a failure with no error text as an invalid request', () => {
+    expect(classifyRconResult({ ok: false })).toMatchObject({ stage: 'not_sent' });
+  });
+
   it.each([
     ['stale', 'stale'],
     ['expired', 'expired'],
@@ -307,6 +311,56 @@ describe('dispatchRconCommand', () => {
 
     const dispatch = await dispatchRconCommand(writeOnly as never, 's1', kick, fast);
 
+    expect(summarizeRconDispatch(dispatch)).toBe('pending');
+  });
+
+  it('uses a generated request id and the default wait when no options are given', async () => {
+    const redis = fakeRedis([{ ok: true, response: '' }]);
+
+    const dispatch = await dispatchRconCommand(redis, 's1', kick);
+
+    expect(dispatch).toMatchObject({ status: 'done', attempts: 1 });
+    expect(redis.queued[0]?.request_id).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('does not retry when the retry budget is zero', async () => {
+    const redis = fakeRedis([{ ok: false, error: 'stale' }]);
+
+    const dispatch = await dispatchRconCommand(redis, 's1', kick, { ...fast, maxRetries: 0 });
+
+    expect(redis.queued).toHaveLength(1);
+    expect(summarizeRconDispatch(dispatch)).toBe('not_sent');
+  });
+
+  it('reports enqueue_failed when the stream write throws', async () => {
+    const redis = {
+      async xadd(): Promise<string> {
+        throw new Error('redis down');
+      },
+      async get(): Promise<string | null> {
+        return null;
+      },
+    };
+
+    const dispatch = await dispatchRconCommand(redis, 's1', kick, fast);
+
+    expect(dispatch).toEqual({ status: 'enqueue_failed', error: 'redis down' });
+    expect(summarizeRconDispatch(dispatch)).toBe('enqueue_failed');
+  });
+
+  it('reports pending when reading the result throws', async () => {
+    const redis = {
+      async xadd(): Promise<string> {
+        return '1-0';
+      },
+      async get(): Promise<string | null> {
+        throw new Error('redis read failed');
+      },
+    };
+
+    const dispatch = await dispatchRconCommand(redis, 's1', kick, fast);
+
+    expect(dispatch).toMatchObject({ status: 'pending', attempts: 1 });
     expect(summarizeRconDispatch(dispatch)).toBe('pending');
   });
 });
