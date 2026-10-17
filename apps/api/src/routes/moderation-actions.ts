@@ -222,8 +222,6 @@ export interface UnbanPlayerParams {
    * returned.
    */
   targetActionId: string;
-  /** Extra `context` jsonb keys for the `unban` row (e.g. `appeal_id`). */
-  extraContext?: Record<string, unknown>;
   /**
    * Explicit operator attestation allowing a ledger-only revert of an enforced ban whose line
    * cannot be removed from `Bans.cfg` (see {@link unbanPlayerOnServer}).
@@ -296,30 +294,6 @@ async function hasEnforcedBan(
 }
 
 /**
- * The first of `serverIds` that is an external server on which the player still has an
- * enforced account ban, or null. The panel has no access to an external server's `Bans.cfg`,
- * so such a ban cannot be lifted from here; callers that unban several servers in a row
- * (appeal approval) check this first so they do not leave a half-reverted state.
- */
-export async function findExternalServerWithEnforcedBan(
-  app: FastifyInstance,
-  playerId: string,
-  serverIds: readonly string[],
-): Promise<string | null> {
-  for (const serverId of serverIds) {
-    const [server] = await app.db
-      .select({ runtime: servers.runtime })
-      .from(servers)
-      .where(eq(servers.id, serverId))
-      .limit(1);
-    if (server?.runtime === 'external' && (await hasEnforcedBan(app, playerId, serverId))) {
-      return serverId;
-    }
-  }
-  return null;
-}
-
-/**
  * Reads a server's `Bans.cfg` through the bridge.
  *
  * @returns The file content, `''` when the file does not exist, or null when
@@ -371,9 +345,8 @@ async function readBansCfg(app: FastifyInstance, path: string): Promise<string |
  * not an empty one, and reverting the ledger then would leave the player
  * banned in game while the panel reports them unbanned.
  *
- * Shared by the player-card revert route below and the appeal-approval path
- * (`appeals.ts`) — an approved appeal *is* an unban, and there must be
- * exactly one implementation of this `Bans.cfg` surgery.
+ * Used by the player-card revert route below; it is the one implementation
+ * of this `Bans.cfg` surgery.
  *
  * @param app - The Fastify instance (`app.db`, `app.redis`, `app.bridge`).
  * @param params - The player, server, actor and reason for the unban.
@@ -480,7 +453,6 @@ export async function unbanPlayerOnServer(
         ...(ledgerOnlyReason === 'acknowledged'
           ? { ledger_only_ack_by: params.actorPlayerId }
           : {}),
-        ...params.extraContext,
       },
     })
     .returning({ id: moderationActions.id });

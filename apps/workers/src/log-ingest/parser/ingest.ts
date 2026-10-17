@@ -25,13 +25,6 @@ import {
 } from './patterns.js';
 import { type ParsedReport, parseReportFromLogLine } from './report.js';
 import { VehicleDestroyDetector } from './vehicle-health.js';
-import {
-  parseVoteBallot,
-  parseVoteEnd,
-  parseVoteStart,
-  VoteAssembler,
-  type VoteRecordCommand,
-} from './vote.js';
 import { WoundTracker } from './wounds.js';
 
 const LOG_EVENT_NAMESPACE = '5f4df020-f9ac-5e7d-a813-bec3e6eb3b42';
@@ -72,8 +65,6 @@ export class LogIngestor {
   private readonly onMatch?: ((command: MatchCommand) => void) | undefined;
   private readonly matchAssembler: MatchAssembler;
   private readonly onChat?: ((chat: ParsedChat) => void) | undefined;
-  private readonly onVote?: ((command: VoteRecordCommand) => void) | undefined;
-  private readonly voteAssembler: VoteAssembler;
   private readonly onCombat?: ((command: CombatRecordCommand) => void) | undefined;
   private readonly onVehicle?: ((command: VehicleRecordCommand) => void) | undefined;
   private readonly occupiedVehicleByPlayer = new Map<string, string>();
@@ -94,7 +85,6 @@ export class LogIngestor {
     onReport?: ((report: ParsedReport) => void) | undefined;
     onMatch?: ((command: MatchCommand) => void) | undefined;
     onChat?: ((chat: ParsedChat) => void) | undefined;
-    onVote?: ((command: VoteRecordCommand) => void) | undefined;
     onCombat?: ((command: CombatRecordCommand) => void) | undefined;
     onVehicle?: ((command: VehicleRecordCommand) => void) | undefined;
   }) {
@@ -107,8 +97,6 @@ export class LogIngestor {
     this.onMatch = params.onMatch;
     this.matchAssembler = new MatchAssembler(params.serverId);
     this.onChat = params.onChat;
-    this.onVote = params.onVote;
-    this.voteAssembler = new VoteAssembler(params.serverId);
     this.onCombat = params.onCombat;
     this.onVehicle = params.onVehicle;
   }
@@ -140,7 +128,6 @@ export class LogIngestor {
       const chat = parseChatFromLogLine(parsed);
       if (chat) this.onChat(chat);
     }
-    if (this.onVote) this.handleVoteLine(parsed);
     if (this.onCombat || this.onVehicle) this.handleCombatLine(parsed);
     if (this.onReport) {
       const report = parseReportFromLogLine(parsed);
@@ -168,7 +155,6 @@ export class LogIngestor {
       const newGame = parseNewGame(message);
       if (newGame) {
         this.feedMatch(this.matchAssembler.onNewGame(newGame.layer, ts));
-        this.feedVote(this.voteAssembler.onServerDown(ts));
         this.occupiedVehicleByPlayer.clear();
         this.wounds.clear();
         this.vehicleDestroy.clear();
@@ -271,7 +257,6 @@ export class LogIngestor {
             ts,
           ),
         );
-        this.feedVote(this.voteAssembler.onServerDown(ts));
         this.occupiedVehicleByPlayer.clear();
         this.wounds.clear();
         this.vehicleDestroy.clear();
@@ -324,27 +309,6 @@ export class LogIngestor {
   private feedMatch(commands: MatchCommand[]): void {
     if (!this.onMatch) return;
     for (const command of commands) this.onMatch(command);
-  }
-
-  private handleVoteLine(parsed: ReturnType<typeof parseLine>): void {
-    if (!parsed) return;
-    const start = parseVoteStart(parsed);
-    if (start) {
-      this.feedVote(this.voteAssembler.onVoteStart(start));
-      return;
-    }
-    const ballot = parseVoteBallot(parsed);
-    if (ballot) {
-      this.feedVote(this.voteAssembler.onVoteBallot(ballot));
-      return;
-    }
-    const end = parseVoteEnd(parsed);
-    if (end) this.feedVote(this.voteAssembler.onVoteEnd(end));
-  }
-
-  private feedVote(commands: VoteRecordCommand[]): void {
-    if (!this.onVote) return;
-    for (const command of commands) this.onVote(command);
   }
 
   private handleCombatLine(parsed: ReturnType<typeof parseLine>): void {

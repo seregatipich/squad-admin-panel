@@ -47,10 +47,7 @@ const EXPECTED_GATES: Array<[LiveEvent['type'], PermissionKey]> = [
   ['issue.created', 'issue:view'],
   ['issue.updated', 'issue:view'],
   ['issue.comment.created', 'issue:view'],
-  ['appeal.created', 'mod:unban'],
-  ['appeal.updated', 'mod:unban'],
   ['chat.message', 'events:view'],
-  ['vote.ended', 'events:view'],
   ['externalban.matched', 'ban_source:view'],
 ];
 
@@ -202,7 +199,7 @@ describe('redactLiveEventForViewer', () => {
   });
 
   it('leaves every other event type untouched', () => {
-    const vote = frame('vote.ended', { steam_id64: STEAM });
-    expect(redactLiveEventForViewer(vote, viewer(['events:view']))).toBe(vote);
+    const report = frame('report.created', { steam_id64: STEAM });
+    expect(redactLiveEventForViewer(report, viewer(['events:view']))).toBe(report);
   });
 });

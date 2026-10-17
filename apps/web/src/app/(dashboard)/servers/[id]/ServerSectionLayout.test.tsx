@@ -101,7 +101,6 @@ describe('ServerSectionLayout', () => {
       'Конфиги',
       'Ротация',
       'Календарь ротации',
-      'Голосование за карту',
       'Планировщик',
       'События',
       'Боевой лог',
@@ -145,14 +144,7 @@ describe('ServerSectionLayout — внешний сервер', () => {
 
     const nav = screen.getByRole('navigation', { name: 'Разделы сервера' });
     const labels = Array.from(nav.querySelectorAll('a')).map((a) => a.textContent);
-    expect(labels).toEqual([
-      'Обзор',
-      'Голосование за карту',
-      'Планировщик',
-      'События',
-      'Боевой лог',
-      'Настройки',
-    ]);
+    expect(labels).toEqual(['Обзор', 'Планировщик', 'События', 'Боевой лог', 'Настройки']);
   });
 
   it('у контейнерного сервера показывает все подразделы и не вешает бейдж', async () => {

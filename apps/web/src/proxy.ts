@@ -16,7 +16,6 @@ const SESSION_COOKIE = '__Host-sid';
  */
 const SESSION_REDIRECT_PREFIXES = [
   '/all-players',
-  '/appeals',
   '/audit',
   '/banned-names',
   '/chat',
@@ -39,7 +38,6 @@ const SESSION_REDIRECT_PREFIXES = [
   '/suspects',
   '/users',
   '/vips',
-  '/votes',
 ];
 
 /**

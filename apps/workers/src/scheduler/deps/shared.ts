@@ -10,7 +10,7 @@ export async function isDepotUpdating(redis: Pick<Redis, 'get'>): Promise<boolea
  * Enqueues an operator RCON command onto worker-rcon's command stream. The
  * actual RCON round-trip and result polling happen in `worker-rcon`
  * (`apps/workers/src/rcon`). `requestId` lets a caller that may re-send the same
- * action (the map-vote, rotation-schedule and scheduled-task
+ * action (the rotation-schedule and scheduled-task
  * ticks) pin a deterministic request id, which worker-rcon executes at most
  * once; omitted, a random one is used.
  */

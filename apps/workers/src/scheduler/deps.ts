@@ -1,4 +1,3 @@
-export * from './deps/map-vote.js';
 export * from './deps/rotation-profile.js';
 export * from './deps/rotation-schedule.js';
 export * from './deps/scheduled-task.js';

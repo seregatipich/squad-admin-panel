@@ -2,12 +2,6 @@ import { expect, test } from './_fixtures';
 import { runSql } from './helpers';
 
 test.describe('wave-9 (Owner)', () => {
-  test('/votes renders (VOTE-2)', async ({ ownerPage }) => {
-    await ownerPage.goto('/votes');
-    await expect(ownerPage.locator('body')).toContainText(/голосован|vote|инициатор|результат/i, {
-      timeout: 12_000,
-    });
-  });
   test('player card has presence section (PRES-4)', async ({ ownerPage }) => {
     const sid = `7656119${Math.floor(2_000_000_000 + Math.random() * 500_000_000)}`;
     runSql(

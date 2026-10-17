@@ -38,16 +38,15 @@ export interface PlayerIdentity {
  *   response (default true).
  * @param options.setupAuthorized - The login carries a spent one-time setup claim,
  *   so it may become the panel's first Owner (see `lib/first-owner.ts`).
- * @param options.redirectTo - A same-origin path to land on after login; the
- *   caller must have allow-listed it. Defaults to `/` for a panel session and
- *   `/me` for a self-service one.
+ *
+ * The browser lands on `/` for a panel session and on `/me` for a self-service one.
  */
 export async function establishAuthenticatedPlayerSession(
   app: FastifyInstance,
   req: FastifyRequest,
   reply: FastifyReply,
   identity: PlayerIdentity,
-  options: { sendErrorResponse?: boolean; redirectTo?: string; setupAuthorized?: boolean } = {},
+  options: { sendErrorResponse?: boolean; setupAuthorized?: boolean } = {},
 ): Promise<AuthenticatedPlayerSessionResult> {
   const sendErrorResponse = options.sendErrorResponse ?? true;
   const canonicalName = identity.canonicalName.trim();
@@ -111,6 +110,6 @@ export async function establishAuthenticatedPlayerSession(
     ...HOST_COOKIE_ATTRIBUTES,
     maxAge: app.config.SESSION_TTL_SECONDS,
   });
-  reply.redirect(options.redirectTo ?? (scope === 'panel' ? '/' : '/me'), 302);
+  reply.redirect(scope === 'panel' ? '/' : '/me', 302);
   return { ok: true, scope };
 }

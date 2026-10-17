@@ -170,11 +170,6 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
             labelKey: 'nav.teamkills',
             hintKey: 'nav.hint.teamkills',
           },
-          {
-            href: '/votes',
-            labelKey: 'nav.votes',
-            hintKey: 'nav.hint.votes',
-          },
         ],
       },
       {
@@ -185,12 +180,6 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
             labelKey: 'nav.reports',
             hintKey: 'nav.hint.reports',
             showsPendingReports: true,
-          },
-          {
-            href: '/appeals',
-            labelKey: 'nav.appeals',
-            hintKey: 'nav.hint.appeals',
-            permission: 'mod:unban',
           },
           {
             href: '/issues',

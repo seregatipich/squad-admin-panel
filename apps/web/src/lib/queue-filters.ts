@@ -1,6 +1,6 @@
 import type { ParamsLike } from './list-filters';
 
-/** Rows per page of a moderation queue (appeals, reports). */
+/** Rows per page of a moderation queue (reports). */
 export const QUEUE_PAGE_SIZE = 20;
 
 /** URL filters of a status-filtered, page-numbered moderation queue. */
