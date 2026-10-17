@@ -84,12 +84,6 @@ const DEATH =
 const REVIVE =
   /^(?<medic>.+?) \(Online IDs:(?<medicIds>[^)]*)\) has revived (?<revived>.+?) \(Online IDs:(?<revivedIds>[^)]*)\)/;
 
-const VEHICLE_DAMAGE =
-  /^Vehicle:(?<victim>[A-Za-z0-9_.-]+?)(?:_C)?(?:_\d+)? ActualDamage=(?<damage>[0-9.]+) from (?<attacker>.+?)(?: \(Online IDs:(?<ids>[^)]*)\))? caused by (?<weapon>[A-Za-z0-9_.-]+)_C/;
-
-const VEHICLE_DESTROY =
-  /^\[DedicatedServer\](?:ASQVehicle::)?Die\(\): Vehicle:(?<victim>[A-Za-z0-9_.-]+?)(?:_C)?(?:_\d+)? KillingDamage=-?(?<damage>[0-9.]+) from (?<attacker>.+?)(?: \(Online IDs:(?<ids>[^)]*)\))? caused by (?<weapon>[A-Za-z0-9_.-]+)_C/;
-
 // Possess lines as the community parsers read them (SquadJS `player-possess.js`, `squad-logs`
 // `playerPossess.ts` and `vehicleSeat.ts`): `LogSquadTrace: [DedicatedServer]ASQPlayerController::OnPossess():
 // PC=<name> (Online IDs: ...) Pawn=<pawn>_C_<n>`, and for a vehicle seat `... (Online IDs: ...) Entered Vehicle
@@ -138,7 +132,14 @@ function buildIdentity(name: string, idSegment: string | undefined): CombatIdent
   return { eosId, steamId64, name: name.trim() };
 }
 
-function resolveAttacker(rawName: string, idSegment: string | undefined): CombatIdentity | null {
+/**
+ * The attacker named by a log line: `null` for `nullptr` and similar with no ids, otherwise the
+ * name with whatever ids the id segment carries.
+ */
+export function resolveAttacker(
+  rawName: string,
+  idSegment: string | undefined,
+): CombatIdentity | null {
   const trimmed = rawName.trim();
   const lowered = trimmed.toLowerCase();
   const { eosId, steamId64 } = extractIds(idSegment);
@@ -215,43 +216,6 @@ export function parseCombat(parsed: LogLine): ParsedCombat | null {
   if (parsed.category === COMBAT_DAMAGE_CATEGORY) {
     return parseCombatDamage(parsed) ?? parseCombatRevive(parsed);
   }
-  return null;
-}
-
-function parseVehicleLike(
-  kind: VehicleEventKind,
-  regex: RegExp,
-  parsed: LogLine,
-): ParsedVehicleEvent | null {
-  const match = regex.exec(parsed.message);
-  if (!match?.groups) return null;
-  const attacker = resolveAttacker(match.groups.attacker ?? '', match.groups.ids);
-  const damageValue = Number(match.groups.damage);
-  return {
-    kind,
-    ts: parsed.ts.toISOString(),
-    tick: parsed.tick,
-    attacker,
-    victimVehicle: match.groups.victim ?? '',
-    attackerVehicle: null,
-    weapon: match.groups.weapon ?? null,
-    damage: Number.isFinite(damageValue) ? damageValue : null,
-  };
-}
-
-export function parseVehicleDamage(parsed: LogLine): ParsedVehicleEvent | null {
-  if (parsed.category !== COMBAT_DAMAGE_CATEGORY) return null;
-  return parseVehicleLike('vehicle_damage', VEHICLE_DAMAGE, parsed);
-}
-
-export function parseVehicleDestroy(parsed: LogLine): ParsedVehicleEvent | null {
-  if (parsed.category !== COMBAT_TRACE_CATEGORY) return null;
-  return parseVehicleLike('vehicle_destroyed', VEHICLE_DESTROY, parsed);
-}
-
-export function parseCombatVehicle(parsed: LogLine): ParsedVehicleEvent | null {
-  if (parsed.category === COMBAT_TRACE_CATEGORY) return parseVehicleDestroy(parsed);
-  if (parsed.category === COMBAT_DAMAGE_CATEGORY) return parseVehicleDamage(parsed);
   return null;
 }
 
