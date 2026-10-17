@@ -46,6 +46,7 @@ These tables grow for the life of the installation. Each is either a record the 
 | `moderation_actions`, `player_notes`, `player_reports`, `ban_appeals` | Moderation record | moderator activity |
 | `player_name_history`, `player_ip_history`, `player_daily_presence`, `server_daily_stats`, per-player weapon, vehicle and kit statistics | Deduplicated or aggregated per player, bounded by the number of players | distinct players |
 | `player_api_tokens` | Revoked tokens are kept for the audit foreign key; the list endpoint returns the 50 newest revoked | token churn |
+| `remote_list_tokens` | Revoked tokens are kept for the audit trail | tokens an operator creates |
 | `chat_messages`, `combat_events`, `player_sessions` | Kept unless the opt-in window above is set | in-game chat volume, kills and damage, player joins |
 
 `audit_log` needs the archiver before it can be trimmed, because deleting rows breaks the hash chain that `scripts/verify-audit-chain.ts` verifies.
