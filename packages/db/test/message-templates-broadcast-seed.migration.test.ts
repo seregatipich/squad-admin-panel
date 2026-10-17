@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
 
 /**
- * 0155 seeds server-wide message templates so the broadcast composer, which hides every
+ * 0156 seeds server-wide message templates so the broadcast composer, which hides every
  * `{player}` template, has something to offer (#189).
  */
 
@@ -42,7 +42,7 @@ afterAll(async () => {
   await sql?.end({ timeout: 5 });
 });
 
-describeIfDb('0155 broadcast template seed', () => {
+describeIfDb('0156 broadcast template seed', () => {
   it('inserts six enabled, author-less templates that address no single player', async () => {
     await inRolledBackTx(async (tx) => {
       await tx`DELETE FROM message_templates`;
