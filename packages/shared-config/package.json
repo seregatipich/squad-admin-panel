@@ -39,6 +39,11 @@
       "development": "./src/banned-ips.ts",
       "default": "./dist/banned-ips.js"
     },
+    "./message-tokens": {
+      "types": "./dist/message-tokens.d.ts",
+      "development": "./src/message-tokens.ts",
+      "default": "./dist/message-tokens.js"
+    },
     "./metrics-pack": {
       "types": "./dist/metrics-pack.d.ts",
       "development": "./src/metrics-pack.ts",

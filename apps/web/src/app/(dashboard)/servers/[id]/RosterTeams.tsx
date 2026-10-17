@@ -43,6 +43,8 @@ import { LeaderCrown, SquadCrown } from './squad-crown';
 
 export interface RosterRowsProps {
   serverId: string;
+  /** Display name of the server; fills `{server}` in message templates. */
+  serverName?: string;
   canChat: boolean;
   /** Squad `forceteamchange`: shows «Распустить отряд» in a squad header. */
   canSquadActions: boolean;
@@ -156,6 +158,7 @@ function pluralize(count: number, forms: readonly [string, string, string]): str
 function SquadGroupRows({
   group,
   serverId,
+  serverName,
   canChat,
   canSquadActions,
   onSquadAction,
@@ -275,6 +278,7 @@ function SquadGroupRows({
                   onClick={() =>
                     onMessageSquad({
                       serverId,
+                      serverName: serverName ?? null,
                       // biome-ignore lint/style/noNonNullAssertion: guarded by `messageable`
                       teamId: group.team_id!,
                       // biome-ignore lint/style/noNonNullAssertion: guarded by `messageable`
@@ -294,6 +298,7 @@ function SquadGroupRows({
           key={player.eos_id}
           player={player}
           serverId={serverId}
+          serverName={serverName}
           canChat={canChat}
           canBulk={canBulk}
           abilities={abilities}
@@ -345,6 +350,7 @@ function TimeOnServer({ firstSeenAt }: { firstSeenAt: string | null }) {
 function RosterRow({
   player,
   serverId,
+  serverName,
   canChat,
   canBulk,
   abilities,
@@ -357,6 +363,7 @@ function RosterRow({
 }: {
   player: RosterPlayer;
   serverId: string;
+  serverName: string | undefined;
   canChat: boolean;
   canBulk: boolean;
   abilities: ReturnType<typeof quickAbilities>;
@@ -526,6 +533,7 @@ function RosterRow({
             name={player.name}
             canChat={canChat}
             serverId={serverId}
+            {...(serverName ? { serverName } : {})}
             variant="icon"
           />
         </div>

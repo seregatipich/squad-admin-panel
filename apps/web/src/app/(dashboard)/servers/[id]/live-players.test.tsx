@@ -861,6 +861,68 @@ describe('LivePlayers — шаблоны в окне модерации', () => 
   );
 });
 
+describe('LivePlayers — шаблоны в личном и отрядном сообщении', () => {
+  const template = {
+    id: 't-1',
+    title: 'Правила',
+    body: '{player}, правила сервера {server}',
+    category: 'warn',
+    locale: 'ru',
+    sort_order: 0,
+    is_enabled: true,
+    created_by: null,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify(String(url).includes('message-templates') ? [template] : ROSTER),
+          ),
+        ),
+      ),
+    );
+  });
+
+  it(
+    'names the server in a direct message built from a {server} template',
+    async () => {
+      render(<LivePlayers serverId="srv-1" serverName="Deadline Training" canChat />);
+      await screen.findByText('Leader');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Сообщение игроку: Leader' }));
+      fireEvent.click(await screen.findByRole('button', { name: /правила/i }));
+
+      expect(screen.getByPlaceholderText(/текст сообщения/i)).toHaveValue(
+        'Leader, правила сервера Deadline Training',
+      );
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'names the server in a squad message built from a {server} template',
+    async () => {
+      render(<LivePlayers serverId="srv-1" serverName="Deadline Training" canChat />);
+      await screen.findByText('Leader');
+
+      fireEvent.click(
+        screen.getAllByRole('button', { name: /Сообщение отряду/ })[0] as HTMLElement,
+      );
+      fireEvent.click(await screen.findByRole('button', { name: /правила/i }));
+
+      expect(screen.getByPlaceholderText(/текст сообщения/i)).toHaveValue(
+        'Cmd, правила сервера Deadline Training',
+      );
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
 describe('LivePlayers — устойчивость к ответам API', () => {
   async function submitWarn(reply: Response) {
     vi.stubGlobal(
