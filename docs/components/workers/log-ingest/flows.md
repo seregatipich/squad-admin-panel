@@ -44,7 +44,7 @@ For each line:
 
 ## Combat & vehicle events
 
-`combat_*` and `vehicle_*` commands are recorded by `src/combat/store.ts` (`recordCombatBatch`). A busy server logs 5-15 damage lines a second, so each server's lines go through a `CombatBatcher` (`src/combat/batcher.ts`): flush when 100 lines wait or 200 ms after the first, one batch at a time, oldest first, new lines collecting meanwhile. At 500 waiting lines further lines are dropped and counted (one `combat backlog full, dropped events` warning per 10 s window with `dropped`).
+`combat_*` and `vehicle_*` commands are recorded by `src/combat/store.ts` (`recordCombatBatch`). A busy server logs 5-15 damage lines a second, so each server's lines go through a `CombatBatcher` (`src/combat/batcher.ts`): flush when 100 lines wait or 200 ms after the first, one batch at a time, oldest first, new lines collecting meanwhile. From 250 waiting lines damage lines (`combat_damage`, `vehicle_damage`) are shed first, so wounds, deaths and revives keep their room; at 500 waiting lines every further line is dropped and counted (one `combat backlog full, dropped events` warning per 10 s window with `dropped`).
 
 Per batch (`flushCombatLines`; a failing batch retries each line alone):
 
@@ -54,8 +54,39 @@ Per batch (`flushCombatLines`; a failing batch retries each line alone):
 
 The generic `events` row stays as the idempotency anchor (`combat_events` has no unique key; adding one to a partitioned table this size is not possible in a migration) and for the match-end roster (`src/match-roster/combat.ts`) and the events journal. `wound`/`revive` rows move no aggregate. `player_sessions` is written by worker-rcon, see [../rcon/data-model.md](../rcon/data-model.md). Cost of 95 damage lines (`test/log-ingest/combat-batch.integration.test.ts`): 760 SQL statements and 190 Redis commands one by one, 20 and 96 batched.
 
+### Line shapes and their evidence
+
+The combat rules in `src/parser/combat.ts` were written against synthetic fixtures. Which shape each one reads, and where that shape comes from:
+
+| Rule | Shape read | Evidence |
+|---|---|---|
+| `Wound()` / `Die()` | `LogSquadTrace: [DedicatedServer]ASQSoldier::Wound(): Player:<name> KillingDamage=-<n> from <controller> (Online IDs: ... \| Contoller ID: ...) caused by <pawn or weapon>_C` | 37k stored rows from a live server; public SquadTS fixtures |
+| `ActualDamage` | `LogSquad: Player:<name> ActualDamage=<n> from <name> (Online IDs: ... \| Player Controller ID: ...)caused by <weapon>_C`, with or without a space before `caused by` (#190) | SquadJS `player-damaged.js`; the space-less form is not captured from the owner's servers |
+| `OnPossess` / `OnUnPossess` | `LogSquadTrace: [DedicatedServer]ASQPlayerController::OnPossess(): PC=<name> (Online IDs: ...) Pawn=<pawn>_C_<n>`, or `... Entered Vehicle Pawn=... (Asset Name = ...) Seat Number=<n>` and `Exited Vehicle`; the bare `LogSquad: OnPossess()` form of the fixtures stays accepted (#181) | SquadJS `player-possess.js`, `squad-logs` `playerPossess.ts` / `vehicleSeat.ts`; not captured from the owner's servers |
+| `TraceAndMessageClient()` vehicle health lines | `SQVehicleSeat::TakeDamage[...] <actor>_C_<n> for <damage> damage`, and `<actor or occupant>: <damage> damage taken by causer <causer>_C_<n> instigator (Online Ids: <name>) EOS: ... steam: ... health remaining <n>`, optionally behind `ASQVehicleSeat::` (#193) | public captures (squad-layer-manager 2026-09-27, SquadTS 2025-02-13), `squad-logs` `vehicleDamaged.ts`; not captured from the owner's servers |
+
+### Weapon of a death (#184, #195)
+
+Squad writes the victim's own soldier pawn class (`BP_Soldier_RU_Medic_C_<n>`) after `caused by` on the `Die()` line of a player who was downed first; the weapon is on the preceding `Wound()` line. `LogIngestor` keeps one `WoundTracker` entry per victim name (`src/parser/wounds.ts`): the last wound by a real weapon, with its attacker, the vehicle the attacker occupied at that moment and the time. A `combat_death` whose cause is a pawn class (`^BP_Soldiers?_`) from the same attacker within 300 s of that wound, with no `combat_revive` of the victim in between, gets `resolvedWeapon` and the wound-time `attackerVehicle`. `weapon` keeps the raw token, so `deterministicEventId` and replays are unchanged. The store writes the resolved weapon to `combat_events.weapon`, the dossier event, the live frame and `events.payload.weapon`, and the raw token to `events.payload.cause`. The state sits in the ingestor, in front of the batcher, so it does not depend on which lines the batcher drops; it is lost when the ingestor is re-created (the death then keeps its raw cause and still counts as a kill).
+
+A `Wound()` whose cause is a pawn class names no weapon: it is stored with `weapon = NULL` (raw token in `payload.cause`), and with `damage = 0` it is neither a teamkill nor a wound credit in `match_players`. Deaths with no attacker (`from nullptr`) are not credited to anyone; whether a bleed-out should credit the last wounder is an open product decision (#195).
+
+Teamkill counters never count a row whose attacker is the victim, whatever `is_teamkill` says: the dossier folds and SQL recomputations, the match roster (`aggregateCombatStats`), `server_daily_stats` and the teamkill API (`apps/api/src/lib/teamkill-sql.ts`).
+
+### Vehicle destruction (#193)
+
+Squad prints no "vehicle destroyed" line, and the former `ASQVehicle::Die(): Vehicle:` and `Vehicle: ActualDamage` rules matched only invented fixtures; they were removed. `VehicleDestroyDetector` (`src/parser/vehicle-health.ts`, owned by `LogIngestor`) emits one `vehicle_destroyed` for the hit that takes a vehicle's health from above zero to zero or below, using the `health remaining` of the hit line. The health before the hit is the tracked value, or `remaining + damage` for a vehicle not seen before, which also keeps a wreck that keeps taking damage (and a re-attached ingestor that lost its state) from being counted again. The subject of the line is the vehicle actor when it is empty and the occupant's name when crewed; for a crewed vehicle the actor comes from the `TakeDamage` line with the same damage at most one second earlier, and a crewed hit without it is ignored. The attacker is the instigator, or the last player who hit that vehicle when the instigator carries no ids (fire, collision). The class is the actor name without `_C_<n>`; the weapon is the causer class. No `vehicle_damage` rows are produced (a high-volume health line would compete with wounds and deaths for the batcher); the store still accepts that kind.
+
+The assumption that `damage taken` equals the health lost rests on one pair of public lines (`-130.00` then `50.00` damage then `-180.00`); a capture from our own servers should confirm it.
+
+The vehicle kept for a possessed player is the pawn class (for example `BP_M1A2_Turret_Woodland`), not the `Asset Name`; which of the two is the better key for `vehicle_catalog` is open until real lines are captured (#171, #181).
+
 ## Match open and close
 
+- Squad prints every `Match State Changed from X to Y` line twice, under `LogGameMode` and under `LogGameState`, a few milliseconds apart (captured on v10.3.1, `test/log-ingest/patterns.test.ts`). `LogIngestor` keeps the last target state `Y` and ignores a line whose `Y` equals it, whichever category comes first or when only one is logged, so a round yields one `match.started`, one `match.ended` and one `matches` row. The state resets on `LogWorld: Bringing World` and on a server exit (#191).
+- The layer comes only from `Bringing World` (classname, e.g. `Harju_RAAS_v1`). The `close` command carries it and `closeMatch` fills `layer`, `map` and `game_mode` when the row was opened without them. The human name on the ticket line (`Harju RAAS v1`) is never stored as the layer.
+- When the ingestor never saw the round start (it was re-created after a worker restart or a re-attach), `match.ended` and a server exit become a `close_server_down` with `startedAt = null`. The store closes the newest open round that began at or before the end line, so the replayed tail of the previous round cannot close the live one (#186). `CombatLookups.matchId` takes the newest round that started at or before a line and attaches the line only if that round had not ended; it never falls through to an older open row.
+- `handleMatchCommand` reports through `onOpenConflict` an `open` dropped because a round with the same `started_at` exists (logged as `match open dropped`).
 - On an `open` match command, `closeStaleMatches` (`src/match/store.ts`) closes the server's `matches` rows with `ended_at IS NULL` that started before the new match (`end_reason='server_restarted'`, `ended_at` = new match start). Rows starting at or after it are untouched, so a replayed older `open` cannot close the live round.
 - On `close` / `close_server_down`, `handleMatchClose` (`src/match-roster/store.ts`) writes one `match_players` row per player with at least 60 s of play: `joined_at`/`left_at`/`play_seconds` from overlapping `player_sessions`; `team` and `squad_name` from `rcon:roster:{id}` and `rcon:squads:{id}`, only for players online at close (others, and squads missing from `rcon:squads`, stay `null`); a snapshot polled outside `[started_at, ended_at + 120 s]` is ignored; if Redis is down the rows are written with `null` placements. Kills, deaths and the rest come from combat `events` (`applyMatchCombatStats`).
 

@@ -235,7 +235,16 @@ function setup({
         combatLookups.invalidateMatch(serverId);
         matchChain = inFlightWork.track(
           matchChain
-            .then(() => handleMatchCommand(db, redis, command, { seedThreshold }))
+            .then(() =>
+              handleMatchCommand(db, redis, command, {
+                seedThreshold,
+                onOpenConflict: (opened) =>
+                  log.warn(
+                    { serverId, startedAt: opened.startedAt },
+                    'match open dropped: a round with the same start already exists',
+                  ),
+              }),
+            )
             .then(async () => {
               await handleMatchClose(db, redis, command);
             })

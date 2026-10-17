@@ -6,7 +6,7 @@ Run it deliberately, in a quiet window, from a checkout of the repository that h
 
 ## Why it is needed
 
-Before commit `7a87b751` a death whose victim is the attacker (own grenade, own vehicle wreck) was counted as a kill in `player_weapon_stats.kills` and `player_vehicle_stats.kills`, so older rows may be too high. New events add no drift; only old rows need correcting.
+Rows that older log-ingest releases wrote wrongly (self hits flagged as teamkills, kills credited to a pawn class) are repaired first by [log-ingest-data-repair.md](./log-ingest-data-repair.md), so the rebuild runs once. Before commit `7a87b751` a death whose victim is the attacker (own grenade, own vehicle wreck) was counted as a kill in `player_weapon_stats.kills` and `player_vehicle_stats.kills`, so older rows may be too high. New events add no drift; only old rows need correcting.
 
 ## What the repair rewrites
 

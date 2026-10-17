@@ -6,7 +6,6 @@ import {
   type CombatRecordCommand,
   identityKey,
   parseCombat,
-  parseCombatVehicle,
   parsePossess,
   type VehicleRecordCommand,
 } from './combat.js';
@@ -25,6 +24,7 @@ import {
   SERVER_EXIT_CODE,
 } from './patterns.js';
 import { type ParsedReport, parseReportFromLogLine } from './report.js';
+import { VehicleDestroyDetector } from './vehicle-health.js';
 import {
   parseVoteBallot,
   parseVoteEnd,
@@ -32,6 +32,7 @@ import {
   VoteAssembler,
   type VoteRecordCommand,
 } from './vote.js';
+import { WoundTracker } from './wounds.js';
 
 const LOG_EVENT_NAMESPACE = '5f4df020-f9ac-5e7d-a813-bec3e6eb3b42';
 
@@ -76,6 +77,13 @@ export class LogIngestor {
   private readonly onCombat?: ((command: CombatRecordCommand) => void) | undefined;
   private readonly onVehicle?: ((command: VehicleRecordCommand) => void) | undefined;
   private readonly occupiedVehicleByPlayer = new Map<string, string>();
+  private readonly wounds = new WoundTracker();
+  private readonly vehicleDestroy = new VehicleDestroyDetector();
+  // Squad prints every `Match State Changed` line twice, under LogGameMode and
+  // under LogGameState a few milliseconds apart (squad v10.3.1 capture, see
+  // patterns.test.ts), so a transition is applied only when it changes the state.
+  // Reset on a new world and on a server exit, where the sequence starts over.
+  private matchState: string | null = null;
 
   constructor(params: {
     serverId: string;
@@ -162,6 +170,9 @@ export class LogIngestor {
         this.feedMatch(this.matchAssembler.onNewGame(newGame.layer, ts));
         this.feedVote(this.voteAssembler.onServerDown(ts));
         this.occupiedVehicleByPlayer.clear();
+        this.wounds.clear();
+        this.vehicleDestroy.clear();
+        this.matchState = null;
       }
       return events;
     }
@@ -215,6 +226,8 @@ export class LogIngestor {
       const ms = MATCH_STATE_CHANGED.exec(message);
       if (ms) {
         const [, from, to] = ms;
+        if (to === this.matchState) return events;
+        this.matchState = to ?? null;
         if (from === 'WaitingToStart' && to === 'InProgress') {
           events.push(this.build('match.started', ts, { from_state: from, to_state: to }));
           this.feedMatch(this.matchAssembler.onMatchStarted(ts));
@@ -260,6 +273,9 @@ export class LogIngestor {
         );
         this.feedVote(this.voteAssembler.onServerDown(ts));
         this.occupiedVehicleByPlayer.clear();
+        this.wounds.clear();
+        this.vehicleDestroy.clear();
+        this.matchState = null;
       }
       return events;
     }
@@ -341,7 +357,7 @@ export class LogIngestor {
     }
 
     if (this.onVehicle) {
-      const vehicle = parseCombatVehicle(parsed);
+      const vehicle = this.vehicleDestroy.observe(parsed);
       if (vehicle) {
         this.onVehicle({
           ...vehicle,
@@ -355,9 +371,12 @@ export class LogIngestor {
     if (this.onCombat) {
       const combat = parseCombat(parsed);
       if (combat) {
+        const attackerVehicle = this.attackerVehicleFor(combat.attacker);
+        const resolved = this.wounds.observe(combat, attackerVehicle);
         this.onCombat({
           ...combat,
-          attackerVehicle: this.attackerVehicleFor(combat.attacker),
+          attackerVehicle: resolved ? resolved.attackerVehicle : attackerVehicle,
+          ...(resolved ? { resolvedWeapon: resolved.weapon } : {}),
           serverId: this.serverId,
         });
       }

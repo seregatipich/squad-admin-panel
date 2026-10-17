@@ -1,6 +1,6 @@
 import { type DatabaseClient, matches } from '@squad/db';
 import { parseRconStatusCache, rconStatusKey } from '@squad/shared-types';
-import { and, eq, isNull, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt, lte, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import {
   deriveGameMode,
@@ -62,6 +62,8 @@ export interface CloseMatchParams {
   team1Tickets: number | null;
   team2Tickets: number | null;
   winner: MatchWinner | null;
+  /** Layer classname seen at round start; fills the row's layer, map and game mode when still empty. */
+  layer?: string | null;
 }
 
 export async function closeMatch(
@@ -83,6 +85,13 @@ export async function closeMatch(
       winner: params.winner,
       endReason: 'ended',
       durationSeconds,
+      ...(params.layer
+        ? {
+            layer: sql`coalesce(${matches.layer}, ${params.layer}::text)`,
+            map: sql`coalesce(${matches.map}, ${deriveMap(params.layer)}::text)`,
+            gameMode: sql`coalesce(${matches.gameMode}, ${deriveGameMode(params.layer)}::text)`,
+          }
+        : {}),
     })
     .where(
       and(
@@ -98,9 +107,10 @@ export async function closeMatch(
 
 export interface CloseServerDownParams {
   serverId: string;
+  /** Start of the round to close; `null` closes the newest open round that began at or before `endedAt`. */
   startedAt: string | null;
   endedAt: string;
-  endReason: 'server_crashed' | 'server_restarted';
+  endReason: 'ended' | 'server_crashed' | 'server_restarted';
 }
 
 export async function closeServerDown(
@@ -126,6 +136,23 @@ export async function closeServerDown(
     return { closed: rows.length > 0 };
   }
 
+  // The ingestor lost the round's start (re-attached mid-round), so only the
+  // database knows which row is open. Never close a round that began after the
+  // end line: every re-attach replays the last lines of the log, including the
+  // previous round's end, while the current round is already open (#186).
+  const [open] = await db
+    .select({ id: matches.id })
+    .from(matches)
+    .where(
+      and(
+        eq(matches.serverId, params.serverId),
+        isNull(matches.endedAt),
+        lte(matches.startedAt, endedAt),
+      ),
+    )
+    .orderBy(desc(matches.startedAt))
+    .limit(1);
+  if (!open) return { closed: false };
   const rows = await db
     .update(matches)
     .set({
@@ -134,7 +161,7 @@ export async function closeServerDown(
       endReason: params.endReason,
       durationSeconds: sql`floor(extract(epoch from (${endedAt.toISOString()}::timestamptz - ${matches.startedAt})))::int`,
     })
-    .where(and(eq(matches.serverId, params.serverId), isNull(matches.endedAt)))
+    .where(and(eq(matches.id, open.id), isNull(matches.endedAt)))
     .returning({ id: matches.id });
   return { closed: rows.length > 0 };
 }
@@ -179,7 +206,11 @@ export async function handleMatchCommand(
   db: DatabaseClient,
   redis: MatchRedis | null,
   command: MatchCommand,
-  options: { seedThreshold: number },
+  options: {
+    seedThreshold: number;
+    /** Called when an `open` was dropped because a round with the same start already exists. */
+    onOpenConflict?: (command: Extract<MatchCommand, { kind: 'open' }>) => void;
+  },
 ): Promise<void> {
   if (command.kind === 'open') {
     await closeStaleMatches(db, {
@@ -188,13 +219,14 @@ export async function handleMatchCommand(
       endedAt: command.startedAt,
     });
     const statusValue = redis ? await redis.get(rconStatusKey(command.serverId)) : null;
-    await openMatch(db, {
+    const { inserted } = await openMatch(db, {
       serverId: command.serverId,
       startedAt: command.startedAt,
       layer: command.layer,
       onlineCount: parseRconStatusCache(statusValue)?.player_count ?? null,
       seedThreshold: options.seedThreshold,
     });
+    if (!inserted) options.onOpenConflict?.(command);
     return;
   }
 
@@ -208,6 +240,7 @@ export async function handleMatchCommand(
       team1Tickets: command.team1Tickets,
       team2Tickets: command.team2Tickets,
       winner: command.winner,
+      layer: command.layer ?? null,
     });
     return;
   }

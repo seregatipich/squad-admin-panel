@@ -109,6 +109,24 @@ describe('DossierVehiclesTab', () => {
     expect(within(rows[0] as HTMLElement).getByText('Брэдли')).toBeInTheDocument();
   });
 
+  it('picks the per-vehicle icon through the catalog id when the stored id is an engine class name (#171)', () => {
+    const bmp1: DossierVehicle = {
+      vehicle_asset_id: 'BP_BMP1_INS',
+      catalog_asset_id: 'BMP1',
+      name_en: 'BMP-1',
+      name_ru: 'БМП-1',
+      vehicle_class: 'IFV',
+      unlocalized: false,
+      kills: 3,
+      damage: null,
+    };
+    render(<DossierVehiclesTab vehicles={[bmp1]} vehicleKills={[]} />);
+
+    const row = screen.getAllByRole('row')[1];
+    expect(row?.querySelector('img')).toHaveAttribute('src', '/vehicles/map_trackedifv.webp');
+    expect(screen.getByTitle('BP_BMP1_INS')).toHaveTextContent('БМП-1');
+  });
+
   it('shows icons in the destroyed-vehicles table for both the vehicle and the weapon', () => {
     const kill: DossierVehicleKill = {
       ...KILL,
