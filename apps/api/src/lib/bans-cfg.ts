@@ -1,17 +1,10 @@
+import { parseBanLine } from '@squad/shared-config';
+
 /**
  * Pure line-surgery helper for the panel-managed `Bans.cfg`: removing every ban
  * line for a given player on unban/revert. Callers own reading the file via the
  * bridge and writing the result back through `writeVersion`.
  */
-
-// Optional "[admin prefix] " (anything up to "Banned:"), then
-// "Banned:<player id>:<unix-expiry>", then an optional "// comment" trailer used
-// as the ban reason. The id is a 17-digit SteamID64 or a 32-hex EOS id: the
-// panel bans by EOS id first, so the game writes `N/A Banned:<EOS>:<unix> //reason`.
-// The token is kept loose on purpose and compared for equality with the ids being
-// removed, so an unrelated line is never touched.
-const LINE_PATTERN =
-  /^(?<prefix>.*?)Banned:(?<id>[0-9A-Za-z]+):(?<expiry>\d+)\s*(?:\/\/\s*(?<comment>.*))?$/;
 
 /** Result of {@link removeBanLines}. */
 export interface RemoveBanLinesResult {
@@ -24,7 +17,8 @@ export interface RemoveBanLinesResult {
 }
 
 /**
- * Removes every `Banned:<id>:...` line for the given player ids from a Squad
+ * Removes every ban line (grammar: `parseBanLine` in `@squad/shared-config`, including the bare
+ * `<id>:<unix>` form) for the given player ids from a Squad
  * `Bans.cfg` body. Ids are compared case-insensitively, so an upper-case EOS id
  * written by another tool still matches.
  *
@@ -51,9 +45,8 @@ export function removeBanLines(
   const kept: string[] = [];
 
   for (const line of lines) {
-    const match = line.match(LINE_PATTERN);
-    const lineId = match?.groups?.id?.toLowerCase();
-    if (lineId !== undefined && wanted.has(lineId)) {
+    const parsed = parseBanLine(line);
+    if (parsed !== null && wanted.has(parsed.id)) {
       removed.push(line);
       continue;
     }

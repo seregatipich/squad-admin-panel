@@ -29,6 +29,11 @@
       "development": "./src/ban-length.ts",
       "default": "./dist/ban-length.js"
     },
+    "./bans-cfg": {
+      "types": "./dist/bans-cfg.d.ts",
+      "development": "./src/bans-cfg.ts",
+      "default": "./dist/bans-cfg.js"
+    },
     "./banned-names": {
       "types": "./dist/banned-names.d.ts",
       "development": "./src/banned-names.ts",

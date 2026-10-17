@@ -2,6 +2,7 @@ export * from './admins-config.js';
 export * from './ban-length.js';
 export * from './banned-ips.js';
 export * from './banned-names.js';
+export * from './bans-cfg.js';
 export * from './bridge-methods.js';
 export * from './chat-flag-rules.js';
 export * from './diag.js';
