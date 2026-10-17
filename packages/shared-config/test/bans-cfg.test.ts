@@ -1,0 +1,106 @@
+import { fc, test } from '@fast-check/vitest';
+import { describe, expect, it } from 'vitest';
+import { formatBanLine, parseBanLine } from '../src/bans-cfg.js';
+
+const STEAM = '76561198000000001';
+const EOS = '0123456789abcdef0123456789abcdef';
+
+describe('parseBanLine', () => {
+  it.each([
+    [
+      'prefixed Steam line',
+      `[Mod] Banned:${STEAM}:1791136110 //spam`,
+      'steam',
+      STEAM,
+      1791136110,
+      'Mod',
+      'spam',
+    ],
+    ['N/A permanent Steam line', `N/A Banned:${STEAM}:0 //perm`, 'steam', STEAM, 0, null, 'perm'],
+    ['N/A EOS line', `N/A Banned:${EOS}:1791136110 //test`, 'eos', EOS, 1791136110, null, 'test'],
+    [
+      'name-prefixed EOS line',
+      `SomePlayer Banned:${EOS}:0 //cheat`,
+      'eos',
+      EOS,
+      0,
+      'SomePlayer',
+      'cheat',
+    ],
+    [
+      'EOS without prefix or comment',
+      `Banned:${EOS}:1791136110`,
+      'eos',
+      EOS,
+      1791136110,
+      null,
+      null,
+    ],
+    [
+      'upper-case EOS',
+      `Admin Banned:${EOS.toUpperCase()}:0 //upper`,
+      'eos',
+      EOS,
+      0,
+      'Admin',
+      'upper',
+    ],
+    [
+      'bare Steam form',
+      `${STEAM}:1791136110 //bare steam`,
+      'steam',
+      STEAM,
+      1791136110,
+      null,
+      'bare steam',
+    ],
+    ['bare EOS form', `${EOS}:1791136110 //bare eos`, 'eos', EOS, 1791136110, null, 'bare eos'],
+    ['trailing carriage return', `Banned:${STEAM}:0 //x\r`, 'steam', STEAM, 0, null, 'x'],
+  ])('parses %s', (_label, line, idKind, id, expiryUnix, adminName, comment) => {
+    expect(parseBanLine(line)).toMatchObject({ idKind, id, expiryUnix, adminName, comment });
+  });
+
+  it.each([
+    ['blank line', ''],
+    ['whitespace only', '   '],
+    ['// comment', '// comment only'],
+    ['commented-out ban', `// Banned:${STEAM}:0`],
+    ['# comment', '# hash'],
+    ['non-numeric expiry', `Banned:${STEAM}:abc //bad`],
+    ['short id', 'Banned:12345:0'],
+    ['id glued to a longer digit run', `Banned:${STEAM}9:0`],
+    ['id glued to a leading letter run', `Banned:x${STEAM}:0`],
+    ['expiry beyond safe integers', `Banned:${STEAM}:99999999999999999999`],
+  ])('returns null for %s', (_label, line) => {
+    expect(parseBanLine(line)).toBeNull();
+  });
+
+  it('keeps the raw prefix for bracketed text', () => {
+    expect(parseBanLine(`[Mod] Banned:${STEAM}:0`)?.prefix).toBe('[Mod]');
+  });
+});
+
+describe('formatBanLine', () => {
+  it('writes the reason as a trailer and collapses line breaks', () => {
+    expect(formatBanLine({ id: STEAM, expiryUnix: 5, reason: 'a\r\nb' })).toBe(
+      `Banned:${STEAM}:5 // a b`,
+    );
+  });
+
+  it('omits the trailer without a reason', () => {
+    expect(formatBanLine({ id: EOS, expiryUnix: 0 })).toBe(`Banned:${EOS}:0`);
+    expect(formatBanLine({ id: EOS, expiryUnix: 0, reason: '  ' })).toBe(`Banned:${EOS}:0`);
+  });
+
+  test.prop([
+    fc.oneof(fc.stringMatching(/^[0-9]{17}$/), fc.stringMatching(/^[0-9a-f]{32}$/)),
+    fc.integer({ min: 0, max: 4_000_000_000 }),
+    fc.option(fc.stringMatching(/^[A-Za-z0-9 ,.!-]{1,40}$/), { nil: null }),
+  ])('parseBanLine reads back what formatBanLine wrote', (id, expiryUnix, reason) => {
+    const parsed = parseBanLine(formatBanLine({ id, expiryUnix, reason }));
+
+    expect(parsed?.id).toBe(id);
+    expect(parsed?.expiryUnix).toBe(expiryUnix);
+    expect(parsed?.comment).toBe(reason?.trim() || null);
+  });
+});

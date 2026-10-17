@@ -56,7 +56,9 @@ export function parseBanList(
   const result = parseWithAdapter(format, text, parserConfig);
   if (result.records.length === 0 && result.skipped > 0) {
     throw new Error(
-      `${format}: none of the ${result.skipped} rows parsed into a ban; check the source and its parser_config`,
+      `${format}: none of the ${result.skipped} rows parsed into a ban; check the source${
+        format === 'squad_bans_cfg' ? '' : ' and its parser_config'
+      }`,
     );
   }
   return result;

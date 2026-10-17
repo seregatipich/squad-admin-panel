@@ -85,6 +85,7 @@ describe('removeBanLines for EOS ids', () => {
     ['line with a player name prefix', `SomeName Banned:${eos}:1791136110 //spam`],
     ['permanent ban', `N/A Banned:${eos}:0 //perma`],
     ['no prefix and no comment', `Banned:${eos}:1791136110`],
+    ['bare EOS form from a hand edit', `${eos}:1791136110 //bare`],
     ['upper-case EOS id written by another tool', `Banned:${eos.toUpperCase()}:0 // other tool`],
   ])('removes the EOS line: %s', (_label, line) => {
     const content = ['// header', line, `Banned:${steam}:0 // other player`, ''].join('\n');
@@ -117,5 +118,28 @@ describe('removeBanLines for EOS ids', () => {
 
     expect(result.removed).toEqual([]);
     expect(result.content).toBe(line);
+  });
+});
+
+describe('removeBanLines for the bare Steam form and commented lines', () => {
+  const steam = '76561198000000001';
+
+  it('removes the bare <id>:<unix> form', () => {
+    const result = removeBanLines(
+      `${steam}:1791136110 //bare\nBanned:76561198000000002:0\n`,
+      steam,
+    );
+
+    expect(result.removed).toEqual([`${steam}:1791136110 //bare`]);
+    expect(result.content).toBe('Banned:76561198000000002:0\n');
+  });
+
+  it('keeps a commented-out ban line', () => {
+    const content = `// Banned:${steam}:0 // disabled\n`;
+
+    const result = removeBanLines(content, steam);
+
+    expect(result.removed).toEqual([]);
+    expect(result.content).toBe(content);
   });
 });
