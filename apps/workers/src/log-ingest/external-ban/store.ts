@@ -172,7 +172,7 @@ export async function handleExternalBanConnect(
           ? 'kick'
           : 'alert'
         : match.onMatch;
-    const kickEnqueued =
+    const kick =
       action === 'kick'
         ? await enqueueKick(
             redis,
@@ -180,7 +180,8 @@ export async function handleExternalBanConnect(
             payload.eos_id ?? payload.steam_id64,
             buildExternalBanKickMessage(match.sourceName, match.reason),
           )
-        : false;
+        : null;
+    const kickEnqueued = kick?.enqueued ?? false;
     if (action === 'kick' && kickEnqueued) kicked++;
     if (action === 'kick' && !kickEnqueued) await redis.del(cooldownKey(match));
 
@@ -195,6 +196,7 @@ export async function handleExternalBanConnect(
           source_id: match.sourceId,
           external_ban_id: match.externalBanId,
           kick_enqueued: kickEnqueued,
+          kick_outcome: kick?.outcome ?? null,
         },
       });
     }

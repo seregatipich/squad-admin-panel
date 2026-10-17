@@ -6,7 +6,12 @@
  * live here so a fix reaches all three.
  */
 import type { DatabaseClient } from '@squad/db';
-import { type EventEnvelope, enqueueRconCommand } from '@squad/shared-types';
+import {
+  dispatchRconCommand,
+  type EventEnvelope,
+  type RconDispatchLabel,
+  summarizeRconDispatch,
+} from '@squad/shared-types';
 import type Redis from 'ioredis';
 import { persistEventEnvelope } from './event-store.js';
 import { publish } from './publish.js';
@@ -18,6 +23,8 @@ const ESCALATION_WINDOW_SECONDS = 600;
 /** The kick after this many within the window counts as escalated. */
 const ESCALATION_KICK_THRESHOLD = 3;
 const LIVE_BUS_CHANNEL = 'live-bus';
+/** How long a connect-time kick waits for worker-rcon's result before it is recorded as pending. */
+const KICK_RESULT_WAIT_MS = 2_500;
 
 /**
  * Takes the enforcement cooldown for `key`.
@@ -49,26 +56,46 @@ export async function countKickAndCheckEscalation(
   return Number(counted?.[0]?.[1]) > ESCALATION_KICK_THRESHOLD;
 }
 
+/** What became of a connect-time kick; see {@link enqueueKick}. */
+export interface KickResult {
+  /**
+   * `true` when the kick was queued and is not known to have failed: the worker answered without
+   * a rejection, or has not answered yet. `false` for a queue fault, a command dropped before it
+   * reached the game (after one retry) and a kick the game rejected.
+   */
+  enqueued: boolean;
+  /** Final state of the dispatch, recorded in the ledger as `kick_outcome`. */
+  outcome: RconDispatchLabel;
+}
+
 /**
- * Queues an `AdminKick` for worker-rcon. A failure never aborts the caller: the
- * hit is still recorded, just without a kick.
+ * Queues an `AdminKick` for worker-rcon and reads the outcome. A command that was dropped before
+ * reaching the game (stale, client not connected) is re-sent once under a derived request id; an
+ * unanswered or ambiguous one is never re-sent. A failure never aborts the caller: the hit is
+ * still recorded, just without a kick.
  *
  * @param target - EOS id or SteamID64 to kick.
  * @param message - Kick reason shown to the player.
- * @returns `true` when the command was queued.
+ * @param waitMs - How long to wait for each attempt's result.
  */
 export async function enqueueKick(
-  redis: Pick<Redis, 'xadd'>,
+  redis: Pick<Redis, 'xadd' | 'get'>,
   serverId: string,
   target: string,
   message: string,
-): Promise<boolean> {
-  try {
-    await enqueueRconCommand(redis, serverId, { command: 'AdminKick', args: [target, message] });
-    return true;
-  } catch {
-    return false;
-  }
+  waitMs = KICK_RESULT_WAIT_MS,
+): Promise<KickResult> {
+  const dispatch = await dispatchRconCommand(
+    redis,
+    serverId,
+    { command: 'AdminKick', args: [target, message] },
+    { waitMs },
+  );
+  const outcome = summarizeRconDispatch(dispatch);
+  return {
+    enqueued: outcome === 'pending' || outcome === 'replied' || outcome === 'indeterminate',
+    outcome,
+  };
 }
 
 /**
