@@ -179,35 +179,28 @@ function singleLine(value: string | null): string {
 
 /**
  * Formats entries as the body of a remote ban list a Squad server pulls
- * through `RemoteBanListHosts.cfg`: one `<SteamID64>:<unix-expiry> //reason`
- * line per ban (`0` for permanent), the bare shape of Offworld's own global
- * list (`gamefiles.offworldindustries.net/squad/bans/global-bans.cfg`, which
- * the game loads on every server). Unlike {@link formatSquadBansCfg} there is
- * no `Banned:` prefix, because the game's remote-list reader is only known to
- * accept the bare form. Entries without a SteamID64 cannot be written in it
- * and are counted in a trailing comment instead of being dropped silently.
+ * through `RemoteBanListHosts.cfg`: one `<id>:<unix-expiry> //reason` line per
+ * id of every ban (`0` for permanent), where `<id>` is the SteamID64 or the
+ * 32-hex EOS id. A player known by both ids gets two lines, because the game
+ * matches a joining player by whichever id it checks. Verified on a Training
+ * server (game v10.6.2, 2026-10-17, issue #196 experiment E5): the remote-list
+ * reader accepts the bare steam form, the bare EOS form, the local
+ * `Banned:<id>:<expiry>` form and absolute expiries, and drops a line whose
+ * expiry has passed. The bare shape is also Offworld's own global list
+ * (`gamefiles.offworldindustries.net/squad/bans/global-bans.cfg`).
  *
  * @param entries - Active bans, as returned by {@link buildBanlistEntries}.
  * @returns The list body with CRLF line endings, as Squad writes its own files.
  */
 export function formatRemoteBanList(entries: readonly BanlistEntry[]): string {
   const lines: string[] = [];
-  let withoutSteamId = 0;
   for (const entry of entries) {
-    if (!entry.steamId64) {
-      withoutSteamId += 1;
-      continue;
-    }
     const unixExpiry = entry.expiresAt ? Math.floor(entry.expiresAt.getTime() / 1000) : 0;
     const reason = singleLine(entry.reason);
-    lines.push(
-      reason ? `${entry.steamId64}:${unixExpiry} //${reason}` : `${entry.steamId64}:${unixExpiry}`,
-    );
-  }
-  if (withoutSteamId > 0) {
-    lines.push(
-      `// ${withoutSteamId} ban(s) without a SteamID64 are not representable in this list`,
-    );
+    const trailer = reason ? ` //${reason}` : '';
+    for (const id of [entry.steamId64, entry.eosId]) {
+      if (id) lines.push(`${id}:${unixExpiry}${trailer}`);
+    }
   }
   return lines.length > 0 ? `${lines.join('\r\n')}\r\n` : '';
 }
