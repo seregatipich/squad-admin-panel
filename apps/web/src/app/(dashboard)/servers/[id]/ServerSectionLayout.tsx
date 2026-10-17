@@ -21,7 +21,6 @@ const SECTIONS: ReadonlyArray<{ path: string; label: string }> = [
   { path: '/configs', label: 'Конфиги' },
   { path: '/rotation', label: 'Ротация' },
   { path: '/rotation-calendar', label: 'Календарь ротации' },
-  { path: '/map-vote', label: 'Голосование за карту' },
   { path: '/schedule', label: 'Планировщик' },
   { path: '/events', label: 'События' },
   { path: '/combat-log', label: 'Боевой лог' },

@@ -17,6 +17,11 @@ import { players } from './players.js';
 /**
  * Ban-appeal portal queue. Resolution is best-effort at submit time, and approving an appeal
  * without a resolved player simply has no bans to revert.
+ *
+ * Retained for rollback compatibility only: the ban-appeal portal was removed from the panel, so
+ * the only remaining writer is the `worker-event-partition` retention sweep that clears old
+ * submitter IPs. A later migration drops the table once no release that still uses it can be
+ * rolled back to.
  */
 export const banAppeals = pgTable(
   'ban_appeals',

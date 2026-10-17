@@ -13,6 +13,13 @@ import {
 import { players } from './players.js';
 import { servers } from './servers.js';
 
+/**
+ * In-game votes parsed from the server log, with their ballots in `game_vote_ballots`.
+ *
+ * Retained for rollback compatibility only: the in-game vote journal was removed from the panel,
+ * so nothing reads or writes these tables any more. A later migration drops them once no release
+ * that still uses them can be rolled back to.
+ */
 export const gameVotes = pgTable(
   'game_votes',
   {

@@ -178,14 +178,6 @@ const FLAG_GATED_WRITES: ScopedRequest[] = [
     payload: () => ({ layer: 'ScopeProbe_Layer_v1' }),
   },
   {
-    name: 'map-vote candidates (squad changemap)',
-    method: 'PUT',
-    url: () => `/api/v1/servers/${randomUUID()}/map-vote/candidates`,
-    payload: () => ({
-      candidates: [{ layer: 'ScopeProbe_Layer_v1', weight: 1, enabled: true }],
-    }),
-  },
-  {
     name: 'rotation write (squad changemap)',
     method: 'PUT',
     url: () => `/api/v1/servers/${randomUUID()}/rotation`,
@@ -366,7 +358,6 @@ function panelReadsByScope(): Array<{ url: () => string; scope: string; allowed:
     ['player:view', 404, () => `/api/v1/reports/${missing()}/actions`],
     ['player:view', 200, () => '/api/v1/settings/economy'],
     ['player:view', 200, () => '/api/v1/suspects'],
-    ['player:view', 200, () => `/api/v1/players/${missing()}/vote-stats`],
     ['player:view', 200, () => `/api/v1/players/${missing()}/subscriptions`],
     // events:view — game data journals and statistics
     ['events:view', 200, () => '/api/v1/matches'],
@@ -375,14 +366,9 @@ function panelReadsByScope(): Array<{ url: () => string; scope: string; allowed:
     ['events:view', 404, () => `/api/v1/matches/${missing()}`],
     ['events:view', 200, () => '/api/v1/seasons'],
     ['events:view', 200, () => '/api/v1/statistics'],
-    ['events:view', 200, () => '/api/v1/analytics/votes'],
     // server:view — server-scoped reads
     ['server:view', 200, () => '/api/v1/layers'],
     ['server:view', 200, () => `/api/v1/servers/${missing()}/map`],
-    ['server:view', 200, () => `/api/v1/servers/${missing()}/map-vote`],
-    ['server:view', 200, () => `/api/v1/servers/${missing()}/map-vote/preview`],
-    ['server:view', 200, () => `/api/v1/servers/${missing()}/map-vote/versions`],
-    ['server:view', 200, () => `/api/v1/servers/${missing()}/map-vote/picks`],
     ['server:view', 404, () => `/api/v1/servers/${missing()}/rotation`],
     ['server:view', 404, () => `/api/v1/servers/${missing()}/rotation-schedule`],
     ['server:view', 404, () => `/api/v1/servers/${missing()}/scheduled-tasks`],

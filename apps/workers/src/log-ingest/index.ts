@@ -40,7 +40,6 @@ import { scheduleLogRetentionSweep } from './retention.js';
 import { tailSshLog } from './ssh-tail.js';
 import { tailContainerLogs } from './tail.js';
 import { listContainerTailTargets } from './tail-targets.js';
-import { handleVote } from './vote/store.js';
 import { WorkTracker } from './work-tracker.js';
 
 /** How often the GeoIP refresh is re-evaluated; the database itself is only re-downloaded weekly. */
@@ -52,7 +51,7 @@ const RECONCILE_INTERVAL_MS = 15_000;
 /** Pause between iterations of a stream consumer loop: the longest blocking read (`DEFAULT_BLOCK_MS`). */
 const CONSUMER_ITERATION_MS = 1_000;
 
-/** Longest shutdown waits for queued match/vote/report/combat work; the container grace period is 30 s. */
+/** Longest shutdown waits for queued match/report/combat work; the container grace period is 30 s. */
 const SHUTDOWN_DRAIN_MS = 10_000;
 
 function setup({
@@ -147,7 +146,7 @@ function setup({
   });
   const alertSink = sinkDepsFromEnv();
   const enforcement = { db, redis, log, bannedNameCache, bannedIpCache, externalBanCache };
-  // Match/vote/report/combat work runs behind each tail's queues; shutdown
+  // Match/report/combat work runs behind each tail's queues; shutdown
   // waits for it so it does not meet a closed Redis connection.
   const inFlightWork = new WorkTracker();
 
@@ -155,8 +154,7 @@ function setup({
     const { serverId, beaconPort } = wanted;
     log.info({ serverId, beaconPort, source: wanted.source.kind }, 'attaching log tail');
     let matchChain: Promise<void> = Promise.resolve();
-    let voteChain: Promise<void> = Promise.resolve();
-    // Serialized like voteChain/matchChain: two duplicate !report lines
+    // Serialized like matchChain: two duplicate !report lines
     // handled concurrently would otherwise race the dedup read-then-write
     // in report/store.ts (#63 finding 941).
     let reportChain: Promise<void> = Promise.resolve();
@@ -295,14 +293,6 @@ function setup({
             );
           })
           .catch((err) => log.error({ err: (err as Error).message }, 'chat reaction claim failed'));
-      },
-      onVote: (command) => {
-        voteChain = inFlightWork.track(
-          voteChain
-            .then(() => handleVote(db, redis, command))
-            .then(() => undefined)
-            .catch((err) => log.error({ err: (err as Error).message }, 'vote handling failed')),
-        );
       },
       onCombat: (command) => {
         void inFlightWork.track(combatBatcher.add({ type: 'combat', command }));

@@ -62,8 +62,8 @@ export default {
   },
   // Content-Security-Policy is not set here: it carries a per-request script
   // nonce, so `src/proxy.ts` builds it (`src/lib/csp.ts`) for every page.
-  // `no-referrer` rather than `strict-origin-when-cross-origin`: appeal links
-  // carry their token in the path (`/appeal/<token>`), and same-origin
+  // `no-referrer` rather than `strict-origin-when-cross-origin`: delegated upload
+  // links carry their token in the path (`/upload/<token>`), and same-origin
   // navigations would otherwise send the full URL as the Referer. The API's
   // CSRF guard does not need it (it reads `Origin` / `Sec-Fetch-Site`).
   // HSTS omits `includeSubDomains` and `preload`: those are irreversible-ish

@@ -355,29 +355,11 @@ export function SkullIcon(props: IconProps) {
   );
 }
 
-export function VoteIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <rect x="2.5" y="2.5" width="11" height="11" />
-      <path d="M5.5 8.2 7.2 9.9 10.5 6.2" />
-    </Icon>
-  );
-}
-
 export function FlagIcon(props: IconProps) {
   return (
     <Icon {...props}>
       <path d="M3.5 14V2.5" />
       <path d="M3.5 3h8l-1.5 3 1.5 3h-8" />
-    </Icon>
-  );
-}
-
-export function ScaleIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M8 2.5v11M4.5 13.5h7M3 5h10" />
-      <path d="M3 5 1.5 9.5h3ZM13 5l-1.5 4.5h3Z" />
     </Icon>
   );
 }

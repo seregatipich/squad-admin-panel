@@ -12,7 +12,7 @@ Roles have no `server_id`, and `players.role_id` is one global FK. Every role or
 
 ## Map rotation is panel-managed
 
-The panel owns "what plays next" (rotation pool, weekly profiles, seed windows, map-vote automation) and writes `LayerRotation.cfg` as a managed segment, the same pattern as `Admins.cfg`. Squad's native rotation pointer and `LayerVoting*.cfg` are not the source of truth; "next" is resolved through RCON (`ShowNextMap`) and the panel's schedule. Manual actions (set next, change now) are thin RCON wrappers and win over schedules. Why: Squad's native config has no concept of time, so scheduling must be panel-side, and two competing authorities would drift. Trade-off: if the panel is down at match end, the last synced list applies. The `layers` catalog is `packages/db/src/schema/layers.ts` (migrations 0042 and 0090 cite this decision).
+The panel owns "what plays next" (rotation pool, weekly profiles, seed windows) and writes `LayerRotation.cfg` as a managed segment, the same pattern as `Admins.cfg`. Squad's native rotation pointer and `LayerVoting*.cfg` are not the source of truth; "next" is resolved through RCON (`ShowNextMap`) and the panel's schedule. Manual actions (set next, change now) are thin RCON wrappers and win over schedules. Why: Squad's native config has no concept of time, so scheduling must be panel-side, and two competing authorities would drift. Trade-off: if the panel is down at match end, the last synced list applies. The `layers` catalog is `packages/db/src/schema/layers.ts` (migrations 0042 and 0090 cite this decision).
 
 ## Roles carry both panel access and in-game permissions; Admins.cfg is synthesized
 

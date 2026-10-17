@@ -107,22 +107,18 @@ export async function logQuietRouteFailure(
 const REDACTED = '[redacted]';
 /** Query parameters that carry a bearer credential (the public upload token). */
 const SENSITIVE_QUERY_PARAM_RE = /([?&]token=)[^&#]*/gi;
-/** Path segments that are themselves a credential (appeal tracking tokens). */
-const SENSITIVE_PATH_RE = /^(\/api\/v1\/public\/appeals\/)[^/?#]+/;
 
 /**
  * Masks credentials that travel in a request URL — `?token=` (the one-time
- * media upload token) and the `/api/v1/public/appeals/:token` tracking token —
- * so request logs and diagnostic events, which reach the panel's log stream
- * and export, never carry a usable token.
+ * media upload token and the remote list token) — so request logs and
+ * diagnostic events, which reach the panel's log stream and export, never
+ * carry a usable token.
  *
  * @param url The raw request URL (path and query).
  * @returns The URL with every token value replaced by `[redacted]`.
  */
 export function redactSensitiveUrl(url: string): string {
-  return url
-    .replace(SENSITIVE_PATH_RE, `$1${REDACTED}`)
-    .replace(SENSITIVE_QUERY_PARAM_RE, `$1${REDACTED}`);
+  return url.replace(SENSITIVE_QUERY_PARAM_RE, `$1${REDACTED}`);
 }
 
 interface LoggedRequest {
