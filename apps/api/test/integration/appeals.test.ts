@@ -1025,6 +1025,55 @@ describeIfDb('PATCH /api/v1/appeals/:id (status transitions)', () => {
     }
   });
 
+  // Regression: an enforced ban on an external server cannot be lifted from the panel; approving
+  // must refuse before the first server is unbanned, not leave the appeal half-reverted.
+  it('refuses to approve when an external server still enforces a ban, reverting nothing', async () => {
+    const steamId64 = testSteamId(987198);
+    const appealId = await openAppeal(steamId64, 'AppealTarget198');
+    const [player] = await h.db
+      .select({ id: players.id })
+      .from(players)
+      .where(eq(players.steamId64, steamId64))
+      .limit(1);
+    if (!player) throw new Error('appellant player missing');
+
+    const externalServerId = uuidv7();
+    await h.db.insert(servers).values({
+      id: externalServerId,
+      displayName: 'Appeal External Server',
+      slug: `appeals-external-${externalServerId}`,
+      runtime: 'external',
+    });
+    await h.db.insert(moderationActions).values({
+      playerId: player.id,
+      serverId: externalServerId,
+      actionType: 'ban',
+      authorPlayerId: unbannerId,
+      reason: 'внешний сервер',
+      context: { ban_length: '0', ban_subject: 'eos' },
+    });
+
+    const res = await patch(appealId, { status: 'approved' });
+
+    expect(res.statusCode).toBe(409);
+    const body = res.json() as { error: string; partial_revert: unknown };
+    expect(body.error).toBe('external_server_unban_unsupported');
+    expect(body.partial_revert).toBeNull();
+    const bans = await h.db
+      .select({ revertedAt: moderationActions.revertedAt })
+      .from(moderationActions)
+      .where(
+        and(eq(moderationActions.playerId, player.id), eq(moderationActions.actionType, 'ban')),
+      );
+    expect(bans.length).toBeGreaterThanOrEqual(2);
+    expect(bans.every((ban) => ban.revertedAt === null)).toBe(true);
+    const [appeal] = await h.db
+      .select({ status: banAppeals.status })
+      .from(banAppeals)
+      .where(eq(banAppeals.id, appealId));
+    expect(appeal?.status).toBe('pending');
+  });
+
   it('publishes the decision to the applicant status page', async () => {
     const steamId64 = testSteamId(987191);
     await seedBannedPlayer(steamId64, 'AppealTarget191');

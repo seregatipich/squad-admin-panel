@@ -106,6 +106,8 @@ const UNBAN_ERROR_TEXT: Record<string, string> = {
   player_not_found: 'Игрок не найден.',
   bans_cfg_conflict: 'Файл банов изменяется параллельно. Повторите разбан.',
   bans_cfg_unavailable: 'Не удалось прочитать файл банов на сервере. Повторите позже.',
+  external_server_unban_unsupported:
+    'Это внешний сервер: панель не имеет доступа к его файлу банов и не может снять бан. Удалите строку игрока из Bans.cfg на самом сервере.',
 };
 
 /**

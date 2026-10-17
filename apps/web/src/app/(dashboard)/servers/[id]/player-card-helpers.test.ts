@@ -99,6 +99,12 @@ describe('describeUnbanError', () => {
     );
   });
 
+  it('tells the operator an external server ban must be removed on the server itself', () => {
+    const text = describeUnbanError(apiError(409, { error: 'external_server_unban_unsupported' }));
+    expect(text).toContain('внешний сервер');
+    expect(text).toContain('Bans.cfg');
+  });
+
   it('never leaks the raw API message', () => {
     const message = describeUnbanError(apiError(500, { error: 'boom' }));
     expect(message).not.toContain('/api/v1');
