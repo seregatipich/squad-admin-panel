@@ -113,9 +113,28 @@ describe('formatSquadBansCfg', () => {
     );
   });
 
-  it('skips entries without a steam_id64', () => {
+  it('publishes the EOS id of a player without a steam_id64', () => {
+    const eosId = '0123456789abcdef0123456789abcdef';
     const entries = buildBanlistEntries(
-      [row({ playerId: 'p1', steamId64: null, eosId: 'eos-1' })],
+      [row({ playerId: 'p1', steamId64: null, eosId })],
+      'all_active',
+      ISSUED_AT,
+    );
+    expect(formatSquadBansCfg(entries)).toBe(`Banned:${eosId}:0 // aimbot\n`);
+  });
+
+  it('publishes one line, the SteamID64, for a player who has both ids', () => {
+    const entries = buildBanlistEntries(
+      [row({ playerId: 'p1', eosId: '0123456789abcdef0123456789abcdef' })],
+      'all_active',
+      ISSUED_AT,
+    );
+    expect(formatSquadBansCfg(entries)).toBe('Banned:76561198000000001:0 // aimbot\n');
+  });
+
+  it('skips entries with neither id', () => {
+    const entries = buildBanlistEntries(
+      [row({ playerId: 'p1', steamId64: null, eosId: null })],
       'all_active',
       ISSUED_AT,
     );

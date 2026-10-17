@@ -121,20 +121,25 @@ describe('POST /api/v1/servers/:id/configs/:name/drift/revert (CFG-2 #64)', () =
     expect(resp.statusCode, resp.body).toBe(200);
     const body = resp.json<{ ok: boolean; unchanged: boolean; disk_repaired: boolean }>();
     expect(body.ok).toBe(true);
-    expect(body.unchanged).toBe(true);
-    expect(body.disk_repaired).toBe(true);
+    expect(body.unchanged).toBe(false);
 
     // byte-for-byte restore including CRLF.
     const disk = h.bridge.files.get(diskPath(id, 'Server.cfg'));
     expect(disk).toBeDefined();
     expect(Buffer.from(crlfTip, 'utf-8').equals(disk as Buffer)).toBe(true);
 
-    // Revert must NOT append a duplicate history row.
+    // The revert keeps the out-of-band disk bytes in history (a snapshot) before it re-applies the
+    // tip, so nothing the panel never recorded is destroyed.
     const versions = await h.db
-      .select({ id: configVersions.id })
+      .select({ content: configVersions.content })
       .from(configVersions)
-      .where(and(eq(configVersions.serverId, id), eq(configVersions.filename, 'Server.cfg')));
-    expect(versions).toHaveLength(1);
+      .where(and(eq(configVersions.serverId, id), eq(configVersions.filename, 'Server.cfg')))
+      .orderBy(configVersions.createdAt);
+    expect(versions.map((v) => v.content)).toEqual([
+      crlfTip,
+      '[SquadName]\nServerName="hacked"\n',
+      crlfTip,
+    ]);
 
     await assertAuditRow(h, {
       action: 'server.config.drift_revert',
@@ -435,5 +440,157 @@ describe('drift/reset guards (CFG-2 #64)', () => {
         expect(resp.json()).toEqual({ error });
       }
     }
+  });
+});
+
+describe('Bans.cfg is written by the game: whole-file overwrites are refused (#200)', () => {
+  const GAME_LINE = 'N/A Banned:0123456789abcdef0123456789abcdef:0 //added by AdminBan\n';
+
+  async function seedDriftedBansCfg(cookie: string) {
+    const id = await createServer(cookie);
+    const panelVersion = await putConfig(cookie, id, 'Bans.cfg', 'Banned:76561198000000001:0\n');
+    const withGameLine = `Banned:76561198000000001:0\n${GAME_LINE}`;
+    h.bridge.files.set(diskPath(id, 'Bans.cfg'), Buffer.from(withGameLine, 'utf-8'));
+    h.bridge.files.set(`${DEPOT_CONFIG_DIR}/Bans.cfg`, Buffer.from('', 'utf-8'));
+    return { id, panelVersion, withGameLine };
+  }
+
+  async function versionCount(id: string): Promise<number> {
+    const rows = await h.db
+      .select({ id: configVersions.id })
+      .from(configVersions)
+      .where(and(eq(configVersions.serverId, id), eq(configVersions.filename, 'Bans.cfg')));
+    return rows.length;
+  }
+
+  it('drift revert, reset to default and restore answer 409 game_written_file and change nothing', async () => {
+    const cookie = await login();
+    const { id, panelVersion, withGameLine } = await seedDriftedBansCfg(cookie);
+    const before = await versionCount(id);
+
+    const urls = [
+      `/api/v1/servers/${id}/configs/Bans.cfg/drift/revert`,
+      `/api/v1/servers/${id}/configs/Bans.cfg/reset-default`,
+      `/api/v1/servers/${id}/configs/Bans.cfg/restore/${panelVersion.version_id}`,
+    ];
+    for (const url of urls) {
+      const resp = await h.app.inject({ method: 'POST', url, headers: { cookie }, payload: {} });
+      expect(resp.statusCode, `${url}: ${resp.body}`).toBe(409);
+      expect(resp.json()).toEqual({ error: 'game_written_file' });
+    }
+
+    expect(h.bridge.files.get(diskPath(id, 'Bans.cfg'))?.toString('utf-8')).toBe(withGameLine);
+    expect(await versionCount(id)).toBe(before);
+  });
+
+  it('drift accept stays available and records the game-written lines', async () => {
+    const cookie = await login();
+    const { id, withGameLine } = await seedDriftedBansCfg(cookie);
+
+    const resp = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/servers/${id}/configs/Bans.cfg/drift/accept`,
+      headers: { cookie },
+      payload: {},
+    });
+
+    expect(resp.statusCode, resp.body).toBe(200);
+    const versions = await h.db
+      .select({ content: configVersions.content })
+      .from(configVersions)
+      .where(and(eq(configVersions.serverId, id), eq(configVersions.filename, 'Bans.cfg')));
+    expect(versions.map((v) => v.content)).toContain(withGameLine);
+  });
+});
+
+describe('no panel write destroys on-disk bytes that history never recorded (#200)', () => {
+  it('reset to default keeps the drifted disk bytes in history', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    await putConfig(cookie, id, 'MOTD.cfg', 'panel text\r\n');
+    h.bridge.files.set(diskPath(id, 'MOTD.cfg'), Buffer.from('edited over ssh\r\n', 'utf-8'));
+    h.bridge.files.set(`${DEPOT_CONFIG_DIR}/MOTD.cfg`, Buffer.from('depot motd\n', 'utf-8'));
+
+    const resp = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/servers/${id}/configs/MOTD.cfg/reset-default`,
+      headers: { cookie },
+      payload: {},
+    });
+
+    expect(resp.statusCode, resp.body).toBe(200);
+    const versions = await h.db
+      .select({ content: configVersions.content })
+      .from(configVersions)
+      .where(and(eq(configVersions.serverId, id), eq(configVersions.filename, 'MOTD.cfg')))
+      .orderBy(configVersions.createdAt);
+    expect(versions.map((v) => v.content)).toEqual([
+      'panel text\r\n',
+      'edited over ssh\r\n',
+      'depot motd\n',
+    ]);
+  });
+
+  it('restore keeps the drifted disk bytes in history', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    const first = await putConfig(cookie, id, 'MOTD.cfg', 'first\r\n');
+    await putConfig(cookie, id, 'MOTD.cfg', 'second\r\n');
+    h.bridge.files.set(diskPath(id, 'MOTD.cfg'), Buffer.from('edited over ssh\r\n', 'utf-8'));
+
+    const resp = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/servers/${id}/configs/MOTD.cfg/restore/${first.version_id}`,
+      headers: { cookie },
+      payload: {},
+    });
+
+    expect(resp.statusCode, resp.body).toBe(200);
+    const versions = await h.db
+      .select({ content: configVersions.content })
+      .from(configVersions)
+      .where(and(eq(configVersions.serverId, id), eq(configVersions.filename, 'MOTD.cfg')));
+    expect(versions.map((v) => v.content)).toContain('edited over ssh\r\n');
+    expect(h.bridge.files.get(diskPath(id, 'MOTD.cfg'))?.toString('utf-8')).toBe('first\r\n');
+  });
+
+  it.each([
+    ['CRLF without a final newline', 'a\r\nb'],
+    ['LF with a final newline', 'a\nb\n'],
+    ['an empty file', ''],
+    ['non-ASCII text', 'Привет\r\n'],
+  ])('snapshots %s byte-for-byte before an editor overwrite', async (_label, diskText) => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    await putConfig(cookie, id, 'MOTD.cfg', 'panel text\r\n');
+    h.bridge.files.set(diskPath(id, 'MOTD.cfg'), Buffer.from(diskText, 'utf-8'));
+
+    await putConfig(cookie, id, 'MOTD.cfg', 'newer panel text\r\n');
+
+    const versions = await h.db
+      .select({ content: configVersions.content })
+      .from(configVersions)
+      .where(and(eq(configVersions.serverId, id), eq(configVersions.filename, 'MOTD.cfg')))
+      .orderBy(configVersions.createdAt);
+    expect(versions.map((v) => v.content)).toEqual([
+      'panel text\r\n',
+      diskText,
+      'newer panel text\r\n',
+    ]);
+  });
+
+  it('does not add a snapshot when the disk already matches a recorded version', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    await putConfig(cookie, id, 'MOTD.cfg', 'first\r\n');
+    await putConfig(cookie, id, 'MOTD.cfg', 'second\r\n');
+
+    await putConfig(cookie, id, 'MOTD.cfg', 'third\r\n');
+
+    const versions = await h.db
+      .select({ content: configVersions.content })
+      .from(configVersions)
+      .where(and(eq(configVersions.serverId, id), eq(configVersions.filename, 'MOTD.cfg')));
+    expect(versions).toHaveLength(3);
   });
 });

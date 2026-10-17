@@ -14,6 +14,7 @@ import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { parseBanLengthToExpiry } from '../lib/banlist-publish.js';
 import { removeBanLines } from '../lib/bans-cfg.js';
 import { isFileNotFoundError } from '../lib/bridge-file-errors.js';
 import {
@@ -64,6 +65,12 @@ const actionBody = z.object({
 
 const revertBody = z.object({
   reason: z.string().trim().min(1).max(300),
+  /**
+   * Operator attestation that an enforced ban has no line the panel can remove (it was removed
+   * by hand, lives on a remote list or in another tool, or never reached the file) so only the
+   * ledger is reverted. Recorded in the `unban` context and the audit row.
+   */
+  acknowledge_ledger_only: z.boolean().optional(),
 });
 
 const actionAuthor = alias(players, 'action_author');
@@ -217,7 +224,15 @@ export interface UnbanPlayerParams {
   targetActionId: string;
   /** Extra `context` jsonb keys for the `unban` row (e.g. `appeal_id`). */
   extraContext?: Record<string, unknown>;
+  /**
+   * Explicit operator attestation allowing a ledger-only revert of an enforced ban whose line
+   * cannot be removed from `Bans.cfg` (see {@link unbanPlayerOnServer}).
+   */
+  acknowledgeLedgerOnly?: boolean;
 }
+
+/** Why an unban reverted the ledger without removing a `Bans.cfg` line. */
+export type LedgerOnlyReason = 'expired' | 'acknowledged';
 
 /** Outcome of {@link unbanPlayerOnServer}. */
 export type UnbanPlayerResult =
@@ -227,6 +242,7 @@ export type UnbanPlayerResult =
         | 'bans_cfg_conflict'
         | 'bans_cfg_unavailable'
         | 'already_reverted'
+        | 'ban_line_not_found'
         | 'external_server_unban_unsupported';
     }
   | {
@@ -235,12 +251,17 @@ export type UnbanPlayerResult =
       revertedActionIds: string[];
       removedLines: string[];
       reload: ReloadOutcome;
+      /** Set when no `Bans.cfg` line was removed and the ledger alone was reverted. */
+      ledgerOnlyReason: LedgerOnlyReason | null;
     };
 
 /**
  * Whether the player still has an account ban on `serverId` that the game enforces:
- * an active (not reverted) `ban` row whose `expires_at` is absent (permanent) or
- * in the future. An expired temporary ban no longer needs any file edit.
+ * an active (not reverted) `ban` row that is permanent or not yet expired. An expired
+ * temporary ban no longer needs any file edit.
+ *
+ * The expiry is `context.expires_at` when the row records it, otherwise it is derived from
+ * `context.ban_length` and the row's creation time (older rows have no `expires_at`).
  */
 async function hasEnforcedBan(
   app: FastifyInstance,
@@ -248,7 +269,7 @@ async function hasEnforcedBan(
   serverId: string,
 ): Promise<boolean> {
   const rows = await app.db
-    .select({ context: moderationActions.context })
+    .select({ context: moderationActions.context, createdAt: moderationActions.createdAt })
     .from(moderationActions)
     .where(
       and(
@@ -260,7 +281,14 @@ async function hasEnforcedBan(
     );
   const now = Date.now();
   return rows.some((row) => {
-    const expiresAt = (row.context as Record<string, unknown> | null)?.expires_at;
+    const context = (row.context ?? {}) as Record<string, unknown>;
+    const expiresAt =
+      'expires_at' in context
+        ? context.expires_at
+        : parseBanLengthToExpiry(
+            typeof context.ban_length === 'string' ? context.ban_length : null,
+            row.createdAt,
+          )?.toISOString();
     if (typeof expiresAt !== 'string') return true;
     const expiry = Date.parse(expiresAt);
     return Number.isNaN(expiry) || expiry > now;
@@ -317,17 +345,25 @@ async function readBansCfg(app: FastifyInstance, path: string): Promise<string |
  * The player's SteamID64 and EOS id are both matched: the panel bans by EOS id
  * first, so the game's own line is `Banned:<EOS>:...`.
  *
- * A file with no matching line, or no `Bans.cfg` at all, is left untouched —
- * no write is attempted — but the ledger is still updated, since the
- * database, not the file, is the source of truth for whether a player is
- * banned. A player with neither id has no representable `Bans.cfg` line, so
- * only the ledger is updated.
+ * A file with no matching line, or no `Bans.cfg` at all, is left untouched
+ * (no write is attempted). What happens next depends on whether the ban is
+ * still in force (permanent, or temporary and not yet expired): an expired ban
+ * needs no file edit and the ledger is reverted (`ledgerOnlyReason`
+ * `expired`); an enforced ban is refused with `ban_line_not_found` and the
+ * ledger is untouched, because the ban may be held elsewhere (remote list, other
+ * tool) or the line may use an id the panel does not know. The operator can
+ * attest that with `acknowledgeLedgerOnly`, which reverts the ledger alone and
+ * records `ledger_only_reason: acknowledged` and `ledger_only_ack_by` on the
+ * `unban` row. A player with neither id has no representable `Bans.cfg` line,
+ * so only the ledger is updated.
  *
  * An external server's `Bans.cfg` is not reachable from the panel (the bridge
  * only serves files of panel-hosted servers), so an enforced ban there cannot
  * be lifted: the unban is refused with `external_server_unban_unsupported` and
  * the ledger is untouched, instead of reporting a revert the game never saw.
- * Bans that already expired need no file edit and are reverted in the ledger.
+ * The same `acknowledgeLedgerOnly` attestation ("the operator removed the line
+ * by hand") reverts the ledger. Bans that already expired need no file edit and
+ * are reverted in the ledger.
  *
  * Any other `Bans.cfg` read failure (bridge down, timeout, socket error),
  * including the read that verifies a write, aborts with
@@ -342,7 +378,8 @@ async function readBansCfg(app: FastifyInstance, path: string): Promise<string |
  * @param app - The Fastify instance (`app.db`, `app.redis`, `app.bridge`).
  * @param params - The player, server, actor and reason for the unban.
  * @returns `{ ok: false, error: 'external_server_unban_unsupported' }` for an
- *   enforced ban on an external server, `{ ok: false, error: 'bans_cfg_conflict' }` when a concurrent
+ *   enforced ban on an external server, `{ ok: false, error: 'ban_line_not_found' }` when an
+ *   enforced ban on a panel-hosted server has no line in `Bans.cfg`, `{ ok: false, error: 'bans_cfg_conflict' }` when a concurrent
  *   editor kept winning the read-verify-write race, or
  *   `{ ok: false, error: 'bans_cfg_unavailable' }` when `Bans.cfg` could not
  *   be read. Either way the ledger is unchanged and no event is published,
@@ -363,6 +400,8 @@ export async function unbanPlayerOnServer(
 
   let removed: string[] = [];
   let reload: ReloadOutcome = { applied: false, reason: 'not_hot_reload' };
+  let ledgerOnlyReason: LedgerOnlyReason | null = null;
+  const acknowledged = params.acknowledgeLedgerOnly === true;
 
   const [server] = await app.db
     .select({ runtime: servers.runtime })
@@ -370,8 +409,10 @@ export async function unbanPlayerOnServer(
     .where(eq(servers.id, serverId))
     .limit(1);
   const external = server?.runtime === 'external';
-  if (external && (await hasEnforcedBan(app, params.playerId, serverId))) {
-    return { ok: false, error: 'external_server_unban_unsupported' };
+  const enforced = await hasEnforcedBan(app, params.playerId, serverId);
+  if (external) {
+    if (enforced && !acknowledged) return { ok: false, error: 'external_server_unban_unsupported' };
+    ledgerOnlyReason = enforced ? 'acknowledged' : 'expired';
   }
 
   if (playerIds.length > 0 && !external) {
@@ -382,6 +423,8 @@ export async function unbanPlayerOnServer(
       if (current === null) return { ok: false, error: 'bans_cfg_unavailable' };
       const result = removeBanLines(current, playerIds);
       if (result.removed.length === 0) {
+        if (enforced && !acknowledged) return { ok: false, error: 'ban_line_not_found' };
+        ledgerOnlyReason = enforced ? 'acknowledged' : 'expired';
         removed = [];
         conflict = false;
         break;
@@ -397,6 +440,8 @@ export async function unbanPlayerOnServer(
         params.actorIp,
       );
 
+      // The verify read must equal what was written: that leaves no line for any of the
+      // player's ids, and also catches an editor (or the game) re-adding one.
       const verify = await readBansCfg(app, path);
       if (verify === null) return { ok: false, error: 'bans_cfg_unavailable' };
       if (verify === result.content) {
@@ -431,6 +476,10 @@ export async function unbanPlayerOnServer(
       context: {
         removed_ban_lines: removed,
         reverted_action_ids: revertedActionIds,
+        ...(ledgerOnlyReason ? { ledger_only_reason: ledgerOnlyReason } : {}),
+        ...(ledgerOnlyReason === 'acknowledged'
+          ? { ledger_only_ack_by: params.actorPlayerId }
+          : {}),
         ...params.extraContext,
       },
     })
@@ -456,6 +505,7 @@ export async function unbanPlayerOnServer(
     revertedActionIds,
     removedLines: removed,
     reload,
+    ledgerOnlyReason,
   };
 }
 
@@ -757,6 +807,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         actorIp: req.ip,
         reason: req.body.reason,
         targetActionId: target.id,
+        acknowledgeLedgerOnly: req.body.acknowledge_ledger_only,
       });
       if (!result.ok) {
         reply.code(result.error === 'bans_cfg_unavailable' ? 502 : 409);
@@ -770,6 +821,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
           unban_action_id: result.unbanActionId,
           reverted_action_ids: result.revertedActionIds,
           reason: req.body.reason,
+          ledger_only_reason: result.ledgerOnlyReason,
         },
       };
 
@@ -783,6 +835,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         action: serializeActionRow(row),
         removed_lines: result.removedLines.length,
         reload: result.reload,
+        ledger_only_reason: result.ledgerOnlyReason,
       };
     },
   );

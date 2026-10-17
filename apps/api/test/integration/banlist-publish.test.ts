@@ -1,4 +1,5 @@
 import { moderationActions, players, roles } from '@squad/db/schema';
+import { parseBanLine } from '@squad/shared-config';
 import { eq, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -14,13 +15,6 @@ import {
   makeFakeBridge,
 } from './harness.js';
 
-// Mirrors the exact line grammar `parseSquadBansCfg` (CBAN-2,
-// apps/workers/src/ban-sync/adapters/squad-bans-cfg.ts) consumes — replicated
-// inline rather than importing the worker package (not a dependency of
-// @squad/api) to prove our squad_cfg output round-trips through it.
-const SQUAD_BANS_CFG_LINE_PATTERN =
-  /^(?<prefix>.*?)Banned:(?<steamId>\d{17}):(?<expiry>\d+)\s*(?:\/\/\s*(?<comment>.*))?$/;
-
 const OWNER_STEAM = testSteamId(110001);
 const MANAGER_STEAM = testSteamId(110002);
 const OUTSIDER_STEAM = testSteamId(110003);
@@ -29,7 +23,7 @@ const PERM_STEAM = testSteamId(110010);
 const FUTURE_STEAM = testSteamId(110011);
 const EXPIRED_STEAM = testSteamId(110012);
 const REVERTED_STEAM = testSteamId(110013);
-const EOS_ONLY_ID = 'eos-test-110014';
+const EOS_ONLY_ID = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
 
 let h: IntegrationHarness;
 let ownerCookie: string;
@@ -296,14 +290,15 @@ describeIfDb('GET /api/v1/public/banlist payload', () => {
 
     const lines = res.body.split('\n').filter((line) => line.length > 0);
     for (const line of lines) {
-      expect(line).toMatch(/^Banned:\d{17}:(0|\d+)( \/\/ .*)?$/);
+      expect(line).toMatch(/^Banned:(\d{17}|[0-9a-f]{32}):(0|\d+)( \/\/ .*)?$/);
     }
 
-    const bySteamId = new Map<string, RegExpMatchArray['groups']>();
+    // Every published line must parse back with the grammar the ban-sync adapter uses.
+    const bySteamId = new Map<string, { expiry: string }>();
     for (const line of lines) {
-      const match = SQUAD_BANS_CFG_LINE_PATTERN.exec(line);
-      expect(match?.groups).toBeTruthy();
-      bySteamId.set(match!.groups!.steamId as string, match!.groups);
+      const parsed = parseBanLine(line);
+      expect(parsed).toBeTruthy();
+      bySteamId.set(parsed!.id, { expiry: String(parsed!.expiryUnix) });
     }
 
     expect(bySteamId.has(String(PERM_STEAM))).toBe(true);
@@ -314,8 +309,10 @@ describeIfDb('GET /api/v1/public/banlist payload', () => {
     );
     expect(bySteamId.has(String(EXPIRED_STEAM))).toBe(false);
     expect(bySteamId.has(String(REVERTED_STEAM))).toBe(false);
-    // eos-only bans have no steam_id64 and cannot appear in squad_cfg output.
-    expect(lines.some((line) => line.includes('eos-only'))).toBe(false);
+    // A ban against a player with only an EOS id is published as an EOS line.
+    expect(lines.filter((line) => line.includes(EOS_ONLY_ID))).toEqual([
+      `Banned:${EOS_ONLY_ID}:0 // eos-only cheater`,
+    ]);
   });
 
   it('shares the built list between requests for a few seconds', async () => {

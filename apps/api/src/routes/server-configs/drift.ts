@@ -19,6 +19,7 @@ import type { DriftState } from '../../lib/server-configs/drift.js';
 import {
   DRIFT_SWEEP_FILES,
   driftGuardError,
+  gameWrittenFileError,
   readTipVersion,
 } from '../../lib/server-configs/drift.js';
 import { ConfigStaleBaseError, writeVersion } from '../../lib/server-configs/write.js';
@@ -161,6 +162,8 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
       if (guard) return reply.code(400).send({ error: guard });
       const forbidden = fileWriteForbidden(req, reply, req.params.name as AllowedConfigFile);
       if (forbidden) return forbidden;
+      const gameWritten = gameWrittenFileError(req.params.name);
+      if (gameWritten) return reply.code(409).send({ error: gameWritten });
       const tip = await readTipVersion(app, req.params.id, req.params.name);
       if (!tip) return reply.code(404).send({ error: 'version_not_found' });
       // A failing/absent read counts as drift: the repair below rewrites the
@@ -208,6 +211,8 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
       if (guard) return reply.code(400).send({ error: guard });
       const forbidden = fileWriteForbidden(req, reply, req.params.name as AllowedConfigFile);
       if (forbidden) return forbidden;
+      const gameWritten = gameWrittenFileError(req.params.name);
+      if (gameWritten) return reply.code(409).send({ error: gameWritten });
       let content: string;
       try {
         content = (await app.bridge.fileRead({ path: `${depotConfigDir()}/${req.params.name}` }))

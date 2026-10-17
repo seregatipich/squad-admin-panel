@@ -96,9 +96,11 @@ export class ExternalBanCache {
     for (const row of rows) {
       for (const identity of [row.steamId64, row.eosId]) {
         if (!identity) continue;
-        const matches = this.byIdentity.get(identity) ?? [];
+        // EOS ids are indexed and looked up lower-cased: another tool may publish them upper-case.
+        const key = identity.toLowerCase();
+        const matches = this.byIdentity.get(key) ?? [];
         matches.push(row);
-        this.byIdentity.set(identity, matches);
+        this.byIdentity.set(key, matches);
       }
     }
     this.loaded = true;
@@ -117,8 +119,8 @@ export class ExternalBanCache {
 
     const now = Date.now();
     const matches = [
-      ...(this.byIdentity.get(steamId64) ?? []),
-      ...(eosId ? (this.byIdentity.get(eosId) ?? []) : []),
+      ...(this.byIdentity.get(steamId64.toLowerCase()) ?? []),
+      ...(eosId ? (this.byIdentity.get(eosId.toLowerCase()) ?? []) : []),
     ].filter((row) => row.expiresAt === null || row.expiresAt.getTime() > now);
     return [...new Map(matches.map((row) => [row.externalBanId, row])).values()];
   }

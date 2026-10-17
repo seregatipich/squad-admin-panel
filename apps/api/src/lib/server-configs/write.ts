@@ -7,7 +7,7 @@ import {
   withAdminsCfgServerLock,
   withConfigFileLock,
 } from '@squad/db';
-import { serverCredentials, servers } from '@squad/db/schema';
+import { configVersions, serverCredentials, servers } from '@squad/db/schema';
 import { type AllowedConfigFile, configFileClass, resolveRconHost } from '@squad/shared-config';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -137,6 +137,62 @@ export async function writeVersion(
   return { ...response, reload };
 }
 
+/**
+ * Keeps the invariant that a panel write never replaces on-disk bytes whose sha256 is not already
+ * in `config_versions` for that file. Files with an external writer (the game appends to
+ * `Bans.cfg` on every `AdminBan`) or hand edits leave bytes the panel never recorded; without this
+ * snapshot a revert, reset, restore, conscious overwrite or unban would destroy them with no way
+ * back. The snapshot is appended as a `system` version before the incoming content, inside the
+ * file lock the caller holds.
+ *
+ * Nothing is recorded when the file is missing or unreadable, when the incoming content equals the
+ * disk, or when some version already holds the disk bytes.
+ */
+async function snapshotUnrecordedDisk(
+  app: FastifyInstance,
+  db: Pick<DatabaseClient, 'select' | 'insert'>,
+  input: {
+    serverId: string;
+    name: AllowedConfigFile;
+    incomingSha: Buffer;
+    authorPlayerId: string | null;
+    authorIp: string | null;
+  },
+): Promise<void> {
+  let onDisk: string;
+  try {
+    onDisk = (await app.bridge.fileRead({ path: configPath(input.serverId, input.name) })).content;
+  } catch {
+    return;
+  }
+  const diskSha = sha256(onDisk);
+  if (diskSha.equals(input.incomingSha)) return;
+
+  const [known] = await db
+    .select({ id: configVersions.id })
+    .from(configVersions)
+    .where(
+      and(
+        eq(configVersions.serverId, input.serverId),
+        eq(configVersions.filename, input.name),
+        eq(configVersions.sha256, diskSha),
+      ),
+    )
+    .limit(1);
+  if (known) return;
+
+  await appendConfigVersion(db, {
+    serverId: input.serverId,
+    name: input.name,
+    content: maskConfigSecrets(input.name, onDisk),
+    sha256: diskSha,
+    authorPlayerId: input.authorPlayerId,
+    authorLabel: 'system',
+    authorIp: input.authorIp,
+    message: 'snapshot of out-of-band disk content before overwrite',
+  });
+}
+
 async function persistVersion(
   app: FastifyInstance,
   db: Pick<DatabaseClient, 'select' | 'insert'>,
@@ -167,6 +223,13 @@ async function persistVersion(
   }
 
   const newSha = sha256(diskContent);
+  await snapshotUnrecordedDisk(app, db, {
+    serverId,
+    name,
+    incomingSha: newSha,
+    authorPlayerId,
+    authorIp,
+  });
   const appended = await appendConfigVersion(db, {
     serverId,
     name,
