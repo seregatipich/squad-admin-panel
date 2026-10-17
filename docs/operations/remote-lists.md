@@ -2,7 +2,7 @@
 
 A Squad server can pull its admin list and its ban lists from a URL instead of reading them from `Admins.cfg` / `Bans.cfg`. The panel serves both lists, so for a server that points at them **the panel writes neither file**. It works the same for container servers and for external servers, because nothing is written to the game host.
 
-Facts about the game side were read from a production server's configs and `SquadGame.log` (game v10.6.2, 2026-10-17); how they were gathered and what is still unproven is in issue #196.
+Facts about the game side were read from a production server's configs and `SquadGame.log` and then tested on a Training server (game v10.6.2, 2026-10-17); how they were gathered and what is still unproven is in issue #196.
 
 ## What the game does with the URLs
 
@@ -28,14 +28,15 @@ The response carries the ready URL (`.../api/v1/public/remote-lists/admins.cfg?t
 ## What is served
 
 - `admins.cfg`: the `Group=` / `Admin=` lines the panel builds for the managed segment of `Admins.cfg` (same generator, `buildManagedSegmentBody`), so a role or assignment change reaches the server on the next 5-minute fetch.
-- `bans.cfg`: every active panel ban that has a SteamID64, as `<steamid64>:<unix expiry> //reason` (`0` = permanent), the bare form Offworld's own global list uses. Expired and reverted bans are not listed. Bans of players known only by EOS id cannot be written in this form and are counted in a trailing `//` comment line. Whether the game accepts an EOS id in a remote list is not proven yet (issue #196, experiment E5).
+- `bans.cfg`: every active panel ban as `<id>:<unix expiry> //reason` (`0` = permanent), one line per id, so a player known by both a SteamID64 and an EOS id gets two lines and an EOS-only ban is listed too. The game accepts the bare SteamID64 and EOS forms, the `Banned:<id>:<expiry>` form and absolute expiries, and ignores a line whose expiry has passed (tested on Training). Expired and reverted bans are not listed.
 
 Both bodies use CRLF line endings, send `ETag` and answer `304` to `If-None-Match`. The endpoint is rate-limited to 120 fetches per minute per IP and answers `503` if Redis is down. Every rejection (unknown, revoked, wrong list kind) is the same `404`.
 
 ## Limits to know
 
-- A new ban reaches the game at the **next match start**. Kick the player right away (RCON `AdminKick`) or rely on the kick-on-join enforcement of `worker-log-ingest`; do not expect the list alone to remove a connected player.
-- What the game does when the URL is unreachable at match start (keeps the last list or drops it) is not proven (issue #196, experiment E3). Do not remove local `Bans.cfg` entries on that assumption.
+- A new ban reaches the game at the **next match start**: `AdminReloadServerConfig` re-fetches the admin list but not the ban lists (tested on Training). Kick the player right away (RCON `AdminKick`) and keep the kick-on-join enforcement of `worker-log-ingest`; do not expect the list alone to remove a connected player.
+- **An unreachable list lifts its bans.** When the URL answered 404, an empty body or too slowly at a match start, the game logged `Loaded 0 Unique Bans from Remote List` (tested on Training). Plan for the panel being down at a match start: the join-time enforcement above is the safety net, and the list should be served from the most available endpoint you have. Whether bans already in memory survive the failed fetch was not observed (it needs a joining player, issue #196 experiment E8).
+- The admin list is read about every 5 minutes; a group name with a space or a `#` and an EOS-id admin were counted as loaded (4 of 4), but whether their permissions resolve was not checked. The panel only emits group names without spaces or `#`.
 - RNSquadJS reads only the local `Admins.cfg`. A server with the sidecar keeps the config-sync segment until the sidecar can read the remote list.
 - The URL is a credential: it ends up in the game's logs and config files. Keep the config file's permissions tight, revoke and recreate the token if the file leaks.
 

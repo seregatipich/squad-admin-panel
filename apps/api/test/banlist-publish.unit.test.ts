@@ -267,7 +267,7 @@ describe('formatRemoteBanList', () => {
     ...overrides,
   });
 
-  it('writes the bare <steamid>:<expiry> //reason form with CRLF line endings', () => {
+  it('writes the bare <id>:<expiry> //reason form with CRLF line endings', () => {
     const expiresAt = new Date('2026-02-01T00:00:00.000Z');
     expect(
       formatRemoteBanList([
@@ -283,10 +283,22 @@ describe('formatRemoteBanList', () => {
     );
   });
 
-  it('counts the entries that have no SteamID64 in a trailing comment', () => {
-    expect(formatRemoteBanList([entry(), entry({ steamId64: null, eosId: 'a'.repeat(32) })])).toBe(
-      '76561198000000001:0 //aimbot\r\n// 1 ban(s) without a SteamID64 are not representable in this list\r\n',
+  it('writes an EOS-only ban as <eos>:<expiry>', () => {
+    const eosId = 'a'.repeat(32);
+    expect(formatRemoteBanList([entry({ steamId64: null, eosId })])).toBe(
+      `${eosId}:0 //aimbot\r\n`,
     );
+  });
+
+  it('writes one line per id when a player has both a SteamID64 and an EOS id', () => {
+    const eosId = 'b'.repeat(32);
+    expect(formatRemoteBanList([entry({ eosId })])).toBe(
+      `76561198000000001:0 //aimbot\r\n${eosId}:0 //aimbot\r\n`,
+    );
+  });
+
+  it('skips an entry that has neither id', () => {
+    expect(formatRemoteBanList([entry({ steamId64: null, eosId: null })])).toBe('');
   });
 
   it('is empty when there are no bans', () => {
