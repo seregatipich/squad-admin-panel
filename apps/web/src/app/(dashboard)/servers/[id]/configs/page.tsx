@@ -23,6 +23,7 @@ import {
   describeConfigError,
   encodeFile,
   type FileFormat,
+  gameWrittenBlockedReason,
   PANEL_MANAGED_FILE,
   PLAIN_FORMAT,
   RESET_EXCLUDED_FILES,
@@ -114,7 +115,8 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   const canRestart = hasPermission(me, 'server:restart');
   const driftBlockedReason = useCallback(
     (name: string, action: 'accept' | 'revert') =>
-      writeBlockedReason(permissions, name, action === 'accept' ? 'edit' : 'rollback'),
+      writeBlockedReason(permissions, name, action === 'accept' ? 'edit' : 'rollback') ??
+      (action === 'revert' ? gameWrittenBlockedReason(name) : null),
     [permissions],
   );
   const [restarting, setRestarting] = useState(false);
@@ -437,11 +439,14 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   const isManagedRotation = selected === 'LayerRotation.cfg' && content.includes(BEGIN_MARKER);
   const isManagedAdmins = selected === 'Admins.cfg' && managedSegmentLineRange(content) !== null;
   const showRestart = selectedFile?.behavior === 'requires_restart' && canRestart;
-  const showReset = selected !== null && !RESET_EXCLUDED_FILES.includes(selected);
+  const showReset =
+    selected !== null &&
+    !RESET_EXCLUDED_FILES.includes(selected) &&
+    gameWrittenBlockedReason(selected) === null;
   const { handleEditorMount, segmentNotice } = useManagedSegmentGuard(content, isManagedAdmins);
   const editBlockedReason = selected ? writeBlockedReason(permissions, selected, 'edit') : null;
   const rollbackBlockedReason = selected
-    ? writeBlockedReason(permissions, selected, 'rollback')
+    ? (writeBlockedReason(permissions, selected, 'rollback') ?? gameWrittenBlockedReason(selected))
     : null;
 
   const dialog = confirmation ? confirmationText(confirmation) : null;

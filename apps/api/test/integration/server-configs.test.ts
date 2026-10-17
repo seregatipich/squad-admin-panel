@@ -663,7 +663,10 @@ describe('PUT /api/v1/servers/:id/configs/:name', () => {
       .select()
       .from(configVersions)
       .where(and(eq(configVersions.serverId, id), eq(configVersions.filename, 'Server.cfg')));
-    expect(versions).toHaveLength(1);
+    // The pre-existing disk bytes were never recorded, so the winner snapshots them first.
+    expect(versions.map((v) => v.content).sort()).toEqual(
+      [winnerContent, 'original content'].sort(),
+    );
   });
 
   it('accepts a PUT whose base_sha256 still matches the file on disk', async () => {
@@ -983,19 +986,20 @@ describe('POST /api/v1/servers/:id/configs/:name/restore/:vid', () => {
     });
     expect(resp.statusCode).toBe(200);
     const body = resp.json<{ unchanged: boolean; disk_repaired?: boolean }>();
-    expect(body.unchanged).toBe(true);
-    expect(body.disk_repaired).toBe(true);
+    expect(body.unchanged).toBe(false);
 
     // Byte-for-byte, CRLF preserved — no newline normalization anywhere.
     const disk = h.bridge.files.get(`${PANEL_CONFIGS_ROOT}/${id}/ServerConfig/Server.cfg`);
     expect(disk).toBeDefined();
     expect(Buffer.from(crlf, 'utf-8').equals(disk as Buffer)).toBe(true);
 
+    // The tampered bytes are snapshotted before the tip is re-applied, so they stay recoverable.
     const versions = await h.db
-      .select({ id: configVersions.id })
+      .select({ content: configVersions.content })
       .from(configVersions)
-      .where(and(eq(configVersions.serverId, id), eq(configVersions.filename, 'Server.cfg')));
-    expect(versions).toHaveLength(1);
+      .where(and(eq(configVersions.serverId, id), eq(configVersions.filename, 'Server.cfg')))
+      .orderBy(configVersions.createdAt);
+    expect(versions.map((v) => v.content)).toEqual([crlf, 'tampered over ssh\n', crlf]);
   });
 });
 
