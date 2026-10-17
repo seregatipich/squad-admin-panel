@@ -61,6 +61,7 @@ Idempotent: installs the host bridge (`install-host-bridge.sh`), creates `data/`
 | `pnpm turbo run test` / `typecheck` | All workspaces; typecheck also runs `go build` on the bridge. |
 | `pnpm exec biome check .` | Lint and format (`--write` fixes). |
 | `pnpm verify:audit-chain` | Out-of-band hash-chain validation. |
+| `pnpm weapon-icon-coverage [--csv <file>] [--top <n>]` | Share of combat-log weapon classes that resolve to an icon and the most frequent ones that do not (needs `DATABASE_URL`, or a CSV snapshot). See [game-assets.md](../components/web/game-assets.md#coverage-report). |
 | `pnpm db:generate <slug> [--custom]` / `pnpm db:migrate` / `pnpm db:studio` | Migrations (generation needs no database; migrate needs `DATABASE_URL`). See [migrations.md](../operations/migrations.md) for what Drizzle cannot express. |
 | `pnpm --silent mint:owner-session -- --steam-id64 <id> --confirm-steam-id64 <id> --name <name>` | Promote a player to Owner and print a six-hour session token (needs `DATABASE_URL`; stdout is a secret). |
 

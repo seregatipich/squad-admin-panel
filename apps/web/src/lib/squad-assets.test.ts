@@ -73,6 +73,65 @@ describe('weaponIconSrc', () => {
   });
 });
 
+describe('weaponIconSrc: imported upstream icons (#174)', () => {
+  it.each([
+    ['BP_C7A2', '/weapons/c7a2.webp'],
+    ['BP_C8A3', '/weapons/c8a3.webp'],
+    ['BP_C8A3_C79A2', '/weapons/c8a3_c79a2.webp'],
+    ['BP_C8A3_M203', '/weapons/c8a3_m203.webp'],
+    ['BP_C9A2', '/weapons/c9a2.webp'],
+    ['BP_C14', '/weapons/c14.webp'],
+    ['BP_C6A1', '/weapons/c6a1.webp'],
+    ['BP_BrowningHP', '/weapons/browninghp.webp'],
+    ['BP_L7A2', '/weapons/l7a2.webp'],
+    ['BP_CarlGustavM2', '/weapons/carlgustavm2.webp'],
+    ['BP_CarlGustavM2_FFV441D_No78mk1', '/weapons/carlgustavm2_ffv441d_no78mk1.webp'],
+    ['BP_G3A3_zpoint', '/weapons/g3a3_zpoint.webp'],
+    ['BP_G3KA4_zpoint', '/weapons/g3ka4_zpoint.webp'],
+    ['BP_HK51_zpoint', '/weapons/hk51_zpoint.webp'],
+  ])('matches the file of %s', (weapon, icon) => {
+    expect(weaponIconSrc(weapon)).toBe(icon);
+  });
+
+  it.each([
+    // The upstream C7A2 and C7A2_C79A2 files are byte-identical, so one file serves every loadout.
+    ['BP_C7A2_C79A2', '/weapons/c7a2.webp'],
+    ['BP_C7A2_C79A2_Foregrip', '/weapons/c7a2.webp'],
+    ['BP_C7A2_ET552_Foregrip', '/weapons/c7a2.webp'],
+    ['BP_C7A2_Ironsights', '/weapons/c7a2.webp'],
+    ['BP_C7A2_Ironsights_Foregrip', '/weapons/c7a2.webp'],
+    ['BP_C7A2_1mag', '/weapons/c7a2.webp'],
+    ['BP_C8A3_C79A2_Foregrip', '/weapons/c8a3_c79a2.webp'],
+    ['BP_C8A3_ET552_Foregrip', '/weapons/c8a3.webp'],
+    ['BP_C8A3_Ironsights_4mags', '/weapons/c8a3.webp'],
+    ['BP_C8A3_Ironsights_Foregrip', '/weapons/c8a3.webp'],
+    ['BP_C8A3_ET552_M203', '/weapons/c8a3_m203.webp'],
+    ['BP_C9A2_C79A2', '/weapons/c9a2.webp'],
+    ['BP_C9A2_Foregrip', '/weapons/c9a2.webp'],
+    ['BP_BrowningHP_ADF', '/weapons/browninghp.webp'],
+  ])('shares the icon of the same rifle or pistol for the loadout %s', (weapon, icon) => {
+    expect(weaponIconSrc(weapon)).toBe(icon);
+  });
+
+  it.each([
+    ['BP_M4_M68', '/weapons/M4_aimpoint.webp'],
+    ['BP_M4_M68_Foregrip', '/weapons/m4_aimpoint_foregrip.webp'],
+  ])('gives the M4 with the M68 optic the Aimpoint icon: %s', (weapon, icon) => {
+    expect(weaponIconSrc(weapon)).toBe(icon);
+  });
+
+  it.each([
+    // No C7A2 + M203 image exists; c8a3_m203 would show another rifle and c7a2 would hide the launcher.
+    'BP_C7A2_C79A2_M203A1',
+    'BP_C6A1_DoorGun',
+    // Equivalence not confirmed from repository evidence.
+    'BP_Kord_Tigr',
+    'BP_Mortarround4',
+  ])('leaves %s without an icon', (weapon) => {
+    expect(weaponIconSrc(weapon)).toBeNull();
+  });
+});
+
 describe('vehicleIconSrc', () => {
   it('uses the catalog class for a vehicle without its own entry', () => {
     expect(vehicleIconSrc('Tigr_RWS', 'Recon')).toBe('/vehicles/map_jeep_turret.webp');

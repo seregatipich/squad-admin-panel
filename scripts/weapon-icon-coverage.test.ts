@@ -1,0 +1,352 @@
+/**
+ * weapon-icon-coverage.test.ts — tests for scripts/weapon-icon-coverage.ts.
+ *
+ * The metric functions are pure, so most cases run on small synthetic rows and
+ * on the frozen snapshot `scripts/fixtures/weapon-icon-coverage.csv` (the
+ * report's SELECT on the stand data) with the real `weaponIconSrc` and the real
+ * pattern table of game-assets.md. The CLI is run as a child process, and the
+ * database path against a migrated throwaway database when one is configured.
+ *
+ * Run: `pnpm exec tsx --test scripts/weapon-icon-coverage.test.ts`
+ */
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import postgres from 'postgres';
+import { weaponIconSrc } from '../apps/web/src/lib/squad-assets.ts';
+import {
+  buildCoverageReport,
+  CoverageInputError,
+  formatCoverageReport,
+  type NoIconPattern,
+  parseClassCsv,
+  parseNoIconPatterns,
+} from './weapon-icon-coverage.ts';
+
+const REPOSITORY_ROOT = path.resolve(path.dirname(process.argv[1] ?? process.cwd()), '..');
+const SCRIPT = path.join(REPOSITORY_ROOT, 'scripts/weapon-icon-coverage.ts');
+const TSX = path.join(REPOSITORY_ROOT, 'node_modules/.bin/tsx');
+const FIXTURE = path.join(REPOSITORY_ROOT, 'scripts/fixtures/weapon-icon-coverage.csv');
+const DOCUMENT = path.join(REPOSITORY_ROOT, 'docs/components/web/game-assets.md');
+const DATABASE_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
+
+if (process.env.CI && !DATABASE_URL) {
+  throw new Error(
+    'CI must provide TEST_DATABASE_URL or DATABASE_URL for weapon-icon-coverage tests',
+  );
+}
+
+function pattern(kind: NoIconPattern['kind'], source: string): NoIconPattern {
+  return { kind, pattern: new RegExp(source, 'i'), source };
+}
+
+function runCli(args: string[], env: Record<string, string | undefined> = {}) {
+  const childEnv = { ...process.env, ...env };
+  delete childEnv.TEST_DATABASE_URL;
+  for (const [key, value] of Object.entries(env)) {
+    if (value === undefined) delete childEnv[key];
+  }
+  const result = spawnSync(TSX, [SCRIPT, ...args], {
+    cwd: REPOSITORY_ROOT,
+    env: childEnv,
+    encoding: 'utf8',
+    timeout: 30_000,
+  });
+  if (result.error) throw result.error;
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+describe('parseNoIconPatterns', () => {
+  it('reads the table of the real game-assets.md', () => {
+    const patterns = parseNoIconPatterns(readFileSync(DOCUMENT, 'utf8'));
+    assert.deepEqual(
+      patterns.map(({ kind }) => kind),
+      ['pawn', ...Array(7).fill('no-icon')],
+    );
+    assert.ok(patterns[0]?.pattern.test('BP_Soldier_RU_Medic'));
+    assert.ok(patterns[0]?.pattern.test('BP_Soldiers_Something'));
+    assert.ok(patterns.some(({ pattern: p }) => p.test('BP_Projectile_7_62mm')));
+    assert.ok(patterns.some(({ pattern: p }) => p.test('Grenade')));
+    assert.ok(patterns.some(({ pattern: p }) => p.test('kraz_6322_destroyed')));
+    assert.ok(patterns.some(({ pattern: p }) => p.test('TAPV_obliterate')));
+    assert.ok(!patterns.some(({ pattern: p }) => p.test('BP_AK74M')));
+    assert.ok(!patterns.some(({ pattern: p }) => p.test('BP_ProjectileLauncher_X')));
+  });
+
+  it('stops at the next heading and ignores other tables', () => {
+    const markdown = [
+      '| pawn | `^IgnoredBefore` | before the section |',
+      '## Classes without an icon on purpose',
+      '',
+      '| Kind | Pattern | Classes |',
+      '|---|---|---|',
+      '| pawn | `^Pawn` | pawns |',
+      '| no-icon | `_wreck$` | wrecks |',
+      '| other | `^Other` | not a kind |',
+      '## Later section',
+      '| no-icon | `^IgnoredAfter` | after the section |',
+    ].join('\n');
+    assert.deepEqual(
+      parseNoIconPatterns(markdown).map(({ kind, source }) => [kind, source]),
+      [
+        ['pawn', '^Pawn'],
+        ['no-icon', '_wreck$'],
+      ],
+    );
+  });
+
+  it('fails loudly when the section or its rows are missing', () => {
+    assert.throws(() => parseNoIconPatterns('# Nothing here'), CoverageInputError);
+    assert.throws(
+      () => parseNoIconPatterns('## Classes without an icon on purpose\n\nno table'),
+      CoverageInputError,
+    );
+  });
+});
+
+describe('parseClassCsv', () => {
+  it('parses the header and the rows of the SELECT', () => {
+    assert.deepEqual(
+      parseClassCsv('weapon,total,wounds,deaths\nBP_AK74M,10,8,2\nGrenade,3,3,0\n'),
+      [
+        { weapon: 'BP_AK74M', total: 10, wounds: 8, deaths: 2 },
+        { weapon: 'Grenade', total: 3, wounds: 3, deaths: 0 },
+      ],
+    );
+  });
+
+  it('rejects a wrong header, a malformed line and a repeated class', () => {
+    assert.throws(() => parseClassCsv('weapon,count\nBP_AK74M,10'), CoverageInputError);
+    assert.throws(
+      () => parseClassCsv('weapon,total,wounds,deaths\nBP_AK74M,ten,8,2'),
+      CoverageInputError,
+    );
+    assert.throws(
+      () => parseClassCsv('weapon,total,wounds,deaths\nBP_AK74M,10,8'),
+      CoverageInputError,
+    );
+    assert.throws(
+      () => parseClassCsv('weapon,total,wounds,deaths\nBP_AK74M,10,8,2,1'),
+      CoverageInputError,
+    );
+    assert.throws(
+      () => parseClassCsv('weapon,total,wounds,deaths\nBP_AK74M,10,8,2\nBP_AK74M,1,1,0'),
+      CoverageInputError,
+    );
+  });
+});
+
+describe('buildCoverageReport', () => {
+  const patterns = [pattern('pawn', '^BP_Soldier'), pattern('no-icon', '^Grenade$')];
+  const iconFor = (weapon: string) =>
+    weapon.startsWith('Icon') ? `/weapons/${weapon}.webp` : null;
+  const rows = [
+    { weapon: 'IconA', total: 40, wounds: 30, deaths: 10 },
+    { weapon: 'IconGrenade', total: 10, wounds: 10, deaths: 0 },
+    { weapon: 'BP_Soldier_X', total: 100, wounds: 5, deaths: 95 },
+    { weapon: 'Grenade', total: 20, wounds: 18, deaths: 2 },
+    { weapon: 'GapSmall', total: 5, wounds: 5, deaths: 0 },
+    { weapon: 'GapBig', total: 25, wounds: 20, deaths: 5 },
+  ];
+
+  it('buckets the classes and computes M1 to M5 from the rows', () => {
+    const report = buildCoverageReport(rows, patterns, iconFor);
+    assert.deepEqual(report.totals, {
+      resolved: { classes: 2, rows: 50 },
+      pawn: { classes: 1, rows: 100 },
+      'no-icon': { classes: 1, rows: 20 },
+      gap: { classes: 2, rows: 30 },
+    });
+    // non-pawn rows: 50 + 20 + 30 = 100
+    assert.equal(report.metrics.m1, 0.5);
+    assert.equal(report.metrics.m2, 2 / 5);
+    assert.equal(report.metrics.m3, 50 / 200);
+    assert.equal(report.metrics.m4, 50 / 80);
+    assert.equal(report.metrics.m5, 0.8);
+    // non-pawn wound rows: 30 + 10 + 18 + 5 + 20 = 83, resolved: 40
+    assert.equal(report.metrics.m1Wounds, 40 / 83);
+  });
+
+  it('lists only unresolved, non-pawn, non-intentional classes, most frequent first', () => {
+    const report = buildCoverageReport(rows, patterns, iconFor);
+    assert.deepEqual(
+      report.topGaps.map(({ weapon }) => weapon),
+      ['GapBig', 'GapSmall'],
+    );
+    assert.deepEqual(
+      buildCoverageReport(rows, patterns, iconFor, 1).topGaps.map(({ weapon }) => weapon),
+      ['GapBig'],
+    );
+  });
+
+  it('never calls a class with an icon intentionally iconless', () => {
+    const report = buildCoverageReport(
+      [{ weapon: 'Grenade', total: 7, wounds: 7, deaths: 0 }],
+      patterns,
+      () => '/weapons/grenade.webp',
+    );
+    assert.equal(report.classes[0]?.kind, 'resolved');
+  });
+
+  it('reports null metrics instead of dividing by zero', () => {
+    const report = buildCoverageReport([], patterns, iconFor);
+    assert.deepEqual(report.metrics, {
+      m1: null,
+      m1Wounds: null,
+      m2: null,
+      m3: null,
+      m4: null,
+      m5: null,
+    });
+    assert.match(formatCoverageReport(report), /M1 .* n\/a/);
+  });
+});
+
+describe('the frozen snapshot with the real matcher (issue #174)', () => {
+  const patterns = parseNoIconPatterns(readFileSync(DOCUMENT, 'utf8'));
+  const report = buildCoverageReport(
+    parseClassCsv(readFileSync(FIXTURE, 'utf8')),
+    patterns,
+    weaponIconSrc,
+  );
+
+  it('has the totals of the stand data it was exported from', () => {
+    const classes = report.classes.length;
+    const rows = report.classes.reduce((sum, row) => sum + row.total, 0);
+    assert.equal(classes, 870);
+    assert.equal(rows, 33_438);
+    assert.deepEqual(report.totals.pawn, { classes: 302, rows: 14_791 });
+    assert.deepEqual(report.totals['no-icon'], { classes: 48, rows: 1_380 });
+  });
+
+  it('resolves the imported CAF icons and the M4 M68 aliases', () => {
+    // 7,457 rows resolved before #174; the 19 CAF and Browning classes add 1,374 and the two M4 M68 aliases 269.
+    assert.deepEqual(report.totals.resolved, { classes: 155, rows: 9_100 });
+    assert.equal(report.metrics.m1, 9_100 / 18_647);
+    assert.equal((report.metrics.m1 as number) >= 0.487, true);
+  });
+
+  it('keeps the excluded classes in the gap list', () => {
+    const gaps = new Set(
+      report.classes.filter((row) => row.kind === 'gap').map((row) => row.weapon),
+    );
+    for (const weapon of [
+      'BP_C7A2_C79A2_M203A1',
+      'BP_C6A1_DoorGun',
+      'BP_Kord_Tigr',
+      'BP_Mortarround4',
+    ]) {
+      assert.ok(gaps.has(weapon), `${weapon} must stay a gap`);
+    }
+  });
+
+  it('prints a stable report', () => {
+    const text = formatCoverageReport(report);
+    assert.match(text, /^M1 {2}rows, pawn classes excluded {6}48\.8 % {2}\(9,100 \/ 18,647\)$/m);
+    assert.match(text, /^M5 {2}ceiling of M1 +92\.6 %$/m);
+    assert.match(text, /^ {4}433 {5}417 {5}16 {4}5\.3 % {2}BP_QBZ191_Optic_QMK171A$/m);
+  });
+});
+
+describe('weapon-icon-coverage CLI', () => {
+  it('prints the report for a CSV snapshot without a database', () => {
+    const result = runCli(['--csv', FIXTURE, '--top', '2'], { DATABASE_URL: undefined });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^Weapon icon coverage\n/);
+    assert.match(result.stdout, /\(9,100 \/ 18,647\)/);
+    assert.match(result.stdout, /Top 2 classes without an icon/);
+    assert.equal(result.stderr, '');
+  });
+
+  it('uses exit 2 for missing configuration and bad arguments', () => {
+    const missing = runCli([], { DATABASE_URL: undefined });
+    assert.equal(missing.status, 2);
+    assert.equal(missing.stdout, '');
+    assert.equal(missing.stderr, 'DATABASE_URL is required (or pass --csv <file>)\n');
+
+    const badFlag = runCli(['--nope', '1'], { DATABASE_URL: undefined });
+    assert.equal(badFlag.status, 2);
+    assert.match(badFlag.stderr, /usage: weapon-icon-coverage/);
+
+    const badTop = runCli(['--csv', FIXTURE, '--top', 'many'], { DATABASE_URL: undefined });
+    assert.equal(badTop.status, 2);
+  });
+
+  it('exits 1 with a message when the database is unreachable', () => {
+    const result = runCli([], { DATABASE_URL: 'postgres://nobody@127.0.0.1:1/none' });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /^fatal: /);
+  });
+});
+
+describe('weapon-icon-coverage CLI with a migrated database', { skip: !DATABASE_URL }, () => {
+  const database = `weapon_icon_coverage_test_${process.pid}_${Date.now()}`;
+  let administrator: ReturnType<typeof postgres>;
+  let sql: ReturnType<typeof postgres>;
+
+  function databaseUrl(name: string): string {
+    const url = new URL(DATABASE_URL as string);
+    url.pathname = `/${name}`;
+    url.searchParams.delete('options');
+    return url.toString();
+  }
+
+  before(async () => {
+    administrator = postgres(databaseUrl('postgres'), {
+      max: 1,
+      prepare: false,
+      onnotice: () => undefined,
+    });
+    await administrator.unsafe(`CREATE DATABASE "${database}"`);
+    const migration = spawnSync('pnpm', ['--filter', '@squad/db', 'migrate'], {
+      cwd: REPOSITORY_ROOT,
+      env: {
+        ...process.env,
+        DATABASE_URL: databaseUrl(database),
+        TEST_DATABASE_URL: databaseUrl(database),
+      },
+      encoding: 'utf8',
+      timeout: 120_000,
+    });
+    assert.equal(
+      migration.status,
+      0,
+      `database migration failed\n${migration.stdout}\n${migration.stderr}`,
+    );
+    sql = postgres(databaseUrl(database), { max: 1, prepare: false });
+  });
+
+  after(async () => {
+    await sql?.end({ timeout: 5 });
+    await administrator?.unsafe(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
+    await administrator?.end({ timeout: 5 });
+  });
+
+  it('counts the weapon classes of combat_events with the real schema and ignores null weapons', async () => {
+    const serverId = '00000000-0000-4000-8000-000000000174';
+    await sql`INSERT INTO servers (id, display_name, slug) VALUES (${serverId}, 'coverage', 'coverage')`;
+    const events: [string, string | null][] = [
+      ['wound', 'BP_AK74M'],
+      ['wound', 'BP_AK74M'],
+      ['death', 'BP_AK74M'],
+      ['wound', 'BP_QBZ191_Holo'],
+      ['death', 'BP_Soldier_RU_Medic'],
+      ['revive', null],
+    ];
+    for (const [eventType, weapon] of events) {
+      await sql`
+        INSERT INTO combat_events (event_type, server_id, weapon, occurred_at)
+        VALUES (${eventType}, ${serverId}, ${weapon}, ${new Date('2026-09-10T10:00:00.000Z')})
+      `;
+    }
+
+    const result = runCli(['--top', '5'], { DATABASE_URL: databaseUrl(database) });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /\(3 \/ 4\)/);
+    assert.match(result.stdout, /^ {6}1 {7}1 {6}0 {2}100\.0 % {2}BP_QBZ191_Holo$/m);
+    assert.doesNotMatch(result.stdout, /BP_AK74M|Soldier/);
+  });
+});
