@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type BanlistEntry,
   buildBanlistEntries,
+  formatRemoteBanList,
   formatSquadBansCfg,
   type ModerationBanRow,
   parseBanLengthToExpiry,
@@ -231,5 +233,44 @@ describe('buildBanlistEntries', () => {
     const b = buildBanlistEntries([newer, older], 'all_active', ISSUED_AT);
     expect(a).toEqual(b);
     expect(a[0]?.reason).toBe('newer');
+  });
+});
+
+describe('formatRemoteBanList', () => {
+  const entry = (overrides: Partial<BanlistEntry> = {}): BanlistEntry => ({
+    steamId64: '76561198000000001',
+    eosId: null,
+    nickname: 'Cheater',
+    reason: 'aimbot',
+    issuedAt: ISSUED_AT,
+    expiresAt: null,
+    admin: 'AdminX',
+    ...overrides,
+  });
+
+  it('writes the bare <steamid>:<expiry> //reason form with CRLF line endings', () => {
+    const expiresAt = new Date('2026-02-01T00:00:00.000Z');
+    expect(
+      formatRemoteBanList([
+        entry(),
+        entry({ steamId64: '76561198000000002', reason: null, expiresAt }),
+      ]),
+    ).toBe(`76561198000000001:0 //aimbot\r\n76561198000000002:${expiresAt.getTime() / 1000}\r\n`);
+  });
+
+  it('keeps a multi-line reason on one line', () => {
+    expect(formatRemoteBanList([entry({ reason: 'line one\r\nline two' })])).toBe(
+      '76561198000000001:0 //line one line two\r\n',
+    );
+  });
+
+  it('counts the entries that have no SteamID64 in a trailing comment', () => {
+    expect(formatRemoteBanList([entry(), entry({ steamId64: null, eosId: 'a'.repeat(32) })])).toBe(
+      '76561198000000001:0 //aimbot\r\n// 1 ban(s) without a SteamID64 are not representable in this list\r\n',
+    );
+  });
+
+  it('is empty when there are no bans', () => {
+    expect(formatRemoteBanList([])).toBe('');
   });
 });
