@@ -43,9 +43,12 @@ function stubPresence(responses: Array<Response | Error>) {
 }
 
 const online = () =>
-  new Response(JSON.stringify({ sessions: [{ server_id: 'srv-1', disconnected_at: null }] }), {
-    status: 200,
-  });
+  new Response(
+    JSON.stringify({
+      sessions: [{ server_id: 'srv-1', server_name: 'Deadline Training', disconnected_at: null }],
+    }),
+    { status: 200 },
+  );
 
 afterEach(() => {
   cleanup();

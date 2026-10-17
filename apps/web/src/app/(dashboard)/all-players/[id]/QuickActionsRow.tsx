@@ -12,7 +12,11 @@ import {
 } from '../../servers/[id]/QuickModerationDialog';
 
 interface PresenceResponse {
-  sessions?: Array<{ server_id: string | null; disconnected_at: string | null }>;
+  sessions?: Array<{
+    server_id: string | null;
+    server_name: string | null;
+    disconnected_at: string | null;
+  }>;
 }
 
 /**
@@ -37,7 +41,11 @@ export function QuickActionsRow({
   /** Открывает BannedNameRuleModal со свежим ником игрока. */
   onBanNick: () => void;
 }) {
-  const [dialog, setDialog] = useState<{ request: QuickRequest; serverId: string } | null>(null);
+  const [dialog, setDialog] = useState<{
+    request: QuickRequest;
+    serverId: string;
+    serverName: string | null;
+  } | null>(null);
   const [offlineNote, setOfflineNote] = useState(false);
   const [presenceError, setPresenceError] = useState<{
     text: string;
@@ -66,8 +74,9 @@ export function QuickActionsRow({
       });
       return;
     }
-    const serverId = presence.sessions?.find((s) => s.disconnected_at === null)?.server_id;
-    if (!serverId) {
+    const openSession = presence.sessions?.find((s) => s.disconnected_at === null);
+    const serverId = openSession?.server_id;
+    if (!openSession || !serverId) {
       // Бан по нику живёт как name-ban-правило и без сессии; пояснение только для действий, которым нужен сервер.
       if (action === 'ban' && banSubject === 'nick' && canBanNick) {
         onBanNick();
@@ -79,6 +88,7 @@ export function QuickActionsRow({
     setDialog({
       request: { action, target: { playerId, name }, ...(banSubject ? { banSubject } : {}) },
       serverId,
+      serverName: openSession.server_name,
     });
   }
 
@@ -138,6 +148,7 @@ export function QuickActionsRow({
       {dialog ? (
         <QuickModerationDialog
           serverId={dialog.serverId}
+          {...(dialog.serverName ? { serverName: dialog.serverName } : {})}
           request={dialog.request}
           permissions={permissions}
           onClose={() => setDialog(null)}
