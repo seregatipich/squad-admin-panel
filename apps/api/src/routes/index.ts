@@ -62,6 +62,7 @@ import publicBanlistRoutes from './public-banlist.js';
 import publicClansRoutes from './public-clans.js';
 import publicMediaRoutes from './public-media.js';
 import publicStatsRoutes from './public-stats.js';
+import remoteListsRoutes from './remote-lists.js';
 import reportActionsRoutes from './report-actions.js';
 import reportAnalyticsRoutes from './report-analytics.js';
 import reportsRoutes from './reports.js';
@@ -214,6 +215,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(publicAppealsRoutes);
   await app.register(publicMediaRoutes);
   await app.register(publicBanlistRoutes);
+  await app.register(remoteListsRoutes);
   await app.register(steamRoutes);
   await app.register(discordAuthRoutes);
   await app.register(setupRoutes);

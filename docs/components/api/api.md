@@ -231,6 +231,10 @@ Submitting requires proof of owning the appealed account: the player signs in vi
 
 Approving an appeal **is an unban**: it reuses `unbanPlayerOnServer` (`routes/moderation-actions.ts`) once per server the appellant is banned on (`Bans.cfg` line removal, `reverted_at`/`reverted_by`, an `unban` ledger row, the `moderation.unban` envelope rendered by `discord-notify`), so the player also leaves `GET /api/v1/public/banlist`. Gate is `mod:unban` (behind the role's live-Squad `ban` permission).
 
+### Remote lists (`routes/remote-lists.ts`)
+
+Serves the admin list and the active bans to game servers that list the URL in `RemoteAdminListHosts.cfg` / `RemoteBanListHosts.cfg`, so the panel does not write `Admins.cfg` / `Bans.cfg` for them. `GET /api/v1/public/remote-lists/:file?token=` (`file` is `admins.cfg` or `bans.cfg`) is unauthenticated and gated by a per-kind token stored hashed in `remote_list_tokens`; `GET|POST /api/v1/remote-lists/tokens` and `DELETE /api/v1/remote-lists/tokens/:id` (`config:edit`) manage tokens, the raw token and URL appear only in the create response, and the audit rows never carry them. Formats, cadence and limits: [Remote lists](../../operations/remote-lists.md).
+
 | Method | Path | Behaviour | Permissions |
 |---|---|---|---|
 | POST | `/api/v1/public/appeals` | `{ steam_id64? (17 digits, must equal the login), body (20..4000), contact? (≤200), moderation_action_id? }` → 201 `{id, number, status:'pending', tracking_token}`; the token is returned **once**. 401; 403 `steam_id_mismatch`/`steam_login_required`; 409 `appeal_already_open` (partial unique on `steam_id64` while `pending`/`in_review`); 429; 503 `rate_limit_unavailable` (daily counters fail closed). Limits: `@fastify/rate-limit` 5/hour plus Redis daily counters `appeal-rl:ip:<ip>` (10/day) and `appeal-rl:steam:<id>` (3/day), each incremented with its TTL in one `MULTI` (`lib/fixed-window-rate-limit.ts`). Audit `appeal.create`. | Steam login |
