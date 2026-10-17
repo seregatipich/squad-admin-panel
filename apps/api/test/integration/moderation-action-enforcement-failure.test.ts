@@ -102,7 +102,6 @@ describeIfDb('POST /api/v1/players/:playerId/moderation-actions enforcement fail
     expect(res.json()).toEqual({
       error: 'action_failed',
       reason: 'worker_rejected',
-      stage: 'not_sent',
       detail: 'player not found on server',
     });
     expect(await ledgerRows()).toEqual([]);
