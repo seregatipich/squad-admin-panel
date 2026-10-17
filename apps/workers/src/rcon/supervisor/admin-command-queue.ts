@@ -42,6 +42,18 @@ export class AdminCommandQueue {
         component: 'rcon-command-queue',
       }),
       serverId: this.target.serverId,
+      onNotSent: ({ requestId, command, reason }) => {
+        void this.opts.diag
+          ?.emit({
+            component: 'worker-rcon',
+            kind: 'rcon.command_not_sent',
+            severity: 'warn',
+            serverId: this.target.serverId,
+            message: `rcon command ${command ?? 'unknown'} never reached the game: ${reason}`,
+            payload: { request_id: requestId, command, reason },
+          })
+          .catch(() => undefined);
+      },
       execute: async (command) => {
         const client = this.getClient();
         if (!client) throw new Error('rcon not connected');

@@ -126,6 +126,20 @@ describeIfDbAndRedis('config write reload through worker-rcon', () => {
     });
   });
 
+  it('reports rcon_failed, not applied, when the game answers the reload with a rejection (#182)', async () => {
+    const { res, body } = await reloadVia(
+      { kind: 'ok', response: 'ERROR: AdminReloadServerConfig is not a valid admin command' },
+      'reload-game-rejected',
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect(body.reload).toEqual({
+      applied: false,
+      reason: 'rcon_failed',
+      detail: 'ERROR: AdminReloadServerConfig is not a valid admin command',
+    });
+  });
+
   it('reports rcon_failed instead of crashing when the worker answers with a malformed result', async () => {
     const { res, body } = await reloadVia({ kind: 'raw', payload: '{not json' }, 'reload-garbage');
 
