@@ -4,6 +4,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { toIso } from '../lib/iso-date.js';
 import { readThroughJsonCache } from '../lib/redis-json-cache.js';
+import { genuineTeamkill } from '../lib/teamkill-sql.js';
 
 const SORTS = ['tk_7d', 'tk_30d', 'total'] as const;
 const LIMIT_MAX = 200;
@@ -135,7 +136,7 @@ async function computeSummaryRows(app: Parameters<FastifyPluginAsync>[0], query:
         COUNT(*) FILTER (WHERE ce.occurred_at >= now() - interval '30 days')::int AS tk_30d,
         MAX(ce.occurred_at) AS last_tk_at
       FROM combat_events ce
-      WHERE ce.is_teamkill
+      WHERE ${genuineTeamkill('ce')}
         AND ce.attacker_player_id IS NOT NULL
         ${serverFilter(query.serverId)}
       GROUP BY ce.attacker_player_id
@@ -172,7 +173,7 @@ async function computeSummaryRows(app: Parameters<FastifyPluginAsync>[0], query:
     LEFT JOIN LATERAL (
       SELECT COUNT(*)::int AS victim_of_tk_total
       FROM combat_events ce
-      WHERE ce.is_teamkill
+      WHERE ${genuineTeamkill('ce')}
         AND ce.victim_player_id = o.player_id
         ${serverFilter(query.serverId)}
     ) victim ON true
@@ -238,14 +239,14 @@ async function loadPlayerStats(
         COUNT(*) FILTER (WHERE ce.occurred_at >= now() - interval '30 days')::int AS tk_30d,
         MAX(ce.occurred_at) AS last_tk_at
       FROM combat_events ce
-      WHERE ce.is_teamkill
+      WHERE ${genuineTeamkill('ce')}
         AND ce.attacker_player_id = p.id
         ${serverFilter(query.serverId)}
     ) off ON true
     LEFT JOIN LATERAL (
       SELECT COUNT(*)::int AS victim_of_tk_total
       FROM combat_events ce
-      WHERE ce.is_teamkill
+      WHERE ${genuineTeamkill('ce')}
         AND ce.victim_player_id = p.id
         ${serverFilter(query.serverId)}
     ) victim ON true
@@ -291,7 +292,7 @@ async function loadRecentEvents(
     FROM combat_events ce
     LEFT JOIN players attacker ON attacker.id = ce.attacker_player_id
     LEFT JOIN players victim ON victim.id = ce.victim_player_id
-    WHERE ce.is_teamkill
+    WHERE ${genuineTeamkill('ce')}
       AND (ce.attacker_player_id = ${playerId}::uuid OR ce.victim_player_id = ${playerId}::uuid)
       ${serverFilter(query.serverId)}
     ORDER BY ce.occurred_at DESC, ce.id DESC

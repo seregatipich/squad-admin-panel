@@ -17,6 +17,7 @@ import {
   type CombatKind,
   type CombatRecordCommand,
   detectTeamkill,
+  isPawnCause,
   type RosterTeamMember,
   type VehicleEventKind,
   type VehicleRecordCommand,
@@ -220,6 +221,17 @@ function deterministicEventId(command: CombatRecordCommand): string {
   return uuidv5(key, COMBAT_EVENT_NAMESPACE);
 }
 
+/**
+ * The weapon a combat row is recorded with. A death caused by the victim's pawn takes the weapon of
+ * the wound that downed the victim ({@link CombatRecordCommand.resolvedWeapon}); a wound caused by a
+ * pawn class names no weapon at all. Otherwise the raw `caused by` token is kept.
+ */
+function recordedWeapon(command: CombatRecordCommand): string | null {
+  if (command.resolvedWeapon) return command.resolvedWeapon;
+  if (command.kind === 'combat_wound' && isPawnCause(command.weapon)) return null;
+  return command.weapon;
+}
+
 function buildPayload(
   command: CombatRecordCommand,
   attackerPlayerId: string | null,
@@ -242,7 +254,8 @@ function buildPayload(
     victim_player_id: victimPlayerId,
     attacker_name: command.attacker?.name ?? null,
     victim_name: command.victim.name,
-    weapon: command.weapon,
+    weapon: recordedWeapon(command),
+    ...(recordedWeapon(command) !== command.weapon ? { cause: command.weapon } : {}),
     damage: command.damage,
     attacker_vehicle: command.attackerVehicle,
     is_teamkill: isTeamkill,
@@ -295,8 +308,13 @@ async function prepareCombat(
   const isSuicide =
     command.isSuicide || (attackerPlayerId !== null && attackerPlayerId === victimPlayerId);
 
-  const isTeamkill = !isSuicide && detectTeamkill(command, teamIndex);
+  // A wound whose cause is a pawn class and that did no damage is a state change, not a hit with
+  // a weapon (#195): it must not become a teamkill.
+  const isNonWeaponWound =
+    command.kind === 'combat_wound' && isPawnCause(command.weapon) && (command.damage ?? 0) <= 0;
+  const isTeamkill = !isSuicide && !isNonWeaponWound && detectTeamkill(command, teamIndex);
   const matchId = await lookups.matchId(db, command.serverId, occurredAt);
+  const weapon = recordedWeapon(command);
 
   const eventId = deterministicEventId(command);
   const eventType = COMBAT_KIND_TO_EVENT_TYPE[command.kind];
@@ -327,7 +345,7 @@ async function prepareCombat(
       victimPlayerId,
       victimVehicle: null,
       attackerVehicle: command.attackerVehicle,
-      weapon: command.weapon,
+      weapon: weapon,
       damage: command.damage != null ? String(command.damage) : null,
       attackerKit: null,
       isTeamkill,
@@ -337,7 +355,7 @@ async function prepareCombat(
       eventType,
       attackerPlayerId,
       victimPlayerId,
-      weapon: command.weapon,
+      weapon: weapon,
       attackerVehicle: command.attackerVehicle,
       victimVehicle: null,
       damage: command.damage,
@@ -352,7 +370,7 @@ async function prepareCombat(
         kind: command.kind,
         attacker_player_id: attackerPlayerId,
         victim_player_id: victimPlayerId,
-        weapon: command.weapon,
+        weapon: weapon,
         damage: command.damage,
         attacker_vehicle: command.attackerVehicle,
         is_teamkill: isTeamkill,

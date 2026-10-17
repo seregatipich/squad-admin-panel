@@ -40,6 +40,12 @@ export interface ParsedCombat {
   damage: number | null;
   isSuicide: boolean;
   attackerVehicle: string | null;
+  /**
+   * The weapon a death is credited to when `weapon` is the victim's own pawn class: the weapon of the
+   * wound that downed the victim (#184). `weapon` keeps the raw `caused by` token so event ids and
+   * replays do not change.
+   */
+  resolvedWeapon?: string | null;
 }
 
 export type VehicleEventKind = 'vehicle_destroyed' | 'vehicle_damage';
@@ -97,9 +103,20 @@ const UNPOSSESS =
 
 const SOLDIER_PAWN = /soldier/i;
 
+const PAWN_CAUSE = /^BP_Soldiers?_/;
+
 const NON_HUMAN_ACTOR = new Set(['nullptr', 'null', 'none', '']);
 
-function normalizeName(name: string): string {
+/**
+ * True when the `caused by` token of a `Wound()` / `Die()` line is a soldier pawn class
+ * (`BP_Soldier_RU_Medic`) instead of a weapon. Squad writes the victim's own pawn there when a
+ * downed player bleeds out or is finished, so the token names nobody's weapon (#184, #195).
+ */
+export function isPawnCause(cause: string | null | undefined): boolean {
+  return cause != null && PAWN_CAUSE.test(cause);
+}
+
+export function normalizeName(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
