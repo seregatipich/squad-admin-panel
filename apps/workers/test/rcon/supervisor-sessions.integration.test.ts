@@ -41,17 +41,24 @@ function makeLogger() {
   } as never;
 }
 
+/** A Redis double that keeps what is set, so the presence marker survives a supervisor restart. */
 function makeRedis() {
+  const store = new Map<string, string>();
   return {
-    set: vi.fn().mockResolvedValue('OK'),
+    store,
+    set: vi.fn(async (key: string, value: string) => {
+      store.set(key, value);
+      return 'OK';
+    }),
+    del: vi.fn(async (key: string) => (store.delete(key) ? 1 : 0)),
     publish: vi.fn().mockResolvedValue(0),
     xadd: vi.fn().mockResolvedValue('0-0'),
     xgroup: vi.fn().mockResolvedValue('OK'),
     xreadgroup: vi.fn().mockResolvedValue(null),
     xautoclaim: vi.fn().mockResolvedValue(['0-0', [], []]),
-    get: vi.fn().mockResolvedValue(null),
+    get: vi.fn(async (key: string) => store.get(key) ?? null),
     xack: vi.fn().mockResolvedValue(1),
-  } as never;
+  };
 }
 
 /** Fake Squad RCON server whose `ListPlayers` roster the test can rewrite. */
@@ -118,7 +125,7 @@ afterAll(async () => {
 
 async function openSessions() {
   return db
-    .select({ playerId: playerSessions.playerId })
+    .select({ playerId: playerSessions.playerId, sessionId: playerSessions.id })
     .from(playerSessions)
     .where(and(eq(playerSessions.serverId, serverId), isNull(playerSessions.disconnectedAt)));
 }
@@ -138,14 +145,15 @@ async function waitFor<T>(probe: () => Promise<T>, ok: (value: T) => boolean, ms
 }
 
 describeIfDb('RconSupervisor player_sessions wiring', () => {
-  it('opens a session per polled player, closes one who leaves, and closes the rest on stop', async () => {
+  it('opens a session per polled player, closes one who leaves, keeps the rest across stop and closes them when the target is removed', async () => {
     const roster = {
       lines: [playerLine(0, EOS_A, STEAM_A, 'SessionA'), playerLine(1, EOS_B, STEAM_B, 'SessionB')],
     };
     const { server, port } = await makeRconServer(roster);
+    const redis = makeRedis();
     const supervisor = new RconSupervisor({
       db,
-      redis: makeRedis(),
+      redis: redis as never,
       log: makeLogger(),
       pollIntervalMs: 200,
       rosterIntervalMs: 600_000,
@@ -178,8 +186,35 @@ describeIfDb('RconSupervisor player_sessions wiring', () => {
         .where(eq(players.eosId, EOS_A));
       expect(afterLeave[0]?.playerId).toBe(playerA?.id);
 
+      // A worker shutdown is no proof that anyone left the game: A's session stays open and a new
+      // supervisor (the restarted worker) resumes that very row instead of opening another (#173).
       await supervisor.stop();
+      const [sessionBeforeRestart] = await openSessions();
+      expect(await openSessions()).toHaveLength(1);
 
+      const restarted = new RconSupervisor({
+        db,
+        redis: redis as never,
+        log: makeLogger(),
+        pollIntervalMs: 200,
+        rosterIntervalMs: 600_000,
+      });
+      try {
+        await restarted.reconcile([liveTarget]);
+        await waitFor(
+          async () => (await sessionRows()).length,
+          (count) => count >= 2,
+        );
+        await sleep(600);
+        expect(await sessionRows()).toHaveLength(2);
+        expect(redis.store.get(`rcon:presence:observed:${serverId}`)).toBeTruthy();
+        expect((await openSessions())[0]?.sessionId).toBe(sessionBeforeRestart?.sessionId);
+
+        // Only a removed target closes what is left.
+        await restarted.reconcile([]);
+      } finally {
+        await restarted.stop();
+      }
       const all = await waitFor(sessionRows, (rows) =>
         rows.every((r) => r.disconnectedAt !== null),
       );

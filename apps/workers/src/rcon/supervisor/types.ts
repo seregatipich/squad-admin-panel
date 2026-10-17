@@ -55,6 +55,14 @@ export interface SupervisorOptions {
    */
   stableConnectionMs?: number;
   /**
+   * How long RCON may stay unobservable (a dropped socket, a redeploy, a worker restart) before
+   * the server's open player sessions are closed at the last instant its roster was seen. Within
+   * the cap the sessions stay open and the first roster after the reconnect closes only the
+   * players who are gone; a socket-level event is not proof that anyone left the game. Defaults to
+   * 120 s, above every false split measured (all reconnected within 89 s).
+   */
+  sessionOutageCapMs?: number;
+  /**
    * Profanity/flag matcher applied to incoming chat (CHATLOG-5). Shared across
    * every supervisor so the rule cache is loaded once.
    */

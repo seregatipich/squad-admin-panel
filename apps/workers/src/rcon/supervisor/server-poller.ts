@@ -42,6 +42,19 @@ const DEFAULT_HINT_FOLLOW_UP_MS = 1_500;
 const REPORTED_COUNT_MAX_AGE_MS = 15_000;
 
 /**
+ * How long RCON may stay unobservable before the open sessions of the server are closed at the last
+ * instant the roster was seen; see {@link SupervisorOptions.sessionOutageCapMs}. All 4,144 false
+ * splits measured on the dev stand reconnected within 89 s.
+ */
+const DEFAULT_SESSION_OUTAGE_CAP_MS = 120_000;
+/** Redis key holding the ISO instant of the last roster that was reconciled into `player_sessions`. */
+export function presenceObservedKey(serverId: string): string {
+  return `rcon:presence:observed:${serverId}`;
+}
+/** Much longer than any outage cap: the age of the value decides, not whether the key exists. */
+const PRESENCE_MARKER_TTL_SECONDS = 24 * 3_600;
+
+/**
  * What one supervised server does while its RCON connection is up: the
  * roster, server-info and full-poll refreshes, the hints that trigger them
  * out of band, and the status, seeding and squad-history writes they feed.
@@ -75,10 +88,21 @@ export abstract class ServerPoller {
   // Reset to null on every (re)connect so a poll right after reconnecting
   // never accrues kit time across the disconnected gap.
   protected lastKitAccrualAt: Date | null = null;
-  // Timestamp of the last successful ListPlayers poll on the *current*
-  // connection. PRESENCE: open player_sessions are closed at this instant when
-  // the connection drops, so the unobserved gap is not credited as play time.
+  // Instant of the last roster reconciled into player_sessions, kept across reconnects (and, via
+  // the Redis marker, across worker restarts). PRESENCE: sessions that must be closed because RCON
+  // stayed unobservable are closed at this instant, so the unobserved gap is not credited as play
+  // time.
   protected lastSuccessfulPollAt: Date | null = null;
+  /**
+   * The next reconcile is the first since RCON was last observed (a reconnect, or a worker start
+   * that found sessions left open). Players missing from it left during the outage and are closed
+   * at {@link lastSuccessfulPollAt}; later reconciles close at their own poll instant.
+   */
+  protected resumingAfterOutage = false;
+  /** Instant observation was lost without any earlier roster to point at (worker start, no marker). */
+  private outageSince: Date = new Date();
+  /** Closes the open sessions when an outage outlasts {@link SupervisorOptions.sessionOutageCapMs}. */
+  private outageCapTimer?: NodeJS.Timeout | undefined;
   // Epoch ms of the last moment the refresh loop of the *current* connection
   // made progress: the connection coming up, or a roster refresh, server-info
   // refresh or full poll running to its end (a failed RCON exchange included —
@@ -343,7 +367,7 @@ export abstract class ServerPoller {
    * would postpone kit-time accrual, sessions and seeding by a whole interval
    * and make the next accrual look like a missed poll.
    */
-  private async runFullPoll(): Promise<void> {
+  protected async runFullPoll(): Promise<void> {
     if (!this.client) return;
     if (this.pollInFlight) {
       this.fullPollPending = true;
@@ -411,7 +435,10 @@ export abstract class ServerPoller {
         const { entries, firstSeen } = buildRoster(players, this.rosterFirstSeen, polledAt);
         this.rosterFirstSeen = firstSeen;
         await this.reconcileSessions(players, firstSeen, pollAt, playerIds);
+        this.disarmOutageCap();
+        this.resumingAfterOutage = false;
         this.lastSuccessfulPollAt = pollAt;
+        await this.writePresenceMarker(pollAt);
         await this.publisher.writeRoster(entries, polledAt);
       }
       if (squadsOk) await this.publisher.writeSquads(squads, polledAt);
@@ -541,6 +568,9 @@ export abstract class ServerPoller {
         mode: this.seeding.seedingState?.state === 'seeding' ? 'seed' : 'online',
         pollIntervalMs: this.opts.pollIntervalMs ?? 30_000,
         knownPlayerIds: playerIds,
+        ...(this.resumingAfterOutage && this.lastSuccessfulPollAt
+          ? { closedAt: this.lastSuccessfulPollAt }
+          : {}),
       });
     } catch (err) {
       this.opts.log.warn(
@@ -551,23 +581,113 @@ export abstract class ServerPoller {
   }
 
   /**
-   * Closes the server's open sessions when the RCON connection goes away, at
-   * the last successful poll — anything after that instant was never observed.
-   * The roster's first-seen map is dropped with it so a player still online on
-   * reconnect starts a fresh session instead of resuming the stale one.
+   * Picks up the presence state a previous process left behind. Called once, before the first
+   * dial. The Redis marker holds the instant of the last reconciled roster:
+   * - younger than the outage cap: keep the open sessions and let the first reconcile decide per
+   *   player (the cap timer covers an RCON that never comes back);
+   * - older than the cap: nobody was observed for too long, close every open session at the marker;
+   * - missing (Redis lost, first start): keep them and accept the hard-crash behaviour, where the
+   *   first reconcile closes absent players at its own poll instant.
    */
-  protected async closeOpenSessions(): Promise<void> {
-    const closedAt = this.lastSuccessfulPollAt ?? new Date();
+  protected async resumePresence(): Promise<void> {
+    this.resumingAfterOutage = true;
+    this.outageSince = new Date();
+    const observedAt = await this.readPresenceMarker();
+    if (observedAt) {
+      this.lastSuccessfulPollAt = observedAt;
+      if (Date.now() - observedAt.getTime() > this.sessionOutageCapMs()) {
+        await this.closeSessionsAfterOutage();
+        return;
+      }
+    }
+    this.armOutageCap();
+  }
+
+  private sessionOutageCapMs(): number {
+    return this.opts.sessionOutageCapMs ?? DEFAULT_SESSION_OUTAGE_CAP_MS;
+  }
+
+  private async readPresenceMarker(): Promise<Date | null> {
+    try {
+      const raw = await this.opts.redis.get(presenceObservedKey(this.target.serverId));
+      const observedAt = raw ? new Date(raw) : null;
+      return observedAt && !Number.isNaN(observedAt.getTime()) ? observedAt : null;
+    } catch (err) {
+      this.opts.log.warn(
+        { err: (err as Error).message, serverId: this.target.serverId },
+        'reading the presence marker failed',
+      );
+      return null;
+    }
+  }
+
+  protected async writePresenceMarker(observedAt: Date): Promise<void> {
+    try {
+      await this.opts.redis.set(
+        presenceObservedKey(this.target.serverId),
+        observedAt.toISOString(),
+        'EX',
+        PRESENCE_MARKER_TTL_SECONDS,
+      );
+    } catch (err) {
+      this.opts.log.warn(
+        { err: (err as Error).message, serverId: this.target.serverId },
+        'writing the presence marker failed',
+      );
+    }
+  }
+
+  /**
+   * Starts the outage clock if it is not running. A failed redial must not restart it, so the
+   * timer is armed once per outage and cleared only by a roster that was reconciled.
+   */
+  protected armOutageCap(): void {
+    if (this.outageCapTimer || this.stopped) return;
+    const closeAt = this.lastSuccessfulPollAt ?? this.outageSince;
+    const remainingMs = Math.max(0, this.sessionOutageCapMs() - (Date.now() - closeAt.getTime()));
+    this.outageCapTimer = setTimeout(() => {
+      this.outageCapTimer = undefined;
+      void this.closeSessionsAfterOutage();
+    }, remainingMs);
+  }
+
+  protected disarmOutageCap(): void {
+    if (this.outageCapTimer) clearTimeout(this.outageCapTimer);
+    this.outageCapTimer = undefined;
+  }
+
+  /** The outage outlasted the cap: close what is still open at the last instant it was observed. */
+  private async closeSessionsAfterOutage(): Promise<void> {
+    await this.closeOpenSessions('outage exceeded the cap');
+  }
+
+  /**
+   * Closes every open session of the server at the last instant its roster was observed (or at the
+   * start of the outage, when nothing was ever observed), so the unobserved gap is not credited as
+   * play time. Used for a removed target and for an outage that outlasted the cap. The roster's
+   * first-seen map is dropped with the sessions so a player still online later starts a fresh one.
+   */
+  protected async closeOpenSessions(why: string): Promise<void> {
+    this.disarmOutageCap();
+    const closedAt = this.lastSuccessfulPollAt ?? this.outageSince;
     this.lastSuccessfulPollAt = null;
+    this.resumingAfterOutage = false;
     this.lastKitAccrualAt = null;
     this.rosterFirstSeen = new Map();
     try {
       const closed = await closeServerSessions(this.opts.db, this.target.serverId, closedAt);
+      await this.opts.redis.del(presenceObservedKey(this.target.serverId)).catch(() => undefined);
       if (closed > 0) {
         this.opts.log.info(
-          { serverId: this.target.serverId, closed, closedAt: closedAt.toISOString() },
-          'closed open player sessions after rcon disconnect',
+          { serverId: this.target.serverId, closed, closedAt: closedAt.toISOString(), why },
+          'closed open player sessions',
         );
+        await this.events.emitDiag({
+          kind: 'rcon.sessions_closed',
+          severity: 'warn',
+          message: `closed ${closed} open player sessions: ${why}`,
+          payload: { closed, why, closed_at: closedAt.toISOString() },
+        });
       }
     } catch (err) {
       this.opts.log.warn(
