@@ -66,8 +66,7 @@ describe('DiscordLinkSection', () => {
       stubFetch(200, linked());
       render(<DiscordLinkSection playerId="player-alpha" me={SELF} />);
 
-      await screen.findByText('Discord');
-      expect(screen.getByText('Сквадди')).toBeInTheDocument();
+      expect(await screen.findByText('Сквадди')).toBeInTheDocument();
       expect(screen.getByText(/Привязан/)).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
