@@ -532,6 +532,15 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | GET | `/api/v1/public/stats` | public | — |
 
+## remote-lists
+
+| Method | Path | Access | Audit |
+|---|---|---|---|
+| GET | `/api/v1/public/remote-lists/:file` | public | — |
+| GET | `/api/v1/remote-lists/tokens` | `config:edit` | — |
+| POST | `/api/v1/remote-lists/tokens` | `config:edit` | `remote_list.token.create` on `remote_list_token` |
+| DELETE | `/api/v1/remote-lists/tokens/:id` | `config:edit` | `remote_list.token.revoke` on `remote_list_token` |
+
 ## report-actions
 
 | Method | Path | Access | Audit |
