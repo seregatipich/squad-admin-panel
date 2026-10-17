@@ -45,7 +45,6 @@ vi.mock('./ReportPlayerSection', () => ({
   },
 }));
 vi.mock('./ReportsSection', () => ({ ReportsSection: () => null }));
-vi.mock('./VotesSection', () => ({ VotesSection: () => null }));
 
 import PlayerDetailPage from './page';
 

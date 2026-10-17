@@ -39,18 +39,3 @@ Monaco loads from the vendored `/monaco/vs` ([configuration](configuration.md#mo
 - **Restart button.** For `requires_restart` files, when the caller holds `server:restart`, «Рестарт сервера» appears (`POST /servers/:id/restart` behind `confirm()`); RCON auto-reload does not fire for them, so this is the apply path. Squad re-reads `Admins.cfg`, `Bans.cfg`, `RemoteAdminListHosts.cfg`, `RemoteBanListHosts.cfg` live.
 - **История:** `GET .../configs/:file/versions` lists versions (short hash, author, message, sha256, time); Diff opens the Monaco diff editor; Restore sends the old content as a new `PUT` (history is never mutated). **Blame:** `GET .../configs/:file/blame` returns per-line attribution (Myers diff walk, cached in Redis).
 
-## Map auto-vote (`/servers/:id/map-vote`)
-
-Controls which layer the panel sets next. It writes **nothing** to the game server's `.cfg` files; the decision lives in the panel DB and is applied over RCON with `AdminSetNextLayer`, sent once per match by the scheduler tick (`apps/workers/src/scheduler/map-vote-tick.ts`), so it also works for external servers. File-based rotation is the separate «Ротация» screen (`/servers/:id/rotation`), which rewrites `LayerRotation.cfg`.
-
-| Field | Stored in | Effect |
-|---|---|---|
-| «Автовыбор карты» | `server_settings.map_vote_enabled` | The tick handles the server only when on. |
-| «Правило выбора» | `server_settings.map_vote_selection` | `weighted_random` (by candidate weight) or `least_recently_played`; executed by `selectNextLayer` from `@squad/shared-config`, shared by preview and tick. |
-| «Кулдаун слоя» / «Кулдаун карты» | `map_vote_layer_cooldown` / `map_vote_map_cooldown` | Number of recent matches in which the same layer / the same map cannot repeat; 0 allows an immediate repeat. |
-| «Шаблон объявления» | `map_vote_broadcast_template` | Announcement text; empty means none. |
-| Candidate rows (layer, weight, «включён») | `map_vote_candidates` | The pool; weight matters only for `weighted_random`; a disabled row keeps its weight but is not chosen. |
-
-A `deprecated` layer needs explicit confirmation (409 `deprecated_layer_confirmation_required`) and is always excluded; «Предпросмотр» shows each exclusion reason. `GET /map-vote/preview` uses the same `selectNextLayer` and seed (last match id) as the tick, so «Будет выбран» is exactly what will be applied. «История выборов» reads `map_vote_picks` (one row per match, marked whether the command reached the server).
-
-Every save writes a version into the same `config_versions` table as the config editor under the file name `map-vote.json` (canonical JSON, candidates sorted by layer, so an unchanged save creates no row). `GET /api/v1/servers/:id/map-vote/versions` (`can_restore` depends on `changemap`) and `POST .../versions/:vid/restore`, which restores rules and pool, writes the `server.map_vote.restore` audit entry and itself becomes a new version; if the restored pool has no enabled candidate the answer has `auto_pick_disabled: true`. The screen confirms before a rollback over unsaved edits. `map-vote.json` is deliberately not in `ALLOWED_CONFIG_FILES`, so «Конфиги» never shows it. A version referencing a layer gone from the catalog answers 409 `unknown_layers_in_version`; the screen lists them and offers «Откатить без них».

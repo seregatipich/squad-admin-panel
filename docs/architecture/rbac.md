@@ -25,7 +25,7 @@ app.route({
 });
 ```
 
-The hook is fail-closed: a route needs an authenticated session (401 otherwise) unless it sets `config.public: true`; `config.permissions` then requires specific keys (403). `public: true` is a short reviewed allowlist: health/readiness probes, signature- or token-gated webhooks, public data portals (stats, clans, appeals), the pre-login SSO round-trip, and the setup status probe. `GET /metrics` is not public: it needs `host:metrics` and Caddy does not route it. Routes that authorise through an in-handler `Guard()` still require a session.
+The hook is fail-closed: a route needs an authenticated session (401 otherwise) unless it sets `config.public: true`; `config.permissions` then requires specific keys (403). `public: true` is a short reviewed allowlist: health/readiness probes, signature- or token-gated webhooks, public data portals (stats, clans), the pre-login SSO round-trip, and the setup status probe. `GET /metrics` is not public: it needs `host:metrics` and Caddy does not route it. Routes that authorise through an in-handler `Guard()` still require a session.
 
 ### Narrowing to a catalogue scope
 

@@ -1,5 +1,4 @@
 export * from './api.js';
-export * from './appeals.js';
 export * from './automation.js';
 export * from './automation-actions.js';
 export * from './automation-engine.js';
@@ -20,4 +19,3 @@ export * from './rcon-outcome.js';
 export * from './report-analytics.js';
 export * from './squad-crowns.js';
 export * from './url.js';
-export * from './vote-analytics.js';

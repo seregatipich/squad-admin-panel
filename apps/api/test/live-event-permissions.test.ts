@@ -11,7 +11,7 @@ import liveRoutes from '../src/routes/live.js';
  * `/api/v1/ws/live` forwards a frame only to a socket holding the permission
  * the REST route serving the same data requires: `server:view` alone (the
  * route's own requirement) no longer receives notes, reports, marks, issues,
- * appeals, chat, votes or rule alerts, live or replayed.
+ * chat or rule alerts, live or replayed.
  */
 let app: ReturnType<typeof Fastify>;
 let port: number;
@@ -126,31 +126,6 @@ const PRIVILEGED: Array<{ permission: string; event: LiveEvent }> = [
     },
   },
   {
-    permission: 'mod:unban',
-    event: { type: 'appeal.created', ts: TS, data: { appeal_id: 'a', number: 1, status: 'open' } },
-  },
-  {
-    permission: 'events:view',
-    event: {
-      type: 'vote.ended',
-      ts: TS,
-      data: {
-        vote_id: 'v',
-        server_id: SERVER_ID,
-        vote_type: 'map',
-        initiator_player_id: null,
-        map_current: null,
-        map_next: null,
-        map_target: null,
-        votes_collected: 1,
-        votes_required: 2,
-        result: null,
-        started_at: TS,
-        ended_at: TS,
-      },
-    },
-  },
-  {
     permission: 'trigger:view',
     event: {
       type: 'alert.triggered',
@@ -239,7 +214,7 @@ async function waitFor(pred: () => boolean, timeoutMs = 2000): Promise<void> {
 const typesOf = (sock: Socket) => sock.frames.map((f) => f.type);
 
 describe('/api/v1/ws/live per-event permission gate', () => {
-  it('sends no note, report, mark, issue, appeal, vote or alert frame to a server:view-only socket', async () => {
+  it('sends no note, report, mark, issue or alert frame to a server:view-only socket', async () => {
     const viewOnly = await connect([]);
     const privileged = await connect([...new Set(PRIVILEGED.map((p) => p.permission))]);
 

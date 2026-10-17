@@ -55,8 +55,6 @@ const MAX_EVENT_TYPE_LENGTH = 64;
  */
 const EVENT_DELIVERY: Record<LiveEvent['type'], 'broadcast' | 'opt_in'> = {
   'alert.triggered': 'broadcast',
-  'appeal.created': 'broadcast',
-  'appeal.updated': 'broadcast',
   'bridge.connection': 'broadcast',
   'chat.message': 'opt_in',
   'combat.event': 'opt_in',
@@ -82,7 +80,6 @@ const EVENT_DELIVERY: Record<LiveEvent['type'], 'broadcast' | 'opt_in'> = {
   'server.seeding': 'broadcast',
   'server.status': 'broadcast',
   'session.revoked': 'broadcast',
-  'vote.ended': 'broadcast',
 };
 
 function isBroadcast(type: string): boolean {

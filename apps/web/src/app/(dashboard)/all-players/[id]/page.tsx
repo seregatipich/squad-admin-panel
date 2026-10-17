@@ -51,7 +51,6 @@ import { ReportsSection } from './ReportsSection';
 import { SeedContributionSection } from './SeedContributionSection';
 import { SteamProfileSection } from './SteamProfileSection';
 import { SubscriptionGrantSection } from './SubscriptionGrantSection';
-import { VotesSection } from './VotesSection';
 import { WhitelistQuickAction } from './WhitelistQuickAction';
 
 const BACK_TO_LIST = { backHref: '/all-players', backLabel: 'К списку игроков' } as const;
@@ -359,10 +358,6 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
 
           <Collapsible defaultOpen>
             <ExternalBansSection playerId={playerId} canBan={canBan} />
-          </Collapsible>
-
-          <Collapsible defaultOpen>
-            <VotesSection playerId={playerId} />
           </Collapsible>
         </ProfileTabPanel>
 

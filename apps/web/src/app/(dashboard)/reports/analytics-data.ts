@@ -1,6 +1,5 @@
 /**
  * Types and pure helpers for the reports analytics panel.
- * Mirrors apps/web/src/app/(dashboard)/dashboard/vote-analytics-data.ts.
  */
 import {
   ANALYTICS_WINDOW_PRESETS,

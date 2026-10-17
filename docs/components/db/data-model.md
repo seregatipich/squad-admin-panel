@@ -20,7 +20,7 @@ All tables live in the `public` schema of Postgres 18+. The Drizzle schema in [`
 | `servers`, `server_settings`, `server_credentials` | `servers.ts`, ... | Managed Squad servers |
 | `player_weapon_stats`, `player_vehicle_stats`, `player_vehicle_kills` | `player-*.ts` | Dossier aggregates |
 | `whitelist_applications` | `whitelist-applications.ts` | Public whitelist/VIP application queue |
-| `ban_appeals` | `ban-appeals.ts` | Ban-appeal portal queue |
+| `ban_appeals` | `ban-appeals.ts` | Queue of the removed ban-appeal portal; kept for rollback only |
 | `vip_subscriptions` | `vip-subscriptions.ts` | Recurring VIP subscriptions paid in bonus points |
 | `seed_subscriptions` | `seed-subscriptions.ts` | Per-player "need seeders" notification opt-ins |
 | `geoip_settings` | `geoip-settings.ts` | Singleton MaxMind configuration |
@@ -63,7 +63,7 @@ Singleton (`CHECK (id = 1)`, constraint `panel_meta_singleton`) created by migra
 - `player_name_history`: unique per `(player_id, name_normalized)` (`normalizePlayerName` in `@squad/shared-config` collapses clan-tag and casing variants). `observation_count` counts how often the name came into use (worker-rcon on a name change, log-ingest on each connect), not polls; worker-rcon refreshes `last_seen_at` at most every 5 minutes (`PLAYER_LAST_SEEN_REFRESH_MS`).
 - `player_ip_history`: upserted per `(steam_id64, ip)`. `recordIpObservation` with an explicit `observedAt` (log-ingest passes the log line time) is replay-safe: an observation not newer than the stored `last_seen_at` is ignored, and `players.last_known_ip` only moves to an IP the player was not seen to leave for a later one.
 - `player_api_tokens`: the raw token is never stored, only `token_hash` (SHA-256).
-- `sessions`: looked up on every authenticated request; `scope` is `panel` (default) or `self_service` (banned players using the appeal portal).
+- `sessions`: looked up on every authenticated request; `scope` is `panel` (default) or `self_service` (a Steam login whose role has no panel access; it reaches only the `/me` pages).
 - `roles`: system roles are seeded by migrations 0009, 0015 and 0016 (Owner, Admin, Moderator, QueuePriority, Cameraman, Intern); only Owner has `is_system_role = true` and cannot be deleted. `roles_color_palette` CHECK limits `color` to the fixed palette. Deleting a role sets `players.role_id` to NULL.
 - `role_permissions`: legacy. No route writes it and migration 0122 deleted every row; `loadUserPermissions` still honours a row but only when the role's flags allow that key, so it can never grant more than the role editor shows. Permission keys: `packages/shared-config/src/permissions.ts`.
 
@@ -84,7 +84,7 @@ Singleton (`CHECK (id = 1)`, constraint `panel_meta_singleton`) created by migra
 ## Queues and subscriptions
 
 - `whitelist_applications`: anyone may apply; a Steam-signed-in applicant files a `verified` application. Two partial unique indexes allow one `pending` application per SteamID64 per verification state, so an anonymous application for someone else's SteamID never blocks the owner. Approval grants a time-bounded role; expiry is handled by `worker-role-expirer` through `players.role_expires_at`.
-- `ban_appeals`: created by `POST /api/v1/public/appeals`, worked in the panel queue gated on `mod:unban`. Approval runs the unban revert path (`Bans.cfg` line removal, `moderation_actions.reverted_at`/`reverted_by`, an `unban` ledger row, the `moderation.unban` event); no ban state is stored here. `player_id` is nullable on purpose (the portal accepts any SteamID64, so responses cannot reveal who is banned), hence the open-appeal partial unique index `ban_appeals_open_steam_unique_idx` keys on `steam_id64` (`status IN ('pending','in_review')`). `tracking_token_hash` is unique; the legacy plaintext `tracking_token` column stays until a later release drops it.
+- `ban_appeals`, `game_votes` / `game_vote_ballots`, `map_vote_candidates` / `map_vote_picks` and the `server_settings.map_vote_*` columns: left over from the removed ban-appeal portal, in-game vote journal and map auto-selection. Nothing reads them; they stay so the previous release can still be rolled back to, and a later migration drops them. Until then `worker-event-partition` keeps clearing old `ban_appeals.submitter_ip` values.
 - `vip_subscriptions`: currency is internal bonus points only (no payment provider). `price_bonuses` and `renews_every_days` are snapshots taken at creation and never re-read from `vip_tiers`. The `role-expirer` renewal tick charges the snapshot each period and extends `players.role_expires_at`; when the balance is short the row becomes `expired` and the role-expiry tick removes the role once the paid period ends. Cancelling sets `status`/`cancelled_at` only; the paid period is not clawed back.
 - `seed_subscriptions`: PK `(player_id, server_id, channel)`, removed with the player or server.
 

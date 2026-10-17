@@ -15,7 +15,6 @@ export * from './interval.js';
 export * from './live-refresh.js';
 export * from './log-stream.js';
 export * from './log-stream-sink.js';
-export * from './map-vote-selection.js';
 export * from './mark-types.js';
 export * from './message-tokens.js';
 export * from './metrics-pack.js';

@@ -69,9 +69,7 @@ describe('NAV_GROUPS', () => {
       '/matches',
       '/combat-log',
       '/moderation/teamkills',
-      '/votes',
       '/reports',
-      '/appeals',
       '/issues',
     ]);
   });

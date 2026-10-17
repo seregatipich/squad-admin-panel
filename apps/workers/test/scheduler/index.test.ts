@@ -2,14 +2,12 @@ import type { WorkerContext, WorkerPlan, WorkerSpec } from '@squad/worker-kit';
 import { runWorker } from '@squad/worker-kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  createMapVoteDeps,
   createRotationProfileDeps,
   createRotationScheduleDeps,
   createScheduledTaskDeps,
   createSeasonFinalizeDeps,
   pruneScheduledTaskRuns,
 } from '../../src/scheduler/deps.js';
-import { runMapVoteTick } from '../../src/scheduler/map-vote-tick.js';
 import { runRotationProfileTick } from '../../src/scheduler/rotation-profile-tick.js';
 import { runRotationScheduleTick } from '../../src/scheduler/rotation-schedule-tick.js';
 import { runScheduledTaskTick } from '../../src/scheduler/scheduled-task-tick.js';
@@ -17,7 +15,7 @@ import { runSeasonFinalizeTick } from '../../src/scheduler/season-finalize-tick.
 
 /**
  * Loads the scheduler entry with the runner and every tick replaced, to assert what the worker
- * declares: one tick that fans out to the five sub-ticks, the heartbeat status, the bridge that
+ * declares: one tick that fans out to the four sub-ticks, the heartbeat status, the bridge that
  * is connected eagerly and closed at cleanup. What the runner does with the plan (never two ticks
  * at once, waiting for the tick in flight at shutdown) is covered in `@squad/worker-kit`.
  */
@@ -38,14 +36,12 @@ vi.mock('@squad/bridge-client', () => ({
   }),
 }));
 vi.mock('../../src/scheduler/deps.js', () => ({
-  createMapVoteDeps: vi.fn(() => ({ marker: 'map-vote' })),
   createRotationProfileDeps: vi.fn(() => ({ marker: 'rotation-profile' })),
   createRotationScheduleDeps: vi.fn(() => ({ marker: 'rotation-schedule' })),
   createScheduledTaskDeps: vi.fn(() => ({ marker: 'scheduled-task' })),
   createSeasonFinalizeDeps: vi.fn(() => ({ marker: 'season-finalize' })),
   pruneScheduledTaskRuns: vi.fn(),
 }));
-vi.mock('../../src/scheduler/map-vote-tick.js', () => ({ runMapVoteTick: vi.fn() }));
 vi.mock('../../src/scheduler/rotation-profile-tick.js', () => ({
   DEFAULT_ROTATION_PROFILE_APPLY_HOUR: 4,
   runRotationProfileTick: vi.fn(),
@@ -73,7 +69,6 @@ beforeEach(() => {
   bridge.connect.mockResolvedValue(undefined);
   bridge.close.mockResolvedValue(undefined);
   for (const tick of [
-    runMapVoteTick,
     runRotationProfileTick,
     runRotationScheduleTick,
     runScheduledTaskTick,
@@ -96,7 +91,7 @@ describe('scheduler index', () => {
     });
   });
 
-  it('runs the five sub-ticks together and logs their results', async () => {
+  it('runs the four sub-ticks together and logs their results', async () => {
     const { plan } = await buildPlan();
 
     await plan.ticks[0]?.run(signal);
@@ -110,29 +105,27 @@ describe('scheduler index', () => {
     expect(runScheduledTaskTick).toHaveBeenCalledWith(
       expect.objectContaining({ marker: 'scheduled-task' }),
     );
-    expect(runMapVoteTick).toHaveBeenCalledWith(expect.objectContaining({ marker: 'map-vote' }));
     expect(runSeasonFinalizeTick).toHaveBeenCalledWith(
       expect.objectContaining({ marker: 'season-finalize' }),
     );
     expect(createRotationProfileDeps).toHaveBeenCalledTimes(1);
     expect(createScheduledTaskDeps).toHaveBeenCalledTimes(1);
     expect(createRotationScheduleDeps).toHaveBeenCalledTimes(1);
-    expect(createMapVoteDeps).toHaveBeenCalledTimes(1);
     expect(createSeasonFinalizeDeps).toHaveBeenCalledTimes(1);
     expect(log.info).toHaveBeenCalledWith(
-      { results: expect.objectContaining({ mapVote: { ran: true } }) },
+      { results: expect.objectContaining({ seasonFinalize: { ran: true } }) },
       'scheduler tick',
     );
   });
 
   it('logs a failing sub-tick under its own name and still completes the pass', async () => {
     const { plan } = await buildPlan();
-    vi.mocked(runMapVoteTick).mockRejectedValue(new Error('vote store down'));
+    vi.mocked(runRotationScheduleTick).mockRejectedValue(new Error('rotation store down'));
 
     await expect(plan.ticks[0]?.run(signal)).resolves.toBeUndefined();
 
     expect(log.error).toHaveBeenCalledWith(
-      { err: 'vote store down', tick: 'mapVote' },
+      { err: 'rotation store down', tick: 'rotationSchedule' },
       'scheduler tick failed',
     );
     expect(runSeasonFinalizeTick).toHaveBeenCalled();

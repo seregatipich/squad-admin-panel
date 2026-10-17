@@ -16,9 +16,6 @@ import type { PermissionContext } from './rbac.js';
 export const LIVE_EVENT_REQUIRED_PERMISSION = {
   // GET /api/v1/alerts
   'alert.triggered': 'trigger:view',
-  // GET /api/v1/appeals, GET /api/v1/appeals/:id
-  'appeal.created': 'mod:unban',
-  'appeal.updated': 'mod:unban',
   'bridge.connection': null,
   // GET /api/v1/chat/messages
   'chat.message': 'events:view',
@@ -56,8 +53,6 @@ export const LIVE_EVENT_REQUIRED_PERMISSION = {
   'server.status': null,
   // Delivered only to the sockets of the revoked session's player.
   'session.revoked': null,
-  // GET /api/v1/votes
-  'vote.ended': 'events:view',
 } as const satisfies Record<LiveEvent['type'], PermissionKey | null>;
 
 /** Alert kinds addressed to one subscribed player (`data.player_id`). */

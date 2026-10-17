@@ -2,14 +2,12 @@ import { BridgeClient } from '@squad/bridge-client';
 import { intervalMsFromEnv } from '@squad/shared-config';
 import { integerEnv, runWorker } from '@squad/worker-kit';
 import {
-  createMapVoteDeps,
   createRotationProfileDeps,
   createRotationScheduleDeps,
   createScheduledTaskDeps,
   createSeasonFinalizeDeps,
   pruneScheduledTaskRuns,
 } from './deps.js';
-import { runMapVoteTick } from './map-vote-tick.js';
 import {
   DEFAULT_ROTATION_PROFILE_APPLY_HOUR,
   runRotationProfileTick,
@@ -26,7 +24,7 @@ const DEFAULT_RUN_RETENTION_DAYS = 30;
 
 /**
  * `worker-scheduler`: hosts the one-off rotation schedule, weekly
- * rotation profile, scheduled task, map vote and season finalize ticks. RCON changes are queued for worker-rcon; weekly profiles use
+ * rotation profile, scheduled task and season finalize ticks. RCON changes are queued for worker-rcon; weekly profiles use
  * the host bridge to replace only the managed LayerRotation.cfg segment.
  *
  * The runner never starts a tick while the previous one still runs and waits for the tick in
@@ -48,7 +46,6 @@ runWorker({
     const rotationScheduleDeps = createRotationScheduleDeps(db, redis);
     const rotationProfileDeps = createRotationProfileDeps(db, bridge);
     const scheduledTaskDeps = createScheduledTaskDeps(db, redis, bridge);
-    const mapVoteDeps = createMapVoteDeps(db, redis);
     const seasonFinalizeDeps = createSeasonFinalizeDeps(db, redis);
     const profileApplyHour = integerEnv(
       'ROTATION_PROFILE_APPLY_HOUR',
@@ -92,7 +89,6 @@ runWorker({
           await pruneRunHistoryIfDue();
           return result;
         },
-        mapVote: () => runMapVoteTick({ ...mapVoteDeps, diag }),
         seasonFinalize: () => runSeasonFinalizeTick({ ...seasonFinalizeDeps, diag }),
       };
       const results = await runSubTicks(ticks);

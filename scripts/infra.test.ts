@@ -1113,16 +1113,12 @@ describe('Caddy', () => {
       ['/api/v1/public/media?token=secret&x=1', '/api/v1/public/media?token=[REDACTED]&x=1'],
       ['/api/v1/public/media?x=1&token=secret', '/api/v1/public/media?x=1&token=[REDACTED]'],
       ['/upload/secret?a=b', '/upload/[REDACTED]?a=b'],
-      ['/appeal/secret', '/appeal/[REDACTED]'],
-      ['/api/v1/public/appeals/secret', '/api/v1/public/appeals/[REDACTED]'],
-      ['/api/v1/public/appeals', '/api/v1/public/appeals'],
       ['/api/v1/servers?limit=5', '/api/v1/servers?limit=5'],
     ] as const) {
       assert.equal(redactUri(uri), expected);
     }
     for (const [referer, expected] of [
       ['https://panel.test/upload/secret', 'https://panel.test/upload/[REDACTED]'],
-      ['https://panel.test/appeal/secret?x=1', 'https://panel.test/appeal/[REDACTED]?x=1'],
       ['https://panel.test/p?token=secret', 'https://panel.test/p?token=[REDACTED]'],
       ['https://panel.test/servers/1', 'https://panel.test/servers/1'],
     ] as const) {

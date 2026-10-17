@@ -60,8 +60,8 @@ describe('formatTrendDay', () => {
   });
 
   it('formats in UTC, so a negative-offset local timezone cannot shift the day back (#547)', () => {
-    // See the identical test in dashboard/vote-analytics-data.test.ts for
-    // why this asserts the `timeZone: 'UTC'` option directly.
+    // Asserts the `timeZone: 'UTC'` option directly: the test runner's own
+    // timezone may be UTC, where a missing option would not shift the day.
     const spy = vi.spyOn(Date.prototype, 'toLocaleDateString');
     formatTrendDay('2026-09-20');
     expect(spy).toHaveBeenCalledWith('ru-RU', expect.objectContaining({ timeZone: 'UTC' }));

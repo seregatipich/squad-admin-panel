@@ -18,7 +18,6 @@ vi.mock('next/link', () => ({
 }));
 
 import { AnalyticsPanel } from './analytics-panel';
-import { VoteAnalyticsPanel } from './vote-analytics-panel';
 
 const SERVERS = [{ id: 's1', display_name: 'Main' }];
 
@@ -54,46 +53,7 @@ const ANALYTICS_EMPTY = {
   popular_layers: [],
 };
 
-const VOTES = {
-  server_id: null,
-  from: '2026-06-24T00:00:00.000Z',
-  to: '2026-07-24T00:00:00.000Z',
-  summary: { total_votes: 120, passed: 80, failed: 30, cancelled: 10, pass_rate: 70 },
-  pass_rate_by_server: [
-    { server_id: 's1', server_name: 'Main', total: 60, passed: 40, pass_rate: 66.6 },
-    { server_id: 's2', server_name: null, total: 60, passed: 40, pass_rate: 66.6 },
-  ],
-  pass_rate_by_map: [{ map: 'Yehorivka', total: 50, passed: 30, pass_rate: 60 }],
-  trend: [
-    { day: '2026-07-20', count: 0 },
-    { day: '2026-07-21', count: 10 },
-  ],
-  // success_ratio 40 → amber tone, 10 → red tone (summary pass_rate 70 → emerald)
-  top_initiators: [
-    { player_id: 'p1', nickname: 'Init', initiated: 20, passed: 8, success_ratio: 40 },
-    { player_id: 'p2', nickname: null, initiated: 10, passed: 1, success_ratio: 10 },
-  ],
-  by_hour: [
-    { hour: 0, count: 0 },
-    { hour: 1, count: 7 },
-  ],
-  serial_skippers: [
-    { player_id: 'p3', nickname: 'Skipper', skip_count: 5 },
-    { player_id: 'p4', nickname: null, skip_count: 3 },
-  ],
-};
-
-const VOTES_EMPTY_SECTIONS = {
-  ...VOTES,
-  trend: [],
-  pass_rate_by_server: [],
-  pass_rate_by_map: [],
-  top_initiators: [],
-  serial_skippers: [],
-};
-
 let analyticsResponse: { status: number; body: unknown } = { status: 200, body: ANALYTICS };
-let votesResponse: { status: number; body: unknown } = { status: 200, body: VOTES };
 
 function installFetch() {
   vi.stubGlobal(
@@ -107,11 +67,6 @@ function installFetch() {
           }),
         );
       }
-      if (url.startsWith('/api/v1/analytics/votes')) {
-        return Promise.resolve(
-          new Response(JSON.stringify(votesResponse.body), { status: votesResponse.status }),
-        );
-      }
       return Promise.resolve(new Response('nf', { status: 404 }));
     }),
   );
@@ -122,7 +77,6 @@ let revokeObjectURLMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   analyticsResponse = { status: 200, body: ANALYTICS };
-  votesResponse = { status: 200, body: VOTES };
   installFetch();
   createObjectURLMock = vi.fn(() => 'blob:mock');
   revokeObjectURLMock = vi.fn();
@@ -198,71 +152,6 @@ describe('AnalyticsPanel — branch coverage', () => {
     // Regression: revoking in the same tick as click() risks an empty download in some browsers.
     expect(revokeObjectURLMock).not.toHaveBeenCalled();
     // The revoke is deferred to a timer; flush it before afterEach tears down the URL mocks.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(revokeObjectURLMock).toHaveBeenCalledWith('blob:mock');
-  });
-});
-
-describe('VoteAnalyticsPanel — branch coverage', () => {
-  it('renders the full vote dashboard with all tone branches', async () => {
-    await mount(<VoteAnalyticsPanel servers={SERVERS} />);
-    expect(await screen.findByText('Всего голосований')).toBeInTheDocument();
-    expect(screen.getByText('Топ инициаторов')).toBeInTheDocument();
-    expect(screen.getByText('Серийные скиперы')).toBeInTheDocument();
-    expect(screen.getByText('p2')).toBeInTheDocument();
-    expect(screen.getByText('Init')).toBeInTheDocument();
-  });
-
-  it('renders the no-votes empty state', async () => {
-    votesResponse = {
-      status: 200,
-      body: { ...VOTES, summary: { ...VOTES.summary, total_votes: 0 } },
-    };
-    await mount(<VoteAnalyticsPanel servers={SERVERS} />);
-    expect(await screen.findByText('За выбранный период голосований нет.')).toBeInTheDocument();
-  });
-
-  it('renders the per-section empty fallbacks', async () => {
-    votesResponse = { status: 200, body: VOTES_EMPTY_SECTIONS };
-    await mount(<VoteAnalyticsPanel servers={SERVERS} />);
-    expect(await screen.findByText('Порог не достигнут никем.')).toBeInTheDocument();
-    // trend, pass-rate lists and initiators all fall back to "Нет данных."
-    expect(screen.getAllByText('Нет данных.').length).toBeGreaterThanOrEqual(2);
-  });
-
-  it('shows the error branch when the request fails', async () => {
-    votesResponse = { status: 503, body: {} };
-    await mount(<VoteAnalyticsPanel servers={SERVERS} />);
-    expect(await screen.findByText('Сервер вернул ошибку (код 503).')).toBeInTheDocument();
-  });
-
-  it('offers a retry that re-runs the request after a failure', async () => {
-    votesResponse = { status: 503, body: {} };
-    await mount(<VoteAnalyticsPanel servers={SERVERS} />);
-    await screen.findByText('Сервер вернул ошибку (код 503).');
-
-    const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
-    const before = fetchMock.mock.calls.length;
-    votesResponse = { status: 200, body: VOTES };
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
-    });
-
-    expect(fetchMock.mock.calls.length).toBeGreaterThan(before);
-    expect(await screen.findByText('Всего голосований')).toBeInTheDocument();
-  });
-
-  it('exports JSON when data is present', async () => {
-    await mount(<VoteAnalyticsPanel servers={SERVERS} />);
-    await screen.findByText('Всего голосований');
-    act(() => {
-      fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
-    });
-    expect(createObjectURLMock).toHaveBeenCalledTimes(1);
-    // Regression: same rationale as AnalyticsPanel's equivalent test.
-    expect(revokeObjectURLMock).not.toHaveBeenCalled();
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
