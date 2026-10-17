@@ -6,7 +6,6 @@ import {
   type CombatRecordCommand,
   identityKey,
   parseCombat,
-  parseCombatVehicle,
   parsePossess,
   type VehicleRecordCommand,
 } from './combat.js';
@@ -25,6 +24,7 @@ import {
   SERVER_EXIT_CODE,
 } from './patterns.js';
 import { type ParsedReport, parseReportFromLogLine } from './report.js';
+import { VehicleDestroyDetector } from './vehicle-health.js';
 import {
   parseVoteBallot,
   parseVoteEnd,
@@ -78,6 +78,7 @@ export class LogIngestor {
   private readonly onVehicle?: ((command: VehicleRecordCommand) => void) | undefined;
   private readonly occupiedVehicleByPlayer = new Map<string, string>();
   private readonly wounds = new WoundTracker();
+  private readonly vehicleDestroy = new VehicleDestroyDetector();
   // Squad prints every `Match State Changed` line twice, under LogGameMode and
   // under LogGameState a few milliseconds apart (squad v10.3.1 capture, see
   // patterns.test.ts), so a transition is applied only when it changes the state.
@@ -170,6 +171,7 @@ export class LogIngestor {
         this.feedVote(this.voteAssembler.onServerDown(ts));
         this.occupiedVehicleByPlayer.clear();
         this.wounds.clear();
+        this.vehicleDestroy.clear();
         this.matchState = null;
       }
       return events;
@@ -272,6 +274,7 @@ export class LogIngestor {
         this.feedVote(this.voteAssembler.onServerDown(ts));
         this.occupiedVehicleByPlayer.clear();
         this.wounds.clear();
+        this.vehicleDestroy.clear();
         this.matchState = null;
       }
       return events;
@@ -354,7 +357,7 @@ export class LogIngestor {
     }
 
     if (this.onVehicle) {
-      const vehicle = parseCombatVehicle(parsed);
+      const vehicle = this.vehicleDestroy.observe(parsed);
       if (vehicle) {
         this.onVehicle({
           ...vehicle,
