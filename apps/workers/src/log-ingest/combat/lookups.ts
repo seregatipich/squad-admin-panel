@@ -1,6 +1,6 @@
 import { PlayerIdCache } from '@squad/chat-ingest';
 import { type DatabaseClient, matches } from '@squad/db';
-import { and, desc, eq, gte, isNull, lte, or } from 'drizzle-orm';
+import { and, desc, eq, lte } from 'drizzle-orm';
 import { buildTeamIndex, type RosterTeamMember, type TeamIndex } from '../parser/combat.js';
 
 /** How long a server's `rcon:roster` snapshot is reused; worker-rcon rewrites it about every 2 s. */
@@ -98,7 +98,10 @@ export class CombatLookups {
 
   /**
    * The match a line at `occurredAt` belongs to: the newest match of the server
-   * that started at or before it and had not ended by then, or `null`.
+   * that started at or before it, provided it had not ended by then; `null` when
+   * that match had already ended (a gap between rounds). It never falls through
+   * to an older match, so a round whose end was lost (an open row left behind)
+   * cannot capture lines that belong to a later round or to no round (#186).
    *
    * @param db - Database client.
    * @param serverId - `servers.id` the line belongs to.
@@ -109,18 +112,14 @@ export class CombatLookups {
     if (cached && cached.expiresAt > this.now() && occurredAt >= cached.validFrom) {
       return cached.matchId;
     }
-    const [match] = await db
+    const [newest] = await db
       .select({ id: matches.id, startedAt: matches.startedAt, endedAt: matches.endedAt })
       .from(matches)
-      .where(
-        and(
-          eq(matches.serverId, serverId),
-          lte(matches.startedAt, occurredAt),
-          or(isNull(matches.endedAt), gte(matches.endedAt, occurredAt)),
-        ),
-      )
+      .where(and(eq(matches.serverId, serverId), lte(matches.startedAt, occurredAt)))
       .orderBy(desc(matches.startedAt))
       .limit(1);
+    const match =
+      newest && (newest.endedAt === null || newest.endedAt >= occurredAt) ? newest : null;
     if (!match || match.endedAt === null) {
       this.openMatches.set(serverId, {
         matchId: match?.id ?? null,

@@ -142,13 +142,16 @@ export type MatchCommand =
       team1Tickets: number | null;
       team2Tickets: number | null;
       winner: MatchWinner | null;
+      /** Layer classname from `Bringing World`; `null` when that line was not seen. */
+      layer?: string | null;
     }
   | {
       kind: 'close_server_down';
       serverId: string;
+      /** `null` when the assembler never saw the round start; the store then closes the newest open round that began before `endedAt`. */
       startedAt: string | null;
       endedAt: string;
-      endReason: 'server_crashed' | 'server_restarted';
+      endReason: 'ended' | 'server_crashed' | 'server_restarted';
     };
 
 interface TeamResult {
@@ -199,12 +202,17 @@ export class MatchAssembler {
     target.faction = info.faction;
     target.tickets = info.tickets;
     target.outcome = info.outcome;
-    if (!this.open.layer && info.layer) this.open.layer = info.layer;
     return [];
   }
 
+  /**
+   * A round ended. With no round open in memory (the ingestor was re-created
+   * mid-round, so it never saw the start) the end is still reported, with an
+   * unknown start, so the store can close the database row instead of leaving
+   * it open forever (#186).
+   */
   onMatchEnded(ts: string): MatchCommand[] {
-    if (!this.open) return [];
+    if (!this.open) return [this.buildUnknownStartClose('ended', ts)];
     const startedAt = this.open.startedAt;
     const winner = this.resolveWinner();
     const command: MatchCommand = {
@@ -217,13 +225,14 @@ export class MatchAssembler {
       team1Tickets: this.team1.tickets,
       team2Tickets: this.team2.tickets,
       winner,
+      layer: this.open.layer,
     };
     this.reset();
     return [command];
   }
 
   onServerDown(reason: 'server_crashed' | 'server_restarted', ts: string): MatchCommand[] {
-    if (!this.open) return [];
+    if (!this.open) return [this.buildUnknownStartClose(reason, ts)];
     const command = this.buildServerDown(reason, ts);
     this.reset();
     return [command];
@@ -234,6 +243,19 @@ export class MatchAssembler {
       kind: 'close_server_down',
       serverId: this.serverId,
       startedAt: this.open?.startedAt ?? null,
+      endedAt: ts,
+      endReason: reason,
+    };
+  }
+
+  private buildUnknownStartClose(
+    reason: 'ended' | 'server_crashed' | 'server_restarted',
+    ts: string,
+  ): MatchCommand {
+    return {
+      kind: 'close_server_down',
+      serverId: this.serverId,
+      startedAt: null,
       endedAt: ts,
       endReason: reason,
     };
