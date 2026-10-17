@@ -55,6 +55,7 @@ export class PerServerSupervisor extends ServerPoller {
   async start(): Promise<void> {
     await this.seeding.loadPriorSeedingState();
     await this.squadHistory.loadPriorCrowns();
+    await this.resumePresence();
     this.connectLoopPromise = this.connectLoop().catch((err) =>
       this.opts.log.error(
         { err: (err as Error).message, serverId: this.target.serverId },
@@ -63,11 +64,20 @@ export class PerServerSupervisor extends ServerPoller {
     );
   }
 
-  async stop(): Promise<void> {
+  /**
+   * Stops the supervisor and waits for its teardown.
+   *
+   * @param options.closeSessions - Close the server's open player sessions. Only for a target that
+   *   was removed: nothing will poll its sessions shut afterwards. A worker shutdown or an endpoint
+   *   redial leaves them open, because the players did not leave the game: the next supervisor of
+   *   the server (this process's replacement) reconciles them against its first roster, bounded by
+   *   the outage cap (see {@link SupervisorOptions.sessionOutageCapMs}).
+   */
+  async stop(options: { closeSessions?: boolean } = {}): Promise<void> {
     this.stopped = true;
     // Wakes connectLoop at once, whether it holds a live session or sleeps in
-    // backoff, and waits for its own teardown (closing sessions, writing the
-    // 'disconnected' status). Otherwise a caller that reconciles by starting a
+    // backoff, and waits for its own teardown (the 'disconnected' status).
+    // Otherwise a caller that reconciles by starting a
     // fresh supervisor for the same server could see this one's late
     // 'disconnected' write overwrite the new 'connected' one (#982).
     this.resolveStopSignal();
@@ -75,15 +85,14 @@ export class PerServerSupervisor extends ServerPoller {
     // No-ops on the ordinary path (the loop's finally already did this); the
     // net for stop() before start() ever ran the loop.
     this.clearTimers();
+    this.disarmOutageCap();
     await this.adminQueue.stop();
     await this.client?.close().catch(() => undefined);
     this.client = undefined;
-    // The connect loop's own teardown normally closes the sessions, but a poll
-    // still in flight when stop() was called can reopen them right after it.
-    // Closing again here — after `stopped` has blocked further reconciles —
-    // makes sure a server removed from the targets does not leave sessions
-    // open forever with nothing left to poll them shut.
-    await this.closeOpenSessions();
+    // A poll still in flight when stop() was called can reopen sessions right after the loop's
+    // teardown; closing here, after `stopped` has blocked further reconciles, leaves a removed
+    // server with nothing open and nothing left to poll it shut.
+    if (options.closeSessions) await this.closeOpenSessions('target removed');
   }
 
   /**
@@ -257,6 +266,9 @@ export class PerServerSupervisor extends ServerPoller {
         // Fill the roster and server info right away instead of leaving the
         // panel empty until the first timer tick.
         this.requestRefresh(['roster', 'info']);
+        // Reconcile the sessions now instead of after the 30 s poll timer: a connection that dies
+        // young still settles who stayed, and the gap after a reconnect is bounded by the dial.
+        void this.runFullPoll();
         // The stop signal replaces a per-connection 1s polling interval that
         // was never cleared on an ordinary disconnect and leaked one timer per
         // reconnect (#983).
@@ -292,7 +304,12 @@ export class PerServerSupervisor extends ServerPoller {
         await this.adminQueue.stop();
         await this.client?.close().catch(() => undefined);
         this.client = undefined;
-        await this.closeOpenSessions();
+        // Losing the socket is no proof that anyone left the game: the sessions stay open and the
+        // first roster after the reconnect decides per player. Kit time is never accrued across
+        // the gap, and the outage cap closes the sessions when RCON does not come back.
+        this.lastKitAccrualAt = null;
+        this.resumingAfterOutage = true;
+        this.armOutageCap();
         await this.events.emitEvent('rcon.disconnected', {});
         await this.events.emitDiag({
           kind: 'rcon.disconnected',

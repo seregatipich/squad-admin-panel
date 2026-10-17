@@ -44,3 +44,11 @@ redis-cli GET worker:heartbeat:rcon
 docker compose logs worker-rcon -f --since 2m
 redis-cli XREVRANGE events:server:<uuid> + - COUNT 10
 ```
+
+## A server that allows one RCON connection, shared with another tool
+
+On a host that accepts a single RCON connection, a second client (another admin tool, a manual session) kicks the panel's connection, the panel redials, and the two fight over the socket: `rcon.disconnected` with `remote-close` every few seconds and connections that die before their first poll. The panel no longer treats this as players leaving: open `player_sessions` stay open across the reconnects, the first roster after each one closes only the players who are gone, and the sessions are closed only if RCON stays unobservable for 120 s (`sessionOutageCapMs`; diag `rcon.sessions_closed`). Presence and live roster stay stale while the other tool holds the connection, so stop the other client when the panel must see the server. The same applies to a worker restart or a deploy: sessions are carried across by the `rcon:presence:observed:{id}` marker (see [data-model.md](data-model.md)).
+
+## Commands the worker never ran
+
+Diag `rcon.command_not_sent` (`reason` `stale`, `expired` or `not_connected`) counts commands that were dropped before they reached the game: queued longer than 45 s, past the producer's deadline, or read while the client was not connected. Producers that read results (clan-guard warn, connect-time kicks) re-send such a command once; the others do not know it was dropped.

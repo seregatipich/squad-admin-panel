@@ -510,6 +510,12 @@ export interface ReconcilePlayerSessionsInput {
   onlinePlayers: RconPlayer[];
   /** Instant of this poll; the close timestamp for players who have left. */
   pollAt: Date;
+  /**
+   * Close timestamp for players missing from this roster, when it is earlier than `pollAt`: the
+   * first roster after an RCON outage passes the last instant the previous roster was seen, so a
+   * player who left during the outage is not credited the unobserved time. Defaults to `pollAt`.
+   */
+  closedAt?: Date;
   /** `eos_id` → roster `first_seen_at` (ISO), from {@link buildRoster}. */
   firstSeenByEosId?: Map<string, string>;
   /** Mode to open new sessions in; `seed` while the server is seeding. */
@@ -552,6 +558,7 @@ export async function reconcilePlayerSessions(
   input: ReconcilePlayerSessionsInput,
 ): Promise<ReconcilePlayerSessionsResult> {
   const { serverId, onlinePlayers, pollAt } = input;
+  const closedAt = input.closedAt ?? pollAt;
   const mode = input.mode ?? 'online';
   const pollIntervalMs = input.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
   const idByEos = await resolvePlayerIdsByEos(db, onlinePlayers, input.knownPlayerIds);
@@ -564,8 +571,8 @@ export async function reconcilePlayerSessions(
   const closed = await db
     .update(playerSessions)
     .set({
-      disconnectedAt: pollAt,
-      durationSeconds: closedDurationSeconds(pollAt),
+      disconnectedAt: closedAt,
+      durationSeconds: closedDurationSeconds(closedAt),
       closedReason: 'disconnect',
     })
     .where(

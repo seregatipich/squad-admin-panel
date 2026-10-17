@@ -112,6 +112,8 @@ Emitted via `@squad/diag` (`createDiag({ redis, log })` built once at startup), 
 | `rcon.auth_failed` | error | `rcon auth rejected` (id=-1) or `rcon auth timeout` (5 s) | `host`, `port`, `err` |
 | `rcon.disconnected` | warn | TCP close, 3-strike poll failure, or supervisor stop | `host`, `port`, `reason` |
 | `rcon.reconnect_attempt` | warn | Before each backoff sleep | `host`, `port`, `backoffMs` |
+| `rcon.sessions_closed` | warn | Open `player_sessions` were closed: the outage outlasted the cap, or the target was removed | `closed`, `why`, `closed_at` |
+| `rcon.command_not_sent` | warn | A queued command never reached the game: dropped as `stale` or `expired`, or the client was not connected | `request_id`, `command`, `reason` (`stale` \| `expired` \| `not_connected`) |
 | `rcon.targets.changed` | info (no `serverId`) | Net delta of the polling set in `reconcile()` | `added`, `removed`, `total` (and `redialed`) |
 | `rcon.roster_distrusted` | warn | `RosterParseGuard` refused a `ListPlayers` / `ListSquads` result; once a minute per distinct message | `problem` (`players` \| `squads`), `rows` + `parsed` + redacted `sample`, or `parsed` + `reported` |
 
