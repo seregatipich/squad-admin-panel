@@ -278,7 +278,7 @@ describeIfDb('GET /api/v1/public/remote-lists/admins.cfg', () => {
 });
 
 describeIfDb('GET /api/v1/public/remote-lists/bans.cfg', () => {
-  it('serves active bans as bare <steamid>:<expiry> lines and reports what it cannot represent', async () => {
+  it('serves active bans as bare <id>:<expiry> lines, EOS-only bans included', async () => {
     const { token } = await createToken('bans');
     await seedBan({ steamId64: PERMANENT_STEAM, banLength: '0', reason: 'aimbot' });
     await seedBan({ steamId64: TEMPORARY_STEAM, banLength: '1d', reason: 'toxic' });
@@ -307,8 +307,7 @@ describeIfDb('GET /api/v1/public/remote-lists/bans.cfg', () => {
     expect(res.body).not.toContain(String(EXPIRED_STEAM));
     expect(res.body).not.toContain(String(REVERTED_STEAM));
     expect(res.body).not.toContain('Banned:');
-    expect(res.body).not.toContain(EOS_ONLY_ID);
-    expect(lines.at(-1)).toMatch(/^\/\/ \d+ ban\(s\) without a SteamID64/);
+    expect(lines).toContain(`${EOS_ONLY_ID}:0 //eos only`);
   });
 
   it('drops a ban from the list once it is reverted', async () => {
