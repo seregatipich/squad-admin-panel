@@ -75,3 +75,47 @@ describe('removeBanLines', () => {
     );
   });
 });
+
+describe('removeBanLines for EOS ids', () => {
+  const eos = '0002d8c200e54d8f8ec2706a6af59a9e';
+  const steam = '76561198000000001';
+
+  it.each([
+    ['game-written line with an N/A name', `N/A Banned:${eos}:1791136110 //test`],
+    ['line with a player name prefix', `SomeName Banned:${eos}:1791136110 //spam`],
+    ['permanent ban', `N/A Banned:${eos}:0 //perma`],
+    ['no prefix and no comment', `Banned:${eos}:1791136110`],
+    ['upper-case EOS id written by another tool', `Banned:${eos.toUpperCase()}:0 // other tool`],
+  ])('removes the EOS line: %s', (_label, line) => {
+    const content = ['// header', line, `Banned:${steam}:0 // other player`, ''].join('\n');
+
+    const result = removeBanLines(content, eos);
+
+    expect(result.removed).toEqual([line]);
+    expect(result.content).toBe(['// header', `Banned:${steam}:0 // other player`, ''].join('\n'));
+  });
+
+  it('removes both the SteamID64 line and the EOS line of one player in a single pass', () => {
+    const content = [
+      `Banned:${steam}:0 // a`,
+      `N/A Banned:${eos}:1791136110 //b`,
+      'Banned:x:0',
+    ].join('\r\n');
+
+    const result = removeBanLines(content, [steam, eos]);
+
+    expect(result.removed).toHaveLength(2);
+    expect(result.content).toBe('Banned:x:0');
+    expect(result.eol).toBe('\r\n');
+  });
+
+  it('keeps another player whose EOS id merely starts with the same characters', () => {
+    const other = `${eos.slice(0, 30)}ff`;
+    const line = `N/A Banned:${other}:0 //other`;
+
+    const result = removeBanLines(line, eos);
+
+    expect(result.removed).toEqual([]);
+    expect(result.content).toBe(line);
+  });
+});

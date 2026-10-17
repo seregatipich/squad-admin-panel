@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { idParam } from '../lib/id-param.js';
 import type { PlayerIdentity } from '../lib/moderation-enforce.js';
 import { requestUser } from '../lib/request-user.js';
-import { unbanPlayerOnServer } from './moderation-actions.js';
+import { findExternalServerWithEnforcedBan, unbanPlayerOnServer } from './moderation-actions.js';
 
 const PAGE_SIZE_DEFAULT = 20;
 const PAGE_SIZE_MAX = 100;
@@ -332,7 +332,7 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
   ): Promise<
     | {
         ok: false;
-        error: 'bans_cfg_conflict' | 'bans_cfg_unavailable';
+        error: 'bans_cfg_conflict' | 'bans_cfg_unavailable' | 'external_server_unban_unsupported';
         partial: RevertSummary;
         conflictServerId: string;
       }
@@ -383,6 +383,20 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
         continue;
       }
       if (!targetBanPerServer.has(ban.serverId)) targetBanPerServer.set(ban.serverId, ban.id);
+    }
+
+    // An enforced ban on an external server cannot be lifted from the panel; refuse before
+    // the first server is unbanned so the approval never ends half-reverted.
+    const blockedServerId = await findExternalServerWithEnforcedBan(app, playerId, [
+      ...targetBanPerServer.keys(),
+    ]);
+    if (blockedServerId !== null) {
+      return {
+        ok: false,
+        error: 'external_server_unban_unsupported',
+        partial: summary,
+        conflictServerId: blockedServerId,
+      };
     }
 
     for (const [serverId, targetActionId] of targetBanPerServer) {

@@ -4,12 +4,14 @@
  * bridge and writing the result back through `writeVersion`.
  */
 
-// Grammar copied from `apps/workers/src/ban-sync/adapters/squad-bans-cfg.ts`:
-// optional "[admin prefix] " (anything up to "Banned:"), then
-// "Banned:<17-digit SteamID64>:<unix-expiry>", then an optional "// comment"
-// trailer used as the ban reason.
+// Optional "[admin prefix] " (anything up to "Banned:"), then
+// "Banned:<player id>:<unix-expiry>", then an optional "// comment" trailer used
+// as the ban reason. The id is a 17-digit SteamID64 or a 32-hex EOS id: the
+// panel bans by EOS id first, so the game writes `N/A Banned:<EOS>:<unix> //reason`.
+// The token is kept loose on purpose and compared for equality with the ids being
+// removed, so an unrelated line is never touched.
 const LINE_PATTERN =
-  /^(?<prefix>.*?)Banned:(?<steamId>\d{17}):(?<expiry>\d+)\s*(?:\/\/\s*(?<comment>.*))?$/;
+  /^(?<prefix>.*?)Banned:(?<id>[0-9A-Za-z]+):(?<expiry>\d+)\s*(?:\/\/\s*(?<comment>.*))?$/;
 
 /** Result of {@link removeBanLines}. */
 export interface RemoveBanLinesResult {
@@ -22,8 +24,9 @@ export interface RemoveBanLinesResult {
 }
 
 /**
- * Removes every `Banned:<steamId64>:...` line for `steamId64` from a Squad
- * `Bans.cfg` body.
+ * Removes every `Banned:<id>:...` line for the given player ids from a Squad
+ * `Bans.cfg` body. Ids are compared case-insensitively, so an upper-case EOS id
+ * written by another tool still matches.
  *
  * All matching lines are removed (Squad appends a fresh line on every `AdminBan`,
  * so a player can accumulate several; leaving any would keep them blocked).
@@ -34,10 +37,14 @@ export interface RemoveBanLinesResult {
  * `\n`) and reused, so a CRLF file round-trips byte-for-byte.
  *
  * @param content - The current `Bans.cfg` file body.
- * @param steamId64 - The 17-digit SteamID64 whose ban lines should be removed.
+ * @param playerIds - The SteamID64 and/or EOS id (one or several) whose ban lines should be removed.
  * @returns The updated content, the removed lines, and the detected EOL.
  */
-export function removeBanLines(content: string, steamId64: string): RemoveBanLinesResult {
+export function removeBanLines(
+  content: string,
+  playerIds: string | readonly string[],
+): RemoveBanLinesResult {
+  const wanted = new Set([playerIds].flat().map((id) => id.toLowerCase()));
   const eol: '\n' | '\r\n' = content.includes('\r\n') ? '\r\n' : '\n';
   const lines = content.split(/\r\n|\n/);
   const removed: string[] = [];
@@ -45,7 +52,8 @@ export function removeBanLines(content: string, steamId64: string): RemoveBanLin
 
   for (const line of lines) {
     const match = line.match(LINE_PATTERN);
-    if (match?.groups?.steamId === steamId64) {
+    const lineId = match?.groups?.id?.toLowerCase();
+    if (lineId !== undefined && wanted.has(lineId)) {
       removed.push(line);
       continue;
     }
