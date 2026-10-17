@@ -126,6 +126,35 @@ describe('CombatBatcher', () => {
     expect(batcher.queuedLines).toBe(0);
   });
 
+  it('sheds damage lines first and keeps wound and death lines until maxQueued (#190)', async () => {
+    const onDrop = vi.fn();
+    const flush = vi.fn(async (_lines: CombatLine[]) => undefined);
+    const batcher = new CombatBatcher({
+      flush,
+      onDrop,
+      onFlushError: vi.fn(),
+      maxQueued: 4,
+      maxQueuedDamage: 2,
+      maxBatch: 100,
+    });
+    const of = (kind: string, tick: number): CombatLine => ({
+      type: 'combat',
+      command: { kind, tick } as never,
+    });
+
+    batcher.add(of('combat_damage', 1));
+    batcher.add(of('combat_damage', 2));
+    batcher.add(of('combat_damage', 3));
+    batcher.add(of('combat_wound', 4));
+    batcher.add(of('combat_death', 5));
+    batcher.add(of('combat_death', 6));
+    batcher.add(of('combat_death', 7));
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(ticks(flush.mock.calls[0]?.[0] ?? [])).toEqual([1, 2, 4, 5]);
+    expect(onDrop).toHaveBeenCalledTimes(3);
+  });
+
   it('accepts new lines again once a queued batch has started its write', async () => {
     const flush = vi.fn(() => new Promise<void>(() => undefined));
     const onDrop = vi.fn();

@@ -4,12 +4,14 @@
  * Extends the log-ingest parser with the four player-combat events Squad writes
  * to `SquadGame.log`: damage (`LogSquad ActualDamage`), wound
  * (`LogSquadTrace ASQSoldier::Wound`), death (`LogSquadTrace ASQSoldier::Die`)
- * and revive (`LogSquad … has revived …`). The wire grammar is cross-checked
- * against the SquadJS log-parser (`Team-Silver-Sphere/SquadJS`,
- * `squad-server/log-parser/`) — the single verified signature reference.
- * Live tailing against a real host is env-gated, so the regex constants below
- * are the one place to adjust once validated; everything downstream (store,
- * teamkill index) is format independent.
+ * and revive (`LogSquad … has revived …`). The wire grammar follows the SquadJS
+ * log-parser (`Team-Silver-Sphere/SquadJS`, `squad-server/log-parser/`). Only the
+ * wound and die rules are validated against a live server (tens of thousands of
+ * stored rows); the damage, possess and vehicle rules follow public parsers or
+ * fixtures and are not captures from our servers, see the table in
+ * docs/components/workers/log-ingest/flows.md. The regex constants below are the
+ * one place to adjust; everything downstream (store, teamkill index) is format
+ * independent.
  *
  * The pure functions here are deterministic and unit-tested with synthetic
  * fixtures, including suicide (attacker == victim), environmental/no-attacker
@@ -60,8 +62,12 @@ export interface ParsedPossess {
 
 const COMBAT_IDS = /EOS:\s*(?<eos>[0-9a-f]{32})(?:\s+steam:\s*(?<steam>\d{17}))?/i;
 
+// Squad prints the damage line as `... from <name> (Online IDs: ... | Player Controller ID: X)caused by
+// <weapon>_C` (SquadJS `player-damaged.js`): no space before `caused by`, unlike the wound and die
+// lines. The attacker may never contain an id block, so an id block this pattern cannot read makes
+// the line fail to match instead of polluting the attacker name with it.
 const DAMAGE =
-  /^Player:(?<victim>.+?) ActualDamage=(?<damage>[0-9.]+) from (?<attacker>.+?)(?: \(Online IDs:(?<ids>[^)]*)\))? caused by (?<weapon>[A-Za-z0-9_.-]+)_C/;
+  /^Player:(?<victim>.+?) ActualDamage=(?<damage>[0-9.]+) from (?<attacker>(?:(?! \(Online IDs:).)+?)(?: \(Online IDs:(?<ids>[^)]*)\))?\s*caused by (?<weapon>[A-Za-z0-9_.-]+)_C/;
 
 const WOUND =
   /^\[DedicatedServer\](?:ASQSoldier::)?Wound\(\): Player:(?<victim>.+?) KillingDamage=-?(?<damage>[0-9.]+) from (?<attacker>.+?)(?: \(Online IDs:(?<ids>[^)]*)\))? caused by (?<weapon>[A-Za-z0-9_.-]+)_C/;
@@ -78,10 +84,16 @@ const VEHICLE_DAMAGE =
 const VEHICLE_DESTROY =
   /^\[DedicatedServer\](?:ASQVehicle::)?Die\(\): Vehicle:(?<victim>[A-Za-z0-9_.-]+?)(?:_C)?(?:_\d+)? KillingDamage=-?(?<damage>[0-9.]+) from (?<attacker>.+?)(?: \(Online IDs:(?<ids>[^)]*)\))? caused by (?<weapon>[A-Za-z0-9_.-]+)_C/;
 
+// Possess lines as the community parsers read them (SquadJS `player-possess.js`, `squad-logs`
+// `playerPossess.ts` and `vehicleSeat.ts`): `LogSquadTrace: [DedicatedServer]ASQPlayerController::OnPossess():
+// PC=<name> (Online IDs: ...) Pawn=<pawn>_C_<n>`, and for a vehicle seat `... (Online IDs: ...) Entered Vehicle
+// Pawn=<pawn> (Asset Name = <asset>) ... Seat Number=<n>`. The bare `LogSquad: OnPossess(): ...` shape of
+// the repository fixtures stays accepted. None of these shapes has been captured from the owner's servers.
 const POSSESS =
-  /^OnPossess\(\): PC=(?<name>.+?) \(Online IDs:(?<ids>[^)]*)\) Pawn=(?<pawn>[A-Za-z0-9_.-]+?)(?:_C)?(?:_\d+)?$/;
+  /^(?:\[DedicatedServer\](?:ASQPlayerController::)?)?OnPossess\(\): PC=(?<name>.+?) \(Online IDs:(?<ids>[^)]*)\)\s*(?:Entered Vehicle\s+)?Pawn=(?<pawn>[A-Za-z0-9_.-]+?)(?:_C)?(?:_\d+)?(?:\s.*)?$/;
 
-const UNPOSSESS = /^OnUnPossess\(\): PC=(?<name>.+?) \(Online IDs:(?<ids>[^)]*)\)/;
+const UNPOSSESS =
+  /^(?:\[DedicatedServer\](?:ASQPlayerController::)?)?OnUnPossess\(\): PC=(?<name>.+?) \(Online IDs:(?<ids>[^)]*)\)/;
 
 const SOLDIER_PAWN = /soldier/i;
 
@@ -226,8 +238,18 @@ export function parseCombatVehicle(parsed: LogLine): ParsedVehicleEvent | null {
   return null;
 }
 
+/**
+ * Reads an `OnPossess` / `OnUnPossess` line (in `LogSquadTrace`, or `LogSquad` as in the repository
+ * fixtures).
+ *
+ * @param parsed - A line split by `parseLine`.
+ * @returns The player and the vehicle pawn class they now occupy (`null` for a soldier pawn or an
+ *   unpossess), or `null` when the line is not a possess line.
+ */
 export function parsePossess(parsed: LogLine): ParsedPossess | null {
-  if (parsed.category !== COMBAT_DAMAGE_CATEGORY) return null;
+  if (parsed.category !== COMBAT_DAMAGE_CATEGORY && parsed.category !== COMBAT_TRACE_CATEGORY) {
+    return null;
+  }
   const enter = POSSESS.exec(parsed.message);
   if (enter?.groups) {
     const pawn = enter.groups.pawn ?? '';
