@@ -1,4 +1,9 @@
 import {
+  BLUEPRINT_PREFIX,
+  GENERATED_CLASS_SUFFIX,
+  INSTANCE_SUFFIX,
+} from '@squad/shared-config/vehicle-catalog';
+import {
   MAP_ALIASES,
   MAP_IMAGES,
   VEHICLE_ASSET_ICONS,
@@ -18,10 +23,6 @@ import {
  * unknown name gets no image instead of the nearest-looking one.
  */
 
-const BLUEPRINT_PREFIX = /^BP_/i;
-/** Unreal appends the instance number of a spawned actor: `BP_SVD_C_2147480000`. */
-const INSTANCE_SUFFIX = /_\d{5,}$/;
-const GENERATED_CLASS_SUFFIX = /_C$/i;
 const LAYER_VERSION = /[\s_-]v\d+$/i;
 const LAYER_GAMEMODE =
   /[\s_-](?:raas|aas|invasion|insurgency|tc|skirmish|destruction|seed|training)$/i;

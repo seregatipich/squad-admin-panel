@@ -25,3 +25,4 @@ export * from './rnsquadjs.js';
 export * from './role-colors.js';
 export * from './role-name.js';
 export * from './squad-permissions.js';
+export * from './vehicle-catalog.js';
