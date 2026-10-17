@@ -5,8 +5,10 @@ import {
   awaitRconCommandResult,
   classifyRconReply,
   classifyRconResult,
+  dispatchRconCommand,
   RCON_COMMAND_REPEAT_POLICY,
   rconRetryRequestId,
+  summarizeRconDispatch,
 } from '../src/rcon-outcome.js';
 
 describe('classifyRconReply', () => {
@@ -174,5 +176,137 @@ describe('awaitRconCommandResult', () => {
     expect(await awaitRconCommandResult(redis, 'r1', { timeoutMs: 20, pollIntervalMs: 5 })).toEqual(
       { status: 'timeout' },
     );
+  });
+});
+
+describe('dispatchRconCommand', () => {
+  const resultJson = (requestId: string, fields: Record<string, unknown>) =>
+    JSON.stringify({
+      server_id: 's1',
+      request_id: requestId,
+      completed_at: '2026-10-17T10:00:00.000Z',
+      duration_ms: 1,
+      ...fields,
+    });
+
+  /** A fake worker: `answers[n]` is the result of the n-th queued command. */
+  function fakeRedis(answers: Array<Record<string, unknown> | null>) {
+    const stored = new Map<string, string>();
+    const queued: Array<{ request_id: string; command: string }> = [];
+    return {
+      queued,
+      async xadd(_key: string, ...args: string[]) {
+        const request = JSON.parse(args[args.indexOf('request') + 1] ?? '{}');
+        queued.push(request);
+        const answer = answers[queued.length - 1];
+        if (answer) {
+          stored.set(
+            `rcon:command-result:${request.request_id}`,
+            resultJson(request.request_id, answer),
+          );
+        }
+        return '1-0';
+      },
+      async get(key: string) {
+        return stored.get(key) ?? null;
+      },
+    };
+  }
+  const kick = { command: 'AdminKick', args: ['76561198000000001', 'reason'] } as const;
+  const fast = { requestId: 'req-1', waitMs: 20, pollIntervalMs: 2 };
+
+  it('returns the classified outcome of an answered command without retrying', async () => {
+    const redis = fakeRedis([{ ok: true, response: 'Could not find player 7' }]);
+
+    const dispatch = await dispatchRconCommand(redis, 's1', kick, fast);
+
+    expect(dispatch).toMatchObject({
+      status: 'done',
+      requestId: 'req-1',
+      attempts: 1,
+      outcome: { stage: 'replied', verdict: 'rejected', code: 'player_not_found' },
+    });
+    expect(summarizeRconDispatch(dispatch)).toBe('rejected');
+    expect(redis.queued).toHaveLength(1);
+  });
+
+  it('retries a command dropped before the game under a derived id and reports the retry', async () => {
+    const redis = fakeRedis([
+      { ok: false, error: 'stale' },
+      { ok: true, response: '' },
+    ]);
+
+    const dispatch = await dispatchRconCommand(redis, 's1', kick, fast);
+
+    expect(redis.queued.map((request) => request.request_id)).toEqual(['req-1', 'req-1#1']);
+    expect(dispatch).toMatchObject({ status: 'done', requestId: 'req-1#1', attempts: 2 });
+    expect(summarizeRconDispatch(dispatch)).toBe('replied');
+  });
+
+  it('gives up after the retry budget and reports not_sent', async () => {
+    const redis = fakeRedis([
+      { ok: false, error: 'rcon not connected' },
+      { ok: false, error: 'rcon not connected' },
+    ]);
+
+    const dispatch = await dispatchRconCommand(redis, 's1', kick, fast);
+
+    expect(redis.queued).toHaveLength(2);
+    expect(summarizeRconDispatch(dispatch)).toBe('not_sent');
+  });
+
+  it('never re-sends a command that may have reached the game', async () => {
+    const redis = fakeRedis([{ ok: false, error: 'rcon exec timeout: AdminKick 1 x' }]);
+
+    const dispatch = await dispatchRconCommand(redis, 's1', kick, fast);
+
+    expect(redis.queued).toHaveLength(1);
+    expect(summarizeRconDispatch(dispatch)).toBe('indeterminate');
+  });
+
+  it('never retries a command that must not be repeated, even when it was dropped', async () => {
+    const redis = fakeRedis([{ ok: false, error: 'stale' }]);
+
+    const dispatch = await dispatchRconCommand(
+      redis,
+      's1',
+      { command: 'AdminChangeLayer', args: ['Narva RAAS v1'] },
+      fast,
+    );
+
+    expect(redis.queued).toHaveLength(1);
+    expect(summarizeRconDispatch(dispatch)).toBe('not_sent');
+  });
+
+  it('does not retry a request the worker refused as invalid', async () => {
+    const redis = fakeRedis([{ ok: false, error: 'AdminKick expects exactly two arguments' }]);
+
+    await dispatchRconCommand(redis, 's1', kick, fast);
+
+    expect(redis.queued).toHaveLength(1);
+  });
+
+  it('reports pending when no result appears in time, and enqueue_failed when Redis refuses', async () => {
+    expect(
+      summarizeRconDispatch(await dispatchRconCommand(fakeRedis([null]), 's1', kick, fast)),
+    ).toBe('pending');
+    const down = {
+      xadd: async () => {
+        throw new Error('redis down');
+      },
+      get: async () => null,
+    };
+    expect(await dispatchRconCommand(down, 's1', kick, fast)).toEqual({
+      status: 'enqueue_failed',
+      error: 'redis down',
+    });
+  });
+
+  it('degrades to pending when the client cannot read results', async () => {
+    const writeOnly = { xadd: async () => '1-0' };
+
+    const dispatch = await dispatchRconCommand(writeOnly as never, 's1', kick, fast);
+
+    expect(summarizeRconDispatch(dispatch)).toBe('pending');
   });
 });

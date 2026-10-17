@@ -92,27 +92,104 @@ describe('countKickAndCheckEscalation', () => {
 });
 
 describe('enqueueKick', () => {
-  it('queues an AdminKick for the target on the server stream', async () => {
-    const redis = { xadd: vi.fn().mockResolvedValue('1-0') };
+  /** A worker-rcon stand-in: `answers[n]` is the stored result of the n-th queued command. */
+  function redisAnswering(answers: Array<Record<string, unknown> | null>) {
+    const results = new Map<string, string>();
+    let queued = 0;
+    return {
+      xadd: vi.fn(async (_key: string, ...args: string[]) => {
+        const request = JSON.parse(args[args.indexOf('request') + 1] ?? '{}');
+        const answer = answers[queued++];
+        if (answer) {
+          results.set(
+            `rcon:command-result:${request.request_id}`,
+            JSON.stringify({
+              server_id: SERVER_ID,
+              request_id: request.request_id,
+              completed_at: '2026-10-17T10:00:00.000Z',
+              duration_ms: 1,
+              ...answer,
+            }),
+          );
+        }
+        return '1-0';
+      }),
+      get: vi.fn(async (key: string) => results.get(key) ?? null),
+    };
+  }
+  const kick = (redis: ReturnType<typeof redisAnswering>) =>
+    enqueueKick(redis as never, SERVER_ID, '76561198000000001', 'Banned', 20);
 
-    expect(await enqueueKick(redis, SERVER_ID, '76561198000000001', 'Banned')).toBe(true);
+  it('queues an AdminKick for the target on the server stream', async () => {
+    const redis = redisAnswering([{ ok: true, response: '' }]);
+
+    expect(await kick(redis)).toEqual({ enqueued: true, outcome: 'replied' });
 
     expect(redis.xadd.mock.calls[0]?.[0]).toBe(`rcon:commands:${SERVER_ID}`);
-    const request = JSON.parse(redis.xadd.mock.calls[0]?.[6]);
+    const request = JSON.parse(redis.xadd.mock.calls[0]?.[6] as string);
     expect(request).toMatchObject({ command: 'AdminKick', args: ['76561198000000001', 'Banned'] });
   });
 
-  it('reports false instead of throwing when Redis refuses the command', async () => {
-    const redis = { xadd: vi.fn().mockRejectedValue(new Error('redis down')) };
+  it('reports not enqueued instead of throwing when Redis refuses the command', async () => {
+    const redis = { xadd: vi.fn().mockRejectedValue(new Error('redis down')), get: vi.fn() };
 
-    expect(await enqueueKick(redis, SERVER_ID, '76561198000000001', 'Banned')).toBe(false);
+    expect(await enqueueKick(redis, SERVER_ID, '76561198000000001', 'Banned', 20)).toEqual({
+      enqueued: false,
+      outcome: 'enqueue_failed',
+    });
   });
 
-  it('reports false for a reason too long for one RCON packet, without queuing it', async () => {
-    const redis = { xadd: vi.fn() };
+  it('reports not enqueued for a reason too long for one RCON packet, without queuing it', async () => {
+    const redis = { xadd: vi.fn(), get: vi.fn() };
 
-    expect(await enqueueKick(redis, SERVER_ID, '76561198000000001', 'x'.repeat(2000))).toBe(false);
+    expect(
+      await enqueueKick(redis, SERVER_ID, '76561198000000001', 'x'.repeat(2000), 20),
+    ).toMatchObject({ enqueued: false });
     expect(redis.xadd).not.toHaveBeenCalled();
+  });
+
+  it('re-sends a kick dropped as stale once, under a derived request id (#192)', async () => {
+    const redis = redisAnswering([
+      { ok: false, error: 'stale' },
+      { ok: true, response: '' },
+    ]);
+
+    expect(await kick(redis)).toEqual({ enqueued: true, outcome: 'replied' });
+
+    const ids = redis.xadd.mock.calls.map(
+      (call) => JSON.parse(call[6] as string).request_id as string,
+    );
+    expect(ids).toHaveLength(2);
+    expect(ids[1]).toBe(`${ids[0]}#1`);
+  });
+
+  it('reports a kick that stays undelivered as not enqueued so the cooldown can be released', async () => {
+    const redis = redisAnswering([
+      { ok: false, error: 'rcon not connected' },
+      { ok: false, error: 'rcon not connected' },
+    ]);
+
+    expect(await kick(redis)).toEqual({ enqueued: false, outcome: 'not_sent' });
+  });
+
+  it('does not count a kick the game rejected as enqueued', async () => {
+    const redis = redisAnswering([
+      { ok: true, response: 'ERROR: Unable to find player with name or id (1)' },
+    ]);
+
+    expect(await kick(redis)).toEqual({ enqueued: false, outcome: 'rejected' });
+    expect(redis.xadd).toHaveBeenCalledTimes(1);
+  });
+
+  it('never re-sends a kick that timed out on the socket, and still counts it as enqueued', async () => {
+    const redis = redisAnswering([{ ok: false, error: 'rcon exec timeout: AdminKick 1 x' }]);
+
+    expect(await kick(redis)).toEqual({ enqueued: true, outcome: 'indeterminate' });
+    expect(redis.xadd).toHaveBeenCalledTimes(1);
+  });
+
+  it('records a kick the worker has not answered yet as pending, still enqueued', async () => {
+    expect(await kick(redisAnswering([null]))).toEqual({ enqueued: true, outcome: 'pending' });
   });
 });
 

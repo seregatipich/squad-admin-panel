@@ -1,6 +1,9 @@
 import {
+  type EnqueuedRconCommand,
+  enqueueRconCommand,
   RCON_COMMAND_EXPIRED_ERROR,
   type RconCommandResult,
+  type RconCommandStreamWriter,
   type RconQueueCommandName,
   rconCommandResultKey,
   rconCommandResultSchema,
@@ -205,4 +208,86 @@ export async function awaitRconCommandResult(
       setTimeout(resolve, Math.max(1, Math.min(pollIntervalMs, remaining))),
     );
   }
+}
+
+/** How a fire-and-forget producer ended up with one command; see {@link dispatchRconCommand}. */
+export type RconDispatchOutcome =
+  | { status: 'enqueue_failed'; error: string }
+  /** Queued, but no readable result appeared in time; the command may still run. */
+  | { status: 'pending'; requestId: string; attempts: number }
+  | { status: 'done'; requestId: string; attempts: number; outcome: RconOutcome };
+
+export interface DispatchRconCommandOptions {
+  /** Request id of the first attempt (random when omitted); a retry uses {@link rconRetryRequestId}. */
+  requestId?: string;
+  /** How long to wait for each attempt's result (default 3 s). */
+  waitMs?: number;
+  /** Delay between result polls (default 100 ms). */
+  pollIntervalMs?: number;
+  /** Retry budget for an attempt that provably never reached the game (default 1). */
+  maxRetries?: number;
+}
+
+/**
+ * Queues an operator command for worker-rcon, waits for the result and retries when the command
+ * provably never reached the game.
+ *
+ * Only a `not_sent` outcome of a `safe_repeat` command ({@link RCON_COMMAND_REPEAT_POLICY}) is
+ * retried, under a derived request id so the original id's done marker stays in force and no
+ * command can run twice. A command whose result is `indeterminate`, `replied` or missing is never
+ * re-sent. Never throws: a Redis fault while queueing is `enqueue_failed`.
+ *
+ * @param redis - Anything with the ioredis `xadd` and `get` signatures.
+ * @param serverId - Target server id.
+ * @param input - Command, arguments and optional attributed player.
+ */
+export async function dispatchRconCommand(
+  redis: RconCommandStreamWriter & RconResultReader,
+  serverId: string,
+  input: EnqueuedRconCommand,
+  opts: DispatchRconCommandOptions = {},
+): Promise<RconDispatchOutcome> {
+  const firstRequestId = opts.requestId ?? globalThis.crypto.randomUUID();
+  const maxRetries = opts.maxRetries ?? 1;
+  const retryable = RCON_COMMAND_REPEAT_POLICY[input.command] === 'safe_repeat';
+  for (let attempt = 0; ; attempt++) {
+    const requestId = attempt === 0 ? firstRequestId : rconRetryRequestId(firstRequestId, attempt);
+    try {
+      await enqueueRconCommand(redis, serverId, input, requestId);
+    } catch (err) {
+      return { status: 'enqueue_failed', error: (err as Error).message };
+    }
+    const awaited = await awaitRconCommandResult(redis, requestId, {
+      timeoutMs: opts.waitMs ?? 3_000,
+      ...(opts.pollIntervalMs === undefined ? {} : { pollIntervalMs: opts.pollIntervalMs }),
+    }).catch((): AwaitedRconResult => ({ status: 'timeout' }));
+    if (awaited.status !== 'result') {
+      return { status: 'pending', requestId, attempts: attempt + 1 };
+    }
+    const outcome = classifyRconResult(awaited.result);
+    const neverReachedGame = outcome.stage === 'not_sent' && outcome.reason !== 'invalid_request';
+    if (neverReachedGame && retryable && attempt < maxRetries) continue;
+    return { status: 'done', requestId, attempts: attempt + 1, outcome };
+  }
+}
+
+/** One word for what {@link dispatchRconCommand} ended with, for ledger rows and logs. */
+export type RconDispatchLabel =
+  | 'enqueue_failed'
+  | 'pending'
+  | 'not_sent'
+  | 'indeterminate'
+  | 'rejected'
+  | 'replied';
+
+/**
+ * Summarises a dispatch: `rejected` is a known game rejection, `replied` any other answer
+ * (the game's success wording is unobserved, so it is not called accepted), `pending` a command
+ * still in flight when the wait ended.
+ */
+export function summarizeRconDispatch(dispatch: RconDispatchOutcome): RconDispatchLabel {
+  if (dispatch.status !== 'done') return dispatch.status;
+  const { outcome } = dispatch;
+  if (outcome.stage !== 'replied') return outcome.stage;
+  return outcome.verdict === 'rejected' ? 'rejected' : 'replied';
 }

@@ -1,4 +1,5 @@
 import type { Diag } from '@squad/diag';
+import type { RconDispatchLabel } from '@squad/shared-types';
 
 /** A protected clan (`is_tag_protected = true`, not soft-deleted) with its member set. */
 export interface ProtectedClan {
@@ -66,7 +67,11 @@ export interface ClanGuardTickDeps {
   findLastWarn(playerId: string, serverId: string, connectedAt: Date): Promise<LastWarn | null>;
   /** Whether a `kick` ledger row already exists for this session (since `connectedAt`). */
   hasRecordedKick(playerId: string, serverId: string, connectedAt: Date): Promise<boolean>;
-  sendRconCommand(input: SendRconCommandInput): Promise<void>;
+  /**
+   * Queues the command and reports what became of it (see `dispatchRconCommand`): a command
+   * dropped before it reached the game is re-sent once inside the dispatch.
+   */
+  sendRconCommand(input: SendRconCommandInput): Promise<RconDispatchLabel>;
   recordModerationAction(input: RecordModerationActionInput): Promise<void>;
   writeAuditEntry(input: WriteClanGuardAuditInput): Promise<void>;
   diag: Pick<Diag, 'emit'>;
@@ -166,6 +171,13 @@ export function buildClanGuardMessage(tag: string, clanName: string): string {
 
 const COMPONENT = 'worker-clan-guard';
 
+/**
+ * Dispatch results after which the grace period may start: the game answered, or the command may
+ * have reached it. `pending` is not among them: the worker has not answered within the wait, so
+ * the warn is repeated next tick (a repeated warn is harmless).
+ */
+const WARN_DELIVERED: ReadonlySet<RconDispatchLabel> = new Set(['replied', 'indeterminate']);
+
 export async function runClanGuardTick(deps: ClanGuardTickDeps): Promise<ClanGuardTickResult> {
   const now = deps.now ?? new Date();
   const settings = await deps.loadSettings();
@@ -207,9 +219,26 @@ export async function runClanGuardTick(deps: ClanGuardTickDeps): Promise<ClanGua
       const message = buildClanGuardMessage(impostor.tag, impostor.clanName);
 
       if (!lastWarn) {
-        // The ledger row is the "already warned" marker `findLastWarn` reads, so
-        // it is written before the command is sent: were the write to fail after
-        // the send, the player would be re-warned on every tick.
+        // The ledger row is the "already warned" marker `findLastWarn` reads and it starts the
+        // grace period, so it is written only once the warn is known to have reached the game
+        // (or is still in flight). A warn that never reached the game or was rejected leaves no
+        // marker: the next tick sends it again, and no kick can follow for a player who was
+        // never told.
+        const delivery = await deps.sendRconCommand({
+          serverId: player.serverId,
+          command: 'AdminWarn',
+          args: [player.eosId, message],
+        });
+        if (!WARN_DELIVERED.has(delivery)) {
+          await deps.diag.emit({
+            component: COMPONENT,
+            kind: 'clan_guard.warn_undelivered',
+            severity: 'warn',
+            message: `clan guard warn was not delivered (${delivery}); retrying next tick`,
+            payload: { playerId: player.playerId, serverId: player.serverId, delivery },
+          });
+          continue;
+        }
         await deps.recordModerationAction({
           playerId: player.playerId,
           serverId: player.serverId,
@@ -218,11 +247,6 @@ export async function runClanGuardTick(deps: ClanGuardTickDeps): Promise<ClanGua
           tag: impostor.tag,
           matchedName: player.name,
           message,
-        });
-        await deps.sendRconCommand({
-          serverId: player.serverId,
-          command: 'AdminWarn',
-          args: [player.eosId, message],
         });
         await deps.writeAuditEntry({
           playerId: player.playerId,
