@@ -40,6 +40,22 @@ export function toSingleLine(text: string): string {
   return text.replace(/\s*[\r\n\0]+\s*/g, ' ');
 }
 
+/**
+ * Keeps the templates whose tokens the caller can fill in: a `{player}` template needs
+ * `context.player`, a `{server}` one needs `context.server`. Offering anything else would
+ * put the token into the outgoing text as written.
+ */
+export function resolvableTemplates(
+  templates: MessageTemplate[],
+  context: TokenContext,
+): MessageTemplate[] {
+  return templates.filter(
+    (template) =>
+      (context.player !== undefined || !template.body.includes('{player}')) &&
+      (context.server !== undefined || !template.body.includes('{server}')),
+  );
+}
+
 export function pickableTemplates(templates: MessageTemplate[]): MessageTemplate[] {
   return templates
     .filter((template) => template.is_enabled)

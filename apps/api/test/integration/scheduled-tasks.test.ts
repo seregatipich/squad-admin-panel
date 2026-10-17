@@ -334,6 +334,32 @@ describe('POST /api/v1/servers/:id/scheduled-tasks', () => {
     expect(res.json()).toMatchObject({ error: 'unknown_layer' });
   });
 
+  // The scheduler fills in {server} per target at send time but has no addressee for {player}.
+  it('keeps {server} in a broadcast rotation and refuses {player}', async () => {
+    const cookie = await login();
+    const serverId = await createServer(cookie);
+    const create = (messages: string[]) =>
+      h.app.inject({
+        method: 'POST',
+        url: `/api/v1/servers/${serverId}/scheduled-tasks`,
+        headers: { cookie },
+        payload: {
+          name: 'Rotation',
+          task_type: 'broadcast',
+          params: { messages },
+          recurrence: '0 * * * *',
+        },
+      });
+
+    const accepted = await create(['Welcome to {server}']);
+    expect(accepted.statusCode).toBe(201);
+    expect(accepted.json<TaskOut>().params).toMatchObject({ message: 'Welcome to {server}' });
+
+    const refused = await create(['{player}, welcome to {server}']);
+    expect(refused.statusCode).toBe(400);
+    expect(refused.body).toContain('unresolved_template_token');
+  });
+
   it('rejects a broadcast task missing its message param', async () => {
     const cookie = await login();
     const serverId = await createServer(cookie);

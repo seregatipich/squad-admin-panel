@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { hasNoUnresolvedTokens, UNRESOLVED_TOKEN_ERROR } from '../lib/message-tokens.js';
 import { sendRconCommandViaWorker } from '../lib/rcon-worker-command.js';
 import { requestUser } from '../lib/request-user.js';
 import { parseStoredRoster } from '../lib/roster.js';
@@ -18,13 +19,21 @@ const squadParams = z.object({
 // team_id disambiguates squads: Squad numbers squads per-team (both teams have
 // a "Squad 1"), so squad_id alone does not identify a unique in-game squad.
 const squadQuery = z.object({ team_id: z.coerce.number().int() });
-const messageBody = z.object({ message: z.string().trim().min(MESSAGE_MIN).max(MESSAGE_MAX) });
+// A `{player}` / `{server}` token the client forgot to fill in would reach the
+// players as written, so the text is refused instead (see lib/message-tokens.ts).
+const messageText = z
+  .string()
+  .trim()
+  .min(MESSAGE_MIN)
+  .max(MESSAGE_MAX)
+  .refine(hasNoUnresolvedTokens(), UNRESOLVED_TOKEN_ERROR);
+const messageBody = z.object({ message: messageText });
 const playerMessageParams = z.object({
   serverId: z.guid(),
   playerId: z.guid(),
 });
 const playerMessageBody = z.object({
-  message: z.string().trim().min(MESSAGE_MIN).max(MESSAGE_MAX),
+  message: messageText,
   log_to_card: z.boolean().default(false),
 });
 

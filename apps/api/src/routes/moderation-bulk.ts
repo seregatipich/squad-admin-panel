@@ -18,6 +18,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { writeAuditEntry } from '../lib/audit.js';
 import { parseBanLengthToExpiry } from '../lib/banlist-publish.js';
+import { hasNoUnresolvedTokens, UNRESOLVED_TOKEN_ERROR } from '../lib/message-tokens.js';
 import {
   type EnforceActionType,
   enforceModerationAction,
@@ -58,7 +59,12 @@ const bulkBody = z.object({
   server_id: z.guid(),
   action_type: z.enum(['warn', 'kick', 'ban']),
   player_ids: z.array(z.guid()).min(1).max(BULK_MOD_MAX),
-  reason: z.string().trim().min(1).max(REASON_MAX),
+  reason: z
+    .string()
+    .trim()
+    .min(1)
+    .max(REASON_MAX)
+    .refine(hasNoUnresolvedTokens(), UNRESOLVED_TOKEN_ERROR),
   ban_length: z.string().trim().max(32).refine(isValidBanLength, 'invalid ban_length').default('0'),
   ban_subject: z.enum(BAN_SUBJECTS).default('account'),
   /**

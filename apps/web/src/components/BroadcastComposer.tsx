@@ -11,7 +11,12 @@ import {
 } from '@/components/ui';
 import { ApiError, apiSend } from '@/lib/api';
 import { describeApiError } from '@/lib/api-error-text';
-import { type MessageTemplate, pickableTemplates, toSingleLine } from '@/lib/messageTemplates';
+import {
+  type MessageTemplate,
+  pickableTemplates,
+  resolvableTemplates,
+  toSingleLine,
+} from '@/lib/messageTemplates';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { TemplatePicker } from './TemplatePicker';
 
@@ -60,6 +65,7 @@ export const BroadcastComposer = memo(function BroadcastComposer({
 
   const trimmed = message.trim();
   const tooShort = trimmed.length < BROADCAST_MIN;
+  const broadcastTemplates = resolvableTemplates(templates, { server: serverName });
 
   async function handleSend() {
     if (tooShort || busy) return;
@@ -92,7 +98,7 @@ export const BroadcastComposer = memo(function BroadcastComposer({
       <CardHeader
         title="Объявление всем игрокам"
         actions={
-          pickableTemplates(templates).length > 0 ? (
+          pickableTemplates(broadcastTemplates).length > 0 ? (
             <Button variant="plain" size="sm" onClick={() => setShowTemplates((v) => !v)}>
               {showTemplates ? 'Скрыть шаблоны' : 'Шаблоны'}
             </Button>
@@ -102,7 +108,7 @@ export const BroadcastComposer = memo(function BroadcastComposer({
       <CardBody className="space-y-3">
         {showTemplates ? (
           <TemplatePicker
-            templates={templates.filter((template) => !template.body.includes('{player}'))}
+            templates={broadcastTemplates}
             context={{ server: serverName }}
             onSelect={(text) => {
               setMessage(toSingleLine(text).slice(0, BROADCAST_MAX));

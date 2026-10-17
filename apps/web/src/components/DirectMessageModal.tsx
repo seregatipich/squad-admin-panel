@@ -14,7 +14,12 @@ import {
 } from '@/components/ui';
 import { ApiError, apiSend } from '@/lib/api';
 import { describeApiError } from '@/lib/api-error-text';
-import { type MessageTemplate, pickableTemplates, toSingleLine } from '@/lib/messageTemplates';
+import {
+  type MessageTemplate,
+  pickableTemplates,
+  resolvableTemplates,
+  toSingleLine,
+} from '@/lib/messageTemplates';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { TemplatePicker } from './TemplatePicker';
 
@@ -40,6 +45,8 @@ interface ServerOption {
 export interface DirectMessageTarget {
   /** Known on the live roster; null on the player card, which then shows a server select. */
   serverId: string | null;
+  /** Display name of `serverId`, substituted for `{server}` in templates; unknown on the player card until a server is picked. */
+  serverName?: string;
   playerId: string;
   playerName: string;
 }
@@ -60,6 +67,8 @@ export function DirectMessageModal({
 }) {
   const [selectedServerId, setSelectedServerId] = useState('');
   const [message, setMessage] = useState('');
+  // The server the picked template was resolved for; cleared on manual edits.
+  const [templateServerId, setTemplateServerId] = useState<string | null>(null);
   const [logToCard, setLogToCard] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -85,6 +94,7 @@ export function DirectMessageModal({
   useEffect(() => {
     if (targetKey === null) return;
     setMessage('');
+    setTemplateServerId(null);
     setLogToCard(false);
     setSelectedServerId('');
     setFeedback(null);
@@ -96,6 +106,23 @@ export function DirectMessageModal({
   const trimmed = message.trim();
   const tooShort = trimmed.length < MESSAGE_MIN;
   const serverId = target.serverId ?? (selectedServerId || null);
+  const serverName =
+    target.serverName ?? servers.find((server) => server.id === serverId)?.display_name;
+  const tokenContext = {
+    player: target.playerName,
+    ...(serverName ? { server: serverName } : {}),
+  };
+  const offeredTemplates = resolvableTemplates(templates, tokenContext);
+
+  // `{server}` was substituted when the template was picked, so a different server makes the
+  // text wrong; drop it rather than send the name of the previous one.
+  function pickServer(nextServerId: string) {
+    if (templateServerId !== null && templateServerId !== nextServerId) {
+      setMessage('');
+      setTemplateServerId(null);
+    }
+    setSelectedServerId(nextServerId);
+  }
 
   // Пока запрос в полёте, окно не закрывается: результат отправки иначе теряется.
   function close() {
@@ -159,7 +186,7 @@ export function DirectMessageModal({
               <Select
                 id={serverSelectId}
                 value={selectedServerId}
-                onChange={(e) => setSelectedServerId(e.target.value)}
+                onChange={(e) => pickServer(e.target.value)}
               >
                 <option value="">— выберите сервер —</option>
                 {servers.map((server) => (
@@ -171,12 +198,13 @@ export function DirectMessageModal({
             </FieldRow>
           ) : null}
 
-          {pickableTemplates(templates).length > 0 ? (
+          {pickableTemplates(offeredTemplates).length > 0 ? (
             <TemplatePicker
-              templates={templates}
-              context={{ player: target.playerName }}
+              templates={offeredTemplates}
+              context={tokenContext}
               onSelect={(text) => {
                 setMessage(toSingleLine(text).slice(0, MESSAGE_MAX));
+                setTemplateServerId(serverId);
                 // Текст уезжает в поле ниже: фокус переводит туда взгляд и курсор, чтобы заготовку можно было сразу дописать.
                 inputRef.current?.focus();
               }}
@@ -191,7 +219,10 @@ export function DirectMessageModal({
               ref={inputRef}
               id={inputId}
               value={message}
-              onChange={(e) => setMessage(e.target.value)}
+              onChange={(e) => {
+                setMessage(e.target.value);
+                setTemplateServerId(null);
+              }}
               maxLength={MESSAGE_MAX}
               placeholder="Текст сообщения (мин. 2 символа)"
             />
@@ -245,6 +276,7 @@ export function DirectMessageButton({
   name,
   canChat,
   serverId = null,
+  serverName,
   className,
   variant = 'text',
   buttonSize = 'sm',
@@ -254,6 +286,8 @@ export function DirectMessageButton({
   name: string;
   canChat: boolean;
   serverId?: string | null;
+  /** Display name of `serverId`; fills `{server}` in message templates. */
+  serverName?: string;
   className?: string;
   /** Размер и роль штатной кнопки дизайн-системы (без `className`). */
   buttonSize?: 'sm' | 'md' | 'lg';
@@ -298,7 +332,11 @@ export function DirectMessageButton({
         </Button>
       )}
       <DirectMessageModal
-        target={open ? { serverId, playerId, playerName: name } : null}
+        target={
+          open
+            ? { serverId, ...(serverName ? { serverName } : {}), playerId, playerName: name }
+            : null
+        }
         onOpenChange={setOpen}
       />
     </>

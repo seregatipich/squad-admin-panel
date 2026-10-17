@@ -241,6 +241,7 @@ export const LivePlayers = memo(function LivePlayers({
 
   const rowProps = {
     serverId,
+    ...(serverName ? { serverName } : {}),
     canChat,
     canSquadActions,
     onSquadAction: setSquadAction,
@@ -425,7 +426,12 @@ export const LivePlayers = memo(function LivePlayers({
           onMessage={(player) => {
             setClickedPlayer(null);
             if (player.player_id) {
-              setDmTarget({ serverId, playerId: player.player_id, playerName: player.name });
+              setDmTarget({
+                serverId,
+                ...(serverName ? { serverName } : {}),
+                playerId: player.player_id,
+                playerName: player.name,
+              });
             }
           }}
         />

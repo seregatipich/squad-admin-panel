@@ -44,11 +44,17 @@ const TEMPLATES = [
   },
 ];
 
-function mockFetch(overrides: { broadcast?: () => Promise<Response> } = {}) {
+const PLAYER_ONLY_TEMPLATES = TEMPLATES.slice(2);
+
+function mockFetch(
+  overrides: { broadcast?: () => Promise<Response>; templates?: typeof TEMPLATES } = {},
+) {
   return vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();
     if (url.endsWith('/api/v1/message-templates') && (!init || init.method === undefined)) {
-      return Promise.resolve(new Response(JSON.stringify(TEMPLATES), { status: 200 }));
+      return Promise.resolve(
+        new Response(JSON.stringify(overrides.templates ?? TEMPLATES), { status: 200 }),
+      );
     }
     if (url.includes('/broadcast')) {
       return overrides.broadcast
@@ -173,6 +179,17 @@ describe('BroadcastComposer', () => {
       expect(await screen.findByPlaceholderText(/текст объявления/i)).toHaveValue(
         'Добро пожаловать на Alpha',
       );
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'hides the templates button when every template is player-addressed',
+    async () => {
+      vi.stubGlobal('fetch', mockFetch({ templates: PLAYER_ONLY_TEMPLATES }));
+      render(<BroadcastComposer serverId="srv-1" serverName="Alpha" canChat={true} />);
+      await screen.findByPlaceholderText(/текст объявления/i);
+      expect(screen.queryByRole('button', { name: /шаблоны/i })).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
