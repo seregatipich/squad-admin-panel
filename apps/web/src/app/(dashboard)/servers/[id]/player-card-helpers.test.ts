@@ -105,6 +105,12 @@ describe('describeUnbanError', () => {
     expect(text).toContain('Bans.cfg');
   });
 
+  it('explains that a missing ban line leaves the ledger unchanged', () => {
+    const text = describeUnbanError(apiError(409, { error: 'ban_line_not_found' }));
+    expect(text).toContain('нет строки');
+    expect(text).toContain('не изменена');
+  });
+
   it('never leaks the raw API message', () => {
     const message = describeUnbanError(apiError(500, { error: 'boom' }));
     expect(message).not.toContain('/api/v1');
