@@ -9,6 +9,7 @@ import {
 } from '@squad/db';
 import { serverCredentials, servers } from '@squad/db/schema';
 import { type AllowedConfigFile, configFileClass, resolveRconHost } from '@squad/shared-config';
+import { classifyRconReply } from '@squad/shared-types';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -283,6 +284,10 @@ async function reloadServerConfig(app: FastifyInstance, serverId: string): Promi
       connectTimeoutMs: 2_000,
       commandTimeoutMs: 4_000,
     });
+    const verdict = classifyRconReply(response);
+    if (verdict.verdict === 'rejected') {
+      return { applied: false, reason: 'rcon_failed', detail: response };
+    }
     return { applied: true, via: 'rcon', command, response };
   } catch (err) {
     return {

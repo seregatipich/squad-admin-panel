@@ -1,6 +1,10 @@
 import {
+  classifyRconResult,
   RCON_COMMAND_DEADLINE_FIELD,
+  RCON_SQUAD_ACTION_COMMANDS,
   type RconQueueCommandName,
+  type RconReplyCode,
+  type RconReplyVerdict,
   rconCommandRequestSchema,
   rconCommandResultKey,
   rconCommandResultSchema,
@@ -9,6 +13,17 @@ import {
 import type Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
 
+/**
+ * What became of one command handed to worker-rcon.
+ * - `attempted: false` — nothing was enqueued.
+ * - `ok: true` — the game answered and the text is not a known rejection; `reply.verdict` is
+ *   `unknown` (no success wording of the mutating commands was ever observed, so this is not proof
+ *   the command took effect). The live squad actions are the exception: they keep a `rejected`
+ *   reply here and read it through `classifySquadActionReply`.
+ * - `ok: false` — `timeout` and `worker_rejected` carry a `stage` (`not_sent`: provably never
+ *   reached the game; `indeterminate`: it may have), `game_rejected` means the game answered with a
+ *   known failure text (`code`, the text in `detail`).
+ */
 export type WorkerRconCommandOutcome =
   | { attempted: false; reason: 'worker_not_connected' | 'worker_unavailable'; detail?: string }
   | {
@@ -16,6 +31,7 @@ export type WorkerRconCommandOutcome =
       ok: true;
       requestId: string;
       response: string;
+      reply: RconReplyVerdict;
       via: 'worker-rcon';
     }
   | {
@@ -23,9 +39,21 @@ export type WorkerRconCommandOutcome =
       ok: false;
       requestId: string;
       reason: 'timeout' | 'worker_rejected';
+      stage: 'not_sent' | 'indeterminate';
       detail?: string;
       via: 'worker-rcon';
+    }
+  | {
+      attempted: true;
+      ok: false;
+      requestId: string;
+      reason: 'game_rejected';
+      code: RconReplyCode;
+      detail: string;
+      via: 'worker-rcon';
     };
+
+const SQUAD_ACTION_COMMANDS: readonly RconQueueCommandName[] = RCON_SQUAD_ACTION_COMMANDS;
 
 /** Growth of the result-poll delay per miss, and the cap relative to the first delay. */
 const POLL_BACKOFF_FACTOR = 1.5;
@@ -121,6 +149,7 @@ export async function sendRconCommandViaWorker(
           ok: false,
           requestId: request.request_id,
           reason: 'worker_rejected',
+          stage: 'indeterminate',
           detail: (err as Error).message,
           via: 'worker-rcon',
         };
@@ -132,16 +161,34 @@ export async function sendRconCommandViaWorker(
           ok: false,
           requestId: request.request_id,
           reason: 'worker_rejected',
+          stage: 'indeterminate',
           detail: parsed.error.message,
           via: 'worker-rcon',
         };
       }
-      if (parsed.data.ok) {
+      const outcome = classifyRconResult(parsed.data);
+      if (outcome.stage === 'replied') {
+        const reply: RconReplyVerdict =
+          outcome.verdict === 'rejected'
+            ? { verdict: 'rejected', code: outcome.code }
+            : { verdict: 'unknown' };
+        if (reply.verdict === 'rejected' && !SQUAD_ACTION_COMMANDS.includes(opts.command)) {
+          return {
+            attempted: true,
+            ok: false,
+            requestId: request.request_id,
+            reason: 'game_rejected',
+            code: reply.code,
+            detail: outcome.reply,
+            via: 'worker-rcon',
+          };
+        }
         return {
           attempted: true,
           ok: true,
           requestId: request.request_id,
-          response: parsed.data.response ?? '',
+          response: outcome.reply,
+          reply,
           via: 'worker-rcon',
         };
       }
@@ -150,6 +197,7 @@ export async function sendRconCommandViaWorker(
         ok: false,
         requestId: request.request_id,
         reason: 'worker_rejected',
+        stage: outcome.stage,
         detail: parsed.data.error,
         via: 'worker-rcon',
       };
@@ -167,6 +215,7 @@ export async function sendRconCommandViaWorker(
     ok: false,
     requestId: request.request_id,
     reason: 'timeout',
+    stage: 'indeterminate',
     ...(pollError === undefined ? {} : { detail: pollError }),
     via: 'worker-rcon',
   };

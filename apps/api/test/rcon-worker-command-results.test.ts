@@ -53,6 +53,7 @@ describe('sendRconCommandViaWorker results', () => {
       ok: false,
       requestId: 'req-1',
       reason: 'worker_rejected',
+      stage: 'not_sent',
       detail: 'rcon auth lost',
       via: 'worker-rcon',
     });
@@ -113,5 +114,82 @@ describe('sendRconCommandViaWorker results', () => {
       reason: 'worker_unavailable',
       detail: 'OOM command not allowed',
     });
+  });
+  describe('game verdict and stage (#182, #192)', () => {
+    const resultWith = (fields: Record<string, unknown>) =>
+      redisWith({
+        [STATUS_KEY]: connected,
+        [RESULT_KEY]: JSON.stringify({
+          server_id: 'srv-1',
+          request_id: 'req-1',
+          completed_at: '2026-07-07T12:00:01.000Z',
+          duration_ms: 3,
+          ...fields,
+        }),
+      });
+    const sendCommand = (redis: Redis, command: 'AdminKick' | 'AdminForceTeamChangeById') =>
+      sendRconCommandViaWorker(redis, {
+        serverId: 'srv-1',
+        command,
+        args: ['1'],
+        requestId: 'req-1',
+        timeoutMs: 5_000,
+        pollIntervalMs: 0,
+      });
+
+    it('turns a known rejection text into game_rejected with its code, not into success', async () => {
+      const redis = resultWith({
+        ok: true,
+        response: 'ERROR: Unable to find player with name or id (1)',
+      });
+
+      expect(await sendCommand(redis, 'AdminKick')).toEqual({
+        attempted: true,
+        ok: false,
+        requestId: 'req-1',
+        reason: 'game_rejected',
+        code: 'player_not_found',
+        detail: 'ERROR: Unable to find player with name or id (1)',
+        via: 'worker-rcon',
+      });
+    });
+
+    it('keeps an unrecognised reply as success but marks the verdict unknown', async () => {
+      const redis = resultWith({ ok: true, response: 'Kicked player 3' });
+
+      expect(await sendCommand(redis, 'AdminKick')).toMatchObject({
+        ok: true,
+        response: 'Kicked player 3',
+        reply: { verdict: 'unknown' },
+      });
+    });
+
+    it('leaves the rejection of a live squad action to its route', async () => {
+      const redis = resultWith({ ok: true, response: 'Player Id is incorrect' });
+
+      expect(await sendCommand(redis, 'AdminForceTeamChangeById')).toMatchObject({
+        ok: true,
+        reply: { verdict: 'rejected', code: 'player_not_found' },
+      });
+    });
+
+    it.each([
+      ['stale', 'not_sent'],
+      ['expired', 'not_sent'],
+      ['rcon not connected', 'not_sent'],
+      ['rcon exec timeout: AdminKick 1 x', 'indeterminate'],
+      ['rcon socket closed', 'indeterminate'],
+    ])(
+      'tells whether the game can have seen a command that failed with %j',
+      async (error, stage) => {
+        const redis = resultWith({ ok: false, error });
+
+        expect(await sendCommand(redis, 'AdminKick')).toMatchObject({
+          ok: false,
+          reason: 'worker_rejected',
+          stage,
+        });
+      },
+    );
   });
 });

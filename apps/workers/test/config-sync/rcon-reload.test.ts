@@ -199,6 +199,22 @@ describe('confirmAdminsCfgReload', () => {
     ).resolves.toBe('rejected');
   });
 
+  it('maps an ok reply carrying a game rejection text to rejected (#182)', async () => {
+    const redis = redisWithResults(
+      null,
+      result({ response: 'ERROR: AdminReloadServerConfig is not a valid admin command' }),
+    );
+    await expect(
+      confirmAdminsCfgReload(
+        redis as never,
+        SERVER_ID,
+        OUTBOX_ID,
+        makeLogger(),
+        options({ timeoutMs: SETTLES_BEFORE_TIMEOUT_MS, pollIntervalMs: 1 }),
+      ),
+    ).resolves.toBe('rejected');
+  });
+
   it('returns timeout while keeping the deterministic command retryable', async () => {
     const redis = redisWithResults(null, null, null, null);
     await expect(

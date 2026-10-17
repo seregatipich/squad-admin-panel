@@ -1,5 +1,6 @@
 import { serverCredentials, serverSettings, servers } from '@squad/db/schema';
 import { resolveRconHost } from '@squad/shared-config';
+import { classifyRconReply } from '@squad/shared-types';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -119,6 +120,9 @@ const serverStopRoutes: FastifyPluginAsync = async (app) => {
                   commandTimeoutMs: 3000,
                 });
                 broadcastResponse = typeof r === 'string' ? r : undefined;
+                if (classifyRconReply(broadcastResponse ?? '').verdict === 'rejected') {
+                  broadcastOk = false;
+                }
               }
             } catch (err) {
               broadcastOk = false;
@@ -172,12 +176,16 @@ const serverStopRoutes: FastifyPluginAsync = async (app) => {
                   );
                 }
               } else {
-                await rconSendOnce({
+                const r = await rconSendOnce({
                   ...target,
                   command: 'AdminEndMatch',
                   connectTimeoutMs: 2000,
                   commandTimeoutMs: 3000,
                 });
+                endMatchResponse = typeof r === 'string' ? r : undefined;
+                if (classifyRconReply(endMatchResponse ?? '').verdict === 'rejected') {
+                  endMatchOk = false;
+                }
               }
             } catch (err) {
               endMatchOk = false;

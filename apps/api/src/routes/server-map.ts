@@ -141,7 +141,7 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
 
       await patchNextLayer(app.redis, serverId, layer);
 
-      req.auditSnapshots = { after: { layer } };
+      req.auditSnapshots = { after: { layer, reply_verdict: outcome.reply.verdict } };
 
       app.liveBus.publish({
         type: 'server.map.changed',
@@ -190,7 +190,7 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
           .send({ error: 'rcon_failed', reason: outcome.reason, detail: outcome.detail });
       }
 
-      req.auditSnapshots = { after: { layer } };
+      req.auditSnapshots = { after: { layer, reply_verdict: outcome.reply.verdict } };
 
       app.liveBus.publish({
         type: 'server.map.changed',
@@ -233,7 +233,9 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
           .send({ error: 'rcon_failed', reason: outcome.reason, detail: outcome.detail });
       }
 
-      req.auditSnapshots = { after: { layer: status.current_map ?? null } };
+      req.auditSnapshots = {
+        after: { layer: status.current_map ?? null, reply_verdict: outcome.reply.verdict },
+      };
 
       app.liveBus.publish({
         type: 'server.map.changed',

@@ -677,6 +677,81 @@ describe('RconCommandQueue', () => {
     );
   });
 
+  it('reports every command that never reached the game through onNotSent (#192)', async () => {
+    const deadline = new Date(Date.parse('2026-07-07T12:00:05.000Z') - 1_000).toISOString();
+    const redis = makeRedis([
+      [
+        '1700-30',
+        [
+          'request',
+          JSON.stringify(
+            commandRequest({ request_id: 'stale-1', enqueued_at: '2026-07-07T11:00:00.000Z' }),
+          ),
+        ],
+      ],
+      [
+        '1700-31',
+        [
+          'request',
+          JSON.stringify(commandRequest({ request_id: 'expired-1' })),
+          'deadline_at',
+          deadline,
+        ],
+      ],
+      ['1700-32', ['request', JSON.stringify(commandRequest({ request_id: 'offline-1' }))]],
+      ['1700-33', ['request', JSON.stringify(commandRequest({ request_id: 'timeout-1' }))]],
+    ]);
+    const execute = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('rcon not connected'))
+      .mockRejectedValueOnce(new Error('rcon exec timeout: AdminBroadcast hi'));
+    const onNotSent = vi.fn();
+    const queue = new RconCommandQueue({
+      redis,
+      log: makeLogger(),
+      serverId: 'srv-1',
+      execute,
+      blockMs: 1,
+      onNotSent,
+      now: () => Date.parse('2026-07-07T12:00:05.000Z'),
+    });
+
+    await queue.processOnce();
+
+    expect(onNotSent.mock.calls.map(([info]) => [info.requestId, info.reason])).toEqual([
+      ['stale-1', 'stale'],
+      ['expired-1', 'expired'],
+      ['offline-1', 'not_connected'],
+    ]);
+  });
+
+  it('keeps processing when the onNotSent hook throws', async () => {
+    const redis = makeRedis([
+      [
+        '1700-34',
+        ['request', JSON.stringify(commandRequest({ enqueued_at: '2026-07-07T11:00:00.000Z' }))],
+      ],
+    ]);
+    const queue = new RconCommandQueue({
+      redis,
+      log: makeLogger(),
+      serverId: 'srv-1',
+      execute: vi.fn(),
+      blockMs: 1,
+      onNotSent: () => {
+        throw new Error('diag down');
+      },
+      now: () => Date.parse('2026-07-07T12:00:05.000Z'),
+    });
+
+    await expect(queue.processOnce()).resolves.toBe(1);
+    expect(redis.xack).toHaveBeenCalledWith(
+      rconCommandStream('srv-1'),
+      RCON_COMMAND_GROUP,
+      '1700-34',
+    );
+  });
+
   it('falls back to the stream entry id timestamp when enqueued_at is absent', async () => {
     const request: Record<string, unknown> = commandRequest();
     request.enqueued_at = undefined;
