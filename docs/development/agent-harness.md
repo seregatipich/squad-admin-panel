@@ -19,7 +19,7 @@ Test suite: [`scripts/test-git-guard.sh`](../../scripts/test-git-guard.sh) (runs
 
 ## Layers
 
-1. **Claude Code.** [`.claude/settings.json`](../../.claude/settings.json) registers [`scripts/git-guard-hook.sh`](../../scripts/git-guard-hook.sh) as a `PreToolUse` hook for `Bash`; it extracts `tool_input.command`, delegates to `check-command`, and a denial is fed back to the model. Loads automatically.
+1. **Claude Code.** [`.claude/settings.json`](../../.claude/settings.json) registers [`scripts/git-guard-hook.sh`](../../scripts/git-guard-hook.sh) as a `PreToolUse` hook for `Bash`; it extracts `tool_input.command`, delegates to `check-command`, and a denial is fed back to the model. Loads automatically. Committed skills in [`.claude/skills/`](../../.claude/skills/) load the same way; `github-issues` routes every issue action through [issue-writing.md](issue-writing.md).
 2. **Git hooks.** [`lefthook.yml`](../../lefthook.yml) runs `branch-guard` on `pre-commit` (`check-commit`) and `pre-push` (`check-push`, `use_stdin: true`), on every push including the dev-to-master promotion and branch deletions; the `checklist` command gets the same refspecs and runs only for a push that updates `dev`. Hooks install through `pnpm install`'s `prepare` script; a global `core.hooksPath` must delegate to lefthook (`doctor` checks).
 3. **GitHub rulesets (authoritative).** Client-side layers can be bypassed by clients that do not load them; rulesets bind every client, admins included. Defined in [`.github/rulesets/`](../../.github/rulesets/), applied idempotently by `scripts/apply-rulesets.sh` (needs `gh` with admin access; re-run after editing them):
 
