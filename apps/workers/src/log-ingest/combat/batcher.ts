@@ -8,6 +8,13 @@ const DEFAULT_MAX_BATCH = 100;
 const DEFAULT_MAX_WAIT_MS = 200;
 /** Lines allowed to wait for a write before new ones are dropped; the cap the per-line chain had. */
 const DEFAULT_MAX_QUEUED = 500;
+/**
+ * Waiting lines at which damage lines start to be shed while wounds, deaths,
+ * revives and vehicle kills are still accepted. A busy server logs 5-15 damage
+ * lines a second (docs/components/workers/log-ingest/flows.md), and they must
+ * not crowd out the lines that decide kills and teamkills (#190, #184).
+ */
+const DEFAULT_MAX_QUEUED_DAMAGE = 250;
 
 export interface CombatBatcherOptions {
   /** Writes one batch, oldest line first. Must settle; a rejection is passed to `onFlushError`. */
@@ -19,6 +26,8 @@ export interface CombatBatcherOptions {
   maxBatch?: number;
   maxWaitMs?: number;
   maxQueued?: number;
+  /** Waiting lines from which damage lines (`combat_damage`, `vehicle_damage`) are dropped; wounds, deaths and revives still queue up to `maxQueued`. */
+  maxQueuedDamage?: number;
 }
 
 /**
@@ -29,14 +38,17 @@ export interface CombatBatcherOptions {
  * the order the log produced them. While a batch is being written, new lines
  * collect for the next one (which also bounds how long a busy server's writes
  * can fall behind: a large backlog becomes a few large inserts, not many small
- * ones). Once {@link CombatBatcherOptions.maxQueued} lines wait for a write,
- * further lines are dropped through `onDrop`, which keeps memory bounded under a
- * database stall (#63 finding 916).
+ * ones). Once {@link CombatBatcherOptions.maxQueuedDamage} lines wait for a write,
+ * further damage lines are dropped through `onDrop`; once
+ * {@link CombatBatcherOptions.maxQueued} wait, every further line is. That keeps
+ * memory bounded under a database stall (#63 finding 916) and sheds the
+ * highest-volume, lowest-value lines first.
  */
 export class CombatBatcher {
   private readonly maxBatch: number;
   private readonly maxWaitMs: number;
   private readonly maxQueued: number;
+  private readonly maxQueuedDamage: number;
   private open: { lines: CombatLine[]; done: Promise<void>; settle: () => void } | null = null;
   private timer: NodeJS.Timeout | null = null;
   private tail: Promise<void> = Promise.resolve();
@@ -46,6 +58,10 @@ export class CombatBatcher {
     this.maxBatch = options.maxBatch ?? DEFAULT_MAX_BATCH;
     this.maxWaitMs = options.maxWaitMs ?? DEFAULT_MAX_WAIT_MS;
     this.maxQueued = options.maxQueued ?? DEFAULT_MAX_QUEUED;
+    this.maxQueuedDamage = Math.min(
+      options.maxQueuedDamage ?? DEFAULT_MAX_QUEUED_DAMAGE,
+      this.maxQueued,
+    );
   }
 
   /** Lines waiting for a write, not counting the batch being written. */
@@ -61,7 +77,8 @@ export class CombatBatcher {
    *   let a shutdown wait for the line.
    */
   add(line: CombatLine): Promise<void> {
-    if (this.queued >= this.maxQueued) {
+    const cap = isDamageLine(line) ? this.maxQueuedDamage : this.maxQueued;
+    if (this.queued >= cap) {
       this.options.onDrop(this.queued);
       return Promise.resolve();
     }
@@ -94,6 +111,10 @@ export class CombatBatcher {
       .catch(this.options.onFlushError)
       .then(batch.settle);
   }
+}
+
+function isDamageLine(line: CombatLine): boolean {
+  return line.command.kind === 'combat_damage' || line.command.kind === 'vehicle_damage';
 }
 
 /** What {@link flushCombatLines} needs besides the lines. */

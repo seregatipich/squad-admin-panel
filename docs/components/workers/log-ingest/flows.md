@@ -43,7 +43,7 @@ For each line:
 
 ## Combat & vehicle events
 
-`combat_*` and `vehicle_*` commands are recorded by `src/combat/store.ts` (`recordCombatBatch`). A busy server logs 5-15 damage lines a second, so each server's lines go through a `CombatBatcher` (`src/combat/batcher.ts`): flush when 100 lines wait or 200 ms after the first, one batch at a time, oldest first, new lines collecting meanwhile. At 500 waiting lines further lines are dropped and counted (one `combat backlog full, dropped events` warning per 10 s window with `dropped`).
+`combat_*` and `vehicle_*` commands are recorded by `src/combat/store.ts` (`recordCombatBatch`). A busy server logs 5-15 damage lines a second, so each server's lines go through a `CombatBatcher` (`src/combat/batcher.ts`): flush when 100 lines wait or 200 ms after the first, one batch at a time, oldest first, new lines collecting meanwhile. From 250 waiting lines damage lines (`combat_damage`, `vehicle_damage`) are shed first, so wounds, deaths and revives keep their room; at 500 waiting lines every further line is dropped and counted (one `combat backlog full, dropped events` warning per 10 s window with `dropped`).
 
 Per batch (`flushCombatLines`; a failing batch retries each line alone):
 
@@ -52,6 +52,19 @@ Per batch (`flushCombatLines`; a failing batch retries each line alone):
 3. After commit, publish `combat.event` / `combat.vehicle` frames of the newly inserted lines in order on the `live-bus` channel (the API delivers `combat.*` only to sockets with `combat:view`). A failed publish is logged and does not undo the records.
 
 The generic `events` row stays as the idempotency anchor (`combat_events` has no unique key; adding one to a partitioned table this size is not possible in a migration) and for the match-end roster (`src/match-roster/combat.ts`) and the events journal. `wound`/`revive` rows move no aggregate. `player_sessions` is written by worker-rcon, see [../rcon/data-model.md](../rcon/data-model.md). Cost of 95 damage lines (`test/log-ingest/combat-batch.integration.test.ts`): 760 SQL statements and 190 Redis commands one by one, 20 and 96 batched.
+
+### Line shapes and their evidence
+
+The combat rules in `src/parser/combat.ts` were written against synthetic fixtures. Which shape each one reads, and where that shape comes from:
+
+| Rule | Shape read | Evidence |
+|---|---|---|
+| `Wound()` / `Die()` | `LogSquadTrace: [DedicatedServer]ASQSoldier::Wound(): Player:<name> KillingDamage=-<n> from <controller> (Online IDs: ... \| Contoller ID: ...) caused by <pawn or weapon>_C` | 37k stored rows from a live server; public SquadTS fixtures |
+| `ActualDamage` | `LogSquad: Player:<name> ActualDamage=<n> from <name> (Online IDs: ... \| Player Controller ID: ...)caused by <weapon>_C`, with or without a space before `caused by` (#190) | SquadJS `player-damaged.js`; the space-less form is not captured from the owner's servers |
+| `OnPossess` / `OnUnPossess` | `LogSquadTrace: [DedicatedServer]ASQPlayerController::OnPossess(): PC=<name> (Online IDs: ...) Pawn=<pawn>_C_<n>`, or `... Entered Vehicle Pawn=... (Asset Name = ...) Seat Number=<n>` and `Exited Vehicle`; the bare `LogSquad: OnPossess()` form of the fixtures stays accepted (#181) | SquadJS `player-possess.js`, `squad-logs` `playerPossess.ts` / `vehicleSeat.ts`; not captured from the owner's servers |
+| `Vehicle:... ActualDamage`, `ASQVehicle::Die(): Vehicle:` | invented in commit `e4d797f0`, no public counterpart (#193) | none |
+
+The vehicle kept for a possessed player is the pawn class (for example `BP_M1A2_Turret_Woodland`), not the `Asset Name`; which of the two is the better key for `vehicle_catalog` is open until real lines are captured (#171, #181).
 
 ## Match open and close
 
