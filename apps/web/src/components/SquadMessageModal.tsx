@@ -3,7 +3,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { AlertDialog, Button, InlineBanner, Modal, TextInput } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
 import { describeApiError } from '@/lib/api-error-text';
-import { type MessageTemplate, pickableTemplates, toSingleLine } from '@/lib/messageTemplates';
+import {
+  type MessageTemplate,
+  pickableTemplates,
+  resolvableTemplates,
+  toSingleLine,
+} from '@/lib/messageTemplates';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { TemplatePicker } from './TemplatePicker';
 
@@ -57,6 +62,8 @@ function describeDelivery(recipients: SquadRecipient[]): Feedback {
 
 export interface SquadMessageTarget {
   serverId: string;
+  /** Display name of the server, substituted for `{server}` in templates; null when unknown. */
+  serverName: string | null;
   teamId: number;
   squadId: number;
   label: string;
@@ -95,6 +102,11 @@ export function SquadMessageModal({
 
   if (!target) return null;
 
+  const tokenContext = {
+    ...(target.leaderName ? { player: target.leaderName } : {}),
+    ...(target.serverName ? { server: target.serverName } : {}),
+  };
+  const offeredTemplates = resolvableTemplates(templates, tokenContext);
   const trimmed = message.trim();
   const tooShort = trimmed.length < MESSAGE_MIN;
 
@@ -157,10 +169,10 @@ export function SquadMessageModal({
         }
       >
         <div className="space-y-3">
-          {pickableTemplates(templates).length > 0 ? (
+          {pickableTemplates(offeredTemplates).length > 0 ? (
             <TemplatePicker
-              templates={templates}
-              context={{ player: target.leaderName ?? undefined }}
+              templates={offeredTemplates}
+              context={tokenContext}
               onSelect={(text) => {
                 setMessage(toSingleLine(text).slice(0, MESSAGE_MAX));
                 inputRef.current?.focus();

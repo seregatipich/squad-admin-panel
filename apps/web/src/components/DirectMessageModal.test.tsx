@@ -24,25 +24,49 @@ const TEMPLATES = [
   },
 ];
 
+const SERVER_TEMPLATE = {
+  id: 't2',
+  title: 'Правила сервера',
+  body: '{player}, правила сервера {server}: без читов',
+  category: 'warn',
+  locale: 'ru',
+  sort_order: 1,
+  is_enabled: true,
+  created_by: null,
+  created_at: '2026-01-01T00:00:00.000Z',
+  updated_at: '2026-01-01T00:00:00.000Z',
+};
+
 const PLAYER_ID = '019e2000-0000-7000-8000-0000000000aa';
 
 const TARGET: DirectMessageTarget = {
   serverId: 'srv-1',
+  serverName: 'Server One',
   playerId: PLAYER_ID,
   playerName: 'TargetNick',
 };
 
-function mockFetch(overrides: { message?: () => Promise<Response> } = {}) {
+function mockFetch(
+  overrides: { message?: () => Promise<Response>; templates?: typeof TEMPLATES } = {},
+) {
   return vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();
     if (url.endsWith('/api/v1/message-templates') && (!init || init.method === undefined)) {
-      return Promise.resolve(new Response(JSON.stringify(TEMPLATES), { status: 200 }));
+      return Promise.resolve(
+        new Response(JSON.stringify(overrides.templates ?? TEMPLATES), { status: 200 }),
+      );
     }
     if (url.endsWith('/api/v1/servers') && (!init || init.method === undefined)) {
       return Promise.resolve(
-        new Response(JSON.stringify({ items: [{ id: 'srv-1', display_name: 'Server One' }] }), {
-          status: 200,
-        }),
+        new Response(
+          JSON.stringify({
+            items: [
+              { id: 'srv-1', display_name: 'Server One' },
+              { id: 'srv-2', display_name: 'Server Two' },
+            ],
+          }),
+          { status: 200 },
+        ),
       );
     }
     if (url.includes(`/players/${PLAYER_ID}/message`)) {
@@ -182,6 +206,98 @@ describe('DirectMessageModal — шаблоны', () => {
     expect(list.className).toContain('overflow-y-auto');
     expect(list.className).toContain('max-h-96');
   });
+});
+
+/** The `{server}` token must be resolved from the server the message is sent to (#180). */
+describe('DirectMessageModal — {server}', () => {
+  const RESOLVED_ONE = 'TargetNick, правила сервера Server One: без читов';
+
+  function postedMessage(): string {
+    const post = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith('/message'));
+    return JSON.parse(String(post?.[1]?.body)).message;
+  }
+
+  it(
+    'resolves {server} from the roster server and posts the resolved text',
+    async () => {
+      vi.stubGlobal('fetch', mockFetch({ templates: [SERVER_TEMPLATE] }));
+      render(<DirectMessageModal target={TARGET} onOpenChange={() => undefined} />);
+      fireEvent.click(await screen.findByText('Правила сервера'));
+      expect(await screen.findByPlaceholderText(/текст сообщения/i)).toHaveValue(RESOLVED_ONE);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+      fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Отправить сообщение' }));
+      await waitFor(() => expect(postedMessage()).toBe(RESOLVED_ONE));
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'resolves {server} from the picked server on the player card, and not before one is picked',
+    async () => {
+      vi.stubGlobal('fetch', mockFetch({ templates: [SERVER_TEMPLATE] }));
+      render(
+        <DirectMessageModal
+          target={{ playerId: PLAYER_ID, playerName: 'TargetNick', serverId: null }}
+          onOpenChange={() => undefined}
+        />,
+      );
+      const select = await screen.findByLabelText('Сервер');
+      await screen.findByRole('option', { name: 'Server One' });
+      expect(screen.queryByText('Правила сервера')).not.toBeInTheDocument();
+
+      fireEvent.change(select, { target: { value: 'srv-1' } });
+      fireEvent.click(await screen.findByText('Правила сервера'));
+      expect(await screen.findByPlaceholderText(/текст сообщения/i)).toHaveValue(RESOLVED_ONE);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'drops a template text resolved for another server when the server select changes',
+    async () => {
+      vi.stubGlobal('fetch', mockFetch({ templates: [SERVER_TEMPLATE] }));
+      render(
+        <DirectMessageModal
+          target={{ playerId: PLAYER_ID, playerName: 'TargetNick', serverId: null }}
+          onOpenChange={() => undefined}
+        />,
+      );
+      const select = await screen.findByLabelText('Сервер');
+      await screen.findByRole('option', { name: 'Server One' });
+      fireEvent.change(select, { target: { value: 'srv-1' } });
+      fireEvent.click(await screen.findByText('Правила сервера'));
+      const textarea = await screen.findByPlaceholderText(/текст сообщения/i);
+      expect(textarea).toHaveValue(RESOLVED_ONE);
+
+      fireEvent.change(select, { target: { value: 'srv-2' } });
+      expect(textarea).toHaveValue('');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'keeps text the operator edited when the server select changes',
+    async () => {
+      vi.stubGlobal('fetch', mockFetch({ templates: [SERVER_TEMPLATE] }));
+      render(
+        <DirectMessageModal
+          target={{ playerId: PLAYER_ID, playerName: 'TargetNick', serverId: null }}
+          onOpenChange={() => undefined}
+        />,
+      );
+      const select = await screen.findByLabelText('Сервер');
+      await screen.findByRole('option', { name: 'Server One' });
+      fireEvent.change(select, { target: { value: 'srv-1' } });
+      fireEvent.click(await screen.findByText('Правила сервера'));
+      const textarea = await screen.findByPlaceholderText(/текст сообщения/i);
+      fireEvent.change(textarea, { target: { value: 'my own words' } });
+
+      fireEvent.change(select, { target: { value: 'srv-2' } });
+      expect(textarea).toHaveValue('my own words');
+    },
+    TEST_TIMEOUT_MS,
+  );
 });
 
 describe('DirectMessageModal', () => {

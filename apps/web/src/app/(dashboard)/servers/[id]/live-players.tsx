@@ -41,8 +41,22 @@ import type { SquadActionRequest } from './SquadActionDialog';
 // The card, the moderation dialogs and the squad-message modal are closed on
 // arrival and weigh far more than the roster itself, so they are separate
 // chunks fetched on first use. The card's chunk is also requested on the first
-// hover over a name (`onPrefetchPlayer`), next to its data.
-const loadPlayerActionCard = () => import('./PlayerActionCard').then((mod) => mod.PlayerActionCard);
+// hover or focus on a name (`onPrefetchPlayer`), next to its data. Both paths
+// share one request: two concurrent `import()` calls of a mocked module from
+// one importer make Vitest 5.0.x hand the second one the real module
+// (vitest-dev/vitest#11460), and a browser would fetch the chunk once anyway.
+let playerActionCardRequest:
+  | Promise<typeof import('./PlayerActionCard')['PlayerActionCard']>
+  | undefined;
+const loadPlayerActionCard = () => {
+  playerActionCardRequest ??= import('./PlayerActionCard')
+    .then((mod) => mod.PlayerActionCard)
+    .catch((error: unknown) => {
+      playerActionCardRequest = undefined;
+      throw error;
+    });
+  return playerActionCardRequest;
+};
 const PlayerActionCard = dynamic(loadPlayerActionCard, { ssr: false });
 const QuickModerationDialog = dynamic(
   () => import('./QuickModerationDialog').then((mod) => mod.QuickModerationDialog),
@@ -227,6 +241,7 @@ export const LivePlayers = memo(function LivePlayers({
 
   const rowProps = {
     serverId,
+    ...(serverName ? { serverName } : {}),
     canChat,
     canSquadActions,
     onSquadAction: setSquadAction,
@@ -411,7 +426,12 @@ export const LivePlayers = memo(function LivePlayers({
           onMessage={(player) => {
             setClickedPlayer(null);
             if (player.player_id) {
-              setDmTarget({ serverId, playerId: player.player_id, playerName: player.name });
+              setDmTarget({
+                serverId,
+                ...(serverName ? { serverName } : {}),
+                playerId: player.player_id,
+                playerName: player.name,
+              });
             }
           }}
         />

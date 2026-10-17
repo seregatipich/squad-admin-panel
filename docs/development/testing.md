@@ -107,6 +107,7 @@ Never sleep for a fixed time; wait for the thing itself.
 - Nothing should be written to `audit_log`: fire one more audited request and wait for its row (writes are serialised on the hash chain).
 - A request parked on a lock: `waitForBlockedBackendOn(h.url, timeout, count)` in `test/helpers/row-lock.ts` (own connection); `raceAgainstOpenTransaction` takes the same `minBlocked`.
 - A 409 before anything is claimed: assert the unchanged state right after the reply.
+- Web component tests: after awaiting an element that renders before its data (a dialog, a header, a button), assert fetched content with `await findBy*` / `waitFor`, never a synchronous `getBy*` / `queryBy*` or a spy-call count read right after; a `useEffect` side effect (a `setInterval` registration, an observer) is flushed by React in a later task than the DOM it accompanies, so wrap it in `waitFor`. Do not use `retry` to hide a race. To chase a flake, loop the one test (`vitest run -t <name> --repeats 100`; Vitest 5 has no `--repeat`) and capture the message with `--reporter=json --outputFile`.
 - Redis TTLs and idle times use Redis's clock: poll for the effect. Timers in code under test: `vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })` and `advanceTimersByTimeAsync`.
 
 ### Shared-table scoping

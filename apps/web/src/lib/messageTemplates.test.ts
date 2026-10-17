@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type MessageTemplate,
   pickableTemplates,
+  resolvableTemplates,
   substituteTokens,
   toSingleLine,
 } from './messageTemplates';
@@ -20,6 +21,36 @@ function makeTemplate(overrides: Partial<MessageTemplate>): MessageTemplate {
     updated_at: overrides.updated_at ?? '2026-01-01T00:00:00.000Z',
   };
 }
+
+describe('resolvableTemplates', () => {
+  const plain = makeTemplate({ id: 'plain', body: 'No tokens here' });
+  const needsPlayer = makeTemplate({ id: 'player', body: '{player}, stop' });
+  const needsServer = makeTemplate({ id: 'server', body: 'Welcome to {server}' });
+  const needsBoth = makeTemplate({ id: 'both', body: '{player}, welcome to {server}' });
+  const all = [plain, needsPlayer, needsServer, needsBoth];
+  const ids = (templates: MessageTemplate[]) => templates.map((template) => template.id);
+
+  it('keeps every template when the context can resolve both tokens', () => {
+    expect(ids(resolvableTemplates(all, { player: 'Alpha', server: 'One' }))).toEqual([
+      'plain',
+      'player',
+      'server',
+      'both',
+    ]);
+  });
+
+  it('drops {player} templates without a player', () => {
+    expect(ids(resolvableTemplates(all, { server: 'One' }))).toEqual(['plain', 'server']);
+  });
+
+  it('drops {server} templates without a server name', () => {
+    expect(ids(resolvableTemplates(all, { player: 'Alpha' }))).toEqual(['plain', 'player']);
+  });
+
+  it('keeps only token-free templates for an empty context', () => {
+    expect(ids(resolvableTemplates(all, {}))).toEqual(['plain']);
+  });
+});
 
 describe('substituteTokens (acceptance #1)', () => {
   it('substitutes {player} with the nickname in the preview', () => {

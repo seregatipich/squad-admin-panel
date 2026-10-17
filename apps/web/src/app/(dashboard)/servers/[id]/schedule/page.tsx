@@ -27,7 +27,7 @@ import {
   Th,
 } from '@/components/ui';
 import { apiFetch, apiResult, apiSend } from '@/lib/api';
-import type { MessageTemplate } from '@/lib/messageTemplates';
+import { type MessageTemplate, resolvableTemplates } from '@/lib/messageTemplates';
 import { usePolledResource } from '@/lib/use-polled-resource';
 import { describeServerApiError } from '../../server-errors';
 
@@ -169,6 +169,9 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
   const caps = data?.caps ?? EMPTY_CAPS;
   const pool = data?.pool ?? [];
   const templates = data?.templates ?? [];
+  // The scheduler worker fills in `{server}` per target at send time, so those templates stay
+  // pickable (the value below only marks the token as resolvable); `{player}` has no addressee.
+  const rotationTemplates = resolvableTemplates(templates, { server: '{server}' });
   const serverList = data?.serverList ?? [];
   const [actionError, setErr] = useState<string | null>(null);
   const err = actionError ?? schedule.errorMessage;
@@ -538,7 +541,11 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
                     <p className="text-xs text-ink-3">
                       Шаблоны ({'{server}'} подставляется при отправке для каждого сервера):
                     </p>
-                    <TemplatePicker templates={templates} context={{}} onSelect={addToRotation} />
+                    <TemplatePicker
+                      templates={rotationTemplates}
+                      context={{}}
+                      onSelect={addToRotation}
+                    />
                   </div>
 
                   <div className="space-y-1">

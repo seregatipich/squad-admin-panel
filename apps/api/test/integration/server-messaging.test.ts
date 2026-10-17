@@ -627,3 +627,46 @@ describeIfDb('POST /api/v1/servers/:serverId/players/:playerId/message', () => {
     expect(rows).toHaveLength(0);
   });
 });
+
+// A `{player}` / `{server}` token the client forgot to fill in must never reach
+// the players (#170, #180): every message route refuses it before any RCON call.
+describeIfDb('unresolved template tokens', () => {
+  const routes: Array<{ name: string; path: (playerId: string) => string }> = [
+    { name: 'broadcast', path: () => `/api/v1/servers/${serverId}/broadcast` },
+    {
+      name: 'squad message',
+      path: () => `/api/v1/servers/${serverId}/squads/2/message?team_id=1`,
+    },
+    {
+      name: 'player message',
+      path: (playerId) => `/api/v1/servers/${serverId}/players/${playerId}/message`,
+    },
+  ];
+
+  it.each(['{server}', '{player}'])('refuses %s on every message route', async (token) => {
+    const cookie = await asRoleWithSquadPermissions(['chat']);
+    for (const route of routes) {
+      const resp = await h.app.inject({
+        method: 'POST',
+        url: route.path('019e2000-0000-7000-8000-0000000009ff'),
+        headers: { cookie },
+        payload: { message: `Rules of ${token}: no cheats` },
+      });
+      expect(resp.statusCode, route.name).toBe(400);
+      expect(resp.body, route.name).toContain('unresolved_template_token');
+    }
+    expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
+  });
+
+  it('lets other braces through', async () => {
+    vi.mocked(sendRconCommandViaWorker).mockResolvedValueOnce(okOutcome());
+    const cookie = await asRoleWithSquadPermissions(['chat']);
+    const resp = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/servers/${serverId}/broadcast`,
+      headers: { cookie },
+      payload: { message: 'Use {squad} chat' },
+    });
+    expect(resp.statusCode).toBe(200);
+  });
+});

@@ -523,6 +523,43 @@ describe('runScheduledTaskTick', () => {
     expect(deps.recordRun).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
   });
 
+  it('substitutes {server} per target and refuses a broadcast that still contains {player}', async () => {
+    const withServer = makeEntry({
+      taskType: 'broadcast',
+      createdBy: AUTHOR_ID,
+      params: { message: 'Welcome to {server}' },
+      serverName: 'Deadline Training',
+    });
+    const withPlayer = makeEntry({
+      id: '019f46a1-0000-7000-8000-000000000002',
+      taskType: 'broadcast',
+      params: { messages: ['{player}, do not claim vehicles on {server}'] },
+      createdBy: AUTHOR_ID,
+    });
+    const deps = makeDeps({
+      now: new Date('2026-07-11T10:00:05.000Z'),
+      loadEnabledTasks: vi.fn().mockResolvedValue([withServer, withPlayer]),
+    });
+
+    const result = await runScheduledTaskTick(deps);
+
+    expect(result.failed).toBe(1);
+    expect(deps.sendRconCommand).toHaveBeenCalledTimes(1);
+    expect(deps.sendRconCommand).toHaveBeenCalledWith(
+      {
+        serverId: withServer.serverId,
+        command: 'AdminBroadcast',
+        args: ['Welcome to Deadline Training'],
+      },
+      expect.any(String),
+    );
+    expect(deps.advanceRotationIndex).not.toHaveBeenCalled();
+    expect(deps.echoBroadcastToChat).toHaveBeenCalledTimes(1);
+    expect(deps.recordRun).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'failed', taskId: withPlayer.id }),
+    );
+  });
+
   it('records a failed run for a broadcast task with empty params', async () => {
     const entry = makeEntry({ taskType: 'broadcast', params: {}, createdBy: AUTHOR_ID });
     const deps = makeDeps({
