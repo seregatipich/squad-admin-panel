@@ -1034,8 +1034,12 @@ describe('LivePlayers — нагрузка на API и таймеры', () => {
         render(<LivePlayers serverId="srv-1" />);
         await screen.findByText('Leader');
 
-        const everySecond = setIntervalSpy.mock.calls.filter(([, delay]) => delay === 1000);
-        expect(everySecond).toHaveLength(1);
+        // The interval is registered by a passive effect, which React may flush
+        // after the roster text is already on screen.
+        await waitFor(() => {
+          const everySecond = setIntervalSpy.mock.calls.filter(([, delay]) => delay === 1000);
+          expect(everySecond).toHaveLength(1);
+        });
       } finally {
         setIntervalSpy.mockRestore();
       }

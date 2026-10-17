@@ -379,9 +379,14 @@ describe('AssignModal role list failures (#739)', () => {
     fetchMock.mockImplementation((input: unknown, init?: RequestInit) => {
       const url = String(input);
       if (url === '/api/v1/roles') {
-        return Promise.resolve(
-          new Response(JSON.stringify({ error: 'forbidden' }), { status: 403 }),
-        );
+        // Answered a macrotask late: the dialog mounts before the roles load, so
+        // the banner must be awaited, not read right after the dialog appears.
+        return new Promise((resolve) => {
+          setTimeout(
+            () => resolve(new Response(JSON.stringify({ error: 'forbidden' }), { status: 403 })),
+            10,
+          );
+        });
       }
       if (url.startsWith('/api/v1/users')) {
         return Promise.resolve(new Response(JSON.stringify([userRow()]), { status: 200 }));
@@ -401,7 +406,9 @@ describe('AssignModal role list failures (#739)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Назначить роль игроку' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Назначить роль' });
-    expect(within(dialog).getByText(/Не удалось загрузить список ролей/)).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText(/Не удалось загрузить список ролей/),
+    ).toBeInTheDocument();
     // The role select must stay usable (empty) rather than the render
     // throwing on `roles.filter` against a `{ error: 'forbidden' }` object.
     expect(within(dialog).getByLabelText('Роль')).toBeInTheDocument();
