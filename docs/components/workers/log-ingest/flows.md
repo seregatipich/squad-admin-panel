@@ -64,6 +64,14 @@ The combat rules in `src/parser/combat.ts` were written against synthetic fixtur
 | `OnPossess` / `OnUnPossess` | `LogSquadTrace: [DedicatedServer]ASQPlayerController::OnPossess(): PC=<name> (Online IDs: ...) Pawn=<pawn>_C_<n>`, or `... Entered Vehicle Pawn=... (Asset Name = ...) Seat Number=<n>` and `Exited Vehicle`; the bare `LogSquad: OnPossess()` form of the fixtures stays accepted (#181) | SquadJS `player-possess.js`, `squad-logs` `playerPossess.ts` / `vehicleSeat.ts`; not captured from the owner's servers |
 | `Vehicle:... ActualDamage`, `ASQVehicle::Die(): Vehicle:` | invented in commit `e4d797f0`, no public counterpart (#193) | none |
 
+### Weapon of a death (#184, #195)
+
+Squad writes the victim's own soldier pawn class (`BP_Soldier_RU_Medic_C_<n>`) after `caused by` on the `Die()` line of a player who was downed first; the weapon is on the preceding `Wound()` line. `LogIngestor` keeps one `WoundTracker` entry per victim name (`src/parser/wounds.ts`): the last wound by a real weapon, with its attacker, the vehicle the attacker occupied at that moment and the time. A `combat_death` whose cause is a pawn class (`^BP_Soldiers?_`) from the same attacker within 300 s of that wound, with no `combat_revive` of the victim in between, gets `resolvedWeapon` and the wound-time `attackerVehicle`. `weapon` keeps the raw token, so `deterministicEventId` and replays are unchanged. The store writes the resolved weapon to `combat_events.weapon`, the dossier event, the live frame and `events.payload.weapon`, and the raw token to `events.payload.cause`. The state sits in the ingestor, in front of the batcher, so it does not depend on which lines the batcher drops; it is lost when the ingestor is re-created (the death then keeps its raw cause and still counts as a kill).
+
+A `Wound()` whose cause is a pawn class names no weapon: it is stored with `weapon = NULL` (raw token in `payload.cause`), and with `damage = 0` it is neither a teamkill nor a wound credit in `match_players`. Deaths with no attacker (`from nullptr`) are not credited to anyone; whether a bleed-out should credit the last wounder is an open product decision (#195).
+
+Teamkill counters never count a row whose attacker is the victim, whatever `is_teamkill` says: the dossier folds and SQL recomputations, the match roster (`aggregateCombatStats`), `server_daily_stats` and the teamkill API (`apps/api/src/lib/teamkill-sql.ts`).
+
 The vehicle kept for a possessed player is the pawn class (for example `BP_M1A2_Turret_Woodland`), not the `Asset Name`; which of the two is the better key for `vehicle_catalog` is open until real lines are captured (#171, #181).
 
 ## Match open and close
