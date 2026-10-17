@@ -172,6 +172,11 @@ export function formatSquadBansCfg(entries: readonly BanlistEntry[]): string {
   return lines.length > 0 ? `${lines.join('\n')}\n` : '';
 }
 
+function singleLine(value: string | null): string {
+  if (!value) return '';
+  return value.replace(/[\r\n]+/g, ' ').trim();
+}
+
 /**
  * Formats entries as the body of a remote ban list a Squad server pulls
  * through `RemoteBanListHosts.cfg`: one `<SteamID64>:<unix-expiry> //reason`
