@@ -7,7 +7,7 @@ Builds the managed `Admins.cfg` segment from the DB and writes it through the br
 - Touch external servers (`servers.runtime='external'`): they are excluded from the active list and from the outbox fan-out (`enqueueAdminsCfgSyncForAllServers`); a push would only end in `unreachable`.
 - Parse `Admins.cfg` back into the DB. Manual edits inside the markers are flagged as drift; the operator force-syncs (overwrite) or copies them into the UI.
 - Touch any other `.cfg` file (the editor at `/servers/:id/configs` owns those) or push to Git (history lives in `config_versions`).
-- Let servers pull the admin list from a panel URL (`RemoteAdminListHosts.cfg`): rejected, because pull loses sha256 drift detection, per-server audit and the unreachable state machine.
+- Serve the admin list for servers to pull (`RemoteAdminListHosts.cfg`). The panel does that separately, see [Remote lists](../../../operations/remote-lists.md); this worker only writes the managed segment for servers that still use the local file (a server with the RNSquadJS sidecar needs it).
 
 ## Code location
 

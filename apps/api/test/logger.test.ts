@@ -222,6 +222,14 @@ describe('request URL redaction (audit #71, #1310)', () => {
     expect(out).toContain('/api/v1/public/media?token=[redacted]&x=1');
   });
 
+  it('never logs a remote list token from the query string', () => {
+    const out = captureRequestLog(
+      '/api/v1/public/remote-lists/admins.cfg?token=sentinel-list-token',
+    );
+    expect(out).not.toContain('sentinel-list-token');
+    expect(out).toContain('/api/v1/public/remote-lists/admins.cfg?token=[redacted]');
+  });
+
   it('never logs an appeal tracking token from the path', () => {
     const out = captureRequestLog('/api/v1/public/appeals/sentinel-appeal-token');
     expect(out).not.toContain('sentinel-appeal-token');
