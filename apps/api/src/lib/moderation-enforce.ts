@@ -94,13 +94,19 @@ const MODERATION_EVENT_TYPE: Record<'ban' | 'kick' | 'warn' | 'unban', EventType
   unban: 'moderation.unban',
 };
 
+/** Longest slice of the game's reply kept in a ledger row's context. */
+const RCON_REPLY_CONTEXT_MAX_CHARS = 200;
+
 /**
- * Enforces a warn/kick/ban through worker-rcon and, only once the command is
- * confirmed applied, records the `moderation_actions` ledger row and its
+ * Enforces a warn/kick/ban through worker-rcon and, once the game has answered
+ * without a known rejection, records the `moderation_actions` ledger row and its
  * `events` row in one transaction, then publishes the EVT-1 envelope consumed
- * by discord-notify. A failed or timed-out RCON command never leaves a ledger
- * row behind — the caller gets `{ ok: false, outcome }` and nothing is
- * persisted. Once the command is applied, a failed stream publish is logged
+ * by discord-notify. A failed, timed-out or game-rejected RCON command (for
+ * example "player not found") never leaves a ledger row behind — the caller
+ * gets `{ ok: false, outcome }` and nothing is persisted. The game's success
+ * wording was never observed, so an unrecognised reply is recorded as
+ * `reply_verdict: 'unknown'` (with the capped reply text) in the ledger
+ * context instead of being claimed as confirmed. Once the command is applied, a failed stream publish is logged
  * rather than thrown: failing the request would invite the operator to retry
  * and apply the action a second time.
  *
@@ -147,6 +153,10 @@ export async function enforceModerationAction(
     ban_length: input.banLength,
     expires_at: expiresAt?.toISOString() ?? null,
     rcon_request_id: outcome.requestId,
+    reply_verdict: outcome.reply.verdict,
+    ...(outcome.response
+      ? { rcon_reply: outcome.response.slice(0, RCON_REPLY_CONTEXT_MAX_CHARS) }
+      : {}),
     target,
     ban_target: input.actionType === 'ban' ? banTarget : undefined,
     source: input.source ?? 'player_card',

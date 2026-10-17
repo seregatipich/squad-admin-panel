@@ -1,4 +1,5 @@
 import {
+  classifyRconResult,
   enqueueRconCommand,
   parseRconStatusCache,
   rconCommandResultKey,
@@ -105,7 +106,8 @@ export async function confirmAdminsCfgReload(
     ) {
       return 'invalid_result';
     }
-    return result.ok ? 'confirmed' : 'rejected';
+    const outcome = classifyRconResult(result);
+    return outcome.stage === 'replied' && outcome.verdict !== 'rejected' ? 'confirmed' : 'rejected';
   };
 
   try {

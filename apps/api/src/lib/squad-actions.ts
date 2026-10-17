@@ -1,3 +1,4 @@
+import { classifyRconReply, type RconReplyCode } from '@squad/shared-types';
 import type Redis from 'ioredis';
 
 /**
@@ -21,38 +22,22 @@ export const SQUAD_ACTION_SNAPSHOT_MAX_AGE_MS = 10_000;
  */
 export const TEAM_CHANGE_LOCK_MS = 5_000;
 
-export type SquadReplyCode =
-  | 'squad_not_found'
-  | 'player_not_found'
-  | 'bad_arguments'
-  | 'unsupported_command';
+export type SquadReplyCode = RconReplyCode;
 
 export type SquadReplyVerdict = { ok: true } | { ok: false; code: SquadReplyCode };
 
 /**
- * Texts game v10.6.2 answers with when a squad command cannot run, captured from a live server.
- * The game repeats some of them (`Indexed Squad not found` arrives twice), which does not matter
- * to a pattern match. A reply matching none of them is treated as success: the game's success
- * wording is not part of any contract the panel relies on.
- */
-const REJECTED_REPLIES: ReadonlyArray<readonly [RegExp, SquadReplyCode]> = [
-  [/Indexed Squad not found/i, 'squad_not_found'],
-  [/Unable to find player|Player Id is incorrect|Could not find player/i, 'player_not_found'],
-  [/^(Unable to parse argument|Missing argument)/im, 'bad_arguments'],
-  [/is not a valid admin command/i, 'unsupported_command'],
-];
-
-/**
- * Reads the game's text answer to a squad action.
+ * Reads the game's text answer to a squad action with the shared reply classifier
+ * (`classifyRconReply`, game v10.6.2 failure texts). A reply that is no known rejection counts as
+ * success here: for a click-and-see action the game's success wording is not part of any contract
+ * the panel relies on, and the audit snapshot keeps the raw text.
  *
  * @param reply - The `response` worker-rcon stored for the command.
  * @returns `{ ok: true }` unless the text is one of the game's known rejections.
  */
 export function classifySquadActionReply(reply: string): SquadReplyVerdict {
-  for (const [pattern, code] of REJECTED_REPLIES) {
-    if (pattern.test(reply)) return { ok: false, code };
-  }
-  return { ok: true };
+  const verdict = classifyRconReply(reply);
+  return verdict.verdict === 'rejected' ? { ok: false, code: verdict.code } : { ok: true };
 }
 
 /**

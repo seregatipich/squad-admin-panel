@@ -8,7 +8,7 @@ import {
   players,
   roles,
 } from '@squad/db/schema';
-import { enqueueRconCommand } from '@squad/shared-types';
+import { dispatchRconCommand, summarizeRconDispatch } from '@squad/shared-types';
 import { and, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type {
@@ -174,7 +174,7 @@ async function writeClanGuardAuditEntry(
 
 export function createClanGuardDeps(
   db: DatabaseClient,
-  redis: Pick<Redis, 'xadd'>,
+  redis: Pick<Redis, 'xadd' | 'get'>,
 ): Omit<ClanGuardTickDeps, 'now' | 'diag'> {
   return {
     loadSettings: () => loadSettings(db),
@@ -184,11 +184,13 @@ export function createClanGuardDeps(
       findLastWarn(db, playerId, serverId, connectedAt),
     hasRecordedKick: (playerId, serverId, connectedAt) =>
       hasRecordedKick(db, playerId, serverId, connectedAt),
-    sendRconCommand: (input) =>
-      enqueueRconCommand(redis, input.serverId, {
-        command: input.command,
-        args: input.args,
-      }),
+    sendRconCommand: async (input) =>
+      summarizeRconDispatch(
+        await dispatchRconCommand(redis, input.serverId, {
+          command: input.command,
+          args: input.args,
+        }),
+      ),
     recordModerationAction: (input) => recordModerationAction(db, input),
     writeAuditEntry: (input) => writeClanGuardAuditEntry(db, input),
   };

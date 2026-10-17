@@ -39,6 +39,7 @@ function okOutcome(): WorkerRconCommandOutcome {
     ok: true,
     requestId: 'discord-notify-rcon',
     response: 'ok',
+    reply: { verdict: 'unknown' },
     via: 'worker-rcon',
   } as WorkerRconCommandOutcome;
 }

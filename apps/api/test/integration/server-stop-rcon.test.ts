@@ -30,7 +30,14 @@ let h: IntegrationHarness;
 let captured: DiagEvent[];
 
 function workerOk(requestId: string, response: string): WorkerRconCommandOutcome {
-  return { attempted: true, ok: true, requestId, response, via: 'worker-rcon' };
+  return {
+    attempted: true,
+    ok: true,
+    requestId,
+    response,
+    reply: { verdict: 'unknown' },
+    via: 'worker-rcon',
+  };
 }
 
 function workerFailed(
@@ -38,7 +45,15 @@ function workerFailed(
   reason: 'timeout' | 'worker_rejected',
   detail?: string,
 ): WorkerRconCommandOutcome {
-  return { attempted: true, ok: false, requestId, reason, detail, via: 'worker-rcon' };
+  return {
+    attempted: true,
+    ok: false,
+    requestId,
+    reason,
+    stage: 'not_sent',
+    detail,
+    via: 'worker-rcon',
+  };
 }
 
 async function seedRunningServer(): Promise<string> {

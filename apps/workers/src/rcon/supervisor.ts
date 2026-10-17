@@ -55,7 +55,7 @@ export class RconSupervisor {
         const stale = this.supervisors.get(id);
         this.supervisors.delete(id);
         this.targets.delete(id);
-        await stale?.stop();
+        await stale?.stop({ closeSessions: true });
         removed.push(id);
       }
     }

@@ -100,6 +100,7 @@ describe('sendRconCommandViaWorker', () => {
       ok: false,
       requestId: 'req-1',
       reason: 'timeout',
+      stage: 'indeterminate',
       via: 'worker-rcon',
     });
   });
@@ -194,6 +195,7 @@ describe('sendRconCommandViaWorker', () => {
       ok: false,
       requestId: 'req-1',
       reason: 'timeout',
+      stage: 'indeterminate',
       detail: 'ECONNRESET',
       via: 'worker-rcon',
     });

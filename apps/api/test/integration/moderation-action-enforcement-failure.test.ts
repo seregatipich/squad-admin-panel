@@ -90,6 +90,7 @@ describeIfDb('POST /api/v1/players/:playerId/moderation-actions enforcement fail
       ok: false,
       requestId: 'req-rejected',
       reason: 'worker_rejected',
+      stage: 'not_sent',
       detail: 'player not found on server',
       via: 'worker-rcon',
     };
@@ -112,6 +113,7 @@ describeIfDb('POST /api/v1/players/:playerId/moderation-actions enforcement fail
       ok: false,
       requestId: 'req-timeout',
       reason: 'timeout',
+      stage: 'indeterminate',
       via: 'worker-rcon',
     });
 

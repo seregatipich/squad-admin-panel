@@ -187,7 +187,7 @@ export class RconClient {
   }
 
   private async execNow(command: string): Promise<string> {
-    if (this.closed) throw new Error('rcon closed');
+    if (this.closed) throw new Error('rcon client closed');
     if (!this.socket) throw new Error('rcon not connected');
     this.lastCommandAt = Date.now();
     const id = ++this.nextId;

@@ -74,10 +74,13 @@ export async function handleBannedIpConnect(
   }
 
   const escalated = await countKickAndCheckEscalation(redis, `banip:kicks:${identity}`);
-  const kickEnqueued =
+  const kick =
     !escalated && identity
       ? await enqueueKick(redis, serverId, identity, buildBannedIpKickMessage(match.reason))
-      : false;
+      : null;
+  const kickEnqueued = kick?.enqueued ?? false;
+  // A kick that never ran must not hold the cooldown: the next connect has to retry it.
+  if (kick && !kick.enqueued) await redis.del(cooldownKey);
 
   // Ledger row: the kick record lives in moderation_actions so the player
   // card's history shows why the join was refused. The connect-time identity
@@ -96,6 +99,7 @@ export async function handleBannedIpConnect(
         pattern: match.pattern,
         ip,
         kick_enqueued: kickEnqueued,
+        kick_outcome: kick?.outcome ?? null,
         escalated,
       },
     });

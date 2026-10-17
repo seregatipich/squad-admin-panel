@@ -13,6 +13,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { createClanGuardDeps } from '../../src/clan-guard/deps.js';
 import { runClanGuardTick } from '../../src/clan-guard/tick.js';
+import { fakeRconRedis } from '../_shared/fake-rcon-redis.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -36,8 +37,8 @@ const IMPOSTOR = {
 };
 const TEST_PLAYERS = [INNOCENT, IMPOSTOR];
 
-function makeRedis(): Pick<Redis, 'xadd'> {
-  return { xadd: vi.fn(async () => 'stream-id') } as unknown as Pick<Redis, 'xadd'>;
+function makeRedis(): Pick<Redis, 'xadd' | 'get'> {
+  return fakeRconRedis() as unknown as Pick<Redis, 'xadd' | 'get'>;
 }
 
 beforeAll(async () => {

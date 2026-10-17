@@ -91,7 +91,7 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
         sentAt,
       });
 
-      req.auditSnapshots = { after: { message } };
+      req.auditSnapshots = { after: { message, reply_verdict: viaWorker.reply.verdict } };
 
       return { ok: true, request_id: viaWorker.requestId, response: viaWorker.response };
     },
@@ -227,7 +227,13 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
       }
 
       req.auditSnapshots = {
-        after: { player_id: playerId, target, message, log_to_card: logToCard },
+        after: {
+          player_id: playerId,
+          target,
+          message,
+          log_to_card: logToCard,
+          reply_verdict: viaWorker.reply.verdict,
+        },
       };
 
       return { ok: true, request_id: viaWorker.requestId, response: viaWorker.response };

@@ -23,6 +23,9 @@
 | Command queue result TTL | 120 s | `RconCommandQueue` |
 | Pending reclaim idle / interval | 60 s / 30 s | `RconCommandQueue` |
 | Reconnect backoff | 1 s initial, 60 s max; reset after a session of 60 s (`stableConnectionMs`) | `PerServerSupervisor` |
+| Session outage cap | 120 s (`sessionOutageCapMs`): longest RCON outage after which open sessions are still resumed | `ServerPoller`, `SupervisorOptions` |
+| Presence marker | `rcon:presence:observed:{id}`, TTL 24 h | `ServerPoller.writePresenceMarker` |
+| Stale command age | 45 s: an older queued command is dropped, never executed late | `DEFAULT_MAX_COMMAND_AGE_MS` |
 | `rcon:status` TTL | 300 s | `StatusPublisher.writeStatus` |
 | Heartbeat interval / TTL | 5 s / 30 s | `startHeartbeat` |
 | Heartbeat stale-after | 10 min 45 s (reconcile pass), 11 min 30 s (a connected server's polling loop) | `tickStaleAfterMs` in `src/index.ts` |

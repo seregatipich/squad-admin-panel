@@ -136,10 +136,13 @@ export async function handleBannedNameEvent(
     (await countKickAndCheckEscalation(redis, `banname:kicks:${identity}`));
   const effectiveAction: BannedNameAction = escalated ? 'alert' : match.action;
 
-  const kickEnqueued =
+  const kick =
     effectiveAction === 'kick'
       ? await enqueueKick(redis, serverId, identity, buildBannedNameKickMessage(match.reason))
-      : false;
+      : null;
+  const kickEnqueued = kick?.enqueued ?? false;
+  // A kick that never ran must not hold the cooldown: the next connect has to retry it.
+  if (kick && !kick.enqueued) await redis.del(cooldownKey);
 
   if (playerId) {
     await db.insert(moderationActions).values({
@@ -155,6 +158,7 @@ export async function handleBannedNameEvent(
         action: effectiveAction,
         escalated,
         kick_enqueued: kickEnqueued,
+        kick_outcome: kick?.outcome ?? null,
       },
     });
   }

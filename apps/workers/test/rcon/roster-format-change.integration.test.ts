@@ -231,7 +231,8 @@ beforeAll(async () => {
     hintFollowUpMs: 600_000,
   });
   await supervisor.reconcile([target]);
-  await waitFor(() => count('ShowServerInfo') > 0);
+  // The connect-time full poll holds the client first; its status write marks the first read done.
+  await waitFor(async () => (await status()).player_count === 2);
 });
 
 afterAll(async () => {

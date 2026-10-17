@@ -101,13 +101,42 @@ describe('RconClient', () => {
     await expect(client.close()).resolves.not.toThrow();
   });
 
-  it('close() rejects pending exec calls with "rcon closed"', async () => {
+  it('exec() queued on a client that is then closed fails with the pre-write "rcon client closed"', async () => {
     const client = new RconClient(makeOpts());
     const p1 = client.exec('ListPlayers').catch((e) => e.message);
     const p2 = client.exec('ShowCurrentMap').catch((e) => e.message);
     await client.close();
-    await expect(p1).resolves.toBe('rcon closed');
-    await expect(p2).resolves.toBe('rcon closed');
+    await expect(p1).resolves.toBe('rcon client closed');
+    await expect(p2).resolves.toBe('rcon client closed');
+  });
+
+  it('close() rejects a command already on the wire with the post-write "rcon closed" (#192)', async () => {
+    const server = createServer((sock: Socket) => {
+      const stream = new RconPacketStream();
+      sock.on('error', () => undefined);
+      sock.on('data', (chunk) => {
+        for (const packet of stream.push(chunk as Buffer)) {
+          if (packet.type !== SERVERDATA_AUTH) continue;
+          sock.write(encodePacket({ id: packet.id, type: SERVERDATA_RESPONSE_VALUE, body: '' }));
+          sock.write(encodePacket({ id: packet.id, type: SERVERDATA_AUTH_RESPONSE, body: '' }));
+        }
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const client = new RconClient(
+      makeOpts({ port: (server.address() as AddressInfo).port, commandTimeoutMs: 5_000 }),
+    );
+    try {
+      await client.connect();
+      const written = captureExecWrites(client);
+      const pending = client.exec('ShowCurrentMap').catch((e) => e.message);
+      await sleep(30);
+      expect(written).toContain('ShowCurrentMap');
+      await client.close();
+      await expect(pending).resolves.toBe('rcon closed');
+    } finally {
+      await closeServer(server);
+    }
   });
 
   it('connect() times out when host is unreachable', async () => {
