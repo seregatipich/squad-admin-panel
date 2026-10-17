@@ -489,6 +489,10 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
 
   it('refuses to revert an already-reverted ban and keeps who reverted it (#70)', async () => {
     const targetId = await seedPlayer(testSteamId(977125), 'RevertTwice');
+    h.bridge.files.set(
+      bansCfgPath(serverId),
+      Buffer.from(`Banned:${String(testSteamId(977125))}:0 // wallhack\n`, 'utf-8'),
+    );
     const [ban] = await h.db
       .insert(moderationActions)
       .values({
@@ -603,7 +607,9 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
     expect(rows.map((r) => r.id).sort()).toEqual([firstBan.id, secondBan.id].sort());
   });
 
-  it('revert on a file with no matching line leaves the file untouched', async () => {
+  // An enforced ban whose line is not in Bans.cfg may be held elsewhere (remote list, another
+  // tool) or never have reached the file: claiming "unbanned" would be false, so it is refused.
+  it('refuses an enforced ban with no matching line and leaves file and ledger untouched', async () => {
     const targetId = await seedPlayer(testSteamId(977124), 'NoLineTarget');
     const unrelatedContent = '// nothing to see here\n';
     h.bridge.files.set(bansCfgPath(serverId), Buffer.from(unrelatedContent, 'utf-8'));
@@ -628,10 +634,90 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
       payload: JSON.stringify({ reason: 'appeal accepted' }),
     });
 
-    expect(res.statusCode).toBe(200);
-    expect((res.json() as { removed_lines: number }).removed_lines).toBe(0);
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: 'ban_line_not_found' });
     expect(writeVersion).not.toHaveBeenCalled();
     expect(h.bridge.files.get(bansCfgPath(serverId))?.toString('utf-8')).toBe(unrelatedContent);
+    const rows = await h.db
+      .select({
+        actionType: moderationActions.actionType,
+        revertedAt: moderationActions.revertedAt,
+      })
+      .from(moderationActions)
+      .where(eq(moderationActions.playerId, targetId));
+    expect(rows).toEqual([{ actionType: 'ban', revertedAt: null }]);
+  });
+
+  it('reverts the ledger alone when the operator acknowledges the missing line', async () => {
+    const targetId = await seedPlayer(testSteamId(977160), 'AckTarget');
+    const unrelatedContent = '// nothing to see here\n';
+    h.bridge.files.set(bansCfgPath(serverId), Buffer.from(unrelatedContent, 'utf-8'));
+    const [action] = await h.db
+      .insert(moderationActions)
+      .values({
+        playerId: targetId,
+        serverId,
+        actionType: 'ban',
+        authorPlayerId: actorId,
+        reason: 'aimbot',
+        context: { ban_length: '0' },
+      })
+      .returning({ id: moderationActions.id });
+    if (!action) throw new Error('failed to seed ban action');
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/moderation-actions/${action.id}/revert`,
+      headers: { cookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({ reason: 'removed by hand', acknowledge_ledger_only: true }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as { removed_lines: number; ledger_only_reason: string };
+    expect(body.removed_lines).toBe(0);
+    expect(body.ledger_only_reason).toBe('acknowledged');
+    expect(writeVersion).not.toHaveBeenCalled();
+    expect(h.bridge.files.get(bansCfgPath(serverId))?.toString('utf-8')).toBe(unrelatedContent);
+    const [unban] = await h.db
+      .select({ context: moderationActions.context })
+      .from(moderationActions)
+      .where(
+        and(eq(moderationActions.playerId, targetId), eq(moderationActions.actionType, 'unban')),
+      );
+    expect(unban?.context).toMatchObject({
+      ledger_only_reason: 'acknowledged',
+      ledger_only_ack_by: actorId,
+    });
+    await assertAuditRow(h, { action: 'moderation.revert', resource: 'player', targetId });
+  });
+
+  it('reverts an expired temporary ban with no line without an acknowledgement', async () => {
+    const targetId = await seedPlayer(testSteamId(977130), 'ExpiredNoLineTarget');
+    h.bridge.files.set(bansCfgPath(serverId), Buffer.from('// empty\n', 'utf-8'));
+    // Older ban rows carry no `expires_at`: the expiry comes from `ban_length` and the row's age.
+    const [action] = await h.db
+      .insert(moderationActions)
+      .values({
+        playerId: targetId,
+        serverId,
+        actionType: 'ban',
+        authorPlayerId: actorId,
+        reason: 'aimbot',
+        context: { ban_length: '1d' },
+        createdAt: new Date(Date.now() - 3 * 86_400_000),
+      })
+      .returning({ id: moderationActions.id });
+    if (!action) throw new Error('failed to seed ban action');
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/moderation-actions/${action.id}/revert`,
+      headers: { cookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({ reason: 'cleanup' }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as { ledger_only_reason: string }).ledger_only_reason).toBe('expired');
   });
 
   // Regression: any bridge read failure was treated as an empty
@@ -731,7 +817,7 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
     expect(rows).toEqual([{ actionType: 'ban', revertedAt: null }]);
   });
 
-  it('still unbans in the ledger when the server has no Bans.cfg at all', async () => {
+  it('refuses an enforced ban when the server has no Bans.cfg at all', async () => {
     const targetId = await seedPlayer(testSteamId(977127), 'NoFileTarget');
     h.bridge.files.delete(bansCfgPath(serverId));
     const [action] = await h.db
@@ -754,13 +840,13 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
       payload: JSON.stringify({ reason: 'appeal accepted' }),
     });
 
-    expect(res.statusCode).toBe(200);
-    expect((res.json() as { removed_lines: number }).removed_lines).toBe(0);
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: 'ban_line_not_found' });
     const [reverted] = await h.db
       .select({ revertedAt: moderationActions.revertedAt })
       .from(moderationActions)
       .where(eq(moderationActions.id, action.id));
-    expect(reverted?.revertedAt).not.toBeNull();
+    expect(reverted?.revertedAt).toBeNull();
   });
 
   // regression: a role that was handed the panel key `mod:unban` without the live-Squad
@@ -1451,6 +1537,46 @@ describe('POST /api/v1/moderation-actions/:id/revert — EOS-keyed bans and exte
       .from(moderationActions)
       .where(eq(moderationActions.playerId, targetId));
     expect(rows).toEqual([{ actionType: 'ban', revertedAt: null }]);
+  });
+
+  it('reverts the ledger of an enforced external ban when the operator acknowledges it', async () => {
+    const serverId = await seedServer('External Ack Server', 'external');
+    const targetId = await seedPlayer(testSteamId(977195), 'ExternalAckTarget');
+    const actionId = await seedBan(targetId, serverId, { ban_length: '0', ban_subject: 'eos' });
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/moderation-actions/${actionId}/revert`,
+      headers: { cookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({
+        reason: 'removed on the game server',
+        acknowledge_ledger_only: true,
+      }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    const [unban] = await h.db
+      .select({ context: moderationActions.context })
+      .from(moderationActions)
+      .where(
+        and(eq(moderationActions.playerId, targetId), eq(moderationActions.actionType, 'unban')),
+      );
+    expect(unban?.context).toMatchObject({
+      ledger_only_reason: 'acknowledged',
+      ledger_only_ack_by: actorId,
+    });
+  });
+
+  it('refuses an enforced ban on a soft-deleted external server as well', async () => {
+    const serverId = await seedServer('External Deleted Server', 'external');
+    await h.db.update(servers).set({ deletedAt: new Date() }).where(eq(servers.id, serverId));
+    const targetId = await seedPlayer(testSteamId(977197), 'ExternalDeletedTarget');
+    const actionId = await seedBan(targetId, serverId, { ban_length: '0', ban_subject: 'eos' });
+
+    const res = await revert(actionId);
+
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: 'external_server_unban_unsupported' });
   });
 
   it('still reverts a temporary ban on an external server once it has expired', async () => {

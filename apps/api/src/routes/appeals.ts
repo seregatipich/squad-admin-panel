@@ -332,7 +332,11 @@ const appealsRoutes: FastifyPluginAsync = async (app) => {
   ): Promise<
     | {
         ok: false;
-        error: 'bans_cfg_conflict' | 'bans_cfg_unavailable' | 'external_server_unban_unsupported';
+        error:
+          | 'bans_cfg_conflict'
+          | 'bans_cfg_unavailable'
+          | 'ban_line_not_found'
+          | 'external_server_unban_unsupported';
         partial: RevertSummary;
         conflictServerId: string;
       }

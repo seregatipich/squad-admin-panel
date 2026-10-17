@@ -45,7 +45,9 @@ const PENDING_APPEAL = {
   handler: null,
 };
 
-function stubFetch(opts: { items?: unknown[]; listStatus?: number; patchStatus?: number } = {}): {
+function stubFetch(
+  opts: { items?: unknown[]; listStatus?: number; patchStatus?: number; patchError?: string } = {},
+): {
   fn: ReturnType<typeof vi.fn>;
   calls: Array<{ url: string; init?: RequestInit }>;
 } {
@@ -60,7 +62,7 @@ function stubFetch(opts: { items?: unknown[]; listStatus?: number; patchStatus?:
       const body =
         patchStatus === 200
           ? JSON.stringify({ appeal: { ...PENDING_APPEAL, status: 'approved' }, revert: null })
-          : JSON.stringify({ error: 'appeal_already_decided' });
+          : JSON.stringify({ error: opts.patchError ?? 'appeal_already_decided' });
       return Promise.resolve(new Response(body, { status: patchStatus }));
     }
     if (url.startsWith('/api/v1/appeals')) {
@@ -224,6 +226,23 @@ describe('AppealsBrowser', () => {
         expect(screen.getByText(/уже решена другим модератором/i)).toBeInTheDocument(),
       );
       expect(screen.queryByText(/appeal_already_decided/i)).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it.each([
+    ['ban_line_not_found', 409, /строки бана игрока нет в Bans\.cfg/i],
+    ['bans_cfg_unavailable', 502, /не удалось прочитать файл банов/i],
+  ])(
+    'explains %s in Russian when approving fails',
+    async (error, status, message) => {
+      vi.stubGlobal('fetch', stubFetch({ patchStatus: status, patchError: error }).fn);
+      render(<AppealsBrowser />);
+      await screen.findByText('#7');
+
+      fireEvent.click(screen.getByRole('button', { name: /одобрить/i }));
+      await waitFor(() => expect(screen.getByText(message)).toBeInTheDocument());
+      expect(screen.queryByText(error)).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
