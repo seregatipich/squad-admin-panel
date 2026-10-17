@@ -73,9 +73,12 @@ async function seedPlayer(steamId: bigint, name: string, eosId?: string): Promis
   return row.id;
 }
 
-async function seedServer(displayName: string): Promise<string> {
+async function seedServer(
+  displayName: string,
+  runtime: 'container' | 'external' = 'container',
+): Promise<string> {
   const id = uuidv7();
-  await h.db.insert(servers).values({ id, displayName, slug: `mod-test-${id}` });
+  await h.db.insert(servers).values({ id, displayName, slug: `mod-test-${id}`, runtime });
   return id;
 }
 
@@ -1324,5 +1327,149 @@ describe('MOD-3 evidence on moderation actions', () => {
     });
     expect(res.statusCode).toBe(401);
     expect(res.json()).toEqual({ error: 'unauthenticated' });
+  });
+});
+
+describe('POST /api/v1/moderation-actions/:id/revert — EOS-keyed bans and external servers', () => {
+  const EOS = '0002d8c200e54d8f8ec2706a6af59a9e';
+  let actorId: string;
+  let cookie: string;
+
+  beforeAll(async () => {
+    actorId = await seedActorWithSquadPermissions({
+      steamId64: testSteamId(977190),
+      squadPermissionKeys: ['ban'],
+    });
+  });
+
+  beforeEach(async () => {
+    vi.mocked(writeVersion).mockClear();
+    cookie = await loginAsPlayerId(actorId);
+  });
+
+  afterEach(() => {
+    invalidateAllPermissionCaches();
+  });
+
+  async function seedBan(
+    playerRowId: string,
+    serverRowId: string,
+    context: Record<string, unknown>,
+  ): Promise<string> {
+    const [action] = await h.db
+      .insert(moderationActions)
+      .values({
+        playerId: playerRowId,
+        serverId: serverRowId,
+        actionType: 'ban',
+        authorPlayerId: actorId,
+        reason: 'test',
+        context,
+      })
+      .returning({ id: moderationActions.id });
+    if (!action) throw new Error('failed to seed ban action');
+    return action.id;
+  }
+
+  function revert(actionId: string) {
+    return h.app.inject({
+      method: 'POST',
+      url: `/api/v1/moderation-actions/${actionId}/revert`,
+      headers: { cookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({ reason: 'test end' }),
+    });
+  }
+
+  // Regression: the game writes `N/A Banned:<EOS>:<unix> //reason` for a ban placed by EOS id;
+  // the unban only knew 17-digit SteamID64 lines, removed nothing and still marked the ban reverted.
+  it('removes the EOS line the game wrote and reports it', async () => {
+    const serverId = await seedServer('EOS Revert Server');
+    const targetId = await seedPlayer(testSteamId(977191), 'EosRevertTarget', EOS);
+    const other = `Banned:${String(testSteamId(977192))}:0 // other\n`;
+    h.bridge.files.set(
+      bansCfgPath(serverId),
+      Buffer.from(`N/A Banned:${EOS}:1791136110 //test\n${other}`, 'utf-8'),
+    );
+    const actionId = await seedBan(targetId, serverId, { ban_length: '4m', ban_subject: 'eos' });
+
+    const res = await revert(actionId);
+
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as { removed_lines: number }).removed_lines).toBe(1);
+    expect(h.bridge.files.get(bansCfgPath(serverId))?.toString('utf-8')).toBe(other);
+  });
+
+  it('removes the EOS line of a player who has no SteamID64 at all', async () => {
+    const serverId = await seedServer('EOS Only Revert Server');
+    const [row] = await h.db
+      .insert(players)
+      .values({
+        steamId64: null,
+        canonicalName: 'EosOnlyTarget',
+        canonicalNameNormalized: 'eosonlytarget',
+        eosId: EOS.replace(/^0002/, '0003'),
+      })
+      .returning({ id: players.id });
+    if (!row) throw new Error('failed to seed EOS-only player');
+    h.bridge.files.set(
+      bansCfgPath(serverId),
+      Buffer.from(`N/A Banned:${EOS.replace(/^0002/, '0003')}:0 //perma\n`, 'utf-8'),
+    );
+    const actionId = await seedBan(row.id, serverId, { ban_length: '0', ban_subject: 'eos' });
+
+    const res = await revert(actionId);
+
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as { removed_lines: number }).removed_lines).toBe(1);
+    expect(h.bridge.files.get(bansCfgPath(serverId))?.toString('utf-8')).toBe('');
+  });
+
+  // Regression: on an external server the panel has no Bans.cfg to edit; the unban read a path that
+  // does not exist, treated "not found" as an empty file, removed nothing and still said "unbanned".
+  it('refuses to unban an enforced ban on an external server and leaves the ledger alone', async () => {
+    const serverId = await seedServer('External Revert Server', 'external');
+    const targetId = await seedPlayer(testSteamId(977193), 'ExternalRevertTarget');
+    const actionId = await seedBan(targetId, serverId, { ban_length: '0', ban_subject: 'eos' });
+    const readSpy = vi.spyOn(h.bridge, 'fileRead');
+
+    try {
+      const res = await revert(actionId);
+
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({ error: 'external_server_unban_unsupported' });
+      expect(readSpy).not.toHaveBeenCalled();
+    } finally {
+      readSpy.mockRestore();
+    }
+
+    expect(writeVersion).not.toHaveBeenCalled();
+    const rows = await h.db
+      .select({
+        actionType: moderationActions.actionType,
+        revertedAt: moderationActions.revertedAt,
+      })
+      .from(moderationActions)
+      .where(eq(moderationActions.playerId, targetId));
+    expect(rows).toEqual([{ actionType: 'ban', revertedAt: null }]);
+  });
+
+  it('still reverts a temporary ban on an external server once it has expired', async () => {
+    const serverId = await seedServer('External Expired Server', 'external');
+    const targetId = await seedPlayer(testSteamId(977194), 'ExternalExpiredTarget');
+    const actionId = await seedBan(targetId, serverId, {
+      ban_length: '4m',
+      ban_subject: 'eos',
+      expires_at: new Date(Date.now() - 60_000).toISOString(),
+    });
+
+    const res = await revert(actionId);
+
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as { removed_lines: number }).removed_lines).toBe(0);
+    const [ban] = await h.db
+      .select({ revertedAt: moderationActions.revertedAt })
+      .from(moderationActions)
+      .where(eq(moderationActions.id, actionId));
+    expect(ban?.revertedAt).not.toBeNull();
   });
 });

@@ -221,7 +221,14 @@ export interface UnbanPlayerParams {
 
 /** Outcome of {@link unbanPlayerOnServer}. */
 export type UnbanPlayerResult =
-  | { ok: false; error: 'bans_cfg_conflict' | 'bans_cfg_unavailable' | 'already_reverted' }
+  | {
+      ok: false;
+      error:
+        | 'bans_cfg_conflict'
+        | 'bans_cfg_unavailable'
+        | 'already_reverted'
+        | 'external_server_unban_unsupported';
+    }
   | {
       ok: true;
       unbanActionId: string;
@@ -229,6 +236,60 @@ export type UnbanPlayerResult =
       removedLines: string[];
       reload: ReloadOutcome;
     };
+
+/**
+ * Whether the player still has an account ban on `serverId` that the game enforces:
+ * an active (not reverted) `ban` row whose `expires_at` is absent (permanent) or
+ * in the future. An expired temporary ban no longer needs any file edit.
+ */
+async function hasEnforcedBan(
+  app: FastifyInstance,
+  playerId: string,
+  serverId: string,
+): Promise<boolean> {
+  const rows = await app.db
+    .select({ context: moderationActions.context })
+    .from(moderationActions)
+    .where(
+      and(
+        eq(moderationActions.playerId, playerId),
+        eq(moderationActions.serverId, serverId),
+        eq(moderationActions.actionType, 'ban'),
+        isNull(moderationActions.revertedAt),
+      ),
+    );
+  const now = Date.now();
+  return rows.some((row) => {
+    const expiresAt = (row.context as Record<string, unknown> | null)?.expires_at;
+    if (typeof expiresAt !== 'string') return true;
+    const expiry = Date.parse(expiresAt);
+    return Number.isNaN(expiry) || expiry > now;
+  });
+}
+
+/**
+ * The first of `serverIds` that is an external server on which the player still has an
+ * enforced account ban, or null. The panel has no access to an external server's `Bans.cfg`,
+ * so such a ban cannot be lifted from here; callers that unban several servers in a row
+ * (appeal approval) check this first so they do not leave a half-reverted state.
+ */
+export async function findExternalServerWithEnforcedBan(
+  app: FastifyInstance,
+  playerId: string,
+  serverIds: readonly string[],
+): Promise<string | null> {
+  for (const serverId of serverIds) {
+    const [server] = await app.db
+      .select({ runtime: servers.runtime })
+      .from(servers)
+      .where(eq(servers.id, serverId))
+      .limit(1);
+    if (server?.runtime === 'external' && (await hasEnforcedBan(app, playerId, serverId))) {
+      return serverId;
+    }
+  }
+  return null;
+}
 
 /**
  * Reads a server's `Bans.cfg` through the bridge.
@@ -253,11 +314,20 @@ async function readBansCfg(app: FastifyInstance, path: string): Promise<string |
  * giving up), marks every active ban row for that player+server reverted,
  * inserts an `unban` ledger row and publishes its event envelope.
  *
+ * The player's SteamID64 and EOS id are both matched: the panel bans by EOS id
+ * first, so the game's own line is `Banned:<EOS>:...`.
+ *
  * A file with no matching line, or no `Bans.cfg` at all, is left untouched —
  * no write is attempted — but the ledger is still updated, since the
  * database, not the file, is the source of truth for whether a player is
- * banned. A player with no SteamID64 has no representable `Bans.cfg` line at
- * all, so only the ledger is updated.
+ * banned. A player with neither id has no representable `Bans.cfg` line, so
+ * only the ledger is updated.
+ *
+ * An external server's `Bans.cfg` is not reachable from the panel (the bridge
+ * only serves files of panel-hosted servers), so an enforced ban there cannot
+ * be lifted: the unban is refused with `external_server_unban_unsupported` and
+ * the ledger is untouched, instead of reporting a revert the game never saw.
+ * Bans that already expired need no file edit and are reverted in the ledger.
  *
  * Any other `Bans.cfg` read failure (bridge down, timeout, socket error),
  * including the read that verifies a write, aborts with
@@ -271,7 +341,8 @@ async function readBansCfg(app: FastifyInstance, path: string): Promise<string |
  *
  * @param app - The Fastify instance (`app.db`, `app.redis`, `app.bridge`).
  * @param params - The player, server, actor and reason for the unban.
- * @returns `{ ok: false, error: 'bans_cfg_conflict' }` when a concurrent
+ * @returns `{ ok: false, error: 'external_server_unban_unsupported' }` for an
+ *   enforced ban on an external server, `{ ok: false, error: 'bans_cfg_conflict' }` when a concurrent
  *   editor kept winning the read-verify-write race, or
  *   `{ ok: false, error: 'bans_cfg_unavailable' }` when `Bans.cfg` could not
  *   be read. Either way the ledger is unchanged and no event is published,
@@ -286,18 +357,30 @@ export async function unbanPlayerOnServer(
   params: UnbanPlayerParams,
 ): Promise<UnbanPlayerResult> {
   const { serverId, identity } = params;
-  const steamId64 = identity.steamId64;
+  const playerIds = [identity.steamId64, identity.eosId].filter(
+    (id): id is string => id !== null && id !== '',
+  );
 
   let removed: string[] = [];
   let reload: ReloadOutcome = { applied: false, reason: 'not_hot_reload' };
 
-  if (steamId64 !== null) {
+  const [server] = await app.db
+    .select({ runtime: servers.runtime })
+    .from(servers)
+    .where(eq(servers.id, serverId))
+    .limit(1);
+  const external = server?.runtime === 'external';
+  if (external && (await hasEnforcedBan(app, params.playerId, serverId))) {
+    return { ok: false, error: 'external_server_unban_unsupported' };
+  }
+
+  if (playerIds.length > 0 && !external) {
     const path = bansCfgPath(serverId);
     let conflict = true;
     for (let attempt = 1; attempt <= MAX_BANS_CFG_ATTEMPTS; attempt++) {
       const current = await readBansCfg(app, path);
       if (current === null) return { ok: false, error: 'bans_cfg_unavailable' };
-      const result = removeBanLines(current, steamId64);
+      const result = removeBanLines(current, playerIds);
       if (result.removed.length === 0) {
         removed = [];
         conflict = false;
@@ -309,7 +392,7 @@ export async function unbanPlayerOnServer(
         serverId,
         'Bans.cfg',
         result.content,
-        `Unban ${steamId64}: ${params.reason}`,
+        `Unban ${playerIds.join(', ')}: ${params.reason}`,
         params.actorPlayerId,
         params.actorIp,
       );
