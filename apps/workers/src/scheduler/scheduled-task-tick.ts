@@ -1,15 +1,14 @@
+import type { SCHEDULED_TASK_TYPES } from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
 import { findUnresolvedTokens } from '@squad/shared-config/message-tokens';
 import { errorMessage } from '@squad/shared-types';
 import { resolveCronDueOccurrence, type SendRconCommandInput } from './due-occurrence.js';
 
 /**
- * Server actions the scheduler executes (AUTO-2, #73). The `scheduled_tasks` check constraint
- * still admits the removed `set_next_layer` / `change_layer` types: map rotation is edited only
- * as `LayerRotation.cfg` in the config editor (#206), so the loader skips such rows.
+ * Server actions the scheduler executes (AUTO-2, #73): a container restart or an RCON broadcast.
+ * Map rotation is not scheduled; it is edited only as `LayerRotation.cfg` (#206).
  */
-export const EXECUTED_TASK_TYPES = ['restart', 'broadcast'] as const;
-type ScheduledTaskType = (typeof EXECUTED_TASK_TYPES)[number];
+type ScheduledTaskType = (typeof SCHEDULED_TASK_TYPES)[number];
 
 /** Structured parameters carried by a task, discriminated by `taskType`. */
 interface ScheduledTaskParams {

@@ -1009,6 +1009,13 @@
       "when": 1792363520538,
       "tag": "0158_retire_removed_feature_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1792364542596,
+      "tag": "0159_drop_removed_features",
+      "breakpoints": true
     }
   ]
 }

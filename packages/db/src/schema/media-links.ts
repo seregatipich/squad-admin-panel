@@ -3,7 +3,7 @@ import { check, index, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizz
 import { mediaFiles } from './media-files.js';
 import { players } from './players.js';
 
-export const MEDIA_LINK_ENTITY_TYPES = ['player', 'moderation_action', 'match', 'issue'] as const;
+export const MEDIA_LINK_ENTITY_TYPES = ['player', 'moderation_action', 'match'] as const;
 export type MediaLinkEntityType = (typeof MEDIA_LINK_ENTITY_TYPES)[number];
 
 /**
@@ -27,7 +27,7 @@ export const mediaLinks = pgTable(
   (table) => [
     check(
       'media_links_entity_type_check',
-      sql`${table.entityType} IN ('player','moderation_action','match','issue')`,
+      sql`${table.entityType} IN ('player','moderation_action','match')`,
     ),
     uniqueIndex('media_links_media_entity_key').on(table.mediaId, table.entityType, table.entityId),
     index('media_links_entity_idx').on(table.entityType, table.entityId),

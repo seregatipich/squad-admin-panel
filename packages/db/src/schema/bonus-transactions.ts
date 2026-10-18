@@ -13,13 +13,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { players } from './players.js';
 
-export const BONUS_TX_TYPES = [
-  'earn_online',
-  'earn_boost',
-  'earn_seed',
-  'spend',
-  'adjust',
-] as const;
+export const BONUS_TX_TYPES = ['earn_online', 'earn_boost', 'spend', 'adjust'] as const;
 export type BonusTxType = (typeof BONUS_TX_TYPES)[number];
 
 export const bonusTransactions = pgTable(
@@ -52,7 +46,7 @@ export const bonusTransactions = pgTable(
       .with({ pages_per_range: 32 }),
     check(
       'bonus_transactions_type_chk',
-      sql`type IN ('earn_online','earn_boost','earn_seed','spend','adjust')`,
+      sql`type IN ('earn_online','earn_boost','spend','adjust')`,
     ),
     check('bonus_transactions_amount_nonzero_chk', sql`amount <> 0`),
   ],

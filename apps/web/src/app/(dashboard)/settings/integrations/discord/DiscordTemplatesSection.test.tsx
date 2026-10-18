@@ -231,9 +231,8 @@ describe('DiscordTemplatesSection', () => {
     const body = parseBody(previewCall);
     expect((body.template as Record<string, unknown>).title).toBe('Player banned');
     const context = body.context as Record<string, string>;
-    expect(Object.keys(context)).toHaveLength(11);
+    expect(Object.keys(context)).toHaveLength(10);
     expect(context.player_name).toBe('Тестовый Игрок');
-    expect(context.join_link).toBe('steam://connect/127.0.0.1:7787');
   });
 
   it('warns about placeholders the renderer could not resolve', async () => {

@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
@@ -12,8 +12,7 @@ import {
 
 /**
  * Migrations 0132-0135: the append-only tables' foreign keys, the audit_log id order,
- * config_versions parent integrity, redundant and missing indexes, the ban-appeal tracking token at
- * rest and the events NOTIFY trigger.
+ * config_versions parent integrity, redundant and missing indexes and the events NOTIFY trigger.
  */
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -199,7 +198,7 @@ describeIfDb('indexes', () => {
     const rows = await sql<{ indexname: string }[]>`
       SELECT indexname FROM pg_indexes
       WHERE schemaname = 'public' AND indexname IN (
-        'matches_server_started_idx', 'game_votes_server_started_idx',
+        'matches_server_started_idx',
         'role_squad_permissions_role_idx', 'player_kit_time_player_id_idx',
         'media_links_media_idx', 'automation_rules_enabled_idx')`;
     expect(rows).toEqual([]);
@@ -207,72 +206,16 @@ describeIfDb('indexes', () => {
     const covering = await sql<{ indexname: string }[]>`
       SELECT indexname FROM pg_indexes
       WHERE schemaname = 'public' AND indexname IN (
-        'matches_server_started_key', 'game_votes_server_started_key',
+        'matches_server_started_key',
         'role_squad_permissions_pk', 'player_kit_time_pk',
         'media_links_media_entity_key')
       ORDER BY indexname`;
     expect(covering.map((row) => row.indexname)).toEqual([
-      'game_votes_server_started_key',
       'matches_server_started_key',
       'media_links_media_entity_key',
       'player_kit_time_pk',
       'role_squad_permissions_pk',
     ]);
-  });
-
-  it('indexes only the schedule rows the scheduler still reads', async () => {
-    const rows = await sql<{ indexname: string; indexdef: string }[]>`
-      SELECT indexname, indexdef FROM pg_indexes
-      WHERE indexname IN ('rotation_schedule_pending_idx', 'seed_schedule_active_idx')
-      ORDER BY indexname`;
-    expect(rows.map((row) => row.indexname)).toEqual([
-      'rotation_schedule_pending_idx',
-      'seed_schedule_active_idx',
-    ]);
-    expect(rows[0]?.indexdef).toContain('WHERE (enabled AND (last_executed_at IS NULL))');
-    expect(rows[1]?.indexdef).toContain(
-      'WHERE (enabled AND ((recurrence IS NOT NULL) OR (last_executed_at IS NULL)))',
-    );
-  });
-});
-
-describeIfDb('ban_appeals tracking token at rest', () => {
-  it('keeps only the sha256 of a plaintext token written by the previous release', async () => {
-    const token = `integrity-${randomUUID()}`;
-    const row = defined(
-      (
-        await sql<{ tracking_token: string | null; tracking_token_hash: string }[]>`
-      INSERT INTO ban_appeals (steam_id64, body, tracking_token, status)
-      VALUES (${nextSteamId()}, 'appeal', ${token}, 'rejected')
-      RETURNING tracking_token, tracking_token_hash`
-      )[0],
-    );
-
-    expect(row).toEqual({
-      tracking_token: null,
-      tracking_token_hash: createHash('sha256').update(token).digest('hex'),
-    });
-  });
-
-  it('requires a hash and keeps it unique', async () => {
-    const hash = randomUUID().replaceAll('-', '').padEnd(64, '0');
-    await sql`
-      INSERT INTO ban_appeals (steam_id64, body, tracking_token_hash, status)
-      VALUES (${nextSteamId()}, 'appeal', ${hash}, 'rejected')`;
-    expect(
-      await pgErrorCode(
-        () => sql`
-          INSERT INTO ban_appeals (steam_id64, body, tracking_token_hash, status)
-          VALUES (${nextSteamId()}, 'appeal', ${hash}, 'rejected')`,
-      ),
-    ).toBe('23505');
-    expect(
-      await pgErrorCode(
-        () => sql`
-          INSERT INTO ban_appeals (steam_id64, body, status)
-          VALUES (${nextSteamId()}, 'appeal', 'rejected')`,
-      ),
-    ).toBe('23502');
   });
 });
 
@@ -316,7 +259,7 @@ describeIfDb('events_appended NOTIFY', () => {
 });
 
 describeIfDb('upgrading a populated 0118 database', () => {
-  it('keeps the existing audit chain verifiable, hashes stored appeal tokens and continues the chain', async () => {
+  it('keeps the existing audit chain verifiable and continues the chain', async () => {
     if (!DATABASE_URL) throw new Error('DATABASE_URL is required');
     const isolated = await createIsolatedPackageTestDatabase(DATABASE_URL, 'db_integrity_upgrade', {
       throughMigration: '0118_clan_members_release_disbanded',
@@ -333,9 +276,6 @@ describeIfDb('upgrading a populated 0118 database', () => {
           INSERT INTO audit_log (actor_kind, actor_system_label, action_type, context, row_hash)
           VALUES ('system', 'upgrade', ${action}, '{"k":1}'::jsonb, '\\x00')`;
       }
-      await db`
-        INSERT INTO ban_appeals (steam_id64, body, tracking_token)
-        VALUES (${nextSteamId()}, 'pre-upgrade appeal', 'pre-upgrade-token')`;
 
       await migrate(drizzle(db), { migrationsFolder: MIGRATIONS_FOLDER });
 
@@ -361,13 +301,6 @@ describeIfDb('upgrading a populated 0118 database', () => {
       expect(chain.map((row) => row.version)).toEqual([1, 1, 2]);
       expect(chain.filter((row) => row.version === 1).every((row) => row.v1_ok)).toBe(true);
       expect(chain.every((row) => row.linked)).toBe(true);
-
-      const [appeal] = await db<{ tracking_token: string | null; tracking_token_hash: string }[]>`
-        SELECT tracking_token, tracking_token_hash FROM ban_appeals`;
-      expect(appeal).toEqual({
-        tracking_token: null,
-        tracking_token_hash: createHash('sha256').update('pre-upgrade-token').digest('hex'),
-      });
     } finally {
       await db.end({ timeout: 5 });
       await isolated.drop();
