@@ -170,9 +170,9 @@ chmod 0700 "${DATA_DIR}/postgres18"
 # restore.sh. Re-applied on every run so an install that predates this mode
 # is tightened too.
 chmod 0700 "${DATA_DIR}/backup-dump"
-# Uploaded media (media_data bind mount): the api (uid 0) writes it and the
-# unprivileged worker-media-publisher (primary group panel) deletes what it has
-# published, so the panel group gets write access and nobody else any. The
+# Uploaded media (media_data bind mount): the api writes and deletes it as a
+# member of the panel group (uid 0 in older releases, uid 1000 now), so the
+# panel group gets write access and nobody else any. The
 # media-permissions compose one-shot extends that to the tree on every `up`.
 chgrp panel "${DATA_DIR}/media"
 chmod 0770 "${DATA_DIR}/media"

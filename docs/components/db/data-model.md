@@ -24,6 +24,9 @@ All tables live in the `public` schema of Postgres 18+. The Drizzle schema in [`
 | `vip_subscriptions` | `vip-subscriptions.ts` | Recurring VIP subscriptions paid in bonus points |
 | `seed_subscriptions` | `seed-subscriptions.ts` | Per-player "need seeders" notification opt-ins |
 | `geoip_settings` | `geoip-settings.ts` | Singleton MaxMind configuration |
+| `media_files`, `media_links` | `media-files.ts`, `media-links.ts` | Evidence store: stored videos/images and external links, attached to players, moderation actions, matches |
+| `media_timecodes` | `media-timecodes.ts` | Timecodes on a stored video: `offset_seconds numeric(8,1) >= 0`, `note` 1..200 chars, nullable `created_by_player_id` (null for an anonymous delegated upload); `ON DELETE CASCADE` with the media file. Only `kind = 'video'` files get rows (enforced by the api) |
+| `media_publications`, `media_publish_settings` | `media-publications.ts`, `media-publish-settings.ts` | Queue and settings of the removed media publisher (#206); nothing reads or writes them, kept for rollback until a drop migration |
 
 ## `audit_log`
 

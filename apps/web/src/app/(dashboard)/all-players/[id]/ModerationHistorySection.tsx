@@ -14,6 +14,7 @@ import {
   Skeleton,
   Textarea,
 } from '@/components/ui';
+import { VideoWithTimecodes } from '@/components/VideoWithTimecodes';
 import { apiFetch, apiResult, apiSend } from '@/lib/api';
 import { formatDateTimeRu } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
@@ -76,10 +77,7 @@ function EvidenceBody({ item }: { item: ModerationEvidence }) {
       />
     );
   }
-  return (
-    // biome-ignore lint/a11y/useMediaCaption: evidence clips have no authored captions
-    <video controls src={mediaStreamUrl(item.id)} className="mt-2 max-h-64 w-full rounded-ctl" />
-  );
+  return <VideoWithTimecodes mediaId={item.id} />;
 }
 
 /**

@@ -39,3 +39,9 @@ Monaco loads from the vendored `/monaco/vs` ([configuration](configuration.md#mo
 - **Restart button.** For `requires_restart` files, when the caller holds `server:restart`, «Рестарт сервера» appears (`POST /servers/:id/restart` behind `confirm()`); RCON auto-reload does not fire for them, so this is the apply path. Squad re-reads `Admins.cfg`, `Bans.cfg`, `RemoteAdminListHosts.cfg`, `RemoteBanListHosts.cfg` live.
 - **История:** `GET .../configs/:file/versions` lists versions (short hash, author, message, sha256, time); Diff opens the Monaco diff editor; Restore sends the old content as a new `PUT` (history is never mutated). **Blame:** `GET .../configs/:file/blame` returns per-line attribution (Myers diff walk, cached in Redis).
 
+## Video evidence timecodes
+
+Every stored evidence video (player card «Доказательства» and «История модерации», report evidence) renders through `VideoWithTimecodes` (`src/components/VideoWithTimecodes.tsx`). The player card passes the timecodes embedded in `GET /api/v1/players/:id/media`; the other places load `GET /api/v1/media/:id/timecodes` per video. Clicking a timecode sets the video's `currentTime` and plays it. «Добавить таймкод» opens `TimecodeForm` prefilled with the current playback position rounded down to a tenth; the time accepts `83`, `1:23`, `1:23.5` or `1:02:03`, and the form refuses a time past the clip's duration, an empty note or one over 200 characters before any request (`src/lib/timecodes.ts`). «Изменить»/«Удалить» appear only where the API says `can_edit`. Errors show the API's answer in a red strip and keep the list as it was.
+
+The public upload page (`/upload/[token]`) sends an image as soon as it is chosen. A video is previewed from a local object URL first: the uploader can add timecodes the same way (clicking one seeks the preview, «Убрать» drops it), then «Отправить» posts the `timecodes` JSON field before the file.
+

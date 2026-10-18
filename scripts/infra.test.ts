@@ -250,12 +250,11 @@ function networksOf(service: Service): string[] {
 /** The services an image's default user makes root: the Caddy, Postgres, Redis and restic images. */
 const ROOT_BY_IMAGE = ['backup', 'caddy', 'postgres', 'redis'];
 
-/** The workers that call the internet (SSH log sources and GeoIP, Discord, Steam, bans, uploads). */
+/** The workers that call the internet (SSH log sources and GeoIP, Discord, Steam, bans). */
 const EGRESS_WORKERS = [
   'worker-ban-sync',
   'worker-discord',
   'worker-log-ingest',
-  'worker-media-publisher',
   'worker-steam-refresh',
 ];
 
@@ -379,10 +378,6 @@ for (const file of COMPOSE_FILES) {
         assert.equal(services[name]?.restart, 'no', name);
         assert.equal(services.api?.depends_on?.[name]?.condition, 'service_completed_successfully');
       }
-      assert.equal(
-        services['worker-media-publisher']?.depends_on?.['media-permissions']?.condition,
-        'service_completed_successfully',
-      );
       const script = (services['rnsquadjs-permissions']?.command ?? []).map(unescaped).join('\n');
       assert.match(script, /chgrp -h "\$PANEL_GID"/);
       assert.match(script, /chmod 0770/);
