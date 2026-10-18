@@ -247,14 +247,14 @@ describe('PlayerDetailPage', () => {
   it('shows the chat history only to viewers with events:view', async () => {
     vi.stubGlobal('fetch', mockFetch({ canBan: false }));
     await renderPage();
-    await openTab('Чат и ники');
-    await screen.findByText('OldNick');
+    await openTab('История');
+    await screen.findByRole('heading', { name: 'История модерации' });
     expect(screen.queryByTestId('chat-history')).not.toBeInTheDocument();
     cleanup();
 
     vi.stubGlobal('fetch', mockFetch({ canBan: false, canViewEvents: true }));
     await renderPage();
-    await openTab('Чат и ники');
+    await openTab('История');
     expect(await screen.findByTestId('chat-history')).toBeInTheDocument();
   });
 
@@ -272,6 +272,7 @@ describe('PlayerDetailPage', () => {
   it('hides history-row «Забанить ник» buttons without the ban squad permission', async () => {
     vi.stubGlobal('fetch', mockFetch({ canBan: false }));
     await renderPage();
+    await openTab('Заметки и ники');
     await screen.findByText('OldNick');
     expect(screen.queryByRole('button', { name: /забанить ник/i })).not.toBeInTheDocument();
   });
@@ -279,7 +280,7 @@ describe('PlayerDetailPage', () => {
   it('a history-row «Забанить ник» button opens the modal prefilled with that historical nick', async () => {
     vi.stubGlobal('fetch', mockFetch({ canBan: true }));
     await renderPage();
-    await openTab('Чат и ники');
+    await openTab('Заметки и ники');
     const row = (await screen.findByText('OldNick')).closest('tr');
     if (!row) throw new Error('history row not found');
     const button = within(row).getByRole('button', { name: /забанить ник/i });
