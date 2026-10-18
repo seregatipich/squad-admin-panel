@@ -12,7 +12,6 @@ export const roles = pgTable(
     canViewIps: boolean('can_view_ips').notNull().default(false),
     canAssignRoles: boolean('can_assign_roles').notNull().default(false),
     canEditRoles: boolean('can_edit_roles').notNull().default(false),
-    canManageIssues: boolean('can_manage_issues').notNull().default(false),
     canManageBanSources: boolean('can_manage_ban_sources').notNull().default(false),
     canManageIntegrations: boolean('can_manage_integrations').notNull().default(false),
     canManageClans: boolean('can_manage_clans').notNull().default(false),

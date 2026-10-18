@@ -104,33 +104,22 @@ describeIfDb('configurable retention windows against a real database', () => {
     await sql`
       INSERT INTO chat_command_invocations (server_id, command, args, created_at)
       VALUES (${serverId}, 'stats', '', now() - interval '20 days')`;
-    await sql.unsafe(`
-      INSERT INTO ban_appeals
-        (steam_id64, body, status, tracking_token_hash, submitter_ip, created_at, decided_at)
-      VALUES (76561190000088811, 'appeal', 'rejected', 'cw-${serverId}', '203.0.113.9',
-              now() - interval '20 days', now() - interval '10 days')`);
 
     // Other files of the suite leave rows in the shared database, so the
     // assertions look at this test's own rows rather than at the run totals.
     const mine = async () => {
       const [invocations] = await sql<{ n: number }[]>`
         SELECT count(*)::int AS n FROM chat_command_invocations WHERE server_id = ${serverId}`;
-      const [appeal] = await sql<{ ip: string | null }[]>`
-        SELECT host(submitter_ip) AS ip FROM ban_appeals
-        WHERE tracking_token_hash = ${`cw-${serverId}`}`;
-      return { invocations: invocations?.n, ip: appeal?.ip };
+      return { invocations: invocations?.n };
     };
 
     await pruneJournalTables(sql);
-    expect(await mine()).toEqual({ invocations: 1, ip: '203.0.113.9' });
+    expect(await mine()).toEqual({ invocations: 1 });
 
     await pruneJournalTables(sql, {
       ...DEFAULT_RETENTION,
       chatCommandInvocationsDays: 15,
-      banAppealIpAfterDecisionDays: 5,
     });
-    expect(await mine()).toEqual({ invocations: 0, ip: null });
-
-    await sql`DELETE FROM ban_appeals WHERE tracking_token_hash = ${`cw-${serverId}`}`;
+    expect(await mine()).toEqual({ invocations: 0 });
   });
 });

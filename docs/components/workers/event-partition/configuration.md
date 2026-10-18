@@ -23,8 +23,6 @@ Read once at startup by `loadRetentionConfig` (`src/retention-config.ts`); an un
 | `CHAT_COMMAND_INVOCATIONS_RETENTION_DAYS` | `90` | 1-36500 | `chat_command_invocations`, from `created_at` |
 | `AUTOMATION_RUNS_RETENTION_DAYS` | `90` | 1-36500 | `automation_runs`, from `fired_at` |
 | `MEDIA_UPLOAD_TOKENS_RETENTION_DAYS` | `7` | 1-36500 | `media_upload_tokens` whose `expires_at` or `used_at` is older than the window |
-| `BAN_APPEAL_IP_AFTER_DECISION_DAYS` | `30` | 1-36500 | `ban_appeals.submitter_ip` set to `NULL` once `decided_at` is older |
-| `BAN_APPEAL_IP_AFTER_SUBMISSION_DAYS` | `90` | 1-36500 | `ban_appeals.submitter_ip` set to `NULL` once `created_at` is older, decided or not |
 | `CHAT_MESSAGES_RETENTION_MONTHS` | `0` (keep) | 0-1200 | `chat_messages` monthly partitions older than the window are dropped; expired DEFAULT-partition rows are deleted in batches |
 | `COMBAT_EVENTS_RETENTION_MONTHS` | `0` (keep) | 0-1200 | same for `combat_events` |
 | `PLAYER_SESSIONS_RETENTION_MONTHS` | `0` (keep) | 0-1200 | same for `player_sessions` |

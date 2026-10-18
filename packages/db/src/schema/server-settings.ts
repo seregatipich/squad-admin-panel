@@ -1,6 +1,5 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, inet, integer, pgTable, text, uuid } from 'drizzle-orm/pg-core';
-import type { MapVoteSelection } from './map-vote.js';
 import { servers } from './servers.js';
 
 export const serverSettings = pgTable(
@@ -56,22 +55,6 @@ export const serverSettings = pgTable(
      * the existing 7d/4w/6m retention.
      */
     archiveLogsToBackup: boolean('archive_logs_to_backup').notNull().default(false),
-    /**
-     * Master switch for the removed GAME-1 map auto-selection. This and the other `map_vote_*`
-     * columns are retained for rollback compatibility only; nothing reads them any more.
-     */
-    mapVoteEnabled: boolean('map_vote_enabled').notNull().default(false),
-    /** GAME-1 selection rule applied by the scheduler tick. */
-    mapVoteSelection: text('map_vote_selection')
-      .$type<MapVoteSelection>()
-      .notNull()
-      .default('weighted_random'),
-    /** GAME-1: a layer played within the last N non-seed matches is excluded. */
-    mapVoteLayerCooldown: integer('map_vote_layer_cooldown').notNull().default(3),
-    /** GAME-1: a map played within the last N non-seed matches is excluded. */
-    mapVoteMapCooldown: integer('map_vote_map_cooldown').notNull().default(2),
-    /** Optional broadcast template announcing the GAME-1 pick; null = no broadcast configured. */
-    mapVoteBroadcastTemplate: text('map_vote_broadcast_template'),
   },
   (table) => ({
     gamePortChk: check('server_settings_game_port_chk', sql`${table.gamePort} BETWEEN 1 AND 65535`),
