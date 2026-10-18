@@ -39,6 +39,7 @@ import { NameHistorySection } from './NameHistorySection';
 import { NickBanSection } from './NickBanSection';
 import { NotesSection } from './NotesSection';
 import { PanelAccessSection } from './PanelAccessSection';
+import { PlayerKillsSection } from './PlayerKillsSection';
 import { PlayerTeamkillsSection } from './PlayerTeamkillsSection';
 import { PlaysWithSection } from './PlaysWithSection';
 import { PresenceSection } from './PresenceSection';
@@ -140,6 +141,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
   const canManageEconomy = me?.can_manage_economy ?? false;
   const canViewServers = hasPermission(me, 'server:view');
   const canViewEvents = hasPermission(me, 'events:view');
+  const canViewCombat = me?.combat_view === true;
 
   async function copyEosId() {
     if (!player.eos_id) return;
@@ -218,6 +220,36 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
       <ReportPlayerSection playerId={playerId} canViewServers={canViewServers} />
 
       <ProfileTabs>
+        {/* История игрока открывается первой: с неё член администрации начинает разбор. */}
+        <ProfileTabPanel slug="history" label="История" tone="crit">
+          {canViewCombat ? (
+            <Collapsible defaultOpen>
+              <PlayerKillsSection playerId={playerId} />
+            </Collapsible>
+          ) : null}
+
+          {canViewCombat ? (
+            <Collapsible defaultOpen>
+              <PlayerTeamkillsSection playerId={playerId} />
+            </Collapsible>
+          ) : null}
+
+          {canViewEvents ? (
+            <Collapsible defaultOpen>
+              <ChatHistorySection playerId={playerId} />
+            </Collapsible>
+          ) : null}
+
+          <Collapsible defaultOpen>
+            <ModerationHistorySection
+              playerId={playerId}
+              viewerPlayerId={me?.player_id ?? null}
+              canUnban={canUnban}
+              onEvidenceDetached={() => setEvidenceRefreshKey((key) => key + 1)}
+            />
+          </Collapsible>
+        </ProfileTabPanel>
+
         <ProfileTabPanel slug="overview" label="Обзор" tone="accent">
           <Collapsible defaultOpen>
             <GroupedList title="Профиль">
@@ -328,24 +360,11 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
           <Collapsible defaultOpen>
             <RecentMatchesSection playerId={playerId} />
           </Collapsible>
-
-          <Collapsible defaultOpen>
-            <PlayerTeamkillsSection playerId={playerId} />
-          </Collapsible>
         </ProfileTabPanel>
 
         <ProfileTabPanel slug="moderation" label="Модерация" tone="crit">
           <Collapsible defaultOpen>
             <ReportsSection playerId={playerId} />
-          </Collapsible>
-
-          <Collapsible defaultOpen>
-            <ModerationHistorySection
-              playerId={playerId}
-              viewerPlayerId={me?.player_id ?? null}
-              canUnban={canUnban}
-              onEvidenceDetached={() => setEvidenceRefreshKey((key) => key + 1)}
-            />
           </Collapsible>
 
           <Collapsible defaultOpen>
@@ -361,16 +380,10 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
           </Collapsible>
         </ProfileTabPanel>
 
-        <ProfileTabPanel slug="chat" label="Чат и ники" tone="accent">
+        <ProfileTabPanel slug="notes" label="Заметки и ники" tone="accent">
           <Collapsible defaultOpen>
             <NotesSection playerId={playerId} me={me} />
           </Collapsible>
-
-          {canViewEvents ? (
-            <Collapsible defaultOpen>
-              <ChatHistorySection playerId={playerId} />
-            </Collapsible>
-          ) : null}
 
           <Collapsible defaultOpen>
             <NameHistorySection names={names} canBan={canBan} onBanName={setBanTarget} />
