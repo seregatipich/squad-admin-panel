@@ -60,7 +60,6 @@ Every directory under `apps/workers/src/` has a row here, each with a `worker-<n
 | [config-sync](./config-sync/README.md) | Consumes Admins.cfg sync events and writes managed role/group segments through the bridge |
 | [event-partition](./event-partition/README.md) | Hourly partition rotation for the partitioned tables and retention of the journal tables ([windows](./event-partition/configuration.md#journal-table-retention-windows)) |
 | [role-expirer](./role-expirer/README.md) | Clears expired player roles, revokes sessions, audits, enqueues Admins.cfg sync via the outbox; VIP expiry reminders and subscription renewals |
-| [seed-reward](./seed-reward/README.md) | Reconciles rolling 30-day seed totals with the configured reward role |
 | [steam-refresh](./steam-refresh/README.md) | Refreshes seven-day-stale Steam profile, ban, ownership and playtime snapshots in bounded batches |
 | [leaderboard-aggregator](./leaderboard-aggregator/README.md) | Recomputes `player_stat_periods` every 15 min, rebuilds `player_bonus_accruals`, materialises the running named season |
 | [presence-daily](./presence-daily/README.md) | Hourly rebuild of `player_daily_presence`, `server_daily_stats`, `player_coplay`; daily economy bonus accrual |

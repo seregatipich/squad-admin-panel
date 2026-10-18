@@ -18,8 +18,9 @@ export const ALERT_STREAM_GROUP = 'log-ingest-alert-stream:v1';
  * (#27). The log-derived kinds are evaluated inline by the log tail, where
  * `admin_login_new_ip` must run before the connect IP is recorded; the kinds
  * with their own alert producers (`bansync.failed`, `externalban.matched`,
- * `alt.ban_evasion_suspected`, `reports.spam_flagged`, the seed notifications)
- * raise their alerts directly, so evaluating them here would alert twice.
+ * `alt.ban_evasion_suspected`, `reports.spam_flagged`) raise their alerts
+ * directly, so evaluating them here would alert twice. Seeding transitions
+ * (`server.seeding_*`) are state, not alerts, and are not evaluated either.
  */
 const STREAM_ALERT_KINDS: ReadonlySet<string> = new Set([
   'rcon.connected',

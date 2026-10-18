@@ -326,8 +326,6 @@ services:
       # On --network host, Squad's RCON listener is on the local loopback.
       # Credentials with rcon_host=NULL fall back to this value.
       RCON_HOST_DEFAULT: 127.0.0.1
-      # Host of the seeding notification's steam://connect join link.
-      PANEL_PUBLIC_URL: ${PANEL_PUBLIC_URL:-https://squad-panel.lan}
       RCON_ROSTER_INTERVAL_MS: ${RCON_ROSTER_INTERVAL_MS:-2000}
       RCON_INFO_INTERVAL_MS: ${RCON_INFO_INTERVAL_MS:-5000}
       EXTERNAL_HOST_PRIVATE_ALLOWLIST: ${EXTERNAL_HOST_PRIVATE_ALLOWLIST:-}
@@ -378,14 +376,6 @@ services:
       ROLE_EXPIRER_INTERVAL_MS: ${ROLE_EXPIRER_INTERVAL_MS:-60000}
       ROLE_EXPIRY_REMINDER_INTERVAL_MS: ${ROLE_EXPIRY_REMINDER_INTERVAL_MS:-86400000}
       VIP_RENEWAL_INTERVAL_MS: ${VIP_RENEWAL_INTERVAL_MS:-3600000}
-    depends_on: *needs-postgres-redis
-
-  worker-seed-reward:
-    <<: *worker
-    networks: [data]
-    environment:
-      <<: *panel-env
-      SEED_REWARD_INTERVAL_MS: ${SEED_REWARD_INTERVAL_MS:-86400000}
     depends_on: *needs-postgres-redis
 
   # INT-1 (#76): gradually enriches stale player records from Steam without

@@ -12,7 +12,6 @@ import {
   playerDisconnectedPayload,
   playerReportPayload,
   rconPlayersPolledPayload,
-  seedCallSentPayload,
   seedingTransitionPayload,
   serverLifecyclePayload,
   squadCreatedPayload,
@@ -161,34 +160,6 @@ describe('alt.ban_evasion_suspected payload schema', () => {
     expect(altBanEvasionSuspectedPayload.safeParse(payload).success).toBe(true);
     expect(
       altBanEvasionSuspectedPayload.safeParse({ ...payload, confirmed_alt_ids: [] }).success,
-    ).toBe(false);
-  });
-});
-
-describe('seed.call_sent payload schema', () => {
-  it('accepts a manual call with a Steam join link', () => {
-    expect(
-      seedCallSentPayload.safeParse({
-        server_name: 'RU #1',
-        join_link: 'steam://connect/10.0.0.1:27015',
-        seed_layer: null,
-        scheduled_for: null,
-        source: 'manual',
-        message: 'Нужен сид',
-      }).success,
-    ).toBe(true);
-  });
-
-  it('rejects a call without a valid join link', () => {
-    expect(
-      seedCallSentPayload.safeParse({
-        server_name: 'RU #1',
-        join_link: 'not-a-link',
-        seed_layer: null,
-        scheduled_for: null,
-        source: 'manual',
-        message: 'Нужен сид',
-      }).success,
     ).toBe(false);
   });
 });

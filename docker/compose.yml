@@ -89,11 +89,6 @@ services:
     build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: role-expirer } }
     depends_on: *migrated
 
-  worker-seed-reward:
-    extends: { file: compose.base.yml, service: worker-seed-reward }
-    build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: seed-reward } }
-    depends_on: *migrated
-
   worker-steam-refresh:
     extends: { file: compose.base.yml, service: worker-steam-refresh }
     build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: steam-refresh } }

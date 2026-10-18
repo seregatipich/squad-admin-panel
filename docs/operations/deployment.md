@@ -183,7 +183,6 @@ Two more migrations need a step when you roll back past them or apply them late:
 | `worker-audit-archiver` | `docker/worker.Dockerfile` | Stub: publishes a heartbeat only; archiving `audit_log` rows older than 90 days is planned, not implemented. |
 | `worker-event-partition` | `docker/worker.Dockerfile` | Monthly Postgres partition rotation. |
 | `worker-role-expirer` | `docker/worker.Dockerfile` | Clears expired player roles and enqueues Admins.cfg sync. |
-| `worker-seed-reward` | `docker/worker.Dockerfile` | Grants or revokes the configured seed reward role from rolling 30-day presence. |
 | `worker-metrics-sampler` | `docker/worker.Dockerfile` | Samples `host_metrics` via bridge every 15 s, writes to `host:metrics` stream. |
 | `worker-media-publisher` | `docker/worker.Dockerfile` | Publishes queued media to YouTube/Telegram. Shares the `media_data` volume with `api`; inert until `YOUTUBE_*`/`TELEGRAM_*` are set. |
 | `backup` (optional) | `docker/restic.Dockerfile` (`mazzolino/restic:1.8.2@sha256:…`) | Profile `backup`. Daily restic snapshot of logical postgres + redis dumps. Defined in both compose files. |
@@ -416,7 +415,7 @@ second copy of the stack next to the running one.
 ```bash
 git pull
 pnpm install
-docker compose build api web worker-rcon worker-log-ingest worker-config-sync worker-audit-archiver worker-event-partition worker-role-expirer worker-seed-reward worker-metrics-sampler
+docker compose build api web worker-rcon worker-log-ingest worker-config-sync worker-audit-archiver worker-event-partition worker-role-expirer worker-metrics-sampler
 docker compose up -d
 ```
 

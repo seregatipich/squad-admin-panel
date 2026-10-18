@@ -21,11 +21,7 @@ Other days still accrue; `run_ok` is withheld until a tick where every day succe
 
 ## Bonuses not accruing
 
-`economy_accrual.run_ok` with `economyEnabled: false` means `economy_settings.economy_enabled` is off (seed seconds are still attributed). If enabled with 0 counts, check that `player_daily_presence` has rows for the day.
-
-## Seed seconds changed for an old day
-
-Expected: when a server emits its first seeding event, attribution switches from the `seed_threshold` sweep to seeding windows and both window days change.
+`economy_accrual.run_ok` with `economyEnabled: false` means `economy_settings.economy_enabled` is off (`player_daily_presence`, seed seconds included, is still rebuilt). If enabled with 0 counts, check that `player_daily_presence` has rows for the day.
 
 ## Co-play full rebuild
 

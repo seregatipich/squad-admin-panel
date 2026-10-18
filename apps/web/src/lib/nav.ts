@@ -315,13 +315,6 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
             hintKey: 'nav.hint.messageTemplates',
             permission: 'role:edit',
           },
-          {
-            href: '/settings/seed-notifications',
-            labelKey: 'nav.seedNotifications',
-            hintKey: 'nav.hint.seedNotifications',
-            // The page lists servers through GET /api/v1/servers, which needs server:view.
-            permission: 'server:view',
-          },
         ],
       },
       {

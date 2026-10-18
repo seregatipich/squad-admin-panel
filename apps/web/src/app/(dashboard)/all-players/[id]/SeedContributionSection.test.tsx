@@ -15,7 +15,6 @@ function payload(overrides: Partial<SeedContributionResponse> = {}): SeedContrib
       { server_id: 's1', server_name: 'Server One', server_slug: 'srv-1', seed_seconds: 3661 },
     ],
     series: [{ day: '2026-07-14', seed_seconds: 3661 }],
-    bonus: { k_seed: 3, earned_points: 10 },
     ...overrides,
   };
 }
@@ -49,8 +48,6 @@ describe('SeedContributionSection', () => {
       const serverRow = within(screen.getByRole('table'));
       expect(serverRow.getByText('srv-1')).toBeInTheDocument();
       expect(serverRow.getByText('1ч 1м')).toBeInTheDocument();
-      expect(screen.getByText('Бонусы за сид')).toBeInTheDocument();
-      expect(screen.getByText('10')).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );

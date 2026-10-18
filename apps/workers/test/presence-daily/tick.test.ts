@@ -184,8 +184,8 @@ describe('runPresenceDailyTick', () => {
     await runPresenceDailyTick({ sql, diag, now });
 
     expect(daysInWindow).toHaveBeenCalledWith('2026-07-04', '2026-07-05');
-    expect(accrueDailyBonuses).toHaveBeenCalledWith(sql, { day: '2026-07-04', now });
-    expect(accrueDailyBonuses).toHaveBeenCalledWith(sql, { day: '2026-07-05', now });
+    expect(accrueDailyBonuses).toHaveBeenCalledWith(sql, { day: '2026-07-04' });
+    expect(accrueDailyBonuses).toHaveBeenCalledWith(sql, { day: '2026-07-05' });
     expect(diag.emit).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'economy_accrual.run_ok', severity: 'info' }),
     );
@@ -216,7 +216,7 @@ describe('runPresenceDailyTick', () => {
 
     await runEconomyAccrual({ sql: {} as never, diag, now });
 
-    expect(accrueDailyBonuses).toHaveBeenCalledWith({}, { day: '2026-07-05', now });
+    expect(accrueDailyBonuses).toHaveBeenCalledWith({}, { day: '2026-07-05' });
     expect(diag.emit).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: 'economy_accrual.run_failed',
