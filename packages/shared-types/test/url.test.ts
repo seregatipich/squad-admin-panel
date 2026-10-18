@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { seedCallSentPayload } from '../src/events.js';
 import { mediaLinkInput } from '../src/media.js';
 import { httpUrlSchema, isSafeHttpUrl } from '../src/url.js';
 
@@ -32,32 +31,6 @@ describe('mediaLinkInput', () => {
   it('still accepts a legitimate https external_url', () => {
     const result = mediaLinkInput.safeParse({ external_url: 'https://clips.example.com/1' });
     expect(result.success).toBe(true);
-  });
-});
-
-describe('seedCallSentPayload.join_link', () => {
-  const base = {
-    server_name: 'RU #1',
-    seed_layer: null,
-    scheduled_for: null,
-    source: 'manual' as const,
-    message: 'seed call',
-  };
-
-  it('accepts a steam:// join link', () => {
-    const result = seedCallSentPayload.safeParse({
-      ...base,
-      join_link: 'steam://connect/10.0.0.1:27015',
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it('rejects a javascript: join link', () => {
-    const result = seedCallSentPayload.safeParse({
-      ...base,
-      join_link: 'javascript:alert(1)',
-    });
-    expect(result.success).toBe(false);
   });
 });
 

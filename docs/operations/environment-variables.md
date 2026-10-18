@@ -57,7 +57,6 @@ Compose reads `.env` (`.env.stand` plus `.release.env` on the stand host) to int
 | `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET` / `YOUTUBE_REFRESH_TOKEN` | no | — | worker-media-publisher | YouTube Data API v3 OAuth credentials; all three are required, otherwise the YouTube destination stays disabled and publications are deferred. Uploads are `unlisted`. | yes |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | no | — | worker-media-publisher | Telegram bot credentials (the bot must be an admin of the chat); both are required, otherwise the destination stays disabled. Uploads are capped at 50 MiB. | yes |
 | `MEDIA_PUBLISHER_INTERVAL_MS` / `MEDIA_PUBLISHER_BATCH_SIZE` | no | `60000` / `3` | worker-media-publisher | Poll interval and per-tick batch size. | no |
-| `SEED_REWARD_INTERVAL_MS` | no | `86400000` | worker-seed-reward | Reward-role reconciliation interval. | no |
 | `ROLE_EXPIRER_INTERVAL_MS` | no | `60000` | worker-role-expirer | Tick that clears expired role grants. | no |
 | `ROLE_EXPIRY_REMINDER_INTERVAL_MS` | no | `86400000` | worker-role-expirer | Daily VIP expiry reminder pass. | no |
 | `VIP_RENEWAL_INTERVAL_MS` | no | `3600000` | worker-role-expirer | Subscription renewal pass; charges every subscription whose `next_renewal_at` is due. | no |

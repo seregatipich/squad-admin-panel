@@ -1,8 +1,4 @@
 import { z } from 'zod';
-import { httpUrlSchema } from './url.js';
-
-/** Squad join links use `steam://connect/...`, so http(s)-only is too strict. */
-const joinLinkSchema = httpUrlSchema(512, ['http:', 'https:', 'steam:']);
 
 export const EVENT_TYPES = [
   'server.ready',
@@ -32,7 +28,6 @@ export const EVENT_TYPES = [
   'banip.matched',
   'externalban.matched',
   'alt.ban_evasion_suspected',
-  'seed.call_sent',
   'bansync.completed',
   'bansync.failed',
   'server.seeding_started',
@@ -162,16 +157,6 @@ export const altBanEvasionSuspectedPayload = z.strictObject({
 });
 export type AltBanEvasionSuspectedPayload = z.infer<typeof altBanEvasionSuspectedPayload>;
 
-export const seedCallSentPayload = z.strictObject({
-  server_name: z.string().min(1).max(128),
-  join_link: joinLinkSchema,
-  seed_layer: z.string().max(128).nullable(),
-  scheduled_for: z.iso.datetime().nullable(),
-  source: z.enum(['manual', 'schedule']),
-  message: z.string().max(512),
-});
-export type SeedCallSentPayload = z.infer<typeof seedCallSentPayload>;
-
 /**
  * `rcon.players_polled`: one successful RCON poll of a server. Producers send only `player_count`
  * (the full roster made the 10000-entry stream hold ~170 MB). `players` is the older shape, still
@@ -226,8 +211,6 @@ export const seedingTransitionPayload = z.strictObject({
   live_at: z.number().int().positive(),
   hysteresis: z.number().int().nonnegative(),
   progress_pct: z.number().int().min(0).max(100),
-  server_name: z.string().min(1).max(128).optional(),
-  join_link: joinLinkSchema.optional(),
 });
 export type SeedingTransitionPayload = z.infer<typeof seedingTransitionPayload>;
 
@@ -303,7 +286,6 @@ export const PAYLOAD_SCHEMAS = {
   'banip.matched': banipMatchedPayload,
   'externalban.matched': externalBanMatchedPayload,
   'alt.ban_evasion_suspected': altBanEvasionSuspectedPayload,
-  'seed.call_sent': seedCallSentPayload,
   'server.seeding_started': seedingTransitionPayload,
   'server.seeding_ended': seedingTransitionPayload,
   'squad.created': squadCreatedPayload,

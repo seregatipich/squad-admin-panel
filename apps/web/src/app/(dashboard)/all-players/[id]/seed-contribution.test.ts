@@ -17,7 +17,6 @@ function validPayload(overrides: Partial<SeedContributionResponse> = {}): SeedCo
       { server_id: 's1', server_name: 'Server One', server_slug: 'srv-1', seed_seconds: 3661 },
     ],
     series: [{ day: '2026-07-14', seed_seconds: 3661 }],
-    bonus: { k_seed: 3, earned_points: 10 },
     ...overrides,
   };
 }
@@ -71,11 +70,6 @@ describe('parseSeedContribution', () => {
   it('rejects a payload missing the window', () => {
     const { window: _window, ...rest } = validPayload();
     expect(parseSeedContribution(rest)).toBeNull();
-  });
-
-  it('rejects a payload missing bonus fields', () => {
-    const payload = validPayload({ bonus: { k_seed: 3 } as never });
-    expect(parseSeedContribution(payload)).toBeNull();
   });
 
   it('rejects a payload with a malformed by_server entry', () => {

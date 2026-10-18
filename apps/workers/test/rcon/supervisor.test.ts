@@ -671,77 +671,46 @@ describe('RconSupervisor seeding transitions', () => {
     }
   }, 5000);
 
-  describe('join_link host (#980)', () => {
-    function makeDbWithServerContext(insertedEvents: Array<Record<string, unknown>>) {
-      const db = makeSeedingDb(insertedEvents) as Record<string, unknown>;
-      return {
-        ...db,
-        query: {
-          servers: { findFirst: vi.fn(async () => ({ displayName: 'Seed Server' })) },
-          serverSettings: { findFirst: vi.fn(async () => ({ gamePort: 7787 })) },
-        },
-      } as never;
+  it('a started transition carries only the state-machine fields, no notification context', async () => {
+    const state = { playerCount: 80, mapName: 'Gorodok_RAAS_v1' };
+    const { server, port } = await makeSeedingRconServer(state);
+    const redis = makeRedis();
+    const insertedEvents: Array<Record<string, unknown>> = [];
+    const db = makeSeedingDb(insertedEvents) as Record<string, unknown>;
+    const serverLookup = vi.fn(async () => ({ displayName: 'Seed Server' }));
+    const supervisor = new RconSupervisor({
+      db: { ...db, query: { servers: { findFirst: serverLookup } } } as never,
+      redis: redis as never,
+      log: makeLogger(),
+      pollIntervalMs: 30,
+    });
+    const liveTarget: Target = {
+      ...target,
+      serverId: 'srv-seed-payload',
+      port,
+      queryPort: port + 1000,
+      seedLiveAt: 60,
+      seedHysteresis: 5,
+    };
+    try {
+      await supervisor.reconcile([liveTarget]);
+      state.playerCount = 40;
+      await waitFor(() => insertedEvents.length > 0, 3000, 15);
+      expect(insertedEvents).toHaveLength(1);
+      const payload = insertedEvents[0]?.payload as Record<string, unknown>;
+      expect(Object.keys(payload).sort()).toEqual([
+        'hysteresis',
+        'layer',
+        'live_at',
+        'player_count',
+        'progress_pct',
+      ]);
+      expect(serverLookup).not.toHaveBeenCalled();
+    } finally {
+      await supervisor.stop();
+      await closeServer(server);
     }
-
-    async function runSeedingStarted(): Promise<Array<Record<string, unknown>>> {
-      const state = { playerCount: 80, mapName: 'Gorodok_RAAS_v1' };
-      const { server, port } = await makeSeedingRconServer(state);
-      const redis = makeRedis() as unknown as { xadd: ReturnType<typeof vi.fn> };
-      const insertedEvents: Array<Record<string, unknown>> = [];
-      const supervisor = new RconSupervisor({
-        db: makeDbWithServerContext(insertedEvents),
-        redis: redis as never,
-        log: makeLogger(),
-        pollIntervalMs: 30,
-      });
-      const liveTarget: Target = {
-        ...target,
-        serverId: 'srv-seed-join-link',
-        port,
-        queryPort: port + 1000,
-        seedLiveAt: 60,
-        seedHysteresis: 5,
-      };
-      try {
-        await supervisor.reconcile([liveTarget]);
-        state.playerCount = 40; // cross the threshold to trigger seeding_started
-        await waitFor(() => insertedEvents.length > 0, 3000, 15);
-        return insertedEvents;
-      } finally {
-        await supervisor.stop();
-        await closeServer(server);
-      }
-    }
-
-    it('omits join_link when no public host is configured, instead of the RCON dial address', async () => {
-      const previous = process.env.PANEL_PUBLIC_URL;
-      delete process.env.PANEL_PUBLIC_URL;
-      try {
-        const events = await runSeedingStarted();
-        expect(events).toHaveLength(1);
-        const payload = events[0]?.payload as Record<string, unknown>;
-        expect(payload).not.toHaveProperty('join_link');
-      } finally {
-        if (previous === undefined) delete process.env.PANEL_PUBLIC_URL;
-        else process.env.PANEL_PUBLIC_URL = previous;
-      }
-    }, 5000);
-
-    it('builds join_link from the panel public host, never the loopback RCON dial target', async () => {
-      const previous = process.env.PANEL_PUBLIC_URL;
-      process.env.PANEL_PUBLIC_URL = 'https://panel.example.com';
-      try {
-        const events = await runSeedingStarted();
-        expect(events).toHaveLength(1);
-        const payload = events[0]?.payload as { join_link?: string };
-        expect(payload.join_link).toBe('steam://connect/panel.example.com:7787');
-        expect(payload.join_link).not.toContain('127.0.0.1');
-      } finally {
-        if (previous === undefined) delete process.env.PANEL_PUBLIC_URL;
-        else process.env.PANEL_PUBLIC_URL = previous;
-      }
-    }, 5000);
-  });
+  }, 5000);
 });
 
 describe('RconSupervisor command queue', () => {

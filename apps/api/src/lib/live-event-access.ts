@@ -55,12 +55,6 @@ export const LIVE_EVENT_REQUIRED_PERMISSION = {
   'session.revoked': null,
 } as const satisfies Record<LiveEvent['type'], PermissionKey | null>;
 
-/** Alert kinds addressed to one subscribed player (`data.player_id`). */
-const PERSONAL_ALERT_KINDS: ReadonlySet<unknown> = new Set([
-  'seed.call_sent',
-  'server.seeding_started',
-]);
-
 /**
  * Alert kinds naming a player whose role is about to lapse, for the admins who
  * may assign roles (mirrors the `role_expiring` filter of GET /api/v1/alerts).
@@ -96,11 +90,8 @@ function isCombatType(type: string): boolean {
 }
 
 function canReceiveAlert(data: Record<string, unknown>, viewer: LiveViewer): boolean {
-  const kind = data.event_kind;
-  if (PERSONAL_ALERT_KINDS.has(kind) && typeof data.player_id === 'string') {
-    return data.player_id === viewer.playerId;
-  }
-  if (ROLE_ASSIGNMENT_ALERT_KINDS.has(kind)) return viewer.permissions?.canAssignRoles ?? false;
+  if (ROLE_ASSIGNMENT_ALERT_KINDS.has(data.event_kind))
+    return viewer.permissions?.canAssignRoles ?? false;
   return hasPermission(viewer, LIVE_EVENT_REQUIRED_PERMISSION['alert.triggered']);
 }
 
@@ -111,9 +102,9 @@ function canReceiveAlert(data: Record<string, unknown>, viewer: LiveViewer): boo
  *
  * - `session.revoked` and `media.uploaded` reach only the player they name;
  * - every `combat.*` frame needs `combat:view`;
- * - `alert.triggered` depends on its `event_kind`: personal seed
- *   notifications reach only their recipient, role-expiry and failed-renewal
- *   alerts need `can_assign_roles`, every other kind `trigger:view`;
+ * - `alert.triggered` depends on its `event_kind`: role-expiry and
+ *   failed-renewal alerts need `can_assign_roles`, every other kind
+ *   `trigger:view`;
  * - every other modelled type needs its {@link LIVE_EVENT_REQUIRED_PERMISSION}
  *   entry, when it has one.
  *
