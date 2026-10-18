@@ -127,41 +127,6 @@ describe('runScheduledTaskTick', () => {
     );
   });
 
-  it('enqueues AdminSetNextLayer for a due set_next_layer task', async () => {
-    const entry = makeEntry({ taskType: 'set_next_layer', params: { layer: 'Narva RAAS v1' } });
-    const deps = makeDeps({
-      now: new Date('2026-07-11T10:00:05.000Z'),
-      loadEnabledTasks: vi.fn().mockResolvedValue([entry]),
-    });
-
-    await runScheduledTaskTick(deps);
-
-    expect(deps.sendRconCommand).toHaveBeenCalledWith(
-      { serverId: entry.serverId, command: 'AdminSetNextLayer', args: ['Narva RAAS v1'] },
-      `scheduled-task:${entry.id}:2026-07-11T10:00:00.000Z`,
-    );
-    expect(deps.restartServer).not.toHaveBeenCalled();
-  });
-
-  it('enqueues AdminChangeLayer for a due change_layer task', async () => {
-    const entry = makeEntry({ taskType: 'change_layer', params: { layer: 'Yehorivka RAAS v1' } });
-    const deps = makeDeps({
-      now: new Date('2026-07-11T10:00:05.000Z'),
-      loadEnabledTasks: vi.fn().mockResolvedValue([entry]),
-    });
-
-    await runScheduledTaskTick(deps);
-
-    expect(deps.sendRconCommand).toHaveBeenCalledWith(
-      {
-        serverId: entry.serverId,
-        command: 'AdminChangeLayer',
-        args: ['Yehorivka RAAS v1'],
-      },
-      expect.any(String),
-    );
-  });
-
   it('enqueues AdminBroadcast for a due broadcast task', async () => {
     const entry = makeEntry({
       taskType: 'broadcast',
@@ -246,7 +211,7 @@ describe('runScheduledTaskTick', () => {
   });
 
   it('records a failed run and does not advance the cursor when dispatch throws, so it retries next tick', async () => {
-    const entry = makeEntry({ taskType: 'set_next_layer', params: { layer: 'Narva RAAS v1' } });
+    const entry = makeEntry({ taskType: 'broadcast', params: { message: 'Narva RAAS v1' } });
     const deps = makeDeps({
       now: new Date('2026-07-11T10:00:05.000Z'),
       loadEnabledTasks: vi.fn().mockResolvedValue([entry]),
@@ -286,22 +251,6 @@ describe('runScheduledTaskTick', () => {
         status: 'failed',
         detail: expect.objectContaining({ permanent: true }),
       }),
-    );
-  });
-
-  it('records a failed run for a layer task missing its layer param', async () => {
-    const entry = makeEntry({ taskType: 'change_layer', params: {} });
-    const deps = makeDeps({
-      now: new Date('2026-07-11T10:00:05.000Z'),
-      loadEnabledTasks: vi.fn().mockResolvedValue([entry]),
-    });
-
-    const result = await runScheduledTaskTick(deps);
-
-    expect(result).toEqual({ executed: 0, skippedDepotUpdate: 0, failed: 1 });
-    expect(deps.sendRconCommand).not.toHaveBeenCalled();
-    expect(deps.recordRun).toHaveBeenCalledWith(
-      expect.objectContaining({ taskId: entry.id, status: 'failed' }),
     );
   });
 
@@ -460,17 +409,12 @@ describe('runScheduledTaskTick', () => {
     );
   });
 
-  it('does not echo to chat for restart or layer tasks', async () => {
+  it('does not echo to chat for a restart task', async () => {
     const deps = makeDeps({
       now: new Date('2026-07-11T10:00:05.000Z'),
-      loadEnabledTasks: vi.fn().mockResolvedValue([
-        makeEntry({ taskType: 'restart', createdBy: AUTHOR_ID }),
-        makeEntry({
-          taskType: 'set_next_layer',
-          params: { layer: 'Narva RAAS v1' },
-          createdBy: AUTHOR_ID,
-        }),
-      ]),
+      loadEnabledTasks: vi
+        .fn()
+        .mockResolvedValue([makeEntry({ taskType: 'restart', createdBy: AUTHOR_ID })]),
     });
 
     await runScheduledTaskTick(deps);
@@ -606,8 +550,8 @@ describe('runScheduledTaskTick', () => {
 
 describe('runScheduledTaskTick failure isolation and retry limits (#1015, #1016)', () => {
   it('keeps processing later tasks when bookkeeping after a successful dispatch throws (#1015)', async () => {
-    const first = makeEntry({ id: 'task-a', taskType: 'set_next_layer', params: { layer: 'A' } });
-    const second = makeEntry({ id: 'task-b', taskType: 'set_next_layer', params: { layer: 'B' } });
+    const first = makeEntry({ id: 'task-a', taskType: 'broadcast', params: { message: 'A' } });
+    const second = makeEntry({ id: 'task-b', taskType: 'broadcast', params: { message: 'B' } });
     const deps = makeDeps({
       now: new Date('2026-07-11T10:00:05.000Z'),
       loadEnabledTasks: vi.fn().mockResolvedValue([first, second]),
@@ -625,7 +569,7 @@ describe('runScheduledTaskTick failure isolation and retry limits (#1015, #1016)
   });
 
   it('backs off a transiently failing task instead of retrying on every tick (#1016)', async () => {
-    const entry = makeEntry({ taskType: 'set_next_layer', params: { layer: 'A' } });
+    const entry = makeEntry({ taskType: 'broadcast', params: { message: 'A' } });
     const retries = new Map();
     const sendRconCommand = vi.fn().mockRejectedValue(new Error('redis unavailable'));
     const base = new Date('2026-07-11T10:00:05.000Z').getTime();
@@ -647,7 +591,7 @@ describe('runScheduledTaskTick failure isolation and retry limits (#1015, #1016)
   });
 
   it('gives up on an occurrence after the attempt cap and advances the cursor (#1016)', async () => {
-    const entry = makeEntry({ taskType: 'set_next_layer', params: { layer: 'A' } });
+    const entry = makeEntry({ taskType: 'broadcast', params: { message: 'A' } });
     const retries = new Map();
     const base = new Date('2026-07-11T10:00:05.000Z').getTime();
     let setLast = vi.fn();
@@ -667,7 +611,7 @@ describe('runScheduledTaskTick failure isolation and retry limits (#1015, #1016)
   });
 
   it('re-dispatches an occurrence whose cursor write failed under the same request id', async () => {
-    const entry = makeEntry({ taskType: 'change_layer', params: { layer: 'Narva RAAS v1' } });
+    const entry = makeEntry({ taskType: 'broadcast', params: { message: 'Narva RAAS v1' } });
     const deps = makeDeps({
       now: new Date('2026-07-11T10:00:05.000Z'),
       loadEnabledTasks: vi.fn().mockResolvedValue([entry]),

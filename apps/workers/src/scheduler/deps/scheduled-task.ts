@@ -1,9 +1,10 @@
 import type { BridgeClient } from '@squad/bridge-client';
 import { appendAuditEntry, type DatabaseClient } from '@squad/db';
 import { chatMessages, scheduledTaskRuns, scheduledTasks, servers } from '@squad/db/schema';
-import { and, eq, isNull, lt } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import {
+  EXECUTED_TASK_TYPES,
   PermanentTaskDispatchError,
   type ScheduledBroadcastEcho,
   type ScheduledTaskEntry,
@@ -12,7 +13,10 @@ import {
 } from '../scheduled-task-tick.js';
 import { isDepotUpdating, sendRconCommand } from './shared.js';
 
-/** Loads enabled general scheduled tasks (AUTO-2, #73) for the scheduler tick, excluding soft-deleted servers. */
+/**
+ * Loads enabled general scheduled tasks (AUTO-2, #73) for the scheduler tick, excluding
+ * soft-deleted servers and rows of the removed layer task types ({@link EXECUTED_TASK_TYPES}).
+ */
 export async function loadEnabledScheduledTasks(db: DatabaseClient): Promise<ScheduledTaskEntry[]> {
   const rows = await db
     .select({
@@ -31,8 +35,18 @@ export async function loadEnabledScheduledTasks(db: DatabaseClient): Promise<Sch
     })
     .from(scheduledTasks)
     .innerJoin(servers, eq(servers.id, scheduledTasks.serverId))
-    .where(and(eq(scheduledTasks.enabled, true), isNull(servers.deletedAt)));
-  return rows.map((row) => ({ ...row, params: row.params ?? {} }));
+    .where(
+      and(
+        eq(scheduledTasks.enabled, true),
+        isNull(servers.deletedAt),
+        inArray(scheduledTasks.taskType, [...EXECUTED_TASK_TYPES]),
+      ),
+    );
+  return rows.map((row) => ({
+    ...row,
+    taskType: row.taskType as ScheduledTaskEntry['taskType'],
+    params: row.params ?? {},
+  }));
 }
 
 /** Advances a scheduled task's execution cursor after a successful dispatch. */

@@ -317,7 +317,6 @@ describe('container-only operations on an external server', () => {
     ['POST', '/reconcile'],
     ['GET', '/configs'],
     ['GET', '/configs/Server.cfg'],
-    ['GET', '/rotation'],
     ['GET', '/metrics'],
     ['GET', '/logs/files'],
     ['GET', '/rnsquadjs'],

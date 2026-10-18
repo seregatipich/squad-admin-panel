@@ -31,8 +31,6 @@ const TASKS = [
 
 const CAPABILITIES = {
   restart: true,
-  set_next_layer: true,
-  change_layer: true,
   broadcast: true,
 };
 
@@ -47,13 +45,6 @@ const RUNS = [
     detail: { command: 'restart' },
   },
 ];
-
-const LAYERS_POOL = {
-  rows: [
-    { id: 'l1', name: 'Yehorivka RAAS v1' },
-    { id: 'l2', name: 'Narva RAAS v1' },
-  ],
-};
 
 const TEMPLATES = [
   {
@@ -130,9 +121,6 @@ function mockBroadcastFetch(): CapturedPost[] {
           new Response(JSON.stringify({ tasks: [], capabilities: CAPABILITIES }), { status: 200 }),
         );
       }
-      if (url.startsWith('/api/v1/layers')) {
-        return Promise.resolve(new Response(JSON.stringify(LAYERS_POOL), { status: 200 }));
-      }
       if (url.startsWith('/api/v1/message-templates')) {
         return Promise.resolve(new Response(JSON.stringify(TEMPLATES), { status: 200 }));
       }
@@ -163,9 +151,6 @@ function mockFetch(capabilities = CAPABILITIES, opts: { fail?: 'list' | 'history
         return Promise.resolve(
           new Response(JSON.stringify({ tasks: TASKS, capabilities }), { status: 200 }),
         );
-      }
-      if (url.startsWith('/api/v1/layers')) {
-        return Promise.resolve(new Response(JSON.stringify(LAYERS_POOL), { status: 200 }));
       }
       return Promise.resolve(new Response('not found', { status: 404 }));
     }),
@@ -223,8 +208,21 @@ describe('SchedulePage', () => {
     expect(screen.getByRole('button', { name: 'удалить' })).toBeInTheDocument();
   });
 
+  // Map rotation is edited only as LayerRotation.cfg (#206): no layer task type is offered.
+  it('offers only restart and broadcast task types and never loads the layer catalog', async () => {
+    mockFetch();
+    await renderPage();
+    await screen.findByTestId('scheduled-tasks-list');
+    const options = Array.from(
+      (screen.getByLabelText('Тип задачи') as HTMLSelectElement).options,
+    ).map((o) => o.value);
+    expect(options).toEqual(['restart', 'broadcast']);
+    const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+    expect(urls.some((url) => url.startsWith('/api/v1/layers'))).toBe(false);
+  });
+
   it('hides controls and shows a read-only note without any edit capability', async () => {
-    mockFetch({ restart: false, set_next_layer: false, change_layer: false, broadcast: false });
+    mockFetch({ restart: false, broadcast: false });
     await renderPage();
     await screen.findByTestId('scheduled-tasks-list');
     expect(screen.queryByRole('button', { name: 'Создать задачу' })).not.toBeInTheDocument();
@@ -458,9 +456,6 @@ describe('SchedulePage — ошибки, гонки и повторные наж
           return handlers.onPost?.(url) ?? Promise.resolve(new Response('{}', { status: 201 }));
         }
         if (match) return handlers.list(match[1] as string);
-        if (url.startsWith('/api/v1/layers')) {
-          return Promise.resolve(new Response(JSON.stringify(LAYERS_POOL), { status: 200 }));
-        }
         if (url.startsWith('/api/v1/servers')) {
           return Promise.resolve(new Response(JSON.stringify(SERVERS), { status: 200 }));
         }
@@ -657,7 +652,7 @@ describe('SchedulePage — ошибки, гонки и повторные наж
         if (url.endsWith('/scheduled-tasks')) {
           return listResponse([]);
         }
-        return Promise.resolve(new Response(JSON.stringify(LAYERS_POOL), { status: 200 }));
+        return Promise.resolve(new Response('not found', { status: 404 }));
       }),
     );
     await renderPage();

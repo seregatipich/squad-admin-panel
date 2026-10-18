@@ -4,48 +4,28 @@ import { InlineBanner } from '@/components/ui';
 import { PANEL_MANAGED_FILE } from './config-model';
 
 /**
- * Notices above the editor for files the panel writes itself: the rotation
- * segment, License.cfg and the Admins.cfg managed block, plus the note shown
- * after an edit of that block was undone.
+ * Notices above the editor for files the panel writes itself: License.cfg and
+ * the Admins.cfg managed block, plus the note shown after an edit of that block
+ * was undone.
  *
  * @param serverId Server the open file belongs to, for the links to the pages that own the content.
  * @param selected Name of the open file.
- * @param isManagedRotation LayerRotation.cfg carries the panel-managed segment.
  * @param isManagedAdmins Admins.cfg carries the panel-managed block.
  * @param segmentNotice An edit of the managed block was just undone.
  */
 export function ManagedFileBanners({
   serverId,
   selected,
-  isManagedRotation,
   isManagedAdmins,
   segmentNotice,
 }: {
   serverId: string;
   selected: string;
-  isManagedRotation: boolean;
   isManagedAdmins: boolean;
   segmentNotice: boolean;
 }) {
   return (
     <>
-      {isManagedRotation ? (
-        <div className="border-b border-line p-3">
-          <InlineBanner
-            tone="info"
-            title="Managed-сегмент управляется панелью"
-            description={
-              <>
-                Файл открыт только для чтения — состав слоёв редактируется на странице{' '}
-                <Link href={`/servers/${serverId}/rotation`} className="text-accent">
-                  «Ротация»
-                </Link>
-                .
-              </>
-            }
-          />
-        </div>
-      ) : null}
       {selected === PANEL_MANAGED_FILE ? (
         <div className="border-b border-line p-3">
           <InlineBanner

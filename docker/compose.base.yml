@@ -554,7 +554,6 @@ services:
     environment:
       <<: *panel-env
       PANEL_BRIDGE_SOCKET: /run/panel-host-bridge/bridge.sock
-      ROTATION_PROFILE_APPLY_HOUR: ${ROTATION_PROFILE_APPLY_HOUR:-4}
       PANEL_PUBLIC_URL: ${PANEL_PUBLIC_URL:-https://squad-panel.lan}
       SCHEDULER_INTERVAL_MS: ${SCHEDULER_INTERVAL_MS:-30000}
       SCHEDULER_RUN_RETENTION_DAYS: ${SCHEDULER_RUN_RETENTION_DAYS:-30}
