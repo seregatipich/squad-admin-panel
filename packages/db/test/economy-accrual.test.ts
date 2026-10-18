@@ -1,5 +1,5 @@
 import postgres from 'postgres';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { accrueDailyBonuses } from '../src/economy/accrual.js';
 import { recomputeDailyPresence } from '../src/presence/daily.js';
 import { describeIfDb } from './helpers/describe-if.js';
@@ -39,20 +39,12 @@ async function seedSession(session: SeedSession) {
   `;
 }
 
-async function setEconomy(overrides: {
-  enabled: boolean;
-  kOnline?: number;
-  kBoost?: number;
-  kSeed?: number;
-  seedThreshold?: number;
-}) {
+async function setEconomy(overrides: { enabled: boolean; kOnline?: number; kBoost?: number }) {
   await sql`
     UPDATE economy_settings
     SET economy_enabled = ${overrides.enabled},
         k_online = ${overrides.kOnline ?? 1},
-        k_boost = ${overrides.kBoost ?? 2},
-        k_seed = ${overrides.kSeed ?? 3},
-        seed_threshold = ${overrides.seedThreshold ?? 40}
+        k_boost = ${overrides.kBoost ?? 2}
     WHERE id = 1
   `;
 }
@@ -74,26 +66,15 @@ async function ledgerFor(playerId: string) {
 }
 
 async function recompute() {
-  await recomputeDailyPresence(sql, { fromDay: DAY, toDay: DAY, now: NOW });
+  await recomputeDailyPresence(sql, { fromDay: DAY, toDay: DAY });
 }
 
-async function seedSeedingTransition(
-  serverId: string,
-  kind: 'server.seeding_started' | 'server.seeding_ended',
-  occurredAt: string,
-) {
-  await sql`
-    INSERT INTO events (event_id, server_id, occurred_at, kind, actor_kind, actor_id, payload)
-    VALUES (
-      gen_random_uuid(),
-      ${serverId},
-      ${occurredAt}::timestamptz,
-      ${kind},
-      'system',
-      NULL,
-      ${JSON.stringify({ player_count: 10, layer: null, live_at: 60, hysteresis: 5, progress_pct: 16 })}::jsonb
-    )
+async function seedSecondsOf(playerId: string, serverId: string): Promise<number | undefined> {
+  const [presence] = await sql<{ seed_seconds: number }[]>`
+    SELECT seed_seconds FROM player_daily_presence
+    WHERE player_id = ${playerId} AND day = ${DAY}::date AND server_id = ${serverId}
   `;
+  return presence?.seed_seconds;
 }
 
 async function clearTestRows() {
@@ -109,7 +90,6 @@ async function clearTestRows() {
     DELETE FROM player_sessions
     WHERE player_id = ANY(${[PLAYER_STEAM, PLAYER_EOS]})
   `;
-  await sql`DELETE FROM events WHERE server_id = ANY(${[SERVER_1, SERVER_2]})`;
 }
 
 beforeAll(async () => {
@@ -157,8 +137,7 @@ beforeEach(async () => {
 });
 
 describeIfDb('accrueDailyBonuses', () => {
-  it('accrues 2h online + 1h boost at default coefficients (no seed above threshold)', async () => {
-    // Non-overlapping sessions → concurrency 1; threshold 1 → 1 is not < 1 → no seed.
+  it('accrues 2h online + 1h boost at default coefficients', async () => {
     await seedSession({
       playerId: PLAYER_STEAM,
       serverId: SERVER_1,
@@ -174,9 +153,9 @@ describeIfDb('accrueDailyBonuses', () => {
       mode: 'boost',
     });
     await recompute();
-    await setEconomy({ enabled: true, seedThreshold: 1 });
+    await setEconomy({ enabled: true });
 
-    const result = await accrueDailyBonuses(sql, { day: DAY, now: NOW });
+    const result = await accrueDailyBonuses(sql, { day: DAY });
 
     expect(result.economyEnabled).toBe(true);
     expect(result.balanceDelta).toBe(4);
@@ -197,10 +176,10 @@ describeIfDb('accrueDailyBonuses', () => {
       mode: 'online',
     });
     await recompute();
-    await setEconomy({ enabled: true, seedThreshold: 1 });
+    await setEconomy({ enabled: true });
 
-    await accrueDailyBonuses(sql, { day: DAY, now: NOW });
-    const secondRun = await accrueDailyBonuses(sql, { day: DAY, now: NOW });
+    await accrueDailyBonuses(sql, { day: DAY });
+    const secondRun = await accrueDailyBonuses(sql, { day: DAY });
 
     expect(secondRun.balanceDelta).toBe(0);
     expect(await balanceOf(PLAYER_STEAM)).toBe(2);
@@ -211,7 +190,40 @@ describeIfDb('accrueDailyBonuses', () => {
     expect(online[0]?.n).toBe(1);
   });
 
-  it('accrues earn_seed for a session on a below-threshold server', async () => {
+  it('accrues seeding time like online time at k_online, with no seed bonus (#206)', async () => {
+    await seedSession({
+      playerId: PLAYER_STEAM,
+      serverId: SERVER_1,
+      connectedAt: `${DAY}T10:00:00.000Z`,
+      disconnectedAt: `${DAY}T11:00:00.000Z`,
+      mode: 'online',
+    });
+    await seedSession({
+      playerId: PLAYER_STEAM,
+      serverId: SERVER_2,
+      connectedAt: `${DAY}T11:00:00.000Z`,
+      disconnectedAt: `${DAY}T11:30:00.000Z`,
+      mode: 'seed',
+    });
+    await recompute();
+    await setEconomy({ enabled: true, kOnline: 2 });
+
+    const result = await accrueDailyBonuses(sql, { day: DAY });
+
+    // round(2 * (3600 + 1800) / 3600) = 3, one earn_online row and nothing else.
+    expect(await ledgerFor(PLAYER_STEAM)).toEqual([
+      { type: 'earn_online', amount: 3, reference_id: DAY },
+    ]);
+    expect(result.balanceDelta).toBe(3);
+    expect(await balanceOf(PLAYER_STEAM)).toBe(3);
+    // The seed-time counter stays the seed-mode session time.
+    expect(await seedSecondsOf(PLAYER_STEAM, SERVER_2)).toBe(1800);
+    expect(await seedSecondsOf(PLAYER_STEAM, SERVER_1)).toBe(0);
+  });
+
+  it('counts no seed time for online play on a low-population server', async () => {
+    // Regression guard for the retired concurrency-threshold sweep: a lone player on a server that
+    // never entered the seeding state is online, not seeding.
     await seedSession({
       playerId: PLAYER_STEAM,
       serverId: SERVER_1,
@@ -220,22 +232,39 @@ describeIfDb('accrueDailyBonuses', () => {
       mode: 'online',
     });
     await recompute();
-    // seed_threshold 40, single connected player → 1 < 40 → seed time = 1h.
-    await setEconomy({ enabled: true, seedThreshold: 40 });
+    await setEconomy({ enabled: true });
 
-    await accrueDailyBonuses(sql, { day: DAY, now: NOW });
+    await accrueDailyBonuses(sql, { day: DAY });
 
-    const ledger = await ledgerFor(PLAYER_STEAM);
-    expect(ledger).toEqual([
-      { type: 'earn_online', amount: 1, reference_id: DAY }, // round(1 * 3600/3600)
-      { type: 'earn_seed', amount: 3, reference_id: DAY }, // round(3 * 3600/3600)
+    expect(await seedSecondsOf(PLAYER_STEAM, SERVER_1)).toBe(0);
+    expect(await ledgerFor(PLAYER_STEAM)).toEqual([
+      { type: 'earn_online', amount: 1, reference_id: DAY },
     ]);
-    expect(await balanceOf(PLAYER_STEAM)).toBe(4);
-    const [presence] = await sql<{ seed_seconds: number }[]>`
-      SELECT seed_seconds FROM player_daily_presence
-      WHERE player_id = ${PLAYER_STEAM} AND day = ${DAY}::date AND server_id = ${SERVER_1}
+  });
+
+  it('replaces an earn_seed row left from before #206 instead of paying the seed time twice', async () => {
+    await seedSession({
+      playerId: PLAYER_STEAM,
+      serverId: SERVER_2,
+      connectedAt: `${DAY}T10:00:00.000Z`,
+      disconnectedAt: `${DAY}T11:00:00.000Z`,
+      mode: 'seed',
+    });
+    await recompute();
+    await sql`
+      INSERT INTO bonus_transactions (player_id, amount, type, reference_type, reference_id)
+      VALUES (${PLAYER_STEAM}, 3, 'earn_seed', 'daily_presence', ${DAY})
     `;
-    expect(presence?.seed_seconds).toBe(3600);
+    await sql`UPDATE players SET bonus_balance = 3 WHERE id = ${PLAYER_STEAM}`;
+    await setEconomy({ enabled: true });
+
+    const result = await accrueDailyBonuses(sql, { day: DAY });
+
+    expect(await ledgerFor(PLAYER_STEAM)).toEqual([
+      { type: 'earn_online', amount: 1, reference_id: DAY },
+    ]);
+    expect(result.balanceDelta).toBe(-2);
+    expect(await balanceOf(PLAYER_STEAM)).toBe(1);
   });
 
   it('accrues for an EOS-only player (no steam_id64) the same as everyone', async () => {
@@ -247,9 +276,9 @@ describeIfDb('accrueDailyBonuses', () => {
       mode: 'online',
     });
     await recompute();
-    await setEconomy({ enabled: true, seedThreshold: 1 });
+    await setEconomy({ enabled: true });
 
-    await accrueDailyBonuses(sql, { day: DAY, now: NOW });
+    await accrueDailyBonuses(sql, { day: DAY });
 
     const ledger = await ledgerFor(PLAYER_EOS);
     expect(ledger).toEqual([{ type: 'earn_online', amount: 2, reference_id: DAY }]);
@@ -267,9 +296,9 @@ describeIfDb('accrueDailyBonuses', () => {
       mode: 'online',
     });
     await recompute();
-    await setEconomy({ enabled: false, seedThreshold: 1 });
+    await setEconomy({ enabled: false });
 
-    const result = await accrueDailyBonuses(sql, { day: DAY, now: NOW });
+    const result = await accrueDailyBonuses(sql, { day: DAY });
 
     expect(result.economyEnabled).toBe(false);
     expect(result.transactionsWritten).toBe(0);
@@ -279,142 +308,23 @@ describeIfDb('accrueDailyBonuses', () => {
     expect(ledger).toEqual([]);
   });
 
-  it('persists seed_seconds with the economy off but writes no ledger rows (LEAD-6, #177)', async () => {
-    // A seeding-window session on SERVER_2: seed attribution must run and persist seed_seconds even
-    // when the economy is disabled, so the seeding leaderboard is never silently empty.
-    await seedSeedingTransition(SERVER_2, 'server.seeding_started', `${DAY}T10:00:00.000Z`);
-    await seedSeedingTransition(SERVER_2, 'server.seeding_ended', `${DAY}T10:30:00.000Z`);
+  it('keeps the seed-time counter with the economy off and writes no ledger rows (LEAD-6, #177)', async () => {
     await seedSession({
       playerId: PLAYER_STEAM,
       serverId: SERVER_2,
       connectedAt: `${DAY}T10:00:00.000Z`,
       disconnectedAt: `${DAY}T10:30:00.000Z`,
-      mode: 'online',
+      mode: 'seed',
     });
     await recompute();
-    await setEconomy({ enabled: false, kSeed: 3, seedThreshold: 100 });
+    await setEconomy({ enabled: false });
 
-    const result = await accrueDailyBonuses(sql, { day: DAY, now: NOW });
+    const result = await accrueDailyBonuses(sql, { day: DAY });
 
     expect(result.economyEnabled).toBe(false);
     expect(result.transactionsWritten).toBe(0);
-    expect(result.balanceDelta).toBe(0);
-    expect(await balanceOf(PLAYER_STEAM)).toBe(0);
     expect(await ledgerFor(PLAYER_STEAM)).toEqual([]);
-
-    // seed_seconds was still attributed from the session ∩ seeding-window overlap.
-    const [presence] = await sql<{ seed_seconds: number }[]>`
-      SELECT seed_seconds FROM player_daily_presence
-      WHERE player_id = ${PLAYER_STEAM} AND day = ${DAY}::date AND server_id = ${SERVER_2}
-    `;
-    expect(presence?.seed_seconds).toBe(1800); // 30 min inside the seeding window
-  });
-});
-
-describeIfDb('accrueDailyBonuses with SEED-1 seeding-window attribution', () => {
-  it('attributes seed_seconds from session∩seeding-window intersection, splitting a session that crosses the seeding→live boundary', async () => {
-    // Server has seeding events → window-based attribution applies instead of the threshold sweep,
-    // even with a high seed_threshold that would otherwise treat a lone connected player as seeding
-    // for the whole session.
-    await seedSeedingTransition(SERVER_2, 'server.seeding_started', `${DAY}T10:00:00.000Z`);
-    await seedSeedingTransition(SERVER_2, 'server.seeding_ended', `${DAY}T10:30:00.000Z`);
-
-    // Session starts before the window and ends after it: only the 30 min inside [10:00, 10:30)
-    // should count as seed time.
-    await seedSession({
-      playerId: PLAYER_STEAM,
-      serverId: SERVER_2,
-      connectedAt: `${DAY}T09:45:00.000Z`,
-      disconnectedAt: `${DAY}T11:00:00.000Z`,
-      mode: 'online',
-    });
-    await recompute();
-    await setEconomy({ enabled: true, kSeed: 3, seedThreshold: 100 });
-
-    await accrueDailyBonuses(sql, { day: DAY, now: NOW });
-
-    const [presence] = await sql<{ seed_seconds: number }[]>`
-      SELECT seed_seconds FROM player_daily_presence
-      WHERE player_id = ${PLAYER_STEAM} AND day = ${DAY}::date AND server_id = ${SERVER_2}
-    `;
-    expect(presence?.seed_seconds).toBe(1800); // 30 minutes inside the window
-
-    const ledger = await ledgerFor(PLAYER_STEAM);
-    const seedTx = ledger.find((tx) => tx.type === 'earn_seed');
-    expect(seedTx?.amount).toBe(2); // round(3 * 1800 / 3600) = round(1.5) = 2
-  });
-
-  it('recovers a server already seeding at day start from the pre-day transition', async () => {
-    // seeding_started the day before; seeding_ended partway through the target day.
-    await seedSeedingTransition(SERVER_2, 'server.seeding_started', `2026-07-05T23:00:00.000Z`);
-    await seedSeedingTransition(SERVER_2, 'server.seeding_ended', `${DAY}T02:00:00.000Z`);
-
-    await seedSession({
-      playerId: PLAYER_STEAM,
-      serverId: SERVER_2,
-      connectedAt: `${DAY}T00:00:00.000Z`,
-      disconnectedAt: `${DAY}T04:00:00.000Z`,
-      mode: 'online',
-    });
-    await recompute();
-    await setEconomy({ enabled: true, seedThreshold: 100 });
-
-    await accrueDailyBonuses(sql, { day: DAY, now: NOW });
-
-    const [presence] = await sql<{ seed_seconds: number }[]>`
-      SELECT seed_seconds FROM player_daily_presence
-      WHERE player_id = ${PLAYER_STEAM} AND day = ${DAY}::date AND server_id = ${SERVER_2}
-    `;
-    // Day starts already seeding (00:00) through 02:00 → 2h = 7200s.
-    expect(presence?.seed_seconds).toBe(7200);
-  });
-
-  it('falls back to the threshold sweep, unchanged, for a server with no seeding events at all', async () => {
-    // SERVER_1 has never emitted a seeding event in this suite; a lone connected player below
-    // seed_threshold still accrues seed time exactly as before window-based attribution existed
-    // (regression guard).
-    await seedSession({
-      playerId: PLAYER_STEAM,
-      serverId: SERVER_1,
-      connectedAt: `${DAY}T10:00:00.000Z`,
-      disconnectedAt: `${DAY}T11:00:00.000Z`,
-      mode: 'online',
-    });
-    await recompute();
-    await setEconomy({ enabled: true, seedThreshold: 40 });
-
-    await accrueDailyBonuses(sql, { day: DAY, now: NOW });
-
-    const [presence] = await sql<{ seed_seconds: number }[]>`
-      SELECT seed_seconds FROM player_daily_presence
-      WHERE player_id = ${PLAYER_STEAM} AND day = ${DAY}::date AND server_id = ${SERVER_1}
-    `;
-    expect(presence?.seed_seconds).toBe(3600);
-  });
-
-  it('is idempotent for window-based attribution: re-running the same day does not double-count the balance', async () => {
-    await seedSeedingTransition(SERVER_2, 'server.seeding_started', `${DAY}T10:00:00.000Z`);
-    await seedSeedingTransition(SERVER_2, 'server.seeding_ended', `${DAY}T10:30:00.000Z`);
-    await seedSession({
-      playerId: PLAYER_STEAM,
-      serverId: SERVER_2,
-      connectedAt: `${DAY}T10:00:00.000Z`,
-      disconnectedAt: `${DAY}T10:30:00.000Z`,
-      mode: 'online',
-    });
-    await recompute();
-    await setEconomy({ enabled: true, kSeed: 3, seedThreshold: 100 });
-
-    const first = await accrueDailyBonuses(sql, { day: DAY, now: NOW });
-    const second = await accrueDailyBonuses(sql, { day: DAY, now: NOW });
-
-    expect(second.balanceDelta).toBe(0);
-    expect(await balanceOf(PLAYER_STEAM)).toBe(first.balanceDelta);
-    const seedTxCount = await sql<{ n: number }[]>`
-      SELECT COUNT(*)::int AS n FROM bonus_transactions
-      WHERE player_id = ${PLAYER_STEAM} AND type = 'earn_seed' AND reference_id = ${DAY}
-    `;
-    expect(seedTxCount[0]?.n).toBe(1);
+    expect(await seedSecondsOf(PLAYER_STEAM, SERVER_2)).toBe(1800);
   });
 });
 
@@ -451,15 +361,15 @@ describeIfDb('accrueDailyBonuses with a negative recompute delta (#18)', () => {
 
   it('lowering k_online after a player spent the accrual clamps that balance at zero and still re-accrues everyone else', async () => {
     await seedTenHoursOnline();
-    await setEconomy({ enabled: true, kOnline: 10, seedThreshold: 1 });
-    await accrueDailyBonuses(sql, { day: DAY, now: NOW });
+    await setEconomy({ enabled: true, kOnline: 10 });
+    await accrueDailyBonuses(sql, { day: DAY });
     expect(await balanceOf(PLAYER_STEAM)).toBe(100);
     expect(await balanceOf(PLAYER_EOS)).toBe(100);
 
     await spendEverything(PLAYER_STEAM, 100);
-    await setEconomy({ enabled: true, kOnline: 5, seedThreshold: 1 });
+    await setEconomy({ enabled: true, kOnline: 5 });
 
-    const result = await accrueDailyBonuses(sql, { day: DAY, now: NOW });
+    const result = await accrueDailyBonuses(sql, { day: DAY });
 
     expect(await balanceOf(PLAYER_STEAM)).toBe(0);
     expect(await balanceOf(PLAYER_EOS)).toBe(50);
@@ -476,13 +386,13 @@ describeIfDb('accrueDailyBonuses with a negative recompute delta (#18)', () => {
 
   it('stays idempotent after a clamp: re-running writes no further compensation', async () => {
     await seedTenHoursOnline();
-    await setEconomy({ enabled: true, kOnline: 10, seedThreshold: 1 });
-    await accrueDailyBonuses(sql, { day: DAY, now: NOW });
+    await setEconomy({ enabled: true, kOnline: 10 });
+    await accrueDailyBonuses(sql, { day: DAY });
     await spendEverything(PLAYER_STEAM, 100);
-    await setEconomy({ enabled: true, kOnline: 5, seedThreshold: 1 });
-    await accrueDailyBonuses(sql, { day: DAY, now: NOW });
+    await setEconomy({ enabled: true, kOnline: 5 });
+    await accrueDailyBonuses(sql, { day: DAY });
 
-    const rerun = await accrueDailyBonuses(sql, { day: DAY, now: NOW });
+    const rerun = await accrueDailyBonuses(sql, { day: DAY });
 
     expect(rerun.balanceDelta).toBe(0);
     expect(rerun.shortfallForgiven).toBe(0);
@@ -496,12 +406,12 @@ describeIfDb('accrueDailyBonuses with a negative recompute delta (#18)', () => {
 
   it('only forgives the part of a negative delta the balance cannot cover', async () => {
     await seedTenHoursOnline();
-    await setEconomy({ enabled: true, kOnline: 10, seedThreshold: 1 });
-    await accrueDailyBonuses(sql, { day: DAY, now: NOW });
+    await setEconomy({ enabled: true, kOnline: 10 });
+    await accrueDailyBonuses(sql, { day: DAY });
     await spendEverything(PLAYER_STEAM, 80);
-    await setEconomy({ enabled: true, kOnline: 5, seedThreshold: 1 });
+    await setEconomy({ enabled: true, kOnline: 5 });
 
-    const result = await accrueDailyBonuses(sql, { day: DAY, now: NOW });
+    const result = await accrueDailyBonuses(sql, { day: DAY });
 
     expect(await balanceOf(PLAYER_STEAM)).toBe(0);
     expect(result.shortfallForgiven).toBe(30);
@@ -521,9 +431,9 @@ describeIfDb('accrueDailyBonuses with a session that connected days before the a
       connectedAt: `${DAY}T10:00:00.000Z`,
       disconnectedAt: `${DAY}T11:00:00.000Z`,
     });
-    await setEconomy({ enabled: true, kOnline: 1, seedThreshold: 1 });
+    await setEconomy({ enabled: true, kOnline: 1 });
     await recompute();
-    await accrueDailyBonuses(sql, { day: DAY, now: NOW });
+    await accrueDailyBonuses(sql, { day: DAY });
     expect(await balanceOf(PLAYER_STEAM)).toBe(25);
 
     // RCON reconnect after an outage closes the stale session at its first poll.
@@ -535,7 +445,7 @@ describeIfDb('accrueDailyBonuses with a session that connected days before the a
       WHERE player_id = ${PLAYER_STEAM} AND server_id = ${SERVER_1}
     `;
     await recompute();
-    const result = await accrueDailyBonuses(sql, { day: DAY, now: NOW });
+    const result = await accrueDailyBonuses(sql, { day: DAY });
 
     expect(result.balanceDelta).toBe(0);
     expect(result.shortfallForgiven).toBe(0);
@@ -556,7 +466,7 @@ describeIfDb('accrueDailyBonuses statement count', () => {
         disconnectedAt: `${DAY}T12:00:00.000Z`,
       });
     }
-    await setEconomy({ enabled: true, kOnline: 5, seedThreshold: 1 });
+    await setEconomy({ enabled: true, kOnline: 5 });
     await recompute();
 
     const statements: string[] = [];
@@ -568,7 +478,7 @@ describeIfDb('accrueDailyBonuses statement count', () => {
       },
     });
     try {
-      await accrueDailyBonuses(counting, { day: DAY, now: NOW });
+      await accrueDailyBonuses(counting, { day: DAY });
     } finally {
       await counting.end({ timeout: 5 });
     }
@@ -586,36 +496,18 @@ describeIfDb('accrueDailyBonuses edge cases', () => {
   it.each(['not-a-day', '2026-13-45', ''])(
     'rejects the invalid day %j before touching the ledger',
     async (day) => {
-      await setEconomy({ enabled: true, seedThreshold: 1 });
+      await setEconomy({ enabled: true });
 
-      await expect(accrueDailyBonuses(sql, { day, now: NOW })).rejects.toThrow(
-        `invalid day: ${day}`,
-      );
+      await expect(accrueDailyBonuses(sql, { day })).rejects.toThrow(`invalid day: ${day}`);
 
       expect(await ledgerFor(PLAYER_STEAM)).toEqual([]);
     },
   );
 
-  it('uses the current time when no reference clock is given', async () => {
-    await seedSession({
-      playerId: PLAYER_STEAM,
-      serverId: SERVER_1,
-      connectedAt: `${DAY}T10:00:00.000Z`,
-      disconnectedAt: `${DAY}T12:00:00.000Z`,
-    });
-    await recompute();
-    await setEconomy({ enabled: true, seedThreshold: 1 });
-
-    const result = await accrueDailyBonuses(sql, { day: DAY });
-
-    expect(result).toMatchObject({ economyEnabled: true, balanceDelta: 2 });
-    expect(await balanceOf(PLAYER_STEAM)).toBe(2);
-  });
-
   it('writes nothing for an enabled economy on a day nobody was present', async () => {
-    await setEconomy({ enabled: true, seedThreshold: 1 });
+    await setEconomy({ enabled: true });
 
-    const result = await accrueDailyBonuses(sql, { day: '2026-07-01', now: NOW });
+    const result = await accrueDailyBonuses(sql, { day: '2026-07-01' });
 
     expect(result).toEqual({
       day: '2026-07-01',
@@ -626,74 +518,5 @@ describeIfDb('accrueDailyBonuses edge cases', () => {
       shortfallForgiven: 0,
     });
     expect(await ledgerFor(PLAYER_STEAM)).toEqual([]);
-  });
-
-  describe('a day still in progress', () => {
-    const MID_DAY = new Date(`${DAY}T12:00:00.000Z`);
-
-    async function recomputeAt(now: Date) {
-      await recomputeDailyPresence(sql, { fromDay: DAY, toDay: DAY, now });
-    }
-
-    async function seedOpenSession(serverId: string, connectedAt: string) {
-      await sql`
-        INSERT INTO player_sessions (player_id, server_id, connected_at, mode)
-        VALUES (${PLAYER_STEAM}, ${serverId}, ${connectedAt}::timestamptz, 'online')
-      `;
-    }
-
-    async function seedSecondsOf(serverId: string): Promise<number | undefined> {
-      const [presence] = await sql<{ seed_seconds: number }[]>`
-        SELECT seed_seconds FROM player_daily_presence
-        WHERE player_id = ${PLAYER_STEAM} AND day = ${DAY}::date AND server_id = ${serverId}
-      `;
-      return presence?.seed_seconds;
-    }
-
-    it('closes a seeding window that is still open at the reference clock instead of at midnight', async () => {
-      await seedSeedingTransition(SERVER_2, 'server.seeding_started', `${DAY}T08:00:00.000Z`);
-      await seedOpenSession(SERVER_2, `${DAY}T09:00:00.000Z`);
-      await recomputeAt(MID_DAY);
-      await setEconomy({ enabled: true, kSeed: 3, seedThreshold: 100 });
-
-      await accrueDailyBonuses(sql, { day: DAY, now: MID_DAY });
-
-      expect(await seedSecondsOf(SERVER_2)).toBe(3 * 3600);
-      expect(await ledgerFor(PLAYER_STEAM)).toContainEqual({
-        type: 'earn_seed',
-        amount: 9,
-        reference_id: DAY,
-      });
-    });
-
-    it('ignores a seeding end that is timestamped after the reference clock', async () => {
-      await seedSeedingTransition(SERVER_2, 'server.seeding_started', `${DAY}T08:00:00.000Z`);
-      await seedSeedingTransition(SERVER_2, 'server.seeding_ended', `${DAY}T20:00:00.000Z`);
-      await seedOpenSession(SERVER_2, `${DAY}T09:00:00.000Z`);
-      await recomputeAt(MID_DAY);
-      await setEconomy({ enabled: true, kSeed: 3, seedThreshold: 100 });
-
-      await accrueDailyBonuses(sql, { day: DAY, now: MID_DAY });
-
-      expect(await seedSecondsOf(SERVER_2)).toBe(3 * 3600);
-    });
-
-    it('records a one-second seeding window as seed time but writes no ledger row for the rounded-down amount', async () => {
-      await seedSeedingTransition(SERVER_2, 'server.seeding_started', `${DAY}T09:30:00.000Z`);
-      await seedSeedingTransition(SERVER_2, 'server.seeding_ended', `${DAY}T09:30:01.000Z`);
-      await seedSession({
-        playerId: PLAYER_STEAM,
-        serverId: SERVER_2,
-        connectedAt: `${DAY}T09:00:00.000Z`,
-        disconnectedAt: `${DAY}T11:00:00.000Z`,
-      });
-      await recomputeAt(MID_DAY);
-      await setEconomy({ enabled: true, kSeed: 3, seedThreshold: 100 });
-
-      await accrueDailyBonuses(sql, { day: DAY, now: MID_DAY });
-
-      expect(await seedSecondsOf(SERVER_2)).toBe(1);
-      expect((await ledgerFor(PLAYER_STEAM)).map((row) => row.type)).toEqual(['earn_online']);
-    });
   });
 });

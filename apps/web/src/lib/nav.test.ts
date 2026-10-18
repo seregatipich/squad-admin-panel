@@ -3,13 +3,6 @@ import { ru } from '@/i18n/dictionaries/ru';
 import { activeNavGroupLabel, flattenNavItems, isNavHrefActive, NAV_GROUPS } from './nav';
 
 describe('NAV_GROUPS', () => {
-  it('gates the seed-notification page on server:view, which its server list requires', () => {
-    const item = flattenNavItems(NAV_GROUPS).find(
-      (entry) => entry.href === '/settings/seed-notifications',
-    );
-    expect(item?.permission).toBe('server:view');
-  });
-
   it.each([
     ['/settings/alerts', 'trigger:view'],
     ['/settings/automation', 'trigger:view'],
@@ -70,7 +63,6 @@ describe('NAV_GROUPS', () => {
       '/combat-log',
       '/moderation/teamkills',
       '/reports',
-      '/issues',
     ]);
   });
 
@@ -118,7 +110,6 @@ describe('NAV_GROUPS', () => {
     expect(integrations.map((item) => item.href)).toEqual([
       '/settings/integrations/discord',
       '/settings/integrations/geoip',
-      '/settings/integrations/media',
     ]);
     for (const item of integrations) expect(item.permission).toBe('integration:manage');
   });

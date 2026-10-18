@@ -1,28 +1,19 @@
 import type { DatabaseClient } from '@squad/db';
-import {
-  issues,
-  matches,
-  mediaFiles,
-  mediaLinks,
-  mediaPublications,
-  moderationActions,
-  players,
-} from '@squad/db/schema';
+import { matches, mediaFiles, mediaLinks, moderationActions, players } from '@squad/db/schema';
 import {
   type MediaLinkEntityType,
   type MediaLinkResponse,
-  type MediaPublicationResponse,
   mediaLinkAttachInput,
 } from '@squad/shared-types';
-import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { loadTimecodesByMedia } from '../lib/media-timecodes.js';
 import { isUniqueViolation } from '../lib/pg-errors.js';
 import { requestUser } from '../lib/request-user.js';
 import { loadActiveMediaFile, serializeMediaFile } from './media.js';
-import { serializeMediaPublication } from './media-publications.js';
 
 /**
  * Most evidence items `GET /api/v1/players/:playerId/media` returns, newest
@@ -75,41 +66,9 @@ export async function entityExists(
         .limit(1);
       return rows.length > 0;
     }
-    case 'issue': {
-      const rows = await db
-        .select({ id: issues.id })
-        .from(issues)
-        .where(eq(issues.id, entityId))
-        .limit(1);
-      return rows.length > 0;
-    }
     default:
       return false;
   }
-}
-
-/**
- * Loads the `media_publications` rows of a set of media files in one query,
- * grouped by media id, so a listing can embed them instead of the UI fetching
- * each file's publications separately.
- */
-async function loadPublicationsByMedia(
-  db: DatabaseClient,
-  mediaIds: string[],
-): Promise<Map<string, MediaPublicationResponse[]>> {
-  const byMedia = new Map<string, MediaPublicationResponse[]>();
-  if (mediaIds.length === 0) return byMedia;
-  const rows = await db
-    .select()
-    .from(mediaPublications)
-    .where(inArray(mediaPublications.mediaId, mediaIds))
-    .orderBy(asc(mediaPublications.destination));
-  for (const row of rows) {
-    const list = byMedia.get(row.mediaId) ?? [];
-    list.push(serializeMediaPublication(row));
-    byMedia.set(row.mediaId, list);
-  }
-  return byMedia;
 }
 
 const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
@@ -244,20 +203,23 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
         )
         .orderBy(desc(mediaLinks.createdAt), desc(mediaLinks.id))
         .limit(PLAYER_MEDIA_LIMIT);
-      const publications = await loadPublicationsByMedia(
+      const user = requestUser(req);
+      const timecodes = await loadTimecodesByMedia(
         app.db,
-        Array.from(new Set(rows.map((row) => row.media.id))),
+        Array.from(
+          new Set(rows.filter((row) => row.media.kind === 'video').map((row) => row.media.id)),
+        ),
+        { playerId: user.playerId, canManageMedia: user.permissions.canManageMedia },
       );
-      // Publications and the caller's `can_manage_media` ride along so the
-      // player card renders every publish control from this one response
-      // and offers «Опубликовать» only to a manager.
+      // Each video's timecodes ride along so the player card renders them from
+      // this one response; `can_manage_media` tells it whose entries it may edit.
       return {
         items: rows.map((row) => ({
           link: serializeMediaLink(row.link),
           media: serializeMediaFile(row.media),
-          publications: publications.get(row.media.id) ?? [],
+          timecodes: timecodes.get(row.media.id) ?? [],
         })),
-        can_manage_media: requestUser(req).permissions.canManageMedia,
+        can_manage_media: user.permissions.canManageMedia,
       };
     },
   );

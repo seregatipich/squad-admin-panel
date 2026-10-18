@@ -25,8 +25,8 @@
 #             No outbound route, so a compromised worker that needs no internet
 #             cannot call out.
 #   egress    outbound-only bridge for the services that call the internet
-#             (api, ban-sync, discord, log-ingest, media-publisher,
-#             steam-refresh, backup). It carries no database.
+#             (api, ban-sync, discord, log-ingest, steam-refresh,
+#             backup). It carries no database.
 #   loopback  holds postgres and redis alone: Docker publishes a port only for
 #             a container on a non-internal network, and the host-network
 #             clients (worker-rcon, the rnsquadjs sidecars) reach both on
@@ -212,10 +212,9 @@ services:
       SESSION_ABSOLUTE_TTL_SECONDS: ${SESSION_ABSOLUTE_TTL_SECONDS:-2592000}
       SESSION_TOUCH_THROTTLE_SECONDS: ${SESSION_TOUCH_THROTTLE_SECONDS:-60}
       EXTERNAL_HOST_PRIVATE_ALLOWLIST: ${EXTERNAL_HOST_PRIVATE_ALLOWLIST:-}
-      # VIDEO-1/VIDEO-4: uploaded media lives here, on a persistent volume shared
-      # with worker-media-publisher. Both containers have different WORKDIRs, so
-      # the relative default (./media) would resolve to two different, ephemeral
-      # directories and the publisher would find nothing to upload.
+      # VIDEO-1: uploaded media lives here, on a persistent volume. The relative
+      # default (./media) would resolve inside the container's WORKDIR, which is
+      # ephemeral.
       MEDIA_STORAGE_DIR: /var/lib/squad-panel/media
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -326,8 +325,6 @@ services:
       # On --network host, Squad's RCON listener is on the local loopback.
       # Credentials with rcon_host=NULL fall back to this value.
       RCON_HOST_DEFAULT: 127.0.0.1
-      # Host of the seeding notification's steam://connect join link.
-      PANEL_PUBLIC_URL: ${PANEL_PUBLIC_URL:-https://squad-panel.lan}
       RCON_ROSTER_INTERVAL_MS: ${RCON_ROSTER_INTERVAL_MS:-2000}
       RCON_INFO_INTERVAL_MS: ${RCON_INFO_INTERVAL_MS:-5000}
       EXTERNAL_HOST_PRIVATE_ALLOWLIST: ${EXTERNAL_HOST_PRIVATE_ALLOWLIST:-}
@@ -357,8 +354,6 @@ services:
       CHAT_COMMAND_INVOCATIONS_RETENTION_DAYS: ${CHAT_COMMAND_INVOCATIONS_RETENTION_DAYS:-90}
       AUTOMATION_RUNS_RETENTION_DAYS: ${AUTOMATION_RUNS_RETENTION_DAYS:-90}
       MEDIA_UPLOAD_TOKENS_RETENTION_DAYS: ${MEDIA_UPLOAD_TOKENS_RETENTION_DAYS:-7}
-      BAN_APPEAL_IP_AFTER_DECISION_DAYS: ${BAN_APPEAL_IP_AFTER_DECISION_DAYS:-30}
-      BAN_APPEAL_IP_AFTER_SUBMISSION_DAYS: ${BAN_APPEAL_IP_AFTER_SUBMISSION_DAYS:-90}
       CHAT_MESSAGES_RETENTION_MONTHS: ${CHAT_MESSAGES_RETENTION_MONTHS:-0}
       COMBAT_EVENTS_RETENTION_MONTHS: ${COMBAT_EVENTS_RETENTION_MONTHS:-0}
       PLAYER_SESSIONS_RETENTION_MONTHS: ${PLAYER_SESSIONS_RETENTION_MONTHS:-0}
@@ -380,14 +375,6 @@ services:
       VIP_RENEWAL_INTERVAL_MS: ${VIP_RENEWAL_INTERVAL_MS:-3600000}
     depends_on: *needs-postgres-redis
 
-  worker-seed-reward:
-    <<: *worker
-    networks: [data]
-    environment:
-      <<: *panel-env
-      SEED_REWARD_INTERVAL_MS: ${SEED_REWARD_INTERVAL_MS:-86400000}
-    depends_on: *needs-postgres-redis
-
   # INT-1 (#76): gradually enriches stale player records from Steam without
   # coupling the sweep to API requests or user logins. No key means a safe
   # no-op while heartbeat stays visible.
@@ -400,39 +387,11 @@ services:
       STEAM_REFRESH_INTERVAL_MS: ${STEAM_REFRESH_INTERVAL_MS:-3600000}
     depends_on: *needs-postgres-redis
 
-  # VIDEO-4 (#160): fans published media out to YouTube/Telegram. Both
-  # destinations are optional — with no credentials the worker simply defers
-  # every publication instead of failing it, so it is safe to run unconfigured.
-  worker-media-publisher:
-    <<: *worker
-    networks: [data, egress]
-    environment:
-      <<: *panel-env
-      MEDIA_STORAGE_DIR: /var/lib/squad-panel/media
-      MEDIA_PUBLISHER_INTERVAL_MS: ${MEDIA_PUBLISHER_INTERVAL_MS:-60000}
-      MEDIA_PUBLISHER_BATCH_SIZE: ${MEDIA_PUBLISHER_BATCH_SIZE:-3}
-      # YouTube Data API v3 OAuth (all three required, or YouTube stays off).
-      YOUTUBE_CLIENT_ID: ${YOUTUBE_CLIENT_ID:-}
-      YOUTUBE_CLIENT_SECRET: ${YOUTUBE_CLIENT_SECRET:-}
-      YOUTUBE_REFRESH_TOKEN: ${YOUTUBE_REFRESH_TOKEN:-}
-      # Telegram bot (both required, or Telegram stays off).
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
-      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
-    # Unprivileged (x-worker): it deletes the media files it has published
-    # through group write on their directories, which the api creates
-    # group-writable and media-permissions fixes up for older ones.
-    volumes:
-      - media_data:/var/lib/squad-panel/media
-    depends_on:
-      <<: *needs-postgres-redis
-      media-permissions:
-        condition: service_completed_successfully
-
-  # One-shot (#157) that runs on every `up`, before worker-media-publisher:
-  # gives the media volume to the panel group and makes its directories
-  # group-writable, so the unprivileged publisher can delete what it published
-  # (directories from before the api created them group-writable, a restore,
-  # or rebuild.sh). Idempotent, and it touches only entries that are off.
+  # One-shot (#157) that runs on every `up`, before the api: gives the media
+  # volume to the panel group and makes its directories group-writable, so the
+  # unprivileged api can write and delete files in directories a uid-0 api
+  # created (directories from before the api created them group-writable, a
+  # restore, or rebuild.sh). Idempotent, and it touches only entries that are off.
   # Owners stay as they are, so a release whose services run as uid 0 still
   # owns everything it wrote and keeps working after a rollback. It exits once
   # done, so scripts/deploy-stand.sh does not wait for it to become healthy.
@@ -554,7 +513,6 @@ services:
     environment:
       <<: *panel-env
       PANEL_BRIDGE_SOCKET: /run/panel-host-bridge/bridge.sock
-      ROTATION_PROFILE_APPLY_HOUR: ${ROTATION_PROFILE_APPLY_HOUR:-4}
       PANEL_PUBLIC_URL: ${PANEL_PUBLIC_URL:-https://squad-panel.lan}
       SCHEDULER_INTERVAL_MS: ${SCHEDULER_INTERVAL_MS:-30000}
       SCHEDULER_RUN_RETENTION_DAYS: ${SCHEDULER_RUN_RETENTION_DAYS:-30}

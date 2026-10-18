@@ -95,4 +95,29 @@ describe('FileList', () => {
       'true',
     );
   });
+
+  it('marks a file that is not on disk apart from one the panel could not read', () => {
+    render(
+      <FileList
+        files={[
+          { name: 'MOTD.cfg', size: 0, sha256: null, behavior: 'hot_reload', exists: false },
+          {
+            name: 'Server.cfg',
+            size: 0,
+            sha256: null,
+            behavior: 'requires_restart',
+            exists: false,
+            unreadable: true,
+          },
+        ]}
+        selected={null}
+        driftItems={[]}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('MOTD.cfg').closest('button')?.textContent).toContain('нет файла');
+    const unreadable = screen.getByText('Server.cfg').closest('button')?.textContent;
+    expect(unreadable).toContain('не читается');
+    expect(unreadable).not.toContain('нет файла');
+  });
 });

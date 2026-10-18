@@ -250,20 +250,6 @@ audit hook writes after a mutating request.
 | GET | `/api/v1/integrations/geoip` | `integration:manage` | — |
 | PUT | `/api/v1/integrations/geoip` | `integration:manage` | `integration.geoip.update` on `geoip_settings` |
 
-## issues
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/issues/labels` | `issue:view` | — |
-| POST | `/api/v1/issues` | `issue:view` | `issue.create` on `issue` |
-| GET | `/api/v1/issues` | `issue:view` | — |
-| GET | `/api/v1/issues/:id` | `issue:view` | — |
-| PATCH | `/api/v1/issues/:id` | `issue:view` | `issue.update` on `issue` |
-| POST | `/api/v1/issues/:id/comments` | `issue:view` | `issue.comment.create` on `issue` |
-| POST | `/api/v1/issues/:id/links` | `issue:view` | `issue.link.create` on `issue` |
-| DELETE | `/api/v1/issues/:id/links/:linkId` | `issue:view` | `issue.link.delete` on `issue` |
-| GET | `/api/v1/players/:playerId/issues` | `issue:view` | — |
-
 ## layers
 
 | Method | Path | Access | Audit |
@@ -338,15 +324,14 @@ audit hook writes after a mutating request.
 | DELETE | `/api/v1/media/:id/links` | signed in | `media.link.detach` on `media_link` |
 | GET | `/api/v1/players/:playerId/media` | `player:view` | — |
 
-## media-publications
+## media-timecodes
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| POST | `/api/v1/media/:id/publications` | role flag `canManageMedia` | `media.publish` on `media_file` |
-| GET | `/api/v1/media/:id/publications` | `player:view` | — |
-| DELETE | `/api/v1/media/:id/publications/:destination` | role flag `canManageMedia` | `media.publish.delete` on `media_file` |
-| GET | `/api/v1/integrations/media-publishing` | `player:view` | — |
-| PATCH | `/api/v1/integrations/media-publishing` | role flag `canManageMedia` | `media.publish.settings.update` on `media_publish_settings` |
+| GET | `/api/v1/media/:id/timecodes` | `player:view` | — |
+| POST | `/api/v1/media/:id/timecodes` | `player:view` | `media.timecode.create` on `media_timecode` |
+| PATCH | `/api/v1/media/:id/timecodes/:timecodeId` | `player:view` | `media.timecode.update` on `media_timecode` |
+| DELETE | `/api/v1/media/:id/timecodes/:timecodeId` | `player:view` | `media.timecode.delete` on `media_timecode` |
 
 ## media-upload-tokens
 
@@ -601,8 +586,8 @@ audit hook writes after a mutating request.
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| GET | `/api/v1/servers/:id/configs` | `server:view` | — |
-| GET | `/api/v1/servers/:id/configs/:name` | `server:view` | — |
+| GET | `/api/v1/servers/:id/configs` | `config:view` | — |
+| GET | `/api/v1/servers/:id/configs/:name` | `config:view` | — |
 | PUT | `/api/v1/servers/:id/configs/:name` | `config:edit` | `server.config.write` on `server` |
 | GET | `/api/v1/servers/:id/configs/:name/history` | `config:view` | — |
 | GET | `/api/v1/servers/:id/configs/:name/versions/:vid` | `config:view` | — |
@@ -684,23 +669,6 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | GET | `/api/v1/servers/:id/roster` | `server:view` | — |
 
-## server-rotation-calendar
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/servers/:id/rotation-schedule` | `server:view` | — |
-| POST | `/api/v1/servers/:id/rotation-schedule` | squad permission `changemap` | `server.rotation_schedule.create` on `rotation_schedule` |
-| PATCH | `/api/v1/servers/:id/rotation-schedule/:entryId` | squad permission `changemap` | `server.rotation_schedule.update` on `rotation_schedule` |
-| DELETE | `/api/v1/servers/:id/rotation-schedule/:entryId` | squad permission `changemap` | `server.rotation_schedule.delete` on `rotation_schedule` |
-| PUT | `/api/v1/servers/:id/rotation-profiles` | squad permission `changemap` | `server.rotation_profiles.replace` on `server` |
-
-## server-rotation
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/servers/:id/rotation` | `server:view` | — |
-| PUT | `/api/v1/servers/:id/rotation` | squad permission `changemap` | `server.rotation.write` on `server` |
-
 ## server-scheduled-tasks
 
 | Method | Path | Access | Audit |
@@ -710,13 +678,6 @@ audit hook writes after a mutating request.
 | POST | `/api/v1/servers/:id/scheduled-tasks` | signed in | `server.scheduled_task.create` on `scheduled_task` |
 | PATCH | `/api/v1/servers/:id/scheduled-tasks/:taskId` | signed in | `server.scheduled_task.update` on `scheduled_task` |
 | DELETE | `/api/v1/servers/:id/scheduled-tasks/:taskId` | signed in | `server.scheduled_task.delete` on `scheduled_task` |
-
-## server-seed-notifications
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/seed-subscriptions` | `server:view` | — |
-| PUT | `/api/v1/servers/:id/seed-subscription` | `server:view` | `seed.subscription.update` on `server` |
 
 ## server-seeding
 

@@ -46,7 +46,7 @@ afterAll(async () => {
 });
 
 describeIfDb('journal retention in the hourly tick', () => {
-  it('prunes expired journal rows, keeps fresh and referenced ones, and clears old appeal IPs', async () => {
+  it('prunes expired journal rows, keeps fresh and referenced ones', async () => {
     const ruleId = randomUUID();
     await sql`INSERT INTO alert_rules (id, name, type) VALUES (${ruleId}, 'retention', 'custom')`;
     const alert = {
@@ -119,22 +119,6 @@ describeIfDb('journal retention in the hourly tick', () => {
       VALUES (${randomUUID()}, 'image', 'a.png', 'image/png', 1, ${`sha-${token.referenced}`},
               'a/a.png', ${token.referenced})`;
 
-    const appeal = {
-      decidedLongAgo: randomUUID(),
-      submittedLongAgo: randomUUID(),
-      fresh: randomUUID(),
-    };
-    await sql.unsafe(`
-      INSERT INTO ban_appeals
-        (id, steam_id64, body, status, tracking_token_hash, submitter_ip, created_at, decided_at)
-      VALUES
-        ('${appeal.decidedLongAgo}', 76561190000077711, 'appeal', 'rejected', 'r1-${appeal.decidedLongAgo}',
-         '203.0.113.1', now() - interval '60 days', now() - interval '31 days'),
-        ('${appeal.submittedLongAgo}', 76561190000077712, 'appeal', 'rejected', 'r2-${appeal.submittedLongAgo}',
-         '203.0.113.2', now() - interval '91 days', NULL),
-        ('${appeal.fresh}', 76561190000077713, 'appeal', 'rejected', 'r3-${appeal.fresh}',
-         '203.0.113.3', now() - interval '10 days', now() - interval '5 days')`);
-
     await runPartitionTick({ sql, diag: { emit: vi.fn(async () => undefined) } });
 
     expect(await ids('alert_events')).toEqual(
@@ -145,15 +129,6 @@ describeIfDb('journal retention in the hourly tick', () => {
     expect(await ids('chat_command_invocations')).toEqual([invocation.recent]);
     expect(await ids('automation_runs')).toEqual([automationRun.recent]);
     expect(await ids('media_upload_tokens')).toEqual([token.referenced, token.live].sort());
-    const ips = await sql<{ id: string; ip: string | null }[]>`
-      SELECT id::text AS id, host(submitter_ip) AS ip FROM ban_appeals
-      WHERE id IN (${appeal.decidedLongAgo}, ${appeal.submittedLongAgo}, ${appeal.fresh})
-      ORDER BY created_at`;
-    expect(Object.fromEntries(ips.map((row) => [row.id, row.ip]))).toEqual({
-      [appeal.decidedLongAgo]: null,
-      [appeal.submittedLongAgo]: null,
-      [appeal.fresh]: '203.0.113.3',
-    });
   });
 
   it('works off a backlog larger than one batch in a single tick', async () => {

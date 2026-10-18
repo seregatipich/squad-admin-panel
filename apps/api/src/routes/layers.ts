@@ -22,8 +22,8 @@ function serialize(row: LayerDbRow): LayerRow {
 }
 
 /**
- * Layer catalog powering the rotation editor, the current/next-map widget and the rotation
- * calendar. Read-only for now: rows come from the static fallback dataset applied by migration
+ * Layer catalog powering the current/next-map widget and its set-next / change-map pickers.
+ * Read-only for now: rows come from the static fallback dataset applied by migration
  * 0042.
  */
 const layersRoutes: FastifyPluginAsync = async (app) => {

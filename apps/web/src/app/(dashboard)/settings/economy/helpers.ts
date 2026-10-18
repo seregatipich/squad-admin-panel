@@ -2,8 +2,6 @@ import type { EconomySettingsResponse, VipTierResponse } from '@squad/shared-typ
 
 const COEFFICIENT_MIN = 0;
 const COEFFICIENT_MAX = 1000;
-export const SEED_THRESHOLD_MIN = 0;
-export const SEED_THRESHOLD_MAX = 100;
 // VIP expiry reminder bounds; mirror the zod schema in apps/api/src/routes/settings-economy.ts.
 const VIP_EXPIRY_WINDOW_DAYS_MIN = 1;
 const VIP_EXPIRY_WINDOW_DAYS_MAX = 90;
@@ -15,8 +13,6 @@ export type EconomySettings = EconomySettingsResponse;
 export interface EconomyFormState {
   kOnline: string;
   kBoost: string;
-  kSeed: string;
-  seedThreshold: string;
   economyEnabled: boolean;
   /** Comma-separated reminder windows in days, e.g. `7, 3, 1`. */
   vipExpiryWindows: string;
@@ -26,16 +22,14 @@ export interface EconomyFormState {
 interface EconomyPutBody {
   k_online: number;
   k_boost: number;
-  k_seed: number;
-  seed_threshold: number;
   economy_enabled: boolean;
   vip_expiry_windows_days: number[];
   vip_expiry_warn_in_game: boolean;
 }
 
 export const COEFFICIENT_FIELDS: Array<{
-  key: 'kOnline' | 'kBoost' | 'kSeed';
-  apiKey: 'k_online' | 'k_boost' | 'k_seed';
+  key: 'kOnline' | 'kBoost';
+  apiKey: 'k_online' | 'k_boost';
   label: string;
   hint: string;
 }> = [
@@ -43,7 +37,7 @@ export const COEFFICIENT_FIELDS: Array<{
     key: 'kOnline',
     apiKey: 'k_online',
     label: 'Коэффициент онлайна (k_online)',
-    hint: 'Бонусы за час обычного онлайна на сервере.',
+    hint: 'Бонусы за час онлайна на сервере, включая время сидинга.',
   },
   {
     key: 'kBoost',
@@ -51,20 +45,12 @@ export const COEFFICIENT_FIELDS: Array<{
     label: 'Коэффициент буста (k_boost)',
     hint: 'Бонусы за час с активным бустом сервера.',
   },
-  {
-    key: 'kSeed',
-    apiKey: 'k_seed',
-    label: 'Коэффициент сида (k_seed)',
-    hint: 'Бонусы за час сид-онлайна (пустой сервер).',
-  },
 ];
 
 export function settingsToForm(settings: EconomySettings): EconomyFormState {
   return {
     kOnline: String(settings.k_online),
     kBoost: String(settings.k_boost),
-    kSeed: String(settings.k_seed),
-    seedThreshold: String(settings.seed_threshold),
     economyEnabled: settings.economy_enabled,
     vipExpiryWindows: settings.vip_expiry_windows_days.join(', '),
     vipExpiryWarnInGame: settings.vip_expiry_warn_in_game,
@@ -77,15 +63,6 @@ function parseCoefficient(raw: string): number | null {
   const value = Number(trimmed);
   if (!Number.isFinite(value)) return null;
   if (value < COEFFICIENT_MIN || value > COEFFICIENT_MAX) return null;
-  return value;
-}
-
-function parseSeedThreshold(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (trimmed === '') return null;
-  if (!/^\d+$/.test(trimmed)) return null;
-  const value = Number.parseInt(trimmed, 10);
-  if (value < SEED_THRESHOLD_MIN || value > SEED_THRESHOLD_MAX) return null;
   return value;
 }
 
@@ -118,28 +95,16 @@ export function validateEconomyForm(form: EconomyFormState): EconomyValidation {
   const errors: Partial<Record<keyof EconomyFormState, string>> = {};
   const kOnline = parseCoefficient(form.kOnline);
   const kBoost = parseCoefficient(form.kBoost);
-  const kSeed = parseCoefficient(form.kSeed);
-  const seedThreshold = parseSeedThreshold(form.seedThreshold);
   const vipExpiryWindows = parseVipExpiryWindows(form.vipExpiryWindows);
 
   const coefficientError = `Введите число от ${COEFFICIENT_MIN} до ${COEFFICIENT_MAX}.`;
   if (kOnline === null) errors.kOnline = coefficientError;
   if (kBoost === null) errors.kBoost = coefficientError;
-  if (kSeed === null) errors.kSeed = coefficientError;
-  if (seedThreshold === null) {
-    errors.seedThreshold = `Введите целое число от ${SEED_THRESHOLD_MIN} до ${SEED_THRESHOLD_MAX}.`;
-  }
   if (vipExpiryWindows === null) {
     errors.vipExpiryWindows = `Введите от 1 до ${VIP_EXPIRY_WINDOWS_MAX_COUNT} целых чисел от ${VIP_EXPIRY_WINDOW_DAYS_MIN} до ${VIP_EXPIRY_WINDOW_DAYS_MAX} через запятую.`;
   }
 
-  if (
-    kOnline === null ||
-    kBoost === null ||
-    kSeed === null ||
-    seedThreshold === null ||
-    vipExpiryWindows === null
-  ) {
+  if (kOnline === null || kBoost === null || vipExpiryWindows === null) {
     return { ok: false, errors };
   }
 
@@ -148,8 +113,6 @@ export function validateEconomyForm(form: EconomyFormState): EconomyValidation {
     value: {
       k_online: kOnline,
       k_boost: kBoost,
-      k_seed: kSeed,
-      seed_threshold: seedThreshold,
       economy_enabled: form.economyEnabled,
       vip_expiry_windows_days: vipExpiryWindows,
       vip_expiry_warn_in_game: form.vipExpiryWarnInGame,

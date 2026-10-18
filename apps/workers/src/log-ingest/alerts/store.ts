@@ -33,9 +33,9 @@ import { type AlertSinkDeps, deliverAlert } from './sink.js';
  * Only log-derived events reach this module — worker-log-ingest calls it from
  * its per-line pipeline. `custom` rules whose `eventKind` is produced outside
  * the log (`bansync.failed`, `externalban.matched`, `alt.ban_evasion_suspected`,
- * `reports.spam_flagged`, seed notifications) keep being raised by their own
- * producers; none of those kinds is ever emitted by the log parser, so a rule
- * never fires twice for one occurrence.
+ * `reports.spam_flagged`) keep being raised by their own producers; none of
+ * those kinds is ever emitted by the log parser, so a rule never fires twice
+ * for one occurrence.
  */
 
 const DEFAULT_TTL_MS = 15_000;

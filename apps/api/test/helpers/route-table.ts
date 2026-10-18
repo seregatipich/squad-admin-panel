@@ -53,7 +53,7 @@ const inert: object = new Proxy(() => undefined, {
 
 /**
  * A chainable, awaitable no-op standing in for `app.db`: route modules that
- * seed rows while registering (issues.ts → `ensureSystemIssueLabels`) resolve
+ * seed rows while registering (marks.ts → `ensureMarkTypes`) resolve
  * every query chain to an empty result instead of needing a live database.
  */
 function inertDb(): unknown {

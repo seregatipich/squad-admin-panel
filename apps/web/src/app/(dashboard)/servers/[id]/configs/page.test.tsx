@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { useRouter } from 'next/navigation';
 import { Suspense, useEffect, useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
@@ -94,6 +95,8 @@ vi.mock('next/dynamic', () => ({
   default: () =>
     function MonacoStub(props: {
       value?: string;
+      original?: string;
+      modified?: string;
       options?: { readOnly?: boolean };
       onChange?: (v: string | undefined) => void;
       onMount?: (editor: unknown, monaco: unknown) => void;
@@ -111,6 +114,8 @@ vi.mock('next/dynamic', () => ({
           data-testid="monaco-stub"
           data-readonly={String(Boolean(props.options?.readOnly))}
           data-value={props.value ?? ''}
+          data-original={props.original}
+          data-modified={props.modified}
         />
       );
     },
@@ -120,7 +125,8 @@ import ConfigsPage from './page';
 
 const WRITE_PERMISSIONS = ['config:edit', 'config:rollback'];
 
-const MANAGED_ROTATION_CONTENT = [
+/** A LayerRotation.cfg still carrying the markers the removed rotation page wrote (#206). */
+const LEGACY_ROTATION_CONTENT = [
   '// operator header',
   '//SQUAD-PANEL BEGIN — не редактировать вручную',
   'Yehorivka RAAS v11',
@@ -180,11 +186,14 @@ interface DriftItemFixture {
   tip_version_id: string | null;
 }
 
+/** One row of `GET …/configs/:name/history`, in the shape the API answers with. */
 interface VersionFixture {
   id: string;
   sha256: string;
-  author_user_id: string | null;
-  author_email: string | null;
+  parent_version_id: string | null;
+  author_player_id: string | null;
+  author_canonical_name: string;
+  author_ip: string | null;
   message: string | null;
   size: number;
   created_at: string;
@@ -405,20 +414,19 @@ describe('ConfigsPage', () => {
     expect(typeof ConfigsPage).toBe('function');
   });
 
-  it('renders LayerRotation.cfg read-only with a managed-segment banner when it contains the markers', async () => {
-    mockFetch('LayerRotation.cfg', MANAGED_ROTATION_CONTENT, 'rotation');
+  // Map rotation is edited only in this editor (#206): old panel markers no longer lock the file.
+  it('edits LayerRotation.cfg like any other file, even with the old panel markers', async () => {
+    mockFetch('LayerRotation.cfg', LEGACY_ROTATION_CONTENT, 'rotation');
     await renderPage();
     const fileButton = await screen.findByText('LayerRotation.cfg');
     await act(async () => {
       fileButton.click();
     });
     await screen.findByTestId('monaco-stub');
-    expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-readonly', 'true');
-    expect(screen.getByText(/управляется панелью/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '«Ротация»' })).toHaveAttribute(
-      'href',
-      '/servers/abc/rotation',
-    );
+    expect(screen.queryByText(/управляется панелью/)).not.toBeInTheDocument();
+
+    await startEditing();
+    expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-readonly', 'false');
   });
 
   it('opens a plain config file read-only with no banner, and «Изменить» makes it editable', async () => {
@@ -684,9 +692,9 @@ describe('ConfigsPage — режим просмотра и правки', () => 
   });
 
   it('файл под управлением панели не получает кнопку «Изменить» вовсе', async () => {
-    mockFetch('LayerRotation.cfg', MANAGED_ROTATION_CONTENT, 'rotation');
+    mockFetch('License.cfg', PLAIN_CONFIG_CONTENT, 'requires_restart');
     await renderPage();
-    await openFile('LayerRotation.cfg');
+    await openFile('License.cfg');
 
     expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-readonly', 'true');
     expect(screen.queryByRole('button', { name: EDIT })).not.toBeInTheDocument();
@@ -1050,8 +1058,10 @@ describe('ConfigsPage — вкладки и история версий', () => 
   const VERSION: VersionFixture = {
     id: 'ver-0001',
     sha256: 'abcdef0123456789',
-    author_user_id: 'u1',
-    author_email: 'admin@example.com',
+    parent_version_id: null,
+    author_player_id: 'player-1',
+    author_canonical_name: 'Ivan_Admin',
+    author_ip: null,
     message: 'поднял лимит игроков',
     size: 42,
     created_at: '2026-07-26T10:00:00.000Z',
@@ -1073,7 +1083,9 @@ describe('ConfigsPage — вкладки и история версий', () => 
 
     expect(screen.getByRole('table', { name: 'История версий файла' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Автор' })).toBeInTheDocument();
-    expect(screen.getByText('admin@example.com')).toBeInTheDocument();
+    // Regression: the column read `author_email`, a field the API never sends, so every row
+    // showed «—» instead of who made the change.
+    expect(screen.getByText('Ivan_Admin')).toBeInTheDocument();
   });
 
   it('пустая история объявляется отдельным состоянием, а не пустой таблицей', async () => {
@@ -1383,8 +1395,10 @@ describe('ConfigsPage — состояние файла и защита прав
   const VERSION: VersionFixture = {
     id: 'ver-0001',
     sha256: 'abcdef0123456789',
-    author_user_id: 'u1',
-    author_email: 'admin@example.com',
+    parent_version_id: null,
+    author_player_id: 'player-1',
+    author_canonical_name: 'Ivan_Admin',
+    author_ip: null,
     message: 'правка',
     size: 42,
     created_at: '2026-07-26T10:00:00.000Z',
@@ -1437,8 +1451,8 @@ describe('ConfigsPage — состояние файла и защита прав
     await act(async () => {
       screen.getByRole('tab', { name: 'История' }).click();
     });
-    await clickButton('Сравнить');
-    expect(await screen.findByText(/Сравнение: v/)).toBeInTheDocument();
+    await clickButton('Сравнить с текущей');
+    expect(await screen.findByText(/Сравнение: версия/)).toBeInTheDocument();
 
     await act(async () => {
       screen.getByText('MOTD.cfg').click();
@@ -1447,7 +1461,7 @@ describe('ConfigsPage — состояние файла и защита прав
       screen.getByRole('tab', { name: 'История' }).click();
     });
 
-    expect(screen.queryByText(/Сравнение: v/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Сравнение: версия/)).not.toBeInTheDocument();
   });
 
   it('предупреждает о потере правок при восстановлении версии', async () => {
@@ -1487,14 +1501,17 @@ describe('ConfigsPage — состояние файла и защита прав
  * делает чужая запись, а `onPut`/`onPost` решают, чем ответить на изменение.
  */
 interface ScriptedDisk {
-  [name: string]: { content: string; sha256: string } | null;
+  /** `null` — the file is not on disk (404); `'unreadable'` — the bridge read fails (502). */
+  [name: string]: { content: string; sha256: string } | null | 'unreadable';
 }
 
 const VERSION_FIXTURE: VersionFixture = {
   id: 'ver-0001',
   sha256: 'abcdef0123456789',
-  author_user_id: 'u1',
-  author_email: 'admin@example.com',
+  parent_version_id: null,
+  author_player_id: 'player-1',
+  author_canonical_name: 'Ivan_Admin',
+  author_ip: null,
   message: 'правка',
   size: 42,
   created_at: '2026-07-26T10:00:00.000Z',
@@ -1529,10 +1546,11 @@ function installScriptedFetch(opts: {
         return json({
           items: Object.entries(opts.disk).map(([name, file]) => ({
             name,
-            size: file?.content.length ?? 0,
-            sha256: file?.sha256 ?? null,
+            size: typeof file === 'object' ? (file?.content.length ?? 0) : 0,
+            sha256: typeof file === 'object' ? (file?.sha256 ?? null) : null,
             behavior: 'hot_reload',
-            exists: file !== null,
+            exists: typeof file === 'object' && file !== null,
+            unreadable: file === 'unreadable',
           })),
         });
       }
@@ -1545,6 +1563,7 @@ function installScriptedFetch(opts: {
         return opts.onPut ? opts.onPut(name, body) : json({ unchanged: false, sha256: 'saved' });
       }
       const file = opts.disk[name];
+      if (file === 'unreadable') return json({ error: 'bridge_read_failed' }, 502);
       if (!file) return json({ error: 'file_not_found' }, 404);
       return json({ name, ...file, behavior: 'hot_reload' });
     }),
@@ -1736,7 +1755,7 @@ describe('ConfigsPage — файл, который не удалось проч�
     installScriptedFetch({
       disk: {
         'Server.cfg': { content: 'server text\n', sha256: 'a' },
-        'MOTD.cfg': null,
+        'MOTD.cfg': 'unreadable',
       },
     });
     await renderPage();
@@ -1751,7 +1770,43 @@ describe('ConfigsPage — файл, который не удалось проч�
     expect(screen.queryByTestId('monaco-stub')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Изменить' })).not.toBeInTheDocument();
     expect(screen.getByText('Не удалось открыть файл')).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('Файла нет на диске.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Панель не смогла прочитать файл');
+    expect(screen.getByText('не читается')).toBeInTheDocument();
+  });
+});
+
+describe('ConfigsPage — файла нет на диске', () => {
+  it('открывает пустой редактор, а сохранение создаёт файл без базового sha', async () => {
+    const calls = installScriptedFetch({
+      disk: {
+        'Server.cfg': { content: 'server text\n', sha256: 'a' },
+        'MOTD.cfg': null,
+      },
+    });
+    await renderPage();
+    await openFile('Server.cfg');
+    expect(screen.getByText('нет файла')).toBeInTheDocument();
+
+    await act(async () => {
+      screen.getByText('MOTD.cfg').click();
+    });
+    await act(async () => {});
+
+    // Regression: a missing file was a dead end («Не удалось открыть файл»), although
+    // saving it is how an operator creates it.
+    expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-value', '');
+    expect(screen.getByTestId('missing-file-notice')).toHaveTextContent('сохранение создаст файл');
+    expect(screen.queryByText('Не удалось открыть файл')).not.toBeInTheDocument();
+
+    await startEditing();
+    await act(async () => {
+      editorCapture.onChange?.('Welcome\n');
+    });
+    await clickButton('Сохранить');
+
+    const [put] = putBodies(calls);
+    expect(put).toEqual({ content: 'Welcome\n' });
+    expect(screen.queryByTestId('missing-file-notice')).not.toBeInTheDocument();
   });
 });
 
@@ -1973,5 +2028,223 @@ describe('ConfigsPage — подсветка managed-сегмента после
 
     expect(editorCapture.decorations).toHaveLength(1);
     expect(editorCapture.decorations[0]?.options.className).toBe('squad-managed-segment');
+  });
+});
+
+describe('ConfigsPage — итог записи в живой сервер', () => {
+  async function saveWith(reload: unknown, permissions = WRITE_PERMISSIONS) {
+    installScriptedFetch({
+      disk: { 'Server.cfg': { content: 'base\n', sha256: 'a' } },
+      permissions,
+      onPut: () =>
+        new Response(
+          JSON.stringify({ behavior: 'hot_reload', unchanged: false, sha256: 'b', reload }),
+          { status: 200 },
+        ),
+    });
+    await renderPage();
+    await openFile('Server.cfg');
+    await startEditing();
+    await act(async () => {
+      editorCapture.onChange?.('base\nMaxPlayers=100\n');
+    });
+    await clickButton('Сохранить');
+  }
+
+  it('говорит «применено» только когда сервер подтвердил перечитывание', async () => {
+    await saveWith({ applied: true, via: 'worker-rcon', command: 'AdminReloadServerConfig' });
+
+    expect(screen.getByText('Сохранено и применено: сервер перечитал конфиги')).toBeInTheDocument();
+    expect(screen.queryByTestId('write-warning')).not.toBeInTheDocument();
+  });
+
+  it('предупреждает, что правка не дошла до игры, если RCON не ответил, и предлагает рестарт', async () => {
+    // Regression: the page said «Squad перечитает в течение ~60 секунд» whatever the API
+    // reported, so a failed reload looked like a success.
+    await saveWith({ applied: false, reason: 'rcon_failed', detail: 'timeout' }, [
+      ...WRITE_PERMISSIONS,
+      'server:restart',
+    ]);
+
+    const warning = screen.getByTestId('write-warning');
+    expect(warning).toHaveTextContent('сервер не подтвердил перечитывание конфигов (timeout)');
+    expect(within(warning).getByRole('button', { name: 'Рестарт сервера' })).toBeInTheDocument();
+  });
+
+  it('для остановленного сервера говорит, что файл прочитается при запуске', async () => {
+    await saveWith({ applied: false, reason: 'not_running', detail: 'stopped' });
+
+    expect(
+      screen.getByText('Сохранено — сервер не запущен, файл прочитается при запуске'),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('ConfigsPage — внешний сервер и нет права на чтение', () => {
+  function installListAnswer(status: number, body: unknown) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url.endsWith('/api/v1/me')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ permissions: [] }), { status: 200 }),
+          );
+        }
+        return Promise.resolve(new Response(JSON.stringify(body), { status }));
+      }),
+    );
+  }
+
+  it('объясняет, почему у внешнего сервера нет файлов, без «Повторить» и пустого списка', async () => {
+    installListAnswer(409, { error: 'external_server', message: 'hosted outside the panel' });
+    await renderPage();
+    await act(async () => {});
+
+    expect(await screen.findByText('Файлы этого сервера панели недоступны')).toBeInTheDocument();
+    expect(screen.getByText(/Сервер внешний/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Повторить' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Файл не выбран')).not.toBeInTheDocument();
+    expect(screen.queryByText('Файлы')).not.toBeInTheDocument();
+  });
+
+  it('называет недостающее право config:view вместо ошибки запроса', async () => {
+    installListAnswer(403, { error: 'forbidden' });
+    await renderPage();
+    await act(async () => {});
+
+    expect(await screen.findByText('Нет доступа к конфигам')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('ConfigsPage — изменение файла на диске', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    Reflect.deleteProperty(document, 'visibilityState');
+  });
+
+  async function openWithChangingDisk() {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    const disk: ScriptedDisk = { 'Server.cfg': { content: 'one\n', sha256: 'sha-1' } };
+    installScriptedFetch({ disk });
+    await renderPage();
+    await openFile('Server.cfg');
+    disk['Server.cfg'] = { content: 'two\n', sha256: 'sha-2' };
+  }
+
+  async function nextPoll() {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8000);
+    });
+  }
+
+  it('без правок просто показывает новую версию, не задавая вопросов', async () => {
+    await openWithChangingDisk();
+
+    await nextPoll();
+
+    expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-value', 'two\n');
+    expect(screen.queryByTestId('external-change-banner')).not.toBeInTheDocument();
+    expect(screen.getByText('Файл обновлён: на диске появилась новая версия')).toBeInTheDocument();
+  });
+
+  it('с правками оставляет их и спрашивает, что делать с версией с диска', async () => {
+    await openWithChangingDisk();
+    await startEditing();
+    await act(async () => {
+      editorCapture.onChange?.('one\nmine\n');
+    });
+
+    await nextPoll();
+
+    expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-value', 'one\nmine\n');
+    expect(screen.getByTestId('external-change-banner')).toBeInTheDocument();
+  });
+});
+
+describe('ConfigsPage — уход со страницы с несохранёнными правками', () => {
+  afterEach(() => {
+    document.querySelectorAll('[data-testid="outside-link"]').forEach((node) => {
+      node.remove();
+    });
+  });
+
+  function addLink(href: string): HTMLAnchorElement {
+    const link = document.createElement('a');
+    link.href = href;
+    link.textContent = 'Обзор';
+    link.dataset.testid = 'outside-link';
+    document.body.append(link);
+    return link;
+  }
+
+  async function editServerCfg() {
+    installScriptedFetch({ disk: { 'Server.cfg': { content: 'base\n', sha256: 'a' } } });
+    await renderPage();
+    await openFile('Server.cfg');
+    await startEditing();
+    await act(async () => {
+      editorCapture.onChange?.('base\nmine\n');
+    });
+  }
+
+  it('перехватывает переход по ссылке внутри панели и уходит только после согласия', async () => {
+    const push = vi.fn();
+    vi.mocked(useRouter).mockReturnValue({ push, refresh: vi.fn() } as never);
+    await editServerCfg();
+    const link = addLink('/servers/abc');
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+
+    await act(async () => {
+      link.dispatchEvent(click);
+    });
+
+    expect(click.defaultPrevented).toBe(true);
+    expect(screen.getByText('Уйти со страницы?')).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+    await confirmDialog('Уйти без сохранения');
+    expect(push).toHaveBeenCalledWith('/servers/abc');
+  });
+
+  it('не мешает переходу, когда правок нет', async () => {
+    installScriptedFetch({ disk: { 'Server.cfg': { content: 'base\n', sha256: 'a' } } });
+    await renderPage();
+    await openFile('Server.cfg');
+    const link = addLink('/servers/abc');
+    let defaultPrevented = true;
+    link.addEventListener('click', (event) => {
+      defaultPrevented = event.defaultPrevented;
+      event.preventDefault();
+    });
+
+    await act(async () => {
+      link.click();
+    });
+
+    expect(defaultPrevented).toBe(false);
+    expect(screen.queryByText('Уйти со страницы?')).not.toBeInTheDocument();
+  });
+});
+
+describe('ConfigsPage — просмотр правок перед сохранением', () => {
+  it('«Показать изменения» сравнивает сохранённый текст с правками, «К правке» возвращает редактор', async () => {
+    installScriptedFetch({ disk: { 'Server.cfg': { content: 'base\n', sha256: 'a' } } });
+    await renderPage();
+    await openFile('Server.cfg');
+    await startEditing();
+    expect(screen.getByRole('button', { name: 'Показать изменения' })).toBeDisabled();
+
+    await act(async () => {
+      editorCapture.onChange?.('base\nmine\n');
+    });
+    await clickButton('Показать изменения');
+
+    const diff = within(screen.getByTestId('pending-changes-diff')).getByTestId('monaco-stub');
+    expect(diff).toHaveAttribute('data-original', 'base\n');
+    expect(diff).toHaveAttribute('data-modified', 'base\nmine\n');
+
+    await clickButton('К правке');
+    expect(screen.queryByTestId('pending-changes-diff')).not.toBeInTheDocument();
   });
 });

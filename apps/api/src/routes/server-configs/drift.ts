@@ -118,7 +118,9 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
           })
         ).content;
       } catch (err) {
-        return reply.code(404).send({ error: 'file_not_found', detail: (err as Error).message });
+        if (isFileNotFoundError(err)) return reply.code(404).send({ error: 'file_not_found' });
+        req.log.warn({ err, id: req.params.id, name: req.params.name }, 'config file read failed');
+        return reply.code(502).send({ error: 'bridge_read_failed' });
       }
       const tip = await readTipVersion(app, req.params.id, req.params.name);
       if (tip && Buffer.from(tip.sha).equals(sha256(disk))) {

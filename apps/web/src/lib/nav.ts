@@ -181,11 +181,6 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
             hintKey: 'nav.hint.reports',
             showsPendingReports: true,
           },
-          {
-            href: '/issues',
-            labelKey: 'nav.issues',
-            hintKey: 'nav.hint.issues',
-          },
         ],
       },
     ],
@@ -320,13 +315,6 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
             hintKey: 'nav.hint.messageTemplates',
             permission: 'role:edit',
           },
-          {
-            href: '/settings/seed-notifications',
-            labelKey: 'nav.seedNotifications',
-            hintKey: 'nav.hint.seedNotifications',
-            // The page lists servers through GET /api/v1/servers, which needs server:view.
-            permission: 'server:view',
-          },
         ],
       },
       {
@@ -356,12 +344,6 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
             href: '/settings/integrations/geoip',
             labelKey: 'nav.geoip',
             hintKey: 'nav.hint.geoip',
-            permission: 'integration:manage',
-          },
-          {
-            href: '/settings/integrations/media',
-            labelKey: 'nav.mediaPublishing',
-            hintKey: 'nav.hint.mediaPublishing',
             permission: 'integration:manage',
           },
         ],

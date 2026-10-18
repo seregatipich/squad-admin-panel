@@ -1,7 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { InlineBanner, PageContainer, PageHeader } from '@/components/ui';
+import { TimecodeForm } from '@/components/TimecodeForm';
+import { Button, InlineBanner, PageContainer, PageHeader } from '@/components/ui';
+import {
+  formatTimecode,
+  seekAndPlay,
+  sortTimecodes,
+  type TimecodeDraft,
+  toTimecodeOffset,
+} from '@/lib/timecodes';
 import {
   ACCEPTED_UPLOAD_TYPES,
   computeProgress,
@@ -10,7 +18,14 @@ import {
   uploadErrorMessage,
 } from './upload-progress';
 
-type Phase = 'idle' | 'uploading' | 'done' | 'error';
+/** `staged`: a video is chosen and previewed, waiting for optional timecodes and «Отправить». */
+type Phase = 'idle' | 'staged' | 'uploading' | 'done' | 'error';
+
+/** A chosen video before it is sent: the file and its local preview URL. */
+interface StagedVideo {
+  file: File;
+  previewUrl: string;
+}
 
 const IDLE_PROGRESS: UploadProgress = {
   percent: 0,
@@ -34,6 +49,9 @@ const FILE_BUTTON_CLASS =
  * Public, session-less upload page for a one-time link. The URL token is the only credential: the page reads no cookie and calls
  * no panel endpoint besides `POST /api/v1/public/media`.
  * Uses `XMLHttpRequest` because it is the only browser API that reports upload progress.
+ *
+ * An image is sent as soon as it is chosen. A video is first previewed locally, so the uploader can mark moments in it
+ * (timecodes, sent as the JSON `timecodes` field before the file) and then press «Отправить».
  */
 export function UploadClient({ token }: { token: string }) {
   const [phase, setPhase] = useState<Phase>('idle');
@@ -41,6 +59,10 @@ export function UploadClient({ token }: { token: string }) {
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [filename, setFilename] = useState<string | null>(null);
+  const [staged, setStaged] = useState<StagedVideo | null>(null);
+  const [timecodes, setTimecodes] = useState<TimecodeDraft[]>([]);
+  const [addingAt, setAddingAt] = useState<number | null>(null);
+  const previewRef = useRef<HTMLVideoElement | null>(null);
   const xhrRef = useRef<XMLHttpRequest | null>(null);
   // Mirrors `phase` synchronously: two files dropped in the same tick would
   // both see the stale render-time `phase`, and the one-time token lets only
@@ -59,16 +81,17 @@ export function UploadClient({ token }: { token: string }) {
     };
   }, []);
 
+  // The object URL pins the file in memory; release it when the preview goes away.
+  useEffect(() => {
+    if (!staged) return;
+    return () => URL.revokeObjectURL(staged.previewUrl);
+  }, [staged]);
+
   const startUpload = useCallback(
-    (file: File) => {
+    (file: File, uploadTimecodes: readonly TimecodeDraft[]) => {
       // The link is single-use: while one upload is in flight, or after one
       // succeeded, a new file could only burn a request and end in a 410.
       if (phaseRef.current === 'uploading' || phaseRef.current === 'done') return;
-      if (!isAcceptedUploadType(file.type)) {
-        changePhase('error');
-        setError(uploadErrorMessage(415));
-        return;
-      }
 
       setFilename(file.name);
       changePhase('uploading');
@@ -77,6 +100,8 @@ export function UploadClient({ token }: { token: string }) {
 
       const startedAt = Date.now();
       const body = new FormData();
+      // Before the file: the API reads the fields that precede the file part.
+      if (uploadTimecodes.length > 0) body.append('timecodes', JSON.stringify(uploadTimecodes));
       body.append('file', file);
 
       const xhr = new XMLHttpRequest();
@@ -108,14 +133,38 @@ export function UploadClient({ token }: { token: string }) {
     [token, changePhase],
   );
 
+  /** A chosen file: an image goes out at once, a video is staged for timecodes. */
+  const chooseFile = useCallback(
+    (file: File) => {
+      if (phaseRef.current === 'uploading' || phaseRef.current === 'done') return;
+      if (!isAcceptedUploadType(file.type)) {
+        changePhase('error');
+        setError(uploadErrorMessage(415));
+        return;
+      }
+      if (!file.type.startsWith('video/')) {
+        setStaged(null);
+        startUpload(file, []);
+        return;
+      }
+      setStaged({ file, previewUrl: URL.createObjectURL(file) });
+      setTimecodes([]);
+      setAddingAt(null);
+      setFilename(file.name);
+      setError(null);
+      changePhase('staged');
+    },
+    [startUpload, changePhase],
+  );
+
   const onDrop = useCallback(
     (event: React.DragEvent<HTMLLabelElement>) => {
       event.preventDefault();
       setDragging(false);
       const file = event.dataTransfer?.files?.[0];
-      if (file) startUpload(file);
+      if (file) chooseFile(file);
     },
-    [startUpload],
+    [chooseFile],
   );
 
   return (
@@ -154,10 +203,78 @@ export function UploadClient({ token }: { token: string }) {
           disabled={phase === 'uploading' || phase === 'done'}
           onChange={(event) => {
             const file = event.target.files?.[0];
-            if (file) startUpload(file);
+            if (file) chooseFile(file);
           }}
         />
       </label>
+
+      {phase === 'staged' && staged && (
+        <section aria-label="Таймкоды" className="space-y-3">
+          {/* biome-ignore lint/a11y/useMediaCaption: a local preview of the uploader's own clip */}
+          <video
+            ref={previewRef}
+            data-testid="upload-preview"
+            controls
+            src={staged.previewUrl}
+            className="max-h-72 w-full rounded-ctl"
+          />
+          <p className="text-xs text-ink-3">
+            {staged.file.name}. Отметьте важные моменты — администратор сможет сразу к ним перейти.
+          </p>
+          {timecodes.length > 0 && (
+            <ul className="space-y-1">
+              {timecodes.map((timecode, index) => (
+                <li
+                  // Drafts have no id; offset plus note plus position is unique enough for a list the user edits by hand.
+                  key={`${timecode.offset_seconds}-${timecode.note}-${index}`}
+                  className="flex flex-wrap items-center gap-2 text-xs"
+                >
+                  <button
+                    type="button"
+                    onClick={() => seekAndPlay(previewRef.current, timecode.offset_seconds)}
+                    className="rounded-xs font-mono text-accent hover:brightness-110"
+                    aria-label={`Перейти к ${formatTimecode(timecode.offset_seconds)}: ${timecode.note}`}
+                  >
+                    {formatTimecode(timecode.offset_seconds)}
+                  </button>
+                  <span className="min-w-0 flex-1 break-words text-ink">{timecode.note}</span>
+                  <Button
+                    size="sm"
+                    variant="plain"
+                    onClick={() => setTimecodes((current) => current.filter((_, i) => i !== index))}
+                  >
+                    Убрать
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {addingAt !== null ? (
+            <TimecodeForm
+              initial={{ offset_seconds: addingAt, note: '' }}
+              durationSeconds={previewRef.current?.duration ?? Number.NaN}
+              submitLabel="Добавить"
+              onSubmit={(draft) => {
+                setTimecodes((current) => sortTimecodes([...current, draft]));
+                setAddingAt(null);
+              }}
+              onCancel={() => setAddingAt(null)}
+            />
+          ) : (
+            <Button
+              size="sm"
+              onClick={() => setAddingAt(toTimecodeOffset(previewRef.current?.currentTime ?? 0))}
+            >
+              Добавить таймкод
+            </Button>
+          )}
+          <div>
+            <Button variant="primary" onClick={() => startUpload(staged.file, timecodes)}>
+              Отправить
+            </Button>
+          </div>
+        </section>
+      )}
 
       {phase === 'uploading' && (
         <div className="space-y-2">

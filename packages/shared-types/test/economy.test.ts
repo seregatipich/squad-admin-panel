@@ -8,12 +8,8 @@ import {
 const settings = {
   k_online: 1,
   k_boost: 2,
-  k_seed: 3,
-  seed_threshold: 40,
   economy_enabled: true,
   privilege_costs: { vip: { days: 30, price: 100 } },
-  seed_reward_threshold_hours_per_month: 0,
-  seed_reward_role_id: null,
   vip_expiry_windows_days: [7, 3, 1],
   vip_expiry_warn_in_game: true,
   updated_at: null,

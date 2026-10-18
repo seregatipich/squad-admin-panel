@@ -127,18 +127,18 @@ describeIfDb('a denied attempt on a migrated route is audited once, with its act
     const mark = await auditMark();
     const res = await h.app.inject({
       method: 'POST',
-      url: `/api/v1/servers/${uuidv7()}/rotation-schedule`,
+      url: `/api/v1/servers/${uuidv7()}/map/next`,
       headers: { cookie: viewerCookie },
-      payload: { scheduled_at: new Date().toISOString(), layer: 'Anything' },
+      payload: { layer: 'Anything' },
     });
     expect(res.statusCode).toBe(403);
 
-    const rows = await rowsSince(mark, 'server.rotation_schedule.create');
+    const rows = await rowsSince(mark, 'server.map.set_next');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       actorKind: 'steam',
       actorPlayerId: viewerPlayerId,
-      targetType: 'rotation_schedule',
+      targetType: 'server',
       statusCode: 403,
       beforeSnapshot: null,
       afterSnapshot: null,
@@ -167,13 +167,17 @@ describeIfDb('a rejected attempt on a migrated route is audited once', () => {
     const unknownServer = uuidv7();
     const res = await h.app.inject({
       method: 'POST',
-      url: `/api/v1/servers/${unknownServer}/rotation-schedule`,
+      url: `/api/v1/servers/${unknownServer}/scheduled-tasks`,
       headers: { cookie: ownerCookie },
-      payload: { scheduled_at: new Date().toISOString(), layer: 'Anything' },
+      payload: {
+        name: 'Restart',
+        task_type: 'restart',
+        scheduled_at: new Date(Date.now() + 3_600_000).toISOString(),
+      },
     });
     expect(res.statusCode).toBe(404);
 
-    const rows = await rowsSince(mark, 'server.rotation_schedule.create');
+    const rows = await rowsSince(mark, 'server.scheduled_task.create');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       targetId: unknownServer,
