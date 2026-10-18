@@ -190,23 +190,33 @@ describeIfDb('Rcon.cfg password masking (#10)', () => {
     expect(res.body).not.toContain(RCON_SECRET);
   });
 
-  it('a server:view-scoped API token cannot read the RCON password', async () => {
+  it('a config:view-scoped API token reads Rcon.cfg masked; a server:view one is refused', async () => {
     const id = await createRconServer();
     setDisk(id, 'Rcon.cfg', rconCfg(RCON_SECRET));
-    const minted = mintApiToken();
     const ownerId = h.seed.ownerPlayerId!;
-    await h.db.insert(playerApiTokens).values({
-      id: minted.id,
-      playerId: ownerId,
-      name: 'monitoring',
-      tokenHash: minted.tokenHash,
-      scopes: ['server:view'],
-    });
+    const tokenWith = async (scopes: string[]) => {
+      const minted = mintApiToken();
+      await h.db.insert(playerApiTokens).values({
+        id: minted.id,
+        playerId: ownerId,
+        name: `monitoring-${scopes.join('-')}`,
+        tokenHash: minted.tokenHash,
+        scopes,
+      });
+      return minted.plaintext;
+    };
+    const configView = await tokenWith(['config:view']);
+    const serverView = await tokenWith(['server:view']);
     invalidatePermissionCache(ownerId);
 
-    const res = await getConfig(id, 'Rcon.cfg', { authorization: `Bearer ${minted.plaintext}` });
-    expect(res.statusCode).toBe(200);
-    expect(res.body).not.toContain(RCON_SECRET);
+    const masked = await getConfig(id, 'Rcon.cfg', { authorization: `Bearer ${configView}` });
+    expect(masked.statusCode).toBe(200);
+    expect(masked.body).not.toContain(RCON_SECRET);
+
+    // File content needs config:view, the key history and blame already required.
+    const refused = await getConfig(id, 'Rcon.cfg', { authorization: `Bearer ${serverView}` });
+    expect(refused.statusCode).toBe(403);
+    expect(refused.body).not.toContain(RCON_SECRET);
   });
 
   it('an editor round-trip keeps the real password on disk and never stores it', async () => {
