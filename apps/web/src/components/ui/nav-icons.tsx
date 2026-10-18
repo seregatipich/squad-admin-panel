@@ -38,7 +38,6 @@ import {
   TagIcon,
   TemplateIcon,
   TerminalIcon,
-  TicketIcon,
   TrophyIcon,
   UserIcon,
   UsersIcon,
@@ -85,7 +84,6 @@ const BY_HREF: Record<string, Entry> = {
   '/combat-log': [CrosshairIcon, 'amber'],
   '/moderation/teamkills': [SkullIcon, 'amber'],
   '/reports': [FlagIcon, 'amber'],
-  '/issues': [TicketIcon, 'amber'],
 
   '/clans': [ShieldIcon, 'pink'],
   '/events': [CalendarIcon, 'pink'],

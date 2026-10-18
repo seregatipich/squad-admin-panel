@@ -181,11 +181,6 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
             hintKey: 'nav.hint.reports',
             showsPendingReports: true,
           },
-          {
-            href: '/issues',
-            labelKey: 'nav.issues',
-            hintKey: 'nav.hint.issues',
-          },
         ],
       },
     ],

@@ -24,10 +24,6 @@ export const LIVE_EVENT_REQUIRED_PERMISSION = {
   'combat.vehicle': null,
   // GET /api/v1/external-bans, GET /api/v1/players/:playerId/external-bans
   'externalban.matched': 'ban_source:view',
-  // GET /api/v1/issues, GET /api/v1/issues/:id
-  'issue.comment.created': 'issue:view',
-  'issue.created': 'issue:view',
-  'issue.updated': 'issue:view',
   // GET /api/v1/players/:playerId/marks, GET /api/v1/marks/active-summary
   'mark.changed': 'player:view',
   // GET /api/v1/mark-types (routes/marks.ts)

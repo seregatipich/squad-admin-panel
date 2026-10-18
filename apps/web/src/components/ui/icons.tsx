@@ -364,15 +364,6 @@ export function FlagIcon(props: IconProps) {
   );
 }
 
-export function TicketIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M2 5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1.6a1.4 1.4 0 0 0 0 2.8V11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9.4a1.4 1.4 0 0 0 0-2.8Z" />
-      <path d="M9.5 4v8" />
-    </Icon>
-  );
-}
-
 export function CalendarIcon(props: IconProps) {
   return (
     <Icon {...props}>

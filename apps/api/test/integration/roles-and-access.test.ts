@@ -310,7 +310,6 @@ describeIfDb('flag dependency — panel_access=false ⇒ flags off', () => {
   });
 
   it.each([
-    'can_manage_issues',
     'can_manage_ban_sources',
     'can_manage_integrations',
     'can_manage_clans',

@@ -1,4 +1,4 @@
-import type { IssueLiveView as IssueView, LiveEvent, ReportLiveView } from '@squad/shared-types';
+import type { LiveEvent, ReportLiveView } from '@squad/shared-types';
 import { apiResult } from './api';
 import { isRecord } from './json-guards';
 import { jitteredBackoffMs } from './ws-backoff';
@@ -63,13 +63,8 @@ export interface ReportListItem extends ReportLiveView {
 export type {
   ChatChannel,
   ChatMessageLiveView as ChatMessage,
-  IssueCommentLiveView as IssueComment,
-  IssueLabelRef as IssueLabel,
-  IssueLiveView as IssueView,
   PlayerNoteLiveView as PlayerNote,
 } from '@squad/shared-types';
-
-export type IssueState = IssueView['state'];
 
 type LiveBusState = 'connecting' | 'open' | 'closed';
 
