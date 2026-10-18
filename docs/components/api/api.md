@@ -200,6 +200,8 @@ Body: `{ server_id, action_type: 'warn'|'kick'|'ban', player_ids (1..50 uuid, de
 
 `GET /api/v1/players/:playerId/moderation-actions` (`player:view`): per-player ledger newest first (`limit` 1..200 default 50, `action_type`, `server_id`, `cursor` = id of the last row, `active_bans=true` = only non-reverted `ban`/`name_ban`/`ip_ban`).
 
+`GET /api/v1/players/:playerId/moderation-summary` (`player:view`): the player-card summary, `{ warn, kick, ban: { total, last_30d }, active_ban: { permanent } | null, last_action: { action_type, reason, created_at } | null }`. Reverted rows and other action types are not counted; `active_ban` follows `loadModerationBanStates` (`apps/api/src/lib/moderation-ban-state.ts`): a non-reverted `ban` whose `context.ban_length` has not run out.
+
 ## Banned IP rules
 
 IP counterpart of `banned_name_rules`: active `banned_ip_rules` make worker-log-ingest kick any connector whose `player.connected` IP matches (the `ban_subject='ip'` bans plus operator-managed CIDR blocks). `pattern` is an IPv4/IPv6 literal or CIDR; matching is bigint range math in `shared-config/banned-ips.ts`. Reverting a `name_ban`/`ip_ban` via `/api/v1/moderation-actions/:id/revert` deactivates its rule.

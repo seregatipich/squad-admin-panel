@@ -39,6 +39,7 @@ import { NameHistorySection } from './NameHistorySection';
 import { NickBanSection } from './NickBanSection';
 import { NotesSection } from './NotesSection';
 import { PanelAccessSection } from './PanelAccessSection';
+import { PlayerAdminSummary } from './PlayerAdminSummary';
 import { PlayerKillsSection } from './PlayerKillsSection';
 import { PlayerTeamkillsSection } from './PlayerTeamkillsSection';
 import { PlaysWithSection } from './PlaysWithSection';
@@ -220,13 +221,23 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
       <ReportPlayerSection playerId={playerId} canViewServers={canViewServers} />
 
       <ProfileTabs>
-        {/* История игрока открывается первой: с неё член администрации начинает разбор. */}
+        {/*
+          История открывается первой: сверху сводка и то, по чему решает член администрации
+          (наказания, тимкиллы, чат), снизу статистика.
+        */}
         <ProfileTabPanel slug="history" label="История" tone="crit">
-          {canViewCombat ? (
-            <Collapsible defaultOpen>
-              <PlayerKillsSection playerId={playerId} />
-            </Collapsible>
-          ) : null}
+          <Collapsible defaultOpen>
+            <PlayerAdminSummary playerId={playerId} />
+          </Collapsible>
+
+          <Collapsible defaultOpen>
+            <ModerationHistorySection
+              playerId={playerId}
+              viewerPlayerId={me?.player_id ?? null}
+              canUnban={canUnban}
+              onEvidenceDetached={() => setEvidenceRefreshKey((key) => key + 1)}
+            />
+          </Collapsible>
 
           {canViewCombat ? (
             <Collapsible defaultOpen>
@@ -240,14 +251,11 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
             </Collapsible>
           ) : null}
 
-          <Collapsible defaultOpen>
-            <ModerationHistorySection
-              playerId={playerId}
-              viewerPlayerId={me?.player_id ?? null}
-              canUnban={canUnban}
-              onEvidenceDetached={() => setEvidenceRefreshKey((key) => key + 1)}
-            />
-          </Collapsible>
+          {canViewCombat ? (
+            <Collapsible defaultOpen>
+              <PlayerKillsSection playerId={playerId} />
+            </Collapsible>
+          ) : null}
         </ProfileTabPanel>
 
         <ProfileTabPanel slug="overview" label="Обзор" tone="accent">
