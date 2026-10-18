@@ -63,19 +63,19 @@ describeIfDb('role loses panel_access: member sessions', () => {
     return `__Host-sid=${token}`;
   }
 
-  async function listIssuesStatus(cookie: string): Promise<number> {
-    const res = await h.app.inject({ method: 'GET', url: '/api/v1/issues', headers: { cookie } });
+  async function listServersStatus(cookie: string): Promise<number> {
+    const res = await h.app.inject({ method: 'GET', url: '/api/v1/servers', headers: { cookie } });
     return res.statusCode;
   }
 
   it('member session works while the role grants panel_access', async () => {
-    expect(await listIssuesStatus(await memberCookie())).toBe(200);
+    expect(await listServersStatus(await memberCookie())).toBe(200);
   });
 
   it('PUT panel_access=false makes an existing session unauthenticated', async () => {
     const ownerCookie = await loginAsOwner(h);
     const cookie = await memberCookie();
-    expect(await listIssuesStatus(cookie)).toBe(200);
+    expect(await listServersStatus(cookie)).toBe(200);
 
     const patch = await h.app.inject({
       method: 'PUT',
@@ -85,7 +85,7 @@ describeIfDb('role loses panel_access: member sessions', () => {
     });
     expect(patch.statusCode).toBe(200);
 
-    expect(await listIssuesStatus(cookie)).toBe(401);
+    expect(await listServersStatus(cookie)).toBe(401);
   });
 
   it('DELETE role makes an existing session unauthenticated', async () => {
@@ -99,7 +99,7 @@ describeIfDb('role loses panel_access: member sessions', () => {
     });
     expect(del.statusCode).toBe(200);
 
-    expect(await listIssuesStatus(cookie)).toBe(401);
+    expect(await listServersStatus(cookie)).toBe(401);
   });
 
   it('a panel-scoped session is rejected once panel_access is lost, even without revocation', async () => {
@@ -107,6 +107,6 @@ describeIfDb('role loses panel_access: member sessions', () => {
     await h.db.update(roles).set({ panelAccess: false }).where(eq(roles.id, roleId));
     invalidatePermissionCache(memberId);
 
-    expect(await listIssuesStatus(cookie)).toBe(401);
+    expect(await listServersStatus(cookie)).toBe(401);
   });
 });

@@ -17,7 +17,7 @@ Request and response shapes are Zod schemas: shared ones in `packages/shared-typ
 `POST /api/v1/roles`, in `apps/api/src/routes/roles.ts`.
 
 - `name` 1–64 chars, unique, safe as an `Admins.cfg` group name; `color` one of 16 palette names or `#RRGGBB`; `description` ≤256; `squad_permissions` string[] (live-Squad keys, deduplicated, default `[]`).
-- `panel_access` (default `false`) and the flags `can_view_ips`, `can_assign_roles`, `can_edit_roles`, `can_manage_issues`, `can_manage_ban_sources`, `can_manage_integrations`, `can_manage_clans`, `can_manage_economy`, `can_manage_media`, `can_handle_reports`, `can_manage_infrastructure` (default `false`). Each flag needs `panel_access` (400 otherwise) and must already be held by the caller (privilege ceiling).
+- `panel_access` (default `false`) and the flags `can_view_ips`, `can_assign_roles`, `can_edit_roles`, `can_manage_ban_sources`, `can_manage_integrations`, `can_manage_clans`, `can_manage_economy`, `can_manage_media`, `can_handle_reports`, `can_manage_infrastructure` (default `false`). Each flag needs `panel_access` (400 otherwise) and must already be held by the caller (privilege ceiling).
 
 ### `updateRole` body
 

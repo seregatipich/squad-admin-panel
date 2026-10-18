@@ -5,10 +5,6 @@ import fp from 'fastify-plugin';
 import { z } from 'zod';
 
 export type {
-  IssueCommentLiveView,
-  IssueLabelRef,
-  IssueLiveView,
-  IssuePlayerRef,
   LiveEvent,
   ReportLiveView,
 } from '@squad/shared-types';
@@ -47,9 +43,6 @@ export const LIVE_EVENT_AUDIENCE = {
   'note.deleted': 'server',
   'mark_type.changed': 'server',
   'session.revoked': 'server',
-  'issue.created': 'server',
-  'issue.updated': 'server',
-  'issue.comment.created': 'server',
   'mark.changed': 'server',
   'chat.message': 'server',
   'combat.event': 'combat',

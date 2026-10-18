@@ -129,7 +129,6 @@ describe('narrowToTokenScopes', () => {
     canViewIps: true,
     canAssignRoles: true,
     canEditRoles: true,
-    canManageIssues: true,
     canManageBanSources: true,
     canManageIntegrations: true,
     canManageClans: true,

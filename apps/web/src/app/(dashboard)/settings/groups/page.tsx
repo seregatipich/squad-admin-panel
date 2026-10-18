@@ -53,7 +53,6 @@ interface RoleRow {
   can_manage_clans: boolean;
   can_manage_economy: boolean;
   can_manage_infrastructure: boolean;
-  can_manage_issues: boolean;
   can_manage_integrations: boolean;
   can_manage_media: boolean;
   can_handle_reports: boolean;
@@ -73,7 +72,6 @@ type FlagKey =
   | 'can_manage_clans'
   | 'can_manage_economy'
   | 'can_manage_infrastructure'
-  | 'can_manage_issues'
   | 'can_manage_integrations'
   | 'can_manage_media'
   | 'can_handle_reports';
@@ -96,7 +94,6 @@ const ACCESS_FLAGS: ReadonlyArray<{ key: FlagKey; label: string; description?: s
     description:
       'Установка, удаление, обновление и force-stop серверов, хост-демон, правка конфигов и Admins.cfg, выпуск API-токенов.',
   },
-  { key: 'can_manage_issues', label: 'Может управлять обращениями (issues)' },
   { key: 'can_manage_integrations', label: 'Может управлять интеграциями' },
   {
     key: 'can_manage_media',
@@ -213,7 +210,6 @@ export default function GroupsPage() {
         body.can_manage_economy = patch.can_manage_economy;
       if (patch.can_manage_infrastructure !== undefined)
         body.can_manage_infrastructure = patch.can_manage_infrastructure;
-      if (patch.can_manage_issues !== undefined) body.can_manage_issues = patch.can_manage_issues;
       if (patch.can_manage_integrations !== undefined)
         body.can_manage_integrations = patch.can_manage_integrations;
       if (patch.can_manage_media !== undefined) body.can_manage_media = patch.can_manage_media;
@@ -274,7 +270,6 @@ export default function GroupsPage() {
       can_manage_clans: false,
       can_manage_economy: false,
       can_manage_infrastructure: false,
-      can_manage_issues: false,
       can_manage_integrations: false,
       can_manage_media: false,
       can_handle_reports: false,

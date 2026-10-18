@@ -24,7 +24,6 @@ const SESSION_REDIRECT_PREFIXES = [
   '/dashboard',
   '/events',
   '/external-bans',
-  '/issues',
   '/leaderboards',
   '/logs',
   '/matches',

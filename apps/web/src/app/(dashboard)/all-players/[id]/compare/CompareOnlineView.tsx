@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { type PickedPlayer, PlayerSearchSelect } from '@/components/PlayerSearchSelect';
 import {
   Badge,
   Button,
@@ -17,7 +18,6 @@ import { ApiError, apiResult } from '@/lib/api';
 import { describeKnownError } from '@/lib/api-error-text';
 import { describeLoadError } from '@/lib/load-error';
 import { usePolledResource } from '@/lib/use-polled-resource';
-import { type PickedPlayer, PlayerSearchSelect } from '../../../issues/PlayerSearchSelect';
 import { fmtDuration, utcDayKey, weekStartMsForEndDay } from '../presence';
 import { SteamFriendCheck } from '../SteamFriendCheck';
 import {

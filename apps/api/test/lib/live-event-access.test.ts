@@ -44,9 +44,6 @@ const EXPECTED_GATES: Array<[LiveEvent['type'], PermissionKey]> = [
   ['report.updated', 'player:view'],
   ['mark.changed', 'player:view'],
   ['mark_type.changed', 'player:view'],
-  ['issue.created', 'issue:view'],
-  ['issue.updated', 'issue:view'],
-  ['issue.comment.created', 'issue:view'],
   ['chat.message', 'events:view'],
   ['externalban.matched', 'ban_source:view'],
 ];

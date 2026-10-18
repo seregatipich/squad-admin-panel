@@ -322,19 +322,19 @@ describe('audit plugin', () => {
     expect(after.length).toBe(before.length);
   });
 
-  it("leaves an audit: 'manual' route's rows to its handler, with no hook-written duplicate (#66)", async () => {
+  it('writes exactly one audit row for a create that names its target, with no duplicate (#66)', async () => {
     const cookie = await loginAsOwner(h);
     const res = await h.app.inject({
       method: 'POST',
-      url: '/api/v1/issues',
+      url: '/api/v1/roles',
       headers: { cookie, 'content-type': 'application/json' },
-      payload: JSON.stringify({ title: 'Audit manual marker', body: 'check' }),
+      payload: JSON.stringify({ name: 'AuditMarker', color: 'blue' }),
     });
     expect(res.statusCode).toBe(201);
     const id = (res.json() as { id: string }).id;
     await flushAuditHook(cookie);
     const rows = await h.db.select().from(auditLog).where(eq(auditLog.targetId, id));
-    expect(rows.map((row) => row.actionType)).toEqual(['issue.create']);
+    expect(rows.map((row) => row.actionType)).toEqual(['role.create']);
   });
 
   it('writes an audit row even when an authenticated request returns 4xx', async () => {

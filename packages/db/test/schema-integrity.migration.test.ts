@@ -201,7 +201,7 @@ describeIfDb('indexes', () => {
       WHERE schemaname = 'public' AND indexname IN (
         'matches_server_started_idx', 'game_votes_server_started_idx',
         'role_squad_permissions_role_idx', 'player_kit_time_player_id_idx',
-        'media_links_media_idx', 'issue_links_issue_idx', 'automation_rules_enabled_idx')`;
+        'media_links_media_idx', 'automation_rules_enabled_idx')`;
     expect(rows).toEqual([]);
 
     const covering = await sql<{ indexname: string }[]>`
@@ -209,11 +209,10 @@ describeIfDb('indexes', () => {
       WHERE schemaname = 'public' AND indexname IN (
         'matches_server_started_key', 'game_votes_server_started_key',
         'role_squad_permissions_pk', 'player_kit_time_pk',
-        'media_links_media_entity_key', 'issue_links_issue_entity_key')
+        'media_links_media_entity_key')
       ORDER BY indexname`;
     expect(covering.map((row) => row.indexname)).toEqual([
       'game_votes_server_started_key',
-      'issue_links_issue_entity_key',
       'matches_server_started_key',
       'media_links_media_entity_key',
       'player_kit_time_pk',

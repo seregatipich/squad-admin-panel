@@ -24,7 +24,6 @@ import hostBackupRoutes from './host-backup.js';
 import integrationsDiscordRoutes from './integrations-discord.js';
 import integrationsDiscordRoleMappingsRoutes from './integrations-discord-role-mappings.js';
 import integrationsGeoipRoutes from './integrations-geoip.js';
-import issuesRoutes from './issues.js';
 import layersRoutes from './layers.js';
 import leaderboardsRoutes from './leaderboards.js';
 import leaderboardsBonusesRoutes from './leaderboards-bonuses.js';
@@ -139,7 +138,6 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(roleAssignmentsRoutes);
   await app.register(usersRoutes);
   await app.register(playerRoutes);
-  await app.register(issuesRoutes);
   await app.register(marksRoutes);
   await app.register(markTypesRoutes);
   await app.register(suspectsRoutes);
