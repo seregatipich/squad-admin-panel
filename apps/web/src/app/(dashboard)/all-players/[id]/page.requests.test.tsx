@@ -119,7 +119,8 @@ describe('player card requests', () => {
     expect(screen.getByRole('tab', { name: 'История' })).toHaveAttribute('aria-selected', 'true');
     expect(count(requested, '/api/v1/me')).toBe(0);
     expect(requested).toContain(`/api/v1/players/${PLAYER_ID}`);
-    // The history a moderator starts from: kills, teamkills, chat, warns/kicks/bans.
+    // The history a moderator starts from: summary, warns/kicks/bans, teamkills, chat, kills.
+    expect(requested).toContain(`/api/v1/players/${PLAYER_ID}/moderation-summary`);
     expect(requested).toContain(buildPlayerKillsApiPath(PLAYER_ID));
     expect(requested).toContain(`/api/v1/players/${PLAYER_ID}/teamkills`);
     expect(requested.some((url) => url.startsWith('/api/v1/chat/messages?'))).toBe(true);
@@ -131,7 +132,7 @@ describe('player card requests', () => {
     expect(requested.some((url) => url.includes('/alts'))).toBe(false);
   });
 
-  it('orders the history as kills, teamkills, chat, then warns, kicks and bans', async () => {
+  it('puts the admin summary and sanctions on top and the kill statistics last', async () => {
     stubApi();
     await renderPage();
 
@@ -139,7 +140,7 @@ describe('player card requests', () => {
     const headings = within(panel)
       .getAllByRole('heading')
       .map((heading) => heading.textContent ?? '');
-    const order = ['Убийства', 'Тимкиллы', 'Чат', 'История модерации'].map((title) =>
+    const order = ['Сводка', 'История модерации', 'Тимкиллы', 'Чат', 'Убийства'].map((title) =>
       headings.findIndex((text) => text.startsWith(title)),
     );
     expect(order.every((index) => index >= 0)).toBe(true);
