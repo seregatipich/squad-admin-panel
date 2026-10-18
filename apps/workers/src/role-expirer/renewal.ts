@@ -331,9 +331,9 @@ async function findDueSubscriptions(
 
 /**
  * Charges one period, moves the billing date and appends the renewal's audit
- * row, atomically. Re-checks that the
- * subscription is still `active` and still due inside the transaction, so a
- * cancellation racing the tick cannot be billed.
+ * row, atomically. First locks the subscription row and re-checks that it is
+ * still `active` and still due, so a cancellation or an overlapping pass
+ * racing the tick cannot be billed (the later guarded UPDATE re-checks it).
  *
  * Also re-applies the purchase-time escalation guard (`resolveTier` in
  * `apps/api/src/routes/vip-subscriptions.ts`): the role is read from the tier
@@ -358,6 +358,26 @@ async function chargeRenewalTx(
   input: ChargeRenewalInput,
 ): Promise<ChargeRenewalResult> {
   return db.transaction(async (tx) => {
+    // Claim the subscription before charging (#204). Two overlapping passes that both scanned
+    // the row serialize here: the loser waits for the winner's commit, then no longer finds the
+    // row due and charges nothing. Checking only after the ledger insert let the loser hit the
+    // ledger's idempotency key instead whenever both transactions started in the same
+    // microsecond (`created_at` defaults to the transaction start), which surfaced as a 23505
+    // error instead of `not_active`. Lock order: subscription, then player (in applyVipGrant).
+    const [due] = await tx
+      .select({ id: vipSubscriptions.id })
+      .from(vipSubscriptions)
+      .where(
+        and(
+          eq(vipSubscriptions.id, input.subscriptionId),
+          eq(vipSubscriptions.status, 'active'),
+          // Still due exactly as scanned — see the `dueAt` doc comment.
+          eq(vipSubscriptions.nextRenewalAt, input.dueAt),
+        ),
+      )
+      .for('update');
+    if (!due) return { status: 'not_active' as const };
+
     const [role] = await tx
       .select({ panelAccess: roles.panelAccess, isSystemRole: roles.isSystemRole })
       .from(roles)
