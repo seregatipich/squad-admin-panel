@@ -118,7 +118,6 @@ describe('NAV_GROUPS', () => {
     expect(integrations.map((item) => item.href)).toEqual([
       '/settings/integrations/discord',
       '/settings/integrations/geoip',
-      '/settings/integrations/media',
     ]);
     for (const item of integrations) expect(item.permission).toBe('integration:manage');
   });

@@ -230,15 +230,6 @@ services:
     secrets: [database_url, redis_url]
     labels: *secrets-label
 
-  worker-media-publisher:
-    extends: { file: compose.base.yml, service: worker-media-publisher }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-    environment:
-      <<: *database-redis-files
-      WORKER: media-publisher
-    secrets: [database_url, redis_url]
-    labels: *secrets-label
-
   worker-leaderboard-aggregator:
     extends: { file: compose.base.yml, service: worker-leaderboard-aggregator }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}

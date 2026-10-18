@@ -34,7 +34,6 @@ export const MONITORED_WORKERS = [
   'event-partition',
   'leaderboard-aggregator',
   'log-ingest',
-  'media-publisher',
   'metrics-sampler',
   'presence-daily',
   'rcon',

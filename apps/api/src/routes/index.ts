@@ -36,7 +36,7 @@ import matchesRoutes from './matches.js';
 import meTokensRoutes from './me-tokens.js';
 import mediaRoutes from './media.js';
 import mediaLinksRoutes from './media-links.js';
-import mediaPublicationsRoutes from './media-publications.js';
+import mediaTimecodesRoutes from './media-timecodes.js';
 import mediaUploadTokensRoutes from './media-upload-tokens.js';
 import messageTemplatesRoutes from './message-templates.js';
 import moderationActionsRoutes from './moderation-actions.js';
@@ -163,7 +163,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(economyRoutes);
   await app.register(mediaRoutes);
   await app.register(mediaLinksRoutes);
-  await app.register(mediaPublicationsRoutes);
+  await app.register(mediaTimecodesRoutes);
   await app.register(mediaUploadTokensRoutes);
   await app.register(settingsEconomyRoutes);
   await app.register(settingsChatFlagsRoutes);

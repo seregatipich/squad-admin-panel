@@ -39,6 +39,7 @@ export * from './media-files.js';
 export * from './media-links.js';
 export * from './media-publications.js';
 export * from './media-publish-settings.js';
+export * from './media-timecodes.js';
 export * from './media-upload-tokens.js';
 export * from './message-templates.js';
 export * from './moderation-actions.js';

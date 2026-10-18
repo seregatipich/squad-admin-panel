@@ -161,11 +161,6 @@ const FLAG_GATED_WRITES: ScopedRequest[] = [
     payload: () => ({ server_id: randomUUID(), reason: 'scope-probe' }),
   },
   {
-    name: 'media publication delete (can_manage_media)',
-    method: 'DELETE',
-    url: () => `/api/v1/media/${randomUUID()}/publications/youtube`,
-  },
-  {
     name: 'server broadcast (squad chat)',
     method: 'POST',
     url: () => `/api/v1/servers/${randomUUID()}/broadcast`,
@@ -336,9 +331,8 @@ function panelReadsByScope(): Array<{ url: () => string; scope: string; allowed:
     ['player:view', 200, () => '/api/v1/leaderboards/bonuses'],
     ['player:view', 404, () => `/api/v1/media/${missing()}`],
     ['player:view', 404, () => `/api/v1/media/${missing()}/stream`],
-    ['player:view', 404, () => `/api/v1/media/${missing()}/publications`],
+    ['player:view', 404, () => `/api/v1/media/${missing()}/timecodes`],
     ['player:view', 200, () => `/api/v1/players/${missing()}/media`],
-    ['player:view', 200, () => '/api/v1/integrations/media-publishing'],
     ['player:view', 200, () => '/api/v1/message-templates'],
     ['player:view', 200, () => `/api/v1/players/${missing()}/moderation-actions`],
     ['player:view', 200, () => '/api/v1/notes'],

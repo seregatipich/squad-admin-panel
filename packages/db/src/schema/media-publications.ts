@@ -22,6 +22,11 @@ export type MediaPublicationStatus = (typeof MEDIA_PUBLICATION_STATUSES)[number]
  * Outbound fan-out of a stored media file to a public community channel
  * (VIDEO-4, #160) — the showcase counterpart to the internal evidence store.
  *
+ * Retired (#206): `worker-media-publisher` and the publication routes are
+ * removed and nothing reads or writes this table; it stays only so a rollback
+ * finds it, until a later migration drops it. The rest describes how the
+ * removed worker used it.
+ *
  * The row is the queue: `worker-media-publisher` claims every row whose
  * `status = 'queued'` and `next_attempt_at <= now()` with a conditional
  * `UPDATE ... SET status = 'uploading' ... RETURNING`, so two workers can never

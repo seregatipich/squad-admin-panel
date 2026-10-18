@@ -69,7 +69,6 @@ Every directory under `apps/workers/src/` has a row here, each with a `worker-<n
 | [clan-priority-expirer](./clan-priority-expirer/README.md) | Records expired clan reserved-slot priority windows once and enqueues an Admins.cfg sync per active server |
 | [metrics-sampler](./metrics-sampler/README.md) | Polls `bridge.host_metrics` every 15 s, writes a packed 8-int tuple to the `host:metrics` stream |
 | [worker-diag-flush](./worker-diag-flush/README.md) | Reads the `diag:queue` stream via `XREADGROUP`, batches inserts into `diagnostic_events` (directory `apps/workers/src/diag-flush/`) |
-| [media-publisher](./media-publisher/README.md) | Publishes stored media to YouTube/Telegram from the `media_publications` queue, with backoff and YouTube quota deferral |
 | [discord](./discord/README.md) | Event relay to webhooks, panel-role sync to a guild, status-channel rename and read-only slash commands |
 | [automation](./automation/README.md) | Trigger-rule engine: evaluates `automation_rules` against events and executes the matching action |
 | [scheduler](./scheduler/README.md) | Rotation calendar, scheduled tasks and season finalisation, ticking every 30 s by default |

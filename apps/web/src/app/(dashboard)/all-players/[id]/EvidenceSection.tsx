@@ -14,12 +14,12 @@ import {
   Skeleton,
   TextInput,
 } from '@/components/ui';
+import { VideoWithTimecodes } from '@/components/VideoWithTimecodes';
 import { apiFetch, describeHttpError } from '@/lib/api';
 import type { LiveEvent } from '@/lib/live-bus';
+import type { MediaTimecode } from '@/lib/timecodes';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useSectionResource } from '@/lib/use-section-resource';
-import { MediaPublishControl } from './MediaPublishControl';
-import type { MediaPublication } from './media-publications';
 
 interface EvidenceLink {
   id: string;
@@ -41,18 +41,16 @@ interface EvidenceMedia {
 interface EvidenceItem {
   link: EvidenceLink;
   media: EvidenceMedia;
-  /** The file's publications, embedded so the card needs no per-file request. */
-  publications: MediaPublication[];
+  /** The video's timecodes in offset order, embedded so the card needs no per-file request. */
+  timecodes: MediaTimecode[];
 }
 
 interface EvidenceListResponse {
-  items: Array<Omit<EvidenceItem, 'publications'> & { publications?: MediaPublication[] }>;
-  /** The viewer's `can_manage_media` flag, which gates «Опубликовать». */
-  can_manage_media?: boolean;
+  items: Array<Omit<EvidenceItem, 'timecodes'> & { timecodes?: MediaTimecode[] }>;
 }
 
-/** One shared empty list, so a file without publications keeps a stable prop. */
-const NO_PUBLICATIONS: MediaPublication[] = [];
+/** One shared empty list, so a file without timecodes keeps a stable prop. */
+const NO_TIMECODES: MediaTimecode[] = [];
 
 interface MintedUploadLink {
   upload_url: string;
@@ -75,7 +73,8 @@ function evidenceLabel(media: EvidenceMedia): string {
  * link are labelled anonymous, and the `media.uploaded` live event (delivered only to the admin
  * who minted the link) refreshes the list in place.
  *
- * Publications and `can_manage_media` come with the listing and go to {@link MediaPublishControl}.
+ * Each video's timecodes come with the listing and go to {@link VideoWithTimecodes}, which seeks
+ * the clip on click and lets the viewer add, edit and delete them.
  * `refreshKey` lets the page reload the list after a change made elsewhere on the card.
  */
 export function EvidenceSection({
@@ -92,9 +91,8 @@ export function EvidenceSection({
   );
   const items: EvidenceItem[] | undefined = data?.items.map((item) => ({
     ...item,
-    publications: item.publications ?? NO_PUBLICATIONS,
+    timecodes: item.timecodes ?? NO_TIMECODES,
   }));
-  const canManageMedia = data?.can_manage_media ?? false;
   const [minting, setMinting] = useState(false);
   const [mintError, setMintError] = useState<string | null>(null);
   const [mintedLink, setMintedLink] = useState<MintedUploadLink | null>(null);
@@ -187,7 +185,7 @@ export function EvidenceSection({
           />
         ) : (
           <ul className="space-y-3">
-            {items.map(({ link, media, publications }) => (
+            {items.map(({ link, media, timecodes }) => (
               <li key={link.id} className="rounded-ctl border border-line p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[13px] text-ink">{evidenceLabel(media)}</span>
@@ -215,19 +213,8 @@ export function EvidenceSection({
                     className="mt-2 max-h-64 w-full rounded-ctl object-contain"
                   />
                 ) : (
-                  // biome-ignore lint/a11y/useMediaCaption: evidence clips have no authored captions
-                  <video
-                    controls
-                    src={`/api/v1/media/${media.id}/stream`}
-                    className="mt-2 max-h-64 w-full rounded-ctl"
-                  />
+                  <VideoWithTimecodes mediaId={media.id} initialTimecodes={timecodes} />
                 )}
-                <MediaPublishControl
-                  mediaId={media.id}
-                  mediaKind={media.kind}
-                  initialPublications={publications}
-                  canManage={canManageMedia}
-                />
               </li>
             ))}
           </ul>
