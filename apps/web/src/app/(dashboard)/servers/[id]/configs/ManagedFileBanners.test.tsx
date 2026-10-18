@@ -10,7 +10,6 @@ function renderBanners(overrides: Partial<Parameters<typeof ManagedFileBanners>[
     <ManagedFileBanners
       serverId="srv-1"
       selected="Rcon.cfg"
-      isManagedRotation={false}
       isManagedAdmins={false}
       segmentNotice={false}
       {...overrides}
@@ -25,14 +24,10 @@ describe('ManagedFileBanners', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('points a rotation file to the rotation page', () => {
-    renderBanners({ selected: 'LayerRotation.cfg', isManagedRotation: true });
+  it('shows nothing for LayerRotation.cfg, a plain file edited in the editor (#206)', () => {
+    const { container } = renderBanners({ selected: 'LayerRotation.cfg' });
 
-    expect(screen.getByText('Managed-сегмент управляется панелью')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '«Ротация»' })).toHaveAttribute(
-      'href',
-      '/servers/srv-1/rotation',
-    );
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('points License.cfg to the server settings page', () => {

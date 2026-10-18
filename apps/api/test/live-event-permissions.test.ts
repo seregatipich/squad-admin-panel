@@ -10,7 +10,7 @@ import liveRoutes from '../src/routes/live.js';
 /**
  * `/api/v1/ws/live` forwards a frame only to a socket holding the permission
  * the REST route serving the same data requires: `server:view` alone (the
- * route's own requirement) no longer receives notes, reports, marks, issues,
+ * route's own requirement) no longer receives notes, reports, marks,
  * chat or rule alerts, live or replayed.
  */
 let app: ReturnType<typeof Fastify>;
@@ -44,22 +44,6 @@ const report = {
   created_at: TS,
   claimed_at: null,
   resolved_at: null,
-};
-
-const issue = {
-  id: '019dbac8-ceb0-77ab-859b-bfa9a2826605',
-  number: 1,
-  title: 'issue',
-  body: 'issue body',
-  state: 'open' as const,
-  author_player_id: PLAYER_ID,
-  assignee_player_id: null,
-  author: null,
-  assignee: null,
-  labels: [],
-  created_at: TS,
-  updated_at: TS,
-  closed_at: null,
 };
 
 function chat(id: string): LiveEvent {
@@ -104,26 +88,6 @@ const PRIVILEGED: Array<{ permission: string; event: LiveEvent }> = [
       ts: TS,
       data: { player_id: PLAYER_ID, action: 'cleared', mark: {} },
     } as unknown as LiveEvent,
-  },
-  { permission: 'issue:view', event: { type: 'issue.created', ts: TS, data: { issue } } },
-  { permission: 'issue:view', event: { type: 'issue.updated', ts: TS, data: { issue } } },
-  {
-    permission: 'issue:view',
-    event: {
-      type: 'issue.comment.created',
-      ts: TS,
-      data: {
-        issue_id: issue.id,
-        comment: {
-          id: '019dbac8-ceb0-77ab-859b-bfa9a2826606',
-          issue_id: issue.id,
-          author_player_id: PLAYER_ID,
-          author: null,
-          body: 'comment',
-          created_at: TS,
-        },
-      },
-    },
   },
   {
     permission: 'trigger:view',
@@ -214,7 +178,7 @@ async function waitFor(pred: () => boolean, timeoutMs = 2000): Promise<void> {
 const typesOf = (sock: Socket) => sock.frames.map((f) => f.type);
 
 describe('/api/v1/ws/live per-event permission gate', () => {
-  it('sends no note, report, mark, issue or alert frame to a server:view-only socket', async () => {
+  it('sends no note, report, mark or alert frame to a server:view-only socket', async () => {
     const viewOnly = await connect([]);
     const privileged = await connect([...new Set(PRIVILEGED.map((p) => p.permission))]);
 

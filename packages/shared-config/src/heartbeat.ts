@@ -34,13 +34,11 @@ export const MONITORED_WORKERS = [
   'event-partition',
   'leaderboard-aggregator',
   'log-ingest',
-  'media-publisher',
   'metrics-sampler',
   'presence-daily',
   'rcon',
   'role-expirer',
   'scheduler',
-  'seed-reward',
   'steam-refresh',
 ] as const;
 

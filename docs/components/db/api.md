@@ -21,7 +21,7 @@ app.decorate('db', db);
 
 ## Config file writes: `withConfigFileLock`, `appendConfigVersion`
 
-Every panel writer of a config file (the API's config and rotation editors, the scheduler's rotation-profile apply) serializes on one advisory lock and records history through the same helpers.
+Every panel writer of a config file (the API's config editor, drift/reset/restore and unban paths) serializes on one advisory lock and records history through the same helpers.
 
 - `configFileLockName(serverId, name)` is `config-write:<serverId>:<name>`; `withConfigFileLock(db, serverId, name, work)` runs `work(tx)` in a transaction holding `pg_advisory_xact_lock(hashtextextended(<that name>, 0))`. `packages/db/test/config-versions.test.ts` pins both.
 - `appendConfigVersion(tx, input)` reads the file's history tip and inserts a `config_versions` row linked through `parent_version_id`; when the tip already has the same `sha256` it inserts nothing and returns `{ unchanged: true }`. Call it inside the lock and before the disk write, so a failed write rolls the row back.

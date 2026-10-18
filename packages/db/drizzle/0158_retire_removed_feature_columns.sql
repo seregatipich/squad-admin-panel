@@ -1,0 +1,11 @@
+-- Retire columns of removed features from the Drizzle schema (issue #206):
+-- economy_settings.k_seed, seed_threshold, seed_reward_threshold_hours_per_month,
+-- seed_reward_role_id (seeding rewards), roles.can_manage_issues (issue
+-- tracker) and server_settings.map_vote_* (map auto-selection).
+--
+-- No DDL on purpose. Drizzle names every declared column in its SELECTs, so the
+-- previous release still reads these columns; dropping them here would break a
+-- rollback to it. They stay in the database with their defaults (new inserts
+-- omit them) until the next migration drops them together with the retired
+-- tables, as the two-release removal in docs/operations/migrations.md requires.
+SELECT 1;

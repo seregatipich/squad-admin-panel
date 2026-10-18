@@ -5,7 +5,6 @@ import {
   Button,
   Card,
   CardBody,
-  CardGrid,
   CardHeader,
   EmptyState,
   InlineBanner,
@@ -58,18 +57,11 @@ export function SeedContributionSection({ playerId }: { playerId: string }) {
           <Skeleton variant="card" count={1} label="Загрузка сид-вклада" />
         ) : data ? (
           <>
-            <CardGrid cols={2}>
-              <StatTile
-                label={`Сид за ${data.window.days} дней`}
-                value={formatSeedDuration(data.total_seed_seconds)}
-                hint={`${data.window.from} — ${data.window.to}`}
-              />
-              <StatTile
-                label="Бонусы за сид"
-                value={data.bonus.earned_points}
-                hint={`Коэффициент k_seed: ${data.bonus.k_seed}`}
-              />
-            </CardGrid>
+            <StatTile
+              label={`Сид за ${data.window.days} дней`}
+              value={formatSeedDuration(data.total_seed_seconds)}
+              hint={`${data.window.from} — ${data.window.to}`}
+            />
 
             {servers.length === 0 ? (
               <EmptyState

@@ -17,8 +17,6 @@ export interface RetentionConfig {
   chatCommandInvocationsDays: number;
   automationRunsDays: number;
   mediaUploadTokensDays: number;
-  banAppealIpAfterDecisionDays: number;
-  banAppealIpAfterSubmissionDays: number;
   /** Months of `chat_messages` kept; 0 keeps everything. */
   chatMessagesMonths: number;
   /** Months of `combat_events` kept; 0 keeps everything. */
@@ -38,8 +36,6 @@ export const DEFAULT_RETENTION: RetentionConfig = {
   chatCommandInvocationsDays: 90,
   automationRunsDays: 90,
   mediaUploadTokensDays: 7,
-  banAppealIpAfterDecisionDays: 30,
-  banAppealIpAfterSubmissionDays: 90,
   chatMessagesMonths: 0,
   combatEventsMonths: 0,
   playerSessionsMonths: 0,
@@ -87,14 +83,6 @@ export function loadRetentionConfig(env: NodeJS.ProcessEnv = process.env): Reten
     ),
     automationRunsDays: days('AUTOMATION_RUNS_RETENTION_DAYS', d.automationRunsDays),
     mediaUploadTokensDays: days('MEDIA_UPLOAD_TOKENS_RETENTION_DAYS', d.mediaUploadTokensDays),
-    banAppealIpAfterDecisionDays: days(
-      'BAN_APPEAL_IP_AFTER_DECISION_DAYS',
-      d.banAppealIpAfterDecisionDays,
-    ),
-    banAppealIpAfterSubmissionDays: days(
-      'BAN_APPEAL_IP_AFTER_SUBMISSION_DAYS',
-      d.banAppealIpAfterSubmissionDays,
-    ),
     chatMessagesMonths: optionalMonths('CHAT_MESSAGES_RETENTION_MONTHS'),
     combatEventsMonths: optionalMonths('COMBAT_EVENTS_RETENTION_MONTHS'),
     playerSessionsMonths: optionalMonths('PLAYER_SESSIONS_RETENTION_MONTHS'),

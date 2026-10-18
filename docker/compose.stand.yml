@@ -212,30 +212,12 @@ services:
     secrets: [database_url, redis_url]
     labels: *secrets-label
 
-  worker-seed-reward:
-    extends: { file: compose.base.yml, service: worker-seed-reward }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-    environment:
-      <<: *database-redis-files
-      WORKER: seed-reward
-    secrets: [database_url, redis_url]
-    labels: *secrets-label
-
   worker-steam-refresh:
     extends: { file: compose.base.yml, service: worker-steam-refresh }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
     environment:
       <<: *database-redis-files
       WORKER: steam-refresh
-    secrets: [database_url, redis_url]
-    labels: *secrets-label
-
-  worker-media-publisher:
-    extends: { file: compose.base.yml, service: worker-media-publisher }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-    environment:
-      <<: *database-redis-files
-      WORKER: media-publisher
     secrets: [database_url, redis_url]
     labels: *secrets-label
 

@@ -44,7 +44,7 @@ export async function runEconomyAccrual(deps: PresenceTickDeps): Promise<void> {
   let failedDays = 0;
   for (const day of daysInWindow(window.fromDay, window.toDay)) {
     try {
-      const result = await accrueDailyBonuses(sql, { day, now });
+      const result = await accrueDailyBonuses(sql, { day });
       economyEnabled = economyEnabled || result.economyEnabled;
       players += result.playersAccrued;
       transactions += result.transactionsWritten;

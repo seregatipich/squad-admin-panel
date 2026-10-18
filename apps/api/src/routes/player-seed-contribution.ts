@@ -1,16 +1,13 @@
-import { bonusTransactions, playerDailyPresence, servers } from '@squad/db/schema';
+import { playerDailyPresence, servers } from '@squad/db/schema';
 import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { loadEconomySettings } from '../lib/economy-settings.js';
 
 const DAY_MS = 86_400_000;
 const DEFAULT_WINDOW_DAYS = 30;
 const MIN_WINDOW_DAYS = 1;
 const MAX_WINDOW_DAYS = 90;
-/** Mirrors `economy_settings.k_seed`'s column default (settings-economy.ts DEFAULT_SETTINGS). */
-const DEFAULT_K_SEED = 3;
 
 const playerIdParams = z.object({ playerId: z.guid() });
 const seedContributionQuery = z.object({
@@ -30,13 +27,12 @@ function resolveWindow(days: number): { fromDay: string; toDay: string } {
 }
 
 /**
- * Read surface for a player's seed contribution: aggregates
- * `player_daily_presence.seed_seconds` — attributed by the daily accrual job
- * (`packages/db/src/economy/accrual.ts`) from the intersection of the
- * player's sessions with each server's seeding windows, or the
- * legacy concurrency-threshold sweep for servers with no seeding events — over
- * a rolling window, and the `earn_seed` bonus points the economy ledger paid
- * out for that window.
+ * Read surface for a player's seed-time counter: aggregates
+ * `player_daily_presence.seed_seconds` over a rolling window, per server and
+ * per day. worker-presence-daily (`recomputeDailyPresence`) fills the column
+ * from the player's sessions in `seed` mode, which worker-rcon opens while the
+ * server's seeding state machine (`apps/workers/src/rcon/seeding.ts`) reports
+ * `seeding`. Seeding earns no bonus (#206), so the response carries time only.
  */
 const playerSeedContributionRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -51,8 +47,6 @@ const playerSeedContributionRoutes: FastifyPluginAsync = async (app) => {
       const { playerId } = req.params;
       const { days } = req.query;
       const { fromDay, toDay } = resolveWindow(days);
-
-      const kSeed = (await loadEconomySettings(app.db))?.kSeed ?? DEFAULT_K_SEED;
 
       const byServerRows = await app.db
         .select({
@@ -101,25 +95,11 @@ const playerSeedContributionRoutes: FastifyPluginAsync = async (app) => {
 
       const series = seriesRows.map((row) => ({ day: row.day, seed_seconds: row.seedSeconds }));
 
-      const [bonusRow] = await app.db
-        .select({ earned: sql<number>`COALESCE(SUM(${bonusTransactions.amount}), 0)::int` })
-        .from(bonusTransactions)
-        .where(
-          and(
-            eq(bonusTransactions.playerId, playerId),
-            eq(bonusTransactions.type, 'earn_seed'),
-            eq(bonusTransactions.referenceType, 'daily_presence'),
-            gte(bonusTransactions.referenceId, fromDay),
-            lte(bonusTransactions.referenceId, toDay),
-          ),
-        );
-
       return {
         window: { from: fromDay, to: toDay, days },
         total_seed_seconds: totalSeedSeconds,
         by_server: byServer,
         series,
-        bonus: { k_seed: kSeed, earned_points: bonusRow?.earned ?? 0 },
       };
     },
   );

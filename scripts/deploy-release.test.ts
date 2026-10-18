@@ -13,11 +13,25 @@ after(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
+// Git exports these to its hooks (from a linked worktree too), so under the pre-push checklist
+// they name this repository and the fixture's git commands would run against it instead.
+const GIT_LOCATION_VARIABLES = [
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_COMMON_DIR',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_PREFIX',
+];
+
 function git(cwd: string, ...args: string[]): string {
+  const env = { ...process.env };
+  for (const name of GIT_LOCATION_VARIABLES) delete env[name];
   const result = spawnSync(
     'git',
     ['-c', 'user.name=test', '-c', 'user.email=test@example.com', ...args],
-    { cwd, encoding: 'utf8' },
+    { cwd, encoding: 'utf8', env },
   );
   assert.equal(result.status, 0, result.stderr);
   return result.stdout.trim();

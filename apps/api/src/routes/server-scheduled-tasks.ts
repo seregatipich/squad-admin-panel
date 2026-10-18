@@ -1,8 +1,5 @@
 import {
-  layers,
-  SCHEDULED_TASK_TYPES,
   type ScheduledTaskParams,
-  type ScheduledTaskType,
   scheduledTaskRuns,
   scheduledTasks,
   servers,
@@ -50,9 +47,16 @@ function isInPast(scheduledAt: string): boolean {
  */
 const hasOnlyServerToken = hasNoUnresolvedTokens(['{server}']);
 
-const taskTypeSchema = z.enum(SCHEDULED_TASK_TYPES);
+/**
+ * Task types the panel schedules. Map rotation is edited only as `LayerRotation.cfg` in the
+ * config editor (#206), so the `set_next_layer` / `change_layer` rows the `scheduled_tasks`
+ * check constraint still admits are neither accepted, listed nor executed.
+ */
+const PANEL_TASK_TYPES = ['restart', 'broadcast'] as const;
+type PanelTaskType = (typeof PANEL_TASK_TYPES)[number];
+
+const taskTypeSchema = z.enum(PANEL_TASK_TYPES);
 const paramsSchema = z.object({
-  layer: z.string().min(1).max(128).optional(),
   message: z.string().min(1).max(512).refine(hasOnlyServerToken, UNRESOLVED_TOKEN_ERROR).optional(),
   messages: z
     .array(
@@ -97,7 +101,7 @@ interface ScheduledTaskOut {
   id: string;
   server_id: string;
   name: string;
-  task_type: ScheduledTaskType;
+  task_type: PanelTaskType;
   params: ScheduledTaskParams;
   scheduled_at: string | null;
   recurrence: string | null;
@@ -109,7 +113,13 @@ interface ScheduledTaskOut {
   updated_at: string;
 }
 
-function serialize(row: typeof scheduledTasks.$inferSelect): ScheduledTaskOut {
+/** A `scheduled_tasks` row whose type the panel still schedules. */
+type PanelTaskRow = typeof scheduledTasks.$inferSelect & { taskType: PanelTaskType };
+
+/** Rows of the task types the panel schedules; see {@link PANEL_TASK_TYPES}. */
+const panelTaskTypeFilter = inArray(scheduledTasks.taskType, [...PANEL_TASK_TYPES]);
+
+function serialize(row: PanelTaskRow): ScheduledTaskOut {
   return {
     id: row.id,
     server_id: row.serverId,
@@ -129,17 +139,15 @@ function serialize(row: typeof scheduledTasks.$inferSelect): ScheduledTaskOut {
 
 /**
  * Enforces the permission a given `task_type` requires: `restart` reuses the `server:restart` panel
- * permission (the same guard as `POST /api/v1/servers/:id/restart`);
- * `set_next_layer`/`change_layer` reuse the `changemap` squad permission (as the rotation editors
- * do); `broadcast` reuses the `chat` squad permission (as the messaging route does) and
- * additionally requires the `role:edit` panel permission (`can_edit_roles`) for scheduled-rule
- * authorship. The `chat` check runs first so a chat-less caller still gets the unchanged
+ * permission (the same guard as `POST /api/v1/servers/:id/restart`); `broadcast` reuses the
+ * `chat` squad permission (as the messaging route does) and additionally requires the
+ * `role:edit` panel permission (`can_edit_roles`) for scheduled-rule authorship. The `chat` check runs first so a chat-less caller still gets the unchanged
  * `required_squad_permission: 'chat'` payload.
  */
 function taskTypeGuard(
   req: FastifyRequest,
   reply: FastifyReply,
-  taskType: ScheduledTaskType,
+  taskType: PanelTaskType,
 ): { error: string; required_permission?: string; required_squad_permission?: string } | null {
   if (taskType === 'restart') {
     if (!requestUser(req).permissions.permissions.has('server:restart')) {
@@ -148,12 +156,11 @@ function taskTypeGuard(
     }
     return null;
   }
-  const squadPermission = taskType === 'broadcast' ? 'chat' : 'changemap';
-  if (!requestUser(req).permissions.squadPermissions.has(squadPermission)) {
+  if (!requestUser(req).permissions.squadPermissions.has('chat')) {
     reply.code(403);
-    return { error: 'forbidden', required_squad_permission: squadPermission };
+    return { error: 'forbidden', required_squad_permission: 'chat' };
   }
-  if (taskType === 'broadcast' && !requestUser(req).permissions.permissions.has('role:edit')) {
+  if (!requestUser(req).permissions.permissions.has('role:edit')) {
     reply.code(403);
     return { error: 'forbidden', required_permission: 'role:edit' };
   }
@@ -162,9 +169,8 @@ function taskTypeGuard(
 
 /**
  * CRUD plus a read-only execution history for the general
- * `scheduled_tasks` table — server actions (restart, `set_next_layer` /
- * `change_layer`, broadcast) run on a one-off `scheduled_at` instant or a
- * recurring 5-field cron `recurrence`. Execution is performed out-of-band by
+ * `scheduled_tasks` table — server actions (restart, broadcast) run on a
+ * one-off `scheduled_at` instant or a recurring 5-field cron `recurrence`. Execution is performed out-of-band by
  * `worker-scheduler`'s `runScheduledTaskTick`
  * (`apps/workers/src/scheduler/scheduled-task-tick.ts`), not by this route,
  * which only manages task definitions and surfaces their run history.
@@ -182,37 +188,21 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
     });
   }
 
-  /** True when `name` is a layer in the catalog. */
-  async function isKnownLayer(name: string): Promise<boolean> {
-    const rows = await app.db
-      .select({ name: layers.name })
-      .from(layers)
-      .where(inArray(layers.name, [name]));
-    return rows.length > 0;
-  }
-
   /**
    * Validates + normalizes `params` for the given task type. Returns the
-   * params to store, or an `{ error }` when a required value is missing/unknown.
+   * params to store, or an `{ error }` when a required value is missing.
    *
    * For `broadcast` either `message` (single) or `messages`
    * (rotation) must be present. A one-entry `messages` normalises to the legacy
    * single-`message` shape; two or more entries store `{ messages, templateIds? }`.
    */
-  async function resolveParams(
-    taskType: ScheduledTaskType,
+  function resolveParams(
+    taskType: PanelTaskType,
     params: ParamsInput | undefined,
-  ): Promise<{ value: ScheduledTaskParams } | { error: 'invalid_params' | 'unknown_layer' }> {
+  ): { value: ScheduledTaskParams } | { error: 'invalid_params' } {
     switch (taskType) {
       case 'restart':
         return { value: {} };
-      case 'set_next_layer':
-      case 'change_layer': {
-        const layer = params?.layer;
-        if (!layer) return { error: 'invalid_params' };
-        if (!(await isKnownLayer(layer))) return { error: 'unknown_layer' };
-        return { value: { layer } };
-      }
       case 'broadcast': {
         const messages = params?.messages;
         if (messages && messages.length > 0) {
@@ -237,11 +227,11 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       const server = await loadServer(req.params.id);
       if (!server) return reply.code(404).send({ error: 'not_found' });
 
-      const rows = await app.db
+      const rows = (await app.db
         .select()
         .from(scheduledTasks)
-        .where(eq(scheduledTasks.serverId, req.params.id))
-        .orderBy(desc(scheduledTasks.createdAt));
+        .where(and(eq(scheduledTasks.serverId, req.params.id), panelTaskTypeFilter))
+        .orderBy(desc(scheduledTasks.createdAt))) as PanelTaskRow[];
 
       const panelPermissions = requestUser(req).permissions.permissions;
       const squadPermissions = requestUser(req).permissions.squadPermissions;
@@ -249,8 +239,6 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
         tasks: rows.map(serialize),
         capabilities: {
           restart: panelPermissions.has('server:restart'),
-          set_next_layer: squadPermissions.has('changemap'),
-          change_layer: squadPermissions.has('changemap'),
           // TaskTypeGuard requires both the 'chat' squad permission and
           // the 'role:edit' panel permission for broadcast;
           // capabilities must match or a caller with 'chat' but not
@@ -288,6 +276,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
         .where(
           and(
             eq(scheduledTasks.serverId, req.params.id),
+            panelTaskTypeFilter,
             ...(from ? [gte(scheduledTaskRuns.executedAt, from)] : []),
             ...(to ? [lte(scheduledTaskRuns.executedAt, to)] : []),
           ),
@@ -344,7 +333,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
           min_interval_minutes: MIN_BROADCAST_INTERVAL_MINUTES,
         };
       }
-      const resolvedParams = await resolveParams(req.body.task_type, req.body.params);
+      const resolvedParams = resolveParams(req.body.task_type, req.body.params);
       if ('error' in resolvedParams) return reply.code(400).send({ error: resolvedParams.error });
 
       // `server_ids` is the extra fan-out of a broadcast; accepting it for other task
@@ -371,7 +360,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const insertedRows = await app.db.transaction(async (tx) => {
-        const created: (typeof scheduledTasks.$inferSelect)[] = [];
+        const created: PanelTaskRow[] = [];
         for (const targetId of targetIds) {
           const [inserted] = await tx
             .insert(scheduledTasks)
@@ -387,7 +376,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
             })
             .returning();
           if (!inserted) throw new Error('scheduled_tasks insert returned no row');
-          created.push(inserted);
+          created.push(inserted as PanelTaskRow);
         }
         return created;
       });
@@ -424,12 +413,13 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       const server = await loadServer(req.params.id);
       if (!server) return reply.code(404).send({ error: 'not_found' });
 
-      const existing = await app.db.query.scheduledTasks.findFirst({
+      const existing = (await app.db.query.scheduledTasks.findFirst({
         where: and(
           eq(scheduledTasks.id, req.params.taskId),
           eq(scheduledTasks.serverId, req.params.id),
+          panelTaskTypeFilter,
         ),
-      });
+      })) as PanelTaskRow | undefined;
       if (!existing) return reply.code(404).send({ error: 'not_found' });
 
       const denied = taskTypeGuard(req, reply, existing.taskType);
@@ -472,7 +462,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       const updateSet: Partial<typeof scheduledTasks.$inferInsert> = { updatedAt: new Date() };
       if (req.body.name !== undefined) updateSet.name = req.body.name;
       if (req.body.params !== undefined) {
-        const resolvedParams = await resolveParams(existing.taskType, req.body.params);
+        const resolvedParams = resolveParams(existing.taskType, req.body.params);
         if ('error' in resolvedParams) return reply.code(400).send({ error: resolvedParams.error });
         updateSet.params = resolvedParams.value;
       }
@@ -491,11 +481,11 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       });
       if (cursor !== undefined) updateSet.lastExecutedAt = cursor;
 
-      const [row] = await app.db
+      const [row] = (await app.db
         .update(scheduledTasks)
         .set(updateSet)
         .where(eq(scheduledTasks.id, req.params.taskId))
-        .returning();
+        .returning()) as PanelTaskRow[];
       if (!row) throw new Error('scheduled_tasks update returned no row');
 
       req.auditSnapshots = {
@@ -519,12 +509,13 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       const server = await loadServer(req.params.id);
       if (!server) return reply.code(404).send({ error: 'not_found' });
 
-      const existing = await app.db.query.scheduledTasks.findFirst({
+      const existing = (await app.db.query.scheduledTasks.findFirst({
         where: and(
           eq(scheduledTasks.id, req.params.taskId),
           eq(scheduledTasks.serverId, req.params.id),
+          panelTaskTypeFilter,
         ),
-      });
+      })) as PanelTaskRow | undefined;
       if (!existing) return reply.code(404).send({ error: 'not_found' });
 
       const denied = taskTypeGuard(req, reply, existing.taskType);

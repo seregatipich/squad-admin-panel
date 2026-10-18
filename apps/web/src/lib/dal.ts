@@ -18,7 +18,6 @@ export interface Me {
   economy_enabled?: boolean;
   can_manage_ban_sources?: boolean;
   can_manage_clans?: boolean;
-  can_manage_issues?: boolean;
   can_manage_economy?: boolean;
   can_handle_reports?: boolean;
   can_manage_media?: boolean;

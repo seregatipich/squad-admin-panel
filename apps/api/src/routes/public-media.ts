@@ -1,10 +1,12 @@
 import { rm } from 'node:fs/promises';
-import { mediaFiles, mediaLinks } from '@squad/db/schema';
+import { mediaFiles, mediaLinks, mediaTimecodes } from '@squad/db/schema';
 import {
   MEDIA_UPLOAD_MIME_TYPES,
   type MediaLinkEntityType,
+  type MediaTimecodeInput,
   type MediaUploadMimeType,
   publicMediaUploadQuery,
+  publicUploadTimecodes,
 } from '@squad/shared-types';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
@@ -36,6 +38,28 @@ function isUploadMimeType(value: string): value is MediaUploadMimeType {
 }
 
 /**
+ * Parses the optional `timecodes` multipart field (a JSON array, see
+ * `publicUploadTimecodes`). An absent or blank field is no timecodes;
+ * malformed JSON or an invalid entry is `'invalid'`.
+ */
+function parseTimecodesField(field: unknown): MediaTimecodeInput[] | 'invalid' {
+  const value: unknown = Array.isArray(field) ? field[0] : field;
+  if (!value || typeof value !== 'object' || (value as { type?: string }).type !== 'field') {
+    return [];
+  }
+  const raw = String((value as { value: unknown }).value).trim();
+  if (raw === '') return [];
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    return 'invalid';
+  }
+  const parsed = publicUploadTimecodes.safeParse(json);
+  return parsed.success ? parsed.data : 'invalid';
+}
+
+/**
  * Redeeming half of the delegated-upload flow. Deliberately
  * unauthenticated: the one-time token in the query string *is* the credential,
  * so the route never consults `req.user` and works with no cookie at all.
@@ -51,6 +75,11 @@ function isUploadMimeType(value: string): value is MediaUploadMimeType {
  *  - the raw token never reaches the database, the audit trail, the response,
  *    or the request logs (`redactSensitiveUrl` in `lib/logger.ts` masks
  *    `?token=`); the stored row records only `upload_token_id`.
+ *
+ * A video upload may carry timecodes in an optional `timecodes` multipart field
+ * sent before the file (a JSON array of `{ offset_seconds, note }`, at most
+ * 50): `400 invalid_timecodes` when malformed, `422 timecodes_require_video`
+ * on an image. They are stored in the same transaction, without an author.
  *
  * The per-IP limiter is a Redis fixed window ({@link hitFixedWindow}) rather
  * than the declarative `@fastify/rate-limit` config, because that plugin is
@@ -97,6 +126,17 @@ const publicMediaRoutes: FastifyPluginAsync = async (app) => {
       }
       const mimeType = filePart.mimetype;
 
+      const timecodes = parseTimecodesField(filePart.fields.timecodes);
+      if (timecodes === 'invalid') {
+        filePart.file.resume();
+        return reply.code(400).send({ error: 'invalid_timecodes' });
+      }
+      const kind = mimeType.startsWith('video/') ? 'video' : 'image';
+      if (timecodes.length > 0 && kind !== 'video') {
+        filePart.file.resume();
+        return reply.code(422).send({ error: 'timecodes_require_video', kind });
+      }
+
       const id = uuidv7();
       let stored: Awaited<ReturnType<typeof storeMediaUpload>>;
       try {
@@ -136,10 +176,9 @@ const publicMediaRoutes: FastifyPluginAsync = async (app) => {
             .limit(1);
           let dedupPath = existing[0]?.storagePath;
           if (dedupPath) {
-            // Same per-storage_path lock worker-media-publisher's
-            // releaseIfEnabled takes, then re-check the row is still live:
-            // a concurrent release could otherwise delete the bytes this row
-            // is about to reference.
+            // Same per-storage_path lock `softDeleteMedia` takes, then
+            // re-check the row is still live: a concurrent delete could
+            // otherwise remove the bytes this row is about to reference.
             await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${dedupPath}))`);
             const stillLive = await tx
               .select({ id: mediaFiles.id })
@@ -153,7 +192,7 @@ const publicMediaRoutes: FastifyPluginAsync = async (app) => {
             id,
             uploaderPlayerId: null,
             uploadTokenId: token.id,
-            kind: mimeType.startsWith('video/') ? 'video' : 'image',
+            kind,
             originalFilename: filePart.filename,
             mimeType,
             sizeBytes: stored.sizeBytes,
@@ -163,6 +202,18 @@ const publicMediaRoutes: FastifyPluginAsync = async (app) => {
             title: null,
             description: null,
           });
+
+          if (timecodes.length > 0) {
+            await tx.insert(mediaTimecodes).values(
+              timecodes.map((timecode) => ({
+                id: uuidv7(),
+                mediaFileId: id,
+                offsetSeconds: timecode.offset_seconds,
+                note: timecode.note,
+                createdByPlayerId: null,
+              })),
+            );
+          }
 
           if (targetType && token.targetEntityId) {
             await tx.insert(mediaLinks).values({
@@ -185,7 +236,11 @@ const publicMediaRoutes: FastifyPluginAsync = async (app) => {
               target_entity_type: targetType,
               target_entity_id: token.targetEntityId,
             },
-            context: { token_id: token.id, deduped: Boolean(dedupPath) },
+            context: {
+              token_id: token.id,
+              deduped: Boolean(dedupPath),
+              timecodes: timecodes.length,
+            },
           };
           reply.code(201);
           await auditRequestInTransaction(tx, req, reply);

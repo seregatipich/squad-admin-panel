@@ -1,4 +1,5 @@
 import { SafeExternalLink } from '@/components/ui';
+import { VideoWithTimecodes } from '@/components/VideoWithTimecodes';
 import type { ReportEvidenceItem } from '@/lib/live-bus';
 import { evidenceLabel, isExternalLinkEvidence, isImageEvidence, isVideoEvidence } from './helpers';
 
@@ -17,12 +18,7 @@ export function ReportEvidenceBlock({ evidence }: { evidence: ReportEvidenceItem
                 className="max-h-40 rounded-ctl border border-line object-cover"
               />
             ) : isVideoEvidence(item) ? (
-              // biome-ignore lint/a11y/useMediaCaption: user-submitted evidence has no captions
-              <video
-                controls
-                src={`/api/v1/media/${item.id}/stream`}
-                className="max-h-40 rounded-ctl border border-line"
-              />
+              <VideoWithTimecodes mediaId={item.id} compact />
             ) : isExternalLinkEvidence(item) && item.external_url ? (
               <SafeExternalLink
                 href={item.external_url}

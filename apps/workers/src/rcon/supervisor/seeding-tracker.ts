@@ -1,15 +1,7 @@
-import {
-  insertEventEnvelope,
-  layers,
-  notifySeedSubscribers,
-  serverSettings,
-  servers,
-  splitOpenSessionsAtSeedingTransition,
-} from '@squad/db';
-import { seedPublicHost } from '@squad/shared-config';
+import { insertEventEnvelope, layers, splitOpenSessionsAtSeedingTransition } from '@squad/db';
 import type { EventEnvelope } from '@squad/shared-types';
 import { publishEnvelope } from '@squad/worker-kit';
-import { and, eq, isNull } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import {
   computeSeedingTick,
@@ -109,15 +101,17 @@ export class SeedingTracker {
         }),
       );
     } catch {
-      // best-effort fan-out; GET /api/v1/servers/:id/seeding reads redis
+      // best-effort fan-out; the server detail payload reads the redis
       // state directly, so a missed publish only delays the live UI update
     }
   }
 
   /**
    * Emits a `server.seeding_started` / `server.seeding_ended` transition:
-   * XADDs the envelope to the server's event stream (as with every other
-   * worker-rcon event) AND inserts it directly into the `events` table.
+   * splits the server's open player sessions at the boundary (so the seed-time
+   * counter in `player_daily_presence.seed_seconds` covers exactly the seeding
+   * window), XADDs the envelope to the server's event stream (as with every
+   * other worker-rcon event) AND inserts it directly into the `events` table.
    * Stream events are otherwise only consumed by automation, not persisted —
    * seeding transitions need a durable audit trail (`SELECT ... FROM events
    * WHERE kind LIKE 'server.seeding%'`), so this worker persists them itself.
@@ -128,37 +122,6 @@ export class SeedingTracker {
   ): Promise<void> {
     const eventId = uuidv7();
     const ts = new Date();
-    let eventPayload = payload;
-    if (type === 'server.seeding_started') {
-      try {
-        const [server, settings] = await Promise.all([
-          this.opts.db.query.servers.findFirst({
-            where: and(eq(servers.id, this.target.serverId), isNull(servers.deletedAt)),
-          }),
-          this.opts.db.query.serverSettings.findFirst({
-            where: eq(serverSettings.serverId, this.target.serverId),
-          }),
-        ]);
-        if (server && settings) {
-          // Never `this.target.host`: that is the RCON dial target (loopback
-          // for a local server), useless to a player's Steam client (#980).
-          // The link is omitted when no public host is configured.
-          const publicHost = seedPublicHost();
-          eventPayload = {
-            ...payload,
-            server_name: server.displayName,
-            ...(publicHost
-              ? { join_link: `steam://connect/${publicHost}:${settings.gamePort}` }
-              : {}),
-          };
-        }
-      } catch (err) {
-        this.opts.log.warn(
-          { err: (err as Error).message, serverId: this.target.serverId },
-          'seeding notification context lookup failed',
-        );
-      }
-    }
     const envelope: EventEnvelope = {
       event_id: eventId,
       version: 1,
@@ -167,7 +130,7 @@ export class SeedingTracker {
       ts: ts.toISOString(),
       actor: { kind: 'system', id: null },
       correlation_id: null,
-      payload: eventPayload,
+      payload,
     };
     try {
       await splitOpenSessionsAtSeedingTransition(this.opts.db, {
@@ -188,24 +151,12 @@ export class SeedingTracker {
     } catch (err) {
       this.opts.log.warn({ err: (err as Error).message, type }, 'seeding event persist failed');
     }
-    if (type === 'server.seeding_started') {
-      await notifySeedSubscribers(this.opts.db, this.opts.redis, {
-        serverId: this.target.serverId,
-        eventKind: 'server.seeding_started',
-        payload: eventPayload,
-      }).catch((err: unknown) => {
-        this.opts.log.warn(
-          { err: (err as Error).message, serverId: this.target.serverId },
-          'seeding alert notification failed',
-        );
-      });
-    }
   }
 
   /**
    * Advances the seeding state machine (see `seeding.ts`) for this poll,
    * refreshes the `seeding:state:<serverId>` redis cache read by
-   * `GET /api/v1/servers/:id/seeding`, and — on a state transition or a
+   * the server detail payload, and — on a state transition or a
    * progress-percentage change — publishes a `server.seeding` live-bus event
    * so the panel UI updates without a page reload.
    */

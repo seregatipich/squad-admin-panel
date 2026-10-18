@@ -16,7 +16,6 @@ vi.mock('@/lib/api', () => ({ apiFetch: vi.fn() }));
 vi.mock('@/components/ForcedLogout', () => ({ ForcedLogout: () => null }));
 vi.mock('@/components/connection-banner', () => ({ ConnectionBanner: () => null }));
 vi.mock('@/components/RoleExpiryToast', () => ({ RoleExpiryToast: () => null }));
-vi.mock('@/components/SeedNotificationToast', () => ({ SeedNotificationToast: () => null }));
 vi.mock('@/components/TopNav', () => ({
   TopNav: () => <a href="/dashboard">Дашборд</a>,
 }));

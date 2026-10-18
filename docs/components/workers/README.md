@@ -60,7 +60,6 @@ Every directory under `apps/workers/src/` has a row here, each with a `worker-<n
 | [config-sync](./config-sync/README.md) | Consumes Admins.cfg sync events and writes managed role/group segments through the bridge |
 | [event-partition](./event-partition/README.md) | Hourly partition rotation for the partitioned tables and retention of the journal tables ([windows](./event-partition/configuration.md#journal-table-retention-windows)) |
 | [role-expirer](./role-expirer/README.md) | Clears expired player roles, revokes sessions, audits, enqueues Admins.cfg sync via the outbox; VIP expiry reminders and subscription renewals |
-| [seed-reward](./seed-reward/README.md) | Reconciles rolling 30-day seed totals with the configured reward role |
 | [steam-refresh](./steam-refresh/README.md) | Refreshes seven-day-stale Steam profile, ban, ownership and playtime snapshots in bounded batches |
 | [leaderboard-aggregator](./leaderboard-aggregator/README.md) | Recomputes `player_stat_periods` every 15 min, rebuilds `player_bonus_accruals`, materialises the running named season |
 | [presence-daily](./presence-daily/README.md) | Hourly rebuild of `player_daily_presence`, `server_daily_stats`, `player_coplay`; daily economy bonus accrual |
@@ -69,10 +68,9 @@ Every directory under `apps/workers/src/` has a row here, each with a `worker-<n
 | [clan-priority-expirer](./clan-priority-expirer/README.md) | Records expired clan reserved-slot priority windows once and enqueues an Admins.cfg sync per active server |
 | [metrics-sampler](./metrics-sampler/README.md) | Polls `bridge.host_metrics` every 15 s, writes a packed 8-int tuple to the `host:metrics` stream |
 | [worker-diag-flush](./worker-diag-flush/README.md) | Reads the `diag:queue` stream via `XREADGROUP`, batches inserts into `diagnostic_events` (directory `apps/workers/src/diag-flush/`) |
-| [media-publisher](./media-publisher/README.md) | Publishes stored media to YouTube/Telegram from the `media_publications` queue, with backoff and YouTube quota deferral |
 | [discord](./discord/README.md) | Event relay to webhooks, panel-role sync to a guild, status-channel rename and read-only slash commands |
 | [automation](./automation/README.md) | Trigger-rule engine: evaluates `automation_rules` against events and executes the matching action |
-| [scheduler](./scheduler/README.md) | Rotation calendar, scheduled tasks and season finalisation, ticking every 30 s by default |
+| [scheduler](./scheduler/README.md) | Scheduled tasks (restart, broadcast) and season finalisation, ticking every 30 s by default |
 | [audit-archiver](./audit-archiver/README.md) | Deployed stub: heartbeat only, archiving of `audit_log` rows older than 90 days is not implemented |
 
 Directories are `apps/workers/src/<name>/`, tests `apps/workers/test/<name>/`.

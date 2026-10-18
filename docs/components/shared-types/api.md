@@ -21,7 +21,7 @@ Validates JSON from outside the process (external APIs, Redis values) instead of
 - `parseJson(schema, raw, source)` is `JSON.parse` + `safeParse`; `parseResponseJson(schema, response, source)` does the same for anything with a `json()` method.
 - Both throw `JsonBoundaryError` with `failure` `'invalid_json'` or `'schema_mismatch'` and the caller's `source` label; the message lists failing field paths and never echoes payload values.
 - `lenientOptional(schema)` is `schema.optional().catch(undefined)` for cosmetic fields that degrade to absent.
-- Callers decide the meaning of a rejection: Discord OAuth helpers let it propagate (the callback route treats any throw as a failed link), Steam clients treat it as a failed request and cache nothing, the Telegram publisher classifies an unreadable body by status code. The consuming package needs `zod`.
+- Callers decide the meaning of a rejection: Discord OAuth helpers let it propagate (the callback route treats any throw as a failed link), Steam clients treat it as a failed request and cache nothing. The consuming package needs `zod`.
 
 ## `api.ts` and `server-settings.ts`
 

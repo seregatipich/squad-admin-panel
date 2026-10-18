@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /**
  * A zod string schema for URLs that will later be rendered as an `href`
- * (evidence links, ban-source URLs, server join links, …). Bare
+ * (evidence links, ban-source URLs, …). Bare
  * `z.url()` accepts any scheme the WHATWG URL parser understands,
  * including `javascript:` and `data:`; anchoring one of those as `href` is a
  * defense-in-depth gap even though React 19's `sanitizeURL` currently blocks
@@ -12,8 +12,7 @@ import { z } from 'zod';
  *
  * @param maxLength Maximum string length.
  * @param protocols Allowed URL protocols (including the trailing colon, as
- *   `URL#protocol` reports them). Defaults to `http:`/`https:`; server join
- *   links additionally allow `steam:` for `steam://connect/...` links.
+ *   `URL#protocol` reports them). Defaults to `http:`/`https:`.
  */
 export function httpUrlSchema(
   maxLength: number,

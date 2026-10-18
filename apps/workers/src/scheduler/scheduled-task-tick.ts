@@ -1,14 +1,18 @@
 import type { Diag } from '@squad/diag';
 import { findUnresolvedTokens } from '@squad/shared-config/message-tokens';
-import { errorMessage, type RconOperatorCommandName } from '@squad/shared-types';
+import { errorMessage } from '@squad/shared-types';
 import { resolveCronDueOccurrence, type SendRconCommandInput } from './due-occurrence.js';
 
-/** Server action a scheduled task performs when it becomes due (AUTO-2, #73). */
-type ScheduledTaskType = 'restart' | 'set_next_layer' | 'change_layer' | 'broadcast';
+/**
+ * Server actions the scheduler executes (AUTO-2, #73). The `scheduled_tasks` check constraint
+ * still admits the removed `set_next_layer` / `change_layer` types: map rotation is edited only
+ * as `LayerRotation.cfg` in the config editor (#206), so the loader skips such rows.
+ */
+export const EXECUTED_TASK_TYPES = ['restart', 'broadcast'] as const;
+type ScheduledTaskType = (typeof EXECUTED_TASK_TYPES)[number];
 
 /** Structured parameters carried by a task, discriminated by `taskType`. */
 interface ScheduledTaskParams {
-  layer?: string;
   message?: string;
   /** Ordered rotation of broadcast texts (MSG-4, #187); overrides `message` when present. */
   messages?: string[];
@@ -137,8 +141,7 @@ export function resolveDueOccurrence(entry: ScheduledTaskEntry, now: Date): Date
 /**
  * Request id of one scheduled-task occurrence. Deterministic, so a tick that
  * re-dispatches the occurrence (its cursor write failed) reuses the id:
- * worker-rcon drops the duplicate RCON command instead of changing the layer
- * or broadcasting twice, and `restartServer` finds its claim on the id and
+ * worker-rcon drops the duplicate RCON command instead of broadcasting twice, and `restartServer` finds its claim on the id and
  * skips the second restart.
  */
 export function scheduledTaskRequestId(taskId: string, occurrence: Date): string {
@@ -147,11 +150,11 @@ export function scheduledTaskRequestId(taskId: string, occurrence: Date): string
 
 /**
  * Dispatches the RCON/restart action for a task. Restart uses the SRV-3
- * container-restart boundary (`deps.restartServer`); the layer and broadcast
- * types enqueue the corresponding operator command on worker-rcon's stream.
+ * container-restart boundary (`deps.restartServer`); a broadcast enqueues
+ * `AdminBroadcast` on worker-rcon's stream.
  * Both paths carry {@link scheduledTaskRequestId} for `occurrence` so a
  * re-dispatch of the same occurrence has no second effect.
- * Throws when a layer/broadcast task is missing its required `params` value —
+ * Throws when a broadcast task is missing its required `params` value —
  * the caller records that as a `failed` run.
  */
 async function dispatchTask(
@@ -163,19 +166,6 @@ async function dispatchTask(
     case 'restart':
       await deps.restartServer(entry.serverId, scheduledTaskRequestId(entry.id, occurrence));
       return { command: 'restart' };
-    case 'set_next_layer':
-    case 'change_layer': {
-      const layer = entry.params.layer;
-      if (!layer)
-        throw new Error(`scheduled_task ${entry.id} (${entry.taskType}) is missing a layer`);
-      const command: RconOperatorCommandName =
-        entry.taskType === 'change_layer' ? 'AdminChangeLayer' : 'AdminSetNextLayer';
-      await deps.sendRconCommand(
-        { serverId: entry.serverId, command, args: [layer] },
-        scheduledTaskRequestId(entry.id, occurrence),
-      );
-      return { command };
-    }
     case 'broadcast': {
       // MSG-4 (#187): a rotating broadcast carries `messages`; a legacy single
       // broadcast carries `message`. Fire the entry at the current cursor.
@@ -208,7 +198,7 @@ async function dispatchTask(
  * AUTO-2 (#73): executes every due `scheduled_tasks` row — one-off tasks fire
  * once at `scheduledAt`, recurring tasks fire on each cron occurrence — by
  * restarting the server (SRV-3) or enqueuing an operator RCON command
- * (`AdminSetNextLayer`/`AdminChangeLayer`/`AdminBroadcast`). Every attempt is
+ * (`AdminBroadcast`). Every attempt is
  * appended to `scheduled_task_runs` via `recordRun`.
  *
  * While a depot update is in progress (redis `depot:updating`) a due task is

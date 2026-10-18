@@ -134,21 +134,6 @@ export type LiveEvent =
       data: { player_id: string; session_id: string };
     }
   | {
-      type: 'issue.created';
-      ts: string;
-      data: { issue: IssueLiveView };
-    }
-  | {
-      type: 'issue.updated';
-      ts: string;
-      data: { issue: IssueLiveView };
-    }
-  | {
-      type: 'issue.comment.created';
-      ts: string;
-      data: { issue_id: string; comment: IssueCommentLiveView };
-    }
-  | {
       type: 'mark.changed';
       ts: string;
       data: {
@@ -262,7 +247,7 @@ export type LiveEvent =
         player_id: string | null;
         media_id: string;
         token_id: string;
-        target_entity_type: 'player' | 'moderation_action' | 'match' | 'issue' | null;
+        target_entity_type: 'player' | 'moderation_action' | 'match' | null;
         target_entity_id: string | null;
       };
     }
@@ -271,42 +256,6 @@ export type LiveEvent =
       ts: string;
       data: Record<string, unknown>;
     };
-
-export interface IssuePlayerRef {
-  id: string;
-  name: string;
-}
-
-export interface IssueLabelRef {
-  id: string;
-  name: string;
-  color: string;
-}
-
-export interface IssueLiveView {
-  id: string;
-  number: number;
-  title: string;
-  body: string;
-  state: 'open' | 'in_progress' | 'closed';
-  author_player_id: string;
-  assignee_player_id: string | null;
-  author: IssuePlayerRef | null;
-  assignee: IssuePlayerRef | null;
-  labels: IssueLabelRef[];
-  created_at: string;
-  updated_at: string;
-  closed_at: string | null;
-}
-
-export interface IssueCommentLiveView {
-  id: string;
-  issue_id: string;
-  author_player_id: string;
-  author: IssuePlayerRef | null;
-  body: string;
-  created_at: string;
-}
 
 export interface ReportLiveView {
   id: string;

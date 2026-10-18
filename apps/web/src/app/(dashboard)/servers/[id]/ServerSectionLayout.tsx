@@ -19,8 +19,6 @@ import { useApiResource } from '@/lib/use-polled-resource';
 const SECTIONS: ReadonlyArray<{ path: string; label: string }> = [
   { path: '', label: 'Обзор' },
   { path: '/configs', label: 'Конфиги' },
-  { path: '/rotation', label: 'Ротация' },
-  { path: '/rotation-calendar', label: 'Календарь ротации' },
   { path: '/schedule', label: 'Планировщик' },
   { path: '/events', label: 'События' },
   { path: '/combat-log', label: 'Боевой лог' },
@@ -30,16 +28,11 @@ const SECTIONS: ReadonlyArray<{ path: string; label: string }> = [
 
 /**
  * Подразделы, которые есть только у сервера, размещённого на хосте панели:
- * файлы конфигов, ротация (пишет LayerRotation.cfg) и метрики контейнера.
+ * файлы конфигов и метрики контейнера.
  * У внешнего сервера (runtime=external) нет ни файлов, ни контейнера — API
  * отвечает на эти маршруты 409, поэтому вкладки не показываются вовсе.
  */
-const CONTAINER_ONLY_PATHS = new Set([
-  '/configs',
-  '/rotation',
-  '/rotation-calendar',
-  '/monitoring',
-]);
+const CONTAINER_ONLY_PATHS = new Set(['/configs', '/monitoring']);
 
 const FALLBACK_TITLE = 'Сервер';
 

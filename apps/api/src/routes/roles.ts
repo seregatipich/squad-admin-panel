@@ -59,7 +59,6 @@ const createBody = z.object({
   can_view_ips: z.boolean().default(false),
   can_assign_roles: z.boolean().default(false),
   can_edit_roles: z.boolean().default(false),
-  can_manage_issues: z.boolean().default(false),
   can_manage_ban_sources: z.boolean().default(false),
   can_manage_integrations: z.boolean().default(false),
   can_manage_clans: z.boolean().default(false),
@@ -78,7 +77,6 @@ const updateBody = z.object({
   can_view_ips: z.boolean().optional(),
   can_assign_roles: z.boolean().optional(),
   can_edit_roles: z.boolean().optional(),
-  can_manage_issues: z.boolean().optional(),
   can_manage_ban_sources: z.boolean().optional(),
   can_manage_integrations: z.boolean().optional(),
   can_manage_clans: z.boolean().optional(),
@@ -106,7 +104,6 @@ interface RoleWithCount {
   can_view_ips: boolean;
   can_assign_roles: boolean;
   can_edit_roles: boolean;
-  can_manage_issues: boolean;
   can_manage_ban_sources: boolean;
   can_manage_integrations: boolean;
   can_manage_clans: boolean;
@@ -132,7 +129,6 @@ const ROLE_FLAG_COLUMNS = [
   'can_view_ips',
   'can_assign_roles',
   'can_edit_roles',
-  'can_manage_issues',
   'can_manage_ban_sources',
   'can_manage_integrations',
   'can_manage_clans',
@@ -174,7 +170,7 @@ async function listRolesWithCounts(
 ): Promise<RoleWithCount[]> {
   const rows = await db.execute<RoleStateRow>(sql`
     SELECT r.id, r.name, r.color, r.description, r.is_system_role,
-      r.panel_access, r.can_view_ips, r.can_assign_roles, r.can_edit_roles, r.can_manage_issues,
+      r.panel_access, r.can_view_ips, r.can_assign_roles, r.can_edit_roles,
       r.can_manage_ban_sources, r.can_manage_integrations, r.can_manage_clans,
       r.can_manage_economy, r.can_manage_media, r.can_handle_reports,
       r.can_manage_infrastructure, r.combat_view,
@@ -214,7 +210,6 @@ type PanelGatedFlags = Partial<
     | 'can_view_ips'
     | 'can_assign_roles'
     | 'can_edit_roles'
-    | 'can_manage_issues'
     | 'can_manage_ban_sources'
     | 'can_manage_integrations'
     | 'can_manage_clans'
@@ -245,7 +240,6 @@ function ensureFlagDependency(flags: { panel_access?: boolean } & PanelGatedFlag
   }
   if (flags.can_view_ips) return 'panel_access_required_for_view_ips';
   if (
-    flags.can_manage_issues ||
     flags.can_manage_ban_sources ||
     flags.can_manage_integrations ||
     flags.can_manage_clans ||
@@ -304,7 +298,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         canViewIps: req.body.can_view_ips,
         canAssignRoles: req.body.can_assign_roles,
         canEditRoles: req.body.can_edit_roles,
-        canManageIssues: req.body.can_manage_issues,
         canManageBanSources: req.body.can_manage_ban_sources,
         canManageIntegrations: req.body.can_manage_integrations,
         canManageClans: req.body.can_manage_clans,
@@ -331,7 +324,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           canViewIps: req.body.can_view_ips,
           canAssignRoles: req.body.can_assign_roles,
           canEditRoles: req.body.can_edit_roles,
-          canManageIssues: req.body.can_manage_issues,
           canManageBanSources: req.body.can_manage_ban_sources,
           canManageIntegrations: req.body.can_manage_integrations,
           canManageClans: req.body.can_manage_clans,
@@ -359,7 +351,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
             canViewIps: req.body.can_view_ips,
             canAssignRoles: req.body.can_assign_roles,
             canEditRoles: req.body.can_edit_roles,
-            canManageIssues: req.body.can_manage_issues,
             canManageBanSources: req.body.can_manage_ban_sources,
             canManageIntegrations: req.body.can_manage_integrations,
             canManageClans: req.body.can_manage_clans,
@@ -435,7 +426,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           canViewIps: req.body.can_view_ips ?? roleRow.canViewIps,
           canAssignRoles: req.body.can_assign_roles ?? roleRow.canAssignRoles,
           canEditRoles: req.body.can_edit_roles ?? roleRow.canEditRoles,
-          canManageIssues: req.body.can_manage_issues ?? roleRow.canManageIssues,
           canManageBanSources: req.body.can_manage_ban_sources ?? roleRow.canManageBanSources,
           canManageIntegrations: req.body.can_manage_integrations ?? roleRow.canManageIntegrations,
           canManageClans: req.body.can_manage_clans ?? roleRow.canManageClans,
@@ -456,7 +446,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
       };
       const dep = ensureFlagDependency({
         ...merged,
-        can_manage_issues: req.body.can_manage_issues ?? roleRow.canManageIssues,
         can_manage_ban_sources: req.body.can_manage_ban_sources ?? roleRow.canManageBanSources,
         can_manage_integrations: req.body.can_manage_integrations ?? roleRow.canManageIntegrations,
         can_manage_clans: req.body.can_manage_clans ?? roleRow.canManageClans,
@@ -476,7 +465,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         canViewIps: merged.can_view_ips,
         canAssignRoles: merged.can_assign_roles,
         canEditRoles: merged.can_edit_roles,
-        canManageIssues: req.body.can_manage_issues ?? roleRow.canManageIssues,
         canManageBanSources: req.body.can_manage_ban_sources ?? roleRow.canManageBanSources,
         canManageIntegrations: req.body.can_manage_integrations ?? roleRow.canManageIntegrations,
         canManageClans: req.body.can_manage_clans ?? roleRow.canManageClans,
@@ -514,8 +502,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           if (req.body.can_assign_roles !== undefined)
             updates.canAssignRoles = req.body.can_assign_roles;
           if (req.body.can_edit_roles !== undefined) updates.canEditRoles = req.body.can_edit_roles;
-          if (req.body.can_manage_issues !== undefined)
-            updates.canManageIssues = req.body.can_manage_issues;
           if (req.body.can_manage_ban_sources !== undefined)
             updates.canManageBanSources = req.body.can_manage_ban_sources;
           if (req.body.can_manage_integrations !== undefined)

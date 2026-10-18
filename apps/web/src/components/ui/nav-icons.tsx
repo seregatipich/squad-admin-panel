@@ -3,10 +3,8 @@ import {
   ArchiveIcon,
   BanIcon,
   BarChartIcon,
-  BellIcon,
   BoltIcon,
   CalendarIcon,
-  CameraIcon,
   ChatIcon,
   ClipboardIcon,
   CogIcon,
@@ -38,7 +36,6 @@ import {
   TagIcon,
   TemplateIcon,
   TerminalIcon,
-  TicketIcon,
   TrophyIcon,
   UserIcon,
   UsersIcon,
@@ -85,7 +82,6 @@ const BY_HREF: Record<string, Entry> = {
   '/combat-log': [CrosshairIcon, 'amber'],
   '/moderation/teamkills': [SkullIcon, 'amber'],
   '/reports': [FlagIcon, 'amber'],
-  '/issues': [TicketIcon, 'amber'],
 
   '/clans': [ShieldIcon, 'pink'],
   '/events': [CalendarIcon, 'pink'],
@@ -108,12 +104,10 @@ const BY_HREF: Record<string, Entry> = {
   '/settings/seasons': [LayersIcon, 'emerald'],
   '/settings/economy': [CoinIcon, 'emerald'],
   '/settings/message-templates': [TemplateIcon, 'emerald'],
-  '/settings/seed-notifications': [BellIcon, 'emerald'],
   '/settings/alerts': [WarningIcon, 'emerald'],
   '/settings/automation': [BoltIcon, 'emerald'],
   '/settings/integrations/discord': [DiscordIcon, 'emerald'],
   '/settings/integrations/geoip': [GlobeIcon, 'emerald'],
-  '/settings/integrations/media': [CameraIcon, 'emerald'],
 };
 
 /** Разделы верхней панели — по русскому `label` группы из `NAV_GROUPS`. */

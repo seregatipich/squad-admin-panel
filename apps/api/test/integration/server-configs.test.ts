@@ -239,6 +239,101 @@ describe('GET /api/v1/servers/:id/configs/:name', () => {
   });
 });
 
+describe('config reads tell a missing file from a failed bridge read', () => {
+  /** Makes every bridge read of `name` fail the way a bridge outage or EACCES does. */
+  function failReadsOf(name: string) {
+    const original = h.bridge.fileRead;
+    h.bridge.fileRead = async (p) => {
+      if (p.path.endsWith(`/${name}`)) throw new Error('bridge: connection refused');
+      return original(p);
+    };
+  }
+
+  it('lists an unreadable file as unreadable, not as a file that does not exist', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    seedFakeConfig(id, 'Server.cfg', 'ServerName="x"\n');
+    failReadsOf('Server.cfg');
+    const resp = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/servers/${id}/configs`,
+      headers: { cookie },
+    });
+    expect(resp.statusCode).toBe(200);
+    const items = resp.json<{
+      items: Array<{ name: string; exists: boolean; unreadable: boolean }>;
+    }>().items;
+    expect(items.find((i) => i.name === 'Server.cfg')).toMatchObject({
+      exists: false,
+      unreadable: true,
+    });
+    expect(items.find((i) => i.name === 'MOTD.cfg')).toMatchObject({
+      exists: false,
+      unreadable: false,
+    });
+  });
+
+  it('answers 502 bridge_read_failed for a failed read and 404 file_not_found for a missing file', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    seedFakeConfig(id, 'Server.cfg', 'ServerName="x"\n');
+    failReadsOf('Server.cfg');
+    const failed = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/servers/${id}/configs/Server.cfg`,
+      headers: { cookie },
+    });
+    expect(failed.statusCode).toBe(502);
+    expect(failed.json()).toEqual({ error: 'bridge_read_failed' });
+
+    const missing = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/servers/${id}/configs/MOTD.cfg`,
+      headers: { cookie },
+    });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json()).toEqual({ error: 'file_not_found' });
+  });
+});
+
+describe('config file reads need config:view like history and blame', () => {
+  async function tokenWithScopes(cookie: string, scopes: string[]): Promise<string> {
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/api/v1/me/tokens',
+      headers: { cookie },
+      payload: { name: `configs-scope-${scopes.join('-')}-${Date.now()}`, scopes },
+    });
+    if (res.statusCode !== 201) throw new Error(`mint failed: ${res.statusCode} ${res.body}`);
+    return res.json<{ plaintext: string }>().plaintext;
+  }
+
+  it('refuses the list and the content to a token holding only server:view', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    seedFakeConfig(id, 'Server.cfg', 'ServerName="x"\n');
+    const serverViewOnly = await tokenWithScopes(cookie, ['server:view']);
+    const configView = await tokenWithScopes(cookie, ['config:view']);
+    for (const url of [
+      `/api/v1/servers/${id}/configs`,
+      `/api/v1/servers/${id}/configs/Server.cfg`,
+    ]) {
+      const denied = await h.app.inject({
+        method: 'GET',
+        url,
+        headers: { authorization: `Bearer ${serverViewOnly}` },
+      });
+      expect(denied.statusCode, url).toBe(403);
+      const allowed = await h.app.inject({
+        method: 'GET',
+        url,
+        headers: { authorization: `Bearer ${configView}` },
+      });
+      expect(allowed.statusCode, url).toBe(200);
+    }
+  });
+});
+
 describe('PUT /api/v1/servers/:id/configs/:name auto-reloads Squad', () => {
   // These cases exercise the RCON reload path, which fires only for
   // hot_reload files — Admins.cfg is one, so they write it.

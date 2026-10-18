@@ -1,22 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import {
-  configVersions,
-  createDatabaseClient,
-  rotationSchedule,
-  scheduledTaskRuns,
-  scheduledTasks,
-  servers,
-} from '@squad/db';
-import { eq, sql } from 'drizzle-orm';
+import { createDatabaseClient, scheduledTaskRuns, scheduledTasks, servers } from '@squad/db';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { scheduledRestartClaimKey } from '../../src/scheduler/deps/scheduled-task.js';
 import {
   createScheduledTaskDeps,
-  loadEnabledRotationScheduleEntries,
   loadEnabledScheduledTasks,
   pruneScheduledTaskRuns,
-  withLayerRotationLock,
 } from '../../src/scheduler/deps.js';
 import {
   runScheduledTaskTick,
@@ -70,27 +61,22 @@ beforeAll(async () => {
     },
   ]);
 
-  await db.insert(rotationSchedule).values([
-    {
-      serverId: liveServerId,
-      scheduledAt: new Date('2026-01-01T00:00:00.000Z'),
-      layer: 'Yehorivka_RAAS_v11',
-      enabled: true,
-    },
-    {
-      serverId: deletedServerId,
-      scheduledAt: new Date('2026-01-01T00:00:00.000Z'),
-      layer: 'Yehorivka_RAAS_v11',
-      enabled: true,
-    },
-  ]);
-
   await db.insert(scheduledTasks).values([
     {
       serverId: liveServerId,
       name: 'Deps loader task — live',
       taskType: 'broadcast',
       params: { message: 'hi' },
+      scheduledAt: new Date('2026-01-01T00:00:00.000Z'),
+      enabled: true,
+    },
+    {
+      // A row of a task type removed in #206; the constraint still admits it until a migration
+      // deletes such rows, and the loader must never hand it to the tick.
+      serverId: liveServerId,
+      name: 'Deps loader task — legacy layer',
+      taskType: 'set_next_layer',
+      params: { layer: 'Yehorivka_RAAS_v11' },
       scheduledAt: new Date('2026-01-01T00:00:00.000Z'),
       enabled: true,
     },
@@ -107,8 +93,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (!db) return;
-  await db.delete(rotationSchedule).where(eq(rotationSchedule.serverId, liveServerId));
-  await db.delete(rotationSchedule).where(eq(rotationSchedule.serverId, deletedServerId));
   await db.delete(scheduledTasks).where(eq(scheduledTasks.serverId, liveServerId));
   await db.delete(scheduledTasks).where(eq(scheduledTasks.serverId, deletedServerId));
   await db.delete(servers).where(eq(servers.id, liveServerId));
@@ -118,20 +102,19 @@ afterAll(async () => {
 });
 
 describeIfDb('scheduler loaders exclude soft-deleted servers (#1001)', () => {
-  it('loadEnabledRotationScheduleEntries drops rows for a soft-deleted server', async () => {
-    if (!db) throw new Error('database not configured');
-    const rows = await loadEnabledRotationScheduleEntries(db);
-    const serverIds = rows.map((row) => row.serverId);
-    expect(serverIds).toContain(liveServerId);
-    expect(serverIds).not.toContain(deletedServerId);
-  });
-
   it('loadEnabledScheduledTasks drops rows for a soft-deleted server', async () => {
     if (!db) throw new Error('database not configured');
     const rows = await loadEnabledScheduledTasks(db);
     const serverIds = rows.map((row) => row.serverId);
     expect(serverIds).toContain(liveServerId);
     expect(serverIds).not.toContain(deletedServerId);
+  });
+
+  it('loadEnabledScheduledTasks skips rows of the removed layer task types (#206)', async () => {
+    if (!db) throw new Error('database not configured');
+    const names = (await loadEnabledScheduledTasks(db)).map((row) => row.name);
+    expect(names).toContain('Deps loader task — live');
+    expect(names).not.toContain('Deps loader task — legacy layer');
   });
 
   it('restartServer refuses a soft-deleted server instead of retrying forever (#1001)', async () => {
@@ -312,92 +295,5 @@ describeIfDb('restartServer and run retention (#1002, #1016)', () => {
       .where(eq(scheduledTaskRuns.taskId, task.id));
     expect(left).toHaveLength(1);
     expect(left[0]?.executedAt.getUTCFullYear()).toBe(2026);
-  });
-});
-
-describeIfDb('withLayerRotationLock', () => {
-  it('waits for the advisory lock the API config editor holds on LayerRotation.cfg', async () => {
-    if (!db) throw new Error('database not configured');
-    const database = db;
-    const serverId = randomUUID();
-    let releaseEditor: (() => void) | undefined;
-    const editorHoldsLock = new Promise<void>((locked) => {
-      // The key expression the API's config writer used before the lock moved into @squad/db;
-      // the shared helper must keep producing the same key.
-      void database.transaction(async (tx) => {
-        await tx.execute(
-          sql`SELECT pg_advisory_xact_lock(hashtextextended('config-write:' || ${serverId} || ':' || ${'LayerRotation.cfg'}, 0))`,
-        );
-        locked();
-        await new Promise<void>((release) => {
-          releaseEditor = release;
-        });
-      });
-    });
-    await editorHoldsLock;
-
-    let workerRan = false;
-    const worker = withLayerRotationLock(db, serverId, async () => {
-      workerRan = true;
-    });
-    await new Promise((r) => setTimeout(r, 300));
-    expect(workerRan).toBe(false);
-
-    releaseEditor?.();
-    await worker;
-    expect(workerRan).toBe(true);
-  });
-});
-
-describeIfDb('withLayerRotationLock config history', () => {
-  const countVersions = async (serverId: string) => {
-    if (!db) throw new Error('database not configured');
-    const rows = await db
-      .select({ id: configVersions.id })
-      .from(configVersions)
-      .where(eq(configVersions.serverId, serverId));
-    return rows.length;
-  };
-
-  it('records one config_versions row per changed content and none for an unchanged file', async () => {
-    if (!db) throw new Error('database not configured');
-    await withLayerRotationLock(db, liveServerId, (recordVersion) =>
-      recordVersion('Layer A\r\n', 'Профиль ротации «Тест»'),
-    );
-    expect(await countVersions(liveServerId)).toBe(1);
-
-    await withLayerRotationLock(db, liveServerId, (recordVersion) =>
-      recordVersion('Layer A\r\n', 'Профиль ротации «Тест»'),
-    );
-    expect(await countVersions(liveServerId)).toBe(1);
-
-    await withLayerRotationLock(db, liveServerId, (recordVersion) =>
-      recordVersion('Layer B\r\n', 'Профиль ротации «Тест»'),
-    );
-    const rows = await db
-      .select()
-      .from(configVersions)
-      .where(eq(configVersions.serverId, liveServerId))
-      .orderBy(configVersions.createdAt);
-    expect(rows.map((row) => row.content)).toEqual(['Layer A\r\n', 'Layer B\r\n']);
-    expect(rows[1]?.parentVersionId).toBe(rows[0]?.id);
-    expect(rows[0]).toMatchObject({
-      filename: 'LayerRotation.cfg',
-      authorPlayerId: null,
-      authorLabel: 'rotation-scheduler',
-      message: 'Профиль ротации «Тест»',
-    });
-  });
-
-  it('rolls the history row back when the disk write that follows it fails', async () => {
-    if (!db) throw new Error('database not configured');
-    const before = await countVersions(liveServerId);
-    await expect(
-      withLayerRotationLock(db, liveServerId, async (recordVersion) => {
-        await recordVersion('Layer C\r\n', 'Профиль ротации «Тест»');
-        throw new Error('disk write failed');
-      }),
-    ).rejects.toThrow('disk write failed');
-    expect(await countVersions(liveServerId)).toBe(before);
   });
 });

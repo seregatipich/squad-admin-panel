@@ -4,6 +4,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { isFileNotFoundError } from '../../lib/bridge-file-errors.js';
 import { maskConfigSecrets } from '../../lib/config-secrets.js';
 import { LICENSE_KEY_MASK, LICENSE_PLACEHOLDER } from '../../lib/license-cfg.js';
 import { requestUser } from '../../lib/request-user.js';
@@ -42,7 +43,15 @@ const bodySchema = z.object({
     .optional(),
 });
 
-/** Config file listing, current content and write. */
+/**
+ * Config file listing, current content and write.
+ *
+ * Reads need `config:view`, the same key as history, blame and drift: the catalogue grants it as
+ * "read .cfg files", so a role without it (the seeded Moderator) sees no file content at all.
+ * A bridge read that fails for any reason other than a missing file is never reported as a
+ * missing file: the list marks it `unreadable` and the content route answers 502
+ * `bridge_read_failed`, so the editor does not offer to create a file that exists.
+ */
 const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
@@ -50,7 +59,7 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/servers/:id/configs',
     {
-      config: { permissions: ['server:view'], audit: false },
+      config: { permissions: ['config:view'], audit: false },
       schema: { params: idParams },
     },
     async (req, reply) => {
@@ -70,14 +79,20 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
               sha256: hex(sha256(content)),
               behavior: configFileClass(name),
               exists: true,
+              unreadable: false,
             };
-          } catch {
+          } catch (err) {
+            const missing = isFileNotFoundError(err);
+            if (!missing) {
+              req.log.warn({ err, id: req.params.id, name }, 'config file read failed');
+            }
             return {
               name,
               size: 0,
               sha256: null,
               behavior: configFileClass(name),
               exists: false,
+              unreadable: !missing,
             };
           }
         }),
@@ -90,7 +105,7 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
   fast.get(
     '/api/v1/servers/:id/configs/:name',
     {
-      config: { permissions: ['server:view'], audit: false },
+      config: { permissions: ['config:view'], audit: false },
       schema: { params: nameParams },
     },
     async (req, reply) => {
@@ -128,7 +143,11 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
           behavior: configFileClass(req.params.name),
         };
       } catch (err) {
-        return reply.code(404).send({ error: 'file_not_found', detail: (err as Error).message });
+        if (isFileNotFoundError(err)) {
+          return reply.code(404).send({ error: 'file_not_found' });
+        }
+        req.log.warn({ err, id: req.params.id, name: req.params.name }, 'config file read failed');
+        return reply.code(502).send({ error: 'bridge_read_failed' });
       }
     },
   );
