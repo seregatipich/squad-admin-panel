@@ -113,7 +113,7 @@ describe('storeMediaUpload directory permissions (#157)', () => {
   const modeOf = async (...segments: string[]) =>
     (await stat(path.join(baseDir, ...segments))).mode & 0o7777;
 
-  it('creates the year and month directories group-writable so worker-media-publisher can delete published files', async () => {
+  it('creates the year and month directories group-writable so another panel-group uid can delete the files', async () => {
     await store('first', NOW);
 
     expect(await modeOf('2026')).toBe(0o775);

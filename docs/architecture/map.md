@@ -67,7 +67,7 @@ Independent deployables that share types, not code. Each `src/<worker>/index.ts`
 | Data lifecycle | `event-partition`, `audit-archiver`, `diag-flush` (`diag:queue` to `diagnostic_events`), `metrics-sampler` (backups run in the `restic` compose service, not in a worker) |
 | Aggregation | `stats` (dossier reconcile guard, no compose service), `leaderboard-aggregator`, `presence-daily` |
 | Access and moderation | `role-expirer`, `clan-guard`, `clan-priority-expirer`, `ban-sync` |
-| Integration | `discord`, `steam-refresh`, `media-publisher`, `automation` (event-driven trigger rules) |
+| Integration | `discord`, `steam-refresh`, `automation` (event-driven trigger rules) |
 | Scheduling | `scheduler` (scheduled tasks, season finalize ticks) |
 
 Docs: [components/workers](../components/workers/README.md).

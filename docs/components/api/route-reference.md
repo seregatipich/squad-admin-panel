@@ -324,15 +324,14 @@ audit hook writes after a mutating request.
 | DELETE | `/api/v1/media/:id/links` | signed in | `media.link.detach` on `media_link` |
 | GET | `/api/v1/players/:playerId/media` | `player:view` | — |
 
-## media-publications
+## media-timecodes
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| POST | `/api/v1/media/:id/publications` | role flag `canManageMedia` | `media.publish` on `media_file` |
-| GET | `/api/v1/media/:id/publications` | `player:view` | — |
-| DELETE | `/api/v1/media/:id/publications/:destination` | role flag `canManageMedia` | `media.publish.delete` on `media_file` |
-| GET | `/api/v1/integrations/media-publishing` | `player:view` | — |
-| PATCH | `/api/v1/integrations/media-publishing` | role flag `canManageMedia` | `media.publish.settings.update` on `media_publish_settings` |
+| GET | `/api/v1/media/:id/timecodes` | `player:view` | — |
+| POST | `/api/v1/media/:id/timecodes` | `player:view` | `media.timecode.create` on `media_timecode` |
+| PATCH | `/api/v1/media/:id/timecodes/:timecodeId` | `player:view` | `media.timecode.update` on `media_timecode` |
+| DELETE | `/api/v1/media/:id/timecodes/:timecodeId` | `player:view` | `media.timecode.delete` on `media_timecode` |
 
 ## media-upload-tokens
 

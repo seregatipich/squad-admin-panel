@@ -4,14 +4,13 @@ import { type MediaFileRow, mediaFiles, type NewMediaFile } from '@squad/db/sche
 import { and, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { resolveMediaPath, type StoredMediaFile } from './media-storage.js';
 
-/**
- * Takes the per-`storage_path` advisory lock of `withMediaStoragePathLock`
- * (`@squad/db`) inside `tx`. Every writer that points a row at stored bytes, or
- * decides they are unreferenced, holds it: the upload dedup here,
- * {@link softDeleteMedia}, and worker-media-publisher.
- */
 type MediaTx = Parameters<Parameters<DatabaseClient['transaction']>[0]>[0];
 
+/**
+ * Takes the per-`storage_path` advisory lock inside `tx`. Every writer that
+ * points a row at stored bytes, or decides they are unreferenced, holds it:
+ * the upload dedup here, {@link softDeleteMedia}, and the public upload route.
+ */
 async function lockStoragePath(tx: MediaTx, storagePath: string): Promise<void> {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${storagePath}))`);
 }

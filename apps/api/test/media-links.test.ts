@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   mediaFiles,
   mediaLinks,
-  mediaPublications,
+  mediaTimecodes,
   moderationActions,
   players,
   roles,
@@ -312,53 +312,88 @@ describe('GET evidence listing', () => {
     ).toBe(true);
   });
 
-  // Regression: the card fetched publications once per evidence
-  // item and could not tell who may publish; both now ride on this listing.
-  it('embeds each file publications and the caller can_manage_media flag', async () => {
+  // The card renders every video's timecodes from this listing, without a request per video.
+  it('embeds each video timecodes in offset order with per-caller can_edit', async () => {
     const targetPlayerId = await insertPlayer({
       steamId64: testSteamId(978017),
       canonicalName: 'MediaLinksTarget8',
     });
-    const mediaId = await insertMediaFile(h.seed.ownerPlayerId ?? null);
-    await h.db.insert(mediaPublications).values({
-      id: randomUUID(),
-      mediaId,
-      destination: 'telegram',
-      status: 'queued',
+    const videoId = randomUUID();
+    await h.db.insert(mediaFiles).values({
+      id: videoId,
+      uploaderPlayerId: h.seed.ownerPlayerId ?? null,
+      kind: 'video',
+      originalFilename: 'clip.mp4',
+      mimeType: 'video/mp4',
+      sizeBytes: 10,
+      sha256: randomUUID().replace(/-/g, ''),
+      storagePath: `2026/10/${videoId}.mp4`,
     });
-    const attach = await h.app.inject({
-      method: 'POST',
-      url: `/api/v1/media/${mediaId}/links`,
-      headers: { cookie: ownerCookie },
-      payload: { entity_type: 'player', entity_id: targetPlayerId },
-    });
-    expect(attach.statusCode).toBe(201);
+    const linkId = await insertMediaFile(h.seed.ownerPlayerId ?? null);
+    await h.db.insert(mediaTimecodes).values([
+      {
+        id: randomUUID(),
+        mediaFileId: videoId,
+        offsetSeconds: 42.5,
+        note: 'второй',
+        createdByPlayerId: linkerPlayerId,
+      },
+      {
+        id: randomUUID(),
+        mediaFileId: videoId,
+        offsetSeconds: 3,
+        note: 'первый',
+        createdByPlayerId: null,
+      },
+    ]);
+    for (const mediaId of [videoId, linkId]) {
+      const attach = await h.app.inject({
+        method: 'POST',
+        url: `/api/v1/media/${mediaId}/links`,
+        headers: { cookie: ownerCookie },
+        payload: { entity_type: 'player', entity_id: targetPlayerId },
+      });
+      expect(attach.statusCode).toBe(201);
+    }
 
+    type Listing = {
+      can_manage_media: boolean;
+      items: Array<{
+        media: { id: string };
+        timecodes: Array<{ offset_seconds: number; note: string; can_edit: boolean }>;
+      }>;
+    };
     const asOwner = await h.app.inject({
       method: 'GET',
       url: `/api/v1/players/${targetPlayerId}/media`,
       headers: { cookie: ownerCookie },
     });
     expect(asOwner.statusCode).toBe(200);
-    const body = asOwner.json() as {
-      can_manage_media: boolean;
-      items: Array<{ media: { id: string }; publications: Array<Record<string, unknown>> }>;
-    };
+    const body = asOwner.json() as Listing;
     expect(body.can_manage_media).toBe(true);
-    const item = body.items.find((it) => it.media.id === mediaId);
-    expect(item?.publications).toHaveLength(1);
-    expect(item?.publications[0]).toMatchObject({
-      media_id: mediaId,
-      destination: 'telegram',
-      status: 'queued',
-    });
+    const video = body.items.find((it) => it.media.id === videoId);
+    expect(
+      video?.timecodes.map(({ offset_seconds, note, can_edit }) => [
+        offset_seconds,
+        note,
+        can_edit,
+      ]),
+    ).toEqual([
+      [3, 'первый', true],
+      [42.5, 'второй', true],
+    ]);
+    expect(body.items.find((it) => it.media.id === linkId)?.timecodes).toEqual([]);
 
     const asLinker = await h.app.inject({
       method: 'GET',
       url: `/api/v1/players/${targetPlayerId}/media`,
       headers: { cookie: linkerCookie },
     });
-    expect(asLinker.json()).toMatchObject({ can_manage_media: false });
+    const linkerBody = asLinker.json() as Listing;
+    expect(linkerBody.can_manage_media).toBe(false);
+    expect(
+      linkerBody.items.find((it) => it.media.id === videoId)?.timecodes.map((t) => t.can_edit),
+    ).toEqual([false, true]);
   });
 
   it('accumulates evidence for an EOS-only player without steam_id64', async () => {

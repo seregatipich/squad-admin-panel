@@ -94,11 +94,6 @@ services:
     build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: steam-refresh } }
     depends_on: *migrated
 
-  worker-media-publisher:
-    extends: { file: compose.base.yml, service: worker-media-publisher }
-    build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: media-publisher } }
-    depends_on: *migrated
-
   worker-leaderboard-aggregator:
     extends: { file: compose.base.yml, service: worker-leaderboard-aggregator }
     build: { context: .., dockerfile: docker/worker.Dockerfile, args: { WORKER: leaderboard-aggregator } }

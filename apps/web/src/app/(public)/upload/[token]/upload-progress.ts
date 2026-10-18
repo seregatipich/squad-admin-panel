@@ -51,6 +51,8 @@ export function uploadErrorMessage(status: number): string {
       return 'Файл слишком большой для этой ссылки.';
     case 415:
       return 'Такой формат файла не поддерживается.';
+    case 422:
+      return 'Таймкоды можно добавить только к видео.';
     case 429:
       return 'Слишком много загрузок с этого адреса. Попробуйте позже.';
     default:

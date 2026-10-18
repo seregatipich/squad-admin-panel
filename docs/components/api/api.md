@@ -184,6 +184,23 @@ Audit: `server.player_team_change`, `server.player_squad_remove` and `server.squ
 | DELETE | `/api/v1/players/me/discord/link`, `/players/:playerId/discord/link` | Self unlink (session) and forced unlink (`can_assign_roles` role flag, 403 `forbidden`). 404 `not_linked`. Audit `integration.discord.unlink`. | session / `can_assign_roles` |
 | GET/PUT | `/api/v1/players/:steamId/role` | Current role or `{role: null}` (single-role model). PUT `{role_id: uuid \| null}`: 404 `role_not_found`, 409 `cannot_remove_last_owner`; invalidates the permission cache. Audit `player.role.assign`. | `user:view` / `user:manage_roles` |
 
+## Media evidence and video timecodes
+
+Stored files and links live in `media_files`, attached through `media_links` (`routes/media.ts`, `routes/media-links.ts`); `GET /api/v1/players/:playerId/media` returns `{ items: [{ link, media, timecodes }], can_manage_media }`, where `timecodes` is the video's list in offset order (empty for images and links), so the player card needs no request per video.
+
+Timecodes (`routes/media-timecodes.ts`, table `media_timecodes`) mark moments in a stored video: `offset_seconds` (0..86400, at most one decimal) and `note` (trimmed, 1..200 characters). The server does not know a clip's duration; the web player refuses an offset past the end of the clip it loaded.
+
+| Method | Path | Behaviour | Permissions |
+|---|---|---|---|
+| GET | `/api/v1/media/:id/timecodes` | `{ items: [{ id, media_file_id, offset_seconds, note, created_by_player_id, created_at, can_edit }], can_manage_media }`, ordered by offset. `can_edit` is true for the timecode's author and for a `can_manage_media` holder. | `player:view` |
+| POST | `/api/v1/media/:id/timecodes` | `{ offset_seconds, note }` → 201 with the timecode. Audit `media.timecode.create` on `media_timecode`. | `player:view` |
+| PATCH | `/api/v1/media/:id/timecodes/:timecodeId` | `{ offset_seconds?, note? }` (at least one) → the updated timecode. Audit `media.timecode.update` (before/after). | `player:view` + author or `can_manage_media` |
+| DELETE | `/api/v1/media/:id/timecodes/:timecodeId` | `{ ok: true }`. Audit `media.timecode.delete`. | `player:view` + author or `can_manage_media` |
+
+Errors: 404 `media_not_found` (missing or soft-deleted file), 422 `{ error: 'timecodes_require_video', kind }` for an image or external link, 404 `timecode_not_found` (also for a timecode of another file), 403 `{ error: 'forbidden', required: 'can_manage_media' }`, 400 on a body that fails validation.
+
+The anonymous delegated upload `POST /api/v1/public/media?token=…` accepts an optional multipart field `timecodes` sent before the file: a JSON array of up to 50 `{ offset_seconds, note }`. Malformed → 400 `invalid_timecodes`, non-empty on an image → 422 `timecodes_require_video`; both leave the token unspent. They are stored in the upload's transaction with `created_by_player_id = null`, and the `media.public_upload` audit `context.timecodes` counts them.
+
 ## Bulk moderation
 
 `POST /api/v1/moderation-actions/bulk` applies one warn/kick/ban to players picked from the live roster, reusing [`lib/moderation-enforce.ts`](../../../apps/api/src/lib/moderation-enforce.ts) per target.

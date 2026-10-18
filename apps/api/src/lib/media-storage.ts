@@ -19,9 +19,9 @@ const MIME_EXTENSIONS: Record<MediaUploadMimeType, string> = {
 const MAGIC_BYTE_CHECK_LENGTH = 12;
 
 /**
- * Mode of the `<yyyy>` and `<mm>` directories: group-writable, because
- * worker-media-publisher runs as another uid in the panel group and deletes the
- * files it has published.
+ * Mode of the `<yyyy>` and `<mm>` directories: group-writable, so every api
+ * process in the panel group can write and delete files in them whichever uid
+ * created the directory (see `media-permissions` in `docker/compose.base.yml`).
  */
 const MEDIA_DIRECTORY_MODE = 0o775;
 
@@ -107,7 +107,7 @@ export interface StoredMediaFile {
  * Streams an upload to `<baseDir>/<yyyy>/<mm>/<id><ext>`, computing its SHA-256
  * and size incrementally and validating its magic bytes against `mimeType`.
  * A `<yyyy>` or `<mm>` directory this call creates is made group-writable
- * (`0775`) so worker-media-publisher can delete the file once it is published.
+ * (`0775`) so another uid in the panel group can delete the file later.
  *
  * On a size-limit breach, magic-byte mismatch or write failure the partial file
  * is removed and the error is thrown after the source stream has been fully
