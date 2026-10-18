@@ -21,7 +21,6 @@ const ROLE_FLAGS = [
   'canViewIps',
   'canAssignRoles',
   'canEditRoles',
-  'canManageIssues',
   'canManageBanSources',
   'canManageIntegrations',
   'canManageClans',
@@ -518,7 +517,7 @@ export function grantsBeyond(actor: PermissionContext, target: PermissionContext
  * - live-Squad `kick` needs `mod:kick`+`mod:warn`, `ban` needs
  *   `mod:ban_temp`+`mod:ban_perm`+`mod:unban`; other Squad permissions are never
  *   carried;
- * - flags with no catalogue key (`isOwner`, `canManageIssues`, …) are never
+ * - flags with no catalogue key (`isOwner`, `canManageClans`, …) are never
  *   delegated;
  * - `panelAccess` survives only while at least one effective scope remains, so a
  *   `scopes: []` introspection token reaches `/me` but no guarded route.

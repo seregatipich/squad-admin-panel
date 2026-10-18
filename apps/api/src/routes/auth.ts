@@ -29,7 +29,6 @@ const meResponse = z.object({
   squad_permissions: z.array(z.string()).describe('Live-Squad permissions of the role.'),
   can_manage_ban_sources: z.boolean(),
   can_manage_clans: z.boolean(),
-  can_manage_issues: z.boolean(),
   can_manage_economy: z.boolean(),
   can_handle_reports: z.boolean(),
   can_manage_media: z
@@ -87,7 +86,6 @@ const authRoutes: FastifyPluginAsync = async (app) => {
         squad_permissions: Array.from(user.permissions.squadPermissions),
         can_manage_ban_sources: user.permissions.canManageBanSources,
         can_manage_clans: user.permissions.canManageClans,
-        can_manage_issues: user.permissions.canManageIssues,
         can_manage_economy: user.permissions.canManageEconomy,
         can_handle_reports: user.permissions.canHandleReports,
         // The media settings switch is disabled up front without it.

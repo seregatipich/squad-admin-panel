@@ -28,18 +28,16 @@ let panelPlayerId: string;
  * three families a widened session-minting path could otherwise expose:
  *  - `config.permissions` routes, enforced in `plugins/auth.ts`;
  *  - hand-guarded `panelAccess` routes;
- *  - routes whose only guard is `if (!req.user) 401` — `issues.ts`,
- *    `message-templates.ts`, `banned-names.ts`. Those three would leak the
- *    whole issue tracker, the admin message templates and the name-filter
- *    rules to any logged-in VIP if the session were not scoped.
+ *  - routes whose only guard was `if (!req.user) 401` —
+ *    `message-templates.ts`, `banned-names.ts`. Those would leak the admin
+ *    message templates and the name-filter rules to any logged-in VIP if the
+ *    session were not scoped.
  */
 const FORBIDDEN_ROUTES: Array<{ method: 'GET'; url: string }> = [
   { method: 'GET', url: '/api/v1/players' },
   { method: 'GET', url: '/api/v1/roles' },
   { method: 'GET', url: '/api/v1/audit' },
   { method: 'GET', url: '/api/v1/servers' },
-  { method: 'GET', url: '/api/v1/issues' },
-  { method: 'GET', url: '/api/v1/issues/labels' },
   { method: 'GET', url: '/api/v1/message-templates' },
   { method: 'GET', url: '/api/v1/banned-names' },
   { method: 'GET', url: '/api/v1/bonus-shop/tiers' },
@@ -184,7 +182,7 @@ describeIfDb('self-service session scope (VIPSUB-5)', () => {
   it('leaves a panel-scoped session untouched by the gate', async () => {
     const res = await h.app.inject({
       method: 'GET',
-      url: '/api/v1/issues/labels',
+      url: '/api/v1/message-templates',
       headers: { cookie: panelScopedCookie },
     });
     expect(res.statusCode).toBe(200);
@@ -193,7 +191,7 @@ describeIfDb('self-service session scope (VIPSUB-5)', () => {
   it('lifts the gate for a self-service session whose player does hold panel access', async () => {
     const res = await h.app.inject({
       method: 'GET',
-      url: '/api/v1/issues/labels',
+      url: '/api/v1/message-templates',
       headers: { cookie: panelPlayerSelfServiceCookie },
     });
     expect(res.statusCode).toBe(200);

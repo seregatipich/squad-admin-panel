@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { issues, players, roleSquadPermissions, roles } from '@squad/db/schema';
+import { players, roleSquadPermissions, roles } from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
@@ -16,19 +16,17 @@ import {
 /**
  * Issue #7 — an API token's scopes must narrow the WHOLE permission context,
  * not only the catalogue permission set. Routes that authorise on role flags
- * (`canEditRoles`, `canManageBanSources`, `canManageMedia`, `canManageIssues`,
+ * (`canEditRoles`, `canManageBanSources`, `canManageMedia`,
  * …), on live-Squad `squadPermissions` or on `panelAccess` must answer 403 to
  * a token that was not delegated the matching catalogue scopes, and a token
  * whose owner lost `panel_access` must stop authenticating at all.
  */
 
 const OWNER_STEAM = testSteamId(986100);
-const AUTHOR_STEAM = testSteamId(986101);
 const DEMOTED_STEAM = testSteamId(986102);
 
 let h: IntegrationHarness;
 let ownerCookie: string;
-let foreignIssueId: string;
 let demotedNoPanelRoleId: string;
 
 async function cookieFor(steamId64: bigint): Promise<string> {
@@ -73,7 +71,6 @@ async function ownerToken(scopes: string[]): Promise<string> {
 
 async function seedRole(opts: {
   panelAccess: boolean;
-  canManageIssues?: boolean;
   /** Grants `api_token:create`, which minting the player's own token needs. */
   canManageInfrastructure?: boolean;
   squad?: string[];
@@ -83,7 +80,6 @@ async function seedRole(opts: {
     id,
     name: `ApiTokenScope-${id}`,
     panelAccess: opts.panelAccess,
-    canManageIssues: opts.canManageIssues ?? false,
     canManageInfrastructure: opts.canManageInfrastructure ?? false,
   });
   if (opts.squad?.length) {
@@ -201,19 +197,8 @@ beforeAll(async () => {
   });
   ownerCookie = await loginAsOwner(h);
 
-  const authorRoleId = await seedRole({ panelAccess: true });
-  const authorId = await seedPlayer(AUTHOR_STEAM, authorRoleId);
-  foreignIssueId = randomUUID();
-  await h.db.insert(issues).values({
-    id: foreignIssueId,
-    authorPlayerId: authorId,
-    title: 'Scope probe issue',
-    body: 'Authored by someone other than the token owner',
-  });
-
   const demotedPanelRoleId = await seedRole({
     panelAccess: true,
-    canManageIssues: true,
     canManageInfrastructure: true,
     squad: ['ban'],
   });
@@ -262,34 +247,6 @@ describeIfDb('API token scopes narrow role flags and squad permissions (#7)', ()
       headers: { authorization: `Bearer ${token}` },
     });
     expect(res.statusCode).toBe(404);
-  });
-
-  it('403s the issue tracker for an introspection token with no scopes', async () => {
-    const token = await ownerToken([]);
-    const list = await h.app.inject({
-      method: 'GET',
-      url: '/api/v1/issues',
-      headers: { authorization: `Bearer ${token}` },
-    });
-    expect(list.statusCode).toBe(403);
-    const create = await h.app.inject({
-      method: 'POST',
-      url: '/api/v1/issues',
-      headers: { authorization: `Bearer ${token}` },
-      payload: { title: 'scope probe', body: 'scope probe' },
-    });
-    expect(create.statusCode).toBe(403);
-  });
-
-  it("403s managing someone else's issue with a token lacking the manage capability", async () => {
-    const token = await ownerToken(['server:view']);
-    const res = await h.app.inject({
-      method: 'PATCH',
-      url: `/api/v1/issues/${foreignIssueId}`,
-      headers: { authorization: `Bearer ${token}` },
-      payload: { state: 'closed' },
-    });
-    expect(res.statusCode).toBe(403);
   });
 
   it('does not report Owner-only capabilities on /me for a scoped token', async () => {
@@ -380,11 +337,6 @@ function panelReadsByScope(): Array<{ url: () => string; scope: string; allowed:
     // trigger:view — alert rules and the alerts they raise
     ['trigger:view', 200, () => '/api/v1/alert-rules'],
     ['trigger:view', 200, () => '/api/v1/alerts'],
-    // issue:view — the issue tracker
-    ['issue:view', 200, () => '/api/v1/issues'],
-    ['issue:view', 200, () => '/api/v1/issues/labels'],
-    ['issue:view', 404, () => `/api/v1/issues/${missing()}`],
-    ['issue:view', 200, () => `/api/v1/players/${missing()}/issues`],
   ];
   return reads.map(([scope, allowed, url]) => ({ url, scope, allowed }));
 }
@@ -473,19 +425,6 @@ const SCOPE_GATED_WRITES: Array<{
   { method: 'POST', url: () => '/api/v1/reports', scope: 'player:view', clears: 400 },
   { method: 'POST', url: () => '/api/v1/media/link', scope: 'player:view', clears: 400 },
   { method: 'POST', url: () => '/api/v1/media/upload-tokens', scope: 'player:view', clears: 201 },
-  { method: 'POST', url: () => '/api/v1/issues', scope: 'issue:view', clears: 400 },
-  {
-    method: 'PATCH',
-    url: () => `/api/v1/issues/${randomUUID()}`,
-    scope: 'issue:view',
-    clears: 400,
-  },
-  {
-    method: 'POST',
-    url: () => `/api/v1/issues/${randomUUID()}/comments`,
-    scope: 'issue:view',
-    clears: 400,
-  },
 ];
 
 describeIfDb('panel writes narrow to their catalogue scope (#99)', () => {
@@ -530,7 +469,7 @@ describeIfDb('API tokens of a player who lost panel_access (#7)', () => {
       .where(eq(players.steamId64, DEMOTED_STEAM));
     invalidateAllPermissionCaches();
 
-    for (const url of ['/api/v1/banned-names', '/api/v1/issues', '/api/v1/message-templates']) {
+    for (const url of ['/api/v1/banned-names', '/api/v1/message-templates']) {
       const res = await h.app.inject({
         method: 'GET',
         url,

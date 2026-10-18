@@ -70,7 +70,6 @@ describe('NAV_GROUPS', () => {
       '/combat-log',
       '/moderation/teamkills',
       '/reports',
-      '/issues',
     ]);
   });
 

@@ -40,20 +40,6 @@ describe('schema surface', () => {
     expect(cols.rconPasswordEncrypted.notNull).toBe(true);
   });
 
-  it('exports the issue-tracker tables and roles.can_manage_issues flag', () => {
-    for (const name of ['issues', 'issueLabels', 'issueLabelLinks', 'issueComments']) {
-      expect(schema).toHaveProperty(name);
-    }
-    expect(getTableColumns(schema.roles).canManageIssues.notNull).toBe(true);
-  });
-
-  it('issues.author_player_id is NOT NULL and assignee is nullable', () => {
-    const cols = getTableColumns(schema.issues);
-    expect(cols.authorPlayerId.notNull).toBe(true);
-    expect(cols.assigneePlayerId.notNull).toBe(false);
-    expect(cols.state.notNull).toBe(true);
-  });
-
   it('players role assignment stores optional expiry and operator comment', () => {
     const cols = getTableColumns(schema.players);
     expect(cols.roleExpiresAt.notNull).toBe(false);
@@ -131,32 +117,6 @@ describe('schema surface', () => {
     const fk = config.foreignKeys.map((k) => k.reference())[0];
     expect(fk?.foreignTable).toBe(schema.roles);
     expect(config.foreignKeys[0]?.onDelete).toBe('cascade');
-  });
-
-  it('issue_links carries the entity-type check, the uniqueness key and a cascading issue_id', () => {
-    const config = getTableConfig(schema.issueLinks);
-    expect(config.checks.map((check) => check.name)).toContain('issue_links_entity_type_check');
-
-    const issueEntityKey = config.indexes.find(
-      (index) => index.config.name === 'issue_links_issue_entity_key',
-    );
-    expect(issueEntityKey?.config.unique).toBe(true);
-    expect(issueEntityKey?.config.columns.map((c) => (c as { name?: string }).name)).toEqual([
-      'issue_id',
-      'entity_type',
-      'entity_id',
-    ]);
-
-    // entity_id is polymorphic across four tables, so issue_id is the only cascading foreign key;
-    // created_by nulls out instead.
-    const issueFk = config.foreignKeys.find((fk) =>
-      fk.reference().columns.some((c) => (c as { name?: string }).name === 'issue_id'),
-    );
-    expect(issueFk?.onDelete).toBe('cascade');
-    const createdByFk = config.foreignKeys.find((fk) =>
-      fk.reference().columns.some((c) => (c as { name?: string }).name === 'created_by'),
-    );
-    expect(createdByFk?.onDelete).toBe('set null');
   });
 
   it('media_upload_tokens hashes its credential and pairs its target both-or-neither', () => {

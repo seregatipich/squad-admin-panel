@@ -20,7 +20,6 @@ const STORED_ROLE = {
   canViewIps: false,
   canAssignRoles: false,
   canEditRoles: false,
-  canManageIssues: false,
   canManageBanSources: false,
   canManageIntegrations: false,
   canManageClans: false,
@@ -63,7 +62,6 @@ async function buildApp(): Promise<FastifyInstance> {
 }
 
 const PANEL_GATED_FLAGS = [
-  'can_manage_issues',
   'can_manage_ban_sources',
   'can_manage_integrations',
   'can_manage_clans',

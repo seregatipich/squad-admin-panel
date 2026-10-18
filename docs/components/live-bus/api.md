@@ -40,7 +40,6 @@ Every frame, live or replayed, first passes `canReceiveLiveEvent` (`lib/live-eve
 | Event types | Required permission |
 |---|---|
 | `note.*`, `report.*`, `mark.changed`, `mark_type.changed` | `player:view` |
-| `issue.*` | `issue:view` |
 | `chat.message` | `events:view` |
 | `externalban.matched` | `ban_source:view` |
 | `alert.triggered` | `trigger:view`; personal seed notifications (`seed.call_sent`, `server.seeding_started`) reach only their `player_id`; `role_expiring` / `subscription_expired` need `can_assign_roles` |

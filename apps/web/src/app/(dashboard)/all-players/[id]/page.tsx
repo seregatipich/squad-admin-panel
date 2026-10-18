@@ -32,7 +32,6 @@ import { ClanWidget } from './ClanWidget';
 import { DiscordLinkSection } from './DiscordLinkSection';
 import { EvidenceSection } from './EvidenceSection';
 import { ExternalBansSection } from './ExternalBansSection';
-import { IssueLinksSection } from './IssueLinksSection';
 import { LocationSection } from './LocationSection';
 import { ModerationHistorySection } from './ModerationHistorySection';
 import { NameHistorySection } from './NameHistorySection';
@@ -373,10 +372,6 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
         <ProfileTabPanel slug="moderation" label="Модерация" tone="crit">
           <Collapsible defaultOpen>
             <ReportsSection playerId={playerId} />
-          </Collapsible>
-
-          <Collapsible defaultOpen>
-            <IssueLinksSection playerId={playerId} />
           </Collapsible>
 
           <Collapsible defaultOpen>

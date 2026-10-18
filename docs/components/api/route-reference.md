@@ -250,20 +250,6 @@ audit hook writes after a mutating request.
 | GET | `/api/v1/integrations/geoip` | `integration:manage` | — |
 | PUT | `/api/v1/integrations/geoip` | `integration:manage` | `integration.geoip.update` on `geoip_settings` |
 
-## issues
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/issues/labels` | `issue:view` | — |
-| POST | `/api/v1/issues` | `issue:view` | `issue.create` on `issue` |
-| GET | `/api/v1/issues` | `issue:view` | — |
-| GET | `/api/v1/issues/:id` | `issue:view` | — |
-| PATCH | `/api/v1/issues/:id` | `issue:view` | `issue.update` on `issue` |
-| POST | `/api/v1/issues/:id/comments` | `issue:view` | `issue.comment.create` on `issue` |
-| POST | `/api/v1/issues/:id/links` | `issue:view` | `issue.link.create` on `issue` |
-| DELETE | `/api/v1/issues/:id/links/:linkId` | `issue:view` | `issue.link.delete` on `issue` |
-| GET | `/api/v1/players/:playerId/issues` | `issue:view` | — |
-
 ## layers
 
 | Method | Path | Access | Audit |

@@ -22,7 +22,6 @@ interface RoleGrantRow {
   canViewIps: boolean;
   canAssignRoles: boolean;
   canEditRoles: boolean;
-  canManageIssues: boolean;
   canManageBanSources: boolean;
   canManageIntegrations: boolean;
   canManageClans: boolean;
@@ -55,11 +54,6 @@ const FLAG_CAPABILITIES: ReadonlyArray<{
     held: (c) => c.canAssignRoles,
   },
   { capability: 'can_edit_roles', granted: (r) => r.canEditRoles, held: (c) => c.canEditRoles },
-  {
-    capability: 'can_manage_issues',
-    granted: (r) => r.canManageIssues,
-    held: (c) => c.canManageIssues,
-  },
   {
     capability: 'can_manage_ban_sources',
     granted: (r) => r.panelAccess && r.canManageBanSources,
@@ -115,7 +109,6 @@ export async function loadRoleGrant(
       canViewIps: roles.canViewIps,
       canAssignRoles: roles.canAssignRoles,
       canEditRoles: roles.canEditRoles,
-      canManageIssues: roles.canManageIssues,
       canManageBanSources: roles.canManageBanSources,
       canManageIntegrations: roles.canManageIntegrations,
       canManageClans: roles.canManageClans,

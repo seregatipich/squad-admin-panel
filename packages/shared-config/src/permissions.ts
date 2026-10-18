@@ -14,7 +14,6 @@ export const PERMISSION_CATEGORIES = [
   'api_tokens',
   'discord',
   'triggers',
-  'issues',
 ] as const;
 export type PermissionCategory = (typeof PERMISSION_CATEGORIES)[number];
 
@@ -179,7 +178,6 @@ export const PERMISSIONS = [
     label: 'Редактировать авто-правила',
     dangerous: true,
   },
-  { key: 'issue:view', category: 'issues', label: 'Видеть и вести трекер задач' },
 ] as const satisfies readonly PermissionDef[];
 
 export type PermissionKey = (typeof PERMISSIONS)[number]['key'];
