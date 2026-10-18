@@ -60,6 +60,8 @@ describeIfDb('intern reads the player-card history', () => {
   let suspect: string;
   let victim: string;
   let teammate: string;
+  let veteran: string;
+  let clean: string;
   let internCookie: string;
   let noPanelCookie: string;
 
@@ -74,6 +76,8 @@ describeIfDb('intern reads the player-card history', () => {
     suspect = await seedPlayer(h.db, { name: 'Intern Suspect' });
     victim = await seedPlayer(h.db, { name: 'Intern Victim' });
     teammate = await seedPlayer(h.db, { name: 'Intern Teammate' });
+    veteran = await seedPlayer(h.db, { name: 'Intern Veteran' });
+    clean = await seedPlayer(h.db, { name: 'Intern Clean' });
 
     await h.db.execute(sql`
       INSERT INTO combat_events
@@ -103,6 +107,23 @@ describeIfDb('intern reads the player-card history', () => {
         createdAt: new Date(Date.now() - (index + 1) * 60_000),
       })),
     );
+    // The veteran's ban ran out long ago, one warn was reverted, the kick is the latest action.
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+    await h.db.insert(moderationActions).values(
+      [
+        {
+          playerId: veteran,
+          actionType: 'ban',
+          context: { ban_length: '1d' },
+          createdAt: daysAgo(40),
+        },
+        { playerId: veteran, actionType: 'warn', createdAt: daysAgo(35) },
+        { playerId: veteran, actionType: 'warn', createdAt: daysAgo(2) },
+        { playerId: veteran, actionType: 'warn', createdAt: daysAgo(1), revertedAt: new Date() },
+        { playerId: veteran, actionType: 'kick', reason: 'veteran kick', createdAt: daysAgo(0.5) },
+        { playerId: veteran, actionType: 'note', createdAt: new Date() },
+      ].map((row) => ({ authorSystemLabel: 'intern-card-test', ...row })),
+    );
 
     const intern = await seedPlayer(h.db, {
       name: 'Intern Viewer',
@@ -119,7 +140,9 @@ describeIfDb('intern reads the player-card history', () => {
   afterAll(async () => {
     await h.db.execute(sql`DELETE FROM combat_events WHERE server_id = ${serverId}::uuid`);
     await h.db.execute(sql`DELETE FROM chat_messages WHERE server_id = ${serverId}::uuid`);
-    await h.db.execute(sql`DELETE FROM moderation_actions WHERE player_id = ${suspect}::uuid`);
+    await h.db.execute(
+      sql`DELETE FROM moderation_actions WHERE player_id IN (${suspect}::uuid, ${veteran}::uuid)`,
+    );
     await h.cleanup();
   });
 
@@ -165,6 +188,51 @@ describeIfDb('intern reads the player-card history', () => {
       expect(types).toEqual(['warn', 'kick', 'ban']);
     });
 
+    it('reads the moderation summary: counts, the ban in force and the latest action', async () => {
+      const res = await get(internCookie, `/api/v1/players/${suspect}/moderation-summary`);
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({
+        warn: { total: 1, last_30d: 1 },
+        kick: { total: 1, last_30d: 1 },
+        ban: { total: 1, last_30d: 1 },
+        // A ban without ban_length never expires.
+        active_ban: { permanent: true },
+        last_action: {
+          action_type: 'warn',
+          reason: 'intern-card warn',
+          created_at: expect.any(String),
+        },
+      });
+    });
+
+    it('leaves reverted rows, expired bans and other action types out of the summary', async () => {
+      const res = await get(internCookie, `/api/v1/players/${veteran}/moderation-summary`);
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({
+        warn: { total: 2, last_30d: 1 },
+        kick: { total: 1, last_30d: 1 },
+        ban: { total: 1, last_30d: 0 },
+        active_ban: null,
+        last_action: {
+          action_type: 'kick',
+          reason: 'veteran kick',
+          created_at: expect.any(String),
+        },
+      });
+    });
+
+    it('answers zeros for a player with no moderation history', async () => {
+      const res = await get(internCookie, `/api/v1/players/${clean}/moderation-summary`);
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({
+        warn: { total: 0, last_30d: 0 },
+        kick: { total: 0, last_30d: 0 },
+        ban: { total: 0, last_30d: 0 },
+        active_ban: null,
+        last_action: null,
+      });
+    });
+
     it('holds no kick, warn, ban, unban or IP-history permission', async () => {
       const res = await get(internCookie, '/api/v1/me');
       expect(res.statusCode).toBe(200);
@@ -193,5 +261,7 @@ describeIfDb('intern reads the player-card history', () => {
   it('without panel_access the card is closed', async () => {
     const res = await get(noPanelCookie, `/api/v1/players/${suspect}`);
     expect(res.statusCode).toBe(401);
+    const summary = await get(noPanelCookie, `/api/v1/players/${suspect}/moderation-summary`);
+    expect(summary.statusCode).toBe(401);
   });
 });
