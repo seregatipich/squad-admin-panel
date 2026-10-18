@@ -121,7 +121,6 @@ export default defineConfig({
       cloneDbWorker('rcon', { testTimeout: 10_000 }),
       cloneDbWorker('role-expirer'),
       plainWorker('scheduler'),
-      cloneDbWorker('seed-reward'),
       plainWorker('steam-refresh'),
     ],
   },

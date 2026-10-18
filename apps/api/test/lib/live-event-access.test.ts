@@ -136,21 +136,6 @@ describe('canReceiveLiveEvent', () => {
       expect(canReceiveLiveEvent(event, viewer(['trigger:view']))).toBe(true);
     });
 
-    it.each(['seed.call_sent', 'server.seeding_started'])(
-      'delivers a %s notification only to its recipient, without trigger:view',
-      (kind) => {
-        expect(
-          canReceiveLiveEvent(alert({ event_kind: kind, player_id: PLAYER_ID }), viewer([])),
-        ).toBe(true);
-        expect(
-          canReceiveLiveEvent(
-            alert({ event_kind: kind, player_id: OTHER_PLAYER_ID }),
-            viewer(['trigger:view']),
-          ),
-        ).toBe(false);
-      },
-    );
-
     it.each(['role_expiring', 'subscription_expired'])(
       'delivers %s only with can_assign_roles',
       (kind) => {

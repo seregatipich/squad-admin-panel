@@ -16,7 +16,7 @@ One transaction per period (`recomputeLeaderboardPeriod`):
 - Presence columns from `player_daily_presence`, summed per player and server over the period's day range: `online_seconds`, `boost_seconds`, `seed_seconds` (stored as `seeding_seconds`).
 - Combat columns from `match_players` joined to `matches`, filtered by `matches.started_at` in the period's UTC window: `matches_played` (distinct), `kills`, `deaths`, `teamkills`, `revives`.
 - `kd_ratio` is `kills` when `deaths = 0`, else `kills / deaths`.
-- `bonus_points` = `round((k_online * online_seconds + k_boost * boost_seconds + k_seed * seed_seconds) / 3600)` from `economy_settings` (defaults 1, 2, 3 when the row is missing). It mirrors the ledger units and is not read from `bonus_transactions`.
+- `bonus_points` = `round((k_online * (online_seconds + seed_seconds) + k_boost * boost_seconds) / 3600)` from `economy_settings` (defaults 1 and 2 when the row is missing): seeding time earns like online time, there is no seed bonus. It mirrors the ledger units and is not read from `bonus_transactions`.
 - Per-server rows plus one rollup row (`server_id = NULL`). Unchanged rows are not rewritten (`ON CONFLICT ... DO UPDATE ... WHERE ... IS DISTINCT FROM`); rows of that period no longer in the computed set are deleted. `alltime` has no day filter.
 
 ### Periods per tick
@@ -29,7 +29,7 @@ One transaction per period (`recomputeLeaderboardPeriod`):
 
 ## `player_bonus_accruals` recompute
 
-`accrued_30d` = sum of `bonus_transactions.amount` of types `earn_online`, `earn_boost`, `earn_seed` with `created_at` in `[now - 30 days, now]`, per player. `adjust` and spend rows are not counted; players with no accrual have no row.
+`accrued_30d` = sum of `bonus_transactions.amount` of types `earn_online`, `earn_boost` and the retired `earn_seed` (still on ledgers from before #206) with `created_at` in `[now - 30 days, now]`, per player. `adjust` and spend rows are not counted; players with no accrual have no row.
 
 ## Backfill
 

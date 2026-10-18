@@ -56,7 +56,9 @@ describe('RoleExpiryToast', () => {
     render(<RoleExpiryToast />);
 
     const event = roleExpiringEvent();
-    act(() => alertHandler?.({ ...event, data: { ...event.data, event_kind: 'seed.call_sent' } }));
+    act(() =>
+      alertHandler?.({ ...event, data: { ...event.data, event_kind: 'admin_login_new_ip' } }),
+    );
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
     act(() => alertHandler?.({ ...event, data: { ...event.data, player_name: '' } }));

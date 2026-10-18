@@ -29,12 +29,8 @@ function makeSettings(): EconomySettings {
   return {
     k_online: 1,
     k_boost: 2,
-    k_seed: 3,
-    seed_threshold: 40,
     economy_enabled: false,
     privilege_costs: {},
-    seed_reward_threshold_hours_per_month: 0,
-    seed_reward_role_id: null,
     vip_expiry_windows_days: [7, 3, 1],
     vip_expiry_warn_in_game: true,
     updated_at: null,
@@ -646,12 +642,10 @@ describe('EconomySettingsPage — economy settings form', () => {
     await screen.findByRole('heading', { name: 'Экономика организации' });
 
     fireEvent.change(screen.getByLabelText(/Коэффициент онлайна/), { target: { value: 'abc' } });
-    fireEvent.change(screen.getByLabelText(/Порог сида/), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     expect(await screen.findByText('Исправьте выделенные поля.')).toBeInTheDocument();
     expect(screen.getByText('Введите число от 0 до 1000.')).toBeInTheDocument();
-    expect(screen.getByText('Введите целое число от 0 до 100.')).toBeInTheDocument();
   });
 
   it('surfaces a server error when saving economy settings fails', async () => {
@@ -668,7 +662,7 @@ describe('EconomySettingsPage — economy settings form', () => {
 
   it('maps a known economy save error code to Russian text', async () => {
     stubFetch({
-      economyPutError: { status: 400, body: { error: 'seed_reward_threshold_required' } },
+      economyPutError: { status: 403, body: { error: 'forbidden' } },
     });
     render(<EconomySettingsPage />);
     await screen.findByRole('heading', { name: 'Экономика организации' });
@@ -676,7 +670,7 @@ describe('EconomySettingsPage — economy settings form', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     expect(
-      await screen.findByText('Ошибка сохранения: Для награды за сиды укажите порог.'),
+      await screen.findByText('Ошибка сохранения: Недостаточно прав для этого действия.'),
     ).toBeInTheDocument();
   });
 });

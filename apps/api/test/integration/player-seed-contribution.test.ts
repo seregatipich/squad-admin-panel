@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { bonusTransactions, playerDailyPresence, players, roles, servers } from '@squad/db/schema';
-import { eq } from 'drizzle-orm';
+import { recomputeDailyPresence, splitOpenSessionsAtSeedingTransition } from '@squad/db';
+import { playerDailyPresence, playerSessions, players, roles, servers } from '@squad/db/schema';
+import { and, eq, isNull } from 'drizzle-orm';
+import type postgres from 'postgres';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
@@ -21,6 +23,7 @@ let ownerCookie: string;
 let noPanelCookie: string;
 let seededPlayerId: string;
 let emptyPlayerId: string;
+let sessionPlayerId: string;
 let serverAId: string;
 let serverBId: string;
 
@@ -84,6 +87,7 @@ beforeAll(async () => {
 
   seededPlayerId = await seedPlayer(830010, 'SeedContribPlayer');
   emptyPlayerId = await seedPlayer(830011, 'SeedContribEmptyPlayer');
+  sessionPlayerId = await seedPlayer(830012, 'SeedContribSessionPlayer');
 
   const [serverA] = await h.db
     .insert(servers)
@@ -123,31 +127,6 @@ beforeAll(async () => {
       seedSeconds: 600,
     },
   ]);
-
-  await h.db.insert(bonusTransactions).values([
-    {
-      playerId: seededPlayerId,
-      amount: 2,
-      type: 'earn_seed',
-      referenceType: 'daily_presence',
-      referenceId: day0,
-    },
-    {
-      playerId: seededPlayerId,
-      amount: 1,
-      type: 'earn_seed',
-      referenceType: 'daily_presence',
-      referenceId: day1,
-    },
-    // Not earn_seed / not daily_presence — must not be counted as seed points.
-    {
-      playerId: seededPlayerId,
-      amount: 500,
-      type: 'earn_online',
-      referenceType: 'daily_presence',
-      referenceId: day0,
-    },
-  ]);
 }, 120_000);
 
 afterAll(async () => {
@@ -156,7 +135,7 @@ afterAll(async () => {
 }, 60_000);
 
 describeIfDb('GET /api/v1/players/:playerId/seed-contribution', () => {
-  it('returns the total, per-server breakdown, daily series and bonus points for the default 30-day window', async () => {
+  it('returns the total, per-server breakdown and daily series for the default 30-day window', async () => {
     const res = await h.app.inject({
       method: 'GET',
       url: `/api/v1/players/${seededPlayerId}/seed-contribution`,
@@ -168,7 +147,6 @@ describeIfDb('GET /api/v1/players/:playerId/seed-contribution', () => {
       total_seed_seconds: number;
       by_server: Array<{ server_id: string; server_name: string | null; seed_seconds: number }>;
       series: Array<{ day: string; seed_seconds: number }>;
-      bonus: { k_seed: number; earned_points: number };
     };
 
     expect(body.window.days).toBe(30);
@@ -181,9 +159,57 @@ describeIfDb('GET /api/v1/players/:playerId/seed-contribution', () => {
     const seriesMap = new Map(body.series.map((row) => [row.day, row.seed_seconds]));
     expect(seriesMap.get(todayUtc(0))).toBe(2400);
     expect(seriesMap.get(todayUtc(-1))).toBe(1200);
+  });
 
-    expect(body.bonus.k_seed).toBeGreaterThan(0);
-    expect(body.bonus.earned_points).toBe(3); // 2 + 1 earn_seed rows, ignores the earn_online row
+  it('counts the seed time of sessions split at real seeding transitions, end to end', async () => {
+    // The same calls worker-rcon (split at each transition) and worker-presence-daily (daily
+    // rebuild) make. A past day keeps the rebuild away from the hand-inserted rows above.
+    const day = todayUtc(-3);
+    const at = (time: string) => new Date(`${day}T${time}:00.000Z`);
+    await h.db.insert(playerSessions).values({
+      playerId: sessionPlayerId,
+      serverId: serverAId,
+      connectedAt: at('10:00'),
+      mode: 'online',
+    });
+    const split = (kind: 'server.seeding_started' | 'server.seeding_ended', time: string) =>
+      splitOpenSessionsAtSeedingTransition(h.db, {
+        serverId: serverAId,
+        occurredAt: at(time),
+        kind,
+      });
+    expect(await split('server.seeding_started', '10:30')).toBe(1);
+    expect(await split('server.seeding_ended', '11:15')).toBe(1);
+    await h.db
+      .update(playerSessions)
+      .set({ disconnectedAt: at('12:00'), durationSeconds: 2700 })
+      .where(
+        and(eq(playerSessions.playerId, sessionPlayerId), isNull(playerSessions.disconnectedAt)),
+      );
+    const sql = (h.db as unknown as { $client: postgres.Sql }).$client;
+    await recomputeDailyPresence(sql, { fromDay: day, toDay: day, now: at('23:00') });
+
+    const res = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/players/${sessionPlayerId}/seed-contribution`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as {
+      total_seed_seconds: number;
+      by_server: Array<{ server_id: string; seed_seconds: number }>;
+      series: Array<{ day: string; seed_seconds: number }>;
+    };
+    expect(body.total_seed_seconds).toBe(45 * 60);
+    expect(body.by_server).toEqual([
+      expect.objectContaining({ server_id: serverAId, seed_seconds: 45 * 60 }),
+    ]);
+    expect(body.series).toEqual([{ day, seed_seconds: 45 * 60 }]);
+    const [presence] = await h.db
+      .select({ online: playerDailyPresence.onlineSeconds })
+      .from(playerDailyPresence)
+      .where(eq(playerDailyPresence.playerId, sessionPlayerId));
+    expect(presence?.online).toBe(30 * 60 + 45 * 60);
   });
 
   it('clamps the window with the days query parameter', async () => {
@@ -225,12 +251,10 @@ describeIfDb('GET /api/v1/players/:playerId/seed-contribution', () => {
       total_seed_seconds: number;
       by_server: unknown[];
       series: unknown[];
-      bonus: { earned_points: number };
     };
     expect(body.total_seed_seconds).toBe(0);
     expect(body.by_server).toEqual([]);
     expect(body.series).toEqual([]);
-    expect(body.bonus.earned_points).toBe(0);
   });
 
   it('rejects unauthenticated access with 401', async () => {

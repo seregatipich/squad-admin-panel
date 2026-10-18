@@ -37,13 +37,12 @@ async function seedPresence(
   `;
 }
 
-async function setEconomyCoefficients(kOnline: number, kBoost: number, kSeed = 3) {
+async function setEconomyCoefficients(kOnline: number, kBoost: number) {
   await sql`
-    INSERT INTO economy_settings (id, k_online, k_boost, k_seed)
-    VALUES (1, ${kOnline}, ${kBoost}, ${kSeed})
+    INSERT INTO economy_settings (id, k_online, k_boost)
+    VALUES (1, ${kOnline}, ${kBoost})
     ON CONFLICT (id) DO UPDATE SET k_online = EXCLUDED.k_online,
-                                   k_boost = EXCLUDED.k_boost,
-                                   k_seed = EXCLUDED.k_seed
+                                   k_boost = EXCLUDED.k_boost
   `;
 }
 
@@ -509,40 +508,40 @@ describeIfDb('seeding contribution (LEAD-6)', () => {
     expect(top[1]?.seeding_seconds).toBe(3000);
   });
 
-  it('adds k_seed × seed to bonus_points alongside online and boost', async () => {
-    await setEconomyCoefficients(1, 2, 3);
-    await seedPresence(PLAYER_A, SERVER_1, '2026-07-05', 3600, 600, 1200);
+  it('counts seeding time at k_online in bonus_points, with no seed bonus (#206)', async () => {
+    await setEconomyCoefficients(1, 2);
+    await seedPresence(PLAYER_A, SERVER_1, '2026-07-05', 3600, 600, 1800);
 
     await recomputeLeaderboardPeriod(sql, { periodType: 'day', periodStart: '2026-07-05' });
 
     const rows = await statRows('day', '2026-07-05');
     const server1 = rows.find((r) => r.server_id === SERVER_1 && r.player_id === PLAYER_A);
-    expect(server1?.seeding_seconds).toBe(1200);
-    // round((1*3600 + 2*600 + 3*1200) / 3600) = round(8400/3600) = 2.
+    expect(server1?.seeding_seconds).toBe(1800);
+    // round((1*(3600 + 1800) + 2*600) / 3600) = round(6600/3600) = 2.
     expect(server1?.bonus_points).toBe(2);
   });
 
   it('freezes seeding_seconds and its bonus until the period is recomputed', async () => {
-    await setEconomyCoefficients(1, 2, 3);
-    await seedPresence(PLAYER_A, SERVER_1, '2026-07-05', 0, 0, 1000);
+    await setEconomyCoefficients(1, 2);
+    await seedPresence(PLAYER_A, SERVER_1, '2026-07-05', 0, 0, 1800);
     await recomputeLeaderboardPeriod(sql, { periodType: 'day', periodStart: '2026-07-05' });
 
     const before = (await statRows('day', '2026-07-05')).find((r) => r.server_id === SERVER_1);
-    expect(before?.seeding_seconds).toBe(1000);
-    // round((3*1000) / 3600) = round(3000/3600) = 1.
+    expect(before?.seeding_seconds).toBe(1800);
+    // round((1*1800) / 3600) = round(0.5) = 1.
     expect(before?.bonus_points).toBe(1);
 
-    // Owner raises k_seed; the stored row stays frozen until an explicit recompute.
-    await setEconomyCoefficients(1, 2, 9);
+    // Owner raises k_online; the stored row stays frozen until an explicit recompute.
+    await setEconomyCoefficients(6, 2);
     const frozen = (await statRows('day', '2026-07-05')).find((r) => r.server_id === SERVER_1);
     expect(frozen?.bonus_points).toBe(1);
 
     await recomputeLeaderboardPeriod(sql, { periodType: 'day', periodStart: '2026-07-05' });
     const after = (await statRows('day', '2026-07-05')).find((r) => r.server_id === SERVER_1);
-    // round((9*1000) / 3600) = round(9000/3600) = round(2.5) = 3.
+    // round((6*1800) / 3600) = 3.
     expect(after?.bonus_points).toBe(3);
-    // seeding_seconds is sourced from presence and is unaffected by k_seed.
-    expect(after?.seeding_seconds).toBe(1000);
+    // seeding_seconds is sourced from presence and is unaffected by the coefficients.
+    expect(after?.seeding_seconds).toBe(1800);
   });
 
   it('stores zero seeding_seconds without a constraint violation and is idempotent', async () => {

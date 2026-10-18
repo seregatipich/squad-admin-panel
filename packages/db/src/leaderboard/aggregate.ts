@@ -137,8 +137,7 @@ export async function recomputeLeaderboardPeriod(
       WITH settings AS (
         SELECT
           COALESCE((SELECT k_online FROM economy_settings WHERE id = 1), 1) AS k_online,
-          COALESCE((SELECT k_boost FROM economy_settings WHERE id = 1), 2) AS k_boost,
-          COALESCE((SELECT k_seed FROM economy_settings WHERE id = 1), 3) AS k_seed
+          COALESCE((SELECT k_boost FROM economy_settings WHERE id = 1), 2) AS k_boost
       ),
       presence_agg AS (
         SELECT player_id, server_id,
@@ -219,14 +218,14 @@ export async function recomputeLeaderboardPeriod(
                ELSE all_rows.kills::numeric / all_rows.deaths END AS kd_ratio,
           all_rows.matches_played,
           all_rows.boost_seconds,
-          -- k_online/k_boost/k_seed are points-per-hour (accrual.ts:
+          -- k_online/k_boost are points-per-hour (accrual.ts:
           -- round(k * seconds / 3600)); dividing by 3600 here keeps
           -- bonus_points in the same unit as the real bonus_transactions
           -- ledger it is meant to mirror, instead of overstating it 3600x (#1103).
+          -- Seeding time earns like online time: there is no seed bonus (#206).
           ROUND(
-            (settings.k_online * all_rows.online_seconds
-              + settings.k_boost * all_rows.boost_seconds
-              + settings.k_seed * all_rows.seed_seconds)::numeric / 3600
+            (settings.k_online * (all_rows.online_seconds + all_rows.seed_seconds)
+              + settings.k_boost * all_rows.boost_seconds)::numeric / 3600
           ) AS bonus_points
         FROM all_rows CROSS JOIN settings
       ),

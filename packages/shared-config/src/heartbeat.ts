@@ -40,7 +40,6 @@ export const MONITORED_WORKERS = [
   'rcon',
   'role-expirer',
   'scheduler',
-  'seed-reward',
   'steam-refresh',
 ] as const;
 

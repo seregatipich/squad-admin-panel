@@ -8,7 +8,7 @@ Every hour rebuilds the daily rollups derived from `player_sessions` for the two
 - `recomputeDailyPresence`: rewrites `player_daily_presence` and refreshes `players.total_time_played_seconds`.
 - `recomputeServerDailyStats`: rewrites `server_daily_stats` (this worker is its only writer).
 - `recomputeCoplayWindow`: reconciles `player_coplay` daily buckets (unchanged buckets are left alone), then `pruneCoplayOutsideWindow` deletes buckets older than the 90-day read window (`COPLAY_WINDOW_DAYS`).
-- `runEconomyAccrual`: per day, `accrueDailyBonuses` re-attributes `seed_seconds` and, when the economy is enabled, rewrites that day's `earn_online`/`earn_boost`/`earn_seed` rows in `bonus_transactions` and adjusts `players.bonus_balance`.
+- `runEconomyAccrual`: per day, when the economy is enabled, `accrueDailyBonuses` rewrites that day's `earn_online`/`earn_boost` rows in `bonus_transactions` (seeding time earns as online time) and adjusts `players.bonus_balance`.
 - `COPLAY_FULL_REBUILD=1`: `recomputeCoplayForAllSessions` once before the first tick.
 
 ## Does not
@@ -28,6 +28,6 @@ Compose service `worker-presence-daily` from `docker/worker.Dockerfile` (`WORKER
 
 ## Consumers
 
-`worker-leaderboard-aggregator` (`player_daily_presence`, `bonus_transactions`), `worker-seed-reward` (`player_daily_presence.seed_seconds`), the API statistics endpoint (`server_daily_stats`) and co-play views (`player_coplay`).
+`worker-leaderboard-aggregator` (`player_daily_presence`, `bonus_transactions`), the player card's seed-time counter (`GET /api/v1/players/:playerId/seed-contribution`, `player_daily_presence.seed_seconds`), the API statistics endpoint (`server_daily_stats`) and co-play views (`player_coplay`).
 
 Related: [api.md](./api.md), [data-model.md](./data-model.md), [flows.md](./flows.md), [configuration.md](./configuration.md), [testing.md](./testing.md), [troubleshooting.md](./troubleshooting.md)

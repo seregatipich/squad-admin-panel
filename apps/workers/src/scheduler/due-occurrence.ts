@@ -7,7 +7,7 @@ export interface SendRconCommandInput {
   args: string[];
 }
 
-/** The scheduling fields shared by `seed_schedule` and `scheduled_tasks` rows. */
+/** The scheduling fields of a `scheduled_tasks` row. */
 export interface CronScheduleFields {
   /** 5-field cron expression, UTC. Null = one-off. */
   recurrence: string | null;
