@@ -332,8 +332,12 @@ describe('audit plugin', () => {
     });
     expect(res.statusCode).toBe(201);
     const id = (res.json() as { id: string }).id;
+    const rowsFor = () => h.db.select().from(auditLog).where(eq(auditLog.targetId, id));
+    // The create's own row lands in the onResponse hook, after the reply: wait for it before
+    // flushing, or the flush counts it as its own sentinel and sees two new rows.
+    await vi.waitFor(async () => expect((await rowsFor()).length).toBeGreaterThan(0));
     await flushAuditHook(cookie);
-    const rows = await h.db.select().from(auditLog).where(eq(auditLog.targetId, id));
+    const rows = await rowsFor();
     expect(rows.map((row) => row.actionType)).toEqual(['role.create']);
   });
 
