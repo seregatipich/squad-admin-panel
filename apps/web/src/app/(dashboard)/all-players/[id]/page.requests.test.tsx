@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Suspense } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -17,6 +17,7 @@ vi.mock('@/lib/use-live-bus', () => ({
   useLiveBusState: () => 'closed',
 }));
 
+import { buildPlayerKillsApiPath } from './PlayerKillsSection';
 import PlayerDetailPage from './page';
 
 const PLAYER_ID = 'b1e2c3d4-0000-0000-0000-000000000001';
@@ -37,6 +38,7 @@ const OPERATOR: Me = {
     'mod:unban',
   ],
   squad_permissions: ['ban', 'chat'],
+  combat_view: true,
 };
 
 const PLAYER_RESPONSE = {
@@ -81,10 +83,10 @@ function stubApi() {
   return requested;
 }
 
-async function renderPage() {
+async function renderPage(me: Me = OPERATOR) {
   await act(async () => {
     render(
-      <MeProvider initialMe={OPERATOR}>
+      <MeProvider initialMe={me}>
         <Suspense fallback={null}>
           <PlayerDetailPage params={Promise.resolve({ id: PLAYER_ID })} />
         </Suspense>
@@ -104,21 +106,53 @@ function count(requested: string[], url: string): number {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  // The selected tab lives in the URL hash; a test must not open on the previous one's tab.
+  window.history.replaceState(null, '', '/');
 });
 
 describe('player card requests', () => {
-  it('opens with only the first tab loaded and never fetches /me again', async () => {
+  it('opens on the history tab and loads only it, never fetching /me again', async () => {
     const requested = stubApi();
     await renderPage();
 
+    expect(screen.getAllByRole('tab')[0]).toHaveAccessibleName('История');
+    expect(screen.getByRole('tab', { name: 'История' })).toHaveAttribute('aria-selected', 'true');
     expect(count(requested, '/api/v1/me')).toBe(0);
     expect(requested).toContain(`/api/v1/players/${PLAYER_ID}`);
+    // The history a moderator starts from: kills, teamkills, chat, warns/kicks/bans.
+    expect(requested).toContain(buildPlayerKillsApiPath(PLAYER_ID));
+    expect(requested).toContain(`/api/v1/players/${PLAYER_ID}/teamkills`);
+    expect(requested.some((url) => url.startsWith('/api/v1/chat/messages?'))).toBe(true);
+    expect(requested.some((url) => url.includes('/moderation-actions'))).toBe(true);
     // Panels of tabs nobody opened stay unmounted: no request for them.
     expect(requested.some((url) => url.includes('/dossier'))).toBe(false);
-    expect(requested.some((url) => url.startsWith('/api/v1/chat/messages'))).toBe(false);
+    expect(requested.some((url) => url.includes('/steam'))).toBe(false);
     expect(requested.some((url) => url.includes('/bonuses'))).toBe(false);
     expect(requested.some((url) => url.includes('/alts'))).toBe(false);
-    expect(requested.length).toBeLessThanOrEqual(8);
+  });
+
+  it('orders the history as kills, teamkills, chat, then warns, kicks and bans', async () => {
+    stubApi();
+    await renderPage();
+
+    const panel = screen.getByRole('tabpanel', { name: 'История' });
+    const headings = within(panel)
+      .getAllByRole('heading')
+      .map((heading) => heading.textContent ?? '');
+    const order = ['Убийства', 'Тимкиллы', 'Чат', 'История модерации'].map((title) =>
+      headings.findIndex((text) => text.startsWith(title)),
+    );
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it('sends no combat request when the viewer lacks the combat_view role flag', async () => {
+    const requested = stubApi();
+    await renderPage({ ...OPERATOR, combat_view: false });
+
+    expect(requested.some((url) => url.startsWith('/api/v1/combat-events'))).toBe(false);
+    expect(requested.some((url) => url.endsWith('/teamkills'))).toBe(false);
+    expect(requested.some((url) => url.includes('/moderation-actions'))).toBe(true);
   });
 
   it('loads a tab only when it is first opened', async () => {
