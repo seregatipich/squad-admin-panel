@@ -8,7 +8,10 @@ export interface FileItem {
   size: number;
   sha256: string | null;
   behavior: 'hot_reload' | 'requires_restart' | 'rotation';
+  /** The file is on disk. `false` with `unreadable` means the read failed, not that it is absent. */
   exists: boolean;
+  /** The bridge could not read the file (outage, no access); absent in answers of older APIs. */
+  unreadable?: boolean;
 }
 
 /**
@@ -21,7 +24,7 @@ export const BEHAVIOR_BADGE: Record<
 > = {
   hot_reload: {
     label: 'на лету',
-    hint: 'Squad перечитает файл сам, в течение примерно 60 секунд',
+    hint: 'После сохранения панель сразу просит сервер перечитать конфиги (AdminReloadServerConfig)',
     tone: 'good',
   },
   rotation: {
@@ -44,7 +47,8 @@ interface FileListProps {
 }
 
 /**
- * Список файлов конфигурации с пометками «на лету»/«рестарт» и дрейфа.
+ * Список файлов конфигурации с пометками «на лету»/«рестарт», дрейфа и состояния на диске:
+ * «нет файла» (сохранение создаст его) и «не читается» (сбой чтения, а не отсутствие файла).
  *
  * Обёрнут в `memo`: при наборе текста в редакторе страница перерисовывается на
  * каждое нажатие, а пропсы списка не меняются, поэтому список (и поиск дрейфа
@@ -74,6 +78,19 @@ export const FileList = memo(function FileList({
               >
                 <span className="truncate font-mono">{f.name}</span>
                 <span className="flex shrink-0 items-center gap-1">
+                  {f.unreadable ? (
+                    <Badge tone="crit" size="sm" title="Панель не смогла прочитать файл с диска">
+                      не читается
+                    </Badge>
+                  ) : !f.exists ? (
+                    <Badge
+                      tone="neutral"
+                      size="sm"
+                      title="Файла нет на диске; сохранение создаст его"
+                    >
+                      нет файла
+                    </Badge>
+                  ) : null}
                   {driftItems.some((d) => d.name === f.name) ? (
                     <span data-testid="file-drift-marker">
                       <Badge tone="crit" size="sm" title="Изменён на диске вне панели">

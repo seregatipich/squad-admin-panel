@@ -1,4 +1,5 @@
 'use client';
+import { useRouter } from 'next/navigation';
 import { use, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertDialog,
@@ -15,11 +16,13 @@ import { hasPermission, useMe } from '@/lib/me-context';
 import { BlameView } from './ConfigBlameView';
 import { EditorView } from './ConfigEditorView';
 import { HistoryView } from './ConfigHistoryView';
+import { ConfigsUnavailableNotice } from './ConfigsUnavailableNotice';
 import {
   type Confirmation,
   confirmationText,
   decodeFile,
   describeConfigError,
+  describeWriteResult,
   encodeFile,
   type FileFormat,
   gameWrittenBlockedReason,
@@ -29,6 +32,7 @@ import {
   TABS,
   type Tab,
   UNSAVED_EDITS_WARNING,
+  type WriteResult,
   writeBlockedReason,
 } from './config-model';
 import { DriftPanel } from './DriftPanel';
@@ -64,6 +68,11 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  // A write that landed but did not reach the game (RCON reload failed): shown apart from the
+  // success message, in a warning tone, and cleared with it.
+  const [warning, setWarning] = useState<string | null>(null);
+  // The open file is not on disk (404 file_not_found): the editor starts empty and Save creates it.
+  const [missing, setMissing] = useState(false);
   const [restoring, setRestoring] = useState<string | null>(null);
 
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -105,6 +114,33 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
+  // The App Router has no navigation guard, so an in-app link (the section tabs, the sidebar)
+  // would drop unsaved edits without a word. While there are edits, a same-origin link click is
+  // caught in the capture phase, before Next's <Link> handler, and turned into a confirmation;
+  // «Уйти» then navigates with the router. Links that open elsewhere (new tab, download,
+  // another origin) are left to the browser and `beforeunload`.
+  const router = useRouter();
+  useEffect(() => {
+    if (!dirty) return;
+    const guard = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const anchor = (event.target as Element | null)?.closest?.('a[href]');
+      if (!(anchor instanceof HTMLAnchorElement)) return;
+      if ((anchor.target && anchor.target !== '_self') || anchor.hasAttribute('download')) return;
+      const url = new URL(anchor.href, window.location.href);
+      if (url.origin !== window.location.origin) return;
+      if (url.pathname === window.location.pathname && url.search === window.location.search) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      setConfirmation({ kind: 'leave-page', href: `${url.pathname}${url.search}${url.hash}` });
+    };
+    document.addEventListener('click', guard, true);
+    return () => document.removeEventListener('click', guard, true);
+  }, [dirty]);
+
   // Restart button for requires_restart files and the write
   // controls (config:edit / config:rollback). A failed read hides the restart
   // button and leaves the write controls enabled: the API enforces the rights
@@ -121,15 +157,55 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   const [restarting, setRestarting] = useState(false);
   const [resetting, setResetting] = useState(false);
 
-  const { files, refreshFiles } = useConfigFiles(id, setErr);
+  const { files, unavailable, refreshFiles } = useConfigFiles(id, setErr);
   const history = useConfigHistory(id, selected, tab, setErr);
   const { reset: resetHistory } = history;
-  useExternalChangeWatch(id, selected, selectedRef, serverShaRef, setExternalChange);
+
+  /** Shows the outcome of a write: a success message, or a warning when it did not reach the game. */
+  const reportWrite = useCallback((result: WriteResult, done: string) => {
+    const { text, tone } = describeWriteResult(result, done);
+    if (tone === 'warn') {
+      setMsg(null);
+      setWarning(text);
+      return;
+    }
+    setWarning(null);
+    setMsg(text);
+  }, []);
+
+  /** Puts a newer disk version into the editor as its new base; the caller made sure no edits are lost. */
+  const adoptDiskVersion = useCallback((change: { sha: string; content: string }) => {
+    const incoming = decodeFile(change.content);
+    setContent(incoming.text);
+    setServerContent(incoming.text);
+    setFormat(incoming.format);
+    setMixedEolAcknowledged(false);
+    setServerSha(change.sha);
+    setDirty(false);
+    setExternalChange(null);
+    setSaveRejected(false);
+  }, []);
+
+  // A newer disk version is a question only when it would replace unsaved edits; an editor
+  // without edits just shows it.
+  const onExternalChange = useCallback(
+    (change: { sha: string; content: string }) => {
+      if (dirtyRef.current) {
+        setExternalChange(change);
+        return;
+      }
+      adoptDiskVersion(change);
+      setMsg('Файл обновлён: на диске появилась новая версия');
+    },
+    [adoptDiskVersion],
+  );
+  useExternalChangeWatch(id, selected, selectedRef, serverShaRef, onExternalChange);
 
   const load = useCallback(
     async (name: string) => {
       setErr(null);
       setMsg(null);
+      setWarning(null);
       // История, blame и diff принадлежат прежнему файлу; повторная загрузка
       // того же файла (после восстановления версии) их не трогает.
       const switching = selectedRef.current !== name;
@@ -163,9 +239,26 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         setServerSha(j.sha256);
         setDirty(false);
         setCommitMessage('');
+        setMissing(false);
         setFileStatus('ready');
       } catch (e) {
         if (selectedRef.current !== name) return;
+        // A file that is not on disk opens empty, and Save creates it. Only a 404 from a read
+        // means that: any other failure (bridge down) must not pass for an absent file.
+        if (
+          e instanceof ApiError &&
+          e.status === 404 &&
+          e.jsonBody<{ error?: string }>()?.error === 'file_not_found'
+        ) {
+          setContent('');
+          setServerContent('');
+          setFormat(PLAIN_FORMAT);
+          setServerSha(null);
+          setDirty(false);
+          setMissing(true);
+          setFileStatus('ready');
+          return;
+        }
         setErr(describeConfigError(e));
         if (switching) setFileStatus('failed');
       }
@@ -178,17 +271,9 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
 
   const applyExternalChange = useCallback(() => {
     if (!externalChange) return;
-    const incoming = decodeFile(externalChange.content);
-    setContent(incoming.text);
-    setServerContent(incoming.text);
-    setFormat(incoming.format);
-    setMixedEolAcknowledged(false);
-    setServerSha(externalChange.sha);
-    setDirty(false);
-    setExternalChange(null);
-    setSaveRejected(false);
+    adoptDiskVersion(externalChange);
     setMsg('Загружена новая версия с диска');
-  }, [externalChange]);
+  }, [externalChange, adoptDiskVersion]);
 
   const acceptExternalChange = useCallback(() => {
     if (!externalChange) return;
@@ -254,20 +339,18 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
     setSaving(true);
     setErr(null);
     setMsg(null);
+    setWarning(null);
     try {
-      const j = await apiFetch<{ behavior: string; unchanged?: boolean; sha256?: string }>(
-        `/api/v1/servers/${id}/configs/${target}`,
-        {
-          method: 'PUT',
-          // base_sha256 lets the API refuse the write with 409 if the file changed on disk since this
-          // content was loaded, so a concurrent edit or worker write is not silently clobbered.
-          json: {
-            content: encodeFile(savedContent, format),
-            message: commitMessage || undefined,
-            base_sha256: serverShaRef.current ?? undefined,
-          },
+      const j = await apiFetch<WriteResult>(`/api/v1/servers/${id}/configs/${target}`, {
+        method: 'PUT',
+        // base_sha256 lets the API refuse the write with 409 if the file changed on disk since this
+        // content was loaded, so a concurrent edit or worker write is not silently clobbered.
+        json: {
+          content: encodeFile(savedContent, format),
+          message: commitMessage || undefined,
+          base_sha256: serverShaRef.current ?? undefined,
         },
-      );
+      });
       if (selectedRef.current !== target) return;
       // Text typed while the request was in flight is not part of what was
       // saved: it stays an unsaved edit instead of being marked as stored.
@@ -280,15 +363,8 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
       setExternalChange(null);
       setSaveRejected(false);
       setCommitMessage('');
-      setMsg(
-        j.unchanged
-          ? 'Нет изменений — версия не создана'
-          : j.behavior === 'requires_restart'
-            ? 'Сохранено — требуется рестарт сервера'
-            : j.behavior === 'rotation'
-              ? 'Сохранено — применится со следующим матчем'
-              : 'Сохранено — Squad перечитает в течение ~60 секунд',
-      );
+      setMissing(false);
+      reportWrite(j, 'Сохранено');
       void refreshFiles();
     } catch (e) {
       if (e instanceof ApiError && e.jsonBody<{ error?: string }>()?.error === 'stale_base') {
@@ -316,19 +392,19 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
     const target = selected;
     setRestoring(vid);
     try {
-      await apiSend(`/api/v1/servers/${id}/configs/${target}/restore/${vid}`, {
-        method: 'POST',
-        json: {},
-      });
+      const result = await apiFetch<WriteResult>(
+        `/api/v1/servers/${id}/configs/${target}/restore/${vid}`,
+        { method: 'POST', json: {} },
+      );
       // The operator may have opened another file while the request ran: the
       // restore still happened, but it must not reopen `target` over their view.
       if (selectedRef.current !== target) {
-        setMsg(`${target}: восстановлено как новая версия`);
+        reportWrite(result, `${target}: восстановлено как новая версия`);
         return;
       }
       await history.loadHistory();
       await load(target);
-      setMsg('Восстановлено как новая версия');
+      reportWrite(result, 'Восстановлено как новая версия');
     } catch (e) {
       setErr(describeConfigError(e));
     } finally {
@@ -372,14 +448,15 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
     setResetting(true);
     setErr(null);
     setMsg(null);
+    setWarning(null);
     try {
-      await apiSend(`/api/v1/servers/${id}/configs/${name}/reset-default`, {
-        method: 'POST',
-        json: {},
-      });
+      const result = await apiFetch<WriteResult>(
+        `/api/v1/servers/${id}/configs/${name}/reset-default`,
+        { method: 'POST', json: {} },
+      );
       await refreshDrift();
       if (selectedRef.current === name) await load(name);
-      setMsg(`${name}: сброшен к депо-дефолту`);
+      reportWrite(result, `${name}: сброшен к депо-дефолту`);
     } catch (e) {
       setErr(describeConfigError(e));
     } finally {
@@ -394,6 +471,11 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
       case 'switch-file':
         setConfirmation(null);
         await load(pending.name);
+        return;
+      case 'leave-page':
+        setConfirmation(null);
+        setDirty(false);
+        router.push(pending.href);
         return;
       case 'restore':
         await restore(pending.versionId);
@@ -420,6 +502,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   function confirmationBusy(pending: Confirmation): boolean {
     switch (pending.kind) {
       case 'switch-file':
+      case 'leave-page':
       case 'load-disk-version':
       case 'overwrite-disk-version':
         return false;
@@ -437,6 +520,8 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   const selectedFile = files.find((f) => f.name === selected) ?? null;
   const isManagedAdmins = selected === 'Admins.cfg' && managedSegmentLineRange(content) !== null;
   const showRestart = selectedFile?.behavior === 'requires_restart' && canRestart;
+  // After a write whose live reload failed, a restart is the way to apply it, whatever the file.
+  const offerRestartAfterWarning = canRestart && warning !== null;
   const showReset =
     selected !== null &&
     !RESET_EXCLUDED_FILES.includes(selected) &&
@@ -454,6 +539,17 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
     (confirmation.kind === 'restore' ||
       (confirmation.kind === 'reset' && confirmation.name === selected) ||
       (confirmation.kind === 'drift' && confirmation.name === selected));
+
+  if (unavailable) {
+    return (
+      <PageContainer>
+        <h2 className="text-[17px] font-semibold text-ink">Конфигурация сервера</h2>
+        <Card as="section">
+          <ConfigsUnavailableNotice reason={unavailable} />
+        </Card>
+      </PageContainer>
+    );
+  }
 
   return (
     <PageContainer>
@@ -490,6 +586,27 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
           onDismiss={() => setMsg(null)}
           dismissLabel="Скрыть сообщение"
         />
+      ) : null}
+      {warning ? (
+        <div data-testid="write-warning">
+          <InlineBanner
+            tone="warn"
+            title={warning}
+            action={
+              offerRestartAfterWarning ? (
+                <Button
+                  size="sm"
+                  loading={restarting}
+                  onClick={() => setConfirmation({ kind: 'restart' })}
+                >
+                  Рестарт сервера
+                </Button>
+              ) : undefined
+            }
+            onDismiss={() => setWarning(null)}
+            dismissLabel="Скрыть предупреждение"
+          />
+        </div>
       ) : null}
 
       {externalChange ? (
@@ -621,8 +738,18 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
                     isManagedAdmins={isManagedAdmins}
                     segmentNotice={segmentNotice}
                   />
+                  {missing ? (
+                    <div data-testid="missing-file-notice" className="border-b border-line p-3">
+                      <InlineBanner
+                        tone="info"
+                        title="Файла нет на диске"
+                        description="Редактор открыт пустым: сохранение создаст файл с этим содержимым."
+                      />
+                    </div>
+                  ) : null}
                   <EditorView
                     content={content}
+                    savedContent={serverContent}
                     eol={format.eol}
                     mixedEol={format.mixed}
                     mixedEolAcknowledged={mixedEolAcknowledged}
@@ -655,6 +782,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
               {tab === 'history' ? (
                 <HistoryView
                   versions={history.versions}
+                  currentSha={serverSha}
                   loading={history.versionsLoading}
                   diffFrom={history.diffFrom}
                   diffFromContent={history.diffFromContent}
