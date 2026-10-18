@@ -16,7 +16,6 @@ Every window of `worker-event-partition` is an environment variable of that work
 | `chat_command_invocations` | 90 days | `worker-event-partition` | `CHAT_COMMAND_INVOCATIONS_RETENTION_DAYS` |
 | `automation_runs` | 90 days | `worker-event-partition` | `AUTOMATION_RUNS_RETENTION_DAYS` |
 | `media_upload_tokens` | 7 days after expiry or use | `worker-event-partition` | `MEDIA_UPLOAD_TOKENS_RETENTION_DAYS` |
-| `ban_appeals.submitter_ip` | cleared 30 days after the decision, 90 days after submission | `worker-event-partition` | `BAN_APPEAL_IP_AFTER_DECISION_DAYS`, `BAN_APPEAL_IP_AFTER_SUBMISSION_DAYS` |
 | `chat_messages` (partitioned monthly) | keep everything | `worker-event-partition` | `CHAT_MESSAGES_RETENTION_MONTHS` (0 or blank keeps everything) |
 | `combat_events` (partitioned monthly) | keep everything | `worker-event-partition` | `COMBAT_EVENTS_RETENTION_MONTHS` (0 or blank keeps everything) |
 | `player_sessions` (partitioned monthly) | keep everything | `worker-event-partition` | `PLAYER_SESSIONS_RETENTION_MONTHS` (0 or blank keeps everything) |
@@ -43,7 +42,7 @@ These tables grow for the life of the installation. Each is either a record the 
 | `audit_log` | Append-only SHA-256 hash chain; `worker-audit-archiver` is a stub, so nothing archives or trims it | every audited request |
 | `config_versions` | Append-only history of every written config file | every config write |
 | `bonus_transactions` | Economy ledger | every accrual and spend |
-| `moderation_actions`, `player_notes`, `player_reports`, `ban_appeals` | Moderation record | moderator activity |
+| `moderation_actions`, `player_notes`, `player_reports` | Moderation record | moderator activity |
 | `player_name_history`, `player_ip_history`, `player_daily_presence`, `server_daily_stats`, per-player weapon, vehicle and kit statistics | Deduplicated or aggregated per player, bounded by the number of players | distinct players |
 | `player_api_tokens` | Revoked tokens are kept for the audit foreign key; the list endpoint returns the 50 newest revoked | token churn |
 | `remote_list_tokens` | Revoked tokens are kept for the audit trail | tokens an operator creates |

@@ -17,8 +17,6 @@ describe('loadRetentionConfig', () => {
       chatCommandInvocationsDays: 90,
       automationRunsDays: 90,
       mediaUploadTokensDays: 7,
-      banAppealIpAfterDecisionDays: 30,
-      banAppealIpAfterSubmissionDays: 90,
       chatMessagesMonths: 0,
       combatEventsMonths: 0,
       playerSessionsMonths: 0,
@@ -43,8 +41,6 @@ describe('loadRetentionConfig', () => {
         CHAT_COMMAND_INVOCATIONS_RETENTION_DAYS: '45',
         AUTOMATION_RUNS_RETENTION_DAYS: '46',
         MEDIA_UPLOAD_TOKENS_RETENTION_DAYS: '2',
-        BAN_APPEAL_IP_AFTER_DECISION_DAYS: '5',
-        BAN_APPEAL_IP_AFTER_SUBMISSION_DAYS: '15',
         CHAT_MESSAGES_RETENTION_MONTHS: '6',
         COMBAT_EVENTS_RETENTION_MONTHS: '3',
         PLAYER_SESSIONS_RETENTION_MONTHS: '36',
@@ -59,8 +55,6 @@ describe('loadRetentionConfig', () => {
       chatCommandInvocationsDays: 45,
       automationRunsDays: 46,
       mediaUploadTokensDays: 2,
-      banAppealIpAfterDecisionDays: 5,
-      banAppealIpAfterSubmissionDays: 15,
       chatMessagesMonths: 6,
       combatEventsMonths: 3,
       playerSessionsMonths: 36,
@@ -84,7 +78,7 @@ describe('loadRetentionConfig', () => {
     ['AUTOMATION_RUNS_RETENTION_DAYS', '36501'],
     ['COMBAT_EVENTS_RETENTION_MONTHS', '1201'],
     ['PLAYER_SESSIONS_RETENTION_MONTHS', '-3'],
-    ['BAN_APPEAL_IP_AFTER_DECISION_DAYS', 'soon'],
+    ['MEDIA_UPLOAD_TOKENS_RETENTION_DAYS', 'soon'],
   ])('rejects %s=%s at startup instead of pruning or keeping data by accident', (name, value) => {
     expect(() => loadRetentionConfig({ [name]: value })).toThrow(new RegExp(name));
   });

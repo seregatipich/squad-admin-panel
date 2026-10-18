@@ -1,7 +1,7 @@
 import type postgres from 'postgres';
 import { DEFAULT_RETENTION, type RetentionConfig } from './retention-config.js';
 
-/** Rows removed (or, for `ban_appeals`, IP addresses cleared) per statement. */
+/** Rows removed per statement. */
 export const RETENTION_BATCH_SIZE = 5_000;
 
 /** Rows affected per journal table by one {@link pruneJournalTables} run. */
@@ -11,8 +11,7 @@ export type JournalPruneResult = Record<
   | 'scheduled_task_runs'
   | 'chat_command_invocations'
   | 'automation_runs'
-  | 'media_upload_tokens'
-  | 'ban_appeals_submitter_ip',
+  | 'media_upload_tokens',
   number
 >;
 
@@ -37,8 +36,7 @@ async function inBatches(statement: () => Promise<{ count: number }>): Promise<n
 /**
  * Applies the journal-table windows of `retention` to the journal tables that nothing else
  * prunes: delivered alerts, relayed Admins.cfg outbox rows, cron-task runs,
- * chat-command and automation logs, spent media upload tokens, and the IP
- * address of ban-appeal submitters (personal data of anonymous claimants).
+ * chat-command and automation logs, and spent media upload tokens.
  *
  * Rows still referenced elsewhere are kept: an alert an expiry notification
  * points at, and an upload token a stored media file points at (both foreign
@@ -104,17 +102,6 @@ export async function pruneJournalTables(
               OR t.used_at < now() - make_interval(days => ${r.mediaUploadTokensDays})
             )
             AND NOT EXISTS (SELECT 1 FROM media_files f WHERE f.upload_token_id = t.id)
-          LIMIT ${RETENTION_BATCH_SIZE})`,
-    ),
-    ban_appeals_submitter_ip: await inBatches(
-      () => sql`
-        UPDATE ban_appeals SET submitter_ip = NULL WHERE id IN (
-          SELECT id FROM ban_appeals
-          WHERE submitter_ip IS NOT NULL
-            AND (
-              decided_at < now() - make_interval(days => ${r.banAppealIpAfterDecisionDays})
-              OR created_at < now() - make_interval(days => ${r.banAppealIpAfterSubmissionDays})
-            )
           LIMIT ${RETENTION_BATCH_SIZE})`,
     ),
   };
