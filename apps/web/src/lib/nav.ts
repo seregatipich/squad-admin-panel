@@ -346,12 +346,6 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
             hintKey: 'nav.hint.geoip',
             permission: 'integration:manage',
           },
-          {
-            href: '/settings/integrations/media',
-            labelKey: 'nav.mediaPublishing',
-            hintKey: 'nav.hint.mediaPublishing',
-            permission: 'integration:manage',
-          },
         ],
       },
     ],

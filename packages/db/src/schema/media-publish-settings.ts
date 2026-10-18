@@ -5,6 +5,9 @@ import { players } from './players.js';
 /**
  * Singleton settings row for outbound media publishing. Mirrors the `banlist_publication_settings`
  * / `clan_guard_settings` pattern.
+ *
+ * Retired (#206): the media publisher is removed and nothing reads or writes this table; it stays
+ * only so a rollback finds it, until a later migration drops it.
  */
 export const mediaPublishSettings = pgTable(
   'media_publish_settings',

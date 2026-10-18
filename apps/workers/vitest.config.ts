@@ -115,7 +115,6 @@ export default defineConfig({
       cloneDbWorker('event-partition'),
       plainWorker('leaderboard-aggregator'),
       cloneDbWorker('log-ingest', { testTimeout: 10_000 }),
-      plainWorker('media-publisher'),
       plainWorker('metrics-sampler', { testTimeout: 10_000 }),
       plainWorker('presence-daily'),
       cloneDbWorker('rcon', { testTimeout: 10_000 }),

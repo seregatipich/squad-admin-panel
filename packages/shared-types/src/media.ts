@@ -132,65 +132,70 @@ export type UploadTokenResponse = z.infer<typeof uploadTokenResponse>;
 export const publicMediaUploadQuery = z.strictObject({ token: z.string().min(1).max(512) });
 export type PublicMediaUploadQuery = z.infer<typeof publicMediaUploadQuery>;
 
-/** Community channels a stored media file can be fanned out to. */
-export const MEDIA_PUBLICATION_DESTINATIONS = ['youtube', 'telegram'] as const;
-export const mediaPublicationDestination = z.enum(MEDIA_PUBLICATION_DESTINATIONS);
-export type MediaPublicationDestination = z.infer<typeof mediaPublicationDestination>;
-
+/** Longest note a video timecode may carry, in characters (mirrors the `media_timecodes` CHECK). */
+export const MEDIA_TIMECODE_NOTE_MAX_LENGTH = 200;
 /**
- * Lifecycle of one publication. `queued` covers both "never tried" and
- * "waiting out a backoff or a YouTube quota window" — a job blocked on quota
- * stays here rather than moving to `failed`, which is the whole point of
- * separating `next_attempt_at` from the status.
+ * Upper bound on a timecode offset: 24 hours. The server never learns a clip's
+ * duration, so this only rejects absurd values; the web player additionally
+ * refuses an offset past the end of the clip it has loaded.
  */
-export const MEDIA_PUBLICATION_STATUSES = ['queued', 'uploading', 'published', 'failed'] as const;
-export const mediaPublicationStatus = z.enum(MEDIA_PUBLICATION_STATUSES);
-export type MediaPublicationStatus = z.infer<typeof mediaPublicationStatus>;
+export const MEDIA_TIMECODE_MAX_OFFSET_SECONDS = 86_400;
+/** Most timecodes a delegated (anonymous) upload may carry. */
+export const PUBLIC_UPLOAD_MAX_TIMECODES = 50;
 
-export const mediaPublishInput = z.strictObject({
-  destinations: z
-    .array(mediaPublicationDestination)
-    .min(1)
-    .max(MEDIA_PUBLICATION_DESTINATIONS.length),
+/** True when `value` has at most one decimal digit (12, 12.5 — not 12.25). */
+function hasAtMostOneDecimal(value: number): boolean {
+  const tenths = value * 10;
+  return Math.abs(tenths - Math.round(tenths)) < 1e-6;
+}
+
+/** Offset into a video in seconds: `>= 0`, at most one decimal, at most {@link MEDIA_TIMECODE_MAX_OFFSET_SECONDS}. */
+export const mediaTimecodeOffset = z
+  .number()
+  .min(0)
+  .max(MEDIA_TIMECODE_MAX_OFFSET_SECONDS)
+  .refine(hasAtMostOneDecimal, 'offset_seconds allows at most one decimal');
+
+/** Timecode note: trimmed, 1..{@link MEDIA_TIMECODE_NOTE_MAX_LENGTH} characters. */
+export const mediaTimecodeNote = z.string().trim().min(1).max(MEDIA_TIMECODE_NOTE_MAX_LENGTH);
+
+/** Request body for `POST /api/v1/media/:id/timecodes`; also one entry of a delegated upload's `timecodes` field. */
+export const mediaTimecodeInput = z.strictObject({
+  offset_seconds: mediaTimecodeOffset,
+  note: mediaTimecodeNote,
 });
-export type MediaPublishInput = z.infer<typeof mediaPublishInput>;
+export type MediaTimecodeInput = z.infer<typeof mediaTimecodeInput>;
+
+/** Request body for `PATCH /api/v1/media/:id/timecodes/:timecodeId`: at least one field. */
+export const mediaTimecodeUpdateInput = z
+  .strictObject({
+    offset_seconds: mediaTimecodeOffset.optional(),
+    note: mediaTimecodeNote.optional(),
+  })
+  .refine(
+    (body) => body.offset_seconds !== undefined || body.note !== undefined,
+    'at least one of offset_seconds, note is required',
+  );
+export type MediaTimecodeUpdateInput = z.infer<typeof mediaTimecodeUpdateInput>;
 
 /**
- * Response shape for one `media_publications` row.
- *
- * `external_url` stays null on a successful Telegram publish whenever the
- * configured chat has no publicly addressable message URL (neither an
- * `@username` channel nor a `-100…` supergroup); `external_id` is still set.
- * `error` carries a stable machine code — never a provider message, which
- * could echo a credential back at us.
+ * The optional `timecodes` multipart field of `POST /api/v1/public/media`: a
+ * JSON array of {@link mediaTimecodeInput}, video uploads only.
  */
-export const mediaPublicationResponse = z.strictObject({
+export const publicUploadTimecodes = z.array(mediaTimecodeInput).max(PUBLIC_UPLOAD_MAX_TIMECODES);
+
+/**
+ * One `media_timecodes` row as the API returns it. `can_edit` is computed for the
+ * caller: true for the timecode's author and for a `can_manage_media` holder.
+ * `created_by_player_id` is null for a timecode an anonymous uploader attached.
+ */
+export const mediaTimecodeResponse = z.strictObject({
   id: z.guid(),
-  media_id: z.guid(),
-  destination: mediaPublicationDestination,
-  status: mediaPublicationStatus,
-  external_id: z.string().nullable(),
-  external_url: z.string().nullable(),
-  error: z.string().nullable(),
-  attempts: z.number().int().nonnegative(),
-  next_attempt_at: z.iso.datetime().nullable(),
-  requested_by_player_id: z.guid().nullable(),
+  media_file_id: z.guid(),
+  offset_seconds: z.number().nonnegative(),
+  note: z.string(),
+  created_by_player_id: z.guid().nullable(),
   created_at: z.iso.datetime(),
-  updated_at: z.iso.datetime(),
+  can_edit: z.boolean(),
 });
-export type MediaPublicationResponse = z.infer<typeof mediaPublicationResponse>;
-
-/**
- * Connection status of the publishing integrations. Reports only *whether*
- * each destination's credentials are present — never a value, not even masked.
- */
-export const mediaPublishingIntegrationResponse = z.strictObject({
-  youtube_configured: z.boolean(),
-  telegram_configured: z.boolean(),
-  release_local_file: z.boolean(),
-});
-export type MediaPublishingIntegrationResponse = z.infer<typeof mediaPublishingIntegrationResponse>;
-
-/** Request body for `PATCH /api/v1/integrations/media-publishing`. */
-export const mediaPublishingSettingsInput = z.strictObject({ release_local_file: z.boolean() });
-export type MediaPublishingSettingsInput = z.infer<typeof mediaPublishingSettingsInput>;
+export type MediaTimecodeResponse = z.infer<typeof mediaTimecodeResponse>;

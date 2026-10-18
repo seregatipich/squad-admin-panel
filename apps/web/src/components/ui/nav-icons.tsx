@@ -5,7 +5,6 @@ import {
   BarChartIcon,
   BoltIcon,
   CalendarIcon,
-  CameraIcon,
   ChatIcon,
   ClipboardIcon,
   CogIcon,
@@ -109,7 +108,6 @@ const BY_HREF: Record<string, Entry> = {
   '/settings/automation': [BoltIcon, 'emerald'],
   '/settings/integrations/discord': [DiscordIcon, 'emerald'],
   '/settings/integrations/geoip': [GlobeIcon, 'emerald'],
-  '/settings/integrations/media': [CameraIcon, 'emerald'],
 };
 
 /** Разделы верхней панели — по русскому `label` группы из `NAV_GROUPS`. */

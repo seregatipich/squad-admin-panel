@@ -5,6 +5,7 @@ import {
   auditLog,
   mediaFiles,
   mediaLinks,
+  mediaTimecodes,
   mediaUploadTokens,
   moderationActions,
   players,
@@ -435,5 +436,137 @@ describe('POST /api/v1/public/media — atomic redemption (audit #71, #241)', ()
       .from(mediaLinks)
       .where(eq(mediaLinks.mediaId, mediaId));
     expect(links).toHaveLength(1);
+  });
+});
+
+describe('POST /api/v1/public/media — timecodes (#206)', () => {
+  function mp4Bytes(seed: number): Buffer {
+    const header = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]);
+    const payload = Buffer.alloc(256);
+    for (let i = 0; i < payload.length; i++) payload[i] = (i + seed) % 256;
+    return Buffer.concat([header, payload]);
+  }
+
+  /** Multipart body with a `timecodes` field before the file, as the upload page sends it. */
+  function uploadWithTimecodes(
+    token: string,
+    timecodes: string,
+    file: { filename: string; contentType: string; content: Buffer },
+  ) {
+    const boundary = `----publicMediaTimecodes${randomUUID().replace(/-/g, '')}`;
+    const body = Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="timecodes"\r\n\r\n${timecodes}\r\n`,
+      ),
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${file.filename}"\r\nContent-Type: ${file.contentType}\r\n\r\n`,
+      ),
+      file.content,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    return h.app.inject({
+      method: 'POST',
+      url: `/api/v1/public/media?token=${encodeURIComponent(token)}`,
+      headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+      payload: body,
+    });
+  }
+
+  async function tokenUsedAt(id: string): Promise<Date | null | undefined> {
+    const [row] = await h.db
+      .select({ usedAt: mediaUploadTokens.usedAt })
+      .from(mediaUploadTokens)
+      .where(eq(mediaUploadTokens.id, id));
+    return row?.usedAt;
+  }
+
+  it('stores the timecodes of a video upload without an author, in offset order', async () => {
+    const minted = await mintToken({
+      target_entity_type: 'player',
+      target_entity_id: targetPlayerId,
+    });
+    const res = await uploadWithTimecodes(
+      minted.token,
+      JSON.stringify([
+        { offset_seconds: 75, note: 'тимкилл' },
+        { offset_seconds: 4.5, note: 'начало' },
+      ]),
+      { filename: 'clip.mp4', contentType: 'video/mp4', content: mp4Bytes(1) },
+    );
+    expect(res.statusCode, res.body).toBe(201);
+    const mediaId = (res.json() as { media_id: string }).media_id;
+
+    const rows = await h.db
+      .select()
+      .from(mediaTimecodes)
+      .where(eq(mediaTimecodes.mediaFileId, mediaId));
+    expect(rows.map((row) => [row.offsetSeconds, row.note, row.createdByPlayerId]).sort()).toEqual([
+      [4.5, 'начало', null],
+      [75, 'тимкилл', null],
+    ]);
+
+    const listed = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/media/${mediaId}/timecodes`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(
+      (listed.json() as { items: Array<{ note: string; can_edit: boolean }> }).items.map((t) => [
+        t.note,
+        t.can_edit,
+      ]),
+    ).toEqual([
+      ['начало', true],
+      ['тимкилл', true],
+    ]);
+    const audit = await assertAuditRow(h, {
+      action: 'media.public_upload',
+      resource: 'media_file',
+      targetId: mediaId,
+    });
+    expect(audit.context).toMatchObject({ timecodes: 2 });
+  });
+
+  it('accepts an empty timecodes field on an image', async () => {
+    const minted = await mintToken();
+    const res = await uploadWithTimecodes(minted.token, '[]', {
+      filename: 'shot.png',
+      contentType: 'image/png',
+      content: pngBytes(131),
+    });
+    expect(res.statusCode).toBe(201);
+  });
+
+  it('rejects timecodes on an image with 422 and keeps the token', async () => {
+    const minted = await mintToken();
+    const res = await uploadWithTimecodes(
+      minted.token,
+      JSON.stringify([{ offset_seconds: 1, note: 'x' }]),
+      { filename: 'shot.png', contentType: 'image/png', content: pngBytes(133) },
+    );
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toEqual({ error: 'timecodes_require_video', kind: 'image' });
+    expect(await tokenUsedAt(minted.id)).toBeNull();
+  });
+
+  it.each([
+    ['malformed JSON', '[{'],
+    ['an object instead of an array', JSON.stringify({ offset_seconds: 1, note: 'x' })],
+    ['a two-decimal offset', JSON.stringify([{ offset_seconds: 1.25, note: 'x' }])],
+    ['an empty note', JSON.stringify([{ offset_seconds: 1, note: '' }])],
+    [
+      'more than 50 timecodes',
+      JSON.stringify(Array.from({ length: 51 }, (_, i) => ({ offset_seconds: i, note: 'x' }))),
+    ],
+  ])('rejects %s with 400 invalid_timecodes and keeps the token', async (_label, field) => {
+    const minted = await mintToken();
+    const res = await uploadWithTimecodes(minted.token, field, {
+      filename: 'clip.mp4',
+      contentType: 'video/mp4',
+      content: mp4Bytes(2),
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ error: 'invalid_timecodes' });
+    expect(await tokenUsedAt(minted.id)).toBeNull();
   });
 });

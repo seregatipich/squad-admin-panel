@@ -33,7 +33,7 @@ const meResponse = z.object({
   can_handle_reports: z.boolean(),
   can_manage_media: z
     .boolean()
-    .describe('Role flag `can_manage_media`: may change media publishing settings.'),
+    .describe('Role flag `can_manage_media`: may delete and detach media other users added.'),
   combat_view: z
     .boolean()
     .describe('Role flag `combat_view`: may read combat events, teamkills and vehicle stats.'),

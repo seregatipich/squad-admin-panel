@@ -83,14 +83,6 @@ const envSchema = z
     MEDIA_STORAGE_DIR: z.string().default('./media'),
     HOST_ORPHAN_SWEEP_INTERVAL_MS: hostIntervalMs(5 * 60_000),
     HOST_DOCKER_PRUNE_INTERVAL_MS: hostIntervalMs(24 * 60 * 60_000),
-    // Media publishing. Optional on both sides: the API only reports whether a
-    // destination is configured, and `worker-media-publisher` defers publications
-    // for a destination with missing credentials, so blank values disable it cleanly.
-    YOUTUBE_CLIENT_ID: z.string().optional(),
-    YOUTUBE_CLIENT_SECRET: z.string().optional(),
-    YOUTUBE_REFRESH_TOKEN: z.string().optional(),
-    TELEGRAM_BOT_TOKEN: z.string().optional(),
-    TELEGRAM_CHAT_ID: z.string().optional(),
   })
   .superRefine((config, ctx) => {
     // Session and OpenID state cookies are `Secure` with the `__Host-` prefix,

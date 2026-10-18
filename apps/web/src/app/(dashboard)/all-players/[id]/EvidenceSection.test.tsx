@@ -71,10 +71,8 @@ function listOnly(body: unknown, status = 200) {
 
 const LIST_URL = '/api/v1/players/player-1/media';
 
-/**
- * Fetch stub for the live-event tests: the evidence list and an empty publication list for each video's `MediaPublishControl`.
- */
-function stubListAndPublications() {
+/** Fetch stub for the live-event tests: the evidence list for the list URL, an empty list elsewhere. */
+function stubList() {
   const fetchMock = vi.fn((url: string) =>
     Promise.resolve(
       new Response(JSON.stringify(url === LIST_URL ? EVIDENCE_RESPONSE : { items: [] }), {
@@ -86,12 +84,8 @@ function stubListAndPublications() {
   return fetchMock;
 }
 
-/**
- * Number of evidence-list loads. Counting every fetch also counted the publication status
- * request of `MediaPublishControl`, which starts from a passive effect flushed on React's own
- * scheduler tick, so the baseline flaked between 1 and 2.
- */
-function listLoads(fetchMock: ReturnType<typeof stubListAndPublications>): number {
+/** Number of evidence-list loads, ignoring any other request the section's children make. */
+function listLoads(fetchMock: ReturnType<typeof stubList>): number {
   return fetchMock.mock.calls.filter(([url]) => url === LIST_URL).length;
 }
 
@@ -109,27 +103,25 @@ afterEach(() => {
 });
 
 describe('EvidenceSection', () => {
-  // Regression: each file's publish control fetched its own publications; the listing embeds them.
-  it('renders every publish control from the listing alone', async () => {
+  // The card renders every video's timecodes from the listing, without a request per video.
+  it('renders each video timecodes from the listing alone', async () => {
     const fetchMock = vi.fn((_url: string) =>
       Promise.resolve(
         new Response(
           JSON.stringify({
-            can_manage_media: true,
+            can_manage_media: false,
             items: [
               {
                 ...EVIDENCE_RESPONSE.items[0],
-                publications: [
+                timecodes: [
                   {
-                    id: 'pub-1',
-                    media_id: 'media-1',
-                    destination: 'telegram',
-                    status: 'published',
-                    external_id: '42',
-                    external_url: 'https://t.me/c/1/42',
-                    error: null,
-                    attempts: 1,
-                    next_attempt_at: null,
+                    id: 'tc-1',
+                    media_file_id: 'media-1',
+                    offset_seconds: 83.5,
+                    note: 'аим на дальней',
+                    created_by_player_id: null,
+                    created_at: '2026-07-09T10:00:00.000Z',
+                    can_edit: false,
                   },
                 ],
               },
@@ -143,24 +135,16 @@ describe('EvidenceSection', () => {
 
     render(<EvidenceSection playerId="player-1" />);
 
-    await screen.findByText('опубликовано');
-    expect(screen.getByRole('button', { name: 'Опубликовать' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'Перейти к 1:23.5: аим на дальней' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Изменить' })).not.toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([LIST_URL]);
-  });
-
-  // Regression: no publish action for a viewer without can_manage_media.
-  it('offers no publish action when the listing says the viewer cannot manage media', async () => {
-    stubFetch(listOnly({ ...EVIDENCE_RESPONSE, can_manage_media: false }));
-
-    render(<EvidenceSection playerId="player-1" />);
-
-    await screen.findByText('Аимбот на записи');
-    expect(screen.queryByRole('button', { name: 'Опубликовать' })).not.toBeInTheDocument();
   });
 
   // Regression: a detach in «История модерации» must reach this list.
   it('reloads the list when the page bumps refreshKey', async () => {
-    const fetchMock = stubListAndPublications();
+    const fetchMock = stubList();
 
     const { rerender } = render(<EvidenceSection playerId="player-1" refreshKey={0} />);
     await screen.findByText('Аимбот на записи');
@@ -265,7 +249,7 @@ describe('EvidenceSection', () => {
   });
 
   it('reloads the list when a media.uploaded event arrives for this player', async () => {
-    const fetchMock = stubListAndPublications();
+    const fetchMock = stubList();
 
     render(<EvidenceSection playerId="player-1" />);
     await screen.findByText('Аимбот на записи');
@@ -289,7 +273,7 @@ describe('EvidenceSection', () => {
   });
 
   it('ignores a media.uploaded event bound to a different player card', async () => {
-    const fetchMock = stubListAndPublications();
+    const fetchMock = stubList();
 
     render(<EvidenceSection playerId="player-1" />);
     await screen.findByText('Аимбот на записи');
@@ -311,7 +295,7 @@ describe('EvidenceSection', () => {
 
     // Событие своей карточки, отправленное следом, доказывает, что чужое не вызвало перезагрузку:
     // к моменту, когда счётчик вырос на единицу, оба события уже обработаны. Считаются только
-    // загрузки списка (`listLoads`), не запрос статуса публикаций.
+    // загрузки списка (`listLoads`).
     act(() => {
       uploadedHandler?.({
         type: 'media.uploaded',
