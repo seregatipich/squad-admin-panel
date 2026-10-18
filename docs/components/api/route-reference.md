@@ -586,8 +586,8 @@ audit hook writes after a mutating request.
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| GET | `/api/v1/servers/:id/configs` | `server:view` | — |
-| GET | `/api/v1/servers/:id/configs/:name` | `server:view` | — |
+| GET | `/api/v1/servers/:id/configs` | `config:view` | — |
+| GET | `/api/v1/servers/:id/configs/:name` | `config:view` | — |
 | PUT | `/api/v1/servers/:id/configs/:name` | `config:edit` | `server.config.write` on `server` |
 | GET | `/api/v1/servers/:id/configs/:name/history` | `config:view` | — |
 | GET | `/api/v1/servers/:id/configs/:name/versions/:vid` | `config:view` | — |

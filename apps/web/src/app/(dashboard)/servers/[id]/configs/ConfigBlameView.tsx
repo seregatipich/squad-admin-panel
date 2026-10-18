@@ -13,6 +13,10 @@ import {
 import { formatDateOnly } from '@/lib/format';
 import type { BlameResponse } from './config-model';
 
+/**
+ * Авторство строк текущей версии файла. Строки, которые записала сама панель (без автора-игрока),
+ * подписаны «панель»; автор, которого уже нет среди игроков, — «?».
+ */
 export function BlameView({ blame }: { blame: BlameResponse | null }) {
   if (!blame) {
     return (
@@ -52,14 +56,16 @@ export function BlameView({ blame }: { blame: BlameResponse | null }) {
         </TableHead>
         <TableBody>
           {blame.lines.map((l, i) => {
-            const email = l.author_user_id ? (blame.authors[l.author_user_id] ?? '?') : '—';
+            const author = l.author_player_id
+              ? (blame.authors[l.author_player_id] ?? '?')
+              : 'панель';
             return (
               <TableRow key={`${l.version_id}-${i}`}>
                 <Td truncate className="font-mono text-ink-3">
                   {l.version_id.slice(0, 8)}
                 </Td>
                 <Td truncate className="text-ink-2">
-                  {email}
+                  {author}
                 </Td>
                 <Td className="whitespace-nowrap tabular-nums text-ink-3">
                   <time dateTime={l.created_at} suppressHydrationWarning>

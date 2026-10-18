@@ -55,6 +55,13 @@ Sources:
 3. `docker compose exec redis redis-cli XLEN host:metrics` confirms `worker-metrics-sampler` is writing too — it's the same sink wiring.
 4. The `/logs` page itself filters by `lvl=info` minimum by default; switch to `≥ debug` to see the bridge heartbeat lines that fire every 5 s.
 
+## Config editor (`/servers/:id/configs`)
+
+- **«Файлы этого сервера панели недоступны».** The server is external (`runtime=external`): the API answers 409 `external_server` for every config route, because the panel has no access to that host's disk. Edit the files on the game host. Nothing to retry.
+- **«Нет доступа к конфигам».** The caller (or the API token) lacks `config:view`; the list, content, history, blame and drift routes all need it.
+- **A file is marked «не читается» / «Панель не смогла прочитать файл».** The bridge read failed for a reason other than a missing file (502 `bridge_read_failed`): check the "bridge: disconnected" banner, `systemctl status panel-host-bridge`, and the file's mode and owner under `/var/lib/squad-panel/configs/<uuid>/ServerConfig/`. The api logs `config file read failed` with the bridge error. «нет файла» instead means the file is simply absent; saving it in the editor creates it.
+- **«Сохранено, но сервер не подтвердил перечитывание конфигов».** The write landed (a new version is in История), but `AdminReloadServerConfig` failed over RCON (`reload.reason: rcon_failed`; the detail is in the message) or the panel has no RCON password for the server (`no_credentials`). Check the server's RCON state on its overview page; a restart applies the file either way.
+
 ## Squad log files location
 
 `/var/lib/squad-panel/saved/<uuid>` is bind-mounted at `/squad/SquadGame/Saved`, so Squad's logs are on the host at `/var/lib/squad-panel/saved/<uuid>/Logs`; the rnsquadjs sidecar bind (`/squad/Logs:ro`), `GET /api/v1/servers/:id/logs/files*` and the `squad_log_retention_sweep` all read that directory. If the list is empty after an upgrade from an old release, check that `Logs/SquadGame.log` exists there, redeploy, and restart each server's sidecar (a sidecar started by the old release stays bound to the empty `saved/<uuid>/SquadGame/Saved/Logs`). Empty leftovers can be removed with `find /var/lib/squad-panel/saved/*/SquadGame -type d -empty -delete`.

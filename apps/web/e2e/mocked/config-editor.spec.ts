@@ -262,4 +262,82 @@ test.describe('config editor (mocked API, real Monaco)', () => {
     await expect(page.getByText('изменено')).toBeVisible();
     expect(await beforeUnloadIsBlocked()).toBe(true);
   });
+
+  test('несохранённые правки: переход на другой раздел сервера спрашивает подтверждение', async ({
+    panel,
+  }) => {
+    const { page, api } = panel;
+    // `next dev` compiles a route on its first visit, which can take longer than the assertion
+    // timeout; compiling the overview up front keeps the navigation check about the guard.
+    await page.request.get(`/servers/${SERVER_ID}`, { timeout: 180_000 });
+    await mountConfigs(page, api, { 'Server.cfg': SERVER_CFG, 'MOTD.cfg': MOTD_CFG });
+
+    await openFile(page, 'Server.cfg');
+    await startEditing(page);
+    await typeAtEnd(page, 'Extra=1');
+    await expect(page.getByText('изменено')).toBeVisible();
+
+    await page
+      .getByRole('navigation', { name: 'Разделы сервера' })
+      .getByRole('link', { name: 'Обзор' })
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'Уйти со страницы?' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Отмена' }).last().click();
+    await expect(page).toHaveURL(new RegExp(`/servers/${SERVER_ID}/configs$`));
+    await expect(page.getByText('изменено')).toBeVisible();
+
+    await page
+      .getByRole('navigation', { name: 'Разделы сервера' })
+      .getByRole('link', { name: 'Обзор' })
+      .click();
+    await dialog.getByRole('button', { name: 'Уйти без сохранения' }).click();
+    await expect(page).toHaveURL(new RegExp(`/servers/${SERVER_ID}$`));
+  });
+
+  test('«Показать изменения» открывает сравнение Monaco с правкой до сохранения', async ({
+    panel,
+  }) => {
+    const { page, api } = panel;
+    await mountConfigs(page, api, { 'Server.cfg': SERVER_CFG, 'MOTD.cfg': MOTD_CFG });
+
+    await openFile(page, 'Server.cfg');
+    await startEditing(page);
+    await typeAtEnd(page, 'Extra=1');
+    await page.getByRole('button', { name: 'Показать изменения' }).click();
+
+    const diff = page.getByTestId('pending-changes-diff');
+    await expect(diff.locator('.monaco-diff-editor')).toBeVisible();
+    await expect(diff.locator('.modified-in-monaco-diff-editor')).toContainText('Extra=1');
+    await page.getByRole('button', { name: 'К правке' }).click();
+    await expect(diff).toBeHidden();
+    await expect(page.getByText('изменено')).toBeVisible();
+    expect(api.callsTo('PUT', SERVER_CFG_PATH)).toHaveLength(0);
+  });
+});
+
+test.describe('config editor for an external server (mocked API)', () => {
+  test('объясняет, что файлы внешнего сервера панели недоступны, и не показывает мёртвых кнопок', async ({
+    panel,
+  }) => {
+    const { page, api } = panel;
+    const detail = serverDetail('running');
+    await api.respond('GET', `/api/v1/servers/${SERVER_ID}`, {
+      json: { ...detail, server: { ...detail.server, runtime: 'external' } },
+    });
+    const external = {
+      status: 409,
+      json: { error: 'external_server', message: 'hosted outside the panel' },
+    };
+    await api.respond('GET', CONFIGS_PATH, external);
+    await api.respond('GET', `${CONFIGS_PATH}/drift`, external);
+
+    await page.goto(`/servers/${SERVER_ID}/configs`);
+
+    await expect(page.getByText('Файлы этого сервера панели недоступны')).toBeVisible();
+    await expect(page.getByText(/Сервер внешний/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Повторить' })).toHaveCount(0);
+    await expect(page.getByText('Файл не выбран')).toHaveCount(0);
+    await expect(page.locator('.monaco-editor')).toHaveCount(0);
+  });
 });

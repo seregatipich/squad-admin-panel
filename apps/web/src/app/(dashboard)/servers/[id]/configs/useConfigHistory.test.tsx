@@ -8,8 +8,10 @@ import { useConfigHistory } from './useConfigHistory';
 const VERSION = {
   id: 'v1',
   sha256: 'abc',
-  author_user_id: null,
-  author_email: 'admin@example.com',
+  parent_version_id: null,
+  author_player_id: 'player-1',
+  author_canonical_name: 'Ivan_Admin',
+  author_ip: null,
   message: null,
   size: 12,
   created_at: '2026-07-01T00:00:00.000Z',
@@ -116,6 +118,15 @@ describe('useConfigHistory', () => {
 
     act(() => result.current.closeDiff());
     expect(result.current.diffFrom).toBeNull();
+  });
+
+  it('decodes the version like the editor text, so a BOM or CRLF is not a difference', async () => {
+    stubApi({ [`${BASE}/versions/v1`]: () => json({ content: '\uFEFF[A]\r\nB=1\r\n' }) });
+    const { result } = renderHook(() => useConfigHistory('srv-1', 'Admins.cfg', 'editor', noop));
+
+    await act(() => result.current.openDiff('v1'));
+
+    expect(result.current.diffFromContent).toBe('[A]\r\nB=1\r\n');
   });
 
   it('reports a failed diff load without opening it', async () => {
