@@ -3,7 +3,6 @@ import { dateInputToIso } from '@/lib/format';
 export const BONUS_TYPE_OPTIONS = [
   { value: 'earn_online', label: 'Онлайн' },
   { value: 'earn_boost', label: 'Буст' },
-  { value: 'earn_seed', label: 'Сид' },
   { value: 'spend', label: 'Списание' },
   { value: 'adjust', label: 'Корректировка' },
 ] as const;
@@ -168,7 +167,7 @@ export function typeLabel(type: string): string {
 }
 
 export function isCredit(type: string): boolean {
-  return type === 'earn_online' || type === 'earn_boost' || type === 'earn_seed';
+  return type === 'earn_online' || type === 'earn_boost';
 }
 
 export function sourceLabel(tx: Pick<BonusTransaction, 'reference_type' | 'reference_id'>): string {

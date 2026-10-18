@@ -71,7 +71,7 @@ describeIfDb('recomputeBonusAccruals (ECON-5)', () => {
     // Inside the window: 2026-06-26T12:00Z .. 2026-07-26T12:00Z.
     await seedTx(PLAYER_A, 100, 'earn_online', '2026-07-20T10:00:00.000Z', 'a-1');
     await seedTx(PLAYER_A, 40, 'earn_boost', '2026-07-01T10:00:00.000Z', 'a-2');
-    await seedTx(PLAYER_A, 10, 'earn_seed', '2026-06-27T10:00:00.000Z', 'a-3');
+    await seedTx(PLAYER_A, 10, 'earn_boost', '2026-06-27T10:00:00.000Z', 'a-3');
     await seedTx(PLAYER_B, 55, 'earn_online', '2026-07-25T10:00:00.000Z', 'b-1');
 
     const count = await recomputeBonusAccruals(sql, NOW);
@@ -102,7 +102,7 @@ describeIfDb('recomputeBonusAccruals (ECON-5)', () => {
 
   it('recompute is idempotent (second run yields identical rows)', async () => {
     await seedTx(PLAYER_A, 70, 'earn_online', '2026-07-15T00:00:00.000Z', 'a-1');
-    await seedTx(PLAYER_B, 25, 'earn_seed', '2026-07-16T00:00:00.000Z', 'b-1');
+    await seedTx(PLAYER_B, 25, 'earn_boost', '2026-07-16T00:00:00.000Z', 'b-1');
 
     const first = await recomputeBonusAccruals(sql, NOW);
     const firstRows = await accrualRows();

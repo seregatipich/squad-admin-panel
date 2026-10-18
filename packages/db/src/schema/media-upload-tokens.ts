@@ -2,12 +2,7 @@ import { sql } from 'drizzle-orm';
 import { bigint, check, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { players } from './players.js';
 
-export const MEDIA_UPLOAD_TOKEN_TARGET_TYPES = [
-  'player',
-  'moderation_action',
-  'match',
-  'issue',
-] as const;
+export const MEDIA_UPLOAD_TOKEN_TARGET_TYPES = ['player', 'moderation_action', 'match'] as const;
 export type MediaUploadTokenTargetType = (typeof MEDIA_UPLOAD_TOKEN_TARGET_TYPES)[number];
 
 /** One-time delegated-upload credentials. */
@@ -30,7 +25,7 @@ export const mediaUploadTokens = pgTable(
     check(
       'media_upload_tokens_target_type_check',
       sql`${table.targetEntityType} IS NULL
-       OR ${table.targetEntityType} IN ('player','moderation_action','match','issue')`,
+       OR ${table.targetEntityType} IN ('player','moderation_action','match')`,
     ),
     check(
       'media_upload_tokens_target_pair_check',

@@ -47,7 +47,6 @@ const PREVIEW_CONTEXT: Record<DiscordTemplatePlaceholder, string> = {
   duration: 'постоянно',
   actor_name: 'Администратор',
   map: 'Narva_RAAS_v1',
-  join_link: 'steam://connect/127.0.0.1:7787',
 };
 
 interface EmbedField {

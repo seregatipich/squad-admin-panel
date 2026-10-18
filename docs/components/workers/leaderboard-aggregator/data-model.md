@@ -29,7 +29,7 @@ One transaction per period (`recomputeLeaderboardPeriod`):
 
 ## `player_bonus_accruals` recompute
 
-`accrued_30d` = sum of `bonus_transactions.amount` of types `earn_online`, `earn_boost` and the retired `earn_seed` (still on ledgers from before #206) with `created_at` in `[now - 30 days, now]`, per player. `adjust` and spend rows are not counted; players with no accrual have no row.
+`accrued_30d` = sum of `bonus_transactions.amount` of types `earn_online` and `earn_boost` with `created_at` in `[now - 30 days, now]`, per player. `adjust` and spend rows are not counted; players with no accrual have no row.
 
 ## Backfill
 

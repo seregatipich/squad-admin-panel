@@ -242,31 +242,6 @@ describeIfDb('accrueDailyBonuses', () => {
     ]);
   });
 
-  it('replaces an earn_seed row left from before #206 instead of paying the seed time twice', async () => {
-    await seedSession({
-      playerId: PLAYER_STEAM,
-      serverId: SERVER_2,
-      connectedAt: `${DAY}T10:00:00.000Z`,
-      disconnectedAt: `${DAY}T11:00:00.000Z`,
-      mode: 'seed',
-    });
-    await recompute();
-    await sql`
-      INSERT INTO bonus_transactions (player_id, amount, type, reference_type, reference_id)
-      VALUES (${PLAYER_STEAM}, 3, 'earn_seed', 'daily_presence', ${DAY})
-    `;
-    await sql`UPDATE players SET bonus_balance = 3 WHERE id = ${PLAYER_STEAM}`;
-    await setEconomy({ enabled: true });
-
-    const result = await accrueDailyBonuses(sql, { day: DAY });
-
-    expect(await ledgerFor(PLAYER_STEAM)).toEqual([
-      { type: 'earn_online', amount: 1, reference_id: DAY },
-    ]);
-    expect(result.balanceDelta).toBe(-2);
-    expect(await balanceOf(PLAYER_STEAM)).toBe(1);
-  });
-
   it('accrues for an EOS-only player (no steam_id64) the same as everyone', async () => {
     await seedSession({
       playerId: PLAYER_EOS,

@@ -105,14 +105,9 @@ describeIfDb('TypeScript schema vs migrated database', () => {
     // Shrink this list as the checks get declared; a new entry means a migration added a CHECK the
     // schema file does not describe.
     expect(undeclared).toEqual([
-      // Retired with their columns in 0158 (#206); the next migration drops them.
-      'economy_settings.economy_settings_k_seed_nonneg',
-      'economy_settings.economy_settings_seed_reward_threshold_range',
-      'economy_settings.economy_settings_seed_threshold_range',
       'role_squad_permissions.role_squad_permissions_key_enum',
       'roles.roles_color_format',
       'roles.roles_flag_dependency',
-      'server_settings.server_settings_map_vote_selection_check',
     ]);
   });
 });

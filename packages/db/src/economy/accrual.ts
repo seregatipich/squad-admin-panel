@@ -12,16 +12,12 @@ const SHORTFALL_ADJUST_COMMENT =
 
 /**
  * Bonus transaction types the daily accrual job owns: it writes `earn_online`
- * and `earn_boost`, and replaces every type listed here when it recomputes a
- * day. `earn_seed` is no longer written (seeding earns no bonus, #206); it is
- * listed so a recompute of a day that still holds an old `earn_seed` row
- * replaces it instead of paying the seed time twice, and so the 30-day accrual
- * window keeps counting what was already earned.
+ * and `earn_boost`, and replaces both when it recomputes a day.
  */
-export const ACCRUAL_TX_TYPES = ['earn_online', 'earn_boost', 'earn_seed'] as const;
+export const ACCRUAL_TX_TYPES = ['earn_online', 'earn_boost'] as const;
 
 /** The types {@link accrueDailyBonuses} writes. */
-type WrittenAccrualType = 'earn_online' | 'earn_boost';
+type WrittenAccrualType = (typeof ACCRUAL_TX_TYPES)[number];
 
 export interface AccrueDailyBonusesInput {
   /** UTC day to accrue, `YYYY-MM-DD`. */
@@ -71,8 +67,7 @@ interface PresenceAggRow {
  *     while a server was seeding (`seed_seconds`) earns exactly like online
  *     time (`k_online`): seeding carries no bonus of its own;
  *  3. keep `players.bonus_balance` in sync. A recompute can shrink a day's
- *     accrual (a lowered coefficient, late sessions, an old `earn_seed` row
- *     replaced); when the player already spent it and the balance cannot
+ *     accrual (a lowered coefficient, late sessions); when the player already spent it and the balance cannot
  *     absorb the negative delta, the balance stops at zero and the uncovered
  *     part is forgiven with an `adjust` row (`reference = (player_id, day)`),
  *     so one player's spend never fails the whole day's transaction.
@@ -203,7 +198,7 @@ export async function accrueDailyBonuses(
     }
 
     // A recompute can shrink an accrual the player has already spent
-    // (coefficient lowered, an old `earn_seed` row replaced, late sessions). The
+    // (coefficient lowered, late sessions). The
     // balance must never go negative (`players_bonus_balance_nonneg_chk`),
     // so the part it cannot cover is forgiven through an `adjust` row that
     // keeps the ledger summing to the balance. Locks are taken in id order so

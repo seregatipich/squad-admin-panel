@@ -56,7 +56,6 @@ const SUBSCRIPTION_STATUS_LABELS: Record<MeSubscriptionStatus, string> = {
 const BONUS_TYPE_LABELS: Record<string, string> = {
   earn_online: 'Онлайн',
   earn_boost: 'Буст',
-  earn_seed: 'Сид',
   spend: 'Списание',
   adjust: 'Корректировка',
 };
