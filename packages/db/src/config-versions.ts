@@ -6,8 +6,8 @@ import { configVersions } from './schema/config-versions.js';
 
 /**
  * Name of the advisory lock that serializes writes of one config file of one
- * server. Every panel writer of a config file (the API's config editor and
- * rotation editor, the scheduler's rotation-profile apply) must take the lock
+ * server. Every panel writer of a config file (the API's config editor and its
+ * drift, reset, restore and unban paths) must take the lock
  * through {@link withConfigFileLock}, so the key is derived in this one place.
  */
 export function configFileLockName(serverId: string, name: AllowedConfigFile): string {

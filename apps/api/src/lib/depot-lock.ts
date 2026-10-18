@@ -5,8 +5,8 @@ import type Redis from 'ioredis';
  * Fleet-wide mutex for SteamCMD depot updates. Both the fleet depot update
  * (`routes/depot.ts`) and the per-server game update (`routes/server-update.ts`)
  * rewrite the one shared `squad-depot` volume, so only one of them may run at a
- * time. `/start`, `/restart`, `/install`, the rotation calendar and the
- * scheduler worker only test the key for existence.
+ * time. `/start`, `/restart`, `/install` and the scheduler worker only test
+ * the key for existence.
  */
 export const DEPOT_LOCK_KEY = 'depot:updating';
 

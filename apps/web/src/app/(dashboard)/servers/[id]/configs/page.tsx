@@ -1,5 +1,4 @@
 'use client';
-import { BEGIN_MARKER } from '@squad/shared-config/admins-config';
 import { use, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertDialog,
@@ -436,7 +435,6 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   }
 
   const selectedFile = files.find((f) => f.name === selected) ?? null;
-  const isManagedRotation = selected === 'LayerRotation.cfg' && content.includes(BEGIN_MARKER);
   const isManagedAdmins = selected === 'Admins.cfg' && managedSegmentLineRange(content) !== null;
   const showRestart = selectedFile?.behavior === 'requires_restart' && canRestart;
   const showReset =
@@ -620,7 +618,6 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
                   <ManagedFileBanners
                     serverId={id}
                     selected={selected}
-                    isManagedRotation={isManagedRotation}
                     isManagedAdmins={isManagedAdmins}
                     segmentNotice={segmentNotice}
                   />
@@ -642,7 +639,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
                     onDiscard={discard}
                     editing={editing}
                     onStartEditing={() => setEditing(true)}
-                    locked={isManagedRotation || selected === PANEL_MANAGED_FILE}
+                    locked={selected === PANEL_MANAGED_FILE}
                     editBlockedReason={editBlockedReason}
                     onMount={handleEditorMount}
                   />

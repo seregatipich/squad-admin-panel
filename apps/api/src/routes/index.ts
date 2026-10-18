@@ -80,8 +80,6 @@ import serverMessagingRoutes from './server-messaging.js';
 import serverMetricsRoutes from './server-metrics.js';
 import serverRnsquadjsRoutes from './server-rnsquadjs.js';
 import serverRosterRoutes from './server-roster.js';
-import serverRotationRoutes from './server-rotation.js';
-import serverRotationCalendarRoutes from './server-rotation-calendar.js';
 import serverScheduledTasksRoutes from './server-scheduled-tasks.js';
 import serverSeedNotificationRoutes from './server-seed-notifications.js';
 import serverSeedingRoutes from './server-seeding.js';
@@ -131,8 +129,6 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(serverSquadActionRoutes);
   await app.register(serverMetricsRoutes);
   await app.register(serverConfigRoutes);
-  await app.register(serverRotationRoutes);
-  await app.register(serverRotationCalendarRoutes);
   await app.register(depotRoutes);
   await app.register(rolesRoutes);
   await app.register(roleMembersRoutes);
