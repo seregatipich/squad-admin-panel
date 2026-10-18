@@ -670,23 +670,6 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | GET | `/api/v1/servers/:id/roster` | `server:view` | — |
 
-## server-rotation-calendar
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/servers/:id/rotation-schedule` | `server:view` | — |
-| POST | `/api/v1/servers/:id/rotation-schedule` | squad permission `changemap` | `server.rotation_schedule.create` on `rotation_schedule` |
-| PATCH | `/api/v1/servers/:id/rotation-schedule/:entryId` | squad permission `changemap` | `server.rotation_schedule.update` on `rotation_schedule` |
-| DELETE | `/api/v1/servers/:id/rotation-schedule/:entryId` | squad permission `changemap` | `server.rotation_schedule.delete` on `rotation_schedule` |
-| PUT | `/api/v1/servers/:id/rotation-profiles` | squad permission `changemap` | `server.rotation_profiles.replace` on `server` |
-
-## server-rotation
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/servers/:id/rotation` | `server:view` | — |
-| PUT | `/api/v1/servers/:id/rotation` | squad permission `changemap` | `server.rotation.write` on `server` |
-
 ## server-scheduled-tasks
 
 | Method | Path | Access | Audit |

@@ -173,12 +173,6 @@ const FLAG_GATED_WRITES: ScopedRequest[] = [
     url: () => `/api/v1/servers/${randomUUID()}/map/change`,
     payload: () => ({ layer: 'ScopeProbe_Layer_v1' }),
   },
-  {
-    name: 'rotation write (squad changemap)',
-    method: 'PUT',
-    url: () => `/api/v1/servers/${randomUUID()}/rotation`,
-    payload: () => ({ layers: [] }),
-  },
 ];
 
 async function send(req: ScopedRequest, auth: { authorization?: string; cookie?: string }) {
@@ -326,8 +320,6 @@ function panelReadsByScope(): Array<{ url: () => string; scope: string; allowed:
     // server:view — server-scoped reads
     ['server:view', 200, () => '/api/v1/layers'],
     ['server:view', 200, () => `/api/v1/servers/${missing()}/map`],
-    ['server:view', 404, () => `/api/v1/servers/${missing()}/rotation`],
-    ['server:view', 404, () => `/api/v1/servers/${missing()}/rotation-schedule`],
     ['server:view', 404, () => `/api/v1/servers/${missing()}/scheduled-tasks`],
     ['server:view', 404, () => `/api/v1/servers/${missing()}/scheduled-tasks/history`],
     ['server:view', 200, () => '/api/v1/seed-subscriptions'],

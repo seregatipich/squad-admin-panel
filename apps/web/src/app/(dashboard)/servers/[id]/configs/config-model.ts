@@ -37,7 +37,7 @@ export interface BlameResponse {
 
 /** Files whose drift/reset story is owned by dedicated machinery — no
  *  reset-to-depot-default button for them. */
-export const RESET_EXCLUDED_FILES = ['License.cfg', 'Admins.cfg', 'LayerRotation.cfg'];
+export const RESET_EXCLUDED_FILES = ['License.cfg', 'Admins.cfg'];
 
 /**
  * Файлы, в которые пишет сама игра (в `Bans.cfg` — строка на каждый `AdminBan`). Зеркало

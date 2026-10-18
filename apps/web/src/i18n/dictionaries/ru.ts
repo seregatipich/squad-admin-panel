@@ -138,8 +138,6 @@ export const ru = {
   'title.restoreServer': 'Восстановление сервера',
   'title.server': 'Сервер',
   'title.serverConfigs': 'Конфиги',
-  'title.serverRotation': 'Ротация',
-  'title.serverRotationCalendar': 'Календарь ротации',
   'title.serverSchedule': 'Планировщик',
   'title.serverMonitoring': 'Мониторинг',
   'title.serverSettings': 'Настройки сервера',

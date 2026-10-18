@@ -231,10 +231,11 @@ describe('GET /api/v1/servers/:id/configs/drift (CFG-2 #64)', () => {
     expect(byName.get('VoteConfig.cfg')?.version_sha256).toBeNull();
 
     // Managed / panel-owned files are excluded from the generic sweep set.
-    expect(body.items).toHaveLength(16);
+    expect(body.items).toHaveLength(17);
     expect(byName.has('Admins.cfg')).toBe(false);
-    expect(byName.has('LayerRotation.cfg')).toBe(false);
     expect(byName.has('License.cfg')).toBe(false);
+    // The rotation is a plain config file (#206): it takes part in the sweep like any other.
+    expect(byName.get('LayerRotation.cfg')?.state).toBe('unknown');
   });
 
   it('404 for an unknown server id', async () => {
@@ -425,7 +426,6 @@ describe('drift/reset guards (CFG-2 #64)', () => {
     const cases: Array<{ name: string; error: string }> = [
       { name: 'License.cfg', error: 'panel_managed_file' },
       { name: 'Admins.cfg', error: 'managed_file' },
-      { name: 'LayerRotation.cfg', error: 'managed_file' },
       { name: 'Nope.cfg', error: 'file_not_in_allowlist' },
     ];
     for (const { name, error } of cases) {
@@ -440,6 +440,36 @@ describe('drift/reset guards (CFG-2 #64)', () => {
         expect(resp.json()).toEqual({ error });
       }
     }
+  });
+});
+
+describe('LayerRotation.cfg is a plain config file (#206)', () => {
+  it('reverts an out-of-band edit of LayerRotation.cfg like any other drifted file', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    const tip = 'Narva_AAS_v1\r\nYehorivka_RAAS_v11\r\n';
+    await putConfig(cookie, id, 'LayerRotation.cfg', tip);
+    h.bridge.files.set(diskPath(id, 'LayerRotation.cfg'), Buffer.from('ssh edit\r\n', 'utf-8'));
+
+    const drift = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/servers/${id}/configs/drift`,
+      headers: { cookie },
+    });
+    const item = drift
+      .json<{ items: DriftItem[] }>()
+      .items.find((i) => i.name === 'LayerRotation.cfg');
+    expect(item?.state).toBe('drift');
+
+    const resp = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/servers/${id}/configs/LayerRotation.cfg/drift/revert`,
+      headers: { cookie },
+      payload: {},
+    });
+    expect(resp.statusCode, resp.body).toBe(200);
+    const disk = h.bridge.files.get(diskPath(id, 'LayerRotation.cfg'));
+    expect(Buffer.from(tip, 'utf-8').equals(disk as Buffer)).toBe(true);
   });
 });
 

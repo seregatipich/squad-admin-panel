@@ -91,7 +91,7 @@ export class ConfigStaleBaseError extends Error {
  * write, the history row keeps the masked rendering, and its `sha256` is the digest of the bytes
  * on disk. The resulting `Password=`/`Port=` must match `server_credentials`.
  *
- * Also used by the rotation editor (`LayerRotation.cfg`) and the unban flow (`Bans.cfg`).
+ * Also used by the unban flow (`Bans.cfg`).
  *
  * @throws {ConfigServerNotFoundError} 404 when the server is unknown or deleted.
  * @throws {ConfigStaleBaseError} 409 when `opts.baseSha256` is set and the file

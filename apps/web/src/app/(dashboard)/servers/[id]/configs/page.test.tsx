@@ -120,7 +120,8 @@ import ConfigsPage from './page';
 
 const WRITE_PERMISSIONS = ['config:edit', 'config:rollback'];
 
-const MANAGED_ROTATION_CONTENT = [
+/** A LayerRotation.cfg still carrying the markers the removed rotation page wrote (#206). */
+const LEGACY_ROTATION_CONTENT = [
   '// operator header',
   '//SQUAD-PANEL BEGIN — не редактировать вручную',
   'Yehorivka RAAS v11',
@@ -405,20 +406,19 @@ describe('ConfigsPage', () => {
     expect(typeof ConfigsPage).toBe('function');
   });
 
-  it('renders LayerRotation.cfg read-only with a managed-segment banner when it contains the markers', async () => {
-    mockFetch('LayerRotation.cfg', MANAGED_ROTATION_CONTENT, 'rotation');
+  // Map rotation is edited only in this editor (#206): old panel markers no longer lock the file.
+  it('edits LayerRotation.cfg like any other file, even with the old panel markers', async () => {
+    mockFetch('LayerRotation.cfg', LEGACY_ROTATION_CONTENT, 'rotation');
     await renderPage();
     const fileButton = await screen.findByText('LayerRotation.cfg');
     await act(async () => {
       fileButton.click();
     });
     await screen.findByTestId('monaco-stub');
-    expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-readonly', 'true');
-    expect(screen.getByText(/управляется панелью/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '«Ротация»' })).toHaveAttribute(
-      'href',
-      '/servers/abc/rotation',
-    );
+    expect(screen.queryByText(/управляется панелью/)).not.toBeInTheDocument();
+
+    await startEditing();
+    expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-readonly', 'false');
   });
 
   it('opens a plain config file read-only with no banner, and «Изменить» makes it editable', async () => {
@@ -684,9 +684,9 @@ describe('ConfigsPage — режим просмотра и правки', () => 
   });
 
   it('файл под управлением панели не получает кнопку «Изменить» вовсе', async () => {
-    mockFetch('LayerRotation.cfg', MANAGED_ROTATION_CONTENT, 'rotation');
+    mockFetch('License.cfg', PLAIN_CONFIG_CONTENT, 'requires_restart');
     await renderPage();
-    await openFile('LayerRotation.cfg');
+    await openFile('License.cfg');
 
     expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-readonly', 'true');
     expect(screen.queryByRole('button', { name: EDIT })).not.toBeInTheDocument();

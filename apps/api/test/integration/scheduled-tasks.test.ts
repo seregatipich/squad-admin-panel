@@ -23,9 +23,6 @@ import {
 
 const OWNER_STEAM_ID = testSteamId(173000);
 
-// A layer known to the fallback catalog (migration 0042).
-const CATALOG_LAYER = 'Yehorivka RAAS v11';
-
 let h: IntegrationHarness;
 let ownerRoleId: string;
 
@@ -153,15 +150,10 @@ describe('GET /api/v1/servers/:id/scheduled-tasks', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json<{
       tasks: unknown[];
-      capabilities: { restart: boolean; change_layer: boolean; broadcast: boolean };
+      capabilities: { restart: boolean; broadcast: boolean };
     }>();
     expect(body.tasks).toEqual([]);
-    expect(body.capabilities).toEqual({
-      restart: true,
-      set_next_layer: true,
-      change_layer: true,
-      broadcast: true,
-    });
+    expect(body.capabilities).toEqual({ restart: true, broadcast: true });
   });
 });
 
@@ -196,25 +188,31 @@ describe('POST /api/v1/servers/:id/scheduled-tasks', () => {
     });
   });
 
-  it('creates a recurring change_layer task with a valid cron and a catalog layer', async () => {
-    const cookie = await login();
-    const serverId = await createServer(cookie);
-    const res = await h.app.inject({
-      method: 'POST',
-      url: `/api/v1/servers/${serverId}/scheduled-tasks`,
-      headers: { cookie },
-      payload: {
-        name: 'Weekly layer',
-        task_type: 'change_layer',
-        params: { layer: CATALOG_LAYER },
-        recurrence: '0 10 * * 6',
-      },
-    });
-    expect(res.statusCode).toBe(201);
-    const body = res.json<TaskOut>();
-    expect(body.recurrence).toBe('0 10 * * 6');
-    expect(body.params).toEqual({ layer: CATALOG_LAYER });
-  });
+  // Map rotation is edited only as LayerRotation.cfg (#206): the panel no longer schedules layers.
+  it.each(['set_next_layer', 'change_layer'])(
+    'rejects the removed %s task type',
+    async (taskType) => {
+      const cookie = await login();
+      const serverId = await createServer(cookie);
+      const res = await h.app.inject({
+        method: 'POST',
+        url: `/api/v1/servers/${serverId}/scheduled-tasks`,
+        headers: { cookie },
+        payload: {
+          name: 'Weekly layer',
+          task_type: taskType,
+          params: { layer: 'Yehorivka RAAS v11' },
+          recurrence: '0 10 * * 6',
+        },
+      });
+      expect(res.statusCode).toBe(400);
+      const rows = await h.db
+        .select({ id: scheduledTasks.id })
+        .from(scheduledTasks)
+        .where(eq(scheduledTasks.serverId, serverId));
+      expect(rows).toEqual([]);
+    },
+  );
 
   it('creates a broadcast task', async () => {
     const cookie = await login();
@@ -299,41 +297,6 @@ describe('POST /api/v1/servers/:id/scheduled-tasks', () => {
     expect(res.json()).toMatchObject({ error: 'invalid_recurrence' });
   });
 
-  it('rejects a layer task missing its layer param', async () => {
-    const cookie = await login();
-    const serverId = await createServer(cookie);
-    const res = await h.app.inject({
-      method: 'POST',
-      url: `/api/v1/servers/${serverId}/scheduled-tasks`,
-      headers: { cookie },
-      payload: {
-        name: 'No layer',
-        task_type: 'set_next_layer',
-        scheduled_at: new Date(Date.now() + 3_600_000).toISOString(),
-      },
-    });
-    expect(res.statusCode).toBe(400);
-    expect(res.json()).toMatchObject({ error: 'invalid_params' });
-  });
-
-  it('rejects a layer task whose layer is not in the catalog', async () => {
-    const cookie = await login();
-    const serverId = await createServer(cookie);
-    const res = await h.app.inject({
-      method: 'POST',
-      url: `/api/v1/servers/${serverId}/scheduled-tasks`,
-      headers: { cookie },
-      payload: {
-        name: 'Unknown layer',
-        task_type: 'change_layer',
-        params: { layer: 'Definitely Not A Layer v9' },
-        scheduled_at: new Date(Date.now() + 3_600_000).toISOString(),
-      },
-    });
-    expect(res.statusCode).toBe(400);
-    expect(res.json()).toMatchObject({ error: 'unknown_layer' });
-  });
-
   // The scheduler fills in {server} per target at send time but has no addressee for {player}.
   it('keeps {server} in a broadcast rotation and refuses {player}', async () => {
     const cookie = await login();
@@ -375,25 +338,6 @@ describe('POST /api/v1/servers/:id/scheduled-tasks', () => {
     });
     expect(res.statusCode).toBe(400);
     expect(res.json()).toMatchObject({ error: 'invalid_params' });
-  });
-
-  it('returns 403 for a layer task without the changemap squad permission', async () => {
-    const ownerCookie = await login();
-    const serverId = await createServer(ownerCookie);
-    const cookie = await asRole({ panelAccess: true, squadPermissions: ['chat'] });
-    const res = await h.app.inject({
-      method: 'POST',
-      url: `/api/v1/servers/${serverId}/scheduled-tasks`,
-      headers: { cookie },
-      payload: {
-        name: 'Layer',
-        task_type: 'change_layer',
-        params: { layer: CATALOG_LAYER },
-        scheduled_at: new Date(Date.now() + 3_600_000).toISOString(),
-      },
-    });
-    expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required_squad_permission: 'changemap' });
   });
 
   it('returns 403 for a broadcast task without the chat squad permission', async () => {
@@ -729,6 +673,53 @@ describe('scheduled_tasks cascade', () => {
       .from(scheduledTasks)
       .where(eq(scheduledTasks.id, taskId));
     expect(remainingTasks).toHaveLength(0);
+  });
+});
+
+describe('scheduled_tasks rows of the removed layer task types', () => {
+  // Rows created before #206 stay in the table until a later migration removes them; the API
+  // must neither list nor let anyone edit them, since nothing executes them any more.
+  it('hides a legacy set_next_layer row from the list, history, PATCH and DELETE', async () => {
+    const cookie = await login();
+    const serverId = await createServer(cookie);
+    const [legacy] = await h.db
+      .insert(scheduledTasks)
+      .values({
+        serverId,
+        name: 'Legacy layer',
+        taskType: 'set_next_layer',
+        params: { layer: 'Yehorivka RAAS v11' },
+        recurrence: '0 10 * * 6',
+      })
+      .returning({ id: scheduledTasks.id });
+    if (!legacy) throw new Error('legacy scheduled_tasks insert returned no row');
+    await h.db
+      .insert(scheduledTaskRuns)
+      .values({ taskId: legacy.id, executedAt: new Date(), status: 'executed', detail: {} });
+
+    const list = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/servers/${serverId}/scheduled-tasks`,
+      headers: { cookie },
+    });
+    expect(list.json<{ tasks: unknown[] }>().tasks).toEqual([]);
+
+    const history = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/servers/${serverId}/scheduled-tasks/history`,
+      headers: { cookie },
+    });
+    expect(history.json<{ runs: unknown[] }>().runs).toEqual([]);
+
+    for (const method of ['PATCH', 'DELETE'] as const) {
+      const res = await h.app.inject({
+        method,
+        url: `/api/v1/servers/${serverId}/scheduled-tasks/${legacy.id}`,
+        headers: { cookie },
+        ...(method === 'PATCH' ? { payload: { enabled: false } } : {}),
+      });
+      expect(res.statusCode).toBe(404);
+    }
   });
 });
 
