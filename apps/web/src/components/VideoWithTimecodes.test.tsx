@@ -171,4 +171,12 @@ describe('VideoWithTimecodes', () => {
     expect(await screen.findByText(/Не удалось удалить таймкод/)).toBeInTheDocument();
     expect(screen.getByText('момент')).toBeInTheDocument();
   });
+
+  // Regression: a body without `items` crashed the whole section that hosts the video.
+  it('reports a malformed timecode answer instead of crashing', async () => {
+    stubFetch(() => json({ actions: [] }));
+    render(<VideoWithTimecodes mediaId="media-1" />);
+    expect(await screen.findByText(/Таймкоды не загрузились/)).toBeInTheDocument();
+    expect(document.querySelector('video')).toBeInTheDocument();
+  });
 });
