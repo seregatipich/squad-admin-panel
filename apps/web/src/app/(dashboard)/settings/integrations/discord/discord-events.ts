@@ -22,7 +22,6 @@ const EVENT_LABELS: Record<DiscordEventType, string> = {
   marked_player_joined: 'Зашёл отмеченный игрок',
   drift_detected: 'Обнаружен дрейф конфигурации',
   server_monitoring: 'Мониторинг сервера',
-  seed_needed: 'Нужны сидеры',
 };
 
 export function eventLabel(type: string): string {

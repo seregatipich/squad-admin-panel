@@ -14,12 +14,7 @@ import { players } from './players.js';
 import { servers } from './servers.js';
 
 /** Server action a scheduled task performs when it becomes due. */
-export const SCHEDULED_TASK_TYPES = [
-  'restart',
-  'set_next_layer',
-  'change_layer',
-  'broadcast',
-] as const;
+export const SCHEDULED_TASK_TYPES = ['restart', 'broadcast'] as const;
 export type ScheduledTaskType = (typeof SCHEDULED_TASK_TYPES)[number];
 
 /** Outcome of a single scheduled-task execution attempt. */
@@ -28,8 +23,6 @@ export type ScheduledTaskRunStatus = (typeof SCHEDULED_TASK_RUN_STATUSES)[number
 
 /** Structured parameters carried by a task, discriminated by `task_type`. */
 export interface ScheduledTaskParams {
-  /** Target layer for `set_next_layer` / `change_layer`. */
-  layer?: string;
   /** Broadcast text for a single-message `broadcast` (legacy/one-message form). */
   message?: string;
   /** Ordered rotation of broadcast texts. */
@@ -71,10 +64,7 @@ export const scheduledTasks = pgTable(
   },
   (table) => [
     index('scheduled_tasks_server_scheduled_idx').on(table.serverId, table.scheduledAt),
-    check(
-      'scheduled_tasks_task_type_check',
-      sql`task_type IN ('restart','set_next_layer','change_layer','broadcast')`,
-    ),
+    check('scheduled_tasks_task_type_check', sql`task_type IN ('restart','broadcast')`),
     check(
       'scheduled_tasks_schedule_check',
       sql`scheduled_at IS NOT NULL OR recurrence IS NOT NULL`,

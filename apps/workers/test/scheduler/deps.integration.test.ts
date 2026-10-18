@@ -71,16 +71,6 @@ beforeAll(async () => {
       enabled: true,
     },
     {
-      // A row of a task type removed in #206; the constraint still admits it until a migration
-      // deletes such rows, and the loader must never hand it to the tick.
-      serverId: liveServerId,
-      name: 'Deps loader task — legacy layer',
-      taskType: 'set_next_layer',
-      params: { layer: 'Yehorivka_RAAS_v11' },
-      scheduledAt: new Date('2026-01-01T00:00:00.000Z'),
-      enabled: true,
-    },
-    {
       serverId: deletedServerId,
       name: 'Deps loader task — deleted',
       taskType: 'broadcast',

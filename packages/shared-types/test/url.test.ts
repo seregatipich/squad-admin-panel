@@ -15,6 +15,14 @@ describe('httpUrlSchema', () => {
     expect(schema.safeParse('data:text/html,<script>alert(1)</script>').success).toBe(false);
   });
 
+  it('rejects a string that is not a URL, also in the protocol check', () => {
+    const result = schema.safeParse('not a url');
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.message)).toContain(
+      'URL must use one of: http:, https:',
+    );
+  });
+
   it('allows an extra protocol when explicitly opted in', () => {
     const withSteam = httpUrlSchema(512, ['http:', 'https:', 'steam:']);
     expect(withSteam.safeParse('steam://connect/10.0.0.1:27015').success).toBe(true);

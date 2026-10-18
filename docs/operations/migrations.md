@@ -104,6 +104,8 @@ ALTER TABLE servers VALIDATE CONSTRAINT servers_deleted_not_live_chk;
 
 **`0117_monthly_partition_defaults`** runs `LOCK TABLE <table>_default IN ACCESS EXCLUSIVE MODE` for each missing month (current UTC month and three ahead) of `chat_messages`, `bonus_transactions` and `combat_events`, held until the whole migrator transaction commits. A current database skips every month and takes no lock; one missing months (for example restored from an older dump) blocks chat inserts, bonus accruals, VIP grants and unpruned reads until commit. Apply it in a quiet window, stopping api and workers when the default partitions are large; `lock_timeout` turns a long wait into a failed deploy.
 
+**`0158_retire_removed_feature_columns` / `0159_drop_removed_features`** (#206) remove the vote journal, map auto-selection, ban appeals, panel-managed rotation, the media publisher, the issue tracker and seeding notifications and rewards in two releases: 0158 only takes the retired columns out of the Drizzle schema, 0159 drops the tables and columns, deletes their rows (seed-call alert rules, `seed_needed` Discord rows, layer scheduled tasks, `issue` media links and `issue:view` grants) and folds `earn_seed` ledger rows into `earn_online` without changing balances. Rolling back to the release after 0158 works; a release before 0158 still reads the dropped tables and columns and fails against a database that applied 0159. The dropped data is not recoverable except from a `pg_dump` taken before the deploy.
+
 ## Schema scheduled for removal
 
 `processed_events` (table and `processed_events_processed_at_idx`): nothing writes or prunes it any more; it stays because the previous release still reads and prunes it. Drop it in the release after next.
