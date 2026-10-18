@@ -4,7 +4,6 @@ import { ConnectionBanner } from '@/components/connection-banner';
 import { ForcedLogout } from '@/components/ForcedLogout';
 import { PanelDock } from '@/components/PanelDock';
 import { RoleExpiryToast } from '@/components/RoleExpiryToast';
-import { SeedNotificationToast } from '@/components/SeedNotificationToast';
 import { ServerBar } from '@/components/ServerBar';
 import { MAIN_CONTENT_ID, SkipToContent } from '@/components/SkipToContent';
 import { TopNav } from '@/components/TopNav';
@@ -48,7 +47,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
           прибивалось к правому нижнему углу само и накрывало соседнее. */}
       <ToastRegion>
         <ConnectionBanner />
-        <SeedNotificationToast />
         <RoleExpiryToast />
       </ToastRegion>
       <TopNav

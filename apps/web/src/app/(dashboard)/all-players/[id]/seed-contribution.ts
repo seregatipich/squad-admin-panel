@@ -18,17 +18,11 @@ interface SeedContributionSeriesPoint {
   seed_seconds: number;
 }
 
-interface SeedContributionBonus {
-  k_seed: number;
-  earned_points: number;
-}
-
 export interface SeedContributionResponse {
   window: SeedContributionWindow;
   total_seed_seconds: number;
   by_server: SeedServerContribution[];
   series: SeedContributionSeriesPoint[];
-  bonus: SeedContributionBonus;
 }
 
 export const DEFAULT_SEED_CONTRIBUTION_DAYS = 30;
@@ -86,16 +80,6 @@ export function parseSeedContribution(json: unknown): SeedContributionResponse |
     return null;
   }
 
-  const bonus = value.bonus as Record<string, unknown> | undefined;
-  if (
-    !bonus ||
-    typeof bonus !== 'object' ||
-    typeof bonus.k_seed !== 'number' ||
-    typeof bonus.earned_points !== 'number'
-  ) {
-    return null;
-  }
-
   if (typeof value.total_seed_seconds !== 'number') return null;
   if (!Array.isArray(value.by_server) || !value.by_server.every(isServerContribution)) {
     return null;
@@ -107,7 +91,6 @@ export function parseSeedContribution(json: unknown): SeedContributionResponse |
     total_seed_seconds: value.total_seed_seconds,
     by_server: value.by_server,
     series: value.series,
-    bonus: { k_seed: bonus.k_seed, earned_points: bonus.earned_points },
   };
 }
 

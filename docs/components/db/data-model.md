@@ -22,7 +22,7 @@ All tables live in the `public` schema of Postgres 18+. The Drizzle schema in [`
 | `whitelist_applications` | `whitelist-applications.ts` | Public whitelist/VIP application queue |
 | `ban_appeals` | `ban-appeals.ts` | Queue of the removed ban-appeal portal; kept for rollback only |
 | `vip_subscriptions` | `vip-subscriptions.ts` | Recurring VIP subscriptions paid in bonus points |
-| `seed_subscriptions` | `seed-subscriptions.ts` | Per-player "need seeders" notification opt-ins |
+| `seed_subscriptions` | `seed-subscriptions.ts` | Retired (#206): seed-notification opt-ins, no longer read or written; kept until the drop migration |
 | `geoip_settings` | `geoip-settings.ts` | Singleton MaxMind configuration |
 
 ## `audit_log`

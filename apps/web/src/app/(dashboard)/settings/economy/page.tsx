@@ -47,8 +47,6 @@ import {
   emptyTierForm,
   formatTierDuration,
   formatTierPrice,
-  SEED_THRESHOLD_MAX,
-  SEED_THRESHOLD_MIN,
   settingsToForm,
   tierToForm,
   VIP_TIER_DEFAULT_DAYS_MAX,
@@ -84,10 +82,6 @@ const TIER_ERROR_MESSAGES: Record<string, string> = {
   role_not_found: 'Выбранная роль не найдена.',
   persist_failed: 'Не удалось сохранить изменения, повторите попытку.',
   unauthenticated: 'Сессия истекла, войдите заново.',
-  seed_reward_role_not_found: 'Роль награды за сиды не найдена.',
-  seed_reward_role_requires_no_panel_access:
-    'Роль награды за сиды не должна давать доступ к панели.',
-  seed_reward_threshold_required: 'Для награды за сиды укажите порог.',
 };
 
 export default function EconomySettingsPage() {
@@ -287,7 +281,7 @@ export default function EconomySettingsPage() {
     <>
       <PageHeader
         title="Экономика организации"
-        subtitle="Коэффициенты начисления бонусов и порог сида. Изменения применяются к новым начислениям и к пересчёту за вчера и сегодня; более ранние дни не пересчитываются. Если пересчёт уменьшает уже потраченные бонусы, баланс не уходит в минус: недостающая часть прощается автокомпенсацией."
+        subtitle="Коэффициенты начисления бонусов; время сидинга начисляется как онлайн. Изменения применяются к новым начислениям и к пересчёту за вчера и сегодня; более ранние дни не пересчитываются. Если пересчёт уменьшает уже потраченные бонусы, баланс не уходит в минус: недостающая часть прощается автокомпенсацией."
       />
 
       <InlineBanner
@@ -351,7 +345,7 @@ export default function EconomySettingsPage() {
           <Card padding="none" as="section">
             <CardHeader title="Коэффициенты начисления" />
             <CardBody className="space-y-4">
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {COEFFICIENT_FIELDS.map((field) => (
                   <FieldRow
                     key={field.key}
@@ -371,26 +365,6 @@ export default function EconomySettingsPage() {
                     />
                   </FieldRow>
                 ))}
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <FieldRow
-                  label="Порог сида (игроков), seed_threshold"
-                  hint="Если на сервере меньше этого числа игроков, время засчитывается как сид."
-                  error={errors.seedThreshold}
-                >
-                  <TextInput
-                    type="number"
-                    inputMode="numeric"
-                    step="1"
-                    min={SEED_THRESHOLD_MIN}
-                    max={SEED_THRESHOLD_MAX}
-                    value={form.seedThreshold}
-                    disabled={!canManage}
-                    invalid={Boolean(errors.seedThreshold)}
-                    onChange={(e) => updateField('seedThreshold', e.target.value)}
-                  />
-                </FieldRow>
               </div>
             </CardBody>
           </Card>

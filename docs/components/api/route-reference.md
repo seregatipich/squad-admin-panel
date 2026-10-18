@@ -711,13 +711,6 @@ audit hook writes after a mutating request.
 | PATCH | `/api/v1/servers/:id/scheduled-tasks/:taskId` | signed in | `server.scheduled_task.update` on `scheduled_task` |
 | DELETE | `/api/v1/servers/:id/scheduled-tasks/:taskId` | signed in | `server.scheduled_task.delete` on `scheduled_task` |
 
-## server-seed-notifications
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/seed-subscriptions` | `server:view` | — |
-| PUT | `/api/v1/servers/:id/seed-subscription` | `server:view` | `seed.subscription.update` on `server` |
-
 ## server-seeding
 
 | Method | Path | Access | Audit |

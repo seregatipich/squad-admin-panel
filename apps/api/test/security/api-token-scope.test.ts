@@ -373,7 +373,6 @@ function panelReadsByScope(): Array<{ url: () => string; scope: string; allowed:
     ['server:view', 404, () => `/api/v1/servers/${missing()}/rotation-schedule`],
     ['server:view', 404, () => `/api/v1/servers/${missing()}/scheduled-tasks`],
     ['server:view', 404, () => `/api/v1/servers/${missing()}/scheduled-tasks/history`],
-    ['server:view', 200, () => '/api/v1/seed-subscriptions'],
     // ban_source:view — external bans come from ban sources
     ['ban_source:view', 200, () => '/api/v1/external-bans'],
     ['ban_source:view', 404, () => `/api/v1/players/${missing()}/external-bans`],

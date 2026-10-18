@@ -23,7 +23,7 @@ A tick outlasted the interval (usually a large `alltime` rebuild or `match_playe
 
 ## Bonus leaderboard (30 d) empty or stale
 
-`bonus_accruals_failed` means the rebuild threw; the previous rows stay (delete and insert share a transaction). Without that event, an empty table means no `earn_online`/`earn_boost`/`earn_seed` rows in `bonus_transactions` in the last 30 days; `worker-presence-daily` writes those.
+`bonus_accruals_failed` means the rebuild threw; the previous rows stay (delete and insert share a transaction). Without that event, an empty table means no `earn_online`/`earn_boost` rows in `bonus_transactions` in the last 30 days; `worker-presence-daily` writes those.
 
 ## Current season shows no data
 

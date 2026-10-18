@@ -1,6 +1,5 @@
-// regression: seed-reward, role-expirer, clan-priority-expirer and rcon kept
-// writing to the database after their audit_log insert, inside the same
-// transaction. The audit trigger takes the global
+// regression: role-expirer, clan-priority-expirer and rcon kept writing to the
+// database after their audit_log insert, inside the same transaction. The audit trigger takes the global
 // pg_advisory_xact_lock(hashtextextended('audit_log', 0)) and holds it until
 // commit (migration 0135), so every statement after the insert serialises
 // every other audit writer of the panel behind it.
@@ -282,11 +281,10 @@ describe('audit insert is the last statement of its transaction', () => {
       .flatMap((s) => s.regions)
       .filter((r) => AUDIT_WRITE.test(r.body));
     // Guards the scanner itself: it must keep finding the known in-transaction
-    // audit writers (routes, seed-reward, role-expirer, rcon, log-ingest, ...).
+    // audit writers (routes, role-expirer, rcon, log-ingest, ...).
     expect(auditingRegions.length).toBeGreaterThanOrEqual(25);
     expect(auditingRegions.map((r) => r.file)).toEqual(
       expect.arrayContaining([
-        'apps/workers/src/seed-reward/tick.ts',
         'apps/workers/src/role-expirer/tick.ts',
         'apps/workers/src/clan-priority-expirer/tick.ts',
         'apps/workers/src/rcon/persist.ts',

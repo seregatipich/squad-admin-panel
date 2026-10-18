@@ -9,7 +9,8 @@ import type { EventEnvelope, EventType } from '@squad/shared-types';
  * Moderation actions and in-game reports have durable producers. The
  * `admin_login`, `drift_detected`, and `marked_player_joined` Discord types
  * remain intentionally unmapped until their producers publish a typed EVT-1
- * envelope rather than a live-bus or diagnostics-only record.
+ * envelope rather than a live-bus or diagnostics-only record. Seeding sends no
+ * notification (#206), so no event maps to `seed_needed`.
  */
 const EVENT_TYPE_MAP: Partial<Record<EventType, DiscordEventType>> = {
   'server.crashed': 'server_crashed',
@@ -18,8 +19,6 @@ const EVENT_TYPE_MAP: Partial<Record<EventType, DiscordEventType>> = {
   'moderation.warn': 'warn',
   'moderation.unban': 'unban',
   player_report: 'player_report',
-  'server.seeding_started': 'seed_needed',
-  'seed.call_sent': 'seed_needed',
   'match.ended': 'match_ended',
   'match.started': 'map_changed',
 };
@@ -61,7 +60,7 @@ export function buildTemplateContext({
   if (serverName) context.server_name = serverName;
 
   const { payload } = envelope;
-  const layer = readString(payload, 'layer') ?? readString(payload, 'seed_layer');
+  const layer = readString(payload, 'layer');
   if (layer) context.map = layer;
 
   const reason = readString(payload, 'reason') ?? readString(payload, 'body');
@@ -72,9 +71,6 @@ export function buildTemplateContext({
 
   const actorName = readString(payload, 'actor_name') ?? readString(payload, 'reporter_name');
   if (actorName) context.actor_name = actorName;
-
-  const joinLink = readString(payload, 'join_link');
-  if (joinLink) context.join_link = joinLink;
 
   const playerName = readString(payload, 'name') ?? readString(payload, 'target_raw');
   if (playerName) context.player_name = playerName;

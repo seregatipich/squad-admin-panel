@@ -14,7 +14,6 @@ import {
 } from './helpers';
 
 const COEFFICIENT_ERROR = 'Введите число от 0 до 1000.';
-const SEED_THRESHOLD_ERROR = 'Введите целое число от 0 до 100.';
 const WINDOWS_ERROR = 'Введите от 1 до 10 целых чисел от 1 до 90 через запятую.';
 const TIER_NAME_ERROR = 'Введите название от 1 до 64 символов.';
 const TIER_ROLE_ERROR = 'Выберите роль.';
@@ -29,12 +28,8 @@ function makeSettings(overrides: Partial<EconomySettings> = {}): EconomySettings
   return {
     k_online: overrides.k_online ?? 1,
     k_boost: overrides.k_boost ?? 2,
-    k_seed: overrides.k_seed ?? 3,
-    seed_threshold: overrides.seed_threshold ?? 40,
     economy_enabled: overrides.economy_enabled ?? false,
     privilege_costs: overrides.privilege_costs ?? {},
-    seed_reward_threshold_hours_per_month: overrides.seed_reward_threshold_hours_per_month ?? 0,
-    seed_reward_role_id: overrides.seed_reward_role_id ?? null,
     vip_expiry_windows_days: overrides.vip_expiry_windows_days ?? [7, 3, 1],
     vip_expiry_warn_in_game: overrides.vip_expiry_warn_in_game ?? true,
     updated_at: overrides.updated_at ?? null,
@@ -46,8 +41,6 @@ function makeForm(overrides: Partial<EconomyFormState> = {}): EconomyFormState {
   return {
     kOnline: overrides.kOnline ?? '1',
     kBoost: overrides.kBoost ?? '2',
-    kSeed: overrides.kSeed ?? '3',
-    seedThreshold: overrides.seedThreshold ?? '40',
     economyEnabled: overrides.economyEnabled ?? false,
     vipExpiryWindows: overrides.vipExpiryWindows ?? '7, 3, 1',
     vipExpiryWarnInGame: overrides.vipExpiryWarnInGame ?? true,
@@ -56,14 +49,10 @@ function makeForm(overrides: Partial<EconomyFormState> = {}): EconomyFormState {
 
 describe('settingsToForm', () => {
   it('maps API settings into string-backed form fields', () => {
-    const form = settingsToForm(
-      makeSettings({ k_boost: 4.5, seed_threshold: 25, economy_enabled: true }),
-    );
+    const form = settingsToForm(makeSettings({ k_boost: 4.5, economy_enabled: true }));
     expect(form).toEqual({
       kOnline: '1',
       kBoost: '4.5',
-      kSeed: '3',
-      seedThreshold: '25',
       economyEnabled: true,
       vipExpiryWindows: '7, 3, 1',
       vipExpiryWarnInGame: true,
@@ -89,8 +78,6 @@ describe('validateEconomyForm', () => {
       makeForm({
         kOnline: '1.5',
         kBoost: '4',
-        kSeed: '6',
-        seedThreshold: '30',
         economyEnabled: true,
       }),
     );
@@ -99,8 +86,6 @@ describe('validateEconomyForm', () => {
       value: {
         k_online: 1.5,
         k_boost: 4,
-        k_seed: 6,
-        seed_threshold: 30,
         economy_enabled: true,
         vip_expiry_windows_days: [7, 3, 1],
         vip_expiry_warn_in_game: true,
@@ -160,21 +145,9 @@ describe('validateEconomyForm', () => {
   });
 
   it('rejects a non-numeric coefficient', () => {
-    const result = validateEconomyForm(makeForm({ kSeed: 'abc' }));
+    const result = validateEconomyForm(makeForm({ kBoost: 'abc' }));
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors).toEqual({ kSeed: COEFFICIENT_ERROR });
-  });
-
-  it('rejects a fractional seed threshold', () => {
-    const result = validateEconomyForm(makeForm({ seedThreshold: '40.5' }));
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors).toEqual({ seedThreshold: SEED_THRESHOLD_ERROR });
-  });
-
-  it('rejects a seed threshold above the maximum', () => {
-    const result = validateEconomyForm(makeForm({ seedThreshold: '150' }));
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors).toEqual({ seedThreshold: SEED_THRESHOLD_ERROR });
+    if (!result.ok) expect(result.errors).toEqual({ kBoost: COEFFICIENT_ERROR });
   });
 
   it('rejects an empty field', () => {
@@ -183,18 +156,12 @@ describe('validateEconomyForm', () => {
     if (!result.ok) expect(result.errors).toEqual({ kOnline: COEFFICIENT_ERROR });
   });
 
-  it('rejects an empty seed threshold', () => {
-    const result = validateEconomyForm(makeForm({ seedThreshold: '  ' }));
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors).toEqual({ seedThreshold: SEED_THRESHOLD_ERROR });
-  });
-
   it('accepts zero as the lower bound', () => {
-    const result = validateEconomyForm(makeForm({ kOnline: '0', seedThreshold: '0' }));
+    const result = validateEconomyForm(makeForm({ kOnline: '0', kBoost: '0' }));
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.value.k_online).toBe(0);
-      expect(result.value.seed_threshold).toBe(0);
+      expect(result.value.k_boost).toBe(0);
     }
   });
 });
