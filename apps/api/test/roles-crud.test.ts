@@ -440,7 +440,7 @@ describeIfDb('roles HTTP — audit #71', () => {
 
     const start = await outboxCount();
     await put({ color: 'red', description: 'cosmetic only' });
-    await put({ panel_access: true, can_manage_issues: true });
+    await put({ panel_access: true, can_manage_clans: true });
     await put({ name: 'SyncScope' });
     expect(await outboxCount()).toBe(start);
 

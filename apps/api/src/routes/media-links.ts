@@ -1,6 +1,5 @@
 import type { DatabaseClient } from '@squad/db';
 import {
-  issues,
   matches,
   mediaFiles,
   mediaLinks,
@@ -72,14 +71,6 @@ export async function entityExists(
         .select({ id: matches.id })
         .from(matches)
         .where(eq(matches.id, entityId))
-        .limit(1);
-      return rows.length > 0;
-    }
-    case 'issue': {
-      const rows = await db
-        .select({ id: issues.id })
-        .from(issues)
-        .where(eq(issues.id, entityId))
         .limit(1);
       return rows.length > 0;
     }

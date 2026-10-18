@@ -105,11 +105,13 @@ describeIfDb('provisionAppRole against the migrated schema', () => {
   it('reads and writes ordinary tables', async () => {
     const id = crypto.randomUUID();
     const name = `app-role-test-${ROLE}`;
-    await app`INSERT INTO issue_labels (id, name, color) VALUES (${id}, ${name}, '#000000')`;
-    await app`UPDATE issue_labels SET color = '#ffffff' WHERE id = ${id}`;
-    const [row] = await app`SELECT color FROM issue_labels WHERE id = ${id}`;
-    expect(row?.color).toBe('#ffffff');
-    await app`DELETE FROM issue_labels WHERE id = ${id}`;
+    await app`
+      INSERT INTO message_templates (id, title, body, category, locale)
+      VALUES (${id}, ${name}, 'before', 'info', 'en')`;
+    await app`UPDATE message_templates SET body = 'after' WHERE id = ${id}`;
+    const [row] = await app`SELECT body FROM message_templates WHERE id = ${id}`;
+    expect(row?.body).toBe('after');
+    await app`DELETE FROM message_templates WHERE id = ${id}`;
   });
 
   it('appends to audit_log through its sequence and hash-chain trigger', async () => {

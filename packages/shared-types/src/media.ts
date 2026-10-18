@@ -66,7 +66,7 @@ export const mediaFileResponse = z.strictObject({
 export type MediaFileResponse = z.infer<typeof mediaFileResponse>;
 
 /** Polymorphic entity kinds a `media_links` row can attach evidence to. */
-export const mediaLinkEntityType = z.enum(['player', 'moderation_action', 'match', 'issue']);
+export const mediaLinkEntityType = z.enum(['player', 'moderation_action', 'match']);
 export type MediaLinkEntityType = z.infer<typeof mediaLinkEntityType>;
 
 /** Request body for `POST /api/v1/media/:id/links` and query for its `DELETE` counterpart. */

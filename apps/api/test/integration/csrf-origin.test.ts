@@ -11,13 +11,15 @@ const PANEL_ORIGIN = 'https://panel.test';
 let h: IntegrationHarness;
 let cookie: string;
 
+const TEMPLATE = { title: 'CSRF probe', body: 'probe', category: 'info', locale: 'en' };
+
 /** A cookie-authenticated mutating request that succeeds with 201 when allowed. */
-async function createIssue(headers: Record<string, string>) {
+async function createTemplate(headers: Record<string, string>) {
   return h.app.inject({
     method: 'POST',
-    url: '/api/v1/issues',
+    url: '/api/v1/message-templates',
     headers: { cookie, 'content-type': 'application/json', ...headers },
-    payload: JSON.stringify({ title: 'CSRF probe', body: 'probe' }),
+    payload: JSON.stringify(TEMPLATE),
   });
 }
 
@@ -32,37 +34,38 @@ describeIfDb('cross-site request guard (#66)', () => {
   });
 
   it('rejects a cookie-authenticated POST from a sibling-subdomain origin', async () => {
-    const res = await createIssue({ origin: 'https://forum.panel.test' });
+    const res = await createTemplate({ origin: 'https://forum.panel.test' });
     expect(res.statusCode).toBe(403);
     expect(res.json()).toEqual({ error: 'cross_site_request_forbidden' });
   });
 
   it('rejects an opaque null origin', async () => {
-    expect((await createIssue({ origin: 'null' })).statusCode).toBe(403);
+    expect((await createTemplate({ origin: 'null' })).statusCode).toBe(403);
   });
 
   it('rejects a same-site (not same-origin) fetch that omits Origin', async () => {
-    expect((await createIssue({ 'sec-fetch-site': 'same-site' })).statusCode).toBe(403);
+    expect((await createTemplate({ 'sec-fetch-site': 'same-site' })).statusCode).toBe(403);
   });
 
   it('allows the panel origin and a request whose Origin matches its Host', async () => {
-    expect((await createIssue({ origin: PANEL_ORIGIN })).statusCode).toBe(201);
+    expect((await createTemplate({ origin: PANEL_ORIGIN })).statusCode).toBe(201);
     expect(
-      (await createIssue({ origin: 'http://localhost:8080', host: 'localhost:8080' })).statusCode,
+      (await createTemplate({ origin: 'http://localhost:8080', host: 'localhost:8080' }))
+        .statusCode,
     ).toBe(201);
-    expect((await createIssue({ 'sec-fetch-site': 'same-origin' })).statusCode).toBe(201);
+    expect((await createTemplate({ 'sec-fetch-site': 'same-origin' })).statusCode).toBe(201);
   });
 
   it('allows a non-browser client that sends neither Origin nor Sec-Fetch-Site', async () => {
-    expect((await createIssue({})).statusCode).toBe(201);
+    expect((await createTemplate({})).statusCode).toBe(201);
   });
 
   it('does not apply to requests without the session cookie', async () => {
     const res = await h.app.inject({
       method: 'POST',
-      url: '/api/v1/issues',
+      url: '/api/v1/message-templates',
       headers: { origin: 'https://evil.example', 'content-type': 'application/json' },
-      payload: JSON.stringify({ title: 'x', body: 'y' }),
+      payload: JSON.stringify(TEMPLATE),
     });
     expect(res.statusCode).toBe(401);
   });

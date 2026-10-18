@@ -7,11 +7,6 @@ test.describe('wave-5 batch 3 (Owner)', () => {
     await expect(ownerPage.locator('body')).toContainText(/метк|тип/i, { timeout: 10_000 });
   });
 
-  test('issues tracker page renders with controls (ISSUE-2)', async ({ ownerPage }) => {
-    await ownerPage.goto('/issues');
-    await expect(ownerPage.locator('body')).toContainText(/тикет|создать/i, { timeout: 10_000 });
-  });
-
   test('account page shows active sessions (AUTH-5)', async ({ ownerPage }) => {
     await ownerPage.goto('/settings/account');
     await expect(ownerPage.locator('body')).toContainText(/сесси|устройств|выйти/i, {
