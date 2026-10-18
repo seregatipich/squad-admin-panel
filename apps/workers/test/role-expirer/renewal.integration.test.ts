@@ -336,6 +336,81 @@ describeIfDb('chargeRenewal concurrency (#990)', () => {
   }, 30_000);
 });
 
+describeIfDb('chargeRenewal claims the subscription before charging (#204)', () => {
+  it('returns not_active for a second pass without touching the ledger', async () => {
+    if (!db) throw new Error('DATABASE_URL is required for this test');
+    const playerId = randomUUID();
+    const subscriptionId = randomUUID();
+    const dueAt = new Date(Date.now() - 60_000);
+    await db.insert(players).values({
+      id: playerId,
+      steamId64: 76561197999985803n,
+      canonicalName: 'RenewalClaim',
+      canonicalNameNormalized: 'renewalclaim',
+      bonusBalance: 1000,
+      roleId: vipRoleId,
+      roleExpiresAt: new Date(Date.now() + DAY_MS),
+    });
+    await db.insert(vipSubscriptions).values({
+      id: subscriptionId,
+      playerId,
+      tierId,
+      status: 'active',
+      renewsEveryDays: TIER_DAYS,
+      priceBonuses: TIER_PRICE,
+      nextRenewalAt: dueAt,
+    });
+    const input = {
+      subscriptionId,
+      playerId,
+      tierId,
+      roleId: vipRoleId,
+      price: TIER_PRICE,
+      days: TIER_DAYS,
+      dueAt,
+      nextRenewalAt: new Date(dueAt.getTime() + TIER_DAYS * DAY_MS),
+      now: new Date(),
+      syncEvent: {
+        reason: 'player.role.assign' as const,
+        actor_player_id: null,
+        enqueued_at: new Date().toISOString(),
+        request_id: `claim-${subscriptionId}`,
+      },
+    };
+    // Stands in for the ledger collision of #204: any further ledger insert for this player
+    // fails like the duplicate idempotency key did. A pass that charges before checking the
+    // subscription hits it; a pass that checks first never gets there.
+    const trigger = `renewal_claim_${subscriptionId.replaceAll('-', '')}`;
+    try {
+      expect((await chargeRenewal(db, input)).status).toBe('ok');
+      await db.execute(
+        sql.raw(`CREATE FUNCTION ${trigger}() RETURNS trigger LANGUAGE plpgsql AS $$
+          BEGIN
+            RAISE unique_violation USING MESSAGE = 'ledger collision';
+          END $$`),
+      );
+      await db.execute(
+        sql.raw(`CREATE TRIGGER ${trigger} BEFORE INSERT ON bonus_transactions
+          FOR EACH ROW WHEN (NEW.player_id = '${playerId}') EXECUTE FUNCTION ${trigger}()`),
+      );
+
+      await expect(chargeRenewal(db, input)).resolves.toEqual({ status: 'not_active' });
+
+      const [player] = await db
+        .select({ balance: players.bonusBalance })
+        .from(players)
+        .where(eq(players.id, playerId));
+      expect(player?.balance).toBe(1000 - TIER_PRICE);
+    } finally {
+      await db.execute(sql.raw(`DROP TRIGGER IF EXISTS ${trigger} ON bonus_transactions`));
+      await db.execute(sql.raw(`DROP FUNCTION IF EXISTS ${trigger}()`));
+      await db.delete(vipSubscriptions).where(eq(vipSubscriptions.id, subscriptionId));
+      await db.delete(bonusTransactions).where(eq(bonusTransactions.playerId, playerId));
+      await db.delete(players).where(eq(players.id, playerId));
+    }
+  }, 30_000);
+});
+
 describeIfDb('renewal audit shares the charge transaction (#991, #992)', () => {
   async function seedRenewable(steam: bigint) {
     if (!db) throw new Error('DATABASE_URL is required for this test');

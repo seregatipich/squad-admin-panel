@@ -122,8 +122,14 @@ ALTER TABLE server_settings
 -- 4. CHECK constraints narrowed to the values that remain.
 ALTER TABLE bonus_transactions DROP CONSTRAINT IF EXISTS bonus_transactions_type_chk;
 --> statement-breakpoint
+-- migration-lint: allow bonus_transactions is small in this deployment (0 rows on the stand when
+-- this was written); the narrowed CHECK is validated in place. NOT VALID + VALIDATE keeps the
+-- partition scan explicit; the stand applied an earlier text of this file that added the same
+-- CHECK validated in one step, so both end states are identical (docs/operations/migrations.md).
 ALTER TABLE bonus_transactions ADD CONSTRAINT bonus_transactions_type_chk
-  CHECK (type IN ('earn_online','earn_boost','spend','adjust'));
+  CHECK (type IN ('earn_online','earn_boost','spend','adjust')) NOT VALID;
+--> statement-breakpoint
+ALTER TABLE bonus_transactions VALIDATE CONSTRAINT bonus_transactions_type_chk;
 --> statement-breakpoint
 ALTER TABLE discord_message_templates DROP CONSTRAINT IF EXISTS discord_message_templates_event_type_chk;
 --> statement-breakpoint
