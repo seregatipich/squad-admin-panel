@@ -31,7 +31,7 @@ import { type MessageTemplate, resolvableTemplates } from '@/lib/messageTemplate
 import { usePolledResource } from '@/lib/use-polled-resource';
 import { describeServerApiError } from '../../server-errors';
 
-type TaskType = 'restart' | 'set_next_layer' | 'change_layer' | 'broadcast';
+type TaskType = 'restart' | 'broadcast';
 type ScheduleMode = 'one_off' | 'cron';
 type RunStatus = 'executed' | 'skipped_depot_update' | 'failed';
 
@@ -49,7 +49,7 @@ interface ScheduledTask {
   server_id: string;
   name: string;
   task_type: TaskType;
-  params: { layer?: string; message?: string; messages?: string[]; template_ids?: string[] };
+  params: { message?: string; messages?: string[]; template_ids?: string[] };
   scheduled_at: string | null;
   recurrence: string | null;
   enabled: boolean;
@@ -74,20 +74,11 @@ interface TaskRun {
 
 interface Capabilities {
   restart: boolean;
-  set_next_layer: boolean;
-  change_layer: boolean;
   broadcast: boolean;
-}
-
-interface LayerRow {
-  id?: string;
-  name: string;
 }
 
 const TASK_TYPE_LABELS: Record<TaskType, string> = {
   restart: 'Рестарт',
-  set_next_layer: 'Слой (следующий)',
-  change_layer: 'Слой (сейчас)',
   broadcast: 'Оповещение',
 };
 
@@ -104,18 +95,9 @@ const STATUS_TONE: Record<RunStatus, 'good' | 'warn' | 'crit'> = {
   failed: 'crit',
 };
 
-const ALL_TASK_TYPES: TaskType[] = ['restart', 'set_next_layer', 'change_layer', 'broadcast'];
+const ALL_TASK_TYPES: TaskType[] = ['restart', 'broadcast'];
 
-const EMPTY_CAPS: Capabilities = {
-  restart: false,
-  set_next_layer: false,
-  change_layer: false,
-  broadcast: false,
-};
-
-function isLayerType(taskType: TaskType): boolean {
-  return taskType === 'set_next_layer' || taskType === 'change_layer';
-}
+const EMPTY_CAPS: Capabilities = { restart: false, broadcast: false };
 
 function utcMillis(localValue: string): number {
   return Date.parse(`${localValue}Z`);
@@ -127,9 +109,8 @@ function formatRunTime(value: string): string {
 }
 
 /**
- * Manages the general `scheduled_tasks` for a server — restart, layer change
- * (`set_next_layer`/`change_layer`) and broadcast actions run on a one-off instant or a
- * recurring 5-field cron — plus a read-only execution history. Backed by
+ * Manages the general `scheduled_tasks` for a server — restart and broadcast
+ * actions run on a one-off instant or a recurring 5-field cron — plus a read-only execution history. Backed by
  * `/api/v1/servers/:id/scheduled-tasks`; execution happens out-of-band in
  * `worker-scheduler`. Actions the caller lacks permission for (per the API's
  * `capabilities`) are hidden.
@@ -140,13 +121,12 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
   // The whole screen is one resource keyed by server: a response of another
   // server, or of a refresh that lost the race, never reaches the page.
   const schedule = usePolledResource(`schedule:${id}`, async (signal) => {
-    const [tasksBody, historyBody, layersBody] = await Promise.all([
+    const [tasksBody, historyBody] = await Promise.all([
       apiFetch<{ tasks: ScheduledTask[]; capabilities: Capabilities }>(
         `/api/v1/servers/${id}/scheduled-tasks`,
         { signal },
       ),
       apiFetch<{ runs: TaskRun[] }>(`/api/v1/servers/${id}/scheduled-tasks/history`, { signal }),
-      apiFetch<{ rows: LayerRow[] }>('/api/v1/layers', { signal }),
     ]);
     // Broadcast extras (templates + servers) are best-effort: a failure here
     // only disables the template picker / server multi-select, never the page.
@@ -158,7 +138,6 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
       tasks: tasksBody.tasks,
       caps: tasksBody.capabilities,
       runs: historyBody.runs,
-      pool: layersBody.rows,
       templates: extras?.[0].ok ? extras[0].data : [],
       serverList: extras?.[1].ok ? (extras[1].data.items ?? []) : [],
     };
@@ -167,7 +146,6 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
   const tasks = data?.tasks ?? [];
   const runs = data?.runs ?? [];
   const caps = data?.caps ?? EMPTY_CAPS;
-  const pool = data?.pool ?? [];
   const templates = data?.templates ?? [];
   // The scheduler worker fills in `{server}` per target at send time, so those templates stay
   // pickable (the value below only marks the token as resolvable); `{player}` has no addressee.
@@ -181,7 +159,6 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
   const [taskToDelete, setTaskToDelete] = useState<ScheduledTask | null>(null);
   const [name, setName] = useState('');
   const [taskType, setTaskType] = useState<TaskType>('restart');
-  const [layer, setLayer] = useState('');
   const [message, setMessage] = useState('');
   const [scheduleMode, setScheduleMode] = useState<ScheduleMode>('one_off');
   const [scheduledAt, setScheduledAt] = useState('');
@@ -260,11 +237,9 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
   const paramsValid =
     taskType === 'restart'
       ? true
-      : isLayerType(taskType)
-        ? layer !== ''
-        : effectiveMessages.length >= 1 &&
-          effectiveMessages.length <= MAX_ROTATION_MESSAGES &&
-          effectiveMessages.every((text) => text.length <= BROADCAST_MESSAGE_MAX);
+      : effectiveMessages.length >= 1 &&
+        effectiveMessages.length <= MAX_ROTATION_MESSAGES &&
+        effectiveMessages.every((text) => text.length <= BROADCAST_MESSAGE_MAX);
   const canSubmit =
     canEditAny &&
     name.trim() !== '' &&
@@ -279,8 +254,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
     setMsg(null);
     try {
       const body: Record<string, unknown> = { name: name.trim(), task_type: taskType };
-      if (isLayerType(taskType)) body.params = { layer };
-      else if (taskType === 'broadcast') {
+      if (taskType === 'broadcast') {
         body.params = { messages: effectiveMessages };
         if (selectedServerIds.length > 0) body.server_ids = selectedServerIds;
       }
@@ -292,7 +266,6 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
         { method: 'POST', json: body },
       );
       setName('');
-      setLayer('');
       setMessage('');
       setScheduledAt('');
       setRecurrence('');
@@ -384,8 +357,8 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
   return (
     <PageContainer width="wide">
       <p className="text-xs text-ink-3">
-        Задачи по расписанию: рестарт, смена слоя, оповещение. Разовые или по 5-полевому cron (UTC).
-        Во время обновления депота выполнение откладывается.
+        Задачи по расписанию: рестарт и оповещение. Разовые или по 5-полевому cron (UTC). Во время
+        обновления депота выполнение откладывается.
       </p>
 
       {err ? (
@@ -404,7 +377,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
       {!canEditAny ? (
         <InlineBanner
           tone="info"
-          title="Только просмотр — нужны привилегии на рестарт (server:restart), смену слоя (changemap) или оповещение (chat и role:edit)."
+          title="Только просмотр — нужны привилегии на рестарт (server:restart) или оповещение (chat и role:edit)."
         />
       ) : null}
 
@@ -434,7 +407,6 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
                   {task.recurrence
                     ? `cron: ${task.recurrence}`
                     : `разово: ${task.scheduled_at ?? '—'}`}
-                  {task.params.layer ? ` · ${task.params.layer}` : ''}
                   {task.params.messages && task.params.messages.length > 0
                     ? ` · ротация ${task.params.messages.length} (индекс ${task.rotation_index ?? 0})`
                     : task.params.message
@@ -502,19 +474,6 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
                   ))}
                 </Select>
               </FieldRow>
-
-              {isLayerType(taskType) ? (
-                <FieldRow label="Слой">
-                  <Select value={layer} onChange={(e) => setLayer(e.target.value)}>
-                    <option value="">— выбрать слой —</option>
-                    {pool.map((l) => (
-                      <option key={l.id ?? l.name} value={l.name}>
-                        {l.name}
-                      </option>
-                    ))}
-                  </Select>
-                </FieldRow>
-              ) : null}
 
               {taskType === 'broadcast' ? (
                 <div className="space-y-3 sm:col-span-2" data-testid="broadcast-editor">

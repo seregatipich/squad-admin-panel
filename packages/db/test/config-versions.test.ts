@@ -16,7 +16,7 @@ import { describeIfDb } from './helpers/describe-if.js';
 
 const SERVER_ID = '019f7800-0000-7000-8000-000000000001';
 
-// The lock key is shared by the API's config editor and the scheduler's rotation-profile apply.
+// Every panel writer of a config file derives the lock key from this one helper.
 describe('config file lock key', () => {
   it('derives the lock name from the server id and the file name', () => {
     expect(configFileLockName(SERVER_ID, 'LayerRotation.cfg')).toBe(
@@ -124,7 +124,7 @@ describeIfDb('appendConfigVersion', () => {
     content,
     sha256: digest(content),
     authorPlayerId: null,
-    authorLabel: 'rotation-scheduler',
+    authorLabel: 'system',
     authorIp: null,
     message: 'test',
   });
@@ -146,7 +146,7 @@ describeIfDb('appendConfigVersion', () => {
     const byId = new Map(rows.map((row) => [row.id, row]));
     expect(byId.get(second.versionId)?.parentVersionId).toBe(first.versionId);
     expect(byId.get(first.versionId)).toMatchObject({
-      authorLabel: 'rotation-scheduler',
+      authorLabel: 'system',
       authorPlayerId: null,
       filename: 'LayerRotation.cfg',
     });

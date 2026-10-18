@@ -2,31 +2,26 @@ import { randomUUID } from 'node:crypto';
 import {
   auditLog,
   chatMessages,
-  configVersions,
   createDatabaseClient,
   type DatabaseClient,
   players,
-  rotationProfiles,
   scheduledTaskRuns,
   scheduledTasks,
   seasons,
   servers,
 } from '@squad/db';
-import { PANEL_CONFIGS_ROOT } from '@squad/shared-config';
 import { rconCommandStream } from '@squad/shared-types';
 import { and, eq, inArray } from 'drizzle-orm';
 import Redis from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
 import {
-  createRotationProfileDeps,
   createScheduledTaskDeps,
   createSeasonFinalizeDeps,
   isDepotUpdating,
   loadEnabledScheduledTasks,
   sendRconCommand,
 } from '../../src/scheduler/deps.js';
-import { runRotationProfileTick } from '../../src/scheduler/rotation-profile-tick.js';
 import {
   runScheduledTaskTick,
   scheduledTaskRequestId,
@@ -35,8 +30,8 @@ import {
 /**
  * The scheduler's remaining persistence layer against real Postgres and Redis:
  * the shared RCON-queue and depot helpers, the scheduled-task cursor/echo/run
- * writes behind `createScheduledTaskDeps`, the rotation-profile loader and
- * apply bookkeeping, and the season-finalize loader and cache invalidation.
+ * writes behind `createScheduledTaskDeps`, and the season-finalize loader and
+ * cache invalidation.
  */
 
 describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
@@ -217,15 +212,17 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
     it('loads only enabled tasks of live servers, with the server name and an empty params default', async () => {
       const serverId = await createServer({ displayName: `Loader ${tag}` });
       const deletedServer = await createServer({ deletedAt: new Date() });
-      const enabled = await createTask(serverId, {
-        params: { layer: 'Gorodok_RAAS_v1' },
-        taskType: 'set_next_layer',
-      });
+      const enabled = await createTask(serverId, { params: { messages: ['a', 'b'] } });
       const disabled = await createTask(serverId, { enabled: false });
       const onDeleted = await createTask(deletedServer, {});
+      // Removed in #206: still admitted by the check constraint, never loaded.
+      const legacyLayer = await createTask(serverId, {
+        taskType: 'set_next_layer',
+        params: { layer: 'Gorodok_RAAS_v1' },
+      });
 
       const loaded = (await loadEnabledScheduledTasks(db)).filter((task) =>
-        [enabled, disabled, onDeleted].includes(task.id),
+        [enabled, disabled, onDeleted, legacyLayer].includes(task.id),
       );
 
       expect(loaded).toHaveLength(1);
@@ -233,8 +230,8 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
         id: enabled,
         serverId,
         serverName: `Loader ${tag}`,
-        taskType: 'set_next_layer',
-        params: { layer: 'Gorodok_RAAS_v1' },
+        taskType: 'broadcast',
+        params: { messages: ['a', 'b'] },
         lastExecutedAt: null,
         rotationIndex: 0,
       });
@@ -315,10 +312,7 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
 
     it('records a failed run, leaves the cursor unset, backs off, and then dispatches once', async () => {
       const serverId = await createServer();
-      const taskId = await createTask(serverId, {
-        taskType: 'change_layer',
-        params: { layer: 'Narva_AAS_v1' },
-      });
+      const taskId = await createTask(serverId, { params: { message: 'Narva next' } });
       const { control, wrapper } = flakyRedis();
       const deps = tickDeps(wrapper, [serverId]);
       const retries = new Map();
@@ -349,7 +343,7 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
         attempts: 1,
       });
       expect(await streamEntries(serverId)).toEqual([
-        expect.objectContaining({ command: 'AdminChangeLayer', args: ['Narva_AAS_v1'] }),
+        expect.objectContaining({ command: 'AdminBroadcast', args: ['Narva next'] }),
       ]);
       expect((await taskRow(taskId)).lastExecutedAt).toEqual(new Date('2026-06-01T10:00:00Z'));
     });
@@ -415,151 +409,6 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
       const [run] = await runsOf(taskId);
       expect(run).toMatchObject({ status: 'executed', detail: { echo: 'failed' } });
       expect((await taskRow(taskId)).lastExecutedAt).toEqual(new Date('2026-06-01T10:00:00Z'));
-    });
-  });
-
-  describe('rotation profiles', () => {
-    function fakeBridge(initial = '') {
-      const state = { content: initial, failWrite: false };
-      return {
-        state,
-        bridge: {
-          fileRead: vi.fn(async () => ({ content: state.content })),
-          fileAtomicWrite: vi.fn(async ({ content }: { content: string }) => {
-            if (state.failWrite) throw new Error('disk full');
-            state.content = content;
-            return { status: 'ok' };
-          }),
-        },
-      };
-    }
-
-    async function profileFixture(
-      layersList: string[],
-      serverOverrides: Partial<typeof servers.$inferInsert> = {},
-    ) {
-      const serverId = await createServer(serverOverrides);
-      const [profile] = await db
-        .insert(rotationProfiles)
-        .values({ serverId, name: `Default ${tag}`, weekday: null, layers: layersList })
-        .returning({ id: rotationProfiles.id });
-      return { serverId, profileId: (profile as { id: string }).id };
-    }
-
-    async function profileRow(profileId: string) {
-      const [row] = await db
-        .select()
-        .from(rotationProfiles)
-        .where(eq(rotationProfiles.id, profileId));
-      if (!row) throw new Error('profile vanished');
-      return row;
-    }
-
-    it('lists profiles of live panel-hosted servers only, with the server timezone', async () => {
-      const live = await profileFixture(['A_RAAS_v1'], { timezone: 'Europe/Moscow' });
-      const external = await profileFixture(['B_RAAS_v1'], { runtime: 'external' });
-      const deleted = await profileFixture(['C_RAAS_v1'], { deletedAt: new Date() });
-      const { bridge } = fakeBridge();
-      const deps = createRotationProfileDeps(db, bridge);
-
-      const loaded = (await deps.loadProfiles()).filter((profile) =>
-        [live, external, deleted].some((fixture) => fixture.profileId === profile.id),
-      );
-
-      expect(loaded).toEqual([
-        {
-          id: live.profileId,
-          serverId: live.serverId,
-          serverTimezone: 'Europe/Moscow',
-          name: `Default ${tag}`,
-          weekday: null,
-          layers: ['A_RAAS_v1'],
-          lastAppliedAt: null,
-        },
-      ]);
-    });
-
-    it('applies a profile once: file, config history, cursor and audit row together', async () => {
-      const { serverId, profileId } = await profileFixture(['Gorodok_RAAS_v1', 'Narva_AAS_v1']);
-      const { state, bridge } = fakeBridge('Manual_RAAS_v1\r\n');
-      const base = createRotationProfileDeps(db, bridge);
-      const deps = {
-        ...base,
-        loadProfiles: async () =>
-          (await base.loadProfiles()).filter((p) => p.serverId === serverId),
-        diag: { emit: vi.fn().mockResolvedValue(undefined) },
-      };
-      const now = new Date('2026-06-02T06:00:00Z');
-
-      expect(await runRotationProfileTick({ ...deps, now })).toEqual({ applied: 1, skipped: 0 });
-      expect(
-        await runRotationProfileTick({ ...deps, now: new Date(now.getTime() + 60_000) }),
-      ).toEqual({
-        applied: 0,
-        skipped: 0,
-      });
-
-      expect(state.content).toContain('Gorodok_RAAS_v1');
-      expect(state.content).toContain('Manual_RAAS_v1');
-      expect(bridge.fileAtomicWrite).toHaveBeenCalledTimes(1);
-      expect(bridge.fileAtomicWrite).toHaveBeenCalledWith({
-        path: `${PANEL_CONFIGS_ROOT}/${serverId}/ServerConfig/LayerRotation.cfg`,
-        content: state.content,
-      });
-      const versions = await db
-        .select()
-        .from(configVersions)
-        .where(eq(configVersions.serverId, serverId));
-      expect(versions).toHaveLength(1);
-      expect(versions[0]).toMatchObject({
-        content: state.content,
-        authorLabel: 'rotation-scheduler',
-      });
-      expect((await profileRow(profileId)).lastAppliedAt).toEqual(now);
-      const audits = await db
-        .select({ context: auditLog.context })
-        .from(auditLog)
-        .where(
-          and(
-            eq(auditLog.targetId, profileId),
-            eq(auditLog.actionType, 'rotation.profile_applied'),
-          ),
-        );
-      expect(audits).toHaveLength(1);
-      expect(audits[0]?.context).toMatchObject({
-        server_id: serverId,
-        wrote: true,
-        layer_count: 2,
-      });
-    });
-
-    it('leaves no history row and no cursor when the disk write fails', async () => {
-      const { serverId, profileId } = await profileFixture(['Yehorivka_RAAS_v1']);
-      const { state, bridge } = fakeBridge();
-      state.failWrite = true;
-      const base = createRotationProfileDeps(db, bridge);
-      const diag = { emit: vi.fn().mockResolvedValue(undefined) };
-      const deps = {
-        ...base,
-        loadProfiles: async () =>
-          (await base.loadProfiles()).filter((p) => p.serverId === serverId),
-        diag,
-      };
-
-      expect(
-        await runRotationProfileTick({ ...deps, now: new Date('2026-06-03T06:00:00Z') }),
-      ).toEqual({
-        applied: 0,
-        skipped: 1,
-      });
-
-      expect(
-        await db.select().from(configVersions).where(eq(configVersions.serverId, serverId)),
-      ).toEqual([]);
-      expect((await profileRow(profileId)).lastAppliedAt).toBeNull();
-      expect(diag.emit).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: 'rotation_profile.apply_failed' }),
-      );
     });
   });
 

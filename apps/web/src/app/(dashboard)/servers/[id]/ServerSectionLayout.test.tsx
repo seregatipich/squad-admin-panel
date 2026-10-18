@@ -99,8 +99,6 @@ describe('ServerSectionLayout', () => {
     expect(links.map((link) => link.textContent)).toEqual([
       'Обзор',
       'Конфиги',
-      'Ротация',
-      'Календарь ротации',
       'Планировщик',
       'События',
       'Боевой лог',
@@ -114,15 +112,15 @@ describe('ServerSectionLayout', () => {
   });
 
   it('marks the open subsection with aria-current, and only it', async () => {
-    pathnameMock.mockReturnValue(`/servers/${SERVER_ID}/rotation-calendar`);
+    pathnameMock.mockReturnValue(`/servers/${SERVER_ID}/schedule`);
     stubServerFetch();
     await renderLayout();
 
-    expect(screen.getByRole('link', { name: 'Календарь ротации' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Планировщик' })).toHaveAttribute(
       'aria-current',
       'page',
     );
-    expect(screen.getByRole('link', { name: 'Ротация' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: 'Конфиги' })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('link', { name: 'Обзор' })).not.toHaveAttribute('aria-current');
   });
 
@@ -136,7 +134,7 @@ describe('ServerSectionLayout', () => {
 
 describe('ServerSectionLayout — внешний сервер', () => {
   it('прячет файловые и контейнерные подразделы и помечает сервер бейджем', async () => {
-    // У внешнего сервера нет конфигов, ротации и контейнера — API отвечает на
+    // У внешнего сервера нет конфигов и контейнера — API отвечает на
     // эти маршруты 409, поэтому вкладок быть не должно.
     stubServerFetch('RAAS/AAS #1', 'external');
     await renderLayout();
