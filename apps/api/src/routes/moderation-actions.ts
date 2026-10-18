@@ -17,6 +17,7 @@ import { z } from 'zod';
 import { parseBanLengthToExpiry } from '../lib/banlist-publish.js';
 import { removeBanLines } from '../lib/bans-cfg.js';
 import { isFileNotFoundError } from '../lib/bridge-file-errors.js';
+import { loadModerationBanStates } from '../lib/moderation-ban-state.js';
 import {
   enforceModerationAction,
   markBansReverted,
@@ -48,6 +49,10 @@ const listQuery = z.object({
 
 /** Ledger action types that ban a player: Bans.cfg lines and nick/IP rule bans. */
 const BAN_ACTION_TYPES = ['ban', 'name_ban', 'ip_ban'];
+
+/** The action types the player-card moderation summary counts. */
+const SUMMARY_ACTION_TYPES = ['warn', 'kick', 'ban'] as const;
+type SummaryActionType = (typeof SUMMARY_ACTION_TYPES)[number];
 
 const actionBody = z.object({
   server_id: z.guid(),
@@ -534,6 +539,77 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
 
       return {
         actions: rows.map((row) => serializeActionRow(row, evidenceByAction.get(row.id) ?? [])),
+      };
+    },
+  );
+
+  /**
+   * The player-card «Сводка» a moderator reads first: how many warns, kicks and
+   * bans the player has (all time and the last 30 days), whether a ban is in
+   * force now, and the latest of those actions. Reverted rows are not counted,
+   * as in the teamkill moderation summary; "banned now" is
+   * {@link loadModerationBanStates}, the rule the alt warning uses.
+   *
+   * @returns `{ warn, kick, ban: { total, last_30d }, active_ban, last_action }`;
+   *   `active_ban` is `{ permanent }` or `null`, `last_action` the latest counted row or `null`.
+   */
+  fast.get(
+    '/api/v1/players/:playerId/moderation-summary',
+    {
+      schema: { params: playerIdParams },
+      config: { permissions: ['player:view'], audit: false },
+    },
+    async (req) => {
+      const { playerId } = req.params;
+      const counts = await app.db.execute<{
+        action_type: SummaryActionType;
+        total: number;
+        last_30d: number;
+      }>(sql`
+        SELECT action_type,
+               count(*)::int AS total,
+               (count(*) FILTER (WHERE created_at > now() - interval '30 days'))::int AS last_30d
+        FROM moderation_actions
+        WHERE player_id = ${playerId}
+          AND reverted_at IS NULL
+          AND action_type IN ('warn', 'kick', 'ban')
+        GROUP BY action_type
+      `);
+      const [last] = await app.db
+        .select({
+          actionType: moderationActions.actionType,
+          reason: moderationActions.reason,
+          createdAt: moderationActions.createdAt,
+        })
+        .from(moderationActions)
+        .where(
+          and(
+            eq(moderationActions.playerId, playerId),
+            isNull(moderationActions.revertedAt),
+            inArray(moderationActions.actionType, [...SUMMARY_ACTION_TYPES]),
+          ),
+        )
+        .orderBy(desc(moderationActions.createdAt), desc(moderationActions.id))
+        .limit(1);
+      const banState = (await loadModerationBanStates(app.db, [playerId])).get(playerId);
+
+      const byType = new Map(counts.map((row) => [row.action_type, row]));
+      const tally = (type: SummaryActionType) => ({
+        total: byType.get(type)?.total ?? 0,
+        last_30d: byType.get(type)?.last_30d ?? 0,
+      });
+      return {
+        warn: tally('warn'),
+        kick: tally('kick'),
+        ban: tally('ban'),
+        active_ban: banState ? { permanent: banState.permanent } : null,
+        last_action: last
+          ? {
+              action_type: last.actionType,
+              reason: last.reason,
+              created_at: last.createdAt.toISOString(),
+            }
+          : null,
       };
     },
   );

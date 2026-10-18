@@ -378,6 +378,7 @@ audit hook writes after a mutating request.
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | GET | `/api/v1/players/:playerId/moderation-actions` | `player:view` | — |
+| GET | `/api/v1/players/:playerId/moderation-summary` | `player:view` | — |
 | POST | `/api/v1/players/:playerId/moderation-actions` | signed in | `moderation.action` on `player` |
 | POST | `/api/v1/moderation-actions/:id/revert` | `mod:unban`; squad permission `ban` | `moderation.revert` on `player` |
 
