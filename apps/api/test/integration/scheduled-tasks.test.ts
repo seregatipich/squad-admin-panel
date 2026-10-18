@@ -188,32 +188,6 @@ describe('POST /api/v1/servers/:id/scheduled-tasks', () => {
     });
   });
 
-  // Map rotation is edited only as LayerRotation.cfg (#206): the panel no longer schedules layers.
-  it.each(['set_next_layer', 'change_layer'])(
-    'rejects the removed %s task type',
-    async (taskType) => {
-      const cookie = await login();
-      const serverId = await createServer(cookie);
-      const res = await h.app.inject({
-        method: 'POST',
-        url: `/api/v1/servers/${serverId}/scheduled-tasks`,
-        headers: { cookie },
-        payload: {
-          name: 'Weekly layer',
-          task_type: taskType,
-          params: { layer: 'Yehorivka RAAS v11' },
-          recurrence: '0 10 * * 6',
-        },
-      });
-      expect(res.statusCode).toBe(400);
-      const rows = await h.db
-        .select({ id: scheduledTasks.id })
-        .from(scheduledTasks)
-        .where(eq(scheduledTasks.serverId, serverId));
-      expect(rows).toEqual([]);
-    },
-  );
-
   it('creates a broadcast task', async () => {
     const cookie = await login();
     const serverId = await createServer(cookie);
@@ -673,53 +647,6 @@ describe('scheduled_tasks cascade', () => {
       .from(scheduledTasks)
       .where(eq(scheduledTasks.id, taskId));
     expect(remainingTasks).toHaveLength(0);
-  });
-});
-
-describe('scheduled_tasks rows of the removed layer task types', () => {
-  // Rows created before #206 stay in the table until a later migration removes them; the API
-  // must neither list nor let anyone edit them, since nothing executes them any more.
-  it('hides a legacy set_next_layer row from the list, history, PATCH and DELETE', async () => {
-    const cookie = await login();
-    const serverId = await createServer(cookie);
-    const [legacy] = await h.db
-      .insert(scheduledTasks)
-      .values({
-        serverId,
-        name: 'Legacy layer',
-        taskType: 'set_next_layer',
-        params: { layer: 'Yehorivka RAAS v11' },
-        recurrence: '0 10 * * 6',
-      })
-      .returning({ id: scheduledTasks.id });
-    if (!legacy) throw new Error('legacy scheduled_tasks insert returned no row');
-    await h.db
-      .insert(scheduledTaskRuns)
-      .values({ taskId: legacy.id, executedAt: new Date(), status: 'executed', detail: {} });
-
-    const list = await h.app.inject({
-      method: 'GET',
-      url: `/api/v1/servers/${serverId}/scheduled-tasks`,
-      headers: { cookie },
-    });
-    expect(list.json<{ tasks: unknown[] }>().tasks).toEqual([]);
-
-    const history = await h.app.inject({
-      method: 'GET',
-      url: `/api/v1/servers/${serverId}/scheduled-tasks/history`,
-      headers: { cookie },
-    });
-    expect(history.json<{ runs: unknown[] }>().runs).toEqual([]);
-
-    for (const method of ['PATCH', 'DELETE'] as const) {
-      const res = await h.app.inject({
-        method,
-        url: `/api/v1/servers/${serverId}/scheduled-tasks/${legacy.id}`,
-        headers: { cookie },
-        ...(method === 'PATCH' ? { payload: { enabled: false } } : {}),
-      });
-      expect(res.statusCode).toBe(404);
-    }
   });
 });
 

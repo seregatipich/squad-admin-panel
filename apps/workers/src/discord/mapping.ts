@@ -9,8 +9,7 @@ import type { EventEnvelope, EventType } from '@squad/shared-types';
  * Moderation actions and in-game reports have durable producers. The
  * `admin_login`, `drift_detected`, and `marked_player_joined` Discord types
  * remain intentionally unmapped until their producers publish a typed EVT-1
- * envelope rather than a live-bus or diagnostics-only record. Seeding sends no
- * notification (#206), so no event maps to `seed_needed`.
+ * envelope rather than a live-bus or diagnostics-only record.
  */
 const EVENT_TYPE_MAP: Partial<Record<EventType, DiscordEventType>> = {
   'server.crashed': 'server_crashed',

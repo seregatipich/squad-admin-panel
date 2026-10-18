@@ -78,7 +78,7 @@ describe('label maps', () => {
 
   it('translates known ledger types and falls back to the raw value', () => {
     expect(bonusTypeLabel('spend')).toBe('Списание');
-    expect(bonusTypeLabel('earn_seed')).toBe('Сид');
+    expect(bonusTypeLabel('earn_boost')).toBe('Буст');
     expect(bonusTypeLabel('mystery')).toBe('mystery');
   });
 });

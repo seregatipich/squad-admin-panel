@@ -1,5 +1,7 @@
 import {
+  SCHEDULED_TASK_TYPES,
   type ScheduledTaskParams,
+  type ScheduledTaskType,
   scheduledTaskRuns,
   scheduledTasks,
   servers,
@@ -48,14 +50,12 @@ function isInPast(scheduledAt: string): boolean {
 const hasOnlyServerToken = hasNoUnresolvedTokens(['{server}']);
 
 /**
- * Task types the panel schedules. Map rotation is edited only as `LayerRotation.cfg` in the
- * config editor (#206), so the `set_next_layer` / `change_layer` rows the `scheduled_tasks`
- * check constraint still admits are neither accepted, listed nor executed.
+ * Task types the panel schedules. Map rotation is not scheduled; it is edited only as
+ * `LayerRotation.cfg` in the config editor (#206).
  */
-const PANEL_TASK_TYPES = ['restart', 'broadcast'] as const;
-type PanelTaskType = (typeof PANEL_TASK_TYPES)[number];
+type PanelTaskType = ScheduledTaskType;
 
-const taskTypeSchema = z.enum(PANEL_TASK_TYPES);
+const taskTypeSchema = z.enum(SCHEDULED_TASK_TYPES);
 const paramsSchema = z.object({
   message: z.string().min(1).max(512).refine(hasOnlyServerToken, UNRESOLVED_TOKEN_ERROR).optional(),
   messages: z
@@ -113,11 +113,7 @@ interface ScheduledTaskOut {
   updated_at: string;
 }
 
-/** A `scheduled_tasks` row whose type the panel still schedules. */
-type PanelTaskRow = typeof scheduledTasks.$inferSelect & { taskType: PanelTaskType };
-
-/** Rows of the task types the panel schedules; see {@link PANEL_TASK_TYPES}. */
-const panelTaskTypeFilter = inArray(scheduledTasks.taskType, [...PANEL_TASK_TYPES]);
+type PanelTaskRow = typeof scheduledTasks.$inferSelect;
 
 function serialize(row: PanelTaskRow): ScheduledTaskOut {
   return {
@@ -227,11 +223,11 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       const server = await loadServer(req.params.id);
       if (!server) return reply.code(404).send({ error: 'not_found' });
 
-      const rows = (await app.db
+      const rows = await app.db
         .select()
         .from(scheduledTasks)
-        .where(and(eq(scheduledTasks.serverId, req.params.id), panelTaskTypeFilter))
-        .orderBy(desc(scheduledTasks.createdAt))) as PanelTaskRow[];
+        .where(eq(scheduledTasks.serverId, req.params.id))
+        .orderBy(desc(scheduledTasks.createdAt));
 
       const panelPermissions = requestUser(req).permissions.permissions;
       const squadPermissions = requestUser(req).permissions.squadPermissions;
@@ -276,7 +272,6 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
         .where(
           and(
             eq(scheduledTasks.serverId, req.params.id),
-            panelTaskTypeFilter,
             ...(from ? [gte(scheduledTaskRuns.executedAt, from)] : []),
             ...(to ? [lte(scheduledTaskRuns.executedAt, to)] : []),
           ),
@@ -376,7 +371,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
             })
             .returning();
           if (!inserted) throw new Error('scheduled_tasks insert returned no row');
-          created.push(inserted as PanelTaskRow);
+          created.push(inserted);
         }
         return created;
       });
@@ -413,13 +408,12 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       const server = await loadServer(req.params.id);
       if (!server) return reply.code(404).send({ error: 'not_found' });
 
-      const existing = (await app.db.query.scheduledTasks.findFirst({
+      const existing = await app.db.query.scheduledTasks.findFirst({
         where: and(
           eq(scheduledTasks.id, req.params.taskId),
           eq(scheduledTasks.serverId, req.params.id),
-          panelTaskTypeFilter,
         ),
-      })) as PanelTaskRow | undefined;
+      });
       if (!existing) return reply.code(404).send({ error: 'not_found' });
 
       const denied = taskTypeGuard(req, reply, existing.taskType);
@@ -481,11 +475,11 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       });
       if (cursor !== undefined) updateSet.lastExecutedAt = cursor;
 
-      const [row] = (await app.db
+      const [row] = await app.db
         .update(scheduledTasks)
         .set(updateSet)
         .where(eq(scheduledTasks.id, req.params.taskId))
-        .returning()) as PanelTaskRow[];
+        .returning();
       if (!row) throw new Error('scheduled_tasks update returned no row');
 
       req.auditSnapshots = {
@@ -509,13 +503,12 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       const server = await loadServer(req.params.id);
       if (!server) return reply.code(404).send({ error: 'not_found' });
 
-      const existing = (await app.db.query.scheduledTasks.findFirst({
+      const existing = await app.db.query.scheduledTasks.findFirst({
         where: and(
           eq(scheduledTasks.id, req.params.taskId),
           eq(scheduledTasks.serverId, req.params.id),
-          panelTaskTypeFilter,
         ),
-      })) as PanelTaskRow | undefined;
+      });
       if (!existing) return reply.code(404).send({ error: 'not_found' });
 
       const denied = taskTypeGuard(req, reply, existing.taskType);

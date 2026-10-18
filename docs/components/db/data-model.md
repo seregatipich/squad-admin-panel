@@ -20,13 +20,10 @@ All tables live in the `public` schema of Postgres 18+. The Drizzle schema in [`
 | `servers`, `server_settings`, `server_credentials` | `servers.ts`, ... | Managed Squad servers |
 | `player_weapon_stats`, `player_vehicle_stats`, `player_vehicle_kills` | `player-*.ts` | Dossier aggregates |
 | `whitelist_applications` | `whitelist-applications.ts` | Public whitelist/VIP application queue |
-| `ban_appeals` | `ban-appeals.ts` | Queue of the removed ban-appeal portal; kept for rollback only |
 | `vip_subscriptions` | `vip-subscriptions.ts` | Recurring VIP subscriptions paid in bonus points |
-| `seed_subscriptions` | `seed-subscriptions.ts` | Retired (#206): seed-notification opt-ins, no longer read or written; kept until the drop migration |
 | `geoip_settings` | `geoip-settings.ts` | Singleton MaxMind configuration |
 | `media_files`, `media_links` | `media-files.ts`, `media-links.ts` | Evidence store: stored videos/images and external links, attached to players, moderation actions, matches |
 | `media_timecodes` | `media-timecodes.ts` | Timecodes on a stored video: `offset_seconds numeric(8,1) >= 0`, `note` 1..200 chars, nullable `created_by_player_id` (null for an anonymous delegated upload); `ON DELETE CASCADE` with the media file. Only `kind = 'video'` files get rows (enforced by the api) |
-| `media_publications`, `media_publish_settings` | `media-publications.ts`, `media-publish-settings.ts` | Queue and settings of the removed media publisher (#206); nothing reads or writes them, kept for rollback until a drop migration |
 
 ## `audit_log`
 
@@ -87,9 +84,7 @@ Singleton (`CHECK (id = 1)`, constraint `panel_meta_singleton`) created by migra
 ## Queues and subscriptions
 
 - `whitelist_applications`: anyone may apply; a Steam-signed-in applicant files a `verified` application. Two partial unique indexes allow one `pending` application per SteamID64 per verification state, so an anonymous application for someone else's SteamID never blocks the owner. Approval grants a time-bounded role; expiry is handled by `worker-role-expirer` through `players.role_expires_at`.
-- Retired, kept only so the previous release can be rolled back to (#206): the tables `ban_appeals`, `game_votes` / `game_vote_ballots`, `map_vote_candidates` / `map_vote_picks`, `rotation_schedule` / `rotation_profiles`, `seed_schedule`, `seed_subscriptions`, `media_publications`, `media_publish_settings`, `issues` and `issue_*`, and the columns `economy_settings.k_seed` / `seed_threshold` / `seed_reward_*`, `roles.can_manage_issues` and `server_settings.map_vote_*` (no longer in the Drizzle schema since 0158). Nothing reads or writes them; the next migration drops them.
 - `vip_subscriptions`: currency is internal bonus points only (no payment provider). `price_bonuses` and `renews_every_days` are snapshots taken at creation and never re-read from `vip_tiers`. The `role-expirer` renewal tick charges the snapshot each period and extends `players.role_expires_at`; when the balance is short the row becomes `expired` and the role-expiry tick removes the role once the paid period ends. Cancelling sets `status`/`cancelled_at` only; the paid period is not clawed back.
-- `seed_subscriptions`: PK `(player_id, server_id, channel)`, removed with the player or server.
 
 ## `geoip_settings`
 

@@ -270,7 +270,7 @@ describe('MeBrowser', () => {
               {
                 id: 0,
                 amount: 5,
-                type: 'earn_seed',
+                type: 'earn_online',
                 reference_type: null,
                 comment: null,
                 created_at: '2026-07-25T10:00:00.000Z',

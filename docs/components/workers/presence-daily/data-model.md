@@ -10,7 +10,7 @@ Every function runs its writes in one transaction (`sql.begin`), so a failure le
 | `players` | both | `total_time_played_seconds` from `player_sessions.duration_seconds`; `bonus_balance` from accrual deltas. |
 | `server_daily_stats` | `recomputeServerDailyStats` | Window deleted and re-inserted: one row per non-deleted server per day, including idle days. Columns: `packages/db/src/schema/server-daily-stats.ts` and the function header. Averages are time-weighted over the elapsed part of the day; peaks are exact maxima. |
 | `player_coplay` | `recomputeCoplayWindow`, `recomputeCoplayForAllSessions` | One row per unordered pair (`player_a_id < player_b_id`), server and UTC day; unchanged buckets are not rewritten. |
-| `bonus_transactions` | `accrueDailyBonuses` | Types `earn_online`, `earn_boost` (a recompute also replaces a retired `earn_seed` row of the day), `reference_type = 'daily_presence'`, `reference_id = <day>`; `adjust` rows when a shrinking accrual exceeds the balance. Not audited. |
+| `bonus_transactions` | `accrueDailyBonuses` | Types `earn_online`, `earn_boost`, `reference_type = 'daily_presence'`, `reference_id = <day>`; `adjust` rows when a shrinking accrual exceeds the balance. Not audited. |
 
 ## Tables read
 

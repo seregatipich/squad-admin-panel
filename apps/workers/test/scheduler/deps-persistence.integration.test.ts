@@ -215,14 +215,9 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
       const enabled = await createTask(serverId, { params: { messages: ['a', 'b'] } });
       const disabled = await createTask(serverId, { enabled: false });
       const onDeleted = await createTask(deletedServer, {});
-      // Removed in #206: still admitted by the check constraint, never loaded.
-      const legacyLayer = await createTask(serverId, {
-        taskType: 'set_next_layer',
-        params: { layer: 'Gorodok_RAAS_v1' },
-      });
 
       const loaded = (await loadEnabledScheduledTasks(db)).filter((task) =>
-        [enabled, disabled, onDeleted, legacyLayer].includes(task.id),
+        [enabled, disabled, onDeleted].includes(task.id),
       );
 
       expect(loaded).toHaveLength(1);

@@ -60,7 +60,7 @@ SELECT count(*) AS ghost_match_players_must_be_0
 DELETE FROM matches WHERE id IN (SELECT ghost_id FROM ghost_pairs);
 ```
 
-`match_players` and `map_vote` rows of a deleted match cascade; abort if `ghost_match_players_must_be_0` is not 0 (the roster filter keeps ghosts empty, `filterRosterByPlaySeconds`). `events` rows with `correlation_id` of a ghost are append-only history and stay; filter in readers if they matter. Rehearsal: two ghost/real pairs, one orphan ghost and one open round: 2 pairs found, 2 rows updated, 2 ghosts deleted, the orphan kept.
+`match_players` rows of a deleted match cascade; abort if `ghost_match_players_must_be_0` is not 0 (the roster filter keeps ghosts empty, `filterRosterByPlaySeconds`). `events` rows with `correlation_id` of a ghost are append-only history and stay; filter in readers if they matter. Rehearsal: two ghost/real pairs, one orphan ghost and one open round: 2 pairs found, 2 rows updated, 2 ghosts deleted, the orphan kept.
 
 ## B. Close the rounds whose end was lost (#186)
 
