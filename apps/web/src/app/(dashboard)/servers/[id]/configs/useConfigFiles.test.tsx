@@ -69,8 +69,8 @@ describe('useConfigFiles', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('stops refreshing on tab return after a hard failure (no config tree)', async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(json({ error: 'external_server' }, 409)));
+  it('stops refreshing on tab return after a hard failure (no such route)', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(json({ error: 'not_found' }, 404)));
     vi.stubGlobal('fetch', fetchMock);
     const onError = vi.fn();
     renderHook(() => useConfigFiles('srv-1', onError));
@@ -81,6 +81,34 @@ describe('useConfigFiles', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports an external server as unavailable, not as an error to retry', async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(json({ error: 'external_server', message: 'x' }, 409)),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const onError = vi.fn();
+    const { result } = renderHook(() => useConfigFiles('srv-1', onError));
+
+    await waitFor(() => expect(result.current.unavailable).toBe('external'));
+    act(() => setVisibility('visible'));
+    await act(async () => {});
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a caller without config:view as forbidden', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(json({ error: 'forbidden' }, 403))),
+    );
+    const onError = vi.fn();
+    const { result } = renderHook(() => useConfigFiles('srv-1', onError));
+
+    await waitFor(() => expect(result.current.unavailable).toBe('forbidden'));
+    expect(onError).not.toHaveBeenCalled();
   });
 
   it('stops listening for tab returns after unmount', async () => {

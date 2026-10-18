@@ -1,10 +1,10 @@
 'use client';
 import type { OnMount } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor/editor/editor.api';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, InlineBanner, TextInput } from '@/components/ui';
 import { type Eol, mixedEolNotice } from './config-model';
-import { MonacoEditor } from './monaco';
+import { MonacoDiff, MonacoEditor } from './monaco';
 
 // `monaco-editor`'s package entry has broken declarations (everything resolves to an
 // error type), so the types come from its `editor.api` module.
@@ -15,8 +15,11 @@ type MonacoInstance = typeof Monaco;
  * Просмотр и правка одного файла конфигурации.
  *
  * Файл открывается только для чтения; правка включается кнопкой «Изменить». Панель
- * сохранения видна лишь в режиме правки.
+ * сохранения видна лишь в режиме правки. «Показать изменения» заменяет редактор сравнением
+ * сохранённого текста с правками, чтобы перед записью в живой сервер было видно, что именно
+ * уйдёт на диск; «К правке» возвращает редактор.
  *
+ * @param savedContent Текст файла, каким он сохранён (левая сторона сравнения).
  * @param editing Правка разрешена оператором для текущего файла.
  * @param onStartEditing Снять режим только для чтения.
  * @param saving Идёт сохранение: редактор заперт, чтобы набранное за время запроса
@@ -36,6 +39,7 @@ type MonacoInstance = typeof Monaco;
  */
 export function EditorView(props: {
   content: string;
+  savedContent: string;
   eol: Eol;
   mixedEol: boolean;
   mixedEolAcknowledged: boolean;
@@ -82,6 +86,13 @@ export function EditorView(props: {
   }, [applyEol]);
 
   const notice = props.mixedEol ? mixedEolNotice(props.eol) : null;
+  const [reviewRequested, setReviewRequested] = useState(false);
+  // Without edits there is nothing to compare; the review closes by itself after a save or
+  // «Отмена», and the next edit starts in the editor again.
+  const reviewing = reviewRequested && props.dirty && props.editing;
+  useEffect(() => {
+    if (!props.dirty) setReviewRequested(false);
+  }, [props.dirty]);
 
   return (
     <>
@@ -109,6 +120,13 @@ export function EditorView(props: {
             maxLength={500}
             className="flex-1"
           />
+          <Button
+            variant="ghost"
+            onClick={() => setReviewRequested(!reviewing)}
+            disabled={!props.dirty || props.saving}
+          >
+            {reviewing ? 'К правке' : 'Показать изменения'}
+          </Button>
           <Button onClick={props.onDiscard} disabled={props.saving}>
             Отмена
           </Button>
@@ -122,7 +140,25 @@ export function EditorView(props: {
           </Button>
         </div>
       ) : null}
-      <div className="relative">
+      {reviewing ? (
+        <div data-testid="pending-changes-diff">
+          <MonacoDiff
+            height="65vh"
+            language="ini"
+            theme="vs-dark"
+            original={props.savedContent}
+            modified={props.content}
+            options={{
+              readOnly: true,
+              minimap: { enabled: false },
+              fontSize: 13,
+              renderSideBySide: true,
+              scrollBeyondLastLine: false,
+            }}
+          />
+        </div>
+      ) : null}
+      <div className={reviewing ? 'hidden' : 'relative'}>
         <MonacoEditor
           height="65vh"
           defaultLanguage="ini"

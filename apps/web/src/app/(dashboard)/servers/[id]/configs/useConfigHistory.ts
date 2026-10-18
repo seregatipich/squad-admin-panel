@@ -1,11 +1,20 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api';
-import { type BlameResponse, describeConfigError, type Tab, type Version } from './config-model';
+import {
+  type BlameResponse,
+  decodeFile,
+  describeConfigError,
+  type Tab,
+  type Version,
+} from './config-model';
 
 /**
  * Version history, blame and the version-versus-current diff of the open file.
- * History and blame load when their tab is opened.
+ * History and blame load when their tab is opened. A version opened for the diff is decoded
+ * like the editor text (`decodeFile`: no BOM, one EOL), because the other side of the diff is
+ * the editor's saved text; comparing raw bytes would mark the first line of every BOM file
+ * (Squad ships `Server.cfg` with one) and every CRLF line as changed.
  *
  * @param serverId Server owning the file.
  * @param selected Name of the open file.
@@ -63,7 +72,7 @@ export function useConfigHistory(
         const j = await apiFetch<{ content: string }>(
           `/api/v1/servers/${serverId}/configs/${selected}/versions/${versionId}`,
         );
-        setDiffFromContent(j.content);
+        setDiffFromContent(decodeFile(j.content).text);
         setDiffFrom(versionId);
       } catch (e) {
         onError(describeConfigError(e));
