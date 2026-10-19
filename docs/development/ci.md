@@ -32,7 +32,7 @@ All runners share `actions-runners.slice` (CPUQuota 500 %, MemoryMax 8G, Nice 10
 | Job | Steps |
 |---|---|
 | `checks` | on a push, fail unless the SHA is an ancestor of `origin/dev`; gitleaks (pinned version + sha256); actionlint and zizmor (digest-pinned images, `--min-severity medium`) over `.github`; `biome check --error-on-warnings`; `turbo run typecheck`; `lint:types`; `solve:issues:test`; [`scripts/test-repo-contracts.sh`](../../scripts/test-repo-contracts.sh); warn-only `pnpm audit --prod --audit-level=high`; Go bridge `go vet`, `go test -race`, `govulncheck`, static-link check; `docker buildx bake default` tagged `squad-ci/<image>:<sha>` and [`scripts/smoke-test-images.sh`](../../scripts/smoke-test-images.sh); the backup/restore round trip ([`scripts/test-backup-restore.sh`](../../scripts/test-backup-restore.sh)); Stryker on `packages/shared-config` only when it changed in the pushed range (always on a dispatch) |
-| `test` | Postgres and Redis service containers (the digests `docker/compose.stand.yml` deploys, on tmpfs, `fsync` off, CPU/memory capped); applies the migrations, then `pnpm test:cov` and `pnpm test:scripts` |
+| `test` | Postgres and Redis service containers (the digests `docker/compose.stand.yml` deploys, on tmpfs, `fsync` off, CPU/memory capped); applies the migrations, then `pnpm test:cov` and `pnpm test:scripts`, and writes the [weapon icon coverage](../components/web/game-assets.md#coverage-report) of the frozen snapshot into the run summary |
 
 There are no shards, artifacts or gate job: each package's coverage thresholds apply to its whole suite inside `test:cov`. [`.github/actionlint.yaml`](../../.github/actionlint.yaml) declares the runner labels.
 
