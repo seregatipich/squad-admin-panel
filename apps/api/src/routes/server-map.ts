@@ -55,7 +55,7 @@ async function readRconStatus(redis: Redis, serverId: string): Promise<RconStatu
  * apps/workers/src/rcon/supervisor.ts) against the layer catalog for
  * map/gamemode/deprecated metadata.
  *
- * The three POST actions require the `changemap` squad permission, enqueue
+ * The three POST actions require the `changemap` squad permission and the `server:change_map` panel key, enqueue
  * an RCON operator command via the worker-rcon command queue, write an audit
  * entry with the layer in the payload, and publish `server.map.changed` on
  * the live-bus for an instant widget refresh (the ≤30s RCON poll is the
@@ -107,6 +107,7 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
     {
       schema: { params: serverIdParams, body: mapActionBody },
       config: {
+        permissions: ['server:change_map'],
         squadPermissions: ['changemap'],
         audit: { action: 'server.map.set_next', resource: 'server' },
       },
@@ -158,6 +159,7 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
     {
       schema: { params: serverIdParams, body: mapActionBody },
       config: {
+        permissions: ['server:change_map'],
         squadPermissions: ['changemap'],
         audit: { action: 'server.map.change', resource: 'server' },
       },
@@ -207,6 +209,7 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
     {
       schema: { params: serverIdParams },
       config: {
+        permissions: ['server:change_map'],
         squadPermissions: ['changemap'],
         audit: { action: 'server.map.end_match', resource: 'server' },
       },

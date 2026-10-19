@@ -285,6 +285,13 @@ describeIfDb('intern reads the player-card history', () => {
       ['POST', '/api/v1/servers/SERVER/broadcast', 'server:message'],
       ['POST', '/api/v1/servers/SERVER/squads/1/message?team_id=1', 'server:message'],
       ['POST', '/api/v1/servers/SERVER/players/PLAYER/message', 'server:message'],
+      ['POST', '/api/v1/servers/SERVER/map/next', 'server:change_map'],
+      ['POST', '/api/v1/servers/SERVER/map/change', 'server:change_map'],
+      ['POST', '/api/v1/servers/SERVER/map/end-match', 'server:change_map'],
+      ['PUT', '/api/v1/servers/SERVER/seeding-settings', 'server:seeding_settings'],
+      ['POST', '/api/v1/servers/SERVER/players/PLAYER/team-change', 'server:squad_actions'],
+      ['POST', '/api/v1/servers/SERVER/players/PLAYER/remove-from-squad', 'server:squad_actions'],
+      ['POST', '/api/v1/servers/SERVER/squads/1/1/disband', 'server:squad_actions'],
     ])('is refused %s %s (%s)', async (method, template, key) => {
       const url = template.replace('SERVER', serverId).replace('PLAYER', suspect);
       const asIntern = await h.app.inject({
@@ -303,6 +310,41 @@ describeIfDb('intern reads the player-card history', () => {
         payload: method === 'GET' ? undefined : {},
       });
       expect(asOwner.statusCode, `${key} control`).not.toBe(403);
+    });
+
+    // The Squad-gated keys follow their Squad permission in derived mode (#213): a role that holds
+    // `changemap`, `manageserver` and `forceteamchange` gets the three panel keys without any row.
+    it('derives the map, seeding and squad-action keys from their Squad permissions', async () => {
+      const before = await get(moderatorCookie, '/api/v1/me');
+      expect(before.json<{ permissions: string[] }>().permissions).not.toEqual(
+        expect.arrayContaining(['server:change_map']),
+      );
+      const opsRoleId = await seedRole(h.db, { panelAccess: true });
+      await h.db.insert(roleSquadPermissions).values(
+        ['changemap', 'manageserver', 'forceteamchange'].map((key) => ({
+          roleId: opsRoleId,
+          squadPermissionKey: key,
+        })),
+      );
+      const opsCookie = await loginAs(
+        h,
+        await seedPlayer(h.db, { name: 'Derived Ops Moderator', roleId: opsRoleId }),
+      );
+      const me = await get(opsCookie, '/api/v1/me');
+      expect(me.json<{ permissions: string[] }>().permissions).toEqual(
+        expect.arrayContaining([
+          'server:change_map',
+          'server:seeding_settings',
+          'server:squad_actions',
+        ]),
+      );
+      const res = await h.app.inject({
+        method: 'POST',
+        url: `/api/v1/servers/${serverId}/map/change`,
+        headers: { cookie: opsCookie },
+        payload: {},
+      });
+      expect(res.statusCode).toBe(400);
     });
 
     // A role in derived mode keeps messaging: it holds `server:message` as soon as it holds Squad `chat`.
