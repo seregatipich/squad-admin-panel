@@ -5,7 +5,12 @@
 # the EXACT dump commands the docker/compose.yml backup service runs in its
 # PRE_COMMANDS, backs them up with restic, simulates `docker compose down -v` by
 # destroying the databases, then restores from the latest snapshot into a fresh
-# Postgres + Redis and asserts the seeded data survived. Prints PASS/FAIL and
+# Postgres + Redis and asserts the seeded data survived. It then runs the
+# image's own scheduled backup script with the backup service's rendered
+# environment, mounts and healthcheck: a failed run releases its lock and keeps
+# the last good dump, an overlapping run is skipped, a stale snapshot turns the
+# healthcheck unhealthy, and server config directories restore from a snapshot
+# (#208). Needs node to read the rendered compose JSON. Prints PASS/FAIL and
 # exits non-zero on any mismatch. All containers (and their anonymous volumes),
 # the network, and the temp dir are removed on exit — `docker rm -fv`, not
 # `-f` alone, since postgres/redis declare a VOLUME for their data dir and a
@@ -25,6 +30,7 @@ SFX="infra8-$$-$RANDOM"
 NET="net-${SFX}"
 PG1="pg1-${SFX}"; PG2="pg2-${SFX}"
 RD1="rd1-${SFX}"; RD2="rd2-${SFX}"
+BK="bk-${SFX}"
 TOOL_IMG="squad-panel/restic:citest-${SFX}"
 PG_IMG="postgres:18-alpine"
 RD_IMG="redis:8-alpine"
@@ -51,8 +57,13 @@ fail() { printf '\n%bFAIL:%b %s\n' "${C_RED}${C_BOLD}" "${C_RST}" "$1" >&2; exit
 
 cleanup() {
   local code=$?
-  docker rm -fv "$PG1" "$PG2" "$RD1" "$RD2" >/dev/null 2>&1 || true
+  docker rm -fv "$PG1" "$PG2" "$RD1" "$RD2" "$BK" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
+  # The containers write root-owned directories into $TMP (the dumps, the
+  # restic repositories, the scheduled run's 0700 staging tree) that the
+  # runner's user cannot delete; empty it as root through the image first.
+  docker run --rm --entrypoint /bin/sh -v "$TMP:/scratch" "$TOOL_IMG" \
+    -c 'rm -rf /scratch/* /scratch/.[!.]*' >/dev/null 2>&1 || true
   docker image rm --force "$TOOL_IMG" >/dev/null 2>&1 || true
   rm -rf "$TMP" >/dev/null 2>&1 || true
   return "$code"
@@ -250,6 +261,119 @@ got_log3="$(tr -d '[:space:]' < "$log3_restored")"
   || fail "archived log content not restored (got '${got_log3}', want '${LOG3_VALUE}')"
 ok "LOG-3 archived log restored from snapshot"
 
+# ── the scheduled run, with the backup service's real configuration (#208) ──
+# The image's own /usr/local/bin/backup, as go-cron runs it every night, with
+# the environment, mounts and healthcheck Compose renders for the backup
+# service. A failed run must neither leave the lock that makes every later run
+# skip itself nor truncate the last good dump, and the healthcheck must turn
+# unhealthy once the last successful snapshot is too old.
+step "Rendering the backup service from docker/compose.yml"
+env -i PATH="$PATH" HOME="${HOME:-/tmp}" DATA_DIR=/srv/panel-data PANEL_GID=986 JOURNAL_GID=998 \
+  POSTGRES_PASSWORD=admin APP_ENCRYPTION_KEY=render SESSION_SECRET=render PANEL_DB_USER=panel_app \
+  PANEL_DB_PASSWORD=render REDIS_PASSWORD="$REDIS_PW" REDIS_SIDECAR_PASSWORD=render RESTIC_PASSWORD=citest \
+  docker compose -f docker/compose.yml --profile backup config --format json > "$TMP/stack.json" \
+  || fail "docker compose config failed for docker/compose.yml"
+# Prints one field of the rendered backup service with Compose's `$$` escape
+# undone: `env KEY`, `healthcheck` (the CMD-SHELL script) or `target PATH`
+# (the source of the mount at PATH).
+backup_service() {
+  node -e '
+    const service = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).services.backup;
+    const [field, key] = process.argv.slice(2);
+    const value =
+      field === "env" ? service.environment[key]
+      : field === "healthcheck" ? service.healthcheck.test[1]
+      : (service.volumes.find((volume) => volume.target === key) ?? {}).source;
+    if (value == null) process.exit(1);
+    process.stdout.write(String(value).replaceAll("$$", "$"));
+  ' "$TMP/stack.json" "$@"
+}
+SOURCES="$(backup_service env RESTIC_BACKUP_SOURCES)" || fail "backup has no RESTIC_BACKUP_SOURCES"
+HEALTH="$(backup_service healthcheck)" || fail "backup has no healthcheck"
+backup_env=()
+for key in PRE_COMMANDS POST_COMMANDS_SUCCESS POST_COMMANDS_EXIT RESTIC_FORGET_ARGS \
+  BACKUP_LAST_SUCCESS_MARKER BACKUP_MAX_AGE_HOURS; do
+  # A key the service does not set is left unset, as in the real container;
+  # the steps below fail on whatever its absence breaks.
+  if value="$(backup_service env "$key")"; then backup_env+=(-e "$key=$value"); fi
+done
+ok "sources: $SOURCES"
+
+step "Starting a backup container with the rendered configuration"
+SCHED="$TMP/scheduled"
+CONFIG_SERVER_ID="019dbaa5-5678-7abc-8def-0123456789ab"
+CONFIG_VALUE="ServerName=\"INFRA8-config-$RANDOM\""
+mkdir -p "$SCHED/repo" "$SCHED/dump" "$SCHED/media" "$SCHED/configs/${CONFIG_SERVER_ID}/ServerConfig"
+printf '%s\n' "$CONFIG_VALUE" > "$SCHED/configs/${CONFIG_SERVER_ID}/ServerConfig/Server.cfg"
+docker run -d --name "$BK" --network "$NET" --entrypoint /bin/sh \
+  -e RESTIC_REPOSITORY=/backup/repo -e RESTIC_PASSWORD=citest -e POSTGRES_PASSWORD=admin \
+  -e REDISCLI_AUTH="$REDIS_PW" -e RESTIC_BACKUP_SOURCES="$SOURCES" -e BACKUP_CHECK_WEEKDAY=every \
+  "${backup_env[@]}" \
+  -v "$SCHED/repo:/backup" -v "$SCHED/dump:/data" -v "$SCHED/media:/media:ro" \
+  -v "$SCHED/configs:/servers/configs:ro" \
+  "$TOOL_IMG" -c 'exec tail -f /dev/null' >/dev/null
+docker exec "$BK" restic init >/dev/null || fail "restic init failed in the backup container"
+snapshot_count() { docker exec "$BK" restic snapshots --json | node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(0, "utf8")).length))'; }
+dump_digest() { docker exec "$BK" sha256sum /data/postgres/admin.dump | cut -d' ' -f1; }
+ok "container $BK on $NET"
+
+step "A scheduled run takes a snapshot"
+docker exec "$BK" /usr/local/bin/backup > "$TMP/run1.log" 2>&1 || { cat "$TMP/run1.log" >&2; fail "the first scheduled run failed"; }
+docker exec "$BK" test -s /data/postgres/admin.dump || fail "the first run left no admin.dump"
+GOOD_DUMP="$(dump_digest)"
+[ "$(snapshot_count)" = 1 ] || fail "the first run took no snapshot"
+docker exec "$BK" test ! -e /run/lock/backup.lock || fail "a successful run left its lock behind"
+ok "snapshot 1 taken, lock released"
+
+step "A run whose pg_dump fails (database unreachable) leaves no lock and keeps the last good dump"
+docker network disconnect "$NET" "$BK"
+if docker exec "$BK" /usr/local/bin/backup > "$TMP/run2.log" 2>&1; then
+  cat "$TMP/run2.log" >&2
+  fail "a run without a reachable database exited 0"
+fi
+grep -q 'pg_dump: error' "$TMP/run2.log" || { cat "$TMP/run2.log" >&2; fail "the failed run did not fail in pg_dump"; }
+problems=""
+docker exec "$BK" test ! -e /run/lock/backup.lock || problems+=" the failed run left /run/lock/backup.lock, so every later run would skip itself;"
+[ "$(dump_digest)" = "$GOOD_DUMP" ] || problems+=" the failed pg_dump replaced the last good admin.dump;"
+[ -z "$problems" ] || fail "${problems%;}"
+docker network connect "$NET" "$BK"
+ok "lock released, admin.dump unchanged"
+
+step "The next run is not skipped and takes a snapshot"
+docker exec "$BK" /usr/local/bin/backup > "$TMP/run3.log" 2>&1 || { cat "$TMP/run3.log" >&2; fail "the run after a failed one did not succeed"; }
+grep -q 'Backup already running' "$TMP/run3.log" && fail "the run after a failed one was skipped as already running"
+[ "$(snapshot_count)" = 2 ] || fail "the run after a failed one took no snapshot"
+ok "snapshot 2 taken"
+
+step "A run that overlaps a running one is skipped and leaves that run's lock alone"
+docker exec "$BK" touch /run/lock/backup.lock
+if docker exec "$BK" /usr/local/bin/backup > "$TMP/run4.log" 2>&1; then fail "an overlapping run exited 0"; fi
+grep -q 'Backup already running' "$TMP/run4.log" || { cat "$TMP/run4.log" >&2; fail "an overlapping run was not skipped"; }
+docker exec "$BK" test -e /run/lock/backup.lock || fail "a skipped run removed the lock of the run in progress"
+docker exec "$BK" rm -f /run/lock/backup.lock
+ok "skipped; the running job's lock is intact"
+
+step "The healthcheck follows the age of the last successful snapshot"
+docker exec "$BK" sh -c "$HEALTH" >/dev/null || fail "healthcheck unhealthy right after a successful snapshot"
+sleep 1
+stale_output="$(docker exec -e BACKUP_MAX_AGE_HOURS=0 "$BK" sh -c "$HEALTH" 2>&1)" \
+  && fail "healthcheck stayed healthy with a snapshot older than BACKUP_MAX_AGE_HOURS"
+[[ "$stale_output" == *BACKUP_STALE* ]] || fail "a stale snapshot printed no BACKUP_STALE line (got '${stale_output}')"
+ok "healthy when fresh, BACKUP_STALE when older than the limit"
+
+step "Server config directories are in the snapshot and restore one by one"
+CONFIGS_SOURCE="$(backup_service target /servers/configs)" || fail "backup does not mount /servers/configs"
+[ "$CONFIGS_SOURCE" = /srv/panel-data/servers/configs ] \
+  || fail "/servers/configs is mounted from '$CONFIGS_SOURCE', not \${DATA_DIR}/servers/configs"
+docker exec "$BK" restic ls latest | grep -x "/servers/configs/${CONFIG_SERVER_ID}/ServerConfig/Server.cfg" >/dev/null \
+  || fail "the snapshot does not hold /servers/configs/${CONFIG_SERVER_ID}/ServerConfig/Server.cfg"
+docker exec "$BK" restic restore latest --target /tmp/configs-restore --include "/servers/configs/${CONFIG_SERVER_ID}" >/dev/null \
+  || fail "restoring the server config directory failed"
+got_config="$(docker exec "$BK" cat "/tmp/configs-restore/servers/configs/${CONFIG_SERVER_ID}/ServerConfig/Server.cfg")"
+[ "$got_config" = "$CONFIG_VALUE" ] || fail "server config not restored (got '${got_config}', want '${CONFIG_VALUE}')"
+docker rm -fv "$BK" >/dev/null
+ok "Server.cfg restored from the snapshot"
+
 # ── reclaim the restored stack up front (the EXIT trap below is now a no-op
 # for containers, and still handles the network + temp dir) ─────────────────
 step "Reclaiming the restored stack and asserting no anonymous volumes leaked"
@@ -257,5 +381,5 @@ docker rm -fv "$PG2" "$RD2" >/dev/null
 docker volume inspect "$PG2_VOL" >/dev/null 2>&1 && fail "docker rm -fv leaked PG2's anonymous volume ($PG2_VOL)"
 ok "restored postgres + redis removed (including anonymous volumes)"
 
-printf '\n%bPASS%b — backup → down -v → restore round-trip verified for Postgres, Redis, and LOG-3 archived logs.\n' \
+printf '\n%bPASS%b — backup → down -v → restore round-trip verified for Postgres, Redis, LOG-3 archived logs and server configs; failed scheduled runs recover.\n' \
   "${C_GREEN}${C_BOLD}" "${C_RST}"

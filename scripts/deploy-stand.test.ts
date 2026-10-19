@@ -480,6 +480,90 @@ describe('the stand host release deploy', { concurrency: true }, () => {
     );
   });
 
+  // regression (#208): the deploy ran `up` without the backup profile, so Compose never
+  // recreated the backup container; it kept a configuration from before the `data` network,
+  // could not resolve postgres, and every nightly backup failed for five days.
+  it('enables the backup profile on every compose call when a restic password is set, and only then', async () => {
+    const stand = `APP_DOMAIN=stand.example\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=t\n${STAND_SECRETS}`;
+    const env = {
+      DOCKER_IDS_AFTER: 'postgres p1,redis r1,api a2,web w2,caddy c2,worker-rcon k2',
+      COMPOSE_PROFILES: 'backup',
+    };
+    const composeCalls = (fixture: DeployFixture) =>
+      dockerCommands(fixture.log).filter((line) => line.startsWith(`${COMPOSE}|`));
+
+    const configured = deployFixture();
+    writeFileSync(
+      path.join(configured.root, '.env.stand'),
+      `${stand}RESTIC_PASSWORD="${'a'.repeat(64)}"\n`,
+    );
+    const withBackups = await deploy(configured, env);
+    assert.equal(withBackups.status, 0, withBackups.stderr);
+    assert.ok(
+      composeCalls(configured).includes(`${COMPOSE}|--profile|backup|up|-d|--remove-orphans`),
+    );
+    assert.deepEqual(
+      composeCalls(configured).filter((line) => !line.startsWith(`${COMPOSE}|--profile|backup|`)),
+      [],
+    );
+
+    // COMPOSE_PROFILES in the caller's shell must not switch the profile on behind the check.
+    const unconfigured = deployFixture();
+    writeFileSync(path.join(unconfigured.root, '.env.stand'), stand);
+    const withoutBackups = await deploy(unconfigured, env);
+    assert.equal(withoutBackups.status, 0, withoutBackups.stderr);
+    assert.ok(composeCalls(unconfigured).includes(`${COMPOSE}|up|-d|--remove-orphans`));
+    assert.equal(
+      composeCalls(unconfigured).some((line) => line.includes('|--profile|')),
+      false,
+    );
+  });
+
+  it('waits for a recreated backup service to run, not to be healthy, and warns while it is unhealthy', async () => {
+    const fixture = deployFixture();
+    writeFileSync(
+      path.join(fixture.root, '.env.stand'),
+      `APP_DOMAIN=stand.example\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=t\n${STAND_SECRETS}RESTIC_PASSWORD=${'b'.repeat(64)}\n`,
+    );
+    const result = await deploy(fixture, {
+      DOCKER_IDS_BEFORE: 'postgres p1,redis r1,api a1,web w1,caddy c1,worker-rcon k1,backup b1',
+      DOCKER_IDS_AFTER: 'postgres p1,redis r1,api a1,web w1,caddy c1,worker-rcon k1,backup b2',
+      DOCKER_HEALTH: 'postgres running healthy,api running healthy,backup running unhealthy',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Recreated: backup;/);
+    assert.match(
+      result.stderr,
+      /warning: the backup service is running\/unhealthy: no recent snapshot.*BACKUP_STALE/,
+    );
+    assert.match(result.stdout, /is live/);
+
+    const healthy = deployFixture();
+    writeFileSync(
+      path.join(healthy.root, '.env.stand'),
+      `APP_DOMAIN=stand.example\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=t\n${STAND_SECRETS}RESTIC_PASSWORD=${'b'.repeat(64)}\n`,
+    );
+    const quiet = await deploy(healthy, {
+      DOCKER_HEALTH: 'postgres running healthy,api running healthy,backup running healthy',
+    });
+    assert.equal(quiet.status, 0, quiet.stderr);
+    assert.doesNotMatch(quiet.stderr, /the backup service is/);
+  });
+
+  it('still fails when a recreated backup service does not run at all', async () => {
+    const fixture = deployFixture();
+    writeFileSync(
+      path.join(fixture.root, '.env.stand'),
+      `APP_DOMAIN=stand.example\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=t\n${STAND_SECRETS}RESTIC_PASSWORD=${'b'.repeat(64)}\n`,
+    );
+    const result = await deploy(fixture, {
+      DOCKER_IDS_AFTER: 'postgres p1,redis r1,api a1,web w1,caddy c1,worker-rcon k1,backup b2',
+      DOCKER_HEALTH: 'postgres running healthy,api running healthy,backup restarting unhealthy',
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /not ready after 3s: backup\(restarting\/unhealthy\)/);
+  });
+
   describe('the stand secrets', () => {
     /** The value of KEY in the fixture's .env.stand. */
     function envValue(fixture: DeployFixture, key: string): string {
