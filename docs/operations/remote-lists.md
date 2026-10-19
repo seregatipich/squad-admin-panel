@@ -57,4 +57,37 @@ Both appear in the events journal (kinds «Бан зафиксирован в л
 - RNSquadJS reads only the local `Admins.cfg`. A server with the sidecar keeps the config-sync segment until the sidecar can read the remote list.
 - The URL is a credential: it ends up in the game's logs and config files. Keep the config file's permissions tight, revoke and recreate the token if the file leaks.
 
+## What the game does with the local `Bans.cfg` (Training experiments, 2026-10-19)
+
+Run on the Training server only (game v10.6.2), empty of players throughout (`ListPlayers` before every step), with no production server touched. File reads were observed at the syscall level (`bpftrace` on `openat` of the game process), not inferred from the log. Ids below are synthetic or masked. Issue references: #197, #198, #199, #200 and the parent #196 (experiments E1-E4, E7, E-EOS).
+
+**Verified**
+
+| Question | Observation |
+|---|---|
+| Does `AdminReloadServerConfig` read `Bans.cfg`? | **No.** It re-opens `Admins.cfg`, `RemoteAdminListHosts.cfg`, the rotation, vote, mods and custom-option files and logs `Reloading server config...` plus the admin-list fetch, but never opens `Bans.cfg` or `RemoteBanListHosts.cfg`. The reply `Reloading server config...` therefore says nothing about bans: editing `Bans.cfg` and reloading cannot lift a ban held in the game's memory, for a SteamID64 line or an EOS line alike (the file is not read at all). |
+| When is `Bans.cfg` read? | At **server start** and at **every match start** (`AdminRestartMatch` was used to trigger one; the same read happens together with the `Remote Ban List ... Received` / `Loaded N Unique Bans` lines). A match start opens `Admins.cfg`, `Bans.cfg`, `RemoteAdminListHosts.cfg`, `RemoteBanListHosts.cfg`, `ServerMessages.cfg`. |
+| Does the game watch the files or keep them open? | No. The game process had no inotify instance and no open descriptor on any `.cfg`; it opens a file by absolute path, reads it and closes it. A file replaced by rename is picked up like any other at the next read. |
+| What does the game log for the local list? | **Nothing.** There is no `Loaded N bans` line for `Bans.cfg` (only for the remote and global lists), no line when a line was added or removed by hand, and no warning for a malformed line (tested with a local-form EOS line with a future expiry, a bare SteamID64 line and a line of plain text; the next match start logged nothing about any of them). The panel cannot confirm a `Bans.cfg` edit from the game log. |
+| Does the game rewrite the file on read? | No. Across a reload, six match starts and a service restart the game left the `sha256`, inode and mtime of the Training `Bans.cfg` as they were (the only change was a temporary hand edit, which the next match start did not alter). Its mtime (2026-09-30) is also older than the restarts of 10-13, 10-15, 10-16 and 10-19. |
+| Does the game prune expired lines? | No. All 17 lines of the Training `Bans.cfg` expired between 2026-09-25 and 2026-09-30 and are still present after those restarts. Whether an expired line is ignored when a player joins needs a player (the remote list drops them, see above). |
+| Shape of lines the game wrote itself | 17 lines, all `N/A Banned:<32-hex EOS id>:<unix expiry> //Automatic Teamkill Kick`: EOS ids only, no SteamID64, `N/A` as the admin name. The game **appends without de-duplicating**: 17 lines carry 15 distinct ids (one id three times), so an unban has to remove every line of the id. |
+| Can RCON ban an id that is not connected? | No. `AdminBan "<EOS id>"`, `AdminBan "<SteamID64>"`, `AdminBan "<unknown name>"` and `AdminKick "<EOS id>"` answer `ERROR: Unable to find player with name or id (<arg>)`; `AdminBanById 99` answers `ERROR: Unable to find player with id (99)`. No log line and no `Bans.cfg` change. The panel's offline-player ban therefore depends on the game finding the player. |
+| Is there an RCON unban? | No. `ListCommands` has no unban command and `ShowCommandInfo AdminUnban` / `AdminUnbanById` answer `ERROR: ... is not a valid admin command`. Removing the line is the only way to unban a `Bans.cfg` entry. |
+| When is a changed `RemoteBanListHosts.cfg` applied? | At the next **match start**, with no restart: a URL appended to the file was fetched at the following `AdminRestartMatch` (`Remote Ban List: <url> Received`, `Loaded 0 Unique Bans` for a refused connection, logged as a `LogHttp` warning `ConnectionError`). `AdminReloadServerConfig` does not read the file, although the panel's `HOT_RELOAD_FILES` lists it. |
+
+**Not verifiable without a connected player** (a ban in memory needs an `AdminBan` of a real player, and the join check needs a real client)
+
+- E1: the line the game writes for `AdminBan` with an EOS target, a Steam target and for an in-game admin; E3: whether the next ban rewrites the whole file from memory (resurrecting a line removed by hand) or appends; the append mode also decides whether a rename-replace of the file loses a later append.
+- E2 on the match-start side: whether the read at match start **replaces** the in-memory local ban list (a removed line is lifted at the next match start) or only adds to it (a lift then needs a restart). A restart certainly drops it, since the new process builds its list from the file.
+- E4 on the join side: whether an expired line still refuses a join; E-EOS: whether a join with an EOS-keyed line is refused (the `Unable to PreLogin Player ... banned from server` line); E8 for the remote list; the end-to-end revert checks of #199 and #200.
+
+**Consequences for the panel**
+
+- `AdminReloadServerConfig` after a `Bans.cfg` write does not apply the change. The earliest effect is the next match start, and only if the game replaces its list there (unproven). The `unbanned_in_game: true` answer of the revert route and the `reload.applied` flag of a `Bans.cfg` write are weaker than their names suggest.
+- Do not use `AdminEndMatch` to trigger a match start on an empty server: Training stayed in `Match ended` with no map change for minutes. `AdminRestartMatch` starts a match at once.
+- Tooling that must observe a ban has the `ADMIN COMMAND` line of `AdminBan` and the `PreLogin` line of a refused join; nothing in the log shows a hand edit.
+
+Rollback of these experiments: `Bans.cfg` and `RemoteBanListHosts.cfg` were restored from `cp -a` backups (identical `sha256`, inode and mtime), the service was restarted once to drop any in-memory state, and the helper scripts were removed from the host.
+
 See also: [config-sync](../components/workers/config-sync/README.md), [API](../components/api/api.md), [route reference](../components/api/route-reference.md).
