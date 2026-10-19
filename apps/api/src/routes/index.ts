@@ -13,6 +13,7 @@ import bannedNamesRoutes from './banned-names.js';
 import chatRoutes from './chat.js';
 import clansRoutes from './clans.js';
 import combatEventsRoutes from './combat-events.js';
+import configSnapshotRoutes from './config-snapshots.js';
 import depotRoutes from './depot.js';
 import discordInteractionsRoutes from './discord-interactions.js';
 import economyRoutes from './economy.js';
@@ -198,6 +199,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(publicMediaRoutes);
   await app.register(publicBanlistRoutes);
   await app.register(remoteListsRoutes);
+  await app.register(configSnapshotRoutes);
   await app.register(steamRoutes);
   await app.register(discordAuthRoutes);
   await app.register(setupRoutes);

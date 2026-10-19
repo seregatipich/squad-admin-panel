@@ -23,6 +23,7 @@ import {
   readTipVersion,
 } from '../../lib/server-configs/drift.js';
 import { ConfigStaleBaseError, writeVersion } from '../../lib/server-configs/write.js';
+import { isExternalRuntime } from '../../lib/server-runtime.js';
 import { depotConfigDir, rewriteRconCfg, rewriteServerCfg } from '../server-install.js';
 
 /** Config drift detection and resolution, and reset to the depot default. */
@@ -46,6 +47,12 @@ const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
       if (!row) return reply.code(404).send({ error: 'not_found' });
+      // An external server has no disk the panel could compare with its
+      // history: its copies arrive from the game host and are the tips
+      // themselves, so there is never drift to report or resolve.
+      if (isExternalRuntime(row.runtime)) {
+        return { items: [], checked_at: new Date().toISOString() };
+      }
       // One tip row per file (DISTINCT ON over the server_file_time
       // index), not the whole append-only history of the server.
       const tipRows = await app.db
