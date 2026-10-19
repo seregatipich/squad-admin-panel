@@ -143,7 +143,7 @@ describeIfDbAndRedis('publisher -> ban-sync -> external_bans -> player.connected
       db,
       redis,
       { emit: vi.fn().mockResolvedValue(undefined) },
-      process.env.APP_ENCRYPTION_KEY as string,
+      randomBytes(32).toString('base64'),
     );
     report = await syncSource(
       {
