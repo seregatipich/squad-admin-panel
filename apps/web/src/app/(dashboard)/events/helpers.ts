@@ -89,6 +89,8 @@ const KNOWN_EVENT_KINDS: Array<{ value: string; label: string }> = [
   { value: 'banip.matched', label: 'Совпадение по запрещённому IP' },
   { value: 'externalban.matched', label: 'Совпадение по внешнему бану' },
   { value: 'alt.ban_evasion_suspected', label: 'Подозрение на обход бана' },
+  { value: 'ban.observed', label: 'Бан зафиксирован в логе игры' },
+  { value: 'ban.join_refused', label: 'Вход забаненного отклонён игрой' },
   { value: 'bansync.completed', label: 'Синхронизация банов завершена' },
   { value: 'bansync.failed', label: 'Синхронизация банов не удалась' },
   { value: 'squad.created', label: 'Отряд создан' },

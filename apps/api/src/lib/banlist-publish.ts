@@ -1,4 +1,6 @@
-import { BAN_LENGTH_PATTERN, formatBanLine } from '@squad/shared-config';
+import { formatBanLine, parseBanLengthToExpiry } from '@squad/shared-config';
+
+export { BAN_LENGTH_UNIT_MILLISECONDS, parseBanLengthToExpiry } from '@squad/shared-config';
 
 /**
  * Pure helpers for outbound banlist federation: turning
@@ -8,54 +10,6 @@ import { BAN_LENGTH_PATTERN, formatBanLine } from '@squad/shared-config';
  */
 
 export type BanlistPublishScope = 'all_active' | 'permanent_only';
-
-/**
- * Milliseconds per `AdminBan` duration unit. Exported so the SQL prefilter in
- * `routes/public-banlist.ts` computes expiry with exactly the same table.
- */
-export const BAN_LENGTH_UNIT_MILLISECONDS: Readonly<Record<string, number>> = {
-  s: 1_000,
-  m: 60_000,
-  h: 3_600_000,
-  d: 86_400_000,
-  w: 604_800_000,
-  // Calendar-approximate, matching the RCON worker's "M"/"y" convention.
-  M: 2_592_000_000,
-  y: 31_536_000_000,
-};
-
-/**
- * Resolves a Squad `AdminBan` duration string (see `buildAdminBanCommand` in
- * `apps/workers/src/rcon/commands.ts`) to an absolute expiry `Date`, or
- * `null` for a permanent ban.
- *
- * Grammar: a bare number of days, or a number followed by a unit suffix
- * (`s`/`m`/`h`/`d`/`w`/`M`/`y`); `0` (with or without a unit) means
- * permanent. A missing, empty, or malformed value, and a duration too long
- * to represent as a `Date`, is also treated as permanent — this matches `AdminBan`'s own `'0'` default and errs on the
- * side of not under-publishing an enforcement action.
- */
-export function parseBanLengthToExpiry(
-  banLength: string | null | undefined,
-  issuedAt: Date,
-): Date | null {
-  const trimmed = (banLength ?? '').trim();
-  if (trimmed.length === 0) return null;
-
-  const match = BAN_LENGTH_PATTERN.exec(trimmed);
-  if (!match) return null;
-
-  const amount = Number(match[1]);
-  if (!Number.isFinite(amount) || amount === 0) return null;
-
-  const unit = match[2] ?? 'd';
-  const unitMs = BAN_LENGTH_UNIT_MILLISECONDS[unit] ?? BAN_LENGTH_UNIT_MILLISECONDS.d ?? 86_400_000;
-  const expiry = new Date(issuedAt.getTime() + amount * unitMs);
-  // A duration past the Date range (e.g. '300000y') yields an Invalid Date, which
-  // `expiresAt > now` reads as "already expired"; treat it as permanent.
-  if (Number.isNaN(expiry.getTime())) return null;
-  return expiry;
-}
 
 /** A single `moderation_actions` ban row as read from the database. */
 export interface ModerationBanRow {

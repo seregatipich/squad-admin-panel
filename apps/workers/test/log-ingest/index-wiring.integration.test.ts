@@ -3,16 +3,20 @@ import {
   chatMessages,
   createDatabaseClient,
   events,
+  externalBanSources,
+  externalBans,
   matches,
+  moderationActions,
   players,
   serverSettings,
   servers,
 } from '@squad/db';
 import { RCON_REFRESH_CHANNEL, startHeartbeat } from '@squad/shared-config';
+import { EXTERNAL_BAN_CACHE_VERSION_KEY } from '@squad/shared-types';
 import { runWorker, startWorker, type WorkerSpec } from '@squad/worker-kit';
 import { and, eq, inArray } from 'drizzle-orm';
 import Redis from 'ioredis';
-import { afterAll, beforeAll, expect, it, type MockInstance, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
 
 /**
@@ -98,6 +102,11 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
   const steam = `76561198${randomInt(100_000_000, 999_999_999)}`;
   const eos = randomBytes(16).toString('hex');
   const playerName = `Wired${randomInt(1000, 9999)}`;
+  const bannedSteam = `76561198${randomInt(100_000_000, 999_999_999)}`;
+  const bannedEos = randomBytes(16).toString('hex');
+  const externalBannedSteam = `76561198${randomInt(100_000_000, 999_999_999)}`;
+  const externalBannedEos = randomBytes(16).toString('hex');
+  const externalBanSourceId = randomUUID();
 
   const db = createDatabaseClient(process.env.DATABASE_URL as string);
   let redis: Redis;
@@ -183,9 +192,12 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
       await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(0), { timeout: 15_000 });
     }
     await db.delete(chatMessages).where(eq(chatMessages.serverId, liveId));
+    await db.delete(externalBanSources).where(eq(externalBanSources.id, externalBanSourceId));
     await db.delete(events).where(inArray(events.serverId, allServerIds));
     await db.delete(servers).where(inArray(servers.id, allServerIds));
     await db.delete(players).where(eq(players.steamId64, BigInt(steam)));
+    await db.delete(players).where(eq(players.steamId64, BigInt(bannedSteam)));
+    await db.delete(players).where(eq(players.steamId64, BigInt(externalBannedSteam)));
     await redis.del(`events:server:${liveId}`);
     await subscriber.quit();
     await redis.quit();
@@ -325,6 +337,146 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
     expect(harness.diagEmit).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'parser_error', serverId: liveId, severity: 'warn' }),
     );
+  });
+
+  describe('ban lines of the game log (#196)', () => {
+    const logStamp = (at: Date) =>
+      at
+        .toISOString()
+        .replace(
+          /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d{3})Z$/,
+          '$1.$2.$3-$4.$5.$6:$7',
+        );
+    const banLine = (at: Date, ids: { eos: string; steam: string }) =>
+      `[${logStamp(at)}][ 37]LogSquad: ADMIN COMMAND: N/A Banned player 3. [Online IDs= EOS: ${ids.eos} steam: ${ids.steam}] WiredBanned for interval 4m from RCON`;
+
+    it('records an RCON ban as ban.observed and ties it to the panel ledger row without a second ban', async () => {
+      const [bannedPlayer] = await db
+        .insert(players)
+        .values({
+          steamId64: BigInt(bannedSteam),
+          eosId: bannedEos,
+          canonicalName: 'WiredBanned',
+          canonicalNameNormalized: 'wiredbanned',
+        })
+        .returning({ id: players.id });
+      const [ledger] = await db
+        .insert(moderationActions)
+        .values({
+          playerId: bannedPlayer?.id as string,
+          serverId: liveId,
+          actionType: 'ban',
+          authorSystemLabel: 'wiring-test',
+          reason: 'test',
+          context: { ban_length: '4m', target: bannedEos, source: 'player_card' },
+        })
+        .returning({ id: moderationActions.id });
+      const streamBefore = await streamLength();
+
+      feed(banLine(new Date(), { eos: bannedEos, steam: bannedSteam }));
+
+      const [observed] = await waitFor(
+        () => eventRows('ban.observed'),
+        (rows) => rows.length === 1,
+      );
+      expect(observed?.payload).toMatchObject({
+        steam_id64: bannedSteam,
+        eos_id: bannedEos,
+        name: 'WiredBanned',
+        admin_label: 'N/A',
+        source: 'RCON',
+        interval: '4m',
+      });
+      expect(await eventRows('rcon.admin_command')).toHaveLength(1);
+      await waitFor(streamLength, (length) => length === streamBefore + 2);
+
+      const [linked] = await waitFor(
+        () =>
+          db
+            .select()
+            .from(moderationActions)
+            .where(eq(moderationActions.id, ledger?.id as string)),
+        (rows) => 'game_observed_event_id' in (rows[0]?.context as object),
+      );
+      expect(linked?.context).toMatchObject({
+        ban_length: '4m',
+        game_observed_event_id: observed?.eventId,
+      });
+      expect(
+        await db
+          .select()
+          .from(moderationActions)
+          .where(eq(moderationActions.playerId, bannedPlayer?.id as string)),
+      ).toHaveLength(1);
+    });
+
+    it('stores and publishes the refusal of a banned join as ban.join_refused', async () => {
+      const streamBefore = await streamLength();
+
+      feed(
+        `[${logStamp(new Date())}][111]LogGameMode: Unable to PreLogin Player ${bannedEos} due to Unable to join, banned from server., remove from PendingPlayers map if they are already in it`,
+      );
+      feed(
+        `[${logStamp(new Date())}][111]LogNet: PreLogin failure: Unable to join, banned from server.`,
+      );
+
+      const [refused] = await waitFor(
+        () => eventRows('ban.join_refused'),
+        (rows) => rows.length === 1,
+      );
+      expect(refused?.payload).toEqual({ eos_id: bannedEos });
+      await waitFor(streamLength, (length) => length === streamBefore + 1);
+    });
+
+    it('still kicks a player with an external ban on join when ban lines surround the join', async () => {
+      await db.insert(externalBanSources).values({
+        id: externalBanSourceId,
+        name: 'wiring external source',
+        url: 'https://example.com/wiring-bans.cfg',
+        format: 'squad_bans_cfg',
+        trustLevel: 'trusted',
+        onMatch: 'kick',
+      });
+      await db.insert(externalBans).values({
+        sourceId: externalBanSourceId,
+        steamId64: externalBannedSteam,
+        reason: 'wiring',
+      });
+      await redis.incr(EXTERNAL_BAN_CACHE_VERSION_KEY);
+
+      const now = new Date();
+      feed(
+        `[${logStamp(now)}][111]LogGameMode: Unable to PreLogin Player ${bannedEos} due to Unable to join, banned from server., remove from PendingPlayers map if they are already in it`,
+      );
+      feed(banLine(now, { eos: bannedEos, steam: bannedSteam }));
+      feed(`[${logStamp(now)}][112]LogNet: Join succeeded: WiredExternal`);
+      feed(
+        `[${logStamp(now)}][112]LogRedpointEOS: EOSNet VoiceChat EOS:${externalBannedEos} Steam:${externalBannedSteam}`,
+      );
+
+      const [kick] = await waitFor(
+        async () => {
+          const [player] = await db
+            .select({ id: players.id })
+            .from(players)
+            .where(eq(players.steamId64, BigInt(externalBannedSteam)));
+          if (!player) return [];
+          return db
+            .select()
+            .from(moderationActions)
+            .where(
+              and(
+                eq(moderationActions.playerId, player.id),
+                eq(moderationActions.actionType, 'external_ban_kick'),
+              ),
+            );
+        },
+        (rows) => rows.length === 1,
+        15_000,
+      );
+      expect(kick?.serverId).toBe(liveId);
+      expect(await eventRows('player.connected')).toHaveLength(2);
+    }, 20_000);
   });
 
   it('keeps the heartbeat only while the reconcile pass and both stream consumers make progress', async () => {

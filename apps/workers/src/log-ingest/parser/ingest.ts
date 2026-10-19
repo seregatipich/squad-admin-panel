@@ -1,5 +1,6 @@
 import type { EventEnvelope } from '@squad/shared-types';
 import { v5 as uuidv5 } from 'uuid';
+import { parseAdminBan, parseBannedPreLogin } from './ban.js';
 import { type ParsedChat, parseChatFromLogLine } from './chat.js';
 import {
   type CombatIdentity,
@@ -209,6 +210,11 @@ export class LogIngestor {
     }
 
     if (category === 'LogGameMode' || category === 'LogGameState') {
+      const refusedEosId = category === 'LogGameMode' ? parseBannedPreLogin(message) : null;
+      if (refusedEosId) {
+        events.push(this.build('ban.join_refused', ts, { eos_id: refusedEosId }));
+        return events;
+      }
       const ms = MATCH_STATE_CHANGED.exec(message);
       if (ms) {
         const [, from, to] = ms;
@@ -235,6 +241,20 @@ export class LogIngestor {
           this.build('rcon.admin_command', ts, {
             summary: admin[1],
             source: admin[2],
+          }),
+        );
+      }
+      const ban = parseAdminBan(message, new Date(ts));
+      if (ban) {
+        events.push(
+          this.build('ban.observed', ts, {
+            steam_id64: ban.steamId64,
+            eos_id: ban.eosId,
+            name: ban.name,
+            admin_label: ban.adminLabel,
+            source: ban.source,
+            interval: ban.interval,
+            expires_at: ban.expiresAt?.toISOString() ?? null,
           }),
         );
       }
