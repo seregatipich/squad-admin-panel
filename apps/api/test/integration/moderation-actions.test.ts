@@ -611,6 +611,144 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
 
   // An enforced ban whose line is not in Bans.cfg may be held elsewhere (remote list, another
   // tool) or never have reached the file: claiming "unbanned" would be false, so it is refused.
+  // The ban row records the id it was issued against (`context.target`). A player row can carry a
+  // different id later (an EOS id re-linked after the ban), and the line the game wrote stays keyed
+  // by the old one: without the hint the unban finds nothing and refuses an enforced ban.
+  it('removes the line of the id recorded in context.target when the player row has another id', async () => {
+    const recordedEos = '0002d8c200e54d8f8ec2706a6af5aaaa';
+    const targetId = await seedPlayer(testSteamId(977200), 'RelinkedTarget');
+    const other = `Banned:${String(testSteamId(977201))}:0 // other\n`;
+    h.bridge.files.set(
+      bansCfgPath(serverId),
+      Buffer.from(`N/A Banned:${recordedEos.toUpperCase()}:0 //perma\n${other}`, 'utf-8'),
+    );
+    const [action] = await h.db
+      .insert(moderationActions)
+      .values({
+        playerId: targetId,
+        serverId,
+        actionType: 'ban',
+        authorPlayerId: actorId,
+        reason: 'aimbot',
+        context: { ban_length: '0', target: recordedEos },
+      })
+      .returning({ id: moderationActions.id });
+    if (!action) throw new Error('failed to seed ban action');
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/moderation-actions/${action.id}/revert`,
+      headers: { cookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({ reason: 'ban lifted after review' }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as { removed_lines: number }).removed_lines).toBe(1);
+    expect(h.bridge.files.get(bansCfgPath(serverId))?.toString('utf-8')).toBe(other);
+  });
+
+  it('ignores a recorded context.target that is not an id of any line', async () => {
+    const targetId = await seedPlayer(testSteamId(977202), 'GarbageTargetPlayer');
+    const unrelatedContent = `Banned:${String(testSteamId(977203))}:0 // other\n`;
+    h.bridge.files.set(bansCfgPath(serverId), Buffer.from(unrelatedContent, 'utf-8'));
+    const [action] = await h.db
+      .insert(moderationActions)
+      .values({
+        playerId: targetId,
+        serverId,
+        actionType: 'ban',
+        authorPlayerId: actorId,
+        reason: 'aimbot',
+        context: { ban_length: '0', target: 'Banned' },
+      })
+      .returning({ id: moderationActions.id });
+    if (!action) throw new Error('failed to seed ban action');
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/moderation-actions/${action.id}/revert`,
+      headers: { cookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({ reason: 'ban lifted after review' }),
+    });
+
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: 'ban_line_not_found' });
+    expect(h.bridge.files.get(bansCfgPath(serverId))?.toString('utf-8')).toBe(unrelatedContent);
+  });
+
+  // The file edit is only enforced once the game re-reads it. A stopped server (or a failed RCON
+  // reload) leaves the ban live in memory, so the response must not read as a plain success.
+  describe('whether the game was told to reload the ban list', () => {
+    async function revertSeededBan(steamId: bigint, name: string) {
+      const targetId = await seedPlayer(steamId, name);
+      h.bridge.files.set(
+        bansCfgPath(serverId),
+        Buffer.from(`Banned:${String(steamId)}:0 // test\n`, 'utf-8'),
+      );
+      const [action] = await h.db
+        .insert(moderationActions)
+        .values({
+          playerId: targetId,
+          serverId,
+          actionType: 'ban',
+          authorPlayerId: actorId,
+          reason: 'aimbot',
+          context: { ban_length: '0' },
+        })
+        .returning({ id: moderationActions.id });
+      if (!action) throw new Error('failed to seed ban action');
+      const res = await h.app.inject({
+        method: 'POST',
+        url: `/api/v1/moderation-actions/${action.id}/revert`,
+        headers: { cookie, 'content-type': 'application/json' },
+        payload: JSON.stringify({ reason: 'ban lifted after review' }),
+      });
+      return { res, targetId };
+    }
+
+    it('reports unbanned_in_game false when the server is not running', async () => {
+      const { res, targetId } = await revertSeededBan(testSteamId(977204), 'StoppedServerTarget');
+
+      expect(res.statusCode).toBe(200);
+      const body = res.json() as {
+        removed_lines: number;
+        unbanned_in_game: boolean | null;
+        reload: { applied: boolean; reason?: string };
+      };
+      expect(body.removed_lines).toBe(1);
+      expect(body.reload).toMatchObject({ applied: false, reason: 'not_running' });
+      expect(body.unbanned_in_game).toBe(false);
+      await assertAuditRow(h, { action: 'moderation.revert', resource: 'player', targetId });
+    });
+
+    it('reports unbanned_in_game false when the RCON reload fails', async () => {
+      await h.db.update(servers).set({ status: 'running' }).where(eq(servers.id, serverId));
+      vi.mocked(sendRconCommandViaWorker).mockResolvedValue({
+        attempted: true,
+        ok: false,
+        reason: 'timeout',
+      } as WorkerRconCommandOutcome);
+
+      const { res } = await revertSeededBan(testSteamId(977205), 'RconFailedTarget');
+
+      expect(res.statusCode).toBe(200);
+      const body = res.json() as { unbanned_in_game: boolean | null; reload: { reason?: string } };
+      expect(body.reload.reason).toBe('rcon_failed');
+      expect(body.unbanned_in_game).toBe(false);
+    });
+
+    it('reports unbanned_in_game true once the game accepted the reload', async () => {
+      await h.db.update(servers).set({ status: 'running' }).where(eq(servers.id, serverId));
+
+      const { res } = await revertSeededBan(testSteamId(977206), 'ReloadedTarget');
+
+      expect(res.statusCode).toBe(200);
+      const body = res.json() as { unbanned_in_game: boolean | null; reload: { applied: boolean } };
+      expect(body.reload.applied).toBe(true);
+      expect(body.unbanned_in_game).toBe(true);
+    });
+  });
+
   it('refuses an enforced ban with no matching line and leaves file and ledger untouched', async () => {
     const targetId = await seedPlayer(testSteamId(977124), 'NoLineTarget');
     const unrelatedContent = '// nothing to see here\n';
@@ -675,9 +813,14 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
     });
 
     expect(res.statusCode).toBe(200);
-    const body = res.json() as { removed_lines: number; ledger_only_reason: string };
+    const body = res.json() as {
+      removed_lines: number;
+      ledger_only_reason: string;
+      unbanned_in_game: boolean | null;
+    };
     expect(body.removed_lines).toBe(0);
     expect(body.ledger_only_reason).toBe('acknowledged');
+    expect(body.unbanned_in_game).toBeNull();
     expect(writeVersion).not.toHaveBeenCalled();
     expect(h.bridge.files.get(bansCfgPath(serverId))?.toString('utf-8')).toBe(unrelatedContent);
     const [unban] = await h.db

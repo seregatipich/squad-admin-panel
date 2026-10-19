@@ -352,6 +352,127 @@ describe('PlayerActionCard — разбан', () => {
     expect(screen.queryByText(/API \/api/)).not.toBeInTheDocument();
   });
 
+  describe('разбан без строки в Bans.cfg', () => {
+    function revertBodies(fetchMock: ReturnType<typeof stubCardApi>): unknown[] {
+      return fetchMock.mock.calls
+        .filter(([input]) => String(input).includes('/revert'))
+        .map(([, init]) => JSON.parse(String(init?.body)));
+    }
+
+    async function submitUnban() {
+      fireEvent.change(screen.getByLabelText('Причина разбана'), { target: { value: 'вручную' } });
+      const dialog = screen.getByLabelText('Причина разбана').closest('dialog') as HTMLElement;
+      await act(async () => {
+        fireEvent.click(within(dialog).getByText('Разбанить'));
+      });
+      return dialog;
+    }
+
+    it('после отказа просит явное подтверждение и шлёт acknowledge_ledger_only только с ним', async () => {
+      let refusals = 0;
+      const fetchMock = stubCardApi([
+        banRoute(),
+        [
+          '/revert',
+          () => {
+            if (refusals++ === 0) return json({ error: 'ban_line_not_found' }, 409);
+            return json({ unbanned_in_game: null, ledger_only_reason: 'acknowledged' });
+          },
+        ],
+      ]);
+      await renderCard();
+      fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
+
+      // Первая попытка идёт без подтверждения и без флажка в диалоге.
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+      const dialog = await submitUnban();
+      expect(revertBodies(fetchMock)).toEqual([{ reason: 'вручную' }]);
+      expect(await within(dialog).findByText(/нет строки этого игрока/)).toBeInTheDocument();
+      const acknowledge = within(dialog).getByRole('checkbox');
+
+      // Без флажка второй запрос не уходит.
+      await act(async () => {
+        fireEvent.click(within(dialog).getByText('Разбанить'));
+      });
+      expect(revertBodies(fetchMock)).toHaveLength(1);
+      expect(within(dialog).getByText(/Отметьте подтверждение/)).toBeInTheDocument();
+
+      fireEvent.click(acknowledge);
+      await act(async () => {
+        fireEvent.click(within(dialog).getByText('Разбанить'));
+      });
+      expect(revertBodies(fetchMock)).toEqual([
+        { reason: 'вручную' },
+        { reason: 'вручную', acknowledge_ledger_only: true },
+      ]);
+      await waitFor(() => expect((dialog as HTMLDialogElement).open).toBe(false));
+    });
+
+    it('предлагает то же подтверждение для внешнего сервера', async () => {
+      stubCardApi([
+        banRoute(),
+        ['/revert', () => json({ error: 'external_server_unban_unsupported' }, 409)],
+      ]);
+      await renderCard();
+      fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
+
+      const dialog = await submitUnban();
+
+      expect(await within(dialog).findByText(/внешний сервер/)).toBeInTheDocument();
+      expect(within(dialog).getByRole('checkbox')).not.toBeChecked();
+    });
+
+    it('другая ошибка флажка не показывает', async () => {
+      stubCardApi([banRoute(), ['/revert', () => json({ error: 'bans_cfg_conflict' }, 409)]]);
+      await renderCard();
+      fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
+
+      const dialog = await submitUnban();
+
+      expect(
+        await within(dialog).findByText(/Файл банов изменяется параллельно/),
+      ).toBeInTheDocument();
+      expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
+    });
+  });
+
+  it('разбан, который игра могла не применить, не выглядит как обычный успех', async () => {
+    stubCardApi([
+      banRoute(),
+      ['/revert', () => json({ unbanned_in_game: false, removed_lines: 1 })],
+    ]);
+    await renderCard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
+    fireEvent.change(screen.getByLabelText('Причина разбана'), { target: { value: 'ошибка' } });
+    const dialog = screen.getByLabelText('Причина разбана').closest('dialog') as HTMLElement;
+    await act(async () => {
+      fireEvent.click(within(dialog).getByText('Разбанить'));
+    });
+
+    expect(
+      await screen.findByText('Бан снят в панели, но игра могла его не применить'),
+    ).toBeInTheDocument();
+  });
+
+  it('разбан, применённый в игре, предупреждения не показывает', async () => {
+    stubCardApi([
+      banRoute(),
+      ['/revert', () => json({ unbanned_in_game: true, removed_lines: 1 })],
+    ]);
+    await renderCard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
+    fireEvent.change(screen.getByLabelText('Причина разбана'), { target: { value: 'ошибка' } });
+    const dialog = screen.getByLabelText('Причина разбана').closest('dialog') as HTMLElement;
+    await act(async () => {
+      fireEvent.click(within(dialog).getByText('Разбанить'));
+    });
+
+    await waitFor(() => expect((dialog as HTMLDialogElement).open).toBe(false));
+    expect(
+      screen.queryByText('Бан снят в панели, но игра могла его не применить'),
+    ).not.toBeInTheDocument();
+  });
+
   it('сбой проверки банов не выглядит как «игрок не забанен»', async () => {
     stubCardApi([['active_bans=true', () => json({ error: 'boom' }, 500)]]);
     await renderCard();
