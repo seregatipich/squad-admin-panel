@@ -1,5 +1,9 @@
 import { BridgeClient } from '@squad/bridge-client';
-import { intervalMsFromEnv } from '@squad/shared-config';
+import {
+  BRIDGE_SOCKET_DISABLED,
+  intervalMsFromEnv,
+  resolveBridgeSocket,
+} from '@squad/shared-config';
 import { integerEnv, runWorker } from '@squad/worker-kit';
 import {
   createScheduledTaskDeps,
@@ -32,8 +36,12 @@ runWorker({
   setup: ({ log, db, redis, diag }) => {
     /** When the last tick finished; shown as the heartbeat status. */
     let lastTickAt: string | null = null;
+    const socketPath = resolveBridgeSocket(process.env.PANEL_BRIDGE_SOCKET, process.env.NODE_ENV);
+    if (socketPath === BRIDGE_SOCKET_DISABLED) {
+      log.warn('host bridge disabled: PANEL_BRIDGE_SOCKET is unset outside production');
+    }
     const bridge = new BridgeClient({
-      socketPath: process.env.PANEL_BRIDGE_SOCKET ?? '/run/panel-host-bridge/bridge.sock',
+      socketPath,
       onLog: (message, meta, level) => log[level ?? 'info']({ ...meta }, message),
     });
     const scheduledTaskDeps = createScheduledTaskDeps(db, redis, bridge);

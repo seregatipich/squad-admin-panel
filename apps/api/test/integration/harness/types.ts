@@ -22,6 +22,12 @@ export interface BuildAppOptions {
   /** Whether to run status-reconciler + other heavy plugins. Off by default. */
   withStatusReconciler?: boolean;
   /**
+   * Registers the orphan-sweep plugin with the harness config's intervals, as
+   * server.ts does. Off by default: its boot timer would otherwise fire inside
+   * unrelated suites. Install fake timers before building the app to drive it.
+   */
+  withOrphanSweep?: boolean;
+  /**
    * Run against the already-migrated shared `public` schema instead of a
    * fresh isolated schema. Requires the target database to be migrated ahead
    * of time (e.g. `db:migrate`). Use for suites that need the hand-authored

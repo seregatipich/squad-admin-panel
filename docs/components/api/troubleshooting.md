@@ -6,6 +6,14 @@ Logs and metrics: `docker compose logs api --since 5m`, `curl -sk https://${APP_
 
 `docker compose logs api --since 2m`. Usual causes: `APP_ENCRYPTION_KEY` missing or under 32 bytes after base64 decode; `PANEL_PUBLIC_URL` unset (Steam `return_to` host-binding fails); `DATABASE_URL`/`REDIS_URL` unreachable (`docker compose ps postgres redis`); `BRIDGE_SOCKET` not bind-mounted or the `panel` group missing in the container (see [bridge troubleshooting](../bridge/troubleshooting.md)).
 
+## `orphan sweep refused`, nothing deleted
+
+The periodic sweep ([`cleanup-orphans.ts`](../../../apps/api/src/lib/cleanup-orphans.ts)) removes server dirs and containers whose UUID has no `servers` row, but only when the database plausibly describes this host. It refuses, logs `orphan sweep refused` at `warn` with the counts and UUIDs and emits `host.orphan_sweep.refused` when the database knows no servers, when more than 3 server UUIDs look orphaned, or when more than half of the inventoried ones do (#209). First check that the api is on the right database (`DATABASE_URL`, a restore from an old snapshot). If the leftovers are real, compare the listed UUIDs with `SELECT id FROM servers` and remove them by hand (`docker rm -f squad-<id> rnsquadjs-<id>`, `sudo rm -rf /var/lib/squad-panel/{configs,saved}/<id>`), then record it in the runbook: that path writes no audit row.
+
+## `host bridge disabled` at startup
+
+`BRIDGE_SOCKET` is unset or blank and `NODE_ENV` is not `production`, so the api uses a socket path that never connects and every bridge call fails (#209). Expected for a hand-started api; compose sets the socket explicitly. Set `BRIDGE_SOCKET` only when this api's database is the host's panel database.
+
 ## 429 on the Steam callback
 
 `@fastify/rate-limit` keys on IP. Behind Caddy with a correct `X-Forwarded-For` it is intentional; otherwise check `TRUST_PROXY` ([environment-variables.md](../../operations/environment-variables.md); `trustProxy` in [`server.ts`](../../../apps/api/src/server.ts)): a peer outside it has its `X-Forwarded-For` ignored.

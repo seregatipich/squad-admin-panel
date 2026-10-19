@@ -1,6 +1,10 @@
 import { BridgeClient } from '@squad/bridge-client';
 import { relayAdminsCfgSyncOutbox, servers } from '@squad/db';
-import { DEFAULT_ITERATION_ALLOWANCE_MS } from '@squad/shared-config';
+import {
+  BRIDGE_SOCKET_DISABLED,
+  DEFAULT_ITERATION_ALLOWANCE_MS,
+  resolveBridgeSocket,
+} from '@squad/shared-config';
 import {
   redisReconnectDelayMs,
   requiredEnv,
@@ -77,8 +81,12 @@ function setup({
     log.warn({ err: err.message }, 'outbox relay redis error (will retry)'),
   );
 
+  const socketPath = resolveBridgeSocket(process.env.PANEL_BRIDGE_SOCKET, process.env.NODE_ENV);
+  if (socketPath === BRIDGE_SOCKET_DISABLED) {
+    log.warn('host bridge disabled: PANEL_BRIDGE_SOCKET is unset outside production');
+  }
   const bridge = new BridgeClient({
-    socketPath: process.env.PANEL_BRIDGE_SOCKET ?? '/run/panel-host-bridge/bridge.sock',
+    socketPath,
     onLog: (msg, meta, level) => log[level ?? 'info']({ ...meta }, msg),
   });
 
