@@ -29,7 +29,9 @@
 #   ensure_env_secret), and a missing JOURNAL_GID is set to the host's
 #   systemd-journal group. A RESTIC_REPOSITORY without a RESTIC_PASSWORD aborts
 #   the deploy; an empty RESTIC_PASSWORD alone only warns (backups are an
-#   opt-in profile).
+#   opt-in profile). With a RESTIC_PASSWORD every compose call enables the
+#   `backup` profile, so `up` reconciles the backup service like any other
+#   (#208); its health (the age of the last snapshot) only warns.
 # - The secrets reach the containers as Docker secrets: one file per secret is
 #   written from .env.stand into SECRETS_DIR (mode 0700, outside the synced
 #   tree; files 0640 in the panel group), and the directory and a hash of the
@@ -127,8 +129,15 @@ restic_password="${restic_password//[\"\']/}"
 if [[ -n "$restic_repository" && -z "$restic_password" ]]; then
   fatal "RESTIC_REPOSITORY is set in $APP_DIR/$ENV_FILE but RESTIC_PASSWORD is empty, so the backup service cannot take snapshots (generate one with: openssl rand -hex 32)"
 fi
+# Compose leaves a service of an inactive profile alone on `up`, so without the
+# profile a deploy never recreates the backup container: it kept an old
+# configuration on a network the databases had left, and every nightly run
+# failed (#208).
+compose_profiles=()
 if [[ -z "$restic_password" ]]; then
   echo "warning: RESTIC_PASSWORD is empty in $APP_DIR/$ENV_FILE: this stand has no backups (the backup profile cannot run)" >&2
+else
+  compose_profiles=(--profile backup)
 fi
 if [[ ! "${RELEASE_SHA:-}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]]; then
   fatal "RELEASE_SHA must name the release (got '${RELEASE_SHA:-}')"
@@ -145,7 +154,8 @@ done
 # APP_VERSION, CADDYFILE_SHA, API_UID, PANEL_SECRETS_DIR or SECRETS_SHA in the
 # caller's shell would override the release file below; the image variables
 # are written there verbatim.
-unset APP_VERSION CADDYFILE_SHA API_UID PANEL_SECRETS_DIR SECRETS_SHA
+# COMPOSE_PROFILES would switch profiles on behind the decision above.
+unset APP_VERSION CADDYFILE_SHA API_UID PANEL_SECRETS_DIR SECRETS_SHA COMPOSE_PROFILES
 for dependency in packages/db/drizzle "$CADDYFILE" "$COMPOSE_FILE" "$COMPOSE_BASE_FILE"; do
   [[ -e "$dependency" ]] || fatal "$APP_DIR/$dependency is missing"
 done
@@ -349,7 +359,7 @@ if [[ ! "$engine_version" =~ ^([0-9]+)\. ]] || ((BASH_REMATCH[1] < 25)); then
 fi
 
 compose() {
-  docker compose --env-file "$ENV_FILE" --env-file "$NEXT_FILE" -f "$COMPOSE_FILE" "$@"
+  docker compose --env-file "$ENV_FILE" --env-file "$NEXT_FILE" -f "$COMPOSE_FILE" ${compose_profiles[@]+"${compose_profiles[@]}"} "$@"
 }
 
 # Is KEY different in the release being deployed? Everything is, on a host
@@ -358,7 +368,13 @@ changed() {
   [[ "$(release_value "$RELEASE_FILE" "$1")" != "$(release_value "$NEXT_FILE" "$1")" ]]
 }
 
-# Waits until every SERVICE is running and, if it has a healthcheck, healthy.
+# Services whose healthcheck reports on data rather than on the container: the
+# backup service is unhealthy while its last snapshot is too old, which a
+# deploy cannot fix, so it only has to be running (and is reported below).
+ADVISORY_HEALTH_SERVICES=(backup)
+
+# Waits until every SERVICE is running and, if it has a healthcheck, healthy
+# (only running, for ADVISORY_HEALTH_SERVICES).
 wait_until_ready() {
   local attempt status service state pending=""
   # Polled twice a second, so a service that turns healthy is noticed within
@@ -368,6 +384,9 @@ wait_until_ready() {
     pending=""
     for service in "$@"; do
       state="$(awk -v service="$service" '$1 == service { print $2 "/" $3; exit }' <<<"$status")"
+      if [[ "$state" == running/* && " ${ADVISORY_HEALTH_SERVICES[*]} " == *" $service "* ]]; then
+        continue
+      fi
       if [[ "$state" != running/healthy && "$state" != running/ ]]; then
         pending+=" ${service}(${state:-missing})"
       fi
@@ -515,6 +534,14 @@ echo "caddy->api /health: version ${app_version}"
 
 echo "==> Container status"
 compose ps
+
+if ((${#compose_profiles[@]})); then
+  backup_state="$(compose ps --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null |
+    awk '$1 == "backup" { print $2 "/" $3; exit }' || true)"
+  if [[ "$backup_state" != running/healthy && "$backup_state" != running/starting ]]; then
+    echo "warning: the backup service is ${backup_state:-missing}: no recent snapshot, or the last integrity check failed (docker inspect --format '{{json .State.Health}}' of the backup container shows why, BACKUP_STALE or BACKUP_CHECK_FAILED)" >&2
+  fi
+fi
 
 echo "==> Recording release ${RELEASE_SHA}"
 # A failed deploy never gets here: .release.env keeps the last good release,
