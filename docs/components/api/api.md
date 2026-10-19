@@ -238,7 +238,7 @@ Public portal plus panel approval. One **pending** application per SteamID64 (pa
 
 ### Remote lists (`routes/remote-lists.ts`)
 
-Serves the admin list and the active bans to game servers that list the URL in `RemoteAdminListHosts.cfg` / `RemoteBanListHosts.cfg`, so the panel does not write `Admins.cfg` / `Bans.cfg` for them. `GET /api/v1/public/remote-lists/:file?token=` (`file` is `admins.cfg` or `bans.cfg`) is unauthenticated and gated by a per-kind token stored hashed in `remote_list_tokens`; `GET|POST /api/v1/remote-lists/tokens` and `DELETE /api/v1/remote-lists/tokens/:id` (`config:edit`) manage tokens, the raw token and URL appear only in the create response, and the audit rows never carry them. Formats, cadence and limits: [Remote lists](../../operations/remote-lists.md).
+Serves the admin list and the active bans to game servers that list the URL in `RemoteAdminListHosts.cfg` / `RemoteBanListHosts.cfg`, so the panel does not write `Admins.cfg` / `Bans.cfg` for them. `GET /api/v1/public/remote-lists/:file?token=` (`file` is `admins.cfg` or `bans.cfg`) is unauthenticated and gated by a per-kind token stored hashed in `remote_list_tokens`; `GET|POST /api/v1/remote-lists/tokens` and `DELETE /api/v1/remote-lists/tokens/:id` (`config:edit`) manage tokens, the raw token and URL appear only in the create response, and the audit rows never carry them. The web page for them is `/settings/remote-lists`. Formats, cadence and limits: [Remote lists](../../operations/remote-lists.md).
 
 ## Audit
 

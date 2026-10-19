@@ -12,7 +12,15 @@ Facts about the game side were read from a production server's configs and `Squa
 
 ## Creating the URLs
 
-`config:edit` is required. In the API (a settings page is not built yet):
+`config:edit` is required. Open **Настройки -> Модерация -> Списки для серверов** (`/settings/remote-lists`):
+
+1. Pick the list (**Админы** for `RemoteAdminListHosts.cfg`, **Баны** for `RemoteBanListHosts.cfg`), type a label (the server's name) and press «Создать токен».
+2. The page shows the ready URL (`.../api/v1/public/remote-lists/admins.cfg?token=...`) once, with a copy button and a warning. It is held in the browser's memory only until you dismiss it or leave the page; the panel stores only a hash, so a lost URL means a new token.
+3. Put the URL on its own line in the server's config file named in the banner.
+
+The table lists every token with its list, label, creation time, **last request** (empty means "never fetched": the server is not pulling it yet) and state. «Отозвать» asks for confirmation and then revokes the token; the next fetch with it gets `404`.
+
+The same in the API:
 
 ```bash
 curl -X POST -H "Authorization: Bearer $PANEL_API_TOKEN" -H 'Content-Type: application/json' \
@@ -20,7 +28,7 @@ curl -X POST -H "Authorization: Bearer $PANEL_API_TOKEN" -H 'Content-Type: appli
      "$PANEL_PUBLIC_URL/api/v1/remote-lists/tokens"
 ```
 
-The response carries the ready URL (`.../api/v1/public/remote-lists/admins.cfg?token=...`). It is shown **once**; only a hash is stored. Put it on its own line in the server's `RemoteAdminListHosts.cfg` (use `kind: "bans"` and `RemoteBanListHosts.cfg` for the ban list). A token opens exactly one kind, so one leaked URL does not expose the other list. Use one token per server so a single one can be revoked.
+The response carries the ready URL. It is shown **once**; only a hash is stored. A token opens exactly one kind, so one leaked URL does not expose the other list. Use one token per server so a single one can be revoked.
 
 - `GET /api/v1/remote-lists/tokens` lists tokens with `last_fetched_at` (is the server really pulling it?) and `revoked_at`.
 - `DELETE /api/v1/remote-lists/tokens/:id` revokes a token; the next fetch gets `404`.

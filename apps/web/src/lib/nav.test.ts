@@ -7,6 +7,7 @@ describe('NAV_GROUPS', () => {
     ['/settings/alerts', 'trigger:view'],
     ['/settings/automation', 'trigger:view'],
     ['/matches', 'events:view'],
+    ['/settings/remote-lists', 'config:edit'],
   ])('gates %s on %s, which its API requires', (href, permission) => {
     const item = flattenNavItems(NAV_GROUPS).find((entry) => entry.href === href);
     expect(item?.permission).toBe(permission);
@@ -100,6 +101,7 @@ describe('NAV_GROUPS', () => {
       'Whitelist',
       'Защита клан-тегов',
       'Источники банов',
+      'Списки для серверов',
     ]);
   });
 
