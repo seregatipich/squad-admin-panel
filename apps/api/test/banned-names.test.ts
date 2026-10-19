@@ -1,8 +1,41 @@
 import { bannedNameRules, players, roleSquadPermissions, roles } from '@squad/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invalidatePermissionCache } from '../src/lib/rbac.js';
+
+/**
+ * The rule the route test below treats as always exceeding its budget. Measuring a real slow
+ * regex against the wall clock made that test fail under host load (#207); the budget logic is
+ * covered with a fake clock in banned-name-check.test.ts, so here only the route's wiring is
+ * checked: a timed-out rule must not hide the rules after it.
+ */
+const ALWAYS_SLOW_PATTERN = '^(always-over-budget)+$';
+
+vi.mock('../src/lib/banned-name-check.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../src/lib/banned-name-check.js')>();
+  type Rules = Parameters<typeof original.findBannedNameRuleMatchBounded>[0];
+  return {
+    ...original,
+    findBannedNameRuleMatchBounded: (
+      rules: Rules,
+      nickname: string,
+      options: Parameters<typeof original.findBannedNameRuleMatchBounded>[2] = {},
+    ) => {
+      if (!rules.some((rule) => rule.pattern === ALWAYS_SLOW_PATTERN)) {
+        return original.findBannedNameRuleMatchBounded(rules, nickname, options);
+      }
+      return original.findBannedNameRuleMatchBounded(rules, nickname, {
+        ...options,
+        runRegex: (regex, nick) => {
+          if (regex.source === ALWAYS_SLOW_PATTERN) throw new original.RegexMatchTimeoutError();
+          return regex.test(nick);
+        },
+      });
+    },
+  };
+});
+
 import { auditLogMark } from './helpers/audit-since.js';
 import {
   assertAuditRow,
@@ -572,8 +605,7 @@ describe('GET /api/v1/banned-names/check — BANNAME-3 nick badge check', () => 
 
   it('does not let a slow-but-accepted regex rule hide the rules after it', async () => {
     const cookie = await loginAsOwner(h);
-    const slowPattern = `${'a?'.repeat(15)}${'a'.repeat(15)}b`;
-    const slow = await createRule(cookie, { pattern: slowPattern, match_type: 'regex' });
+    const slow = await createRule(cookie, { pattern: ALWAYS_SLOW_PATTERN, match_type: 'regex' });
     expect(slow.statusCode).toBeLessThan(300);
     const fast = await createRule(cookie, { pattern: '!$', match_type: 'regex' });
 
