@@ -151,6 +151,9 @@ const PANEL_PERMS_GATED_BY_VIEW_IPS_AND_EDIT = gatedKeys('player:manage_alt_dete
 const PANEL_PERMS_GATED_BY_SQUAD_KICK = gatedKeys('mod:kick', 'mod:warn');
 const PANEL_PERMS_GATED_BY_SQUAD_BAN = gatedKeys('mod:ban_temp', 'mod:ban_perm', 'mod:unban');
 const PANEL_PERMS_GATED_BY_SQUAD_CHAT = gatedKeys('server:message');
+const PANEL_PERMS_GATED_BY_SQUAD_CHANGEMAP = gatedKeys('server:change_map');
+const PANEL_PERMS_GATED_BY_SQUAD_MANAGESERVER = gatedKeys('server:seeding_settings');
+const PANEL_PERMS_GATED_BY_SQUAD_FORCETEAMCHANGE = gatedKeys('server:squad_actions');
 /**
  * Keys that change the host or the servers' files rather than moderate players.
  * `panel_access` alone does not grant them; the role also needs
@@ -183,6 +186,12 @@ const FLAG_GATES: ReadonlyArray<
   [PANEL_PERMS_GATED_BY_SQUAD_KICK, (flags) => flags.squadPermissions.has('kick')],
   [PANEL_PERMS_GATED_BY_SQUAD_BAN, (flags) => flags.squadPermissions.has('ban')],
   [PANEL_PERMS_GATED_BY_SQUAD_CHAT, (flags) => flags.squadPermissions.has('chat')],
+  [PANEL_PERMS_GATED_BY_SQUAD_CHANGEMAP, (flags) => flags.squadPermissions.has('changemap')],
+  [PANEL_PERMS_GATED_BY_SQUAD_MANAGESERVER, (flags) => flags.squadPermissions.has('manageserver')],
+  [
+    PANEL_PERMS_GATED_BY_SQUAD_FORCETEAMCHANGE,
+    (flags) => flags.squadPermissions.has('forceteamchange'),
+  ],
   [PANEL_PERMS_GATED_BY_INFRASTRUCTURE, (flags) => flags.canManageInfrastructure],
 ];
 
@@ -223,7 +232,9 @@ type RoleFlagGates = Pick<
  * The live-Squad gate: `mod:kick`/`mod:warn`/`mod:ban_temp`/`mod:ban_perm`/
  * `mod:unban` additionally require the role's live-Squad `kick`/`ban` permission
  * (`role_squad_permissions`), mirroring `localBanGuard` in `external-bans.ts`, and
- * `server:message` requires the live-Squad `chat` permission its routes also check.
+ * `server:message`, `server:change_map`, `server:seeding_settings` and `server:squad_actions`
+ * require the live-Squad `chat`, `changemap`, `manageserver` and `forceteamchange` permission
+ * their routes also check.
  */
 function keyPassesFlagGates(key: PermissionKey, flags: RoleFlagGates): boolean {
   return FLAG_GATES.every(([keys, passes]) => !keys.has(key) || passes(flags));

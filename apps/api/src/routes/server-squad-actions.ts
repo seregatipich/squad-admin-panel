@@ -96,13 +96,14 @@ const serverSquadActionRoutes: FastifyPluginAsync = async (app) => {
    * the player and takes no target team, so the request names the team the operator saw the
    * player in (`from_team_id`) and is refused with 409 when the live roster says otherwise; a
    * short Redis lock keeps a double click or a second operator from flipping the player back
-   * before the roster refreshes. Requires the 'forceteamchange' squad permission.
+   * before the roster refreshes. Requires the 'forceteamchange' squad permission and the `server:squad_actions` panel permission.
    */
   fast.post(
     '/api/v1/servers/:serverId/players/:eosId/team-change',
     {
       schema: { params: playerParams, body: teamChangeBody },
       config: {
+        permissions: ['server:squad_actions'],
         squadPermissions: ['forceteamchange'],
         audit: { action: 'server.player_team_change', resource: 'server' },
       },
@@ -152,13 +153,14 @@ const serverSquadActionRoutes: FastifyPluginAsync = async (app) => {
   /**
    * Takes a player out of their squad without kicking them (RCON
    * `AdminRemovePlayerFromSquadById`). `from_team_id` and `from_squad_id` are what the operator
-   * saw; a roster that disagrees answers 409. Requires the 'forceteamchange' squad permission.
+   * saw; a roster that disagrees answers 409. Requires the 'forceteamchange' squad permission and the `server:squad_actions` panel permission.
    */
   fast.post(
     '/api/v1/servers/:serverId/players/:eosId/remove-from-squad',
     {
       schema: { params: playerParams, body: removeFromSquadBody },
       config: {
+        permissions: ['server:squad_actions'],
         squadPermissions: ['forceteamchange'],
         audit: { action: 'server.player_squad_remove', resource: 'server' },
       },
@@ -207,13 +209,14 @@ const serverSquadActionRoutes: FastifyPluginAsync = async (app) => {
    * the request carries the name and creator the operator saw and the squad is disbanded only if
    * the live `ListSquads` snapshot still shows the same ones; otherwise 409 `squad_changed`. The
    * audit entry keeps the squad's name, creator and members, since the number alone says nothing
-   * later. Requires the 'forceteamchange' squad permission.
+   * later. Requires the 'forceteamchange' squad permission and the `server:squad_actions` panel permission.
    */
   fast.post(
     '/api/v1/servers/:serverId/squads/:teamId/:squadId/disband',
     {
       schema: { params: squadParams, body: disbandBody },
       config: {
+        permissions: ['server:squad_actions'],
         squadPermissions: ['forceteamchange'],
         audit: { action: 'server.squad_disband', resource: 'server' },
       },
