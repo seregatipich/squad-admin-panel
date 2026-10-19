@@ -20,6 +20,11 @@ export const roles = pgTable(
     canHandleReports: boolean('can_handle_reports').notNull().default(false),
     canManageInfrastructure: boolean('can_manage_infrastructure').notNull().default(false),
     combatView: boolean('combat_view').notNull().default(true),
+    /**
+     * `true`: with `panel_access` the role holds exactly its `role_permissions` rows (those that pass
+     * the flag gates) instead of every ungated catalogue key. See `apps/api/src/lib/rbac.ts`.
+     */
+    explicitPermissions: boolean('explicit_permissions').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
   },
   (table) => [uniqueIndex('roles_name_key').on(table.name)],
