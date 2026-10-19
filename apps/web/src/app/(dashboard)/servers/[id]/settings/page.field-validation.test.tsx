@@ -37,7 +37,10 @@ const settings = {
 
 type Call = { url: string; init?: RequestInit };
 
-function stubFetch(runtime: 'external' | 'container') {
+function stubFetch(
+  runtime: 'external' | 'container',
+  panelPermissions: string[] = ['server:seeding_settings'],
+) {
   const calls: Call[] = [];
   vi.stubGlobal(
     'fetch',
@@ -67,9 +70,12 @@ function stubFetch(runtime: 'external' | 'container') {
         );
       }
       if (url === '/api/v1/me') {
-        return new Response(JSON.stringify({ squad_permissions: ['manageserver'] }), {
-          status: 200,
-        });
+        return new Response(
+          JSON.stringify({ squad_permissions: ['manageserver'], permissions: panelPermissions }),
+          {
+            status: 200,
+          },
+        );
       }
       if (url === '/api/v1/servers/srv-1/log-source' && !init?.method) {
         return new Response(JSON.stringify({ configured: false, status: null }), { status: 200 });
@@ -138,6 +144,15 @@ describe('SettingsPage — числовые поля не уходят нулё�
 });
 
 describe('SettingsPage — пороги сидинга', () => {
+  // Squad `manageserver` alone is not enough: a role in explicit mode needs the panel key (#213).
+  it('скрыты без панельного права server:seeding_settings', async () => {
+    stubFetch('container', []);
+    await renderSettings();
+    await screen.findByText('Максимум игроков');
+
+    expect(screen.queryByText('Пороги сидинга')).toBeNull();
+  });
+
   it('пустой порог не уходит нулём', async () => {
     const calls = stubFetch('container');
     await renderSettings();

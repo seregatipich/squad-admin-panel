@@ -59,6 +59,17 @@ export const PERMISSIONS = [
     category: 'servers',
     label: 'Сообщения игрокам в игре (всем, отряду, личные)',
   },
+  {
+    key: 'server:change_map',
+    category: 'servers',
+    label: 'Смена карты, следующая карта, конец матча',
+  },
+  { key: 'server:seeding_settings', category: 'servers', label: 'Пороги сидинга' },
+  {
+    key: 'server:squad_actions',
+    category: 'servers',
+    label: 'Перекинуть игрока, убрать из отряда, распустить отряд',
+  },
   { key: 'config:view', category: 'configs', label: 'Читать .cfg файлы' },
   { key: 'config:edit', category: 'configs', label: 'Редактировать через Monaco', dangerous: true },
   {
@@ -209,12 +220,15 @@ export type PermissionRequirement =
         | 'can_manage_integrations'
         | 'can_manage_infrastructure';
     }
-  | { readonly squad: 'kick' | 'ban' | 'chat' };
+  | { readonly squad: 'kick' | 'ban' | 'chat' | 'changemap' | 'manageserver' | 'forceteamchange' };
 
 const NEEDS_INFRASTRUCTURE = [{ flag: 'can_manage_infrastructure' }] as const;
 const NEEDS_KICK = [{ squad: 'kick' }] as const;
 const NEEDS_BAN = [{ squad: 'ban' }] as const;
 const NEEDS_CHAT = [{ squad: 'chat' }] as const;
+const NEEDS_CHANGEMAP = [{ squad: 'changemap' }] as const;
+const NEEDS_MANAGESERVER = [{ squad: 'manageserver' }] as const;
+const NEEDS_FORCETEAMCHANGE = [{ squad: 'forceteamchange' }] as const;
 
 export const PERMISSION_REQUIREMENTS: Partial<
   Record<PermissionKey, readonly PermissionRequirement[]>
@@ -232,6 +246,9 @@ export const PERMISSION_REQUIREMENTS: Partial<
   'mod:ban_perm': NEEDS_BAN,
   'mod:unban': NEEDS_BAN,
   'server:message': NEEDS_CHAT,
+  'server:change_map': NEEDS_CHANGEMAP,
+  'server:seeding_settings': NEEDS_MANAGESERVER,
+  'server:squad_actions': NEEDS_FORCETEAMCHANGE,
   'host:manage': NEEDS_INFRASTRUCTURE,
   'server:install': NEEDS_INFRASTRUCTURE,
   'server:delete': NEEDS_INFRASTRUCTURE,

@@ -128,7 +128,7 @@ describeIfDb('PUT /api/v1/servers/:id/seeding-settings', () => {
       payload: { seed_live_at: 70 },
     });
     expect(resp.statusCode).toBe(403);
-    expect(resp.json()).toEqual({ error: 'forbidden', required: 'manageserver' });
+    expect(resp.json()).toEqual({ error: 'forbidden', required: ['server:seeding_settings'] });
   });
 
   it('succeeds for a user with the manageserver squad permission', async () => {
