@@ -105,7 +105,8 @@ function refusalReason(
  * so the sweep deletes nothing, logs a warning and returns `refused` when the
  * database knows no servers at all, when more than
  * {@link ORPHAN_SWEEP_MAX_ORPHANS} server UUIDs look orphaned, or when more than
- * half of the inventoried UUIDs (at least two) do. UUIDs are counted once
+ * half of the inventoried UUIDs do (a single orphan next to a known server is
+ * always removed). UUIDs are counted once
  * across all five kinds, so one deleted server is one orphan. A real mass
  * cleanup is then a human decision.
  *
