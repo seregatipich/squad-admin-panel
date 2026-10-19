@@ -9,6 +9,11 @@ const handlers = vi.hoisted(() => ({
   vipWarn: vi.fn(),
 }));
 
+const banObserved = vi.hoisted(() => vi.fn());
+
+vi.mock('../../src/log-ingest/ban-observation/store.js', () => ({
+  handleBanObserved: banObserved,
+}));
 vi.mock('../../src/log-ingest/alt-ban/store.js', () => ({ handleAltBanConnect: handlers.altBan }));
 vi.mock('../../src/log-ingest/banname/store.js', () => ({
   handleBannedNameEvent: handlers.bannedName,
@@ -61,7 +66,8 @@ function dbInsertingRows(rows: unknown[] | Error) {
 }
 
 beforeEach(() => {
-  for (const handler of Object.values(handlers)) handler.mockReset().mockResolvedValue(undefined);
+  for (const handler of [...Object.values(handlers), banObserved])
+    handler.mockReset().mockResolvedValue(undefined);
 });
 
 describe('persistIsNewEvent', () => {
@@ -111,6 +117,51 @@ describe('enforceOnNewEvent', () => {
     );
 
     for (const handler of Object.values(handlers)) expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('links a new ban.observed to the ledger and runs no connect handler', async () => {
+    const event = envelope('ban.observed');
+    await enforceOnNewEvent(makeDeps(), SERVER_ID, event, Promise.resolve(true));
+
+    expect(banObserved).toHaveBeenCalledWith(expect.anything(), { serverId: SERVER_ID, event });
+    for (const handler of Object.values(handlers)) expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('does not link a replayed ban.observed again', async () => {
+    await enforceOnNewEvent(
+      makeDeps(),
+      SERVER_ID,
+      envelope('ban.observed'),
+      Promise.resolve(false),
+    );
+
+    expect(banObserved).not.toHaveBeenCalled();
+  });
+
+  it('runs no handler for a ban.join_refused: the refused player never connects', async () => {
+    await enforceOnNewEvent(
+      makeDeps(),
+      SERVER_ID,
+      envelope('ban.join_refused'),
+      Promise.resolve(true),
+    );
+
+    expect(banObserved).not.toHaveBeenCalled();
+    for (const handler of Object.values(handlers)) expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('logs a failing ban observation handler', async () => {
+    const deps = makeDeps();
+    banObserved.mockRejectedValue(new Error('ledger down'));
+
+    await enforceOnNewEvent(deps, SERVER_ID, envelope('ban.observed'), Promise.resolve(true));
+
+    await vi.waitFor(() =>
+      expect(deps.log.error).toHaveBeenCalledWith(
+        { err: 'ledger down' },
+        'ban observation handling failed',
+      ),
+    );
   });
 
   it('ignores other event kinds', async () => {

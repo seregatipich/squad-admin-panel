@@ -40,6 +40,15 @@ The response carries the ready URL. It is shown **once**; only a hash is stored.
 
 Both bodies use CRLF line endings, send `ETag` and answer `304` to `If-None-Match`. The endpoint is rate-limited to 120 fetches per minute per IP and answers `503` if Redis is down. Every rejection (unknown, revoked, wrong list kind) is the same `404`.
 
+## Seeing what the game applies
+
+The panel does not read `Bans.cfg`, and a remote ban never reaches it, so `worker-log-ingest` reads the game's own log instead ([flows](../components/workers/log-ingest/flows.md#ban-observations-196)):
+
+- `LogSquad: ADMIN COMMAND: ... Banned player ...` becomes a `ban.observed` event for every `AdminBan`, whoever sent it. A ban the panel issued is tied to its `moderation_actions` row (`context.game_observed_event_id`, `context.game_observed_at`), which also confirms the game applied it; no second ban row is created. A ban the panel did not issue (an in-game admin, another tool) stays an observation and is never published in the remote list.
+- `LogGameMode: Unable to PreLogin Player ... banned from server.` becomes a `ban.join_refused` event for a join the game refused because of a ban. It was captured for a ban held in `Bans.cfg`; the same line is expected for a remote-list ban but was not captured yet (experiment E8 of #196). The refused player never connects, so the join-time kick (`handleExternalBanConnect`) does not run for that attempt; it still runs for every player who does connect.
+
+Both appear in the events journal (kinds «Бан зафиксирован в логе игры» and «Вход забаненного отклонён игрой»). A ban that no one tries to join with leaves no `PreLogin` line, and a remote-list ban itself is logged only as the fetch receipt `Loaded N Unique Bans`, with no `ADMIN COMMAND` line, so the lists the panel publishes stay the record of what it asked the game to enforce. The ban shape of an in-game admin was not captured yet.
+
 ## Limits to know
 
 - A new ban reaches the game at the **next match start**: `AdminReloadServerConfig` re-fetches the admin list but not the ban lists (tested on Training). Kick the player right away (RCON `AdminKick`) and keep the kick-on-join enforcement of `worker-log-ingest`; do not expect the list alone to remove a connected player.
