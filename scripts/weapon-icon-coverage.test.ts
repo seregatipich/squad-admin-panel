@@ -407,7 +407,7 @@ describe('weapon-icon-coverage CLI with a migrated database', { skip: !DATABASE_
     const result = runCli(['--top', '5'], { DATABASE_URL: databaseUrl(database) });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /\(3 \/ 4\)/);
-    assert.match(result.stdout, /^ {6}1 {7}1 {6}0 {2}100\.0 % {2}BP_QBZ191_Holo$/m);
+    assert.match(result.stdout, /^ {6}1 {7}1 {6}0 {2}100\.0 % {2}BP_QBZ191_Holo {2}\[rifle\]$/m);
     assert.doesNotMatch(result.stdout, /BP_AK74M|Soldier/);
   });
 });
