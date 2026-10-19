@@ -8,6 +8,7 @@ All tables live in the `public` schema of Postgres 18+. The Drizzle schema in [`
 |---|---|---|
 | `audit_log` | `audit-log.ts` | Append-only, hash-chained action log |
 | `config_versions` | `config-versions.ts` | Append-only history of every cfg file edit |
+| `config_snapshot_tokens`, `config_snapshot_state` | `config-snapshots.ts` | Push tokens (sha-256 hash only, one server each, `revoked_at` keeps the row) and the time and file set of the latest push of an external server's config snapshot ([config-snapshot-push.md](../../operations/config-snapshot-push.md)); both `ON DELETE CASCADE` with the server |
 | `events` | `events.ts` | Monthly-partitioned Squad event feed |
 | `processed_events` | `events.ts` | Legacy consumer-idempotency table (unused) |
 | `diagnostic_events` | `diagnostic-events.ts` | Day-partitioned panel diagnostic feed (24 h retention) |
@@ -39,7 +40,7 @@ Immutable, hash-chained record of every state-mutating API action. `trg_audit_lo
 
 ## `config_versions`
 
-Append-only history of every cfg edit: each `PUT /api/v1/servers/:id/configs/:name` inserts a row; restore inserts a new row with old content. `parent_version_id` points to the previous version of the same `(server_id, filename)`; `sha256` is indexed for the no-op short-circuit. CHECK `config_versions_author_presence`: `author_steam_id64` or `author_label` is set (`'system'` for generated versions). `trg_config_versions_no_upd` always raises `config_versions is append-only`; `trg_config_versions_no_del` has `WHEN (pg_trigger_depth() = 0)`, so the `ON DELETE CASCADE` from `servers` works while a direct DELETE is rejected. Write path: [api.md](api.md#config-file-writes-withconfigfilelock-appendconfigversion).
+Append-only history of every cfg edit: each `PUT /api/v1/servers/:id/configs/:name` inserts a row; restore inserts a new row with old content. For an external server the rows come from the game host's pushes (`author_label` «игровой хост», message «снимок с игрового хоста», `sha256` of the masked content, issue #212). `parent_version_id` points to the previous version of the same `(server_id, filename)`; `sha256` is indexed for the no-op short-circuit. CHECK `config_versions_author_presence`: `author_steam_id64` or `author_label` is set (`'system'` for generated versions). `trg_config_versions_no_upd` always raises `config_versions is append-only`; `trg_config_versions_no_del` has `WHEN (pg_trigger_depth() = 0)`, so the `ON DELETE CASCADE` from `servers` works while a direct DELETE is rejected. Write path: [api.md](api.md#config-file-writes-withconfigfilelock-appendconfigversion).
 
 ## `events`
 
@@ -69,7 +70,7 @@ Singleton (`CHECK (id = 1)`, constraint `panel_meta_singleton`) created by migra
 
 ## Servers
 
-- `servers`: soft-deleted rows carry `deleted_at`, `deleted_by_steam_id64` (FK `SET NULL`) and `deletion_backup_marker_id` (FK to `config_versions`, `SET NULL`). The partial unique index `servers_slug_active_key` (`WHERE deleted_at IS NULL`) lets a new server reuse a deleted slug. Live endpoints filter `deleted_at IS NULL`, archive endpoints `IS NOT NULL`. `status` is CHECK-limited (`servers_status_enum`) to `pending -> installing -> ready -> starting -> running -> stopping -> stopped | failed`; `runtime` is `'container'`.
+- `servers`: soft-deleted rows carry `deleted_at`, `deleted_by_steam_id64` (FK `SET NULL`) and `deletion_backup_marker_id` (FK to `config_versions`, `SET NULL`). The partial unique index `servers_slug_active_key` (`WHERE deleted_at IS NULL`) lets a new server reuse a deleted slug. Live endpoints filter `deleted_at IS NULL`, archive endpoints `IS NOT NULL`. `status` is CHECK-limited (`servers_status_enum`) to `pending -> installing -> ready -> starting -> running -> stopping -> stopped | failed`; `runtime` is `'container'` or `'external'` (`servers_runtime_enum`).
 - `server_settings` and `server_credentials`: one row per server, primary key `server_id`, removed with the server. Credentials hold the RCON password and optional license key as encrypted `bytea`; `rcon_host` is nullable so each caller falls back to its own `RCON_HOST_DEFAULT`.
 
 ## Dossier aggregates

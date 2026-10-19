@@ -149,6 +149,15 @@ audit hook writes after a mutating request.
 | GET | `/api/v1/combat-events` | role flag `combatView` | — |
 | GET | `/api/v1/combat-events/export` | role flag `combatView` | — |
 
+## config-snapshots
+
+| Method | Path | Access | Audit |
+|---|---|---|---|
+| PUT | `/api/v1/public/config-snapshots` | public | handler writes it |
+| GET | `/api/v1/servers/:id/config-snapshot-tokens` | `config:edit` | — |
+| POST | `/api/v1/servers/:id/config-snapshot-tokens` | `config:edit` | `server.config_snapshot_token.create` on `config_snapshot_token` |
+| DELETE | `/api/v1/servers/:id/config-snapshot-tokens/:tokenId` | `config:edit` | `server.config_snapshot_token.revoke` on `config_snapshot_token` |
+
 ## depot
 
 | Method | Path | Access | Audit |
