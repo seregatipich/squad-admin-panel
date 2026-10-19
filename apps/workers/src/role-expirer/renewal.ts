@@ -78,11 +78,12 @@ export interface ChargeRenewalInput {
   days: number;
   /**
    * The `next_renewal_at` read when this subscription was scanned as due.
-   * The charge's UPDATE re-checks the row still carries exactly this value
-   * (not only `status = 'active'`) so two overlapping renewal passes that
-   * both scanned the same due row cannot both charge it: whichever commits
-   * first advances `next_renewal_at`, and the second's UPDATE then matches
-   * no row and rolls back as `not_active` instead of double-charging (#990).
+   * The charge first locks the row and requires it to still carry exactly
+   * this value (not only `status = 'active'`), so of two overlapping renewal
+   * passes that both scanned the same due row only one charges it: the
+   * second waits for the first to commit, finds `next_renewal_at` advanced
+   * and returns `not_active` before touching the ledger (#990, #204). The
+   * charge's UPDATE repeats the check as a second guard.
    */
   dueAt: Date;
   /** The billing date to store once the charge succeeds. */
