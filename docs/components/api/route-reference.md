@@ -647,9 +647,9 @@ audit hook writes after a mutating request.
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | GET | `/api/v1/servers/:serverId/map` | `server:view` | — |
-| POST | `/api/v1/servers/:serverId/map/next` | squad permission `changemap` | `server.map.set_next` on `server` |
-| POST | `/api/v1/servers/:serverId/map/change` | squad permission `changemap` | `server.map.change` on `server` |
-| POST | `/api/v1/servers/:serverId/map/end-match` | squad permission `changemap` | `server.map.end_match` on `server` |
+| POST | `/api/v1/servers/:serverId/map/next` | `server:change_map`; squad permission `changemap` | `server.map.set_next` on `server` |
+| POST | `/api/v1/servers/:serverId/map/change` | `server:change_map`; squad permission `changemap` | `server.map.change` on `server` |
+| POST | `/api/v1/servers/:serverId/map/end-match` | `server:change_map`; squad permission `changemap` | `server.map.end_match` on `server` |
 
 ## server-messaging
 
@@ -692,7 +692,7 @@ audit hook writes after a mutating request.
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| PUT | `/api/v1/servers/:id/seeding-settings` | squad permission `manageserver` | `server.seeding_settings_update` on `server` |
+| PUT | `/api/v1/servers/:id/seeding-settings` | `server:seeding_settings`; squad permission `manageserver` | `server.seeding_settings_update` on `server` |
 
 ## server-settings
 
@@ -705,9 +705,9 @@ audit hook writes after a mutating request.
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| POST | `/api/v1/servers/:serverId/players/:eosId/team-change` | squad permission `forceteamchange` | `server.player_team_change` on `server` |
-| POST | `/api/v1/servers/:serverId/players/:eosId/remove-from-squad` | squad permission `forceteamchange` | `server.player_squad_remove` on `server` |
-| POST | `/api/v1/servers/:serverId/squads/:teamId/:squadId/disband` | squad permission `forceteamchange` | `server.squad_disband` on `server` |
+| POST | `/api/v1/servers/:serverId/players/:eosId/team-change` | `server:squad_actions`; squad permission `forceteamchange` | `server.player_team_change` on `server` |
+| POST | `/api/v1/servers/:serverId/players/:eosId/remove-from-squad` | `server:squad_actions`; squad permission `forceteamchange` | `server.player_squad_remove` on `server` |
+| POST | `/api/v1/servers/:serverId/squads/:teamId/:squadId/disband` | `server:squad_actions`; squad permission `forceteamchange` | `server.squad_disband` on `server` |
 
 ## server-update
 
