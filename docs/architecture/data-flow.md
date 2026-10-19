@@ -102,8 +102,9 @@ A server hosted elsewhere attaches over RCON alone (`servers.runtime='external'`
 
 1. `POST /api/v1/servers/external` (permission `server:install`) inserts `servers` (`status='running'`), `server_settings` and `server_credentials` (`rcon_host`, encrypted password). No bridge call.
 2. `worker-rcon` picks the row up on its next 15 s reconcile and polls it like any other server (players, squads, map, A2S, chat, RCON admin actions).
-3. Everything that needs the host is off: the status reconciler skips it, config sync never pushes `Admins.cfg`, and container/config/metrics routes answer 409 `external_server`.
+3. Everything that needs the host is off: the status reconciler skips it, config sync never pushes `Admins.cfg`, and container/metrics routes and every writing config route answer 409 `external_server`.
 4. Log-derived data needs an SSH log source (`PUT /api/v1/servers/:id/log-source`, table `server_log_sources`) that `worker-log-ingest` tails. Chat does not come from the log: Squad pushes it to authenticated RCON clients, and `worker-rcon` stores it with `chat_messages.source = 'rcon'`.
+5. Config files are read-only copies the game host pushes: a systemd timer on the host (`scripts/host/squad-config-push.sh`) sends masked copies to `PUT /api/v1/public/config-snapshots` with a per-server token every two minutes, changed files become `config_versions` rows, and the config read routes answer from them ([Config snapshots](../operations/config-snapshot-push.md)). The panel never connects to the host for this.
 
 ## Server deletion and restore
 

@@ -18,7 +18,7 @@ export { Button, ButtonLink, buttonClassName, IconButton } from './Button';
 
 export { Card, CardBody, CardFooter, CardGrid, CardHeader, Collapsible } from './Card';
 export type { RelativeLabels } from './DateTime';
-export { DateTime, formatAbsolute, formatClock } from './DateTime';
+export { DateTime, formatAbsolute, formatClock, formatRelative } from './DateTime';
 
 export { EmptyState } from './EmptyState';
 

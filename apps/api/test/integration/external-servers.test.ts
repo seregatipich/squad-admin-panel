@@ -315,8 +315,8 @@ describe('container-only operations on an external server', () => {
     ['POST', '/install'],
     ['POST', '/update'],
     ['POST', '/reconcile'],
-    ['GET', '/configs'],
-    ['GET', '/configs/Server.cfg'],
+    ['PUT', '/configs/Server.cfg'],
+    ['POST', '/configs/Server.cfg/reset-default'],
     ['GET', '/metrics'],
     ['GET', '/logs/files'],
     ['GET', '/rnsquadjs'],
@@ -331,6 +331,7 @@ describe('container-only operations on an external server', () => {
         url: `/api/v1/servers/${id}${suffix}`,
         headers: { cookie },
         ...(method === 'POST' ? { payload: {} } : {}),
+        ...(method === 'PUT' ? { payload: { content: 'x' } } : {}),
       });
       expect(resp.statusCode).toBe(409);
       expect(resp.json()).toMatchObject({ error: 'external_server' });
