@@ -94,7 +94,38 @@ export const BRIDGE_STREAMING_METHODS: readonly BridgeMethod[] = BRIDGE_METHODS.
   (method) => BRIDGE_METHOD_POLICY[method].streaming,
 );
 
+/** The host bridge's real socket; see {@link resolveBridgeSocket} for when a process gets it. */
 export const BRIDGE_SOCKET_DEFAULT = '/run/panel-host-bridge/bridge.sock';
+
+/**
+ * Socket path a process gets when no bridge socket is configured outside
+ * production. Nothing can exist under the `/dev/null` character device, so
+ * every connect fails with `ENOTDIR` and no RPC reaches the host (#209).
+ */
+export const BRIDGE_SOCKET_DISABLED = '/dev/null/panel-host-bridge-disabled.sock';
+
+/**
+ * Resolves the bridge socket a process should connect to.
+ *
+ * An explicit, non-blank `configured` path always wins. Without one, only a
+ * `production` process gets the real {@link BRIDGE_SOCKET_DEFAULT}; every other
+ * `NODE_ENV` (unset included) gets {@link BRIDGE_SOCKET_DISABLED}, so a panel
+ * process started by hand on the bridge host against a test database cannot
+ * reach the host by accident. The compose stack sets the socket explicitly for
+ * every service that uses it, so it is unaffected.
+ *
+ * @param configured The `BRIDGE_SOCKET` / `PANEL_BRIDGE_SOCKET` value, if any.
+ * @param nodeEnv The process's `NODE_ENV`.
+ * @returns The socket path to pass to `BridgeClient`.
+ */
+export function resolveBridgeSocket(
+  configured: string | undefined,
+  nodeEnv: string | undefined,
+): string {
+  const explicit = configured?.trim();
+  if (explicit) return explicit;
+  return nodeEnv === 'production' ? BRIDGE_SOCKET_DEFAULT : BRIDGE_SOCKET_DISABLED;
+}
 export const BRIDGE_MAX_FRAME_BYTES = 16 * 1024 * 1024;
 
 export const SQUAD_APP_ID = 403240;

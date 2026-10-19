@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { BRIDGE_SOCKET_DISABLED } from '@squad/shared-config';
 import Redis from 'ioredis';
 import { workerContract } from '../_shared/contract.js';
 
@@ -13,6 +14,6 @@ workerContract({
   createRedis: (url) => new Redis(url, { maxRetriesPerRequest: null }),
   envOverrides: {
     DATABASE_URL: databaseUrl,
-    PANEL_BRIDGE_SOCKET: process.env.PANEL_BRIDGE_SOCKET ?? '/run/panel-host-bridge/bridge.sock',
+    PANEL_BRIDGE_SOCKET: process.env.PANEL_BRIDGE_SOCKET ?? BRIDGE_SOCKET_DISABLED,
   },
 });

@@ -1,4 +1,5 @@
 import { BridgeClient } from '@squad/bridge-client';
+import { BRIDGE_SOCKET_DISABLED } from '@squad/shared-config';
 import fp from 'fastify-plugin';
 import type { AppConfig } from '../config.js';
 
@@ -7,6 +8,12 @@ const RTT_OUTLIER_THRESHOLD_MS = 50;
 const RTT_OUTLIER_THROTTLE_MS = 60_000;
 
 export default fp<{ config: AppConfig }>(async (app, opts) => {
+  if (opts.config.BRIDGE_SOCKET === BRIDGE_SOCKET_DISABLED) {
+    app.log.warn(
+      { node_env: opts.config.NODE_ENV },
+      'host bridge disabled: BRIDGE_SOCKET is unset outside production, every bridge call will fail; set it explicitly to reach a bridge',
+    );
+  }
   const bridge = new BridgeClient({
     socketPath: opts.config.BRIDGE_SOCKET,
     // RPC successes arrive at `debug` (the 5 s heartbeat ping alone made ~35k

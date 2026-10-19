@@ -6,7 +6,7 @@
 |---|---:|---|---|---|
 | `DATABASE_URL` | ✅ | — | Postgres URL the worker reads roles + players from. | yes |
 | `REDIS_URL` | ✅ | — | Redis used for streams (`events:admins-cfg-sync:*`), status keys (`admins-cfg:status:*`), heartbeat. | no |
-| `PANEL_BRIDGE_SOCKET` | no | `/run/panel-host-bridge/bridge.sock` | Unix socket for the Go host bridge (`file_read` / `file_atomic_write`). | no |
+| `PANEL_BRIDGE_SOCKET` | no | `/run/panel-host-bridge/bridge.sock` with `NODE_ENV=production` (the image default), otherwise `/dev/null/panel-host-bridge-disabled.sock`, which never connects (#209) | Unix socket for the Go host bridge (`file_read` / `file_atomic_write`). | no |
 | `LOG_LEVEL` | no | `info` | Pino log level. | no |
 | `ADMINS_CFG_DRIFT_INTERVAL_MS` | no | `300000` | Drift sweep interval (ms). 5 min default. | no |
 | `ADMINS_CFG_RECLAIM_INTERVAL_MS` | no | `30000` | Cadence for the `XAUTOCLAIM` pass that takes over orphaned PEL messages (ms). | no |
