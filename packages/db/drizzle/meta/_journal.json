@@ -1023,6 +1023,13 @@
       "when": 1792399031972,
       "tag": "0160_explicit_role_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 146,
+      "version": "7",
+      "when": 1792430415130,
+      "tag": "0161_config_snapshots",
+      "breakpoints": true
     }
   ]
 }
