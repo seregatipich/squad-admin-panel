@@ -10,6 +10,12 @@ import {
  * log-ingest matcher (`apps/workers/src/log-ingest/banname/matcher.ts`): stored
  * patterns are operator-supplied, so a pattern the safety check accepts can
  * still spend ~100 ms backtracking and stall the event loop once per such rule.
+ *
+ * The budget is wall-clock time, not CPU time: a process descheduled for longer
+ * than this can see a trivial rule reported as a timeout and treated as not
+ * matching (fail open). At 50 ms no trivial rule timed out in 3000 calls at a
+ * load average of about 30 on 8 cores; budgets of 10 ms and below did
+ * (issue #207).
  */
 export const REGEX_MATCH_TIMEOUT_MS = 50;
 
@@ -28,9 +34,21 @@ export const REGEX_TOTAL_BUDGET_MS = 150;
 const regexSandbox = createContext({ regex: /$^/, nickname: '' });
 const regexTestScript = new Script('regex.test(nickname)');
 
-/** Thrown by {@link testRegexWithTimeout} when the regex ran past its budget. */
-class RegexMatchTimeoutError extends Error {}
+/**
+ * Thrown by a {@link RegexRunner} when the regex ran past its budget;
+ * {@link findBannedNameRuleMatchBounded} treats the rule as not matching.
+ */
+export class RegexMatchTimeoutError extends Error {}
 
+/**
+ * Runs `regex` against `nickname` within `timeoutMs` milliseconds.
+ *
+ * @returns Whether the regex matched.
+ * @throws {RegexMatchTimeoutError} When the budget ran out first.
+ */
+export type RegexRunner = (regex: RegExp, nickname: string, timeoutMs: number) => boolean;
+
+/** The production {@link RegexRunner}: the shared `vm` sandbox with a wall-clock timeout. */
 function testRegexWithTimeout(regex: RegExp, nickname: string, timeoutMs: number): boolean {
   regexSandbox.regex = regex;
   regexSandbox.nickname = nickname;
@@ -52,6 +70,18 @@ export interface BoundedBannedNameMatchOptions {
   regexTimeoutMs?: number;
   /** Budget for all regex rules together (default {@link REGEX_TOTAL_BUDGET_MS}). */
   regexTotalBudgetMs?: number;
+  /**
+   * Monotonic clock in milliseconds that the total budget is measured with
+   * (default `performance.now`). Tests inject a fake clock to make budget
+   * exhaustion deterministic.
+   */
+  now?: () => number;
+  /**
+   * Runs one regex rule under its budget (default: the `vm` sandbox). Tests
+   * inject a runner that throws {@link RegexMatchTimeoutError} to exercise the
+   * timeout path without racing a wall-clock deadline.
+   */
+  runRegex?: RegexRunner;
 }
 
 /**
@@ -64,8 +94,9 @@ export interface BoundedBannedNameMatchOptions {
  *
  * @param rules - Active rules, pre-sorted by `created_at` then `id`.
  * @param nickname - The nickname to check.
- * @param options - Budgets and the timeout hook.
+ * @param options - Budgets, the timeout hook and the clock/runner seams.
  * @returns The first matching rule, or `null`.
+ * @throws Any error from the regex runner other than {@link RegexMatchTimeoutError}.
  */
 export function findBannedNameRuleMatchBounded<T extends BannedNameRuleForMatch>(
   rules: readonly T[],
@@ -79,18 +110,20 @@ export function findBannedNameRuleMatchBounded<T extends BannedNameRuleForMatch>
   if (plainMatch) return plainMatch;
 
   const perRuleMs = options.regexTimeoutMs ?? REGEX_MATCH_TIMEOUT_MS;
-  const deadline = performance.now() + (options.regexTotalBudgetMs ?? REGEX_TOTAL_BUDGET_MS);
+  const now = options.now ?? (() => performance.now());
+  const runRegex = options.runRegex ?? testRegexWithTimeout;
+  const deadline = now() + (options.regexTotalBudgetMs ?? REGEX_TOTAL_BUDGET_MS);
   for (const rule of rules) {
     if (rule.match_type !== 'regex' || rule.pattern.length === 0) continue;
     const regex = createBannedNameRegex(rule.pattern);
     if (!regex) continue;
-    const remainingMs = deadline - performance.now();
+    const remainingMs = deadline - now();
     if (remainingMs <= 0) {
       options.onRegexTimeout?.(rule.id);
       continue;
     }
     try {
-      if (testRegexWithTimeout(regex, nickname, Math.min(perRuleMs, Math.ceil(remainingMs)))) {
+      if (runRegex(regex, nickname, Math.min(perRuleMs, Math.ceil(remainingMs)))) {
         return rule;
       }
     } catch (err) {
