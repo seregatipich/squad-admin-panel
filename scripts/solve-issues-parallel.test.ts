@@ -161,6 +161,15 @@ describe('buildTaskPrompt', () => {
     assert.ok(prompt.includes('handoff-evidence comment URL'));
   });
 
+  test('makes an executor brief the plan and stops on its stop-and-ask conditions', () => {
+    const prompt = buildTaskPrompt(issue, 'octo/repo', '/workspace/repo');
+    assert.ok(prompt.includes('`## Executor brief`'));
+    assert.ok(prompt.includes('docs/development/issue-writing.md'));
+    assert.ok(prompt.includes('change only the files it lists'));
+    assert.ok(prompt.includes('stop-and-ask conditions'));
+    assert.ok(prompt.includes('do not improvise: push nothing'));
+  });
+
   test('never embeds credentials', () => {
     const prompt = buildTaskPrompt(issue, 'octo/repo', '/workspace/repo');
     assert.ok(!/token|ghp_|x-access/i.test(prompt));
