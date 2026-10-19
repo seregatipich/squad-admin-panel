@@ -293,6 +293,12 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
             labelKey: 'nav.banSources',
             hintKey: 'nav.hint.banSources',
           },
+          {
+            href: '/settings/remote-lists',
+            labelKey: 'nav.remoteLists',
+            hintKey: 'nav.hint.remoteLists',
+            permission: 'config:edit',
+          },
         ],
       },
       {
