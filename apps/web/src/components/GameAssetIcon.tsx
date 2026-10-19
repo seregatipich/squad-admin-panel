@@ -1,4 +1,6 @@
 import { vehicleIconSrc, weaponIconSrc } from '@/lib/squad-assets';
+import { weaponFamily } from '@/lib/weapon-families';
+import { WeaponFamilyGlyph } from './WeaponFamilyGlyph';
 
 type GameAssetIconProps =
   | {
@@ -23,7 +25,9 @@ const ICON_SIZE = {
 /**
  * Decorative icon of a weapon or vehicle, to sit next to the text name.
  *
- * The icon is hidden from assistive technology (`alt=""`): the caller always
+ * A weapon class with no icon of its own gets the generic glyph of its family
+ * (`WeaponFamilyGlyph`) when its name clearly belongs to one; a vehicle never
+ * does. The icon is hidden from assistive technology (`alt=""`): the caller always
  * prints the name, so nothing is lost when the image is missing. Renders nothing
  * for an asset without an icon, and the fixed `width`/`height` keep the row from
  * shifting when a lazy image arrives.
@@ -33,7 +37,10 @@ export function GameAssetIcon(props: GameAssetIconProps) {
     props.kind === 'weapon'
       ? weaponIconSrc(props.asset)
       : vehicleIconSrc(props.asset, props.vehicleClass);
-  if (!src) return null;
+  if (!src) {
+    const family = props.kind === 'weapon' ? weaponFamily(props.asset) : null;
+    return family ? <WeaponFamilyGlyph family={family} /> : null;
+  }
   const { width, height } = ICON_SIZE[props.kind];
   return (
     // biome-ignore lint/performance/noImgElement: small static icon from public/

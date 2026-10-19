@@ -72,7 +72,7 @@ An alias value is typed as a slug of its tuple, so an alias to a missing file do
 - `vehicleIconSrc(assetId, vehicleClass)`: a vehicle with an entry in `VEHICLE_ASSET_ICONS` gets that icon; otherwise the icon of its catalog class (`vehicle_class` is part of the dossier response). The generic `APC` and `IFV` symbols are the wheeled ones, so a wheeled APC or LAV never shows a tracked hull. `Emplacement` and `Other` have no symbol. A vehicle the catalog does not know, and that has no entry, gets no icon: the class is never guessed from the name. The dossier does not hand the stored id to this function: `GET /api/v1/players/:playerId/dossier` resolves it first (below) and the tab passes `catalog_asset_id ?? vehicle_asset_id`.
 - `mapImageSrc(layer)`: strips a trailing version (`v1`) and game mode (`RAAS`, `AAS`, `Invasion`, `Insurgency`, `TC`, `Skirmish`, `Destruction`, `Seed`, `Training`), then compares the rest the same way (`Gorodok_RAAS_v1`, `Fool's Road AAS v1` and `Fools_Road` all resolve).
 
-There is no fuzzy matching for weapons and maps: no prefix or substring lookup, so an id without an icon or alias gets none rather than a near miss (`BP_M4` does not borrow `M4_acog`). The one prefix rule is the vehicle catalog resolution below. Soldier classes (`BP_Soldier_*`), generic projectiles and vehicle wreck causes have no icon on purpose ([list](#classes-without-an-icon-on-purpose)). Lookups go through `Map`, so a name such as `constructor` is just an unknown name.
+There is no fuzzy matching for weapons and maps: no prefix or substring lookup, so an id without an icon or alias gets none rather than a near miss (`BP_M4` does not borrow `M4_acog`). The one fallback for a weapon is the [generic family glyph](#generic-family-glyphs), which is not an icon of any weapon. The one prefix rule is the vehicle catalog resolution below. Soldier classes (`BP_Soldier_*`), generic projectiles and vehicle wreck causes have no icon on purpose ([list](#classes-without-an-icon-on-purpose)). Lookups go through `Map`, so a name such as `constructor` is just an unknown name.
 
 ## Vehicle ids and `vehicle_catalog`
 
@@ -82,7 +82,7 @@ Resolution order: (1) a stored id equal to a catalog id wins; (2) otherwise `BP_
 
 ## Components
 
-`GameAssetIcon` (`apps/web/src/components/GameAssetIcon.tsx`) renders a weapon or vehicle icon next to a name the caller prints as text. It is decorative (`alt=""`), `loading="lazy"`, with fixed `width`/`height` (32x16 for weapons, 20x20 for vehicles) so a late image does not shift the row, and renders nothing when there is no icon. Used by the dossier weapons and vehicles tabs and `CombatTable`.
+`GameAssetIcon` (`apps/web/src/components/GameAssetIcon.tsx`) renders a weapon or vehicle icon next to a name the caller prints as text. It is decorative (`alt=""`), `loading="lazy"`, with fixed `width`/`height` (32x16 for weapons, 20x20 for vehicles) so a late image does not shift the row, and renders nothing when there is no icon. Used by the dossier weapons and vehicles tabs and `CombatTable`. A weapon without an icon gets the [family glyph](#generic-family-glyphs) when its class belongs to a family; a vehicle never does.
 
 `MapArt` draws its procedural landscape and, when `mapImageSrc` finds a preview, a lazy decorative `<img>` over it. The landscape stays visible while the preview loads and when the file is missing; the map name is the caption the page passes as children.
 
@@ -103,6 +103,19 @@ These stored weapon classes cannot meaningfully have an icon, so they are not ga
 
 A projectile class of a known round (`BP_Projectile_30mm_HE`, `BP_Projectile_120mm_HEAT`) keeps the icon its alias gives it; the pattern only hides the ones that are left. Narrow the pattern when an identifiable round such as `BP_Projectile_155mm_Artillery` gets an icon of its own.
 
+## Generic family glyphs
+
+A weapon class with no icon of its own shows a flat, dimmed silhouette of its **family** instead of an empty gap, so a row still says whether it was a rifle, a launcher or a mounted gun. The glyph is explicitly generic: it says what kind of weapon the class is, never which weapon, and it is never an alias (an alias is the same weapon in another loadout, rule 3 of [Adding an asset](#adding-an-asset)).
+
+- Families (`WEAPON_FAMILIES` in `apps/web/src/lib/weapon-families.ts`): `rifle`, `smg`, `machine-gun`, `sniper`, `launcher` (rocket, missile and grenade-launcher rounds, `*_Proj`), `grenade` (hand and thrown, `*Frag`), `artillery` (mortar rounds, rocket artillery) and `vehicle-gun` (tank, coaxial, cupola, remote and emplaced guns).
+- `weaponFamily(engineId)` picks the family from the bare class name with an ordered list of regular expressions (`FAMILY_RULES`; the first match wins). A rule names a weapon the game ships or a part of the name that only that kind of weapon has. A class that fits no rule gets no glyph; a wrong family is worse than none, so a weapon whose kind is not certain (`BP_TW_338_SWS`, `BP_UAR-10_Optic`, pistols, melee, helicopter and vehicle bodies) stays blank until a rule is added.
+- Never a glyph: the classes of [Classes without an icon on purpose](#classes-without-an-icon-on-purpose) (soldier pawns, generic projectiles and `Grenade`, wreck causes) and logistics trucks. `weaponFamily` returns `null` for them, and `weapon-icon-coverage.test.ts` fails if a snapshot class of that table gets one.
+- The icon always wins: `GameAssetIcon` asks `weaponIconSrc` first and draws the glyph (`WeaponFamilyGlyph`, an inline SVG, no files and no cache or proxy changes) only when there is none. Adding a real icon or alias for a class therefore replaces its glyph with no other change.
+- The glyphs are original artwork drawn for this project (flat shapes on a 64x32 canvas); no part of them comes from the game or the icon archive, so they raise no licence question. Each carries a Russian tooltip, "Общий значок: ...", and is decorative like the icons (`aria-hidden`).
+- A glyph does not move **M1**. The [coverage report](#coverage-report) counts it separately in **M6**.
+
+To add a family rule, put the weapon name or name part into the matching regular expression (mind the order: a mounted variant such as `M240H_..._DoorGun` must reach `vehicle-gun` before the infantry prefixes), add the class to `weapon-families.test.ts`, run the [coverage report](#coverage-report) on the snapshot and raise the floors of `weapon-icon-coverage.test.ts`.
+
 ## Coverage report
 
 `pnpm weapon-icon-coverage` prints how many stored weapon classes resolve to an icon and which frequent ones do not. It resolves every class with the real `weaponIconSrc`, so the figures change exactly when the manifest does.
@@ -112,7 +125,13 @@ DATABASE_URL=postgres://... pnpm weapon-icon-coverage [--top <n>]            # o
 pnpm weapon-icon-coverage --csv scripts/fixtures/weapon-icon-coverage.csv    # the frozen snapshot, no database
 ```
 
-The metric to track is **M1**: `combat_events` rows with a resolving class divided by all rows with a non-pawn class. M2 is the same by class, M3 counts pawn rows too (legacy headline, do not quote), M4 removes the rows of the intentionally iconless classes above from the denominator, and M5 is the ceiling of M1. `scripts/fixtures/weapon-icon-coverage.csv` is the output of the report's SELECT on the stand data (one server, 2026-09-08 to 2026-09-15; class names and counts only, no player data). Compare a change against it, not against live data: the live numbers move with the log source and with how deaths are attributed to weapons.
+The metric to track is **M1**: `combat_events` rows with a resolving class divided by all rows with a non-pawn class. M2 is the same by class, M3 counts pawn rows too (legacy headline, do not quote), M4 removes the rows of the intentionally iconless classes above from the denominator, M5 is the ceiling of M1, and **M6** adds the rows of the classes that show a [family glyph](#generic-family-glyphs) to M1's numerator (what the user sees something for). The report also prints the glyph rows per family and marks each top gap with its family. `scripts/fixtures/weapon-icon-coverage.csv` is the output of the report's SELECT on the stand data (one server, 2026-09-08 to 2026-09-15; class names and counts only, no player data). Compare a change against it, not against live data: the live numbers move with the log source and with how deaths are attributed to weapons.
+
+On that snapshot (2026-10-19): M1 48.8 % (9,100 / 18,647), M6 89.6 % (16,715 / 18,647), M5 ceiling 92.6 %. `scripts/weapon-icon-coverage.test.ts` holds these as floors (a ratchet): it runs in CI with `pnpm test:scripts` and fails when a change lowers M1, M2 or M6, and the `ci` job prints the report into the run summary. Raise the floors in the change that improves coverage.
+
+### What is still missing, and why
+
+Icons for the weapons added to the game after the archive (PLA `QBZ`/`QBU`/`QCW`, `EF88`, `M16`, `Malyuk`, `AK101`, `MP5`, `SVDM`, `UAR-10`, `HK417`, `TW-338`, the 155 mm and BM-21 rounds, the Type 86 and C13 grenades, `QLZ87` rounds and others, about 8,200 snapshot rows, the whole gap bucket) can only come from the game itself: the technical route is a maintainer exporting the UI icon textures with the Squad SDK or editor. That is blocked on an owner decision. The 2026-10-17 decision covers the `daeks-archive/squad-assets` icons only; it does not cover exporting art from the game, which the game's licence may forbid, and nothing here approximates one weapon with another's icon. Until that decision, these classes show the family glyph. When it is made, each new file needs a row in [Provenance and licence](#provenance-and-licence) and a case in `squad-assets.test.ts`.
 
 Alias review: a class in the top 40 of the report, or with 50 or more rows over the retention window, becomes a work item. State the class, the evidence that it is the same weapon (the game's display name, or an in-game observation on a non-production server; never probe production), the icon or alias, and the provenance row above. A similar name is not evidence.
 

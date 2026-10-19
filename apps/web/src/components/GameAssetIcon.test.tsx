@@ -27,9 +27,40 @@ describe('GameAssetIcon', () => {
     expect(image).toHaveAttribute('height', '20');
   });
 
-  it('renders nothing for an asset without an icon', () => {
-    const weapon = render(<GameAssetIcon kind="weapon" asset="BP_Soldier_RU_Medic" />);
-    expect(weapon.container).toBeEmptyDOMElement();
+  it('draws the family glyph for a weapon class without an icon of its own', () => {
+    const { container } = render(<GameAssetIcon kind="weapon" asset="BP_QBZ191_Holo" />);
+    const glyph = container.querySelector('svg');
+
+    expect(container.querySelector('img')).toBeNull();
+    expect(glyph).toHaveAttribute('data-weapon-family', 'rifle');
+    expect(glyph).toHaveAttribute('aria-hidden', 'true');
+    expect(glyph).toHaveAttribute('width', '32');
+    expect(glyph).toHaveAttribute('height', '16');
+    expect(glyph?.parentElement).toHaveAttribute('title', 'Общий значок: винтовка');
+    expect(container.textContent).toBe('');
+  });
+
+  it('prefers the icon of the weapon over the family glyph', () => {
+    const { container } = render(<GameAssetIcon kind="weapon" asset="BP_AK74M_C" />);
+
+    expect(container.querySelector('img')).not.toBeNull();
+    expect(container.querySelector('svg')).toBeNull();
+  });
+
+  it('renders nothing for a weapon without an icon or a family', () => {
+    const pawn = render(<GameAssetIcon kind="weapon" asset="BP_Soldier_RU_Medic" />);
+    expect(pawn.container).toBeEmptyDOMElement();
+
+    const unknown = render(<GameAssetIcon kind="weapon" asset="BP_TW_338_SWS" />);
+    expect(unknown.container).toBeEmptyDOMElement();
+
+    const missing = render(<GameAssetIcon kind="weapon" asset={null} />);
+    expect(missing.container).toBeEmptyDOMElement();
+  });
+
+  it('renders nothing for a vehicle without an icon, whatever its name looks like', () => {
+    const gun = render(<GameAssetIcon kind="vehicle" asset="BP_M256A1_coax" />);
+    expect(gun.container).toBeEmptyDOMElement();
 
     const vehicle = render(<GameAssetIcon kind="vehicle" asset="BP_Mystery_C" />);
     expect(vehicle.container).toBeEmptyDOMElement();

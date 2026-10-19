@@ -20,6 +20,9 @@
  *       denominator because `death` rows carry the pawn class, so do not quote it.
  *   M4  M1 with the rows of intentionally-no-icon classes removed from the denominator.
  *   M5  ceiling of M1: the share of non-pawn rows that is not intentionally without an icon.
+ *   M6  (resolved rows + rows of unresolved classes with a family glyph) / non-pawn rows:
+ *       what the user sees something for. The family glyph (`weaponFamily`) is a generic
+ *       fallback, not an icon of the weapon, so it never moves M1.
  *
  * The data comes from one read-only SELECT. `--csv <file>` replaces the
  * database with a snapshot of the same SELECT (`weapon,total,wounds,deaths`),
@@ -34,6 +37,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import postgres from 'postgres';
 import { weaponIconSrc } from '../apps/web/src/lib/squad-assets.ts';
+import { type WeaponFamily, weaponFamily } from '../apps/web/src/lib/weapon-families.ts';
 
 /** Combat rows that carry one weapon class, split by event type. */
 export interface WeaponClassRow {
@@ -58,11 +62,15 @@ export interface ClassifiedRow extends WeaponClassRow {
   kind: ClassKind;
   /** The pattern that put the class in `pawn` or `no-icon`. */
   matchedPattern?: string;
+  /** The family glyph a `gap` class gets, when its name clearly belongs to one. */
+  family?: WeaponFamily;
 }
 
 export interface CoverageReport {
   classes: ClassifiedRow[];
   totals: Record<ClassKind, { classes: number; rows: number }>;
+  /** The `gap` classes that get a family glyph, in total and per family. */
+  glyph: { classes: number; rows: number; byFamily: Partial<Record<WeaponFamily, number>> };
   /** Metrics as fractions; `null` when the denominator is zero. */
   metrics: {
     m1: number | null;
@@ -72,6 +80,7 @@ export interface CoverageReport {
     m3: number | null;
     m4: number | null;
     m5: number | null;
+    m6: number | null;
   };
   /** Unresolved, non-pawn, not intentionally iconless classes, most frequent first. */
   topGaps: ClassifiedRow[];
@@ -168,6 +177,7 @@ function ratio(numerator: number, denominator: number): number | null {
  * @param patterns - the documented intentionally-no-icon patterns
  * @param iconFor - the icon lookup; the real `weaponIconSrc` outside tests
  * @param top - how many gap classes to keep in `topGaps`
+ * @param familyFor - the family lookup for the glyph fallback; the real `weaponFamily` outside tests
  * @returns the classified classes, totals, metrics and the most frequent gaps
  */
 export function buildCoverageReport(
@@ -175,12 +185,14 @@ export function buildCoverageReport(
   patterns: readonly NoIconPattern[],
   iconFor: (weapon: string) => string | null,
   top = DEFAULT_TOP,
+  familyFor: (weapon: string) => WeaponFamily | null = () => null,
 ): CoverageReport {
   const classes = rows.map((row): ClassifiedRow => {
     if (iconFor(row.weapon)) return { ...row, kind: 'resolved' };
     const documented = patterns.find(({ pattern }) => pattern.test(row.weapon));
     if (documented) return { ...row, kind: documented.kind, matchedPattern: documented.source };
-    return { ...row, kind: 'gap' };
+    const family = familyFor(row.weapon);
+    return family ? { ...row, kind: 'gap', family } : { ...row, kind: 'gap' };
   });
 
   const totals: CoverageReport['totals'] = {
@@ -189,11 +201,17 @@ export function buildCoverageReport(
     'no-icon': { classes: 0, rows: 0 },
     gap: { classes: 0, rows: 0 },
   };
+  const glyph: CoverageReport['glyph'] = { classes: 0, rows: 0, byFamily: {} };
   let resolvedWounds = 0;
   let nonPawnWounds = 0;
   for (const row of classes) {
     totals[row.kind].classes += 1;
     totals[row.kind].rows += row.total;
+    if (row.family) {
+      glyph.classes += 1;
+      glyph.rows += row.total;
+      glyph.byFamily[row.family] = (glyph.byFamily[row.family] ?? 0) + row.total;
+    }
     if (row.kind === 'pawn') continue;
     nonPawnWounds += row.wounds;
     if (row.kind === 'resolved') resolvedWounds += row.wounds;
@@ -208,6 +226,7 @@ export function buildCoverageReport(
   return {
     classes,
     totals,
+    glyph,
     metrics: {
       m1: ratio(totals.resolved.rows, nonPawnRows),
       m1Wounds: ratio(resolvedWounds, nonPawnWounds),
@@ -215,6 +234,7 @@ export function buildCoverageReport(
       m3: ratio(totals.resolved.rows, allRows),
       m4: ratio(totals.resolved.rows, addressableRows),
       m5: ratio(addressableRows, nonPawnRows),
+      m6: ratio(totals.resolved.rows + glyph.rows, nonPawnRows),
     },
     topGaps: classes
       .filter((row) => row.kind === 'gap')
@@ -251,6 +271,7 @@ export function formatCoverageReport(report: CoverageReport): string {
     `M3  rows, pawn classes included      ${percent(metrics.m3)}  (legacy, do not quote)`,
     `M4  M1 without intentional no-icon   ${percent(metrics.m4)}`,
     `M5  ceiling of M1                    ${percent(metrics.m5)}`,
+    `M6  icon or family glyph             ${percent(metrics.m6)}  (${count(totals.resolved.rows + report.glyph.rows)} / ${count(nonPawnRows)})`,
     '',
     'Bucket                         classes      rows',
   ];
@@ -266,6 +287,14 @@ export function formatCoverageReport(report: CoverageReport): string {
     );
   }
   lines.push(
+    `  of which a family glyph    ${count(report.glyph.classes).padStart(9)} ${count(report.glyph.rows).padStart(9)}`,
+  );
+  for (const [family, rows] of Object.entries(report.glyph.byFamily).sort(
+    ([, a], [, b]) => b - a,
+  )) {
+    lines.push(`    ${family.padEnd(24)}           ${count(rows).padStart(9)}`);
+  }
+  lines.push(
     '',
     `Top ${report.topGaps.length} classes without an icon (rows, wound rows, death rows, cumulative share of gap rows)`,
   );
@@ -274,7 +303,7 @@ export function formatCoverageReport(report: CoverageReport): string {
     cumulative += row.total;
     const share = ratio(cumulative, totals.gap.rows);
     lines.push(
-      `${count(row.total).padStart(7)} ${count(row.wounds).padStart(7)} ${count(row.deaths).padStart(6)} ${percent(share).padStart(8)}  ${row.weapon}`,
+      `${count(row.total).padStart(7)} ${count(row.wounds).padStart(7)} ${count(row.deaths).padStart(6)} ${percent(share).padStart(8)}  ${row.weapon}${row.family ? `  [${row.family}]` : ''}`,
     );
   }
   return lines.join('\n');
@@ -333,7 +362,9 @@ async function main(): Promise<void> {
     rows = await readRowsFromDatabase(databaseUrl);
   }
   console.log(
-    formatCoverageReport(buildCoverageReport(rows, patterns, weaponIconSrc, options.top)),
+    formatCoverageReport(
+      buildCoverageReport(rows, patterns, weaponIconSrc, options.top, weaponFamily),
+    ),
   );
 }
 
