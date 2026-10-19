@@ -103,4 +103,32 @@ describe('formatBanLine', () => {
     expect(parsed?.expiryUnix).toBe(expiryUnix);
     expect(parsed?.comment).toBe(reason?.trim() || null);
   });
+
+  test.prop([
+    fc.constantFrom('', 'N/A ', 'Admin ', '[Mod] ', '(Mod One) '),
+    fc.constantFrom('', 'Banned:'),
+    fc.oneof(fc.stringMatching(/^[0-9]{17}$/), fc.stringMatching(/^[0-9a-fA-F]{32}$/)),
+    fc.integer({ min: 0, max: 4_000_000_000 }),
+  ])(
+    'reads the id and expiry whatever prefix and id case the line has',
+    (prefix, banned, id, expiry) => {
+      const parsed = parseBanLine(`${prefix}${banned}${id}:${expiry}`);
+
+      expect(parsed?.id).toBe(id.toLowerCase());
+      expect(parsed?.expiryUnix).toBe(expiry);
+      expect(parsed?.idKind).toBe(id.length === 17 ? 'steam' : 'eos');
+      expect(parsed?.adminName === null).toBe(prefix === '' || prefix === 'N/A ');
+    },
+  );
+
+  test.prop([fc.string({ maxLength: 120 })])(
+    'never throws and only ever returns a normalised id',
+    (line) => {
+      const parsed = parseBanLine(line);
+
+      if (parsed === null) return;
+      expect(parsed.id).toMatch(/^(?:[0-9]{17}|[0-9a-f]{32})$/);
+      expect(Number.isSafeInteger(parsed.expiryUnix)).toBe(true);
+    },
+  );
 });
