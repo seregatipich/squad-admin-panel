@@ -156,6 +156,29 @@ describe('player card requests', () => {
     expect(requested.some((url) => url.includes('/moderation-actions'))).toBe(true);
   });
 
+  // The messaging routes need the panel key as well as Squad `chat` (#210): the button must not
+  // be offered to a viewer who would only get a 403.
+  it('offers the direct message only with both Squad chat and server:message', async () => {
+    const button = () => screen.queryByRole('button', { name: /Сообщение игроку/ });
+    stubApi();
+    await renderPage();
+    expect(button()).toBeNull();
+    cleanup();
+
+    stubApi();
+    await renderPage({ ...OPERATOR, permissions: [...OPERATOR.permissions, 'server:message'] });
+    expect(button()).not.toBeNull();
+    cleanup();
+
+    stubApi();
+    await renderPage({
+      ...OPERATOR,
+      permissions: [...OPERATOR.permissions, 'server:message'],
+      squad_permissions: ['ban'],
+    });
+    expect(button()).toBeNull();
+  });
+
   it('loads a tab only when it is first opened', async () => {
     const requested = stubApi();
     await renderPage();

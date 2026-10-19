@@ -80,6 +80,7 @@ describeIfDb('intern reads the player-card history', () => {
   let internCookie: string;
   let ownerCookie: string;
   let noPanelCookie: string;
+  let moderatorCookie: string;
 
   beforeAll(async () => {
     h = await buildIntegrationApp({
@@ -152,6 +153,17 @@ describeIfDb('intern reads the player-card history', () => {
     ownerCookie = await loginAs(h, h.seed.ownerPlayerId!);
     internCookie = await loginAs(h, intern);
     noPanelCookie = await loginAs(h, noPanel);
+    const moderatorRoleId = await seedRole(h.db, { panelAccess: true });
+    await h.db.insert(roleSquadPermissions).values(
+      INTERN_SQUAD_PERMISSIONS.map((key) => ({
+        roleId: moderatorRoleId,
+        squadPermissionKey: key,
+      })),
+    );
+    moderatorCookie = await loginAs(
+      h,
+      await seedPlayer(h.db, { name: 'Derived Chat Moderator', roleId: moderatorRoleId }),
+    );
   });
 
   afterAll(async () => {
@@ -270,6 +282,9 @@ describeIfDb('intern reads the player-card history', () => {
       ['GET', '/api/v1/audit', 'audit:view'],
       ['GET', '/api/v1/host/info', 'host:view'],
       ['GET', '/api/v1/players/PLAYER/role', 'user:view'],
+      ['POST', '/api/v1/servers/SERVER/broadcast', 'server:message'],
+      ['POST', '/api/v1/servers/SERVER/squads/1/message?team_id=1', 'server:message'],
+      ['POST', '/api/v1/servers/SERVER/players/PLAYER/message', 'server:message'],
     ])('is refused %s %s (%s)', async (method, template, key) => {
       const url = template.replace('SERVER', serverId).replace('PLAYER', suspect);
       const asIntern = await h.app.inject({
@@ -288,6 +303,19 @@ describeIfDb('intern reads the player-card history', () => {
         payload: method === 'GET' ? undefined : {},
       });
       expect(asOwner.statusCode, `${key} control`).not.toBe(403);
+    });
+
+    // A role in derived mode keeps messaging: it holds `server:message` as soon as it holds Squad `chat`.
+    it('leaves in-game messaging to a derived role with Squad chat', async () => {
+      const me = await get(moderatorCookie, '/api/v1/me');
+      expect(me.json<{ permissions: string[] }>().permissions).toContain('server:message');
+      const res = await h.app.inject({
+        method: 'POST',
+        url: `/api/v1/servers/${serverId}/broadcast`,
+        headers: { cookie: moderatorCookie },
+        payload: {},
+      });
+      expect(res.statusCode).toBe(400);
     });
 
     it('is refused a kick through the card', async () => {

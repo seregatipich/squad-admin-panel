@@ -655,9 +655,9 @@ audit hook writes after a mutating request.
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| POST | `/api/v1/servers/:serverId/broadcast` | squad permission `chat` | `server.broadcast` on `server` |
-| POST | `/api/v1/servers/:serverId/squads/:squadId/message` | squad permission `chat` | `server.squad_message` on `server` |
-| POST | `/api/v1/servers/:serverId/players/:playerId/message` | squad permission `chat` | `server.player_message` on `server` |
+| POST | `/api/v1/servers/:serverId/broadcast` | `server:message`; squad permission `chat` | `server.broadcast` on `server` |
+| POST | `/api/v1/servers/:serverId/squads/:squadId/message` | `server:message`; squad permission `chat` | `server.squad_message` on `server` |
+| POST | `/api/v1/servers/:serverId/players/:playerId/message` | `server:message`; squad permission `chat` | `server.player_message` on `server` |
 
 ## server-metrics
 
