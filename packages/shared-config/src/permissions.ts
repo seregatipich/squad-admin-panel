@@ -54,6 +54,11 @@ export const PERMISSIONS = [
     category: 'servers',
     label: 'Просмотр и скачивание файлов логов сервера',
   },
+  {
+    key: 'server:message',
+    category: 'servers',
+    label: 'Сообщения игрокам в игре (всем, отряду, личные)',
+  },
   { key: 'config:view', category: 'configs', label: 'Читать .cfg файлы' },
   { key: 'config:edit', category: 'configs', label: 'Редактировать через Monaco', dangerous: true },
   {
@@ -204,11 +209,12 @@ export type PermissionRequirement =
         | 'can_manage_integrations'
         | 'can_manage_infrastructure';
     }
-  | { readonly squad: 'kick' | 'ban' };
+  | { readonly squad: 'kick' | 'ban' | 'chat' };
 
 const NEEDS_INFRASTRUCTURE = [{ flag: 'can_manage_infrastructure' }] as const;
 const NEEDS_KICK = [{ squad: 'kick' }] as const;
 const NEEDS_BAN = [{ squad: 'ban' }] as const;
+const NEEDS_CHAT = [{ squad: 'chat' }] as const;
 
 export const PERMISSION_REQUIREMENTS: Partial<
   Record<PermissionKey, readonly PermissionRequirement[]>
@@ -225,6 +231,7 @@ export const PERMISSION_REQUIREMENTS: Partial<
   'mod:ban_temp': NEEDS_BAN,
   'mod:ban_perm': NEEDS_BAN,
   'mod:unban': NEEDS_BAN,
+  'server:message': NEEDS_CHAT,
   'host:manage': NEEDS_INFRASTRUCTURE,
   'server:install': NEEDS_INFRASTRUCTURE,
   'server:delete': NEEDS_INFRASTRUCTURE,
