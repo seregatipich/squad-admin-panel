@@ -1,0 +1,325 @@
+'use client';
+
+import { useId, useState } from 'react';
+import { RequestErrorBanner } from '@/components/RequestErrorBanner';
+import {
+  AlertDialog,
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  EmptyState,
+  FieldRow,
+  InlineBanner,
+  PageHeader,
+  Select,
+  SkeletonTable,
+  Table,
+  TableBody,
+  TableHead,
+  TableRow,
+  Td,
+  TextInput,
+  Th,
+} from '@/components/ui';
+import { apiFetch, apiSend } from '@/lib/api';
+import { formatDateOrDash } from '@/lib/format';
+import { describeLoadError } from '@/lib/load-error';
+import { hasPermission, useMe } from '@/lib/me-context';
+import { useApiResource } from '@/lib/use-polled-resource';
+
+const TOKENS_PATH = '/api/v1/remote-lists/tokens';
+const POLL_MS = 30_000;
+
+type RemoteListKind = 'admins' | 'bans';
+
+/** A token as `GET /api/v1/remote-lists/tokens` lists it: never the secret itself. */
+interface RemoteListToken {
+  id: string;
+  kind: RemoteListKind;
+  label: string;
+  created_at: string;
+  last_fetched_at: string | null;
+  revoked_at: string | null;
+}
+
+/** The answer of `POST /api/v1/remote-lists/tokens`, the only one that carries the secret URL. */
+interface CreatedRemoteListToken {
+  id: string;
+  kind: RemoteListKind;
+  label: string;
+  token: string;
+  url: string;
+}
+
+/** Name of the list and the Squad config file the URL goes into. */
+const KIND_INFO: Record<RemoteListKind, { label: string; configFile: string }> = {
+  admins: { label: 'Админы', configFile: 'RemoteAdminListHosts.cfg' },
+  bans: { label: 'Баны', configFile: 'RemoteBanListHosts.cfg' },
+};
+
+function parseTokens(body: unknown): RemoteListToken[] | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const { tokens } = body as { tokens?: unknown };
+  return Array.isArray(tokens) ? (tokens as RemoteListToken[]) : null;
+}
+
+/**
+ * Tokens of the remote admin and ban lists: the URLs a Squad server pulls from the panel instead of
+ * reading `Admins.cfg` / `Bans.cfg` (see docs/operations/remote-lists.md).
+ *
+ * Needs `config:edit`, the right every route under `/api/v1/remote-lists/tokens` checks. The full URL
+ * is returned once, by the create call; the page keeps it in memory until the operator dismisses it.
+ */
+export default function RemoteListsPage() {
+  const { me } = useMe();
+  const canEdit = hasPermission(me, 'config:edit');
+  const list = useApiResource<RemoteListToken[]>(TOKENS_PATH, {
+    parse: parseTokens,
+    intervalMs: POLL_MS,
+    enabled: canEdit,
+  });
+  const [kind, setKind] = useState<RemoteListKind>('admins');
+  const [label, setLabel] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [created, setCreated] = useState<CreatedRemoteListToken | null>(null);
+  const [pendingRevoke, setPendingRevoke] = useState<RemoteListToken | null>(null);
+  const [revoking, setRevoking] = useState(false);
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const kindId = useId();
+  const labelId = useId();
+
+  const tokens = list.data ?? [];
+
+  async function createToken(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmedLabel = label.trim();
+    if (!trimmedLabel) {
+      setMsg({ kind: 'err', text: 'Укажите подпись: по ней токен узнают в списке.' });
+      return;
+    }
+    setCreating(true);
+    setMsg(null);
+    try {
+      const response = await apiFetch<CreatedRemoteListToken>(TOKENS_PATH, {
+        method: 'POST',
+        json: { kind, label: trimmedLabel },
+      });
+      setCreated(response);
+      setLabel('');
+      void list.refresh();
+    } catch (e) {
+      setMsg({ kind: 'err', text: describeLoadError(e) });
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function revokeToken(token: RemoteListToken) {
+    setRevoking(true);
+    setMsg(null);
+    try {
+      await apiSend(`${TOKENS_PATH}/${token.id}`, { method: 'DELETE' });
+      setMsg({ kind: 'ok', text: `Токен «${token.label}» отозван.` });
+      void list.refresh();
+    } catch (e) {
+      setMsg({ kind: 'err', text: describeLoadError(e) });
+    } finally {
+      setRevoking(false);
+      setPendingRevoke(null);
+    }
+  }
+
+  async function copyUrl() {
+    if (!created) return;
+    try {
+      await navigator.clipboard.writeText(created.url);
+      setMsg({ kind: 'ok', text: 'Ссылка скопирована в буфер обмена.' });
+    } catch {
+      setMsg({
+        kind: 'err',
+        text: 'Не удалось скопировать: браузер не дал доступ к буферу обмена. Выделите ссылку и скопируйте вручную.',
+      });
+    }
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Списки для серверов"
+        subtitle="Игровой сервер сам скачивает списки админов и банов с панели по ссылке с токеном, поэтому панель не пишет Admins.cfg и Bans.cfg. Один токен открывает один список; заведите по токену на сервер, чтобы отзывать их по отдельности."
+        backHref="/settings"
+        backLabel="К настройкам"
+      />
+
+      {me !== null && !canEdit ? (
+        <EmptyState
+          title="Нет доступа"
+          description="Токены списков доступны пользователям с разрешением config:edit."
+        />
+      ) : (
+        <>
+          {msg ? (
+            <InlineBanner
+              tone={msg.kind === 'ok' ? 'good' : 'crit'}
+              title={msg.kind === 'ok' ? msg.text : 'Не удалось выполнить запрос'}
+              description={msg.kind === 'ok' ? undefined : msg.text}
+              onDismiss={() => setMsg(null)}
+              dismissLabel="Скрыть сообщение"
+            />
+          ) : null}
+
+          {list.errorMessage ? (
+            <RequestErrorBanner message={list.errorMessage} onRetry={() => void list.refresh()} />
+          ) : null}
+
+          {created ? (
+            <InlineBanner
+              tone="warn"
+              title="Скопируйте ссылку сейчас: повторно она не показывается"
+              description={
+                <div className="space-y-2">
+                  <p>
+                    В панели хранится только хеш токена, восстановить ссылку нельзя. Добавьте её
+                    отдельной строкой в{' '}
+                    <span className="font-mono">{KIND_INFO[created.kind].configFile}</span> сервера.
+                    Ссылка работает как пароль к списку: не публикуйте её. Если она утекла, отзовите
+                    токен и создайте новый.
+                  </p>
+                  <code className="block break-all rounded-ctl bg-raised px-2.5 py-2 font-mono text-xs text-ink">
+                    {created.url}
+                  </code>
+                  <Button size="sm" onClick={() => void copyUrl()}>
+                    Скопировать ссылку
+                  </Button>
+                </div>
+              }
+              onDismiss={() => setCreated(null)}
+              dismissLabel="Скрыть ссылку"
+            />
+          ) : null}
+
+          <Card padding="none">
+            <CardHeader title="Создать токен" />
+            <CardBody>
+              {me === null ? (
+                <SkeletonTable rows={2} cols={2} label="Загрузка списка прав" />
+              ) : (
+                <form onSubmit={createToken} className="space-y-3">
+                  <FieldRow label="Список" htmlFor={kindId}>
+                    <Select
+                      id={kindId}
+                      value={kind}
+                      onChange={(e) => setKind(e.target.value as RemoteListKind)}
+                    >
+                      <option value="admins">Админы — RemoteAdminListHosts.cfg</option>
+                      <option value="bans">Баны — RemoteBanListHosts.cfg</option>
+                    </Select>
+                  </FieldRow>
+                  <FieldRow label="Подпись" htmlFor={labelId}>
+                    <TextInput
+                      id={labelId}
+                      value={label}
+                      onChange={(e) => setLabel(e.target.value)}
+                      maxLength={80}
+                      placeholder="напр. Training server"
+                    />
+                  </FieldRow>
+                  <Button type="submit" variant="primary" loading={creating}>
+                    Создать токен
+                  </Button>
+                </form>
+              )}
+            </CardBody>
+          </Card>
+
+          <Card padding="none">
+            <CardHeader
+              title="Существующие"
+              count={tokens.length > 0 ? tokens.length : undefined}
+            />
+            {me === null || list.loading ? (
+              <div className="p-3">
+                <SkeletonTable rows={3} cols={6} label="Загрузка списка токенов" />
+              </div>
+            ) : tokens.length === 0 ? (
+              <EmptyState
+                title="Токенов пока нет"
+                description="Создайте токен выше и вставьте ссылку в конфиг сервера."
+              />
+            ) : (
+              <Table ariaLabel="Токены списков">
+                <TableHead>
+                  <tr>
+                    <Th>Список</Th>
+                    <Th>Подпись</Th>
+                    <Th>Создан</Th>
+                    <Th>Последний запрос</Th>
+                    <Th>Статус</Th>
+                    <Th align="right" width="8rem">
+                      Действие
+                    </Th>
+                  </tr>
+                </TableHead>
+                <TableBody>
+                  {tokens.map((token) => (
+                    <TableRow key={token.id} interactive>
+                      <Td>
+                        <Badge size="sm">{KIND_INFO[token.kind].label}</Badge>
+                      </Td>
+                      <Td>{token.label}</Td>
+                      <Td className="text-xs text-ink-3">{formatDateOrDash(token.created_at)}</Td>
+                      <Td className="text-xs text-ink-3">
+                        {formatDateOrDash(token.last_fetched_at, 'не запрашивался')}
+                      </Td>
+                      <Td>
+                        {token.revoked_at ? (
+                          <Badge tone="crit" size="sm">
+                            отозван
+                          </Badge>
+                        ) : (
+                          <Badge tone="good" size="sm">
+                            активен
+                          </Badge>
+                        )}
+                      </Td>
+                      <Td align="right">
+                        {token.revoked_at ? null : (
+                          <Button size="sm" onClick={() => setPendingRevoke(token)}>
+                            Отозвать
+                          </Button>
+                        )}
+                      </Td>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </Card>
+        </>
+      )}
+
+      {/* Отзыв необратим: ту же ссылку заново не выдать. Сервер с этой ссылкой получает 404 и загружает
+          пустой список; для банов это снимает их со следующего старта матча (docs/operations/remote-lists.md). */}
+      <AlertDialog
+        open={pendingRevoke !== null}
+        onClose={() => {
+          if (revoking) return;
+          setPendingRevoke(null);
+        }}
+        title="Отозвать токен"
+        body={
+          pendingRevoke
+            ? `Токен «${pendingRevoke.label}» (${KIND_INFO[pendingRevoke.kind].label.toLowerCase()}) перестанет работать сразу: сервер с этой ссылкой получит 404 и загрузит пустой список. Для списка банов это значит, что баны перестанут действовать со следующего старта матча. Ту же ссылку восстановить нельзя, только создать новый токен.`
+            : ''
+        }
+        confirmLabel="Отозвать токен"
+        busy={revoking}
+        onConfirm={() => {
+          if (pendingRevoke) void revokeToken(pendingRevoke);
+        }}
+      />
+    </>
+  );
+}
