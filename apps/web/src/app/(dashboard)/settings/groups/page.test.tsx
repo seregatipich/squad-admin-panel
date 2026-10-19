@@ -24,6 +24,8 @@ interface RoleFixture {
   can_view_ips?: boolean;
   can_manage_infrastructure?: boolean;
   can_manage_media?: boolean;
+  explicit_permissions?: boolean;
+  panel_permissions?: string[];
   etag?: string;
 }
 
@@ -46,6 +48,8 @@ function makeRole(f: RoleFixture) {
     can_manage_media: f.can_manage_media ?? false,
     can_handle_reports: false,
     squad_permissions: f.squad_permissions,
+    explicit_permissions: f.explicit_permissions ?? false,
+    panel_permissions: f.panel_permissions ?? [],
     assigned_users_count: f.assigned_users_count ?? 0,
     etag: f.etag ?? `etag-${f.id}`,
   };
@@ -826,5 +830,104 @@ describe('concurrent role edits — etag (#157)', () => {
     expect(scope.getByLabelText('pause')).not.toBeChecked();
     await passTime(50);
     expect(puts).toHaveLength(1);
+  });
+});
+
+describe('explicit panel permissions (#205)', () => {
+  const intern = (overrides: Partial<RoleFixture> = {}) =>
+    makeRole({
+      id: 'r-intern',
+      name: 'Intern',
+      squad_permissions: ['chat'],
+      panel_access: true,
+      ...overrides,
+    });
+
+  it('shows no checklist while the role derives its keys from the flags', async () => {
+    stubFetch({ roles: [intern()] });
+    render(<GroupsPage />);
+
+    const toggle = await screen.findByRole('switch', { name: 'Явный набор прав' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByRole('checkbox', { name: /Видеть серверы и их статус/ })).toBeNull();
+  });
+
+  it('turns the mode on with one save and reveals the checklist', async () => {
+    const puts: Record<string, unknown>[] = [];
+    stubFetch({ roles: [intern()], onPut: (b) => puts.push(b) });
+    render(<GroupsPage />);
+
+    const toggle = await screen.findByRole('switch', { name: 'Явный набор прав' });
+    fakeAutosaveClock();
+    fireEvent.click(toggle);
+    await passTime();
+
+    expect(puts).toEqual([{ explicit_permissions: true, expected_etag: expect.any(String) }]);
+    expect(screen.getByText(/Ничего не отмечено/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('checkbox', { name: /Видеть серверы и их статус/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('saves the ticked keys as panel_permissions', async () => {
+    const puts: Record<string, unknown>[] = [];
+    stubFetch({
+      roles: [intern({ explicit_permissions: true, panel_permissions: ['player:view'] })],
+      onPut: (b) => puts.push(b),
+    });
+    render(<GroupsPage />);
+
+    const events = await screen.findByRole('checkbox', { name: /Game events log/ });
+    expect(screen.getByRole('checkbox', { name: /Список игроков, ник, SteamID/ })).toBeChecked();
+    fakeAutosaveClock();
+    fireEvent.click(events);
+    await passTime();
+
+    expect(puts).toEqual([
+      { panel_permissions: ['player:view', 'events:view'], expected_etag: expect.any(String) },
+    ]);
+  });
+
+  it('greys out a key the role cannot unlock and says what it needs', async () => {
+    stubFetch({ roles: [intern({ explicit_permissions: true })] });
+    render(<GroupsPage />);
+
+    const kick = await screen.findByRole('checkbox', { name: /Kick/ });
+    expect(kick).toBeDisabled();
+    expect(
+      within(kick.closest('li') as HTMLElement).getByText(/нужно: Squad kick/),
+    ).toBeInTheDocument();
+    const infra = screen.getByRole('checkbox', { name: /Редактировать через Monaco/ });
+    expect(infra).toBeDisabled();
+    expect(
+      within(infra.closest('li') as HTMLElement).getByText(/Может управлять инфраструктурой/),
+    ).toBeInTheDocument();
+  });
+
+  it('enables a gated key once the role has what it needs', async () => {
+    stubFetch({
+      roles: [intern({ explicit_permissions: true, squad_permissions: ['kick'] })],
+    });
+    render(<GroupsPage />);
+
+    expect(await screen.findByRole('checkbox', { name: /Kick/ })).toBeEnabled();
+  });
+
+  it('disables the mode without panel access', async () => {
+    stubFetch({ roles: [intern({ panel_access: false })] });
+    render(<GroupsPage />);
+
+    expect(await screen.findByRole('switch', { name: 'Явный набор прав' })).toBeDisabled();
+  });
+
+  it('is read-only for an operator without role:edit', async () => {
+    stubFetch({
+      roles: [intern({ explicit_permissions: true })],
+      permissions: ['role:view'],
+    });
+    render(<GroupsPage />);
+
+    expect(await screen.findByRole('switch', { name: 'Явный набор прав' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: /Видеть серверы и их статус/ })).toBeDisabled();
   });
 });

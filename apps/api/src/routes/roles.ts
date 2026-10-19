@@ -2,8 +2,10 @@ import type { DatabaseClient } from '@squad/db';
 import { players, rolePermissions, roleSquadPermissions, roles, vipTiers } from '@squad/db/schema';
 import {
   isAdminsCfgSafeRoleName,
+  isPermissionKey,
   isRoleColor,
   isSquadPermissionKey,
+  PERMISSION_KEYS,
   SQUAD_PERMISSIONS,
 } from '@squad/shared-config';
 import { eq, sql } from 'drizzle-orm';
@@ -50,11 +52,26 @@ const squadPermissionsArraySchema = z
   .max(SQUAD_PERMISSIONS.length)
   .transform((keys) => [...new Set(keys)]);
 
+/**
+ * Panel permission keys of an explicit-permissions role, deduplicated:
+ * `role_permissions` is keyed on (role_id, key), so a repeated key would otherwise surface as a
+ * unique violation. Keys the role's flags cannot unlock are accepted and stay inert, as for any
+ * `role_permissions` row (`buildRolePermissionContext`).
+ */
+const panelPermissionsArraySchema = z
+  .array(z.string().max(64).refine(isPermissionKey, { message: 'unknown permission key' }))
+  .max(PERMISSION_KEYS.length)
+  .transform((keys) => [...new Set(keys)]);
+
 const createBody = z.object({
   name: roleNameSchema,
   color: colorSchema,
   description: z.string().max(256).optional(),
   squad_permissions: squadPermissionsArraySchema.default([]),
+  /** Hold exactly `panel_permissions` instead of every ungated catalogue key. */
+  explicit_permissions: z.boolean().default(false),
+  /** The explicit set; only meaningful (and only accepted non-empty) with `explicit_permissions`. */
+  panel_permissions: panelPermissionsArraySchema.default([]),
   panel_access: z.boolean().default(false),
   can_view_ips: z.boolean().default(false),
   can_assign_roles: z.boolean().default(false),
@@ -73,6 +90,8 @@ const updateBody = z.object({
   color: colorSchema.optional(),
   description: z.string().max(256).nullable().optional(),
   squad_permissions: squadPermissionsArraySchema.optional(),
+  explicit_permissions: z.boolean().optional(),
+  panel_permissions: panelPermissionsArraySchema.optional(),
   panel_access: z.boolean().optional(),
   can_view_ips: z.boolean().optional(),
   can_assign_roles: z.boolean().optional(),
@@ -112,6 +131,10 @@ interface RoleWithCount {
   can_handle_reports: boolean;
   can_manage_infrastructure: boolean;
   squad_permissions: string[];
+  /** `roles.explicit_permissions`: the role holds exactly `panel_permissions`. */
+  explicit_permissions: boolean;
+  /** The role's `role_permissions` keys. */
+  panel_permissions: string[];
   assigned_users_count: number;
   /** Fingerprint of the role's editable state; see {@link roleEtag}. */
   etag: string;
@@ -120,7 +143,6 @@ interface RoleWithCount {
 /** The `roles` row as {@link listRolesWithCounts} reads it, before serialization. */
 interface RoleStateRow extends Record<string, unknown>, Omit<RoleWithCount, 'etag'> {
   combat_view: boolean;
-  panel_permissions: string[];
 }
 
 /** Every boolean flag column of `roles` an edit can change; all of them feed the etag. */
@@ -137,11 +159,12 @@ const ROLE_FLAG_COLUMNS = [
   'can_handle_reports',
   'can_manage_infrastructure',
   'combat_view',
+  'explicit_permissions',
 ] as const satisfies ReadonlyArray<keyof RoleStateRow>;
 
 /** Drops the read-only state columns and adds the role's {@link roleEtag}. */
 function serializeRole(row: RoleStateRow): RoleWithCount {
-  const { combat_view: _combatView, panel_permissions: panelPermissions, ...role } = row;
+  const { combat_view: _combatView, ...role } = row;
   const flags = Object.fromEntries(ROLE_FLAG_COLUMNS.map((column) => [column, row[column]]));
   return {
     ...role,
@@ -150,7 +173,7 @@ function serializeRole(row: RoleStateRow): RoleWithCount {
       color: row.color,
       description: row.description,
       flags,
-      panelPermissions,
+      panelPermissions: row.panel_permissions,
       squadPermissions: row.squad_permissions,
     }),
   };
@@ -173,7 +196,7 @@ async function listRolesWithCounts(
       r.panel_access, r.can_view_ips, r.can_assign_roles, r.can_edit_roles,
       r.can_manage_ban_sources, r.can_manage_integrations, r.can_manage_clans,
       r.can_manage_economy, r.can_manage_media, r.can_handle_reports,
-      r.can_manage_infrastructure, r.combat_view,
+      r.can_manage_infrastructure, r.combat_view, r.explicit_permissions,
       COALESCE(
         (SELECT array_agg(rsp.squad_permission_key ORDER BY rsp.squad_permission_key)
          FROM role_squad_permissions rsp WHERE rsp.role_id = r.id), ARRAY[]::text[]
@@ -253,6 +276,23 @@ function ensureFlagDependency(flags: { panel_access?: boolean } & PanelGatedFlag
   return null;
 }
 
+/**
+ * Refuses `panel_permissions` on a role that is not in explicit mode: in derived mode the rows
+ * only add the two keys `buildRolePermissionContext` lets an explicit row grant on their own, so
+ * a checklist saved there would look like it narrows the role and does not.
+ *
+ * @returns the 400 error code, or `null` when the combination is valid.
+ */
+function ensureExplicitModeForKeys(
+  explicitPermissions: boolean,
+  panelPermissions: readonly string[] | undefined,
+): string | null {
+  if (!explicitPermissions && panelPermissions !== undefined && panelPermissions.length > 0) {
+    return 'panel_permissions_require_explicit_permissions';
+  }
+  return null;
+}
+
 const rolesRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
@@ -293,6 +333,11 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const dep = ensureFlagDependency(req.body);
       if (dep) return reply.code(400).send({ error: dep });
+      const keysRefusal = ensureExplicitModeForKeys(
+        req.body.explicit_permissions,
+        req.body.panel_permissions,
+      );
+      if (keysRefusal) return reply.code(400).send({ error: keysRefusal });
       const requested: RoleGrant = {
         panelAccess: req.body.panel_access,
         canViewIps: req.body.can_view_ips,
@@ -307,7 +352,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         // roles.combat_view defaults to true and this route does not set it.
         combatView: true,
         squadPermissions: req.body.squad_permissions,
-        permissionKeys: [],
+        permissionKeys: req.body.panel_permissions,
       };
       const beyond = capabilitiesBeyondActor(
         roleCapabilities(requested),
@@ -333,9 +378,10 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           canManageInfrastructure: req.body.can_manage_infrastructure,
           // Column default for a new role (`roles.combat_view`).
           combatView: true,
+          explicitPermissions: req.body.explicit_permissions,
           squadPermissions: req.body.squad_permissions,
         },
-        [],
+        req.body.panel_permissions,
       );
       const hierarchyRefusal = checkGrantsWithinActor(req.user, proposed);
       if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
@@ -358,7 +404,15 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
             canManageMedia: req.body.can_manage_media,
             canHandleReports: req.body.can_handle_reports,
             canManageInfrastructure: req.body.can_manage_infrastructure,
+            explicitPermissions: req.body.explicit_permissions,
           });
+          if (req.body.panel_permissions.length > 0) {
+            await tx
+              .insert(rolePermissions)
+              .values(
+                req.body.panel_permissions.map((permissionKey) => ({ roleId: id, permissionKey })),
+              );
+          }
           if (req.body.squad_permissions.length > 0) {
             await tx.insert(roleSquadPermissions).values(
               req.body.squad_permissions.map((squadPermissionKey) => ({
@@ -434,9 +488,10 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           canHandleReports: req.body.can_handle_reports ?? roleRow.canHandleReports,
           canManageInfrastructure:
             req.body.can_manage_infrastructure ?? roleRow.canManageInfrastructure,
+          explicitPermissions: req.body.explicit_permissions ?? roleRow.explicitPermissions,
           squadPermissions: req.body.squad_permissions ?? currentSquad.map((entry) => entry.key),
         },
-        explicit.map((entry) => entry.key),
+        req.body.panel_permissions ?? explicit.map((entry) => entry.key),
       );
       const merged = {
         panel_access: req.body.panel_access ?? roleRow.panelAccess,
@@ -456,6 +511,11 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           req.body.can_manage_infrastructure ?? roleRow.canManageInfrastructure,
       });
       if (dep) return reply.code(400).send({ error: dep });
+      const keysRefusal = ensureExplicitModeForKeys(
+        req.body.explicit_permissions ?? roleRow.explicitPermissions,
+        req.body.panel_permissions,
+      );
+      if (keysRefusal) return reply.code(400).send({ error: keysRefusal });
       // Privilege ceiling: whatever this edit newly grants must already
       // be held by the editor; capabilities the role had before are untouched.
       const beforeGrant = await loadRoleGrant(app.db, req.params.id);
@@ -473,7 +533,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         canHandleReports: req.body.can_handle_reports ?? roleRow.canHandleReports,
         combatView: roleRow.combatView,
         squadPermissions: req.body.squad_permissions ?? beforeGrant.squadPermissions,
-        permissionKeys: beforeGrant.permissionKeys,
+        permissionKeys: req.body.panel_permissions ?? beforeGrant.permissionKeys,
       };
       const alreadyGranted = roleCapabilities(beforeGrant);
       const newlyGranted = [...roleCapabilities(afterGrant)].filter(
@@ -516,8 +576,21 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
             updates.canHandleReports = req.body.can_handle_reports;
           if (req.body.can_manage_infrastructure !== undefined)
             updates.canManageInfrastructure = req.body.can_manage_infrastructure;
+          if (req.body.explicit_permissions !== undefined)
+            updates.explicitPermissions = req.body.explicit_permissions;
           if (Object.keys(updates).length > 0) {
             await tx.update(roles).set(updates).where(eq(roles.id, req.params.id));
+          }
+          if (req.body.panel_permissions !== undefined) {
+            await tx.delete(rolePermissions).where(eq(rolePermissions.roleId, req.params.id));
+            if (req.body.panel_permissions.length > 0) {
+              await tx.insert(rolePermissions).values(
+                req.body.panel_permissions.map((permissionKey) => ({
+                  roleId: req.params.id,
+                  permissionKey,
+                })),
+              );
+            }
           }
           if (req.body.squad_permissions !== undefined) {
             await tx

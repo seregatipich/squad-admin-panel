@@ -163,7 +163,7 @@ deploy before 0115 (see "Only when a migration itself destroyed data" above):
 it is also the only source of the `vip_lifecycle_events` history, which 0115
 dropped without an archive.
 
-Two more migrations need a step when you roll back past them or apply them late: 0141 makes server delete fail on a release older than #137 until its constraint is dropped, and 0117 locks the default partitions of `chat_messages`, `bonus_transactions` and `combat_events` on a database that lacks months. See "Rollback and lock notes for specific migrations" in [`migrations.md`](./migrations.md).
+Three more migrations need a step when you roll back past them or apply them late: 0160 widens a seeded `Intern` holder to the full derived key set on a release older than #205 unless the role is emptied or loses `panel_access` first, 0141 makes server delete fail on a release older than #137 until its constraint is dropped, and 0117 locks the default partitions of `chat_messages`, `bonus_transactions` and `combat_events` on a database that lacks months. See "Rollback and lock notes for specific migrations" in [`migrations.md`](./migrations.md).
 
 ## Container topology
 
