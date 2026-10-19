@@ -195,7 +195,7 @@ function expectNothingDeleted(bridge: ReturnType<typeof makeBridge>) {
 
 describe('cleanupOrphans — sanity floor (#209)', () => {
   it('deletes nothing when the database knows no servers but the host has server data', async () => {
-    const [a, b] = uuids(2);
+    const [a, b] = uuids(2) as [string, string];
     const db = makeDb([]);
     const bridge = makeBridge({
       configs: [a, b],
@@ -237,10 +237,10 @@ describe('cleanupOrphans — sanity floor (#209)', () => {
   });
 
   it('deletes nothing when more than half of the inventoried servers look orphaned', async () => {
-    const [known] = uuids(1, 'dddddddd');
+    const [known] = uuids(1, 'dddddddd') as [string];
     const orphans = uuids(2);
-    const db = makeDb([known as string]);
-    const bridge = makeBridge({ configs: [known as string, ...orphans] });
+    const db = makeDb([known]);
+    const bridge = makeBridge({ configs: [known, ...orphans] });
 
     const result = await cleanupOrphans(makeCtx(db, bridge));
 
