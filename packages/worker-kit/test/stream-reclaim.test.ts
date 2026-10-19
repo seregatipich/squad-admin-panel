@@ -135,9 +135,9 @@ describeIfRedis('reclaimPendingEntries against Redis', () => {
   });
 
   it('writes to events:dlq by default', async () => {
+    // events:dlq is shared with every other suite on this Redis, so the test neither counts nor
+    // deletes it: it finds its own record by the unique stream name and removes only that record.
     const { stream } = freshKeys();
-    keys.push('events:dlq');
-    const before = await redis.xlen('events:dlq');
     await deadLetterEntry(redis, log, {
       stream,
       group,
@@ -146,8 +146,13 @@ describeIfRedis('reclaimPendingEntries against Redis', () => {
       deliveries: 10,
       reason: 'default stream',
     });
-    expect(await redis.xlen('events:dlq')).toBe(before + 1);
-    await redis.del('events:dlq');
+    const own = (await redis.xrevrange('events:dlq', '+', '-', 'COUNT', 200)).find(
+      ([, fields]) => fields[0] === 'stream' && fields[1] === stream,
+    );
+    if (own) await redis.xdel('events:dlq', own[0]);
+    expect(own?.[1]).toEqual(
+      expect.arrayContaining(['entry_id', '1-0', 'reason', 'default stream']),
+    );
   });
 
   it('rejects when the group does not exist so the caller can recreate it', async () => {
