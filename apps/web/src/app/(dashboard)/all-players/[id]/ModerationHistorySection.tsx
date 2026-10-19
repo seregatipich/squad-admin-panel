@@ -8,6 +8,7 @@ import {
   Card,
   CardBody,
   CardHeader,
+  Checkbox,
   EmptyState,
   InlineBanner,
   SafeExternalLink,
@@ -15,13 +16,20 @@ import {
   Textarea,
 } from '@/components/ui';
 import { VideoWithTimecodes } from '@/components/VideoWithTimecodes';
-import { apiFetch, apiResult, apiSend } from '@/lib/api';
+import { apiFetch, apiResult } from '@/lib/api';
 import { formatDateTimeRu } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { moderationActionLabel, moderationActionTone } from '@/lib/moderation-actions';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useSectionResource } from '@/lib/use-section-resource';
-import { describeUnbanError } from '../../servers/[id]/player-card-helpers';
+import {
+  describeUnbanError,
+  isLedgerOnlyUnbanRefusal,
+  sendUnban,
+  UNBAN_ACKNOWLEDGE_LABEL,
+  UNBAN_ACKNOWLEDGE_REQUIRED_TEXT,
+  UNBAN_NOT_IN_GAME_NOTICE,
+} from '../../servers/[id]/player-card-helpers';
 import {
   authorLabel,
   canDetachEvidence,
@@ -126,6 +134,10 @@ export function ModerationHistorySection({
   const [unbanReason, setUnbanReason] = useState('');
   const [unbanBusy, setUnbanBusy] = useState(false);
   const [unbanError, setUnbanError] = useState<string | null>(null);
+  // Отказ «строки бана нет» оператор снимает явным подтверждением; без отказа флажка нет.
+  const [unbanAcknowledgeNeeded, setUnbanAcknowledgeNeeded] = useState(false);
+  const [unbanAcknowledged, setUnbanAcknowledged] = useState(false);
+  const [unbanNotInGame, setUnbanNotInGame] = useState(false);
 
   async function loadMore() {
     const cursor = actions?.at(-1)?.id;
@@ -199,19 +211,22 @@ export function ModerationHistorySection({
       setUnbanError('Укажите причину разбана — она попадёт в журнал.');
       return;
     }
+    if (unbanAcknowledgeNeeded && !unbanAcknowledged) {
+      setUnbanError(UNBAN_ACKNOWLEDGE_REQUIRED_TEXT);
+      return;
+    }
     setUnbanBusy(true);
     setUnbanError(null);
     try {
-      await apiSend(`/api/v1/moderation-actions/${unbanTarget.id}/revert`, {
-        method: 'POST',
-        json: { reason: trimmed },
-      });
+      setUnbanNotInGame(await sendUnban(unbanTarget.id, trimmed, unbanAcknowledgeNeeded));
       // Журнал и прогретые чтения этого игрока устарели — оба сбрасываем.
       invalidateReadCache(`/api/v1/players/${playerId}`);
       setUnbanTarget(null);
       setUnbanReason('');
       void refresh();
     } catch (err) {
+      setUnbanAcknowledgeNeeded(isLedgerOnlyUnbanRefusal(err));
+      setUnbanAcknowledged(false);
       setUnbanError(describeUnbanError(err));
     } finally {
       setUnbanBusy(false);
@@ -228,6 +243,15 @@ export function ModerationHistorySection({
       />
       <CardBody className="space-y-3">
         {detachError ? <InlineBanner tone="crit" title={detachError} /> : null}
+        {unbanNotInGame ? (
+          <InlineBanner
+            tone="warn"
+            title={UNBAN_NOT_IN_GAME_NOTICE.title}
+            description={UNBAN_NOT_IN_GAME_NOTICE.description}
+            onDismiss={() => setUnbanNotInGame(false)}
+            dismissLabel="Скрыть предупреждение"
+          />
+        ) : null}
 
         {error ? (
           <InlineBanner
@@ -275,6 +299,9 @@ export function ModerationHistorySection({
                       onClick={() => {
                         setUnbanError(null);
                         setUnbanReason('');
+                        setUnbanAcknowledgeNeeded(false);
+                        setUnbanAcknowledged(false);
+                        setUnbanNotInGame(false);
                         setUnbanTarget(action);
                       }}
                     >
@@ -367,6 +394,13 @@ export function ModerationHistorySection({
               invalid={unbanError !== null}
             />
             {unbanError ? <p className="text-xs text-crit">{unbanError}</p> : null}
+            {unbanAcknowledgeNeeded ? (
+              <Checkbox
+                label={UNBAN_ACKNOWLEDGE_LABEL}
+                checked={unbanAcknowledged}
+                onChange={(e) => setUnbanAcknowledged(e.target.checked)}
+              />
+            ) : null}
           </div>
         }
         confirmLabel="Разбанить"

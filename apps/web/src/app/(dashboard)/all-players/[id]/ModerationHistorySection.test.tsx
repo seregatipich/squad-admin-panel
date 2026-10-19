@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ModerationHistorySection } from './ModerationHistorySection';
@@ -291,5 +291,82 @@ describe('ModerationHistorySection', () => {
     render(<ModerationHistorySection playerId="player-1" viewerPlayerId={null} />);
     await screen.findByText('Аимбот на записи');
     expect(screen.queryByRole('button', { name: 'Открепить' })).not.toBeInTheDocument();
+  });
+
+  describe('unban', () => {
+    /** History reads answer the list; `/revert` answers with the next of `revert`, one per call. */
+    function stubUnbanApi(revert: Array<() => Response>) {
+      let calls = 0;
+      const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
+        if (String(input).includes('/revert')) {
+          const answer = revert[Math.min(calls++, revert.length - 1)] as () => Response;
+          return Promise.resolve(answer());
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ actions: [action()] }), { status: 200 }),
+        );
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      return fetchMock;
+    }
+
+    const reply =
+      (body: unknown, status = 200) =>
+      () =>
+        new Response(JSON.stringify(body), { status });
+
+    function revertBodies(fetchMock: ReturnType<typeof stubUnbanApi>): unknown[] {
+      return fetchMock.mock.calls
+        .filter(([input]) => String(input).includes('/revert'))
+        .map(([, init]) => JSON.parse(String(init?.body)));
+    }
+
+    async function openAndSubmit() {
+      render(<ModerationHistorySection playerId="player-1" viewerPlayerId={VIEWER_ID} canUnban />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
+      fireEvent.change(screen.getByLabelText('Причина разбана'), { target: { value: 'вручную' } });
+      const dialog = screen.getByLabelText('Причина разбана').closest('dialog') as HTMLElement;
+      await act(async () => {
+        fireEvent.click(within(dialog).getByText('Разбанить'));
+      });
+      return dialog;
+    }
+
+    it('asks for an explicit acknowledgement after the API found no ban line, then sends it', async () => {
+      const fetchMock = stubUnbanApi([
+        reply({ error: 'ban_line_not_found' }, 409),
+        reply({ unbanned_in_game: null }),
+      ]);
+
+      const dialog = await openAndSubmit();
+      expect(revertBodies(fetchMock)).toEqual([{ reason: 'вручную' }]);
+      const acknowledge = await within(dialog).findByRole('checkbox');
+
+      await act(async () => {
+        fireEvent.click(within(dialog).getByText('Разбанить'));
+      });
+      expect(revertBodies(fetchMock)).toHaveLength(1);
+      expect(within(dialog).getByText(/Отметьте подтверждение/)).toBeInTheDocument();
+
+      fireEvent.click(acknowledge);
+      await act(async () => {
+        fireEvent.click(within(dialog).getByText('Разбанить'));
+      });
+      expect(revertBodies(fetchMock)).toEqual([
+        { reason: 'вручную' },
+        { reason: 'вручную', acknowledge_ledger_only: true },
+      ]);
+      await waitFor(() => expect((dialog as HTMLDialogElement).open).toBe(false));
+    });
+
+    it('warns instead of reporting plain success when the game did not reload the ban list', async () => {
+      stubUnbanApi([reply({ unbanned_in_game: false, removed_lines: 1 })]);
+
+      await openAndSubmit();
+
+      expect(
+        await screen.findByText('Бан снят в панели, но игра могла его не применить'),
+      ).toBeInTheDocument();
+    });
   });
 });

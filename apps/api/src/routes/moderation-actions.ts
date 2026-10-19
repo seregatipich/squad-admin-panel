@@ -14,10 +14,9 @@ import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
-import { parseBanLengthToExpiry } from '../lib/banlist-publish.js';
 import { removeBanLines } from '../lib/bans-cfg.js';
 import { isFileNotFoundError } from '../lib/bridge-file-errors.js';
-import { loadModerationBanStates } from '../lib/moderation-ban-state.js';
+import { isBanInForce, loadModerationBanStates } from '../lib/moderation-ban-state.js';
 import {
   enforceModerationAction,
   markBansReverted,
@@ -26,6 +25,8 @@ import {
   requireSquadPermissionFor,
 } from '../lib/moderation-enforce.js';
 import { requestUser } from '../lib/request-user.js';
+import { hex, sha256 } from '../lib/server-configs/common.js';
+import { ConfigStaleBaseError } from '../lib/server-configs/write.js';
 import { type ReloadOutcome, writeVersion } from './server-configs.js';
 
 const LIMIT_MAX = 200;
@@ -254,23 +255,45 @@ export type UnbanPlayerResult =
       revertedActionIds: string[];
       removedLines: string[];
       reload: ReloadOutcome;
+      /**
+       * Whether the game now enforces the file without the line: `true` when a line was removed
+       * and `AdminReloadServerConfig` was accepted, `false` when a line was removed but the game
+       * was not told to reload (server stopped, no RCON credentials, RCON failure), so it may keep
+       * the ban in memory until it re-reads the file. `null` when no file edit was made (a
+       * ledger-only revert), where the panel cannot tell.
+       */
+      unbannedInGame: boolean | null;
       /** Set when no `Bans.cfg` line was removed and the ledger alone was reverted. */
       ledgerOnlyReason: LedgerOnlyReason | null;
     };
 
+/** What a player's active (not reverted) account bans on one server say about their `Bans.cfg` lines. */
+interface ActiveBanState {
+  /**
+   * Whether one of the bans is still enforced by the game: permanent, or temporary and not yet
+   * expired. An expired temporary ban no longer needs any file edit.
+   *
+   * The expiry is `context.expires_at` when the row records it, otherwise it is derived from
+   * `context.ban_length` and the row's creation time (older rows have no `expires_at`).
+   */
+  enforced: boolean;
+  /**
+   * The identifiers the bans were issued against (`context.target`). The player row may have
+   * gained or changed an id since, so these are matched against `Bans.cfg` besides the current
+   * ids. A row without the key contributes nothing.
+   */
+  targets: string[];
+}
+
 /**
- * Whether the player still has an account ban on `serverId` that the game enforces:
- * an active (not reverted) `ban` row that is permanent or not yet expired. An expired
- * temporary ban no longer needs any file edit.
- *
- * The expiry is `context.expires_at` when the row records it, otherwise it is derived from
- * `context.ban_length` and the row's creation time (older rows have no `expires_at`).
+ * Reads the player's active (not reverted) `ban` rows on `serverId` and summarises them as an
+ * {@link ActiveBanState}.
  */
-async function hasEnforcedBan(
+async function loadActiveBanState(
   app: FastifyInstance,
   playerId: string,
   serverId: string,
-): Promise<boolean> {
+): Promise<ActiveBanState> {
   const rows = await app.db
     .select({ context: moderationActions.context, createdAt: moderationActions.createdAt })
     .from(moderationActions)
@@ -283,19 +306,15 @@ async function hasEnforcedBan(
       ),
     );
   const now = Date.now();
-  return rows.some((row) => {
-    const context = (row.context ?? {}) as Record<string, unknown>;
-    const expiresAt =
-      'expires_at' in context
-        ? context.expires_at
-        : parseBanLengthToExpiry(
-            typeof context.ban_length === 'string' ? context.ban_length : null,
-            row.createdAt,
-          )?.toISOString();
-    if (typeof expiresAt !== 'string') return true;
-    const expiry = Date.parse(expiresAt);
-    return Number.isNaN(expiry) || expiry > now;
-  });
+  const bans = rows.map((row) => ({
+    context: (row.context ?? {}) as Record<string, unknown>,
+    createdAt: row.createdAt,
+  }));
+  const enforced = bans.some(({ context, createdAt }) => isBanInForce(context, createdAt, now));
+  const targets = bans.flatMap(({ context }) =>
+    typeof context.target === 'string' && context.target !== '' ? [context.target] : [],
+  );
+  return { enforced, targets };
 }
 
 /**
@@ -318,11 +337,14 @@ async function readBansCfg(app: FastifyInstance, path: string): Promise<string |
  * Unbans a player on one server: removes their `Banned:` line(s) from that
  * server's `Bans.cfg` (read-verify-write, retried up to
  * {@link MAX_BANS_CFG_ATTEMPTS} times against a racing concurrent edit before
- * giving up), marks every active ban row for that player+server reverted,
+ * giving up; the write carries the digest of the content read, so a line the game
+ * appended in between is never overwritten), marks every active ban row for that player+server reverted,
  * inserts an `unban` ledger row and publishes its event envelope.
  *
  * The player's SteamID64 and EOS id are both matched: the panel bans by EOS id
- * first, so the game's own line is `Banned:<EOS>:...`.
+ * first, so the game's own line is `Banned:<EOS>:...`. So is the identifier each
+ * active ban row recorded as its `context.target`, which also finds a line
+ * written under an id the player row no longer carries.
  *
  * A file with no matching line, or no `Bans.cfg` at all, is left untouched
  * (no write is attempted). What happens next depends on whether the ban is
@@ -333,8 +355,9 @@ async function readBansCfg(app: FastifyInstance, path: string): Promise<string |
  * tool) or the line may use an id the panel does not know. The operator can
  * attest that with `acknowledgeLedgerOnly`, which reverts the ledger alone and
  * records `ledger_only_reason: acknowledged` and `ledger_only_ack_by` on the
- * `unban` row. A player with neither id has no representable `Bans.cfg` line,
- * so only the ledger is updated.
+ * `unban` row. A player with no id at all (neither a current id nor a recorded
+ * `context.target`) has no representable `Bans.cfg` line, so only the ledger is
+ * updated.
  *
  * An external server's `Bans.cfg` is not reachable from the panel (the bridge
  * only serves files of panel-hosted servers), so an enforced ban there cannot
@@ -372,9 +395,6 @@ export async function unbanPlayerOnServer(
   params: UnbanPlayerParams,
 ): Promise<UnbanPlayerResult> {
   const { serverId, identity } = params;
-  const playerIds = [identity.steamId64, identity.eosId].filter(
-    (id): id is string => id !== null && id !== '',
-  );
 
   let removed: string[] = [];
   let reload: ReloadOutcome = { applied: false, reason: 'not_hot_reload' };
@@ -387,7 +407,14 @@ export async function unbanPlayerOnServer(
     .where(eq(servers.id, serverId))
     .limit(1);
   const external = server?.runtime === 'external';
-  const enforced = await hasEnforcedBan(app, params.playerId, serverId);
+  const { enforced, targets } = await loadActiveBanState(app, params.playerId, serverId);
+  const playerIds = [
+    ...new Set(
+      [identity.steamId64, identity.eosId, ...targets].filter(
+        (id): id is string => id !== null && id !== '',
+      ),
+    ),
+  ];
   if (external) {
     if (enforced && !acknowledged) return { ok: false, error: 'external_server_unban_unsupported' };
     ledgerOnlyReason = enforced ? 'acknowledged' : 'expired';
@@ -408,15 +435,25 @@ export async function unbanPlayerOnServer(
         break;
       }
 
-      const writeResult = await writeVersion(
-        app,
-        serverId,
-        'Bans.cfg',
-        result.content,
-        `Unban ${playerIds.join(', ')}: ${params.reason}`,
-        params.actorPlayerId,
-        params.actorIp,
-      );
+      // The game appends to Bans.cfg on every ban and ignores the panel's lock. The base digest
+      // makes the write refuse when the file changed after the read above, instead of
+      // overwriting the game's line; the loop then reads the new content and tries again.
+      let writeResult: Awaited<ReturnType<typeof writeVersion>>;
+      try {
+        writeResult = await writeVersion(
+          app,
+          serverId,
+          'Bans.cfg',
+          result.content,
+          `Unban ${playerIds.join(', ')}: ${params.reason}`,
+          params.actorPlayerId,
+          params.actorIp,
+          { baseSha256: hex(sha256(current)) ?? undefined },
+        );
+      } catch (err) {
+        if (err instanceof ConfigStaleBaseError) continue;
+        throw err;
+      }
 
       // The verify read must equal what was written: that leaves no line for any of the
       // player's ids, and also catches an editor (or the game) re-adding one.
@@ -482,6 +519,7 @@ export async function unbanPlayerOnServer(
     revertedActionIds,
     removedLines: removed,
     reload,
+    unbannedInGame: removed.length > 0 ? reload.applied : null,
     ledgerOnlyReason,
   };
 }
@@ -736,6 +774,10 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
    * {@link unbanPlayerOnServer}: `Bans.cfg` line removal, ledger revert,
    * `unban` row and event publish. Answers `409 bans_cfg_conflict` when a
    * concurrent editor kept winning the read-verify-write race.
+   *
+   * The 200 body carries `unbanned_in_game`: `false` when a line was removed but the game was
+   * not told to reload the file (`reload.applied === false`), so the ledger and the file say
+   * "unbanned" while the running game may still enforce the ban; `null` when no file edit was made.
    */
   fast.post(
     '/api/v1/moderation-actions/:id/revert',
@@ -843,6 +885,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
           action: serializeActionRow(row),
           removed_lines: 0,
           reload: { applied: false, reason: 'not_hot_reload' },
+          unbanned_in_game: null,
         };
       }
 
@@ -870,6 +913,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
           reverted_action_ids: result.revertedActionIds,
           reason: req.body.reason,
           ledger_only_reason: result.ledgerOnlyReason,
+          unbanned_in_game: result.unbannedInGame,
         },
       };
 
@@ -883,6 +927,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         action: serializeActionRow(row),
         removed_lines: result.removedLines.length,
         reload: result.reload,
+        unbanned_in_game: result.unbannedInGame,
         ledger_only_reason: result.ledgerOnlyReason,
       };
     },

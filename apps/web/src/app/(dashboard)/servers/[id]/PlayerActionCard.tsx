@@ -12,6 +12,7 @@ import {
   buttonClassName,
   CalendarIcon,
   ChatIcon,
+  Checkbox,
   ChevronDownIcon,
   CrosshairIcon,
   FlagIcon,
@@ -39,10 +40,15 @@ import {
   describeUnbanError,
   fillPresenceDays,
   formatKd,
+  isLedgerOnlyUnbanRefusal,
   isStaleMarkError,
   type ModerationActionRow,
   type PresenceDay,
   pickActiveBan,
+  sendUnban,
+  UNBAN_ACKNOWLEDGE_LABEL,
+  UNBAN_ACKNOWLEDGE_REQUIRED_TEXT,
+  UNBAN_NOT_IN_GAME_NOTICE,
 } from './player-card-helpers';
 import { ChatPanel, CombatPanel, HistoryPanel, JoinsPanel } from './player-card-panels';
 import { activeBansPath, PRESENCE_DEFAULT_RANGE, presenceDailyPath } from './player-card-prefetch';
@@ -197,6 +203,10 @@ function PlayerCard({
   const [unbanReason, setUnbanReason] = useState('');
   const [unbanBusy, setUnbanBusy] = useState(false);
   const [unbanError, setUnbanError] = useState<string | null>(null);
+  // Отказ «строки бана нет» оператор снимает явным подтверждением; без отказа флажка нет.
+  const [unbanAcknowledgeNeeded, setUnbanAcknowledgeNeeded] = useState(false);
+  const [unbanAcknowledged, setUnbanAcknowledged] = useState(false);
+  const [unbanNotInGame, setUnbanNotInGame] = useState(false);
   const tabsId = useId();
   const canFlags = panelPermissions.includes('player:set_flags');
   const canViewEvents = panelPermissions.includes('events:view');
@@ -278,19 +288,22 @@ function PlayerCard({
       setUnbanError('Укажите причину разбана — она попадёт в журнал.');
       return;
     }
+    if (unbanAcknowledgeNeeded && !unbanAcknowledged) {
+      setUnbanError(UNBAN_ACKNOWLEDGE_REQUIRED_TEXT);
+      return;
+    }
     setUnbanBusy(true);
     setUnbanError(null);
     // Чтение, стартовавшее посреди разбана, закэшировало бы состояние «до»
     // на 30 с, поэтому кэш игрока сбрасывается и до запроса, и после него.
     invalidateReadCache(`/api/v1/players/${playerId}`);
     try {
-      await apiSend(`/api/v1/moderation-actions/${activeBan.id}/revert`, {
-        method: 'POST',
-        json: { reason: trimmed },
-      });
+      setUnbanNotInGame(await sendUnban(activeBan.id, trimmed, unbanAcknowledgeNeeded));
       setUnbanOpen(false);
       setUnbanReason('');
     } catch (unbanErr) {
+      setUnbanAcknowledgeNeeded(isLedgerOnlyUnbanRefusal(unbanErr));
+      setUnbanAcknowledged(false);
       setUnbanError(describeUnbanError(unbanErr));
     } finally {
       // Журнал мог измениться и при отказе (бан уже сняли в другом окне), а у
@@ -556,7 +569,12 @@ function PlayerCard({
                 variant="success"
                 fullWidth
                 className={ACTION_BUTTON}
-                onClick={() => setUnbanOpen(true)}
+                onClick={() => {
+                  setUnbanAcknowledgeNeeded(false);
+                  setUnbanAcknowledged(false);
+                  setUnbanNotInGame(false);
+                  setUnbanOpen(true);
+                }}
               >
                 <LogoutIcon className="size-4 shrink-0 rotate-180" />
                 Разбанить
@@ -587,6 +605,15 @@ function PlayerCard({
                 Повторить
               </Button>
             }
+          />
+        ) : null}
+        {unbanNotInGame ? (
+          <InlineBanner
+            tone="warn"
+            title={UNBAN_NOT_IN_GAME_NOTICE.title}
+            description={UNBAN_NOT_IN_GAME_NOTICE.description}
+            onDismiss={() => setUnbanNotInGame(false)}
+            dismissLabel="Скрыть предупреждение"
           />
         ) : null}
         {activeBan ? (
@@ -763,6 +790,13 @@ function PlayerCard({
               invalid={unbanError !== null}
             />
             {unbanError ? <p className="text-xs text-crit">{unbanError}</p> : null}
+            {unbanAcknowledgeNeeded ? (
+              <Checkbox
+                label={UNBAN_ACKNOWLEDGE_LABEL}
+                checked={unbanAcknowledged}
+                onChange={(e) => setUnbanAcknowledged(e.target.checked)}
+              />
+            ) : null}
           </div>
         }
       />

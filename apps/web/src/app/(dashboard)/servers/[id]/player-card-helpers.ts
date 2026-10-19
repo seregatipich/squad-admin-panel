@@ -1,4 +1,4 @@
-import { ApiError } from '@/lib/api';
+import { ApiError, apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 
 const DAY_MS = 86_400_000;
@@ -107,9 +107,9 @@ const UNBAN_ERROR_TEXT: Record<string, string> = {
   bans_cfg_conflict: 'Файл банов изменяется параллельно. Повторите разбан.',
   bans_cfg_unavailable: 'Не удалось прочитать файл банов на сервере. Повторите позже.',
   ban_line_not_found:
-    'В файле банов сервера нет строки этого игрока: бан мог быть снят вручную, лежать в удалённом списке или в другом инструменте. Проверьте Bans.cfg и списки банов; запись в журнале панели не изменена.',
+    'В файле банов сервера нет строки этого игрока: бан мог быть снят вручную, лежать в удалённом списке или в другом инструменте. Проверьте Bans.cfg и списки банов; запись в журнале панели не изменена. Если бан действительно снят или хранится вне Bans.cfg, подтвердите это ниже.',
   external_server_unban_unsupported:
-    'Это внешний сервер: панель не имеет доступа к его файлу банов и не может снять бан. Удалите строку игрока из Bans.cfg на самом сервере.',
+    'Это внешний сервер: панель не имеет доступа к его файлу банов и не может снять бан. Удалите строку игрока из Bans.cfg на самом сервере, затем подтвердите это ниже.',
 };
 
 /**
@@ -121,6 +121,67 @@ const UNBAN_ERROR_TEXT: Record<string, string> = {
 export function describeUnbanError(error: unknown): string {
   const code = apiErrorCode(error);
   return (code && UNBAN_ERROR_TEXT[code]) || describeLoadError(error);
+}
+
+/**
+ * Отказ, который оператор может снять явным подтверждением: у панели нет
+ * строки бана, которую она могла бы удалить (`ban_line_not_found` на сервере
+ * панели, `external_server_unban_unsupported` на внешнем). После подтверждения
+ * запрос уходит с `acknowledge_ledger_only: true`, и бан отмечается снятым
+ * только в журнале.
+ *
+ * @param error Значение из `catch` вокруг `POST /api/v1/moderation-actions/:id/revert`.
+ */
+export function isLedgerOnlyUnbanRefusal(error: unknown): boolean {
+  const code = apiErrorCode(error);
+  return code === 'ban_line_not_found' || code === 'external_server_unban_unsupported';
+}
+
+/** Подпись флажка подтверждения; нажимая «Разбанить» с ним, оператор отвечает за запись в аудите. */
+export const UNBAN_ACKNOWLEDGE_LABEL =
+  'Подтверждаю: строка бана уже удалена вручную или бан хранится вне Bans.cfg. Отметить бан снятым только в журнале панели, без правки файла (действие попадёт в аудит).';
+
+/** Подсказка, пока подтверждение не отмечено, а оператор жмёт «Разбанить». */
+export const UNBAN_ACKNOWLEDGE_REQUIRED_TEXT =
+  'Отметьте подтверждение: без него панель не может снять этот бан.';
+
+/** Заголовок и пояснение плашки «бан снят в панели, но игра могла его не применить». */
+export const UNBAN_NOT_IN_GAME_NOTICE = {
+  title: 'Бан снят в панели, но игра могла его не применить',
+  description:
+    'Строка удалена из Bans.cfg, но сервер не перезагрузил список банов (сервер не запущен или команда не дошла). Пока игра не перечитает файл, бан может действовать.',
+};
+
+/** Ответ `POST /api/v1/moderation-actions/:id/revert` в той части, что читает интерфейс. */
+interface UnbanResponse {
+  /**
+   * `false` — строка удалена, но игре не велено перечитать список; `null` — файл не правился
+   * (отмечен только журнал).
+   */
+  unbanned_in_game?: boolean | null;
+}
+
+/**
+ * Снимает бан через `POST /api/v1/moderation-actions/:id/revert`.
+ *
+ * @param actionId Запись бана в журнале.
+ * @param reason Причина разбана (обязательна для API).
+ * @param acknowledgeLedgerOnly Оператор подтвердил, что строки в файле нет: бан отмечается
+ *   снятым только в журнале.
+ * @returns `true`, если игра могла не применить снятие (`unbanned_in_game === false`), и
+ *   разбан нельзя показывать как обычный успех.
+ * @throws {ApiError} API отказал; текст — {@link describeUnbanError}.
+ */
+export async function sendUnban(
+  actionId: string,
+  reason: string,
+  acknowledgeLedgerOnly: boolean,
+): Promise<boolean> {
+  const response = await apiFetch<UnbanResponse>(`/api/v1/moderation-actions/${actionId}/revert`, {
+    method: 'POST',
+    json: acknowledgeLedgerOnly ? { reason, acknowledge_ledger_only: true } : { reason },
+  });
+  return response?.unbanned_in_game === false;
 }
 
 const MARK_ERROR_TEXT: Record<string, string> = {

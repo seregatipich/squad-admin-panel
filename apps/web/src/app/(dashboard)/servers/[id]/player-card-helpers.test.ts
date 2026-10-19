@@ -5,6 +5,7 @@ import {
   describeUnbanError,
   fillPresenceDays,
   formatKd,
+  isLedgerOnlyUnbanRefusal,
   isStaleMarkError,
   pickActiveBan,
 } from './player-card-helpers';
@@ -119,6 +120,18 @@ describe('describeUnbanError', () => {
 
   it('describes a network failure in Russian', () => {
     expect(describeUnbanError(new TypeError('Failed to fetch'))).toContain('Не удалось связаться');
+  });
+});
+
+describe('isLedgerOnlyUnbanRefusal', () => {
+  it('is true only for the refusals the operator can acknowledge', () => {
+    expect(isLedgerOnlyUnbanRefusal(apiError(409, { error: 'ban_line_not_found' }))).toBe(true);
+    expect(
+      isLedgerOnlyUnbanRefusal(apiError(409, { error: 'external_server_unban_unsupported' })),
+    ).toBe(true);
+    expect(isLedgerOnlyUnbanRefusal(apiError(409, { error: 'already_reverted' }))).toBe(false);
+    expect(isLedgerOnlyUnbanRefusal(apiError(502, { error: 'bans_cfg_unavailable' }))).toBe(false);
+    expect(isLedgerOnlyUnbanRefusal(new TypeError('Failed to fetch'))).toBe(false);
   });
 });
 
