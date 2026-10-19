@@ -775,9 +775,10 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
    * `unban` row and event publish. Answers `409 bans_cfg_conflict` when a
    * concurrent editor kept winning the read-verify-write race.
    *
-   * The 200 body carries `unbanned_in_game`: `false` when a line was removed but the game was
-   * not told to reload the file (`reload.applied === false`), so the ledger and the file say
-   * "unbanned" while the running game may still enforce the ban; `null` when no file edit was made.
+   * The 200 body carries `unbanned_in_game`: `true`/`false` when a line was removed (whether the
+   * reload command was accepted, `reload.applied`), `null` when no file edit was made. The game
+   * re-reads `Bans.cfg` only at server start and at each match start, so a boolean never means
+   * the running game already dropped the ban.
    */
   fast.post(
     '/api/v1/moderation-actions/:id/revert',

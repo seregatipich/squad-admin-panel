@@ -145,18 +145,18 @@ export const UNBAN_ACKNOWLEDGE_LABEL =
 export const UNBAN_ACKNOWLEDGE_REQUIRED_TEXT =
   'Отметьте подтверждение: без него панель не может снять этот бан.';
 
-/** Заголовок и пояснение плашки «бан снят в панели, но игра могла его не применить». */
+/** Заголовок и пояснение плашки «бан снят в панели, игра применит это при старте матча». */
 export const UNBAN_NOT_IN_GAME_NOTICE = {
-  title: 'Бан снят в панели, но игра могла его не применить',
+  title: 'Бан снят в панели, игра применит это при старте матча',
   description:
-    'Строка удалена из Bans.cfg, но сервер не перезагрузил список банов (сервер не запущен или команда не дошла). Пока игра не перечитает файл, бан может действовать.',
+    'Строка удалена из Bans.cfg, но игра читает файл только при запуске сервера и при старте каждого матча (проверено на Training): перезагрузка конфига бан не снимает. До смены карты или перезапуска бан может действовать.',
 };
 
 /** Ответ `POST /api/v1/moderation-actions/:id/revert` в той части, что читает интерфейс. */
 interface UnbanResponse {
   /**
-   * `false` — строка удалена, но игре не велено перечитать список; `null` — файл не правился
-   * (отмечен только журнал).
+   * `true`/`false` — строка удалена из файла (игра применит это не раньше следующего старта
+   * матча, перезагрузка конфига бан не снимает); `null` — файл не правился (отмечен только журнал).
    */
   unbanned_in_game?: boolean | null;
 }
@@ -168,8 +168,8 @@ interface UnbanResponse {
  * @param reason Причина разбана (обязательна для API).
  * @param acknowledgeLedgerOnly Оператор подтвердил, что строки в файле нет: бан отмечается
  *   снятым только в журнале.
- * @returns `true`, если игра могла не применить снятие (`unbanned_in_game === false`), и
- *   разбан нельзя показывать как обычный успех.
+ * @returns `true`, если строка удалена из файла (`unbanned_in_game` не `null`): игра применит
+ *   снятие при следующем старте матча, поэтому разбан нельзя показывать как обычный успех.
  * @throws {ApiError} API отказал; текст — {@link describeUnbanError}.
  */
 export async function sendUnban(
@@ -181,7 +181,7 @@ export async function sendUnban(
     method: 'POST',
     json: acknowledgeLedgerOnly ? { reason, acknowledge_ledger_only: true } : { reason },
   });
-  return response?.unbanned_in_game === false;
+  return typeof response?.unbanned_in_game === 'boolean';
 }
 
 const MARK_ERROR_TEXT: Record<string, string> = {
