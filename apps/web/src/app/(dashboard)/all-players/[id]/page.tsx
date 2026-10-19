@@ -133,7 +133,8 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
   const canManageRoles = hasPermission(me, 'user:manage_roles');
   const canEditWhitelist = hasPermission(me, 'whitelist:edit');
   const canBan = me?.squad_permissions?.includes('ban') ?? false;
-  const canChat = me?.squad_permissions?.includes('chat') ?? false;
+  const canChat =
+    (me?.squad_permissions?.includes('chat') ?? false) && hasPermission(me, 'server:message');
   const canViewIps = hasPermission(me, 'player:view_ips');
   const canUnban = hasPermission(me, 'mod:unban');
   const canSetFlags = hasPermission(me, 'player:set_flags');
