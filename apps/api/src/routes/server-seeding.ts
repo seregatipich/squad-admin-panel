@@ -18,7 +18,7 @@ const seedingSettingsBody = z
  * Seeding-threshold route: lets an admin with the `manageserver`
  * squad permission tune the thresholds of worker-rcon's seeding state machine
  * (`apps/workers/src/rcon/seeding.ts`). The write is gated on the `manageserver`
- * squad permission (Owner already has every squad permission via
+ * squad permission and the `server:seeding_settings` panel key (Owner already has every squad permission via
  * `loadUserPermissions`). The live state itself reaches clients through the
  * server detail payload.
  */
@@ -30,6 +30,7 @@ const serverSeedingRoutes: FastifyPluginAsync = async (app) => {
     {
       schema: { params: idParam, body: seedingSettingsBody },
       config: {
+        permissions: ['server:seeding_settings'],
         squadPermissions: ['manageserver'],
         audit: { action: 'server.seeding_settings_update', resource: 'server' },
       },
