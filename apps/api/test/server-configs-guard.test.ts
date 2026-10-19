@@ -3,8 +3,9 @@
  * the entry plugin registers after adding the container-only `preHandler`.
  * Fastify scopes hooks to a plugin and its children, so this guards the
  * inheritance: an external server (no container, no config tree) must be
- * refused with 409 `external_server` by every config route, whichever
- * sub-plugin owns it.
+ * refused with 409 `external_server` by every writing config route, whichever
+ * sub-plugin owns it. Read routes pass the guard: they serve the config
+ * snapshots the game host pushes (issue #212).
  */
 import Fastify, { type FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
@@ -34,32 +35,53 @@ afterEach(async () => {
   app = undefined;
 });
 
-const CONFIG_ROUTES: Array<{ owner: string; method: 'GET' | 'PUT' | 'POST'; url: string }> = [
-  { owner: 'files', method: 'GET', url: `/api/v1/servers/${SERVER_ID}/configs` },
-  { owner: 'files', method: 'GET', url: `/api/v1/servers/${SERVER_ID}/configs/Server.cfg` },
+const CONFIG_WRITE_ROUTES: Array<{ owner: string; method: 'PUT' | 'POST'; url: string }> = [
+  { owner: 'files', method: 'PUT', url: `/api/v1/servers/${SERVER_ID}/configs/Server.cfg` },
   {
     owner: 'history',
-    method: 'GET',
-    url: `/api/v1/servers/${SERVER_ID}/configs/Server.cfg/history`,
+    method: 'POST',
+    url: `/api/v1/servers/${SERVER_ID}/configs/Server.cfg/restore/${VERSION_ID}`,
   },
   {
-    owner: 'history',
-    method: 'GET',
-    url: `/api/v1/servers/${SERVER_ID}/configs/Server.cfg/versions/${VERSION_ID}`,
+    owner: 'drift',
+    method: 'POST',
+    url: `/api/v1/servers/${SERVER_ID}/configs/Server.cfg/drift/accept`,
   },
-  { owner: 'drift', method: 'GET', url: `/api/v1/servers/${SERVER_ID}/configs/drift` },
+  {
+    owner: 'drift',
+    method: 'POST',
+    url: `/api/v1/servers/${SERVER_ID}/configs/Server.cfg/drift/revert`,
+  },
+  {
+    owner: 'drift',
+    method: 'POST',
+    url: `/api/v1/servers/${SERVER_ID}/configs/Server.cfg/reset-default`,
+  },
 ];
 
 describe('server config routes: container-only guard', () => {
-  it.each(CONFIG_ROUTES)(
+  it.each(CONFIG_WRITE_ROUTES)(
     'refuses an external server on $owner route $method $url',
     async ({ method, url }) => {
       const instance = await buildApp('external');
-      const res = await instance.inject({ method, url });
+      const res = await instance.inject({
+        method,
+        url,
+        payload: method === 'PUT' ? { content: 'x' } : {},
+      });
       expect(res.statusCode).toBe(409);
       expect(res.json()).toMatchObject({ error: 'external_server' });
     },
   );
+
+  it('lets a read route of an external server through the guard', async () => {
+    const instance = await buildApp('external');
+    const res = await instance.inject({
+      method: 'GET',
+      url: `/api/v1/servers/${SERVER_ID}/configs/Server.cfg/history`,
+    });
+    expect(res.statusCode).not.toBe(409);
+  });
 
   it('does not refuse a container server at the guard', async () => {
     const instance = await buildApp('container');

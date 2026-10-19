@@ -18,7 +18,13 @@ import {
   sha256,
   userMessage,
 } from '../../lib/server-configs/common.js';
+import {
+  isExternalServer,
+  listSnapshotFiles,
+  readSnapshotFile,
+} from '../../lib/server-configs/snapshot.js';
 import { ConfigStaleBaseError, writeVersion } from '../../lib/server-configs/write.js';
+import { isExternalRuntime } from '../../lib/server-runtime.js';
 
 const MAX_CONTENT_CHARS = 1024 * 1024;
 
@@ -51,6 +57,11 @@ const bodySchema = z.object({
  * A bridge read that fails for any reason other than a missing file is never reported as a
  * missing file: the list marks it `unreadable` and the content route answers 502
  * `bridge_read_failed`, so the editor does not offer to create a file that exists.
+ *
+ * An external server is read-only: the list and the content come from the snapshots its game
+ * host pushes (`lib/server-configs/snapshot.ts`), list items carry `source`, `snapshot_at` and
+ * `writable: false`, the list says `read_only: true` with the time of the latest push, and the
+ * write route is refused with 409 `external_server` by the entry plugin.
  */
 const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -67,6 +78,10 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
         where: and(eq(servers.id, req.params.id), isNull(servers.deletedAt)),
       });
       if (!row) return reply.code(404).send({ error: 'not_found' });
+      if (isExternalRuntime(row.runtime)) {
+        const snapshot = await listSnapshotFiles(app.db, req.params.id);
+        return { ...snapshot, read_only: true };
+      }
       const items = await Promise.all(
         ALLOWED_CONFIG_FILES.map(async (name) => {
           try {
@@ -111,6 +126,10 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       if (!isAllowed(req.params.name)) {
         return reply.code(400).send({ error: 'file_not_in_allowlist' });
+      }
+      if (await isExternalServer(app.db, req.params.id)) {
+        const copy = await readSnapshotFile(app.db, req.params.id, req.params.name);
+        return copy ?? reply.code(404).send({ error: 'file_not_found' });
       }
       // License.cfg is panel-managed and holds the license key in
       // plaintext on disk. The editor never sees the disk bytes — the response
