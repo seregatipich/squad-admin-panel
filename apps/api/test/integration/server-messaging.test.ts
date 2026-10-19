@@ -464,9 +464,10 @@ describeIfDb('POST /api/v1/servers/:serverId/players/:playerId/message', () => {
       payload: { message: 'stop teamkilling' },
     });
     expect(resp.statusCode).toBe(403);
+    // `server:message` is gated by Squad `chat`, so the panel-permission check answers first.
     expect(resp.json()).toMatchObject({
       error: 'forbidden',
-      required: 'chat',
+      required: ['server:message'],
     });
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
   });
