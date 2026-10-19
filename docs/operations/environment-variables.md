@@ -78,6 +78,7 @@ Compose reads `.env` (`.env.stand` plus `.release.env` on the stand host) to int
 | `MATCH_SEED_ONLINE_THRESHOLD` | no | `20` | worker-log-ingest | Player count below which a match counts as still seeding (`DEFAULT_SEED_ONLINE_THRESHOLD`); a non-numeric or zero value falls back to the default. | no |
 | `UPSTREAM_SHA` | no | `unknown` | rnsquadjs sidecar | Commit of the upstream RNSquadJS checkout, written to `/UPSTREAM_SHA` at image build and exported by `docker/rnsquadjs/entrypoint.sh`; the panelBridge heartbeat reports it. Set by the image, never by the operator. | no |
 | `AUDIT_CHAIN_BATCH_SIZE` | no | `5000` | `pnpm verify:audit-chain` | Rows per query when the audit-chain verifier walks `audit_log`; tests lower it to exercise the batch boundary. | no |
+| `BANS_CFG_DIR` | yes (for the script) | — | `pnpm bans:drift-report` | Directory of operator-placed copies of each server's `Bans.cfg`, named `<server-id>.cfg`; the read-only drift report compares them with the ban ledger ([bans-drift-report.md](./bans-drift-report.md)). | no |
 | `SEED_DEMO_ALLOW_REMOTE` | no | — | `pnpm db:seed-demo` | Set to `1` to let the demo seeder run against a database host other than localhost/`postgres` (a disposable remote dev database). It always refuses `NODE_ENV=production`. | no |
 
 ## Docker secrets

@@ -56,3 +56,34 @@ export async function loadModerationBanStates(
   }
   return states;
 }
+
+/**
+ * Whether an account-ban ledger row still binds the game: it is permanent, or its expiry lies in
+ * the future. The expiry is `context.expires_at` when the row records the key, otherwise it is
+ * derived from `context.ban_length` and the row's creation time (older rows have no
+ * `expires_at`). An unparseable `expires_at` counts as in force, so a damaged row never lets
+ * an unban skip its file check.
+ *
+ * Unlike {@link loadModerationBanStates}, this reads `expires_at` first: the unban and the drift
+ * report compare the ledger with the lines the game wrote, whose absolute expiry the row records.
+ *
+ * @param context - The row's `moderation_actions.context`.
+ * @param createdAt - The row's `created_at`.
+ * @param now - The reference time, epoch milliseconds.
+ */
+export function isBanInForce(
+  context: Readonly<Record<string, unknown>>,
+  createdAt: Date,
+  now: number,
+): boolean {
+  const expiresAt =
+    'expires_at' in context
+      ? context.expires_at
+      : parseBanLengthToExpiry(
+          typeof context.ban_length === 'string' ? context.ban_length : null,
+          createdAt,
+        )?.toISOString();
+  if (typeof expiresAt !== 'string') return true;
+  const expiry = Date.parse(expiresAt);
+  return Number.isNaN(expiry) || expiry > now;
+}

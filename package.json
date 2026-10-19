@@ -33,6 +33,7 @@
     "bridge:test": "pnpm --filter @squad/bridge test",
     "clean": "turbo run clean && rm -rf node_modules .turbo",
     "verify:audit-chain": "tsx scripts/verify-audit-chain.ts",
+    "bans:drift-report": "tsx scripts/bans-drift-report.ts",
     "weapon-icon-coverage": "tsx scripts/weapon-icon-coverage.ts",
     "solve:issues": "tsx scripts/solve-issues-parallel.ts",
     "solve:issues:test": "tsx --test scripts/solve-issues-parallel.test.ts",
