@@ -18,6 +18,7 @@ Do the research; do not guess. Read the sources yourself and cite them.
 * **Expert view**, **Primary sources**, **Methods and tools**, **Independent evidence and acceptance criteria** as explicit sections.
 * A clear split between **verified** facts and **hypotheses**.
 * A short out-of-scope list for separate findings; a separate finding that deserves its own issue gets its own issue.
+* An **executor brief** whenever an agent may implement the issue (see [Executor brief](#executor-brief)).
 
 ## Hygiene
 
@@ -52,6 +53,7 @@ Title: the observable wrong behavior, recognisable in a list, under about 100 ch
 ## Methods and tools
 ## Acceptance criteria  checkboxes, each provable by independent evidence
 ## Out of scope         separate findings, each linked to its own issue
+## Executor brief       the form below; required whenever an agent may implement the issue
 ```
 
 One effort split across several issues gets a parent issue with sub-issues; ordering between issues is recorded as "blocked by". `gh` 2.45 has no flags for either, so use the REST API (it takes the numeric issue `id`, not the number):
@@ -62,16 +64,52 @@ gh api "repos/{owner}/{repo}/issues/<parent>/sub_issues" -F sub_issue_id="$(id <
 gh api "repos/{owner}/{repo}/issues/<blocked>/dependencies/blocked_by" -F issue_id="$(id <blocker>)"
 ```
 
+## Executor brief
+
+The analysis above is written for a reviewer. The brief is written for the agent that implements the fix, which may be a smaller model (`pnpm solve:issues -- <n> --model ...`, Copilot, a subagent) that sees only the issue body and the repository rules, not this conversation and not later comments. The writer makes every decision; the executor follows steps and proves the result. Fill every field; write `none` rather than leaving one out.
+
+```
+## Executor brief
+### Goal              one sentence: the behavior that changes, observable from outside
+### Base revision     dev @ <short sha>; every anchor below was checked at it
+### Files to change   one line each: path — symbol (function, class, test name) — what changes; line numbers only as "~L123 @<sha>"
+### Pattern to copy   path:symbol of an existing implementation to mirror, or none
+### Decisions made    the chosen approach and the rejected alternatives with one reason each
+### Steps             numbered, one edit or one command per step:
+                      1. write the failing test <path> › <test name>; run <cmd>; it fails with <message>
+                      2..n. each edit with the target signature, type or snippet; text and comment
+                            edits give the exact old text and the final, already wrapped new text
+### Verify            exact commands and the expected result (test names passing, exit 0)
+### Do not touch      paths and areas outside the change; new dependencies, migrations, CI files unless listed
+### Stop and ask      conditions that mean the brief is wrong (see below)
+### Report back       the evidence to return: commands run with output, test names, diff stat
+### Size              files and changed lines expected; above the limit, split
+```
+
+Rules for the brief:
+
+* **Self-contained.** Everything the executor needs is in the body: no "as discussed", no pointers to comments or chats. Comments added after work starts are not seen, so a change of plan is an edit of the body.
+* **Anchors that survive drift.** Name the path and the symbol; a line number is only a hint pinned to the base revision. Exact file locations are the single most useful hint for weaker models; keep them precise rather than many.
+* **Decided, not open.** "Investigate", "consider", "improve" and "make sure it works" are not steps. Ambiguity is resolved by the writer; an open question means the issue is not ready for an executor (leave the brief as `not ready: <question>`).
+* **Test first.** Step 1 is the failing test with its exact command and failure message, so the executor can see the bug before touching code.
+* **Runnable acceptance.** Verify lists commands with pass/fail results (`pnpm --filter <pkg> test -- <file>`, `pnpm typecheck`, `go test ./internal/<pkg>/... -run <Name>`), never prose. Every check must hold on the uncommitted working tree: diff checks use `git diff --stat origin/dev`, not `origin/dev...HEAD`. A negative check (`git grep` expecting no hits) is scoped so that the brief's own new code, test assertions included, cannot match it. Checks only the integrator can run (CI on `master`, `verify-done.sh --wait`) belong in the acceptance criteria, not in Verify.
+* **Steps are the change only.** Branch, commit, push and handoff follow `CLAUDE.md` and the executor's launch prompt; they are not steps.
+* **Dry-run before filing.** The writer applies the steps verbatim in a scratch worktree at the base revision, sees step 1 fail with the stated message, runs every Verify command with the stated result, and discards the worktree. A brief that was never executed is not ready: in testing, a brief whose new test matched its own `git grep` check stopped a correct executor at the last step.
+* **Stop and ask.** Always include: an anchor is not found at the named symbol; the failing test already passes before the change; the fix needs a file outside "Files to change", a new dependency or a migration that is not listed; a verify command fails for a reason the brief does not explain. The executor then stops and reports what it found instead of improvising: as an issue comment when it can write to issues, otherwise in its final message to whoever launched it.
+* **Small.** One behavior change, one branch, one acceptance test that fails before and passes after; about five files and 200 changed lines at most. Larger work becomes a parent issue with one sub-issue and one brief per step, ordered with "blocked by".
+* **Repository rules stay in `CLAUDE.md`.** The brief does not repeat the workflow, branch or commit rules, and it can never relax them.
+
 ## Updating an issue
 
 * The body is the current truth and comments are the history. When facts change, edit the body (`gh issue edit <n> --body-file <file>`), then comment on what changed and why, with the new evidence.
 * A claim that turned out wrong is struck through or marked **refuted** with its evidence, never silently deleted.
 * A new, separate problem gets its own issue, linked from this one.
-* When the code has moved, re-verify every `path:line` against the new revision.
+* When the code has moved, re-verify every `path:line` against the new revision and move the executor brief's base revision to it.
 
 ## Working on an issue
 
 * Reproduce on the current `origin/dev` first. If it no longer reproduces, comment with what was run on which revision, and change nothing.
+* When the issue has an executor brief, follow its steps in order and stay inside "Files to change". If a stop-and-ask condition hits, stop, comment with what was found on which revision, and leave the fix to the writer, who corrects the brief.
 * Keep the acceptance criteria as the issue's checklist and tick them as they are proven; that checklist is the status.
 * Branch as `fix/<number>-<slug>` (or `feature/`, `chore/`). The regression test is written first and seen failing for the reason in the issue.
 * Commit messages reference the issue with `Refs #<n>`. **Never use closing keywords** (`Fixes`, `Closes`, `Resolves #<n>`) in commits: GitHub acts on them when the commit reaches the default branch, which here is the fast-forward of `master`, before `ci` and `verify-done.sh` have passed. The issue would close before the work is done.
@@ -91,4 +129,6 @@ gh api "repos/{owner}/{repo}/issues/<blocked>/dependencies/blocked_by" -F issue_
 
 ## Sources
 
-[Mozilla bug writing guidelines](https://developer.mozilla.org/en-US/docs/Mozilla/QA/Bug_writing_guidelines) (one problem per report, precise steps, expected and actual results), Simon Tatham's [How to Report Bugs Effectively](https://www.chiark.greenend.org.uk/~sgtatham/bugs.html) (facts kept apart from speculation, re-checking your own steps), Stack Overflow's [minimal reproducible example](https://stackoverflow.com/help/minimal-reproducible-example), [scikit-learn triage](https://scikit-learn.org/stable/developers/bug_triaging.html) and [minimal reproducers](https://scikit-learn.org/stable/developers/minimal_reproducer.html), [matplotlib triage](https://matplotlib.org/devdocs/devel/triage.html) (regressions), and GitHub's docs on [closing keywords](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/using-keywords-in-issues-and-pull-requests) (they act only on the default branch) and on [sub-issues and dependencies](https://docs.github.com/en/issues/tracking-your-work-with-issues/learning-about-issues/about-issues).
+Executor brief: GitHub's [best practices for Copilot coding agent tasks](https://docs.github.com/en/copilot/tutorials/coding-agent/get-the-best-results) (clear problem, complete acceptance criteria, which files to change) and [what the agent sees](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-on-github) (comments added later are not), [Devin's guidance](https://docs.devin.ai/essential-guidelines/instructing-devin-effectively) (make the decisions, define validation, split into verifiable sub-tasks), [Claude Code best practices](https://code.claude.com/docs/en/best-practices) (failing test first, pass/fail checks, out of scope, evidence instead of assertions), [Spec Kit's task template](https://github.com/github/spec-kit/blob/main/templates/tasks-template.md) (exact paths, numbered steps, tests that fail first), [Ambig-SWE](https://arxiv.org/abs/2502.13069) (file locations lift weaker models most; models rarely notice underspecification on their own), and Anthropic's [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents) (orchestrator and workers, unambiguous tool inputs).
+
+Filing and lifecycle: [Mozilla bug writing guidelines](https://developer.mozilla.org/en-US/docs/Mozilla/QA/Bug_writing_guidelines) (one problem per report, precise steps, expected and actual results), Simon Tatham's [How to Report Bugs Effectively](https://www.chiark.greenend.org.uk/~sgtatham/bugs.html) (facts kept apart from speculation, re-checking your own steps), Stack Overflow's [minimal reproducible example](https://stackoverflow.com/help/minimal-reproducible-example), [scikit-learn triage](https://scikit-learn.org/stable/developers/bug_triaging.html) and [minimal reproducers](https://scikit-learn.org/stable/developers/minimal_reproducer.html), [matplotlib triage](https://matplotlib.org/devdocs/devel/triage.html) (regressions), and GitHub's docs on [closing keywords](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/using-keywords-in-issues-and-pull-requests) (they act only on the default branch) and on [sub-issues and dependencies](https://docs.github.com/en/issues/tracking-your-work-with-issues/learning-about-issues/about-issues).
