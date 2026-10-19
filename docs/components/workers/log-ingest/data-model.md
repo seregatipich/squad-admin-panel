@@ -16,6 +16,10 @@
 
 The `combat_events` insert and the aggregate fold run only when the `events` insert actually inserted, so an offset replay never double-counts; an error rolls back all three. The Redis live-bus publish stays outside the transaction. Aggregate table shapes: [db/data-model.md](../../db/data-model.md); batching: [flows.md](./flows.md#combat--vehicle-events).
 
+## Postgres writes (ban observations)
+
+`ban.observed` and `ban.join_refused` are stored in `events` like every parsed event (no new table). `src/ban-observation/store.ts` additionally merges two keys into `moderation_actions.context` of the panel's own `ban` row that a `ban.observed` explains: `game_observed_event_id` (the `events.event_id`) and `game_observed_at` (the log time). It never inserts into `moderation_actions`. Rules: [flows.md](./flows.md#ban-observations-196).
+
 ## Redis keys written
 
 | Key | TTL | Description |

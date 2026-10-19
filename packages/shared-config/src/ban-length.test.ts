@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BAN_LENGTH_PATTERN, isValidBanLength } from './ban-length.js';
+import { BAN_LENGTH_PATTERN, isValidBanLength, parseBanLengthToExpiry } from './ban-length.js';
 
 describe('isValidBanLength', () => {
   it('accepts a bare number of days', () => {
@@ -50,5 +50,36 @@ describe('BAN_LENGTH_PATTERN', () => {
     const match = BAN_LENGTH_PATTERN.exec('7');
     expect(match?.[1]).toBe('7');
     expect(match?.[2]).toBeUndefined();
+  });
+});
+
+describe('parseBanLengthToExpiry', () => {
+  const issuedAt = new Date('2026-01-01T00:00:00.000Z');
+
+  it.each([
+    ['30m', 30 * 60_000],
+    ['12h', 12 * 3_600_000],
+    ['7d', 7 * 86_400_000],
+    ['2w', 2 * 604_800_000],
+    ['1M', 2_592_000_000],
+    ['2y', 2 * 31_536_000_000],
+    ['45s', 45_000],
+    ['3', 3 * 86_400_000],
+  ])('resolves %j to the issue time plus %d ms', (banLength, milliseconds) => {
+    expect(parseBanLengthToExpiry(banLength, issuedAt)).toEqual(
+      new Date(issuedAt.getTime() + milliseconds),
+    );
+  });
+
+  it.each(['0', '0d', '', '   ', 'forever', '1 d', null, undefined])(
+    'treats %j as permanent',
+    (banLength) => {
+      expect(parseBanLengthToExpiry(banLength, issuedAt)).toBeNull();
+    },
+  );
+
+  it('treats a duration past the Date range as permanent, not an Invalid Date', () => {
+    expect(parseBanLengthToExpiry('300000y', issuedAt)).toBeNull();
+    expect(parseBanLengthToExpiry('9'.repeat(400), issuedAt)).toBeNull();
   });
 });

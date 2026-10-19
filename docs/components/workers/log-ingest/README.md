@@ -10,6 +10,7 @@ An external server (`runtime='external'`) with an enabled `server_log_sources` r
 - One `container_logs_follow` per server, each on its own `BridgeClient` connection; closing the connection makes the bridge kill its `docker logs -f`.
 - Parse stdout lines with `LogIngestor`, publish to `events:server:{serverId}` with best-effort dedup, persist combat/vehicle/match/vote/report/chat data (see [data-model.md](./data-model.md)).
 - Evaluate enabled `alert_rules` against every parsed event and worker-rcon stream event ([api.md](./api.md#alert-rules-alert_events)); react to RCON chat (`!stats`, `!rules`, `!report`, `chat_keyword` automations) from `rcon:chat:{serverId}` ([api.md](./api.md#chat-reactions-from-rcon-rconchatserverid)).
+- Record the bans the game logs (`ban.observed` from the `AdminBan` line, `ban.join_refused` from a banned join attempt) and link a panel-issued ban to its `moderation_actions` row ([flows.md](./flows.md#ban-observations-196)).
 - Publish `worker:heartbeat:log-ingest` every 5 s while the reconcile pass and both stream consumers keep iterating ([api.md](./api.md#heartbeat-key-workerheartbeatlog-ingest)).
 - Ask the bridge to sweep expired rotated `SquadGame*.log` files at startup and hourly.
 
@@ -19,7 +20,7 @@ Mount or scan the saved tree directly (retention is a bridge RPC), send RCON com
 
 ## Code location
 
-`apps/workers/src/log-ingest/`: `index.ts` (`runWorker` spec: the reconcile tick, the two stream-consumer loops, cleanup), `manager.ts` (`TailManager`), `tail.ts` (bridge to line buffer), `ssh-tail.ts`, `retention.ts`, `publish.ts` (XADD + dedup key), `parser/` (prefix parser, patterns, `LogIngestor`), plus feature directories (`alerts`, `combat`, `match`, `match-roster`, `chat`, `vote`, `report`, `geoip`, ...). Tests in `test/log-ingest/`.
+`apps/workers/src/log-ingest/`: `index.ts` (`runWorker` spec: the reconcile tick, the two stream-consumer loops, cleanup), `manager.ts` (`TailManager`), `tail.ts` (bridge to line buffer), `ssh-tail.ts`, `retention.ts`, `publish.ts` (XADD + dedup key), `parser/` (prefix parser, patterns, `LogIngestor`, `ban.ts`), plus feature directories (`alerts`, `ban-observation`, `combat`, `match`, `match-roster`, `chat`, `vote`, `report`, `geoip`, ...). Tests in `test/log-ingest/`.
 
 ## Dependencies
 

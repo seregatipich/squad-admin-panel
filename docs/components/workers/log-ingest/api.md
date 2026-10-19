@@ -21,6 +21,9 @@ Field `envelope` holds a JSON `EventEnvelope`; published with MAXLEN ~10 000.
 | `server.crashed` | `LogCore: RequestExit(... ReturnCode=<other non-zero>)` | `{ exit_code }` |
 | `player.connected` | `Join succeeded` correlated with `EOS Connection` within 2500 ms; `ip` comes from a correlated `AddClientConnection … RemoteAddr:` line, else `null` | `{ name, eos_id, steam_id64, ip }` |
 | `player.disconnected` | `LogNet: UChannel::Close … UniqueId: EOS:…\|STEAM:…` | `{ eos_id, steam_id64, reason: null }` |
+| `rcon.admin_command` | `LogSquad: ADMIN COMMAND: <summary> from <source>`, every admin command, including a ban | `{ summary, source }` |
+| `ban.observed` | `LogSquad: ADMIN COMMAND: <admin> Banned player <n>. [Online IDs= EOS: <eos> steam: <steam>] <name> for interval <length> from <source>`, emitted next to the `rcon.admin_command` of the same line ([flows.md](./flows.md#ban-observations-196)) | `{ steam_id64, eos_id, name, admin_label, source, interval, expires_at }` |
+| `ban.join_refused` | `LogGameMode: Unable to PreLogin Player <eos> due to Unable to join, banned from server.`; the refused player never reaches `player.connected` | `{ eos_id }` |
 | `match.started` | `Match State Changed from WaitingToStart to InProgress` (once, although logged under two categories) | `{ from_state, to_state }` |
 | `match.ended` | `Match State Changed from InProgress to WaitingPostMatch` (once, although logged under two categories) | `{ from_state, to_state }` |
 

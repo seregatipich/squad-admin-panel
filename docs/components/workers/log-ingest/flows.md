@@ -81,6 +81,27 @@ The assumption that `damage taken` equals the health lost rests on one pair of p
 
 The vehicle kept for a possessed player is the pawn class (for example `BP_M1A2_Turret_Woodland`), not the `Asset Name`; which of the two is the better key for `vehicle_catalog` is open until real lines are captured (#171, #181).
 
+## Ban observations (#196)
+
+A server that pulls its ban list from a URL ([remote-lists.md](../../../operations/remote-lists.md)) applies remote bans in memory and writes nothing to `Bans.cfg`, so the game log is where the panel sees what the game did. Two lines are read, both captured on a Squad v10.6.2 Training server on 2026-10-17 (`src/parser/ban.ts`, ids replaced here):
+
+| Line | Event |
+|---|---|
+| `LogSquad: ADMIN COMMAND: N/A Banned player 3. [Online IDs= EOS: <eos> steam: <steam>] <name> for interval 4m from RCON`, written when `AdminBan` runs | `ban.observed` (and, as before, `rcon.admin_command`) |
+| `LogGameMode: Unable to PreLogin Player <eos> due to Unable to join, banned from server., remove from PendingPlayers map if they are already in it`, written when a banned player's join is refused; captured for a ban held in `Bans.cfg`, expected but not yet captured for a remote-list ban (experiment E8 of #196) | `ban.join_refused` |
+
+The `LogOnlineGame: Banning player` / `Kicking player` lines of the same ban and the `LogNet: PreLogin failure` twin of the refusal carry nothing new and stay unread. `N/A` (admin label) and `RCON` (source) are what an RCON ban prints; the shape of a ban typed by an in-game admin was not captured, so both fields accept any text. `interval` is the ban length as logged (`4m`, `1d`, `0`); `expires_at` is the line time plus `interval` with the panel's `ban_length` grammar (`@squad/shared-config`), `null` for a permanent ban or an interval outside the grammar.
+
+Both events are stored in `events` and published like any other, so they appear in the events journal with the player ids redacted for readers without `player:view`. A `ban.join_refused` runs no join-time handler: the refused player never produces `player.connected`, so alt-ban, banned-name, banned-IP, external-ban and the VIP warning (and the `enqueueKick` they use) behave as before, and the join correlation of a neighbouring player is untouched.
+
+For a new `ban.observed`, `handleBanObserved` (`src/ban-observation/store.ts`, run by `enforceOnNewEvent`) decides who caused the ban:
+
+1. It looks for the panel's own ledger row: a `moderation_actions` row with `action_type = 'ban'`, the same server, the same player (SteamID64 or EOS id) and `created_at` within 2 minutes of the log line, not yet linked, closest in time first. The panel records its ban only after worker-rcon returned the game's reply, so the log line can be handled first: the lookup repeats after pauses of 1 s, 3 s and 6 s (10 s in all).
+2. A match gets `context.game_observed_event_id` and `context.game_observed_at`. Besides telling which log line belongs to the ban, this is the first confirmation that the game really applied it (the RCON reply wording is still unproven). The claim is a conditional `UPDATE`, so one ledger row is linked to one log line even when two arrive together.
+3. No match (an in-game admin, another tool, a ban whose ledger row is older than the window) leaves the observation alone. **No ledger row is created from an observation**: a ban the panel issued cannot be recorded twice, and a ban the panel did not issue cannot reach the published remote ban list. A player the panel has not seen yet is not created either.
+
+Replays are harmless: the handler runs only for an event the `events` insert reported as new. A worker restart inside the 10 s retry window loses the link of a line handled just before it; the observation itself is already stored. Every refused join attempt is one `ban.join_refused` row; there is no throttle, because the log read for #196 held three in about 15 hours for one player.
+
 ## Match open and close
 
 - Squad prints every `Match State Changed from X to Y` line twice, under `LogGameMode` and under `LogGameState`, a few milliseconds apart (captured on v10.3.1, `test/log-ingest/patterns.test.ts`). `LogIngestor` keeps the last target state `Y` and ignores a line whose `Y` equals it, whichever category comes first or when only one is logged, so a round yields one `match.started`, one `match.ended` and one `matches` row. The state resets on `LogWorld: Bringing World` and on a server exit (#191).

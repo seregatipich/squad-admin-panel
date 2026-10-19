@@ -28,6 +28,8 @@ export const EVENT_TYPES = [
   'banip.matched',
   'externalban.matched',
   'alt.ban_evasion_suspected',
+  'ban.observed',
+  'ban.join_refused',
   'bansync.completed',
   'bansync.failed',
   'server.seeding_started',
@@ -264,6 +266,37 @@ export const squadDisbandedPayload = z.strictObject({
 export type SquadDisbandedPayload = z.infer<typeof squadDisbandedPayload>;
 
 /**
+ * `ban.observed`: the game's own log reported an `AdminBan` (`LogSquad: ADMIN COMMAND: ... Banned
+ * player ...`), whoever issued it: the panel over RCON, an in-game admin or another tool. It
+ * records what the game did; a panel-issued ban is linked to its `moderation_actions` row by
+ * log-ingest and no ledger row is created from it.
+ */
+export const banObservedPayload = z.strictObject({
+  steam_id64: z.string().regex(/^\d{17}$/),
+  eos_id: z.string().regex(/^[a-f0-9]{32}$/),
+  name: z.string().min(1).max(128),
+  /** Text before `Banned player`: `N/A` for an RCON ban. */
+  admin_label: z.string().min(1).max(128),
+  /** Text after `from`: `RCON` for a ban sent over RCON. */
+  source: z.string().min(1).max(128),
+  /** Ban length as the game logged it (`4m`, `1d`, `0`); same grammar as the panel's `ban_length`. */
+  interval: z.string().min(1).max(32),
+  /** Log time plus `interval`; `null` for a permanent ban or an interval the grammar does not know. */
+  expires_at: z.iso.datetime().nullable(),
+});
+export type BanObservedPayload = z.infer<typeof banObservedPayload>;
+
+/**
+ * `ban.join_refused`: the game refused a connection because the player is banned
+ * (`LogGameMode: Unable to PreLogin Player <EOS> due to Unable to join, banned from server.`).
+ * The refused player never reaches `player.connected`, so no join-time handler runs for it.
+ */
+export const banJoinRefusedPayload = z.strictObject({
+  eos_id: z.string().regex(/^[a-f0-9]{32}$/),
+});
+export type BanJoinRefusedPayload = z.infer<typeof banJoinRefusedPayload>;
+
+/**
  * Payload schema per event type that has a typed payload. `satisfies` (rather
  * than an annotation) keeps each entry's exact schema type, which is what lets
  * {@link validatePayload} return the matching inferred payload type.
@@ -286,6 +319,8 @@ export const PAYLOAD_SCHEMAS = {
   'banip.matched': banipMatchedPayload,
   'externalban.matched': externalBanMatchedPayload,
   'alt.ban_evasion_suspected': altBanEvasionSuspectedPayload,
+  'ban.observed': banObservedPayload,
+  'ban.join_refused': banJoinRefusedPayload,
   'server.seeding_started': seedingTransitionPayload,
   'server.seeding_ended': seedingTransitionPayload,
   'squad.created': squadCreatedPayload,

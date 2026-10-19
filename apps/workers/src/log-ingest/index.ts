@@ -332,6 +332,9 @@ function setup({
               log.error({ err: (err as Error).message }, 'player identity handling failed'),
             )
             .finally(() => enforceOnNewEvent(enforcement, serverId, e, isNew));
+        } else if (e.type === 'ban.observed') {
+          // #196: tie a ban the game logged to the panel's own ledger row.
+          void enforceOnNewEvent(enforcement, serverId, e, isNew);
         }
       }
     };
