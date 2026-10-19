@@ -231,16 +231,26 @@ describe('worker-rcon live path', () => {
 
   it('coalesces a burst of hints into one RCON round-trip', async () => {
     const state = { players: 2, map: 'M', nextLayer: 'L', queue: 0, tickrate: 50 };
-    const { supervisor, redis, commands } = await start('srv-burst', state, {
+    const { supervisor, commands } = await start('srv-burst', state, {
       hintDebounceMs: 50,
     });
-    await waitFor(() => lastStatus(redis, 'srv-burst')?.player_count === 2);
-    await sleep(30);
-    const before = commands.filter((c) => c === 'ListPlayers').length;
+    const count = (command: string) => commands.filter((c) => c === command).length;
+    // Connecting runs a full poll at once and a roster + info hint 50 ms later.
+    // The full poll alone fills `player_count`, so waiting for that and then a
+    // fixed sleep could sample the baseline while the connect hint's
+    // `ListPlayers` was already sent but not yet received, and the burst below
+    // was then charged with it (#215). Wait until both connect-time refreshes
+    // have reached the game server instead: from here on, with every timer 10
+    // minutes out, only the burst can issue a `ListPlayers`.
+    await waitFor(() => count('ListPlayers') >= 2 && count('ShowNextMap') >= 2);
+    const before = count('ListPlayers');
 
     for (let i = 0; i < 10; i++) supervisor.hint('srv-burst', ['roster']);
+    await waitFor(() => count('ListPlayers') > before, 1000);
+    // A burst split across debounce windows would issue its second read about
+    // 50 ms after the first; give it several windows to show up.
     await sleep(250);
-    expect(commands.filter((c) => c === 'ListPlayers').length - before).toBe(1);
+    expect(count('ListPlayers') - before).toBe(1);
   });
 
   it('repeats a hinted roster refresh once, to catch a player RCON listed late', async () => {
