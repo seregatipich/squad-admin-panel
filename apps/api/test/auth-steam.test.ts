@@ -82,7 +82,7 @@ describe('GET /api/v1/auth/steam/login', () => {
     return JSON.parse(raw ?? '{}') as { returnTo?: string };
   }
 
-  it.each(['/appeal', 'https://evil.example/appeal', '//evil.example', '/settings'])(
+  it.each(['/me', 'https://evil.example/me', '//evil.example', '/settings'])(
     'stores no landing path for a return_to query (%s)',
     async (returnTo) => {
       const res = await h.app.inject({
