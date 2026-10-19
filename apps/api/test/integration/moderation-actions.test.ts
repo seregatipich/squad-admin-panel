@@ -465,7 +465,7 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
       method: 'POST',
       url: `/api/v1/moderation-actions/${action.id}/revert`,
       headers: { cookie, 'content-type': 'application/json' },
-      payload: JSON.stringify({ reason: 'appeal accepted' }),
+      payload: JSON.stringify({ reason: 'ban lifted after review' }),
     });
 
     expect(res.statusCode).toBe(200);
@@ -512,7 +512,7 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
         method: 'POST',
         url: `/api/v1/moderation-actions/${ban.id}/revert`,
         headers: { cookie, 'content-type': 'application/json' },
-        payload: JSON.stringify({ reason: 'appeal accepted' }),
+        payload: JSON.stringify({ reason: 'ban lifted after review' }),
       });
 
     expect((await revert()).statusCode).toBe(200);
@@ -588,7 +588,7 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
       method: 'POST',
       url: `/api/v1/moderation-actions/${firstBan.id}/revert`,
       headers: { cookie, 'content-type': 'application/json' },
-      payload: JSON.stringify({ reason: 'appeal accepted' }),
+      payload: JSON.stringify({ reason: 'ban lifted after review' }),
     });
     expect(res.statusCode).toBe(200);
 
@@ -633,7 +633,7 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
       method: 'POST',
       url: `/api/v1/moderation-actions/${action.id}/revert`,
       headers: { cookie, 'content-type': 'application/json' },
-      payload: JSON.stringify({ reason: 'appeal accepted' }),
+      payload: JSON.stringify({ reason: 'ban lifted after review' }),
     });
 
     expect(res.statusCode).toBe(409);
@@ -750,7 +750,7 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
         method: 'POST',
         url: `/api/v1/moderation-actions/${action.id}/revert`,
         headers: { cookie, 'content-type': 'application/json' },
-        payload: JSON.stringify({ reason: 'appeal accepted' }),
+        payload: JSON.stringify({ reason: 'ban lifted after review' }),
       });
       expect(res.statusCode).toBe(502);
       expect(res.json()).toEqual({ error: 'bans_cfg_unavailable' });
@@ -801,7 +801,7 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
         method: 'POST',
         url: `/api/v1/moderation-actions/${action.id}/revert`,
         headers: { cookie, 'content-type': 'application/json' },
-        payload: JSON.stringify({ reason: 'appeal accepted' }),
+        payload: JSON.stringify({ reason: 'ban lifted after review' }),
       });
       expect(res.statusCode).toBe(502);
       expect(res.json()).toEqual({ error: 'bans_cfg_unavailable' });
@@ -839,7 +839,7 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
       method: 'POST',
       url: `/api/v1/moderation-actions/${action.id}/revert`,
       headers: { cookie, 'content-type': 'application/json' },
-      payload: JSON.stringify({ reason: 'appeal accepted' }),
+      payload: JSON.stringify({ reason: 'ban lifted after review' }),
     });
 
     expect(res.statusCode).toBe(409);
@@ -881,7 +881,7 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
       method: 'POST',
       url: `/api/v1/moderation-actions/${action.id}/revert`,
       headers: { cookie, 'content-type': 'application/json' },
-      payload: JSON.stringify({ reason: 'appeal accepted' }),
+      payload: JSON.stringify({ reason: 'ban lifted after review' }),
     });
 
     expect(res.statusCode).toBe(403);
@@ -923,7 +923,7 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
         authorization: `Bearer ${minted.plaintext}`,
         'content-type': 'application/json',
       },
-      payload: JSON.stringify({ reason: 'appeal accepted' }),
+      payload: JSON.stringify({ reason: 'ban lifted after review' }),
     });
 
     expect(res.statusCode).toBe(403);
