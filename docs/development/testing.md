@@ -6,7 +6,7 @@ Unit and integration tiers gate every change (pre-push checklist, then `ci` on `
 
 ### Property-based
 
-`@fast-check/vitest` suites live in `test/property/` of `@squad/web`, `@squad/shared-config` and `@squad/api` (hash-chain integrity across random batches). They run with the normal `test` task.
+`@fast-check/vitest` suites live in `test/property/` of `@squad/web`, `@squad/shared-config` and `@squad/api` (`@squad/api`: audit hash-chain integrity across random batches, `removeBanLines` surgery over random `Bans.cfg` files, the `config_versions` snapshot invariant of config writes). They run with the normal `test` task.
 
 ### Tier 1: unit
 
