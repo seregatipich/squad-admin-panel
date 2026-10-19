@@ -1,0 +1,30 @@
+# Pushes masked copies of one Squad server's config files to the panel
+# (issue #212). Instance name = server slug; configuration in
+# /etc/squad-config-push/%i.env. Install: docs/operations/config-snapshot-push.md.
+[Unit]
+Description=Push Squad config snapshot (%i) to the panel
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/squad-config-push/%i.env
+ExecStart=/usr/local/bin/squad-config-push
+SyslogIdentifier=squad-config-push@%i
+# Read-only by design: the script reads config files and a token, writes only
+# its private temporary directory.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+TimeoutStartSec=60
