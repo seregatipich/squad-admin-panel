@@ -1,4 +1,9 @@
-import { chatMessages, moderationActions, roleSquadPermissions } from '@squad/db/schema';
+import {
+  chatMessages,
+  moderationActions,
+  rolePermissions,
+  roleSquadPermissions,
+} from '@squad/db/schema';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { describeIfDb } from '../../../packages/db/test/helpers/describe-if.js';
@@ -35,7 +40,13 @@ async function loginAs(h: IntegrationHarness, playerId: string): Promise<string>
   return `__Host-sid=${token}`;
 }
 
-/** An `Intern`-shaped role: the 0015 flags and Squad permissions, with `panel_access` as given. */
+/** The panel keys migration 0160 gives the seeded Intern (explicit mode). */
+const INTERN_PANEL_KEYS = ['events:view', 'player:view', 'server:view'] as const;
+
+/**
+ * An `Intern` as migration 0160 leaves it: the 0015 flags and Squad permissions in explicit
+ * mode with {@link INTERN_PANEL_KEYS}, and `panel_access` as given.
+ */
 async function seedInternRole(h: IntegrationHarness, panelAccess: boolean): Promise<string> {
   const roleId = await seedRole(h.db, {
     panelAccess,
@@ -43,7 +54,11 @@ async function seedInternRole(h: IntegrationHarness, panelAccess: boolean): Prom
     canViewIps: false,
     canAssignRoles: false,
     canEditRoles: false,
+    explicitPermissions: true,
   });
+  await h.db
+    .insert(rolePermissions)
+    .values(INTERN_PANEL_KEYS.map((permissionKey) => ({ roleId, permissionKey })));
   await h.db
     .insert(roleSquadPermissions)
     .values(INTERN_SQUAD_PERMISSIONS.map((key) => ({ roleId, squadPermissionKey: key })));
@@ -63,6 +78,7 @@ describeIfDb('intern reads the player-card history', () => {
   let veteran: string;
   let clean: string;
   let internCookie: string;
+  let ownerCookie: string;
   let noPanelCookie: string;
 
   beforeAll(async () => {
@@ -133,6 +149,7 @@ describeIfDb('intern reads the player-card history', () => {
       name: 'Intern Seeded',
       roleId: await seedInternRole(h, false),
     });
+    ownerCookie = await loginAs(h, h.seed.ownerPlayerId!);
     internCookie = await loginAs(h, intern);
     noPanelCookie = await loginAs(h, noPanel);
   });
@@ -233,17 +250,44 @@ describeIfDb('intern reads the player-card history', () => {
       });
     });
 
-    it('holds no kick, warn, ban, unban or IP-history permission', async () => {
+    it('holds exactly the three read-only keys and the combat flag', async () => {
       const res = await get(internCookie, '/api/v1/me');
       expect(res.statusCode).toBe(200);
       const me = res.json<{ permissions: string[]; combat_view: boolean }>();
-      expect(me.permissions).toContain('player:view');
-      expect(me.permissions).toContain('events:view');
+      expect([...me.permissions].sort()).toEqual([...INTERN_PANEL_KEYS]);
       expect(me.combat_view).toBe(true);
-      for (const key of ['mod:kick', 'mod:warn', 'mod:ban_temp', 'mod:ban_perm', 'mod:unban']) {
-        expect(me.permissions).not.toContain(key);
-      }
-      expect(me.permissions).not.toContain('player:view_ips');
+    });
+
+    // The permission hook answers before body validation, so an empty body is enough; the
+    // Owner control shows the same request is not refused for a missing key.
+    it.each([
+      ['POST', '/api/v1/servers/SERVER/start', 'server:start'],
+      ['POST', '/api/v1/servers/SERVER/stop', 'server:stop'],
+      ['POST', '/api/v1/servers/SERVER/restart', 'server:restart'],
+      ['PUT', '/api/v1/servers/SERVER/settings', 'server:edit_settings'],
+      ['PUT', '/api/v1/whitelist/settings', 'whitelist:edit'],
+      ['POST', '/api/v1/players/PLAYER/marks', 'player:set_flags'],
+      ['GET', '/api/v1/audit', 'audit:view'],
+      ['GET', '/api/v1/host/info', 'host:view'],
+      ['GET', '/api/v1/players/PLAYER/role', 'user:view'],
+    ])('is refused %s %s (%s)', async (method, template, key) => {
+      const url = template.replace('SERVER', serverId).replace('PLAYER', suspect);
+      const asIntern = await h.app.inject({
+        method: method as 'GET' | 'POST' | 'PUT',
+        url,
+        headers: { cookie: internCookie },
+        payload: method === 'GET' ? undefined : {},
+      });
+      expect(asIntern.statusCode, key).toBe(403);
+      expect(asIntern.json()).toMatchObject({ error: 'forbidden', required: [key] });
+
+      const asOwner = await h.app.inject({
+        method: method as 'GET' | 'POST' | 'PUT',
+        url,
+        headers: { cookie: ownerCookie },
+        payload: method === 'GET' ? undefined : {},
+      });
+      expect(asOwner.statusCode, `${key} control`).not.toBe(403);
     });
 
     it('is refused a kick through the card', async () => {

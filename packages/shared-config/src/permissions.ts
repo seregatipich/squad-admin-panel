@@ -187,3 +187,52 @@ const PERMISSION_KEY_SET: ReadonlySet<string> = new Set(PERMISSION_KEYS);
 export function isPermissionKey(x: string): x is PermissionKey {
   return PERMISSION_KEY_SET.has(x);
 }
+
+/**
+ * What a role must hold, besides `panel_access`, for an explicit `role_permissions` row of the key
+ * to take effect; every entry is required. Mirrors the flag gates of `apps/api/src/lib/rbac.ts`
+ * (`apps/api/test/rbac-permission-requirements.test.ts` keeps the two equal), so the role editor
+ * can tell which rows of an explicit-permissions role are inert. `trigger:edit` and
+ * `message_template:manage` are absent: an explicit row grants them without any flag.
+ */
+export type PermissionRequirement =
+  | {
+      readonly flag:
+        | 'can_view_ips'
+        | 'can_assign_roles'
+        | 'can_edit_roles'
+        | 'can_manage_integrations'
+        | 'can_manage_infrastructure';
+    }
+  | { readonly squad: 'kick' | 'ban' };
+
+const NEEDS_INFRASTRUCTURE = [{ flag: 'can_manage_infrastructure' }] as const;
+const NEEDS_KICK = [{ squad: 'kick' }] as const;
+const NEEDS_BAN = [{ squad: 'ban' }] as const;
+
+export const PERMISSION_REQUIREMENTS: Partial<
+  Record<PermissionKey, readonly PermissionRequirement[]>
+> = {
+  'user:manage_roles': [{ flag: 'can_assign_roles' }],
+  'role:create': [{ flag: 'can_edit_roles' }],
+  'role:edit': [{ flag: 'can_edit_roles' }],
+  'role:delete': [{ flag: 'can_edit_roles' }],
+  'integration:manage': [{ flag: 'can_manage_integrations' }],
+  'player:view_ips': [{ flag: 'can_view_ips' }],
+  'player:manage_alt_detection': [{ flag: 'can_view_ips' }, { flag: 'can_edit_roles' }],
+  'mod:kick': NEEDS_KICK,
+  'mod:warn': NEEDS_KICK,
+  'mod:ban_temp': NEEDS_BAN,
+  'mod:ban_perm': NEEDS_BAN,
+  'mod:unban': NEEDS_BAN,
+  'host:manage': NEEDS_INFRASTRUCTURE,
+  'server:install': NEEDS_INFRASTRUCTURE,
+  'server:delete': NEEDS_INFRASTRUCTURE,
+  'server:force_stop': NEEDS_INFRASTRUCTURE,
+  'server:update': NEEDS_INFRASTRUCTURE,
+  'config:edit': NEEDS_INFRASTRUCTURE,
+  'config:rollback': NEEDS_INFRASTRUCTURE,
+  'admin_group:edit': NEEDS_INFRASTRUCTURE,
+  'api_token:create': NEEDS_INFRASTRUCTURE,
+  'backup:restore': NEEDS_INFRASTRUCTURE,
+};

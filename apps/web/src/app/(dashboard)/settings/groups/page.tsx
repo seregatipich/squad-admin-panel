@@ -36,6 +36,7 @@ import {
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
+import { RolePanelPermissions } from './RolePanelPermissions';
 
 const SAVE_DEBOUNCE_MS = 500;
 
@@ -57,6 +58,9 @@ interface RoleRow {
   can_manage_media: boolean;
   can_handle_reports: boolean;
   squad_permissions: SquadPermissionKey[];
+  /** Роль держит ровно `panel_permissions`, а не все права, открытые доступом к панели. */
+  explicit_permissions: boolean;
+  panel_permissions: string[];
   assigned_users_count: number;
   /** Отпечаток состояния роли от API: обязательный `expected_etag` при сохранении, чтобы чужая правка не затёрлась молча. */
   etag: string;
@@ -216,6 +220,9 @@ export default function GroupsPage() {
       if (patch.can_handle_reports !== undefined)
         body.can_handle_reports = patch.can_handle_reports;
       if (patch.squad_permissions !== undefined) body.squad_permissions = patch.squad_permissions;
+      if (patch.explicit_permissions !== undefined)
+        body.explicit_permissions = patch.explicit_permissions;
+      if (patch.panel_permissions !== undefined) body.panel_permissions = patch.panel_permissions;
       body.expected_etag = etagByRole.current[role.id] ?? role.etag;
       let fresh: RoleRow;
       try {
@@ -615,6 +622,15 @@ function RoleCard({
             />
           ))}
         </GroupedList>
+
+        <RolePanelPermissions
+          role={role}
+          canEdit={canEdit}
+          onChange={(patch) => {
+            onLocal(patch);
+            debounce(patch);
+          }}
+        />
 
         <section className="space-y-2">
           <div className="flex items-center justify-between gap-3">

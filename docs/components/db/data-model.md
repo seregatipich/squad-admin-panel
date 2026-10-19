@@ -65,7 +65,7 @@ Singleton (`CHECK (id = 1)`, constraint `panel_meta_singleton`) created by migra
 - `player_api_tokens`: the raw token is never stored, only `token_hash` (SHA-256).
 - `sessions`: looked up on every authenticated request; `scope` is `panel` (default) or `self_service` (a Steam login whose role has no panel access; it reaches only the `/me` pages).
 - `roles`: system roles are seeded by migrations 0009, 0015 and 0016 (Owner, Admin, Moderator, QueuePriority, Cameraman, Intern); only Owner has `is_system_role = true` and cannot be deleted. `roles_color_palette` CHECK limits `color` to the fixed palette. Deleting a role sets `players.role_id` to NULL.
-- `role_permissions`: legacy. No route writes it and migration 0122 deleted every row; `loadUserPermissions` still honours a row but only when the role's flags allow that key, so it can never grant more than the role editor shows. Permission keys: `packages/shared-config/src/permissions.ts`.
+- `roles.explicit_permissions` (default `false`, migration 0160): the role holds exactly its `role_permissions` rows that pass the flag gates, instead of every ungated catalogue key. `role_permissions` is written by `POST/PUT /api/v1/roles` (`panel_permissions`); a row is honoured only when the role's flags allow that key (plus `trigger:edit` and `message_template:manage`, which an explicit row grants on its own), so it can never grant more than the role editor shows. Permission keys: `packages/shared-config/src/permissions.ts`.
 
 ## Servers
 

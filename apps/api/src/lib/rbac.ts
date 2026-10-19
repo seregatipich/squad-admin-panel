@@ -257,6 +257,8 @@ interface AuthContextRow extends Record<string, unknown> {
   role_id: string | null;
   role_name: string | null;
   is_system_role: boolean | null;
+  /** `roles.explicit_permissions`. */
+  explicit_mode: boolean | null;
   squad_permissions: string[] | null;
   /** The role's `role_permissions` keys; unset by queries that predate the subselect. */
   explicit_permissions?: string[] | null;
@@ -335,6 +337,7 @@ async function queryAuthContext(
       r.id   AS role_id,
       r.name AS role_name,
       r.is_system_role,
+      r.explicit_permissions AS explicit_mode,
       ${sql.join(
         ROLE_FLAG_COLUMNS.map((column) => sql`r.${sql.identifier(column)}`),
         sql`, `,
@@ -382,6 +385,7 @@ async function queryAuthContext(
     {
       name: row.role_name ?? '',
       isSystemRole: row.is_system_role ?? false,
+      explicitPermissions: row.explicit_mode ?? false,
       squadPermissions: row.squad_permissions ?? [],
       ...mapFlags(ROLE_GRANT_FLAGS, (flag) => row[toSnakeCase(flag)] === true),
     },
@@ -401,6 +405,8 @@ type RoleGrantFlag = (typeof ROLE_GRANT_FLAGS)[number];
 export type RoleGrantDefinition = Record<RoleGrantFlag, boolean> & {
   name: string;
   isSystemRole: boolean;
+  /** `roles.explicit_permissions`: the role holds only its `role_permissions` rows. */
+  explicitPermissions: boolean;
   squadPermissions: readonly string[];
 };
 
@@ -411,7 +417,10 @@ export type RoleGrantDefinition = Record<RoleGrantFlag, boolean> & {
  * edit that has not been written yet).
  *
  * @param roleId - The role's id, copied into the context.
- * @param role - The role's flags and live-Squad permissions.
+ * A role in explicit mode (`role.explicitPermissions`) holds only `explicitKeys` that pass the
+ * flag gates instead of every ungated catalogue key; Owner ignores the mode.
+ *
+ * @param role - The role's flags, explicit-permissions mode and live-Squad permissions.
  * @param explicitKeys - The role's `role_permissions` keys; unknown keys are ignored.
  * @returns A fresh context; nothing is cached.
  */
@@ -436,7 +445,11 @@ export function buildRolePermissionContext(
     squadPermissions,
   };
 
-  const permissions = derivePanelPermissions(panelAccess, isOwner, gates);
+  // An explicit-permissions role starts from nothing: the rows below are its whole key set.
+  const permissions =
+    role.explicitPermissions && !isOwner
+      ? new Set<PermissionKey>()
+      : derivePanelPermissions(panelAccess, isOwner, gates);
   // Explicit rows pass the same flag gates as the derived set. Only `trigger:edit`
   // and `message_template:manage` may be granted explicitly without the role editing flag.
   for (const key of explicitKeys) {
