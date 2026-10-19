@@ -1,7 +1,7 @@
 import { type SeedingSettingsResponse, seedingSettingsResponse } from '@squad/shared-types';
 import { useState } from 'react';
 import { Button, GroupedList, GroupedRow, InlineBanner, TextInput } from '@/components/ui';
-import { useMe } from '@/lib/me-context';
+import { hasPermission, useMe } from '@/lib/me-context';
 import { parseWholeNumber } from '../../form-numbers';
 import { describeSettingsError, fetchValidated } from './helpers';
 import { useSavedFlag } from './useSavedFlag';
@@ -14,14 +14,17 @@ interface SeedingSectionProps {
   onSaved: (updated: SeedingSettingsResponse) => void;
 }
 
-/** Пороги сидинга. Привязаны к праву `manageserver` (а не к `server:edit_settings`) и скрыты без него, как композитор чата. */
+/** Пороги сидинга. Привязаны к праву `manageserver` и панельному `server:seeding_settings` (а не к `server:edit_settings`) и скрыты без них, как композитор чата. */
 export function SeedingSection({
   serverId,
   seedLiveAt,
   seedHysteresis,
   onSaved,
 }: SeedingSectionProps) {
-  const canManageServer = useMe().me?.squad_permissions?.includes('manageserver') ?? false;
+  const { me } = useMe();
+  const canManageServer =
+    (me?.squad_permissions?.includes('manageserver') ?? false) &&
+    hasPermission(me, 'server:seeding_settings');
   // Raw text of the inputs: an emptied field must be reported, not sent as 0.
   const [seedingDraft, setSeedingDraft] = useState<{
     seed_live_at?: string;
