@@ -25,7 +25,6 @@ const BARE_ROLE: RoleGrantDefinition = {
   canViewIps: false,
   canAssignRoles: false,
   canEditRoles: false,
-  canManageIssues: false,
   canManageBanSources: false,
   canManageIntegrations: false,
   canManageClans: false,
