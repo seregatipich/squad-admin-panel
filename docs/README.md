@@ -40,6 +40,7 @@ Open-source, self-hosted control panel for Squad dedicated servers. Owns the ful
 - [Environment variables](operations/environment-variables.md) — `.env` reference
 - [Migrations](operations/migrations.md) — Drizzle migration workflow, forward-only policy, DB reset
 - [Monitoring](operations/monitoring.md) — logs stream, metrics stream, worker liveness, audit chain
+- [Config snapshots of external servers](operations/config-snapshot-push.md) — the game host of an external server pushes masked copies of its config files on a systemd timer; the panel shows them read-only. Install, verify, rollback
 - [Remote lists](operations/remote-lists.md) — the panel serves the admin and ban lists to game servers by URL, so it writes neither `Admins.cfg` nor `Bans.cfg`; token management is the «Списки для серверов» settings page
 - [Postgres tuning](operations/postgres-tuning.md) — memory/planner flags, the connection budget arithmetic, measurements
 - [Postgres major upgrade](operations/postgres-major-upgrade.md) — dump-and-restore procedure for moving to a new major, data-directory layout
