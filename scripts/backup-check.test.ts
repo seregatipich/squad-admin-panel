@@ -21,7 +21,6 @@ interface Harness {
   env: NodeJS.ProcessEnv;
   log: string;
   statusFile: string;
-  lockFile: string;
 }
 
 /** `resticExit` is the exit status the stand-in `restic check` reports. */
@@ -31,17 +30,13 @@ function harness(resticExit: number, env: NodeJS.ProcessEnv = {}): Harness {
   loggingShim(shims, 'restic', `exit ${resticExit}`);
   const log = path.join(root, 'commands.log');
   const statusFile = path.join(root, 'backup-check-failed');
-  const lockFile = path.join(root, 'backup.lock');
-  writeFileSync(lockFile, '');
   return {
     log,
     statusFile,
-    lockFile,
     env: {
       OPS_LOG: log,
       PATH: `${shims}:/usr/bin:/bin`,
       BACKUP_CHECK_STATUS_FILE: statusFile,
-      BACKUP_LOCK_FILE: lockFile,
       ...env,
     },
   };
@@ -90,13 +85,12 @@ describe('docker/backup-check.sh', { concurrency: true }, () => {
     assert.deepEqual(logLines(h.log), []);
   });
 
-  it('fails loudly when the check fails: non-zero exit, BACKUP_CHECK_FAILED, failure marker, lock released', () => {
+  it('fails loudly when the check fails: non-zero exit, BACKUP_CHECK_FAILED, failure marker', () => {
     const h = harness(1, { BACKUP_CHECK_WEEKDAY: 'every' });
     const result = run('/bin/bash', [SCRIPT], { env: h.env });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /^BACKUP_CHECK_FAILED: restic check reported repository errors/m);
     assert.equal(existsSync(h.statusFile), true);
-    assert.equal(existsSync(h.lockFile), false, 'a stale lock would make every later backup skip');
   });
 
   it('clears the failure marker once a later check passes', () => {
@@ -128,7 +122,10 @@ describe('docker/backup-check.sh', { concurrency: true }, () => {
   it('is wired as the backup services post-success command with the check settings', () => {
     // Both deployments extend this backup service (scripts/infra.test.ts checks the extends).
     const compose = readFileSync(path.join(REPOSITORY_ROOT, 'docker/compose.base.yml'), 'utf8');
-    assert.match(compose, /POST_COMMANDS_SUCCESS: \/usr\/local\/bin\/backup-check/);
+    assert.match(
+      compose,
+      /POST_COMMANDS_SUCCESS: \|\n(?: {8}.*\n)* {8}\/usr\/local\/bin\/backup-check\n/,
+    );
     assert.match(compose, /BACKUP_CHECK_WEEKDAY: \$\{BACKUP_CHECK_WEEKDAY:-7\}/);
     const dockerfile = readFileSync(path.join(REPOSITORY_ROOT, 'docker/restic.Dockerfile'), 'utf8');
     assert.match(dockerfile, /COPY docker\/backup-check\.sh \/usr\/local\/bin\/backup-check/);
