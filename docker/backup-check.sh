@@ -18,8 +18,6 @@
 #   BACKUP_CHECK_READ_DATA_SUBSET   value of --read-data-subset (default 5%)
 #   BACKUP_CHECK_STATUS_FILE        failure marker the container healthcheck
 #                                   reads (default /tmp/backup-check-failed)
-#   BACKUP_LOCK_FILE                the base image's backup lock (default
-#                                   /run/lock/backup.lock)
 #
 # Exit 0: the check passed or was not due. Exit 1: the check failed or the
 # configuration is invalid. The failure is logged as a `BACKUP_CHECK_FAILED`
@@ -31,14 +29,12 @@ set -uo pipefail
 weekday_setting="${BACKUP_CHECK_WEEKDAY:-7}"
 read_data_subset="${BACKUP_CHECK_READ_DATA_SUBSET:-5%}"
 status_file="${BACKUP_CHECK_STATUS_FILE:-/tmp/backup-check-failed}"
-lock_file="${BACKUP_LOCK_FILE:-/run/lock/backup.lock}"
 
-# The base image's `backup` script aborts on a failing post command before it
-# removes its lock file, which would make every later run skip itself.
+# The failed check aborts the base image's `backup` script; its lock is
+# released by the service's POST_COMMANDS_EXIT, as for any other failure.
 fail() {
   echo "BACKUP_CHECK_FAILED: $*" >&2
   touch "$status_file"
-  rm -f "$lock_file"
   exit 1
 }
 

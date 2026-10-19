@@ -28,7 +28,8 @@
  */
 import assert from 'node:assert/strict';
 import { type SpawnSyncReturns, spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { parse } from 'yaml';
@@ -663,7 +664,7 @@ for (const file of COMPOSE_FILES) {
     it('backs up owner-only logical dumps and the media, never the raw data volumes', () => {
       const backup = stack.services.backup as Service;
       const environment = environmentOf(backup);
-      assert.equal(environment.RESTIC_BACKUP_SOURCES, '/data /media');
+      assert.equal(environment.RESTIC_BACKUP_SOURCES, '/data /media /servers/configs');
       assert.ok(
         backup.volumes?.some(
           (volume) => volume.source === 'backup_dump' && volume.target === '/data',
@@ -676,6 +677,126 @@ for (const file of COMPOSE_FILES) {
       assert.equal(commands[0], 'umask 077');
       assert.ok(commands.some((line) => /pg_dump .*-Fc/.test(line)));
       assert.ok(commands.some((line) => /redis-cli .*--rdb/.test(line)));
+    });
+
+    // regression (#208): `pg_dump -f admin.dump` truncated the last good dump before it failed,
+    // leaving a 0-byte staging file. The base image evaluates PRE_COMMANDS line by line under
+    // `set -e`, so a dump written elsewhere and moved on its own line replaces the good one only
+    // once complete (scripts/test-backup-restore.sh runs it in the real image).
+    it('writes each dump beside the last good one and moves it over that only on success', () => {
+      const commands = (environmentOf(stack.services.backup).PRE_COMMANDS ?? '').split('\n');
+      for (const [dump, producer] of [
+        ['/data/postgres/admin.dump', /^PGPASSWORD=\S+ pg_dump .* -f (\S+)$/],
+        ['/data/redis/dump.rdb', /^redis-cli .* --rdb (\S+)$/],
+      ] as const) {
+        const index = commands.findIndex((line) => producer.test(line));
+        assert.ok(index >= 0, `no command produces ${dump}`);
+        const written = producer.exec(commands[index] ?? '')?.[1] ?? '';
+        assert.notEqual(written, dump, `${dump} is overwritten in place`);
+        assert.equal(commands[index + 1], `mv -f ${written} ${dump}`);
+      }
+    });
+
+    // regression (#208): the base image's backup script removes /run/lock/backup.lock only at its
+    // very end, so a run aborted by `set -e` left it, and every later run skipped itself.
+    it('releases the backup lock on every exit of a run through POST_COMMANDS_EXIT', () => {
+      assert.equal(
+        environmentOf(stack.services.backup).POST_COMMANDS_EXIT,
+        'rm -f /run/lock/backup.lock',
+      );
+    });
+
+    it('backs up the server config directories read-only, not their saved state', () => {
+      const backup = stack.services.backup as Service;
+      const configs = (backup.volumes ?? []).filter(
+        (volume) => volume.target === '/servers/configs',
+      );
+      assert.deepEqual(
+        configs.map(({ type, source, read_only }) => ({ type, source, read_only })),
+        [{ type: 'bind', source: '/srv/panel-data/servers/configs', read_only: true }],
+      );
+      assert.ok(
+        environmentOf(backup).RESTIC_BACKUP_SOURCES?.split(' ').includes('/servers/configs'),
+      );
+      assert.ok(!(backup.volumes ?? []).some((volume) => /saved/.test(volume.source ?? '')));
+    });
+
+    describe('the backup healthcheck', () => {
+      const backup = stack.services.backup as Service;
+      const environment = environmentOf(backup);
+      const test = (backup.healthcheck as { test: string[] }).test;
+
+      /** Runs the rendered CMD-SHELL check as Docker does, against a marker in a fresh directory. */
+      function check(options: {
+        ageHours?: number;
+        marker?: boolean;
+        checkFailed?: boolean;
+        env?: Record<string, string>;
+      }): { status: number | null; stdout: string; markerExists: boolean } {
+        const directory = mkdtempSync(path.join(tmpdir(), 'backup-health-'));
+        const marker = path.join(directory, 'last-successful-backup');
+        const statusFile = path.join(directory, 'backup-check-failed');
+        if (options.marker ?? true) {
+          writeFileSync(marker, '');
+          const mtime = Date.now() / 1000 - (options.ageHours ?? 0) * 3600;
+          utimesSync(marker, mtime, mtime);
+        }
+        if (options.checkFailed) writeFileSync(statusFile, '');
+        const result = spawnSync('/bin/sh', ['-c', unescaped(test[1] ?? '')], {
+          encoding: 'utf8',
+          env: {
+            PATH: process.env.PATH ?? '',
+            RESTIC_PASSWORD: 'fake',
+            BACKUP_MAX_AGE_HOURS: environment.BACKUP_MAX_AGE_HOURS ?? '',
+            BACKUP_LAST_SUCCESS_MARKER: marker,
+            BACKUP_CHECK_STATUS_FILE: statusFile,
+            ...options.env,
+          },
+        });
+        const markerExists = existsSync(marker);
+        rmSync(directory, { recursive: true, force: true });
+        return { status: result.status, stdout: result.stdout, markerExists };
+      }
+
+      it('is a shell check on a marker the successful run touches, 26 hours by default', () => {
+        assert.equal(test[0], 'CMD-SHELL');
+        assert.equal(environment.BACKUP_MAX_AGE_HOURS, '26');
+        assert.equal(environment.BACKUP_LAST_SUCCESS_MARKER, '/data/last-successful-backup');
+        assert.deepEqual(
+          unescaped(environment.POST_COMMANDS_SUCCESS ?? '')
+            .trim()
+            .split('\n'),
+          [`touch "\${BACKUP_LAST_SUCCESS_MARKER}"`, '/usr/local/bin/backup-check'],
+        );
+      });
+
+      it('is healthy while the last successful snapshot is younger than the limit', () => {
+        assert.equal(check({ ageHours: 0 }).status, 0);
+        assert.equal(check({ ageHours: 25.9 }).status, 0);
+      });
+
+      // regression (#208): the container stayed healthy through five nights without a snapshot.
+      it('turns unhealthy with a BACKUP_STALE line once the snapshot is older than the limit', () => {
+        const stale = check({ ageHours: 27 });
+        assert.equal(stale.status, 1);
+        assert.match(
+          stale.stdout,
+          /^BACKUP_STALE: the last successful backup is 27 h old \(limit 26 h\)$/m,
+        );
+        assert.equal(check({ ageHours: 3, env: { BACKUP_MAX_AGE_HOURS: '2' } }).status, 1);
+      });
+
+      it('starts the clock on a staging tree that has no marker yet', () => {
+        const fresh = check({ marker: false });
+        assert.equal(fresh.status, 0, fresh.stdout);
+        assert.ok(fresh.markerExists);
+      });
+
+      it('stays unhealthy without a password, after a failed integrity check, or with a bad limit', () => {
+        assert.equal(check({ env: { RESTIC_PASSWORD: '' } }).status, 1);
+        assert.equal(check({ checkFailed: true }).status, 1);
+        assert.notEqual(check({ env: { BACKUP_MAX_AGE_HOURS: 'a day' } }).status, 0);
+      });
     });
   });
 }

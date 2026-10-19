@@ -717,31 +717,63 @@ services:
       RESTIC_FORGET_ARGS: '--keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune'
       # /data is the logical dump staging tree; /media is the uploaded-media
       # volume (irreplaceable, unlike caches and re-issuable certificates, and
-      # not part of any database dump). See "Backup" in
-      # docs/operations/deployment.md for the volumes left out on purpose.
-      RESTIC_BACKUP_SOURCES: /data /media
+      # not part of any database dump); /servers/configs holds each game
+      # server's ServerConfig, including the files the game itself rewrites
+      # (Bans.cfg) and edits made outside the panel, which config_versions
+      # never sees. See "Backup" in docs/operations/deployment.md for what is
+      # left out on purpose (servers/saved among it).
+      RESTIC_BACKUP_SOURCES: /data /media /servers/configs
       # docker/backup-check.sh: weekly `restic check --read-data-subset` after a
       # successful snapshot; a failed check fails the run and the healthcheck.
       BACKUP_CHECK_WEEKDAY: ${BACKUP_CHECK_WEEKDAY:-7}
       BACKUP_CHECK_READ_DATA_SUBSET: ${BACKUP_CHECK_READ_DATA_SUBSET:-5%}
-      POST_COMMANDS_SUCCESS: /usr/local/bin/backup-check
+      # Touched after every successful snapshot, nightly or manual (the panel's
+      # run uses the same staging volume); the healthcheck turns unhealthy once
+      # it is older than BACKUP_MAX_AGE_HOURS.
+      BACKUP_LAST_SUCCESS_MARKER: /data/last-successful-backup
+      BACKUP_MAX_AGE_HOURS: ${BACKUP_MAX_AGE_HOURS:-26}
+      POST_COMMANDS_SUCCESS: |
+        touch "$${BACKUP_LAST_SUCCESS_MARKER}"
+        /usr/local/bin/backup-check
+      # The image's backup script removes its lock only at the very end, so a
+      # command failing under its `set -e` (a pg_dump that cannot reach the
+      # database, a failed check) would leave the lock and every later run
+      # would skip itself as "already running" (#208). Its EXIT trap runs this
+      # on every exit of a run that took the lock, and never for a run skipped
+      # because another one holds it.
+      POST_COMMANDS_EXIT: rm -f /run/lock/backup.lock
       # The dumps hold users, password hashes, sessions and encrypted secrets:
-      # owner-only, also for a staging tree created by an older release.
+      # owner-only, also for a staging tree created by an older release. Each
+      # dump is written next to the last good one and moved over it only once
+      # complete: a failing pg_dump stops the run before the `mv`.
       PRE_COMMANDS: |
         umask 077
         mkdir -p /data/postgres /data/redis
         chmod 0700 /data /data/postgres /data/redis
-        PGPASSWORD=$${POSTGRES_PASSWORD} pg_dump -h postgres -U admin -d admin -Fc -f /data/postgres/admin.dump
-        redis-cli -h redis --rdb /data/redis/dump.rdb
+        PGPASSWORD=$${POSTGRES_PASSWORD} pg_dump -h postgres -U admin -d admin -Fc -f /data/postgres/admin.dump.partial
+        mv -f /data/postgres/admin.dump.partial /data/postgres/admin.dump
+        redis-cli -h redis --rdb /data/redis/dump.rdb.partial
+        mv -f /data/redis/dump.rdb.partial /data/redis/dump.rdb
         chmod 0600 /data/postgres/admin.dump /data/redis/dump.rdb
     volumes:
       - backup_repo:/backup
       - backup_dump:/data
       - media_data:/media:ro
-    # Unhealthy while the password is empty (restic cannot run) or the last
-    # integrity check failed, so `docker compose ps` shows it.
+      - ${DATA_DIR}/servers/configs:/servers/configs:ro
+    # Unhealthy while the password is empty (restic cannot run), the last
+    # integrity check failed, or the last successful snapshot is older than
+    # BACKUP_MAX_AGE_HOURS (prints BACKUP_STALE into the health log), so
+    # `docker compose ps` shows it. A missing marker (a new staging tree) is
+    # created, so the limit counts from the first check.
     healthcheck:
-      test: ['CMD-SHELL', 'test -n "$$RESTIC_PASSWORD" && test ! -e /tmp/backup-check-failed']
+      test:
+        - CMD-SHELL
+        - >-
+          test -n "$$RESTIC_PASSWORD" && test ! -e "$${BACKUP_CHECK_STATUS_FILE:-/tmp/backup-check-failed}" &&
+          { test -e "$$BACKUP_LAST_SUCCESS_MARKER" || touch "$$BACKUP_LAST_SUCCESS_MARKER"; } &&
+          age=$$(( $$(date +%s) - $$(stat -c %Y "$$BACKUP_LAST_SUCCESS_MARKER") )) &&
+          { test "$$age" -le $$(( BACKUP_MAX_AGE_HOURS * 3600 )) ||
+          { echo "BACKUP_STALE: the last successful backup is $$(( age / 3600 )) h old (limit $$BACKUP_MAX_AGE_HOURS h)"; exit 1; }; }
       interval: 1m
       timeout: 5s
       retries: 1
