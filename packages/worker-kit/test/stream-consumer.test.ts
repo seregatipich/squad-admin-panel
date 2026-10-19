@@ -263,6 +263,24 @@ describe('runStreamConsumer reclaim sweep', () => {
     expect(redis.calls).toContain('xack:events:global:1-0');
   });
 
+  it('dead-letters into the configured stream instead of events:dlq', async () => {
+    const redis = fakeRedis({ claims: [[['1-0', ['k', 'evt-1']]]] });
+    redis.xpending.mockResolvedValueOnce([['1-0', 'dead-consumer', 31_000, 3]]);
+
+    await run(redis, {
+      handle: async () => {
+        throw new Error('hook failed');
+      },
+      maxDeliveries: 3,
+      deadLetterStream: 'test:dlq',
+      shouldStop: stopAfter(1),
+    });
+
+    expect(redis.calls).toContain('xadd:test:dlq');
+    expect(redis.calls).not.toContain('xadd:events:dlq');
+    expect(redis.calls).toContain('xack:events:global:1-0');
+  });
+
   it('logs a failed XAUTOCLAIM and keeps reading', async () => {
     const redis = fakeRedis();
     redis.xautoclaim.mockRejectedValueOnce(new Error('connection reset'));

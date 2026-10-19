@@ -80,6 +80,13 @@ export interface StreamConsumerOptions<Entry> {
   reclaimIntervalMs?: number;
   /** Deliveries after which a failing entry is dead-lettered; see {@link reclaimPendingEntries}. */
   maxDeliveries?: number | undefined;
+  /**
+   * Stream a dead-lettered entry is copied to; defaults to `events:dlq`, see
+   * {@link reclaimPendingEntries}. Records from many source streams share one dead-letter stream
+   * and entry ids are unique only within a stream, so a record is identified by its `stream` and
+   * `entry_id` fields together.
+   */
+  deadLetterStream?: string | undefined;
   streamRefreshMs?: number | undefined;
   /** Clock of the discovery and reclaim timers; injectable for tests. */
   now?: () => number;
@@ -156,6 +163,7 @@ async function reclaimStreamPending<Entry>(
         minIdleMs: opts.reclaimMinIdleMs ?? DEFAULT_RECLAIM_MIN_IDLE_MS,
         batchSize: opts.reclaimBatchSize ?? DEFAULT_RECLAIM_BATCH_SIZE,
         maxDeliveries: opts.maxDeliveries,
+        ...(opts.deadLetterStream ? { deadLetterStream: opts.deadLetterStream } : {}),
       },
       (id, fields) => processEntry(opts, stream, id, fields),
     );
