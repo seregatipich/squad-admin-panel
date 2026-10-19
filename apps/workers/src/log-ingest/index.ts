@@ -2,9 +2,11 @@ import { BridgeClient } from '@squad/bridge-client';
 import { ChatFlagDetector, handleChat, PlayerIdCache } from '@squad/chat-ingest';
 import { createMmdbLookup, serverLogSources, serverSettings, servers } from '@squad/db';
 import {
+  BRIDGE_SOCKET_DISABLED,
   decryptString,
   deserializeBlob,
   loadEncryptionKey,
+  resolveBridgeSocket,
   tickStaleAfterMs,
 } from '@squad/shared-config';
 import { logSourceStatusKey } from '@squad/shared-types';
@@ -60,9 +62,13 @@ function setup({
   redis,
   diag,
 }: WorkerContext<{ service: true }, { commandTimeoutMs: number }>): WorkerPlan {
+  const socketPath = resolveBridgeSocket(process.env.BRIDGE_SOCKET, process.env.NODE_ENV);
+  if (socketPath === BRIDGE_SOCKET_DISABLED) {
+    log.warn('host bridge disabled: BRIDGE_SOCKET is unset outside production');
+  }
   const openBridge = () =>
     new BridgeClient({
-      socketPath: process.env.BRIDGE_SOCKET ?? '/run/panel-host-bridge/bridge.sock',
+      socketPath,
       onLog: (m, meta, level) => log[level ?? 'info']({ ...meta }, m),
     });
   const bridge = openBridge();

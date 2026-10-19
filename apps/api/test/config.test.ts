@@ -32,6 +32,7 @@ describe('loadConfig', () => {
 
   it('returns parsed config with defaults when all required vars are set', async () => {
     Object.assign(process.env, VALID_ENV);
+    delete process.env.BRIDGE_SOCKET;
     const loadConfig = await freshLoadConfig();
     const cfg = loadConfig();
     expect(cfg.DATABASE_URL).toBe(VALID_ENV.DATABASE_URL);
@@ -39,7 +40,52 @@ describe('loadConfig', () => {
     expect(cfg.API_HOST).toBe('0.0.0.0');
     expect(cfg.API_PORT).toBe(3000);
     expect(cfg.LOG_LEVEL).toBe('info');
-    expect(cfg.BRIDGE_SOCKET).toBe('/run/panel-host-bridge/bridge.sock');
+    expect(cfg.BRIDGE_SOCKET).toBe('/dev/null/panel-host-bridge-disabled.sock');
+  });
+
+  describe('BRIDGE_SOCKET default (#209)', () => {
+    it.each(['development', 'test'])(
+      'does not resolve to the real host socket when unset under NODE_ENV=%s',
+      async (nodeEnv) => {
+        Object.assign(process.env, { ...VALID_ENV, NODE_ENV: nodeEnv });
+        delete process.env.BRIDGE_SOCKET;
+        const cfg = (await freshLoadConfig())();
+        expect(cfg.BRIDGE_SOCKET).not.toBe('/run/panel-host-bridge/bridge.sock');
+        expect(cfg.BRIDGE_SOCKET).toBe('/dev/null/panel-host-bridge-disabled.sock');
+      },
+    );
+
+    it('does not resolve to the real host socket when NODE_ENV is unset', async () => {
+      Object.assign(process.env, VALID_ENV);
+      delete process.env.NODE_ENV;
+      delete process.env.BRIDGE_SOCKET;
+      const cfg = (await freshLoadConfig())();
+      expect(cfg.NODE_ENV).toBe('development');
+      expect(cfg.BRIDGE_SOCKET).toBe('/dev/null/panel-host-bridge-disabled.sock');
+    });
+
+    it('treats a blank value as unset', async () => {
+      Object.assign(process.env, { ...VALID_ENV, NODE_ENV: 'development', BRIDGE_SOCKET: ' ' });
+      const cfg = (await freshLoadConfig())();
+      expect(cfg.BRIDGE_SOCKET).toBe('/dev/null/panel-host-bridge-disabled.sock');
+    });
+
+    it('keeps the real socket as the production default', async () => {
+      Object.assign(process.env, { ...VALID_ENV, NODE_ENV: 'production' });
+      delete process.env.BRIDGE_SOCKET;
+      const cfg = (await freshLoadConfig())();
+      expect(cfg.BRIDGE_SOCKET).toBe('/run/panel-host-bridge/bridge.sock');
+    });
+
+    it('keeps an explicit socket outside production', async () => {
+      Object.assign(process.env, {
+        ...VALID_ENV,
+        NODE_ENV: 'development',
+        BRIDGE_SOCKET: '/run/panel-host-bridge/bridge.sock',
+      });
+      const cfg = (await freshLoadConfig())();
+      expect(cfg.BRIDGE_SOCKET).toBe('/run/panel-host-bridge/bridge.sock');
+    });
   });
 
   it('respects overridden optional fields', async () => {

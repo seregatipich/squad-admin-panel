@@ -32,6 +32,7 @@ import healthPlugin from '../../../src/plugins/health.js';
 import heartbeatWatchPlugin from '../../../src/plugins/heartbeat-watch.js';
 import installProgressPlugin from '../../../src/plugins/install-progress.js';
 import liveBusPlugin from '../../../src/plugins/live-bus.js';
+import orphanSweepPlugin from '../../../src/plugins/orphan-sweep.js';
 import requestContextPlugin, { genRequestId } from '../../../src/plugins/request-context.js';
 import statusReconcilerPlugin from '../../../src/plugins/status-reconciler.js';
 import websocketPlugin from '../../../src/plugins/websocket.js';
@@ -143,6 +144,13 @@ export async function buildIntegrationApp(opts: BuildAppOptions = {}): Promise<I
       }),
       reconcileOnce: async () => null,
       tickNow: async () => undefined,
+    });
+  }
+
+  if (opts.withOrphanSweep) {
+    await app.register(orphanSweepPlugin, {
+      sweepIntervalMs: app.config.HOST_ORPHAN_SWEEP_INTERVAL_MS,
+      dockerPruneIntervalMs: app.config.HOST_DOCKER_PRUNE_INTERVAL_MS,
     });
   }
 
