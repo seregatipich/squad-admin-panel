@@ -2,7 +2,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { json } from '@/test-support';
-import { useConfigFiles } from './useConfigFiles';
+import { SNAPSHOT_LIST_POLL_MS, useConfigFiles } from './useConfigFiles';
 
 const FILES = [
   { name: 'Admins.cfg', size: 10, sha256: 'abc', behavior: 'hot_reload', exists: true },
@@ -122,5 +122,51 @@ describe('useConfigFiles', () => {
     await act(async () => {});
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a read-only snapshot source and re-reads its list on a timer (#212)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+      const fetchMock = vi.fn((_input: string) =>
+        Promise.resolve(
+          json({ items: FILES, read_only: true, snapshot_at: '2026-10-19T10:00:00.000Z' }),
+        ),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+
+      const { result } = renderHook(() => useConfigFiles('srv-ext', noop));
+      await waitFor(() =>
+        expect(result.current.source).toEqual({
+          readOnly: true,
+          snapshotAt: '2026-10-19T10:00:00.000Z',
+        }),
+      );
+      const before = fetchMock.mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(SNAPSHOT_LIST_POLL_MS);
+      });
+      expect(fetchMock.mock.calls.length).toBe(before + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('treats a list without read_only as writable and does not poll it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const fetchMock = vi.fn((_input: string) => Promise.resolve(json({ items: FILES })));
+      vi.stubGlobal('fetch', fetchMock);
+      const { result } = renderHook(() => useConfigFiles('srv-1', noop));
+      await waitFor(() => expect(result.current.files).toEqual(FILES));
+      expect(result.current.source).toEqual({ readOnly: false });
+      const before = fetchMock.mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(SNAPSHOT_LIST_POLL_MS * 2);
+      });
+      expect(fetchMock.mock.calls.length).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

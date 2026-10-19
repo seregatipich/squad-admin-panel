@@ -35,15 +35,19 @@ import {
   type WriteResult,
   writeBlockedReason,
 } from './config-model';
-import { DriftPanel } from './DriftPanel';
+import { type DriftItem, DriftPanel } from './DriftPanel';
 import { BEHAVIOR_BADGE, FileList } from './FileList';
 import { ManagedFileBanners } from './ManagedFileBanners';
 import { managedSegmentLineRange } from './managed-segment';
+import { NoSnapshotNotice, SnapshotBanner } from './SnapshotNotice';
 import { useConfigDrift } from './useConfigDrift';
 import { useConfigFiles } from './useConfigFiles';
 import { useConfigHistory } from './useConfigHistory';
 import { useExternalChangeWatch } from './useExternalChangeWatch';
 import { useManagedSegmentGuard } from './useManagedSegmentGuard';
+
+/** Drift markers of a read-only server: there is no disk to drift from. */
+const NO_DRIFT: DriftItem[] = [];
 
 export default function ConfigsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -166,7 +170,14 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   const [restarting, setRestarting] = useState(false);
   const [resetting, setResetting] = useState(false);
 
-  const { files, unavailable, refreshFiles } = useConfigFiles(id, setErr);
+  const { files, source, unavailable, refreshFiles } = useConfigFiles(id, setErr);
+  // An external server's files are a read-only copy pushed by its game host (issue #212): no
+  // edit, restore, reset, restart or drift action is offered, and the API refuses them anyway.
+  const readOnly = source.readOnly;
+  const readOnlyRef = useRef(readOnly);
+  useEffect(() => {
+    readOnlyRef.current = readOnly;
+  }, [readOnly]);
   const history = useConfigHistory(id, selected, tab, setErr);
   const { reset: resetHistory } = history;
 
@@ -204,7 +215,11 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         return;
       }
       adoptDiskVersion(change);
-      setMsg('Файл обновлён: на диске появилась новая версия');
+      setMsg(
+        readOnlyRef.current
+          ? 'Файл обновлён: с игрового хоста пришла новая копия'
+          : 'Файл обновлён: на диске появилась новая версия',
+      );
     },
     [adoptDiskVersion],
   );
@@ -545,10 +560,11 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
 
   const selectedFile = files.find((f) => f.name === selected) ?? null;
   const isManagedAdmins = selected === 'Admins.cfg' && managedSegmentLineRange(content) !== null;
-  const showRestart = selectedFile?.behavior === 'requires_restart' && canRestart;
+  const showRestart = !readOnly && selectedFile?.behavior === 'requires_restart' && canRestart;
   // After a write whose live reload failed, a restart is the way to apply it, whatever the file.
   const offerRestartAfterWarning = canRestart && warning !== null;
   const showReset =
+    !readOnly &&
     selected !== null &&
     !RESET_EXCLUDED_FILES.includes(selected) &&
     gameWrittenBlockedReason(selected) === null;
@@ -573,6 +589,18 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         <Card as="section">
           <ConfigsUnavailableNotice reason={unavailable} />
         </Card>
+      </PageContainer>
+    );
+  }
+
+  if (source.readOnly && source.snapshotAt === null) {
+    return (
+      <PageContainer>
+        <h2 className="text-[17px] font-semibold text-ink">Конфигурация сервера</h2>
+        {err ? (
+          <InlineBanner tone="crit" title="Запрос к серверу не прошёл" description={err} />
+        ) : null}
+        <NoSnapshotNotice serverId={id} />
       </PageContainer>
     );
   }
@@ -672,22 +700,29 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         </div>
       ) : null}
 
-      <DriftPanel
-        items={drift.driftItems}
-        diff={drift.driftDiff}
-        busy={drift.driftBusy !== null}
-        onOpenDiff={drift.openDriftDiff}
-        onCloseDiff={drift.closeDriftDiff}
-        onResolve={requestDriftResolution}
-        blockedReason={driftBlockedReason}
-      />
+      {source.readOnly && source.snapshotAt ? (
+        <SnapshotBanner serverId={id} snapshotAt={source.snapshotAt} />
+      ) : null}
+
+      {readOnly ? null : (
+        <DriftPanel
+          items={drift.driftItems}
+          diff={drift.driftDiff}
+          busy={drift.driftBusy !== null}
+          onOpenDiff={drift.openDriftDiff}
+          onCloseDiff={drift.closeDriftDiff}
+          onResolve={requestDriftResolution}
+          blockedReason={driftBlockedReason}
+        />
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
         <FileList
           files={files}
           selected={selected}
-          driftItems={drift.driftItems}
+          driftItems={readOnly ? NO_DRIFT : drift.driftItems}
           onSelect={selectFile}
+          readOnly={readOnly}
         />
 
         <Card padding="none" as="section">
@@ -758,19 +793,29 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
 
               {tab === 'editor' && fileStatus === 'ready' ? (
                 <>
-                  <ManagedFileBanners
-                    serverId={id}
-                    selected={selected}
-                    isManagedAdmins={isManagedAdmins}
-                    segmentNotice={segmentNotice}
-                  />
+                  {readOnly ? null : (
+                    <ManagedFileBanners
+                      serverId={id}
+                      selected={selected}
+                      isManagedAdmins={isManagedAdmins}
+                      segmentNotice={segmentNotice}
+                    />
+                  )}
                   {missing ? (
                     <div data-testid="missing-file-notice" className="border-b border-line p-3">
-                      <InlineBanner
-                        tone="info"
-                        title="Файла нет на диске"
-                        description="Редактор открыт пустым: сохранение создаст файл с этим содержимым."
-                      />
+                      {readOnly ? (
+                        <InlineBanner
+                          tone="info"
+                          title="Файла нет в последней копии с игрового хоста"
+                          description="Хост не прислал этот файл: его нет в каталоге ServerConfig или он не читается. Прошлые копии остались на вкладке «История»."
+                        />
+                      ) : (
+                        <InlineBanner
+                          tone="info"
+                          title="Файла нет на диске"
+                          description="Редактор открыт пустым: сохранение создаст файл с этим содержимым."
+                        />
+                      )}
                     </div>
                   ) : null}
                   <EditorView
@@ -792,14 +837,14 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
                     onDiscard={discard}
                     editing={editing}
                     onStartEditing={() => setEditing(true)}
-                    locked={selected === PANEL_MANAGED_FILE}
+                    locked={readOnly || selected === PANEL_MANAGED_FILE}
                     editBlockedReason={editBlockedReason}
                     onMount={handleEditorMount}
                   />
                 </>
               ) : null}
 
-              {tab === 'history' && rollbackBlockedReason ? (
+              {tab === 'history' && !readOnly && rollbackBlockedReason ? (
                 <p className="border-b border-line px-4 py-2 text-xs text-ink-2">
                   Восстановление версий недоступно. {rollbackBlockedReason}
                 </p>
@@ -817,7 +862,9 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
                   onCloseDiff={history.closeDiff}
                   onRestore={(vid) => setConfirmation({ kind: 'restore', versionId: vid })}
                   restoring={restoring}
-                  canRestore={selected !== PANEL_MANAGED_FILE && rollbackBlockedReason === null}
+                  canRestore={
+                    !readOnly && selected !== PANEL_MANAGED_FILE && rollbackBlockedReason === null
+                  }
                 />
               ) : null}
 

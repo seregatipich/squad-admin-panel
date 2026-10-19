@@ -12,6 +12,12 @@ export interface FileItem {
   exists: boolean;
   /** The bridge could not read the file (outage, no access); absent in answers of older APIs. */
   unreadable?: boolean;
+  /** `snapshot` for an external server: the copy its game host pushed. Absent for container servers. */
+  source?: 'snapshot';
+  /** When the latest push that carried the file arrived; external servers only. */
+  snapshot_at?: string | null;
+  /** `false` for an external server's files; absent (writable) for container servers. */
+  writable?: boolean;
 }
 
 /**
@@ -45,11 +51,15 @@ interface FileListProps {
   selected: string | null;
   driftItems: DriftItem[];
   onSelect: (name: string) => void;
+  /** The files are a read-only copy from the game host: «нет файла» means the host did not send it. */
+  readOnly?: boolean;
 }
 
 /**
  * Список файлов конфигурации с пометками «на лету»/«рестарт», дрейфа и состояния на диске:
  * «нет файла» (сохранение создаст его) и «не читается» (сбой чтения, а не отсутствие файла).
+ * У внешнего сервера (`readOnly`) «нет файла» значит, что последняя копия с игрового хоста его
+ * не содержала.
  *
  * Обёрнут в `memo`: при наборе текста в редакторе страница перерисовывается на
  * каждое нажатие, а пропсы списка не меняются, поэтому список (и поиск дрейфа
@@ -60,6 +70,7 @@ export const FileList = memo(function FileList({
   selected,
   driftItems,
   onSelect,
+  readOnly = false,
 }: FileListProps) {
   return (
     <Card padding="none">
@@ -88,7 +99,11 @@ export const FileList = memo(function FileList({
                     <Badge
                       tone="neutral"
                       size="sm"
-                      title="Файла нет на диске; сохранение создаст его"
+                      title={
+                        readOnly
+                          ? 'Файла нет в последней копии с игрового хоста'
+                          : 'Файла нет на диске; сохранение создаст его'
+                      }
                     >
                       нет файла
                     </Badge>
