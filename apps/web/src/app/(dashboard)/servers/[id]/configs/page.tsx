@@ -1,6 +1,6 @@
 'use client';
-import { useRouter } from 'next/navigation';
-import { use, useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { use, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertDialog,
   Badge,
@@ -54,6 +54,15 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   // remembers the BOM and EOL that Monaco's model cannot hold.
   const [content, setContent] = useState<string>('');
   const [serverContent, setServerContent] = useState<string>('');
+  // The saved text the editor compares against. @monaco-editor/react applies a new value to a
+  // read-only editor with setValue and reports it through the change listener it subscribed on
+  // the previous render, whose closure still holds the old saved text; after a restore that made
+  // the freshly loaded file look edited. A layout effect runs before the editor's passive effects,
+  // so the listener always reads the current saved text from here.
+  const serverContentRef = useRef(serverContent);
+  useLayoutEffect(() => {
+    serverContentRef.current = serverContent;
+  }, [serverContent]);
   const [format, setFormat] = useState<FileFormat>(PLAIN_FORMAT);
   const [mixedEolAcknowledged, setMixedEolAcknowledged] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -220,6 +229,11 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         setFileStatus('loading');
       }
       setSelected(name);
+      // The open file lives in the URL (`?file=`), so a reload or a shared link reopens it.
+      // The native History API keeps useSearchParams in sync without a router navigation.
+      if (new URLSearchParams(window.location.search).get('file') !== name) {
+        window.history.replaceState(null, '', `?file=${encodeURIComponent(name)}`);
+      }
       setTab('editor');
       setEditing(false);
       setExternalChange(null);
@@ -426,6 +440,18 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
       setRestarting(false);
     }
   }
+
+  // Reopen the file named in `?file=` once the list is known; a name that is not in the list
+  // (renamed, typo) is ignored and the page waits for a click as before.
+  const searchParams = useSearchParams();
+  const requestedFile = searchParams.get('file');
+  const openedFromUrl = useRef(false);
+  useEffect(() => {
+    if (openedFromUrl.current || !requestedFile || selectedRef.current !== null) return;
+    if (!files.some((f) => f.name === requestedFile)) return;
+    openedFromUrl.current = true;
+    void load(requestedFile);
+  }, [files, requestedFile, load]);
 
   const selectFile = useCallback(
     (name: string) => {
@@ -756,7 +782,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
                     onAcknowledgeMixedEol={() => setMixedEolAcknowledged(true)}
                     onChange={(v) => {
                       setContent(v);
-                      setDirty(v !== serverContent);
+                      setDirty(v !== serverContentRef.current);
                     }}
                     commitMessage={commitMessage}
                     setCommitMessage={setCommitMessage}

@@ -14,8 +14,8 @@ type MonacoInstance = typeof Monaco;
 /**
  * Просмотр и правка одного файла конфигурации.
  *
- * Файл открывается только для чтения; правка включается кнопкой «Изменить». Панель
- * сохранения видна лишь в режиме правки. «Показать изменения» заменяет редактор сравнением
+ * Файл открывается только для чтения; правка включается кнопкой «Изменить» в полосе над
+ * редактором, на месте панели сохранения, которая появляется вместо неё в режиме правки. «Показать изменения» заменяет редактор сравнением
  * сохранённого текста с правками, чтобы перед записью в живой сервер было видно, что именно
  * уйдёт на диск; «К правке» возвращает редактор.
  *
@@ -110,6 +110,21 @@ export function EditorView(props: {
           }
         />
       ) : null}
+      {!props.editing && !props.locked ? (
+        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+          <span className="text-xs text-ink-2">
+            {props.editBlockedReason ?? 'Файл открыт только для чтения.'}
+          </span>
+          <Button
+            variant="success"
+            size="sm"
+            onClick={props.onStartEditing}
+            disabled={Boolean(props.editBlockedReason)}
+          >
+            Изменить
+          </Button>
+        </div>
+      ) : null}
       {props.editing && !props.locked ? (
         <div className="flex items-center gap-2 border-b border-line px-4 py-3">
           <TextInput
@@ -175,23 +190,6 @@ export function EditorView(props: {
             readOnly,
           }}
         />
-        {!props.editing && !props.locked ? (
-          <div className="absolute right-4 bottom-4 z-10 flex items-center gap-2">
-            {props.editBlockedReason ? (
-              <span className="rounded bg-surface px-2 py-1 text-xs text-ink-2">
-                {props.editBlockedReason}
-              </span>
-            ) : null}
-            <Button
-              variant="success"
-              size="sm"
-              onClick={props.onStartEditing}
-              disabled={Boolean(props.editBlockedReason)}
-            >
-              Изменить
-            </Button>
-          </div>
-        ) : null}
       </div>
     </>
   );
