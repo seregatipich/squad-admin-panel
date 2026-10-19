@@ -81,7 +81,7 @@ describe('cleanupOrphans', () => {
   });
 
   it('calls containerStop then containerRm for orphan containers', async () => {
-    const db = makeDb([]);
+    const db = makeDb([KNOWN_UUID]);
     const bridge = makeBridge({ containers: [ORPHAN_UUID] });
     const ctx = makeCtx(db, bridge);
 
@@ -96,7 +96,7 @@ describe('cleanupOrphans', () => {
   });
 
   it('treats "not found" containerRm errors as success', async () => {
-    const db = makeDb([]);
+    const db = makeDb([KNOWN_UUID]);
     const bridge = makeBridge({
       containers: [ORPHAN_UUID],
       containerRmError: new Error('no such container'),
@@ -110,7 +110,7 @@ describe('cleanupOrphans', () => {
   });
 
   it('records errors when directoryDelete fails', async () => {
-    const db = makeDb([]);
+    const db = makeDb([KNOWN_UUID]);
     const bridge = makeBridge({
       configs: [ORPHAN_UUID],
       directoryDeleteError: new Error('permission denied'),
@@ -176,5 +176,123 @@ describe('cleanupOrphans — RNSquadJS sidecars (#66)', () => {
 
     expect(result.orphans_sidecar_dirs).toEqual([]);
     expect(result.orphans_sidecar_containers).toEqual([]);
+  });
+});
+
+/** `n` distinct strict UUIDs, distinguishable in failure output by their last group. */
+function uuids(n: number, prefix = 'cccccccc'): string[] {
+  return Array.from(
+    { length: n },
+    (_, i) => `${prefix}-3333-3333-3333-${String(i).padStart(12, '0')}`,
+  );
+}
+
+function expectNothingDeleted(bridge: ReturnType<typeof makeBridge>) {
+  expect(bridge.directoryDelete).not.toHaveBeenCalled();
+  expect(bridge.containerStop).not.toHaveBeenCalled();
+  expect(bridge.containerRm).not.toHaveBeenCalled();
+}
+
+describe('cleanupOrphans — sanity floor (#209)', () => {
+  it('deletes nothing when the database knows no servers but the host has server data', async () => {
+    const [a, b] = uuids(2);
+    const db = makeDb([]);
+    const bridge = makeBridge({
+      configs: [a, b],
+      saved: [a, b],
+      containers: [a],
+      sidecarDirs: [a],
+      sidecarContainers: [a],
+    });
+    const ctx = makeCtx(db, bridge);
+
+    const result = await cleanupOrphans(ctx);
+
+    expectNothingDeleted(bridge);
+    expect(result.refused).toEqual({
+      reason: 'no_known_servers',
+      known_servers: 0,
+      inventoried_uuids: 2,
+      orphan_uuids: 2,
+    });
+    expect(result.orphans_configs).toEqual([a, b]);
+    expect(result.removed_configs).toEqual([]);
+    expect(db.insert).not.toHaveBeenCalled();
+    expect(ctx.log.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: 'no_known_servers' }),
+      expect.stringContaining('orphan sweep refused'),
+    );
+  });
+
+  it('deletes nothing when more orphans than the per-sweep ceiling are found', async () => {
+    const known = uuids(10, 'dddddddd');
+    const orphans = uuids(4);
+    const db = makeDb(known);
+    const bridge = makeBridge({ configs: [...known, ...orphans], saved: orphans });
+
+    const result = await cleanupOrphans(makeCtx(db, bridge));
+
+    expectNothingDeleted(bridge);
+    expect(result.refused).toMatchObject({ reason: 'too_many_orphans', orphan_uuids: 4 });
+  });
+
+  it('deletes nothing when more than half of the inventoried servers look orphaned', async () => {
+    const [known] = uuids(1, 'dddddddd');
+    const orphans = uuids(2);
+    const db = makeDb([known as string]);
+    const bridge = makeBridge({ configs: [known as string, ...orphans] });
+
+    const result = await cleanupOrphans(makeCtx(db, bridge));
+
+    expectNothingDeleted(bridge);
+    expect(result.refused).toMatchObject({
+      reason: 'majority_orphaned',
+      inventoried_uuids: 3,
+      orphan_uuids: 2,
+    });
+  });
+
+  it('still removes a single genuine orphan next to a known server', async () => {
+    const db = makeDb([KNOWN_UUID]);
+    const bridge = makeBridge({
+      configs: [KNOWN_UUID, ORPHAN_UUID],
+      saved: [KNOWN_UUID, ORPHAN_UUID],
+      containers: [ORPHAN_UUID],
+    });
+
+    const result = await cleanupOrphans(makeCtx(db, bridge));
+
+    expect(result.refused).toBeNull();
+    expect(result.removed_configs).toEqual([ORPHAN_UUID]);
+    expect(result.removed_saved).toEqual([ORPHAN_UUID]);
+    expect(result.removed_containers).toEqual([ORPHAN_UUID]);
+  });
+
+  it('counts one orphaned server once across its dirs and containers', async () => {
+    const known = uuids(4, 'dddddddd');
+    const orphans = uuids(3);
+    const db = makeDb(known);
+    const bridge = makeBridge({
+      configs: [...known, ...orphans],
+      saved: orphans,
+      containers: orphans,
+      sidecarDirs: orphans,
+      sidecarContainers: orphans,
+    });
+
+    const result = await cleanupOrphans(makeCtx(db, bridge));
+
+    expect(result.refused).toBeNull();
+    expect(result.removed_configs).toEqual(orphans);
+    expect(result.removed_sidecar_containers).toEqual(orphans);
+  });
+
+  it('reports no refusal when there is nothing to delete, even with an empty database', async () => {
+    const db = makeDb([]);
+    const bridge = makeBridge();
+
+    const result = await cleanupOrphans(makeCtx(db, bridge));
+
+    expect(result.refused).toBeNull();
   });
 });

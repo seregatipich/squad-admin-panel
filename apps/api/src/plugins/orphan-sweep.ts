@@ -14,18 +14,30 @@ interface OrphanSweepOptions {
 }
 
 /**
- * Periodically removes host directories whose UUID is no longer in the
- * `servers` table, and runs `docker system prune -af` on a daily timer
- * so build cache + dangling images don't accumulate. Both operations go
- * through the bridge's existing allowlists, so a corrupted DB query
- * cannot broaden the blast radius. The prune is skipped (warn log, no
- * audit row) on ticks where the bridge does not answer a ping.
+ * Periodically removes host directories and containers whose UUID is no longer
+ * in the `servers` table, and runs `docker system prune -af` on a daily timer
+ * so build cache and unused images don't accumulate.
+ *
+ * The sweep trusts the database to describe this host, so `cleanupOrphans`
+ * refuses to delete anything when it does not look like it does (no known
+ * servers, or too many orphans; see its docstring and #209). A refusal is
+ * logged on every tick and emitted once as a `host.orphan_sweep.refused` diag
+ * event until a sweep runs normally again.
+ *
+ * The prune does not read the database at all: it removes only stopped
+ * containers, unused images and build cache, never volumes, and the bridge
+ * spares everything labelled `panel.preserve=true` (the squad-server image and
+ * so every server container started from it, the sidecars, every panel image).
+ * A wrong database therefore cannot widen it. It is skipped (warn log, no audit
+ * row) on ticks where the bridge does not answer a ping.
  */
 export default fp<OrphanSweepOptions>(async (app, opts) => {
   const sweepIntervalMs = opts.sweepIntervalMs ?? DEFAULT_SWEEP_INTERVAL_MS;
   const dockerPruneIntervalMs = opts.dockerPruneIntervalMs ?? DEFAULT_DOCKER_PRUNE_INTERVAL_MS;
   let orphanTimer: NodeJS.Timeout | null = null;
   let pruneTimer: NodeJS.Timeout | null = null;
+  /** Reason of the refusal already reported as a diag event, so a lasting one is emitted once. */
+  let reportedRefusal: string | null = null;
 
   const runOrphanSweep = async () => {
     try {
@@ -34,6 +46,22 @@ export default fp<OrphanSweepOptions>(async (app, opts) => {
         bridge: app.bridge,
         log: app.log,
       });
+      if (result.refused) {
+        if (reportedRefusal !== result.refused.reason) {
+          reportedRefusal = result.refused.reason;
+          await app.diag
+            .emit({
+              component: 'api',
+              kind: 'host.orphan_sweep.refused',
+              severity: 'warn',
+              message: `orphan sweep refused (${result.refused.reason}): ${result.refused.orphan_uuids} of ${result.refused.inventoried_uuids} host server UUIDs have no servers row, ${result.refused.known_servers} rows known; nothing deleted`,
+              payload: { ...result.refused },
+            })
+            .catch(() => undefined);
+        }
+        return;
+      }
+      reportedRefusal = null;
       const removed =
         result.removed_configs.length +
         result.removed_saved.length +

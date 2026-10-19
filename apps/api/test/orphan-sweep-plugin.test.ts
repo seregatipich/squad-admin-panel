@@ -127,4 +127,57 @@ describe('orphan-sweep plugin', () => {
       await custom.close();
     }
   });
+
+  it('emits one host.orphan_sweep.refused diag event while a refusal lasts (#209)', async () => {
+    const refused = {
+      reason: 'no_known_servers',
+      known_servers: 0,
+      inventoried_uuids: 2,
+      orphan_uuids: 2,
+    };
+    const emit = vi.fn().mockResolvedValue(undefined);
+    const custom = Fastify();
+    custom.decorate('db', {} as never);
+    custom.decorate('bridge', { ping } as never);
+    custom.decorate('diag', { emit } as never);
+    await custom.register(orphanSweepPlugin);
+    await custom.ready();
+    await app.close();
+    const sweepResult = {
+      removed_configs: [],
+      removed_saved: [],
+      removed_containers: [],
+      removed_sidecar_containers: [],
+      removed_sidecar_dirs: [],
+      errors: [],
+    };
+    try {
+      vi.mocked(cleanupOrphans).mockResolvedValue({ ...sweepResult, refused } as never);
+      await vi.advanceTimersByTimeAsync(30_001);
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(cleanupOrphans).toHaveBeenCalledTimes(2);
+      expect(emit).toHaveBeenCalledTimes(1);
+      expect(emit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: 'host.orphan_sweep.refused',
+          severity: 'warn',
+          payload: refused,
+        }),
+      );
+
+      // A normal sweep clears it, so the next refusal is reported again.
+      vi.mocked(cleanupOrphans).mockResolvedValue({ ...sweepResult, refused: null } as never);
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      vi.mocked(cleanupOrphans).mockResolvedValue({ ...sweepResult, refused } as never);
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(emit).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.mocked(cleanupOrphans).mockResolvedValue({
+        removed_configs: [],
+        removed_saved: [],
+        errors: [],
+      } as never);
+      await custom.close();
+    }
+  });
 });
