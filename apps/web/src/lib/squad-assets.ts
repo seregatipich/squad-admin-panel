@@ -33,20 +33,29 @@ function squash(name: string): string {
 }
 
 /**
- * Lookup key of an engine class name: the `BP_` prefix, the instance number and
- * the `_C` suffix are removed (in that order, the instance number sits behind
- * `_C`), then case and separators are ignored.
+ * An engine class name without the decoration the server adds: the `BP_`
+ * prefix, the instance number and the `_C` suffix are removed (in that order,
+ * the instance number sits behind `_C`). Case and separators are kept.
+ *
+ * @param engineId - a class name as the server logs print it
+ * @returns the bare class name (`BP_SVD_C_2147480000` gives `SVD`)
+ */
+export function engineBaseName(engineId: string): string {
+  return engineId
+    .replace(BLUEPRINT_PREFIX, '')
+    .replace(INSTANCE_SUFFIX, '')
+    .replace(GENERATED_CLASS_SUFFIX, '');
+}
+
+/**
+ * Lookup key of an engine class name: the bare class name ({@link engineBaseName})
+ * with case and separators ignored.
  *
  * @param engineId - a class name as the server logs print it
  * @returns the key shared by every spelling of the same class
  */
 export function assetKey(engineId: string): string {
-  return squash(
-    engineId
-      .replace(BLUEPRINT_PREFIX, '')
-      .replace(INSTANCE_SUFFIX, '')
-      .replace(GENERATED_CLASS_SUFFIX, ''),
-  );
+  return squash(engineBaseName(engineId));
 }
 
 /** Keys of the aliases first, then of the files: a file always wins over an alias of the same key. */

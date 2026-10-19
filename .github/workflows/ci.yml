@@ -220,3 +220,11 @@ jobs:
         run: pnpm test:cov
       - name: Run the operations-script tests
         run: pnpm test:scripts
+      - name: Report the weapon icon coverage
+        run: |
+          {
+            echo '### Weapon icon coverage (frozen snapshot)'
+            echo '```'
+            pnpm --silent weapon-icon-coverage --csv scripts/fixtures/weapon-icon-coverage.csv --top 20
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
