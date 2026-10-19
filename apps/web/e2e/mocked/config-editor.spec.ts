@@ -284,7 +284,7 @@ test.describe('config editor (mocked API, real Monaco)', () => {
     const dialog = page.getByRole('dialog', { name: 'Уйти со страницы?' });
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Отмена' }).last().click();
-    await expect(page).toHaveURL(new RegExp(`/servers/${SERVER_ID}/configs$`));
+    await expect(page).toHaveURL(new RegExp(`/servers/${SERVER_ID}/configs\\?file=Server\\.cfg$`));
     await expect(page.getByText('изменено')).toBeVisible();
 
     await page

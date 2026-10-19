@@ -16,7 +16,8 @@ export interface FileItem {
 
 /**
  * Когда правка доедет до игры. Метка русская и короткая, а полное объяснение
- * живёт в `title`: в списке из двадцати файлов на подпись есть одна строка.
+ * живёт в `title`: длинная метка отнимала ширину у имени файла, и три
+ * `LayerVoting*.cfg` обрезались до одинакового «LayerVoting…».
  */
 export const BEHAVIOR_BADGE: Record<
   FileItem['behavior'],
@@ -28,7 +29,7 @@ export const BEHAVIOR_BADGE: Record<
     tone: 'good',
   },
   rotation: {
-    label: 'со следующим матчем',
+    label: 'след. матч',
     hint: 'Правка применится, когда начнётся следующий матч',
     tone: 'accent',
   },
@@ -72,11 +73,12 @@ export const FileList = memo(function FileList({
                 type="button"
                 aria-current={selected === f.name || undefined}
                 onClick={() => onSelect(f.name)}
-                className={`flex h-9 w-full items-center justify-between gap-2 px-3 text-left text-xs transition-colors duration-150 hover:bg-raised/40 ${
+                title={f.name}
+                className={`flex min-h-9 w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs transition-colors duration-150 hover:bg-raised/40 ${
                   selected === f.name ? 'bg-raised' : ''
                 } ${f.exists ? '' : 'text-ink-3'}`}
               >
-                <span className="truncate font-mono">{f.name}</span>
+                <span className="min-w-0 break-all font-mono">{f.name}</span>
                 <span className="flex shrink-0 items-center gap-1">
                   {f.unreadable ? (
                     <Badge tone="crit" size="sm" title="Панель не смогла прочитать файл с диска">
