@@ -365,7 +365,7 @@ describe('ModerationHistorySection', () => {
       await openAndSubmit();
 
       expect(
-        await screen.findByText('Бан снят в панели, но игра могла его не применить'),
+        await screen.findByText('Бан снят в панели, игра применит это при старте матча'),
       ).toBeInTheDocument();
     });
   });

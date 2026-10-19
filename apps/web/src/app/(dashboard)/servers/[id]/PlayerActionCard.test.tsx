@@ -450,11 +450,11 @@ describe('PlayerActionCard — разбан', () => {
     });
 
     expect(
-      await screen.findByText('Бан снят в панели, но игра могла его не применить'),
+      await screen.findByText('Бан снят в панели, игра применит это при старте матча'),
     ).toBeInTheDocument();
   });
 
-  it('разбан, применённый в игре, предупреждения не показывает', async () => {
+  it('разбан с командой перезагрузки всё равно предупреждает: игра читает файл при старте матча', async () => {
     stubCardApi([
       banRoute(),
       ['/revert', () => json({ unbanned_in_game: true, removed_lines: 1 })],
@@ -469,8 +469,8 @@ describe('PlayerActionCard — разбан', () => {
 
     await waitFor(() => expect((dialog as HTMLDialogElement).open).toBe(false));
     expect(
-      screen.queryByText('Бан снят в панели, но игра могла его не применить'),
-    ).not.toBeInTheDocument();
+      await screen.findByText('Бан снят в панели, игра применит это при старте матча'),
+    ).toBeInTheDocument();
   });
 
   it('сбой проверки банов не выглядит как «игрок не забанен»', async () => {
