@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen, within } from '@testing-library/react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
@@ -2246,5 +2246,139 @@ describe('ConfigsPage — просмотр правок перед сохран�
 
     await clickButton('К правке');
     expect(screen.queryByTestId('pending-changes-diff')).not.toBeInTheDocument();
+  });
+});
+
+describe('ConfigsPage — восстановление версии не оставляет мнимых правок', () => {
+  it('после восстановления соседний файл открывается без вопроса о несохранённых правках', async () => {
+    const restored = '[SquadName]\nServerName="restored"\n';
+    let afterRestore = false;
+    const json = (payload: unknown) =>
+      Promise.resolve(new Response(JSON.stringify(payload), { status: 200 }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        const method = (init?.method ?? 'GET').toUpperCase();
+        if (url.endsWith('/configs/drift')) return json({ items: [] });
+        if (url.endsWith('/api/v1/me')) return json({ permissions: WRITE_PERMISSIONS });
+        if (url.includes('/history')) {
+          return json({
+            items: [
+              {
+                id: 'ver-0001',
+                sha256: 'abcdef0123456789',
+                parent_version_id: null,
+                author_player_id: 'player-1',
+                author_canonical_name: 'Ivan_Admin',
+                author_ip: null,
+                message: 'старая версия',
+                size: restored.length,
+                created_at: '2026-07-26T10:00:00.000Z',
+              },
+            ],
+          });
+        }
+        if (method === 'POST' && url.includes('/restore/')) {
+          afterRestore = true;
+          return json({ ok: true });
+        }
+        if (url.endsWith('/configs')) {
+          return json({
+            items: Object.entries(BODIES).map(([name, body]) => ({
+              name,
+              size: body.length,
+              sha256: `sha-${name}`,
+              behavior: 'hot_reload',
+              exists: true,
+            })),
+          });
+        }
+        const hit = Object.keys(BODIES).find((name) => url.endsWith(`/configs/${name}`));
+        if (hit) {
+          const content = hit === 'Server.cfg' && afterRestore ? restored : BODIES[hit];
+          return json({
+            name: hit,
+            content,
+            sha256: `sha-${hit}-${afterRestore}`,
+            behavior: 'hot_reload',
+          });
+        }
+        return Promise.resolve(new Response('not found', { status: 404 }));
+      }),
+    );
+    await renderPage();
+    await openFile('Server.cfg');
+    // @monaco-editor/react applies a new value to a read-only editor with setValue, which fires
+    // the change listener it subscribed with the previous render's onChange.
+    const staleOnChange = editorCapture.onChange;
+    await act(async () => {
+      screen.getByRole('tab', { name: 'История' }).click();
+    });
+    await clickButton('Восстановить');
+    await confirmDialog('Восстановить как новую версию');
+    await act(async () => {
+      staleOnChange?.(restored);
+    });
+
+    await act(async () => {
+      screen.getByText('MOTD.cfg').click();
+    });
+
+    expect(screen.queryByText('Открыть другой файл?')).not.toBeInTheDocument();
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-value', BODIES['MOTD.cfg']),
+    );
+  });
+});
+
+describe('ConfigsPage — открытый файл в адресе страницы и кнопка «Изменить»', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    vi.mocked(useSearchParams).mockImplementation(
+      () => new URLSearchParams() as unknown as ReturnType<typeof useSearchParams>,
+    );
+  });
+
+  it('открывает файл, названный в ?file=, без клика', async () => {
+    vi.mocked(useSearchParams).mockImplementation(
+      () => new URLSearchParams('file=MOTD.cfg') as unknown as ReturnType<typeof useSearchParams>,
+    );
+    installTwoFiles();
+    await renderPage();
+
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-value', BODIES['MOTD.cfg']),
+    );
+  });
+
+  it('пропускает ?file= с именем, которого нет в списке', async () => {
+    vi.mocked(useSearchParams).mockImplementation(
+      () => new URLSearchParams('file=Nope.cfg') as unknown as ReturnType<typeof useSearchParams>,
+    );
+    installTwoFiles();
+    await renderPage();
+    await screen.findByText('MOTD.cfg');
+
+    expect(screen.queryByTestId('monaco-stub')).not.toBeInTheDocument();
+  });
+
+  it('записывает открытый файл в адрес, чтобы его открыла перезагрузка или ссылка', async () => {
+    installTwoFiles();
+    await renderPage();
+    await openFile('Server.cfg');
+
+    expect(new URLSearchParams(window.location.search).get('file')).toBe('Server.cfg');
+  });
+
+  it('держит «Изменить» в полосе над редактором, а не в углу поверх текста', async () => {
+    installTwoFiles();
+    await renderPage();
+    await openFile('Server.cfg');
+
+    const edit = await screen.findByRole('button', { name: 'Изменить' });
+    const editor = screen.getByTestId('monaco-stub');
+    expect(screen.getByText('Файл открыт только для чтения.')).toBeInTheDocument();
+    expect(edit.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(edit.closest('.absolute')).toBeNull();
   });
 });

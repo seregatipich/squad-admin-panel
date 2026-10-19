@@ -19,8 +19,25 @@ describe('FileList', () => {
     expect(screen.getAllByRole('button')).toHaveLength(3);
     expect(screen.getByText('на лету')).toBeInTheDocument();
     expect(screen.getByText('рестарт')).toBeInTheDocument();
-    expect(screen.getByText('со следующим матчем')).toBeInTheDocument();
+    expect(screen.getByText('след. матч')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
+  });
+
+  it('shows whole file names so the LayerVoting*.cfg variants stay distinguishable', () => {
+    const voting: FileItem[] = [
+      'LayerVoting.cfg',
+      'LayerVotingLowPlayers.cfg',
+      'LayerVotingNight.cfg',
+    ].map((name) => ({ name, size: 1, sha256: 'x', behavior: 'rotation', exists: true }));
+    render(<FileList files={voting} selected={null} driftItems={[]} onSelect={vi.fn()} />);
+
+    for (const { name } of voting) {
+      const label = screen.getByText(name);
+      // Wrapped, never cut with an ellipsis: three names sharing a prefix must not collapse
+      // into the same "LayerVoting…".
+      expect(label).not.toHaveClass('truncate');
+      expect(label.closest('button')).toHaveAttribute('title', name);
+    }
   });
 
   it('explains each behaviour in a tooltip', () => {
