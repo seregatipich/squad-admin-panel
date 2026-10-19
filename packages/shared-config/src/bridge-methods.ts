@@ -126,6 +126,7 @@ export function resolveBridgeSocket(
   if (explicit) return explicit;
   return nodeEnv === 'production' ? BRIDGE_SOCKET_DEFAULT : BRIDGE_SOCKET_DISABLED;
 }
+
 export const BRIDGE_MAX_FRAME_BYTES = 16 * 1024 * 1024;
 
 export const SQUAD_APP_ID = 403240;
