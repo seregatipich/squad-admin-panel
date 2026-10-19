@@ -50,13 +50,14 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
    * Sends a server-wide message via RCON `AdminBroadcast`, routed through the
    * worker-rcon command queue. On success, records the broadcast in
    * `chat_messages` (scope: broadcast, source: panel) and writes an audit
-   * log entry. Requires the 'chat' squad permission.
+   * log entry. Requires the 'chat' squad permission and the `server:message` panel permission.
    */
   fast.post(
     '/api/v1/servers/:serverId/broadcast',
     {
       schema: { params: serverIdParams, body: messageBody },
       config: {
+        permissions: ['server:message'],
         squadPermissions: ['chat'],
         audit: { action: 'server.broadcast', resource: 'server' },
       },
@@ -103,13 +104,14 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
    * is identified by (`team_id`, `squadId`) since Squad numbers squads
    * per-team. The member set is read fresh on every call — nothing is
    * cached across requests — so repeated calls always reflect the current
-   * roster. Requires the 'chat' squad permission.
+   * roster. Requires the 'chat' squad permission and the `server:message` panel permission.
    */
   fast.post(
     '/api/v1/servers/:serverId/squads/:squadId/message',
     {
       schema: { params: squadParams, querystring: squadQuery, body: messageBody },
       config: {
+        permissions: ['server:message'],
         squadPermissions: ['chat'],
         audit: { action: 'server.squad_message', resource: 'server' },
       },
@@ -173,13 +175,14 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
    * message is also stored in `chat_messages` keyed on the ADDRESSEE
    * (scope: direct, source: panel), which is what makes it show up in the
    * target's card chat history; the author is recorded in the audit entry.
-   * Requires the 'chat' squad permission.
+   * Requires the 'chat' squad permission and the `server:message` panel permission.
    */
   fast.post(
     '/api/v1/servers/:serverId/players/:playerId/message',
     {
       schema: { params: playerMessageParams, body: playerMessageBody },
       config: {
+        permissions: ['server:message'],
         squadPermissions: ['chat'],
         audit: { action: 'server.player_message', resource: 'server' },
       },
