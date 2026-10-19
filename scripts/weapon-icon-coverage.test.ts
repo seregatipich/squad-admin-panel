@@ -17,6 +17,7 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import postgres from 'postgres';
 import { weaponIconSrc } from '../apps/web/src/lib/squad-assets.ts';
+import { weaponFamily } from '../apps/web/src/lib/weapon-families.ts';
 import {
   buildCoverageReport,
   CoverageInputError,
@@ -191,6 +192,32 @@ describe('buildCoverageReport', () => {
     assert.equal(report.classes[0]?.kind, 'resolved');
   });
 
+  it('counts the rows of gap classes with a family glyph in M6 and leaves M1 alone', () => {
+    const familyFor = (weapon: string) => (weapon === 'GapBig' ? 'rifle' : null);
+    const report = buildCoverageReport(rows, patterns, iconFor, 40, familyFor);
+    assert.deepEqual(report.glyph, { classes: 1, rows: 25, byFamily: { rifle: 25 } });
+    assert.equal(report.metrics.m1, 0.5);
+    // resolved 50 + glyph 25 of 100 non-pawn rows
+    assert.equal(report.metrics.m6, 0.75);
+    assert.equal(report.topGaps[0]?.family, 'rifle');
+    assert.equal(report.topGaps[1]?.family, undefined);
+    assert.match(
+      formatCoverageReport(report),
+      /^M6 {2}icon or family glyph +75\.0 % {2}\(75 \/ 100\)$/m,
+    );
+  });
+
+  it('never gives a glyph to a class with an icon, a pawn or an intentionally iconless class', () => {
+    const report = buildCoverageReport(rows, patterns, iconFor, 40, () => 'rifle');
+    assert.deepEqual(report.glyph, { classes: 2, rows: 30, byFamily: { rifle: 30 } });
+  });
+
+  it('without a family lookup, M6 equals M1', () => {
+    const report = buildCoverageReport(rows, patterns, iconFor);
+    assert.deepEqual(report.glyph, { classes: 0, rows: 0, byFamily: {} });
+    assert.equal(report.metrics.m6, report.metrics.m1);
+  });
+
   it('reports null metrics instead of dividing by zero', () => {
     const report = buildCoverageReport([], patterns, iconFor);
     assert.deepEqual(report.metrics, {
@@ -200,6 +227,7 @@ describe('buildCoverageReport', () => {
       m3: null,
       m4: null,
       m5: null,
+      m6: null,
     });
     assert.match(formatCoverageReport(report), /M1 .* n\/a/);
   });
@@ -211,6 +239,8 @@ describe('the frozen snapshot with the real matcher (issue #174)', () => {
     parseClassCsv(readFileSync(FIXTURE, 'utf8')),
     patterns,
     weaponIconSrc,
+    40,
+    weaponFamily,
   );
 
   it('has the totals of the stand data it was exported from', () => {
@@ -226,7 +256,37 @@ describe('the frozen snapshot with the real matcher (issue #174)', () => {
     // 7,457 rows resolved before #174; the 19 CAF and Browning classes add 1,374 and the two M4 M68 aliases 269.
     assert.deepEqual(report.totals.resolved, { classes: 155, rows: 9_100 });
     assert.equal(report.metrics.m1, 9_100 / 18_647);
-    assert.equal((report.metrics.m1 as number) >= 0.487, true);
+  });
+
+  // Ratchet: these floors are today's values. A change that lowers one (a removed
+  // icon or alias, a family rule that no longer matches) fails here; raise the
+  // floor in the same change that improves coverage.
+  it('does not let coverage drop below the recorded floors', () => {
+    assert.ok((report.metrics.m1 as number) >= 9_100 / 18_647, 'M1 dropped');
+    assert.ok((report.metrics.m2 as number) >= 155 / 568, 'M2 dropped');
+    assert.ok((report.metrics.m6 as number) >= 16_715 / 18_647, 'M6 dropped');
+  });
+
+  it('gives family glyphs to 273 of the gap classes and none to an intentionally iconless one', () => {
+    assert.deepEqual(report.glyph, {
+      classes: 273,
+      rows: 7_615,
+      byFamily: {
+        rifle: 4_902,
+        'vehicle-gun': 888,
+        launcher: 447,
+        sniper: 381,
+        smg: 287,
+        artillery: 263,
+        'machine-gun': 256,
+        grenade: 191,
+      },
+    });
+    for (const row of report.classes) {
+      if (row.kind === 'pawn' || row.kind === 'no-icon') {
+        assert.equal(weaponFamily(row.weapon), null, `${row.weapon} must not get a glyph`);
+      }
+    }
   });
 
   it('keeps the excluded classes in the gap list', () => {
@@ -247,7 +307,8 @@ describe('the frozen snapshot with the real matcher (issue #174)', () => {
     const text = formatCoverageReport(report);
     assert.match(text, /^M1 {2}rows, pawn classes excluded {6}48\.8 % {2}\(9,100 \/ 18,647\)$/m);
     assert.match(text, /^M5 {2}ceiling of M1 +92\.6 %$/m);
-    assert.match(text, /^ {4}433 {5}417 {5}16 {4}5\.3 % {2}BP_QBZ191_Optic_QMK171A$/m);
+    assert.match(text, /^M6 {2}icon or family glyph +89\.6 % {2}\(16,715 \/ 18,647\)$/m);
+    assert.match(text, /^ {4}433 {5}417 {5}16 {4}5\.3 % {2}BP_QBZ191_Optic_QMK171A {2}\[rifle\]$/m);
   });
 });
 
