@@ -15,6 +15,29 @@ const SIDECAR_CONTAINER_PREFIX = 'rnsquadjs-';
 
 type OrphanKind = 'configs' | 'saved' | 'container' | 'sidecar_container' | 'sidecar_dir';
 
+/**
+ * Most distinct server UUIDs one sweep may remove. A genuine orphan is the
+ * leftover of one failed delete, so a sweep that finds more is far likelier to
+ * be reading the wrong or a stale database than to be cleaning up (#209).
+ */
+export const ORPHAN_SWEEP_MAX_ORPHANS = 3;
+
+/** Why a sweep refused to delete anything; see {@link cleanupOrphans}. */
+export type OrphanSweepRefusalReason =
+  | 'no_known_servers'
+  | 'too_many_orphans'
+  | 'majority_orphaned';
+
+export interface OrphanSweepRefusal {
+  reason: OrphanSweepRefusalReason;
+  /** Rows in `servers` (soft-deleted ones included). */
+  known_servers: number;
+  /** Distinct server UUIDs found on the host across every dir and container kind. */
+  inventoried_uuids: number;
+  /** Distinct inventoried UUIDs with no `servers` row. */
+  orphan_uuids: number;
+}
+
 export interface CleanupResult {
   orphans_configs: string[];
   orphans_saved: string[];
@@ -29,6 +52,12 @@ export interface CleanupResult {
   removed_sidecar_containers: string[];
   removed_sidecar_dirs: string[];
   errors: Array<{ kind: OrphanKind; uuid: string; error: string }>;
+  /**
+   * Set when the sanity floor stopped the sweep: the `orphans_*` lists are
+   * still filled in, every `removed_*` list is empty and nothing was audited.
+   * `null` when the sweep ran normally.
+   */
+  refused: OrphanSweepRefusal | null;
 }
 
 export interface CleanupContext {
@@ -41,21 +70,51 @@ export interface CleanupContext {
 }
 
 /**
+ * Decides whether a sweep that found `orphanUuids` of `inventoriedUuids` host
+ * UUIDs, against a `servers` table of `knownServers` rows, looks like a real
+ * cleanup or like a database that does not describe this host.
+ */
+function refusalReason(
+  knownServers: number,
+  inventoriedUuids: number,
+  orphanUuids: number,
+): OrphanSweepRefusalReason | null {
+  if (orphanUuids === 0) return null;
+  if (knownServers === 0) return 'no_known_servers';
+  if (orphanUuids > ORPHAN_SWEEP_MAX_ORPHANS) return 'too_many_orphans';
+  if (orphanUuids > Math.max(1, Math.floor(inventoriedUuids / 2))) return 'majority_orphaned';
+  return null;
+}
+
+/**
  * Inventories the two panel data roots, the RNSquadJS sidecar config root, and
  * every squad-* / rnsquadjs-* container, and removes any UUID-named directory or
  * container whose UUID is **not** in the `servers` table (a soft-deleted server
  * keeps its row, and with it its data, for restore).
  *
- * Containers are stopped+rm'd through the bridge's allowlisted `container_stop` /
- * `container_rm`, which validate the `squad-{uuid}` / `rnsquadjs-{uuid}` names, so
- * a corrupted DB query cannot broaden the blast radius. A sidecar config dir holds
- * the server's plaintext RCON password, so an orphaned one must not outlive it.
+ * What bounds *which* things can be deleted: only the allowlisted roots are
+ * inspected (the bridge enforces this), only names matching the strict UUID
+ * regex are eligible, and containers go through the bridge's `container_stop` /
+ * `container_rm`, which accept only `squad-{uuid}` / `rnsquadjs-{uuid}` names.
+ * A sidecar config dir holds the server's plaintext RCON password, so an
+ * orphaned one must not outlive it.
+ *
+ * What bounds *how many*: "no `servers` row" is only evidence of an orphan if
+ * the database is the one that describes this host. An API pointed at an empty,
+ * test or stale database would otherwise see every server as an orphan (#209),
+ * so the sweep deletes nothing, logs a warning and returns `refused` when the
+ * database knows no servers at all, when more than
+ * {@link ORPHAN_SWEEP_MAX_ORPHANS} server UUIDs look orphaned, or when more than
+ * half of the inventoried UUIDs (at least two) do. UUIDs are counted once
+ * across all five kinds, so one deleted server is one orphan. A real mass
+ * cleanup is then a human decision.
  *
  * A bridge that omits the `sidecars` fields is treated as having no sidecars.
  *
- * Safe by construction: only the allowlisted roots are inspected (the bridge
- * enforces this), only names matching the strict UUID regex are eligible, and
- * the live `servers.id` set is queried in one statement before any deletion.
+ * @param ctx Database, bridge and logger the sweep runs against.
+ * @returns What was found and removed, or the refusal.
+ * @throws When the bridge inventory or the `servers` query fails; nothing has
+ *   been deleted at that point.
  */
 export async function cleanupOrphans(ctx: CleanupContext): Promise<CleanupResult> {
   const [{ configs, saved, sidecars: sidecarDirs }, { containers, sidecars: sidecarContainers }] =
@@ -83,6 +142,24 @@ export async function cleanupOrphans(ctx: CleanupContext): Promise<CleanupResult
   const orphansSidecarContainers = validSidecarContainers.filter((id) => !knownIds.has(id));
   const orphansSidecarDirs = validSidecarDirs.filter((id) => !knownIds.has(id));
 
+  const inventoried = new Set([
+    ...validConfigs,
+    ...validSaved,
+    ...validContainers,
+    ...validSidecarDirs,
+    ...validSidecarContainers,
+  ]);
+  const orphanUuids = [...inventoried].filter((id) => !knownIds.has(id));
+  const reason = refusalReason(knownIds.size, inventoried.size, orphanUuids.length);
+  const refused: OrphanSweepRefusal | null = reason
+    ? {
+        reason,
+        known_servers: knownIds.size,
+        inventoried_uuids: inventoried.size,
+        orphan_uuids: orphanUuids.length,
+      }
+    : null;
+
   const result: CleanupResult = {
     orphans_configs: orphansConfigs,
     orphans_saved: orphansSaved,
@@ -95,7 +172,16 @@ export async function cleanupOrphans(ctx: CleanupContext): Promise<CleanupResult
     removed_sidecar_containers: [],
     removed_sidecar_dirs: [],
     errors: [],
+    refused,
   };
+
+  if (refused) {
+    ctx.log.warn(
+      { ...refused, orphan_ids: orphanUuids },
+      'orphan sweep refused: the database does not look like it describes this host, nothing deleted',
+    );
+    return result;
+  }
 
   // Stop+rm orphan containers first so they release disk and RAM before their dirs are wiped.
   const removeContainer = async (
