@@ -15,7 +15,6 @@ const INTERN: RoleGrantDefinition = {
   canViewIps: false,
   canAssignRoles: false,
   canEditRoles: false,
-  canManageIssues: false,
   canManageBanSources: false,
   canManageIntegrations: false,
   canManageClans: false,
