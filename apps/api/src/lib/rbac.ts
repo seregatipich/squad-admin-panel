@@ -150,6 +150,7 @@ const PANEL_PERMS_GATED_BY_VIEW_IPS = gatedKeys('player:view_ips');
 const PANEL_PERMS_GATED_BY_VIEW_IPS_AND_EDIT = gatedKeys('player:manage_alt_detection');
 const PANEL_PERMS_GATED_BY_SQUAD_KICK = gatedKeys('mod:kick', 'mod:warn');
 const PANEL_PERMS_GATED_BY_SQUAD_BAN = gatedKeys('mod:ban_temp', 'mod:ban_perm', 'mod:unban');
+const PANEL_PERMS_GATED_BY_SQUAD_CHAT = gatedKeys('server:message');
 /**
  * Keys that change the host or the servers' files rather than moderate players.
  * `panel_access` alone does not grant them; the role also needs
@@ -181,6 +182,7 @@ const FLAG_GATES: ReadonlyArray<
   [PANEL_PERMS_GATED_BY_VIEW_IPS_AND_EDIT, (flags) => flags.canViewIps && flags.canEditRoles],
   [PANEL_PERMS_GATED_BY_SQUAD_KICK, (flags) => flags.squadPermissions.has('kick')],
   [PANEL_PERMS_GATED_BY_SQUAD_BAN, (flags) => flags.squadPermissions.has('ban')],
+  [PANEL_PERMS_GATED_BY_SQUAD_CHAT, (flags) => flags.squadPermissions.has('chat')],
   [PANEL_PERMS_GATED_BY_INFRASTRUCTURE, (flags) => flags.canManageInfrastructure],
 ];
 
@@ -220,7 +222,8 @@ type RoleFlagGates = Pick<
  *
  * The live-Squad gate: `mod:kick`/`mod:warn`/`mod:ban_temp`/`mod:ban_perm`/
  * `mod:unban` additionally require the role's live-Squad `kick`/`ban` permission
- * (`role_squad_permissions`), mirroring `localBanGuard` in `external-bans.ts`.
+ * (`role_squad_permissions`), mirroring `localBanGuard` in `external-bans.ts`, and
+ * `server:message` requires the live-Squad `chat` permission its routes also check.
  */
 function keyPassesFlagGates(key: PermissionKey, flags: RoleFlagGates): boolean {
   return FLAG_GATES.every(([keys, passes]) => !keys.has(key) || passes(flags));

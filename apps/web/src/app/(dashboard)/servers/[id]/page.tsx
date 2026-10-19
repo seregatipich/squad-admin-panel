@@ -147,7 +147,8 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
   });
   const { me } = useMe();
   const panelPermissions = me?.permissions ?? NO_PERMISSIONS;
-  const canChat = me?.squad_permissions?.includes('chat') ?? false;
+  const canChat =
+    (me?.squad_permissions?.includes('chat') ?? false) && hasPermission(me, 'server:message');
   const canSquadActions = me?.squad_permissions?.includes('forceteamchange') ?? false;
   const canChangeMap = me?.squad_permissions?.includes('changemap') ?? false;
   const canBan = me?.squad_permissions?.includes('ban') ?? false;
