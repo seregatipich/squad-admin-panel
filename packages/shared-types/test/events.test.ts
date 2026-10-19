@@ -1,7 +1,9 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   altBanEvasionSuspectedPayload,
+  banJoinRefusedPayload,
   bannameMatchedPayload,
+  banObservedPayload,
   EVENT_TYPES,
   eventEnvelope,
   externalBanMatchedPayload,
@@ -91,6 +93,44 @@ describe('externalban.matched payload schema', () => {
     };
     expect(externalBanMatchedPayload.safeParse(payload).success).toBe(true);
     expect(externalBanMatchedPayload.safeParse({ ...payload, extra: true }).success).toBe(false);
+  });
+});
+
+describe('ban.observed payload schema', () => {
+  const payload = {
+    steam_id64: '76561198012345678',
+    eos_id: '0002aaaa0002aaaa0002aaaa0002aaaa',
+    name: 'PlayerOne',
+    admin_label: 'N/A',
+    source: 'RCON',
+    interval: '4m',
+    expires_at: '2026-10-17T09:18:08.502Z',
+  };
+
+  it('accepts a complete payload, a permanent ban and rejects unknown keys', () => {
+    expect(banObservedPayload.safeParse(payload).success).toBe(true);
+    expect(banObservedPayload.safeParse({ ...payload, expires_at: null }).success).toBe(true);
+    expect(banObservedPayload.safeParse({ ...payload, extra: true }).success).toBe(false);
+  });
+
+  it('rejects a malformed platform id', () => {
+    expect(banObservedPayload.safeParse({ ...payload, steam_id64: '123' }).success).toBe(false);
+    expect(banObservedPayload.safeParse({ ...payload, eos_id: 'XYZ' }).success).toBe(false);
+  });
+
+  it('is validated by validatePayload for the registered event type', () => {
+    expect(validatePayload('ban.observed', payload).ok).toBe(true);
+    expect(validatePayload('ban.observed', { ...payload, interval: '' }).ok).toBe(false);
+  });
+});
+
+describe('ban.join_refused payload schema', () => {
+  it('accepts an EOS id and rejects anything else', () => {
+    const eosId = '0002aaaa0002aaaa0002aaaa0002aaaa';
+    expect(banJoinRefusedPayload.safeParse({ eos_id: eosId }).success).toBe(true);
+    expect(banJoinRefusedPayload.safeParse({ eos_id: eosId, extra: 1 }).success).toBe(false);
+    expect(banJoinRefusedPayload.safeParse({ eos_id: '76561198012345678' }).success).toBe(false);
+    expect(validatePayload('ban.join_refused', { eos_id: 'nope' }).ok).toBe(false);
   });
 });
 

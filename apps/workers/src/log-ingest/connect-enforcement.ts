@@ -3,6 +3,7 @@ import type { EventEnvelope } from '@squad/shared-types';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 import { handleAltBanConnect } from './alt-ban/store.js';
+import { handleBanObserved } from './ban-observation/store.js';
 import type { BannedIpRuleCache } from './banip/rules-cache.js';
 import { handleBannedIpConnect } from './banip/store.js';
 import type { BannedNameRuleCache } from './banname/rules-cache.js';
@@ -23,7 +24,7 @@ export interface EnforcementDeps {
 /**
  * Runs the moderation handlers that react to a log event: alt-ban evasion,
  * banned name, banned IP, external ban and the VIP expiry warning for a
- * `player.connected`.
+ * `player.connected`, and the ledger link of a `ban.observed`.
  *
  * The handlers act on the live server (kicks, warnings) and write ledger rows,
  * so they run only for an event seen for the first time. A replayed log line
@@ -46,6 +47,10 @@ export async function enforceOnNewEvent(
   const { db, redis, log, bannedNameCache, bannedIpCache, externalBanCache } = deps;
   const failed = (what: string) => (err: Error) => log.error({ err: err.message }, what);
 
+  if (event.type === 'ban.observed') {
+    handleBanObserved(db, { serverId, event }).catch(failed('ban observation handling failed'));
+    return;
+  }
   if (event.type !== 'player.connected') return;
 
   handleAltBanConnect(db, redis, event).catch(failed('alt-ban handling failed'));
