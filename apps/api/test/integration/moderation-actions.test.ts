@@ -1657,6 +1657,67 @@ describe('POST /api/v1/moderation-actions/:id/revert — EOS-keyed bans and exte
     ]);
   });
 
+  // Regression: the unban read the file, then wrote it back without a base digest. A line the game
+  // appended between the read and the write was overwritten, and the verify read (equal to the
+  // content just written) did not notice.
+  it('does not overwrite a line the game appended between the read and the write', async () => {
+    const serverId = await seedServer('Lost Update Revert Server');
+    const targetEos = EOS.replace(/^0002/, '0005');
+    const gameEos = EOS.replace(/^0002/, '0006');
+    const targetId = await seedPlayer(testSteamId(977210), 'LostUpdateTarget', targetEos);
+    const targetLine = `N/A Banned:${targetEos}:0 //perma\n`;
+    const gameLine = `N/A Banned:${gameEos}:0 //appended by the game\n`;
+    h.bridge.files.set(bansCfgPath(serverId), Buffer.from(targetLine, 'utf-8'));
+    const actionId = await seedBan(targetId, serverId, { ban_length: '0', ban_subject: 'eos' });
+    const actual = await vi.importActual<typeof import('../../src/routes/server-configs.js')>(
+      '../../src/routes/server-configs.js',
+    );
+    vi.mocked(writeVersion).mockImplementationOnce(async (...args) => {
+      h.bridge.files.set(bansCfgPath(serverId), Buffer.from(targetLine + gameLine, 'utf-8'));
+      return actual.writeVersion(...args);
+    });
+
+    const res = await revert(actionId);
+
+    expect(res.statusCode).toBe(200);
+    expect(writeVersion).toHaveBeenCalledTimes(2);
+    expect(h.bridge.files.get(bansCfgPath(serverId))?.toString('utf-8')).toBe(gameLine);
+  });
+
+  it('answers bans_cfg_conflict and keeps the ledger when the file keeps changing', async () => {
+    const serverId = await seedServer('Busy File Revert Server');
+    const targetEos = EOS.replace(/^0002/, '0007');
+    const targetId = await seedPlayer(testSteamId(977211), 'BusyFileTarget', targetEos);
+    const targetLine = `N/A Banned:${targetEos}:0 //perma\n`;
+    h.bridge.files.set(bansCfgPath(serverId), Buffer.from(targetLine, 'utf-8'));
+    const actionId = await seedBan(targetId, serverId, { ban_length: '0', ban_subject: 'eos' });
+    const actual = await vi.importActual<typeof import('../../src/routes/server-configs.js')>(
+      '../../src/routes/server-configs.js',
+    );
+    let appended = 0;
+    vi.mocked(writeVersion).mockImplementation(async (...args) => {
+      h.bridge.files.set(
+        bansCfgPath(serverId),
+        Buffer.from(`${targetLine}N/A Banned:${EOS}:${++appended} //game\n`, 'utf-8'),
+      );
+      return actual.writeVersion(...args);
+    });
+
+    try {
+      const res = await revert(actionId);
+
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({ error: 'bans_cfg_conflict' });
+      const [ban] = await h.db
+        .select({ revertedAt: moderationActions.revertedAt })
+        .from(moderationActions)
+        .where(eq(moderationActions.id, actionId));
+      expect(ban?.revertedAt).toBeNull();
+    } finally {
+      vi.mocked(writeVersion).mockImplementation(actual.writeVersion);
+    }
+  });
+
   it('removes the EOS line of a player who has no SteamID64 at all', async () => {
     const serverId = await seedServer('EOS Only Revert Server');
     const [row] = await h.db
@@ -1737,6 +1798,38 @@ describe('POST /api/v1/moderation-actions/:id/revert — EOS-keyed bans and exte
       ledger_only_reason: 'acknowledged',
       ledger_only_ack_by: actorId,
     });
+  });
+
+  // A nick/IP rule ban is enforced by the panel itself and never wrote a Bans.cfg line, so the
+  // external-server refusal does not apply to it.
+  it('still reverts a rule ban on an external server', async () => {
+    const serverId = await seedServer('External Rule Ban Server', 'external');
+    const targetId = await seedPlayer(testSteamId(977212), 'ExternalRuleBanTarget');
+    const [ruleBan] = await h.db
+      .insert(moderationActions)
+      .values({
+        playerId: targetId,
+        serverId,
+        actionType: 'name_ban',
+        authorPlayerId: actorId,
+        reason: 'bad nick',
+        context: { ban_subject: 'nick' },
+      })
+      .returning({ id: moderationActions.id });
+    if (!ruleBan) throw new Error('failed to seed rule ban');
+
+    const res = await revert(ruleBan.id);
+
+    expect(res.statusCode).toBe(200);
+    const rows = await h.db
+      .select({
+        actionType: moderationActions.actionType,
+        revertedAt: moderationActions.revertedAt,
+      })
+      .from(moderationActions)
+      .where(eq(moderationActions.playerId, targetId));
+    expect(rows.map((row) => row.actionType).sort()).toEqual(['name_ban', 'unban']);
+    expect(rows.find((row) => row.actionType === 'name_ban')?.revertedAt).not.toBeNull();
   });
 
   it('refuses an enforced ban on a soft-deleted external server as well', async () => {

@@ -25,6 +25,8 @@ import {
   requireSquadPermissionFor,
 } from '../lib/moderation-enforce.js';
 import { requestUser } from '../lib/request-user.js';
+import { hex, sha256 } from '../lib/server-configs/common.js';
+import { ConfigStaleBaseError } from '../lib/server-configs/write.js';
 import { type ReloadOutcome, writeVersion } from './server-configs.js';
 
 const LIMIT_MAX = 200;
@@ -335,7 +337,8 @@ async function readBansCfg(app: FastifyInstance, path: string): Promise<string |
  * Unbans a player on one server: removes their `Banned:` line(s) from that
  * server's `Bans.cfg` (read-verify-write, retried up to
  * {@link MAX_BANS_CFG_ATTEMPTS} times against a racing concurrent edit before
- * giving up), marks every active ban row for that player+server reverted,
+ * giving up; the write carries the digest of the content read, so a line the game
+ * appended in between is never overwritten), marks every active ban row for that player+server reverted,
  * inserts an `unban` ledger row and publishes its event envelope.
  *
  * The player's SteamID64 and EOS id are both matched: the panel bans by EOS id
@@ -432,15 +435,25 @@ export async function unbanPlayerOnServer(
         break;
       }
 
-      const writeResult = await writeVersion(
-        app,
-        serverId,
-        'Bans.cfg',
-        result.content,
-        `Unban ${playerIds.join(', ')}: ${params.reason}`,
-        params.actorPlayerId,
-        params.actorIp,
-      );
+      // The game appends to Bans.cfg on every ban and ignores the panel's lock. The base digest
+      // makes the write refuse when the file changed after the read above, instead of
+      // overwriting the game's line; the loop then reads the new content and tries again.
+      let writeResult: Awaited<ReturnType<typeof writeVersion>>;
+      try {
+        writeResult = await writeVersion(
+          app,
+          serverId,
+          'Bans.cfg',
+          result.content,
+          `Unban ${playerIds.join(', ')}: ${params.reason}`,
+          params.actorPlayerId,
+          params.actorIp,
+          { baseSha256: hex(sha256(current)) ?? undefined },
+        );
+      } catch (err) {
+        if (err instanceof ConfigStaleBaseError) continue;
+        throw err;
+      }
 
       // The verify read must equal what was written: that leaves no line for any of the
       // player's ids, and also catches an editor (or the game) re-adding one.
