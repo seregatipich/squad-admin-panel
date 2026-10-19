@@ -19,6 +19,14 @@ async function waitFor(probe: () => boolean | Promise<boolean>, timeoutMs = 8_00
   );
 }
 
+/** A stream entry's flat `[field, value, ...]` list as a map. */
+function fieldMap(fields: string[]): Map<string, string> {
+  const map = new Map<string, string>();
+  for (let i = 0; i + 1 < fields.length; i += 2)
+    map.set(fields[i] as string, fields[i + 1] as string);
+  return map;
+}
+
 describeIfRedis('runStreamConsumer against Redis', () => {
   const url = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379';
   const redis = new Redis(url);
@@ -156,6 +164,7 @@ describeIfRedis('runStreamConsumer against Redis', () => {
 
   it('dead-letters an entry whose handler keeps rejecting instead of retrying it forever', async () => {
     const stream = streamKey('poison');
+    const deadLetterStream = streamKey('poison-dlq');
     await redis.xadd(stream, '*', 'k', 'seed');
     let attempts = 0;
     const consumer = start(
@@ -164,20 +173,25 @@ describeIfRedis('runStreamConsumer against Redis', () => {
         throw new Error('poison payload');
       },
       async () => [stream],
-      { reclaimMinIdleMs: 20, reclaimIntervalMs: 20, maxDeliveries: 3 },
+      { reclaimMinIdleMs: 20, reclaimIntervalMs: 20, maxDeliveries: 3, deadLetterStream },
     );
     await waitFor(() => groupExists(stream));
     const poisonId = (await redis.xadd(stream, '*', 'k', 'poison')) as string;
+    // Entry ids are unique only per stream, so the record is matched on stream and id together.
+    const deadLetterRecord = async () =>
+      (await redis.xrange(deadLetterStream, '-', '+'))
+        .map(([, fields]) => fieldMap(fields))
+        .find((record) => record.get('stream') === stream && record.get('entry_id') === poisonId);
+    // An entry not yet read is not pending either, so a zero pending count alone would hold
+    // before the first delivery; the dead-letter record is the positive signal that it is done.
+    await waitFor(async () => (await deadLetterRecord()) !== undefined);
     await waitFor(async () => (await pendingCount(stream)) === 0);
     await consumer.stop();
 
     expect(attempts).toBe(3);
-    const dead = (await redis.xrevrange('events:dlq', '+', '-', 'COUNT', 200)).find(([, fields]) =>
-      fields.includes(poisonId),
-    );
-    expect(dead?.[1]).toEqual(
-      expect.arrayContaining(['stream', stream, 'reason', 'poison payload']),
-    );
+    const dead = await deadLetterRecord();
+    expect(dead?.get('deliveries')).toBe('3');
+    expect(dead?.get('reason')).toBe('poison payload');
   });
 
   it('skips an entry whose dedup marker exists, and marks a fresh one after handling it', async () => {

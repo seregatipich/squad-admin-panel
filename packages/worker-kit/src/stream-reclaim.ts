@@ -33,6 +33,10 @@ export interface ReclaimOptions {
   deadLetterStream?: string;
 }
 
+/**
+ * One dead-lettered entry. Entry ids are unique only within their stream, so a consumer of the
+ * dead-letter stream must identify a record by `stream` and `entry_id` together.
+ */
 export interface DeadLetterEntry {
   stream: string;
   group: string;
