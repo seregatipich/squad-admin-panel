@@ -40,12 +40,14 @@ These tables grow for the life of the installation. Each is either a record the 
 | Data | Why unbounded | Rough growth driver |
 |---|---|---|
 | `audit_log` | Append-only SHA-256 hash chain; `worker-audit-archiver` is a stub, so nothing archives or trims it | every audited request |
-| `config_versions` | Append-only history of every written config file | every config write |
+| `config_versions` | Append-only history of every written config file | every config write, and every changed file in an external server's config snapshot push (an unchanged push stores nothing) |
 | `bonus_transactions` | Economy ledger | every accrual and spend |
 | `moderation_actions`, `player_notes`, `player_reports` | Moderation record | moderator activity |
 | `player_name_history`, `player_ip_history`, `player_daily_presence`, `server_daily_stats`, per-player weapon, vehicle and kit statistics | Deduplicated or aggregated per player, bounded by the number of players | distinct players |
 | `player_api_tokens` | Revoked tokens are kept for the audit foreign key; the list endpoint returns the 50 newest revoked | token churn |
 | `remote_list_tokens` | Revoked tokens are kept for the audit trail | tokens an operator creates |
+| `config_snapshot_tokens` | Revoked tokens are kept for the audit trail; removed with the server row | tokens an operator creates for an external server |
+| `config_snapshot_state` | One row per external server, replaced by every push; removed with the server row | every config snapshot push (every 2 minutes per host) |
 | `chat_messages`, `combat_events`, `player_sessions` | Kept unless the opt-in window above is set | in-game chat volume, kills and damage, player joins |
 
 `audit_log` needs the archiver before it can be trimmed, because deleting rows breaks the hash chain that `scripts/verify-audit-chain.ts` verifies.

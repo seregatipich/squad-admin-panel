@@ -27,6 +27,7 @@ import {
 } from '@/components/ui';
 import { apiSend, describeHttpError } from '@/lib/api';
 import { parseWholeNumber } from '../../form-numbers';
+import { ConfigSnapshotSection } from './ConfigSnapshotSection';
 import { ConnectionSection } from './ConnectionSection';
 import {
   describeSettingsError,
@@ -324,6 +325,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
             onSaved={applyConnection}
           />
           <LogSourceSection serverId={id} />
+          <ConfigSnapshotSection serverId={id} />
         </>
       ) : (
         <GroupedList

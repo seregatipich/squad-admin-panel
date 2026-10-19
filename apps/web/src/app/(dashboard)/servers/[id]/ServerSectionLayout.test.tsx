@@ -133,16 +133,23 @@ describe('ServerSectionLayout', () => {
 });
 
 describe('ServerSectionLayout — внешний сервер', () => {
-  it('прячет файловые и контейнерные подразделы и помечает сервер бейджем', async () => {
-    // У внешнего сервера нет конфигов и контейнера — API отвечает на
-    // эти маршруты 409, поэтому вкладок быть не должно.
+  it('прячет контейнерный подраздел, оставляет конфиги и помечает сервер бейджем', async () => {
+    // У внешнего сервера нет контейнера — API отвечает на мониторинг 409, поэтому этой вкладки
+    // нет. Конфиги есть: копия с игрового хоста, только для чтения (#212).
     stubServerFetch('RAAS/AAS #1', 'external');
     await renderLayout();
     await waitFor(() => expect(screen.getByText('внешний')).toBeInTheDocument());
 
     const nav = screen.getByRole('navigation', { name: 'Разделы сервера' });
     const labels = Array.from(nav.querySelectorAll('a')).map((a) => a.textContent);
-    expect(labels).toEqual(['Обзор', 'Планировщик', 'События', 'Боевой лог', 'Настройки']);
+    expect(labels).toEqual([
+      'Обзор',
+      'Конфиги',
+      'Планировщик',
+      'События',
+      'Боевой лог',
+      'Настройки',
+    ]);
   });
 
   it('у контейнерного сервера показывает все подразделы и не вешает бейдж', async () => {
@@ -167,8 +174,8 @@ describe('ServerSectionLayout — внешний сервер', () => {
 
     const nav = screen.getByRole('navigation', { name: 'Разделы сервера' });
     const labels = Array.from(nav.querySelectorAll('a')).map((a) => a.textContent);
-    expect(labels).not.toContain('Конфиги');
     expect(labels).not.toContain('Мониторинг');
+    expect(labels).toContain('Конфиги');
     expect(labels).toContain('Обзор');
   });
 });

@@ -1,0 +1,13 @@
+# Runs squad-config-push@%i.service every 2 minutes (issue #212).
+[Unit]
+Description=Push Squad config snapshot (%i) to the panel every 2 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
+RandomizedDelaySec=15s
+AccuracySec=5s
+Unit=squad-config-push@%i.service
+
+[Install]
+WantedBy=timers.target
