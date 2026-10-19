@@ -1,3 +1,4 @@
+import { resolveBridgeSocket } from '@squad/shared-config';
 import { parsePrivateHostAllowlist } from '@squad/shared-types';
 import { z } from 'zod';
 import { isValidTrustProxy } from './lib/trust-proxy.js';
@@ -45,7 +46,9 @@ const envSchema = z
     SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(21600),
     SESSION_ABSOLUTE_TTL_SECONDS: z.coerce.number().int().positive().default(2592000),
     SESSION_TOUCH_THROTTLE_SECONDS: z.coerce.number().int().positive().default(60),
-    BRIDGE_SOCKET: z.string().default('/run/panel-host-bridge/bridge.sock'),
+    // Unset or blank resolves after parsing: the real socket in production, a
+    // path that can never connect anywhere else (#209; see resolveBridgeSocket).
+    BRIDGE_SOCKET: z.string().optional(),
     APP_DOMAIN: z.string().default('admin.localhost'),
     PANEL_PUBLIC_URL: z.url(),
     STEAM_API_KEY: z.string().optional(),
@@ -108,7 +111,11 @@ const envSchema = z
         message: 'PANEL_PUBLIC_URL must be an HTTPS origin in production',
       });
     }
-  });
+  })
+  .transform((config) => ({
+    ...config,
+    BRIDGE_SOCKET: resolveBridgeSocket(config.BRIDGE_SOCKET, config.NODE_ENV),
+  }));
 
 export type AppConfig = z.infer<typeof envSchema>;
 

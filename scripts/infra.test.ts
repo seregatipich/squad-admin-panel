@@ -365,6 +365,24 @@ for (const file of COMPOSE_FILES) {
       }
     });
 
+    it('names the bridge socket explicitly for every consumer, which no longer gets it by default outside production (#209)', () => {
+      const socketVariable: Record<string, string> = {
+        api: 'BRIDGE_SOCKET',
+        'worker-config-sync': 'PANEL_BRIDGE_SOCKET',
+        'worker-log-ingest': 'BRIDGE_SOCKET',
+        'worker-metrics-sampler': 'BRIDGE_SOCKET',
+        'worker-scheduler': 'PANEL_BRIDGE_SOCKET',
+      };
+      const services = stackOf(file).services;
+      for (const [name, variable] of Object.entries(socketVariable)) {
+        assert.equal(
+          environmentOf(services[name])[variable],
+          '/run/panel-host-bridge/bridge.sock',
+          `${name} must set ${variable}`,
+        );
+      }
+    });
+
     it('reads the host journal through the journal group as a supplementary group only', () => {
       const diagFlush = stackOf(file).services['worker-diag-flush'];
       assert.deepEqual(diagFlush?.group_add, ['998']);

@@ -5,6 +5,7 @@ import {
   BRIDGE_METHOD_POLICY,
   BRIDGE_METHODS,
   BRIDGE_SOCKET_DEFAULT,
+  BRIDGE_SOCKET_DISABLED,
   BRIDGE_STREAMING_METHODS,
   configFileClass,
   DEPOT_INIT_IMAGE,
@@ -14,6 +15,7 @@ import {
   PANEL_DATA_ROOT,
   PANEL_SAVED_ROOT,
   ROTATION_FILES,
+  resolveBridgeSocket,
   SERVER_CONTAINER_PREFIX,
   SERVER_CONTAINER_REGEX,
   SERVER_IMAGE,
@@ -171,5 +173,29 @@ describe('configFileClass', () => {
       const c = configFileClass(f);
       expect(['hot_reload', 'rotation', 'requires_restart']).toContain(c);
     }
+  });
+});
+
+describe('resolveBridgeSocket (#209)', () => {
+  it('returns the real socket only to a production process with nothing configured', () => {
+    expect(resolveBridgeSocket(undefined, 'production')).toBe(BRIDGE_SOCKET_DEFAULT);
+    expect(resolveBridgeSocket('  ', 'production')).toBe(BRIDGE_SOCKET_DEFAULT);
+  });
+
+  it.each(['development', 'test', undefined, ''])(
+    'returns the disabled socket outside production (NODE_ENV=%s)',
+    (nodeEnv) => {
+      expect(resolveBridgeSocket(undefined, nodeEnv)).toBe(BRIDGE_SOCKET_DISABLED);
+      expect(resolveBridgeSocket('', nodeEnv)).toBe(BRIDGE_SOCKET_DISABLED);
+    },
+  );
+
+  it('keeps an explicitly configured socket in every environment', () => {
+    expect(resolveBridgeSocket('/tmp/fake.sock', 'development')).toBe('/tmp/fake.sock');
+    expect(resolveBridgeSocket(BRIDGE_SOCKET_DEFAULT, 'production')).toBe(BRIDGE_SOCKET_DEFAULT);
+  });
+
+  it('points the disabled socket under a character device, where no socket can exist', () => {
+    expect(BRIDGE_SOCKET_DISABLED.startsWith('/dev/null/')).toBe(true);
   });
 });
