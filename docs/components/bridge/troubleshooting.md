@@ -48,6 +48,17 @@ sudo ls -ln /run/squad-panel/rnsquadjs /run/squad-panel/rnsquadjs/<uuid>
 - `chown sidecar dir ...` / `chmod sidecar root ...: operation not permitted`: the unit lacks `CAP_CHOWN`/`CAP_FOWNER` ([unit](README.md#systemd-unit)).
 - `forbidden: config.json for <uuid> has 2 links`: something hard-linked it; delete `config.json` and relaunch.
 
+## Who deleted this directory (or stopped this container)?
+
+Every destructive and state-changing RPC is in the bridge journal with the caller ([format](README.md#request-audit-log)). Search by the server UUID:
+
+```bash
+sudo journalctl -u panel-host-bridge -o cat --since "2026-10-19 00:00" \
+  | jq -c 'select(.msg=="rpc" and (.target // "" | contains("<server-uuid>")))'
+```
+
+Read the `done` record for `outcome` (`ok` means it ran) and `peer_uid`/`peer_user`/`peer_pid`. A `start` without a `done` means the daemon was killed mid-call. The stack's own services run as uid 1000 (the api as `API_UID`, 1000 or 0) with primary GID `panel`, and the operator's login user may also be uid 1000, so the uid alone does not identify the caller. `cat /proc/<peer_pid>/cgroup` while the process is alive: a `docker-<id>.scope` path is a container, `session-*.scope` is a shell on the host (the #209 case); `cat /proc/<peer_pid>/cmdline | tr '\0' ' '` shows the command. After the process is gone, `peer_pid` and the time window are the evidence. Records exist only for requests after this logging was installed; older history shows only `peer connected` / `disconnected`.
+
 ## `pnpm verify:audit-chain` reports a hash break
 
 An incident, not a bridge fault; follow [operations/troubleshooting](../../operations/troubleshooting.md#audit-log-shows-a-gap-or-hash-mismatch).
