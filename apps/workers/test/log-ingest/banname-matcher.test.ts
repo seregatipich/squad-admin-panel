@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { RegexMatchTimeoutError, type RegexRunner } from '@squad/shared-config/bounded-regex';
+import { describe, expect, it, vi } from 'vitest';
 import {
   type BannedNameRuleRow,
   compileBannedNameRules,
@@ -158,10 +159,10 @@ describe('catastrophic-backtracking regex rules (#62)', () => {
   // long flat chains such as `a*a*a*a*b` at compile time, and the vm timeout
   // (#62) is the backstop for what the screen allows. `a*a*a*b` passes the
   // screen (three overlapping repeats) but backtracks polynomially (~n^4
-  // unanchored); log lines do not cap a nickname, and 3 000 characters need
-  // trillions of steps, so only the vm timeout ends the match.
+  // unanchored). Log lines do not cap a nickname; at 250 characters one run
+  // takes seconds on any host, about a hundred times the production budget.
   const slowPattern = 'a*a*a*b';
-  const evilNickname = `${'a'.repeat(3_000)}!`;
+  const evilNickname = `${'a'.repeat(250)}!`;
 
   it('drops exponential-backtracking rules at compile time', () => {
     const compiled = compileBannedNameRules([
@@ -179,58 +180,192 @@ describe('catastrophic-backtracking regex rules (#62)', () => {
     expect(compiled.regex).toHaveLength(0);
   });
 
-  it('gives up on a runaway regex rule within the match timeout instead of blocking the event loop', () => {
-    const compiled = compileBannedNameRules([
-      rule({ id: 'evil', pattern: slowPattern, matchType: 'regex' }),
-    ]);
-
-    const started = Date.now();
-    const result = matchBannedNickname(evilNickname, compiled);
-    const elapsedMs = Date.now() - started;
-
-    expect(result).toBeNull();
-    expect(elapsedMs).toBeLessThan(REGEX_MATCH_TIMEOUT_MS * 10);
-  });
-
-  it('still evaluates the rules after a runaway regex rule', () => {
+  it('interrupts a runaway regex rule in the real vm sandbox on the production budgets', () => {
     const compiled = compileBannedNameRules([
       rule({ id: 'evil', pattern: slowPattern, matchType: 'regex' }),
       rule({ id: 'bang', pattern: '!$', matchType: 'regex' }),
     ]);
+    const timedOut: string[] = [];
 
-    expect(matchBannedNickname(evilNickname, compiled)).toMatchObject({ ruleId: 'bang' });
+    const started = performance.now();
+    const result = matchBannedNickname(evilNickname, compiled, {
+      onRegexTimeout: (id) => timedOut.push(id),
+    });
+    const elapsedMs = performance.now() - started;
+
+    expect(result).toMatchObject({ ruleId: 'bang' });
+    expect(timedOut).toEqual(['evil']);
+    // Unbounded, the first rule backtracks for seconds; the bound only proves
+    // it was cut short, leaving room for a late watchdog on a loaded host.
+    expect(elapsedMs).toBeLessThan(2_000);
+  });
+});
+
+// The budget tests drive the matcher with an injected clock and regex runner
+// so that they do not depend on host speed, load or run order (#207).
+describe('regex budgets with an injected clock and runner', () => {
+  const slowId = 'slow';
+
+  /** A runner whose `slowPattern` rules burn their whole budget on `clock`. */
+  function budgetBurningRunner(clock: { ms: number }, timeoutsSeen: number[] = []): RegexRunner {
+    return (regex, nickname, timeoutMs) => {
+      timeoutsSeen.push(timeoutMs);
+      if (regex.source !== 'a*a*a*b') return regex.test(nickname);
+      clock.ms += timeoutMs;
+      throw new RegexMatchTimeoutError();
+    };
+  }
+
+  it('treats a regex rule that exceeds its budget as not matching', () => {
+    const clock = { ms: 0 };
+    const compiled = compileBannedNameRules([
+      rule({ id: slowId, pattern: 'a*a*a*b', matchType: 'regex' }),
+    ]);
+
+    const result = matchBannedNickname('aaaa!', compiled, {
+      now: () => clock.ms,
+      runRegex: budgetBurningRunner(clock),
+    });
+
+    expect(result).toBeNull();
   });
 
   it('reports the rule that timed out so an operator can fix it', () => {
+    const clock = { ms: 0 };
     const compiled = compileBannedNameRules([
-      rule({ id: 'evil', pattern: slowPattern, matchType: 'regex' }),
+      rule({ id: slowId, pattern: 'a*a*a*b', matchType: 'regex' }),
     ]);
-    const timedOut: string[] = [];
+    const onRegexTimeout = vi.fn();
 
-    matchBannedNickname(evilNickname, compiled, { onRegexTimeout: (id) => timedOut.push(id) });
+    matchBannedNickname('aaaa!', compiled, {
+      onRegexTimeout,
+      now: () => clock.ms,
+      runRegex: budgetBurningRunner(clock),
+    });
 
-    expect(timedOut).toEqual(['evil']);
+    expect(onRegexTimeout).toHaveBeenCalledExactlyOnceWith(slowId);
+  });
+
+  it('still evaluates the rules after a runaway regex rule', () => {
+    const clock = { ms: 0 };
+    const compiled = compileBannedNameRules([
+      rule({ id: slowId, pattern: 'a*a*a*b', matchType: 'regex' }),
+      rule({ id: 'bang', pattern: '!$', matchType: 'regex' }),
+    ]);
+
+    const result = matchBannedNickname('aaaa!', compiled, {
+      now: () => clock.ms,
+      runRegex: budgetBurningRunner(clock),
+    });
+
+    expect(result).toMatchObject({ ruleId: 'bang' });
   });
 
   // Regression: every slow regex rule got its own full timeout, so N slow rules
   // blocked the event loop for N x 50 ms on each connect.
-  it('caps the time all regex rules together may take for one nickname', () => {
+  it('caps the CPU time all regex rules together may take for one nickname', () => {
     const slowRuleCount = 12;
+    const clock = { ms: 0 };
     const compiled = compileBannedNameRules(
       Array.from({ length: slowRuleCount }, (_, n) =>
-        rule({ id: `evil-${n}`, pattern: slowPattern, matchType: 'regex' }),
+        rule({ id: `evil-${n}`, pattern: 'a*a*a*b', matchType: 'regex' }),
       ),
     );
     const timedOut: string[] = [];
+    const timeoutsSeen: number[] = [];
 
-    const started = Date.now();
-    const result = matchBannedNickname(evilNickname, compiled, {
+    const result = matchBannedNickname('aaaa!', compiled, {
       onRegexTimeout: (id) => timedOut.push(id),
+      now: () => clock.ms,
+      runRegex: budgetBurningRunner(clock, timeoutsSeen),
     });
-    const elapsedMs = Date.now() - started;
 
     expect(result).toBeNull();
-    expect(elapsedMs).toBeLessThan(REGEX_TOTAL_BUDGET_MS + REGEX_MATCH_TIMEOUT_MS * 3);
-    expect(timedOut).toHaveLength(slowRuleCount);
+    expect(timeoutsSeen).toEqual(
+      Array.from(
+        { length: REGEX_TOTAL_BUDGET_MS / REGEX_MATCH_TIMEOUT_MS },
+        () => REGEX_MATCH_TIMEOUT_MS,
+      ),
+    );
+    expect(clock.ms).toBe(REGEX_TOTAL_BUDGET_MS);
+    expect(timedOut).toEqual(Array.from({ length: slowRuleCount }, (_, n) => `evil-${n}`));
+  });
+
+  it('caps a rule at the rounded-up remaining total budget', () => {
+    let clock = 0;
+    const timeoutsSeen: number[] = [];
+    const runRegex: RegexRunner = (_regex, _nickname, timeoutMs) => {
+      timeoutsSeen.push(timeoutMs);
+      clock += 129.6;
+      return false;
+    };
+    const compiled = compileBannedNameRules([
+      rule({ id: 'first', pattern: '^x', matchType: 'regex' }),
+      rule({ id: 'second', pattern: '^y', matchType: 'regex' }),
+    ]);
+
+    matchBannedNickname('aaaa!', compiled, { now: () => clock, runRegex });
+
+    expect(timeoutsSeen).toEqual([
+      REGEX_MATCH_TIMEOUT_MS,
+      Math.ceil(REGEX_TOTAL_BUDGET_MS - 129.6),
+    ]);
+  });
+
+  // Regression (#207 follow-up): the vm deadline is wall-clock, so a process
+  // paused longer than the budget made a legitimate rule time out and a banned
+  // name was let through. A timeout after the thread barely ran is retried.
+  it('does not let a banned name through when the process was paused during the match', () => {
+    const calls: number[] = [];
+    const runRegex: RegexRunner = (regex, nickname, timeoutMs) => {
+      calls.push(timeoutMs);
+      if (calls.length === 1) throw new RegexMatchTimeoutError();
+      return regex.test(nickname);
+    };
+    const compiled = compileBannedNameRules([
+      rule({ id: 'ban', pattern: '^\\[admin\\]', matchType: 'regex' }),
+    ]);
+    const onRegexTimeout = vi.fn();
+
+    const result = matchBannedNickname('[admin]Bob', compiled, {
+      onRegexTimeout,
+      now: () => 0,
+      runRegex,
+    });
+
+    expect(result).toMatchObject({ ruleId: 'ban' });
+    expect(onRegexTimeout).not.toHaveBeenCalled();
+    expect(calls).toEqual([REGEX_MATCH_TIMEOUT_MS, REGEX_MATCH_TIMEOUT_MS]);
+  });
+
+  it('skips the regex rules, reporting each, once the CPU budget is spent', () => {
+    const clock = { ms: 0 };
+    const compiled = compileBannedNameRules([
+      rule({ id: 'hog', pattern: 'a*a*a*b', matchType: 'regex' }),
+      rule({ id: 'second', pattern: '!$', matchType: 'regex' }),
+    ]);
+    const onRegexTimeout = vi.fn();
+    const runRegex: RegexRunner = () => {
+      clock.ms += REGEX_TOTAL_BUDGET_MS;
+      throw new RegexMatchTimeoutError();
+    };
+
+    const result = matchBannedNickname('aaaa!', compiled, {
+      onRegexTimeout,
+      now: () => clock.ms,
+      runRegex,
+    });
+
+    expect(result).toBeNull();
+    expect(onRegexTimeout.mock.calls.map(([id]) => id)).toEqual(['hog', 'second']);
+  });
+
+  it('rethrows a runner error that is not a timeout', () => {
+    const compiled = compileBannedNameRules([rule({ id: 'r', pattern: '^a', matchType: 'regex' })]);
+    const runRegex: RegexRunner = () => {
+      throw new TypeError('boom');
+    };
+
+    expect(() => matchBannedNickname('abc', compiled, { runRegex })).toThrow(TypeError);
   });
 });

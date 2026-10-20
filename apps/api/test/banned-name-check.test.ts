@@ -54,10 +54,12 @@ describe('findBannedNameRuleMatchBounded', () => {
   it('treats a regex rule that exceeds its budget as not matching and keeps checking the rest', () => {
     const onRegexTimeout = vi.fn();
     const calls: Array<[string, number]> = [];
+    let clock = 0;
     const runRegex: RegexRunner = (regex, nickname, timeoutMs) => {
       calls.push([regex.source, timeoutMs]);
-      if (regex.source === SLOW_BUT_ACCEPTED) throw new RegexMatchTimeoutError();
-      return regex.test(nickname);
+      if (regex.source !== SLOW_BUT_ACCEPTED) return regex.test(nickname);
+      clock += timeoutMs;
+      throw new RegexMatchTimeoutError();
     };
     const rules = [
       rule('slow', SLOW_BUT_ACCEPTED, 'regex'),
@@ -67,7 +69,7 @@ describe('findBannedNameRuleMatchBounded', () => {
 
     const matched = findBannedNameRuleMatchBounded(rules, SLOW_NICK, {
       onRegexTimeout,
-      now: () => 0,
+      now: () => clock,
       runRegex,
     });
 
@@ -77,6 +79,26 @@ describe('findBannedNameRuleMatchBounded', () => {
       [SLOW_BUT_ACCEPTED, REGEX_MATCH_TIMEOUT_MS],
       ['!$', REGEX_MATCH_TIMEOUT_MS],
     ]);
+  });
+
+  it('retries a rule that timed out while the process barely ran, so a pause does not let a banned name through', () => {
+    const onRegexTimeout = vi.fn();
+    const timeouts: number[] = [];
+    const runRegex: RegexRunner = (regex, nickname, timeoutMs) => {
+      timeouts.push(timeoutMs);
+      if (timeouts.length === 1) throw new RegexMatchTimeoutError();
+      return regex.test(nickname);
+    };
+
+    const matched = findBannedNameRuleMatchBounded([rule('ban', '!$', 'regex')], SLOW_NICK, {
+      onRegexTimeout,
+      now: () => 0,
+      runRegex,
+    });
+
+    expect(matched?.id).toBe('ban');
+    expect(onRegexTimeout).not.toHaveBeenCalled();
+    expect(timeouts).toEqual([REGEX_MATCH_TIMEOUT_MS, REGEX_MATCH_TIMEOUT_MS]);
   });
 
   it('caps a rule at the rounded-up remaining total budget when that is below the per-rule budget', () => {
