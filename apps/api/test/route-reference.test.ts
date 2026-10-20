@@ -93,7 +93,8 @@ function render(routes: RouteRecord[]): string {
 }
 
 describe('route reference', () => {
-  it('matches the registered routes', async () => {
+  // Booting every route plugin takes ~18 s on a busy host, above Vitest's 10 s default.
+  it('matches the registered routes', { timeout: 120_000 }, async () => {
     const generated = render(await collectRoutes());
     if (process.env.UPDATE_ROUTE_REFERENCE === '1') writeFileSync(REFERENCE, generated);
 
