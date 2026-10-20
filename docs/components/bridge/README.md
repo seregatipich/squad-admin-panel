@@ -57,6 +57,49 @@ sudo install -m 0755 bin/panel-host-bridge /usr/local/bin/panel-host-bridge   # 
 sudo systemctl restart panel-host-bridge.service
 ```
 
+## Request audit log
+
+Every RPC that changes host state writes two INFO records with `"msg":"rpc"` to the journal (`apps/bridge/internal/handlers/audit.go`, called from `serveConn`, where the SO_PEERCRED identity is known): `"phase":"start"` before the handler runs, so a crash or kill mid-call still leaves a trace, and `"phase":"done"` with the `outcome` and `duration_ms`. Read-only methods and unknown methods are not logged. Example (`directory_delete`, formatted):
+
+```json
+{"time":"2026-10-20T12:00:01Z","level":"INFO","msg":"rpc","phase":"done","outcome":"ok","duration_ms":4,"request_id":"c0ffee","method":"directory_delete","class":"destructive","peer_uid":1000,"peer_pid":4242,"peer_user":"operator","target":"/var/lib/squad-panel/configs/019dbaa5-1234-7abc-8def-0123456789ab"}
+```
+
+| Field | Meaning |
+|---|---|
+| `phase` | `start` or `done` (`done` only carries `outcome` and `duration_ms`) |
+| `outcome` | `ok`, or the RPC error code: `forbidden`, `invalid_args`, `not_found`, `runtime_error`, `timeout`, `internal`. A `done` record that never appears means the daemon died mid-call |
+| `class` | `destructive` or `mutating` |
+| `peer_uid`, `peer_pid`, `peer_user` | The caller, from `SO_PEERCRED`. Map the pid to a container with `cat /proc/<pid>/cgroup` while it is alive |
+| `request_id` | Ties the two records (and the client's own log) together |
+| `target` | What the call acts on; never content (see below) |
+
+Classification (the list is enforced by `audit_test.go`, which fails when a method in `BRIDGE_METHODS` or in the dispatcher is not classified):
+
+| Class | Methods | `target` |
+|---|---|---|
+| destructive | `directory_delete` | path |
+| destructive | `container_stop`, `container_rm` | container name |
+| destructive | `docker_prune` | empty |
+| destructive | `backup_restore` | `snapshot_id=<id>` |
+| destructive | `squad_log_retention_sweep` | `archive_server_ids=<count>` |
+| mutating | `file_atomic_write` | path (never the content) |
+| mutating | `ufw_rule` | `<action> <port>/<proto>` (never the comment) |
+| mutating | `container_run` | `server_id=<id> image=<image>` |
+| mutating | `container_run_rnsquadjs` | `server_id=<id>` (never `env`) |
+| mutating | `container_start` | container name |
+| mutating | `depot_update`, `backup_run`, `host_agent_restart` | empty |
+| read-only, not logged | `ping`, `host_info`, `host_metrics`, `file_read`, `file_read_stream`, `list_panel_dirs`, `list_squad_containers`, `container_inspect`, `container_inspect_batch`, `container_stats`, `container_stats_batch`, `container_logs_follow`, `backup_snapshots`, `panel_disk_usage`, `squad_log_list` | |
+
+A target has control characters replaced by `?` and is cut at 200 characters. A request is logged even when the bridge then rejects it (`"outcome":"forbidden"`), which shows attempts outside the allowlists. A new RPC method must be added to `methodClasses` in `audit.go` (see the [allowlist invariant](../../development/conventions.md#bridge-method-allowlist-invariant)).
+
+Read it:
+
+```bash
+sudo journalctl -u panel-host-bridge -o cat | jq -c 'select(.msg=="rpc")'
+sudo journalctl -u panel-host-bridge -o cat --since "2026-10-19 00:00" | jq -c 'select(.msg=="rpc" and .class=="destructive")'
+```
+
 ## Flows
 
 - **Install:** `container_inspect` (depot present) -> `depot_update` (streams steamcmd output, final `exit_code`) -> `ufw_rule add` x4 -> `container_run`; the status-reconciler then polls `container_inspect_batch` every 4 s.
@@ -67,6 +110,6 @@ sudo systemctl restart panel-host-bridge.service
 
 ## Testing
 
-Go unit tests: `cd apps/bridge && go vet ./... && go test -race -count=1 ./...` (Linux only; also `gofmt -l -s .` must print nothing and CI runs `govulncheck ./...`). They cover validators, wire framing, peer-cred rejection, error mapping, cancel frames / shutdown drain / request limit (`cmd/panel-host-bridge/resilience_test.go`), `directory_delete` and `panel_disk_usage` with stubbed `du`/`statfs`/`docker`. Filesystem-touching tests never use the real `/var/lib/squad-panel`: they point the unexported `panelDirRoots` at `t.TempDir()` via `useTempPanelDirRoots`, and `TestPanelDirRoots_ProductionDefaultsAreTheAllowlistedRoots` pins the production roots.
+Go unit tests: `cd apps/bridge && go vet ./... && go test -race -count=1 ./...` (Linux only; also `gofmt -l -s .` must print nothing and CI runs `govulncheck ./...`). They cover validators, wire framing, the request audit log (`handlers/audit_test.go`, `serveconn_test.go`), peer-cred rejection, error mapping, cancel frames / shutdown drain / request limit (`cmd/panel-host-bridge/resilience_test.go`), `directory_delete` and `panel_disk_usage` with stubbed `du`/`statfs`/`docker`. Filesystem-touching tests never use the real `/var/lib/squad-panel`: they point the unexported `panelDirRoots` at `t.TempDir()` via `useTempPanelDirRoots`, and `TestPanelDirRoots_ProductionDefaultsAreTheAllowlistedRoots` pins the production roots.
 
 API-side tests inline a fake bridge per file (`apps/api/test/install-ws.test.ts`, `server-logs.test.ts`, `bridge-heartbeat.test.ts`). The live-socket e2e [`bridge-rpc.e2e.test.ts`](../../../apps/api/test/e2e/bridge-rpc.e2e.test.ts) (`pnpm --filter @squad/api test:e2e`, needs a live bridge, Docker and `PANEL_TEST_URL`/`PANEL_TEST_COOKIE`) covers success and forbidden paths per method. Operator smoke after install: `sg panel -c 'bash scripts/verify-bridge.sh'`. Not automated: a real `depot_update` (needs Steam egress and ~25 min; CI stubs the image) and `host_agent_restart` (would kill the test connection). See [testing.md](../../development/testing.md).
