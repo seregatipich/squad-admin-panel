@@ -341,7 +341,9 @@ describe('production mode exposes no RCON channel (#75, audit 1045)', () => {
 
   it('starts when the legacy socket directory does not exist', async () => {
     process.env.PANEL_BRIDGE_MODE = 'production';
-    const missingDir = join(mkdtempSync(join(tmpdir(), 'panelbridge-index-')), 'no-such-dir');
+    const parentDir = mkdtempSync(join(tmpdir(), 'panelbridge-index-'));
+    socketDirs.push(parentDir);
+    const missingDir = join(parentDir, 'no-such-dir');
     process.env.PANEL_BRIDGE_SOCKET = join(missingDir, 'rcon.sock');
 
     const bridge = await startPanelBridge(makeContext(new EventEmitter(), vi.fn()));

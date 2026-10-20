@@ -30,8 +30,8 @@ export interface LayerTeams {
 }
 
 /**
- * layers: catalog of RCON-addressable Squad layers used by the rotation editor, the
- * current/next-map widget, and the rotation calendar.
+ * layers: catalog of RCON-addressable Squad layers used by the current/next-map widget and
+ * the manual «set next map» / «change map» actions.
  */
 export const layers = pgTable('layers', {
   id: uuid('id').primaryKey().notNull(),
