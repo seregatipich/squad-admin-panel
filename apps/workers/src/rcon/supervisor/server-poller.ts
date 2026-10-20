@@ -375,12 +375,13 @@ export abstract class ServerPoller {
     }
     this.fullPollPending = false;
     this.pollInFlight = true;
+    const client = this.client;
     try {
       const start = Date.now();
-      const rawPlayers = await this.client.exec('ListPlayers');
-      const rawSquads = await this.client.exec('ListSquads');
-      const rawInfo = await this.client.exec('ShowServerInfo').catch(() => '');
-      const rawNextMap = await this.client.exec('ShowNextMap').catch(() => '');
+      const rawPlayers = await client.exec('ListPlayers');
+      const rawSquads = await client.exec('ListSquads');
+      const rawInfo = await client.exec('ShowServerInfo').catch(() => '');
+      const rawNextMap = await client.exec('ShowNextMap').catch(() => '');
       const info = rawInfo ? parseServerInfo(rawInfo) : null;
       const nextMap = rawNextMap ? parseShowNextMap(rawNextMap) : null;
       this.parseGuard.inspectServerInfo(rawInfo, info);
@@ -433,12 +434,17 @@ export abstract class ServerPoller {
         }
         this.lastKitAccrualAt = pollAt;
         const { entries, firstSeen } = buildRoster(players, this.rosterFirstSeen, polledAt);
-        this.rosterFirstSeen = firstSeen;
-        await this.reconcileSessions(players, firstSeen, pollAt, playerIds);
-        this.disarmOutageCap();
-        this.resumingAfterOutage = false;
-        this.lastSuccessfulPollAt = pollAt;
-        await this.writePresenceMarker(pollAt);
+        // The database steps above can outlast the connection that supplied this roster. Once it
+        // is gone the outage cap owns the sessions (it may already have closed them), and this
+        // stale roster must neither reopen them nor move the last-observed instant.
+        if (this.client === client) {
+          this.rosterFirstSeen = firstSeen;
+          await this.reconcileSessions(players, firstSeen, pollAt, playerIds);
+          this.disarmOutageCap();
+          this.resumingAfterOutage = false;
+          this.lastSuccessfulPollAt = pollAt;
+          await this.writePresenceMarker(pollAt);
+        }
         await this.publisher.writeRoster(entries, polledAt);
       }
       if (squadsOk) await this.publisher.writeSquads(squads, polledAt);
