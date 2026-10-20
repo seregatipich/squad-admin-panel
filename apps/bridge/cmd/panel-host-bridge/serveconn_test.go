@@ -1,13 +1,18 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net"
+	"os"
 	"os/user"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -141,4 +146,85 @@ func TestServeConn_PeerResolutionFailureDoesNotPanic(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("serveConn did not return after peer resolution failed")
 	}
+}
+
+// rmRunner accepts every docker invocation, so container_rm succeeds without
+// a Docker daemon.
+type rmRunner struct{ blockingStreamRunner }
+
+// Regression for the #209 incident: a destructive RPC over a real socket must
+// leave a journal record that names the peer SO_PEERCRED resolved, while a
+// read-only call from the same peer leaves none.
+func TestServeConn_LogsDestructiveRPCWithPeerIdentity(t *testing.T) {
+	trustCurrentUser(t)
+	disp := &handlers.Dispatcher{Docker: runner.NewDocker(&rmRunner{})}
+	server, client := connectedPair(t)
+
+	var logs syncBuffer
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		serveConn(context.Background(), nil, slog.New(slog.NewJSONHandler(&logs, nil)), server, disp)
+	}()
+
+	name := "squad-019dbaa5-1234-7abc-8def-0123456789ab"
+	for _, req := range []rpc.Request{
+		{ID: "ping-1", Method: "ping"},
+		{ID: "rm-1", Method: "container_rm", Params: json.RawMessage(`{"name":"` + name + `"}`)},
+	} {
+		payload, _ := json.Marshal(req)
+		if err := rpc.WriteFrame(client, payload); err != nil {
+			t.Fatalf("write request: %v", err)
+		}
+		if _, err := rpc.ReadFrame(bufio.NewReader(client)); err != nil {
+			t.Fatalf("read response: %v", err)
+		}
+	}
+	_ = client.Close()
+	<-done
+
+	current, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rpcRecords []map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+		var rec map[string]any
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatalf("log line is not JSON: %q", line)
+		}
+		if rec["msg"] == "rpc" {
+			rpcRecords = append(rpcRecords, rec)
+		}
+	}
+	if len(rpcRecords) != 2 {
+		t.Fatalf("want a start and a done rpc record for container_rm only, got %v", rpcRecords)
+	}
+	for _, rec := range rpcRecords {
+		if rec["method"] != "container_rm" || rec["target"] != name || rec["peer_user"] != current.Username ||
+			rec["peer_uid"] != float64(os.Getuid()) || rec["peer_pid"] != float64(os.Getpid()) {
+			t.Errorf("unexpected record: %v", rec)
+		}
+	}
+	if rpcRecords[1]["outcome"] != "ok" {
+		t.Errorf("outcome = %v", rpcRecords[1]["outcome"])
+	}
+}
+
+// syncBuffer is a bytes.Buffer safe for the concurrent writes of slog.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }

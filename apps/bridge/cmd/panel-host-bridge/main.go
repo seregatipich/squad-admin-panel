@@ -476,7 +476,9 @@ func serveConn(ctx context.Context, drain <-chan struct{}, log *slog.Logger, con
 			// this response must not be refused as busy.
 			resp := func() rpc.Response {
 				defer finish()
-				return disp.Handle(reqCtx, &req, writeStream)
+				return handlers.Audited(log, peer, &req, func() rpc.Response {
+					return disp.Handle(reqCtx, &req, writeStream)
+				})
 			}()
 			writeResp(resp)
 		}(req)
