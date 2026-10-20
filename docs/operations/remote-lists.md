@@ -2,7 +2,7 @@
 
 A Squad server can pull its admin list and its ban lists from a URL instead of reading them from `Admins.cfg` / `Bans.cfg`. The panel serves both lists, so for a server that points at them **the panel writes neither file**. It works the same for container servers and for external servers, because nothing is written to the game host.
 
-Facts about the game side were read from a production server's configs and `SquadGame.log` and then tested on a Training server (game v10.6.2, 2026-10-17); how they were gathered and what is still unproven is in issue #196.
+Facts about the game side were read from a production server's configs and `SquadGame.log` and then tested on a Training server (game v10.6.2, 2026-10-17, with a connected test player on 2026-10-20); how they were gathered and what is still open is in issue #196.
 
 ## What the game does with the URLs
 
@@ -45,14 +45,14 @@ Both bodies use CRLF line endings, send `ETag` and answer `304` to `If-None-Matc
 The panel does not read `Bans.cfg`, and a remote ban never reaches it, so `worker-log-ingest` reads the game's own log instead ([flows](../components/workers/log-ingest/flows.md#ban-observations-196)):
 
 - `LogSquad: ADMIN COMMAND: ... Banned player ...` becomes a `ban.observed` event for every `AdminBan`, whoever sent it. A ban the panel issued is tied to its `moderation_actions` row (`context.game_observed_event_id`, `context.game_observed_at`), which also confirms the game applied it; no second ban row is created. A ban the panel did not issue (an in-game admin, another tool) stays an observation and is never published in the remote list.
-- `LogGameMode: Unable to PreLogin Player ... banned from server.` becomes a `ban.join_refused` event for a join the game refused because of a ban. It was captured for a ban held in `Bans.cfg`; the same line is expected for a remote-list ban but was not captured yet (experiment E8 of #196). The refused player never connects, so the join-time kick (`handleExternalBanConnect`) does not run for that attempt; it still runs for every player who does connect.
+- `LogGameMode: Unable to PreLogin Player ... banned from server.` becomes a `ban.join_refused` event for a join the game refused because of a ban. It was captured for a ban held in `Bans.cfg` (an `AdminBan` of an EOS-keyed player, [verified](#what-the-game-does-with-a-connected-player-training-experiments-2026-10-20)); the same line is expected for a remote-list ban, but the only remote-list join measured so far was after the list had been emptied, so the refusal itself is not captured (E8 of #196). The refused player never connects, so the join-time kick (`handleExternalBanConnect`) does not run for that attempt; it still runs for every player who does connect.
 
 Both appear in the events journal (kinds «Бан зафиксирован в логе игры» and «Вход забаненного отклонён игрой»). A ban that no one tries to join with leaves no `PreLogin` line, and a remote-list ban itself is logged only as the fetch receipt `Loaded N Unique Bans`, with no `ADMIN COMMAND` line, so the lists the panel publishes stay the record of what it asked the game to enforce. The ban shape of an in-game admin was not captured yet.
 
 ## Limits to know
 
-- A new ban reaches the game at the **next match start**: `AdminReloadServerConfig` re-fetches the admin list but not the ban lists (tested on Training). Kick the player right away (RCON `AdminKick`) and keep the kick-on-join enforcement of `worker-log-ingest`; do not expect the list alone to remove a connected player.
-- **An unreachable list lifts its bans.** When the URL answered 404, an empty body or too slowly at a match start, the game logged `Loaded 0 Unique Bans from Remote List` (tested on Training). Plan for the panel being down at a match start: the join-time enforcement above is the safety net, and the list should be served from the most available endpoint you have. Whether bans already in memory survive the failed fetch was not observed (it needs a joining player, issue #196 experiment E8).
+- A new ban reaches the game at the **next match start**: `AdminReloadServerConfig` re-fetches the admin list but not the ban lists (tested on Training). At that match start the game itself kicks a connected player whose id is in a remote list (`Kicking player: <name> ; Reason = `, empty reason, about 30 s after the list load; tested on Training with one player). Until then the list does nothing, so kick the player right away (RCON `AdminKick`) if the ban must act at once, and keep the kick-on-join enforcement of `worker-log-ingest` for players who connect between a ban and the next list load.
+- **An unreachable list lifts its bans.** When the URL answered 404, an empty body or too slowly at a match start, the game logged `Loaded 0 Unique Bans from Remote List` (tested on Training). Plan for the panel being down at a match start: the join-time enforcement above is the safety net, and the list should be served from the most available endpoint you have. Removing the URL (or the entry) is a complete unban at the next match start (tested: after the URL was removed and a match restarted the list loaded 0 bans and the player joined). Whether bans already in memory survive a *failed* fetch (as opposed to an emptied list) was not observed (issue #196, E8 and RL-1).
 - The admin list is read about every 5 minutes; a group name with a space or a `#` and an EOS-id admin were counted as loaded (4 of 4), but whether their permissions resolve was not checked. The panel only emits group names without spaces or `#`.
 - RNSquadJS reads only the local `Admins.cfg`. A server with the sidecar keeps the config-sync segment until the sidecar can read the remote list.
 - The URL is a credential: it ends up in the game's logs and config files. Keep the config file's permissions tight, revoke and recreate the token if the file leaks.
@@ -76,18 +76,47 @@ Run on the Training server only (game v10.6.2), empty of players throughout (`Li
 | Is there an RCON unban? | No. `ListCommands` has no unban command and `ShowCommandInfo AdminUnban` / `AdminUnbanById` answer `ERROR: ... is not a valid admin command`. Removing the line is the only way to unban a `Bans.cfg` entry. |
 | When is a changed `RemoteBanListHosts.cfg` applied? | At the next **match start**, with no restart: a URL appended to the file was fetched at the following `AdminRestartMatch` (`Remote Ban List: <url> Received`, `Loaded 0 Unique Bans` for a refused connection, logged as a `LogHttp` warning `ConnectionError`). `AdminReloadServerConfig` does not read the file, although the panel's `HOT_RELOAD_FILES` lists it. |
 
-**Not verifiable without a connected player** (a ban in memory needs an `AdminBan` of a real player, and the join check needs a real client)
+**Still open after the connected-player run** (see the next section for what it settled)
 
-- E1: the line the game writes for `AdminBan` with an EOS target, a Steam target and for an in-game admin; E3: whether the next ban rewrites the whole file from memory (resurrecting a line removed by hand) or appends; the append mode also decides whether a rename-replace of the file loses a later append.
-- E2 on the match-start side: whether the read at match start **replaces** the in-memory local ban list (a removed line is lifted at the next match start) or only adds to it (a lift then needs a restart). A restart certainly drops it, since the new process builds its list from the file.
-- E4 on the join side: whether an expired line still refuses a join; E-EOS: whether a join with an EOS-keyed line is refused (the `Unable to PreLogin Player ... banned from server` line); E8 for the remote list; the end-to-end revert checks of #199 and #200.
+- E1: the line the game writes for an `AdminBan` with an EOS target and for an in-game admin (the Steam-target form is verified); E3: whether the next ban rewrites the whole file from memory (resurrecting a line removed by hand) or appends, which also decides whether a rename-replace of the file loses a later append.
+- E4 on the join side: whether an expired line still refuses a join. E8 for the remote list: the `Unable to PreLogin` refusal on a fresh join and the effect of a *failed* fetch on bans already in memory. The end-to-end panel checks of #199 and #200.
 
 **Consequences for the panel**
 
-- `AdminReloadServerConfig` after a `Bans.cfg` write does not apply the change. The earliest effect is the next match start, and only if the game replaces its list there (unproven). The `unbanned_in_game: true` answer of the revert route and the `reload.applied` flag of a `Bans.cfg` write are weaker than their names suggest.
+- `AdminReloadServerConfig` after a `Bans.cfg` write does not apply the change. The effect comes at the next match start, where the game drops the in-memory ban of a removed line (verified on Training with a connected player, no server restart). The `unbanned_in_game: true` answer of the revert route and the `reload.applied` flag of a `Bans.cfg` write are weaker than their names suggest.
+- A ban made by the game from `AdminBan` is enforced by EOS id and is lifted by removing every `Bans.cfg` line of that id and waiting for the next match start; do not tell the operator the player is free earlier.
 - Do not use `AdminEndMatch` to trigger a match start on an empty server: Training stayed in `Match ended` with no map change for minutes. `AdminRestartMatch` starts a match at once.
 - Tooling that must observe a ban has the `ADMIN COMMAND` line of `AdminBan` and the `PreLogin` line of a refused join; nothing in the log shows a hand edit.
 
 Rollback of these experiments: `Bans.cfg` and `RemoteBanListHosts.cfg` were restored from `cp -a` backups (identical `sha256`, inode and mtime), the service was restarted once to drop any in-memory state, and the helper scripts were removed from the host.
+
+## What the game does with a connected player (Training experiments, 2026-10-20)
+
+Run on the Training server only (game v10.6.2) with one connected test player. Times are UTC, taken from the Training `SquadGame.log`; ids are masked as `<EOS>` and `<STEAM64>`. Issue references: #172, #196-#200.
+
+**Verified**
+
+| Question | Observation |
+|---|---|
+| E-EOS: is a `Bans.cfg` ban enforced by EOS id? | **Yes.** After RCON `AdminBan <STEAM64> 10m <reason>` the player was kicked at once (`Kicking player ... Reason = Banned from the server for 0 Day(s). Admin Reason: <reason>`) and `Bans.cfg` got `N/A Banned:<EOS>:<unix> //<reason>` (an EOS-keyed line for a Steam target). The next joins were refused with `LogGameMode: Unable to PreLogin Player <EOS> due to Unable to join, banned from server., ...` and `LogNet: PreLogin failure: Unable to join, banned from server.`; the client showed `Забанен на сервере за 0 Day(s). Причина администратора: <reason>`. The "0 Day(s)" wording is the game's, for a 10-minute ban. |
+| E1 (Steam target): which line does `AdminBan` write? | An EOS line, `N/A Banned:<EOS>:<unix> //<reason>`, same shape as the lines the game wrote on its own (Teamkill kicks). |
+| E1 (reload): does removing the line and `AdminReloadServerConfig` lift an active ban? | **No.** With a 1h ban active the line was removed and `AdminReloadServerConfig` run at 20:30:11; the join at 20:31:20 was still refused (`Unable to PreLogin ...`). |
+| E2: does the match-start read drop the in-memory ban? | **Yes.** After `AdminRestartMatch` at 20:31:27 (`ProcessServerTravel ?Restart`) the next login at 20:36:19 got `Join succeeded: <name>` at 20:36:26, with no server restart. A removed `Bans.cfg` line is lifted at the next match start. Only that one match start lay between the refused and the accepted join, but the login came about five minutes after it, so the exact moment of the drop within that window was not isolated. |
+| E8 / RL-5: what happens to a connected player whose id is in a remote list? | A test list URL (bare `<EOS>:0 //reason`) was appended to Training's `RemoteBanListHosts.cfg` and `AdminRestartMatch` run with the player connected: `Loaded 1 Unique Bans from Remote List: <url>` at 20:37:03, then `LogOnlineGame: Display: Kicking player: <name> ; Reason = ` (empty reason) at 20:37:32, about 30 s later, when the match had finished loading. The game kicks the connected player itself; the panel's own kick is not needed for that case. |
+| E8: unban latency of a remote list | With the URL removed and another `AdminRestartMatch`, the list loaded 0 bans and the player joined again: an unban by removing the entry is complete at the next match start. |
+| #172: what do the three squad actions answer? | By RCON, on an otherwise empty server (what the panel sends; the panel was not connected to Training, so the panel path itself is not verified): `AdminRemovePlayerFromSquadById 0` replies `Player <name> was removed from squad` and `ListPlayers` shows `Squad ID: N/A`; `AdminForceTeamChangeById 0` replies `Forced team change for player 0. [...]` and `ListPlayers` shows Team 1 -> Team 2, no squad and a new role; `AdminDisbandSquad 1 1` replies `Remote admin disbanded squad 1 on team 1, named "Squad 1"` and the member shows `Squad ID: N/A`; `AdminDisbandSquad 2 1` on a team without that squad replies `Error: Indexed Squad not found`. The team argument of `AdminDisbandSquad` must be the squad's actual team (the player had moved back to team 1 by then). |
+
+**Not measured**
+
+- Whether a remote-list ban produces the `Unable to PreLogin` refusal on a fresh join: the player was kicked at match start and re-joined only after the list was emptied.
+- E1 for an EOS target and an in-game admin; E3 (append or rewrite); E4 on the join side; whether a repeated `AdminForceTeamChangeById` flips the player back; the panel-to-game path of the squad actions.
+
+**Consequences for the panel**
+
+- The `Bans.cfg` unban of the panel is real but late: removing the line is the whole unban, and the game applies it at the next match start without a restart. The wording of the player-card notice («Бан снят в панели, игра применит это при старте матча») is accurate.
+- A remote-list ban on a connected player needs no separate kick from the panel after the next match start; before it, only an RCON kick removes the player.
+- The `PreLogin` line is the observable proof of a ban refusing a join, for an EOS-keyed `Bans.cfg` line; `ban.join_refused` is therefore real for that case.
+
+Rollback of these experiments: Training's `Bans.cfg` and `RemoteBanListHosts.cfg` were restored to their original `sha256` (prefixes `3614620e` and `91d650cb`), the test list server was stopped, and the helper scripts and backup copies were deleted.
 
 See also: [config-sync](../components/workers/config-sync/README.md), [API](../components/api/api.md), [route reference](../components/api/route-reference.md).
