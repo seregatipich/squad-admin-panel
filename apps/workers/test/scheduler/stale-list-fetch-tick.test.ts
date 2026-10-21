@@ -14,8 +14,8 @@ function makeServer(overrides: Partial<StaleListFetchServer> = {}): StaleListFet
     serverName: 'Training',
     lastFetchedAt: new Date('2026-10-21T08:00:00.000Z'),
     ageMs: 4 * 3_600_000,
-    windowMs: 100 * 60_000,
-    windowSource: 'matches',
+    latestMatchStartedAt: new Date('2026-10-21T11:40:00.000Z'),
+    listOnlyBans: 3,
     ...overrides,
   };
 }

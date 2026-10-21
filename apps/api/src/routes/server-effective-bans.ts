@@ -20,8 +20,8 @@ const adoptBody = z.object({
  * ledger bans plus the bans the game's log shows that the panel did not write (see
  * `loadEffectiveBans` for the sources and what the view cannot know), and the one write on it,
  * adopting an unmanaged ban into the ledger. The view also carries `stale_fetch`, the warning that
- * the server's game stopped fetching the published ban list (issue #196, S6): bans that live only
- * in the list may not be enforced in the current match.
+ * the server's game missed the list fetch of its latest match start (issue #196, S6) while bans
+ * live only in the list: they may not be enforced in the current match.
  */
 const serverEffectiveBansRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -52,10 +52,11 @@ const serverEffectiveBansRoutes: FastifyPluginAsync = async (app) => {
         log_observation: logObservation,
         stale_fetch: staleness && {
           stale: staleness.stale,
+          overdue: staleness.overdue,
           last_fetched_at: staleness.lastFetchedAt.toISOString(),
           age_seconds: Math.floor(staleness.ageMs / 1000),
-          window_seconds: Math.floor(staleness.windowMs / 1000),
-          window_source: staleness.windowSource,
+          latest_match_started_at: staleness.latestMatchStartedAt?.toISOString() ?? null,
+          list_only_bans: staleness.listOnlyBans,
         },
         bans: entries.map((entry) => ({
           state: entry.state,
