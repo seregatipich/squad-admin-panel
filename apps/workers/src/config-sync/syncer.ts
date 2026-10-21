@@ -1,10 +1,12 @@
 import type { BridgeClient } from '@squad/bridge-client';
 import {
   type AdminsCfgSyncTransaction,
+  auditLog,
   type DatabaseClient,
   shouldSkipAdminsCfgWrite,
   withAdminsCfgServerLock,
 } from '@squad/db';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 import { type AuditEntry, appendWorkerAuditInSavepoint } from './audit.js';
@@ -59,6 +61,32 @@ export interface SyncResult {
  * list keeps in `Admins.cfg`, so nothing the list revokes is still granted by the local file.
  */
 const EMPTY_MANAGED_SEGMENT = buildManagedSegment({ roles: [], admins: [] });
+
+/**
+ * Whether the newest write of the server's managed segment was the cleanup of a server that pulls
+ * the admin list (`context.cleanup = 'remote_list'` on its `admins_cfg.synced` audit row). While
+ * that holds, the segment in the file is empty because the panel emptied it, not because someone
+ * edited it, so it is the panel's to refill once the server stops pulling. Any later write
+ * (a normal sync, a forced one, the refill itself) ends it.
+ */
+async function lastWriteWasRemoteListCleanup(
+  db: AdminsCfgSyncTransaction,
+  serverId: string,
+): Promise<boolean> {
+  const [latest] = await db
+    .select({ context: auditLog.context })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.targetType, 'server'),
+        eq(auditLog.targetId, serverId),
+        inArray(auditLog.actionType, ['admins_cfg.synced', 'admins_cfg.force_synced']),
+      ),
+    )
+    .orderBy(desc(auditLog.id))
+    .limit(1);
+  return (latest?.context as { cleanup?: unknown } | undefined)?.cleanup === 'remote_list';
+}
 
 export function adminsCfgPath(serverId: string): string {
   return `/var/lib/squad-panel/configs/${serverId}/ServerConfig/Admins.cfg`;
@@ -135,7 +163,10 @@ export interface SyncOptions {
  * granting rights the list has revoked: the first sync that finds a non-empty segment writes it
  * empty (one cleanup write, result `wrote`), every later one finds it empty and reports
  * `skipped` without writing. The status key reads `unknown` in both cases, so no stale drift
- * banner outlives the switch. Reads via bridge.fileRead, splices the segment,
+ * banner outlives the switch. When the server stops pulling (the pull evidence lapses), the
+ * segment cleared by that cleanup would leave the game with neither the list nor the local
+ * entries, so the next passive sweep writes it back (see `refillsCleanedSegment`; audit
+ * `context.restored = 'remote_list_lapsed'`). Reads via bridge.fileRead, splices the segment,
  * writes atomically via bridge.fileAtomicWrite only if the hash differs
  * (or forceWrite=true). Publishes status to Redis. On success, queues the
  * audit_log row `admins_cfg.synced` (or `admins_cfg.force_synced`), and on a
@@ -227,12 +258,24 @@ async function syncServerAdminsCfgLocked(
     : currentHash !== target.hash;
   const isPassiveCheck =
     opts.mode === 'passive' || (opts.mode === undefined && opts.reason === 'drift_check');
+  // A server that stopped pulling after the cleanup emptied its segment has neither the list nor
+  // the local entries; the passive sweep refills the segment instead of waiting for a role event
+  // or a forced sync. A segment emptied by hand, or any other drift, is not covered.
+  const refillsCleanedSegment =
+    !pulledList &&
+    isPassiveCheck &&
+    located !== null &&
+    currentHash === EMPTY_MANAGED_SEGMENT.hash &&
+    generated.hash !== EMPTY_MANAGED_SEGMENT.hash &&
+    (await lastWriteWasRemoteListCleanup(db, serverId));
   // Passive sweeps detect drift but do NOT auto-correct — the spec
   // (§2.7.6) wants the operator to be alerted with a Force-sync button
   // rather than have the worker silently overwrite manual edits. Active
   // mutations (role.update, player.role.assign, …) and explicit
   // force_sync requests still write.
-  const needsWrite = pulledList ? hasDrift : opts.forceWrite || (!isPassiveCheck && hasDrift);
+  const needsWrite = pulledList
+    ? hasDrift
+    : opts.forceWrite || (!isPassiveCheck && hasDrift) || refillsCleanedSegment;
 
   if (!needsWrite) {
     if (pulledList) {
@@ -341,6 +384,7 @@ async function syncServerAdminsCfgLocked(
       groups_count: generated.groupsCount,
       admins_count: generated.adminsCount,
       ...(pulledList ? { cleanup: 'remote_list' } : {}),
+      ...(refillsCleanedSegment ? { restored: 'remote_list_lapsed' } : {}),
       ...(reload ? { reload } : {}),
     },
   });

@@ -59,6 +59,8 @@ describe('bans-drift-report with a migrated database', { skip: !DATABASE_URL }, 
   let copiesDir: string;
   let serverWithCopy: string;
   let serverWithoutCopy: string;
+  let serverPullingList: string;
+  let serverLapsedList: string;
 
   before(async () => {
     const base = new URL(DATABASE_URL as string);
@@ -85,9 +87,13 @@ describe('bans-drift-report with a migrated database', { skip: !DATABASE_URL }, 
     copiesDir = mkdtempSync(path.join(tmpdir(), 'bans-drift-'));
     serverWithCopy = '019e2000-0000-7000-8000-0000000000a1';
     serverWithoutCopy = '019e2000-0000-7000-8000-0000000000a2';
+    serverPullingList = '019e2000-0000-7000-8000-0000000000a3';
+    serverLapsedList = '019e2000-0000-7000-8000-0000000000a4';
     for (const [id, slug] of [
       [serverWithCopy, 'drift-with-copy'],
       [serverWithoutCopy, 'drift-without-copy'],
+      [serverPullingList, 'drift-pulling-list'],
+      [serverLapsedList, 'drift-lapsed-list'],
     ] as const) {
       await sql`INSERT INTO servers (id, display_name, slug, runtime) VALUES (${id}, ${slug}, ${slug}, 'container')`;
     }
@@ -105,6 +111,18 @@ describe('bans-drift-report with a migrated database', { skip: !DATABASE_URL }, 
         steam: '76561198000000773',
         eos: '0002d8c200e54d8f8ec2706a6af5cccc',
         name: 'Clean',
+      },
+      {
+        id: '019e2000-0000-7000-8000-0000000000b4',
+        steam: '76561198000000774',
+        eos: '0002d8c200e54d8f8ec2706a6af5dddd',
+        name: 'ListPulling',
+      },
+      {
+        id: '019e2000-0000-7000-8000-0000000000b5',
+        steam: '76561198000000775',
+        eos: '0002d8c200e54d8f8ec2706a6af5eeee',
+        name: 'ListLapsed',
       },
     ];
     for (const player of players) {
@@ -126,6 +144,25 @@ describe('bans-drift-report with a migrated database', { skip: !DATABASE_URL }, 
     await ban(players[1]?.id as string, serverWithCopy, false, { ban_length: '0' });
     await ban(players[2]?.id as string, serverWithCopy, true, { ban_length: '0' });
     await ban(players[2]?.id as string, serverWithoutCopy, false, { ban_length: '0' });
+    // Bans held only by the published list: no line in the file, by design, while the server pulls.
+    await ban(players[3]?.id as string, serverPullingList, false, {
+      ban_length: '0',
+      enforced_via: 'remote_list',
+    });
+    await ban(players[4]?.id as string, serverLapsedList, false, {
+      ban_length: '0',
+      enforced_via: 'remote_list',
+    });
+    const token = async (id: string, serverId: string, fetchedAgoMinutes: number) => {
+      await sql`INSERT INTO remote_list_tokens (id, kind, server_id, label, token_hash, last_fetched_at)
+        VALUES (${id}, 'bans', ${serverId}, 'drift-test', ${`hash-${id}`},
+                now() - make_interval(mins => ${fetchedAgoMinutes}))`;
+    };
+    await token('019e2000-0000-7000-8000-0000000000c1', serverPullingList, 1);
+    await token('019e2000-0000-7000-8000-0000000000c2', serverLapsedList, 4 * 60);
+    for (const id of [serverPullingList, serverLapsedList]) {
+      writeFileSync(path.join(copiesDir, `${id}.cfg`), '// no ban lines\n');
+    }
     writeFileSync(
       path.join(copiesDir, `${serverWithCopy}.cfg`),
       `N/A Banned:${EOS}:0 //perma\n// kept\nBanned:76561198000099999:0 // other\n`,
@@ -157,7 +194,12 @@ describe('bans-drift-report with a migrated database', { skip: !DATABASE_URL }, 
     );
     assert.doesNotMatch(result.stdout, /player=019e2000-0000-7000-8000-0000000000b3/);
     assert.match(result.stdout, new RegExp(`SKIPPED drift-without-copy \\(${serverWithoutCopy}`));
-    assert.match(result.stdout, /total findings: 2 \(read-only; nothing was changed\)/);
+    assert.match(
+      result.stdout,
+      /active_but_line_missing ban=\S+ player=019e2000-0000-7000-8000-0000000000b5/,
+    );
+    assert.doesNotMatch(result.stdout, /player=019e2000-0000-7000-8000-0000000000b4/);
+    assert.match(result.stdout, /total findings: 3 \(read-only; nothing was changed\)/);
 
     const after =
       await sql`SELECT count(*)::int AS n, count(reverted_at)::int AS reverted FROM moderation_actions`;

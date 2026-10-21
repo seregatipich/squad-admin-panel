@@ -155,8 +155,13 @@ const remoteListsRoutes: FastifyPluginAsync = async (app) => {
 
       // A bound token's `last_fetched_at` is the evidence that the server pulls the list, so only
       // a fetch from the server's own address is recorded; a URL holder elsewhere gets the list
-      // but cannot make the panel believe the server pulls it.
-      if (token.serverId === null || (await isFetchFromServer(app.db, token.serverId, req.ip))) {
+      // but cannot make the panel believe the server pulls it. It is recorded after the list
+      // rendered: a fetch the panel answered with a 500 delivered nothing, so it is no pull.
+      const countsAsPull =
+        token.serverId === null || (await isFetchFromServer(app.db, token.serverId, req.ip));
+      const body =
+        kind === 'admins' ? await renderAdminsList(app) : await renderBansList(app, token.serverId);
+      if (countsAsPull) {
         await app.db
           .update(remoteListTokens)
           .set({ lastFetchedAt: new Date() })
@@ -167,9 +172,6 @@ const remoteListsRoutes: FastifyPluginAsync = async (app) => {
           'remote list fetched by a client that is not the bound server; not counted as a pull',
         );
       }
-
-      const body =
-        kind === 'admins' ? await renderAdminsList(app) : await renderBansList(app, token.serverId);
       const etag = computeEtag(body);
       void reply.header('cache-control', 'private, no-cache');
       void reply.header('etag', etag);

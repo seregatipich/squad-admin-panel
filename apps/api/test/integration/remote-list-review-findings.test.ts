@@ -113,14 +113,16 @@ function okOutcome(): WorkerRconCommandOutcome {
   } as WorkerRconCommandOutcome;
 }
 
-function playerNotFoundOutcome(): WorkerRconCommandOutcome {
+function playerNotFoundOutcome(
+  detail = 'ERROR: Unable to find player with name or id (offline)',
+): WorkerRconCommandOutcome {
   return {
     attempted: true,
     ok: false,
     requestId: 'req-review',
     reason: 'game_rejected',
     code: 'player_not_found',
-    detail: 'ERROR: Unable to find player with name or id (offline)',
+    detail,
     via: 'worker-rcon',
   };
 }
@@ -334,6 +336,24 @@ describe('"server is pulling" cannot be faked by a holder of the URL', () => {
       .where(eq(remoteListTokens.id, token.id));
     expect(row?.lastFetchedAt).toBeInstanceOf(Date);
   });
+
+  it('does not count a fetch whose list failed to render, and counts the next one that is served', async () => {
+    const serverId = await seedServer('Render Failure');
+    const token = await createToken('admins', serverId);
+
+    const failing = vi.spyOn(h.db, 'execute').mockRejectedValue(new Error('snapshot failed'));
+    const failed = await fetchList('admins.cfg', token.token, '172.18.0.5');
+    failing.mockRestore();
+    expect(failed.statusCode).toBe(500);
+    expect((await listState(serverId)).admins).toEqual({
+      token_count: 1,
+      last_fetched_at: null,
+      pulling: false,
+    });
+
+    expect((await fetchList('admins.cfg', token.token, '172.18.0.5')).statusCode).toBe(200);
+    expect((await listState(serverId)).admins.pulling).toBe(true);
+  });
 });
 
 describe('switches and tokens need the permission that guards the list file', () => {
@@ -479,6 +499,26 @@ describe('banning a player who is not on a server that pulls the ban list', () =
       reply_code: 'player_not_found',
     });
     expect((await fetchList('bans.cfg', token.token)).body).toContain(`${target.eosId}:`);
+  });
+
+  it('still fails when the kick says the player id is malformed, and records no ban', async () => {
+    const serverId = await seedServer('Malformed Id Ban', { bansVia: true });
+    const token = await createToken('bans', serverId);
+    await fetchList('bans.cfg', token.token);
+    vi.mocked(sendRconCommandViaWorker).mockResolvedValue(
+      playerNotFoundOutcome('Player Id is incorrect'),
+    );
+
+    const target = await seedPlayer();
+    const res = await postBan(target.id, serverId);
+    expect(res.statusCode).toBeGreaterThanOrEqual(400);
+    expect(
+      await h.db
+        .select({ id: moderationActions.id })
+        .from(moderationActions)
+        .where(eq(moderationActions.playerId, target.id)),
+    ).toEqual([]);
+    expect((await fetchList('bans.cfg', token.token)).body).not.toContain(`${target.eosId}:`);
   });
 
   it('still fails an AdminBan of an offline player on a server that does not pull', async () => {

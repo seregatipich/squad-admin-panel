@@ -6,10 +6,24 @@ import {
   classifyRconReply,
   classifyRconResult,
   dispatchRconCommand,
+  isPlayerAbsentReply,
   RCON_COMMAND_REPEAT_POLICY,
   rconRetryRequestId,
   summarizeRconDispatch,
 } from '../src/rcon-outcome.js';
+
+describe('isPlayerAbsentReply', () => {
+  it.each([
+    ['ERROR: Unable to find player with name or id (zzz)', true],
+    ['Error: Unable to find player with id (7)', true],
+    ['Player Id is incorrect', false],
+    ['Could not find player zzz', false],
+    ['Forced team change for player 0. Unable to find player', false],
+    ['', false],
+  ])('reads %j as %s', (reply, expected) => {
+    expect(isPlayerAbsentReply(reply)).toBe(expected);
+  });
+});
 
 describe('classifyRconReply', () => {
   // Replies captured from game v10.6.2 servers.
