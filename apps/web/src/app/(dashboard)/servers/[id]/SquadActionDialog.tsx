@@ -35,6 +35,18 @@ export type SquadActionRequest =
       };
     };
 
+/**
+ * Тело успешного ответа API. `outcome: 'unconfirmed'` — команда отправлена, но ответ игры не
+ * опознан, а ростер изменения не показал: повторять вслепую нельзя (повторная смена команды
+ * вернёт игрока обратно). Старый ответ без `outcome` считается подтверждённым.
+ */
+interface ActionResult {
+  outcome?: 'confirmed' | 'unconfirmed';
+}
+
+const UNCONFIRMED_NOTICE =
+  'Команда отправлена, но игра не подтвердила её, и в ростере изменений не видно. Не повторяйте действие вслепую: обновите список и проверьте, что произошло.';
+
 /** Тело ответа API на отказ: поле `error`, у отказа игры ещё и `code`. */
 interface ActionFailure {
   error?: string;
@@ -127,7 +139,8 @@ function present(request: SquadActionRequest): Presentation {
  *
  * @param request Действие; `null` — окно закрыто.
  * @param onClose Оператор отказался.
- * @param onDone Игра приняла команду: вызывающий обновляет ростер и закрывает окно.
+ * @param onDone Игра приняла команду: вызывающий обновляет ростер и закрывает окно. При
+ * неподтверждённом результате окно остаётся с предупреждением и вызывает `onDone` по «Закрыть».
  */
 export function SquadActionDialog({
   request,
@@ -140,11 +153,13 @@ export function SquadActionDialog({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
   // Ошибка прошлого окна не должна переехать на следующее: сбрасываем её при смене действия.
   const [seen, setSeen] = useState(request);
   if (seen !== request) {
     setSeen(request);
     setError(null);
+    setUnconfirmed(false);
   }
   if (!request) return null;
   const shown = present(request);
@@ -153,8 +168,15 @@ export function SquadActionDialog({
     setBusy(true);
     setError(null);
     try {
-      await apiFetch(shown.path, { method: 'POST', json: shown.json });
+      const result = await apiFetch<ActionResult | undefined>(shown.path, {
+        method: 'POST',
+        json: shown.json,
+      });
       invalidateReadCache();
+      if (result?.outcome === 'unconfirmed') {
+        setUnconfirmed(true);
+        return;
+      }
       onDone();
     } catch (failure) {
       setError(describeFailure(failure));
@@ -168,13 +190,14 @@ export function SquadActionDialog({
       open
       onClose={onClose}
       title={shown.title}
-      confirmLabel={shown.confirmLabel}
-      tone={shown.tone}
+      confirmLabel={unconfirmed ? 'Закрыть' : shown.confirmLabel}
+      tone={unconfirmed ? 'default' : shown.tone}
       busy={busy}
-      onConfirm={submit}
+      onConfirm={unconfirmed ? onDone : submit}
       body={
         <div className="space-y-3">
           <p>{shown.body}</p>
+          {unconfirmed ? <InlineBanner tone="warn" title={UNCONFIRMED_NOTICE} /> : null}
           {error ? <InlineBanner tone="crit" title={error} /> : null}
         </div>
       }

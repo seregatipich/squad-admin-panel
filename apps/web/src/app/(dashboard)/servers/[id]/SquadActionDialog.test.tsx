@@ -87,6 +87,33 @@ describe('SquadActionDialog — запросы', () => {
   });
 });
 
+describe('SquadActionDialog — неподтверждённая команда', () => {
+  it('закрывается сразу, когда API подтвердил результат', async () => {
+    stubPost(() => json({ ok: true, outcome: 'confirmed' }));
+    const { onDone } = renderDialog(TEAM_CHANGE);
+
+    fireEvent.click(screen.getByRole('button', { name: /^перекинуть$/i }));
+
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+  });
+
+  it('остаётся открытым с предупреждением и не даёт повторить команду вслепую', async () => {
+    const fetchMock = stubPost(() => json({ ok: true, outcome: 'unconfirmed' }));
+    const { onDone } = renderDialog(TEAM_CHANGE);
+
+    fireEvent.click(screen.getByRole('button', { name: /^перекинуть$/i }));
+
+    expect(await screen.findByText(/игра не подтвердила её/)).toBeTruthy();
+    expect(onDone).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /^перекинуть$/i })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /^закрыть$/i }));
+
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('SquadActionDialog — отказы', () => {
   it.each([
     [409, { error: 'team_changed', current_team_id: 2 }, /уже сменил команду/],
