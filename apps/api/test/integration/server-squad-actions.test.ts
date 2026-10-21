@@ -1,10 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { players, roleSquadPermissions, roles, servers } from '@squad/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidatePermissionCache } from '../../src/lib/rbac.js';
+import { auditLogMark } from '../helpers/audit-since.js';
 import { type FakeRconWorker, startFakeRconWorker } from '../helpers/fake-rcon-worker.js';
+import { narrowedOwnerHeaders } from '../helpers/narrowed-token.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   assertAuditRow,
@@ -66,11 +69,37 @@ afterEach(async () => {
   );
 });
 
-/** Starts the fake worker; `reply` defaults to an empty (successful) answer from the game. */
-async function startWorker(response: (command: string) => string = () => '') {
+/** The reply text of the captured fixture whose case contains `caseFragment`. */
+function fixtureReply(caseFragment: string): string {
+  const { replies } = JSON.parse(
+    readFileSync(new URL('../fixtures/squad-action-replies.json', import.meta.url), 'utf8'),
+  ) as { replies: Array<{ case: string; reply: string }> };
+  const fixture = replies.find((entry) => entry.case.includes(caseFragment));
+  if (!fixture) throw new Error(`no fixture for "${caseFragment}"`);
+  return fixture.reply;
+}
+
+/** The game's success wording per command (game v10.6.2, `fixtures/squad-action-replies.json`). */
+function gameSuccessReply(command: string, args: string[]): string {
+  switch (command) {
+    case 'AdminForceTeamChangeById':
+      return `Forced team change for player ${args[0]}. [Online IDs= EOS: ${ALPHA_EOS} steam: 76561198000000001] Alpha`;
+    case 'AdminRemovePlayerFromSquadById':
+      return 'Player Alpha was removed from squad';
+    default: {
+      const line = `Remote admin disbanded squad ${args[1]} on team ${args[0]}, named "Armor"`;
+      return `${line}\n${line}`;
+    }
+  }
+}
+
+/** Starts the fake worker; `response` defaults to the game's success wording for the command. */
+async function startWorker(
+  response: (command: string, args: string[]) => string = gameSuccessReply,
+) {
   worker = await startFakeRconWorker(h.redis, serverId, (request) => ({
     kind: 'ok',
-    response: response(request.command),
+    response: response(request.command, request.args),
   }));
   return worker;
 }
@@ -159,6 +188,26 @@ describeIfDb('POST /api/v1/servers/:serverId/players/:eosId/team-change', () => 
     expect(resp.statusCode).toBe(401);
   });
 
+  // Decision (#172): the squad actions are session-only. `narrowToTokenScopes` carries only the
+  // `kick` and `ban` squad permissions, so a token that holds every panel key, `server:squad_actions`
+  // included, is still refused on the squad permission it cannot carry.
+  it('refuses an API token even when it holds the server:squad_actions scope', async () => {
+    await startWorker();
+    await seedRoster([rosterEntry({})]);
+    const headers = await narrowedOwnerHeaders(h, ['server:squad_actions', 'server:view']);
+
+    const resp = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/servers/${serverId}/players/${ALPHA_EOS}/team-change`,
+      headers,
+      payload: { from_team_id: 1 },
+    });
+
+    expect(resp.statusCode).toBe(403);
+    expect(resp.json()).toEqual({ error: 'forbidden', required: 'forceteamchange' });
+    expect(worker?.requests).toEqual([]);
+  });
+
   it('refuses a role without the forceteamchange squad permission', async () => {
     const cookie = await asRoleWithSquadPermissions(['chat', 'kick']);
     await startWorker();
@@ -178,6 +227,7 @@ describeIfDb('POST /api/v1/servers/:serverId/players/:eosId/team-change', () => 
     const resp = await post(cookie, `/players/${ALPHA_EOS}/team-change`, { from_team_id: 1 });
 
     expect(resp.statusCode).toBe(200);
+    expect(resp.json()).toMatchObject({ ok: true, outcome: 'confirmed' });
     expect(worker?.requests.map((r) => [r.command, r.args])).toEqual([
       ['AdminForceTeamChangeById', ['7']],
     ]);
@@ -192,6 +242,90 @@ describeIfDb('POST /api/v1/servers/:serverId/players/:eosId/team-change', () => 
       team_id: 1,
       squad_id: 3,
     });
+    expect(audit.afterSnapshot).toMatchObject({
+      from_team_id: 1,
+      accepted: true,
+      outcome: 'confirmed',
+      confirmed_by: 'reply',
+      elapsed_ms: expect.any(Number),
+    });
+  });
+
+  it('confirms a reply it cannot read from the roster that is polled after the command', async () => {
+    const cookie = await loginAsOwner(h);
+    await startWorker((_command, _args) => {
+      setTimeout(() => {
+        void seedRoster([rosterEntry({ team_id: 2, squad_id: null })]);
+      }, 300);
+      return '';
+    });
+    await seedRoster([rosterEntry({})]);
+
+    const resp = await post(cookie, `/players/${ALPHA_EOS}/team-change`, { from_team_id: 1 });
+
+    expect(resp.statusCode).toBe(200);
+    expect(resp.json()).toMatchObject({ ok: true, outcome: 'confirmed' });
+    const audit = await assertAuditRow(h, {
+      action: 'server.player_team_change',
+      resource: 'server',
+      targetId: serverId,
+    });
+    expect(audit.afterSnapshot).toMatchObject({ outcome: 'confirmed', confirmed_by: 'roster' });
+  });
+
+  // Regression for #172: an empty or unknown reply used to be answered as plain success
+  // (`accepted: true`) with nothing to tell the operator the effect was never seen.
+  it.each([
+    ['an empty reply', ''],
+    ['an unknown failure wording', 'Error: something new went wrong'],
+  ])('answers %s that the roster never confirms as unconfirmed', async (_label, reply) => {
+    const cookie = await loginAsOwner(h);
+    await startWorker(() => reply);
+    await seedRoster([rosterEntry({})]);
+
+    const resp = await post(cookie, `/players/${ALPHA_EOS}/team-change`, { from_team_id: 1 });
+
+    expect(resp.statusCode).toBe(200);
+    expect(resp.json()).toMatchObject({ ok: true, outcome: 'unconfirmed', response: reply });
+    const audit = await assertAuditRow(h, {
+      action: 'server.player_team_change',
+      resource: 'server',
+      targetId: serverId,
+    });
+    expect(audit.afterSnapshot).toMatchObject({
+      response: reply,
+      accepted: true,
+      outcome: 'unconfirmed',
+      confirmed_by: null,
+    });
+  });
+
+  it('repeats a team change only after the lock expired and the player was seen in the new team', async () => {
+    const cookie = await loginAsOwner(h);
+    await startWorker();
+    await seedRoster([rosterEntry({})]);
+
+    const first = await post(cookie, `/players/${ALPHA_EOS}/team-change`, { from_team_id: 1 });
+    expect(first.statusCode).toBe(200);
+
+    // Inside the lock the roster still shows the old team: the second click is refused, so the
+    // player is not flipped straight back.
+    const insideLock = await post(cookie, `/players/${ALPHA_EOS}/team-change`, {
+      from_team_id: 1,
+    });
+    expect(insideLock.statusCode).toBe(409);
+    expect(insideLock.json()).toEqual({ error: 'team_change_in_progress' });
+
+    // After the lock the card shows the new team; the repeat names it and flips the player again.
+    await h.redis.del(`squad-action:team-change:${serverId}:${ALPHA_EOS}`);
+    await seedRoster([rosterEntry({ team_id: 2, squad_id: null })]);
+    const repeat = await post(cookie, `/players/${ALPHA_EOS}/team-change`, { from_team_id: 2 });
+    expect(repeat.statusCode).toBe(200);
+    expect(repeat.json()).toMatchObject({ outcome: 'confirmed' });
+    expect(worker?.requests.map((r) => r.command)).toEqual([
+      'AdminForceTeamChangeById',
+      'AdminForceTeamChangeById',
+    ]);
   });
 
   it('answers 409 and sends nothing when the roster is older than the freshness window', async () => {
@@ -301,6 +435,43 @@ describeIfDb('POST /api/v1/servers/:serverId/players/:eosId/remove-from-squad', 
     });
   });
 
+  it('removes a squad leader the same way', async () => {
+    const cookie = await loginAsOwner(h);
+    await startWorker();
+    await seedRoster([rosterEntry({ is_leader: true })]);
+
+    const resp = await post(cookie, `/players/${ALPHA_EOS}/remove-from-squad`, {
+      from_team_id: 1,
+      from_squad_id: 3,
+    });
+
+    expect(resp.statusCode).toBe(200);
+    expect(resp.json()).toMatchObject({ ok: true, outcome: 'confirmed' });
+    expect(worker?.requests.map((r) => [r.command, r.args])).toEqual([
+      ['AdminRemovePlayerFromSquadById', ['7']],
+    ]);
+  });
+
+  // The second click inside the roster refresh window: the roster still shows the squad, so the
+  // route sends the command again. Nothing the game answers other than its own success wording
+  // counts as done, and the roster polled after the click shows no change to credit it with.
+  it('answers a second removal whose reply is no success wording as unconfirmed', async () => {
+    const cookie = await loginAsOwner(h);
+    await startWorker();
+    await seedRoster([rosterEntry({})]);
+    const body = { from_team_id: 1, from_squad_id: 3 };
+    expect((await post(cookie, `/players/${ALPHA_EOS}/remove-from-squad`, body)).statusCode).toBe(
+      200,
+    );
+    await worker?.stop();
+
+    await startWorker(() => '');
+    const second = await post(cookie, `/players/${ALPHA_EOS}/remove-from-squad`, body);
+
+    expect(second.statusCode).toBe(200);
+    expect(second.json()).toMatchObject({ ok: true, outcome: 'unconfirmed' });
+  });
+
   it('refuses when the player has moved to another squad since the card was drawn', async () => {
     const cookie = await loginAsOwner(h);
     await startWorker();
@@ -355,6 +526,84 @@ describeIfDb('POST /api/v1/servers/:serverId/squads/:teamId/:squadId/disband', (
         { eos_id: BRAVO_EOS, name: 'Bravo' },
       ],
     });
+  });
+
+  it('disbands a locked squad and audits that it was locked', async () => {
+    const cookie = await loginAsOwner(h);
+    await startWorker();
+    await seedSquads([squadRow({ locked: true })]);
+    await seedRoster([rosterEntry({})]);
+
+    const resp = await post(cookie, '/squads/1/3/disband', disbandPayload);
+
+    expect(resp.statusCode).toBe(200);
+    expect(resp.json()).toMatchObject({ ok: true, outcome: 'confirmed' });
+    const audit = await assertAuditRow(h, {
+      action: 'server.squad_disband',
+      resource: 'server',
+      targetId: serverId,
+    });
+    expect(audit.beforeSnapshot).toMatchObject({ squad_id: 3, locked: true });
+  });
+
+  it('disbands the highest squad index seen on a live server (12) and refuses 10000', async () => {
+    const cookie = await loginAsOwner(h);
+    await startWorker();
+    await seedSquads([squadRow({ squad_id: 12 })]);
+
+    const resp = await post(cookie, '/squads/1/12/disband', disbandPayload);
+    expect(resp.statusCode).toBe(200);
+    expect(worker?.requests.map((r) => r.args)).toEqual([['1', '12']]);
+
+    const tooLarge = await post(cookie, '/squads/1/10000/disband', disbandPayload);
+    expect(tooLarge.statusCode).toBe(400);
+  });
+
+  it('answers a second disband inside the refresh window with the game rejection', async () => {
+    const cookie = await loginAsOwner(h);
+    const secondClickReply = fixtureReply('squad already gone, the error arrives twice');
+    let calls = 0;
+    await startWorker((command, args) =>
+      ++calls === 1 ? gameSuccessReply(command, args) : secondClickReply,
+    );
+    // The snapshot is not refreshed between the clicks, so the second one is still sent.
+    await seedSquads([squadRow()]);
+
+    const first = await post(cookie, '/squads/1/3/disband', disbandPayload);
+    expect(first.statusCode).toBe(200);
+    await assertAuditRow(h, { action: 'server.squad_disband', targetId: serverId });
+    const since = await auditLogMark(h.db);
+    const second = await post(cookie, '/squads/1/3/disband', disbandPayload);
+
+    expect(second.statusCode).toBe(409);
+    expect(second.json()).toEqual({ error: 'game_rejected', code: 'squad_not_found' });
+    const audit = await assertAuditRow(h, {
+      action: 'server.squad_disband',
+      resource: 'server',
+      targetId: serverId,
+      since,
+    });
+    expect(audit.afterSnapshot).toMatchObject({
+      response: secondClickReply,
+      accepted: false,
+      outcome: 'rejected',
+    });
+  });
+
+  it('confirms a disband whose reply it cannot read from the squads snapshot', async () => {
+    const cookie = await loginAsOwner(h);
+    await startWorker(() => {
+      setTimeout(() => {
+        void seedSquads([]);
+      }, 300);
+      return '';
+    });
+    await seedSquads([squadRow()]);
+
+    const resp = await post(cookie, '/squads/1/3/disband', disbandPayload);
+
+    expect(resp.statusCode).toBe(200);
+    expect(resp.json()).toMatchObject({ outcome: 'confirmed' });
   });
 
   it('regression: a reused squad number with another creator is not disbanded', async () => {

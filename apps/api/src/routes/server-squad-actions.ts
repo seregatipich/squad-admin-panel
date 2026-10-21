@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync, FastifyReply } from 'fastify';
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { sendRconCommandViaWorker } from '../lib/rcon-worker-command.js';
@@ -14,12 +14,14 @@ import {
   classifySquadActionReply,
   isSnapshotFresh,
   releaseTeamChangeLock,
+  type SquadActionExpectation,
   type SquadReplyCode,
+  settleSquadAction,
 } from '../lib/squad-actions.js';
 
 // Squad numbers squads per team and the game accepts teams 1 and 2 only. The squad index has no
-// documented ceiling (more than 10 per team were seen on a full server), so it is bounded by the
-// worker's four-digit argument check and by the live snapshot, not by a constant of ours.
+// documented ceiling (the largest seen on a live server is 12), so it is bounded by the worker's
+// four-digit argument check and by the live snapshot, not by a constant of ours.
 const teamId = z.coerce.number().int().min(1).max(2);
 const squadIndex = z.coerce.number().int().min(1).max(9999);
 const eosId = z.string().min(1).max(64);
@@ -92,11 +94,69 @@ const serverSquadActionRoutes: FastifyPluginAsync = async (app) => {
   }
 
   /**
+   * Answers an action the worker delivered a reply for. A known rejection is 409 / 502. Anything
+   * else is a 200 whose `outcome` says whether the game (its success wording) or the roster
+   * confirmed the effect, or `unconfirmed` when neither did; the audit `after` snapshot keeps the
+   * raw reply, the outcome, what confirmed it and the time the command took.
+   */
+  async function conclude(
+    req: FastifyRequest,
+    reply: FastifyReply,
+    sent: {
+      serverId: string;
+      expectation: SquadActionExpectation;
+      before: unknown;
+      afterFields?: Record<string, unknown>;
+      sentAtMs: number;
+      requestId: string;
+      response: string;
+    },
+  ) {
+    const { serverId, expectation, before, afterFields, sentAtMs, requestId, response } = sent;
+    const elapsedMs = Date.now() - sentAtMs;
+    const verdict = classifySquadActionReply(expectation, response);
+    if (verdict.kind === 'rejected') {
+      req.auditSnapshots = {
+        before,
+        after: {
+          ...afterFields,
+          response,
+          accepted: false,
+          outcome: 'rejected',
+          elapsed_ms: elapsedMs,
+        },
+      };
+      const { status, ...body } = rejectionFor(verdict.code);
+      return reply.code(status).send(body);
+    }
+    const { outcome, confirmedBy } = await settleSquadAction(
+      app.redis,
+      serverId,
+      expectation,
+      verdict,
+      sentAtMs,
+    );
+    req.auditSnapshots = {
+      before,
+      after: {
+        ...afterFields,
+        response,
+        accepted: true,
+        outcome,
+        confirmed_by: confirmedBy,
+        elapsed_ms: elapsedMs,
+      },
+    };
+    return { ok: true, outcome, request_id: requestId, response };
+  }
+
+  /**
    * Moves a player to the other team (RCON `AdminForceTeamChangeById`). The game command flips
    * the player and takes no target team, so the request names the team the operator saw the
    * player in (`from_team_id`) and is refused with 409 when the live roster says otherwise; a
    * short Redis lock keeps a double click or a second operator from flipping the player back
    * before the roster refreshes. Requires the 'forceteamchange' squad permission and the `server:squad_actions` panel permission.
+   * Answers 200 with `outcome` (see {@link conclude}); an API token never holds `forceteamchange`.
    */
   fast.post(
     '/api/v1/servers/:serverId/players/:eosId/team-change',
@@ -123,6 +183,7 @@ const serverSquadActionRoutes: FastifyPluginAsync = async (app) => {
       if (!(await acquireTeamChangeLock(app.redis, serverId, playerEosId))) {
         return reply.code(409).send({ error: 'team_change_in_progress' });
       }
+      const sentAtMs = Date.now();
       const viaWorker = await sendRconCommandViaWorker(app.redis, {
         serverId,
         command: 'AdminForceTeamChangeById',
@@ -137,16 +198,20 @@ const serverSquadActionRoutes: FastifyPluginAsync = async (app) => {
       // After the enqueue a timeout may still run the command later; the lock stays until it expires.
       if (!viaWorker.ok) return workerFailure(reply, 'team_change_failed', viaWorker);
 
-      const verdict = classifySquadActionReply(viaWorker.response);
-      req.auditSnapshots = {
+      return conclude(req, reply, {
+        serverId,
+        expectation: {
+          action: 'team_change',
+          rconId: player.rcon_id,
+          eosId: playerEosId,
+          fromTeamId: from_team_id,
+        },
         before: playerSnapshot(player),
-        after: { from_team_id, response: viaWorker.response, accepted: verdict.ok },
-      };
-      if (!verdict.ok) {
-        const { status, ...body } = rejectionFor(verdict.code);
-        return reply.code(status).send(body);
-      }
-      return { ok: true, request_id: viaWorker.requestId, response: viaWorker.response };
+        afterFields: { from_team_id },
+        sentAtMs,
+        requestId: viaWorker.requestId,
+        response: viaWorker.response,
+      });
     },
   );
 
@@ -181,6 +246,7 @@ const serverSquadActionRoutes: FastifyPluginAsync = async (app) => {
         });
       }
 
+      const sentAtMs = Date.now();
       const viaWorker = await sendRconCommandViaWorker(app.redis, {
         serverId,
         command: 'AdminRemovePlayerFromSquadById',
@@ -191,16 +257,19 @@ const serverSquadActionRoutes: FastifyPluginAsync = async (app) => {
         return workerFailure(reply, 'remove_from_squad_failed', viaWorker);
       }
 
-      const verdict = classifySquadActionReply(viaWorker.response);
-      req.auditSnapshots = {
+      return conclude(req, reply, {
+        serverId,
+        expectation: {
+          action: 'remove_from_squad',
+          eosId: playerEosId,
+          teamId: from_team_id,
+          squadId: from_squad_id,
+        },
         before: playerSnapshot(player),
-        after: { response: viaWorker.response, accepted: verdict.ok },
-      };
-      if (!verdict.ok) {
-        const { status, ...body } = rejectionFor(verdict.code);
-        return reply.code(status).send(body);
-      }
-      return { ok: true, request_id: viaWorker.requestId, response: viaWorker.response };
+        sentAtMs,
+        requestId: viaWorker.requestId,
+        response: viaWorker.response,
+      });
     },
   );
 
@@ -245,6 +314,7 @@ const serverSquadActionRoutes: FastifyPluginAsync = async (app) => {
       const members = (roster?.players ?? []).filter(
         (entry) => entry.team_id === team && entry.squad_id === squadId,
       );
+      const sentAtMs = Date.now();
       const viaWorker = await sendRconCommandViaWorker(app.redis, {
         serverId,
         command: 'AdminDisbandSquad',
@@ -255,16 +325,20 @@ const serverSquadActionRoutes: FastifyPluginAsync = async (app) => {
         return workerFailure(reply, 'squad_disband_failed', viaWorker);
       }
 
-      const verdict = classifySquadActionReply(viaWorker.response);
-      req.auditSnapshots = {
+      return conclude(req, reply, {
+        serverId,
+        expectation: {
+          action: 'disband',
+          teamId: team,
+          squadId,
+          name: expected_name,
+          creatorEosId: expected_creator_eos_id,
+        },
         before: squadSnapshot(squad, members),
-        after: { response: viaWorker.response, accepted: verdict.ok },
-      };
-      if (!verdict.ok) {
-        const { status, ...body } = rejectionFor(verdict.code);
-        return reply.code(status).send(body);
-      }
-      return { ok: true, request_id: viaWorker.requestId, response: viaWorker.response };
+        sentAtMs,
+        requestId: viaWorker.requestId,
+        response: viaWorker.response,
+      });
     },
   );
 };
