@@ -48,7 +48,7 @@ Request and response shapes are Zod schemas: shared ones in `packages/shared-typ
 ### Server restore results
 
 - `POST /servers/archive/:id/restore`: `{ id, archive_id, slug, display_name, status:'pending', next_steps[] }` (route handler in `routes/server-archive.ts`).
-- `POST /servers/:id/restore-configs`, `RestoreConfigsResult` in [`lib/server-restore.ts`](../../../apps/api/src/lib/server-restore.ts): `{ ok, archive_server_id, files_restored, files_skipped, files_missing, config_version_ids, errors }`. `files_skipped` always holds `License.cfg` and `Rcon.cfg` (the new server keeps its license and its freshly generated RCON password); `files_missing` lists `ALLOWED_CONFIG_FILES` entries with no `deletion-backup-marker` row; `errors[]` is `{file, error}` from `bridge.fileAtomicWrite` and the loop continues.
+- `POST /servers/:id/restore-configs`, `RestoreConfigsResult` in [`lib/server-restore.ts`](../../../apps/api/src/lib/server-restore.ts): `{ ok, archive_server_id, files_restored, files_skipped, files_missing, config_version_ids, errors }`. `files_skipped` always holds `License.cfg` and `Rcon.cfg` (the new server keeps its license and its freshly generated RCON password); `files_missing` lists `ALLOWED_CONFIG_FILES` entries with no `deletion-backup-marker` row; `errors[]` is `{file, error}` from the snapshot read or `bridge.fileAtomicWrite` (the file's snapshot and history row roll back with it) and the loop continues. Unrecorded on-disk bytes are kept as a `system` version before the overlay (#200).
 
 ### Archive items
 

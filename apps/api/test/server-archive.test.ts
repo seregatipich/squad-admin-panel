@@ -438,6 +438,123 @@ describe('POST /api/v1/servers/:newId/restore-configs', () => {
     expect(restoredRows.find((r) => r.filename === 'License.cfg')).toBeUndefined();
   });
 
+  describe('keeps unrecorded disk bytes before the overlay (#200)', () => {
+    const GAME_BANS =
+      'Banned:76561198000000001:0 //panel-era ban\nBanned:76561198000000002:1760000000 //added by the game\r\n';
+
+    async function seedOverlayTarget(slug: string, diskByFile: Map<string, string>) {
+      const newId = uuidv7();
+      await h.db
+        .insert(servers)
+        .values({ id: newId, displayName: 'Restored', slug, status: 'running' });
+      for (const [file, body] of diskByFile) {
+        h.bridge.files.set(
+          `/var/lib/squad-panel/configs/${newId}/ServerConfig/${file}`,
+          Buffer.from(body, 'utf-8'),
+        );
+      }
+      return newId;
+    }
+
+    async function restoreInto(newId: string, archiveId: string) {
+      const res = await h.app.inject({
+        method: 'POST',
+        url: `/api/v1/servers/${newId}/restore-configs`,
+        headers: { cookie: await loginAsOwner(h), 'content-type': 'application/json' },
+        payload: { from_archive_id: archiveId },
+      });
+      expect(res.statusCode).toBe(200);
+      return res.json() as {
+        errors: Array<{ file: string; error: string }>;
+        files_restored: number;
+      };
+    }
+
+    async function versionsOf(serverId: string, filename: string) {
+      return h.db
+        .select({
+          content: configVersions.content,
+          authorLabel: configVersions.authorLabel,
+          message: configVersions.message,
+        })
+        .from(configVersions)
+        .where(and(eq(configVersions.serverId, serverId), eq(configVersions.filename, filename)))
+        .orderBy(configVersions.createdAt);
+    }
+
+    it.each(['Bans.cfg', 'Admins.cfg'])(
+      'snapshots the %s the game or a hand edit left on the destination, then overlays the archive',
+      async (file) => {
+        const archivedBody = `# archived ${file}\nkey=archived\n`;
+        const archived = await seedAndSoftDelete(
+          h,
+          `archived-drift-${file.slice(0, 4).toLowerCase()}`,
+          new Map([[file, archivedBody]]),
+        );
+        const newId = await seedOverlayTarget(
+          `drift-target-${file.slice(0, 4).toLowerCase()}`,
+          new Map([[file, GAME_BANS]]),
+        );
+
+        const body = await restoreInto(newId, archived.id);
+        expect(body.errors).toEqual([]);
+
+        const diskPath = `/var/lib/squad-panel/configs/${newId}/ServerConfig/${file}`;
+        expect(h.bridge.files.get(diskPath)?.toString('utf-8')).toBe(archivedBody);
+        const versions = await versionsOf(newId, file);
+        expect(versions.map((v) => v.content)).toEqual([GAME_BANS, archivedBody]);
+        expect(versions[0]?.authorLabel).toBeNull();
+        expect(versions[0]?.message).toBe('snapshot of out-of-band disk content before overwrite');
+        expect(versions[1]?.message).toMatch(/^restored from server /);
+      },
+    );
+
+    it('records no snapshot when the destination file is missing or its bytes are already in history', async () => {
+      const archived = await seedAndSoftDelete(
+        h,
+        'archived-clean-dest',
+        new Map([['Bans.cfg', '# archived Bans.cfg\nBanned:76561198000000009:0\n']]),
+      );
+      const newId = await seedOverlayTarget('clean-dest-target', new Map());
+
+      await restoreInto(newId, archived.id);
+      // The second restore finds the first one's bytes on disk, already recorded.
+      await restoreInto(newId, archived.id);
+
+      const versions = await versionsOf(newId, 'Bans.cfg');
+      expect(versions.map((v) => v.message)).toEqual([
+        expect.stringMatching(/^restored from server /),
+        expect.stringMatching(/^restored from server /),
+      ]);
+    });
+
+    it('rolls the snapshot back with the overlay when the disk write fails', async () => {
+      const archived = await seedAndSoftDelete(
+        h,
+        'archived-write-fails',
+        new Map([['Bans.cfg', '# archived\n']]),
+      );
+      const newId = await seedOverlayTarget(
+        'write-fails-target',
+        new Map([['Bans.cfg', GAME_BANS]]),
+      );
+      h.bridge.fileAtomicWrite = vi.fn(async () => {
+        throw new Error('disk full');
+      });
+
+      const body = await restoreInto(newId, archived.id);
+
+      expect(body.files_restored).toBe(0);
+      expect(body.errors).toContainEqual({ file: 'Bans.cfg', error: 'disk full' });
+      expect(await versionsOf(newId, 'Bans.cfg')).toEqual([]);
+      expect(
+        h.bridge.files
+          .get(`/var/lib/squad-panel/configs/${newId}/ServerConfig/Bans.cfg`)
+          ?.toString('utf-8'),
+      ).toBe(GAME_BANS);
+    });
+  });
+
   it('never restores a user-written row that merely carries the backup message prefix (#66)', async () => {
     const forgedFile = 'MOTD.cfg';
     const seeded = await seedServer(h, { slug: 'forged-backup-source' });
