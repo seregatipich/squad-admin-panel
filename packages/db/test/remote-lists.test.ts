@@ -1,21 +1,27 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { eq } from 'drizzle-orm';
 import postgres from 'postgres';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDatabaseClient } from '../src/client.js';
 import {
   ADMIN_LIST_PULL_WINDOW_MS,
   BAN_LIST_FETCH_GRACE_MS,
+  BAN_LIST_FETCH_SLACK_MS,
   BAN_LIST_PULL_WINDOW_MS,
-  BAN_LIST_STALE_MIN_WINDOW_MS,
   loadBanListFetchStaleness,
   loadRemoteListPullState,
   resolveBanEnforcement,
-  resolveBanListStaleWindow,
   shouldSkipAdminsCfgWrite,
 } from '../src/remote-lists.js';
-import { matches, remoteListTokens, servers } from '../src/schema/index.js';
+import {
+  matches,
+  moderationActions,
+  players,
+  remoteListTokens,
+  servers,
+} from '../src/schema/index.js';
 import { describeIfDb } from './helpers/describe-if.js';
 import { createIsolatedPackageTestDatabase } from './helpers/isolated-database.js';
 
@@ -64,56 +70,9 @@ async function seedToken(opts: {
 
 const MINUTE = 60_000;
 
-/** Start times `gapMs` apart, newest first, the newest `latestAgoMs` before NOW. */
-function matchStarts(count: number, gapMs: number, latestAgoMs = 5 * MINUTE): Date[] {
-  return Array.from(
-    { length: count },
-    (_, index) => new Date(NOW.getTime() - latestAgoMs - index * gapMs),
-  );
-}
-
 async function seedMatches(serverId: string, starts: Date[]): Promise<void> {
   await db.insert(matches).values(starts.map((startedAt) => ({ serverId, startedAt })));
 }
-
-it('keeps the fixed 3 hour stale window without enough match starts to measure', () => {
-  expect(resolveBanListStaleWindow([])).toEqual({
-    windowMs: BAN_LIST_PULL_WINDOW_MS,
-    source: 'fixed',
-  });
-  expect(resolveBanListStaleWindow(matchStarts(5, 45 * MINUTE))).toEqual({
-    windowMs: BAN_LIST_PULL_WINDOW_MS,
-    source: 'fixed',
-  });
-});
-
-it('measures the stale window as twice the median match gap plus the grace', () => {
-  expect(resolveBanListStaleWindow(matchStarts(6, 45 * MINUTE))).toEqual({
-    windowMs: 2 * 45 * MINUTE + BAN_LIST_FETCH_GRACE_MS,
-    source: 'matches',
-  });
-});
-
-it('clamps the measured window between 30 minutes and the 3 hour pull window', () => {
-  expect(resolveBanListStaleWindow(matchStarts(8, 5 * MINUTE)).windowMs).toBe(
-    BAN_LIST_STALE_MIN_WINDOW_MS,
-  );
-  expect(resolveBanListStaleWindow(matchStarts(8, 150 * MINUTE)).windowMs).toBe(
-    BAN_LIST_PULL_WINDOW_MS,
-  );
-});
-
-it('ignores gaps longer than the pull window, which are the server being down', () => {
-  const starts = [
-    ...matchStarts(4, 40 * MINUTE),
-    new Date(NOW.getTime() - 20 * 3_600_000),
-    new Date(NOW.getTime() - 20 * 3_600_000 - 40 * MINUTE),
-    new Date(NOW.getTime() - 20 * 3_600_000 - 80 * MINUTE),
-  ];
-  const window = resolveBanListStaleWindow(starts);
-  expect(window.source).toBe('matches');
-  expect(window.windowMs).toBe(2 * 40 * MINUTE + BAN_LIST_FETCH_GRACE_MS);
-});
 
 describeIfDb('remote list pull state (#196)', () => {
   beforeAll(async () => {
@@ -209,6 +168,10 @@ describeIfDb('remote list pull state (#196)', () => {
 });
 
 describeIfDb('stale ban-list fetch detection (#196, S6)', () => {
+  const HOUR = 3_600_000;
+  /** How long after a match start the game's fetch reaches the panel when it is healthy. */
+  const HEALTHY_FETCH_DELAY_MS = 10_000;
+
   beforeAll(async () => {
     if (!DATABASE_URL) throw new Error('DATABASE_URL is required');
     isolated = await createIsolatedPackageTestDatabase(DATABASE_URL, 'db_stale_fetch');
@@ -224,74 +187,240 @@ describeIfDb('stale ban-list fetch detection (#196, S6)', () => {
     await db.delete(remoteListTokens);
   });
 
-  async function runningServerFetchedAgo(fetchedAgoMs: number | null): Promise<string> {
+  const agoFromNow = (ms: number): Date => new Date(NOW.getTime() - ms);
+
+  async function seedBan(
+    serverId: string,
+    opts: { enforcedVia: 'remote_list' | 'bans_cfg'; reverted?: boolean; expiresAt?: Date },
+  ): Promise<void> {
+    const [player] = await db
+      .insert(players)
+      .values({
+        steamId64: BigInt(Date.now()) * 1000n + BigInt(Math.floor(Math.random() * 1000)),
+        canonicalName: 'Banned',
+        canonicalNameNormalized: 'banned',
+      })
+      .returning({ id: players.id });
+    await db.insert(moderationActions).values({
+      playerId: (player as { id: string }).id,
+      serverId,
+      actionType: 'ban',
+      authorSystemLabel: 'test',
+      context: {
+        enforced_via: opts.enforcedVia,
+        ...(opts.expiresAt ? { expires_at: opts.expiresAt.toISOString() } : {}),
+      },
+      createdAt: agoFromNow(10 * HOUR),
+      revertedAt: opts.reverted ? agoFromNow(HOUR) : null,
+    });
+  }
+
+  /**
+   * A running server with a bound ban token last fetched at `fetchedAt`, matches starting at
+   * `starts` and `listOnlyBans` permanent bans that live only in the published list.
+   */
+  async function serverWith(
+    fetchedAt: Date | null,
+    starts: Date[],
+    flags: { runtime?: 'container' | 'external'; listOnlyBans?: number } = {},
+  ): Promise<string> {
     const serverId = await seedServer({ status: 'running' });
-    await seedToken({ serverId, kind: 'bans', fetchedAgoMs });
+    if (flags.runtime) {
+      await db.update(servers).set({ runtime: flags.runtime }).where(eq(servers.id, serverId));
+    }
+    await db.insert(remoteListTokens).values({
+      id: uuidv7(),
+      kind: 'bans',
+      label: 'test',
+      tokenHash: uuidv7(),
+      serverId,
+      lastFetchedAt: fetchedAt,
+    });
+    if (starts.length > 0) await seedMatches(serverId, starts);
+    for (let index = 0; index < (flags.listOnlyBans ?? 1); index++) {
+      await seedBan(serverId, { enforcedVia: 'remote_list' });
+    }
     return serverId;
   }
 
-  it('flags a fetch older than twice the measured match gap and reports the window it used', async () => {
-    const serverId = await runningServerFetchedAgo(110 * MINUTE);
-    await seedMatches(serverId, matchStarts(8, 45 * MINUTE, 30 * MINUTE));
+  /** Match starts 45 minutes apart (the production cadence), the newest `latestAgoMs` before NOW. */
+  const cadence = (latestAgoMs: number, count = 4): Date[] =>
+    Array.from({ length: count }, (_, i) => agoFromNow(latestAgoMs + i * 45 * MINUTE));
 
-    expect(await loadBanListFetchStaleness(db, serverId, NOW)).toEqual({
-      stale: true,
-      lastFetchedAt: new Date(NOW.getTime() - 110 * MINUTE),
-      ageMs: 110 * MINUTE,
-      windowMs: 100 * MINUTE,
-      windowSource: 'matches',
+  const afterStart = (start: Date): Date => new Date(start.getTime() + HEALTHY_FETCH_DELAY_MS);
+
+  describe('a fetch missed at the latest match start (false negative of the cadence window)', () => {
+    it.each([6, 10, 25, 44])(
+      'flags it %i minutes after the start when only the previous start was fetched',
+      async (minutesAgo) => {
+        const starts = cadence(minutesAgo * MINUTE);
+        const serverId = await serverWith(afterStart(starts[1] as Date), starts);
+
+        expect((await loadBanListFetchStaleness(db, serverId, NOW))?.stale).toBe(true);
+      },
+    );
+
+    it('reports the evidence: the missed start, the last fetch and its age', async () => {
+      const starts = cadence(20 * MINUTE);
+      const lastFetchedAt = afterStart(starts[1] as Date);
+      const serverId = await serverWith(lastFetchedAt, starts);
+
+      expect(await loadBanListFetchStaleness(db, serverId, NOW)).toEqual({
+        stale: true,
+        overdue: true,
+        lastFetchedAt,
+        ageMs: NOW.getTime() - lastFetchedAt.getTime(),
+        latestMatchStartedAt: starts[0],
+        listOnlyBans: 1,
+      });
+    });
+
+    it('flags a persistent outage one match after the last good fetch', async () => {
+      const starts = cadence(10 * MINUTE, 4);
+      const serverId = await serverWith(afterStart(starts[3] as Date), starts);
+
+      expect((await loadBanListFetchStaleness(db, serverId, NOW))?.stale).toBe(true);
+    });
+
+    it('does not flag the start whose fetch arrived', async () => {
+      const starts = cadence(20 * MINUTE);
+      const serverId = await serverWith(afterStart(starts[0] as Date), starts);
+
+      expect(await loadBanListFetchStaleness(db, serverId, NOW)).toMatchObject({
+        stale: false,
+        overdue: false,
+      });
     });
   });
 
-  it('does not flag a fetch within the window, one match old or a long match', async () => {
-    const serverId = await runningServerFetchedAgo(100 * MINUTE);
-    await seedMatches(serverId, matchStarts(8, 45 * MINUTE, 30 * MINUTE));
-    expect((await loadBanListFetchStaleness(db, serverId, NOW))?.stale).toBe(false);
+  describe('timing slack and grace', () => {
+    it('defers the verdict until the grace after a match start has passed', async () => {
+      const previous = agoFromNow(50 * MINUTE);
+      const justStarted = await serverWith(afterStart(previous), [
+        agoFromNow(BAN_LIST_FETCH_GRACE_MS - 1),
+        previous,
+      ]);
+      expect((await loadBanListFetchStaleness(db, justStarted, NOW))?.stale).toBe(false);
 
-    const oneMatchOld = await runningServerFetchedAgo(50 * MINUTE);
-    await seedMatches(oneMatchOld, matchStarts(8, 45 * MINUTE, 30 * MINUTE));
-    expect((await loadBanListFetchStaleness(db, oneMatchOld, NOW))?.stale).toBe(false);
-  });
-
-  it('falls back to the fixed 3 hour window for a server without match history', async () => {
-    const fresh = await runningServerFetchedAgo(BAN_LIST_PULL_WINDOW_MS);
-    expect(await loadBanListFetchStaleness(db, fresh, NOW)).toMatchObject({
-      stale: false,
-      windowMs: BAN_LIST_PULL_WINDOW_MS,
-      windowSource: 'fixed',
+      const graceOver = await serverWith(afterStart(previous), [
+        agoFromNow(BAN_LIST_FETCH_GRACE_MS + 1),
+        previous,
+      ]);
+      expect((await loadBanListFetchStaleness(db, graceOver, NOW))?.stale).toBe(true);
     });
 
-    const overdue = await runningServerFetchedAgo(BAN_LIST_PULL_WINDOW_MS + 1);
-    expect((await loadBanListFetchStaleness(db, overdue, NOW))?.stale).toBe(true);
+    it('accepts a fetch logged slightly before the start the panel recorded', async () => {
+      const start = agoFromNow(20 * MINUTE);
+      const fetchedJustBefore = await serverWith(
+        new Date(start.getTime() - BAN_LIST_FETCH_SLACK_MS),
+        [start],
+      );
+      expect((await loadBanListFetchStaleness(db, fetchedJustBefore, NOW))?.stale).toBe(false);
+
+      const fetchedTooEarly = await serverWith(
+        new Date(start.getTime() - BAN_LIST_FETCH_SLACK_MS - 1),
+        [start],
+      );
+      expect((await loadBanListFetchStaleness(db, fetchedTooEarly, NOW))?.stale).toBe(true);
+    });
   });
 
-  it('defers the verdict while a match has just started, then flags it', async () => {
-    const justStarted = await runningServerFetchedAgo(4 * 3_600_000);
-    await seedMatches(justStarted, matchStarts(1, 0, BAN_LIST_FETCH_GRACE_MS - 1));
-    expect((await loadBanListFetchStaleness(db, justStarted, NOW))?.stale).toBe(false);
+  describe('a server that starts no matches expects no fetch (false positive of the age window)', () => {
+    it('does not flag an external server that stopped after its last fetched match', async () => {
+      const start = agoFromNow(5 * HOUR);
+      const serverId = await serverWith(afterStart(start), [start], { runtime: 'external' });
 
-    const missed = await runningServerFetchedAgo(4 * 3_600_000);
-    await seedMatches(missed, matchStarts(1, 0, BAN_LIST_FETCH_GRACE_MS));
-    expect((await loadBanListFetchStaleness(db, missed, NOW))?.stale).toBe(true);
+      expect((await loadBanListFetchStaleness(db, serverId, NOW))?.stale).toBe(false);
+    });
+
+    it('does not flag a server whose last start is older than the pull window, even unfetched', async () => {
+      const start = agoFromNow(BAN_LIST_PULL_WINDOW_MS + MINUTE);
+      const serverId = await serverWith(agoFromNow(10 * HOUR), [start], { runtime: 'external' });
+
+      expect(await loadBanListFetchStaleness(db, serverId, NOW)).toMatchObject({
+        stale: false,
+        overdue: false,
+      });
+    });
+
+    it('gives no verdict for a server without any match data', async () => {
+      const serverId = await serverWith(agoFromNow(10 * HOUR), [], { runtime: 'external' });
+
+      expect(await loadBanListFetchStaleness(db, serverId, NOW)).toMatchObject({
+        stale: false,
+        overdue: false,
+        latestMatchStartedAt: null,
+      });
+    });
+
+    it('ignores match starts after the reference time', async () => {
+      const serverId = await serverWith(agoFromNow(10 * HOUR), [new Date(NOW.getTime() + HOUR)]);
+
+      expect((await loadBanListFetchStaleness(db, serverId, NOW))?.stale).toBe(false);
+    });
+  });
+
+  describe('only a ban that lives in the list makes a missed fetch matter', () => {
+    const overdueStarts = cadence(20 * MINUTE);
+
+    async function overdueServerWithBans(bans: Parameters<typeof seedBan>[1][]): Promise<string> {
+      const serverId = await serverWith(afterStart(overdueStarts[1] as Date), overdueStarts, {
+        listOnlyBans: 0,
+      });
+      for (const ban of bans) await seedBan(serverId, ban);
+      return serverId;
+    }
+
+    it('stays quiet when no ban is held by the list', async () => {
+      const serverId = await overdueServerWithBans([]);
+
+      expect(await loadBanListFetchStaleness(db, serverId, NOW)).toMatchObject({
+        stale: false,
+        overdue: true,
+        listOnlyBans: 0,
+      });
+    });
+
+    it('does not count bans in Bans.cfg, reverted bans or bans that expired', async () => {
+      const serverId = await overdueServerWithBans([
+        { enforcedVia: 'bans_cfg' },
+        { enforcedVia: 'remote_list', reverted: true },
+        { enforcedVia: 'remote_list', expiresAt: agoFromNow(MINUTE) },
+      ]);
+
+      expect(await loadBanListFetchStaleness(db, serverId, NOW)).toMatchObject({
+        stale: false,
+        listOnlyBans: 0,
+      });
+    });
+
+    it('counts the permanent and the unexpired list-held bans of this server only', async () => {
+      const serverId = await overdueServerWithBans([
+        { enforcedVia: 'remote_list' },
+        { enforcedVia: 'remote_list', expiresAt: new Date(NOW.getTime() + HOUR) },
+      ]);
+      const other = await serverWith(afterStart(overdueStarts[1] as Date), overdueStarts);
+
+      expect(await loadBanListFetchStaleness(db, serverId, NOW)).toMatchObject({
+        stale: true,
+        listOnlyBans: 2,
+      });
+      expect(await loadBanListFetchStaleness(db, other, NOW)).toMatchObject({ listOnlyBans: 1 });
+    });
   });
 
   it('does not apply to a server that is not running, deleted, unbound, never fetched or revoked', async () => {
     const stopped = await seedServer({ status: 'stopped' });
-    await seedToken({ serverId: stopped, kind: 'bans', fetchedAgoMs: 5 * 3_600_000 });
+    await seedToken({ serverId: stopped, kind: 'bans', fetchedAgoMs: 5 * HOUR });
     const deleted = await seedServer({ status: 'stopped', deleted: true });
-    await seedToken({ serverId: deleted, kind: 'bans', fetchedAgoMs: 5 * 3_600_000 });
+    await seedToken({ serverId: deleted, kind: 'bans', fetchedAgoMs: 5 * HOUR });
     const unbound = await seedServer({ status: 'running' });
-    await seedToken({ serverId: null, kind: 'bans', fetchedAgoMs: 5 * 3_600_000 });
+    await seedToken({ serverId: null, kind: 'bans', fetchedAgoMs: 5 * HOUR });
     const adminsOnly = await seedServer({ status: 'running' });
-    await seedToken({ serverId: adminsOnly, kind: 'admins', fetchedAgoMs: 5 * 3_600_000 });
-    const never = await runningServerFetchedAgo(null);
+    await seedToken({ serverId: adminsOnly, kind: 'admins', fetchedAgoMs: 5 * HOUR });
+    const never = await serverWith(null, cadence(20 * MINUTE));
     const revoked = await seedServer({ status: 'running' });
-    await seedToken({
-      serverId: revoked,
-      kind: 'bans',
-      fetchedAgoMs: 5 * 3_600_000,
-      revoked: true,
-    });
+    await seedToken({ serverId: revoked, kind: 'bans', fetchedAgoMs: 5 * HOUR, revoked: true });
 
     for (const serverId of [stopped, deleted, unbound, adminsOnly, never, revoked, uuidv7()]) {
       expect(await loadBanListFetchStaleness(db, serverId, NOW)).toBeNull();

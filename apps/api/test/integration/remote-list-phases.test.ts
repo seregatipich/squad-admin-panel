@@ -898,63 +898,97 @@ describe('GET /api/v1/servers/:id/bans/effective', () => {
     expect(body.bans).toEqual([]);
   });
 
-  describe('stale_fetch (S6: the game stopped fetching the published list)', () => {
+  describe('stale_fetch (S6: the game missed the list fetch of its latest match start)', () => {
     type StaleFetch = {
       stale: boolean;
+      overdue: boolean;
       last_fetched_at: string;
       age_seconds: number;
-      window_seconds: number;
-      window_source: 'matches' | 'fixed';
+      latest_match_started_at: string | null;
+      list_only_bans: number;
     } | null;
 
     async function staleFetchOf(serverId: string): Promise<StaleFetch> {
       return ((await getEffective(serverId)).json() as { stale_fetch: StaleFetch }).stale_fetch;
     }
 
-    async function runningServerFetchedAgo(name: string, fetchedAgoMs: number) {
+    async function runningServer(name: string, fetchedAgoMs: number, runtime = 'container') {
       const serverId = await seedServer(name);
-      await h.db.update(servers).set({ status: 'running' }).where(eq(servers.id, serverId));
+      await h.db
+        .update(servers)
+        .set({ status: 'running', runtime })
+        .where(eq(servers.id, serverId));
       const token = await createToken('bans', name, serverId);
       const fetchedAt = new Date(Date.now() - fetchedAgoMs);
       await markFetched(token.id, fetchedAt);
       return { serverId, fetchedAt };
     }
 
-    it('flags a running server whose last fetch is older than the window, with the age', async () => {
-      const { serverId, fetchedAt } = await runningServerFetchedAgo('Stale Fetch', 4 * HOUR);
+    async function seedListOnlyBan(serverId: string): Promise<void> {
+      const player = await seedPlayer();
+      await seedBanRow({
+        playerId: player.id,
+        serverId,
+        createdAt: new Date(Date.now() - 5 * HOUR),
+        context: { ban_length: '0', enforced_via: 'remote_list' },
+      });
+    }
+
+    async function seedMatchStartsAgo(serverId: string, agoMs: number[]): Promise<void> {
+      await h.db
+        .insert(matches)
+        .values(agoMs.map((ago) => ({ serverId, startedAt: new Date(Date.now() - ago) })));
+    }
+
+    it('flags a fetch missed at the latest match start while a ban lives only in the list', async () => {
+      const { serverId, fetchedAt } = await runningServer('Missed Start', 55 * 60_000);
+      await seedMatchStartsAgo(serverId, [10 * 60_000, 55 * 60_000, 100 * 60_000]);
+      await seedListOnlyBan(serverId);
 
       const staleFetch = await staleFetchOf(serverId);
 
       expect(staleFetch).toMatchObject({
         stale: true,
+        overdue: true,
         last_fetched_at: fetchedAt.toISOString(),
-        window_seconds: 3 * 3600,
-        window_source: 'fixed',
+        list_only_bans: 1,
       });
-      expect(staleFetch?.age_seconds).toBeGreaterThanOrEqual(4 * 3600);
-      expect(staleFetch?.age_seconds).toBeLessThan(4 * 3600 + 60);
+      expect(staleFetch?.age_seconds).toBeGreaterThanOrEqual(55 * 60);
+      expect(staleFetch?.age_seconds).toBeLessThan(55 * 60 + 60);
+      expect(staleFetch?.latest_match_started_at).toEqual(expect.any(String));
     });
 
-    it('measures the window from the match starts of the server', async () => {
-      const { serverId } = await runningServerFetchedAgo('Measured Window', 110 * 60_000);
-      await h.db.insert(matches).values(
-        Array.from({ length: 8 }, (_, index) => ({
-          serverId,
-          startedAt: new Date(Date.now() - 30 * 60_000 - index * 45 * 60_000),
-        })),
-      );
+    it('does not warn when the latest match start was fetched', async () => {
+      const { serverId } = await runningServer('Fetched Start', 9 * 60_000);
+      await seedMatchStartsAgo(serverId, [10 * 60_000, 55 * 60_000]);
+      await seedListOnlyBan(serverId);
+
+      expect(await staleFetchOf(serverId)).toMatchObject({ stale: false, overdue: false });
+    });
+
+    it('does not warn when no ban lives only in the list', async () => {
+      const { serverId } = await runningServer('No List Bans', 55 * 60_000);
+      await seedMatchStartsAgo(serverId, [10 * 60_000, 55 * 60_000]);
+      const player = await seedPlayer();
+      await seedBanRow({
+        playerId: player.id,
+        serverId,
+        context: { ban_length: '0', enforced_via: 'bans_cfg' },
+      });
 
       expect(await staleFetchOf(serverId)).toMatchObject({
-        stale: true,
-        window_seconds: 100 * 60,
-        window_source: 'matches',
+        stale: false,
+        overdue: true,
+        list_only_bans: 0,
       });
     });
 
-    it('reports a recent fetch as not stale', async () => {
-      const { serverId } = await runningServerFetchedAgo('Fresh Fetch', 20 * 60_000);
+    it('does not warn for a stopped external server that still shows as running', async () => {
+      const { serverId } = await runningServer('Stopped External', 6 * HOUR, 'external');
+      await seedMatchStartsAgo(serverId, [5 * HOUR, 6 * HOUR]);
+      await seedListOnlyBan(serverId);
 
-      expect(await staleFetchOf(serverId)).toMatchObject({ stale: false });
+      expect(await staleFetchOf(serverId)).toMatchObject({ stale: false, overdue: false });
     });
 
     it('is null when the check does not apply: not running, never fetched, no bound token', async () => {
@@ -973,14 +1007,9 @@ describe('GET /api/v1/servers/:id/bans/effective', () => {
     });
 
     it('leaves the per-ban state and the game commands alone: the flag only warns', async () => {
-      const { serverId } = await runningServerFetchedAgo('Stale Keeps Ban', 4 * HOUR);
-      const player = await seedPlayer();
-      await seedBanRow({
-        playerId: player.id,
-        serverId,
-        createdAt: new Date(Date.now() - 5 * HOUR),
-        context: { ban_length: '0', enforced_via: 'remote_list' },
-      });
+      const { serverId } = await runningServer('Stale Keeps Ban', 55 * 60_000);
+      await seedMatchStartsAgo(serverId, [10 * 60_000, 55 * 60_000]);
+      await seedListOnlyBan(serverId);
 
       const body = (await getEffective(serverId)).json() as {
         stale_fetch: StaleFetch;

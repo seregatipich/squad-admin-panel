@@ -1,18 +1,22 @@
-import type { BanListStaleWindowSource } from '@squad/db';
 import type { Diag } from '@squad/diag';
 
 /** `config.eventKind` of the `custom` alert rule that receives the stale-fetch alert. */
 export const STALE_LIST_FETCH_EVENT_KIND = 'remotelist.stale_fetch';
 
-/** A running server whose game has not fetched the published ban list for longer than it should. */
+/**
+ * A running server whose game missed the ban-list fetch of its latest match start while bans live
+ * only in the published list.
+ */
 export interface StaleListFetchServer {
   serverId: string;
   serverName: string;
   /** The newest fetch of a ban token bound to the server; identifies the stale episode. */
   lastFetchedAt: Date;
   ageMs: number;
-  windowMs: number;
-  windowSource: BanListStaleWindowSource;
+  /** The match start whose fetch is missing. */
+  latestMatchStartedAt: Date;
+  /** In-force panel bans of the server that live only in the published list. */
+  listOnlyBans: number;
 }
 
 export interface StaleListFetchTickDeps {
@@ -36,9 +40,9 @@ export interface StaleListFetchTickResult {
 }
 
 /**
- * Warns when a server's game stopped fetching the ban list the panel publishes (issue #196, S6):
- * a match start whose fetch fails makes the game load no bans, so every ban that lives only in
- * the list is lifted for that match. The pass changes nothing about how bans are delivered; it
+ * Warns when a server's game missed the fetch of the ban list the panel publishes at a match start
+ * (issue #196, S6): a start whose fetch fails makes the game load no bans, so every ban that lives
+ * only in the list is lifted for that match. A server with no such ban is not reported. The pass changes nothing about how bans are delivered; it
  * only writes the alert, and only when an operator created a `custom` alert rule with
  * `eventKind = 'remotelist.stale_fetch'` (`alert_events.rule_id` is a required reference).
  *
