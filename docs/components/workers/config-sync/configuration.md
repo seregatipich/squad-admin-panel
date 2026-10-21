@@ -9,6 +9,7 @@
 | `PANEL_BRIDGE_SOCKET` | no | `/run/panel-host-bridge/bridge.sock` with `NODE_ENV=production` (the image default), otherwise `/dev/null/panel-host-bridge-disabled.sock`, which never connects (#209) | Unix socket for the Go host bridge (`file_read` / `file_atomic_write`). | no |
 | `LOG_LEVEL` | no | `info` | Pino log level. | no |
 | `ADMINS_CFG_DRIFT_INTERVAL_MS` | no | `300000` | Drift sweep interval (ms). 5 min default. | no |
+| `BANS_CFG_OBSERVE_INTERVAL_MS` | no | `60000` | Cadence of the read-only `Bans.cfg` observation of every panel-hosted server (ms); also the resolution of `gone_at`. | no |
 | `ADMINS_CFG_RECLAIM_INTERVAL_MS` | no | `30000` | Cadence for the `XAUTOCLAIM` pass that takes over orphaned PEL messages (ms). | no |
 | `ADMINS_CFG_RECLAIM_MIN_IDLE_MS` | no | `60000` | Minimum idle time before a pending message becomes eligible for reclaim (ms). | no |
 | `ADMINS_CFG_RELAY_INTERVAL_MS` | no | `1000` | Post-commit outbox relay cadence (ms). The runner skips a tick while the previous relay pass is still running. | no |

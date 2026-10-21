@@ -14,6 +14,7 @@ import {
 } from '@squad/worker-kit';
 import { and, eq, isNull } from 'drizzle-orm';
 import Redis from 'ioredis';
+import { observeBansCfg } from './bans-cfg-observer.js';
 import { duplicateForBlockingRead } from './blocking-redis.js';
 import {
   ADMINS_CFG_SYNC_GROUP,
@@ -40,6 +41,9 @@ const RECLAIM_MIN_IDLE_MS = positiveIntEnv('ADMINS_CFG_RECLAIM_MIN_IDLE_MS', 60_
 // relay is the sole publisher for Admins.cfg streams.
 const RELAY_INTERVAL_MS = positiveIntEnv('ADMINS_CFG_RELAY_INTERVAL_MS', 1_000);
 const RELAY_XADD_TIMEOUT_MS = positiveIntEnv('ADMINS_CFG_RELAY_XADD_TIMEOUT_MS', 5_000);
+// Cadence of the read-only `Bans.cfg` observation (issue #196): a line the game or a person removes
+// is recorded as gone by the first read after the edit, so this is also the resolution of `gone_at`.
+const BANS_CFG_OBSERVE_INTERVAL_MS = positiveIntEnv('BANS_CFG_OBSERVE_INTERVAL_MS', 60_000);
 // Stable across restarts (one worker instance): a fresh name per start would
 // leave a dead consumer entry behind in every stream's group after each deploy.
 const CONSUMER_NAME = 'config-sync';
@@ -346,6 +350,17 @@ function setup({
     }
   }
 
+  async function bansCfgSweep(): Promise<void> {
+    for (const serverId of activeServerIds) {
+      if (stopped) return;
+      try {
+        await observeBansCfg(ctx, serverId);
+      } catch (err) {
+        log.error({ serverId, err: (err as Error).message }, 'Bans.cfg observation failed');
+      }
+    }
+  }
+
   return {
     heartbeatStatus: () => `servers=${activeServerIds.size}`,
     // Connect eagerly for the log line, but do NOT die if the bridge is not up: `BridgeClient`
@@ -378,6 +393,11 @@ function setup({
         intervalMs: RELAY_INTERVAL_MS,
         run: relayOutbox,
         failureMessage: 'outbox relay sweep failed',
+      },
+      {
+        intervalMs: BANS_CFG_OBSERVE_INTERVAL_MS,
+        run: bansCfgSweep,
+        failureMessage: 'Bans.cfg observation sweep failed',
       },
       {
         intervalMs: DRIFT_INTERVAL_MS,

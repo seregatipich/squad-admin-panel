@@ -107,6 +107,81 @@ describe('EffectiveBansSection', () => {
     expect(within(row).getByText(/76561198000000001/)).toBeInTheDocument();
   });
 
+  describe('the Bans.cfg line column', () => {
+    async function rowOf(ban: object, extra: object = {}) {
+      body = {
+        ...(body as object),
+        file_observation: 'container',
+        file_observed_since: '2026-10-20T00:00:00.000Z',
+        ...extra,
+        bans: [{ ...BASE_BAN, ...ban }],
+      };
+      await renderSection();
+      const table = await screen.findByRole('table', { name: 'Действующие баны' });
+      return within(table).getByText('Cheater One').closest('tr') as HTMLElement;
+    }
+
+    it('shows when the line vanished from the file and marks the ban as only in the panel', async () => {
+      const row = await rowOf({
+        state: 'ledger_only',
+        line_in_file: false,
+        gone_at: '2026-10-21T08:30:00.000Z',
+        expired_in_file: false,
+      });
+
+      expect(within(row).getByText(/^Пропала /)).toBeInTheDocument();
+      expect(within(row).getByText('Только в панели')).toBeInTheDocument();
+    });
+
+    it('shows a line that expired in the file against a ban the ledger keeps in force', async () => {
+      const row = await rowOf({
+        state: 'expired_in_file',
+        line_in_file: true,
+        gone_at: null,
+        expired_in_file: true,
+      });
+
+      expect(within(row).getByText('Истёк в файле')).toBeInTheDocument();
+      expect(within(row).getByText('Истекла')).toBeInTheDocument();
+    });
+
+    it('says the line is present, or absent and never seen', async () => {
+      const present = await rowOf({ line_in_file: true, gone_at: null, expired_in_file: false });
+      expect(within(present).getByText('Есть')).toBeInTheDocument();
+      cleanup();
+
+      const absent = await rowOf({ line_in_file: false, gone_at: null, expired_in_file: false });
+      expect(within(absent).getByText('Нет')).toBeInTheDocument();
+    });
+
+    it('says «неизвестно» for an external server, and before the file was first read', async () => {
+      const external = await rowOf(
+        { line_in_file: null, gone_at: null, expired_in_file: null },
+        { file_observation: 'none', file_observed_since: null },
+      );
+      expect(within(external).getByText('неизвестно')).toBeInTheDocument();
+      cleanup();
+
+      const unobserved = await rowOf(
+        { line_in_file: null, gone_at: null, expired_in_file: null },
+        { file_observed_since: null },
+      );
+      expect(within(unobserved).getByText('неизвестно')).toBeInTheDocument();
+    });
+
+    it('shows nothing for a ban the published list holds', async () => {
+      const row = await rowOf({
+        enforced_via: 'remote_list',
+        line_in_file: null,
+        gone_at: null,
+        expired_in_file: null,
+      });
+
+      expect(within(row).queryByText('неизвестно')).not.toBeInTheDocument();
+      expect(within(row).getByText('Список панели')).toBeInTheDocument();
+    });
+  });
+
   it('labels the three states and the published-list path', async () => {
     body = {
       ...(body as object),
@@ -218,9 +293,9 @@ describe('EffectiveBansSection', () => {
     expect(await screen.findByText('У сервера нет источника логов')).toBeInTheDocument();
   });
 
-  it('explains that the view is built from the log and the ledger, not from Bans.cfg', async () => {
+  it('explains that Bans.cfg is read for panel servers only, on top of the log and the ledger', async () => {
     await renderSection();
-    expect(await screen.findByText(/а не из чтения Bans\.cfg/)).toBeInTheDocument();
+    expect(await screen.findByText(/Файл внешнего сервера панель не читает/)).toBeInTheDocument();
     expect(screen.queryByText('У сервера нет источника логов')).toBeNull();
   });
 
