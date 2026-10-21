@@ -13,6 +13,7 @@ import { type AllowedConfigFile, configFileClass, resolveRconHost } from '@squad
 import { classifyRconReply } from '@squad/shared-types';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
+import { isFileNotFoundError } from '../bridge-file-errors.js';
 import {
   assertRconCredentialsUnchanged,
   maskConfigSecrets,
@@ -70,6 +71,22 @@ export class ConfigStaleBaseError extends Error {
 }
 
 /**
+ * Thrown by {@link snapshotUnrecordedDisk} (so by {@link writeVersion} and the restore overlay)
+ * when the on-disk file could not be read for a reason other than "file not found" (bridge
+ * timeout, socket error, I/O error). Without the read the panel cannot tell whether the file
+ * holds bytes no version records, so the write is refused instead of risking their loss. The
+ * global error handler answers it `503`.
+ */
+export class ConfigDiskUnreadableError extends Error {
+  readonly statusCode = 503;
+
+  constructor(cause: unknown) {
+    super('config_disk_unreadable', { cause });
+    this.name = 'ConfigDiskUnreadableError';
+  }
+}
+
+/**
  * Writes a new config version: dedups against the current tip by sha256, otherwise inserts a
  * `config_versions` row and persists the bytes via `bridge.fileAtomicWrite`, then best-effort
  * pushes the change live via `AdminReloadServerConfig`.
@@ -97,6 +114,8 @@ export class ConfigStaleBaseError extends Error {
  * @throws {ConfigServerNotFoundError} 404 when the server is unknown or deleted.
  * @throws {ConfigStaleBaseError} 409 when `opts.baseSha256` is set and the file
  *   on disk no longer has that digest.
+ * @throws {ConfigDiskUnreadableError} 503 when the pre-write read of the file fails for any reason
+ *   other than "file not found"; nothing is written.
  * @throws {RconPasswordUnavailableError} 422 when a masked `Rcon.cfg` has no
  *   real password to fill in.
  * @throws {RconCredentialsManagedError} 422 when an `Rcon.cfg` write would move
@@ -147,11 +166,15 @@ export async function writeVersion(
  * back. The snapshot is appended as a `system` version before the incoming content, inside the
  * file lock the caller holds.
  *
- * Nothing is recorded when the file is missing or unreadable, when the incoming content equals the
- * disk, or when some version already holds the disk bytes.
+ * Nothing is recorded when the file is missing (the bridge answers `not_found`), when the incoming
+ * content equals the disk, or when some version already holds the disk bytes. A read that fails
+ * for any other reason is not "missing": the caller's write must not proceed on bytes that could
+ * not be inspected, so it is thrown as {@link ConfigDiskUnreadableError}.
  *
  * Exported for the other panel writers that replace a config file outside {@link writeVersion}
  * (the archive overlay in `restoreConfigsFromArchive`).
+ *
+ * @throws {ConfigDiskUnreadableError} when the on-disk read fails and the file is not simply absent.
  */
 export async function snapshotUnrecordedDisk(
   bridge: Pick<BridgeClient, 'fileRead'>,
@@ -167,8 +190,9 @@ export async function snapshotUnrecordedDisk(
   let onDisk: string;
   try {
     onDisk = (await bridge.fileRead({ path: configPath(input.serverId, input.name) })).content;
-  } catch {
-    return;
+  } catch (err) {
+    if (isFileNotFoundError(err)) return;
+    throw new ConfigDiskUnreadableError(err);
   }
   const diskSha = sha256(onDisk);
   if (diskSha.equals(input.incomingSha)) return;

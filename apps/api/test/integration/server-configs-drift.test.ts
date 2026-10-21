@@ -4,6 +4,7 @@
 // (repair the disk back to the DB tip byte-for-byte).
 // reset-default re-seeds a file from the SteamCMD depot template with the
 // install-time Rcon/Server rewrites so the RCON password survives.
+import { BridgeError } from '@squad/bridge-client';
 import { configVersions, serverCredentials, servers } from '@squad/db/schema';
 import { PANEL_CONFIGS_ROOT } from '@squad/shared-config';
 import { and, eq, isNull } from 'drizzle-orm';
@@ -622,5 +623,60 @@ describe('no panel write destroys on-disk bytes that history never recorded (#20
       .from(configVersions)
       .where(and(eq(configVersions.serverId, id), eq(configVersions.filename, 'MOTD.cfg')));
     expect(versions).toHaveLength(3);
+  });
+});
+
+describe('a failing on-disk read never lets a write replace unrecorded bytes (#200)', () => {
+  const PANEL_BANS = 'Banned:76561198000000001:0 //panel-era\n';
+  const GAME_BANS = `${PANEL_BANS}Banned:76561198000000002:0 //added by the game\r\n`;
+
+  async function bansVersions(id: string): Promise<string[]> {
+    const rows = await h.db
+      .select({ content: configVersions.content })
+      .from(configVersions)
+      .where(and(eq(configVersions.serverId, id), eq(configVersions.filename, 'Bans.cfg')))
+      .orderBy(configVersions.createdAt);
+    return rows.map((row) => row.content);
+  }
+
+  function failBansRead(id: string, error: Error): void {
+    const read = h.bridge.fileRead;
+    h.bridge.fileRead = async (params) => {
+      if (params.path === diskPath(id, 'Bans.cfg')) throw error;
+      return read(params);
+    };
+  }
+
+  it('answers 503 and leaves the disk and the history untouched when the read times out', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    await putConfig(cookie, id, 'Bans.cfg', PANEL_BANS);
+    h.bridge.files.set(diskPath(id, 'Bans.cfg'), Buffer.from(GAME_BANS, 'utf-8'));
+    const versionsBefore = await bansVersions(id);
+    failBansRead(id, new BridgeError('timeout', 'bridge timeout'));
+
+    const resp = await h.app.inject({
+      method: 'PUT',
+      url: `/api/v1/servers/${id}/configs/Bans.cfg`,
+      headers: { cookie },
+      payload: { content: '# replaced\n' },
+    });
+
+    expect(resp.statusCode, resp.body).toBe(503);
+    expect(h.bridge.files.get(diskPath(id, 'Bans.cfg'))?.toString('utf-8')).toBe(GAME_BANS);
+    expect(await bansVersions(id)).toEqual(versionsBefore);
+  });
+
+  it('still writes, without a snapshot, when the file does not exist', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    await putConfig(cookie, id, 'Bans.cfg', PANEL_BANS);
+    h.bridge.files.delete(diskPath(id, 'Bans.cfg'));
+    const versionsBefore = await bansVersions(id);
+
+    await putConfig(cookie, id, 'Bans.cfg', '# replaced\n');
+
+    expect(h.bridge.files.get(diskPath(id, 'Bans.cfg'))?.toString('utf-8')).toBe('# replaced\n');
+    expect(await bansVersions(id)).toEqual([...versionsBefore, '# replaced\n']);
   });
 });
