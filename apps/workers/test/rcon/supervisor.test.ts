@@ -802,6 +802,8 @@ describe('RconSupervisor redial on changed connection parameters', () => {
     return new Promise((resolve) => {
       const server = createServer((socket: Socket) => {
         const stream = new RconPacketStream();
+        // The supervisor under test may drop the connection while a reply is in flight.
+        socket.on('error', () => {});
         socket.on('data', (chunk: Buffer) => {
           for (const packet of stream.push(chunk)) {
             if (packet.type === SERVERDATA_AUTH) {
