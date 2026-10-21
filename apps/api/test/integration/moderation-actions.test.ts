@@ -1001,6 +1001,56 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
     expect(rows).toEqual([{ actionType: 'ban', revertedAt: null }]);
   });
 
+  it('answers 502 and writes nothing when the pre-write snapshot read fails (#200)', async () => {
+    const targetId = await seedPlayer(testSteamId(977140), 'SnapshotDownTarget');
+    const line = `Banned:${String(testSteamId(977140))}:0 // ban\n`;
+    h.bridge.files.set(bansCfgPath(serverId), Buffer.from(line, 'utf-8'));
+    const [action] = await h.db
+      .insert(moderationActions)
+      .values({
+        playerId: targetId,
+        serverId,
+        actionType: 'ban',
+        authorPlayerId: actorId,
+        reason: 'aimbot',
+        context: { ban_length: '0' },
+      })
+      .returning({ id: moderationActions.id });
+    if (!action) throw new Error('failed to seed ban action');
+
+    // Read 1 is the unban's own read, read 2 the lost-update guard inside the write lock; read 3
+    // is the snapshot of the on-disk bytes and times out.
+    const realRead = h.bridge.fileRead;
+    let reads = 0;
+    const readSpy = vi.spyOn(h.bridge, 'fileRead').mockImplementation(async (p) => {
+      reads += 1;
+      if (reads <= 2) return realRead(p);
+      throw Object.assign(new Error('bridge timeout'), { code: 'transport' });
+    });
+    try {
+      const res = await h.app.inject({
+        method: 'POST',
+        url: `/api/v1/moderation-actions/${action.id}/revert`,
+        headers: { cookie, 'content-type': 'application/json' },
+        payload: JSON.stringify({ reason: 'ban lifted after review' }),
+      });
+      expect(res.statusCode).toBe(502);
+      expect(res.json()).toEqual({ error: 'bans_cfg_unavailable' });
+    } finally {
+      readSpy.mockRestore();
+    }
+
+    expect(h.bridge.files.get(bansCfgPath(serverId))?.toString('utf-8')).toBe(line);
+    const rows = await h.db
+      .select({
+        actionType: moderationActions.actionType,
+        revertedAt: moderationActions.revertedAt,
+      })
+      .from(moderationActions)
+      .where(eq(moderationActions.playerId, targetId));
+    expect(rows).toEqual([{ actionType: 'ban', revertedAt: null }]);
+  });
+
   it('refuses an enforced ban when the server has no Bans.cfg at all', async () => {
     const targetId = await seedPlayer(testSteamId(977127), 'NoFileTarget');
     h.bridge.files.delete(bansCfgPath(serverId));

@@ -1,17 +1,18 @@
+import { BridgeError } from '@squad/bridge-client';
 import { configVersions, serverCredentials, serverSettings, servers } from '@squad/db/schema';
 import { ALLOWED_CONFIG_FILES } from '@squad/shared-config';
 import { and, eq, isNull, like } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { softDeleteServer } from '../src/lib/server-delete.js';
-import { raceAgainstOpenTransaction } from './helpers/row-lock.js';
-import { testSteamId } from './helpers/snapshot-restore.js';
+import { softDeleteServer } from '../../src/lib/server-delete.js';
+import { raceAgainstOpenTransaction } from '../helpers/row-lock.js';
+import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   buildIntegrationApp,
   type FakeBridge,
   type IntegrationHarness,
   loginAsOwner,
-} from './integration/harness.js';
+} from './harness.js';
 
 const OWNER_STEAM_ID = testSteamId(910);
 
@@ -78,10 +79,12 @@ async function seedAndSoftDelete(
 
 let h: IntegrationHarness;
 let originalFileAtomicWrite: FakeBridge['fileAtomicWrite'];
+let originalFileRead: FakeBridge['fileRead'];
 
 beforeAll(async () => {
   h = await buildIntegrationApp({ seedOwner: { steamId64: OWNER_STEAM_ID } });
   originalFileAtomicWrite = h.bridge.fileAtomicWrite;
+  originalFileRead = h.bridge.fileRead;
 });
 
 afterAll(async () => {
@@ -93,6 +96,7 @@ afterAll(async () => {
 // and with the unpatched bridge.
 afterEach(async () => {
   h.bridge.fileAtomicWrite = originalFileAtomicWrite;
+  h.bridge.fileRead = originalFileRead;
   await h.db.delete(servers);
 });
 
@@ -552,6 +556,30 @@ describe('POST /api/v1/servers/:newId/restore-configs', () => {
           .get(`/var/lib/squad-panel/configs/${newId}/ServerConfig/Bans.cfg`)
           ?.toString('utf-8'),
       ).toBe(GAME_BANS);
+    });
+
+    it('keeps the file untouched and reports it in errors when the destination read fails (D3)', async () => {
+      const archived = await seedAndSoftDelete(
+        h,
+        'archived-read-fails',
+        new Map([['Bans.cfg', '# archived\n']]),
+      );
+      const newId = await seedOverlayTarget(
+        'read-fails-target',
+        new Map([['Bans.cfg', GAME_BANS]]),
+      );
+      const bansPath = `/var/lib/squad-panel/configs/${newId}/ServerConfig/Bans.cfg`;
+      h.bridge.fileRead = async (params) => {
+        if (params.path === bansPath) throw new BridgeError('timeout', 'bridge timeout');
+        return originalFileRead(params);
+      };
+
+      const body = await restoreInto(newId, archived.id);
+
+      expect(body.errors).toEqual([{ file: 'Bans.cfg', error: 'config_disk_unreadable' }]);
+      expect(h.bridge.files.get(bansPath)?.toString('utf-8')).toBe(GAME_BANS);
+      expect(await versionsOf(newId, 'Bans.cfg')).toEqual([]);
+      expect(body.files_restored).toBeGreaterThan(0);
     });
   });
 
