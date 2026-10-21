@@ -1,4 +1,4 @@
-import { ALLOWED_CONFIG_FILES, GAME_WRITTEN_FILES } from '@squad/shared-config';
+import { ALLOWED_CONFIG_FILES, GAME_WRITTEN_FILES } from '@squad/shared-config/bridge-methods';
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/lib/api';
 import { apiError } from '@/test-support';
