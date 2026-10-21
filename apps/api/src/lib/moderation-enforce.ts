@@ -3,6 +3,7 @@ import { events, moderationActions } from '@squad/db/schema';
 import {
   type EventEnvelope,
   type EventType,
+  isPlayerAbsentReply,
   moderationActionPayload,
   STREAM_NAME,
 } from '@squad/shared-types';
@@ -174,12 +175,14 @@ export async function enforceModerationAction(
   if (!outcome.attempted) return { ok: false, outcome };
   // The list enforces a ban at match start and at join, so the kick has nothing to do for a
   // player who is not on the server: the game answers `Unable to find player ...` and the ban
-  // stands as a ledger row plus a list entry.
+  // stands as a ledger row plus a list entry. `Player Id is incorrect` carries the same code but
+  // means the id itself is malformed: nothing would be enforced, so that one still fails.
   const kickFoundNoPlayer =
     enforcedVia === 'remote_list' &&
     !outcome.ok &&
     outcome.reason === 'game_rejected' &&
-    outcome.code === 'player_not_found';
+    outcome.code === 'player_not_found' &&
+    isPlayerAbsentReply(outcome.detail);
   if (!outcome.ok && !kickFoundNoPlayer) return { ok: false, outcome };
   const replyContext = outcome.ok
     ? {

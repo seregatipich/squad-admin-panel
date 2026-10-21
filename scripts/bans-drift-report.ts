@@ -8,6 +8,8 @@
  * - `reverted_but_line_present`: marked reverted, but the file still holds an unexpired line of
  *   the player ("unbanned on paper", the defect of #197).
  * - `active_but_line_missing`: still active and in force, but the file has no line of the player.
+ *   A ban held by the panel's remote list is exempt only while the server is seen pulling the list
+ *   (a bound ban-list token fetched within `BAN_LIST_PULL_WINDOW_MS`).
  *
  * The script writes nothing: the database is read in a READ ONLY transaction, and `Bans.cfg` is
  * read from COPIES the operator placed in `BANS_CFG_DIR` as `<server-id>.cfg`. It never contacts
@@ -23,6 +25,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import postgres from 'postgres';
 import { findBanDrift, type LedgerBan } from '../apps/api/src/lib/bans-drift-report.js';
+import { BAN_LIST_PULL_WINDOW_MS } from '../packages/db/src/remote-lists.js';
 
 interface BanRow {
   id: string;
@@ -59,10 +62,10 @@ async function main() {
 
   const sql = postgres(url, { max: 1, prepare: false });
   try {
-    const rows = await sql.begin(
-      'read only',
-      async (tx) =>
-        tx<BanRow[]>`
+    // One snapshot for the ledger and for the pull evidence of `loadRemoteListPullState`: the
+    // newest fetch of an active, server-bound ban-list token.
+    const { rows, fetches } = await sql.begin('read only', async (tx) => ({
+      rows: await tx<BanRow[]>`
         SELECT ma.id, ma.player_id, ma.server_id, s.display_name AS server_name, s.runtime,
                ma.created_at, ma.reverted_at, ma.context,
                p.steam_id64::text AS steam_id64, p.eos_id
@@ -71,7 +74,13 @@ async function main() {
         JOIN servers s ON s.id = ma.server_id
         WHERE ma.action_type = 'ban'
         ORDER BY ma.server_id, ma.created_at, ma.id`,
-    );
+      fetches: await tx<{ server_id: string; last_fetched_at: Date | null }[]>`
+        SELECT server_id, max(last_fetched_at) AS last_fetched_at
+        FROM remote_list_tokens
+        WHERE kind = 'bans' AND revoked_at IS NULL AND server_id IS NOT NULL
+        GROUP BY server_id`,
+    }));
+    const lastBanListFetch = new Map(fetches.map((row) => [row.server_id, row.last_fetched_at]));
 
     const byServer = new Map<string, BanRow[]>();
     for (const row of rows)
@@ -98,7 +107,10 @@ async function main() {
         steamId64: row.steam_id64,
         eosId: row.eos_id,
       }));
-      const findings = findBanDrift(bans, content, now);
+      const lastFetch = lastBanListFetch.get(serverId) ?? null;
+      const pullsBanList =
+        lastFetch !== null && now.getTime() - lastFetch.getTime() <= BAN_LIST_PULL_WINDOW_MS;
+      const findings = findBanDrift(bans, content, now, pullsBanList);
       console.log(
         `${label}: ${serverRows.length} ban rows, ${findings.length} disagree with the file`,
       );

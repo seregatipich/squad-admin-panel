@@ -28,6 +28,7 @@ For each active server the sweep runs `syncServerAdminsCfg(... { reason: 'drift_
 
 - Segment matches the DB hash: no-op, status stays `in_sync`.
 - Differs (manual edit): the worker does NOT overwrite. It publishes `state: 'drift'` with both hashes and logs `admins.cfg drift detected — awaiting force-sync`; the operator decides via the UI banner.
+- Exception: the segment was emptied by the remote-list cleanup (newest `admins_cfg.synced` / `force_synced` audit row has `context.cleanup = 'remote_list'`), the server no longer pulls and the DB-generated segment is non-empty. The sweep writes the segment (audit `context.restored = 'remote_list_lapsed'`) and requests the reload, because the game would otherwise have neither the list nor local entries until a role event or a forced sync.
 - Bridge error: status `unreachable`, per-server backoff 5 s -> 10 s -> ... capped at 5 min. `unreachable_since` is carried across retries (every attempt's `syncing` status forwards it) and cleared only by a completed check (`in_sync`/`drift`).
 
 Panel-initiated mutations (role/player changes, `force_sync`) skip the passive branch once their outbox row is consumed.
