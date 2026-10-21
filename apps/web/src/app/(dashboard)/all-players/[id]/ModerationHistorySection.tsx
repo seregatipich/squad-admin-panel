@@ -28,7 +28,7 @@ import {
   sendUnban,
   UNBAN_ACKNOWLEDGE_LABEL,
   UNBAN_ACKNOWLEDGE_REQUIRED_TEXT,
-  UNBAN_NOT_IN_GAME_NOTICE,
+  type UnbanNotice,
 } from '../../servers/[id]/player-card-helpers';
 import {
   authorLabel,
@@ -137,7 +137,7 @@ export function ModerationHistorySection({
   // Отказ «строки бана нет» оператор снимает явным подтверждением; без отказа флажка нет.
   const [unbanAcknowledgeNeeded, setUnbanAcknowledgeNeeded] = useState(false);
   const [unbanAcknowledged, setUnbanAcknowledged] = useState(false);
-  const [unbanNotInGame, setUnbanNotInGame] = useState(false);
+  const [unbanNotice, setUnbanNotice] = useState<UnbanNotice | null>(null);
 
   async function loadMore() {
     const cursor = actions?.at(-1)?.id;
@@ -218,7 +218,7 @@ export function ModerationHistorySection({
     setUnbanBusy(true);
     setUnbanError(null);
     try {
-      setUnbanNotInGame(await sendUnban(unbanTarget.id, trimmed, unbanAcknowledgeNeeded));
+      setUnbanNotice(await sendUnban(unbanTarget.id, trimmed, unbanAcknowledgeNeeded));
       // Журнал и прогретые чтения этого игрока устарели — оба сбрасываем.
       invalidateReadCache(`/api/v1/players/${playerId}`);
       setUnbanTarget(null);
@@ -243,12 +243,12 @@ export function ModerationHistorySection({
       />
       <CardBody className="space-y-3">
         {detachError ? <InlineBanner tone="crit" title={detachError} /> : null}
-        {unbanNotInGame ? (
+        {unbanNotice ? (
           <InlineBanner
             tone="warn"
-            title={UNBAN_NOT_IN_GAME_NOTICE.title}
-            description={UNBAN_NOT_IN_GAME_NOTICE.description}
-            onDismiss={() => setUnbanNotInGame(false)}
+            title={unbanNotice.title}
+            description={unbanNotice.description}
+            onDismiss={() => setUnbanNotice(null)}
             dismissLabel="Скрыть предупреждение"
           />
         ) : null}
@@ -281,6 +281,11 @@ export function ModerationHistorySection({
                       {moderationActionLabel(action.action_type)}
                     </Badge>
                     {action.reverted_at ? <Badge size="sm">отменено</Badge> : null}
+                    {!action.reverted_at && action.in_force === false ? (
+                      <Badge size="sm" title="Срок бана вышел: игра его больше не применяет">
+                        истёк
+                      </Badge>
+                    ) : null}
                   </span>
                   <span className="text-xs text-ink-3">{formatDateTimeRu(action.created_at)}</span>
                 </div>
@@ -292,7 +297,10 @@ export function ModerationHistorySection({
                     {authorLabel(action.author)}
                     {action.server ? ` · ${action.server.name ?? action.server.id}` : ''}
                   </span>
-                  {canUnban && !action.reverted_at && BAN_ACTION_TYPES.has(action.action_type) ? (
+                  {canUnban &&
+                  !action.reverted_at &&
+                  action.in_force !== false &&
+                  BAN_ACTION_TYPES.has(action.action_type) ? (
                     <Button
                       size="sm"
                       variant="success"
@@ -301,7 +309,7 @@ export function ModerationHistorySection({
                         setUnbanReason('');
                         setUnbanAcknowledgeNeeded(false);
                         setUnbanAcknowledged(false);
-                        setUnbanNotInGame(false);
+                        setUnbanNotice(null);
                         setUnbanTarget(action);
                       }}
                     >

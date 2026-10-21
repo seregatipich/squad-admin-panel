@@ -520,6 +520,8 @@ audit hook writes after a mutating request.
 | GET | `/api/v1/remote-lists/tokens` | `config:edit` | — |
 | POST | `/api/v1/remote-lists/tokens` | `config:edit` | `remote_list.token.create` on `remote_list_token` |
 | DELETE | `/api/v1/remote-lists/tokens/:id` | `config:edit` | `remote_list.token.revoke` on `remote_list_token` |
+| GET | `/api/v1/servers/:id/remote-lists` | `config:edit` | — |
+| PUT | `/api/v1/servers/:id/remote-lists` | `config:edit` | `server.remote_lists.update` on `server` |
 
 ## report-actions
 
@@ -606,6 +608,12 @@ audit hook writes after a mutating request.
 | POST | `/api/v1/servers/:id/configs/:name/drift/accept` | `config:edit` | `server.config.drift_accept` on `server` |
 | POST | `/api/v1/servers/:id/configs/:name/drift/revert` | `config:rollback` | `server.config.drift_revert` on `server` |
 | POST | `/api/v1/servers/:id/configs/:name/reset-default` | `config:edit` | `server.config.reset_default` on `server` |
+
+## server-effective-bans
+
+| Method | Path | Access | Audit |
+|---|---|---|---|
+| GET | `/api/v1/servers/:id/bans/effective` | `player:view` | — |
 
 ## server-force-stop
 

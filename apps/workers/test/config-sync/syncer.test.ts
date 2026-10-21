@@ -68,6 +68,7 @@ function makeTx(lastRowHash: string | null) {
   const selectMock = {
     select: vi.fn().mockReturnThis(),
     from: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
     orderBy: vi.fn().mockReturnThis(),
     limit: vi.fn().mockResolvedValue(lastRowHash !== null ? [{ rowHash: lastRowHash }] : []),
   };

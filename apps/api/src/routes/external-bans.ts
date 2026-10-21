@@ -5,7 +5,7 @@ import {
   players,
   servers,
 } from '@squad/db/schema';
-import { isValidBanLength } from '@squad/shared-config';
+import { isBanInForce, isValidBanLength } from '@squad/shared-config';
 import { and, desc, eq, isNull, or, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -264,8 +264,8 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
       // A second AdminBan for the same external record on the same server
       // would only append a duplicate line to Bans.cfg. Another server is a
       // distinct enforcement and stays allowed.
-      const [alreadyBanned] = await app.db
-        .select({ id: moderationActions.id })
+      const sameRecordBans = await app.db
+        .select({ context: moderationActions.context, createdAt: moderationActions.createdAt })
         .from(moderationActions)
         .where(
           and(
@@ -274,11 +274,12 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
             eq(moderationActions.actionType, 'ban'),
             isNull(moderationActions.revertedAt),
             sql`${moderationActions.context}->>'external_ban_id' = ${externalBan.id}`,
-            sql`(${moderationActions.context}->>'expires_at' IS NULL
-              OR (${moderationActions.context}->>'expires_at')::timestamptz > now())`,
           ),
-        )
-        .limit(1);
+        );
+      const now = Date.now();
+      const alreadyBanned = sameRecordBans.some((ban) =>
+        isBanInForce((ban.context ?? {}) as Record<string, unknown>, ban.createdAt, now),
+      );
       if (alreadyBanned) return reply.code(409).send({ error: 'already_banned_locally' });
 
       const actor = requestUser(req);

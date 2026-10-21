@@ -1,5 +1,4 @@
-import { parseBanLine } from '@squad/shared-config';
-import { isBanInForce } from './moderation-ban-state.js';
+import { isBanInForce, parseBanLine } from '@squad/shared-config';
 
 /**
  * Read-only comparison of the panel's ban ledger with a server's `Bans.cfg`. It backs the

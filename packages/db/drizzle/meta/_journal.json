@@ -1030,6 +1030,13 @@
       "when": 1792430415130,
       "tag": "0161_config_snapshots",
       "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1792594262332,
+      "tag": "0162_remote_list_server_binding",
+      "breakpoints": true
     }
   ]
 }

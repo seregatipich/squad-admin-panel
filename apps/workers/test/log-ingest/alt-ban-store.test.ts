@@ -82,6 +82,11 @@ async function seedLink(status: 'confirmed' | 'rejected'): Promise<void> {
 async function seedBan(
   revertedAt: Date | null = null,
   expiresAt: Date | null = null,
+  context: Record<string, unknown> = {
+    // Same shape apps/api/src/lib/moderation-enforce.ts writes for a temp ban.
+    expires_at: expiresAt ? expiresAt.toISOString() : null,
+  },
+  createdAt?: Date,
 ): Promise<void> {
   await db.insert(moderationActions).values({
     playerId: bannedPlayerId,
@@ -89,8 +94,8 @@ async function seedBan(
     authorSystemLabel: 'alt-ban-test',
     reason: 'ALT-7 active ban',
     revertedAt,
-    // Same shape apps/api/src/lib/moderation-enforce.ts writes for a temp ban.
-    context: { expires_at: expiresAt ? expiresAt.toISOString() : null },
+    context,
+    ...(createdAt ? { createdAt } : {}),
   });
 }
 
@@ -348,6 +353,16 @@ describeIfDb('handleAltBanConnect', () => {
 
     expect(result).toMatchObject({ outcome: 'no_active_ban', connectingPlayerId });
     expect(await db.select().from(events).where(eq(events.serverId, SERVER_ID))).toHaveLength(0);
+  });
+
+  it('ignores an expired temporary ban that recorded only ban_length (#196, one isBanInForce rule)', async () => {
+    await seedRule();
+    await seedLink('confirmed');
+    await seedBan(null, null, { ban_length: '1d' }, new Date(Date.now() - 3 * 24 * 3600 * 1000));
+
+    const result = await handleAltBanConnect(db, makeRedis(), connectEvent());
+
+    expect(result).toMatchObject({ outcome: 'no_active_ban', connectingPlayerId });
   });
 
   it('still raises the signal for a temporary ban that has not expired yet (#901)', async () => {
