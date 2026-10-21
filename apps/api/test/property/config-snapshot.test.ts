@@ -71,6 +71,9 @@ async function apply(operation: WriteOperation): Promise<void> {
       headers: { cookie },
       payload: {},
     });
+    // The out-of-band disk text can equal the latest recorded version (earlier iterations leave
+    // the history behind): there is then no drift to revert and the bytes are already recorded.
+    if (resp.statusCode === 409 && resp.json<{ error: string }>().error === 'no_drift') return;
     expect(resp.statusCode, resp.body).toBe(200);
     return;
   }
