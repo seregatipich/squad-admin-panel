@@ -40,7 +40,7 @@ Three steps driven by the UI wizard ([`routes/server-archive.ts`](../../../apps/
 
 1. `POST /servers/archive/:archiveId/restore`: 404 if the archive row is not soft-deleted; 409 `slug_in_use` if an active row owns the slug; INSERT a new `servers` row (`uuidv7`, `status='pending'`, `runtime='container'`, `tags` and `timezone` copied) plus settings and credentials; `server.restored` live event.
 2. `POST /servers/:newId/install`: the normal pipeline (19 default cfgs, baseline `config_versions`).
-3. `POST /servers/:newId/restore-configs`: take the archive's `deletion-backup-marker%` rows (first per filename in ascending order), skip `Rcon.cfg` and `License.cfg`, `fileAtomicWrite` the rest, insert a `config_versions` row per file. Then `POST …/start`.
+3. `POST /servers/:newId/restore-configs`: take the archive's `deletion-backup-marker%` rows (first per filename in ascending order), skip `Rcon.cfg` and `License.cfg`, `fileAtomicWrite` the rest, insert a `config_versions` row per file. Each file is written under the per-file config lock after `snapshotUnrecordedDisk` has kept any unrecorded on-disk bytes (a `Bans.cfg` the game appended to) as a `system` version (#200). Then `POST …/start`.
 
 `Rcon.cfg` is skipped on purpose: copying the old password would defeat the rotation done at install.
 
