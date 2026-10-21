@@ -40,7 +40,8 @@ export interface SyncResult {
   serverId: string;
   /**
    * `skipped`: the server pulls the panel's admin list (`servers.admins_via_remote_list` and a
-   * recent fetch of a token bound to it), so the file was neither read nor written.
+   * recent fetch of a token bound to it) and its managed segment is already empty, so nothing was
+   * written. The first sync that finds a non-empty segment empties it and reports `wrote`.
    */
   state: 'wrote' | 'in_sync' | 'unreachable' | 'drift' | 'skipped';
   expectedHash: string;
@@ -52,6 +53,12 @@ export interface SyncResult {
    *  in `delivery.ts`, so this is absent there even after a successful write. */
   reload?: AdminsCfgReloadOutcome | undefined;
 }
+
+/**
+ * The managed segment with no groups and no admins: what a server that pulls the panel's admin
+ * list keeps in `Admins.cfg`, so nothing the list revokes is still granted by the local file.
+ */
+const EMPTY_MANAGED_SEGMENT = buildManagedSegment({ roles: [], admins: [] });
 
 export function adminsCfgPath(serverId: string): string {
   return `/var/lib/squad-panel/configs/${serverId}/ServerConfig/Admins.cfg`;
@@ -123,9 +130,12 @@ export interface SyncOptions {
 /**
  * Reconcile a single server's Admins.cfg against the DB-derived managed
  * segment. Idempotent. A server that pulls the panel's admin list instead
- * (see {@link shouldSkipAdminsCfgWrite}) is left alone: the result is
- * `skipped`, the file is not touched and the status key reads `unknown`, so no
- * stale drift banner outlives the switch. Reads via bridge.fileRead, splices the segment,
+ * (see {@link shouldSkipAdminsCfgWrite}) no longer gets the segment written, but Squad merges
+ * the local file with the remote list, so a segment left over from before the switch would keep
+ * granting rights the list has revoked: the first sync that finds a non-empty segment writes it
+ * empty (one cleanup write, result `wrote`), every later one finds it empty and reports
+ * `skipped` without writing. The status key reads `unknown` in both cases, so no stale drift
+ * banner outlives the switch. Reads via bridge.fileRead, splices the segment,
  * writes atomically via bridge.fileAtomicWrite only if the hash differs
  * (or forceWrite=true). Publishes status to Redis. On success, queues the
  * audit_log row `admins_cfg.synced` (or `admins_cfg.force_synced`), and on a
@@ -148,25 +158,8 @@ async function syncServerAdminsCfgLocked(
 
   const snapshot = await snapshotRolesAndAdmins(db);
   const generated = buildManagedSegment(snapshot);
-  if (await shouldSkipAdminsCfgWrite(db, serverId, new Date())) {
-    await publishStatus(redis, serverId, {
-      state: 'unknown',
-      last_synced_at: null,
-      last_segment_hash: null,
-      last_db_hash: generated.hash,
-      groups_count: generated.groupsCount,
-      admins_count: generated.adminsCount,
-    });
-    log.info({ serverId, reason: opts.reason }, 'admins.cfg write skipped: server pulls the list');
-    return {
-      serverId,
-      state: 'skipped',
-      expectedHash: generated.hash,
-      actualHash: null,
-      groupsCount: generated.groupsCount,
-      adminsCount: generated.adminsCount,
-    };
-  }
+  const pulledList = await shouldSkipAdminsCfgWrite(db, serverId, new Date());
+  const target = pulledList ? EMPTY_MANAGED_SEGMENT : generated;
   const result = (
     state: SyncResult['state'],
     actualHash: string | null,
@@ -226,10 +219,12 @@ async function syncServerAdminsCfgLocked(
 
   const located = findManagedSegment(original);
   const currentHash = located ? hashSegment(located.segment) : null;
-  const newContent = spliceManagedSegment(original, generated.body);
+  const newContent = spliceManagedSegment(original, target.body);
 
-  const hashesMatch = currentHash === generated.hash;
-  const hasDrift = !hashesMatch;
+  // A server that pulls the list has no segment to keep in sync, only a leftover to clear.
+  const hasDrift = pulledList
+    ? located !== null && currentHash !== target.hash
+    : currentHash !== target.hash;
   const isPassiveCheck =
     opts.mode === 'passive' || (opts.mode === undefined && opts.reason === 'drift_check');
   // Passive sweeps detect drift but do NOT auto-correct — the spec
@@ -237,9 +232,24 @@ async function syncServerAdminsCfgLocked(
   // rather than have the worker silently overwrite manual edits. Active
   // mutations (role.update, player.role.assign, …) and explicit
   // force_sync requests still write.
-  const needsWrite = opts.forceWrite || (!isPassiveCheck && hasDrift);
+  const needsWrite = pulledList ? hasDrift : opts.forceWrite || (!isPassiveCheck && hasDrift);
 
   if (!needsWrite) {
+    if (pulledList) {
+      await publishStatus(redis, serverId, {
+        state: 'unknown',
+        last_synced_at: null,
+        last_segment_hash: currentHash,
+        last_db_hash: generated.hash,
+        groups_count: generated.groupsCount,
+        admins_count: generated.adminsCount,
+      });
+      log.info(
+        { serverId, reason: opts.reason },
+        'admins.cfg write skipped: server pulls the list',
+      );
+      return result('skipped', currentHash);
+    }
     if (hasDrift) {
       // Drift — file's managed segment diverges from the DB. Surface it
       // in the UI banner; do not write.
@@ -299,13 +309,19 @@ async function syncServerAdminsCfgLocked(
   }
 
   await publishStatus(redis, serverId, {
-    state: 'in_sync',
-    last_synced_at: new Date().toISOString(),
-    last_segment_hash: generated.hash,
+    state: pulledList ? 'unknown' : 'in_sync',
+    last_synced_at: pulledList ? null : new Date().toISOString(),
+    last_segment_hash: target.hash,
     last_db_hash: generated.hash,
     groups_count: generated.groupsCount,
     admins_count: generated.adminsCount,
   });
+  if (pulledList) {
+    log.info(
+      { serverId, reason: opts.reason },
+      'admins.cfg managed segment emptied: server pulls the list',
+    );
+  }
 
   // Legacy events request the original best-effort reload here. New outbox
   // delivery defers it to delivery.ts, which waits for the exact result before
@@ -319,11 +335,12 @@ async function syncServerAdminsCfgLocked(
     targetType: 'server',
     targetId: serverId,
     before: { segment_hash: currentHash },
-    after: { segment_hash: generated.hash },
+    after: { segment_hash: target.hash },
     context: {
       reason: opts.reason,
       groups_count: generated.groupsCount,
       admins_count: generated.adminsCount,
+      ...(pulledList ? { cleanup: 'remote_list' } : {}),
       ...(reload ? { reload } : {}),
     },
   });

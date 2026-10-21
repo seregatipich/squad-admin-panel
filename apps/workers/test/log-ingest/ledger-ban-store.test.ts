@@ -1,9 +1,12 @@
 import { createDatabaseClient, moderationActions, players, servers } from '@squad/db';
 import type { EventEnvelope } from '@squad/shared-types';
 import { eq } from 'drizzle-orm';
-import type Redis from 'ioredis';
+import Redis from 'ioredis';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
+import {
+  describeIfDb,
+  describeIfDbAndRedis,
+} from '../../../../packages/db/test/helpers/describe-if.js';
 
 vi.mock('../../src/log-ingest/kick-enforcement.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/log-ingest/kick-enforcement.js')>()),
@@ -219,5 +222,50 @@ describeIfDb('handleLedgerBanConnect', () => {
     const result = await handleLedgerBanConnect(db, makeRedis(), { serverId: SERVER_ID, event });
     expect(result.outcome).toBe('ignored');
     expect(enqueueKick).not.toHaveBeenCalled();
+  });
+});
+
+describeIfDbAndRedis('handleLedgerBanConnect dedupe window (real Redis)', () => {
+  let redis: Redis;
+
+  beforeAll(() => {
+    redis = new Redis(process.env.REDIS_URL ?? '', { maxRetriesPerRequest: 1 });
+  });
+
+  afterEach(async () => {
+    const keys = await redis.keys('ledgerban:cooldown:*');
+    if (keys.length > 0) await redis.del(...keys);
+  });
+
+  afterAll(async () => {
+    await redis.quit().catch(() => undefined);
+  });
+
+  it('holds the claim for seconds, not the 60 s kick-loop window, so a player who reconnects is kicked again', async () => {
+    await seedBan({ context: { ban_length: '0', enforced_via: 'remote_list' } });
+    const args = { serverId: SERVER_ID, event: connectEvent() };
+    expect((await handleLedgerBanConnect(db, redis, args)).outcome).toBe('kicked');
+
+    const key = `ledgerban:cooldown:${SERVER_ID}:${PLAYER_EOS}`;
+    const ttl = await redis.ttl(key);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(5);
+
+    await redis.del(key);
+    expect((await handleLedgerBanConnect(db, redis, args)).outcome).toBe('kicked');
+    expect(enqueueKick).toHaveBeenCalledTimes(2);
+  });
+
+  it('keys the claim by server, so a kick on one server does not silence the same player on another', async () => {
+    await seedBan({ context: { ban_length: '0', enforced_via: 'remote_list' } });
+    await seedBan({
+      serverId: OTHER_SERVER_ID,
+      context: { ban_length: '0', enforced_via: 'remote_list' },
+    });
+    const onFirst = { serverId: SERVER_ID, event: connectEvent() };
+    const onOther = { serverId: OTHER_SERVER_ID, event: connectEvent() };
+    expect((await handleLedgerBanConnect(db, redis, onFirst)).outcome).toBe('kicked');
+    expect((await handleLedgerBanConnect(db, redis, onOther)).outcome).toBe('kicked');
+    expect((await handleLedgerBanConnect(db, redis, onFirst)).outcome).toBe('cooldown');
   });
 });
