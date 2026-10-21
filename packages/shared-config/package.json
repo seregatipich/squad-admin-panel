@@ -39,6 +39,11 @@
       "development": "./src/banned-names.ts",
       "default": "./dist/banned-names.js"
     },
+    "./bounded-regex": {
+      "types": "./dist/bounded-regex.d.ts",
+      "development": "./src/bounded-regex.ts",
+      "default": "./dist/bounded-regex.js"
+    },
     "./banned-ips": {
       "types": "./dist/banned-ips.d.ts",
       "development": "./src/banned-ips.ts",

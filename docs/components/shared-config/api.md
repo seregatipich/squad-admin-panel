@@ -10,6 +10,16 @@ Value lists (method names, permission keys, colors, ports, paths) live in the so
 - `resolveBridgeSocket(configured, nodeEnv)` returns the socket a process connects to: an explicit non-blank path as is, otherwise `BRIDGE_SOCKET_DEFAULT` for `nodeEnv === 'production'` and `BRIDGE_SOCKET_DISABLED` for anything else (#209). The api config and the four bridge workers use it.
 - `configFileClass(name)` returns `'hot_reload' | 'rotation' | 'requires_restart'`; the web config editor shows no banner, an informational hint, or a "restart required" warning respectively.
 
+## `bounded-regex.ts`
+
+Subpath `@squad/shared-config/bounded-regex` (Node-only: it imports `node:vm`; also re-exported by the barrel). The one runner for operator-supplied banned-name regexes, used by the API preview (`apps/api/src/lib/banned-name-check.ts`) and by the log-ingest matcher that enforces the rules on connect (`apps/workers/src/log-ingest/banname/matcher.ts`).
+
+- `REGEX_MATCH_TIMEOUT_MS` (50) and `REGEX_TOTAL_BUDGET_MS` (150): the per-rule and the all-rules budget, **in CPU time of the calling thread** (`threadCpuMs()`, from `process.threadCpuUsage()`). A paused or descheduled process does not spend them.
+- `runRegexInSandbox(regex, nickname, timeoutMs)`: `regex.test` in a shared `vm` context whose `timeout` interrupts V8's backtracking; the deadline is wall-clock, and it throws `RegexMatchTimeoutError` when it fires.
+- `testRegexWithinBudget(regex, nickname, timeoutMs, { now?, runRegex? })`: tells a slow regex from a starved process. A timeout after the thread ran for less than half of `timeoutMs` is repeated once with the CPU time not yet used; a timeout after at least half is final. A pathological regex burns its budget and is never repeated, so one rule costs at most `timeoutMs` of CPU. `now` and `runRegex` are test seams.
+
+Why (#222): the `vm` deadline is wall-clock, so a process descheduled for longer than the budget made even a trivial rule time out and count as not matching. In log-ingest that lets a connecting player with a banned name stay in the game. Measured with `SIGSTOP`/`SIGCONT` pauses of 80 and 200 ms around a 5 ms rule, 103 and 102 of 1500 calls timed out with the plain runner and 0 and 2 with `testRegexWithinBudget`. A pathological regex timed out after 49.8 to 51 ms of thread CPU time in every one of 30 unpaused runs, so it is never repeated.
+
 ## `encryption.ts`
 
 Decryption half of the AES-256-GCM envelope the API writes (`apps/api/src/lib/crypto.ts`) into `*_encrypted` `bytea` columns; used by the API and workers. Node-only (barrel only).
