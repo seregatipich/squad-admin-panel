@@ -11,6 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { DatabaseClient } from '@squad/db';
 import * as schema from '@squad/db/schema';
 import { playerSessions, players, servers } from '@squad/db/schema';
+import type { Diag, DiagEvent } from '@squad/diag';
 import { and, eq, isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
@@ -144,6 +145,7 @@ let sql: ReturnType<typeof postgres>;
 let db: DatabaseClient;
 let serverId: string;
 let redis: ReturnType<typeof makeRedis>;
+let diag: Diag & { emit: ReturnType<typeof vi.fn> };
 let squad: FakeSquad;
 const supervisors: RconSupervisor[] = [];
 
@@ -166,6 +168,7 @@ beforeEach(async () => {
     slug: `session-resume-${randomBytes(4).toString('hex')}`,
   });
   redis = makeRedis();
+  diag = { emit: vi.fn().mockResolvedValue(undefined) };
   squad = new FakeSquad();
   await squad.listen();
 });
@@ -180,6 +183,7 @@ function newSupervisor(overrides: Partial<SupervisorOptions> = {}): RconSupervis
     db,
     redis: redis as never,
     log: makeLogger(),
+    diag,
     pollIntervalMs: 200,
     rosterIntervalMs: 600_000,
     infoIntervalMs: 600_000,
@@ -212,6 +216,11 @@ async function openSessions() {
     .select()
     .from(playerSessions)
     .where(and(eq(playerSessions.serverId, serverId), isNull(playerSessions.disconnectedAt)));
+}
+
+/** The `worker-rcon` diagnostics of one kind, in emit order. */
+function diagsOfKind(kind: string): DiagEvent[] {
+  return diag.emit.mock.calls.map((call) => call[0] as DiagEvent).filter((e) => e.kind === kind);
 }
 
 const markerKey = () => `rcon:presence:observed:${serverId}`;
@@ -478,5 +487,81 @@ describeIfDb('player sessions across RCON outages (#173)', () => {
 
     const [row] = await sessionRows();
     expect(row?.disconnectedAt?.getTime()).toBe(stale.getTime());
+  });
+
+  it('T10: a kick with an unchanged roster emits one rcon.sessions_resumed with the kept sessions (#173)', async () => {
+    squad.roster = [alice, bob];
+    await startAndSettle(newSupervisor(), 2);
+    expect(diagsOfKind('rcon.sessions_resumed')).toHaveLength(0);
+    const connections = squad.connections;
+
+    squad.kickAll();
+    await waitForReconnect(connections);
+
+    await waitFor(() => diagsOfKind('rcon.sessions_resumed').length === 1);
+    const [event] = diagsOfKind('rcon.sessions_resumed');
+    expect(event).toMatchObject({
+      component: 'worker-rcon',
+      severity: 'info',
+      serverId,
+      payload: { resumed: 2, closed: 0 },
+    });
+    expect((event?.payload as { outageMs: number }).outageMs).toBeGreaterThan(0);
+
+    // Later polls on the same connection reconcile the same sessions and say nothing.
+    await sleep(500);
+    expect(diagsOfKind('rcon.sessions_resumed')).toHaveLength(1);
+  });
+
+  it('T11: counts the player who left during the outage as closed and the other as resumed', async () => {
+    squad.roster = [alice, bob];
+    await startAndSettle(newSupervisor(), 2);
+    const connections = squad.connections;
+
+    await squad.close();
+    squad.roster = [alice];
+    await squad.listen();
+    await waitForReconnect(connections);
+
+    await waitFor(() => diagsOfKind('rcon.sessions_resumed').length === 1);
+    expect(diagsOfKind('rcon.sessions_resumed')[0]?.payload).toMatchObject({
+      resumed: 1,
+      closed: 1,
+    });
+  });
+
+  it('T12: a worker restart over open sessions emits rcon.sessions_resumed with the time since the marker', async () => {
+    squad.roster = [alice, bob];
+    const first = newSupervisor();
+    await startAndSettle(first, 2);
+    await first.stop();
+    diag.emit.mockClear();
+    await sleep(300);
+
+    const second = newSupervisor();
+    await second.reconcile([target()]);
+    await waitFor(() => diagsOfKind('rcon.sessions_resumed').length === 1);
+
+    const payload = diagsOfKind('rcon.sessions_resumed')[0]?.payload as {
+      resumed: number;
+      closed: number;
+      outageMs: number;
+    };
+    expect(payload).toMatchObject({ resumed: 2, closed: 0 });
+    expect(payload.outageMs).toBeGreaterThanOrEqual(300);
+  });
+
+  it('T13: a first start with no open sessions, and an outage past the cap, emit no rcon.sessions_resumed', async () => {
+    squad.roster = [alice, bob];
+    await startAndSettle(newSupervisor({ sessionOutageCapMs: 400 }), 2);
+    expect(diagsOfKind('rcon.sessions_resumed')).toHaveLength(0);
+
+    await squad.close();
+    await waitFor(async () => (await openSessions()).length === 0);
+    await squad.listen();
+    await waitFor(async () => (await openSessions()).length === 2);
+
+    expect(diagsOfKind('rcon.sessions_closed')).toHaveLength(1);
+    expect(diagsOfKind('rcon.sessions_resumed')).toHaveLength(0);
   });
 });

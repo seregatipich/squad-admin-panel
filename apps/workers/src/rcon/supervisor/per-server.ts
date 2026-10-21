@@ -18,6 +18,13 @@ const CHAT_QUEUE_MAX_DEPTH = 500;
 const DEFAULT_STABLE_CONNECTION_MS = 60_000;
 
 /**
+ * Authenticated connections in a row that die before they count as stable before the server is
+ * reported as displaced (#173): another client holds a single-connection RCON host and every
+ * redial kicks it in turn.
+ */
+const DISPLACED_AFTER_YOUNG_CONNECTIONS = 3;
+
+/**
  * The connection lifecycle of one server: dials RCON, hands the live
  * connection to {@link ServerPoller}, and redials with backoff when it drops
  * until `stop()` is called.
@@ -26,6 +33,10 @@ export class PerServerSupervisor extends ServerPoller {
   private backoffMs: number;
   /** How long a connection must stay up before the reconnect backoff starts over. */
   private readonly stableConnectionMs: number;
+  /** Authenticated connections in a row that died before {@link stableConnectionMs}. */
+  private youngConnections = 0;
+  /** Set by {@link DISPLACED_AFTER_YOUNG_CONNECTIONS} young connections, cleared by a stable one. */
+  private displaced = false;
   /** The in-flight `connectLoop()` call; `stop()` awaits it so a replacement supervisor never races its teardown. */
   private connectLoopPromise?: Promise<void>;
   /**
@@ -195,6 +206,39 @@ export class PerServerSupervisor extends ServerPoller {
     }
   }
 
+  private noteStableConnection(): void {
+    this.youngConnections = 0;
+    if (!this.displaced) return;
+    this.displaced = false;
+    this.opts.log.info({ serverId: this.target.serverId }, 'rcon connection is stable again');
+  }
+
+  /**
+   * Counts a connection that authenticated and died young. The third in a row raises one
+   * `rcon.displaced` diagnostic and silences the per-cycle reconnect warnings; redialling goes on,
+   * because dropping the monitoring of a server another client happens to use would be worse.
+   */
+  private async noteYoungConnection(): Promise<void> {
+    this.youngConnections += 1;
+    if (this.displaced || this.youngConnections < DISPLACED_AFTER_YOUNG_CONNECTIONS) return;
+    this.displaced = true;
+    this.opts.log.warn(
+      { serverId: this.target.serverId, youngConnections: this.youngConnections },
+      'rcon connections keep dying young; another client probably holds the connection',
+    );
+    await this.events.emitDiag({
+      kind: 'rcon.displaced',
+      severity: 'warn',
+      message: `${this.youngConnections} rcon connections in a row died within ${this.stableConnectionMs} ms`,
+      payload: {
+        host: this.target.host,
+        port: this.target.port,
+        youngConnections: this.youngConnections,
+        stableConnectionMs: this.stableConnectionMs,
+      },
+    });
+  }
+
   /** Sleeps `ms`, or returns once `stop()` fires; the timer never outlives the call. */
   private async sleepOrStop(ms: number): Promise<void> {
     let timer: NodeJS.Timeout | undefined;
@@ -227,7 +271,9 @@ export class PerServerSupervisor extends ServerPoller {
           privateHostAllowlist: this.target.privateHostAllowlist,
           log: this.opts.log.child({ serverId: this.target.serverId }),
           onDisconnect: (reason) => {
-            this.opts.log.warn(
+            // A displaced server is redialled every few seconds; one warning per cycle is noise.
+            const level = this.displaced ? 'debug' : 'warn';
+            this.opts.log[level](
               { serverId: this.target.serverId, reason },
               'rcon client disconnected',
             );
@@ -329,6 +375,9 @@ export class PerServerSupervisor extends ServerPoller {
         // session that stayed up for stableConnectionMs earns a fresh backoff.
         if (connectedAt !== null && Date.now() - connectedAt >= this.stableConnectionMs) {
           this.backoffMs = this.opts.initialBackoffMs ?? 1000;
+          this.noteStableConnection();
+        } else if (connectedAt !== null) {
+          await this.noteYoungConnection();
         }
         // Stay in 'connecting' (not 'disconnected') during backoff so the
         // panel UI shows the amber dot continuously instead of flashing red
@@ -337,16 +386,18 @@ export class PerServerSupervisor extends ServerPoller {
           backoffMs: this.backoffMs,
           reason: 'reconnect-backoff',
         });
-        await this.events.emitDiag({
-          kind: 'rcon.reconnect_attempt',
-          severity: 'warn',
-          message: `reconnect in ${this.backoffMs}ms`,
-          payload: {
-            host: this.target.host,
-            port: this.target.port,
-            backoffMs: this.backoffMs,
-          },
-        });
+        if (!this.displaced) {
+          await this.events.emitDiag({
+            kind: 'rcon.reconnect_attempt',
+            severity: 'warn',
+            message: `reconnect in ${this.backoffMs}ms`,
+            payload: {
+              host: this.target.host,
+              port: this.target.port,
+              backoffMs: this.backoffMs,
+            },
+          });
+        }
         await this.sleepOrStop(this.backoffMs);
         this.backoffMs = Math.min(this.backoffMs * 2, this.opts.maxBackoffMs ?? 60_000);
       } else {

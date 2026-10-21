@@ -95,7 +95,7 @@ describeIfDb('reconcilePlayerSessions', () => {
       onlinePlayers: [a, b],
       pollAt: poll1,
     });
-    expect(first).toEqual({ opened: 2, closed: 0 });
+    expect(first).toEqual({ opened: 2, closed: 0, resumed: 0 });
 
     const poll2 = new Date(`${MONTH}-01T00:00:30.000Z`);
     const second = await reconcilePlayerSessions(db, {
@@ -103,7 +103,7 @@ describeIfDb('reconcilePlayerSessions', () => {
       onlinePlayers: [a, b],
       pollAt: poll2,
     });
-    expect(second).toEqual({ opened: 0, closed: 0 });
+    expect(second).toEqual({ opened: 0, closed: 0, resumed: 2 });
 
     const rowsA = await sessionsFor(await playerIdByEos(a.eos_id));
     expect(rowsA).toHaveLength(1);
@@ -127,7 +127,7 @@ describeIfDb('reconcilePlayerSessions', () => {
     const selects = selectSpy.mock.calls.length;
     selectSpy.mockRestore();
 
-    expect(result).toEqual({ opened: 2, closed: 0 });
+    expect(result).toEqual({ opened: 2, closed: 0, resumed: 0 });
     // Only the open-sessions read: the roster ids came with the call.
     expect(selects).toBe(1);
     expect(await sessionsFor(await playerIdByEos(a.eos_id))).toHaveLength(1);
@@ -152,7 +152,7 @@ describeIfDb('reconcilePlayerSessions', () => {
       onlinePlayers: [stays],
       pollAt: poll2,
     });
-    expect(result).toEqual({ opened: 0, closed: 1 });
+    expect(result).toEqual({ opened: 0, closed: 1, resumed: 1 });
 
     const [leftRow] = await sessionsFor(await playerIdByEos(leaves.eos_id));
     expect(leftRow?.disconnectedAt?.toISOString()).toBe(poll2.toISOString());
@@ -161,6 +161,26 @@ describeIfDb('reconcilePlayerSessions', () => {
 
     const [stayRow] = await sessionsFor(await playerIdByEos(stays.eos_id));
     expect(stayRow?.disconnectedAt).toBeNull();
+  });
+
+  it('reports the sessions it keeps open apart from the ones it opens and closes (#173)', async () => {
+    const stays = makePlayer();
+    const leaves = makePlayer();
+    const joins = makePlayer();
+    await upsertPlayers(db, [stays, leaves, joins]);
+    await reconcilePlayerSessions(db, {
+      serverId,
+      onlinePlayers: [stays, leaves],
+      pollAt: new Date(`${MONTH}-02T00:00:00.000Z`),
+    });
+
+    const result = await reconcilePlayerSessions(db, {
+      serverId,
+      onlinePlayers: [stays, joins],
+      pollAt: new Date(`${MONTH}-02T00:01:00.000Z`),
+    });
+
+    expect(result).toEqual({ opened: 1, closed: 1, resumed: 1 });
   });
 
   it('closes a player who left during an outage at closedAt, not at the later poll (#173)', async () => {
@@ -180,7 +200,7 @@ describeIfDb('reconcilePlayerSessions', () => {
       pollAt: new Date(`${MONTH}-02T00:10:00.000Z`),
       closedAt: lastObserved,
     });
-    expect(result).toEqual({ opened: 0, closed: 1 });
+    expect(result).toEqual({ opened: 0, closed: 1, resumed: 1 });
 
     const [leftRow] = await sessionsFor(await playerIdByEos(leaves.eos_id));
     expect(leftRow?.disconnectedAt?.toISOString()).toBe(lastObserved.toISOString());
