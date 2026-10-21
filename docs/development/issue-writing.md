@@ -65,13 +65,16 @@ Title: the observable wrong behavior, recognisable in a list, under about 100 ch
 ## Executor brief       the form below; required whenever an agent may implement the issue
 ```
 
-One effort split across several issues gets a parent issue with sub-issues; ordering between issues is recorded as "blocked by", and children that touch different files with no ordering between them are marked `parallel` in the parent's checklist so a wave can take them together. `gh` 2.94 and later has `--parent`, `--add-sub-issue` and `--add-blocked-by` on `gh issue create` and `gh issue edit`; the stand runs 2.45, which has neither, so use the REST API there (it takes the numeric issue `id`, not the number):
+One effort split across several issues gets a parent issue with sub-issues; ordering between issues is recorded as "blocked by", and children that touch different files with no ordering between them are marked `parallel` in the parent's checklist so a wave can take them together. The stand has `gh` 2.102 from the [GitHub CLI apt repository](https://github.com/cli/cli/blob/trunk/docs/install_linux.md); 2.94 and later set and show both relations directly:
 
 ```bash
-id() { gh api "repos/{owner}/{repo}/issues/$1" --jq .id; }
-gh api "repos/{owner}/{repo}/issues/<parent>/sub_issues" -F sub_issue_id="$(id <child>)"
-gh api "repos/{owner}/{repo}/issues/<blocked>/dependencies/blocked_by" -F issue_id="$(id <blocker>)"
+gh issue create --parent <parent> --blocked-by <blocker> ...          # while filing
+gh issue edit <parent> --add-sub-issue <child>,<child>
+gh issue edit <blocked> --add-blocked-by <blocker>
+gh issue view <n> --json parent,subIssues,blockedBy,blocking           # check them
 ```
+
+With an older `gh` (`gh --version` below 2.94, e.g. a cloud sandbox), use the REST API, which takes the numeric issue `id`, not the number: `gh api "repos/{owner}/{repo}/issues/<parent>/sub_issues" -F sub_issue_id="$(gh api "repos/{owner}/{repo}/issues/<child>" --jq .id)"`, and `.../issues/<blocked>/dependencies/blocked_by -F issue_id=...` for blocked-by.
 
 ## Executor brief
 
@@ -118,7 +121,7 @@ Rules for the brief:
 * Never append a "Corrections", "Verification update" or "Status" section that contradicts the text above it: rewrite the affected sections so the body reads correctly from top to bottom, and leave the history to the comment.
 * When the code has moved, re-verify every `path:line` against the new revision and move the executor brief's base revision to it. A commit with `Refs #<n>` that touches a file the issue anchors to is such a move.
 * **Brief retrofit.** An open issue without an executor brief gets one, or `not ready: <question>`, before it is handed to `pnpm solve:issues` or any other executor. Retrofitting is an edit of the body like any other, dry run included.
-* Edit through a file: `gh issue view <n> --json body -q .body > <file>`, change it with an editor tool, `gh issue edit <n> --body-file <file>`. `gh` 2.45 fails on plain `gh issue view` (`Projects (classic) is being deprecated`), so always pass `--json`.
+* Edit through a file: `gh issue view <n> --json body -q .body > <file>`, change it with an editor tool, `gh issue edit <n> --body-file <file>`. Read issues with `--json` (as above): it gives exact text for editing, and `gh` before 2.94 fails on plain `gh issue view` with `Projects (classic) is being deprecated`.
 
 ## Working on an issue
 
