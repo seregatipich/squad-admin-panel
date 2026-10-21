@@ -39,7 +39,11 @@ The blob is the git object id from `gh api repos/daeks-archive/squad-assets/git/
 
 ## Alias evidence
 
-Every entry of `WEAPON_ALIASES` is the same weapon in another loadout, or the round a launcher or gun fires, under the loose reading of the owner decision of 2026-10-17: an optic, magazine or foregrip variant of one weapon shares its icon (as `AK74_EXPS_Pro` shares `ak74`). The table below is the second source for each one, next to the first (the upstream archive has the icon, the log has the class). `scripts/weapon-alias-evidence.test.ts` fails when an alias has no row, a row names an id that is no longer an alias, or a row's icon differs from the manifest, so a new alias cannot be merged without its evidence.
+Every entry of `WEAPON_ALIASES` is the same weapon in another loadout, or the round a launcher or gun fires, under the loose reading of the owner decision of 2026-10-17: an optic, magazine or foregrip variant of one weapon shares its icon (as `AK74_EXPS_Pro` shares `ak74`). The table below is the second source for each one, next to the first (the upstream archive has the icon, the log has the class).
+
+**The rule (acceptance criterion 5 of #174).** An alias is kept only when the blueprint dump has a record under the very id whose `display_name` names the weapon of the icon (`record`), or a launcher record whose `projectile_class` is the round and whose display name and HUD texture are the icon (`launcher`); a name shared by the id and the icon, an id the dump lacks (vehicle weapons, deployables), a record without a display name, and a different calibre or variant are not evidence. An id that fails the rule has no alias and is listed in the second table below, where the glyph of its [family](#generic-family-glyphs) is all it shows.
+
+`scripts/weapon-alias-evidence.test.ts` fails when an alias has no row, a row names an id that is no longer an alias, a row's icon differs from the manifest, or a row has any kind but the two above, so a new alias cannot be merged without its evidence.
 
 Source of the game facts: the **blueprint dump**, a public and unlicensed third-party extract of the game's item blueprints, [`flaviusgud/squad-git`](https://github.com/flaviusgud/squad-git) at commit `201b912b7cdf3a8f41870c7d2c8fad8855f21447` (2026-04-25). It is consulted for facts only; nothing from it is copied into the repository. A record is `Blueprints/Items/<folder>/BP_<id>.json`; its `display_name` is the in-game weapon name, `hud_selected_texture` the game's own inventory icon of that class, and for a launcher `projectile_class` is the round it fires. The dump holds hand-held items and projectiles; it has no deployables, no vehicle weapons and no emplacements.
 
@@ -47,7 +51,6 @@ Source of the game facts: the **blueprint dump**, a public and unlicensed third-
 |---|---|
 | `record` | The dump has a record with this id. Its `display_name` names the weapon of the icon (the optic or grip is added to the name). Where the game's own HUD texture is the icon itself, the row says so |
 | `launcher` | The id is a round. Launcher records whose `projectile_class` is this round carry the display name and a HUD texture equal to the icon |
-| `name` | The id is not in the dump (or the record has no display name). The evidence is the designation shared by the id and the icon name, plus the id's presence in the frozen snapshot. This is the weakest kind: confirm it with an in-game observation on Training before relying on it |
 
 The game draws one HUD texture per loadout (`c7a2_irons`, `c7a2_eotech_foregrip`); the 2021 archive has one image per weapon, so every loadout without its own upstream icon takes the base icon. That is the loose reading, not a claim that the images are identical.
 
@@ -55,10 +58,10 @@ The game draws one HUD texture per loadout (`c7a2_irons`, `c7a2_eotech_foregrip`
 |---|---|---|---|
 | `AK74_Pro`, `AK74_1mag`, `AK74_Pro_1mag` | `ak74` | `record` | "AK-74"; HUD texture `ak74` |
 | `AK74_EXPS_Pro`, `AK74_Yoloson_Pro`, `AK74_OKP7_Pro` | `ak74` | `record` | "AK-74 + EXPS", "AK-74 + Yoloson", "AK-74 + OKP-7": the AK-74 with another optic |
-| `AK74_45rnd` | `ak74` | `record` | no record under this id; `BP_AK74_45rnd_Foregrip` is "AK-74 + Foregrip + Extended Mag", the AK-74 with a larger magazine |
 | `AK74M_1mag` | `ak74m` | `record` | "AK-74M"; HUD texture `ak74m` |
 | `AK74GP25_Pro_Rifle` | `ak74gp25` | `record` | "AK-74 GP-25"; HUD texture `ak74gp25` |
-| `AK74GP25_Rifle_EXPS_Pro`, `AK74GP25_Rifle_1P63` | `ak74gp25` | `record` | "AK-74 GP-25 + EXPS", "AK-74 GP-25 + 1P63": the AK-74 GP-25 with another optic. The game reuses the `ak74mgp25_1p63` texture for the 1P63 one; the base icon is kept |
+| `AK74GP25_Rifle_EXPS_Pro` | `ak74gp25` | `record` | "AK-74 GP-25 + EXPS": the AK-74 GP-25 with another optic |
+| `AK74GP25_Rifle_1P63` | `ak74mgp25_1p63` | `record` | "AK-74 GP-25 + 1P63"; the game's own HUD texture for this class is `ak74mgp25_1p63` (the AK-74M GP-25 + 1P63 image), the icon itself |
 | `AK74MGP25_Rifle_1P63` | `ak74mgp25_1p63` | `record` | "AK-74M GP-25 + 1P63"; HUD texture `ak74mgp25_1p63` |
 | `AK74MGP25_Rifle_1P78` | `ak74mgp25_1p78` | `record` | "AK-74M GP-25 + 1P78"; HUD texture `ak74mgp25_1p78` |
 | `AKMGP25_Rifle` | `akmgp25` | `record` | "AKM GP-25"; HUD texture `akmgp25` |
@@ -103,29 +106,18 @@ The game draws one HUD texture per loadout (`c7a2_irons`, `c7a2_eotech_foregrip`
 | `AT4_Rocket_Proj2` | `at4` | `launcher` | `BP_M136AT4`: "M136 AT4"; HUD texture `at4` |
 | `M72A5_Rocket_Proj`, `M72A6_Rocket_Proj`, `M72A7_Rocket_Proj2` | `m72law` | `launcher` | `BP_M72A7_M72A5` "M72A5-C1", `BP_M72A7_LASM` "L72A9 LASM", `BP_M72A7` "M72A7 LAW": all with HUD texture `m72law` |
 | `M3MAAWS_Tandem_Heat_Proj2` | `m3maaws_tandem` | `launcher` | `M3MAAWS/BP_M3MAAWS_Tandem`: "M3 MAAWS (FFV751 Tandem)"; HUD texture `m3maaws_tandem` |
-| `Kornet_Proj2`, `Kornet_Safir_Weapon` | `kornet` | `name` | the Kornet ATGM; `BP_Kornet_Proj2` exists in the dump without a display name, `Kornet_Safir_Weapon` is not in the dump (snapshot: `BP_Kornet_Proj2` 36 rows, the Safir weapon 1) |
-| `TOW_Proj` | `bgm71_tow` | `name` | the BGM-71 TOW ATGM; `BP_TOW_Proj` exists in the dump without a display name (snapshot: 31 rows) |
-| `S5_Proj2` | `s5rocket` | `name` | the S-5 rocket; `BP_S5_Proj2` exists in the dump without a display name (snapshot: 16 rows) |
-| `DShK_Technical_Shield` | `dshk` | `name` | the DShK mounted on a technical (a vehicle weapon, not in the dump) (snapshot: 3 rows) |
-| `Projectile_30mm_HE`, `Projectile_30mm_HE_Green`, `Projectile_30mm_HE_Red` | `30mm_he` | `name` | the 30 mm HE round; the three records exist in the dump without a display name (snapshot: 599 rows) |
-| `BMP2_2A42_AP`, `BMP2_2A42_AP_Desert`, `BTR82A_RUS_2A72_AP`, `BTR82A_RUS_2A72_AP_Desert`, `BTR4_ZTM1_AP`, `BMP1TS_ZTM1_AP` | `30mm_ap` | `name` | the 2A42, 2A72 and ZTM-1 are 30 mm autocannons; vehicle weapons, not in the dump (snapshot: 119 rows) |
-| `BTR80_RUS_KPVT`, `BTR80_RUS_KPVT_Desert`, `BRDM2_INS_KPVT`, `BRDM2_AFU_KPVT` | `14_5mm_ap` | `name` | the KPVT is a 14.5 mm heavy machine gun; vehicle weapons, not in the dump (snapshot: 42 rows) |
-| `Projectile_115mm_HEAT`, `Projectile_120mm_HEAT`, `Projectile_125mm_HEAT` | `tank_heat` | `name` | tank HEAT rounds of three calibres share the generic HEAT icon; the 115 mm and 125 mm records exist in the dump without a display name (snapshot: 70 rows) |
-| `Projectile_100mm_Frag`, `Projectile_125mm_Frag` | `tank_frag` | `name` | tank fragmentation rounds share the generic fragmentation icon; both records exist in the dump without a display name (snapshot: 41 rows) |
-| `M1126_CROWS_M2` | `CROWS_M2_Stryker` | `name` | the M2 on the M1126 Stryker's CROWS mount; a vehicle weapon, not in the dump (snapshot: 8 rows) |
-| `Deployable_IED` | `IED` | `name` | the IED deployable; not in the dump (snapshot: 43 rows) |
-| `Deployable_TM62Mine` | `tm62_mine` | `name` | the TM-62 mine; not in the dump (snapshot: 18 rows) |
-| `Deployable_M15Mine` | `m15_mine` | `name` | the M15 mine; not in the dump (snapshot: 19 rows) |
-| `Deployable_TNT_1lb_Explosive_Timed` | `tnt_1lb_explosive` | `name` | the 1 lb TNT charge; not in the dump (snapshot: 16 rows) |
-| `Deployable_TNT_600g_Explosive_Timed` | `tnt_600g_explosive` | `name` | the 600 g TNT charge; not in the dump (snapshot: 11 rows) |
-| `Deployable_M112_C4Explosive`, `Deployable_M112_C4Explosive_Timed` | `m112_c4explosive` | `name` | the M112 C4 charge; not in the dump (snapshot: 13 rows) |
-| `Deployable_SZ1_Explosives_Timed` | `sz1_explosive` | `name` | the SZ-1 charge; not in the dump (snapshot: 4 rows) |
-| `Razorwire_Dirty_2`, `InfantryRazorwire` | `razorwire` | `name` | razor wire; not in the dump (snapshot: 6 rows) |
 
-Left without an icon because no second source exists. Add one only with an in-game observation on Training or a record that names the same weapon, as the [alias review](#what-is-still-missing-and-why) requires. `scripts/weapon-alias-evidence.test.ts` fails if any of these resolves to an icon without moving to the table above.
+Left without an icon because the rule above is not met. Add one only with a record that names the same weapon or an in-game observation on Training turned into a record row, as the [alias review](#what-is-still-missing-and-why) requires. `scripts/weapon-alias-evidence.test.ts` fails if any of these resolves to an icon without moving to the table above.
 
 | Engine id | Why it stays excluded |
 |---|---|
+| `Kornet_Proj2`, `TOW_Proj`, `S5_Proj2` | The records exist in the dump (`Projectiles/Rockets/...`) without a `display_name`, and no launcher record names them as its `projectile_class`. The icons `kornet`, `bgm71_tow` and `s5rocket` are named after the weapon, which the round id does not prove |
+| `Kornet_Safir_Weapon`, `DShK_Technical_Shield`, `M1126_CROWS_M2` | Vehicle weapons: not in the dump (it has no vehicle weapons), so nothing shows they are drawn like `kornet`, `dshk` or `CROWS_M2_Stryker` |
+| `Projectile_30mm_HE`, `Projectile_30mm_HE_Green`, `Projectile_30mm_HE_Red` | The records exist without a `display_name`; which gun fires the round is not recorded |
+| `BMP2_2A42_AP`, `BMP2_2A42_AP_Desert`, `BTR82A_RUS_2A72_AP`, `BTR82A_RUS_2A72_AP_Desert`, `BTR4_ZTM1_AP`, `BMP1TS_ZTM1_AP`, `BTR80_RUS_KPVT`, `BTR80_RUS_KPVT_Desert`, `BRDM2_INS_KPVT`, `BRDM2_AFU_KPVT` | Vehicle weapons, not in the dump; the calibre in the name (30 mm, 14.5 mm) is the only link to `30mm_ap` and `14_5mm_ap` |
+| `Projectile_115mm_HEAT`, `Projectile_120mm_HEAT`, `Projectile_125mm_HEAT`, `Projectile_100mm_Frag`, `Projectile_125mm_Frag` | The records exist in the dump without a `display_name`. One icon for several calibres (`tank_heat`, `tank_frag`) is a similar icon, not the same round |
+| `Deployable_IED`, `Deployable_TM62Mine`, `Deployable_M15Mine`, `Deployable_TNT_1lb_Explosive_Timed`, `Deployable_TNT_600g_Explosive_Timed`, `Deployable_M112_C4Explosive`, `Deployable_M112_C4Explosive_Timed`, `Deployable_SZ1_Explosives_Timed`, `Razorwire_Dirty_2`, `InfantryRazorwire` | Deployables: not in the dump, so the name shared with the icon is the only link |
+| `AK74_45rnd` | No record under this id; the nearest, `BP_AK74_45rnd_Foregrip` ("AK-74 + Foregrip + Extended Mag"), is another loadout (it adds a foregrip) |
 | `C7A2_C79A2_M203A1` | The dump names it "C7A2 M203A1 + C79A2" (HUD texture `C7A2_c79a2_m203a1`), a C7A2 with an underbarrel launcher. The archive has no such image: `c7a2` would hide the launcher and `c8a3_m203` is another rifle |
 | `C6A1_DoorGun` | The dump has the C6A1 ("C6A1 FLEX", icon `c6a1`) but no door-gun record: the mount is a vehicle variant and nothing shows it is drawn like the infantry gun |
 | `Kord_Tigr` | The Kord on the Tigr is a vehicle weapon, not in the dump; nothing shows that it is drawn like the emplaced `EmplacedKord_SPP` |
@@ -180,7 +172,7 @@ These stored weapon classes cannot meaningfully have an icon, so they are not ga
 | no-icon | `_Ammocook$` | Vehicle wreck cause (`T62_Mil_Ammocook`) |
 | no-icon | `_Crash$` | Helicopter crash cause (`Z8G_Crash`) |
 
-A projectile class of a known round (`BP_Projectile_30mm_HE`, `BP_Projectile_120mm_HEAT`) keeps the icon its alias gives it; the pattern only hides the ones that are left. Narrow the pattern when an identifiable round such as `BP_Projectile_155mm_Artillery` gets an icon of its own.
+A projectile class of a known round (`BP_Projectile_30mm_HE`, `BP_Projectile_120mm_HEAT`) has no alias, because the dump does not say which gun fires it ([Alias evidence](#alias-evidence)), so the pattern hides it like the generic ones. Narrow the pattern when an identifiable round such as `BP_Projectile_155mm_Artillery` gets an icon of its own.
 
 ## Generic family glyphs
 
@@ -206,13 +198,13 @@ pnpm weapon-icon-coverage --csv scripts/fixtures/weapon-icon-coverage.csv    # t
 
 The metric to track is **M1**: `combat_events` rows with a resolving class divided by all rows with a non-pawn class. M2 is the same by class, M3 counts pawn rows too (legacy headline, do not quote), M4 removes the rows of the intentionally iconless classes above from the denominator, M5 is the ceiling of M1, and **M6** adds the rows of the classes that show a [family glyph](#generic-family-glyphs) to M1's numerator (what the user sees something for). The report also prints the glyph rows per family and marks each top gap with its family. `scripts/fixtures/weapon-icon-coverage.csv` is the output of the report's SELECT on the stand data (one server, 2026-09-08 to 2026-09-15; class names and counts only, no player data). Compare a change against it, not against live data: the live numbers move with the log source and with how deaths are attributed to weapons.
 
-On that snapshot (2026-10-19): M1 48.8 % (9,100 / 18,647), M6 89.6 % (16,715 / 18,647), M5 ceiling 92.6 %. `scripts/weapon-icon-coverage.test.ts` holds these as floors (a ratchet): it runs in CI with `pnpm test:scripts` and fails when a change lowers M1, M2 or M6, and the `ci` job prints the report into the run summary. Raise the floors in the change that improves coverage.
+On that snapshot (2026-10-21): M1 42.9 % (7,995 / 18,647), M6 84.9 % (15,832 / 18,647), M5 ceiling 88.8 %. These are lower than the 48.8 %, 89.6 % and 92.6 % of 2026-10-19 because 35 aliases without a second source (1,105 snapshot rows, most of them the 30 mm and tank rounds that the intentionally-iconless pattern now hides, which no glyph covers) were removed from the manifest for criterion 5; the floors were lowered to these measured values and move up again only with evidence-backed icons. `scripts/weapon-icon-coverage.test.ts` holds these as floors (a ratchet): it runs in CI with `pnpm test:scripts` and fails when a change lowers M1, M2 or M6, and the `ci` job prints the report into the run summary. Raise the floors in the change that improves coverage.
 
 ### What is still missing, and why
 
 Icons for the weapons added to the game after the archive (PLA `QBZ`/`QBU`/`QCW`, `EF88`, `M16`, `Malyuk`, `AK101`, `MP5`, `SVDM`, `UAR-10`, `HK417`, `TW-338`, the 155 mm and BM-21 rounds, the Type 86 and C13 grenades, `QLZ87` rounds and others, about 8,200 snapshot rows, the whole gap bucket) can only come from the game itself: the technical route is a maintainer exporting the UI icon textures with the Squad SDK or editor. That is blocked on an owner decision. The 2026-10-17 decision covers the `daeks-archive/squad-assets` icons only; it does not cover exporting art from the game, which the game's licence may forbid, and nothing here approximates one weapon with another's icon. Until that decision, these classes show the family glyph. When it is made, each new file needs a row in [Provenance and licence](#provenance-and-licence) and a case in `squad-assets.test.ts`.
 
-Alias review: a class in the top 40 of the report, or with 50 or more rows over the retention window, becomes a work item. State the class, the evidence that it is the same weapon (the game's display name, or an in-game observation on a non-production server; never probe production), the icon or alias, and the provenance row above. A similar name is not evidence; a row of kind `name` in [Alias evidence](#alias-evidence) is the exception that documents the gap, not a confirmation.
+Alias review: a class in the top 40 of the report, or with 50 or more rows over the retention window, becomes a work item. State the class, the evidence that it is the same weapon (the game's display name, or an in-game observation on a non-production server; never probe production), the icon or alias, and the provenance row above. A similar name is not evidence: the rule of [Alias evidence](#alias-evidence) accepts a record or a launcher record, and nothing else.
 
 ## Converting the images
 
