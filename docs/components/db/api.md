@@ -31,6 +31,14 @@ Every panel writer of a config file (the API's config editor, drift/reset/restor
 - `appendAuditEntry(db, entry)` inserts one `audit_log` row (`entry.actor` is `{ kind: 'system', label }` or `{ kind: 'steam', playerId, tokenId? }`; unset optional fields become NULL). `row_hash` is NOT NULL, so the insert carries an empty placeholder and the trigger computes the real chain. `appendAuditEntries(db, entries)` writes several rows in one INSERT. The trigger holds the chain lock until COMMIT, so inside a transaction call them last ([data-model.md](data-model.md#audit_log)). `packages/db/test/audit-append.test.ts` recomputes the v2 hash of rows written this way.
 - `insertEventEnvelope(db, envelope)` inserts an `EventEnvelope` into `events` (`ts` becomes `occurred_at`, `type` becomes `kind`) with `ON CONFLICT (event_id, occurred_at) DO NOTHING` and returns `true` when the row was new. The envelope type is structural (`EventEnvelopeRecord`), so the package does not depend on shared-types.
 
+## Bans.cfg observation: `extractBansCfgLines`, `diffBansCfgLines`, `loadBansCfgObservation`, `resolveBanLineStatus`
+
+`packages/db/src/bans-cfg-observation.ts`, issue #196. `config-sync` stores the changes of a panel-hosted server's `Bans.cfg` as `bans_cfg.changed` events (`BANS_CFG_CHANGED_KIND`) and these functions are the one definition of how they are read.
+
+- `extractBansCfgLines(content)` reduces a file body to its distinct `{ id, expiryUnix }` lines with `parseBanLine`; `diffBansCfgLines(previous, current)` returns the `added` and `removed` lines (a changed expiry is one of each).
+- `loadBansCfgObservation(db, serverId)` folds the server's events oldest first: `{ baselineAt, present: [{ id, expiryUnix, seenAt }], gone: [{ ..., goneAt }] }`; `baselineAt` is `null` when the server was never observed. The payload is read structurally (the package does not depend on shared-types); malformed lines are skipped.
+- `resolveBanLineStatus(observation, ids, issuedAt, now)` gives a ledger ban's `{ lineInFile, goneAt, expiredInFile }` (ids are matched case-insensitively; only lines that vanished after `issuedAt` count), or `null` before the first observation. Rules: [Remote lists](../../operations/remote-lists.md#banscfg-observation-gone_at-and-expired_in_file).
+
 ## Migration runner and generator
 
 `pnpm db:migrate` applies `./drizzle` via `drizzle-orm/postgres-js/migrator` on a single connection; applied files are tracked in `__drizzle_migrations` (created on first run) and skipped on re-run, so it is idempotent. In Compose the `migrator` service runs `node dist/migrate.js` (`docker compose run --rm migrator`).

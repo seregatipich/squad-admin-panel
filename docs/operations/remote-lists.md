@@ -68,11 +68,12 @@ Serving the lists does not by itself change what the panel writes. Two per-serve
 
 ## Effective bans of a server
 
-`GET /api/v1/servers/:id/bans/effective` (`player:view`; UI: the server's **Настройки** page) lists the bans a server enforces, read-only, without reading any game file and without a table of its own. It combines:
+`GET /api/v1/servers/:id/bans/effective` (`player:view`; UI: the server's **Настройки** page) lists the bans a server enforces, read-only, without a table of its own. The request itself reads no game file. It combines:
 
 - the **ledger**: unreverted `ban` rows of the server that are still in force (`isBanInForce`);
 - the game's own log lines kept as events, `ban.observed` (an `AdminBan` by anyone) and `ban.join_refused`, for the last 90 days;
-- the fetches of the ban-list tokens bound to the server.
+- the fetches of the ban-list tokens bound to the server;
+- for a panel-hosted server, the `bans_cfg.changed` events `config-sync` stores when it reads the server's `Bans.cfg` ([below](#banscfg-observation-gone_at-and-expired_in_file)).
 
 Per entry, `state` is the reconciliation of the ledger with what the panel can see of the game:
 
@@ -83,10 +84,27 @@ Per entry, `state` is the reconciliation of the ledger with what the panel can s
 | `unknown` | The ledger says banned, the ban belongs in `Bans.cfg` and the server has no log source (an external server without one), so a missing log line proves nothing. Only the file itself can tell. |
 | `mismatch` | The game logged the ban linked to this row with an expiry that differs from the ledger's by more than 5 seconds (or one is permanent and the other is not). Nothing is changed; the operator decides which side is right. |
 | `unmanaged` | The game logged a ban no ledger row explains: an in-game admin, another tool. |
+| `expired_in_file` | The ledger says the ban is in force and the server's `Bans.cfg` still holds the player's line, but every such line has expired, so the game no longer enforces it. Panel-hosted servers only. |
 
-`provenance` is `panel` or `unmanaged`; `enforced_via` is `bans_cfg`, `remote_list` or `null`. An `unmanaged` entry carries `observation_event_id` (the `ban.observed` event) and `observed_admin_label` (the admin the log names). Not reported: `expired_in_file` (a line the game still holds after the ban lapsed) needs `Bans.cfg` to be read, which no code does.
+`provenance` is `panel` or `unmanaged`; `enforced_via` is `bans_cfg`, `remote_list` or `null`. An `unmanaged` entry carries `observation_event_id` (the `ban.observed` event) and `observed_admin_label` (the admin the log names). Each entry also carries `line_in_file`, `gone_at` and `expired_in_file`, and the response `file_observation` (`container` or `none`) and `file_observed_since` (see [below](#banscfg-observation-gone_at-and-expired_in_file)).
 
-What it cannot know, stated in the response and the UI: `log_observation` is `container`, `ssh` or `none`; with `none` (an external server without a log source) bans issued in game are invisible. The log shows a ban being made, not a line removed from `Bans.cfg` by hand, so an unmanaged ban stays listed until its expiry or until its event leaves the 90-day window (a permanent in-game ban older than that drops out of the view, which does not mean the game lifted it).
+What it cannot know, stated in the response and the UI: `log_observation` is `container`, `ssh` or `none`; with `none` (an external server without a log source) bans issued in game are invisible. The log shows a ban being made, not a line removed from `Bans.cfg` by hand (the file observation covers that for ledger bans of panel-hosted servers only), so an unmanaged ban stays listed until its expiry or until its event leaves the 90-day window (a permanent in-game ban older than that drops out of the view, which does not mean the game lifted it).
+
+### Bans.cfg observation: `gone_at` and `expired_in_file`
+
+The log shows a ban being made, not a line removed from `Bans.cfg` afterwards. For a **panel-hosted** (`container`) server `worker-config-sync` therefore reads `Bans.cfg` through the bridge (`file_read`, read-only) every minute (`BANS_CFG_OBSERVE_INTERVAL_MS`, default 60 s) and stores **what changed** as a `bans_cfg.changed` event (`server_id` set, actor `system` / `config-sync`, stored in `events` only, never published). The first read of a server is a `baseline` that lists every line; later events carry the lines `added` and `removed` (a line is its id and unix expiry, so a changed expiry is one removed and one added line; blank lines, comments and duplicates do not count). No table and no migration: folding a server's events in time order (`loadBansCfgObservation` in `@squad/db`, used by the worker to know the previous read and by the API) yields the lines the file holds now and when each was first seen and first missed. `events` keeps 24 months by default.
+
+For each ledger ban delivered through `Bans.cfg` (`enforced_via = bans_cfg`) on a panel-hosted server, matched on the player's SteamID64, EOS id or recorded `context.target`:
+
+| Field | Meaning |
+|---|---|
+| `line_in_file` | A line of the player is in the file as of the last read. |
+| `gone_at` | The time of the **first read that missed a line the panel had seen before**, counting only lines that vanished after the ban was issued; `null` while a line is in the file. It is when the panel noticed, up to one interval after the edit, not the moment of the edit. The state becomes `ledger_only` (the game may keep the ban in memory until the next match start, but nothing in the file backs it). A line that comes back clears it. |
+| `expired_in_file` | A line is in the file but every such line has a past, non-zero expiry while the ledger still has the ban in force; the state is `expired_in_file`. |
+
+All three are `null` (shown as «неизвестно» in the UI) for an **external** server (`file_observation: 'none'`: the panel does not read files it has no bridge to; reading them over SFTP is a separate security decision, phase 5), for a **panel-hosted server not yet observed** (`file_observed_since: null`), for a ban held by the remote list (it has no line by design) and for an `unmanaged` entry. Not built: an `unmanaged` entry for a line nobody explains (it still comes from the log only), and the same observation for `Admins.cfg` outside the managed segment.
+
+A missing `Bans.cfg` (a server that is not installed yet) and a bridge failure record nothing, so a briefly unavailable file never reads as «every ban lifted». A restart of the worker loses nothing (the previous read is derived from the stored events); two worker instances racing on one change store the same fact twice, which the fold tolerates. The panel's own writes (an unban removing a line, a restore) are recorded like any other change; the ledger ban is reverted then and no longer listed.
 
 ### Stale-fetch warning (S6 mitigation)
 
@@ -140,7 +158,7 @@ A ledger ban never gets a `reverted_at` when it runs out, so every reader applie
 
 ## Seeing what the game applies
 
-The panel does not read `Bans.cfg`, and a remote ban never reaches it, so `worker-log-ingest` reads the game's own log instead ([flows](../components/workers/log-ingest/flows.md#ban-observations-196)):
+A remote ban never reaches `Bans.cfg`, and `config-sync` reads that file only on panel-hosted servers ([above](#banscfg-observation-gone_at-and-expired_in_file)), so `worker-log-ingest` reads the game's own log for the rest ([flows](../components/workers/log-ingest/flows.md#ban-observations-196)):
 
 - `LogSquad: ADMIN COMMAND: ... Banned player ...` becomes a `ban.observed` event for every `AdminBan`, whoever sent it. A ban the panel issued is tied to its `moderation_actions` row (`context.game_observed_event_id`, `context.game_observed_at`), which also confirms the game applied it; no second ban row is created. A ban the panel did not issue (an in-game admin, another tool) stays an observation and is never published in the remote list unless an operator [adopts it](#adopting-an-unmanaged-ban).
 - `LogGameMode: Unable to PreLogin Player ... banned from server.` becomes a `ban.join_refused` event for a join the game refused because of a ban. It was captured for a ban held in `Bans.cfg` (an `AdminBan` of an EOS-keyed player, [verified](#what-the-game-does-with-a-connected-player-training-experiments-2026-10-20)) and for a ban that came only from the panel's remote list ([S4](#panel-driven-checks-on-training-2026-10-21)). The refused player never connects, so the join-time kick (`handleExternalBanConnect`) does not run for that attempt; it still runs for every player who does connect.
