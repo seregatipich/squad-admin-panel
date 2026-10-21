@@ -1,9 +1,12 @@
 'use client';
 
+import { useState } from 'react';
 import { RequestErrorBanner } from '@/components/RequestErrorBanner';
 import {
+  AlertDialog,
   Badge,
   type BadgeTone,
+  Button,
   Card,
   CardBody,
   CardHeader,
@@ -17,13 +20,16 @@ import {
   Td,
   Th,
 } from '@/components/ui';
+import { ApiError, apiFetch } from '@/lib/api';
 import { formatDateOrDash } from '@/lib/format';
+import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
+import { describeUnbanError } from '../player-card-helpers';
 
 const POLL_MS = 60_000;
 
-type BanState = 'enforced' | 'ledger_only' | 'unmanaged';
+type BanState = 'enforced' | 'ledger_only' | 'unknown' | 'mismatch' | 'unmanaged';
 
 /** Один бан из `GET /api/v1/servers/:id/bans/effective`. */
 export interface EffectiveBanRow {
@@ -31,6 +37,10 @@ export interface EffectiveBanRow {
   provenance: 'panel' | 'unmanaged';
   enforced_via: 'bans_cfg' | 'remote_list' | null;
   moderation_action_id: string | null;
+  /** Событие лога, по которому бан «Не из панели» принимают в журнал. */
+  observation_event_id: string | null;
+  /** Админ, названный в строке лога (`N/A` для RCON). */
+  observed_admin_label: string | null;
   player_id: string | null;
   name: string;
   steam_id64: string | null;
@@ -62,6 +72,16 @@ const STATE_INFO: Record<BanState, { label: string; tone: BadgeTone; hint: strin
     tone: 'warn',
     hint: 'Панель считает игрока забаненным, но ничто не показывает, что игра это применила (нет строки в логе или список ещё не скачан).',
   },
+  unknown: {
+    label: 'Неизвестно',
+    tone: 'neutral',
+    hint: 'Панель считает игрока забаненным, а у сервера нет источника логов: отсутствие строки в логе ничего не доказывает. Проверить можно только в самом Bans.cfg.',
+  },
+  mismatch: {
+    label: 'Срок не совпадает',
+    tone: 'warn',
+    hint: 'Игра записала бан в лог с другим сроком, чем в журнале панели (разница больше 5 секунд или один из сроков бессрочный). Запись журнала не меняется: решите, какая сторона верна.',
+  },
   unmanaged: {
     label: 'Не из панели',
     tone: 'neutral',
@@ -71,6 +91,31 @@ const STATE_INFO: Record<BanState, { label: string; tone: BadgeTone; hint: strin
 
 const VIA_LABEL = { bans_cfg: 'Bans.cfg', remote_list: 'Список панели' } as const;
 
+const ADOPT_ERROR_TEXT: Record<string, string> = {
+  forbidden: 'Недостаточно прав: нужны разрешение на перманентный бан и право ban в игре.',
+  server_not_found: 'Сервер не найден.',
+  unmanaged_ban_not_found:
+    'Этот бан больше не «Не из панели»: он истёк, снят или уже принят. Обновите список.',
+  already_adopted: 'Этот бан уже принят в журнал. Обновите список.',
+  player_unknown:
+    'Панель ещё не видела этого игрока, поэтому запись в журнале не создаётся. Игрок появится после первого захода на любой сервер панели.',
+  ledger_ban_exists: 'У игрока уже есть действующий бан в журнале на этом сервере.',
+};
+
+function describeAdoptError(error: unknown): string {
+  if (error instanceof ApiError) {
+    const code = error.codeOrStatus();
+    const text = typeof code === 'string' ? ADOPT_ERROR_TEXT[code] : undefined;
+    if (text) return text;
+  }
+  return describeLoadError(error);
+}
+
+interface PendingAction {
+  kind: 'adopt' | 'remove';
+  ban: EffectiveBanRow;
+}
+
 function parseResponse(body: unknown): EffectiveBansResponse | null {
   if (typeof body !== 'object' || body === null) return null;
   const value = body as Partial<EffectiveBansResponse>;
@@ -78,11 +123,17 @@ function parseResponse(body: unknown): EffectiveBansResponse | null {
 }
 
 /**
- * Секция настроек сервера «Действующие баны» (issue #196, фаза 3): только чтение.
+ * Секция настроек сервера «Действующие баны» (issue #196, фазы 3 и 4).
  *
  * Собирается из журнала банов панели и строк лога игры (`ban.observed`, `ban.join_refused`);
  * файл Bans.cfg не читается. Поэтому бан, выданный в игре без источника логов, не виден, а
- * строку, удалённую из файла вручную, лог не покажет. Доступна пользователям с `player:view`.
+ * строку, удалённую из файла вручную, лог не покажет. Список доступен пользователям с
+ * `player:view`.
+ *
+ * Бан «Не из панели» можно принять в журнал («Принять в журнал», нужно `mod:ban_perm`): панель
+ * создаёт запись о бане по строке лога, игре ничего не отправляется, а сама запись попадает в
+ * опубликованный список банов. «Принять и снять» (дополнительно `mod:unban`) сразу откатывает
+ * принятый бан обычным разбаном, то есть удаляет строку из Bans.cfg сервера панели.
  *
  * @param serverId Сервер, баны которого показаны.
  */
@@ -95,6 +146,54 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
   );
   const data = resource.data;
   const bans = data?.bans ?? [];
+  const canAdopt = hasPermission(me, 'mod:ban_perm');
+  const canRemove = canAdopt && hasPermission(me, 'mod:unban');
+  const [pending, setPending] = useState<PendingAction | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+
+  async function confirmPending() {
+    if (!pending?.ban.observation_event_id) return;
+    const { kind, ban } = pending;
+    setBusy(true);
+    setActionError(null);
+    setActionNotice(null);
+    let adoptedId: string | null = null;
+    try {
+      const adopted = await apiFetch<{ moderation_action_id: string }>(
+        `/api/v1/servers/${serverId}/bans/adopt`,
+        {
+          method: 'POST',
+          json: {
+            observation_event_id: ban.observation_event_id,
+            reason: `Принят из лога игры (админ: ${ban.observed_admin_label ?? 'неизвестно'})`,
+          },
+        },
+      );
+      adoptedId = adopted.moderation_action_id;
+    } catch (error) {
+      setActionError(describeAdoptError(error));
+    }
+    if (adoptedId && kind === 'remove') {
+      try {
+        await apiFetch(`/api/v1/moderation-actions/${adoptedId}/revert`, {
+          method: 'POST',
+          json: { reason: 'Снят после принятия в журнал из лога игры' },
+        });
+        setActionNotice(`Бан игрока ${ban.name} принят в журнал и снят.`);
+      } catch (error) {
+        setActionError(
+          `Бан принят в журнал, но снять его не удалось: ${describeUnbanError(error)} Он остался в журнале как бан панели; снять его можно из истории модерации игрока.`,
+        );
+      }
+    } else if (adoptedId) {
+      setActionNotice(`Бан игрока ${ban.name} принят в журнал.`);
+    }
+    setBusy(false);
+    setPending(null);
+    await resource.refresh();
+  }
 
   return (
     // biome-ignore lint/correctness/useUniqueElementIds: fixed anchor target for deep links; rendered once per page
@@ -123,6 +222,23 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
                 description="Баны, выданные в игре админами или другими инструментами, здесь не видны: панель узнаёт о них только из лога игры. Настройте источник логов в разделе выше."
               />
             ) : null}
+            {actionError ? (
+              <InlineBanner
+                tone="crit"
+                title="Не удалось выполнить действие"
+                description={actionError}
+                onDismiss={() => setActionError(null)}
+                dismissLabel="Скрыть сообщение"
+              />
+            ) : null}
+            {actionNotice ? (
+              <InlineBanner
+                tone="good"
+                title={actionNotice}
+                onDismiss={() => setActionNotice(null)}
+                dismissLabel="Скрыть сообщение"
+              />
+            ) : null}
             {resource.errorMessage ? (
               <RequestErrorBanner
                 message={resource.errorMessage}
@@ -130,7 +246,7 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
               />
             ) : null}
             {me === null || resource.loading ? (
-              <SkeletonTable rows={3} cols={6} label="Загрузка действующих банов" />
+              <SkeletonTable rows={3} cols={7} label="Загрузка действующих банов" />
             ) : data && bans.length === 0 ? (
               <p className="text-sm text-ink-2">Действующих банов на этом сервере нет.</p>
             ) : data ? (
@@ -144,11 +260,14 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
                     <Th>Выдан</Th>
                     <Th>Срок</Th>
                     <Th>Отказ во входе</Th>
+                    {canAdopt ? <Th>Действия</Th> : null}
                   </tr>
                 </TableHead>
                 <TableBody>
                   {bans.map((ban) => (
-                    <TableRow key={ban.moderation_action_id ?? `${ban.eos_id}-${ban.issued_at}`}>
+                    <TableRow
+                      key={ban.moderation_action_id ?? ban.observation_event_id ?? ban.issued_at}
+                    >
                       <Td>
                         <div className="text-sm text-ink">{ban.name}</div>
                         <div className="font-mono text-xs text-ink-3">
@@ -175,6 +294,32 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
                       <Td className="text-xs text-ink-3">
                         {formatDateOrDash(ban.last_join_refused_at)}
                       </Td>
+                      {canAdopt ? (
+                        <Td>
+                          {ban.state === 'unmanaged' &&
+                          ban.observation_event_id &&
+                          ban.player_id ? (
+                            <div className="flex gap-1.5">
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => setPending({ kind: 'adopt', ban })}
+                              >
+                                Принять в журнал
+                              </Button>
+                              {canRemove ? (
+                                <Button
+                                  size="sm"
+                                  variant="destructive"
+                                  onClick={() => setPending({ kind: 'remove', ban })}
+                                >
+                                  Принять и снять
+                                </Button>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </Td>
+                      ) : null}
                     </TableRow>
                   ))}
                 </TableBody>
@@ -183,6 +328,22 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
           </div>
         )}
       </Card>
+      <AlertDialog
+        open={pending !== null}
+        onClose={() => {
+          if (!busy) setPending(null);
+        }}
+        title={pending?.kind === 'remove' ? 'Принять бан и снять его' : 'Принять бан в журнал'}
+        tone={pending?.kind === 'remove' ? 'destructive' : 'default'}
+        body={
+          pending?.kind === 'remove'
+            ? `Панель запишет бан игрока ${pending.ban.name} в журнал и сразу снимет его обычным разбаном: удалит строку из Bans.cfg сервера. На внешнем сервере файла нет, снять бан не получится, и бан останется в журнале. В игре бан перестанет действовать при следующем старте матча.`
+            : `Панель запишет бан игрока ${pending?.ban.name ?? ''} в журнал по строке лога. Игре ничего не отправляется. С этого момента бан виден на карточке игрока, его можно снять в панели, и он попадает в список банов, который скачивают серверы (для токена без привязки к серверу — на все серверы).`
+        }
+        confirmLabel={pending?.kind === 'remove' ? 'Принять и снять' : 'Принять в журнал'}
+        busy={busy}
+        onConfirm={() => void confirmPending()}
+      />
     </section>
   );
 }
