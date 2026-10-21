@@ -312,6 +312,34 @@ describeIfDb('player sessions across RCON outages (#173)', () => {
     expect(await sessionRows()).toHaveLength(4);
   });
 
+  it('T4b: a poll that outlasts its connection and the outage cap does not reopen the closed sessions', async () => {
+    squad.roster = [alice, bob];
+    await startAndSettle(newSupervisor({ sessionOutageCapMs: 400 }), 2);
+
+    // Hold the players table so the next poll stalls after its RCON replies, in the database phase.
+    const holder = postgres(DATABASE_URL as string, { max: 1, onnotice: () => undefined });
+    try {
+      await holder.begin(async (tx) => {
+        await tx`LOCK TABLE players IN ACCESS EXCLUSIVE MODE`;
+        await waitFor(async () => {
+          const [waiting] =
+            await sql`SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND relation = 'players'::regclass`;
+          return (waiting?.n ?? 0) > 0;
+        });
+        await squad.close();
+        await waitFor(async () => (await openSessions()).length === 0);
+      });
+    } finally {
+      await holder.end();
+    }
+    await sleep(300);
+    expect(await sessionRows()).toHaveLength(2);
+
+    await squad.listen();
+    await waitFor(async () => (await openSessions()).length === 2);
+    expect(await sessionRows()).toHaveLength(4);
+  });
+
   it('T5: connections that die before their first poll change nothing', async () => {
     squad.roster = [alice, bob];
     await startAndSettle(newSupervisor(), 2);
@@ -351,6 +379,32 @@ describeIfDb('player sessions across RCON outages (#173)', () => {
 
     await second.reconcile([]);
     expect(await openSessions()).toHaveLength(0);
+    expect(redis.store.has(markerKey())).toBe(false);
+  });
+
+  it('T6b: a poll still in flight when the target is removed does not write the presence marker back', async () => {
+    squad.roster = [alice, bob];
+    const supervisor = newSupervisor();
+    await startAndSettle(supervisor, 2);
+
+    // Hold the players table so the next poll stalls after its RCON replies, in the database phase.
+    const holder = postgres(DATABASE_URL as string, { max: 1, onnotice: () => undefined });
+    try {
+      await holder.begin(async (tx) => {
+        await tx`LOCK TABLE players IN ACCESS EXCLUSIVE MODE`;
+        await waitFor(async () => {
+          const [waiting] =
+            await sql`SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND relation = 'players'::regclass`;
+          return (waiting?.n ?? 0) > 0;
+        });
+        await supervisor.reconcile([]);
+      });
+    } finally {
+      await holder.end();
+    }
+    await waitFor(async () => (await openSessions()).length === 0);
+    await sleep(300);
+
     expect(redis.store.has(markerKey())).toBe(false);
   });
 

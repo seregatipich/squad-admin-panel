@@ -101,6 +101,12 @@ export abstract class ServerPoller {
   protected resumingAfterOutage = false;
   /** Instant observation was lost without any earlier roster to point at (worker start, no marker). */
   private outageSince: Date = new Date();
+  /**
+   * Tail of the queue that serialises every write of the session state: the reconcile of a poll
+   * and {@link closeOpenSessions}. A close that ran between the reads and the insert of a
+   * reconcile would be undone by that insert (reopened sessions, a rewritten marker).
+   */
+  private presenceQueue: Promise<void> = Promise.resolve();
   /** Closes the open sessions when an outage outlasts {@link SupervisorOptions.sessionOutageCapMs}. */
   private outageCapTimer?: NodeJS.Timeout | undefined;
   // Epoch ms of the last moment the refresh loop of the *current* connection
@@ -375,12 +381,13 @@ export abstract class ServerPoller {
     }
     this.fullPollPending = false;
     this.pollInFlight = true;
+    const client = this.client;
     try {
       const start = Date.now();
-      const rawPlayers = await this.client.exec('ListPlayers');
-      const rawSquads = await this.client.exec('ListSquads');
-      const rawInfo = await this.client.exec('ShowServerInfo').catch(() => '');
-      const rawNextMap = await this.client.exec('ShowNextMap').catch(() => '');
+      const rawPlayers = await client.exec('ListPlayers');
+      const rawSquads = await client.exec('ListSquads');
+      const rawInfo = await client.exec('ShowServerInfo').catch(() => '');
+      const rawNextMap = await client.exec('ShowNextMap').catch(() => '');
       const info = rawInfo ? parseServerInfo(rawInfo) : null;
       const nextMap = rawNextMap ? parseShowNextMap(rawNextMap) : null;
       this.parseGuard.inspectServerInfo(rawInfo, info);
@@ -433,12 +440,18 @@ export abstract class ServerPoller {
         }
         this.lastKitAccrualAt = pollAt;
         const { entries, firstSeen } = buildRoster(players, this.rosterFirstSeen, polledAt);
-        this.rosterFirstSeen = firstSeen;
-        await this.reconcileSessions(players, firstSeen, pollAt, playerIds);
-        this.disarmOutageCap();
-        this.resumingAfterOutage = false;
-        this.lastSuccessfulPollAt = pollAt;
-        await this.writePresenceMarker(pollAt);
+        // The database steps above can outlast the connection that supplied this roster. Once it
+        // is gone the outage cap owns the sessions (it may already have closed them), and this
+        // stale roster must neither reopen them nor move the last-observed instant.
+        await this.runPresenceExclusive(async () => {
+          if (this.client !== client) return;
+          this.rosterFirstSeen = firstSeen;
+          await this.reconcileSessions(players, firstSeen, pollAt, playerIds);
+          this.disarmOutageCap();
+          this.resumingAfterOutage = false;
+          this.lastSuccessfulPollAt = pollAt;
+          await this.writePresenceMarker(pollAt);
+        });
         await this.publisher.writeRoster(entries, polledAt);
       }
       if (squadsOk) await this.publisher.writeSquads(squads, polledAt);
@@ -668,32 +681,41 @@ export abstract class ServerPoller {
    * first-seen map is dropped with the sessions so a player still online later starts a fresh one.
    */
   protected async closeOpenSessions(why: string): Promise<void> {
-    this.disarmOutageCap();
-    const closedAt = this.lastSuccessfulPollAt ?? this.outageSince;
-    this.lastSuccessfulPollAt = null;
-    this.resumingAfterOutage = false;
-    this.lastKitAccrualAt = null;
-    this.rosterFirstSeen = new Map();
-    try {
-      const closed = await closeServerSessions(this.opts.db, this.target.serverId, closedAt);
-      await this.opts.redis.del(presenceObservedKey(this.target.serverId)).catch(() => undefined);
-      if (closed > 0) {
-        this.opts.log.info(
-          { serverId: this.target.serverId, closed, closedAt: closedAt.toISOString(), why },
-          'closed open player sessions',
+    await this.runPresenceExclusive(async () => {
+      this.disarmOutageCap();
+      const closedAt = this.lastSuccessfulPollAt ?? this.outageSince;
+      this.lastSuccessfulPollAt = null;
+      this.resumingAfterOutage = false;
+      this.lastKitAccrualAt = null;
+      this.rosterFirstSeen = new Map();
+      try {
+        const closed = await closeServerSessions(this.opts.db, this.target.serverId, closedAt);
+        await this.opts.redis.del(presenceObservedKey(this.target.serverId)).catch(() => undefined);
+        if (closed > 0) {
+          this.opts.log.info(
+            { serverId: this.target.serverId, closed, closedAt: closedAt.toISOString(), why },
+            'closed open player sessions',
+          );
+          await this.events.emitDiag({
+            kind: 'rcon.sessions_closed',
+            severity: 'warn',
+            message: `closed ${closed} open player sessions: ${why}`,
+            payload: { closed, why, closed_at: closedAt.toISOString() },
+          });
+        }
+      } catch (err) {
+        this.opts.log.warn(
+          { err: (err as Error).message, serverId: this.target.serverId },
+          'closing open player sessions failed',
         );
-        await this.events.emitDiag({
-          kind: 'rcon.sessions_closed',
-          severity: 'warn',
-          message: `closed ${closed} open player sessions: ${why}`,
-          payload: { closed, why, closed_at: closedAt.toISOString() },
-        });
       }
-    } catch (err) {
-      this.opts.log.warn(
-        { err: (err as Error).message, serverId: this.target.serverId },
-        'closing open player sessions failed',
-      );
-    }
+    });
+  }
+
+  /** Runs `task` after every earlier presence task finished; a failing task does not block the next. */
+  private runPresenceExclusive(task: () => Promise<void>): Promise<void> {
+    const run = this.presenceQueue.then(task);
+    this.presenceQueue = run.catch(() => undefined);
+    return run;
   }
 }
