@@ -39,9 +39,9 @@ The blob is the git object id from `gh api repos/daeks-archive/squad-assets/git/
 
 ## Alias evidence
 
-Every entry of `WEAPON_ALIASES` is the same weapon in another loadout, or the round a launcher or gun fires, under the loose reading of the owner decision of 2026-10-17: an optic, magazine or foregrip variant of one weapon shares its icon (as `AK74_EXPS_Pro` shares `ak74`). The table below is the second source for each one, next to the first (the upstream archive has the icon, the log has the class).
+Every entry of `WEAPON_ALIASES` is the same weapon in another loadout, or the round a launcher fires, under the loose reading of the owner decision of 2026-10-17: an optic, magazine or foregrip variant of one weapon shares its icon (as `AK74_EXPS_Pro` shares `ak74`). The table below is the second source for each one, next to the first (the upstream archive has the icon, the log has the class).
 
-**The rule (acceptance criterion 5 of #174).** An alias is kept only when the blueprint dump has a record under the very id whose `display_name` names the weapon of the icon (`record`), or a launcher record whose `projectile_class` is the round and whose display name and HUD texture are the icon (`launcher`); a name shared by the id and the icon, an id the dump lacks (vehicle weapons, deployables), a record without a display name, and a different calibre or variant are not evidence. An id that fails the rule has no alias and is listed in the second table below, where the glyph of its [family](#generic-family-glyphs) is all it shows.
+**The rule (acceptance criterion 5 of #174).** An alias is kept only when the blueprint dump has a record under the very id and either its `display_name` names the weapon of the icon or the game's own HUD texture for that class is the icon (`record`), or a launcher record whose `projectile_class` is the round and whose display name and HUD texture are the icon (`launcher`); a name shared by the id and the icon, an id the dump lacks (vehicle weapons, deployables), a record without a display name, and a different calibre or variant are not evidence. An id that fails the rule has no alias and is listed in the second table below, where the glyph of its [family](#generic-family-glyphs) is all it shows.
 
 `scripts/weapon-alias-evidence.test.ts` fails when an alias has no row, a row names an id that is no longer an alias, a row's icon differs from the manifest, or a row has any kind but the two above, so a new alias cannot be merged without its evidence.
 
@@ -61,7 +61,7 @@ The game draws one HUD texture per loadout (`c7a2_irons`, `c7a2_eotech_foregrip`
 | `AK74M_1mag` | `ak74m` | `record` | "AK-74M"; HUD texture `ak74m` |
 | `AK74GP25_Pro_Rifle` | `ak74gp25` | `record` | "AK-74 GP-25"; HUD texture `ak74gp25` |
 | `AK74GP25_Rifle_EXPS_Pro` | `ak74gp25` | `record` | "AK-74 GP-25 + EXPS": the AK-74 GP-25 with another optic |
-| `AK74GP25_Rifle_1P63` | `ak74mgp25_1p63` | `record` | "AK-74 GP-25 + 1P63"; the game's own HUD texture for this class is `ak74mgp25_1p63` (the AK-74M GP-25 + 1P63 image), the icon itself |
+| `AK74GP25_Rifle_1P63` | `ak74mgp25_1p63` | `record` | "AK-74 GP-25 + 1P63"; the game's own HUD texture for this class is `ak74mgp25_1p63` (the AK-74M GP-25 + 1P63 image), the icon itself: kept on the HUD texture alone |
 | `AK74MGP25_Rifle_1P63` | `ak74mgp25_1p63` | `record` | "AK-74M GP-25 + 1P63"; HUD texture `ak74mgp25_1p63` |
 | `AK74MGP25_Rifle_1P78` | `ak74mgp25_1p78` | `record` | "AK-74M GP-25 + 1P78"; HUD texture `ak74mgp25_1p78` |
 | `AKMGP25_Rifle` | `akmgp25` | `record` | "AKM GP-25"; HUD texture `akmgp25` |
@@ -88,7 +88,7 @@ The game draws one HUD texture per loadout (`c7a2_irons`, `c7a2_eotech_foregrip`
 | `C8A3_ET552_M203` | `c8a3_m203` | `record` | "C8A3 M203A1 + ET552": the C8A3 with the M203 launcher |
 | `C9A2_C79A2` | `c9a2` | `record` | "C9A2 + C79A2"; HUD texture `C9A2` |
 | `C9A2_Foregrip` | `c9a2` | `record` | "C9A2 CQB + Foregrip": the C9A2 with a grip |
-| `BrowningHP_ADF` | `browninghp` | `record` | "Self-Loading Pistol Mk3", the ADF's Hi-Power; HUD texture `Browning_HiPower`. The CAF record `BP_BrowningHP` is "Hi-Power" |
+| `BrowningHP_ADF` | `browninghp` | `record` | "Self-Loading Pistol Mk3", the ADF's Hi-Power; kept on the HUD texture `Browning_HiPower`, the icon itself, not on the display name. The CAF record `BP_BrowningHP` is "Hi-Power" |
 | `SVD_Optic` | `svd` | `record` | "SVD"; HUD texture `svd` |
 | `FNFAL_GL_Rifle`, `FNFAL_GL_HEAT_Rifle` | `fnfal` | `record` | "FN FAL"; HUD texture `fnfal` (the rifle grenades are separate records) |
 | `M9A1` | `m9a1beretta` | `record` | "M9A1"; HUD texture `m9a1beretta` |
@@ -98,8 +98,8 @@ The game draws one HUD texture per loadout (`c7a2_irons`, `c7a2_eotech_foregrip`
 | `M67Frag` | `m67` | `record` | "M67 Fragmentation"; HUD texture `m67` |
 | `F1Frag`, `F1Frag_au` | `f1` | `record` | "F1 Fragmentation"; HUD texture `f1` (the ADF record uses `adff1frag`) |
 | `RGD5Frag`, `RGD5Frag_Brown` | `rgd5` | `record` | "RGD-5 Fragmentation"; HUD texture `rgd5` |
-| `RPG7_Frag_Proj2` | `rpg7frag` | `launcher` | `RPG7/BP_RPG7_Frag_2Mag`: "RPG-7 (OG-7V Fragmentation)"; HUD texture `rpg7frag` |
-| `RPG7_Heat_Proj2` | `rpg7heat` | `launcher` | `RPG7/BP_RPG7_Heat`: "RPG-7 (PG-7VL HEAT)"; HUD texture `rpg7heat` |
+| `RPG7_Frag_Proj2` | `rpg7frag` | `launcher` | `RPG7/BP_RPG7_Frag_2Mag`: "RPG-7 (OG-7V Fragmentation)"; HUD texture `rpg7frag`. `BP_RPG7V1_Frag_2Mag` fires the same projectile class with HUD texture `rpg7v2frag` (an icon the repository has too) |
+| `RPG7_Heat_Proj2` | `rpg7heat` | `launcher` | `RPG7/BP_RPG7_Heat`: "RPG-7 (PG-7VL HEAT)"; HUD texture `rpg7heat`. `BP_RPG7V1_Heat_2Mag` fires the same projectile class with HUD texture `rpg7v2heat` (an icon the repository has too) |
 | `RPG7_Tandem_Heat_Proj2` | `rpg7tandem` | `launcher` | `RPG7/BP_RPG7_Tandem`: "RPG-7 (PG-7VR Tandem)"; HUD texture `rpg7tandem` |
 | `RPG29_Tandem_Heat_Proj2` | `rpg29` | `launcher` | `BP_RPG29`: "RPG-29 (PG-29V Tandem)"; HUD texture `rpg29` |
 | `RPG26_Rocket_Proj2` | `rpg26` | `launcher` | `BP_RPG26`: "RPG-26"; HUD texture `rpg26` |
@@ -117,7 +117,7 @@ Left without an icon because the rule above is not met. Add one only with a reco
 | `BMP2_2A42_AP`, `BMP2_2A42_AP_Desert`, `BTR82A_RUS_2A72_AP`, `BTR82A_RUS_2A72_AP_Desert`, `BTR4_ZTM1_AP`, `BMP1TS_ZTM1_AP`, `BTR80_RUS_KPVT`, `BTR80_RUS_KPVT_Desert`, `BRDM2_INS_KPVT`, `BRDM2_AFU_KPVT` | Vehicle weapons, not in the dump; the calibre in the name (30 mm, 14.5 mm) is the only link to `30mm_ap` and `14_5mm_ap` |
 | `Projectile_115mm_HEAT`, `Projectile_120mm_HEAT`, `Projectile_125mm_HEAT`, `Projectile_100mm_Frag`, `Projectile_125mm_Frag` | The records exist in the dump without a `display_name`. One icon for several calibres (`tank_heat`, `tank_frag`) is a similar icon, not the same round |
 | `Deployable_IED`, `Deployable_TM62Mine`, `Deployable_M15Mine`, `Deployable_TNT_1lb_Explosive_Timed`, `Deployable_TNT_600g_Explosive_Timed`, `Deployable_M112_C4Explosive`, `Deployable_M112_C4Explosive_Timed`, `Deployable_SZ1_Explosives_Timed`, `Razorwire_Dirty_2`, `InfantryRazorwire` | Deployables: not in the dump, so the name shared with the icon is the only link |
-| `AK74_45rnd` | No record under this id; the nearest, `BP_AK74_45rnd_Foregrip` ("AK-74 + Foregrip + Extended Mag"), is another loadout (it adds a foregrip) |
+| `AK74_45rnd` | No record under this id, which is enough; the nearest, `BP_AK74_45rnd_Foregrip` ("AK-74 + Foregrip + Extended Mag"), is the record of another id |
 | `C7A2_C79A2_M203A1` | The dump names it "C7A2 M203A1 + C79A2" (HUD texture `C7A2_c79a2_m203a1`), a C7A2 with an underbarrel launcher. The archive has no such image: `c7a2` would hide the launcher and `c8a3_m203` is another rifle |
 | `C6A1_DoorGun` | The dump has the C6A1 ("C6A1 FLEX", icon `c6a1`) but no door-gun record: the mount is a vehicle variant and nothing shows it is drawn like the infantry gun |
 | `Kord_Tigr` | The Kord on the Tigr is a vehicle weapon, not in the dump; nothing shows that it is drawn like the emplaced `EmplacedKord_SPP` |
@@ -224,7 +224,7 @@ Check the real format with `file` before converting: some upstream `.png` files 
 
 1. Convert the image as above and put `<slug>.webp` into the matching `public/` folder.
 2. Add the slug to the tuple in `asset-manifest.ts`, in case-insensitive alphabetical order.
-3. If logs or the catalog name it differently, add an alias with the exact engine id (weapons), layer name (maps) or catalog `asset_id` (vehicles). Alias only the same weapon in another loadout, or the round a launcher or gun fires; do not alias a different weapon to a similar-looking icon.
+3. If logs or the catalog name it differently, add an alias with the exact engine id (weapons), layer name (maps) or catalog `asset_id` (vehicles). Alias only the same weapon in another loadout, or the round a launcher fires; do not alias a different weapon to a similar-looking icon.
 4. Add a case to `squad-assets.test.ts` for every new weapon alias (and whenever the matching changes behaviour), and run `pnpm --filter @squad/web exec vitest run src/lib`. Add the alias to the table in [Alias evidence](#alias-evidence) with its second source and run `pnpm exec tsx --test scripts/weapon-alias-evidence.test.ts`.
 5. For a weapon icon, add its row to [Provenance and licence](#provenance-and-licence) and run the [coverage report](#coverage-report) on the snapshot to see M1 move.
 

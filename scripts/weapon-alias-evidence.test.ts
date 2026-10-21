@@ -23,7 +23,8 @@ const DOCUMENT = path.join(REPOSITORY_ROOT, 'docs/components/web/game-assets.md'
 
 /**
  * The only evidence kinds the document accepts: a blueprint record under the id
- * (`record`) or a launcher record that fires the round (`launcher`). A name shared
+ * whose display name or the game's own HUD texture for that class names the icon
+ * (`record`), or a launcher record that fires the round (`launcher`). A name shared
  * by the id and the icon is not evidence (issue #174, acceptance criterion 5).
  */
 const EVIDENCE_KINDS = ['record', 'launcher'];
@@ -142,6 +143,15 @@ describe('weapon alias evidence (issue #174)', () => {
         `${row.engineIds[0]}: unknown kind "${row.kind}"`,
       );
       assert.ok(row.source.length > 0, `${row.engineIds[0]}: empty source`);
+    }
+  });
+
+  it('grounds each row in a display name or a HUD texture of the dump', () => {
+    for (const row of rows) {
+      assert.ok(
+        /"[^"]+"|HUD texture/.test(row.source),
+        `${row.engineIds[0]}: the source cites neither a display name nor a HUD texture`,
+      );
     }
   });
 

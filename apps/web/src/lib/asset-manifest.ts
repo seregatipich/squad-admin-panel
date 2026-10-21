@@ -296,7 +296,7 @@ export type MapImage = (typeof MAP_IMAGES)[number];
  * Engine ids whose name differs from the icon file. A key is an id as the logs
  * print it (the `BP_` prefix, a `_C` suffix and an instance number are ignored,
  * and so are case and separators). Only the same weapon in another loadout
- * (optic, magazine count, grip) or the projectile a launcher or cannon fires is
+ * (optic, magazine count, grip) or the projectile a launcher fires is
  * aliased; a weapon without an icon of its own gets no icon. Every entry needs a
  * row with its second source (a blueprint record or a launcher record, never the
  * shared name alone) in docs/components/web/game-assets.md ("Alias evidence");
