@@ -503,8 +503,14 @@ describeIfDb('GET /api/v1/statistics', () => {
             h.db.execute(sql`SELECT current_setting('TimeZone') AS zone`),
           ),
         );
-      await burst();
-      const zones = (await burst()).map((result) =>
+      // Statements that hit a terminated connection are rejected and make the pool reconnect: burst
+      // until one burst runs entirely on freshly connected sessions.
+      let settled = await burst();
+      for (let attempt = 0; attempt < 5; attempt++) {
+        if (settled.every((result) => result.status === 'fulfilled')) break;
+        settled = await burst();
+      }
+      const zones = settled.map((result) =>
         result.status === 'fulfilled'
           ? (result.value as unknown as Array<{ zone: string }>)[0]?.zone
           : 'rejected',
