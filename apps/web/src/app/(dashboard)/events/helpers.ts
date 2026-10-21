@@ -91,6 +91,7 @@ const KNOWN_EVENT_KINDS: Array<{ value: string; label: string }> = [
   { value: 'alt.ban_evasion_suspected', label: 'Подозрение на обход бана' },
   { value: 'ban.observed', label: 'Бан зафиксирован в логе игры' },
   { value: 'ban.join_refused', label: 'Вход забаненного отклонён игрой' },
+  { value: 'bans_cfg.changed', label: 'Изменился файл Bans.cfg' },
   { value: 'bansync.completed', label: 'Синхронизация банов завершена' },
   { value: 'bansync.failed', label: 'Синхронизация банов не удалась' },
   { value: 'squad.created', label: 'Отряд создан' },

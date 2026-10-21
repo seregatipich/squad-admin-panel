@@ -29,7 +29,13 @@ import { describeUnbanError } from '../player-card-helpers';
 
 const POLL_MS = 60_000;
 
-type BanState = 'enforced' | 'ledger_only' | 'unknown' | 'mismatch' | 'unmanaged';
+type BanState =
+  | 'enforced'
+  | 'ledger_only'
+  | 'unknown'
+  | 'mismatch'
+  | 'unmanaged'
+  | 'expired_in_file';
 
 /** Один бан из `GET /api/v1/servers/:id/bans/effective`. */
 export interface EffectiveBanRow {
@@ -51,6 +57,15 @@ export interface EffectiveBanRow {
   expires_at: string | null;
   observed_at: string | null;
   last_join_refused_at: string | null;
+  /**
+   * Есть ли строка игрока в Bans.cfg по последнему чтению файла. `null` — неизвестно: внешний
+   * сервер, файл ещё не читали или бан держится списком панели.
+   */
+  line_in_file?: boolean | null;
+  /** Когда первое чтение файла после выдачи бана не нашло ранее виденную строку; `null` — не известно. */
+  gone_at?: string | null;
+  /** Строка есть, но истекла, а журнал считает бан действующим; `null` — неизвестно. */
+  expired_in_file?: boolean | null;
 }
 
 /**
@@ -79,6 +94,10 @@ interface EffectiveBansResponse {
   generated_at: string;
   observation_days: number;
   log_observation: 'container' | 'ssh' | 'none';
+  /** `none` — внешний сервер: панель не читает его Bans.cfg. */
+  file_observation?: 'container' | 'none';
+  /** Время первого чтения Bans.cfg сервера панелью; `null` — файл ещё не читали. */
+  file_observed_since?: string | null;
   stale_fetch?: StaleFetch | null;
   bans: EffectiveBanRow[];
 }
@@ -92,7 +111,7 @@ const STATE_INFO: Record<BanState, { label: string; tone: BadgeTone; hint: strin
   ledger_only: {
     label: 'Только в панели',
     tone: 'warn',
-    hint: 'Панель считает игрока забаненным, но ничто не показывает, что игра это применила (нет строки в логе или список ещё не скачан).',
+    hint: 'Панель считает игрока забаненным, но ничто не показывает, что игра это применила (нет строки в логе, список ещё не скачан или строка пропала из Bans.cfg).',
   },
   unknown: {
     label: 'Неизвестно',
@@ -109,9 +128,80 @@ const STATE_INFO: Record<BanState, { label: string; tone: BadgeTone; hint: strin
     tone: 'neutral',
     hint: 'Бан увиден в логе игры, но в журнале панели его нет: админ в игре или другой инструмент.',
   },
+  expired_in_file: {
+    label: 'Истёк в файле',
+    tone: 'warn',
+    hint: 'Журнал панели считает бан действующим, но строка игрока в Bans.cfg уже истекла: игра его не применяет. Срок в журнале и в файле расходится.',
+  },
 };
 
 const VIA_LABEL = { bans_cfg: 'Bans.cfg', remote_list: 'Список панели' } as const;
+
+type FileLineInfo = { label: string; tone: BadgeTone; hint: string };
+
+/**
+ * Что известно о строке бана в Bans.cfg. Строки видны только у серверов панели: файл внешнего
+ * сервера панель не читает, для него и для сервера, файл которого ещё не читали, ответ
+ * «неизвестно». Бан в списке панели строки в файле не имеет по замыслу.
+ */
+function describeFileLine(
+  ban: EffectiveBanRow,
+  fileObservation: EffectiveBansResponse['file_observation'],
+): FileLineInfo | null {
+  if (ban.enforced_via !== 'bans_cfg') return null;
+  if (fileObservation === 'none') {
+    return {
+      label: 'неизвестно',
+      tone: 'neutral',
+      hint: 'У внешнего сервера панель не читает Bans.cfg: есть ли строка бана в файле, она не знает.',
+    };
+  }
+  if (ban.gone_at) {
+    return {
+      label: `Пропала ${formatDateOrDash(ban.gone_at)}`,
+      tone: 'warn',
+      hint: 'Строка была в Bans.cfg и пропала (удалена вручную или в игре). Время — первое чтение файла, которое её не нашло. Игра может держать бан в памяти до следующего матча.',
+    };
+  }
+  if (ban.expired_in_file) {
+    return {
+      label: 'Истекла',
+      tone: 'warn',
+      hint: 'Строка игрока в Bans.cfg есть, но её срок прошёл.',
+    };
+  }
+  if (ban.line_in_file === true) {
+    return { label: 'Есть', tone: 'good', hint: 'Строка игрока есть в Bans.cfg.' };
+  }
+  if (ban.line_in_file === false) {
+    return {
+      label: 'Нет',
+      tone: 'neutral',
+      hint: 'Строки игрока нет в Bans.cfg, и панель её не видела: бан мог не попасть в файл или строку убрали до первого чтения.',
+    };
+  }
+  return {
+    label: 'неизвестно',
+    tone: 'neutral',
+    hint: 'Панель ещё не прочитала Bans.cfg этого сервера.',
+  };
+}
+
+function FileLineBadge({
+  ban,
+  fileObservation,
+}: {
+  ban: EffectiveBanRow;
+  fileObservation: EffectiveBansResponse['file_observation'];
+}) {
+  const line = describeFileLine(ban, fileObservation);
+  if (!line) return '—';
+  return (
+    <Badge tone={line.tone} size="sm" title={line.hint}>
+      {line.label}
+    </Badge>
+  );
+}
 
 const ADOPT_ERROR_TEXT: Record<string, string> = {
   forbidden: 'Недостаточно прав: нужны разрешение на перманентный бан и право ban в игре.',
@@ -147,10 +237,12 @@ function parseResponse(body: unknown): EffectiveBansResponse | null {
 /**
  * Секция настроек сервера «Действующие баны» (issue #196, фазы 3 и 4).
  *
- * Собирается из журнала банов панели и строк лога игры (`ban.observed`, `ban.join_refused`);
- * файл Bans.cfg не читается. Поэтому бан, выданный в игре без источника логов, не виден, а
- * строку, удалённую из файла вручную, лог не покажет. Список доступен пользователям с
- * `player:view`.
+ * Собирается из журнала банов панели и строк лога игры (`ban.observed`, `ban.join_refused`).
+ * Для сервера панели добавлен столбец «Строка в Bans.cfg» (`line_in_file`, `gone_at`,
+ * `expired_in_file`): их даёт чтение файла воркером config-sync; у внешнего сервера и пока файл
+ * не прочитан там «неизвестно». Бан, выданный в игре без источника логов, не виден, а строку,
+ * удалённую из файла вручную, лог не покажет (файл её покажет только у сервера панели и только
+ * для бана из журнала). Список доступен пользователям с `player:view`.
  *
  * Когда игра не скачала список банов панели на старте последнего матча (`stale_fetch.stale`) и
  * в таблице есть хотя бы один бан, который держится только в списке, над таблицей показано
@@ -232,9 +324,10 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
         <CardBody>
           <p className="text-sm text-ink-2">
             Список собран из журнала банов панели и строк лога игры за последние{' '}
-            {data?.observation_days ?? 90} дней, а не из чтения Bans.cfg. Лог не показывает строку,
-            которую удалили из файла вручную, поэтому «Не из панели» остаётся в списке до конца
-            срока бана.
+            {data?.observation_days ?? 90} дней. У серверов панели Bans.cfg читается раз в минуту:
+            по нему видно, пропала ли строка бана из файла и истекла ли она. Файл внешнего сервера
+            панель не читает (там «неизвестно»), а лог не показывает строку, которую удалили из
+            файла вручную, поэтому «Не из панели» остаётся в списке до конца срока бана.
           </p>
         </CardBody>
         {me !== null && !canView ? (
@@ -282,7 +375,7 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
               />
             ) : null}
             {me === null || resource.loading ? (
-              <SkeletonTable rows={3} cols={7} label="Загрузка действующих банов" />
+              <SkeletonTable rows={3} cols={8} label="Загрузка действующих банов" />
             ) : data && bans.length === 0 ? (
               <p className="text-sm text-ink-2">Действующих банов на этом сервере нет.</p>
             ) : data ? (
@@ -292,6 +385,7 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
                     <Th>Игрок</Th>
                     <Th>Состояние</Th>
                     <Th>Путь</Th>
+                    <Th>Строка в Bans.cfg</Th>
                     <Th>Причина</Th>
                     <Th>Выдан</Th>
                     <Th>Срок</Th>
@@ -321,6 +415,9 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
                       </Td>
                       <Td className="text-xs text-ink-3">
                         {ban.enforced_via ? VIA_LABEL[ban.enforced_via] : '—'}
+                      </Td>
+                      <Td className="text-xs text-ink-3">
+                        <FileLineBadge ban={ban} fileObservation={data.file_observation} />
                       </Td>
                       <Td className="text-xs text-ink-2">{ban.reason ?? '—'}</Td>
                       <Td className="text-xs text-ink-3">{formatDateOrDash(ban.issued_at)}</Td>

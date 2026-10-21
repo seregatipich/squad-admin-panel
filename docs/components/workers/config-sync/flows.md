@@ -22,6 +22,17 @@ Steps 4-6 up to the outbox update run in one per-server lease transaction (`with
 - Retry after a committed failure (`rejected`, `timeout`, ...): the first attempt already committed its row with the failure code; the retry adds no duplicate. A retry that rewrites the file (DB changed meanwhile) audits that new write: one row per actual write.
 - Failed audit insert (constraint violation, `lock_timeout`): rolled back to its savepoint, logged as `audit append failed (non-fatal)`; the delivery result still commits.
 
+## Bans.cfg observation (every `BANS_CFG_OBSERVE_INTERVAL_MS`)
+
+Read-only; issue #196. For each active (`container`, not deleted) server `observeBansCfg` reads `/var/lib/squad-panel/configs/<server_id>/ServerConfig/Bans.cfg` through `file_read`, reduces it to its distinct ban lines (`{ id, expiry_unix }`, grammar `parseBanLine`) and compares them with the previous read, which is the fold of the server's stored `bans_cfg.changed` events (`loadBansCfgObservation`), not state in Redis or memory:
+
+- No event yet: stores a `baseline` event with every line (also for an empty file).
+- Lines added or removed: stores one event with the `added` / `removed` lines and `lines_total`, stamped with the time of this read.
+- Same lines: stores nothing, however the text changed.
+- File missing (`not_found`): nothing is stored, so a file that is briefly absent does not read as every ban lifted. Bridge failure: nothing is stored, `Bans.cfg observation read failed` is logged at `warn`, the next tick retries.
+
+The event is written to `events` only (actor `system` / `config-sync`, `version` 1), not published to Redis. The sweep takes no admins lock and no backoff; one failing server is logged (`Bans.cfg observation failed`) and the sweep goes on.
+
 ## Drift detection (every `ADMINS_CFG_DRIFT_INTERVAL_MS`)
 
 For each active server the sweep runs `syncServerAdminsCfg(... { reason: 'drift_check', forceWrite: false })`:

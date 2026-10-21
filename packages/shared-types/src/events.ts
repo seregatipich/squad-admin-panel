@@ -30,6 +30,7 @@ export const EVENT_TYPES = [
   'alt.ban_evasion_suspected',
   'ban.observed',
   'ban.join_refused',
+  'bans_cfg.changed',
   'bansync.completed',
   'bansync.failed',
   'server.seeding_started',
@@ -296,6 +297,30 @@ export const banJoinRefusedPayload = z.strictObject({
 });
 export type BanJoinRefusedPayload = z.infer<typeof banJoinRefusedPayload>;
 
+/** One `Bans.cfg` ban line as `bans_cfg.changed` records it. */
+const bansCfgLine = z.strictObject({
+  /** SteamID64 or EOS id; EOS ids are lower-cased. */
+  id: z.string().regex(/^(?:\d{17}|[a-f0-9]{32})$/),
+  /** Unix expiry in seconds; `0` is permanent. */
+  expiry_unix: z.number().int().nonnegative(),
+});
+
+/**
+ * `bans_cfg.changed`: `config-sync` read the `Bans.cfg` of a panel-hosted server and its ban lines
+ * differ from the previous read. The first read of a server is a `baseline` that lists every line
+ * in `added`. Stored in `events` only (never published): `loadBansCfgObservation` in `@squad/db`
+ * folds these rows into the file's current lines and the time each line was first seen and first
+ * missed.
+ */
+export const bansCfgChangedPayload = z.strictObject({
+  baseline: z.boolean(),
+  added: z.array(bansCfgLine),
+  removed: z.array(bansCfgLine),
+  /** Distinct ban lines in the file after the change. */
+  lines_total: z.number().int().nonnegative(),
+});
+export type BansCfgChangedPayload = z.infer<typeof bansCfgChangedPayload>;
+
 /**
  * Payload schema per event type that has a typed payload. `satisfies` (rather
  * than an annotation) keeps each entry's exact schema type, which is what lets
@@ -321,6 +346,7 @@ export const PAYLOAD_SCHEMAS = {
   'alt.ban_evasion_suspected': altBanEvasionSuspectedPayload,
   'ban.observed': banObservedPayload,
   'ban.join_refused': banJoinRefusedPayload,
+  'bans_cfg.changed': bansCfgChangedPayload,
   'server.seeding_started': seedingTransitionPayload,
   'server.seeding_ended': seedingTransitionPayload,
   'squad.created': squadCreatedPayload,

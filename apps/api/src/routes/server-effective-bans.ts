@@ -21,7 +21,10 @@ const adoptBody = z.object({
  * `loadEffectiveBans` for the sources and what the view cannot know), and the one write on it,
  * adopting an unmanaged ban into the ledger. The view also carries `stale_fetch`, the warning that
  * the server's game missed the list fetch of its latest match start (issue #196, S6) while bans
- * live only in the list: they may not be enforced in the current match.
+ * live only in the list: they may not be enforced in the current match. For a panel-hosted server
+ * each `Bans.cfg` ban also carries `line_in_file`, `gone_at` and `expired_in_file`, taken from the
+ * file observation `config-sync` stores as `bans_cfg.changed` events; they are `null` (unknown)
+ * for an external server, before the first observation and for a ban held by the remote list.
  */
 const serverEffectiveBansRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -41,15 +44,18 @@ const serverEffectiveBansRoutes: FastifyPluginAsync = async (app) => {
       if (!server) return reply.code(404).send({ error: 'server_not_found' });
 
       const now = new Date();
-      const [{ entries, logObservation }, staleness] = await Promise.all([
-        loadEffectiveBans(app.db, server.id, now),
-        loadBanListFetchStaleness(app.db, server.id, now),
-      ]);
+      const [{ entries, logObservation, fileObservation, fileObservedSince }, staleness] =
+        await Promise.all([
+          loadEffectiveBans(app.db, server.id, now),
+          loadBanListFetchStaleness(app.db, server.id, now),
+        ]);
       return {
         server_id: server.id,
         generated_at: now.toISOString(),
         observation_days: EFFECTIVE_BANS_OBSERVATION_DAYS,
         log_observation: logObservation,
+        file_observation: fileObservation,
+        file_observed_since: fileObservedSince?.toISOString() ?? null,
         stale_fetch: staleness && {
           stale: staleness.stale,
           overdue: staleness.overdue,
@@ -74,6 +80,9 @@ const serverEffectiveBansRoutes: FastifyPluginAsync = async (app) => {
           expires_at: entry.expiresAt?.toISOString() ?? null,
           observed_at: entry.observedAt?.toISOString() ?? null,
           last_join_refused_at: entry.lastJoinRefusedAt?.toISOString() ?? null,
+          line_in_file: entry.lineInFile,
+          gone_at: entry.goneAt?.toISOString() ?? null,
+          expired_in_file: entry.expiredInFile,
         })),
       };
     },
