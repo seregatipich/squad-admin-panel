@@ -8,19 +8,23 @@ import { integerEnv, runWorker } from '@squad/worker-kit';
 import {
   createScheduledTaskDeps,
   createSeasonFinalizeDeps,
+  createStaleListFetchDeps,
   pruneScheduledTaskRuns,
 } from './deps.js';
 import { runScheduledTaskTick } from './scheduled-task-tick.js';
 import { runSeasonFinalizeTick } from './season-finalize-tick.js';
+import { runStaleListFetchTick } from './stale-list-fetch-tick.js';
 import { createSubTickRunner } from './sub-ticks.js';
 
 const TICK_INTERVAL_MS = intervalMsFromEnv(process.env.SCHEDULER_INTERVAL_MS, 30_000);
 
+const STALE_LIST_FETCH_INTERVAL_MS = 5 * 60_000;
 const RUN_PRUNE_INTERVAL_MS = 60 * 60_000;
 const DEFAULT_RUN_RETENTION_DAYS = 30;
 
 /**
- * `worker-scheduler`: hosts the scheduled task (restart, broadcast) and season finalize ticks.
+ * `worker-scheduler`: hosts the scheduled task (restart, broadcast), season finalize and stale
+ * ban-list fetch ticks (the last one raises the #196 S6 alert at most every five minutes).
  * Broadcasts are queued for worker-rcon; restarts go through the host bridge. Map rotation is
  * not scheduled here: it is edited only as `LayerRotation.cfg` in the config editor (#206).
  *
@@ -46,6 +50,8 @@ runWorker({
     });
     const scheduledTaskDeps = createScheduledTaskDeps(db, redis, bridge);
     const seasonFinalizeDeps = createSeasonFinalizeDeps(db, redis);
+    const staleListFetchDeps = createStaleListFetchDeps(db);
+    let lastStaleListFetchAt = 0;
 
     const runRetentionMs =
       integerEnv('SCHEDULER_RUN_RETENTION_DAYS', DEFAULT_RUN_RETENTION_DAYS, {
@@ -68,6 +74,14 @@ runWorker({
         log.warn({ tick: name }, 'scheduler tick skipped: its previous run is still going'),
     });
 
+    /** Looks for servers that stopped fetching the ban list, at most every five minutes. */
+    async function runStaleListFetchIfDue() {
+      const nowMs = Date.now();
+      if (nowMs - lastStaleListFetchAt < STALE_LIST_FETCH_INTERVAL_MS) return null;
+      lastStaleListFetchAt = nowMs;
+      return runStaleListFetchTick({ ...staleListFetchDeps, diag });
+    }
+
     /**
      * Runs every scheduler tick concurrently. A tick that throws or outruns its
      * deadline is logged under its own name and does not hide the others' results
@@ -81,6 +95,7 @@ runWorker({
           return result;
         },
         seasonFinalize: () => runSeasonFinalizeTick({ ...seasonFinalizeDeps, diag }),
+        staleListFetch: runStaleListFetchIfDue,
       };
       const results = await runSubTicks(ticks);
       lastTickAt = new Date().toISOString();

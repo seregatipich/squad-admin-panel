@@ -1,3 +1,4 @@
+import { loadBanListFetchStaleness } from '@squad/db';
 import { servers } from '@squad/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
@@ -18,7 +19,9 @@ const adoptBody = z.object({
  * Bans one server enforces, for issue #196 phases 3 and 4: a read-only view of the panel's own
  * ledger bans plus the bans the game's log shows that the panel did not write (see
  * `loadEffectiveBans` for the sources and what the view cannot know), and the one write on it,
- * adopting an unmanaged ban into the ledger.
+ * adopting an unmanaged ban into the ledger. The view also carries `stale_fetch`, the warning that
+ * the server's game stopped fetching the published ban list (issue #196, S6): bans that live only
+ * in the list may not be enforced in the current match.
  */
 const serverEffectiveBansRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -38,12 +41,22 @@ const serverEffectiveBansRoutes: FastifyPluginAsync = async (app) => {
       if (!server) return reply.code(404).send({ error: 'server_not_found' });
 
       const now = new Date();
-      const { entries, logObservation } = await loadEffectiveBans(app.db, server.id, now);
+      const [{ entries, logObservation }, staleness] = await Promise.all([
+        loadEffectiveBans(app.db, server.id, now),
+        loadBanListFetchStaleness(app.db, server.id, now),
+      ]);
       return {
         server_id: server.id,
         generated_at: now.toISOString(),
         observation_days: EFFECTIVE_BANS_OBSERVATION_DAYS,
         log_observation: logObservation,
+        stale_fetch: staleness && {
+          stale: staleness.stale,
+          last_fetched_at: staleness.lastFetchedAt.toISOString(),
+          age_seconds: Math.floor(staleness.ageMs / 1000),
+          window_seconds: Math.floor(staleness.windowMs / 1000),
+          window_source: staleness.windowSource,
+        },
         bans: entries.map((entry) => ({
           state: entry.state,
           provenance: entry.provenance,

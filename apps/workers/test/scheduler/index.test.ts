@@ -4,14 +4,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createScheduledTaskDeps,
   createSeasonFinalizeDeps,
+  createStaleListFetchDeps,
   pruneScheduledTaskRuns,
 } from '../../src/scheduler/deps.js';
 import { runScheduledTaskTick } from '../../src/scheduler/scheduled-task-tick.js';
 import { runSeasonFinalizeTick } from '../../src/scheduler/season-finalize-tick.js';
+import { runStaleListFetchTick } from '../../src/scheduler/stale-list-fetch-tick.js';
 
 /**
  * Loads the scheduler entry with the runner and every tick replaced, to assert what the worker
- * declares: one tick that fans out to the two sub-ticks, the heartbeat status, the bridge that
+ * declares: one tick that fans out to the three sub-ticks, the heartbeat status, the bridge that
  * is connected eagerly and closed at cleanup. What the runner does with the plan (never two ticks
  * at once, waiting for the tick in flight at shutdown) is covered in `@squad/worker-kit`.
  */
@@ -34,10 +36,12 @@ vi.mock('@squad/bridge-client', () => ({
 vi.mock('../../src/scheduler/deps.js', () => ({
   createScheduledTaskDeps: vi.fn(() => ({ marker: 'scheduled-task' })),
   createSeasonFinalizeDeps: vi.fn(() => ({ marker: 'season-finalize' })),
+  createStaleListFetchDeps: vi.fn(() => ({ marker: 'stale-list-fetch' })),
   pruneScheduledTaskRuns: vi.fn(),
 }));
 vi.mock('../../src/scheduler/scheduled-task-tick.js', () => ({ runScheduledTaskTick: vi.fn() }));
 vi.mock('../../src/scheduler/season-finalize-tick.js', () => ({ runSeasonFinalizeTick: vi.fn() }));
+vi.mock('../../src/scheduler/stale-list-fetch-tick.js', () => ({ runStaleListFetchTick: vi.fn() }));
 
 const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), fatal: vi.fn(), debug: vi.fn() };
 const signal = new AbortController().signal;
@@ -55,7 +59,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   bridge.connect.mockResolvedValue(undefined);
   bridge.close.mockResolvedValue(undefined);
-  for (const tick of [runScheduledTaskTick, runSeasonFinalizeTick]) {
+  for (const tick of [runScheduledTaskTick, runSeasonFinalizeTick, runStaleListFetchTick]) {
     vi.mocked(tick).mockResolvedValue({ ran: true } as never);
   }
 });
@@ -73,7 +77,7 @@ describe('scheduler index', () => {
     });
   });
 
-  it('runs the two sub-ticks together and logs their results', async () => {
+  it('runs the three sub-ticks together and logs their results', async () => {
     const { plan } = await buildPlan();
 
     await plan.ticks[0]?.run(signal);
@@ -84,12 +88,32 @@ describe('scheduler index', () => {
     expect(runSeasonFinalizeTick).toHaveBeenCalledWith(
       expect.objectContaining({ marker: 'season-finalize' }),
     );
+    expect(runStaleListFetchTick).toHaveBeenCalledWith(
+      expect.objectContaining({ marker: 'stale-list-fetch' }),
+    );
     expect(createScheduledTaskDeps).toHaveBeenCalledTimes(1);
     expect(createSeasonFinalizeDeps).toHaveBeenCalledTimes(1);
+    expect(createStaleListFetchDeps).toHaveBeenCalledTimes(1);
     expect(log.info).toHaveBeenCalledWith(
-      { results: { scheduledTask: { ran: true }, seasonFinalize: { ran: true } } },
+      {
+        results: {
+          scheduledTask: { ran: true },
+          seasonFinalize: { ran: true },
+          staleListFetch: { ran: true },
+        },
+      },
       'scheduler tick',
     );
+  });
+
+  it('looks for stale ban-list fetches at most every five minutes', async () => {
+    const { plan } = await buildPlan();
+
+    await plan.ticks[0]?.run(signal);
+    await plan.ticks[0]?.run(signal);
+
+    expect(runStaleListFetchTick).toHaveBeenCalledTimes(1);
+    expect(runSeasonFinalizeTick).toHaveBeenCalledTimes(2);
   });
 
   it('logs a failing sub-tick under its own name and still completes the pass', async () => {

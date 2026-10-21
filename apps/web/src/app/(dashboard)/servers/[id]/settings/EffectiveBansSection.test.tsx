@@ -130,6 +130,45 @@ describe('EffectiveBansSection', () => {
     expect(within(table).getByText('Не из панели')).toBeInTheDocument();
   });
 
+  it('warns that list-only bans may not be enforced when the game stopped fetching the list', async () => {
+    body = {
+      ...(body as object),
+      stale_fetch: {
+        stale: true,
+        last_fetched_at: '2026-10-21T08:00:00.000Z',
+        age_seconds: 14_400,
+        window_seconds: 6_000,
+        window_source: 'matches',
+      },
+      bans: [{ ...BASE_BAN, enforced_via: 'remote_list', name: 'ListOnly' }],
+    };
+    await renderSection();
+    const banner = await screen.findByText('Игра давно не скачивала список банов');
+    const text = banner.parentElement?.textContent ?? '';
+    expect(text).toContain(
+      'баны, которые держатся только в списке панели, могут не действовать в этом матче',
+    );
+    expect(text).toContain('240 мин 00 сек');
+    expect(text).toContain('таких банов в таблице: 1');
+  });
+
+  it('shows no stale-fetch warning for a fresh fetch, a server it does not apply to or an old API', async () => {
+    const fresh = {
+      stale: false,
+      last_fetched_at: '2026-10-21T11:50:00.000Z',
+      age_seconds: 600,
+      window_seconds: 6_000,
+      window_source: 'matches',
+    };
+    for (const staleFetch of [fresh, null, undefined]) {
+      cleanup();
+      body = { ...(body as object), stale_fetch: staleFetch };
+      await renderSection();
+      await screen.findByRole('table', { name: 'Действующие баны' });
+      expect(screen.queryByText('Игра давно не скачивала список банов')).not.toBeInTheDocument();
+    }
+  });
+
   it('labels the unknown and mismatch states with their hints', async () => {
     body = {
       ...(body as object),
