@@ -298,8 +298,9 @@ export type MapImage = (typeof MAP_IMAGES)[number];
  * and so are case and separators). Only the same weapon in another loadout
  * (optic, magazine count, grip) or the projectile a launcher or cannon fires is
  * aliased; a weapon without an icon of its own gets no icon. Every entry needs a
- * row with its second source in docs/components/web/game-assets.md ("Alias
- * evidence"); `scripts/weapon-alias-evidence.test.ts` enforces it.
+ * row with its second source (a blueprint record or a launcher record, never the
+ * shared name alone) in docs/components/web/game-assets.md ("Alias evidence");
+ * `scripts/weapon-alias-evidence.test.ts` enforces it.
  */
 export const WEAPON_ALIASES: Readonly<Record<string, WeaponIcon>> = {
   // Loadout variants of a rifle that share its icon.
@@ -308,12 +309,11 @@ export const WEAPON_ALIASES: Readonly<Record<string, WeaponIcon>> = {
   AK74_Yoloson_Pro: 'ak74',
   AK74_OKP7_Pro: 'ak74',
   AK74_1mag: 'ak74',
-  AK74_45rnd: 'ak74',
   AK74_Pro_1mag: 'ak74',
   AK74M_1mag: 'ak74m',
   AK74GP25_Pro_Rifle: 'ak74gp25',
   AK74GP25_Rifle_EXPS_Pro: 'ak74gp25',
-  AK74GP25_Rifle_1P63: 'ak74gp25',
+  AK74GP25_Rifle_1P63: 'ak74mgp25_1p63',
   AK74MGP25_Rifle_1P63: 'ak74mgp25_1p63',
   AK74MGP25_Rifle_1P78: 'ak74mgp25_1p78',
   AKMGP25_Rifle: 'akmgp25',
@@ -365,22 +365,12 @@ export const WEAPON_ALIASES: Readonly<Record<string, WeaponIcon>> = {
   G17_ExtendedMag_33rd_4Mags: 'glock17',
   Vz61_5mags: 'vz61',
 
-  // Grenades, mines and charges.
+  // Hand grenades.
   M67Frag: 'm67',
   F1Frag: 'f1',
   F1Frag_au: 'f1',
   RGD5Frag: 'rgd5',
   RGD5Frag_Brown: 'rgd5',
-  Deployable_IED: 'IED',
-  Deployable_TM62Mine: 'tm62_mine',
-  Deployable_M15Mine: 'm15_mine',
-  Deployable_TNT_1lb_Explosive_Timed: 'tnt_1lb_explosive',
-  Deployable_TNT_600g_Explosive_Timed: 'tnt_600g_explosive',
-  Deployable_M112_C4Explosive: 'm112_c4explosive',
-  Deployable_M112_C4Explosive_Timed: 'm112_c4explosive',
-  Deployable_SZ1_Explosives_Timed: 'sz1_explosive',
-  Razorwire_Dirty_2: 'razorwire',
-  InfantryRazorwire: 'razorwire',
 
   // Launcher rounds.
   RPG7_Frag_Proj2: 'rpg7frag',
@@ -393,32 +383,6 @@ export const WEAPON_ALIASES: Readonly<Record<string, WeaponIcon>> = {
   M72A6_Rocket_Proj: 'm72law',
   M72A7_Rocket_Proj2: 'm72law',
   M3MAAWS_Tandem_Heat_Proj2: 'm3maaws_tandem',
-  Kornet_Proj2: 'kornet',
-  TOW_Proj: 'bgm71_tow',
-  Kornet_Safir_Weapon: 'kornet',
-  DShK_Technical_Shield: 'dshk',
-  S5_Proj2: 's5rocket',
-
-  // Vehicle gun rounds.
-  Projectile_30mm_HE: '30mm_he',
-  Projectile_30mm_HE_Green: '30mm_he',
-  Projectile_30mm_HE_Red: '30mm_he',
-  BMP2_2A42_AP: '30mm_ap',
-  BMP2_2A42_AP_Desert: '30mm_ap',
-  BTR82A_RUS_2A72_AP: '30mm_ap',
-  BTR82A_RUS_2A72_AP_Desert: '30mm_ap',
-  BTR4_ZTM1_AP: '30mm_ap',
-  BMP1TS_ZTM1_AP: '30mm_ap',
-  BTR80_RUS_KPVT: '14_5mm_ap',
-  BTR80_RUS_KPVT_Desert: '14_5mm_ap',
-  BRDM2_INS_KPVT: '14_5mm_ap',
-  BRDM2_AFU_KPVT: '14_5mm_ap',
-  Projectile_115mm_HEAT: 'tank_heat',
-  Projectile_120mm_HEAT: 'tank_heat',
-  Projectile_125mm_HEAT: 'tank_heat',
-  Projectile_100mm_Frag: 'tank_frag',
-  Projectile_125mm_Frag: 'tank_frag',
-  M1126_CROWS_M2: 'CROWS_M2_Stryker',
 };
 
 /**

@@ -59,6 +59,11 @@ describe('weaponIconSrc', () => {
     expect(weaponIconSrc('BP_AKS74U_45Rnd')).toBe('/weapons/aks74u_45rnd.webp');
   });
 
+  it('gives the AK-74 GP-25 with the 1P63 the texture the game uses for that class', () => {
+    // BP_AK74GP25_Rifle_1P63 draws the HUD texture ak74mgp25_1p63, not the one of the plain GP-25.
+    expect(weaponIconSrc('BP_AK74GP25_Rifle_1P63')).toBe('/weapons/ak74mgp25_1p63.webp');
+  });
+
   it('gives no icon to a soldier class or a generic projectile', () => {
     expect(weaponIconSrc('BP_Soldier_RU_Medic')).toBeNull();
     expect(weaponIconSrc('BP_Projectile')).toBeNull();
@@ -127,6 +132,28 @@ describe('weaponIconSrc: imported upstream icons (#174)', () => {
     // Equivalence not confirmed from repository evidence.
     'BP_Kord_Tigr',
     'BP_Mortarround4',
+  ])('leaves %s without an icon', (weapon) => {
+    expect(weaponIconSrc(weapon)).toBeNull();
+  });
+
+  it.each([
+    // Aliases removed for lacking a second source (acceptance criterion 5): the shared designation alone is not evidence.
+    'BP_AK74_45rnd',
+    'BP_Kornet_Proj2',
+    'BP_Kornet_Safir_Weapon',
+    'BP_TOW_Proj',
+    'BP_S5_Proj2',
+    'BP_DShK_Technical_Shield',
+    'BP_Projectile_30mm_HE',
+    'BP_BMP2_2A42_AP',
+    'BP_BTR80_RUS_KPVT',
+    'BP_Projectile_120mm_HEAT',
+    'BP_Projectile_125mm_Frag',
+    'BP_M1126_CROWS_M2',
+    'BP_Deployable_IED',
+    'BP_Deployable_M112_C4Explosive_Timed',
+    'BP_Razorwire_Dirty_2',
+    'BP_InfantryRazorwire',
   ])('leaves %s without an icon', (weapon) => {
     expect(weaponIconSrc(weapon)).toBeNull();
   });

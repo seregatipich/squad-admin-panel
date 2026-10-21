@@ -21,7 +21,12 @@ import { weaponIconSrc } from '../apps/web/src/lib/squad-assets.ts';
 const REPOSITORY_ROOT = path.resolve(path.dirname(process.argv[1] ?? process.cwd()), '..');
 const DOCUMENT = path.join(REPOSITORY_ROOT, 'docs/components/web/game-assets.md');
 
-const EVIDENCE_KINDS = ['record', 'launcher', 'name'];
+/**
+ * The only evidence kinds the document accepts: a blueprint record under the id
+ * (`record`) or a launcher record that fires the round (`launcher`). A name shared
+ * by the id and the icon is not evidence (issue #174, acceptance criterion 5).
+ */
+const EVIDENCE_KINDS = ['record', 'launcher'];
 
 interface EvidenceRow {
   engineIds: string[];
@@ -82,6 +87,28 @@ function parseExcludedIds(document: string): string[] {
   );
 }
 
+/** Ids whose alias was removed because their only link to the icon was the shared name. */
+const REMOVED_FOR_LACK_OF_EVIDENCE = [
+  'AK74_45rnd',
+  'Kornet_Proj2',
+  'TOW_Proj',
+  'S5_Proj2',
+  'Kornet_Safir_Weapon',
+  'DShK_Technical_Shield',
+  'M1126_CROWS_M2',
+  'Projectile_30mm_HE',
+  'Projectile_115mm_HEAT',
+  'Projectile_120mm_HEAT',
+  'Projectile_125mm_HEAT',
+  'Projectile_100mm_Frag',
+  'Projectile_125mm_Frag',
+  'BMP2_2A42_AP',
+  'BTR80_RUS_KPVT',
+  'Deployable_IED',
+  'Deployable_M112_C4Explosive',
+  'Razorwire_Dirty_2',
+];
+
 describe('weapon alias evidence (issue #174)', () => {
   const document = readFileSync(DOCUMENT, 'utf8');
   const rows = parseEvidenceRows(document);
@@ -115,6 +142,28 @@ describe('weapon alias evidence (issue #174)', () => {
         `${row.engineIds[0]}: unknown kind "${row.kind}"`,
       );
       assert.ok(row.source.length > 0, `${row.engineIds[0]}: empty source`);
+    }
+  });
+
+  it('rejects the name kind and any row whose source says the id is not in the dump', () => {
+    for (const row of rows) {
+      assert.notEqual(
+        row.kind,
+        'name',
+        `${row.engineIds[0]}: a shared name is not a second source`,
+      );
+      assert.ok(
+        !/not in the dump/i.test(row.source),
+        `${row.engineIds[0]}: an id the dump lacks has no second source`,
+      );
+    }
+  });
+
+  it('lists the ids removed for lack of evidence as excluded', () => {
+    const excluded = parseExcludedIds(document);
+    for (const id of REMOVED_FOR_LACK_OF_EVIDENCE) {
+      assert.ok(excluded.includes(id), `${id} is not in the excluded table`);
+      assert.equal(id in WEAPON_ALIASES, false, `${id} is aliased again`);
     }
   });
 
