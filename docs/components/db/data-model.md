@@ -9,7 +9,7 @@ All tables live in the `public` schema of Postgres 18+. The Drizzle schema in [`
 | `audit_log` | `audit-log.ts` | Append-only, hash-chained action log |
 | `config_versions` | `config-versions.ts` | Append-only history of every cfg file edit |
 | `config_snapshot_tokens`, `config_snapshot_state` | `config-snapshots.ts` | Push tokens (sha-256 hash only, one server each, `revoked_at` keeps the row) and the time and file set of the latest push of an external server's config snapshot ([config-snapshot-push.md](../../operations/config-snapshot-push.md)); both `ON DELETE CASCADE` with the server |
-| `remote_list_tokens` | `remote-list-tokens.ts` | Read tokens of the admin/ban lists a game server pulls (sha-256 hash only, `kind` admins or bans, `revoked_at` keeps the row). `server_id` (nullable, `ON DELETE CASCADE`) binds a token to the server that pulls it: a bound `bans` token publishes only that server's bans, and its `last_fetched_at` is the evidence the server pulls ([remote-lists.md](../../operations/remote-lists.md)) |
+| `remote_list_tokens` | `remote-list-tokens.ts` | Read tokens of the admin/ban lists a game server pulls (sha-256 hash only, `kind` admins or bans, `revoked_at` keeps the row). `server_id` (nullable, `ON DELETE CASCADE`) binds a token to the server that pulls it: a bound `bans` token publishes only that server's bans, and its `last_fetched_at` (set only by a fetch from the server's own address) is the evidence the server pulls ([remote-lists.md](../../operations/remote-lists.md)) |
 | `events` | `events.ts` | Monthly-partitioned Squad event feed |
 | `processed_events` | `events.ts` | Legacy consumer-idempotency table (unused) |
 | `diagnostic_events` | `diagnostic-events.ts` | Day-partitioned panel diagnostic feed (24 h retention) |

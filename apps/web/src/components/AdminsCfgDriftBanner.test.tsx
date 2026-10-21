@@ -172,6 +172,32 @@ describe('AdminsCfgDriftBanner', () => {
     expect(screen.queryByText(/forbidden/)).toBeNull();
   });
 
+  it('explains the 409 of a server that pulls the admin list instead of showing the raw code', async () => {
+    const drift = {
+      state: 'drift',
+      last_synced_at: null,
+      last_segment_hash: 'aaa',
+      last_db_hash: 'bbb',
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) =>
+        String(input).includes('/drift')
+          ? Promise.resolve(new Response(JSON.stringify({ server_id: 's1', status: drift })))
+          : Promise.resolve(
+              new Response(JSON.stringify({ error: 'admins_via_remote_list' }), { status: 409 }),
+            ),
+      ),
+    );
+    render(<AdminsCfgDriftBanner serverId="s1" canSync />);
+
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: 'Синхронизировать' }));
+
+    expect(await screen.findByText(/ссылке с панели/)).toBeInTheDocument();
+    expect(screen.queryByText(/admins_via_remote_list/)).toBeNull();
+  });
+
   it('keeps the sync button busy until the follow-up status refresh finished', async () => {
     vi.useFakeTimers();
     let driftReads = 0;

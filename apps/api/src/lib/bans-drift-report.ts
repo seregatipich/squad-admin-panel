@@ -13,7 +13,7 @@ export interface LedgerBan {
   createdAt: Date;
   /** `reverted_at`: set when an unban marked the ban reverted. */
   revertedAt: Date | null;
-  /** `moderation_actions.context` (`ban_length`, `expires_at`, `target`). */
+  /** `moderation_actions.context` (`ban_length`, `expires_at`, `target`, `enforced_via`). */
   context: Readonly<Record<string, unknown>>;
   steamId64: string | null;
   eosId: string | null;
@@ -23,7 +23,9 @@ export interface LedgerBan {
  * - `reverted_but_line_present`: the ledger says unbanned, but the file still holds a line of the
  *   player that has not expired ("unbanned on paper").
  * - `active_but_line_missing`: the ledger says banned and in force, but the file has no line of the
- *   player (removed by hand, held by a remote list or another tool, or never written).
+ *   player (removed by hand, held by another tool, or never written). A ban recorded as held by the
+ *   panel's remote list (`context.enforced_via = 'remote_list'`) has no line by design and is not
+ *   reported.
  */
 export type BanDriftKind = 'reverted_but_line_present' | 'active_but_line_missing';
 
@@ -52,7 +54,7 @@ function idsOf(ban: LedgerBan): string[] {
  *
  * A reverted ban whose player still has an unexpired line is a finding (once per player) unless
  * the player also has an active ban row on the server: that row owns the line. An active, in-force ban is a finding
- * when the player has no line at all. Expired lines (`<unix>` in the past) and expired bans are
+ * when the player has no line at all and the ban is not held by the remote list. Expired lines (`<unix>` in the past) and expired bans are
  * not findings: the game no longer enforces them.
  *
  * @param bans - Every `ban` row of the server, reverted or not.
@@ -103,7 +105,13 @@ export function findBanDrift(
       }
       continue;
     }
-    if (matches.length === 0 && isBanInForce(ban.context, ban.createdAt, now.getTime())) {
+    // A ban held only by the published list has no line in the file by design.
+    const heldByRemoteList = ban.context.enforced_via === 'remote_list';
+    if (
+      matches.length === 0 &&
+      !heldByRemoteList &&
+      isBanInForce(ban.context, ban.createdAt, now.getTime())
+    ) {
       findings.push({
         kind: 'active_but_line_missing',
         banId: ban.id,
