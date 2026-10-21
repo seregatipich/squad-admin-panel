@@ -42,13 +42,14 @@ Pick the matching action and walk its section of `issue-writing.md`.
 
 ## Commands that work here
 
-`gh` on the stand is 2.45: plain `gh issue view <n>` and `--comments` exit 1 with `Projects (classic) is being deprecated`. Always pass `--json`, and pass `--repo` when the working directory is not the clone.
+The stand has `gh` 2.102. Read with `--json` so the text can be edited exactly (a `gh` before 2.94, as in a cloud sandbox, fails on plain `gh issue view` with `Projects (classic) is being deprecated`), and pass `--repo` when the working directory is not the clone.
 
 ```bash
 gh issue view <n> --repo <owner/repo> --json title,body,state,labels,comments
 gh issue view <n> --repo <owner/repo> --json body -q .body > /tmp/issue-<n>.md   # then edit it with the Edit tool
 gh issue edit <n> --repo <owner/repo> --body-file /tmp/issue-<n>.md
 gh issue comment <n> --repo <owner/repo> --body-file /tmp/comment-<n>.md
+gh issue edit <parent> --repo <owner/repo> --add-sub-issue <child>                # or --add-blocked-by <n>
 ```
 
 Write bodies and comments with the Write or Edit tool, not with a shell heredoc or a Python patch script: a heredoc that mentions RCON trips the production guard hook, and a half-applied patch leaves the body broken.
