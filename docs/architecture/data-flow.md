@@ -65,7 +65,9 @@ POST /servers/:id/install
                                      read 19 cfg from
                                      /var/lib/docker/volumes/squad-depot/_data/...
                                      write to /var/lib/squad-panel/configs/{uuid}/ServerConfig/
-                                     INSERT config_versions × 19 (baseline)
+                                     per file, under the config lock: snapshot unrecorded disk bytes
+                                     (re-install of a failed server), INSERT config_versions × 19 (baseline),
+                                     then write
                                    ──────────────────────▶   ufw_rule add … (×4)
                                    ──────────────────────▶   container_run {image, name, mounts, env, host_network}
                                                        ◀──   {ok, container_id}

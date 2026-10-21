@@ -11,7 +11,9 @@ client → POST /api/v1/servers/:id/install, WS …/install/ws
    ├─ if missing/empty: bridge.depot_update (≈25 min, streamed)
    ├─ seedConfigs(): read 19 .cfg from the depot, write into
    │    /var/lib/squad-panel/configs/{uuid}/ServerConfig/, patch Rcon.cfg (password)
-   │    and Server.cfg (display name), INSERT config_versions × 19 (baseline)
+   │    and Server.cfg (display name), under the per-file config lock: keep unrecorded
+   │    on-disk bytes as a `system` version (a re-install of a `failed` server), append the
+   │    baseline config_versions row × 19, then write the file
    ├─ ufw_rule add × 4 (game/query/beacon udp, RCON tcp)
    ├─ bridge.container_run with a structured spec
    └─ servers.status → 'running', WS resolves {ok:true}
