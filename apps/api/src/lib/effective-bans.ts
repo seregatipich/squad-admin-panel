@@ -16,16 +16,27 @@ export const EFFECTIVE_BANS_OBSERVATION_DAYS = 90;
 /** Most observation events read per request; the newest win. */
 const OBSERVATION_EVENT_LIMIT = 2_000;
 
+/** Largest gap between the expiry the ledger records and the one the game logged that is no mismatch. */
+export const EXPIRY_TOLERANCE_MS = 5_000;
+
 /**
  * - `enforced`: the game applied it. A ban issued with `AdminBan` is confirmed by the game's own
  *   `ADMIN COMMAND` log line; a ban held by the published list is confirmed by a fetch of a token
  *   bound to the server after the ban was made.
  * - `ledger_only`: the ledger says banned, nothing shows the game applied it (no log line, or the
- *   server has not fetched the list since).
+ *   server has not fetched the list since), although the panel could have seen it.
+ * - `unknown`: the ledger says banned and the panel has no way to tell: the ban belongs in
+ *   `Bans.cfg` and the server has no log source, so a missing log line proves nothing.
+ * - `mismatch`: the game logged the ban, but with an expiry that differs from the ledger's by more
+ *   than {@link EXPIRY_TOLERANCE_MS} (or one is permanent and the other is not). The ledger is not
+ *   changed; the operator decides which side is right.
  * - `unmanaged`: the game logged a ban that no ledger row explains (an in-game admin, another
- *   tool). The panel did not write it and does not publish it.
+ *   tool). The panel did not write it and does not publish it until an operator adopts it.
+ *
+ * `expired_in_file` (a line the game still holds after the ban lapsed) needs `Bans.cfg` to be read
+ * and is not reported.
  */
-export type EffectiveBanState = 'enforced' | 'ledger_only' | 'unmanaged';
+export type EffectiveBanState = 'enforced' | 'ledger_only' | 'unknown' | 'mismatch' | 'unmanaged';
 
 /** One ban the game enforces or is expected to enforce on one server. */
 export interface EffectiveBan {
@@ -35,6 +46,13 @@ export interface EffectiveBan {
   /** How the panel delivered a ledger ban; `null` for an unmanaged one. */
   enforcedVia: 'bans_cfg' | 'remote_list' | null;
   moderationActionId: string | null;
+  /**
+   * The `ban.observed` event of an unmanaged ban: what an operator adopts it by. `null` for a
+   * ledger ban.
+   */
+  observationEventId: string | null;
+  /** Who the game's log names as the banning admin (`N/A` for RCON); `null` for a ledger ban. */
+  observedAdminLabel: string | null;
   playerId: string | null;
   name: string;
   steamId64: string | null;
@@ -67,9 +85,10 @@ export interface EffectiveBans {
  *   {@link EFFECTIVE_BANS_OBSERVATION_DAYS} days;
  * - the fetches of the ban-list tokens bound to the server (`remote_list_tokens.last_fetched_at`).
  *
- * An observed ban is `unmanaged` unless a ledger row is linked to its event
- * (`context.game_observed_event_id`), it has not lapsed, and the player was not unbanned in the
- * panel after it. The log cannot show a line removed from `Bans.cfg` by hand, so an unmanaged ban
+ * A ledger ban is compared with the observation linked to it (`context.game_observed_event_id`):
+ * a different expiry makes it `mismatch`. An observed ban is `unmanaged` unless a ledger row is
+ * linked to its event, it has not lapsed, and the player was not unbanned in the panel after it;
+ * an operator turns it into a ledger ban with `adoptUnmanagedBan`. The log cannot show a line removed from `Bans.cfg` by hand, so an unmanaged ban
  * stays listed until its expiry or until the event leaves the observation window; a permanent
  * in-game ban older than the window drops out of this view, which is not a statement that the game
  * lifted it. Reading is the whole job: nothing here writes to the database or to a game host.
@@ -160,6 +179,8 @@ export async function loadEffectiveBans(
       loadRemoteListPullState(db, serverId, 'bans', now),
     ]);
 
+  const logObservation: LogObservation =
+    server?.runtime === 'container' ? 'container' : logSource?.enabled ? 'ssh' : 'none';
   const lastJoinRefusedByEos = new Map<string, Date>();
   const observations: {
     eventId: string;
@@ -180,6 +201,9 @@ export async function loadEffectiveBans(
     }
   }
 
+  const observationsByEventId = new Map(
+    observations.map((observation) => [observation.eventId, observation]),
+  );
   const nowMs = now.getTime();
   const entries: EffectiveBan[] = [];
 
@@ -189,22 +213,38 @@ export async function loadEffectiveBans(
     const enforcedVia = context.enforced_via === 'remote_list' ? 'remote_list' : 'bans_cfg';
     const observedAtRaw = context.game_observed_at;
     const observedAt = typeof observedAtRaw === 'string' ? new Date(observedAtRaw) : null;
+    const expiresAt = resolveBanExpiry(context, row.createdAt);
     const delivered =
       enforcedVia === 'remote_list'
         ? pull.lastFetchedAt !== null && pull.lastFetchedAt.getTime() >= row.createdAt.getTime()
         : observedAt !== null;
+    const linkedEventId = context.game_observed_event_id;
+    const observation =
+      typeof linkedEventId === 'string' ? observationsByEventId.get(linkedEventId) : undefined;
+    let state: EffectiveBanState;
+    if (observation && expiriesDiffer(expiresAt, observation.payload.expires_at)) {
+      state = 'mismatch';
+    } else if (delivered) {
+      state = 'enforced';
+    } else if (enforcedVia === 'bans_cfg' && logObservation === 'none') {
+      state = 'unknown';
+    } else {
+      state = 'ledger_only';
+    }
     entries.push({
-      state: delivered ? 'enforced' : 'ledger_only',
+      state,
       provenance: 'panel',
       enforcedVia,
       moderationActionId: row.id,
+      observationEventId: null,
+      observedAdminLabel: null,
       playerId: row.playerId,
       name: row.name,
       steamId64: row.steamId64 === null ? null : String(row.steamId64),
       eosId: row.eosId,
       reason: row.reason,
       issuedAt: row.createdAt,
-      expiresAt: resolveBanExpiry(context, row.createdAt),
+      expiresAt,
       observedAt,
       lastJoinRefusedAt: row.eosId ? (lastJoinRefusedByEos.get(row.eosId) ?? null) : null,
     });
@@ -232,7 +272,7 @@ export async function loadEffectiveBans(
     : [];
   const playerIdByEos = new Map(knownPlayers.map((player) => [player.eosId, player.id]));
 
-  for (const { occurredAt, payload } of unmanaged) {
+  for (const { eventId, occurredAt, payload } of unmanaged) {
     const playerId = playerIdByEos.get(payload.eos_id) ?? null;
     const unbanned = playerId ? unbannedAt.get(playerId) : null;
     if (unbanned && unbanned.getTime() > occurredAt.getTime()) continue;
@@ -241,6 +281,8 @@ export async function loadEffectiveBans(
       provenance: 'unmanaged',
       enforcedVia: null,
       moderationActionId: null,
+      observationEventId: eventId,
+      observedAdminLabel: payload.admin_label,
       playerId,
       name: payload.name,
       steamId64: payload.steam_id64,
@@ -254,7 +296,15 @@ export async function loadEffectiveBans(
   }
 
   entries.sort((a, b) => b.issuedAt.getTime() - a.issuedAt.getTime());
-  const logObservation: LogObservation =
-    server?.runtime === 'container' ? 'container' : logSource?.enabled ? 'ssh' : 'none';
   return { entries, logObservation };
+}
+
+/** Whether the ledger's expiry and the one the game logged differ beyond the tolerance. */
+function expiriesDiffer(ledgerExpiry: Date | null, observedExpiry: string | null): boolean {
+  if (ledgerExpiry === null || observedExpiry === null) {
+    return ledgerExpiry !== null || observedExpiry !== null;
+  }
+  return (
+    Math.abs(ledgerExpiry.getTime() - new Date(observedExpiry).getTime()) > EXPIRY_TOLERANCE_MS
+  );
 }

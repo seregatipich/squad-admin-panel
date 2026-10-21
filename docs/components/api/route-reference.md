@@ -609,11 +609,18 @@ audit hook writes after a mutating request.
 | POST | `/api/v1/servers/:id/configs/:name/drift/revert` | `config:rollback` | `server.config.drift_revert` on `server` |
 | POST | `/api/v1/servers/:id/configs/:name/reset-default` | `config:edit` | `server.config.reset_default` on `server` |
 
+## server-effective-admins
+
+| Method | Path | Access | Audit |
+|---|---|---|---|
+| GET | `/api/v1/servers/:id/admins/effective` | `admin_group:view` | — |
+
 ## server-effective-bans
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | GET | `/api/v1/servers/:id/bans/effective` | `player:view` | — |
+| POST | `/api/v1/servers/:id/bans/adopt` | `mod:ban_perm`; squad permission `ban` | `moderation.adopt_ban` on `player` |
 
 ## server-force-stop
 
