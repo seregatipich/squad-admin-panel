@@ -31,6 +31,8 @@ const SYNC_ERROR_MESSAGES: Record<string, string> = {
   unauthenticated: 'Сессия истекла: войдите в панель заново',
   forbidden: 'Недостаточно прав для синхронизации',
   server_not_found: 'Сервер не найден',
+  admins_via_remote_list:
+    'Сервер получает админов по ссылке с панели: синхронизация файла Admins.cfg отключена',
 };
 // The caller lacks `admin_group:view` (or the endpoint is absent): polling again cannot succeed.
 const TERMINAL_STATUSES = new Set([401, 403, 404]);

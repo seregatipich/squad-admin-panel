@@ -33,12 +33,29 @@ function logger() {
   } as never;
 }
 
-function bridge() {
+/** A bridge stand-in over one file: reads return what the last write stored. */
+function bridge(initial = '') {
+  let content = initial;
   return {
-    fileRead: vi.fn().mockResolvedValue({ content: '' }),
-    fileAtomicWrite: vi.fn().mockResolvedValue({ written: true }),
+    fileRead: vi.fn(async () => ({ content })),
+    fileAtomicWrite: vi.fn(async ({ content: written }: { content: string }) => {
+      content = written;
+      return { written: true };
+    }),
+    current: () => content,
   };
 }
+
+const STALE_ADMINS_CFG = [
+  '//SQUAD-PANEL BEGIN — не редактировать вручную',
+  'Group=Demoted:kick,ban',
+  '',
+  'Admin=0002aa0186d9414e8e15c66eb3dbf7e5:Demoted',
+  '//SQUAD-PANEL END',
+  '',
+  'Admin=76561198000000001:Manual // hand edit',
+  '',
+].join('\r\n');
 
 async function seedServer(adminsViaRemoteList: boolean): Promise<string> {
   const id = uuidv7();
@@ -108,15 +125,64 @@ describeIfDbAndRedis('config-sync skips servers that pull the admin list', () =>
     expect(fakeBridge.fileAtomicWrite).toHaveBeenCalledTimes(1);
   });
 
-  it('skips the file when the switch is on and a bound admin token was fetched within 10 minutes', async () => {
+  it('writes no segment when the switch is on and a bound admin token was fetched within 10 minutes', async () => {
     serverId = await seedServer(true);
     await seedToken({ serverId, fetchedAgoMs: 9 * MINUTE });
     const fakeBridge = bridge();
     const result = await sync(fakeBridge);
     expect(result.state).toBe('skipped');
-    expect(fakeBridge.fileRead).not.toHaveBeenCalled();
     expect(fakeBridge.fileAtomicWrite).not.toHaveBeenCalled();
     expect(result.adminsCount).toBe(0);
+  });
+
+  it('skips without writing once the managed segment is empty, and leaves a file with no segment alone', async () => {
+    serverId = await seedServer(true);
+    await seedToken({ serverId, fetchedAgoMs: 9 * MINUTE });
+    const emptied = bridge(
+      ['//SQUAD-PANEL BEGIN — не редактировать вручную', '//SQUAD-PANEL END', ''].join('\r\n'),
+    );
+    expect((await sync(emptied)).state).toBe('skipped');
+    expect(emptied.fileAtomicWrite).not.toHaveBeenCalled();
+
+    const untouched = bridge('Admin=76561198000000001:Manual\r\n');
+    expect((await sync(untouched)).state).toBe('skipped');
+    expect(untouched.fileAtomicWrite).not.toHaveBeenCalled();
+  });
+
+  it('empties a managed segment left from before the switch once, keeps the lines outside it, then skips', async () => {
+    serverId = await seedServer(true);
+    await seedToken({ serverId, fetchedAgoMs: MINUTE });
+    const fakeBridge = bridge(STALE_ADMINS_CFG);
+
+    const first = await sync(fakeBridge);
+    expect(first.state).toBe('wrote');
+    expect(fakeBridge.fileAtomicWrite).toHaveBeenCalledTimes(1);
+    expect(fakeBridge.current()).not.toContain('Demoted');
+    expect(fakeBridge.current()).toContain('Admin=76561198000000001:Manual // hand edit');
+    expect(fakeBridge.current()).toContain('//SQUAD-PANEL BEGIN');
+    expect(fakeBridge.current()).toContain('//SQUAD-PANEL END');
+    const status = JSON.parse(
+      (await redis.get(`${ADMINS_CFG_STATUS_KEY_PREFIX}${serverId}`)) ?? '{}',
+    ) as { state: string };
+    expect(status.state).toBe('unknown');
+
+    const second = await sync(fakeBridge);
+    expect(second.state).toBe('skipped');
+    expect(fakeBridge.fileAtomicWrite).toHaveBeenCalledTimes(1);
+  });
+
+  it('cleans the segment on a passive sweep too, and reports an unreadable file instead of skipping', async () => {
+    serverId = await seedServer(true);
+    await seedToken({ serverId, fetchedAgoMs: MINUTE });
+    const passive = bridge(STALE_ADMINS_CFG);
+    expect((await sync(passive, 'passive')).state).toBe('wrote');
+    expect(passive.current()).not.toContain('Demoted');
+
+    const broken = bridge(STALE_ADMINS_CFG);
+    broken.fileRead.mockRejectedValue(new Error('bridge unavailable'));
+    const result = await sync(broken);
+    expect(result.state).toBe('unreachable');
+    expect(broken.fileAtomicWrite).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -164,7 +230,7 @@ describeIfDbAndRedis('config-sync skips servers that pull the admin list', () =>
       }),
     );
     await seedToken({ serverId, fetchedAgoMs: MINUTE });
-    const fakeBridge = bridge();
+    const fakeBridge = bridge('Admin=76561198000000001:Manual\r\n');
     const result = await sync(fakeBridge, 'passive');
     expect(result.state).toBe('skipped');
     const status = JSON.parse(
@@ -177,7 +243,7 @@ describeIfDbAndRedis('config-sync skips servers that pull the admin list', () =>
   it('resumes writing as soon as the server is switched off', async () => {
     serverId = await seedServer(true);
     await seedToken({ serverId, fetchedAgoMs: MINUTE });
-    expect((await sync(bridge())).state).toBe('skipped');
+    expect((await sync(bridge('Admin=76561198000000001:Manual\r\n'))).state).toBe('skipped');
     await db.update(servers).set({ adminsViaRemoteList: false }).where(eq(servers.id, serverId));
     expect((await sync(bridge())).state).toBe('wrote');
   });

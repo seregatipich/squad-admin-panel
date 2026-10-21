@@ -119,8 +119,10 @@ const RCON_REPLY_CONTEXT_MAX_CHARS = 200;
  * A ban on a server that pulls the panel's ban list (`bans_via_remote_list` on, and a token bound
  * to the server fetched recently) sends `AdminKick` instead of `AdminBan`: the game bans the
  * player at its next list fetch, `worker-log-ingest` kicks a reconnecting player until then, and
- * the ledger row records `context.enforced_via = 'remote_list'`. Every other ban records
- * `enforced_via = 'bans_cfg'`.
+ * the ledger row records `context.enforced_via = 'remote_list'`. A player who is not on the server
+ * makes that kick answer `Unable to find player ...`; the ban still succeeds (the list enforces it
+ * at match start and at join), recording `reply_verdict = 'rejected'`, `reply_code =
+ * 'player_not_found'`. Every other ban records `enforced_via = 'bans_cfg'`.
  *
  * @param app - The Fastify instance (`app.db`, `app.redis`).
  * @param input - The action to enforce. `input.identity` must resolve a
@@ -169,17 +171,37 @@ export async function enforceModerationAction(
     args,
     actorPlayerId: input.actorPlayerId,
   });
-  if (!outcome.attempted || !outcome.ok) return { ok: false, outcome };
+  if (!outcome.attempted) return { ok: false, outcome };
+  // The list enforces a ban at match start and at join, so the kick has nothing to do for a
+  // player who is not on the server: the game answers `Unable to find player ...` and the ban
+  // stands as a ledger row plus a list entry.
+  const kickFoundNoPlayer =
+    enforcedVia === 'remote_list' &&
+    !outcome.ok &&
+    outcome.reason === 'game_rejected' &&
+    outcome.code === 'player_not_found';
+  if (!outcome.ok && !kickFoundNoPlayer) return { ok: false, outcome };
+  const replyContext = outcome.ok
+    ? {
+        reply_verdict: outcome.reply.verdict,
+        ...(outcome.response
+          ? { rcon_reply: outcome.response.slice(0, RCON_REPLY_CONTEXT_MAX_CHARS) }
+          : {}),
+      }
+    : {
+        reply_verdict: 'rejected',
+        reply_code: 'player_not_found',
+        ...('detail' in outcome
+          ? { rcon_reply: outcome.detail.slice(0, RCON_REPLY_CONTEXT_MAX_CHARS) }
+          : {}),
+      };
 
   const expiresAt = parseBanLengthToExpiry(input.banLength, new Date());
   const context: Record<string, unknown> = {
     ban_length: input.banLength,
     expires_at: expiresAt?.toISOString() ?? null,
     rcon_request_id: outcome.requestId,
-    reply_verdict: outcome.reply.verdict,
-    ...(outcome.response
-      ? { rcon_reply: outcome.response.slice(0, RCON_REPLY_CONTEXT_MAX_CHARS) }
-      : {}),
+    ...replyContext,
     target,
     ban_target: input.actionType === 'ban' ? banTarget : undefined,
     enforced_via: enforcedVia ?? undefined,

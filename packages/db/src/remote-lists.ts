@@ -39,7 +39,8 @@ export interface RemoteListPullState {
 
 /**
  * Reads whether a server pulls the panel's list of one kind. Only tokens bound to the server
- * count: an unbound token cannot say which server fetched it.
+ * count: an unbound token cannot say which server fetched it. A bound token's `last_fetched_at` is
+ * written only for a fetch from the server's own address, so a holder of the URL cannot fake it.
  *
  * @param db - Database client or transaction.
  * @param serverId - The server.

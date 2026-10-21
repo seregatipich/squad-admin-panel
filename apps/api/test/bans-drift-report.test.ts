@@ -49,6 +49,21 @@ describe('isBanInForce', () => {
 });
 
 describe('findBanDrift', () => {
+  it('does not report an in-force ban held by the remote list as missing its line, but still reports a file ban', () => {
+    const listBan = ban({ context: { ban_length: '0', enforced_via: 'remote_list' } });
+    const fileBan = ban({
+      id: 'ban-2',
+      playerId: 'player-2',
+      steamId64: '76561198000000002',
+      eosId: null,
+      context: { ban_length: '0', enforced_via: 'bans_cfg' },
+    });
+
+    const findings = findBanDrift([listBan, fileBan], '// empty\n', NOW);
+
+    expect(findings.map((finding) => finding.banId)).toEqual(['ban-2']);
+  });
+
   it('reports a reverted ban whose EOS line is still in the file', () => {
     const cfg = `N/A Banned:${EOS}:0 //perma\n`;
 

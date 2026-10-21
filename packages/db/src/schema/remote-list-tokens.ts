@@ -16,7 +16,9 @@ export type RemoteListKind = (typeof REMOTE_LIST_KINDS)[number];
  *
  * `server_id` binds a token to the one server that pulls it. A bound `bans` token publishes only
  * the bans issued on that server (`moderation_actions.server_id`), and `last_fetched_at` of a bound
- * token is the evidence that the server really pulls the list. A bound `admins` token serves the
+ * token is the evidence that the server really pulls the list: the route sets it only for a fetch
+ * from the server's own address (`apps/api/src/lib/remote-list-fetch-source.ts`), because the URL
+ * is a bearer credential anyone can fetch. A bound `admins` token serves the
  * same list as an unbound one (roles and admins are panel-wide, not per server); the binding only
  * records which server pulls. `null` is the original, unbound token: it publishes every ban of
  * every server and says nothing about who fetches it.

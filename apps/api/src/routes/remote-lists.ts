@@ -1,5 +1,6 @@
 import { loadRemoteListPullState, snapshotRolesAndAdmins } from '@squad/db';
 import { type RemoteListKind, remoteListTokens, servers } from '@squad/db/schema';
+import type { AllowedConfigFile } from '@squad/shared-config';
 import { buildManagedSegmentBody } from '@squad/shared-config/admins-config';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
@@ -9,6 +10,7 @@ import { z } from 'zod';
 import { buildBanlistEntries, formatRemoteBanList } from '../lib/banlist-publish.js';
 import { hitFixedWindow } from '../lib/fixed-window-rate-limit.js';
 import { computeEtag, ifNoneMatchHits } from '../lib/http-etag.js';
+import { isFetchFromServer } from '../lib/remote-list-fetch-source.js';
 import {
   hashRemoteListToken,
   mintRemoteListToken,
@@ -17,6 +19,7 @@ import {
   remoteListUrl,
 } from '../lib/remote-lists.js';
 import { requestUser } from '../lib/request-user.js';
+import { fileWriteForbidden } from '../lib/server-configs/common.js';
 import { loadPublishableBanRows } from './public-banlist.js';
 
 /** Fetches allowed from one IP per minute; a game server polls once every few minutes. */
@@ -31,6 +34,15 @@ const FILE_BY_KIND: Record<RemoteListKind, RemoteListFile> = {
   admins: 'admins.cfg',
   bans: 'bans.cfg',
 };
+/**
+ * The config file whose write permission guards each list: a token or a switch changes what the
+ * game bans or grants exactly like a line in that file does, so it needs the same permission
+ * (`fileWriteForbidden`) on top of `config:edit`.
+ */
+const GUARDING_CONFIG_FILE = {
+  admins: 'RemoteAdminListHosts.cfg',
+  bans: 'RemoteBanListHosts.cfg',
+} as const satisfies Record<RemoteListKind, AllowedConfigFile>;
 
 const fetchParams = z.object({ file: z.enum(REMOTE_LIST_FILE_NAMES) });
 const fetchQuery = z.object({ token: z.string().min(1).max(200) });
@@ -82,7 +94,8 @@ async function renderBansList(
  * nothing is written to the game host.
  *
  * A token may be bound to one server (`server_id`): a bound `bans` token lists only the bans
- * issued on that server, and its `last_fetched_at` tells that the server really pulls the list;
+ * issued on that server, and its `last_fetched_at` tells that the server really pulls the list
+ * (it is set only by a fetch from the server's own address, see `remote-list-fetch-source.ts`);
  * the admin list is panel-wide, so binding it only records who pulls. Two per-server switches,
  * both off by default (`GET|PUT /api/v1/servers/:id/remote-lists`), let config-sync stop writing
  * the `Admins.cfg` segment and let a panel ban skip `AdminBan`; they take effect only while the
@@ -95,11 +108,14 @@ async function renderBansList(
  *    endpoint cannot be used to probe which tokens exist. It is rate-limited
  *    per IP in Redis and fails closed while Redis is down.
  *  - `/api/v1/remote-lists/tokens` lets an operator with `config:edit` list,
- *    create and revoke tokens. The raw token and the URL leave the process
+ *    create and revoke tokens; creating or revoking a token of a list also needs the permission
+ *    that guards writing that list's host file (`mod:ban_perm` for bans, `user:manage_roles` for
+ *    admins; `fileWriteForbidden`). The raw token and the URL leave the process
  *    once, in the create response; the audit trail records only the token id,
  *    kind and label (and the server it is bound to).
  *  - `/api/v1/servers/:id/remote-lists` reads and sets the two per-server
- *    switches and reports whether the server is pulling each list.
+ *    switches and reports whether the server is pulling each list; setting a switch needs the
+ *    same list permission as the tokens.
  */
 const remoteListsRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -137,10 +153,20 @@ const remoteListsRoutes: FastifyPluginAsync = async (app) => {
       const token = rows[0];
       if (!token) return reply.code(404).send({ error: 'not_found' });
 
-      await app.db
-        .update(remoteListTokens)
-        .set({ lastFetchedAt: new Date() })
-        .where(eq(remoteListTokens.id, token.id));
+      // A bound token's `last_fetched_at` is the evidence that the server pulls the list, so only
+      // a fetch from the server's own address is recorded; a URL holder elsewhere gets the list
+      // but cannot make the panel believe the server pulls it.
+      if (token.serverId === null || (await isFetchFromServer(app.db, token.serverId, req.ip))) {
+        await app.db
+          .update(remoteListTokens)
+          .set({ lastFetchedAt: new Date() })
+          .where(eq(remoteListTokens.id, token.id));
+      } else {
+        req.log.info(
+          { tokenId: token.id, serverId: token.serverId, clientIp: req.ip },
+          'remote list fetched by a client that is not the bound server; not counted as a pull',
+        );
+      }
 
       const body =
         kind === 'admins' ? await renderAdminsList(app) : await renderBansList(app, token.serverId);
@@ -189,6 +215,8 @@ const remoteListsRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const { kind, label, server_id: serverId = null } = req.body;
+      const forbidden = fileWriteForbidden(req, reply, GUARDING_CONFIG_FILE[kind]);
+      if (forbidden) return forbidden;
       if (serverId) {
         const [server] = await app.db
           .select({ id: servers.id })
@@ -229,6 +257,18 @@ const remoteListsRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
+      const [existing] = await app.db
+        .select({ kind: remoteListTokens.kind })
+        .from(remoteListTokens)
+        .where(and(eq(remoteListTokens.id, req.params.id), isNull(remoteListTokens.revokedAt)))
+        .limit(1);
+      if (!existing) return reply.code(404).send({ error: 'token_not_found' });
+      const forbidden = fileWriteForbidden(
+        req,
+        reply,
+        GUARDING_CONFIG_FILE[existing.kind as RemoteListKind],
+      );
+      if (forbidden) return forbidden;
       const revoked = await app.db
         .update(remoteListTokens)
         .set({ revokedAt: new Date() })
@@ -302,9 +342,17 @@ const remoteListsRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
+      const { admins_via_remote_list: admins, bans_via_remote_list: bans } = req.body;
+      for (const [kind, requested] of [
+        ['admins', admins],
+        ['bans', bans],
+      ] as const) {
+        if (requested === undefined) continue;
+        const forbidden = fileWriteForbidden(req, reply, GUARDING_CONFIG_FILE[kind]);
+        if (forbidden) return forbidden;
+      }
       const before = await loadServerRemoteLists(req.params.id);
       if (!before) return reply.code(404).send({ error: 'server_not_found' });
-      const { admins_via_remote_list: admins, bans_via_remote_list: bans } = req.body;
       await app.db
         .update(servers)
         .set({

@@ -29,10 +29,16 @@ const KICK_RESULT_WAIT_MS = 2_500;
 /**
  * Takes the enforcement cooldown for `key`.
  *
+ * @param seconds - How long the claim holds; defaults to the 60 s kick-loop window. A handler
+ *   whose target must be kicked again on every reconnect passes a short dedupe window instead.
  * @returns `true` when this call took it, `false` while an earlier enforcement still holds it.
  */
-export async function claimEnforcementCooldown(redis: Redis, key: string): Promise<boolean> {
-  return Boolean(await redis.set(key, '1', 'EX', COOLDOWN_SECONDS, 'NX'));
+export async function claimEnforcementCooldown(
+  redis: Redis,
+  key: string,
+  seconds = COOLDOWN_SECONDS,
+): Promise<boolean> {
+  return Boolean(await redis.set(key, '1', 'EX', seconds, 'NX'));
 }
 
 /**
