@@ -1,0 +1,236 @@
+import { createDatabaseClient, loadBansCfgObservation, resolveBanLineStatus } from '@squad/db';
+import { events, servers } from '@squad/db/schema';
+import { PANEL_CONFIGS_ROOT } from '@squad/shared-config';
+import { validatePayload } from '@squad/shared-types';
+import { and, asc, eq } from 'drizzle-orm';
+import { v7 as uuidv7 } from 'uuid';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
+import { createIsolatedPackageTestDatabase } from '../../../../packages/db/test/helpers/isolated-database.js';
+import { bansCfgPath, observeBansCfg } from '../../src/config-sync/bans-cfg-observer.js';
+
+/**
+ * Issue #196, file-based observation: `observeBansCfg` reads a server's `Bans.cfg` through the
+ * bridge and stores what changed as `bans_cfg.changed` events; `loadBansCfgObservation` (the
+ * reader the effective-bans view uses) turns them into first-seen and gone times. Real Postgres;
+ * the bridge is a stand-in over one file that can only be read, as the observer's type demands.
+ */
+
+const DATABASE_URL = process.env.DATABASE_URL;
+const STEAM = '76561198000000001';
+const EOS = '0002aa0186d9414e8e15c66eb3dbf7e5';
+const OTHER_EOS = '0002bb0186d9414e8e15c66eb3dbf7e5';
+const T0 = new Date('2026-10-21T10:00:00.000Z');
+const minutes = (count: number) => new Date(T0.getTime() + count * 60_000);
+
+let isolated: Awaited<ReturnType<typeof createIsolatedPackageTestDatabase>>;
+let db: ReturnType<typeof createDatabaseClient>;
+let serverId: string;
+
+function logger() {
+  return { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
+}
+
+/** A bridge over one file; `setContent(null)` makes it vanish, `failWith` makes every read fail. */
+function fileBridge(initial: string | null) {
+  let content = initial;
+  let failure: Error | null = null;
+  return {
+    bridge: {
+      fileRead: vi.fn(async ({ path }: { path: string }) => {
+        if (failure) throw failure;
+        if (content === null) {
+          throw Object.assign(new Error(`open ${path}: no such file or directory`), {
+            code: 'not_found',
+          });
+        }
+        return { content };
+      }),
+    },
+    setContent: (next: string | null) => {
+      content = next;
+    },
+    failWith: (error: Error | null) => {
+      failure = error;
+    },
+  };
+}
+
+function observe(
+  stand: ReturnType<typeof fileBridge>,
+  now: Date,
+  log: ReturnType<typeof logger> = logger(),
+) {
+  return observeBansCfg({ db, bridge: stand.bridge, log: log as never }, serverId, now);
+}
+
+async function storedChanges() {
+  return db
+    .select()
+    .from(events)
+    .where(and(eq(events.serverId, serverId), eq(events.kind, 'bans_cfg.changed')))
+    .orderBy(asc(events.occurredAt));
+}
+
+describeIfDb('config-sync Bans.cfg observation', () => {
+  beforeAll(async () => {
+    if (!DATABASE_URL) throw new Error('DATABASE_URL is required');
+    isolated = await createIsolatedPackageTestDatabase(DATABASE_URL, 'config_sync_bans_cfg');
+    db = createDatabaseClient(isolated.url);
+  }, 120_000);
+
+  afterAll(async () => {
+    await db?.$client.end();
+    await isolated?.drop();
+  });
+
+  beforeEach(async () => {
+    serverId = uuidv7();
+    await db
+      .insert(servers)
+      .values({ id: serverId, displayName: `bc-${serverId}`, slug: serverId });
+  });
+
+  it('reads the panel-hosted server file, not an arbitrary path', () => {
+    expect(bansCfgPath(serverId)).toBe(`${PANEL_CONFIGS_ROOT}/${serverId}/ServerConfig/Bans.cfg`);
+  });
+
+  it('records the first read as a baseline with every line, as a valid event of the config-sync actor', async () => {
+    const stand = fileBridge(`N/A Banned:${EOS}:0 //cheats\r\nBanned:${STEAM}:1900000000\r\n`);
+
+    expect(await observe(stand, minutes(0))).toBe('baseline');
+
+    const [event, ...rest] = await storedChanges();
+    expect(rest).toEqual([]);
+    expect(event).toMatchObject({
+      serverId,
+      kind: 'bans_cfg.changed',
+      version: 1,
+      actorKind: 'system',
+      actorId: 'config-sync',
+      occurredAt: minutes(0),
+    });
+    expect(validatePayload('bans_cfg.changed', event?.payload)).toEqual({
+      ok: true,
+      data: {
+        baseline: true,
+        added: [
+          { id: EOS, expiry_unix: 0 },
+          { id: STEAM, expiry_unix: 1900000000 },
+        ],
+        removed: [],
+        lines_total: 2,
+      },
+    });
+    expect(stand.bridge.fileRead).toHaveBeenCalledWith({ path: bansCfgPath(serverId) });
+  });
+
+  it('records a baseline for an empty file so a later line counts as added', async () => {
+    const stand = fileBridge('');
+
+    expect(await observe(stand, minutes(0))).toBe('baseline');
+    stand.setContent(`Banned:${EOS}:0\n`);
+    expect(await observe(stand, minutes(5))).toBe('changed');
+
+    const observation = await loadBansCfgObservation(db, serverId);
+    expect(observation.baselineAt).toEqual(minutes(0));
+    expect(observation.present).toEqual([{ id: EOS, expiryUnix: 0, seenAt: minutes(5) }]);
+  });
+
+  it('stores nothing while the file keeps its lines, however its text changes', async () => {
+    const stand = fileBridge(`Banned:${EOS}:0\n`);
+    await observe(stand, minutes(0));
+
+    stand.setContent(`// reordered and commented\n\nN/A Banned:${EOS.toUpperCase()}:0 //reason\n`);
+    expect(await observe(stand, minutes(1))).toBe('unchanged');
+
+    expect(await storedChanges()).toHaveLength(1);
+  });
+
+  it('sets the gone time of a removed line to the first read that missed it, and a returning line clears it', async () => {
+    const stand = fileBridge(`Banned:${EOS}:0\nBanned:${OTHER_EOS}:0\n`);
+    await observe(stand, minutes(0));
+
+    stand.setContent(`Banned:${OTHER_EOS}:0\n`);
+    expect(await observe(stand, minutes(7))).toBe('changed');
+    expect(await observe(stand, minutes(8))).toBe('unchanged');
+
+    const removed = await loadBansCfgObservation(db, serverId);
+    expect(removed.gone).toEqual([
+      { id: EOS, expiryUnix: 0, seenAt: minutes(0), goneAt: minutes(7) },
+    ]);
+    expect(resolveBanLineStatus(removed, [EOS], minutes(-60), minutes(10))).toEqual({
+      lineInFile: false,
+      goneAt: minutes(7),
+      expiredInFile: false,
+    });
+
+    stand.setContent(`Banned:${OTHER_EOS}:0\nBanned:${EOS}:0\n`);
+    expect(await observe(stand, minutes(9))).toBe('changed');
+
+    const returned = await loadBansCfgObservation(db, serverId);
+    expect(resolveBanLineStatus(returned, [EOS], minutes(-60), minutes(10))).toEqual({
+      lineInFile: true,
+      goneAt: null,
+      expiredInFile: false,
+    });
+  });
+
+  it('continues from the stored events, so a restarted worker neither repeats nor loses a change', async () => {
+    const first = fileBridge(`Banned:${EOS}:0\n`);
+    await observe(first, minutes(0));
+
+    const afterRestart = fileBridge(`Banned:${EOS}:0\nBanned:${STEAM}:0\n`);
+    expect(await observe(afterRestart, minutes(3))).toBe('changed');
+
+    const changes = await storedChanges();
+    expect(changes.map((change) => change.payload)).toEqual([
+      expect.objectContaining({ baseline: true, lines_total: 1 }),
+      { baseline: false, added: [{ id: STEAM, expiry_unix: 0 }], removed: [], lines_total: 2 },
+    ]);
+  });
+
+  it('records an edited expiry as one line removed and one added', async () => {
+    const stand = fileBridge(`Banned:${EOS}:100\n`);
+    await observe(stand, minutes(0));
+
+    stand.setContent(`Banned:${EOS}:200\n`);
+    await observe(stand, minutes(1));
+
+    const [, change] = await storedChanges();
+    expect(change?.payload).toEqual({
+      baseline: false,
+      added: [{ id: EOS, expiry_unix: 200 }],
+      removed: [{ id: EOS, expiry_unix: 100 }],
+      lines_total: 1,
+    });
+  });
+
+  it('records nothing when the file is missing, and does not report its lines as gone', async () => {
+    const stand = fileBridge(`Banned:${EOS}:0\n`);
+    await observe(stand, minutes(0));
+
+    stand.setContent(null);
+    expect(await observe(stand, minutes(1))).toBe('missing');
+
+    expect(await storedChanges()).toHaveLength(1);
+    expect((await loadBansCfgObservation(db, serverId)).gone).toEqual([]);
+  });
+
+  it('records nothing and warns when the bridge fails, then recovers on the next read', async () => {
+    const stand = fileBridge(`Banned:${EOS}:0\n`);
+    const log = logger();
+    stand.failWith(new Error('bridge socket closed'));
+
+    expect(await observe(stand, minutes(0), log)).toBe('unreadable');
+
+    expect(await storedChanges()).toEqual([]);
+    expect(log.warn).toHaveBeenCalledWith(
+      { serverId, err: 'bridge socket closed' },
+      'Bans.cfg observation read failed',
+    );
+
+    stand.failWith(null);
+    expect(await observe(stand, minutes(1))).toBe('baseline');
+  });
+});

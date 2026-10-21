@@ -8,6 +8,7 @@ const harness = vi.hoisted(() => ({
   log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
   relayOutbox: vi.fn(),
   sync: vi.fn(),
+  observeBansCfg: vi.fn(),
   bridgeClose: vi.fn(),
   bridgeConnect: vi.fn(),
   relayQuit: vi.fn(),
@@ -37,6 +38,10 @@ vi.mock('@squad/bridge-client', () => ({
 vi.mock('../../src/config-sync/syncer.js', () => ({
   syncServerAdminsCfg: harness.sync,
   withAdminsCfgSyncLease: vi.fn(),
+}));
+
+vi.mock('../../src/config-sync/bans-cfg-observer.js', () => ({
+  observeBansCfg: harness.observeBansCfg,
 }));
 
 const IN_SYNC = { state: 'in_sync', groupsCount: 0, adminsCount: 0 };
@@ -88,6 +93,7 @@ beforeEach(() => {
   selectCalls = 0;
   harness.servers = [{ id: SERVER_ID }];
   harness.sync.mockResolvedValue(IN_SYNC);
+  harness.observeBansCfg.mockResolvedValue('unchanged');
   harness.relayOutbox.mockResolvedValue({ relayed: 0 });
   harness.bridgeConnect.mockResolvedValue(undefined);
   harness.bridgeClose.mockResolvedValue(undefined);
@@ -110,13 +116,14 @@ describe('config-sync index.ts', () => {
     expect(spec.redis).toEqual({ logSource: 'config-sync' });
   });
 
-  it('orders the startup passes server list, reclaim, relay and keeps the drift sweep for later', async () => {
+  it('orders the startup passes server list, reclaim, relay, Bans.cfg observation and keeps the drift sweep for later', async () => {
     const { plan } = await buildPlan();
 
     expect(plan.ticks.map((tick) => [tick.failureMessage, tick.runAtStartup])).toEqual([
       ['server-list refresh failed', undefined],
       ['reclaim sweep failed', undefined],
       ['outbox relay sweep failed', undefined],
+      ['Bans.cfg observation sweep failed', undefined],
       ['drift sweep failed', false],
     ]);
     expect(tickNamed(plan, 'reclaim sweep failed').firstRunFailure).toBe('log');
@@ -140,6 +147,33 @@ describe('config-sync index.ts', () => {
       { serverId: SERVER_ID, expected: 'expected', actual: 'actual' },
       'admins.cfg drift detected — awaiting force-sync',
     );
+  });
+
+  it('observes the Bans.cfg of every live server, and one failing server does not stop the sweep', async () => {
+    const otherServerId = 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee';
+    harness.servers = [{ id: SERVER_ID }, { id: otherServerId }];
+    harness.observeBansCfg.mockRejectedValueOnce(new Error('database restarting'));
+    const { plan } = await buildPlan();
+    await tickNamed(plan, 'server-list refresh failed').run(signal);
+
+    await tickNamed(plan, 'Bans.cfg observation sweep failed').run(signal);
+
+    expect(harness.observeBansCfg.mock.calls.map(([, serverId]) => serverId)).toEqual([
+      SERVER_ID,
+      otherServerId,
+    ]);
+    expect(harness.log.error).toHaveBeenCalledWith(
+      { serverId: SERVER_ID, err: 'database restarting' },
+      'Bans.cfg observation failed',
+    );
+  });
+
+  it('observes nothing before the server list is known', async () => {
+    const { plan } = await buildPlan();
+
+    await tickNamed(plan, 'Bans.cfg observation sweep failed').run(signal);
+
+    expect(harness.observeBansCfg).not.toHaveBeenCalled();
   });
 
   it('reports the number of live servers as the heartbeat status', async () => {

@@ -1,9 +1,11 @@
 import {
   type DatabaseClient,
   events,
+  loadBansCfgObservation,
   loadRemoteListPullState,
   moderationActions,
   players,
+  resolveBanLineStatus,
   serverLogSources,
   servers,
 } from '@squad/db';
@@ -33,10 +35,20 @@ export const EXPIRY_TOLERANCE_MS = 5_000;
  * - `unmanaged`: the game logged a ban that no ledger row explains (an in-game admin, another
  *   tool). The panel did not write it and does not publish it until an operator adopts it.
  *
- * `expired_in_file` (a line the game still holds after the ban lapsed) needs `Bans.cfg` to be read
- * and is not reported.
+ * - `expired_in_file`: the ledger says the ban is in force and the file still holds the player's
+ *   line, but every such line has expired, so the game no longer enforces it. Needs the
+ *   `Bans.cfg` observation of a panel-hosted server.
+ *
+ * A ban the file once held and no longer holds (`goneAt`) is `ledger_only`: the game may keep it in
+ * memory until the next match start, but nothing in the file backs it any more.
  */
-export type EffectiveBanState = 'enforced' | 'ledger_only' | 'unknown' | 'mismatch' | 'unmanaged';
+export type EffectiveBanState =
+  | 'enforced'
+  | 'ledger_only'
+  | 'unknown'
+  | 'mismatch'
+  | 'unmanaged'
+  | 'expired_in_file';
 
 /** One ban the game enforces or is expected to enforce on one server. */
 export interface EffectiveBan {
@@ -65,14 +77,32 @@ export interface EffectiveBan {
   observedAt: Date | null;
   /** The latest `Unable to PreLogin ... banned` line for this player's EOS id. */
   lastJoinRefusedAt: Date | null;
+  /**
+   * Whether a line of the player is in `Bans.cfg` as of the last observation. `null` is unknown:
+   * an external server, a server not yet observed, or a ban that does not live in the file.
+   */
+  lineInFile: boolean | null;
+  /**
+   * When the first `Bans.cfg` observation after the ban was issued found the line gone, having
+   * seen it before (not the moment of the edit). `null` when unknown or the line is still there.
+   */
+  goneAt: Date | null;
+  /** The line is in the file but expired while the ledger says the ban is in force; `null` is unknown. */
+  expiredInFile: boolean | null;
 }
 
 /** Where the panel gets the game's log lines from; `none` means unmanaged bans stay invisible. */
 export type LogObservation = 'container' | 'ssh' | 'none';
 
+/** Where the panel gets `Bans.cfg` from; `none` (an external server) leaves the file fields unknown. */
+export type FileObservation = 'container' | 'none';
+
 export interface EffectiveBans {
   entries: EffectiveBan[];
   logObservation: LogObservation;
+  fileObservation: FileObservation;
+  /** When `config-sync` first read the server's `Bans.cfg`; `null` when it has not yet. */
+  fileObservedSince: Date | null;
 }
 
 /**
@@ -83,7 +113,10 @@ export interface EffectiveBans {
  * - the game's own log lines kept as events: `ban.observed` (an `AdminBan`, whoever sent it) and
  *   `ban.join_refused` (a join the game refused because of a ban), read for
  *   {@link EFFECTIVE_BANS_OBSERVATION_DAYS} days;
- * - the fetches of the ban-list tokens bound to the server (`remote_list_tokens.last_fetched_at`).
+ * - the fetches of the ban-list tokens bound to the server (`remote_list_tokens.last_fetched_at`);
+ * - for a panel-hosted server, the `bans_cfg.changed` events `config-sync` stores when it reads
+ *   `Bans.cfg` (`loadBansCfgObservation`): they give a `bans_cfg` ledger ban `lineInFile`,
+ *   `goneAt` and `expiredInFile`. No game file is read here.
  *
  * A ledger ban is compared with the observation linked to it (`context.game_observed_event_id`):
  * a different expiry makes it `mismatch`. An observed ban is `unmanaged` unless a ledger row is
@@ -104,83 +137,93 @@ export async function loadEffectiveBans(
 ): Promise<EffectiveBans> {
   const since = new Date(now.getTime() - EFFECTIVE_BANS_OBSERVATION_DAYS * 86_400_000);
 
-  const [ledgerRows, linkedRows, unbanRows, observationRows, [server], [logSource], pull] =
-    await Promise.all([
-      db
-        .select({
-          id: moderationActions.id,
-          playerId: moderationActions.playerId,
-          reason: moderationActions.reason,
-          context: moderationActions.context,
-          createdAt: moderationActions.createdAt,
-          name: players.canonicalName,
-          steamId64: players.steamId64,
-          eosId: players.eosId,
-        })
-        .from(moderationActions)
-        .innerJoin(players, eq(players.id, moderationActions.playerId))
-        .where(
-          and(
-            eq(moderationActions.serverId, serverId),
-            eq(moderationActions.actionType, 'ban'),
-            isNull(moderationActions.revertedAt),
-          ),
-        )
-        .orderBy(desc(moderationActions.createdAt)),
-      db
-        .select({
-          eventId: sql<string>`${moderationActions.context} ->> 'game_observed_event_id'`,
-        })
-        .from(moderationActions)
-        .where(
-          and(
-            eq(moderationActions.serverId, serverId),
-            eq(moderationActions.actionType, 'ban'),
-            gte(moderationActions.createdAt, since),
-            sql`${moderationActions.context} ->> 'game_observed_event_id' IS NOT NULL`,
-          ),
+  const [
+    ledgerRows,
+    linkedRows,
+    unbanRows,
+    observationRows,
+    [server],
+    [logSource],
+    pull,
+    bansCfgObservation,
+  ] = await Promise.all([
+    db
+      .select({
+        id: moderationActions.id,
+        playerId: moderationActions.playerId,
+        reason: moderationActions.reason,
+        context: moderationActions.context,
+        createdAt: moderationActions.createdAt,
+        name: players.canonicalName,
+        steamId64: players.steamId64,
+        eosId: players.eosId,
+      })
+      .from(moderationActions)
+      .innerJoin(players, eq(players.id, moderationActions.playerId))
+      .where(
+        and(
+          eq(moderationActions.serverId, serverId),
+          eq(moderationActions.actionType, 'ban'),
+          isNull(moderationActions.revertedAt),
         ),
-      db
-        .select({
-          playerId: moderationActions.playerId,
-          latest: max(moderationActions.createdAt),
-        })
-        .from(moderationActions)
-        .where(
-          and(
-            eq(moderationActions.serverId, serverId),
-            eq(moderationActions.actionType, 'unban'),
-            gte(moderationActions.createdAt, since),
-          ),
-        )
-        .groupBy(moderationActions.playerId),
-      db
-        .select({
-          eventId: events.eventId,
-          kind: events.kind,
-          occurredAt: events.occurredAt,
-          payload: events.payload,
-        })
-        .from(events)
-        .where(
-          and(
-            eq(events.serverId, serverId),
-            inArray(events.kind, ['ban.observed', 'ban.join_refused']),
-            gte(events.occurredAt, since),
-          ),
-        )
-        .orderBy(desc(events.occurredAt))
-        .limit(OBSERVATION_EVENT_LIMIT),
-      db.select({ runtime: servers.runtime }).from(servers).where(eq(servers.id, serverId)),
-      db
-        .select({ enabled: serverLogSources.enabled })
-        .from(serverLogSources)
-        .where(eq(serverLogSources.serverId, serverId)),
-      loadRemoteListPullState(db, serverId, 'bans', now),
-    ]);
+      )
+      .orderBy(desc(moderationActions.createdAt)),
+    db
+      .select({
+        eventId: sql<string>`${moderationActions.context} ->> 'game_observed_event_id'`,
+      })
+      .from(moderationActions)
+      .where(
+        and(
+          eq(moderationActions.serverId, serverId),
+          eq(moderationActions.actionType, 'ban'),
+          gte(moderationActions.createdAt, since),
+          sql`${moderationActions.context} ->> 'game_observed_event_id' IS NOT NULL`,
+        ),
+      ),
+    db
+      .select({
+        playerId: moderationActions.playerId,
+        latest: max(moderationActions.createdAt),
+      })
+      .from(moderationActions)
+      .where(
+        and(
+          eq(moderationActions.serverId, serverId),
+          eq(moderationActions.actionType, 'unban'),
+          gte(moderationActions.createdAt, since),
+        ),
+      )
+      .groupBy(moderationActions.playerId),
+    db
+      .select({
+        eventId: events.eventId,
+        kind: events.kind,
+        occurredAt: events.occurredAt,
+        payload: events.payload,
+      })
+      .from(events)
+      .where(
+        and(
+          eq(events.serverId, serverId),
+          inArray(events.kind, ['ban.observed', 'ban.join_refused']),
+          gte(events.occurredAt, since),
+        ),
+      )
+      .orderBy(desc(events.occurredAt))
+      .limit(OBSERVATION_EVENT_LIMIT),
+    db.select({ runtime: servers.runtime }).from(servers).where(eq(servers.id, serverId)),
+    db
+      .select({ enabled: serverLogSources.enabled })
+      .from(serverLogSources)
+      .where(eq(serverLogSources.serverId, serverId)),
+    loadRemoteListPullState(db, serverId, 'bans', now),
+    loadBansCfgObservation(db, serverId),
+  ]);
 
-  const logObservation: LogObservation =
-    server?.runtime === 'container' ? 'container' : logSource?.enabled ? 'ssh' : 'none';
+  const hosted = server?.runtime === 'container';
+  const logObservation: LogObservation = hosted ? 'container' : logSource?.enabled ? 'ssh' : 'none';
+  const fileObservation: FileObservation = hosted ? 'container' : 'none';
   const lastJoinRefusedByEos = new Map<string, Date>();
   const observations: {
     eventId: string;
@@ -214,6 +257,17 @@ export async function loadEffectiveBans(
     const observedAtRaw = context.game_observed_at;
     const observedAt = typeof observedAtRaw === 'string' ? new Date(observedAtRaw) : null;
     const expiresAt = resolveBanExpiry(context, row.createdAt);
+    const fileStatus =
+      hosted && enforcedVia === 'bans_cfg'
+        ? resolveBanLineStatus(
+            bansCfgObservation,
+            [row.steamId64?.toString(), row.eosId, context.target].filter(
+              (id): id is string => typeof id === 'string' && id !== '',
+            ),
+            row.createdAt,
+            now,
+          )
+        : null;
     const delivered =
       enforcedVia === 'remote_list'
         ? pull.lastFetchedAt !== null && pull.lastFetchedAt.getTime() >= row.createdAt.getTime()
@@ -224,6 +278,10 @@ export async function loadEffectiveBans(
     let state: EffectiveBanState;
     if (observation && expiriesDiffer(expiresAt, observation.payload.expires_at)) {
       state = 'mismatch';
+    } else if (fileStatus?.goneAt) {
+      state = 'ledger_only';
+    } else if (fileStatus?.expiredInFile) {
+      state = 'expired_in_file';
     } else if (delivered) {
       state = 'enforced';
     } else if (enforcedVia === 'bans_cfg' && logObservation === 'none') {
@@ -247,6 +305,9 @@ export async function loadEffectiveBans(
       expiresAt,
       observedAt,
       lastJoinRefusedAt: row.eosId ? (lastJoinRefusedByEos.get(row.eosId) ?? null) : null,
+      lineInFile: fileStatus?.lineInFile ?? null,
+      goneAt: fileStatus?.goneAt ?? null,
+      expiredInFile: fileStatus ? fileStatus.expiredInFile : null,
     });
   }
 
@@ -292,11 +353,19 @@ export async function loadEffectiveBans(
       expiresAt: payload.expires_at === null ? null : new Date(payload.expires_at),
       observedAt: occurredAt,
       lastJoinRefusedAt: lastJoinRefusedByEos.get(payload.eos_id) ?? null,
+      lineInFile: null,
+      goneAt: null,
+      expiredInFile: null,
     });
   }
 
   entries.sort((a, b) => b.issuedAt.getTime() - a.issuedAt.getTime());
-  return { entries, logObservation };
+  return {
+    entries,
+    logObservation,
+    fileObservation,
+    fileObservedSince: hosted ? bansCfgObservation.baselineAt : null,
+  };
 }
 
 /** Whether the ledger's expiry and the one the game logged differ beyond the tolerance. */

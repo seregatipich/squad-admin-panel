@@ -4,6 +4,7 @@ import {
   banJoinRefusedPayload,
   bannameMatchedPayload,
   banObservedPayload,
+  bansCfgChangedPayload,
   EVENT_TYPES,
   eventEnvelope,
   externalBanMatchedPayload,
@@ -131,6 +132,36 @@ describe('ban.join_refused payload schema', () => {
     expect(banJoinRefusedPayload.safeParse({ eos_id: eosId, extra: 1 }).success).toBe(false);
     expect(banJoinRefusedPayload.safeParse({ eos_id: '76561198012345678' }).success).toBe(false);
     expect(validatePayload('ban.join_refused', { eos_id: 'nope' }).ok).toBe(false);
+  });
+});
+
+describe('bans_cfg.changed payload schema', () => {
+  const steamLine = { id: '76561198012345678', expiry_unix: 0 };
+  const eosLine = { id: '0002aaaa0002aaaa0002aaaa0002aaaa', expiry_unix: 1900000000 };
+
+  it('accepts a baseline and a diff, and is registered for validatePayload', () => {
+    const baseline = { baseline: true, added: [steamLine, eosLine], removed: [], lines_total: 2 };
+    const diff = { baseline: false, added: [], removed: [eosLine], lines_total: 1 };
+
+    expect(bansCfgChangedPayload.safeParse(baseline).success).toBe(true);
+    expect(validatePayload('bans_cfg.changed', diff).ok).toBe(true);
+  });
+
+  it('rejects an upper-case EOS id, a negative expiry, a missing key and unknown keys', () => {
+    const base = { baseline: false, added: [], removed: [], lines_total: 0 };
+
+    expect(
+      bansCfgChangedPayload.safeParse({
+        ...base,
+        added: [{ ...eosLine, id: eosLine.id.toUpperCase() }],
+      }).success,
+    ).toBe(false);
+    expect(
+      bansCfgChangedPayload.safeParse({ ...base, added: [{ ...steamLine, expiry_unix: -1 }] })
+        .success,
+    ).toBe(false);
+    expect(bansCfgChangedPayload.safeParse({ baseline: false, added: [] }).success).toBe(false);
+    expect(bansCfgChangedPayload.safeParse({ ...base, extra: 1 }).success).toBe(false);
   });
 });
 
