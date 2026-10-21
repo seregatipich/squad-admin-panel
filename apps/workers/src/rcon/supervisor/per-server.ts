@@ -35,7 +35,10 @@ export class PerServerSupervisor extends ServerPoller {
   private readonly stableConnectionMs: number;
   /** Authenticated connections in a row that died before {@link stableConnectionMs}. */
   private youngConnections = 0;
-  /** Set by {@link DISPLACED_AFTER_YOUNG_CONNECTIONS} young connections, cleared by a stable one. */
+  /**
+   * Set by {@link DISPLACED_AFTER_YOUNG_CONNECTIONS} young connections, cleared as soon as a
+   * connection stays up for {@link stableConnectionMs} or a dial fails outright.
+   */
   private displaced = false;
   /** The in-flight `connectLoop()` call; `stop()` awaits it so a replacement supervisor never races its teardown. */
   private connectLoopPromise?: Promise<void>;
@@ -206,11 +209,17 @@ export class PerServerSupervisor extends ServerPoller {
     }
   }
 
-  private noteStableConnection(): void {
+  /**
+   * Ends the run of young connections and any displacement episode. Called when a connection has
+   * stayed up for {@link stableConnectionMs} (at that moment, not when it later dies) and when a
+   * dial fails outright: a refused or timed-out dial means the server is not simply being contested
+   * by another client, so the next three young connections start a new count.
+   */
+  private endYoungConnectionRun(why: string): void {
     this.youngConnections = 0;
     if (!this.displaced) return;
     this.displaced = false;
-    this.opts.log.info({ serverId: this.target.serverId }, 'rcon connection is stable again');
+    this.opts.log.info({ serverId: this.target.serverId, why }, 'rcon displacement ended');
   }
 
   /**
@@ -258,6 +267,8 @@ export class PerServerSupervisor extends ServerPoller {
     while (!this.stopped) {
       let lastDisconnectReason: string | undefined;
       let connectedAt: number | null = null;
+      let stableTimer: NodeJS.Timeout | undefined;
+      let reachedStable = false;
       try {
         await this.publisher.writeStatus('connecting', { backoffMs: this.backoffMs });
         const disconnected = new Promise<void>((resolve) => {
@@ -292,6 +303,10 @@ export class PerServerSupervisor extends ServerPoller {
           'connect: rcon authenticated',
         );
         connectedAt = Date.now();
+        stableTimer = setTimeout(() => {
+          reachedStable = true;
+          this.endYoungConnectionRun('connection stayed up');
+        }, this.stableConnectionMs);
         this.noteProgress();
         this.lastKitAccrualAt = null;
         // Squads may have changed while the connection was down: the first
@@ -346,6 +361,7 @@ export class PerServerSupervisor extends ServerPoller {
         }
         lastDisconnectReason = msg;
       } finally {
+        clearTimeout(stableTimer);
         this.clearTimers();
         await this.adminQueue.stop();
         await this.client?.close().catch(() => undefined);
@@ -354,6 +370,7 @@ export class PerServerSupervisor extends ServerPoller {
         // first roster after the reconnect decides per player. Kit time is never accrued across
         // the gap, and the outage cap closes the sessions when RCON does not come back.
         this.lastKitAccrualAt = null;
+        this.lastDisconnectReason = lastDisconnectReason ?? 'unknown';
         this.resumingAfterOutage = true;
         this.armOutageCap();
         await this.events.emitEvent('rcon.disconnected', {});
@@ -373,10 +390,12 @@ export class PerServerSupervisor extends ServerPoller {
         // auth and then drops us (failing polls, restart loop) would reset the
         // backoff on every cycle and be redialled about once a second. Only a
         // session that stayed up for stableConnectionMs earns a fresh backoff.
-        if (connectedAt !== null && Date.now() - connectedAt >= this.stableConnectionMs) {
+        if (connectedAt === null) {
+          this.endYoungConnectionRun('dial failed');
+        } else if (reachedStable || Date.now() - connectedAt >= this.stableConnectionMs) {
           this.backoffMs = this.opts.initialBackoffMs ?? 1000;
-          this.noteStableConnection();
-        } else if (connectedAt !== null) {
+          this.endYoungConnectionRun('connection stayed up');
+        } else {
           await this.noteYoungConnection();
         }
         // Stay in 'connecting' (not 'disconnected') during backoff so the
