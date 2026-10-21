@@ -19,8 +19,9 @@ const customAlertRuleConfig = z.object({
 
 /**
  * Running servers with an active bound ban token the game has fetched at least once, filtered to
- * those `loadBanListFetchStaleness` flags as stale. The query only narrows the candidates; the
- * verdict (and the window it is measured against) stays in `@squad/db`, shared with the API.
+ * those `loadBanListFetchStaleness` flags as stale (a missed fetch of the latest match start and a
+ * ban that lives only in the list). The query only narrows the candidates; the verdict stays in
+ * `@squad/db`, shared with the API.
  */
 async function loadStaleServers(db: DatabaseClient, now: Date): Promise<StaleListFetchServer[]> {
   const candidates = await db
@@ -40,14 +41,14 @@ async function loadStaleServers(db: DatabaseClient, now: Date): Promise<StaleLis
   const stale: StaleListFetchServer[] = [];
   for (const candidate of candidates) {
     const verdict = await loadBanListFetchStaleness(db, candidate.id, now);
-    if (!verdict?.stale) continue;
+    if (!verdict?.stale || verdict.latestMatchStartedAt === null) continue;
     stale.push({
       serverId: candidate.id,
       serverName: candidate.displayName,
       lastFetchedAt: verdict.lastFetchedAt,
       ageMs: verdict.ageMs,
-      windowMs: verdict.windowMs,
-      windowSource: verdict.windowSource,
+      latestMatchStartedAt: verdict.latestMatchStartedAt,
+      listOnlyBans: verdict.listOnlyBans,
     });
   }
   return stale;
@@ -97,8 +98,8 @@ async function raiseStaleFetchAlert(
         server_name: server.serverName,
         last_fetched_at: lastFetchedAt,
         age_seconds: Math.floor(server.ageMs / 1000),
-        window_seconds: Math.floor(server.windowMs / 1000),
-        window_source: server.windowSource,
+        latest_match_started_at: server.latestMatchStartedAt.toISOString(),
+        list_only_bans: server.listOnlyBans,
       },
     });
     raised++;

@@ -1,6 +1,8 @@
-import { and, count, desc, eq, gte, isNull, lte, max } from 'drizzle-orm';
+import { isBanInForce } from '@squad/shared-config';
+import { and, count, eq, isNull, lte, max, sql } from 'drizzle-orm';
 import type { DatabaseClient } from './client.js';
 import { matches } from './schema/matches.js';
+import { moderationActions } from './schema/moderation-actions.js';
 import { type RemoteListKind, remoteListTokens } from './schema/remote-list-tokens.js';
 import { servers } from './schema/servers.js';
 
@@ -74,91 +76,61 @@ export async function loadRemoteListPullState(
 }
 
 /**
- * Slack added to the fetch cadence of the ban list: the game fetches the list at a match start,
- * and the panel learns of both the fetch and the match start a little later than they happened.
- * A match that started less than this long ago is never reported as a missed fetch.
+ * How long after a match start the panel waits for the game's list fetch before it counts the
+ * fetch as missed. Measured on the Training server (issue #196, S3 and S6): the game fetches the
+ * list in the same second it starts the match, and a failed fetch is logged in that second too,
+ * so a healthy fetch reaches the panel within seconds. The rest is the panel learning of the match
+ * start from the game's log a little late.
  */
-export const BAN_LIST_FETCH_GRACE_MS = 10 * 60_000;
-
-/** Shortest stale window, so a run of very short matches cannot make the warning twitchy. */
-export const BAN_LIST_STALE_MIN_WINDOW_MS = 30 * 60_000;
-
-/** Matches older than this are not used to measure the match-start cadence. */
-const CADENCE_LOOKBACK_MS = 14 * 86_400_000;
-
-/** Most match starts read to measure the cadence. */
-const CADENCE_SAMPLE_SIZE = 21;
-
-/** Fewest gaps between match starts that count as a measured cadence. */
-const CADENCE_MIN_GAPS = 5;
+export const BAN_LIST_FETCH_GRACE_MS = 5 * 60_000;
 
 /**
- * Longest gap between two match starts that is part of the cadence. A longer one is the server
- * having been down, not a match, and would stretch the window.
+ * How much earlier than the recorded match start a fetch may have happened and still belong to
+ * that start. The game reads its config files, the list among them, while the next map loads
+ * (about 30 seconds on Training), and `matches.started_at` is the later `Bringing World ... up for
+ * play` log line.
  */
-const CADENCE_MAX_GAP_MS = BAN_LIST_PULL_WINDOW_MS;
+export const BAN_LIST_FETCH_SLACK_MS = 5 * 60_000;
 
-/** Where the stale window of a server came from. */
-export type BanListStaleWindowSource = 'matches' | 'fixed';
-
-export interface BanListStaleWindow {
-  windowMs: number;
-  source: BanListStaleWindowSource;
-}
-
-/**
- * Chooses how old the last ban-list fetch may be before the server is reported as having missed a
- * match-start fetch. The game fetches the ban list at every match start, so the expected age of
- * the last fetch is one match length. The window is twice the median gap between the server's
- * recent match starts plus {@link BAN_LIST_FETCH_GRACE_MS}, kept between
- * {@link BAN_LIST_STALE_MIN_WINDOW_MS} and {@link BAN_LIST_PULL_WINDOW_MS}: a long match or one
- * late start does not raise the warning, two missed starts in a row always do. Gaps longer than
- * {@link BAN_LIST_PULL_WINDOW_MS} (the server was down) are ignored. Without enough usable gaps
- * the window is the fixed {@link BAN_LIST_PULL_WINDOW_MS}.
- *
- * @param matchStarts - Start times of the server's recent matches, newest first.
- */
-export function resolveBanListStaleWindow(matchStarts: readonly Date[]): BanListStaleWindow {
-  const gaps: number[] = [];
-  for (let index = 1; index < matchStarts.length; index++) {
-    const gap = (matchStarts[index - 1] as Date).getTime() - (matchStarts[index] as Date).getTime();
-    if (gap > 0 && gap <= CADENCE_MAX_GAP_MS) gaps.push(gap);
-  }
-  if (gaps.length < CADENCE_MIN_GAPS) {
-    return { windowMs: BAN_LIST_PULL_WINDOW_MS, source: 'fixed' };
-  }
-  gaps.sort((a, b) => a - b);
-  const median = gaps[Math.floor(gaps.length / 2)] as number;
-  const windowMs = Math.min(
-    BAN_LIST_PULL_WINDOW_MS,
-    Math.max(BAN_LIST_STALE_MIN_WINDOW_MS, 2 * median + BAN_LIST_FETCH_GRACE_MS),
-  );
-  return { windowMs, source: 'matches' };
-}
-
-/** What the last fetch of an online server's ban list says about the next match start. */
+/** What the last fetch of an online server's ban list says about its latest match start. */
 export interface BanListFetchStaleness {
-  /** The last fetch is older than {@link windowMs} and no match has just started. */
+  /** The fetch is overdue and at least one in-force ban lives only in the published list. */
   stale: boolean;
+  /** The newest match start has passed {@link BAN_LIST_FETCH_GRACE_MS} without a fetch for it. */
+  overdue: boolean;
   /** The newest fetch of a token bound to the server. */
   lastFetchedAt: Date;
   /** Age of {@link lastFetchedAt} at the reference time. */
   ageMs: number;
-  windowMs: number;
-  windowSource: BanListStaleWindowSource;
+  /** The server's newest match start, `null` when the panel has no match data for it. */
+  latestMatchStartedAt: Date | null;
+  /** In-force panel bans of the server that live only in the published list. */
+  listOnlyBans: number;
 }
 
 /**
- * Detects a server that stopped fetching its ban list (issue #196, S6). A match start whose fetch
- * fails makes the game load no bans, which lifts every ban that lives only in the list for that
- * match, so an overdue fetch means list-only bans may not be enforced. Detection only: nothing
- * about how bans are delivered changes.
+ * Detects a server whose game missed a ban-list fetch (issue #196, S6). The game fetches the list
+ * at every match start, and a start whose fetch fails makes it load no bans, which lifts every ban
+ * that lives only in the list for that whole match. Detection only: nothing about how bans are
+ * delivered changes.
+ *
+ * The fetch is judged against the server's newest match start, not against a cadence: it is
+ * `overdue` when it is older than the start by more than {@link BAN_LIST_FETCH_SLACK_MS} and the
+ * start is already more than {@link BAN_LIST_FETCH_GRACE_MS} old. So one failed fetch is flagged a
+ * few minutes into the match it affects, however long the matches are, and a persistent outage no
+ * later than one match after the last good fetch. A server that starts no match has no fetch due:
+ * a newest start older than {@link BAN_LIST_PULL_WINDOW_MS} (the server was stopped or updating;
+ * past that window it no longer counts as pulling either, see {@link resolveBanEnforcement}) and a
+ * server without any match data (no log source, so the panel cannot know when a fetch is due)
+ * are never overdue.
+ *
+ * The verdict `stale` also needs a ban that depends on the list: an in-force ledger ban with
+ * `context.enforced_via = 'remote_list'`. A server whose bans are all in `Bans.cfg` loses nothing
+ * to a failed fetch.
  *
  * Applies to a server that is not deleted and is `running`, with an active bound `bans` token that
  * the game has fetched at least once; a server that never fetched keeps its bans in `Bans.cfg`
- * (`resolveBanEnforcement`), so there is nothing to lose. A match that started within
- * {@link BAN_LIST_FETCH_GRACE_MS} defers the verdict, which also covers a server that has just
- * come back from a long stop. The window comes from {@link resolveBanListStaleWindow}.
+ * (`resolveBanEnforcement`), so there is nothing to lose.
  *
  * @param db - Database client or transaction.
  * @param serverId - The server.
@@ -180,32 +152,51 @@ export async function loadBanListFetchStaleness(
   const { lastFetchedAt } = await loadRemoteListPullState(db, serverId, 'bans', now);
   if (lastFetchedAt === null) return null;
 
-  const recentStarts = await db
-    .select({ startedAt: matches.startedAt })
+  const [latest] = await db
+    .select({ startedAt: max(matches.startedAt) })
     .from(matches)
+    .where(and(eq(matches.serverId, serverId), lte(matches.startedAt, now)));
+  const latestMatchStartedAt = latest?.startedAt ?? null;
+
+  const nowMs = now.getTime();
+  const startAgeMs = latestMatchStartedAt === null ? 0 : nowMs - latestMatchStartedAt.getTime();
+  const overdue =
+    latestMatchStartedAt !== null &&
+    startAgeMs > BAN_LIST_FETCH_GRACE_MS &&
+    startAgeMs <= BAN_LIST_PULL_WINDOW_MS &&
+    lastFetchedAt.getTime() < latestMatchStartedAt.getTime() - BAN_LIST_FETCH_SLACK_MS;
+
+  const listOnlyBans = await countListOnlyBans(db, serverId, now);
+  return {
+    stale: overdue && listOnlyBans > 0,
+    overdue,
+    lastFetchedAt,
+    ageMs: Math.max(0, nowMs - lastFetchedAt.getTime()),
+    latestMatchStartedAt,
+    listOnlyBans,
+  };
+}
+
+/**
+ * In-force panel bans of one server that live only in the published list
+ * (`context.enforced_via = 'remote_list'`, not reverted, permanent or not yet expired). The rule
+ * for "in force" is the shared {@link isBanInForce}, the same one the published list uses.
+ */
+async function countListOnlyBans(db: ReadDb, serverId: string, now: Date): Promise<number> {
+  const rows = await db
+    .select({ context: moderationActions.context, createdAt: moderationActions.createdAt })
+    .from(moderationActions)
     .where(
       and(
-        eq(matches.serverId, serverId),
-        gte(matches.startedAt, new Date(now.getTime() - CADENCE_LOOKBACK_MS)),
-        lte(matches.startedAt, now),
+        eq(moderationActions.serverId, serverId),
+        eq(moderationActions.actionType, 'ban'),
+        isNull(moderationActions.revertedAt),
+        sql`${moderationActions.context} ->> 'enforced_via' = 'remote_list'`,
       ),
-    )
-    .orderBy(desc(matches.startedAt))
-    .limit(CADENCE_SAMPLE_SIZE);
-  const matchStarts = recentStarts.map((row) => row.startedAt);
-  const { windowMs, source } = resolveBanListStaleWindow(matchStarts);
-
-  const ageMs = Math.max(0, now.getTime() - lastFetchedAt.getTime());
-  const latestStart = matchStarts[0];
-  const matchJustStarted =
-    latestStart !== undefined && now.getTime() - latestStart.getTime() < BAN_LIST_FETCH_GRACE_MS;
-  return {
-    stale: ageMs > windowMs && !matchJustStarted,
-    lastFetchedAt,
-    ageMs,
-    windowMs,
-    windowSource: source,
-  };
+    );
+  return rows.filter((row) =>
+    isBanInForce((row.context ?? {}) as Record<string, unknown>, row.createdAt, now.getTime()),
+  ).length;
 }
 
 /**

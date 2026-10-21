@@ -4,6 +4,8 @@ import {
   alertRules,
   createDatabaseClient,
   matches,
+  moderationActions,
+  players,
   remoteListTokens,
   servers,
 } from '@squad/db';
@@ -32,10 +34,18 @@ const HOUR = 3_600_000;
 const staleServerId = randomUUID();
 const freshServerId = randomUUID();
 const stoppedServerId = randomUUID();
-const measuredServerId = randomUUID();
+const noListBansServerId = randomUUID();
+const stoppedExternalServerId = randomUUID();
 const ruleIds = { warning: randomUUID(), critical: randomUUID(), other: randomUUID() };
 const disabledRuleId = randomUUID();
-const serverIds = [staleServerId, freshServerId, stoppedServerId, measuredServerId];
+const serverIds = [
+  staleServerId,
+  freshServerId,
+  stoppedServerId,
+  noListBansServerId,
+  stoppedExternalServerId,
+];
+const playerIds: string[] = [];
 
 function deps() {
   if (!db) throw new Error('database not configured');
@@ -63,6 +73,29 @@ async function setFetchedAt(serverId: string, lastFetchedAt: Date) {
     .where(eq(remoteListTokens.serverId, serverId));
 }
 
+/** Gives the server one permanent ban that is delivered only through the published list. */
+async function banThroughList(serverId: string, enforcedVia: 'remote_list' | 'bans_cfg') {
+  if (!db) throw new Error('database not configured');
+  const [player] = await db
+    .insert(players)
+    .values({
+      steamId64: BigInt(Date.now()) * 1000n + BigInt(playerIds.length),
+      canonicalName: 'Banned',
+      canonicalNameNormalized: 'banned',
+    })
+    .returning({ id: players.id });
+  const playerId = (player as { id: string }).id;
+  playerIds.push(playerId);
+  await db.insert(moderationActions).values({
+    playerId,
+    serverId,
+    actionType: 'ban',
+    authorSystemLabel: 'stale fetch test',
+    context: { enforced_via: enforcedVia },
+    createdAt: new Date(NOW.getTime() - 10 * HOUR),
+  });
+}
+
 beforeAll(async () => {
   if (!db) return;
   await db.insert(servers).values([
@@ -85,18 +118,26 @@ beforeAll(async () => {
       status: 'stopped',
     },
     {
-      id: measuredServerId,
-      displayName: 'Measured',
-      slug: `measured-${measuredServerId}`,
+      id: noListBansServerId,
+      displayName: 'No list bans',
+      slug: `no-list-bans-${noListBansServerId}`,
       status: 'running',
+    },
+    {
+      id: stoppedExternalServerId,
+      displayName: 'Stopped external',
+      slug: `stopped-external-${stoppedExternalServerId}`,
+      status: 'running',
+      runtime: 'external',
     },
   ]);
   await db.insert(remoteListTokens).values(
     [
-      [staleServerId, 4 * HOUR],
-      [freshServerId, 20 * MINUTE],
-      [stoppedServerId, 4 * HOUR],
-      [measuredServerId, 110 * MINUTE],
+      [staleServerId, 55 * MINUTE],
+      [freshServerId, 9 * MINUTE],
+      [stoppedServerId, 55 * MINUTE],
+      [noListBansServerId, 55 * MINUTE],
+      [stoppedExternalServerId, 6 * HOUR],
     ].map(([serverId, agoMs]) => ({
       id: randomUUID(),
       kind: 'bans',
@@ -106,12 +147,21 @@ beforeAll(async () => {
       lastFetchedAt: new Date(NOW.getTime() - (agoMs as number)),
     })),
   );
-  await db.insert(matches).values(
-    Array.from({ length: 8 }, (_, index) => ({
-      serverId: measuredServerId,
-      startedAt: new Date(NOW.getTime() - 30 * MINUTE - index * 45 * MINUTE),
-    })),
-  );
+  const startsAgo = (serverId: string, ...agoMs: number[]) =>
+    agoMs.map((ago) => ({ serverId, startedAt: new Date(NOW.getTime() - ago) }));
+  await db
+    .insert(matches)
+    .values([
+      ...startsAgo(staleServerId, 10 * MINUTE, 55 * MINUTE),
+      ...startsAgo(freshServerId, 10 * MINUTE, 55 * MINUTE),
+      ...startsAgo(stoppedServerId, 10 * MINUTE, 55 * MINUTE),
+      ...startsAgo(noListBansServerId, 10 * MINUTE, 55 * MINUTE),
+      ...startsAgo(stoppedExternalServerId, 5 * HOUR, 6 * HOUR),
+    ]);
+  for (const serverId of [staleServerId, freshServerId, stoppedServerId, stoppedExternalServerId]) {
+    await banThroughList(serverId, 'remote_list');
+  }
+  await banThroughList(noListBansServerId, 'bans_cfg');
   await db.insert(alertRules).values([
     {
       id: ruleIds.warning,
@@ -147,6 +197,7 @@ afterAll(async () => {
     .delete(alertRules)
     .where(inArray(alertRules.id, [...Object.values(ruleIds), disabledRuleId]));
   await db.delete(servers).where(inArray(servers.id, serverIds));
+  await db.delete(players).where(inArray(players.id, playerIds));
   await db.$client.end();
 });
 
@@ -165,27 +216,24 @@ describeIfDb('stale ban-list fetch tick (#196, S6)', () => {
     expect(alerts[0]?.payload).toEqual({
       server_id: staleServerId,
       server_name: 'Stale fetch',
-      last_fetched_at: new Date(NOW.getTime() - 4 * HOUR).toISOString(),
-      age_seconds: 4 * 3600,
-      window_seconds: 3 * 3600,
-      window_source: 'fixed',
+      last_fetched_at: new Date(NOW.getTime() - 55 * MINUTE).toISOString(),
+      age_seconds: 55 * 60,
+      latest_match_started_at: new Date(NOW.getTime() - 10 * MINUTE).toISOString(),
+      list_only_bans: 1,
     });
   });
 
-  it('measures the window from the server matches and alerts on it', async () => {
-    const alerts = await alertsFor(measuredServerId);
-
-    expect(alerts).toHaveLength(2);
-    expect(alerts[0]?.payload).toMatchObject({
-      age_seconds: 110 * 60,
-      window_seconds: 100 * 60,
-      window_source: 'matches',
-    });
-  });
-
-  it('stays quiet for a fresh fetch and for a server that is not running', async () => {
+  it('stays quiet for a fetched match start and for a server that is not running', async () => {
     expect(await alertsFor(freshServerId)).toEqual([]);
     expect(await alertsFor(stoppedServerId)).toEqual([]);
+  });
+
+  it('stays quiet when no ban lives only in the published list', async () => {
+    expect(await alertsFor(noListBansServerId)).toEqual([]);
+  });
+
+  it('stays quiet for a stopped external server that the panel still shows as running', async () => {
+    expect(await alertsFor(stoppedExternalServerId)).toEqual([]);
   });
 
   it('does not repeat the alert on the next tick of the same stale episode', async () => {
@@ -196,7 +244,7 @@ describeIfDb('stale ban-list fetch tick (#196, S6)', () => {
   });
 
   it('alerts again after a new fetch that went stale in turn', async () => {
-    await setFetchedAt(staleServerId, new Date(NOW.getTime() - 5 * HOUR));
+    await setFetchedAt(staleServerId, new Date(NOW.getTime() - 70 * MINUTE));
 
     await runStaleListFetchTick(deps());
 
@@ -209,7 +257,7 @@ describeIfDb('stale ban-list fetch tick (#196, S6)', () => {
       .update(alertRules)
       .set({ enabled: false })
       .where(inArray(alertRules.id, [ruleIds.warning, ruleIds.critical]));
-    await setFetchedAt(staleServerId, new Date(NOW.getTime() - 6 * HOUR));
+    await setFetchedAt(staleServerId, new Date(NOW.getTime() - 80 * MINUTE));
 
     const result = await runStaleListFetchTick(deps());
 
