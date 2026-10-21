@@ -21,7 +21,7 @@ import {
   Th,
 } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
-import { formatDateOrDash } from '@/lib/format';
+import { formatDateOrDash, formatDateTimeRu, formatDurationRu } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
@@ -53,11 +53,27 @@ export interface EffectiveBanRow {
   last_join_refused_at: string | null;
 }
 
+/**
+ * Состояние скачивания списка банов игрой (issue #196, S6). `null` — проверка к серверу не
+ * относится (сервер не запущен, у него нет привязанного токена банов или игра ни разу не
+ * скачивала список).
+ */
+export interface StaleFetch {
+  /** Последнее скачивание старше окна: на старте матча список мог не скачаться. */
+  stale: boolean;
+  last_fetched_at: string;
+  age_seconds: number;
+  window_seconds: number;
+  /** `matches` — окно выведено из интервала между матчами сервера, `fixed` — постоянное. */
+  window_source: 'matches' | 'fixed';
+}
+
 interface EffectiveBansResponse {
   server_id: string;
   generated_at: string;
   observation_days: number;
   log_observation: 'container' | 'ssh' | 'none';
+  stale_fetch?: StaleFetch | null;
   bans: EffectiveBanRow[];
 }
 
@@ -130,6 +146,10 @@ function parseResponse(body: unknown): EffectiveBansResponse | null {
  * строку, удалённую из файла вручную, лог не покажет. Список доступен пользователям с
  * `player:view`.
  *
+ * Когда игра давно не скачивала список банов панели (`stale_fetch.stale`), над таблицей
+ * показано предупреждение: на старте матча список мог не скачаться, а тогда игра загружает
+ * 0 банов из него (issue #196, S6). Поведение бана при этом не меняется.
+ *
  * Бан «Не из панели» можно принять в журнал («Принять в журнал», нужно `mod:ban_perm`): панель
  * создаёт запись о бане по строке лога, игре ничего не отправляется, а сама запись попадает в
  * опубликованный список банов. «Принять и снять» (дополнительно `mod:unban`) сразу откатывает
@@ -146,6 +166,8 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
   );
   const data = resource.data;
   const bans = data?.bans ?? [];
+  const staleFetch = data?.stale_fetch?.stale ? data.stale_fetch : null;
+  const listOnlyBans = bans.filter((ban) => ban.enforced_via === 'remote_list').length;
   const canAdopt = hasPermission(me, 'mod:ban_perm');
   const canRemove = canAdopt && hasPermission(me, 'mod:unban');
   const [pending, setPending] = useState<PendingAction | null>(null);
@@ -215,6 +237,13 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
           />
         ) : (
           <div className="space-y-3 px-4 pb-4">
+            {staleFetch ? (
+              <InlineBanner
+                tone="crit"
+                title="Игра давно не скачивала список банов"
+                description={`Последнее скачивание: ${formatDateTimeRu(staleFetch.last_fetched_at)} (${formatDurationRu(staleFetch.age_seconds)} назад), обычно список скачивается на старте каждого матча (допустимый интервал ${formatDurationRu(staleFetch.window_seconds)}). Если на старте матча список не скачался, игра загрузила 0 банов из него: баны, которые держатся только в списке панели, могут не действовать в этом матче${listOnlyBans > 0 ? ` (таких банов в таблице: ${listOnlyBans})` : ''}. Проверьте, что адрес списка доступен игровому серверу.`}
+              />
+            ) : null}
             {data?.log_observation === 'none' ? (
               <InlineBanner
                 tone="warn"
