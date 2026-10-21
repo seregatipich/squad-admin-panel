@@ -385,8 +385,8 @@ async function readBansCfg(app: FastifyInstance, path: string): Promise<string |
  *   `{ ok: false, error: 'bans_cfg_unavailable' }` when `Bans.cfg` could not
  *   be read. Either way the ledger is unchanged and no event is published,
  *   but a write made by an earlier attempt stays in the file and in
- *   `config_versions`; a retry then finds no line and just updates the
- *   ledger. `{ ok: false, error: 'already_reverted' }` when another unban
+ *   `config_versions`; a later request then finds no line and is refused
+ *   with `ban_line_not_found` unless it carries the acknowledgement. `{ ok: false, error: 'already_reverted' }` when another unban
  *   reverted `targetActionId` first (no unban row or event is recorded).
  *   Otherwise the ids of the new `unban` row and every reverted ban row.
  */
@@ -428,9 +428,15 @@ export async function unbanPlayerOnServer(
       if (current === null) return { ok: false, error: 'bans_cfg_unavailable' };
       const result = removeBanLines(current, playerIds);
       if (result.removed.length === 0) {
+        // An earlier attempt of this call already took the line out and its verify read then
+        // differed (the game or an editor wrote after it). This read shows no line left, so
+        // the unban is done; it is not a ban that was never in the file.
+        if (removed.length > 0) {
+          conflict = false;
+          break;
+        }
         if (enforced && !acknowledged) return { ok: false, error: 'ban_line_not_found' };
         ledgerOnlyReason = enforced ? 'acknowledged' : 'expired';
-        removed = [];
         conflict = false;
         break;
       }
@@ -457,11 +463,11 @@ export async function unbanPlayerOnServer(
 
       // The verify read must equal what was written: that leaves no line for any of the
       // player's ids, and also catches an editor (or the game) re-adding one.
+      removed = [...removed, ...result.removed];
+      if ('reload' in writeResult && writeResult.reload) reload = writeResult.reload;
       const verify = await readBansCfg(app, path);
       if (verify === null) return { ok: false, error: 'bans_cfg_unavailable' };
       if (verify === result.content) {
-        removed = result.removed;
-        if ('reload' in writeResult && writeResult.reload) reload = writeResult.reload;
         conflict = false;
         break;
       }

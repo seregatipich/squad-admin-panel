@@ -1,4 +1,5 @@
 import {
+  auditLog,
   configVersions,
   mediaFiles,
   mediaLinks,
@@ -138,6 +139,34 @@ async function loginAsPlayerId(playerIdValue: string): Promise<string> {
 
 function bansCfgPath(serverId: string): string {
   return `${PANEL_CONFIGS_ROOT}/${serverId}/ServerConfig/Bans.cfg`;
+}
+
+/**
+ * Asserts that a refused revert left no trace of a success: the request is audited as a failure
+ * (409), no `moderation.revert` audit row carries a non-error status for the player, and no
+ * `unban` ledger row exists for them.
+ */
+async function expectRefusalLeftNoSuccessTrace(playerRowId: string): Promise<void> {
+  // The audit row is written after the response; waiting for the failure row means the
+  // absence check below runs after the audit hook has finished for this request.
+  await assertAuditRow(h, {
+    action: 'moderation.revert',
+    resource: 'player',
+    targetId: playerRowId,
+    statusCode: 409,
+  });
+  const audited = await h.db
+    .select({ statusCode: auditLog.statusCode })
+    .from(auditLog)
+    .where(and(eq(auditLog.actionType, 'moderation.revert'), eq(auditLog.targetId, playerRowId)));
+  expect(audited.filter((row) => row.statusCode !== null && row.statusCode < 400)).toEqual([]);
+  const unbans = await h.db
+    .select({ id: moderationActions.id })
+    .from(moderationActions)
+    .where(
+      and(eq(moderationActions.playerId, playerRowId), eq(moderationActions.actionType, 'unban')),
+    );
+  expect(unbans).toEqual([]);
 }
 
 /** Inserts a bare `media_files` row (external-link kind) without going through the upload route. */
@@ -786,6 +815,7 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
       .from(moderationActions)
       .where(eq(moderationActions.playerId, targetId));
     expect(rows).toEqual([{ actionType: 'ban', revertedAt: null }]);
+    await expectRefusalLeftNoSuccessTrace(targetId);
   });
 
   it('reverts the ledger alone when the operator acknowledges the missing line', async () => {
@@ -833,7 +863,16 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
       ledger_only_reason: 'acknowledged',
       ledger_only_ack_by: actorId,
     });
-    await assertAuditRow(h, { action: 'moderation.revert', resource: 'player', targetId });
+    const audit = await assertAuditRow(h, {
+      action: 'moderation.revert',
+      resource: 'player',
+      targetId,
+      statusCode: 200,
+    });
+    expect(audit.afterSnapshot).toMatchObject({
+      ledger_only_reason: 'acknowledged',
+      unbanned_in_game: null,
+    });
   });
 
   it('reverts an expired temporary ban with no line without an acknowledgement', async () => {
@@ -992,6 +1031,7 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
       .from(moderationActions)
       .where(eq(moderationActions.id, action.id));
     expect(reverted?.revertedAt).toBeNull();
+    await expectRefusalLeftNoSuccessTrace(targetId);
   });
 
   // regression: a role that was handed the panel key `mod:unban` without the live-Squad
@@ -1684,6 +1724,50 @@ describe('POST /api/v1/moderation-actions/:id/revert — EOS-keyed bans and exte
     expect(h.bridge.files.get(bansCfgPath(serverId))?.toString('utf-8')).toBe(gameLine);
   });
 
+  // Regression: when the verify read after a write differed (the game appended an unrelated line),
+  // the next attempt found no line left and answered ban_line_not_found, although the file and
+  // config_versions had already changed and the ban was gone.
+  it('reverts the ledger when a verify mismatch is followed by a read with no line left', async () => {
+    const serverId = await seedServer('Verify Mismatch Revert Server');
+    const targetEos = EOS.replace(/^0002/, '0008');
+    const targetId = await seedPlayer(testSteamId(977213), 'VerifyMismatchTarget', targetEos);
+    const targetLine = `N/A Banned:${targetEos}:0 //perma`;
+    const gameLine = `N/A Banned:${EOS}:0 //appended by the game after the write\n`;
+    h.bridge.files.set(bansCfgPath(serverId), Buffer.from(`${targetLine}\n`, 'utf-8'));
+    const actionId = await seedBan(targetId, serverId, { ban_length: '0', ban_subject: 'eos' });
+    const actual = await vi.importActual<typeof import('../../src/routes/server-configs.js')>(
+      '../../src/routes/server-configs.js',
+    );
+    vi.mocked(writeVersion).mockImplementationOnce(async (...args) => {
+      const written = await actual.writeVersion(...args);
+      h.bridge.files.set(bansCfgPath(serverId), Buffer.from(gameLine, 'utf-8'));
+      return written;
+    });
+
+    const res = await revert(actionId);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ removed_lines: 1 });
+    expect(writeVersion).toHaveBeenCalledTimes(1);
+    expect(h.bridge.files.get(bansCfgPath(serverId))?.toString('utf-8')).toBe(gameLine);
+    const [ban] = await h.db
+      .select({ revertedAt: moderationActions.revertedAt })
+      .from(moderationActions)
+      .where(eq(moderationActions.id, actionId));
+    expect(ban?.revertedAt).not.toBeNull();
+    const [unban] = await h.db
+      .select({ context: moderationActions.context })
+      .from(moderationActions)
+      .where(
+        and(eq(moderationActions.playerId, targetId), eq(moderationActions.actionType, 'unban')),
+      );
+    expect(unban?.context).toMatchObject({
+      removed_ban_lines: [targetLine],
+      reverted_action_ids: [actionId],
+    });
+    expect(unban?.context).not.toHaveProperty('ledger_only_reason');
+  });
+
   it('answers bans_cfg_conflict and keeps the ledger when the file keeps changing', async () => {
     const serverId = await seedServer('Busy File Revert Server');
     const targetEos = EOS.replace(/^0002/, '0007');
@@ -1770,6 +1854,7 @@ describe('POST /api/v1/moderation-actions/:id/revert — EOS-keyed bans and exte
       .from(moderationActions)
       .where(eq(moderationActions.playerId, targetId));
     expect(rows).toEqual([{ actionType: 'ban', revertedAt: null }]);
+    await expectRefusalLeftNoSuccessTrace(targetId);
   });
 
   it('reverts the ledger of an enforced external ban when the operator acknowledges it', async () => {
@@ -1797,6 +1882,16 @@ describe('POST /api/v1/moderation-actions/:id/revert — EOS-keyed bans and exte
     expect(unban?.context).toMatchObject({
       ledger_only_reason: 'acknowledged',
       ledger_only_ack_by: actorId,
+    });
+    const audit = await assertAuditRow(h, {
+      action: 'moderation.revert',
+      resource: 'player',
+      targetId,
+      statusCode: 200,
+    });
+    expect(audit.afterSnapshot).toMatchObject({
+      ledger_only_reason: 'acknowledged',
+      unbanned_in_game: null,
     });
   });
 
@@ -1842,6 +1937,7 @@ describe('POST /api/v1/moderation-actions/:id/revert — EOS-keyed bans and exte
 
     expect(res.statusCode).toBe(409);
     expect(res.json()).toEqual({ error: 'external_server_unban_unsupported' });
+    await expectRefusalLeftNoSuccessTrace(targetId);
   });
 
   it('still reverts a temporary ban on an external server once it has expired', async () => {
