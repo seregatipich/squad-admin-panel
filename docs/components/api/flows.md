@@ -13,7 +13,8 @@ client → POST /api/v1/servers/:id/install, WS …/install/ws
    │    /var/lib/squad-panel/configs/{uuid}/ServerConfig/, patch Rcon.cfg (password)
    │    and Server.cfg (display name), under the per-file config lock: keep unrecorded
    │    on-disk bytes as a `system` version (a re-install of a `failed` server), append the
-   │    baseline config_versions row × 19, then write the file
+   │    baseline config_versions row × 19, then write the file (Rcon.cfg with mode 0640, the
+   │    rest with the bridge default)
    ├─ ufw_rule add × 4 (game/query/beacon udp, RCON tcp)
    ├─ bridge.container_run with a structured spec
    └─ servers.status → 'running', WS resolves {ok:true}
