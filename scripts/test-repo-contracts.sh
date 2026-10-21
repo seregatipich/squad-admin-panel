@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # test-repo-contracts.sh — run the shell suites of the repository harness in one
-# go: the branch guard, the completion verifier, the pre-push checklist with real
-# gitleaks, and the migration lint. Every other script contract is a TypeScript
-# suite of `pnpm test:scripts`. The `checks` job in .github/workflows/ci.yml
-# calls this; locally: `bash scripts/test-repo-contracts.sh`.
+# go: the branch guard, the issue-skill hook, the completion verifier, the
+# pre-push checklist with real gitleaks, and the migration lint. Every other
+# script contract is a TypeScript suite of `pnpm test:scripts`. The `checks`
+# job in .github/workflows/ci.yml calls this; locally:
+# `bash scripts/test-repo-contracts.sh`.
 #
 # Every suite runs even after another failed, so one run reports every broken
 # contract; the failures are listed at the end and the exit status is 1 if there
@@ -18,6 +19,7 @@ cd "$scripts_dir/.."
 
 SUITES=(
   test-git-guard
+  test-issue-skill-hook
   test-verify-done
   test-pre-push-checklist
   test-migration-lint
