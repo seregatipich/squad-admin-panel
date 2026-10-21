@@ -12,9 +12,10 @@ import { createHash } from 'node:crypto';
  *   C) one cfg file missing from depot → the existing "creating empty"
  *      fallback still fires and does not crash seedConfigs.
  */
+import { BridgeError } from '@squad/bridge-client';
 import { adminsCfgSyncOutbox, configVersions, serverSettings, servers } from '@squad/db/schema';
 import { DEPOT_VOLUME_NAME } from '@squad/shared-config';
-import { eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { relaunchSidecar } from '../src/lib/rnsquadjs.js';
 import { INSTALL_HEARTBEAT_MS, markServerRunningAndEnqueue } from '../src/routes/server-install.js';
@@ -560,6 +561,108 @@ describe('server install depot seeding', () => {
       } finally {
         releaseDepot();
         bridge.depotUpdate = depotUpdate;
+      }
+    });
+  });
+
+  describe('G) re-installing a failed server keeps unrecorded disk bytes (#200, D2)', () => {
+    const depotRoot = '/opt/panel-data/depot';
+    const gameBans = '// Offline bans file\n76561198000000001:0 //banned by the game\n';
+
+    beforeEach(() => {
+      vi.stubEnv('PANEL_DEPOT_HOST_PATH', depotRoot);
+      seedDepotFiles(bridge, depotRoot);
+    });
+
+    /** A crash-looped server: `failed`, with a `Bans.cfg` the game appended to and the panel never recorded. */
+    async function createFailedServerWithGameBans(cookie: string) {
+      const serverId = await createServer(h, cookie);
+      await h.db.update(servers).set({ status: 'failed' }).where(eq(servers.id, serverId));
+      const bansPath = `/var/lib/squad-panel/configs/${serverId}/ServerConfig/Bans.cfg`;
+      bridge.files.set(bansPath, Buffer.from(gameBans, 'utf-8'));
+      return { serverId, bansPath };
+    }
+
+    function bansVersions(serverId: string) {
+      return h.db
+        .select()
+        .from(configVersions)
+        .where(and(eq(configVersions.serverId, serverId), eq(configVersions.filename, 'Bans.cfg')))
+        .orderBy(asc(configVersions.createdAt));
+    }
+
+    it('snapshots the game-written Bans.cfg as a system version before the depot default replaces it', async () => {
+      const cookie = await loginAs(h);
+      const { serverId, bansPath } = await createFailedServerWithGameBans(cookie);
+
+      await runInstallAndWaitForDone(h, cookie, serverId);
+
+      const versions = await bansVersions(serverId);
+      expect(versions.map((v) => v.content)).toEqual([gameBans, SYNTHETIC_CONTENTS['Bans.cfg']]);
+      expect(versions[0]).toMatchObject({
+        authorLabel: 'system',
+        message: 'snapshot of out-of-band disk content before overwrite',
+        parentVersionId: null,
+      });
+      expect(Buffer.from(versions[0]?.sha256 as Buffer).toString('hex')).toBe(
+        createHash('sha256').update(gameBans).digest('hex'),
+      );
+      expect(versions[1]?.parentVersionId).toBe(versions[0]?.id);
+      expect(bridge.files.get(bansPath)?.toString('utf-8')).toBe(SYNTHETIC_CONTENTS['Bans.cfg']);
+    });
+
+    it('records no snapshot when the disk bytes are already a version', async () => {
+      const cookie = await loginAs(h);
+      const { serverId } = await createFailedServerWithGameBans(cookie);
+      await h.db.insert(configVersions).values({
+        serverId,
+        filename: 'Bans.cfg',
+        content: gameBans,
+        sha256: createHash('sha256').update(gameBans).digest(),
+        authorLabel: 'system',
+        message: 'recorded earlier',
+      });
+
+      await runInstallAndWaitForDone(h, cookie, serverId);
+
+      const versions = await bansVersions(serverId);
+      expect(versions.map((v) => v.message)).toEqual([
+        'recorded earlier',
+        'initial install — SteamCMD depot default',
+      ]);
+    });
+
+    it('aborts the install and leaves the file alone when the disk read fails for another reason than not-found', async () => {
+      const cookie = await loginAs(h);
+      const { serverId, bansPath } = await createFailedServerWithGameBans(cookie);
+      const originalRead = bridge.fileRead;
+      bridge.fileRead = async (params) => {
+        if (params.path === bansPath) throw new BridgeError('timeout', 'bridge timeout');
+        return originalRead(params);
+      };
+      try {
+        const res = await h.app.inject({
+          method: 'POST',
+          url: `/api/v1/servers/${serverId}/install`,
+          headers: { cookie },
+        });
+        expect(res.statusCode, res.body).toBe(200);
+        const deadline = Date.now() + 8_000;
+        let terminal: { step: string; message: string } | undefined;
+        while (!terminal && Date.now() < deadline) {
+          terminal = h.app.installProgress
+            .snapshot(serverId)
+            .find((l) => l.step === 'done' || l.step === 'error');
+          if (!terminal) await new Promise((r) => setTimeout(r, 25));
+        }
+
+        expect(terminal).toMatchObject({ step: 'error', message: 'config_disk_unreadable' });
+        expect(bridge.files.get(bansPath)?.toString('utf-8')).toBe(gameBans);
+        expect(await bansVersions(serverId)).toEqual([]);
+        const [row] = await h.db.select().from(servers).where(eq(servers.id, serverId));
+        expect(row?.status).toBe('failed');
+      } finally {
+        bridge.fileRead = originalRead;
       }
     });
   });

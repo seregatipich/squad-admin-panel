@@ -188,6 +188,14 @@ export const ROTATION_FILES: readonly AllowedConfigFile[] = [
   'VoteConfig.cfg',
 ];
 
+/**
+ * Files an external process appends to while the server runs (the game writes a line to `Bans.cfg`
+ * on every `AdminBan`). The panel's stored version is never the whole truth for them, so the API
+ * refuses whole-file overwrites from stored content (drift revert, reset to the depot default,
+ * history restore) with `game_written_file`, and the web UI disables the matching controls.
+ */
+export const GAME_WRITTEN_FILES: readonly AllowedConfigFile[] = ['Bans.cfg'];
+
 export function configFileClass(
   name: AllowedConfigFile,
 ): 'hot_reload' | 'rotation' | 'requires_restart' {
