@@ -1,5 +1,6 @@
 import { type AddressInfo, createServer, type Server, type Socket } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { DiagEvent } from '@squad/diag';
 import { describe, expect, it, vi } from 'vitest';
 import {
   encodePacket,
@@ -142,5 +143,87 @@ describe('reconnect backoff after a session that authenticated and then dropped'
     }
 
     expect(announcedBackoffs(redis, baseTarget.serverId).slice(0, 3)).toEqual([30, 30, 30]);
+  }, 10_000);
+});
+
+describe('displaced server: another client keeps kicking the connection (#173)', () => {
+  function diagKinds(diag: { emit: ReturnType<typeof vi.fn> }): string[] {
+    return diag.emit.mock.calls.map((call) => (call[0] as DiagEvent).kind);
+  }
+
+  it('raises one rcon.displaced after three young connections and stops the per-cycle reconnect diag', async () => {
+    const { server, port } = await makeAuthThenDropServer(10);
+    const diag = { emit: vi.fn().mockResolvedValue(undefined) };
+    const supervisor = new RconSupervisor({
+      db: {} as never,
+      redis: makeRedis() as never,
+      log: makeLogger(),
+      diag,
+      initialBackoffMs: 20,
+      maxBackoffMs: 40,
+      stableConnectionMs: 60_000,
+      pollIntervalMs: 60_000,
+    });
+
+    try {
+      await supervisor.reconcile([{ ...baseTarget, port }]);
+      await vi.waitFor(
+        () =>
+          expect(
+            diagKinds(diag).filter((k) => k === 'rcon.connected').length,
+          ).toBeGreaterThanOrEqual(8),
+        { timeout: 5000 },
+      );
+    } finally {
+      await supervisor.stop();
+      await closeServer(server);
+    }
+
+    const kinds = diagKinds(diag);
+    expect(kinds.filter((k) => k === 'rcon.displaced')).toHaveLength(1);
+    // Only the first two cycles announced a reconnect; from the third young connection on it is silent.
+    expect(kinds.filter((k) => k === 'rcon.reconnect_attempt')).toHaveLength(2);
+    const [displaced] = diag.emit.mock.calls
+      .map((call) => call[0] as DiagEvent)
+      .filter((e) => e.kind === 'rcon.displaced');
+    expect(displaced).toMatchObject({
+      component: 'worker-rcon',
+      severity: 'warn',
+      serverId: baseTarget.serverId,
+      payload: { youngConnections: 3, stableConnectionMs: 60_000 },
+    });
+    // The redial itself never stops: that is what keeps the panel's monitoring alive.
+    expect(kinds.filter((k) => k === 'rcon.connected').length).toBeGreaterThanOrEqual(8);
+  }, 10_000);
+
+  it('does not raise rcon.displaced while connections stay up long enough', async () => {
+    const { server, port } = await makeAuthThenDropServer(150);
+    const diag = { emit: vi.fn().mockResolvedValue(undefined) };
+    const supervisor = new RconSupervisor({
+      db: {} as never,
+      redis: makeRedis() as never,
+      log: makeLogger(),
+      diag,
+      initialBackoffMs: 20,
+      maxBackoffMs: 40,
+      stableConnectionMs: 100,
+      pollIntervalMs: 60_000,
+    });
+
+    try {
+      await supervisor.reconcile([{ ...baseTarget, port }]);
+      await vi.waitFor(
+        () =>
+          expect(
+            diagKinds(diag).filter((k) => k === 'rcon.connected').length,
+          ).toBeGreaterThanOrEqual(5),
+        { timeout: 5000 },
+      );
+    } finally {
+      await supervisor.stop();
+      await closeServer(server);
+    }
+
+    expect(diagKinds(diag)).not.toContain('rcon.displaced');
   }, 10_000);
 });
