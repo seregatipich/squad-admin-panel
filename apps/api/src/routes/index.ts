@@ -70,6 +70,7 @@ import rolesRoutes from './roles.js';
 import seasonsRoutes from './seasons.js';
 import archiveRoutes from './server-archive.js';
 import serverConfigRoutes from './server-configs.js';
+import serverEffectiveAdminsRoutes from './server-effective-admins.js';
 import serverEffectiveBansRoutes from './server-effective-bans.js';
 import forceStopRoutes from './server-force-stop.js';
 import serverInstallRoutes from './server-install.js';
@@ -201,6 +202,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(publicBanlistRoutes);
   await app.register(remoteListsRoutes);
   await app.register(serverEffectiveBansRoutes);
+  await app.register(serverEffectiveAdminsRoutes);
   await app.register(configSnapshotRoutes);
   await app.register(steamRoutes);
   await app.register(discordAuthRoutes);
