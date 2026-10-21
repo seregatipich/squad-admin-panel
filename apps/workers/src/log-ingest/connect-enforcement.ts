@@ -10,6 +10,7 @@ import type { BannedNameRuleCache } from './banname/rules-cache.js';
 import { handleBannedNameEvent } from './banname/store.js';
 import type { ExternalBanCache } from './external-ban/cache.js';
 import { handleExternalBanConnect } from './external-ban/store.js';
+import { handleLedgerBanConnect } from './ledger-ban/store.js';
 import { handleVipExpiryWarnConnect } from './vip-expiry/warn.js';
 
 export interface EnforcementDeps {
@@ -23,8 +24,9 @@ export interface EnforcementDeps {
 
 /**
  * Runs the moderation handlers that react to a log event: alt-ban evasion,
- * banned name, banned IP, external ban and the VIP expiry warning for a
- * `player.connected`, and the ledger link of a `ban.observed`.
+ * banned name, banned IP, external ban, a panel ban held only by the published
+ * ban list and the VIP expiry warning for a `player.connected`, and the ledger
+ * link of a `ban.observed`.
  *
  * The handlers act on the live server (kicks, warnings) and write ledger rows,
  * so they run only for an event seen for the first time. A replayed log line
@@ -62,6 +64,9 @@ export async function enforceOnNewEvent(
   );
   handleExternalBanConnect(db, redis, externalBanCache, { serverId, event }).catch(
     failed('external-ban handling failed'),
+  );
+  handleLedgerBanConnect(db, redis, { serverId, event }).catch(
+    failed('ledger-ban handling failed'),
   );
   handleVipExpiryWarnConnect(db, redis, { serverId, event }).catch(
     failed('vip-expiry warn handling failed'),

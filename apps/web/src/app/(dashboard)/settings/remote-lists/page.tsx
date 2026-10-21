@@ -25,11 +25,15 @@ import {
 } from '@/components/ui';
 import { apiFetch, apiSend } from '@/lib/api';
 import { formatDateOrDash } from '@/lib/format';
+import type { ServerOption } from '@/lib/list-filters';
 import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
 
 const TOKENS_PATH = '/api/v1/remote-lists/tokens';
+const NO_SERVERS: ServerOption[] = [];
+/** Значение пункта «Все серверы» в списке серверов формы: токен без привязки. */
+const ALL_SERVERS = '';
 const POLL_MS = 30_000;
 
 type RemoteListKind = 'admins' | 'bans';
@@ -39,6 +43,9 @@ interface RemoteListToken {
   id: string;
   kind: RemoteListKind;
   label: string;
+  /** Сервер, к которому привязан токен; `null` — общий токен без привязки. */
+  server_id: string | null;
+  server_name: string | null;
   created_at: string;
   last_fetched_at: string | null;
   revoked_at: string | null;
@@ -49,6 +56,7 @@ interface CreatedRemoteListToken {
   id: string;
   kind: RemoteListKind;
   label: string;
+  server_id: string | null;
   token: string;
   url: string;
 }
@@ -80,7 +88,12 @@ export default function RemoteListsPage() {
     intervalMs: POLL_MS,
     enabled: canEdit,
   });
+  const serversList = useApiResource<{ items: ServerOption[] }>('/api/v1/servers', {
+    enabled: canEdit,
+  });
+  const servers = serversList.data?.items ?? NO_SERVERS;
   const [kind, setKind] = useState<RemoteListKind>('admins');
+  const [serverId, setServerId] = useState(ALL_SERVERS);
   const [label, setLabel] = useState('');
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<CreatedRemoteListToken | null>(null);
@@ -89,6 +102,7 @@ export default function RemoteListsPage() {
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const kindId = useId();
   const labelId = useId();
+  const serverSelectId = useId();
 
   const tokens = list.data ?? [];
 
@@ -104,7 +118,11 @@ export default function RemoteListsPage() {
     try {
       const response = await apiFetch<CreatedRemoteListToken>(TOKENS_PATH, {
         method: 'POST',
-        json: { kind, label: trimmedLabel },
+        json: {
+          kind,
+          label: trimmedLabel,
+          ...(serverId === ALL_SERVERS ? {} : { server_id: serverId }),
+        },
       });
       setCreated(response);
       setLabel('');
@@ -148,7 +166,7 @@ export default function RemoteListsPage() {
     <>
       <PageHeader
         title="Списки для серверов"
-        subtitle="Игровой сервер сам скачивает списки админов и банов с панели по ссылке с токеном, поэтому панель не пишет Admins.cfg и Bans.cfg. Один токен открывает один список; заведите по токену на сервер, чтобы отзывать их по отдельности."
+        subtitle="Игровой сервер сам скачивает списки админов и банов с панели по ссылке с токеном, поэтому панель не пишет Admins.cfg и Bans.cfg. Один токен открывает один список; заведите по токену на сервер, чтобы отзывать их по отдельности. Токен, привязанный к серверу, отдаёт только баны, выданные на этом сервере, а по его последнему запросу видно, что сервер действительно скачивает список (список админов общий для панели: привязка лишь запоминает, какой сервер его скачивает). Токен без привязки отдаёт баны всех серверов."
         backHref="/settings"
         backLabel="К настройкам"
       />
@@ -217,6 +235,24 @@ export default function RemoteListsPage() {
                       <option value="bans">Баны — RemoteBanListHosts.cfg</option>
                     </Select>
                   </FieldRow>
+                  <FieldRow
+                    label="Сервер"
+                    htmlFor={serverSelectId}
+                    hint="Привязанный токен отдаёт только баны, выданные на этом сервере. Привязка нужна и для переключателей в настройках сервера: они действуют, пока сервер скачивает список."
+                  >
+                    <Select
+                      id={serverSelectId}
+                      value={serverId}
+                      onChange={(e) => setServerId(e.target.value)}
+                    >
+                      <option value={ALL_SERVERS}>Все серверы (общий список)</option>
+                      {servers.map((server) => (
+                        <option key={server.id} value={server.id}>
+                          {server.display_name ?? server.slug ?? server.id.slice(0, 8)}
+                        </option>
+                      ))}
+                    </Select>
+                  </FieldRow>
                   <FieldRow label="Подпись" htmlFor={labelId}>
                     <TextInput
                       id={labelId}
@@ -241,7 +277,7 @@ export default function RemoteListsPage() {
             />
             {me === null || list.loading ? (
               <div className="p-3">
-                <SkeletonTable rows={3} cols={6} label="Загрузка списка токенов" />
+                <SkeletonTable rows={3} cols={7} label="Загрузка списка токенов" />
               </div>
             ) : tokens.length === 0 ? (
               <EmptyState
@@ -254,6 +290,7 @@ export default function RemoteListsPage() {
                   <tr>
                     <Th>Список</Th>
                     <Th>Подпись</Th>
+                    <Th>Сервер</Th>
                     <Th>Создан</Th>
                     <Th>Последний запрос</Th>
                     <Th>Статус</Th>
@@ -269,6 +306,9 @@ export default function RemoteListsPage() {
                         <Badge size="sm">{KIND_INFO[token.kind].label}</Badge>
                       </Td>
                       <Td>{token.label}</Td>
+                      <Td className="text-xs text-ink-3">
+                        {token.server_id ? (token.server_name ?? token.server_id) : 'все серверы'}
+                      </Td>
                       <Td className="text-xs text-ink-3">{formatDateOrDash(token.created_at)}</Td>
                       <Td className="text-xs text-ink-3">
                         {formatDateOrDash(token.last_fetched_at, 'не запрашивался')}

@@ -1,3 +1,4 @@
+import { resolveBanEnforcement } from '@squad/db';
 import {
   bannedIpRules,
   bannedNameRules,
@@ -381,6 +382,13 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
           .filter((id): id is string => id !== null),
       );
 
+      // One lookup for the whole batch: it is the same server for every target, and a lookup per
+      // target would sit before each RCON command inside the time budget below.
+      const banEnforcement =
+        actionType === 'ban' && banSubject !== 'nick' && banSubject !== 'ip'
+          ? await resolveBanEnforcement(app.db, server.id, new Date())
+          : undefined;
+
       const bulkGroup = uuidv7();
       const bulkSize = playerIds.length;
       const deadline = Date.now() + BULK_DEADLINE_MS;
@@ -454,6 +462,7 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
               reason,
               banLength,
               banTarget: banSubject === 'eos' ? 'eos' : banSubject === 'steam' ? 'steam' : 'auto',
+              banEnforcement,
               actorPlayerId: actor.playerId,
               actorName: actor.canonicalName,
               source: 'live_players',

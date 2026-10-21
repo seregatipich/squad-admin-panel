@@ -18,27 +18,65 @@ Facts about the game side were read from a production server's configs and `Squa
 2. The page shows the ready URL (`.../api/v1/public/remote-lists/admins.cfg?token=...`) once, with a copy button and a warning. It is held in the browser's memory only until you dismiss it or leave the page; the panel stores only a hash, so a lost URL means a new token.
 3. Put the URL on its own line in the server's config file named in the banner.
 
-The table lists every token with its list, label, creation time, **last request** (empty means "never fetched": the server is not pulling it yet) and state. «Отозвать» asks for confirmation and then revokes the token; the next fetch with it gets `404`.
+The create form has an optional **server** (default «Все серверы (общий список)»). A token **bound to a server** publishes only what that server needs (see [Binding a token to a server](#binding-a-token-to-a-server)); an unbound token is the original, panel-wide one.
+
+The table lists every token with its list, server, label, creation time, **last request** (empty means "never fetched": the server is not pulling it yet) and state. «Отозвать» asks for confirmation and then revokes the token; the next fetch with it gets `404`.
 
 The same in the API:
 
 ```bash
 curl -X POST -H "Authorization: Bearer $PANEL_API_TOKEN" -H 'Content-Type: application/json' \
-     -d '{"kind":"admins","label":"Training server"}' \
+     -d '{"kind":"bans","label":"Training server","server_id":"<server uuid>"}' \
      "$PANEL_PUBLIC_URL/api/v1/remote-lists/tokens"
 ```
 
 The response carries the ready URL. It is shown **once**; only a hash is stored. A token opens exactly one kind, so one leaked URL does not expose the other list. Use one token per server so a single one can be revoked.
 
-- `GET /api/v1/remote-lists/tokens` lists tokens with `last_fetched_at` (is the server really pulling it?) and `revoked_at`.
+- `GET /api/v1/remote-lists/tokens` lists tokens with `server_id`, `server_name`, `last_fetched_at` (is the server really pulling it?) and `revoked_at`.
 - `DELETE /api/v1/remote-lists/tokens/:id` revokes a token; the next fetch gets `404`.
 
 ## What is served
 
 - `admins.cfg`: the `Group=` / `Admin=` lines the panel builds for the managed segment of `Admins.cfg` (same generator, `buildManagedSegmentBody`), so a role or assignment change reaches the server on the next 5-minute fetch.
-- `bans.cfg`: every active panel ban as `<id>:<unix expiry> //reason` (`0` = permanent), one line per id, so a player known by both a SteamID64 and an EOS id gets two lines and an EOS-only ban is listed too. The game accepts the bare SteamID64 and EOS forms, the `Banned:<id>:<expiry>` form and absolute expiries, and ignores a line whose expiry has passed (tested on Training). Expired and reverted bans are not listed.
+- `bans.cfg`: every active panel ban (of the bound server only, for a bound token; see [Binding a token to a server](#binding-a-token-to-a-server)) as `<id>:<unix expiry> //reason` (`0` = permanent), one line per id, so a player known by both a SteamID64 and an EOS id gets two lines and an EOS-only ban is listed too. The game accepts the bare SteamID64 and EOS forms, the `Banned:<id>:<expiry>` form and absolute expiries, and ignores a line whose expiry has passed (tested on Training). Expired and reverted bans are not listed.
 
 Both bodies use CRLF line endings, send `ETag` and answer `304` to `If-None-Match`. The endpoint is rate-limited to 120 fetches per minute per IP and answers `503` if Redis is down. Every rejection (unknown, revoked, wrong list kind) is the same `404`.
+
+## Binding a token to a server
+
+`remote_list_tokens.server_id` (nullable, added by migration `0162_remote_list_server_binding`; `ON DELETE CASCADE`) binds a token to the one server that pulls it. What the binding changes depends on the list, because of how the panel's data is scoped:
+
+- **Bans are per server in the ledger.** `moderation_actions.server_id` records where a ban was issued. A **bound `bans` token publishes only the bans issued on that server**; an unbound token publishes the bans of every server (the original behaviour, and what the public ban list does). Bans whose server was deleted (`server_id` null) appear only on unbound tokens. A ban issued on one server therefore does not reach another server's bound list; use an unbound token (or one per server plus a ban on each server) when a ban must apply everywhere.
+- **Admins are panel-wide.** Roles and admins have no server in the schema, so a **bound `admins` token serves the same list as an unbound one**. The binding only records which server pulls it.
+- **`last_fetched_at` of a bound token is the evidence that a server pulls the list.** An unbound token cannot say who fetched it, so only bound tokens count. A server counts as *pulling* the admin list when a bound, active token was fetched within 10 minutes (two of the game's 5-minute fetches), and as pulling the ban list within 3 hours (the game fetches bans at each match start, 30-55 minutes apart on production). `GET /api/v1/servers/:id/remote-lists` returns this per list as `pulling`, `last_fetched_at` and `token_count`.
+
+## Letting the panel stop writing the game files (opt-in, off by default)
+
+Serving the lists does not by itself change what the panel writes. Two per-server switches do, and **both default to off** (`servers.admins_via_remote_list`, `servers.bans_via_remote_list`; `GET|PUT /api/v1/servers/:id/remote-lists`, `config:edit`, audit action `server.remote_lists.update`; UI: the server's **Настройки** page, section «Списки админов и банов с панели»).
+
+> **Risk to read before switching on the bans switch (S6, [#196](https://github.com/seregatipich/squad-admin-panel/issues/196)).** A match start whose list fetch fails makes the game load **0 bans**, which lifts every ban that lives only in the list for that match (verified on Training: `ConnectionError`, `Loaded 0 Unique Bans`, the banned player joined). A panel or URL outage at a match start therefore silently unbans everyone who is banned only through the list. The panel mitigates, but cannot remove, this: it kicks a reconnecting banned player (below), and the switch acts only while the server was seen pulling. Keep the endpoint as available as the game server and watch the token's `last_fetched_at` against the last match start. If you cannot accept that risk, leave the switch off: the panel then keeps writing `Bans.cfg` through `AdminBan`.
+
+- **«Admins»: `admins_via_remote_list`.** While on and the server is pulling the admin list, `config-sync` neither reads nor writes the managed segment of `Admins.cfg` (the sync result is `skipped`, the status key reads `unknown` so no stale drift banner stays, and the `AdminReloadServerConfig` after a role change still runs, which makes the game re-fetch the list at once). When the server stops pulling (no fetch of a bound admins token within 10 minutes) the segment is written again, so a broken URL falls back to the file. Keep it off for a server whose RNSquadJS sidecar reads only the local `Admins.cfg`.
+- **«Bans»: `bans_via_remote_list`.** While on and the server is pulling the ban list, a panel ban is **a ledger row plus `AdminKick` now plus the entry in the published list**, with no `AdminBan` and so no line in `Bans.cfg` that the panel would have to remove. Every ban row records `context.enforced_via` (`remote_list` or `bans_cfg`). Otherwise (switch off, or the server not seen pulling) the ban is sent as `AdminBan` as before.
+  - **Reconnecting before the next match start.** The game applies the list at match start, so `worker-log-ingest` kicks a connecting player who has a panel ban in force on that server with `enforced_via = remote_list` (`handleLedgerBanConnect`, RCON `AdminKick`, 60-second cooldown per player). This is the safety net for the S6 gap too, but it needs a log source for the server (external servers: [#175](https://github.com/seregatipich/squad-admin-panel/issues/175)).
+  - **Unban.** A ban held only by the list has no file line: the revert route reverts the ledger without reading or writing `Bans.cfg`, on a container and on an external server alike (no `409`), and answers `ledger_only_reason: 'remote_list'`, `unbanned_in_game: null`. The entry leaves the published list at once; the game drops the ban at its next match start (verified on Training, E2/RL-5). If the player also has a file-held ban (`bans_cfg`, or a row without `enforced_via`) in force, the usual file logic applies to it.
+  - **An offline player cannot be banned this way**: `AdminKick` needs the player on the server, like `AdminBan` (E7).
+
+## Effective bans of a server
+
+`GET /api/v1/servers/:id/bans/effective` (`player:view`; UI: the server's **Настройки** page) lists the bans a server enforces, read-only, without reading any game file and without a table of its own. It combines:
+
+- the **ledger**: unreverted `ban` rows of the server that are still in force (`isBanInForce`);
+- the game's own log lines kept as events, `ban.observed` (an `AdminBan` by anyone) and `ban.join_refused`, for the last 90 days;
+- the fetches of the ban-list tokens bound to the server.
+
+Per entry: `state` is `enforced` (the game applied it: its `ADMIN COMMAND` line was linked to the row, or, for a list-held ban, a bound token was fetched after the ban was made), `ledger_only` (the ledger says banned and nothing shows the game applied it yet) or `unmanaged` (the game logged a ban no ledger row explains: an in-game admin, another tool). `provenance` is `panel` or `unmanaged`; `enforced_via` is `bans_cfg`, `remote_list` or `null`. An unmanaged ban is never published in the list and is never turned into a ledger row.
+
+What it cannot know, stated in the response and the UI: `log_observation` is `container`, `ssh` or `none`; with `none` (an external server without a log source) bans issued in game are invisible. The log shows a ban being made, not a line removed from `Bans.cfg` by hand, so an unmanaged ban stays listed until its expiry or until its event leaves the 90-day window (a permanent in-game ban older than that drops out of the view, which does not mean the game lifted it). Reconciliation and adoption of unmanaged bans (#196 phase 4) are not built.
+
+## One rule for "ban in force"
+
+A ledger ban never gets a `reverted_at` when it runs out, so every reader applies the same function, `isBanInForce(context, createdAt, now)` of `@squad/shared-config` (`ban-length.ts`): the ban is permanent, or `context.expires_at` (when the row has that key) or else `context.ban_length` + `created_at` lies in the future; a damaged `expires_at` counts as permanent. It is used by the published lists (`buildBanlistEntries`, and its SQL prefilter in `loadPublishableBanRows` mirrors it), the unban, the bans drift report, the player-card active-ban list and summary (`loadModerationBanStates`), the history flag `in_force`, the alt-ban warnings and the alt-evasion signal in `worker-log-ingest`, the external-ban duplicate check, the join-time kick and the effective-bans view. ban-sync reads external feeds, not the ledger, and the web reads `in_force` from the API, so neither has a rule of its own.
 
 ## Seeing what the game applies
 
@@ -54,7 +92,7 @@ Both appear in the events journal (kinds «Бан зафиксирован в л
 - A new ban reaches the game at the **next match start**: `AdminReloadServerConfig` re-fetches the admin list but not the ban lists (tested on Training). At that match start the game itself kicks a connected player whose id is in a remote list (`Kicking player: <name> ; Reason = `, empty reason, about 30 s after the list load; tested on Training with one player). Until then the list does nothing, so kick the player right away (RCON `AdminKick`) if the ban must act at once, and keep the kick-on-join enforcement of `worker-log-ingest` for players who connect between a ban and the next list load.
 - **An unreachable list lifts its bans.** When the URL answered 404, an empty body or too slowly at a match start, the game logged `Loaded 0 Unique Bans from Remote List` (tested on Training). Plan for the panel being down at a match start: the join-time enforcement above is the intended safety net (not exercised in S6: Training has no log source), and the list should be served from the most available endpoint you have. Removing the URL (or the entry) is a complete unban at the next match start (tested: after the URL was removed and a match restarted the list loaded 0 bans and the player joined). A *failed* fetch does the same to bans already in memory: with the panel's list loaded and its ban in force, a match start whose fetch failed (`ConnectionError`) loaded 0 bans and the banned player joined ([S6](#panel-driven-checks-on-training-2026-10-21)). Every ban that lives only in the panel's list is lifted for that match, so keep the list endpoint as available as the game server itself and watch `last_fetched_at` of each token against the last match start.
 - The admin list is read about every 5 minutes; a group name with a space or a `#` and an EOS-id admin were counted as loaded (4 of 4), but whether their permissions resolve was not checked. The panel only emits group names without spaces or `#`.
-- RNSquadJS reads only the local `Admins.cfg`. A server with the sidecar keeps the config-sync segment until the sidecar can read the remote list.
+- RNSquadJS reads only the local `Admins.cfg`. A server with the sidecar keeps the config-sync segment (leave `admins_via_remote_list` off) until the sidecar can read the remote list.
 - The URL is a credential: it ends up in the game's logs and config files. Keep the config file's permissions tight, revoke and recreate the token if the file leaks.
 
 ## What the game does with the local `Bans.cfg` (Training experiments, 2026-10-19)

@@ -16,5 +16,6 @@ export * from './leaderboard/season.js';
 export * from './presence/daily.js';
 export * from './presence/primetime.js';
 export * from './presence/sessions.js';
+export * from './remote-lists.js';
 export * from './schema/index.js';
 export * from './statistics/daily.js';

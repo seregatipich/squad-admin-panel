@@ -7,7 +7,7 @@ import {
   players,
   servers,
 } from '@squad/db/schema';
-import { isValidBanLength, PANEL_CONFIGS_ROOT } from '@squad/shared-config';
+import { isBanInForce, isValidBanLength, PANEL_CONFIGS_ROOT } from '@squad/shared-config';
 import { and, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
@@ -16,7 +16,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { removeBanLines } from '../lib/bans-cfg.js';
 import { isFileNotFoundError } from '../lib/bridge-file-errors.js';
-import { isBanInForce, loadModerationBanStates } from '../lib/moderation-ban-state.js';
+import { loadModerationBanStates } from '../lib/moderation-ban-state.js';
 import {
   enforceModerationAction,
   markBansReverted,
@@ -110,6 +110,10 @@ function serializeActionRow(row: ModerationActionApiRow, evidence: EvidenceItem[
     report_id: row.reportId,
     created_at: row.createdAt.toISOString(),
     reverted_at: row.revertedAt?.toISOString() ?? null,
+    in_force: BAN_ACTION_TYPES.includes(row.actionType)
+      ? row.revertedAt === null &&
+        isBanInForce((row.context ?? {}) as Record<string, unknown>, row.createdAt, Date.now())
+      : null,
     server: row.serverId ? { id: row.serverId, name: row.serverName } : null,
     author: row.authorPlayerId
       ? { kind: 'player' as const, id: row.authorPlayerId, name: row.authorName }
@@ -236,7 +240,7 @@ export interface UnbanPlayerParams {
 }
 
 /** Why an unban reverted the ledger without removing a `Bans.cfg` line. */
-export type LedgerOnlyReason = 'expired' | 'acknowledged';
+export type LedgerOnlyReason = 'expired' | 'acknowledged' | 'remote_list';
 
 /** Outcome of {@link unbanPlayerOnServer}. */
 export type UnbanPlayerResult =
@@ -278,6 +282,12 @@ interface ActiveBanState {
    */
   enforced: boolean;
   /**
+   * Whether an enforced ban lives in `Bans.cfg` (issued with `AdminBan`, or before the ledger
+   * recorded `enforced_via`). `false` while `enforced` is `true` means every enforced ban is held
+   * only by the panel's published list, so there is no line to remove.
+   */
+  enforcedViaFile: boolean;
+  /**
    * The identifiers the bans were issued against (`context.target`). The player row may have
    * gained or changed an id since, so these are matched against `Bans.cfg` besides the current
    * ids. A row without the key contributes nothing.
@@ -310,11 +320,17 @@ async function loadActiveBanState(
     context: (row.context ?? {}) as Record<string, unknown>,
     createdAt: row.createdAt,
   }));
-  const enforced = bans.some(({ context, createdAt }) => isBanInForce(context, createdAt, now));
+  const enforcedBans = bans.filter(({ context, createdAt }) =>
+    isBanInForce(context, createdAt, now),
+  );
+  const enforced = enforcedBans.length > 0;
+  const enforcedViaFile = enforcedBans.some(
+    ({ context }) => context.enforced_via !== 'remote_list',
+  );
   const targets = bans.flatMap(({ context }) =>
     typeof context.target === 'string' && context.target !== '' ? [context.target] : [],
   );
-  return { enforced, targets };
+  return { enforced, enforcedViaFile, targets };
 }
 
 /**
@@ -358,6 +374,12 @@ async function readBansCfg(app: FastifyInstance, path: string): Promise<string |
  * `unban` row. A player with no id at all (neither a current id nor a recorded
  * `context.target`) has no representable `Bans.cfg` line, so only the ledger is
  * updated.
+ *
+ * A ban issued while the server pulled the panel's ban list (`context.enforced_via =
+ * 'remote_list'`, see `enforceModerationAction`) has no line in `Bans.cfg`: when every ban in
+ * force is of that kind, no file is read or written, external server or not, and the ledger is
+ * reverted with `ledgerOnlyReason` `remote_list`. The entry leaves the published list at once
+ * and the game drops it at its next match start.
  *
  * An external server's `Bans.cfg` is not reachable from the panel (the bridge
  * only serves files of panel-hosted servers), so an enforced ban there cannot
@@ -407,7 +429,12 @@ export async function unbanPlayerOnServer(
     .where(eq(servers.id, serverId))
     .limit(1);
   const external = server?.runtime === 'external';
-  const { enforced, targets } = await loadActiveBanState(app, params.playerId, serverId);
+  const { enforced, enforcedViaFile, targets } = await loadActiveBanState(
+    app,
+    params.playerId,
+    serverId,
+  );
+  const heldOnlyByRemoteList = enforced && !enforcedViaFile;
   const playerIds = [
     ...new Set(
       [identity.steamId64, identity.eosId, ...targets].filter(
@@ -415,12 +442,14 @@ export async function unbanPlayerOnServer(
       ),
     ),
   ];
-  if (external) {
+  if (heldOnlyByRemoteList) {
+    ledgerOnlyReason = 'remote_list';
+  } else if (external) {
     if (enforced && !acknowledged) return { ok: false, error: 'external_server_unban_unsupported' };
     ledgerOnlyReason = enforced ? 'acknowledged' : 'expired';
   }
 
-  if (playerIds.length > 0 && !external) {
+  if (playerIds.length > 0 && !external && !heldOnlyByRemoteList) {
     const path = bansCfgPath(serverId);
     let conflict = true;
     for (let attempt = 1; attempt <= MAX_BANS_CFG_ATTEMPTS; attempt++) {
@@ -564,6 +593,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
       if (actionType) conditions.push(eq(moderationActions.actionType, actionType));
       if (serverId) conditions.push(eq(moderationActions.serverId, serverId));
       if (activeBans) {
+        // Expired temporary bans keep `reverted_at IS NULL`; `isBanInForce` drops them below.
         conditions.push(
           inArray(moderationActions.actionType, BAN_ACTION_TYPES),
           isNull(moderationActions.revertedAt),
@@ -575,7 +605,13 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         );
       }
 
-      const rows = await fetchActionRows(app, and(...conditions), limit);
+      const fetched = await fetchActionRows(app, and(...conditions), limit);
+      const now = Date.now();
+      const rows = activeBans
+        ? fetched.filter((row) =>
+            isBanInForce((row.context ?? {}) as Record<string, unknown>, row.createdAt, now),
+          )
+        : fetched;
       const evidenceByAction = await loadEvidenceForActions(
         app,
         rows.map((row) => row.id),

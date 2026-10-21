@@ -6,6 +6,7 @@ const handlers = vi.hoisted(() => ({
   bannedName: vi.fn(),
   bannedIp: vi.fn(),
   externalBan: vi.fn(),
+  ledgerBan: vi.fn(),
   vipWarn: vi.fn(),
 }));
 
@@ -23,6 +24,9 @@ vi.mock('../../src/log-ingest/banip/store.js', () => ({
 }));
 vi.mock('../../src/log-ingest/external-ban/store.js', () => ({
   handleExternalBanConnect: handlers.externalBan,
+}));
+vi.mock('../../src/log-ingest/ledger-ban/store.js', () => ({
+  handleLedgerBanConnect: handlers.ledgerBan,
 }));
 vi.mock('../../src/log-ingest/vip-expiry/warn.js', () => ({
   handleVipExpiryWarnConnect: handlers.vipWarn,
@@ -173,6 +177,22 @@ describe('enforceOnNewEvent', () => {
     );
 
     for (const handler of Object.values(handlers)) expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('logs a failing ledger-ban handler without blocking the others', async () => {
+    const deps = makeDeps();
+    handlers.ledgerBan.mockRejectedValue(new Error('ledger down'));
+
+    await enforceOnNewEvent(deps, SERVER_ID, envelope('player.connected'), Promise.resolve(true));
+    await vi.waitFor(() =>
+      expect(deps.log.error).toHaveBeenCalledWith(
+        { err: 'ledger down' },
+        'ledger-ban handling failed',
+      ),
+    );
+
+    expect(handlers.externalBan).toHaveBeenCalledTimes(1);
+    expect(handlers.vipWarn).toHaveBeenCalledTimes(1);
   });
 
   it('logs a failing handler without blocking the others', async () => {

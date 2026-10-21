@@ -48,7 +48,7 @@ import {
   sendUnban,
   UNBAN_ACKNOWLEDGE_LABEL,
   UNBAN_ACKNOWLEDGE_REQUIRED_TEXT,
-  UNBAN_NOT_IN_GAME_NOTICE,
+  type UnbanNotice,
 } from './player-card-helpers';
 import { ChatPanel, CombatPanel, HistoryPanel, JoinsPanel } from './player-card-panels';
 import { activeBansPath, PRESENCE_DEFAULT_RANGE, presenceDailyPath } from './player-card-prefetch';
@@ -206,7 +206,7 @@ function PlayerCard({
   // Отказ «строки бана нет» оператор снимает явным подтверждением; без отказа флажка нет.
   const [unbanAcknowledgeNeeded, setUnbanAcknowledgeNeeded] = useState(false);
   const [unbanAcknowledged, setUnbanAcknowledged] = useState(false);
-  const [unbanNotInGame, setUnbanNotInGame] = useState(false);
+  const [unbanNotice, setUnbanNotice] = useState<UnbanNotice | null>(null);
   const tabsId = useId();
   const canFlags = panelPermissions.includes('player:set_flags');
   const canViewEvents = panelPermissions.includes('events:view');
@@ -298,7 +298,7 @@ function PlayerCard({
     // на 30 с, поэтому кэш игрока сбрасывается и до запроса, и после него.
     invalidateReadCache(`/api/v1/players/${playerId}`);
     try {
-      setUnbanNotInGame(await sendUnban(activeBan.id, trimmed, unbanAcknowledgeNeeded));
+      setUnbanNotice(await sendUnban(activeBan.id, trimmed, unbanAcknowledgeNeeded));
       setUnbanOpen(false);
       setUnbanReason('');
     } catch (unbanErr) {
@@ -572,7 +572,7 @@ function PlayerCard({
                 onClick={() => {
                   setUnbanAcknowledgeNeeded(false);
                   setUnbanAcknowledged(false);
-                  setUnbanNotInGame(false);
+                  setUnbanNotice(null);
                   setUnbanOpen(true);
                 }}
               >
@@ -607,12 +607,12 @@ function PlayerCard({
             }
           />
         ) : null}
-        {unbanNotInGame ? (
+        {unbanNotice ? (
           <InlineBanner
             tone="warn"
-            title={UNBAN_NOT_IN_GAME_NOTICE.title}
-            description={UNBAN_NOT_IN_GAME_NOTICE.description}
-            onDismiss={() => setUnbanNotInGame(false)}
+            title={unbanNotice.title}
+            description={unbanNotice.description}
+            onDismiss={() => setUnbanNotice(null)}
             dismissLabel="Скрыть предупреждение"
           />
         ) : null}

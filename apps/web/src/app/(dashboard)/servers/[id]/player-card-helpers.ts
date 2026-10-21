@@ -58,6 +58,8 @@ export interface ModerationActionRow {
   action_type: string;
   reason: string | null;
   server: { id: string; name: string } | null;
+  /** Бан ещё действует (не отменён и не истёк); `null` у не-банов, нет ключа у старого API. */
+  in_force?: boolean | null;
 }
 
 export interface ActiveBan {
@@ -71,7 +73,8 @@ export interface ActiveBan {
  * Выбирает бан для разбана из ответа `?active_bans=true`: бан сервера, с
  * ростера которого открыта карточка, иначе самый свежий из остальных.
  *
- * @param actions Действующие баны игрока, новые первыми.
+ * @param actions Баны игрока из `?active_bans=true`, новые первыми; истёкшие (`in_force: false`)
+ *   пропускаются.
  * @param serverId Сервер открытой страницы.
  * @returns Бан или `null`, когда действующих банов нет.
  */
@@ -79,7 +82,8 @@ export function pickActiveBan(
   actions: readonly ModerationActionRow[] | undefined,
   serverId: string,
 ): ActiveBan | null {
-  const bans = actions ?? [];
+  // Истёкший временный бан остаётся без `reverted_at`; новый API помечает его `in_force: false`.
+  const bans = (actions ?? []).filter((action) => action.in_force !== false);
   const ban = bans.find((action) => action.server?.id === serverId) ?? bans[0];
   if (!ban) return null;
   return {
@@ -152,6 +156,22 @@ export const UNBAN_NOT_IN_GAME_NOTICE = {
     'Строка удалена из Bans.cfg, но игра читает файл только при запуске сервера и при старте каждого матча (проверено на Training): перезагрузка конфига бан не снимает. Бан действует до старта следующего матча; перезапускать сервер не нужно (проверено на Training).',
 };
 
+/** Плашка «бан снят, но игра применит это позже» после разбана. */
+export interface UnbanNotice {
+  title: string;
+  description: string;
+}
+
+/**
+ * Плашка для бана, который держался только в списке, публикуемом панелью (`Bans.cfg` не правился):
+ * запись уже убрана из списка, игра загрузит список при старте следующего матча.
+ */
+export const UNBAN_REMOTE_LIST_NOTICE: UnbanNotice = {
+  title: 'Бан убран из списка панели; игра применит это при старте матча',
+  description:
+    'Этот бан держался только в списке, который сервер скачивает с панели, поэтому Bans.cfg не правился. Запись уже убрана из списка; игра загрузит список при старте следующего матча и тогда снимет бан. Перезапускать сервер не нужно.',
+};
+
 /** Ответ `POST /api/v1/moderation-actions/:id/revert` в той части, что читает интерфейс. */
 interface UnbanResponse {
   /**
@@ -159,6 +179,8 @@ interface UnbanResponse {
    * матча, перезагрузка конфига бан не снимает); `null` — файл не правился (отмечен только журнал).
    */
   unbanned_in_game?: boolean | null;
+  /** `remote_list`: бан держался только в списке панели, файл не правился. */
+  ledger_only_reason?: string | null;
 }
 
 /**
@@ -168,20 +190,23 @@ interface UnbanResponse {
  * @param reason Причина разбана (обязательна для API).
  * @param acknowledgeLedgerOnly Оператор подтвердил, что строки в файле нет: бан отмечается
  *   снятым только в журнале.
- * @returns `true`, если строка удалена из файла (`unbanned_in_game` не `null`): игра применит
- *   снятие при следующем старте матча, поэтому разбан нельзя показывать как обычный успех.
+ * @returns плашку, если игра применит снятие не сразу и разбан нельзя показывать как обычный
+ *   успех: {@link UNBAN_NOT_IN_GAME_NOTICE}, когда строка удалена из файла (`unbanned_in_game`
+ *   не `null`), и {@link UNBAN_REMOTE_LIST_NOTICE}, когда бан держался только в списке панели
+ *   (`ledger_only_reason: 'remote_list'`); `null`, когда отмечен только журнал.
  * @throws {ApiError} API отказал; текст — {@link describeUnbanError}.
  */
 export async function sendUnban(
   actionId: string,
   reason: string,
   acknowledgeLedgerOnly: boolean,
-): Promise<boolean> {
+): Promise<UnbanNotice | null> {
   const response = await apiFetch<UnbanResponse>(`/api/v1/moderation-actions/${actionId}/revert`, {
     method: 'POST',
     json: acknowledgeLedgerOnly ? { reason, acknowledge_ledger_only: true } : { reason },
   });
-  return typeof response?.unbanned_in_game === 'boolean';
+  if (response?.ledger_only_reason === 'remote_list') return UNBAN_REMOTE_LIST_NOTICE;
+  return typeof response?.unbanned_in_game === 'boolean' ? UNBAN_NOT_IN_GAME_NOTICE : null;
 }
 
 const MARK_ERROR_TEXT: Record<string, string> = {
