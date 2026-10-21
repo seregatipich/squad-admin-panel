@@ -666,4 +666,38 @@ describe('server install depot seeding', () => {
       }
     });
   });
+
+  describe('H) Rcon.cfg is seeded owner/group-only (#236)', () => {
+    const depotRoot = '/opt/panel-data/depot';
+
+    beforeEach(() => {
+      vi.stubEnv('PANEL_DEPOT_HOST_PATH', depotRoot);
+      seedDepotFiles(bridge, depotRoot);
+    });
+
+    it('writes Rcon.cfg with mode 0640 and every other seeded file with the bridge default', async () => {
+      const cookie = await loginAs(h);
+      const serverId = await createServer(h, cookie);
+      const originalWrite = bridge.fileAtomicWrite;
+      const writes = vi.fn(originalWrite);
+      bridge.fileAtomicWrite = writes;
+      try {
+        await runInstallAndWaitForDone(h, cookie, serverId);
+      } finally {
+        bridge.fileAtomicWrite = originalWrite;
+      }
+
+      const destDir = `/var/lib/squad-panel/configs/${serverId}/ServerConfig`;
+      const seeded = writes.mock.calls
+        .map(([params]) => params)
+        .filter((params) => params.path.startsWith(`${destDir}/`));
+      expect(seeded).toHaveLength(Object.keys(SYNTHETIC_CONTENTS).length);
+      expect(seeded.find((params) => params.path === `${destDir}/Rcon.cfg`)?.mode).toBe(0o640);
+      expect(
+        seeded.filter(
+          (params) => params.path !== `${destDir}/Rcon.cfg` && params.mode !== undefined,
+        ),
+      ).toEqual([]);
+    });
+  });
 });

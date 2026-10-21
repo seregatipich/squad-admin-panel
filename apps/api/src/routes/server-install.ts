@@ -25,7 +25,7 @@ import { decryptString, deserialize } from '../lib/crypto.js';
 import { requestUser } from '../lib/request-user.js';
 import { relaunchSidecar } from '../lib/rnsquadjs.js';
 import { sha256 } from '../lib/server-configs/common.js';
-import { snapshotUnrecordedDisk } from '../lib/server-configs/write.js';
+import { diskWrite, snapshotUnrecordedDisk } from '../lib/server-configs/write.js';
 import { containerResourceLimits } from '../lib/server-container.js';
 import { containerOnlyPreHandler } from '../lib/server-runtime.js';
 import { UUID_RE } from '../lib/uuid.js';
@@ -172,7 +172,7 @@ async function seedConfigs(
         authorIp: null,
         message: `initial install — SteamCMD depot ${file === 'Rcon.cfg' || file === 'Server.cfg' ? '+ panel rewrite' : 'default'}`,
       });
-      await app.bridge.fileAtomicWrite({ path: `${destDir}/${file}`, content });
+      await app.bridge.fileAtomicWrite(diskWrite(serverId, file, content));
     };
     // The same per-file locks as every other panel config write (`writeVersion`).
     if (file === 'Admins.cfg') {
