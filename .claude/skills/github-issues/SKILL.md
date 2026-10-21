@@ -1,6 +1,6 @@
 ---
 name: github-issues
-description: Use for any GitHub issue action in squad-admin-panel (file, update, triage, fix, close, duplicate, reopen, revert, close out a parallel wave). The whole lifecycle of a GitHub issue in squad-admin-panel — filing, adding to, triaging, fixing, closing with completion evidence, marking duplicate or not planned, reverting a fix and reopening. Use whenever an issue is created, written, updated, commented on, linked, taken into work, fixed, closed, reopened or reverted, including when an agent is asked to file one ("заведи issue", "занеси в issues", "задокументируй в issues", "дополни issue", "почини issue #N", "закрой issue", "закрой все задачи", "переоткрой", "это дубликат", "file an issue", "fix #N", "close #N", "reopen #N", "write an issue for an agent to fix").
+description: "Load before any GitHub issue action or `gh issue` write in squad-admin-panel - file, read to work on, update, comment, fix, close, mark duplicate, reopen, revert. Triggers: issue, ишью, #N, заведи/занеси в issues, дополни, почини/закрой/переоткрой issue, закрой все задачи, это дубликат, file/fix/close/reopen #N, a bug found outside the current task."
 ---
 
 # GitHub issues

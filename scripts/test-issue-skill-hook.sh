@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# test-issue-skill-hook.sh — test suite for scripts/issue-skill-hook.sh.
+#
+# Feeds the hook the JSON Claude Code sends for UserPromptSubmit and
+# PreToolUse(Bash), with throwaway transcripts under a temp directory, and
+# asserts the decision (allow, deny, remind). Run locally or in CI:
+# `bash scripts/test-issue-skill-hook.sh`. Exits non-zero on any failure.
+
+set -u
+
+HOOK=$(cd "$(dirname "$0")" && pwd)/issue-skill-hook.sh
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/issue-skill-hook-test.XXXXXX")
+trap 'rm -rf "$TMP"' EXIT
+
+PASS=0
+FAIL=0
+
+LOADED_LINE='{"type":"user","message":{"content":[{"type":"text","text":"Base directory for this skill: /repo/.claude/skills/github-issues\n\n# GitHub issues"}]}}'
+QUOTED_LINE='{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Write","input":{"content":"LOADED_LINE={\"type\":\"text\",\"text\":\"Base directory for this skill: /repo/.claude/skills/github-issues\n\"}"}}]}}'
+OTHER_SKILL_LINE='{"type":"user","message":{"content":[{"type":"text","text":"Base directory for this skill: /repo/.claude/skills/deep-review"}]}}'
+
+mkdir -p "$TMP/project/sess-sub/subagents"
+printf '%s\n' "$LOADED_LINE" >"$TMP/project/loaded.jsonl"
+printf '%s\n' "$OTHER_SKILL_LINE" >"$TMP/project/unloaded.jsonl"
+printf '%s\n' "$QUOTED_LINE" >"$TMP/project/quoted.jsonl"
+printf '%s\n' "$OTHER_SKILL_LINE" >"$TMP/project/sess-sub.jsonl"
+printf '%s\n' "$LOADED_LINE" >"$TMP/project/sess-sub/subagents/agent-a1.jsonl"
+printf '%s\n' "$OTHER_SKILL_LINE" >"$TMP/project/sess-sub/subagents/agent-a2.jsonl"
+
+# json_string <text> — print <text> as a JSON string literal.
+json_string() {
+  python3 -c 'import json, sys; print(json.dumps(sys.argv[1]))' "$1"
+}
+
+# tool_input <command> <transcript> [session_id agent_id]
+tool_input() {
+  local extra=""
+  [ $# -ge 4 ] && extra=",\"session_id\":\"$3\",\"agent_id\":\"$4\""
+  printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","transcript_path":%s,"tool_input":{"command":%s}%s}' \
+    "$(json_string "$2")" "$(json_string "$1")" "$extra"
+}
+
+prompt_input() {
+  printf '{"hook_event_name":"UserPromptSubmit","transcript_path":"%s","prompt":%s}' \
+    "$TMP/project/unloaded.jsonl" "$(json_string "$1")"
+}
+
+# check <expected: allow|deny|remind> <description> <hook input JSON>
+check() {
+  local expected=$1 desc=$2 payload=$3 out err rc got
+  out=$(printf '%s' "$payload" | bash "$HOOK" 2>"$TMP/stderr")
+  rc=$?
+  err=$(cat "$TMP/stderr")
+  case "$rc" in
+    0) if [ -n "$out" ]; then got=remind; else got=allow; fi ;;
+    2) got=deny ;;
+    *) got="error($rc)" ;;
+  esac
+  if [ "$got" = deny ] && ! printf '%s' "$err" | grep -q 'skill: github-issues'; then
+    got="deny-without-reason"
+  fi
+  if [ "$got" = "$expected" ]; then
+    PASS=$((PASS + 1))
+  else
+    FAIL=$((FAIL + 1))
+    echo "FAIL: $desc"
+    echo "      expected=$expected got=$got"
+    echo "      stdout: $out"
+    echo "      stderr: $err"
+  fi
+}
+
+UNLOADED="$TMP/project/unloaded.jsonl"
+LOADED="$TMP/project/loaded.jsonl"
+
+# PreToolUse: writes are denied until the skill is loaded.
+for sub in create new edit comment close reopen delete transfer lock unlock pin unpin develop; do
+  check deny "gh issue $sub without the skill" "$(tool_input "gh issue $sub 12 --repo o/r" "$UNLOADED")"
+done
+check deny "write chained after another command" "$(tool_input "cd /repo && gh issue create --title t --body-file /tmp/b.md" "$UNLOADED")"
+check deny "write inside a subshell" "$(tool_input "(gh issue comment 5 --body-file /tmp/c.md)" "$UNLOADED")"
+check deny "extra spaces between words" "$(tool_input "gh  issue   close 7" "$UNLOADED")"
+check allow "gh issue create after the skill was loaded" "$(tool_input "gh issue create --title t" "$LOADED")"
+check deny "the load marker quoted inside another string does not count" "$(tool_input "gh issue create" "$TMP/project/quoted.jsonl")"
+check allow "ISSUE_SKILL_LOADED=1 escape hatch" "$(tool_input "ISSUE_SKILL_LOADED=1 gh issue close 7" "$UNLOADED")"
+
+# PreToolUse: reads and unrelated commands always pass.
+for sub in view list status; do
+  check allow "gh issue $sub is read-only" "$(tool_input "gh issue $sub 12 --json body" "$UNLOADED")"
+done
+check allow "gh pr create is not an issue write" "$(tool_input "gh pr create --base dev" "$UNLOADED")"
+check allow "a word ending in gh is not gh" "$(tool_input "sigh issue close" "$UNLOADED")"
+check allow "a subcommand prefix is not a write" "$(tool_input "gh issue closed-list" "$UNLOADED")"
+check allow "unrelated command" "$(tool_input "git status" "$UNLOADED")"
+
+# PreToolUse: subagents (parent transcript_path + agent_id).
+check allow "subagent that loaded the skill itself" "$(tool_input "gh issue comment 1" "$TMP/project/sess-sub.jsonl" sess-sub a1)"
+check deny "subagent without the skill anywhere" "$(tool_input "gh issue comment 1" "$TMP/project/sess-sub.jsonl" sess-sub a2)"
+check allow "subagent of a parent that loaded the skill" "$(tool_input "gh issue comment 1" "$LOADED" sess-sub a2)"
+
+# PreToolUse: fails open without a readable transcript.
+check allow "empty transcript_path" "$(tool_input "gh issue create" "")"
+check allow "missing transcript file" "$(tool_input "gh issue create" "$TMP/project/missing.jsonl")"
+check allow "malformed hook input" "not json"
+
+# UserPromptSubmit: reminds on issue mentions, silent otherwise.
+check remind "English mention" "$(prompt_input "file an issue about the backup")"
+check remind "plural, capitalised" "$(prompt_input "Close all open Issues")"
+check remind "Russian transliteration" "$(prompt_input "заведи ишью про бэкап")"
+check remind "issue number" "$(prompt_input "почини #231")"
+check remind "issue number at the start" "$(prompt_input "#231 почини")"
+check allow "unrelated prompt" "$(prompt_input "почини тест на воркере")"
+check allow "word containing issue" "$(prompt_input "reissued tokens are fine")"
+check allow "HTML entity is not an issue number" "$(prompt_input "escape &#39; in the label")"
+
+echo "issue-skill-hook: $PASS passed, $FAIL failed"
+[ "$FAIL" -eq 0 ]
