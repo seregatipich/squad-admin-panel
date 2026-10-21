@@ -1,5 +1,6 @@
 /** Versioned config writes (`config_versions` + bridge disk write) and the live reload push. */
 
+import type { BridgeClient } from '@squad/bridge-client';
 import {
   type AdminsCfgSyncTransaction,
   appendConfigVersion,
@@ -148,9 +149,12 @@ export async function writeVersion(
  *
  * Nothing is recorded when the file is missing or unreadable, when the incoming content equals the
  * disk, or when some version already holds the disk bytes.
+ *
+ * Exported for the other panel writers that replace a config file outside {@link writeVersion}
+ * (the archive overlay in `restoreConfigsFromArchive`).
  */
-async function snapshotUnrecordedDisk(
-  app: FastifyInstance,
+export async function snapshotUnrecordedDisk(
+  bridge: Pick<BridgeClient, 'fileRead'>,
   db: Pick<DatabaseClient, 'select' | 'insert'>,
   input: {
     serverId: string;
@@ -162,7 +166,7 @@ async function snapshotUnrecordedDisk(
 ): Promise<void> {
   let onDisk: string;
   try {
-    onDisk = (await app.bridge.fileRead({ path: configPath(input.serverId, input.name) })).content;
+    onDisk = (await bridge.fileRead({ path: configPath(input.serverId, input.name) })).content;
   } catch {
     return;
   }
@@ -224,7 +228,7 @@ async function persistVersion(
   }
 
   const newSha = sha256(diskContent);
-  await snapshotUnrecordedDisk(app, db, {
+  await snapshotUnrecordedDisk(app.bridge, db, {
     serverId,
     name,
     incomingSha: newSha,
