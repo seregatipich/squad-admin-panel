@@ -26,7 +26,7 @@ import {
 } from '../lib/moderation-enforce.js';
 import { requestUser } from '../lib/request-user.js';
 import { hex, sha256 } from '../lib/server-configs/common.js';
-import { ConfigStaleBaseError } from '../lib/server-configs/write.js';
+import { ConfigDiskUnreadableError, ConfigStaleBaseError } from '../lib/server-configs/write.js';
 import { type ReloadOutcome, writeVersion } from './server-configs.js';
 
 const LIMIT_MAX = 200;
@@ -487,6 +487,8 @@ export async function unbanPlayerOnServer(
         );
       } catch (err) {
         if (err instanceof ConfigStaleBaseError) continue;
+        if (err instanceof ConfigDiskUnreadableError)
+          return { ok: false, error: 'bans_cfg_unavailable' };
         throw err;
       }
 

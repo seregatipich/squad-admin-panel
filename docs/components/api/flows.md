@@ -40,7 +40,7 @@ Three steps driven by the UI wizard ([`routes/server-archive.ts`](../../../apps/
 
 1. `POST /servers/archive/:archiveId/restore`: 404 if the archive row is not soft-deleted; 409 `slug_in_use` if an active row owns the slug; INSERT a new `servers` row (`uuidv7`, `status='pending'`, `runtime='container'`, `tags` and `timezone` copied) plus settings and credentials; `server.restored` live event.
 2. `POST /servers/:newId/install`: the normal pipeline (19 default cfgs, baseline `config_versions`).
-3. `POST /servers/:newId/restore-configs`: take the archive's `deletion-backup-marker%` rows (first per filename in ascending order), skip `Rcon.cfg` and `License.cfg`, `fileAtomicWrite` the rest, insert a `config_versions` row per file. Each file is written under the per-file config lock after `snapshotUnrecordedDisk` has kept any unrecorded on-disk bytes (a `Bans.cfg` the game appended to) as a `system` version (#200). Then `POST …/start`.
+3. `POST /servers/:newId/restore-configs`: take the archive's `deletion-backup-marker%` rows (first per filename in ascending order), skip `Rcon.cfg` and `License.cfg`, `fileAtomicWrite` the rest, insert a `config_versions` row per file. Each file is written under the per-file config lock after `snapshotUnrecordedDisk` has kept any unrecorded on-disk bytes (a `Bans.cfg` the game appended to) as a `system` version (#200). If that on-disk read fails for any reason other than "file not found", the file is not written and is reported in `errors` (`config_disk_unreadable`). Then `POST …/start`.
 
 `Rcon.cfg` is skipped on purpose: copying the old password would defeat the rotation done at install.
 
@@ -61,6 +61,9 @@ writeVersion():
   0 lost-update guard (only with base_sha256), inside the per-file advisory lock
     (Admins.cfg: the server-wide fence): sha256(disk) != base → 409 stale_base
     {current_sha256}, nothing written. POST …/drift/accept uses the same guard.
+  0b snapshotUnrecordedDisk: read the file on disk. "not found" → nothing to keep. Any other
+    read failure (timeout, socket, I/O) → ConfigDiskUnreadableError → 503, nothing written
+    (unban: bans_cfg_unavailable). Bytes no version holds are appended as a `system` version.
   1 read previous tip (latest config_versions row for server+filename)
   2 sha-match short-circuit: same sha → {ok:true, unchanged:true}; no disk write,
     no DB row, no RCON
