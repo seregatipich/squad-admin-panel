@@ -40,9 +40,11 @@ export type RconOperatorCommandName = z.infer<typeof rconOperatorCommandNameSche
  * tasks and chat commands (which are typed over that list) can never plan them.
  *
  * Syntax as `ShowCommandInfo` reports it on game v10.6.2; the success replies of all three were
- * observed on Training, by RCON and through the panel (docs/operations/remote-lists.md):
+ * observed on Training, by RCON and through the panel (docs/operations/remote-lists.md) and are
+ * read by `classifySquadActionReply` (apps/api/src/lib/squad-actions.ts):
  * - `AdminForceTeamChangeById <PlayerId>` "changes a player's team" and takes no target team, so the
- *   panel treats it as a flip: a repeat is assumed to move the player back.
+ *   panel treats it as a flip. One call moves the player to the other team (verified); that a
+ *   repeat moves the player back is not verified.
  * - `AdminDisbandSquad <TeamNumber 1|2> <SquadIndex>`.
  * - `AdminRemovePlayerFromSquadById <PlayerId>`.
  */
