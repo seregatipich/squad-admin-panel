@@ -3,14 +3,22 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { adoptUnmanagedBan } from '../lib/adopt-ban.js';
 import { EFFECTIVE_BANS_OBSERVATION_DAYS, loadEffectiveBans } from '../lib/effective-bans.js';
+import { requestUser } from '../lib/request-user.js';
 
 const serverParams = z.object({ id: z.uuid() });
+const adoptBody = z.object({
+  /** `observation_event_id` of an `unmanaged` entry of the effective-bans view. */
+  observation_event_id: z.uuid(),
+  reason: z.string().trim().min(1).max(300),
+});
 
 /**
- * Read-only view of the bans one server enforces, for issue #196 phase 3: the panel's own ledger
- * bans plus the bans the game's log shows that the panel did not write. See `loadEffectiveBans`
- * for the sources and what the view cannot know.
+ * Bans one server enforces, for issue #196 phases 3 and 4: a read-only view of the panel's own
+ * ledger bans plus the bans the game's log shows that the panel did not write (see
+ * `loadEffectiveBans` for the sources and what the view cannot know), and the one write on it,
+ * adopting an unmanaged ban into the ledger.
  */
 const serverEffectiveBansRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -41,6 +49,8 @@ const serverEffectiveBansRoutes: FastifyPluginAsync = async (app) => {
           provenance: entry.provenance,
           enforced_via: entry.enforcedVia,
           moderation_action_id: entry.moderationActionId,
+          observation_event_id: entry.observationEventId,
+          observed_admin_label: entry.observedAdminLabel,
           player_id: entry.playerId,
           name: entry.name,
           steam_id64: entry.steamId64,
@@ -52,6 +62,58 @@ const serverEffectiveBansRoutes: FastifyPluginAsync = async (app) => {
           last_join_refused_at: entry.lastJoinRefusedAt?.toISOString() ?? null,
         })),
       };
+    },
+  );
+
+  /**
+   * Adopts an unmanaged ban into the ledger (`adoptUnmanagedBan`): no RCON command, no game file,
+   * one `moderation_actions` row. Permanent-ban permission is required because the row may be
+   * permanent and, once in the ledger, is published in the remote ban list.
+   */
+  fast.post(
+    '/api/v1/servers/:id/bans/adopt',
+    {
+      schema: { params: serverParams, body: adoptBody },
+      config: {
+        permissions: ['mod:ban_perm'],
+        squadPermissions: ['ban'],
+        audit: { action: 'moderation.adopt_ban', resource: 'player' },
+      },
+    },
+    async (req, reply) => {
+      const [server] = await app.db
+        .select({ id: servers.id })
+        .from(servers)
+        .where(and(eq(servers.id, req.params.id), isNull(servers.deletedAt)))
+        .limit(1);
+      if (!server) return reply.code(404).send({ error: 'server_not_found' });
+
+      const result = await adoptUnmanagedBan(app.db, {
+        serverId: server.id,
+        observationEventId: req.body.observation_event_id,
+        actorPlayerId: requestUser(req).playerId,
+        reason: req.body.reason,
+        now: new Date(),
+      });
+      if (!result.ok) {
+        return reply
+          .code(result.error === 'unmanaged_ban_not_found' ? 404 : 409)
+          .send({ error: result.error });
+      }
+
+      req.auditSnapshots = {
+        targetId: result.playerId,
+        after: {
+          moderation_action_id: result.moderationActionId,
+          observation_event_id: req.body.observation_event_id,
+          server_id: server.id,
+          reason: req.body.reason,
+        },
+      };
+      return reply.code(201).send({
+        moderation_action_id: result.moderationActionId,
+        player_id: result.playerId,
+      });
     },
   );
 };

@@ -32,7 +32,8 @@ export interface SegmentInputs {
  * way.
  */
 export const CLAN_PRIORITY_GROUP_NAME = 'ClanPriority';
-const CLAN_PRIORITY_PERMISSION = 'reserve';
+/** The one Squad permission the synthetic clan-priority group carries. */
+export const CLAN_PRIORITY_PERMISSION = 'reserve';
 
 /**
  * Characters that end a line in Admins.cfg or in an editor: every Unicode control character (C0,

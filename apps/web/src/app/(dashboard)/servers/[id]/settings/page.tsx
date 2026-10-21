@@ -29,6 +29,7 @@ import { apiSend, describeHttpError } from '@/lib/api';
 import { parseWholeNumber } from '../../form-numbers';
 import { ConfigSnapshotSection } from './ConfigSnapshotSection';
 import { ConnectionSection } from './ConnectionSection';
+import { EffectiveAdminsSection } from './EffectiveAdminsSection';
 import { EffectiveBansSection } from './EffectiveBansSection';
 import {
   describeSettingsError,
@@ -486,6 +487,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
 
       <RemoteListsSection serverId={id} />
       <EffectiveBansSection serverId={id} />
+      <EffectiveAdminsSection serverId={id} />
 
       <SeedingSection
         serverId={id}

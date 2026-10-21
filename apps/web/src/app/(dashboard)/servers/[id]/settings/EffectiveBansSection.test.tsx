@@ -1,14 +1,35 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EffectiveBansSection } from './EffectiveBansSection';
 
 const URL_PATH = '/api/v1/servers/srv-1/bans/effective';
+const ADOPT_PATH = '/api/v1/servers/srv-1/bans/adopt';
+
+const UNMANAGED_BAN = {
+  state: 'unmanaged',
+  provenance: 'unmanaged',
+  enforced_via: null,
+  moderation_action_id: null,
+  observation_event_id: 'evt-1',
+  observed_admin_label: 'IngameAdmin',
+  player_id: 'pl-2',
+  name: 'InGameBanned',
+  steam_id64: '76561198000000002',
+  eos_id: '0002d8c200e54d8f8ec2706a6af59a9f',
+  reason: null,
+  issued_at: '2026-10-20T11:00:00.000Z',
+  expires_at: null,
+  observed_at: '2026-10-20T11:00:00.000Z',
+  last_join_refused_at: null,
+};
 
 const BASE_BAN = {
   provenance: 'panel',
   enforced_via: 'bans_cfg',
   moderation_action_id: 'act-1',
+  observation_event_id: null,
+  observed_admin_label: null,
   player_id: 'pl-1',
   name: 'Cheater One',
   steam_id64: '76561198000000001',
@@ -24,6 +45,9 @@ const BASE_BAN = {
 let permissions: string[];
 let body: unknown;
 let urls: string[];
+let posts: Array<{ url: string; body: unknown }>;
+let adoptResponse: { status: number; body: unknown };
+let revertResponse: { status: number; body: unknown };
 
 beforeEach(() => {
   permissions = ['player:view'];
@@ -35,11 +59,21 @@ beforeEach(() => {
     bans: [BASE_BAN],
   };
   urls = [];
+  posts = [];
+  adoptResponse = { status: 201, body: { moderation_action_id: 'act-new', player_id: 'pl-2' } };
+  revertResponse = { status: 200, body: { action: {} } };
   vi.stubGlobal(
     'fetch',
-    vi.fn((input: RequestInfo | URL) => {
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       urls.push(url);
+      if (init?.method === 'POST') {
+        posts.push({ url, body: JSON.parse(String(init.body)) });
+        const answer = url === ADOPT_PATH ? adoptResponse : revertResponse;
+        return Promise.resolve(
+          new Response(JSON.stringify(answer.body), { status: answer.status }),
+        );
+      }
       if (url === '/api/v1/me') {
         return Promise.resolve(new Response(JSON.stringify({ permissions }), { status: 200 }));
       }
@@ -96,6 +130,26 @@ describe('EffectiveBansSection', () => {
     expect(within(table).getByText('Не из панели')).toBeInTheDocument();
   });
 
+  it('labels the unknown and mismatch states with their hints', async () => {
+    body = {
+      ...(body as object),
+      bans: [
+        { ...BASE_BAN, state: 'unknown', name: 'Blind' },
+        { ...BASE_BAN, state: 'mismatch', name: 'Different', moderation_action_id: 'act-2' },
+      ],
+    };
+    await renderSection();
+    const table = await screen.findByRole('table', { name: 'Действующие баны' });
+    expect(within(table).getByText('Неизвестно')).toHaveAttribute(
+      'title',
+      expect.stringContaining('нет источника логов'),
+    );
+    expect(within(table).getByText('Срок не совпадает')).toHaveAttribute(
+      'title',
+      expect.stringContaining('больше 5 секунд'),
+    );
+  });
+
   it('warns when the server has no log source', async () => {
     body = { ...(body as object), log_observation: 'none' };
     await renderSection();
@@ -119,5 +173,130 @@ describe('EffectiveBansSection', () => {
     await renderSection();
     expect(await screen.findByText('Нет доступа')).toBeInTheDocument();
     expect(urls).not.toContain(URL_PATH);
+  });
+
+  describe('adopting an unmanaged ban', () => {
+    beforeEach(() => {
+      permissions = ['player:view', 'mod:ban_perm', 'mod:unban'];
+      body = {
+        server_id: 'srv-1',
+        generated_at: '2026-10-21T12:00:00.000Z',
+        observation_days: 90,
+        log_observation: 'container',
+        bans: [BASE_BAN, UNMANAGED_BAN],
+      };
+    });
+
+    async function openDialog(buttonName: string) {
+      await renderSection();
+      const table = await screen.findByRole('table', { name: 'Действующие баны' });
+      const row = within(table).getByText('InGameBanned').closest('tr') as HTMLElement;
+      await act(async () => {
+        fireEvent.click(within(row).getByRole('button', { name: buttonName }));
+      });
+      return screen.findByRole('dialog');
+    }
+
+    it('offers the actions only on unmanaged rows, and only with mod:ban_perm', async () => {
+      await renderSection();
+      const table = await screen.findByRole('table', { name: 'Действующие баны' });
+      expect(within(table).getAllByRole('button', { name: 'Принять в журнал' })).toHaveLength(1);
+      const panelRow = within(table).getByText('Cheater One').closest('tr') as HTMLElement;
+      expect(within(panelRow).queryByRole('button')).toBeNull();
+
+      cleanup();
+      permissions = ['player:view'];
+      await renderSection();
+      const readOnly = await screen.findByRole('table', { name: 'Действующие баны' });
+      expect(within(readOnly).queryByRole('button')).toBeNull();
+      expect(within(readOnly).queryByText('Действия')).toBeNull();
+    });
+
+    it('hides «Принять и снять» without mod:unban', async () => {
+      permissions = ['player:view', 'mod:ban_perm'];
+      await renderSection();
+      const table = await screen.findByRole('table', { name: 'Действующие баны' });
+      expect(within(table).getByRole('button', { name: 'Принять в журнал' })).toBeInTheDocument();
+      expect(within(table).queryByRole('button', { name: 'Принять и снять' })).toBeNull();
+    });
+
+    it('does not offer adoption for an unmanaged ban of a player the panel has not seen', async () => {
+      body = { ...(body as object), bans: [{ ...UNMANAGED_BAN, player_id: null }] };
+      await renderSection();
+      const table = await screen.findByRole('table', { name: 'Действующие баны' });
+      expect(within(table).queryByRole('button')).toBeNull();
+    });
+
+    it('sends nothing until the dialog is confirmed, and says the ban reaches the published list', async () => {
+      const dialog = await openDialog('Принять в журнал');
+      expect(within(dialog).getByText(/Игре ничего не отправляется/)).toBeInTheDocument();
+      expect(within(dialog).getByText(/попадает в список банов/)).toBeInTheDocument();
+      expect(posts).toEqual([]);
+
+      await act(async () => {
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Принять в журнал' }));
+      });
+      expect(posts).toEqual([
+        {
+          url: ADOPT_PATH,
+          body: {
+            observation_event_id: 'evt-1',
+            reason: 'Принят из лога игры (админ: IngameAdmin)',
+          },
+        },
+      ]);
+      expect(
+        await screen.findByText('Бан игрока InGameBanned принят в журнал.'),
+      ).toBeInTheDocument();
+    });
+
+    it('sends nothing when the dialog is cancelled', async () => {
+      const dialog = await openDialog('Принять в журнал');
+      await act(async () => {
+        fireEvent.click(
+          within(dialog).getAllByRole('button', { name: 'Отмена' })[0] as HTMLElement,
+        );
+      });
+      expect(posts).toEqual([]);
+    });
+
+    it('adopts and then reverts for «Принять и снять»', async () => {
+      const dialog = await openDialog('Принять и снять');
+      await act(async () => {
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Принять и снять' }));
+      });
+      await waitFor(() => expect(posts).toHaveLength(2));
+      expect(posts[1]).toEqual({
+        url: '/api/v1/moderation-actions/act-new/revert',
+        body: { reason: 'Снят после принятия в журнал из лога игры' },
+      });
+      expect(
+        await screen.findByText('Бан игрока InGameBanned принят в журнал и снят.'),
+      ).toBeInTheDocument();
+    });
+
+    it('says the ban stays adopted when the revert is refused', async () => {
+      revertResponse = { status: 409, body: { error: 'external_server_unban_unsupported' } };
+      const dialog = await openDialog('Принять и снять');
+      await act(async () => {
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Принять и снять' }));
+      });
+      expect(
+        await screen.findByText(/Бан принят в журнал, но снять его не удалось/),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/Это внешний сервер/)).toBeInTheDocument();
+    });
+
+    it('shows the API refusal in Russian and does not try to revert', async () => {
+      adoptResponse = { status: 409, body: { error: 'ledger_ban_exists' } };
+      const dialog = await openDialog('Принять и снять');
+      await act(async () => {
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Принять и снять' }));
+      });
+      expect(
+        await screen.findByText('У игрока уже есть действующий бан в журнале на этом сервере.'),
+      ).toBeInTheDocument();
+      expect(posts).toHaveLength(1);
+    });
   });
 });
