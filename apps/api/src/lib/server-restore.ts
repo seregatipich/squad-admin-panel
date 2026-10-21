@@ -1,10 +1,16 @@
 import { createHash } from 'node:crypto';
 import type { BridgeClient } from '@squad/bridge-client';
-import { type DatabaseClient, withAdminsCfgServerLock } from '@squad/db';
+import {
+  type AdminsCfgSyncTransaction,
+  type DatabaseClient,
+  withAdminsCfgServerLock,
+  withConfigFileLock,
+} from '@squad/db';
 import { configVersions, servers } from '@squad/db/schema';
 import { ALLOWED_CONFIG_FILES, PANEL_CONFIGS_ROOT } from '@squad/shared-config';
 import { and, asc, eq, type SQL, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
+import { snapshotUnrecordedDisk } from './server-configs/write.js';
 
 /**
  * Files never overlaid from an archive: `Rcon.cfg` is rebuilt from the new server's own credentials
@@ -24,7 +30,7 @@ export interface RestoreConfigsResult {
 
 export interface RestoreContext {
   db: DatabaseClient;
-  bridge: Pick<BridgeClient, 'fileAtomicWrite'>;
+  bridge: Pick<BridgeClient, 'fileAtomicWrite' | 'fileRead'>;
   log: Pick<FastifyBaseLogger, 'warn' | 'info' | 'error' | 'debug'>;
   actorPlayerId: string | null;
   actorIp: string | null;
@@ -61,6 +67,12 @@ export function deletionBackupRows(serverId: string, markerId: string | null): S
  * Overlays an archived server's deletion backup onto `newServerId`'s
  * ServerConfig directory (except {@link SKIPPED_FILES}), recording a
  * `config_versions` row per restored file.
+ *
+ * Each file is replaced under the same per-file lock as every other panel config write, and
+ * `snapshotUnrecordedDisk` first keeps any on-disk bytes no version holds (for example `Bans.cfg`
+ * lines the game appended to a server that already runs) as a `system` version, so the overlay
+ * never destroys unrecorded content. The restore itself is not refused: loading an archived ban
+ * list into a new server is its purpose.
  */
 export async function restoreConfigsFromArchive(
   ctx: RestoreContext,
@@ -105,29 +117,36 @@ export async function restoreConfigsFromArchive(
     }
     const path = `${destDir}/${filename}`;
     try {
-      const restoreFile = async (db: Pick<DatabaseClient, 'insert'>, content: string) => {
-        await ctx.bridge.fileAtomicWrite({ path, content });
-        const sha256 = createHash('sha256').update(content, 'utf8').digest();
-        return db
+      const restoreFile = async (tx: AdminsCfgSyncTransaction) => {
+        const sha256 = createHash('sha256').update(backup.content, 'utf8').digest();
+        await snapshotUnrecordedDisk(ctx.bridge, tx, {
+          serverId: newServerId,
+          name: filename,
+          incomingSha: sha256,
+          authorPlayerId: ctx.actorPlayerId,
+          authorIp: ctx.actorIp,
+        });
+        await ctx.bridge.fileAtomicWrite({ path, content: backup.content });
+        return tx
           .insert(configVersions)
           .values({
             serverId: newServerId,
             filename,
-            content,
+            content: backup.content,
             sha256,
             authorPlayerId: ctx.actorPlayerId,
             authorLabel: ctx.actorLabel,
             authorIp: ctx.actorIp,
             message,
+            // The snapshot above is appended in this transaction; `now()` would tie with it.
+            createdAt: sql`clock_timestamp()`,
           })
           .returning({ id: configVersions.id });
       };
       const inserted =
         filename === 'Admins.cfg'
-          ? await withAdminsCfgServerLock(ctx.db, newServerId, (tx) =>
-              restoreFile(tx, backup.content),
-            )
-          : await restoreFile(ctx.db, backup.content);
+          ? await withAdminsCfgServerLock(ctx.db, newServerId, restoreFile)
+          : await withConfigFileLock(ctx.db, newServerId, filename, restoreFile);
       if (inserted[0]) {
         result.config_version_ids.push(inserted[0].id);
         result.files_restored++;
