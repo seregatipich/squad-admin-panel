@@ -249,32 +249,34 @@ describe('the frozen snapshot with the real matcher (issue #174)', () => {
     assert.equal(classes, 870);
     assert.equal(rows, 33_438);
     assert.deepEqual(report.totals.pawn, { classes: 302, rows: 14_791 });
-    assert.deepEqual(report.totals['no-icon'], { classes: 48, rows: 1_380 });
+    assert.deepEqual(report.totals['no-icon'], { classes: 56, rows: 2_090 });
   });
 
-  it('resolves the imported CAF icons and the M4 M68 aliases', () => {
+  it('resolves the imported CAF icons and the M4 M68 aliases, and no alias without a second source', () => {
     // 7,457 rows resolved before #174; the 19 CAF and Browning classes add 1,374 and the two M4 M68 aliases 269.
-    assert.deepEqual(report.totals.resolved, { classes: 155, rows: 9_100 });
-    assert.equal(report.metrics.m1, 9_100 / 18_647);
+    // 35 aliases without a second source (34 on the shared designation and AK74_45rnd; all 35 occur in the
+    // snapshot, 1,105 rows) were removed (acceptance criterion 5), which leaves 7,995 rows.
+    assert.deepEqual(report.totals.resolved, { classes: 120, rows: 7_995 });
+    assert.equal(report.metrics.m1, 7_995 / 18_647);
   });
 
   // Ratchet: these floors are today's values. A change that lowers one (a removed
   // icon or alias, a family rule that no longer matches) fails here; raise the
   // floor in the same change that improves coverage.
   it('does not let coverage drop below the recorded floors', () => {
-    assert.ok((report.metrics.m1 as number) >= 9_100 / 18_647, 'M1 dropped');
-    assert.ok((report.metrics.m2 as number) >= 155 / 568, 'M2 dropped');
-    assert.ok((report.metrics.m6 as number) >= 16_715 / 18_647, 'M6 dropped');
+    assert.ok((report.metrics.m1 as number) >= 7_995 / 18_647, 'M1 dropped');
+    assert.ok((report.metrics.m2 as number) >= 120 / 568, 'M2 dropped');
+    assert.ok((report.metrics.m6 as number) >= 15_832 / 18_647, 'M6 dropped');
   });
 
-  it('gives family glyphs to 273 of the gap classes and none to an intentionally iconless one', () => {
+  it('gives family glyphs to 285 of the gap classes and none to an intentionally iconless one', () => {
     assert.deepEqual(report.glyph, {
-      classes: 273,
-      rows: 7_615,
+      classes: 285,
+      rows: 7_837,
       byFamily: {
-        rifle: 4_902,
-        'vehicle-gun': 888,
-        launcher: 447,
+        rifle: 4_911,
+        'vehicle-gun': 1_018,
+        launcher: 530,
         sniper: 381,
         smg: 287,
         artillery: 263,
@@ -305,10 +307,10 @@ describe('the frozen snapshot with the real matcher (issue #174)', () => {
 
   it('prints a stable report', () => {
     const text = formatCoverageReport(report);
-    assert.match(text, /^M1 {2}rows, pawn classes excluded {6}48\.8 % {2}\(9,100 \/ 18,647\)$/m);
-    assert.match(text, /^M5 {2}ceiling of M1 +92\.6 %$/m);
-    assert.match(text, /^M6 {2}icon or family glyph +89\.6 % {2}\(16,715 \/ 18,647\)$/m);
-    assert.match(text, /^ {4}433 {5}417 {5}16 {4}5\.3 % {2}BP_QBZ191_Optic_QMK171A {2}\[rifle\]$/m);
+    assert.match(text, /^M1 {2}rows, pawn classes excluded {6}42\.9 % {2}\(7,995 \/ 18,647\)$/m);
+    assert.match(text, /^M5 {2}ceiling of M1 +88\.8 %$/m);
+    assert.match(text, /^M6 {2}icon or family glyph +84\.9 % {2}\(15,832 \/ 18,647\)$/m);
+    assert.match(text, /^ {4}433 {5}417 {5}16 {4}5\.1 % {2}BP_QBZ191_Optic_QMK171A {2}\[rifle\]$/m);
   });
 });
 
@@ -317,7 +319,7 @@ describe('weapon-icon-coverage CLI', () => {
     const result = runCli(['--csv', FIXTURE, '--top', '2'], { DATABASE_URL: undefined });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /^Weapon icon coverage\n/);
-    assert.match(result.stdout, /\(9,100 \/ 18,647\)/);
+    assert.match(result.stdout, /\(7,995 \/ 18,647\)/);
     assert.match(result.stdout, /Top 2 classes without an icon/);
     assert.equal(result.stderr, '');
   });
