@@ -1,3 +1,4 @@
+import { shouldSkipAdminsCfgWrite } from '@squad/db';
 import { servers } from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
@@ -89,6 +90,11 @@ const adminsCfgRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       if (row.length === 0 || row[0]?.deletedAt) {
         return reply.code(404).send({ error: 'server_not_found' });
+      }
+      // A server that pulls the panel's admin list is served by the URL, not by this file: a
+      // forced write would put the managed segment back next to the list (Squad merges both).
+      if (await shouldSkipAdminsCfgWrite(app.db, req.query.server_id, new Date())) {
+        return reply.code(409).send({ error: 'admins_via_remote_list' });
       }
       await publishAdminsCfgSyncForServer(app.db, req.query.server_id, {
         reason: 'force_sync',

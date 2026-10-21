@@ -5,6 +5,14 @@ import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { claimEnforcementCooldown, enqueueKick } from '../kick-enforcement.js';
 
+/**
+ * Window in which one connect of a banned player is not kicked twice (a duplicated connect line,
+ * a stream redelivery). Deliberately short: a player the game refused or kicked who reconnects a
+ * few seconds later is a new attempt and must be kicked again; the 60 s kick-loop window of the
+ * other enforcement handlers would let him stay in.
+ */
+const KICK_DEDUPE_SECONDS = 5;
+
 /** Longest ledger reason put into the kick message. */
 const KICK_REASON_MAX_CHARS = 120;
 
@@ -34,10 +42,10 @@ function kickMessage(reason: string | null): string {
  * "In force" is {@link isBanInForce}, the same rule the published list uses.
  *
  * @param db - panel database
- * @param redis - Redis, for the cooldown and the RCON queue
+ * @param redis - Redis, for the short dedupe window and the RCON queue
  * @param input - the server and the event; any event type but `player.connected` is ignored
  * @returns `kicked` or `kick_failed` with the ledger row that caused it, `no_match` when the
- *   player has no such ban, `cooldown` while an earlier kick of the same player holds the window
+ *   player has no such ban, `cooldown` while a kick of the same player on this server less than 5 s ago holds the window
  */
 export async function handleLedgerBanConnect(
   db: DatabaseClient,
@@ -76,8 +84,10 @@ export async function handleLedgerBanConnect(
   if (!ban) return { outcome: 'no_match' };
 
   const target = payload.eos_id ?? payload.steam_id64;
-  const cooldownKey = `ledgerban:cooldown:${target}`;
-  if (!(await claimEnforcementCooldown(redis, cooldownKey))) return { outcome: 'cooldown' };
+  const cooldownKey = `ledgerban:cooldown:${serverId}:${target}`;
+  if (!(await claimEnforcementCooldown(redis, cooldownKey, KICK_DEDUPE_SECONDS))) {
+    return { outcome: 'cooldown' };
+  }
 
   const kick = await enqueueKick(redis, serverId, target, kickMessage(ban.reason));
   if (!kick.enqueued) {
