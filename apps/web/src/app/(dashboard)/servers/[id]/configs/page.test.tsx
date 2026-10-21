@@ -121,6 +121,7 @@ vi.mock('next/dynamic', () => ({
     },
 }));
 
+import { gameWrittenBlockedReason } from './config-model';
 import ConfigsPage from './page';
 
 const WRITE_PERMISSIONS = ['config:edit', 'config:rollback'];
@@ -1991,6 +1992,36 @@ describe('ConfigsPage — права на запись', () => {
 
     expect(screen.queryByRole('button', { name: 'Восстановить' })).not.toBeInTheDocument();
     expect(screen.getByText(/Файл дописывает сама игра/)).toBeInTheDocument();
+  });
+
+  it('для Bans.cfg блокирует откат дрейфа к версии панели, а принять правку с диска оставляет (#200)', async () => {
+    const calls = installScriptedFetch({
+      disk: { 'Bans.cfg': { content: 'Banned:76561198000000001:0\n', sha256: 'a' } },
+      permissions: [...WRITE_PERMISSIONS, 'mod:ban_perm'],
+      drift: [
+        {
+          name: 'Bans.cfg',
+          state: 'drift',
+          disk_sha256: 'a',
+          version_sha256: 'b',
+          tip_version_id: 'v1',
+        },
+      ],
+    });
+    await renderPage();
+
+    const banner = await screen.findByTestId('config-drift-banner');
+    const revert = within(banner).getByRole('button', { name: 'Откатить' });
+    expect(revert).toBeDisabled();
+    expect(revert).toHaveAttribute('title', gameWrittenBlockedReason('Bans.cfg'));
+    expect(within(banner).getByRole('button', { name: 'Принять' })).toBeEnabled();
+
+    await act(async () => {
+      revert.click();
+    });
+
+    expect(screen.queryByText('Откатить Bans.cfg к версии панели?')).not.toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
   });
 
   it('оставляет правку доступной, если права не удалось прочитать: решает API', async () => {
