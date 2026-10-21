@@ -76,9 +76,9 @@ export function threadCpuMs(): number {
 /** Hooks for {@link testRegexWithinBudget}. */
 export interface RegexBudgetHooks {
   /** Clock in milliseconds the run is measured with (default {@link threadCpuMs}). */
-  now?: () => number;
+  now?: (() => number) | undefined;
   /** Runs one attempt (default {@link runRegexInSandbox}). */
-  runRegex?: RegexRunner;
+  runRegex?: RegexRunner | undefined;
 }
 
 /**
