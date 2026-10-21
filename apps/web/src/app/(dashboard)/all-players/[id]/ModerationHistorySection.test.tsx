@@ -147,6 +147,21 @@ describe('ModerationHistorySection', () => {
     await screen.findByText('отменено');
   });
 
+  it('marks an expired ban «истёк» and offers no unban for it', async () => {
+    stubFetch({
+      actions: [
+        action({ id: 'live', in_force: true, reason: 'running ban' }),
+        action({ id: 'old', in_force: false, reason: 'lapsed ban' }),
+      ],
+    });
+
+    render(<ModerationHistorySection playerId="player-1" viewerPlayerId={VIEWER_ID} canUnban />);
+    await screen.findByText('истёк');
+    expect(screen.getAllByRole('button', { name: 'Разбанить' })).toHaveLength(1);
+    const lapsed = screen.getByText('lapsed ban').closest('li') as HTMLElement;
+    expect(within(lapsed).queryByRole('button', { name: 'Разбанить' })).toBeNull();
+  });
+
   it('plays an uploaded video evidence clip inline through the media stream route', async () => {
     stubFetch({ actions: [action({ evidence: [evidence()], evidence_count: 1 })] });
 
@@ -357,6 +372,16 @@ describe('ModerationHistorySection', () => {
         { reason: 'вручную', acknowledge_ledger_only: true },
       ]);
       await waitFor(() => expect((dialog as HTMLDialogElement).open).toBe(false));
+    });
+
+    it('tells that the game drops a published-list ban at the next match start', async () => {
+      stubUnbanApi([reply({ unbanned_in_game: null, ledger_only_reason: 'remote_list' })]);
+
+      await openAndSubmit();
+
+      expect(
+        await screen.findByText('Бан убран из списка панели; игра применит это при старте матча'),
+      ).toBeInTheDocument();
     });
 
     it('warns instead of reporting plain success when the game did not reload the ban list', async () => {

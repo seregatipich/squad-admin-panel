@@ -24,6 +24,8 @@ const ACTIVE_TOKEN = {
   id: 'tok-1',
   kind: 'admins',
   label: 'Training server',
+  server_id: 'srv-1',
+  server_name: 'Training',
   created_at: '2026-10-17T10:00:00.000Z',
   last_fetched_at: '2026-10-18T09:30:00.000Z',
   revoked_at: null,
@@ -33,6 +35,8 @@ const REVOKED_TOKEN = {
   id: 'tok-2',
   kind: 'bans',
   label: 'Old server',
+  server_id: null,
+  server_name: null,
   created_at: '2026-10-10T10:00:00.000Z',
   last_fetched_at: null,
   revoked_at: '2026-10-12T10:00:00.000Z',
@@ -56,6 +60,19 @@ function installFetch() {
         new Response(JSON.stringify({ ...ME, permissions: mePermissions }), { status: 200 }),
       );
     }
+    if (url === '/api/v1/servers') {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            items: [
+              { id: 'srv-1', display_name: 'Training', slug: 'training' },
+              { id: 'srv-2', display_name: null, slug: 'main' },
+            ],
+          }),
+          { status: 200 },
+        ),
+      );
+    }
     if (url === '/api/v1/remote-lists/tokens' && method === 'GET') {
       return Promise.resolve(
         listStatus === 200
@@ -64,7 +81,11 @@ function installFetch() {
       );
     }
     if (url === '/api/v1/remote-lists/tokens' && method === 'POST') {
-      const body = JSON.parse(String(init?.body)) as { kind: string; label: string };
+      const body = JSON.parse(String(init?.body)) as {
+        kind: string;
+        label: string;
+        server_id?: string;
+      };
       return Promise.resolve(
         new Response(
           JSON.stringify({ id: 'tok-new', ...body, token: 'rl_secret_value', url: SECRET_URL }),
@@ -115,6 +136,8 @@ describe('RemoteListsPage', () => {
     expect(within(active as HTMLElement).getByText('Админы')).toBeInTheDocument();
     expect(within(active as HTMLElement).getByText('активен')).toBeInTheDocument();
     expect(within(active as HTMLElement).getByRole('button', { name: 'Отозвать' })).toBeEnabled();
+    expect(within(active as HTMLElement).getByText('Training')).toBeInTheDocument();
+    expect(within(revoked as HTMLElement).getByText('все серверы')).toBeInTheDocument();
     expect(within(revoked as HTMLElement).getByText('Баны')).toBeInTheDocument();
     expect(within(revoked as HTMLElement).getByText('не запрашивался')).toBeInTheDocument();
     expect(within(revoked as HTMLElement).getByText('отозван')).toBeInTheDocument();
@@ -156,6 +179,38 @@ describe('RemoteListsPage', () => {
     // The label field is cleared, and the list is reloaded to pick up the new row.
     expect(screen.getByLabelText('Подпись')).toHaveValue('');
     await waitFor(() => expect(callsWith(fetchMock, 'GET').length).toBeGreaterThan(2));
+  });
+
+  it('binds the token to the chosen server and leaves server_id out for «Все серверы»', async () => {
+    tokens = [];
+    const fetchMock = await renderPage();
+    await screen.findByText('Токенов пока нет');
+    const select = screen.getByLabelText('Сервер');
+    expect(
+      within(select).getByRole('option', { name: 'Все серверы (общий список)' }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(select).getByRole('option', { name: 'main' })).toBeInTheDocument(),
+    );
+
+    fireEvent.change(screen.getByLabelText('Подпись'), { target: { value: 'Training' } });
+    fireEvent.change(select, { target: { value: 'srv-1' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Создать токен' }));
+    });
+    fireEvent.change(screen.getByLabelText('Подпись'), { target: { value: 'Shared' } });
+    fireEvent.change(select, { target: { value: '' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Создать токен' }));
+    });
+
+    const bodies = callsWith(fetchMock, 'POST').map((call) =>
+      JSON.parse(String((call[1] as RequestInit).body)),
+    );
+    expect(bodies).toEqual([
+      { kind: 'admins', label: 'Training', server_id: 'srv-1' },
+      { kind: 'admins', label: 'Shared' },
+    ]);
   });
 
   it('names the config file the URL goes into', async () => {

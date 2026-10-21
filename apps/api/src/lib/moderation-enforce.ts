@@ -1,4 +1,4 @@
-import type { DatabaseClient } from '@squad/db';
+import { type BanEnforcement, type DatabaseClient, resolveBanEnforcement } from '@squad/db';
 import { events, moderationActions } from '@squad/db/schema';
 import {
   type EventEnvelope,
@@ -61,6 +61,12 @@ export interface EnforceModerationActionInput {
    * player lacks fails as `rcon_failed` before any RCON send.
    */
   banTarget?: 'auto' | 'eos' | 'steam';
+  /**
+   * How a ban reaches the game on this server (`resolveBanEnforcement`). A caller that enforces
+   * many bans on one server resolves it once and passes it in; omitted, it is resolved here.
+   * Ignored for warn/kick.
+   */
+  banEnforcement?: BanEnforcement;
   actorPlayerId: string;
   actorName: string;
   reportId?: string | null;
@@ -110,6 +116,12 @@ const RCON_REPLY_CONTEXT_MAX_CHARS = 200;
  * rather than thrown: failing the request would invite the operator to retry
  * and apply the action a second time.
  *
+ * A ban on a server that pulls the panel's ban list (`bans_via_remote_list` on, and a token bound
+ * to the server fetched recently) sends `AdminKick` instead of `AdminBan`: the game bans the
+ * player at its next list fetch, `worker-log-ingest` kicks a reconnecting player until then, and
+ * the ledger row records `context.enforced_via = 'remote_list'`. Every other ban records
+ * `enforced_via = 'bans_cfg'`.
+ *
  * @param app - The Fastify instance (`app.db`, `app.redis`).
  * @param input - The action to enforce. `input.identity` must resolve a
  *   target (`eosId` or `steamId64`) — this is a caller precondition, not a
@@ -136,9 +148,20 @@ export async function enforceModerationAction(
     );
   }
 
-  const command = RCON_COMMAND_BY_ACTION[input.actionType];
+  // A ban normally goes out as `AdminBan`, which the game writes to Bans.cfg. On a server that
+  // pulls the panel's ban list (opt-in, see `resolveBanEnforcement`) the ban is the ledger row
+  // plus the published list, and the game is only told to kick the player now: no file line the
+  // panel would have to remove again.
+  const enforcedVia =
+    input.actionType === 'ban'
+      ? (input.banEnforcement ?? (await resolveBanEnforcement(app.db, input.serverId, new Date())))
+      : null;
+  const command =
+    enforcedVia === 'remote_list' ? 'AdminKick' : RCON_COMMAND_BY_ACTION[input.actionType];
   const args =
-    input.actionType === 'ban' ? [target, input.banLength, input.reason] : [target, input.reason];
+    input.actionType === 'ban' && enforcedVia !== 'remote_list'
+      ? [target, input.banLength, input.reason]
+      : [target, input.reason];
 
   const outcome = await sendRconCommandViaWorker(app.redis, {
     serverId: input.serverId,
@@ -159,6 +182,7 @@ export async function enforceModerationAction(
       : {}),
     target,
     ban_target: input.actionType === 'ban' ? banTarget : undefined,
+    enforced_via: enforcedVia ?? undefined,
     source: input.source ?? 'player_card',
     ...input.extraContext,
   };

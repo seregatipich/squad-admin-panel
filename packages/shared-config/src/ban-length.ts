@@ -75,3 +75,52 @@ export function parseBanLengthToExpiry(
   if (Number.isNaN(expiry.getTime())) return null;
   return expiry;
 }
+
+/**
+ * When a ledger ban (`moderation_actions`, `action_type = 'ban'`) stops binding the game.
+ *
+ * `context.expires_at` wins when the row records the key (`null` there means permanent): the
+ * panel's ban writer stores the absolute expiry, and an adopted or edited ban may carry one that
+ * differs from `ban_length` + `created_at`. Rows written before that key existed fall back to
+ * `context.ban_length` and the row's creation time. A value that cannot be read (a damaged
+ * `expires_at`) resolves to permanent, so a damaged row never lets a ban silently lapse.
+ *
+ * @param context - The row's `moderation_actions.context`.
+ * @param createdAt - The row's `created_at`.
+ * @returns The expiry, or `null` for a permanent ban.
+ */
+export function resolveBanExpiry(
+  context: Readonly<Record<string, unknown>>,
+  createdAt: Date,
+): Date | null {
+  if ('expires_at' in context) {
+    if (typeof context.expires_at !== 'string') return null;
+    const parsed = new Date(context.expires_at);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+  return parseBanLengthToExpiry(
+    typeof context.ban_length === 'string' ? context.ban_length : null,
+    createdAt,
+  );
+}
+
+/**
+ * The one rule for "is this ledger ban in force": the row is permanent, or its expiry
+ * ({@link resolveBanExpiry}) lies after `now`. Every place that asks whether a panel ban still
+ * binds the game uses it (the published ban lists, the unban, the player-card lists, the alt
+ * warnings, the join-time kick, the effective-bans view), so they cannot disagree about an
+ * expired temporary ban, which never gets a `reverted_at`. The caller still excludes reverted
+ * rows (`reverted_at IS NULL`).
+ *
+ * @param context - The row's `moderation_actions.context`.
+ * @param createdAt - The row's `created_at`.
+ * @param now - The reference time, epoch milliseconds.
+ */
+export function isBanInForce(
+  context: Readonly<Record<string, unknown>>,
+  createdAt: Date,
+  now: number,
+): boolean {
+  const expiresAt = resolveBanExpiry(context, createdAt);
+  return expiresAt === null || expiresAt.getTime() > now;
+}

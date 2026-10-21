@@ -5,13 +5,14 @@ import {
   players,
   raiseAltBanAlert,
 } from '@squad/db';
+import { isBanInForce } from '@squad/shared-config';
 import {
   type AltBanEvasionSuspectedPayload,
   type EventEnvelope,
   type PlayerConnectedPayload,
   validatePayload,
 } from '@squad/shared-types';
-import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
 import { persistEventEnvelope } from '../event-store.js';
@@ -71,20 +72,25 @@ export async function handleAltBanConnect(
   }
 
   const linkedPlayerIds = confirmedLinks.map((link) => link.linkedPlayerId);
-  const activeBans = await db
-    .select({ playerId: moderationActions.playerId })
+  const banRows = await db
+    .select({
+      playerId: moderationActions.playerId,
+      context: moderationActions.context,
+      createdAt: moderationActions.createdAt,
+    })
     .from(moderationActions)
     .where(
       and(
         inArray(moderationActions.playerId, linkedPlayerIds),
         eq(moderationActions.actionType, 'ban'),
         isNull(moderationActions.revertedAt),
-        // A temporary ban (`context.expires_at`, written by
-        // apps/api/src/lib/moderation-enforce.ts) is never reverted when it
-        // runs out, so its expiry has to be checked here.
-        sql`((${moderationActions.context} ->> 'expires_at') IS NULL OR (${moderationActions.context} ->> 'expires_at')::timestamptz > now())`,
       ),
     );
+  // A temporary ban is never reverted when it runs out, so its expiry has to be checked here.
+  const now = Date.now();
+  const activeBans = banRows.filter((ban) =>
+    isBanInForce((ban.context ?? {}) as Record<string, unknown>, ban.createdAt, now),
+  );
   const bannedPlayerIds = Array.from(new Set(activeBans.map((ban) => ban.playerId)));
   if (bannedPlayerIds.length === 0) {
     return { outcome: 'no_active_ban', connectingPlayerId };

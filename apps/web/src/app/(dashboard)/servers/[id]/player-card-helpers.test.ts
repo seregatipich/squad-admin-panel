@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiError } from '@/test-support';
 import {
   describeMarkError,
@@ -8,6 +8,9 @@ import {
   isLedgerOnlyUnbanRefusal,
   isStaleMarkError,
   pickActiveBan,
+  sendUnban,
+  UNBAN_NOT_IN_GAME_NOTICE,
+  UNBAN_REMOTE_LIST_NOTICE,
 } from './player-card-helpers';
 
 describe('fillPresenceDays', () => {
@@ -86,6 +89,55 @@ describe('pickActiveBan', () => {
   it('falls back to the newest ban, including one without a server', () => {
     expect(pickActiveBan([ban('a', null), ban('b', 'srv-2')], 'srv-1')?.id).toBe('a');
     expect(pickActiveBan([ban('a', null)], 'srv-1')?.server_name).toBeNull();
+  });
+});
+
+describe('pickActiveBan with in_force', () => {
+  const ban = (id: string, inForce?: boolean | null) => ({
+    id,
+    action_type: 'ban',
+    reason: null,
+    server: { id: 'srv-1', name: 'Main' },
+    ...(inForce === undefined ? {} : { in_force: inForce }),
+  });
+
+  it('skips an expired ban the API marked in_force: false', () => {
+    expect(pickActiveBan([ban('expired', false), ban('live', true)], 'srv-1')?.id).toBe('live');
+    expect(pickActiveBan([ban('expired', false)], 'srv-1')).toBeNull();
+  });
+
+  it('keeps a ban from an older API that has no in_force key', () => {
+    expect(pickActiveBan([ban('old')], 'srv-1')?.id).toBe('old');
+  });
+});
+
+describe('sendUnban', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function stubRevert(body: unknown) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))),
+    );
+  }
+
+  it('returns the match-start notice when a Bans.cfg line was removed', async () => {
+    stubRevert({ unbanned_in_game: true, removed_lines: 1 });
+    await expect(sendUnban('a1', 'reason', false)).resolves.toBe(UNBAN_NOT_IN_GAME_NOTICE);
+  });
+
+  it('returns the published-list notice for a ban held only by the remote list', async () => {
+    stubRevert({ unbanned_in_game: null, ledger_only_reason: 'remote_list' });
+    const notice = await sendUnban('a1', 'reason', false);
+    expect(notice).toBe(UNBAN_REMOTE_LIST_NOTICE);
+    expect(notice?.title).toBe('Бан убран из списка панели; игра применит это при старте матча');
+  });
+
+  it('returns no notice for a ledger-only revert', async () => {
+    stubRevert({ unbanned_in_game: null, ledger_only_reason: 'acknowledged' });
+    await expect(sendUnban('a1', 'reason', true)).resolves.toBeNull();
   });
 });
 
