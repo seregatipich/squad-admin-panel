@@ -67,7 +67,7 @@ POST /servers/:id/install
                                      write to /var/lib/squad-panel/configs/{uuid}/ServerConfig/
                                      per file, under the config lock: snapshot unrecorded disk bytes
                                      (re-install of a failed server), INSERT config_versions × 19 (baseline),
-                                     then write
+                                     then write (Rcon.cfg mode 0640, the rest 0644)
                                    ──────────────────────▶   ufw_rule add … (×4)
                                    ──────────────────────▶   container_run {image, name, mounts, env, host_network}
                                                        ◀──   {ok, container_id}

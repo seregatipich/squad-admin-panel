@@ -33,7 +33,13 @@ import { configPath, hex, sha256 } from './common.js';
  */
 const RCON_CFG_FILE_MODE = 0o640;
 
-function diskWrite(
+/**
+ * Builds the `file_atomic_write` params for one config file of a server: the path under the
+ * panel's config root and the content, plus the owner/group-only mode for `Rcon.cfg` (see
+ * {@link RCON_CFG_FILE_MODE}). Every panel write of a config file, the install seed included,
+ * goes through it so the mode rule lives in one place.
+ */
+export function diskWrite(
   serverId: string,
   name: AllowedConfigFile,
   content: string,
