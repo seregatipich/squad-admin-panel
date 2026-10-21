@@ -504,7 +504,7 @@ describeIfDb('player sessions across RCON outages (#173)', () => {
       component: 'worker-rcon',
       severity: 'info',
       serverId,
-      payload: { resumed: 2, closed: 0 },
+      payload: { resumed: 2, closed: 0, origin: 'reconnect', disconnectReason: 'remote-close' },
     });
     expect((event?.payload as { outageMs: number }).outageMs).toBeGreaterThan(0);
 
@@ -527,6 +527,7 @@ describeIfDb('player sessions across RCON outages (#173)', () => {
     expect(diagsOfKind('rcon.sessions_resumed')[0]?.payload).toMatchObject({
       resumed: 1,
       closed: 1,
+      origin: 'reconnect',
     });
   });
 
@@ -547,8 +548,57 @@ describeIfDb('player sessions across RCON outages (#173)', () => {
       closed: number;
       outageMs: number;
     };
-    expect(payload).toMatchObject({ resumed: 2, closed: 0 });
+    expect(payload).toMatchObject({
+      resumed: 2,
+      closed: 0,
+      origin: 'worker-start',
+      disconnectReason: null,
+    });
     expect(payload.outageMs).toBeGreaterThanOrEqual(300);
+  });
+
+  it('T12b: a deploy followed by a kick reads as one worker-start and one reconnect event', async () => {
+    squad.roster = [alice, bob];
+    const first = newSupervisor();
+    await startAndSettle(first, 2);
+    await first.stop();
+    diag.emit.mockClear();
+
+    const second = newSupervisor();
+    await second.reconcile([target()]);
+    await waitFor(() => diagsOfKind('rcon.sessions_resumed').length === 1);
+    await waitFor(() => redis.store.has(markerKey()));
+    const connections = squad.connections;
+    squad.kickAll();
+    await waitForReconnect(connections);
+    await waitFor(() => diagsOfKind('rcon.sessions_resumed').length === 2);
+
+    const origins = diagsOfKind('rcon.sessions_resumed').map(
+      (event) => (event.payload as { origin: string }).origin,
+    );
+    expect(origins).toEqual(['worker-start', 'reconnect']);
+  });
+
+  it('T12c: a worker start whose first dial fails is still reported as worker-start, with the dial error', async () => {
+    squad.roster = [alice, bob];
+    const first = newSupervisor();
+    await startAndSettle(first, 2);
+    await first.stop();
+    diag.emit.mockClear();
+    await squad.close();
+
+    const second = newSupervisor();
+    await second.reconcile([target()]);
+    await waitFor(() => diagsOfKind('rcon.disconnected').length >= 2);
+    await squad.listen();
+    await waitFor(() => diagsOfKind('rcon.sessions_resumed').length === 1);
+
+    const payload = diagsOfKind('rcon.sessions_resumed')[0]?.payload as {
+      origin: string;
+      disconnectReason: string | null;
+    };
+    expect(payload.origin).toBe('worker-start');
+    expect(payload.disconnectReason).toEqual(expect.any(String));
   });
 
   it('T13: a first start with no open sessions, and an outage past the cap, emit no rcon.sessions_resumed', async () => {
