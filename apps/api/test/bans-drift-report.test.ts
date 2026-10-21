@@ -59,15 +59,23 @@ describe('findBanDrift', () => {
       context: { ban_length: '0', enforced_via: 'bans_cfg' },
     });
 
-    const findings = findBanDrift([listBan, fileBan], '// empty\n', NOW);
+    const findings = findBanDrift([listBan, fileBan], '// empty\n', NOW, true);
 
     expect(findings.map((finding) => finding.banId)).toEqual(['ban-2']);
+  });
+
+  it('reports an in-force remote-list ban as missing its line once the server stops pulling the list', () => {
+    const listBan = ban({ context: { ban_length: '0', enforced_via: 'remote_list' } });
+
+    const findings = findBanDrift([listBan], '// empty\n', NOW, false);
+
+    expect(findings.map((finding) => finding.kind)).toEqual(['active_but_line_missing']);
   });
 
   it('reports a reverted ban whose EOS line is still in the file', () => {
     const cfg = `N/A Banned:${EOS}:0 //perma\n`;
 
-    const findings = findBanDrift([ban({ revertedAt: NOW })], cfg, NOW);
+    const findings = findBanDrift([ban({ revertedAt: NOW })], cfg, NOW, true);
 
     expect(findings).toEqual([
       {
@@ -88,6 +96,7 @@ describe('findBanDrift', () => {
       [ban({ revertedAt: NOW, context: { ban_length: '0', target: other } })],
       cfg,
       NOW,
+      true,
     );
 
     expect(findings.map((finding) => finding.kind)).toEqual(['reverted_but_line_present']);
@@ -95,40 +104,40 @@ describe('findBanDrift', () => {
 
   it('ignores a reverted ban whose line has expired or is gone', () => {
     const expired = `Banned:${STEAM}:${NOW_UNIX - 10} //old\n`;
-    expect(findBanDrift([ban({ revertedAt: NOW })], expired, NOW)).toEqual([]);
-    expect(findBanDrift([ban({ revertedAt: NOW })], '// nothing\n', NOW)).toEqual([]);
+    expect(findBanDrift([ban({ revertedAt: NOW })], expired, NOW, true)).toEqual([]);
+    expect(findBanDrift([ban({ revertedAt: NOW })], '// nothing\n', NOW, true)).toEqual([]);
   });
 
   it('reports a line that outlives a future expiry as present', () => {
     const cfg = `Banned:${STEAM}:${NOW_UNIX + 3600} //still running\n`;
-    expect(findBanDrift([ban({ revertedAt: NOW })], cfg, NOW)).toHaveLength(1);
+    expect(findBanDrift([ban({ revertedAt: NOW })], cfg, NOW, true)).toHaveLength(1);
   });
 
   it('does not blame the reverted row while the player has an active ban that owns the line', () => {
     const cfg = `Banned:${STEAM}:0 //current\n`;
     const bans = [ban({ id: 'old', revertedAt: NOW }), ban({ id: 'new' })];
-    expect(findBanDrift(bans, cfg, NOW)).toEqual([]);
+    expect(findBanDrift(bans, cfg, NOW, true)).toEqual([]);
   });
 
   it('reports a player reverted several times once', () => {
     const cfg = `Banned:${STEAM}:0 //left\n`;
     const bans = [ban({ id: 'a', revertedAt: NOW }), ban({ id: 'b', revertedAt: NOW })];
-    expect(findBanDrift(bans, cfg, NOW).map((finding) => finding.banId)).toEqual(['a']);
+    expect(findBanDrift(bans, cfg, NOW, true).map((finding) => finding.banId)).toEqual(['a']);
   });
 
   it('reports an in-force active ban with no line, but not an expired one', () => {
-    expect(findBanDrift([ban()], '// empty\n', NOW).map((finding) => finding.kind)).toEqual([
+    expect(findBanDrift([ban()], '// empty\n', NOW, true).map((finding) => finding.kind)).toEqual([
       'active_but_line_missing',
     ]);
     const expired = ban({
       context: { ban_length: '1d' },
       createdAt: new Date(NOW.getTime() - 3 * DAY),
     });
-    expect(findBanDrift([expired], '// empty\n', NOW)).toEqual([]);
+    expect(findBanDrift([expired], '// empty\n', NOW, true)).toEqual([]);
   });
 
   it('is quiet when the ledger and the file agree, with CRLF and the bare line form', () => {
     const cfg = `${EOS}:0 //bare\r\n// comment\r\n`;
-    expect(findBanDrift([ban()], cfg, NOW)).toEqual([]);
+    expect(findBanDrift([ban()], cfg, NOW, true)).toEqual([]);
   });
 });

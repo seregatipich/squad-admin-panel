@@ -49,6 +49,21 @@ const REJECTED_REPLIES: ReadonlyArray<readonly [RegExp, RconReplyCode]> = [
   [/^\s*(?:error:\s*)?\S+ is not a valid admin command/im, 'unsupported_command'],
 ];
 
+const PLAYER_ABSENT_REPLY = /^\s*(?:error:\s*)?Unable to find player/im;
+
+/**
+ * Whether the game answered that no player with the given name or id is on the server
+ * (`Unable to find player ...`). Narrower than the `player_not_found` code, which also covers
+ * `Player Id is incorrect` (a malformed id, an argument defect of the caller) and
+ * `Could not find player`: only this wording says the id was well formed and the player is simply
+ * not connected.
+ *
+ * @param reply - The game's reply text, e.g. the `detail` of a `game_rejected` outcome.
+ */
+export function isPlayerAbsentReply(reply: string): boolean {
+  return PLAYER_ABSENT_REPLY.test(reply);
+}
+
 /**
  * Reads the text the game answered an RCON command with.
  *

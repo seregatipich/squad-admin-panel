@@ -1,9 +1,9 @@
 import { createDatabaseClient } from '@squad/db';
-import { remoteListTokens, servers } from '@squad/db/schema';
-import { eq } from 'drizzle-orm';
+import { auditLog, remoteListTokens, servers } from '@squad/db/schema';
+import { desc, eq, sql } from 'drizzle-orm';
 import Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
 import { createIsolatedPackageTestDatabase } from '../../../../packages/db/test/helpers/isolated-database.js';
 import { ADMINS_CFG_STATUS_KEY_PREFIX, syncServerAdminsCfg } from '../../src/config-sync/syncer.js';
@@ -246,5 +246,85 @@ describeIfDbAndRedis('config-sync skips servers that pull the admin list', () =>
     expect((await sync(bridge('Admin=76561198000000001:Manual\r\n'))).state).toBe('skipped');
     await db.update(servers).set({ adminsViaRemoteList: false }).where(eq(servers.id, serverId));
     expect((await sync(bridge())).state).toBe('wrote');
+  });
+
+  describe('when the pull evidence lapses after the cleanup emptied the segment', () => {
+    let seededRoleId: string | null = null;
+    let seededPlayerId: string | null = null;
+
+    /** Seeds one role and one admin so the DB-generated segment is not empty. */
+    async function seedAdmin(): Promise<void> {
+      const suffix = uuidv7().replaceAll('-', '').slice(0, 12);
+      const roleId = uuidv7();
+      const playerId = uuidv7();
+      seededRoleId = roleId;
+      seededPlayerId = playerId;
+      await db.execute(
+        sql`INSERT INTO roles (id, name) VALUES (${roleId}, ${`Moderator-${suffix}`})`,
+      );
+      await db.execute(
+        sql`INSERT INTO role_squad_permissions (role_id, squad_permission_key) VALUES (${roleId}, 'kick')`,
+      );
+      await db.execute(
+        sql`INSERT INTO players (id, canonical_name, canonical_name_normalized, eos_id, role_id)
+            VALUES (${playerId}, ${`Admin-${suffix}`}, ${`admin-${suffix}`}, ${`0002${suffix}${'0'.repeat(16)}`}, ${roleId})`,
+      );
+    }
+
+    afterEach(async () => {
+      if (seededPlayerId) await db.execute(sql`DELETE FROM players WHERE id = ${seededPlayerId}`);
+      if (seededRoleId) {
+        await db.execute(sql`DELETE FROM role_squad_permissions WHERE role_id = ${seededRoleId}`);
+        await db.execute(sql`DELETE FROM roles WHERE id = ${seededRoleId}`);
+      }
+      seededRoleId = null;
+      seededPlayerId = null;
+    });
+
+    it('writes the segment back on the next passive sweep, and not before the evidence lapses', async () => {
+      await seedAdmin();
+      serverId = await seedServer(true);
+      await seedToken({ serverId, fetchedAgoMs: MINUTE });
+      const fakeBridge = bridge(STALE_ADMINS_CFG);
+
+      expect((await sync(fakeBridge)).state).toBe('wrote');
+      expect(fakeBridge.current()).not.toContain('Group=Moderator');
+      const writesAfterCleanup = fakeBridge.fileAtomicWrite.mock.calls.length;
+
+      expect((await sync(fakeBridge, 'passive')).state).toBe('skipped');
+      expect(fakeBridge.fileAtomicWrite).toHaveBeenCalledTimes(writesAfterCleanup);
+
+      await db
+        .update(remoteListTokens)
+        .set({ lastFetchedAt: new Date(Date.now() - 11 * MINUTE) })
+        .where(eq(remoteListTokens.serverId, serverId));
+
+      const restored = await sync(fakeBridge, 'passive');
+      expect(restored.state).toBe('wrote');
+      expect(fakeBridge.current()).toContain('Group=Moderator');
+      expect(fakeBridge.current()).toContain('Admin=76561198000000001:Manual // hand edit');
+
+      const again = await sync(fakeBridge, 'passive');
+      expect(again.state).toBe('in_sync');
+      const [lastAudit] = await db
+        .select({ actionType: auditLog.actionType, context: auditLog.context })
+        .from(auditLog)
+        .where(eq(auditLog.targetId, serverId))
+        .orderBy(desc(auditLog.id))
+        .limit(1);
+      expect(lastAudit?.actionType).toBe('admins_cfg.synced');
+      expect(lastAudit?.context).toMatchObject({ restored: 'remote_list_lapsed' });
+    });
+
+    it('leaves a segment alone that was emptied without the cleanup, as drift', async () => {
+      await seedAdmin();
+      serverId = await seedServer(false);
+      const emptied = bridge(
+        ['//SQUAD-PANEL BEGIN — не редактировать вручную', '//SQUAD-PANEL END', ''].join('\r\n'),
+      );
+      const result = await sync(emptied, 'passive');
+      expect(result.state).toBe('drift');
+      expect(emptied.fileAtomicWrite).not.toHaveBeenCalled();
+    });
   });
 });
