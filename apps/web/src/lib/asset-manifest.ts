@@ -297,7 +297,9 @@ export type MapImage = (typeof MAP_IMAGES)[number];
  * print it (the `BP_` prefix, a `_C` suffix and an instance number are ignored,
  * and so are case and separators). Only the same weapon in another loadout
  * (optic, magazine count, grip) or the projectile a launcher or cannon fires is
- * aliased; a weapon without an icon of its own gets no icon.
+ * aliased; a weapon without an icon of its own gets no icon. Every entry needs a
+ * row with its second source in docs/components/web/game-assets.md ("Alias
+ * evidence"); `scripts/weapon-alias-evidence.test.ts` enforces it.
  */
 export const WEAPON_ALIASES: Readonly<Record<string, WeaponIcon>> = {
   // Loadout variants of a rifle that share its icon.
