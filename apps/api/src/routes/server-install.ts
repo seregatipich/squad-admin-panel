@@ -1,6 +1,11 @@
-import { createHash } from 'node:crypto';
-import { type DatabaseClient, withAdminsCfgServerLock } from '@squad/db';
-import { configVersions, serverCredentials, serverSettings, servers } from '@squad/db/schema';
+import {
+  type AdminsCfgSyncTransaction,
+  appendConfigVersion,
+  type DatabaseClient,
+  withAdminsCfgServerLock,
+  withConfigFileLock,
+} from '@squad/db';
+import { serverCredentials, serverSettings, servers } from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
 import {
   ALLOWED_CONFIG_FILES,
@@ -19,6 +24,8 @@ import { maskConfigSecrets } from '../lib/config-secrets.js';
 import { decryptString, deserialize } from '../lib/crypto.js';
 import { requestUser } from '../lib/request-user.js';
 import { relaunchSidecar } from '../lib/rnsquadjs.js';
+import { sha256 } from '../lib/server-configs/common.js';
+import { snapshotUnrecordedDisk } from '../lib/server-configs/write.js';
 import { containerResourceLimits } from '../lib/server-container.js';
 import { containerOnlyPreHandler } from '../lib/server-runtime.js';
 import { UUID_RE } from '../lib/uuid.js';
@@ -138,28 +145,40 @@ async function seedConfigs(
     } else if (file === 'Server.cfg') {
       content = rewriteServerCfg(content, displayName);
     }
-    const seedFile = async (db: Pick<DatabaseClient, 'insert'>, protectedContent: string) => {
-      await app.bridge.fileAtomicWrite({ path: `${destDir}/${file}`, content: protectedContent });
-      // Create the initial config_versions row so History / Blame / Diff are meaningful from day
-      // one. author_user_id=NULL means "system" (the installer); the next human PUT becomes v2. The
-      // history row keeps the RCON password masked; the sha still describes the disk bytes so drift
-      // detection compares like with like.
-      await db.insert(configVersions).values({
+    const contentSha = sha256(content);
+    const seedFile = async (tx: AdminsCfgSyncTransaction) => {
+      // A `failed` server may have run: the game appends to `Bans.cfg` and hand edits leave other
+      // files with bytes no version holds. Keep them as a `system` version before the depot default
+      // replaces them; a read that fails for any reason but "missing" aborts the install (#200).
+      await snapshotUnrecordedDisk(app.bridge, tx, {
         serverId,
-        filename: file,
-        content: maskConfigSecrets(file, protectedContent),
-        sha256: createHash('sha256').update(protectedContent).digest(),
-        parentVersionId: null,
+        name: file,
+        incomingSha: contentSha,
+        authorPlayerId: null,
+        authorIp: null,
+      });
+      // The initial config_versions row makes History / Blame / Diff meaningful from day one.
+      // author_user_id=NULL means "system" (the installer); the next human PUT becomes the next
+      // version. The history row keeps the RCON password masked; the sha still describes the disk
+      // bytes so drift detection compares like with like. The row precedes the disk write so a failed
+      // write rolls it back.
+      await appendConfigVersion(tx, {
+        serverId,
+        name: file,
+        content: maskConfigSecrets(file, content),
+        sha256: contentSha,
         authorPlayerId: null,
         authorLabel: 'system',
         authorIp: null,
         message: `initial install — SteamCMD depot ${file === 'Rcon.cfg' || file === 'Server.cfg' ? '+ panel rewrite' : 'default'}`,
       });
+      await app.bridge.fileAtomicWrite({ path: `${destDir}/${file}`, content });
     };
+    // The same per-file locks as every other panel config write (`writeVersion`).
     if (file === 'Admins.cfg') {
-      await withAdminsCfgServerLock(app.db, serverId, (tx) => seedFile(tx, content));
+      await withAdminsCfgServerLock(app.db, serverId, seedFile);
     } else {
-      await seedFile(app.db, content);
+      await withConfigFileLock(app.db, serverId, file, seedFile);
     }
   }
   sink({

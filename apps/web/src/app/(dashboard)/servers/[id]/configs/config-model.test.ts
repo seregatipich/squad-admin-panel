@@ -1,3 +1,4 @@
+import { ALLOWED_CONFIG_FILES, GAME_WRITTEN_FILES } from '@squad/shared-config';
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/lib/api';
 import { apiError } from '@/test-support';
@@ -163,6 +164,14 @@ describe('files the game writes to (#200)', () => {
     expect(reason).toContain('разбан');
     expect(reason).toContain('Принять');
   });
+
+  it.each(ALLOWED_CONFIG_FILES)(
+    'blocks %s exactly when the list shared with the API names it',
+    (name) => {
+      const listed = (GAME_WRITTEN_FILES as readonly string[]).includes(name);
+      expect(gameWrittenBlockedReason(name) !== null).toBe(listed);
+    },
+  );
 
   it('leaves every other file overwritable', () => {
     expect(gameWrittenBlockedReason('Server.cfg')).toBeNull();

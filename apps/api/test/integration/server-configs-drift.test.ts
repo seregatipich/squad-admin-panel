@@ -4,6 +4,7 @@
 // (repair the disk back to the DB tip byte-for-byte).
 // reset-default re-seeds a file from the SteamCMD depot template with the
 // install-time Rcon/Server rewrites so the RCON password survives.
+import { createHash } from 'node:crypto';
 import { BridgeError } from '@squad/bridge-client';
 import { configVersions, serverCredentials, servers } from '@squad/db/schema';
 import { PANEL_CONFIGS_ROOT } from '@squad/shared-config';
@@ -531,6 +532,59 @@ describe('Bans.cfg is written by the game: whole-file overwrites are refused (#2
       .from(configVersions)
       .where(and(eq(configVersions.serverId, id), eq(configVersions.filename, 'Bans.cfg')));
     expect(versions.map((v) => v.content)).toContain(withGameLine);
+  });
+
+  async function bansContents(id: string): Promise<string[]> {
+    const rows = await h.db
+      .select({ content: configVersions.content })
+      .from(configVersions)
+      .where(and(eq(configVersions.serverId, id), eq(configVersions.filename, 'Bans.cfg')))
+      .orderBy(configVersions.createdAt);
+    return rows.map((row) => row.content);
+  }
+
+  it('the editor PUT keeps the game-appended lines as a system version before it replaces them', async () => {
+    const cookie = await login();
+    const { id, withGameLine } = await seedDriftedBansCfg(cookie);
+    const diskSha = createHash('sha256').update(withGameLine).digest('hex');
+
+    const resp = await h.app.inject({
+      method: 'PUT',
+      url: `/api/v1/servers/${id}/configs/Bans.cfg`,
+      headers: { cookie },
+      payload: { content: 'Banned:76561198000000009:0\n', base_sha256: diskSha },
+    });
+
+    expect(resp.statusCode, resp.body).toBe(200);
+    expect(await bansContents(id)).toEqual([
+      'Banned:76561198000000001:0\n',
+      withGameLine,
+      'Banned:76561198000000009:0\n',
+    ]);
+    expect(h.bridge.files.get(diskPath(id, 'Bans.cfg'))?.toString('utf-8')).toBe(
+      'Banned:76561198000000009:0\n',
+    );
+  });
+
+  it('the editor PUT with a stale base answers 409 and leaves the game-appended lines on disk', async () => {
+    const cookie = await login();
+    const { id, panelVersion, withGameLine } = await seedDriftedBansCfg(cookie);
+    const before = await bansContents(id);
+
+    const resp = await h.app.inject({
+      method: 'PUT',
+      url: `/api/v1/servers/${id}/configs/Bans.cfg`,
+      headers: { cookie },
+      payload: { content: '# replaced\n', base_sha256: panelVersion.sha256 },
+    });
+
+    expect(resp.statusCode, resp.body).toBe(409);
+    expect(resp.json<{ error: string; current_sha256: string }>()).toEqual({
+      error: 'stale_base',
+      current_sha256: createHash('sha256').update(withGameLine).digest('hex'),
+    });
+    expect(h.bridge.files.get(diskPath(id, 'Bans.cfg'))?.toString('utf-8')).toBe(withGameLine);
+    expect(await bansContents(id)).toEqual(before);
   });
 });
 

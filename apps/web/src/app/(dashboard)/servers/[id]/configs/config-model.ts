@@ -1,3 +1,4 @@
+import { GAME_WRITTEN_FILES } from '@squad/shared-config';
 import type { AlertDialogTone } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 
@@ -68,18 +69,13 @@ export interface BlameResponse {
 export const RESET_EXCLUDED_FILES = ['License.cfg', 'Admins.cfg'];
 
 /**
- * Файлы, в которые пишет сама игра (в `Bans.cfg` — строка на каждый `AdminBan`). Зеркало
- * `GAME_WRITTEN_FILES` из `apps/api/src/lib/server-configs/drift.ts`: API отвечает на откат
- * дрейфа, сброс и восстановление версии такого файла кодом `game_written_file`.
- */
-export const GAME_WRITTEN_FILES = ['Bans.cfg'];
-
-/**
  * Почему файл нельзя перезаписать целиком (откатить к версии панели, сбросить к дефолту, восстановить
- * версию), или `null`. Правки с диска можно принять, баны снимаются построчно через разбан.
+ * версию), или `null`. Файлы, в которые пишет сама игра (в `Bans.cfg` — строка на каждый `AdminBan`),
+ * перечислены в `GAME_WRITTEN_FILES` из `@squad/shared-config`, том же списке, по которому API отвечает
+ * кодом `game_written_file`. Правки с диска можно принять, баны снимаются построчно через разбан.
  */
 export function gameWrittenBlockedReason(name: string): string | null {
-  return GAME_WRITTEN_FILES.includes(name)
+  return (GAME_WRITTEN_FILES as readonly string[]).includes(name)
     ? 'Файл дописывает сама игра при каждом бане, поэтому целиком его перезаписать нельзя: баны снимайте разбаном, а изменения на диске принимайте кнопкой «Принять».'
     : null;
 }
