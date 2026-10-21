@@ -1,5 +1,5 @@
-import { snapshotRolesAndAdmins } from '@squad/db';
-import { type RemoteListKind, remoteListTokens } from '@squad/db/schema';
+import { loadRemoteListPullState, snapshotRolesAndAdmins } from '@squad/db';
+import { type RemoteListKind, remoteListTokens, servers } from '@squad/db/schema';
 import { buildManagedSegmentBody } from '@squad/shared-config/admins-config';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
@@ -37,8 +37,20 @@ const fetchQuery = z.object({ token: z.string().min(1).max(200) });
 const createBody = z.object({
   kind: z.enum(['admins', 'bans']),
   label: z.string().trim().min(1).max(80),
+  /** Binds the token to the one server that pulls it; omitted, the token is unbound. */
+  server_id: z.uuid().optional(),
 });
 const tokenParams = z.object({ id: z.uuid() });
+const serverParams = z.object({ id: z.uuid() });
+const serverSwitchesBody = z
+  .object({
+    admins_via_remote_list: z.boolean().optional(),
+    bans_via_remote_list: z.boolean().optional(),
+  })
+  .refine(
+    (body) => body.admins_via_remote_list !== undefined || body.bans_via_remote_list !== undefined,
+    'at least one switch is required',
+  );
 
 /** Admin list: the roles and admins of the panel, in the `Group=` / `Admin=` form Squad reads. */
 async function renderAdminsList(app: Parameters<FastifyPluginAsync>[0]): Promise<string> {
@@ -46,10 +58,18 @@ async function renderAdminsList(app: Parameters<FastifyPluginAsync>[0]): Promise
   return `${buildManagedSegmentBody(snapshot).body}\r\n`;
 }
 
-/** Ban list: every active panel ban that has a SteamID64, in the form Squad's remote ban lists use. */
-async function renderBansList(app: Parameters<FastifyPluginAsync>[0]): Promise<string> {
+/**
+ * Ban list: every active panel ban, one line per id, in the form Squad's remote ban lists use.
+ *
+ * @param serverId - The server a bound token belongs to: only the bans issued on it are listed.
+ *   `null` (an unbound token) lists the bans of every server.
+ */
+async function renderBansList(
+  app: Parameters<FastifyPluginAsync>[0],
+  serverId: string | null,
+): Promise<string> {
   const now = new Date();
-  const rows = await loadPublishableBanRows(app.db, now);
+  const rows = await loadPublishableBanRows(app.db, now, serverId ?? undefined);
   return formatRemoteBanList(buildBanlistEntries(rows, 'all_active', now));
 }
 
@@ -61,7 +81,14 @@ async function renderBansList(app: Parameters<FastifyPluginAsync>[0]): Promise<s
  * each match start). Works the same for container and external servers, since
  * nothing is written to the game host.
  *
- * Two halves:
+ * A token may be bound to one server (`server_id`): a bound `bans` token lists only the bans
+ * issued on that server, and its `last_fetched_at` tells that the server really pulls the list;
+ * the admin list is panel-wide, so binding it only records who pulls. Two per-server switches,
+ * both off by default (`GET|PUT /api/v1/servers/:id/remote-lists`), let config-sync stop writing
+ * the `Admins.cfg` segment and let a panel ban skip `AdminBan`; they take effect only while the
+ * server is seen pulling (see `@squad/db` `remote-lists.ts`).
+ *
+ * Three parts:
  *  - `GET /api/v1/public/remote-lists/:file?token=` is what the game fetches.
  *    The token is the only credential and opens exactly one list kind. Every
  *    rejection (unknown, wrong kind, revoked) is the same `404`, so the
@@ -70,7 +97,9 @@ async function renderBansList(app: Parameters<FastifyPluginAsync>[0]): Promise<s
  *  - `/api/v1/remote-lists/tokens` lets an operator with `config:edit` list,
  *    create and revoke tokens. The raw token and the URL leave the process
  *    once, in the create response; the audit trail records only the token id,
- *    kind and label.
+ *    kind and label (and the server it is bound to).
+ *  - `/api/v1/servers/:id/remote-lists` reads and sets the two per-server
+ *    switches and reports whether the server is pulling each list.
  */
 const remoteListsRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -95,7 +124,7 @@ const remoteListsRoutes: FastifyPluginAsync = async (app) => {
 
       const kind = REMOTE_LIST_FILES[req.params.file];
       const rows = await app.db
-        .select({ id: remoteListTokens.id })
+        .select({ id: remoteListTokens.id, serverId: remoteListTokens.serverId })
         .from(remoteListTokens)
         .where(
           and(
@@ -113,7 +142,8 @@ const remoteListsRoutes: FastifyPluginAsync = async (app) => {
         .set({ lastFetchedAt: new Date() })
         .where(eq(remoteListTokens.id, token.id));
 
-      const body = kind === 'admins' ? await renderAdminsList(app) : await renderBansList(app);
+      const body =
+        kind === 'admins' ? await renderAdminsList(app) : await renderBansList(app, token.serverId);
       const etag = computeEtag(body);
       void reply.header('cache-control', 'private, no-cache');
       void reply.header('etag', etag);
@@ -135,11 +165,14 @@ const remoteListsRoutes: FastifyPluginAsync = async (app) => {
           id: remoteListTokens.id,
           kind: remoteListTokens.kind,
           label: remoteListTokens.label,
+          server_id: remoteListTokens.serverId,
+          server_name: servers.displayName,
           created_at: remoteListTokens.createdAt,
           last_fetched_at: remoteListTokens.lastFetchedAt,
           revoked_at: remoteListTokens.revokedAt,
         })
         .from(remoteListTokens)
+        .leftJoin(servers, eq(servers.id, remoteListTokens.serverId))
         .orderBy(desc(remoteListTokens.createdAt));
       return { tokens: rows };
     },
@@ -155,21 +188,31 @@ const remoteListsRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      const { kind, label } = req.body;
+      const { kind, label, server_id: serverId = null } = req.body;
+      if (serverId) {
+        const [server] = await app.db
+          .select({ id: servers.id })
+          .from(servers)
+          .where(and(eq(servers.id, serverId), isNull(servers.deletedAt)))
+          .limit(1);
+        if (!server) return reply.code(404).send({ error: 'server_not_found' });
+      }
       const id = uuidv7();
       const minted = mintRemoteListToken();
       await app.db.insert(remoteListTokens).values({
         id,
         kind,
         label,
+        serverId,
         tokenHash: minted.hash,
         createdByPlayerId: requestUser(req).playerId,
       });
-      req.auditSnapshots = { targetId: id, after: { id, kind, label } };
+      req.auditSnapshots = { targetId: id, after: { id, kind, label, server_id: serverId } };
       return reply.code(201).send({
         id,
         kind,
         label,
+        server_id: serverId,
         token: minted.raw,
         url: remoteListUrl(app.config.PANEL_PUBLIC_URL, FILE_BY_KIND[kind], minted.raw),
       });
@@ -194,11 +237,95 @@ const remoteListsRoutes: FastifyPluginAsync = async (app) => {
           id: remoteListTokens.id,
           kind: remoteListTokens.kind,
           label: remoteListTokens.label,
+          serverId: remoteListTokens.serverId,
         });
       const row = revoked[0];
       if (!row) return reply.code(404).send({ error: 'token_not_found' });
       req.auditSnapshots = { targetId: row.id, before: row };
       return reply.code(204).send();
+    },
+  );
+
+  /**
+   * The remote-list state of one server: the two opt-in switches and, per list, whether a token
+   * bound to the server was fetched recently. A switch only takes effect while its list is also
+   * `pulling`, so a server that stopped fetching falls back to the file-writing path.
+   */
+  async function loadServerRemoteLists(serverId: string) {
+    const [server] = await app.db
+      .select({
+        adminsViaRemoteList: servers.adminsViaRemoteList,
+        bansViaRemoteList: servers.bansViaRemoteList,
+      })
+      .from(servers)
+      .where(and(eq(servers.id, serverId), isNull(servers.deletedAt)))
+      .limit(1);
+    if (!server) return null;
+    const now = new Date();
+    const [admins, bans] = await Promise.all([
+      loadRemoteListPullState(app.db, serverId, 'admins', now),
+      loadRemoteListPullState(app.db, serverId, 'bans', now),
+    ]);
+    const describe = (state: typeof admins) => ({
+      token_count: state.tokenCount,
+      last_fetched_at: state.lastFetchedAt?.toISOString() ?? null,
+      pulling: state.pulling,
+    });
+    return {
+      admins_via_remote_list: server.adminsViaRemoteList,
+      bans_via_remote_list: server.bansViaRemoteList,
+      admins: describe(admins),
+      bans: describe(bans),
+    };
+  }
+
+  fast.get(
+    '/api/v1/servers/:id/remote-lists',
+    {
+      schema: { params: serverParams },
+      config: { permissions: ['config:edit'], audit: false },
+    },
+    async (req, reply) => {
+      const state = await loadServerRemoteLists(req.params.id);
+      if (!state) return reply.code(404).send({ error: 'server_not_found' });
+      return state;
+    },
+  );
+
+  fast.put(
+    '/api/v1/servers/:id/remote-lists',
+    {
+      schema: { params: serverParams, body: serverSwitchesBody },
+      config: {
+        permissions: ['config:edit'],
+        audit: { action: 'server.remote_lists.update', resource: 'server' },
+      },
+    },
+    async (req, reply) => {
+      const before = await loadServerRemoteLists(req.params.id);
+      if (!before) return reply.code(404).send({ error: 'server_not_found' });
+      const { admins_via_remote_list: admins, bans_via_remote_list: bans } = req.body;
+      await app.db
+        .update(servers)
+        .set({
+          ...(admins === undefined ? {} : { adminsViaRemoteList: admins }),
+          ...(bans === undefined ? {} : { bansViaRemoteList: bans }),
+          updatedAt: new Date(),
+        })
+        .where(eq(servers.id, req.params.id));
+      const after = await loadServerRemoteLists(req.params.id);
+      req.auditSnapshots = {
+        targetId: req.params.id,
+        before: {
+          admins_via_remote_list: before.admins_via_remote_list,
+          bans_via_remote_list: before.bans_via_remote_list,
+        },
+        after: {
+          admins_via_remote_list: after?.admins_via_remote_list,
+          bans_via_remote_list: after?.bans_via_remote_list,
+        },
+      };
+      return after;
     },
   );
 };

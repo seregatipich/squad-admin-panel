@@ -22,6 +22,8 @@ export interface ModerationHistoryAction {
   reason: string | null;
   created_at: string;
   reverted_at: string | null;
+  /** Для банов: действует ли ещё (не отменён и не истёк); `null` у остальных действий. */
+  in_force?: boolean | null;
   server: { id: string; name: string | null } | null;
   author: ModerationAuthor;
   evidence: ModerationEvidence[];

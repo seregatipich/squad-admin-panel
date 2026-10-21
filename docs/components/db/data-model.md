@@ -9,6 +9,7 @@ All tables live in the `public` schema of Postgres 18+. The Drizzle schema in [`
 | `audit_log` | `audit-log.ts` | Append-only, hash-chained action log |
 | `config_versions` | `config-versions.ts` | Append-only history of every cfg file edit |
 | `config_snapshot_tokens`, `config_snapshot_state` | `config-snapshots.ts` | Push tokens (sha-256 hash only, one server each, `revoked_at` keeps the row) and the time and file set of the latest push of an external server's config snapshot ([config-snapshot-push.md](../../operations/config-snapshot-push.md)); both `ON DELETE CASCADE` with the server |
+| `remote_list_tokens` | `remote-list-tokens.ts` | Read tokens of the admin/ban lists a game server pulls (sha-256 hash only, `kind` admins or bans, `revoked_at` keeps the row). `server_id` (nullable, `ON DELETE CASCADE`) binds a token to the server that pulls it: a bound `bans` token publishes only that server's bans, and its `last_fetched_at` is the evidence the server pulls ([remote-lists.md](../../operations/remote-lists.md)) |
 | `events` | `events.ts` | Monthly-partitioned Squad event feed |
 | `processed_events` | `events.ts` | Legacy consumer-idempotency table (unused) |
 | `diagnostic_events` | `diagnostic-events.ts` | Day-partitioned panel diagnostic feed (24 h retention) |
@@ -70,7 +71,7 @@ Singleton (`CHECK (id = 1)`, constraint `panel_meta_singleton`) created by migra
 
 ## Servers
 
-- `servers`: soft-deleted rows carry `deleted_at`, `deleted_by_steam_id64` (FK `SET NULL`) and `deletion_backup_marker_id` (FK to `config_versions`, `SET NULL`). The partial unique index `servers_slug_active_key` (`WHERE deleted_at IS NULL`) lets a new server reuse a deleted slug. Live endpoints filter `deleted_at IS NULL`, archive endpoints `IS NOT NULL`. `status` is CHECK-limited (`servers_status_enum`) to `pending -> installing -> ready -> starting -> running -> stopping -> stopped | failed`; `runtime` is `'container'` or `'external'` (`servers_runtime_enum`).
+- `servers`: soft-deleted rows carry `deleted_at`, `deleted_by_steam_id64` (FK `SET NULL`) and `deletion_backup_marker_id` (FK to `config_versions`, `SET NULL`). The partial unique index `servers_slug_active_key` (`WHERE deleted_at IS NULL`) lets a new server reuse a deleted slug. Live endpoints filter `deleted_at IS NULL`, archive endpoints `IS NOT NULL`. `status` is CHECK-limited (`servers_status_enum`) to `pending -> installing -> ready -> starting -> running -> stopping -> stopped | failed`; `runtime` is `'container'` or `'external'` (`servers_runtime_enum`). `admins_via_remote_list` and `bans_via_remote_list` (default `false`) are the per-server opt-ins to stop the panel writing `Admins.cfg` / `Bans.cfg` for a server that pulls the lists; they act only while a bound token was fetched recently ([remote-lists.md](../../operations/remote-lists.md#letting-the-panel-stop-writing-the-game-files-opt-in-off-by-default)).
 - `server_settings` and `server_credentials`: one row per server, primary key `server_id`, removed with the server. Credentials hold the RCON password and optional license key as encrypted `bytea`; `rcon_host` is nullable so each caller falls back to its own `RCON_HOST_DEFAULT`.
 
 ## Dossier aggregates

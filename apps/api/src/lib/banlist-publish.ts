@@ -1,4 +1,4 @@
-import { formatBanLine, parseBanLengthToExpiry } from '@squad/shared-config';
+import { formatBanLine, resolveBanExpiry } from '@squad/shared-config';
 
 export { BAN_LENGTH_UNIT_MILLISECONDS, parseBanLengthToExpiry } from '@squad/shared-config';
 
@@ -19,8 +19,11 @@ export interface ModerationBanRow {
   eosId: string | null;
   nickname: string | null;
   reason: string | null;
-  /** `context.ban_length` from the moderation_actions row. */
-  banLength: string | null;
+  /**
+   * The row's `moderation_actions.context`: `expires_at` or, for older rows, `ban_length` decide
+   * when the ban lapses ({@link resolveBanExpiry}).
+   */
+  context: Readonly<Record<string, unknown>>;
   issuedAt: Date;
   revertedAt: Date | null;
   admin: string | null;
@@ -39,7 +42,7 @@ export interface BanlistEntry {
 }
 
 function toEntry(row: ModerationBanRow): BanlistEntry & { expiresAtMs: number | null } {
-  const expiresAt = parseBanLengthToExpiry(row.banLength, row.issuedAt);
+  const expiresAt = resolveBanExpiry(row.context, row.issuedAt);
   return {
     steamId64: row.steamId64,
     eosId: row.eosId,

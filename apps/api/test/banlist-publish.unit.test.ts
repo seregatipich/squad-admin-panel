@@ -10,17 +10,24 @@ import {
 
 const ISSUED_AT = new Date('2026-01-01T00:00:00.000Z');
 
-function row(overrides: Partial<ModerationBanRow> & { playerId: string }): ModerationBanRow {
+function row(
+  overrides: Partial<Omit<ModerationBanRow, 'context'>> & {
+    playerId: string;
+    banLength?: string;
+    context?: Record<string, unknown>;
+  },
+): ModerationBanRow {
+  const { banLength = '0', context, ...rest } = overrides;
   return {
     steamId64: '76561198000000001',
     eosId: null,
     nickname: 'Cheater',
     reason: 'aimbot',
-    banLength: '0',
     issuedAt: ISSUED_AT,
     revertedAt: null,
     admin: 'AdminX',
-    ...overrides,
+    ...rest,
+    context: context ?? { ban_length: banLength },
   };
 }
 
@@ -77,6 +84,22 @@ describe('parseBanLengthToExpiry', () => {
     );
     expect(entries).toHaveLength(1);
     expect(entries[0]?.expiresAt).toBeNull();
+  });
+
+  it('lets a recorded expires_at win over ban_length, in both directions', () => {
+    const now = new Date('2026-01-02T00:00:00.000Z');
+    const expiredEarly = row({
+      playerId: 'p1',
+      context: { ban_length: '30d', expires_at: '2026-01-01T12:00:00.000Z' },
+    });
+    const extended = row({
+      playerId: 'p2',
+      steamId64: '76561198000000002',
+      context: { ban_length: '1h', expires_at: '2026-02-01T00:00:00.000Z' },
+    });
+    const entries = buildBanlistEntries([expiredEarly, extended], 'all_active', now);
+    expect(entries.map((entry) => entry.steamId64)).toEqual(['76561198000000002']);
+    expect(entries[0]?.expiresAt).toEqual(new Date('2026-02-01T00:00:00.000Z'));
   });
 });
 

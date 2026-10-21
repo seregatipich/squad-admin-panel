@@ -1,6 +1,6 @@
+import { isBanInForce } from '@squad/shared-config';
 import { describe, expect, it } from 'vitest';
 import { findBanDrift, type LedgerBan } from '../src/lib/bans-drift-report.js';
-import { isBanInForce } from '../src/lib/moderation-ban-state.js';
 
 const NOW = new Date('2026-10-19T12:00:00.000Z');
 const NOW_UNIX = Math.floor(NOW.getTime() / 1000);

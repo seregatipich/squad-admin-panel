@@ -8,6 +8,7 @@ Builds the managed `Admins.cfg` segment from the DB and writes it through the br
 - Parse `Admins.cfg` back into the DB. Manual edits inside the markers are flagged as drift; the operator force-syncs (overwrite) or copies them into the UI.
 - Touch any other `.cfg` file (the editor at `/servers/:id/configs` owns those) or push to Git (history lives in `config_versions`).
 - Serve the admin list for servers to pull (`RemoteAdminListHosts.cfg`). The panel does that separately, see [Remote lists](../../../operations/remote-lists.md); this worker only writes the managed segment for servers that still use the local file (a server with the RNSquadJS sidecar needs it).
+- Write the segment of a server that pulls the list, when the operator opted in: `servers.admins_via_remote_list` (default off) **and** a token of kind `admins` bound to the server fetched within 10 minutes (`shouldSkipAdminsCfgWrite` in `@squad/db`). Such a sync neither reads nor writes `Admins.cfg`, returns `skipped`, replaces the status key with `unknown` (so no stale drift banner stays) and still lets the delivery request the `AdminReloadServerConfig` that makes the game re-fetch the list. When the server stops fetching, the next sync writes the segment again.
 
 ## Code location
 

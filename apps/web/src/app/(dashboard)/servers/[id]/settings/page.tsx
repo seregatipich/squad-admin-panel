@@ -29,6 +29,7 @@ import { apiSend, describeHttpError } from '@/lib/api';
 import { parseWholeNumber } from '../../form-numbers';
 import { ConfigSnapshotSection } from './ConfigSnapshotSection';
 import { ConnectionSection } from './ConnectionSection';
+import { EffectiveBansSection } from './EffectiveBansSection';
 import {
   describeSettingsError,
   fetchValidated,
@@ -39,6 +40,7 @@ import {
 } from './helpers';
 import { LicenseSection } from './LicenseSection';
 import { LogSourceSection } from './LogSourceSection';
+import { RemoteListsSection } from './RemoteListsSection';
 import { ResourcesSection } from './ResourcesSection';
 import { SeedingSection } from './SeedingSection';
 import { ServerControls } from './ServerControls';
@@ -481,6 +483,9 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
           />
         </GroupedList>
       )}
+
+      <RemoteListsSection serverId={id} />
+      <EffectiveBansSection serverId={id} />
 
       <SeedingSection
         serverId={id}

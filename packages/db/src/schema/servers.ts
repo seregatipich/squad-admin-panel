@@ -35,6 +35,19 @@ export const servers = pgTable(
      * `null` — not configured, and the status-channel tick skips the server entirely.
      */
     statusChannelId: text('status_channel_id'),
+    /**
+     * Opt-in (default off): the server pulls the panel's admin list (`RemoteAdminListHosts.cfg`),
+     * so config-sync stops writing the managed `Admins.cfg` segment while a token bound to this
+     * server has been fetched recently. See docs/operations/remote-lists.md.
+     */
+    adminsViaRemoteList: boolean('admins_via_remote_list').notNull().default(false),
+    /**
+     * Opt-in (default off): the server pulls the panel's ban list (`RemoteBanListHosts.cfg`), so a
+     * panel ban kicks and publishes instead of sending `AdminBan` (which writes `Bans.cfg`) while a
+     * token bound to this server has been fetched recently. A match start whose fetch fails lifts
+     * every ban that lives only in the list (issue #196, S6). See docs/operations/remote-lists.md.
+     */
+    bansViaRemoteList: boolean('bans_via_remote_list').notNull().default(false),
     deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'date' }),
     deletedByPlayerId: uuid('deleted_by_player_id').references(() => players.id, {
       onDelete: 'set null',

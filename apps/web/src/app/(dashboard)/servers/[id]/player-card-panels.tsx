@@ -227,6 +227,8 @@ interface HistoryEntry {
   reason: string | null;
   created_at: string;
   reverted_at: string | null;
+  /** Для банов: действует ли ещё (не отменён и не истёк); `null` у остальных действий. */
+  in_force?: boolean | null;
   server: { id: string; name: string } | null;
   author:
     | { kind: 'player'; id: string; name: string | null }
@@ -391,6 +393,7 @@ export function HistoryPanel({
                     {fmt(entry.created_at)} · {authorLabel(entry)}
                     {entry.server?.name ? ` · ${entry.server.name}` : ''}
                     {entry.reverted_at ? ' · отменено' : ''}
+                    {!entry.reverted_at && entry.in_force === false ? ' · истёк' : ''}
                   </span>
                 </li>
               ))}

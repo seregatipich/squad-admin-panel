@@ -123,7 +123,7 @@ describeIfDbAndRedis('publisher -> ban-sync -> external_bans -> player.connected
       eosId: shape.eos,
       nickname: `rt-${run}-${index}`,
       reason: `rt reason ${index}`,
-      banLength: shape.ban,
+      context: { ban_length: shape.ban },
       issuedAt: bans.find((ban) => ban.playerId === shape.id)?.createdAt ?? now,
       revertedAt: null,
       admin: 'roundtrip-test',

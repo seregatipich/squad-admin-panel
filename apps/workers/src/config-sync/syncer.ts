@@ -2,6 +2,7 @@ import type { BridgeClient } from '@squad/bridge-client';
 import {
   type AdminsCfgSyncTransaction,
   type DatabaseClient,
+  shouldSkipAdminsCfgWrite,
   withAdminsCfgServerLock,
 } from '@squad/db';
 import type Redis from 'ioredis';
@@ -37,7 +38,11 @@ interface SyncStatus {
 
 export interface SyncResult {
   serverId: string;
-  state: 'wrote' | 'in_sync' | 'unreachable' | 'drift';
+  /**
+   * `skipped`: the server pulls the panel's admin list (`servers.admins_via_remote_list` and a
+   * recent fetch of a token bound to it), so the file was neither read nor written.
+   */
+  state: 'wrote' | 'in_sync' | 'unreachable' | 'drift' | 'skipped';
   expectedHash: string;
   actualHash: string | null;
   groupsCount: number;
@@ -117,7 +122,10 @@ export interface SyncOptions {
 
 /**
  * Reconcile a single server's Admins.cfg against the DB-derived managed
- * segment. Idempotent. Reads via bridge.fileRead, splices the segment,
+ * segment. Idempotent. A server that pulls the panel's admin list instead
+ * (see {@link shouldSkipAdminsCfgWrite}) is left alone: the result is
+ * `skipped`, the file is not touched and the status key reads `unknown`, so no
+ * stale drift banner outlives the switch. Reads via bridge.fileRead, splices the segment,
  * writes atomically via bridge.fileAtomicWrite only if the hash differs
  * (or forceWrite=true). Publishes status to Redis. On success, queues the
  * audit_log row `admins_cfg.synced` (or `admins_cfg.force_synced`), and on a
@@ -140,6 +148,25 @@ async function syncServerAdminsCfgLocked(
 
   const snapshot = await snapshotRolesAndAdmins(db);
   const generated = buildManagedSegment(snapshot);
+  if (await shouldSkipAdminsCfgWrite(db, serverId, new Date())) {
+    await publishStatus(redis, serverId, {
+      state: 'unknown',
+      last_synced_at: null,
+      last_segment_hash: null,
+      last_db_hash: generated.hash,
+      groups_count: generated.groupsCount,
+      admins_count: generated.adminsCount,
+    });
+    log.info({ serverId, reason: opts.reason }, 'admins.cfg write skipped: server pulls the list');
+    return {
+      serverId,
+      state: 'skipped',
+      expectedHash: generated.hash,
+      actualHash: null,
+      groupsCount: generated.groupsCount,
+      adminsCount: generated.adminsCount,
+    };
+  }
   const result = (
     state: SyncResult['state'],
     actualHash: string | null,
