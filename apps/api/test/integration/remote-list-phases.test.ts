@@ -2,6 +2,7 @@ import {
   auditLog,
   configVersions,
   events,
+  matches,
   moderationActions,
   players,
   remoteListTokens,
@@ -895,6 +896,101 @@ describe('GET /api/v1/servers/:id/bans/effective', () => {
     });
     const body = (await getEffective(serverA)).json() as { bans: unknown[] };
     expect(body.bans).toEqual([]);
+  });
+
+  describe('stale_fetch (S6: the game stopped fetching the published list)', () => {
+    type StaleFetch = {
+      stale: boolean;
+      last_fetched_at: string;
+      age_seconds: number;
+      window_seconds: number;
+      window_source: 'matches' | 'fixed';
+    } | null;
+
+    async function staleFetchOf(serverId: string): Promise<StaleFetch> {
+      return ((await getEffective(serverId)).json() as { stale_fetch: StaleFetch }).stale_fetch;
+    }
+
+    async function runningServerFetchedAgo(name: string, fetchedAgoMs: number) {
+      const serverId = await seedServer(name);
+      await h.db.update(servers).set({ status: 'running' }).where(eq(servers.id, serverId));
+      const token = await createToken('bans', name, serverId);
+      const fetchedAt = new Date(Date.now() - fetchedAgoMs);
+      await markFetched(token.id, fetchedAt);
+      return { serverId, fetchedAt };
+    }
+
+    it('flags a running server whose last fetch is older than the window, with the age', async () => {
+      const { serverId, fetchedAt } = await runningServerFetchedAgo('Stale Fetch', 4 * HOUR);
+
+      const staleFetch = await staleFetchOf(serverId);
+
+      expect(staleFetch).toMatchObject({
+        stale: true,
+        last_fetched_at: fetchedAt.toISOString(),
+        window_seconds: 3 * 3600,
+        window_source: 'fixed',
+      });
+      expect(staleFetch?.age_seconds).toBeGreaterThanOrEqual(4 * 3600);
+      expect(staleFetch?.age_seconds).toBeLessThan(4 * 3600 + 60);
+    });
+
+    it('measures the window from the match starts of the server', async () => {
+      const { serverId } = await runningServerFetchedAgo('Measured Window', 110 * 60_000);
+      await h.db.insert(matches).values(
+        Array.from({ length: 8 }, (_, index) => ({
+          serverId,
+          startedAt: new Date(Date.now() - 30 * 60_000 - index * 45 * 60_000),
+        })),
+      );
+
+      expect(await staleFetchOf(serverId)).toMatchObject({
+        stale: true,
+        window_seconds: 100 * 60,
+        window_source: 'matches',
+      });
+    });
+
+    it('reports a recent fetch as not stale', async () => {
+      const { serverId } = await runningServerFetchedAgo('Fresh Fetch', 20 * 60_000);
+
+      expect(await staleFetchOf(serverId)).toMatchObject({ stale: false });
+    });
+
+    it('is null when the check does not apply: not running, never fetched, no bound token', async () => {
+      const stopped = await seedServer('Stale Stopped');
+      const stoppedToken = await createToken('bans', 'stopped', stopped);
+      await markFetched(stoppedToken.id, new Date(Date.now() - 4 * HOUR));
+      const neverFetched = await seedServer('Stale Never');
+      await h.db.update(servers).set({ status: 'running' }).where(eq(servers.id, neverFetched));
+      await createToken('bans', 'never', neverFetched);
+      const unbound = await seedServer('Stale Unbound');
+      await h.db.update(servers).set({ status: 'running' }).where(eq(servers.id, unbound));
+
+      expect(await staleFetchOf(stopped)).toBeNull();
+      expect(await staleFetchOf(neverFetched)).toBeNull();
+      expect(await staleFetchOf(unbound)).toBeNull();
+    });
+
+    it('leaves the per-ban state and the game commands alone: the flag only warns', async () => {
+      const { serverId } = await runningServerFetchedAgo('Stale Keeps Ban', 4 * HOUR);
+      const player = await seedPlayer();
+      await seedBanRow({
+        playerId: player.id,
+        serverId,
+        createdAt: new Date(Date.now() - 5 * HOUR),
+        context: { ban_length: '0', enforced_via: 'remote_list' },
+      });
+
+      const body = (await getEffective(serverId)).json() as {
+        stale_fetch: StaleFetch;
+        bans: Array<{ state: string; enforced_via: string }>;
+      };
+
+      expect(body.stale_fetch?.stale).toBe(true);
+      expect(body.bans).toMatchObject([{ state: 'enforced', enforced_via: 'remote_list' }]);
+      expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
+    });
   });
 });
 
