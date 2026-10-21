@@ -572,8 +572,10 @@ export abstract class ServerPoller {
     playerIds: ReadonlyMap<string, string>,
   ): Promise<void> {
     if (this.stopped) return;
+    const resuming = this.resumingAfterOutage;
+    const outageMs = pollAt.getTime() - (this.lastSuccessfulPollAt ?? this.outageSince).getTime();
     try {
-      await reconcilePlayerSessions(this.opts.db, {
+      const { resumed, closed } = await reconcilePlayerSessions(this.opts.db, {
         serverId: this.target.serverId,
         onlinePlayers: players,
         pollAt,
@@ -585,12 +587,37 @@ export abstract class ServerPoller {
           ? { closedAt: this.lastSuccessfulPollAt }
           : {}),
       });
+      if (resuming && resumed + closed > 0)
+        await this.emitSessionsResumed(resumed, closed, outageMs);
     } catch (err) {
       this.opts.log.warn(
         { err: (err as Error).message, serverId: this.target.serverId },
         'player session reconcile failed',
       );
     }
+  }
+
+  /**
+   * Reports the outcome of the first reconcile after an RCON outage or a worker restart that found
+   * open sessions: `resumed` stayed open, `closed` belonged to players who left in the meantime.
+   * One event per recovered outage, so the effect of #173 can be counted without reading
+   * `player_sessions`. An outage that found no open session reports nothing.
+   */
+  private async emitSessionsResumed(
+    resumed: number,
+    closed: number,
+    outageMs: number,
+  ): Promise<void> {
+    this.opts.log.info(
+      { serverId: this.target.serverId, resumed, closed, outageMs },
+      'player sessions resumed after an outage',
+    );
+    await this.events.emitDiag({
+      kind: 'rcon.sessions_resumed',
+      severity: 'info',
+      message: `resumed ${resumed} open player sessions, closed ${closed}, after ${outageMs} ms without a roster`,
+      payload: { resumed, closed, outageMs },
+    });
   }
 
   /**

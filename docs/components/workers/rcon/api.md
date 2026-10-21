@@ -111,7 +111,9 @@ Emitted via `@squad/diag` (`createDiag({ redis, log })` built once at startup), 
 | `rcon.connected` | info | AUTH succeeded | `host`, `port` |
 | `rcon.auth_failed` | error | `rcon auth rejected` (id=-1) or `rcon auth timeout` (5 s) | `host`, `port`, `err` |
 | `rcon.disconnected` | warn | TCP close, 3-strike poll failure, or supervisor stop | `host`, `port`, `reason` |
-| `rcon.reconnect_attempt` | warn | Before each backoff sleep | `host`, `port`, `backoffMs` |
+| `rcon.reconnect_attempt` | warn | Before each backoff sleep; not emitted while the server is displaced (see `rcon.displaced`) | `host`, `port`, `backoffMs` |
+| `rcon.displaced` | warn | The third authenticated connection in a row died before `stableConnectionMs`: another client probably holds a single-connection RCON host. Once per episode; redialling continues, and the per-cycle `rcon.reconnect_attempt` diag and `rcon client disconnected` warning stop until a connection stays up | `host`, `port`, `youngConnections`, `stableConnectionMs` |
+| `rcon.sessions_resumed` | info | The first roster after an RCON outage, a redial or a worker restart found open `player_sessions`: `resumed` stayed open, `closed` belonged to players who left in the meantime. Once per recovered outage; nothing is emitted when no session was open, and an outage past the cap emits `rcon.sessions_closed` instead | `resumed`, `closed`, `outageMs` (time from the last reconciled roster, or from the start of the outage when none exists, to this roster) |
 | `rcon.sessions_closed` | warn | Open `player_sessions` were closed: the outage outlasted the cap, or the target was removed | `closed`, `why`, `closed_at` |
 | `rcon.command_not_sent` | warn | A queued command never reached the game: dropped as `stale` or `expired`, or the client was not connected | `request_id`, `command`, `reason` (`stale` \| `expired` \| `not_connected`) |
 | `rcon.targets.changed` | info (no `serverId`) | Net delta of the polling set in `reconcile()` | `added`, `removed`, `total` (and `redialed`) |

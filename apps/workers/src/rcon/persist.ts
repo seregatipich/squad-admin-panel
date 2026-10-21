@@ -530,8 +530,12 @@ export interface ReconcilePlayerSessionsInput {
 }
 
 export interface ReconcilePlayerSessionsResult {
+  /** Sessions opened for online players that had none. */
   opened: number;
+  /** Open sessions closed because their player is no longer on the roster. */
   closed: number;
+  /** Sessions that were already open and stay open because their player is still on the roster. */
+  resumed: number;
 }
 
 /**
@@ -551,7 +555,7 @@ export interface ReconcilePlayerSessionsResult {
  *
  * @param db - Database client.
  * @param input - Server, roster snapshot, poll instant, and open mode.
- * @returns Counts of sessions opened and closed by this reconcile.
+ * @returns Counts of sessions opened, closed and kept open by this reconcile.
  */
 export async function reconcilePlayerSessions(
   db: DatabaseClient,
@@ -584,7 +588,7 @@ export async function reconcilePlayerSessions(
     )
     .returning({ id: playerSessions.id });
 
-  if (onlineIds.size === 0) return { opened: 0, closed: closed.length };
+  if (onlineIds.size === 0) return { opened: 0, closed: closed.length, resumed: 0 };
 
   const openRows = await db
     .select({ playerId: playerSessions.playerId })
@@ -601,10 +605,10 @@ export async function reconcilePlayerSessions(
       connectedAt: connectedAtFor(input.firstSeenByEosId?.get(eosId), earliestMs, pollAt),
       mode,
     }));
-  if (toOpen.length === 0) return { opened: 0, closed: closed.length };
+  if (toOpen.length === 0) return { opened: 0, closed: closed.length, resumed: alreadyOpen.size };
 
   await db.insert(playerSessions).values(toOpen);
-  return { opened: toOpen.length, closed: closed.length };
+  return { opened: toOpen.length, closed: closed.length, resumed: alreadyOpen.size };
 }
 
 /**
