@@ -24,6 +24,11 @@
       "development": "./src/mark-types.ts",
       "default": "./dist/mark-types.js"
     },
+    "./bridge-methods": {
+      "types": "./dist/bridge-methods.d.ts",
+      "development": "./src/bridge-methods.ts",
+      "default": "./dist/bridge-methods.js"
+    },
     "./ban-length": {
       "types": "./dist/ban-length.d.ts",
       "development": "./src/ban-length.ts",
