@@ -56,6 +56,50 @@ function makeAuthThenDropServer(lifetimeMs: number): Promise<{ server: Server; p
   });
 }
 
+/** What a {@link makeScriptedServer} connection does: die `young` after auth, refuse auth, or stay up. */
+type ConnectionScript = 'young' | 'reject' | 'stay';
+
+/** Plays one script entry per connection, repeating the last entry once the list is used up. */
+function makeScriptedServer(
+  script: ConnectionScript[],
+): Promise<{ server: Server; port: number; kickAll: () => void; connections: () => number }> {
+  return new Promise((resolve) => {
+    const sockets = new Set<Socket>();
+    let accepted = 0;
+    const server = createServer((sock: Socket) => {
+      const behaviour = script[Math.min(accepted, script.length - 1)];
+      accepted += 1;
+      sockets.add(sock);
+      sock.on('close', () => sockets.delete(sock));
+      const stream = new RconPacketStream();
+      sock.on('error', () => undefined);
+      sock.on('data', (chunk) => {
+        for (const packet of stream.push(chunk as Buffer)) {
+          if (packet.type !== SERVERDATA_AUTH) continue;
+          if (behaviour === 'reject') {
+            sock.write(encodePacket({ id: packet.id, type: SERVERDATA_RESPONSE_VALUE, body: '' }));
+            sock.write(encodePacket({ id: -1, type: SERVERDATA_AUTH_RESPONSE, body: '' }));
+            continue;
+          }
+          sock.write(encodePacket({ id: packet.id, type: SERVERDATA_RESPONSE_VALUE, body: '' }));
+          sock.write(encodePacket({ id: packet.id, type: SERVERDATA_AUTH_RESPONSE, body: '' }));
+          if (behaviour === 'young') setTimeout(() => sock.destroy(), 10);
+        }
+      });
+    });
+    server.listen(0, '127.0.0.1', () => {
+      resolve({
+        server,
+        port: (server.address() as AddressInfo).port,
+        kickAll: () => {
+          for (const sock of sockets) sock.destroy();
+        },
+        connections: () => accepted,
+      });
+    });
+  });
+}
+
 function closeServer(server: Server): Promise<void> {
   return new Promise((resolve, reject) => {
     server.close((err) => (err ? reject(err) : resolve()));
@@ -226,4 +270,111 @@ describe('displaced server: another client keeps kicking the connection (#173)',
 
     expect(diagKinds(diag)).not.toContain('rcon.displaced');
   }, 10_000);
+
+  function newSupervisor(diag: { emit: ReturnType<typeof vi.fn> }, log = makeLogger()) {
+    return new RconSupervisor({
+      db: {} as never,
+      redis: makeRedis() as never,
+      log,
+      diag: diag as never,
+      initialBackoffMs: 20,
+      maxBackoffMs: 40,
+      stableConnectionMs: 100,
+      pollIntervalMs: 60_000,
+    });
+  }
+
+  function disconnectWarnings(log: ReturnType<typeof makeLogger>): number {
+    return (log as unknown as { warn: ReturnType<typeof vi.fn> }).warn.mock.calls.filter(
+      (call) => call[1] === 'rcon client disconnected',
+    ).length;
+  }
+
+  // Regression (#173 review): the episode used to end only when a stable connection died, so a
+  // connection that stayed up after the episode kept it going and its first real disconnect was
+  // logged at debug.
+  it('ends the displaced episode once a connection has stayed up, not when it later dies', async () => {
+    const { server, port, kickAll } = await makeScriptedServer(['young', 'young', 'young', 'stay']);
+    const diag = { emit: vi.fn().mockResolvedValue(undefined) };
+    const log = makeLogger();
+    const supervisor = newSupervisor(diag, log);
+
+    try {
+      await supervisor.reconcile([{ ...baseTarget, port }]);
+      await vi.waitFor(() => expect(diagKinds(diag)).toContain('rcon.displaced'), {
+        timeout: 5000,
+      });
+      await vi.waitFor(
+        () => expect(diagKinds(diag).filter((k) => k === 'rcon.connected')).toHaveLength(4),
+        { timeout: 5000 },
+      );
+      // The fourth connection outlives stableConnectionMs (100 ms) and is still up.
+      await sleep(300);
+      const warningsBeforeKick = disconnectWarnings(log);
+      kickAll();
+      await vi.waitFor(() => expect(disconnectWarnings(log)).toBe(warningsBeforeKick + 1), {
+        timeout: 5000,
+      });
+    } finally {
+      await supervisor.stop();
+      await closeServer(server);
+    }
+  }, 15_000);
+
+  // Regression (#173 review): a failed dial did not reset the count, so three young connections
+  // split by a refused dial still counted as "in a row".
+  it('does not count young connections across a dial that failed in between', async () => {
+    const { server, port, connections } = await makeScriptedServer([
+      'young',
+      'young',
+      'reject',
+      'young',
+      'young',
+      'stay',
+    ]);
+    const diag = { emit: vi.fn().mockResolvedValue(undefined) };
+    const supervisor = newSupervisor(diag);
+
+    try {
+      await supervisor.reconcile([{ ...baseTarget, port }]);
+      await vi.waitFor(() => expect(connections()).toBeGreaterThanOrEqual(6), { timeout: 5000 });
+      await vi.waitFor(
+        () => expect(diagKinds(diag).filter((k) => k === 'rcon.connected')).toHaveLength(5),
+        { timeout: 5000 },
+      );
+      await sleep(200);
+    } finally {
+      await supervisor.stop();
+      await closeServer(server);
+    }
+
+    expect(diagKinds(diag)).toContain('rcon.auth_failed');
+    expect(diagKinds(diag)).not.toContain('rcon.displaced');
+  }, 15_000);
+
+  it('raises rcon.displaced again when three young connections follow a failed dial', async () => {
+    const { server, port } = await makeScriptedServer([
+      'young',
+      'young',
+      'reject',
+      'young',
+      'young',
+      'young',
+      'stay',
+    ]);
+    const diag = { emit: vi.fn().mockResolvedValue(undefined) };
+    const supervisor = newSupervisor(diag);
+
+    try {
+      await supervisor.reconcile([{ ...baseTarget, port }]);
+      await vi.waitFor(() => expect(diagKinds(diag)).toContain('rcon.displaced'), {
+        timeout: 5000,
+      });
+    } finally {
+      await supervisor.stop();
+      await closeServer(server);
+    }
+
+    expect(diagKinds(diag).filter((k) => k === 'rcon.displaced')).toHaveLength(1);
+  }, 15_000);
 });

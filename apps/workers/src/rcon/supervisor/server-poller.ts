@@ -99,6 +99,14 @@ export abstract class ServerPoller {
    * at {@link lastSuccessfulPollAt}; later reconciles close at their own poll instant.
    */
   protected resumingAfterOutage = false;
+  /**
+   * Why the connection behind the current outage ended (`remote-close`, `explicit-close`, a dial or
+   * auth error); `null` until the first connection of this process ends. Reported by
+   * `rcon.sessions_resumed`.
+   */
+  protected lastDisconnectReason: string | null = null;
+  /** Set once a roster has been reconciled by this process; separates a worker start from a redial. */
+  private reconciledSinceStart = false;
   /** Instant observation was lost without any earlier roster to point at (worker start, no marker). */
   private outageSince: Date = new Date();
   /**
@@ -573,6 +581,7 @@ export abstract class ServerPoller {
   ): Promise<void> {
     if (this.stopped) return;
     const resuming = this.resumingAfterOutage;
+    const origin = this.reconciledSinceStart ? 'reconnect' : 'worker-start';
     const outageMs = pollAt.getTime() - (this.lastSuccessfulPollAt ?? this.outageSince).getTime();
     try {
       const { resumed, closed } = await reconcilePlayerSessions(this.opts.db, {
@@ -587,8 +596,9 @@ export abstract class ServerPoller {
           ? { closedAt: this.lastSuccessfulPollAt }
           : {}),
       });
+      this.reconciledSinceStart = true;
       if (resuming && resumed + closed > 0)
-        await this.emitSessionsResumed(resumed, closed, outageMs);
+        await this.emitSessionsResumed({ resumed, closed, outageMs, origin });
     } catch (err) {
       this.opts.log.warn(
         { err: (err as Error).message, serverId: this.target.serverId },
@@ -601,22 +611,31 @@ export abstract class ServerPoller {
    * Reports the outcome of the first reconcile after an RCON outage or a worker restart that found
    * open sessions: `resumed` stayed open, `closed` belonged to players who left in the meantime.
    * One event per recovered outage, so the effect of #173 can be counted without reading
-   * `player_sessions`. An outage that found no open session reports nothing.
+   * `player_sessions`. An outage that found no open session reports nothing, so a deploy over an
+   * empty server leaves no event.
+   *
+   * `origin` tells the causes apart: `worker-start` is the first roster this process reconciled
+   * (a deploy or restart; count these per server for deploys), `reconnect` is a redial inside a
+   * running process (a kick, a dropped socket, a game restart). `disconnectReason` is why the last
+   * connection of this process ended, or `null` when none ended yet.
    */
-  private async emitSessionsResumed(
-    resumed: number,
-    closed: number,
-    outageMs: number,
-  ): Promise<void> {
+  private async emitSessionsResumed(outcome: {
+    resumed: number;
+    closed: number;
+    outageMs: number;
+    origin: 'worker-start' | 'reconnect';
+  }): Promise<void> {
+    const { resumed, closed, outageMs, origin } = outcome;
+    const disconnectReason = this.lastDisconnectReason;
     this.opts.log.info(
-      { serverId: this.target.serverId, resumed, closed, outageMs },
+      { serverId: this.target.serverId, resumed, closed, outageMs, origin, disconnectReason },
       'player sessions resumed after an outage',
     );
     await this.events.emitDiag({
       kind: 'rcon.sessions_resumed',
       severity: 'info',
-      message: `resumed ${resumed} open player sessions, closed ${closed}, after ${outageMs} ms without a roster`,
-      payload: { resumed, closed, outageMs },
+      message: `resumed ${resumed} open player sessions, closed ${closed}, after ${outageMs} ms without a roster (${origin})`,
+      payload: { resumed, closed, outageMs, origin, disconnectReason },
     });
   }
 
