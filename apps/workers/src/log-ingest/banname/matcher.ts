@@ -28,8 +28,8 @@ export interface BannedNameRuleRow {
 /** Per-run budget and test seams handed to a regex rule's `test`. */
 interface RegexRuleBudget {
   timeoutMs?: number;
-  now?: () => number;
-  runRegex?: RegexRunner;
+  now?: (() => number) | undefined;
+  runRegex?: RegexRunner | undefined;
 }
 
 interface CompiledBannedNameRule {
