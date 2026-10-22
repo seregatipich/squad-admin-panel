@@ -80,7 +80,6 @@ describe('weaponFamily', () => {
     'BP_M4M203_UGL_Smoke',
     'BP_AK74GP25_UGL_Smoke_Red',
     'BP_FNFAL_GL_HEAT',
-    'BP_FNFAL_GL_HEAT_Rifle',
     'BP_M3MAAWS_Heat',
     'BP_M3MDFSW_Heat',
     'BP_M320_HE',

@@ -47,7 +47,7 @@ const FAMILY_RULES: readonly (readonly [WeaponFamily, RegExp])[] = [
   ['artillery', /mortar|^bm21|howitzer|155mm|(?:^|_)grad(?:_|$)/],
   [
     'launcher',
-    /(?:^|_)proj\d*(?:_|$)|spg9|m3m(?:aaws|dfsw)|fnfal_gl_heat|(?:^|_)(?:ugl|m320|mgl|rpg\d\w*|nlaw|pf-?98|dzj-?08|smaw|c90|ffv\d+\w*|hydra70|s8|m72a\d\w*|at4|javelin|hj-?73c?|konkurs|tow)(?:_|$)/,
+    /(?:^|_)proj\d*(?:_|$)|spg9|m3m(?:aaws|dfsw)|fnfal_gl_heat(?!_rifle)|(?:^|_)(?:ugl|m320|mgl|rpg\d\w*|nlaw|pf-?98|dzj-?08|smaw|c90|ffv\d+\w*|hydra70|s8|m72a\d\w*|at4|javelin|hj-?73c?|konkurs|tow)(?:_|$)/,
   ],
   [
     'vehicle-gun',

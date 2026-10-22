@@ -101,8 +101,8 @@ The game draws one HUD texture per loadout (`c7a2_irons`, `c7a2_eotech_foregrip`
 | `RPG29_Tandem_Heat_Proj2` | `rpg29` | `launcher` | `BP_RPG29`: "RPG-29 (PG-29V Tandem)"; HUD texture `rpg29`. `BP_RPG29_Optic` fires the same round under the same display name with HUD texture `rpg29_1p38`: the RPG-29 with an optic |
 | `RPG26_Rocket_Proj2` | `rpg26` | `launcher` | `BP_RPG26`: "RPG-26"; HUD texture `rpg26` |
 | `AT4_Rocket_Proj2` | `at4` | `launcher` | `BP_M136AT4`: "M136 AT4"; HUD texture `at4` |
-| `M72A5_Rocket_Proj`, `M72A6_Rocket_Proj` | `m72law` | `launcher` | `M72A5_Rocket_Proj` is fired by `BP_M72A7_M72A5` ("M72A5-C1", HUD texture `m72law`) only; `M72A6_Rocket_Proj` by `BP_M72A7_LASM` ("L72A9 LASM") and `BP_M72A7_SRAAW` ("M72 SRAAW"), both HUD texture `m72law` |
-| `M3MAAWS_Tandem_Heat_Proj2` | `m3maaws_tandem` | `launcher` | `M3MAAWS/BP_M3MAAWS_Tandem`: "M3 MAAWS (FFV751 Tandem)"; HUD texture `m3maaws_tandem` |
+| `M72A5_Rocket_Proj`, `M72A6_Rocket_Proj` | `m72law` | `launcher` | `M72A5_Rocket_Proj` is fired by `BP_M72A7_M72A5` and `BP_M72A7_M72A5_2mags` ("M72A5-C1", HUD texture `m72law`) only; `M72A6_Rocket_Proj` by `BP_M72A7_LASM` ("L72A9 LASM") and `BP_M72A7_SRAAW` ("M72 SRAAW"), both HUD texture `m72law` |
+| `M3MAAWS_Tandem_Heat_Proj2` | `m3maaws_tandem` | `launcher` | `M3MAAWS/BP_M3MAAWS_Tandem`: "M3 MAAWS (FFV751 Tandem)"; HUD texture `m3maaws_tandem`. `BP_M3MDFSW_Tandem` ("M3 MDFSW (FFV751 Tandem)") fires the same round with the same HUD texture and the same icon, so the shared round is accepted |
 
 Left without an icon because the rule above is not met. Add one only with a record that names the same weapon or an in-game observation on Training turned into a record row, as the [alias review](#what-is-still-missing-and-why) requires. `scripts/weapon-alias-evidence.test.ts` fails if any of these resolves to an icon without moving to the table above.
 
