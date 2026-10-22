@@ -170,6 +170,11 @@ describe('buildTaskPrompt', () => {
     assert.ok(prompt.includes('do not improvise: push nothing'));
   });
 
+  test('asks for the fix commit line the close-out audit reads', () => {
+    const prompt = buildTaskPrompt(issue, 'octo/repo', '/workspace/repo');
+    assert.ok(prompt.includes('a line `Fix commit: <sha>`'));
+  });
+
   test('never embeds credentials', () => {
     const prompt = buildTaskPrompt(issue, 'octo/repo', '/workspace/repo');
     assert.ok(!/token|ghp_|x-access/i.test(prompt));

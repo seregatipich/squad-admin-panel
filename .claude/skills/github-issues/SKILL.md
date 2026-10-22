@@ -15,7 +15,8 @@ The rules live in the repository docs. This skill only makes sure they are loade
 
 - **"Закрой / закрыть / закрой все задачи"** means *finish the work*, then close each issue once its done definition holds. Never close an issue to make a list look finished; if work remains, do it or report the blocker.
 - **"Заведи / занеси"** means file *every* finding in this turn, without asking which ones.
-- A finding in the area of the current task is part of the task: fix it now. File it instead only when it is a different concern; then link it and say so.
+- A finding in the area of the current task (same files, subsystem or acceptance criteria) is part of the task: fix it now. File it instead only when it is a different concern; then link it and say so.
+- **Delegating issue work:** the prompt tells the agent to load this skill and never narrows these rules ("comments only, no body edits" is not allowed).
 
 ## Procedure
 
@@ -32,11 +33,11 @@ Pick the matching action and walk its section of `issue-writing.md`.
   8. Check the rendering with `gh issue view <n> --repo <owner/repo> --json title,body,labels` and delete the temp file.
 - **Add to:** edit the body to the current truth (see "Commands"), comment on what changed, mark refuted claims, and re-verify `path:line` references.
 - **Work on:**
-  1. Reproduce on `origin/dev`.
+  1. Check no branch or newer handoff for it exists, then reproduce on `origin/dev`. In an old worktree read the rules with `git show origin/dev:<doc>`.
   2. Treat the acceptance criteria as the checklist and follow the executor brief step by step; on a stop-and-ask condition, report and stop.
   3. Branch `fix/<n>-<slug>` and write the regression test first.
   4. Reference the issue with `Refs #<n>` only. No closing keywords.
-- **Close:** completed only after the done definition holds and the `Completion evidence — 100% verified` comment is posted. Tick only the criteria that comment proves. Duplicate, not planned and cannot-reproduce closes follow the doc's close-reason table.
+- **Close:** completed only after the done definition holds and the `Completion evidence — 100% verified` comment is posted. Tick only the criteria that comment proves. Never reword a criterion to fit the result. Check that no in-area issue filed during the task is still open. Duplicate, not planned and cannot-reproduce closes follow the doc's close-reason table.
 - **Close out a wave:** after integrating handoff branches, run the close-out audit in `completion-evidence.md` and post completion evidence for every issue whose work is on `master`, in the same session.
 - **Revert or regression:** reopen with the revert SHA and the evidence, or file `Regression of #<n>` with the last good and first bad commit.
 
@@ -52,7 +53,7 @@ gh issue comment <n> --repo <owner/repo> --body-file /tmp/comment-<n>.md
 gh issue edit <parent> --repo <owner/repo> --add-sub-issue <child>                # or --add-blocked-by <n>
 ```
 
-Write bodies and comments with the Write or Edit tool, not with a shell heredoc or a Python patch script: a heredoc that mentions RCON trips the production guard hook, and a half-applied patch leaves the body broken.
+Write bodies and comments with the Write or Edit tool, for the first draft and for every later edit, then read the body back: not with `sed -i`, a shell heredoc or a Python patch script. A heredoc that mentions RCON trips the production guard hook, and a failed substitution leaves the body half edited.
 
 ## Common mistakes
 
@@ -65,6 +66,9 @@ Write bodies and comments with the Write or Edit tool, not with a shell heredoc 
 | Handoff comment posted, fix reached `master`, issue left open | Close-out audit, completion evidence, close |
 | Ticking every box with `sed` before closing | Tick each criterion the evidence proves |
 | "100% verified" with a non-empty Limitations list | Split the remainder into a sub-issue, or post a progress comment |
-| Issue steps that change production | Production is only a read-only source of facts |
+| Issue steps that change production, even in an owner sub-issue | Production is only a read-only source of facts; a wanted production change is one Owner decision line |
+| Rewording a criterion at closing ("met on the restated terms") | It stays failed; changing it is an owner decision made before the close |
+| A "Status as of" / "Corrections" / "Direction update" section | Rewrite the body to the current truth; history goes in a comment |
+| Filing an in-area finding and closing the parent with it open | Fix it in the same task |
 
 Never probe production game servers for evidence. Report each issue back to the user as one line with its link and state: created, updated, closed (with the reason) or reopened.
