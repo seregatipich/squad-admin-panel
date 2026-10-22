@@ -8,7 +8,8 @@
 #   * with GH_TOKEN set (read-only Actions and Administration, see
 #     docs/operations/deployment.md#runners): restarts a runner that GitHub
 #     reports online and idle, with no local Runner.Worker, while a queued job
-#     whose labels it carries has waited RUNNER_STALL_MINUTES (default 5) - the
+#     whose labels it carries has waited RUNNER_STALL_MINUTES (default 5, accepted
+#     range 1..999999, anything else falls back to 5 with a warning) - the
 #     listener stall of actions/runner#4444 that the checks above cannot see. It
 #     restarts once per job: when the unit already started after the job was
 #     queued it only warns, naming the run, which must be cancelled and
@@ -18,7 +19,10 @@
 #     a newer stalled job until it is cancelled, and the next pass sees the
 #     newer one. The check trusts nothing it cannot parse: when any GitHub API
 #     call fails it logs once and skips the whole pass, and a job without a
-#     numeric run id, a creation time or labels never matches;
+#     numeric run id, a creation time or labels never matches. Residual race:
+#     the API's busy=false snapshot can be a few seconds stale, so a runner that
+#     has just picked up a job can be restarted; the window is about a second
+#     and needs a job that was already queued for RUNNER_STALL_MINUTES;
 #   * trims BuildKit's layer cache to RUNNER_BUILD_CACHE_KEEP (default 30GB),
 #     removes dangling images older than a day, clears the runners' temp
 #     directories, old diagnostic logs and Turbo entries unused for a week;
@@ -40,8 +44,11 @@ log() {
   echo "$1"
 }
 
-if [[ ! "$STALL_MINUTES" =~ ^[0-9]+$ ]]; then
-  log "RUNNER_STALL_MINUTES='${STALL_MINUTES}' is not a number; using 5" user.warning
+# Accepted range 1..999999: more than six digits would wrap 64-bit arithmetic to a
+# negative number (restarting every idle runner each pass), and 0 would restart an
+# idle runner for any job that was just queued.
+if [[ ! "$STALL_MINUTES" =~ ^[0-9]{1,6}$ ]] || ((10#$STALL_MINUTES < 1)); then
+  log "RUNNER_STALL_MINUTES='${STALL_MINUTES}' is not a whole number of minutes from 1 to 999999; using 5" user.warning
   STALL_MINUTES=5
 fi
 STALL_MINUTES=$((10#$STALL_MINUTES))

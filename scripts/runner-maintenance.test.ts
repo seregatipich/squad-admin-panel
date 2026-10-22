@@ -531,6 +531,71 @@ describe('runner-maintenance.sh', () => {
         );
       });
 
+      // A job queued for 3 minutes is below the default of 5, so a restart means the bad value was
+      // honoured (0 or a wrapped negative number) instead of falling back.
+      const queuedFor3Minutes = {
+        runners: queuedFor20Minutes.runners,
+        queuedJobs: [{ runId: 342, minutesAgo: 3, labels: ['self-hosted', 'squad-deploy'] }],
+      };
+
+      const rejectedValues: Array<[string, string]> = [
+        ['zero', '0'],
+        ['zeros only', '000'],
+        ['seven digits', '1000000'],
+        ['nineteen digits that wrap to a positive number past the cap', '9999999999999999999'],
+        ['nineteen digits that wrap to a negative number', '9223372036854775808'],
+        ['twenty digits', '99999999999999999999'],
+        ['a minus sign', '-5'],
+        ['a plus sign', '+5'],
+        ['a decimal', '2.5'],
+      ];
+
+      for (const [label, value] of rejectedValues) {
+        it(`falls back to 5 minutes and warns for ${label}`, () => {
+          const result = run({
+            runners: { 'stand-deploy': { active: true, listeners: 1 } },
+            diskPercent: 40,
+            stallMinutes: value,
+            github: queuedFor3Minutes,
+          });
+          assert.deepEqual(restarts(result.calls), []);
+          assert.ok(
+            result.calls.some(
+              (call) => call.includes('user.warning') && call.includes('RUNNER_STALL_MINUTES'),
+            ),
+          );
+        });
+      }
+
+      it('still restarts after the default of 5 minutes when the value is rejected', () => {
+        const result = run({
+          runners: { 'stand-deploy': { active: true, listeners: 1 } },
+          diskPercent: 40,
+          stallMinutes: '0',
+          github: queuedFor20Minutes,
+        });
+        assert.deepEqual(restarts(result.calls), [
+          'systemctl restart actions-runner-stand-deploy.service',
+        ]);
+      });
+
+      for (const [value, expectedRestarts] of [
+        ['1', ['systemctl restart actions-runner-stand-deploy.service']],
+        ['3', ['systemctl restart actions-runner-stand-deploy.service']],
+        ['999999', []],
+      ] as const) {
+        it(`accepts ${value} without a warning`, () => {
+          const result = run({
+            runners: { 'stand-deploy': { active: true, listeners: 1 } },
+            diskPercent: 40,
+            stallMinutes: value,
+            github: queuedFor3Minutes,
+          });
+          assert.ok(!result.calls.some((call) => call.includes('RUNNER_STALL_MINUTES')));
+          assert.deepEqual(restarts(result.calls), expectedRestarts);
+        });
+      }
+
       it('reads a value with a leading zero as decimal', () => {
         const result = run({
           runners: { 'stand-deploy': { active: true, listeners: 1 } },
