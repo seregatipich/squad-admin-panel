@@ -25,6 +25,8 @@ Both workflows run on self-hosted runners on the stand host, installed by [`scri
 
 All runners share `actions-runners.slice` (CPUQuota 500 %, MemoryMax 8G, Nice 10); containers a job starts run under dockerd outside the slice, so `ci.yml` gives each its own `--cpus`/`--memory` limits. Self-hosted minutes are free and the caches below survive between runs; GitHub-hosted minutes had cost about 5,350 minutes in October 2026 until the account's spending limit blocked CI.
 
+**A runner that is online but takes no jobs.** A listener can stay alive, report `online` / `busy: false` and stop polling after a job ends ([actions/runner#4444](https://github.com/actions/runner/issues/4444); on 2026-10-21 `stand-deploy` left a deploy `queued` for 25 minutes, issue #229). The unit is active and there is one `Runner.Listener`, so the liveness checks of [`scripts/runner-maintenance.sh`](../../scripts/runner-maintenance.sh) pass, and the `_diag` log cannot tell it from a healthy idle listener (those are silent for up to about 50 minutes). The script therefore also watches the outcome, when `GH_TOKEN` is set: a runner that GitHub reports `online` and not `busy`, with no local `Runner.Worker`, while a `queued` job whose labels it carries has waited `RUNNER_STALL_MINUTES` (default 5), is restarted and a `user.warning` naming the run goes to the journal (`journalctl -t runner-maintenance`). A restart does not release a job that is already stuck: cancel that run and dispatch it again (`gh workflow run deploy.yml --ref dev -f sha=<sha>`). When the unit already started after the job was queued, the script only warns, so a job that never moves cannot cause a restart loop. Without `GH_TOKEN` the check is off and `gh` is never called; the token is installed as described in [deployment.md](../operations/deployment.md#runners).
+
 `gha-ci` is in the `docker` group, which is root-equivalent on the host. That is acceptable only because nothing outside the repository reaches a runner: the repository is private, workflows trigger on `push` and `workflow_dispatch` alone, and the repository settings *Require approval for all outside collaborators* and *Workflow permissions: read repository contents* must stay on. Never add a `pull_request`, `pull_request_target` or `workflow_run` trigger.
 
 ## Jobs
@@ -49,7 +51,7 @@ gh run rerun <run-id> --failed             # rerun only the failed job (a flake,
 gh workflow run ci.yml --ref dev           # check a dev commit before promoting it
 ```
 
-Fix a real failure forward on `dev`. A job that stays `queued` means a runner is offline: `systemctl status 'actions-runner-*'` on the stand host, then reinstall it ([deployment.md](../operations/deployment.md#runners)).
+Fix a real failure forward on `dev`. A job that stays `queued` means a runner is offline or stalled: `systemctl status 'actions-runner-*'` and `journalctl -t runner-maintenance` on the stand host (see "A runner that is online but takes no jobs" above), then reinstall it if needed ([deployment.md](../operations/deployment.md#runners)).
 
 **Dependabot branches.** Dependabot opens pull requests against `dev`, and no workflow runs on them, so such a PR must not be merged from the GitHub UI (that would deploy the stand untested). Verify and land it through a work branch:
 

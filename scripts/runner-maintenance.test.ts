@@ -22,16 +22,35 @@ after(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
+interface GithubState {
+  /** What `GET /actions/runners` reports for each runner. */
+  runners: { name: string; status: string; busy: boolean; labels: string[] }[];
+  /** Queued jobs, each belonging to the run `runId`, created `minutesAgo` minutes ago. */
+  queuedJobs: { runId: number; minutesAgo: number; labels: string[] }[];
+}
+
 interface Host {
-  /** runner name -> { active, listeners } */
-  runners: Record<string, { active: boolean; listeners: number }>;
+  /** runner name -> { active, listeners, workers (running Runner.Worker processes, default 0) } */
+  runners: Record<string, { active: boolean; listeners: number; workers?: number }>;
   diskPercent: number;
+  /** Set to give the script a GH_TOKEN and a fake GitHub API; unset leaves the queue check off. */
+  github?: GithubState;
+  /** How long ago every runner unit started (default: 7 days). */
+  startedMinutesAgo?: number;
+}
+
+const isoSecondsAgo = (seconds: number) =>
+  new Date(Date.now() - seconds * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+function writeJson(file: string, value: unknown) {
+  writeFileSync(file, JSON.stringify(value));
 }
 
 /**
  * Runs the maintenance script against a fake host: `systemctl`, `pgrep`,
- * `docker`, `logger` and `df` are stubs that read the scenario and record
- * every call in a log.
+ * `docker`, `logger`, `df` and `gh` are stubs that read the scenario and
+ * record every call in a log. The `gh` stub serves GitHub-API-shaped JSON
+ * fixtures through the real `jq`, so the script's `--jq` filters are exercised.
  */
 function run(host: Host) {
   const root = mkdtempSync(path.join(tmpdir(), 'runner-maintenance-'));
@@ -51,7 +70,8 @@ function run(host: Host) {
   }
   const state = Object.entries(host.runners)
     .map(
-      ([name, { active, listeners }]) => `${name}:${active ? 'active' : 'inactive'}:${listeners}`,
+      ([name, { active, listeners, workers = 0 }]) =>
+        `${name}:${active ? 'active' : 'inactive'}:${listeners}:${workers}`,
     )
     .join(' ');
   stub(
@@ -59,10 +79,11 @@ function run(host: Host) {
     [
       'echo "systemctl $*" >> "$CALLS"',
       'unit="${@: -1}"; name="${unit#actions-runner-}"; name="${name%.service}"',
-      'for entry in $STATE; do IFS=: read -r n a l <<<"$entry"; [ "$n" = "$name" ] && found="$a"; done',
+      'for entry in $STATE; do IFS=: read -r n a l w <<<"$entry"; [ "$n" = "$name" ] && found="$a"; done',
       'case "$1" in',
       '  cat) [ -n "${found:-}" ] ;;',
       '  is-active) if [ "$2" = --quiet ]; then [ "${found:-}" = active ]; else echo "${found:-unknown}"; fi ;;',
+      '  show) echo "$STARTED_AT" ;;',
       'esac',
     ].join('\n'),
   );
@@ -70,12 +91,64 @@ function run(host: Host) {
     'pgrep',
     [
       'pattern="${@: -1}"',
-      'for entry in $STATE; do IFS=: read -r n a l <<<"$entry"; [[ "$pattern" == *"/$n/bin/"* ]] && { echo "$l"; exit 0; }; done',
-      'echo 0',
+      'for entry in $STATE; do',
+      '  IFS=: read -r n a l w <<<"$entry"',
+      '  [[ "$pattern" == *"/$n/bin/"* ]] || continue',
+      '  count="$l"; [[ "$pattern" == *Runner.Worker* ]] && count="$w"',
+      '  echo "$count"; [ "$count" != 0 ]; exit',
+      'done',
+      'echo 0; exit 1',
     ].join('\n'),
   );
   stub('docker', 'echo "docker $*" >> "$CALLS"');
   stub('logger', 'echo "logger $*" >> "$CALLS"');
+  const api = path.join(root, 'api');
+  mkdirSync(api);
+  writeJson(path.join(api, 'runners.json'), {
+    runners: (host.github?.runners ?? []).map(({ labels, ...runner }) => ({
+      ...runner,
+      labels: labels.map((label) => ({ name: label })),
+    })),
+  });
+  const queuedRunIds = [...new Set((host.github?.queuedJobs ?? []).map((job) => job.runId))];
+  writeJson(path.join(api, 'runs-queued.json'), {
+    workflow_runs: queuedRunIds.map((id) => ({ id })),
+  });
+  writeJson(path.join(api, 'runs-in_progress.json'), { workflow_runs: [] });
+  for (const runId of queuedRunIds) {
+    writeJson(path.join(api, `jobs-${runId}.json`), {
+      jobs: (host.github?.queuedJobs ?? [])
+        .filter((job) => job.runId === runId)
+        .map((job) => ({
+          run_id: job.runId,
+          status: 'queued',
+          created_at: isoSecondsAgo(job.minutesAgo * 60),
+          labels: job.labels,
+        })),
+    });
+  }
+  stub(
+    'gh',
+    [
+      'echo "gh $*" >> "$CALLS"',
+      'url=""; expr=""',
+      'while [ $# -gt 0 ]; do',
+      '  case "$1" in',
+      '    api|--paginate) ;;',
+      '    --jq) expr="$2"; shift ;;',
+      '    *) url="$1" ;;',
+      '  esac',
+      '  shift',
+      'done',
+      'case "$url" in',
+      '  */actions/runners) file=runners.json ;;',
+      '  */actions/runs\\?status=*) status="${url#*status=}"; file="runs-${status%%&*}.json" ;;',
+      '  */actions/runs/*/jobs) id="${url%/jobs}"; file="jobs-${id##*/}.json" ;;',
+      '  *) echo "unexpected gh url: $url" >&2; exit 1 ;;',
+      'esac',
+      'jq -r "$expr" "$API/$file"',
+    ].join('\n'),
+  );
   stub('df', `printf 'Use%%\\n %s%%\\n' "${host.diskPercent}"`);
 
   const staleTemp = path.join(runners, Object.keys(host.runners)[0] ?? 'x', '_work/_temp/old');
@@ -93,6 +166,9 @@ function run(host: Host) {
       TURBO_CACHE_DIR: path.join(root, 'no-turbo'),
       CALLS: log,
       STATE: state,
+      API: api,
+      STARTED_AT: isoSecondsAgo((host.startedMinutesAgo ?? 7 * 24 * 60) * 60),
+      ...(host.github ? { GH_TOKEN: 'test', RUNNER_REPO: 'owner/repo' } : {}),
     },
   });
   return {
@@ -145,5 +221,121 @@ describe('runner-maintenance.sh', () => {
         (call) => call.includes('user.warning') && call.includes('91% full (warn at 85%)'),
       ),
     );
+  });
+
+  describe('queue check (GH_TOKEN set)', () => {
+    const deployRunner = (overrides: Partial<GithubState['runners'][number]> = {}) => ({
+      name: 'stand-deploy',
+      status: 'online',
+      busy: false,
+      labels: ['self-hosted', 'Linux', 'X64', 'squad-deploy'],
+      ...overrides,
+    });
+    const restarts = (calls: string[]) =>
+      calls.filter((call) => call.startsWith('systemctl restart'));
+    const warningsMentioning = (calls: string[], runId: number) =>
+      calls.filter((call) => call.includes('user.warning') && call.includes(String(runId)));
+
+    it('restarts an idle runner while a job for its labels has been queued too long, and names the run', () => {
+      const result = run({
+        runners: { 'stand-deploy': { active: true, listeners: 1 } },
+        diskPercent: 40,
+        github: {
+          runners: [deployRunner()],
+          queuedJobs: [{ runId: 101, minutesAgo: 20, labels: ['self-hosted', 'squad-deploy'] }],
+        },
+      });
+      assert.equal(result.status, 0, result.output);
+      assert.deepEqual(restarts(result.calls), [
+        'systemctl restart actions-runner-stand-deploy.service',
+      ]);
+      assert.equal(warningsMentioning(result.calls, 101).length, 1);
+    });
+
+    it('does not restart a runner that has a worker, or a job for other labels or one that has not waited long', () => {
+      const result = run({
+        runners: {
+          'stand-ci-1': { active: true, listeners: 1, workers: 1 },
+          'stand-deploy': { active: true, listeners: 1 },
+        },
+        diskPercent: 40,
+        github: {
+          runners: [
+            deployRunner(),
+            deployRunner({ name: 'stand-ci-1', labels: ['self-hosted', 'squad-ci'] }),
+          ],
+          queuedJobs: [
+            { runId: 201, minutesAgo: 20, labels: ['self-hosted', 'squad-ci'] },
+            { runId: 202, minutesAgo: 1, labels: ['self-hosted', 'squad-deploy'] },
+          ],
+        },
+      });
+      assert.deepEqual(restarts(result.calls), []);
+    });
+
+    it('only warns when the runner already restarted after the job was queued', () => {
+      const result = run({
+        runners: { 'stand-deploy': { active: true, listeners: 1 } },
+        diskPercent: 40,
+        startedMinutesAgo: 3,
+        github: {
+          runners: [deployRunner()],
+          queuedJobs: [{ runId: 301, minutesAgo: 20, labels: ['self-hosted', 'squad-deploy'] }],
+        },
+      });
+      assert.deepEqual(restarts(result.calls), []);
+      assert.equal(warningsMentioning(result.calls, 301).length, 1);
+    });
+
+    it('ignores runners the API reports offline or busy', () => {
+      const result = run({
+        runners: {
+          'stand-ci-1': { active: true, listeners: 1 },
+          'stand-ci-2': { active: true, listeners: 1 },
+        },
+        diskPercent: 40,
+        github: {
+          runners: [
+            deployRunner({ name: 'stand-ci-1', status: 'offline', labels: ['squad-ci'] }),
+            deployRunner({ name: 'stand-ci-2', busy: true, labels: ['squad-ci'] }),
+          ],
+          queuedJobs: [{ runId: 401, minutesAgo: 20, labels: ['squad-ci'] }],
+        },
+      });
+      assert.deepEqual(restarts(result.calls), []);
+    });
+
+    it('matches job labels against the runner labels case-insensitively', () => {
+      const result = run({
+        runners: { 'stand-deploy': { active: true, listeners: 1 } },
+        diskPercent: 40,
+        github: {
+          runners: [deployRunner({ labels: ['Self-Hosted', 'Squad-Deploy'] })],
+          queuedJobs: [{ runId: 501, minutesAgo: 20, labels: ['self-hosted', 'squad-deploy'] }],
+        },
+      });
+      assert.deepEqual(restarts(result.calls), [
+        'systemctl restart actions-runner-stand-deploy.service',
+      ]);
+    });
+
+    it('stays silent when nothing is queued', () => {
+      const result = run({
+        runners: { 'stand-deploy': { active: true, listeners: 1 } },
+        diskPercent: 40,
+        github: { runners: [deployRunner()], queuedJobs: [] },
+      });
+      assert.equal(result.status, 0, result.output);
+      assert.deepEqual(restarts(result.calls), []);
+      assert.ok(!result.calls.some((call) => call.startsWith('logger')));
+    });
+
+    it('never calls the GitHub API without GH_TOKEN', () => {
+      const result = run({
+        runners: { 'stand-deploy': { active: true, listeners: 1 } },
+        diskPercent: 40,
+      });
+      assert.ok(!result.calls.some((call) => call.startsWith('gh ')));
+    });
   });
 });
