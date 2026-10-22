@@ -134,6 +134,16 @@ describe('removeBanLines for the bare Steam form and commented lines', () => {
     expect(result.content).toBe('Banned:76561198000000002:0\n');
   });
 
+  it('removes the line of an admin whose name holds a `//`, leaving the reason of another line alone', () => {
+    const named = `Tim//Admin [SteamID 76561198000000009] Banned:${steam}:0 //cheat`;
+    const reasoned = `Banned:76561198000000002:0 //alt of ${steam}:5`;
+
+    const result = removeBanLines(`${named}\n${reasoned}\n`, steam);
+
+    expect(result.removed).toEqual([named]);
+    expect(result.content).toBe(`${reasoned}\n`);
+  });
+
   it('keeps a commented-out ban line', () => {
     const content = `// Banned:${steam}:0 // disabled\n`;
 
