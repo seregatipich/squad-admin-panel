@@ -12,15 +12,16 @@ import {
 import { isBanInForce, resolveBanExpiry } from '@squad/shared-config';
 import { banObservedPayload } from '@squad/shared-types';
 import { and, desc, eq, gte, inArray, isNull, max, sql } from 'drizzle-orm';
-import { loadUnmanagedFileBans } from './unmanaged-file-bans.js';
+import {
+  EXPIRY_TOLERANCE_MS,
+  loadUnmanagedFileBans,
+  UNMANAGED_FILE_BANS_LIMIT,
+} from './unmanaged-file-bans.js';
 
 /** How far back the game's own log lines (`ban.observed`, `ban.join_refused`) are read. */
 export const EFFECTIVE_BANS_OBSERVATION_DAYS = 90;
 /** Most observation events read per request; the newest win. */
 const OBSERVATION_EVENT_LIMIT = 2_000;
-
-/** Largest gap between the expiry the ledger records and the one the game logged that is no mismatch. */
-export const EXPIRY_TOLERANCE_MS = 5_000;
 
 /**
  * - `enforced`: the game applied it. A ban issued with `AdminBan` is confirmed by the game's own
@@ -114,6 +115,19 @@ export interface EffectiveBans {
   fileObservation: FileObservation;
   /** When `config-sync` first read the server's `Bans.cfg`; `null` when it has not yet. */
   fileObservedSince: Date | null;
+  /** Every `unmanaged` entry that only the file shows, including those cut from {@link entries}. */
+  unmanagedFileTotal: number;
+  /** Whether {@link entries} lacks some of those, because there are more than the limit. */
+  unmanagedFileTruncated: boolean;
+}
+
+export interface LoadEffectiveBansOptions {
+  /**
+   * Most `Bans.cfg`-only unmanaged entries returned (the newest first read win); the response of a
+   * huge hand-edited file must stay bounded. Defaults to {@link UNMANAGED_FILE_BANS_LIMIT}; a caller
+   * that looks one up by its line (adopting it) passes `Infinity`.
+   */
+  unmanagedFileLimit?: number;
 }
 
 /**
@@ -135,7 +149,8 @@ export interface EffectiveBans {
  * an operator turns it into a ledger ban with `adoptUnmanagedBan`. For a panel-hosted server the
  * `Bans.cfg` observation also fills `lineInFile` and `goneAt` of such an entry, and a line of the
  * file that no ledger row and no logged ban explains is an `unmanaged` entry of its own
- * (`loadUnmanagedFileBans`, `fileLine` set). Without a file observation the log cannot show a line
+ * (`loadUnmanagedFileBans`, `fileLine` set; at most `unmanagedFileLimit` of them, with the full count in
+ * `unmanagedFileTotal`). Without a file observation the log cannot show a line
  * removed from `Bans.cfg` by hand, so a logged unmanaged ban stays listed until its expiry or until
  * the event leaves the observation window; a permanent in-game ban older than the window drops out
  * of this view, which is not a statement that the game lifted it. Reading is the whole job:
@@ -144,11 +159,13 @@ export interface EffectiveBans {
  * @param db - The database client.
  * @param serverId - The server.
  * @param now - Reference time.
+ * @param options - See {@link LoadEffectiveBansOptions}.
  */
 export async function loadEffectiveBans(
   db: DatabaseClient,
   serverId: string,
   now: Date,
+  options: LoadEffectiveBansOptions = {},
 ): Promise<EffectiveBans> {
   const since = new Date(now.getTime() - EFFECTIVE_BANS_OBSERVATION_DAYS * 86_400_000);
 
@@ -384,6 +401,8 @@ export async function loadEffectiveBans(
     });
   }
 
+  let unmanagedFileTotal = 0;
+  let unmanagedFileShown = 0;
   if (hosted) {
     const loggedIds = new Set(
       unmanaged.flatMap(({ payload }) =>
@@ -392,11 +411,14 @@ export async function loadEffectiveBans(
     );
     const fileOnly = await loadUnmanagedFileBans(db, {
       serverId,
+      limit: options.unmanagedFileLimit ?? UNMANAGED_FILE_BANS_LIMIT,
       observation: bansCfgObservation,
       now,
       coveredIds: loggedIds,
     });
-    for (const ban of fileOnly) {
+    unmanagedFileTotal = fileOnly.total;
+    unmanagedFileShown = fileOnly.bans.length;
+    for (const ban of fileOnly.bans) {
       entries.push({
         state: 'unmanaged',
         provenance: 'unmanaged',
@@ -429,6 +451,8 @@ export async function loadEffectiveBans(
     logObservation,
     fileObservation,
     fileObservedSince: hosted ? bansCfgObservation.baselineAt : null,
+    unmanagedFileTotal,
+    unmanagedFileTruncated: unmanagedFileTotal > unmanagedFileShown,
   };
 }
 

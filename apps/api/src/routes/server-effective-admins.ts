@@ -12,7 +12,8 @@ const serverParams = z.object({ id: z.uuid() });
  * panel's roles, admins and clan-priority members as config-sync writes them and the remote list
  * serves them, with how they reach this server and when the server last pulled the list. For a
  * panel-hosted server it also lists the `Group=` / `Admin=` entries of its `Admins.cfg` outside the
- * managed segment as unmanaged, read through the bridge without writing anything. See
+ * managed segment as unmanaged (at most `UNMANAGED_ENTRIES_LIMIT` of each, with the totals and
+ * `unmanaged_truncated`), read through the bridge without writing anything. See
  * `loadEffectiveAdmins` for the sources and what the view cannot know.
  */
 const serverEffectiveAdminsRoutes: FastifyPluginAsync = async (app) => {
@@ -67,6 +68,9 @@ const serverEffectiveAdminsRoutes: FastifyPluginAsync = async (app) => {
         })),
         file_observation: view.fileObservation,
         file_state: view.fileState,
+        unmanaged_groups_total: view.unmanagedGroupsTotal,
+        unmanaged_admins_total: view.unmanagedAdminsTotal,
+        unmanaged_truncated: view.unmanagedTruncated,
         unmanaged_groups: view.unmanagedGroups.map((group) => ({
           name: group.name,
           permissions: group.permissions,

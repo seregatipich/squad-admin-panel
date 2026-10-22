@@ -1,6 +1,7 @@
 import {
   events,
   moderationActions,
+  playerApiTokens,
   players,
   roleSquadPermissions,
   roles,
@@ -11,8 +12,10 @@ import { type BansCfgChangedPayload, validatePayload } from '@squad/shared-types
 import { eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mintApiToken } from '../../src/lib/api-tokens.js';
 import { invalidateAllPermissionCaches, invalidatePermissionCache } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
+import { UNMANAGED_FILE_BANS_LIMIT } from '../../src/lib/unmanaged-file-bans.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   assertAuditRow,
@@ -239,14 +242,24 @@ interface BanBody {
   gone_at: string | null;
 }
 
-async function getBans(serverId: string): Promise<BanBody[]> {
+interface EffectiveBansBody {
+  bans: BanBody[];
+  unmanaged_file_total: number;
+  unmanaged_file_truncated: boolean;
+}
+
+async function getEffectiveBans(serverId: string): Promise<EffectiveBansBody> {
   const res = await h.app.inject({
     method: 'GET',
     url: `/api/v1/servers/${serverId}/bans/effective`,
     headers: { cookie: ownerCookie },
   });
   expect(res.statusCode).toBe(200);
-  return (res.json() as { bans: BanBody[] }).bans;
+  return res.json() as EffectiveBansBody;
+}
+
+async function getBans(serverId: string): Promise<BanBody[]> {
+  return (await getEffectiveBans(serverId)).bans;
 }
 
 function adoptFileLine(
@@ -464,6 +477,137 @@ describe('effective bans: a Bans.cfg line nobody explains is unmanaged (#196)', 
     const bans = await getBans(serverId);
 
     expect(bans.map((ban) => ban.state)).toEqual(['unmanaged']);
+  });
+
+  it('explains a line by the ledger ban only when it does not outlast the ban', async () => {
+    const serverId = await seedServer();
+    const sameExpiry = await seedPlayer();
+    const shorter = await seedPlayer();
+    const hiddenPermanent = await seedPlayer();
+    const hiddenLonger = await seedPlayer();
+    const bannedAt = new Date(Date.now() - 25 * HOUR);
+    const banExpiry = new Date(bannedAt.getTime() + 2 * DAY);
+    const ledgerContext = { ban_length: '2d', expires_at: banExpiry.toISOString() };
+    for (const target of [sameExpiry, shorter, hiddenPermanent, hiddenLonger]) {
+      await seedLedgerBan({
+        playerId: target.id,
+        serverId,
+        createdAt: bannedAt,
+        context: ledgerContext,
+      });
+    }
+    await seedFileChange(serverId, new Date(Date.now() - 24 * HOUR), {
+      baseline: true,
+      added: [
+        { id: sameExpiry.eosId, expiry_unix: unix(banExpiry) + 2 },
+        { id: shorter.eosId, expiry_unix: unix(banExpiry) - DAY / 1000 },
+        { id: hiddenPermanent.eosId, expiry_unix: 0 },
+        { id: hiddenLonger.eosId, expiry_unix: unix(banExpiry) + 3600 },
+      ],
+      total: 4,
+    });
+
+    const bans = await getBans(serverId);
+
+    expect(
+      bans
+        .filter((ban) => ban.provenance === 'unmanaged')
+        .map((ban) => ban.player_id)
+        .sort(),
+    ).toEqual([hiddenPermanent.id, hiddenLonger.id].sort());
+    expect(bans.filter((ban) => ban.provenance === 'panel')).toHaveLength(4);
+  });
+
+  it('keeps listing a permanent hand-written line after the shorter ledger ban of the player expired', async () => {
+    const serverId = await seedServer();
+    const target = await seedPlayer();
+    const bannedAt = new Date(Date.now() - 26 * HOUR);
+    await seedLedgerBan({
+      playerId: target.id,
+      serverId,
+      createdAt: bannedAt,
+      context: { ban_length: '1d', expires_at: new Date(bannedAt.getTime() + DAY).toISOString() },
+    });
+    await seedFileChange(serverId, new Date(Date.now() - 12 * HOUR), {
+      baseline: true,
+      added: [{ id: target.eosId, expiry_unix: 0 }],
+      total: 1,
+    });
+
+    const bans = await getBans(serverId);
+
+    expect(bans).toHaveLength(1);
+    expect(bans[0]).toMatchObject({
+      state: 'unmanaged',
+      file_line: { id: target.eosId, expiry_unix: 0 },
+      expires_at: null,
+    });
+  });
+
+  it('treats a line whose expiry no date can hold as permanent instead of failing the view', async () => {
+    const serverId = await seedServer();
+    const target = await seedPlayer();
+    const ordinary = await seedPlayer();
+    const huge = Number.MAX_SAFE_INTEGER;
+    await seedFileChange(serverId, new Date(Date.now() - HOUR), {
+      baseline: true,
+      added: [
+        { id: target.eosId, expiry_unix: huge },
+        { id: ordinary.eosId, expiry_unix: unix(new Date(Date.now() + DAY)) },
+      ],
+      total: 2,
+    });
+
+    const bans = await getBans(serverId);
+
+    expect(bans).toHaveLength(2);
+    expect(bans.find((ban) => ban.player_id === target.id)).toMatchObject({
+      state: 'unmanaged',
+      file_line: { id: target.eosId, expiry_unix: huge },
+      expires_at: null,
+    });
+    expect(bans.find((ban) => ban.player_id === ordinary.id)?.expires_at).not.toBeNull();
+  });
+
+  it('answers a file of more lines than one query can bind, listing the newest and saying it is cut', async () => {
+    const serverId = await seedServer();
+    const total = 66_000;
+    const firstId = 76_561_198_700_000_000n;
+    const lines = Array.from({ length: total }, (_, index) => ({
+      id: String(firstId + BigInt(index)),
+      expiry_unix: 0,
+    }));
+    await seedFileChange(serverId, new Date(Date.now() - 2 * HOUR), {
+      baseline: true,
+      total: 0,
+    });
+    await seedFileChange(serverId, new Date(Date.now() - HOUR), { added: lines, total });
+    const newest = await seedPlayer();
+    await seedFileChange(serverId, new Date(Date.now() - 60_000), {
+      added: [{ id: newest.eosId, expiry_unix: 0 }],
+      total: total + 1,
+    });
+
+    const body = await getEffectiveBans(serverId);
+
+    expect(body.unmanaged_file_total).toBe(total + 1);
+    expect(body.unmanaged_file_truncated).toBe(true);
+    expect(body.bans).toHaveLength(UNMANAGED_FILE_BANS_LIMIT);
+    expect(body.bans[0]?.player_id).toBe(newest.id);
+  }, 60_000);
+
+  it('reports nothing cut for a short file', async () => {
+    const serverId = await seedServer();
+    const target = await seedPlayer();
+    await seedFileChange(serverId, new Date(Date.now() - HOUR), {
+      baseline: true,
+      added: [{ id: target.eosId, expiry_unix: 0 }],
+      total: 1,
+    });
+
+    const body = await getEffectiveBans(serverId);
+
+    expect(body).toMatchObject({ unmanaged_file_total: 1, unmanaged_file_truncated: false });
   });
 
   it('does not list a line that has expired or one that expired before it was removed', async () => {
@@ -712,6 +856,137 @@ describe('POST /api/v1/servers/:id/bans/adopt from a file line (#196)', () => {
 
     expect((await adoptFileLine(serverId, line, kickerCookie)).statusCode).toBe(403);
     expect(await getBans(serverId)).toHaveLength(1);
+  });
+
+  it('adopts a line whose expiry no date can hold as a permanent ban', async () => {
+    const serverId = await seedServer();
+    const target = await seedPlayer();
+    const line = { id: target.eosId, expiry_unix: Number.MAX_SAFE_INTEGER };
+    await seedFileChange(serverId, new Date(Date.now() - HOUR), {
+      baseline: true,
+      added: [line],
+      total: 1,
+    });
+
+    const response = await adoptFileLine(serverId, line);
+
+    expect(response.statusCode).toBe(201);
+    const { moderation_action_id: id } = response.json() as { moderation_action_id: string };
+    const [row] = await h.db.select().from(moderationActions).where(eq(moderationActions.id, id));
+    expect(row?.context).toMatchObject({ ban_length: '0', expires_at: null });
+  });
+
+  it('adopts a line beyond the cap of the listed ones', async () => {
+    const serverId = await seedServer();
+    const total = UNMANAGED_FILE_BANS_LIMIT + 5;
+    const oldest = await seedPlayer();
+    const oldLine = { id: oldest.eosId, expiry_unix: 0 };
+    await seedFileChange(serverId, new Date(Date.now() - 3 * HOUR), {
+      baseline: true,
+      added: [oldLine],
+      total: 1,
+    });
+    const filler = Array.from({ length: total }, (_, index) => ({
+      id: String(76_561_198_600_000_000n + BigInt(index)),
+      expiry_unix: 0,
+    }));
+    await seedFileChange(serverId, new Date(Date.now() - HOUR), {
+      added: filler,
+      total: total + 1,
+    });
+    expect((await getBans(serverId)).some((ban) => ban.player_id === oldest.id)).toBe(false);
+
+    expect((await adoptFileLine(serverId, oldLine)).statusCode).toBe(201);
+  }, 60_000);
+
+  it('creates one row when two different lines of one player are adopted at once', async () => {
+    const serverId = await seedServer();
+    const target = await seedPlayer();
+    const byEos = { id: target.eosId, expiry_unix: 0 };
+    const bySteam = { id: String(target.steamId64), expiry_unix: unix(new Date(Date.now() + DAY)) };
+    await seedFileChange(serverId, new Date(Date.now() - HOUR), {
+      baseline: true,
+      added: [byEos, bySteam],
+      total: 2,
+    });
+
+    const results = await Promise.all([
+      adoptFileLine(serverId, byEos),
+      adoptFileLine(serverId, bySteam),
+    ]);
+
+    expect(results.map((result) => result.statusCode).sort()).toEqual([201, 409]);
+    const rows = await h.db
+      .select({ id: moderationActions.id })
+      .from(moderationActions)
+      .where(eq(moderationActions.playerId, target.id));
+    expect(rows).toHaveLength(1);
+  });
+
+  it('creates one row when a logged ban and a file line of one player are adopted at once', async () => {
+    const serverId = await seedServer();
+    const target = await seedPlayer();
+    const eventId = await seedLogObservation(
+      serverId,
+      { eosId: target.eosId, steamId64: 76_561_198_999_111_111n, name: target.name },
+      null,
+      new Date(Date.now() - HOUR),
+    );
+    const otherSteam = { id: String(target.steamId64), expiry_unix: 0 };
+    await seedFileChange(serverId, new Date(Date.now() - HOUR), {
+      baseline: true,
+      added: [otherSteam],
+      total: 1,
+    });
+
+    const adoptLogged = h.app.inject({
+      method: 'POST',
+      url: `/api/v1/servers/${serverId}/bans/adopt`,
+      headers: { cookie: moderatorCookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({ observation_event_id: eventId, reason: 'adopted logged' }),
+    });
+    const results = await Promise.all([adoptLogged, adoptFileLine(serverId, otherSteam)]);
+
+    const statuses = results.map((result) => result.statusCode);
+    expect(statuses.filter((status) => status === 201)).toHaveLength(1);
+    const rows = await h.db
+      .select({ id: moderationActions.id })
+      .from(moderationActions)
+      .where(eq(moderationActions.playerId, target.id));
+    expect(rows).toHaveLength(1);
+  });
+
+  it('requires mod:ban_perm itself: a token with every neighbouring scope but that one is refused with exactly that key', async () => {
+    const { serverId, line } = await seedUnmanagedLine(null);
+    const tokenFor = async (scopes: string[]) => {
+      const minted = mintApiToken();
+      await h.db.insert(playerApiTokens).values({
+        id: minted.id,
+        playerId: moderatorId,
+        name: `adopt-scope-${scopes.join('+')}`,
+        tokenHash: minted.tokenHash,
+        scopes,
+      });
+      return minted.plaintext;
+    };
+    const post = (token: string) =>
+      h.app.inject({
+        method: 'POST',
+        url: `/api/v1/servers/${serverId}/bans/adopt`,
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        payload: JSON.stringify({ file_line: line, reason: 'by token' }),
+      });
+
+    const withoutPermanent = await post(
+      await tokenFor(['player:view', 'mod:kick', 'mod:warn', 'mod:ban_temp', 'mod:unban']),
+    );
+    expect(withoutPermanent.statusCode).toBe(403);
+    expect(withoutPermanent.json()).toEqual({ error: 'forbidden', required: ['mod:ban_perm'] });
+    expect(await getBans(serverId)).toHaveLength(1);
+
+    expect(
+      (await post(await tokenFor(['mod:ban_temp', 'mod:ban_perm', 'mod:unban']))).statusCode,
+    ).toBe(201);
   });
 
   it('accepts exactly one of an observation event and a file line', async () => {

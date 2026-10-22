@@ -57,8 +57,9 @@ export interface AdoptBanParams {
  * line the file once held and lost is not adopted: it is no longer in the file. Only an explicit
  * operator call creates the row; log-ingest and the observer never do.
  *
- * Concurrent calls for one observation or line are serialised by a transaction-scoped advisory
- * lock and a recheck, so a double submit creates one row.
+ * Concurrent calls for one player on one server (the same line or observation twice, two lines of
+ * the player, a logged ban and a line) are serialised by a transaction-scoped advisory lock keyed
+ * by server and player, and a recheck inside it, so they create one row.
  *
  * @param db - The database client.
  * @param params - Server, what to adopt, actor, reason and reference time.
@@ -81,7 +82,9 @@ export async function adoptUnmanagedBan(
     if (alreadyLinked) return { ok: false, error: 'already_adopted' };
   }
 
-  const { entries } = await loadEffectiveBans(db, serverId, params.now);
+  const { entries } = await loadEffectiveBans(db, serverId, params.now, {
+    unmanagedFileLimit: Number.POSITIVE_INFINITY,
+  });
   const unmanaged = entries.find((entry) =>
     target.kind === 'observation'
       ? entry.state === 'unmanaged' && entry.observationEventId === target.observationEventId
@@ -132,10 +135,7 @@ export async function adoptUnmanagedBan(
     };
   }
 
-  const lockKey =
-    target.kind === 'observation'
-      ? `adopt-ban:${target.observationEventId}`
-      : `adopt-ban:${serverId}:${target.id}:${target.expiryUnix}`;
+  const lockKey = `adopt-ban:${serverId}:${playerId}`;
   return db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
     if (target.kind === 'observation') {
@@ -145,27 +145,26 @@ export async function adoptUnmanagedBan(
         .where(and(eq(moderationActions.actionType, 'ban'), isLinked))
         .limit(1);
       if (raced) return { ok: false, error: 'already_adopted' } as const;
-    } else {
-      const heldBans = await tx
-        .select({ context: moderationActions.context, createdAt: moderationActions.createdAt })
-        .from(moderationActions)
-        .where(
-          and(
-            eq(moderationActions.serverId, serverId),
-            eq(moderationActions.playerId, playerId),
-            eq(moderationActions.actionType, 'ban'),
-            isNull(moderationActions.revertedAt),
-          ),
-        );
-      const inForce = heldBans.some((ban) =>
-        isBanInForce(
-          (ban.context ?? {}) as Record<string, unknown>,
-          ban.createdAt,
-          params.now.getTime(),
+    }
+    const heldBans = await tx
+      .select({ context: moderationActions.context, createdAt: moderationActions.createdAt })
+      .from(moderationActions)
+      .where(
+        and(
+          eq(moderationActions.serverId, serverId),
+          eq(moderationActions.playerId, playerId),
+          eq(moderationActions.actionType, 'ban'),
+          isNull(moderationActions.revertedAt),
         ),
       );
-      if (inForce) return { ok: false, error: 'ledger_ban_exists' } as const;
-    }
+    const inForce = heldBans.some((ban) =>
+      isBanInForce(
+        (ban.context ?? {}) as Record<string, unknown>,
+        ban.createdAt,
+        params.now.getTime(),
+      ),
+    );
+    if (inForce) return { ok: false, error: 'ledger_ban_exists' } as const;
 
     const [row] = await tx
       .insert(moderationActions)

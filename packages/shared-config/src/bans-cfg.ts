@@ -76,6 +76,23 @@ export function parseBanLine(line: string): ParsedBanLine | null {
   };
 }
 
+/** The last unix second whose date still has a four-digit year (9999-12-31T23:59:59Z). */
+const MAX_REPRESENTABLE_EXPIRY_UNIX = 253_402_300_799;
+
+/**
+ * Turns the unix expiry of a ban line into a date. `parseBanLine` accepts any safe integer, but a
+ * `Date` holds only about 8.64e12 seconds and an ISO string only four-digit years, so an expiry past
+ * the year 9999 (a hand edit or another tool writing a far-future sentinel) cannot become a date.
+ * The game never lets such a ban expire, so it is read as permanent, like expiry `0`.
+ *
+ * @param expiryUnix - The expiry of the line in unix seconds.
+ * @returns The expiry date, or null for a permanent ban (`0`) and for an expiry no date can hold.
+ */
+export function banLineExpiryDate(expiryUnix: number): Date | null {
+  if (expiryUnix === 0 || expiryUnix > MAX_REPRESENTABLE_EXPIRY_UNIX) return null;
+  return new Date(expiryUnix * 1000);
+}
+
 /** Input of {@link formatBanLine}. */
 export interface BanLineInput {
   /** The SteamID64 or EOS id to ban. */

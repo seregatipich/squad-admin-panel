@@ -104,17 +104,49 @@ export interface EffectiveAdmins {
   fileObservation: 'container' | 'none';
   /** `null` when {@link fileObservation} is `none`. */
   fileState: AdminsFileState | null;
+  /** At most {@link UNMANAGED_ENTRIES_LIMIT} `Group=` lines outside the segment, in file order. */
   unmanagedGroups: UnmanagedAdminGroup[];
+  /** At most {@link UNMANAGED_ENTRIES_LIMIT} `Admin=` lines outside the segment, in file order. */
   unmanagedAdmins: UnmanagedAdmin[];
+  /** Every `Group=` line outside the segment, including those cut from {@link unmanagedGroups}. */
+  unmanagedGroupsTotal: number;
+  /** Every `Admin=` line outside the segment, including those cut from {@link unmanagedAdmins}. */
+  unmanagedAdminsTotal: number;
+  /** Whether either list was cut at {@link UNMANAGED_ENTRIES_LIMIT}. */
+  unmanagedTruncated: boolean;
 }
 
-/** Reads the `Admins.cfg` of a panel-hosted server and keeps the entries outside the managed segment. */
+/** Most unmanaged groups, and most unmanaged admins, one response lists; the rest are only counted. */
+export const UNMANAGED_ENTRIES_LIMIT = 500;
+
+/**
+ * How long a request waits for the bridge to read `Admins.cfg` before the file counts as
+ * `unreadable`. The bridge caps a read at its own size limit and its call timeout is 15 s; a
+ * page that polls this view must not wait that long on a stuck host.
+ */
+export const ADMINS_FILE_READ_TIMEOUT_MS = 3_000;
+
+/**
+ * Reads the `Admins.cfg` of a panel-hosted server and keeps the entries outside the managed
+ * segment. A read slower than {@link ADMINS_FILE_READ_TIMEOUT_MS} or one the bridge refuses (the
+ * file is over its size cap) is `unreadable`; the bridge call itself is left to finish on its own.
+ */
 async function readUnmanagedEntries(
   bridge: Pick<BridgeClient, 'fileRead'>,
   serverId: string,
 ): Promise<{ state: AdminsFileState; groups: AdminsCfgGroupLine[]; admins: AdminsCfgAdminLine[] }> {
+  let timer: NodeJS.Timeout | undefined;
   try {
-    const { content } = await bridge.fileRead({ path: configPath(serverId, 'Admins.cfg') });
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error('Admins.cfg read timed out')),
+        ADMINS_FILE_READ_TIMEOUT_MS,
+      );
+    });
+    const { content } = await Promise.race([
+      bridge.fileRead({ path: configPath(serverId, 'Admins.cfg') }),
+      timeout,
+    ]);
     return { state: 'read', ...parseAdminsCfgOutsideSegment(content ?? '') };
   } catch (err) {
     return {
@@ -122,6 +154,8 @@ async function readUnmanagedEntries(
       groups: [],
       admins: [],
     };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -134,7 +168,11 @@ async function readUnmanagedEntries(
  * For a panel-hosted server it also reads `Admins.cfg` through the bridge (read-only: only
  * `fileRead` is used) and reports every `Group=` / `Admin=` entry outside the managed segment, which
  * a hand edit or another tool put there, as unmanaged, with the panel player the id belongs to when
- * there is one. An external server's file is not reachable, so it reports none.
+ * there is one. An external server's file is not reachable, so it reports none. The file is read
+ * on every request (no cache) and a read slower than {@link ADMINS_FILE_READ_TIMEOUT_MS} makes the
+ * file `unreadable`. At most {@link UNMANAGED_ENTRIES_LIMIT} groups and as many admins are listed,
+ * in file order, with the full counts beside them, so the response and the player lookup stay
+ * bounded whatever the file holds.
  *
  * What it cannot show: the admins of a remote list the panel does not serve, and the entries of an
  * external server's file. Counts come from the generator, so `adminsCount` is exactly the number of
@@ -250,9 +288,14 @@ export async function loadEffectiveAdmins(
 
   const hosted = server.runtime === 'container';
   const outside = hosted ? await readUnmanagedEntries(bridge, serverId) : null;
-  const unmanagedAdmins = outside
-    ? await resolveUnmanagedAdmins(db, outside, permissionsByRole)
-    : [];
+  const listedOutsideAdmins = outside?.admins.slice(0, UNMANAGED_ENTRIES_LIMIT) ?? [];
+  const unmanagedAdmins = await resolveUnmanagedAdmins(
+    db,
+    { groups: outside?.groups ?? [], admins: listedOutsideAdmins },
+    permissionsByRole,
+  );
+  const unmanagedGroupsTotal = outside?.groups.length ?? 0;
+  const unmanagedAdminsTotal = outside?.admins.length ?? 0;
 
   const delivery: AdminDelivery =
     server.enabled && pull.pulling
@@ -271,12 +314,21 @@ export async function loadEffectiveAdmins(
     admins,
     fileObservation: hosted ? 'container' : 'none',
     fileState: outside?.state ?? null,
-    unmanagedGroups: outside?.groups ?? [],
+    unmanagedGroups: outside?.groups.slice(0, UNMANAGED_ENTRIES_LIMIT) ?? [],
     unmanagedAdmins,
+    unmanagedGroupsTotal,
+    unmanagedAdminsTotal,
+    unmanagedTruncated:
+      unmanagedGroupsTotal > UNMANAGED_ENTRIES_LIMIT ||
+      unmanagedAdminsTotal > UNMANAGED_ENTRIES_LIMIT,
   };
 }
 
-/** Matches the `Admin=` lines outside the segment to panel players and to the permissions of their group. */
+/**
+ * Matches the `Admin=` lines outside the segment to panel players and to the permissions of their
+ * group. The caller bounds `outside.admins` ({@link UNMANAGED_ENTRIES_LIMIT}), which keeps the id
+ * lists far below the bind-parameter limit of one statement.
+ */
 async function resolveUnmanagedAdmins(
   db: DatabaseClient,
   outside: { groups: AdminsCfgGroupLine[]; admins: AdminsCfgAdminLine[] },

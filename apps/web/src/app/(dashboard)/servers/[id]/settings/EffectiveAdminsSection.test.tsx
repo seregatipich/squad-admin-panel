@@ -135,6 +135,31 @@ describe('EffectiveAdminsSection', () => {
       expect(
         screen.getByText(/Группы вне блока панели: HandMods \(kick, ban\)/),
       ).toBeInTheDocument();
+      expect(screen.queryByText('Вне блока панели в Admins.cfg записей нет.')).toBeNull();
+      expect(screen.queryByText('Показана только часть записей Admins.cfg')).toBeNull();
+    });
+
+    it('does not say nothing is outside the block when only groups are', async () => {
+      body = { ...(body as object), unmanaged_admins: [] };
+      await renderSection();
+      expect(await screen.findByText(/Группы вне блока панели: HandMods/)).toBeInTheDocument();
+      expect(screen.queryByText('Вне блока панели в Admins.cfg записей нет.')).toBeNull();
+    });
+
+    it('warns that only part of a long file is listed, with the counts', async () => {
+      body = {
+        ...(body as object),
+        unmanaged_admins_total: 70_002,
+        unmanaged_groups_total: 1,
+        unmanaged_truncated: true,
+      };
+      await renderSection();
+      expect(
+        await screen.findByText('Показана только часть записей Admins.cfg'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/Admin=: показано 2 из 70002; Group=: показано 1 из 1/),
+      ).toBeInTheDocument();
     });
 
     it('says so when nothing is outside the block', async () => {

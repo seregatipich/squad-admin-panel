@@ -28,10 +28,10 @@ const FILE_LINE_BAN = {
   ...UNMANAGED_BAN,
   observation_event_id: null,
   observed_admin_label: null,
-  file_line: { id: '0002d8c200e54d8f8ec2706a6af59a9f', expiry_unix: 1_792_000_000 },
+  file_line: { id: '0002d8c200e54d8f8ec2706a6af59a9f', expiry_unix: 1_792_600_000 },
   name: 'HandWritten',
   issued_at: '2026-10-21T09:00:00.000Z',
-  expires_at: '2026-10-14T00:00:00.000Z',
+  expires_at: '2026-10-21T16:26:40.000Z',
   observed_at: '2026-10-21T09:00:00.000Z',
   line_in_file: true,
   gone_at: null,
@@ -195,6 +195,33 @@ describe('EffectiveBansSection', () => {
       const row = within(table).getByText('HandWritten').closest('tr') as HTMLElement;
       expect(within(row).getByText('Не из панели')).toBeInTheDocument();
       expect(within(row).getByText('Есть')).toBeInTheDocument();
+    });
+
+    it('warns that only the newest lines of a long file are listed, with the count in the file', async () => {
+      body = {
+        ...(body as object),
+        file_observation: 'container',
+        file_observed_since: '2026-10-20T00:00:00.000Z',
+        unmanaged_file_total: 66_001,
+        unmanaged_file_truncated: true,
+        bans: [FILE_LINE_BAN],
+      };
+      await renderSection();
+      expect(await screen.findByText('Показана только часть строк Bans.cfg')).toBeInTheDocument();
+      expect(screen.getByText(/В файле 66001 строк.*в списке самые новые: 1/)).toBeInTheDocument();
+    });
+
+    it('shows no truncation warning when every line is listed', async () => {
+      body = {
+        ...(body as object),
+        file_observation: 'container',
+        unmanaged_file_total: 1,
+        unmanaged_file_truncated: false,
+        bans: [FILE_LINE_BAN],
+      };
+      await renderSection();
+      await screen.findByRole('table', { name: 'Действующие баны' });
+      expect(screen.queryByText('Показана только часть строк Bans.cfg')).toBeNull();
     });
 
     it('shows when such a line was removed from the file', async () => {
@@ -432,7 +459,7 @@ describe('EffectiveBansSection', () => {
           {
             url: ADOPT_PATH,
             body: {
-              file_line: { id: '0002d8c200e54d8f8ec2706a6af59a9f', expiry_unix: 1_792_000_000 },
+              file_line: { id: '0002d8c200e54d8f8ec2706a6af59a9f', expiry_unix: 1_792_600_000 },
               reason: 'Принят из Bans.cfg сервера (строки без записи в журнале)',
             },
           },

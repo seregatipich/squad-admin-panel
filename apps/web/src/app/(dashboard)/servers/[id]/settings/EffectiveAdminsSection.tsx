@@ -85,8 +85,14 @@ interface EffectiveAdminsResponse {
   file_observation?: 'container' | 'none';
   /** Чем кончилось чтение Admins.cfg; `null` — файл не читали (внешний сервер). */
   file_state?: 'read' | 'missing' | 'unreadable' | null;
+  /** Не больше `UNMANAGED_ENTRIES_LIMIT` записей каждого вида; остальные только посчитаны. */
   unmanaged_groups?: UnmanagedGroupRow[];
   unmanaged_admins?: UnmanagedAdminRow[];
+  /** Сколько всего строк `Group=` / `Admin=` вне блока панели в файле. Нет поля у старого API. */
+  unmanaged_groups_total?: number;
+  unmanaged_admins_total?: number;
+  /** Список записей вне блока панели обрезан: в файле их больше, чем показано. */
+  unmanaged_truncated?: boolean;
 }
 
 const DELIVERY_INFO: Record<Delivery, { label: string; tone: BadgeTone }> = {
@@ -147,7 +153,23 @@ function OutsideBlockNotice({ data }: { data: EffectiveAdminsResponse }) {
   if (data.file_state === 'missing') {
     return <p className="text-sm text-ink-2">Файла Admins.cfg у сервера ещё нет.</p>;
   }
+  const listed = (data.unmanaged_groups?.length ?? 0) + (data.unmanaged_admins?.length ?? 0);
+  if (listed > 0) return null;
   return <p className="text-sm text-ink-2">Вне блока панели в Admins.cfg записей нет.</p>;
+}
+
+/** Предупреждение, что файл длиннее показанного: сколько записей в нём и сколько показано. */
+function TruncatedNotice({ data }: { data: EffectiveAdminsResponse }) {
+  if (!data.unmanaged_truncated) return null;
+  const admins = `Admin=: показано ${data.unmanaged_admins?.length ?? 0} из ${data.unmanaged_admins_total ?? '?'}`;
+  const groups = `Group=: показано ${data.unmanaged_groups?.length ?? 0} из ${data.unmanaged_groups_total ?? '?'}`;
+  return (
+    <InlineBanner
+      tone="warn"
+      title="Показана только часть записей Admins.cfg"
+      description={`В файле вне блока панели записей больше, чем показывает список (первые по порядку в файле). ${admins}; ${groups}.`}
+    />
+  );
 }
 
 /**
@@ -317,6 +339,7 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
                       Записи Admins.cfg вне блока панели
                     </h3>
                     <OutsideBlockNotice data={data} />
+                    <TruncatedNotice data={data} />
                     {unmanagedGroups.length > 0 ? (
                       <p className="text-xs text-ink-3">
                         Группы вне блока панели:{' '}

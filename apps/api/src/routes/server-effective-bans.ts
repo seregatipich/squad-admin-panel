@@ -37,7 +37,9 @@ const adoptBody = z.union([
  * file observation `config-sync` stores as `bans_cfg.changed` events; they are `null` (unknown)
  * for an external server, before the first observation and for a ban held by the remote list. A
  * `Bans.cfg` line of a panel-hosted server that no ledger row explains is an `unmanaged` entry with
- * `file_line` set (`gone_at` once the line is removed).
+ * `file_line` set (`gone_at` once the line is removed). The response lists at most
+ * `UNMANAGED_FILE_BANS_LIMIT` of them, newest first read first; `unmanaged_file_total` is how many
+ * there are and `unmanaged_file_truncated` says some are not listed.
  */
 const serverEffectiveBansRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -57,11 +59,20 @@ const serverEffectiveBansRoutes: FastifyPluginAsync = async (app) => {
       if (!server) return reply.code(404).send({ error: 'server_not_found' });
 
       const now = new Date();
-      const [{ entries, logObservation, fileObservation, fileObservedSince }, staleness] =
-        await Promise.all([
-          loadEffectiveBans(app.db, server.id, now),
-          loadBanListFetchStaleness(app.db, server.id, now),
-        ]);
+      const [
+        {
+          entries,
+          logObservation,
+          fileObservation,
+          fileObservedSince,
+          unmanagedFileTotal,
+          unmanagedFileTruncated,
+        },
+        staleness,
+      ] = await Promise.all([
+        loadEffectiveBans(app.db, server.id, now),
+        loadBanListFetchStaleness(app.db, server.id, now),
+      ]);
       return {
         server_id: server.id,
         generated_at: now.toISOString(),
@@ -69,6 +80,8 @@ const serverEffectiveBansRoutes: FastifyPluginAsync = async (app) => {
         log_observation: logObservation,
         file_observation: fileObservation,
         file_observed_since: fileObservedSince?.toISOString() ?? null,
+        unmanaged_file_total: unmanagedFileTotal,
+        unmanaged_file_truncated: unmanagedFileTruncated,
         stale_fetch: staleness && {
           stale: staleness.stale,
           overdue: staleness.overdue,
