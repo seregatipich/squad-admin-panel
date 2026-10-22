@@ -1,5 +1,10 @@
-import { createDatabaseClient, loadBansCfgObservation, resolveBanLineStatus } from '@squad/db';
-import { events, servers } from '@squad/db/schema';
+import {
+  BANS_CFG_GONE_HORIZON_DAYS,
+  createDatabaseClient,
+  loadBansCfgObservation,
+  resolveBanLineStatus,
+} from '@squad/db';
+import { events, moderationActions, players, servers } from '@squad/db/schema';
 import { PANEL_CONFIGS_ROOT } from '@squad/shared-config';
 import { validatePayload } from '@squad/shared-types';
 import { and, asc, eq } from 'drizzle-orm';
@@ -102,6 +107,33 @@ async function storedChanges() {
     .from(events)
     .where(and(eq(events.serverId, serverId), eq(events.kind, 'bans_cfg.changed')))
     .orderBy(asc(events.occurredAt));
+}
+
+const DAY = 24 * 60 * 60_000;
+const days = (count: number) => new Date(T0.getTime() + count * DAY);
+
+/** A player of the server's ledger with one `ban` row, optionally lifted or time-limited. */
+async function seedBannedPlayer(
+  steamId64: string,
+  ban: { createdAt: Date; context?: Record<string, unknown>; reverted?: boolean },
+) {
+  const [player] = await db
+    .insert(players)
+    .values({
+      steamId64: BigInt(steamId64),
+      canonicalName: `Vanished${steamId64}`,
+      canonicalNameNormalized: `vanished${steamId64}`,
+    })
+    .returning({ id: players.id });
+  await db.insert(moderationActions).values({
+    playerId: player?.id as string,
+    serverId,
+    actionType: 'ban',
+    authorSystemLabel: 'test',
+    context: ban.context ?? { ban_length: '0' },
+    createdAt: ban.createdAt,
+    revertedAt: ban.reverted ? ban.createdAt : null,
+  });
 }
 
 describeIfDb('config-sync Bans.cfg observation', () => {
@@ -340,5 +372,38 @@ describeIfDb('config-sync Bans.cfg observation', () => {
       actorId: 'config-sync',
     });
     expect(validatePayload('bans_cfg.checkpoint', checkpoints[0]?.payload).ok).toBe(true);
+  });
+
+  it('drops a vanish past the horizon unless a ledger ban still in force can read it, and keeps the recent ones', async () => {
+    const lines = [1, 2, 3, 4, 5, 6].map((n) => `7656119800000010${n}`);
+    const stand = fileBridge(lines.map((id) => `Banned:${id}:0`).join('\n'));
+    await observe(stand, days(0));
+    stand.setContent('');
+    await observe(stand, minutes(1));
+
+    // 1: a permanent ban created before the vanish reads it whatever its age.
+    await seedBannedPlayer(lines[0] as string, { createdAt: days(-10) });
+    // 2: no ban at all.
+    // 3: a ban created after the vanish never reads it.
+    await seedBannedPlayer(lines[2] as string, { createdAt: days(100) });
+    // 4: a lifted ban is not in the view.
+    await seedBannedPlayer(lines[3] as string, { createdAt: days(-10), reverted: true });
+    // 5: a ban that has expired is not in the view and never comes back.
+    await seedBannedPlayer(lines[4] as string, {
+      createdAt: days(-10),
+      context: { ban_length: '1d' },
+    });
+    // 6: a line that vanished again recently is within the horizon.
+    stand.setContent(`Banned:${lines[5]}:0`);
+    await observe(stand, days(BANS_CFG_GONE_HORIZON_DAYS + 25));
+    stand.setContent('');
+    await observe(stand, days(BANS_CFG_GONE_HORIZON_DAYS + 29));
+
+    await observe(stand, days(BANS_CFG_GONE_HORIZON_DAYS + 30));
+
+    const goneIds = (await loadBansCfgObservation(db, serverId)).gone.map((line) => line.id);
+    expect(goneIds.sort()).toEqual([lines[0], lines[5]].sort());
+    const [checkpoint] = await storedCheckpoints();
+    expect(checkpoint?.occurredAt).toEqual(days(BANS_CFG_GONE_HORIZON_DAYS + 30));
   });
 });

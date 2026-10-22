@@ -3,7 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   BANS_CFG_CHANGED_KIND,
   BANS_CFG_CHECKPOINT_KIND,
+  BANS_CFG_GONE_HORIZON_DAYS,
   type BansCfgLine,
+  compactGoneLines,
   diffBansCfgLines,
   extractBansCfgLines,
   loadBansCfgObservation,
@@ -17,6 +19,7 @@ import { createIsolatedPackageTestDatabase } from './helpers/isolated-database.j
 const DATABASE_URL = process.env.DATABASE_URL;
 const STEAM = '76561198000000001';
 const EOS = '0002aa0186d9414e8e15c66eb3dbf7e5';
+const OTHER_EOS = '0002bb0186d9414e8e15c66eb3dbf7e5';
 const HOUR = 3_600_000;
 const T0 = new Date('2026-10-21T00:00:00.000Z');
 const at = (hours: number) => new Date(T0.getTime() + hours * HOUR);
@@ -103,6 +106,94 @@ describe('resolveBanLineStatus', () => {
     );
 
     expect(status).toEqual({ lineInFile: false, goneAt: at(4), expiredInFile: false });
+  });
+
+  it('finds the lines of a ban among many by id, whatever the case, and ignores the other ids', () => {
+    const other = (n: number) => `7656119900000${String(n).padStart(4, '0')}`;
+    const gone = Array.from({ length: 2000 }, (_, n) => ({
+      ...line(other(n), 0),
+      seenAt: at(0),
+      goneAt: at(1 + (n % 5)),
+    }));
+    const observation = {
+      ...base,
+      present: [{ ...line(EOS, 0), seenAt: at(0) }],
+      gone: [...gone, { ...line(STEAM, 0), seenAt: at(0), goneAt: at(30) }],
+    };
+
+    expect(resolveBanLineStatus(observation, [STEAM], at(2), at(40))?.goneAt).toEqual(at(30));
+    expect(resolveBanLineStatus(observation, [other(7)], at(2), at(40))?.goneAt).toEqual(at(3));
+    expect(resolveBanLineStatus(observation, [other(5000)], at(2), at(40))?.goneAt).toBeNull();
+    expect(resolveBanLineStatus(observation, [EOS.toUpperCase()], at(2), at(40))).toEqual({
+      lineInFile: true,
+      goneAt: null,
+      expiredInFile: false,
+    });
+  });
+});
+
+describe('compactGoneLines', () => {
+  const DAY = 24 * HOUR;
+  const now = new Date(T0.getTime() + 400 * DAY);
+  const goneLine = (id: string, expiryUnix: number, goneAt: Date) => ({
+    id,
+    expiryUnix,
+    seenAt: at(0),
+    goneAt,
+  });
+  const daysAgo = (days: number) => new Date(now.getTime() - days * DAY);
+
+  it('keeps the latest vanish of each line, and a line with another expiry separately', () => {
+    const compacted = compactGoneLines(
+      [
+        goneLine(STEAM, 0, daysAgo(5)),
+        goneLine(STEAM, 0, daysAgo(2)),
+        goneLine(STEAM, 100, daysAgo(4)),
+      ],
+      now,
+      [],
+    );
+
+    expect(compacted).toEqual([goneLine(STEAM, 0, daysAgo(2)), goneLine(STEAM, 100, daysAgo(4))]);
+  });
+
+  it('drops a vanish older than the horizon and keeps one inside it', () => {
+    const compacted = compactGoneLines(
+      [
+        goneLine(STEAM, 0, daysAgo(BANS_CFG_GONE_HORIZON_DAYS + 1)),
+        goneLine(EOS, 0, daysAgo(BANS_CFG_GONE_HORIZON_DAYS - 1)),
+      ],
+      now,
+      [],
+    );
+
+    expect(compacted.map((line) => line.id)).toEqual([EOS]);
+  });
+
+  it('keeps an old vanish a ledger ban created before it can read, whatever the id case', () => {
+    const old = daysAgo(300);
+    const compacted = compactGoneLines(
+      [goneLine(STEAM, 0, old), goneLine(EOS, 0, old), goneLine(OTHER_EOS, 0, old)],
+      now,
+      [
+        { ids: [STEAM], createdAt: daysAgo(350) },
+        { ids: [EOS.toUpperCase()], createdAt: daysAgo(350) },
+        { ids: [OTHER_EOS], createdAt: daysAgo(100) },
+      ],
+    );
+
+    expect(compacted.map((line) => line.id)).toEqual([STEAM, EOS]);
+  });
+
+  it('judges a vanish by the oldest ledger ban of the id', () => {
+    const old = daysAgo(300);
+
+    expect(
+      compactGoneLines([goneLine(STEAM, 0, old)], now, [
+        { ids: [STEAM], createdAt: daysAgo(100) },
+        { ids: [STEAM], createdAt: daysAgo(350) },
+      ]),
+    ).toHaveLength(1);
   });
 });
 

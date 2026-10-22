@@ -29,6 +29,17 @@ export const BANS_CFG_CHECKPOINT_KIND = 'bans_cfg.checkpoint';
  */
 const CHECKPOINT_LOOKUP_WINDOW_MS = 3 * 24 * 60 * 60_000;
 
+/**
+ * How long a line that left the file stays in a checkpoint's `gone` list, for every reader except
+ * a ledger ban still in force (see {@link compactGoneLines}). It is the longest look-back of the
+ * readers of `gone`, and the API tests keep it at least as long as both:
+ *
+ * - `loadEffectiveBans` reads only ban observations of the last `EFFECTIVE_BANS_OBSERVATION_DAYS`
+ *   (90) days, and a vanish counts for one only when it is after the ban was observed;
+ * - `loadUnmanagedFileBans` lists a vanished line for `UNMANAGED_FILE_GONE_RETENTION_DAYS` (7).
+ */
+export const BANS_CFG_GONE_HORIZON_DAYS = 90;
+
 /** One ban line reduced to what identifies it: the banned id and the unix expiry (`0` is permanent). */
 export interface BansCfgLine {
   /** SteamID64 or EOS id, EOS ids lower-cased. */
@@ -105,8 +116,8 @@ export interface BansCfgObservation {
   present: PresentBansCfgLine[];
   /**
    * Lines that vanished since the baseline. A line that came back is in {@link present} too. The
-   * part of the history a checkpoint holds is compacted to the latest vanish per line id, which is
-   * all {@link resolveBanLineStatus} reads.
+   * part of the history a checkpoint holds is compacted by {@link compactGoneLines}: the latest
+   * vanish per line, and only while some reader can still ask for it.
    */
   gone: GoneBansCfgLine[];
   /** The time of the checkpoint the fold started from; `null` when none exists. */
@@ -127,26 +138,46 @@ function readDate(value: unknown): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-/** Reads the `present` lines of a checkpoint payload; lines without a valid `seen_at` are skipped. */
+/**
+ * Reads the `present` lines of a checkpoint payload; lines without a valid `seen_at` are skipped.
+ * A line's `seen_at` is mostly the time of an earlier read that many lines share, so each distinct
+ * time is parsed once.
+ */
 function readPresentLines(value: unknown): PresentBansCfgLine[] {
   if (!Array.isArray(value)) return [];
-  return value.flatMap((item): PresentBansCfgLine[] => {
-    const [line] = readLines([item]);
-    const seenAt = readDate(((item ?? {}) as Record<string, unknown>).seen_at);
-    return line && seenAt ? [{ ...line, seenAt }] : [];
-  });
+  const dates = new Map<unknown, Date | null>();
+  const lines: PresentBansCfgLine[] = [];
+  for (const item of value) {
+    const {
+      id,
+      expiry_unix: expiryUnix,
+      seen_at: seenAtRaw,
+    } = (item ?? {}) as Record<string, unknown>;
+    if (typeof id !== 'string' || typeof expiryUnix !== 'number') continue;
+    let seenAt = dates.get(seenAtRaw);
+    if (seenAt === undefined) {
+      seenAt = readDate(seenAtRaw);
+      dates.set(seenAtRaw, seenAt);
+    }
+    if (seenAt) lines.push({ id, expiryUnix, seenAt });
+  }
+  return lines;
 }
 
 /** Reads the `gone` lines of a checkpoint payload; lines without valid times are skipped. */
 function readGoneLines(value: unknown): GoneBansCfgLine[] {
   if (!Array.isArray(value)) return [];
-  return value.flatMap((item): GoneBansCfgLine[] => {
-    const [line] = readLines([item]);
+  const lines: GoneBansCfgLine[] = [];
+  for (const item of value) {
     const body = (item ?? {}) as Record<string, unknown>;
+    const { id, expiry_unix: expiryUnix } = body;
     const seenAt = readDate(body.seen_at);
     const goneAt = readDate(body.gone_at);
-    return line && seenAt && goneAt ? [{ ...line, seenAt, goneAt }] : [];
-  });
+    if (typeof id === 'string' && typeof expiryUnix === 'number' && seenAt && goneAt) {
+      lines.push({ id, expiryUnix, seenAt, goneAt });
+    }
+  }
+  return lines;
 }
 
 /** The newest `bans_cfg.checkpoint` of a server, looked up recent-first (see {@link CHECKPOINT_LOOKUP_WINDOW_MS}). */
@@ -229,6 +260,66 @@ export async function loadBansCfgObservation(
   };
 }
 
+/** A panel ledger ban that is in force, reduced to what decides which vanished lines it can read. */
+export interface InForceLedgerBan {
+  /** Every id the ban can be written under (SteamID64, EOS id, recorded target), any case. */
+  ids: readonly string[];
+  /** When the ledger row was created ({@link resolveBanLineStatus} `issuedAt`). */
+  createdAt: Date;
+}
+
+/**
+ * Shrinks the `gone` list a checkpoint stores to what a reader can still ask for, so the
+ * checkpoint grows with the bans that matter rather than with every id ever banned.
+ *
+ * Kept: the latest vanish of each line (`id` and expiry); `loadUnmanagedFileBans` (`apps/api`)
+ * picks the latest per line, and {@link resolveBanLineStatus} takes the latest per id, which the
+ * latest per line contains. Of those, a vanish is kept when
+ *
+ * - it is newer than {@link BANS_CFG_GONE_HORIZON_DAYS} before `now`: every reader that is bound
+ *   by a window reads nothing older, and a later read only moves its window forward; or
+ * - one of `ledgerBans` for the same id was created before it: {@link resolveBanLineStatus} reports
+ *   the vanish of a ledger ban's line whatever its age (a permanent ban whose line left the file a
+ *   year ago is still `ledger_only`), so it stays as long as that ban is in force. A ban created
+ *   after `now` can only read vanishes newer than itself, so none is lost by not knowing it.
+ *
+ * A ban that is reverted or past its expiry at `now` is left out of `ledgerBans`: the panel never
+ * un-reverts a ban or changes the expiry of one afterwards, so it cannot come back into force.
+ *
+ * @param gone - The vanished lines of a fold, oldest first; several entries per line allowed.
+ * @param now - The time the checkpoint is written.
+ * @param ledgerBans - The panel's ledger bans of the server that are in force at `now`.
+ * @returns The entries to store.
+ */
+export function compactGoneLines(
+  gone: readonly GoneBansCfgLine[],
+  now: Date,
+  ledgerBans: readonly InForceLedgerBan[],
+): GoneBansCfgLine[] {
+  const latest = new Map<string, GoneBansCfgLine>();
+  for (const line of gone) {
+    const known = latest.get(lineKey(line));
+    if (!known || known.goneAt.getTime() <= line.goneAt.getTime()) latest.set(lineKey(line), line);
+  }
+
+  const oldestBanCreatedAt = new Map<string, number>();
+  for (const ban of ledgerBans) {
+    for (const id of ban.ids) {
+      const known = oldestBanCreatedAt.get(id.toLowerCase());
+      if (known === undefined || ban.createdAt.getTime() < known) {
+        oldestBanCreatedAt.set(id.toLowerCase(), ban.createdAt.getTime());
+      }
+    }
+  }
+
+  const horizon = now.getTime() - BANS_CFG_GONE_HORIZON_DAYS * 86_400_000;
+  return [...latest.values()].filter(
+    (line) =>
+      line.goneAt.getTime() > horizon ||
+      (oldestBanCreatedAt.get(line.id) ?? Number.POSITIVE_INFINITY) < line.goneAt.getTime(),
+  );
+}
+
 /** What the observation says about the `Bans.cfg` lines of one ledger ban. */
 export interface BanLineStatus {
   /** A line of the player is in the file as of the last read. */
@@ -242,8 +333,37 @@ export interface BanLineStatus {
   expiredInFile: boolean;
 }
 
+/** An observation's lines grouped by id, so a ban finds its lines without scanning all of them. */
+interface ObservationIndex {
+  present: Map<string, PresentBansCfgLine[]>;
+  gone: Map<string, GoneBansCfgLine[]>;
+}
+
+const observationIndexes = new WeakMap<BansCfgObservation, ObservationIndex>();
+
+function groupById<T extends BansCfgLine>(lines: readonly T[]): Map<string, T[]> {
+  const grouped = new Map<string, T[]>();
+  for (const line of lines) {
+    const sameId = grouped.get(line.id);
+    if (sameId) sameId.push(line);
+    else grouped.set(line.id, [line]);
+  }
+  return grouped;
+}
+
+/** The index of an observation, built on first use; an observation is not modified once loaded. */
+function indexObservation(observation: BansCfgObservation): ObservationIndex {
+  const known = observationIndexes.get(observation);
+  if (known) return known;
+  const index = { present: groupById(observation.present), gone: groupById(observation.gone) };
+  observationIndexes.set(observation, index);
+  return index;
+}
+
 /**
- * Reads the status of one ledger ban's lines out of an observation.
+ * Reads the status of one ledger ban's lines out of an observation. The first call for an
+ * observation groups its lines by id, so reading every ban of a view costs the lines once plus
+ * the ids of each ban, not the lines once per ban.
  *
  * @param observation - The server's observation ({@link loadBansCfgObservation}).
  * @param ids - The ids the ban can be written under (SteamID64, EOS id, recorded target), any case.
@@ -258,8 +378,9 @@ export function resolveBanLineStatus(
   now: Date,
 ): BanLineStatus | null {
   if (observation.baselineAt === null) return null;
-  const wanted = new Set(ids.map((id) => id.toLowerCase()));
-  const present = observation.present.filter((line) => wanted.has(line.id));
+  const index = indexObservation(observation);
+  const wanted = [...new Set(ids.map((id) => id.toLowerCase()))];
+  const present = wanted.flatMap((id) => index.present.get(id) ?? []);
   if (present.length > 0) {
     return {
       lineInFile: true,
@@ -269,8 +390,9 @@ export function resolveBanLineStatus(
       ),
     };
   }
-  const vanished = observation.gone
-    .filter((line) => wanted.has(line.id) && line.goneAt.getTime() > issuedAt.getTime())
+  const vanished = wanted
+    .flatMap((id) => index.gone.get(id) ?? [])
+    .filter((line) => line.goneAt.getTime() > issuedAt.getTime())
     .map((line) => line.goneAt.getTime());
   return {
     lineInFile: false,

@@ -4,16 +4,18 @@ import {
   BANS_CFG_CHANGED_KIND,
   BANS_CFG_CHECKPOINT_KIND,
   type BansCfgLine,
+  compactGoneLines,
   type DatabaseClient,
   diffBansCfgLines,
   extractBansCfgLines,
+  type InForceLedgerBan,
   insertEventEnvelope,
   loadBansCfgObservation,
 } from '@squad/db';
-import { events } from '@squad/db/schema';
-import { PANEL_CONFIGS_ROOT } from '@squad/shared-config';
+import { events, moderationActions, players } from '@squad/db/schema';
+import { isBanInForce, PANEL_CONFIGS_ROOT } from '@squad/shared-config';
 import type { BansCfgChangedPayload, BansCfgCheckpointPayload } from '@squad/shared-types';
-import { and, eq, lt } from 'drizzle-orm';
+import { and, eq, isNull, lt } from 'drizzle-orm';
 import type { Logger } from 'pino';
 import { v7 as uuidv7 } from 'uuid';
 
@@ -86,11 +88,52 @@ async function readLines(
 }
 
 /**
+ * The server's ledger bans that are in force at `now`, with every id each can be written under in
+ * `Bans.cfg` (the same ids `loadEffectiveBans` looks up). They decide which old vanishes a
+ * checkpoint must keep (see `compactGoneLines`).
+ */
+async function loadInForceLedgerBans(
+  db: DatabaseClient,
+  serverId: string,
+  now: Date,
+): Promise<InForceLedgerBan[]> {
+  const rows = await db
+    .select({
+      createdAt: moderationActions.createdAt,
+      context: moderationActions.context,
+      steamId64: players.steamId64,
+      eosId: players.eosId,
+    })
+    .from(moderationActions)
+    .innerJoin(players, eq(players.id, moderationActions.playerId))
+    .where(
+      and(
+        eq(moderationActions.serverId, serverId),
+        eq(moderationActions.actionType, 'ban'),
+        isNull(moderationActions.revertedAt),
+      ),
+    );
+  return rows
+    .filter((row) =>
+      isBanInForce((row.context ?? {}) as Record<string, unknown>, row.createdAt, now.getTime()),
+    )
+    .map((row) => ({
+      createdAt: row.createdAt,
+      ids: [
+        row.steamId64?.toString(),
+        row.eosId,
+        (row.context as { target?: unknown } | null)?.target,
+      ].filter((id): id is string => typeof id === 'string' && id !== ''),
+    }));
+}
+
+/**
  * Stores the server's whole observation as a `bans_cfg.checkpoint` event when none exists or the
  * newest is older than {@link BANS_CFG_CHECKPOINT_INTERVAL_MS}, then deletes the older ones. The
  * observation is reloaded, so a change stored earlier in the same tick is part of it; the
  * checkpoint carries the same time as that change, which is why the loader reads changes strictly
- * after the checkpoint. `gone` is reduced to the latest vanish per line id.
+ * after the checkpoint. `gone` is shrunk by `compactGoneLines` to the vanishes a reader can still
+ * ask for, so a checkpoint does not grow with every id ever banned.
  */
 async function checkpointWhenDue(
   db: DatabaseClient,
@@ -107,11 +150,11 @@ async function checkpointWhenDue(
   const observation = await loadBansCfgObservation(db, serverId);
   if (observation.baselineAt === null) return;
 
-  const latestGone = new Map<string, (typeof observation.gone)[number]>();
-  for (const line of observation.gone) {
-    const known = latestGone.get(line.id);
-    if (!known || known.goneAt.getTime() <= line.goneAt.getTime()) latestGone.set(line.id, line);
-  }
+  const gone = compactGoneLines(
+    observation.gone,
+    now,
+    await loadInForceLedgerBans(db, serverId, now),
+  );
   const payload: BansCfgCheckpointPayload = {
     baseline_at: observation.baselineAt.toISOString(),
     present: observation.present.map((line) => ({
@@ -119,7 +162,7 @@ async function checkpointWhenDue(
       expiry_unix: line.expiryUnix,
       seen_at: line.seenAt.toISOString(),
     })),
-    gone: [...latestGone.values()].map((line) => ({
+    gone: gone.map((line) => ({
       id: line.id,
       expiry_unix: line.expiryUnix,
       seen_at: line.seenAt.toISOString(),
