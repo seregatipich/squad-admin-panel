@@ -40,8 +40,20 @@ describe('weaponIconSrc', () => {
   });
 
   it('gives a launcher round its own icon instead of the launcher', () => {
-    expect(weaponIconSrc('BP_RPG7_Heat_Proj2')).toBe('/weapons/rpg7heat.webp');
-    expect(weaponIconSrc('BP_RPG7_Tandem_Heat_Proj2')).toBe('/weapons/rpg7tandem.webp');
+    expect(weaponIconSrc('BP_RPG26_Rocket_Proj2')).toBe('/weapons/rpg26.webp');
+    expect(weaponIconSrc('BP_AT4_Rocket_Proj2')).toBe('/weapons/at4.webp');
+    expect(weaponIconSrc('BP_M3MAAWS_Tandem_Heat_Proj2')).toBe('/weapons/m3maaws_tandem.webp');
+  });
+
+  it.each([
+    // BP_HAR66 ("HAR-66", HUD texture T_HAR66) fires the round of the M72A7 LAW.
+    'BP_M72A7_Rocket_Proj2',
+    // BP_RPG7, BP_RPG7V1 and BP_RPG7V2 fire one round each and carry three different HUD textures.
+    'BP_RPG7_Frag_Proj2',
+    'BP_RPG7_Heat_Proj2',
+    'BP_RPG7_Tandem_Heat_Proj2',
+  ])('gives no icon to %s: several launchers with different icons fire that round', (round) => {
+    expect(weaponIconSrc(round)).toBeNull();
   });
 
   it('never falls back to a similar-looking name', () => {

@@ -132,13 +132,13 @@ describe('DossierVehiclesTab', () => {
       ...KILL,
       victim_vehicle_asset_id: 'T72B3',
       vehicle_class: 'MBT',
-      weapon: 'BP_RPG7_Heat_Proj2',
+      weapon: 'BP_RPG26_Rocket_Proj2',
     };
     render(<DossierVehiclesTab vehicles={[]} vehicleKills={[kill]} />);
     const icons = screen.getAllByRole('row')[1]?.querySelectorAll('img');
 
     expect(icons).toHaveLength(2);
     expect(icons?.[0]).toHaveAttribute('src', '/vehicles/map_tank.webp');
-    expect(icons?.[1]).toHaveAttribute('src', '/weapons/rpg7heat.webp');
+    expect(icons?.[1]).toHaveAttribute('src', '/weapons/rpg26.webp');
   });
 });
