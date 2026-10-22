@@ -24,8 +24,9 @@ export const DRIFT_SWEEP_FILES: readonly AllowedConfigFile[] = ALLOWED_CONFIG_FI
 /**
  * `'game_written_file'` when `name` is in `GAME_WRITTEN_FILES` (`@squad/shared-config`) and must not be
  * overwritten whole (drift revert, reset to the depot default, history restore), else `null`.
- * `drift/accept` and the editor `PUT` with `base_sha256` stay available, and bans are removed line by
- * line through the unban path.
+ * `drift/accept` and the editor `PUT` with `base_sha256` stay available (a `PUT` without it is
+ * refused with `409 stale_base` while the file exists), and bans are removed line by line through
+ * the unban path.
  */
 export function gameWrittenFileError(name: string): 'game_written_file' | null {
   return (GAME_WRITTEN_FILES as readonly string[]).includes(name) ? 'game_written_file' : null;

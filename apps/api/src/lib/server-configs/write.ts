@@ -109,7 +109,10 @@ export class ConfigDiskUnreadableError extends Error {
  *
  * `opts.baseSha256` is the lost-update guard: the digest of the on-disk bytes the caller's content
  * was derived from, or `null` when the caller saw no file; it is compared inside the lock and the
- * loser gets {@link ConfigStaleBaseError} with nothing written. `undefined` skips the check.
+ * loser gets {@link ConfigStaleBaseError} with nothing written. `undefined` skips the check. The
+ * guard's own read distinguishes "file not found" (the file counts as absent, matching a `null`
+ * base) from every other failure, which refuses the write as {@link ConfigDiskUnreadableError}
+ * instead of guessing that the file is absent.
  *
  * `Rcon.cfg`: a masked `Password=` line is replaced with the panel's password before the disk
  * write, the history row keeps the masked rendering, and its `sha256` is the digest of the bytes
@@ -251,8 +254,8 @@ async function persistVersion(
     try {
       const onDisk = await app.bridge.fileRead({ path: configPath(serverId, name) });
       diskSha256 = hex(sha256(onDisk.content));
-    } catch {
-      diskSha256 = null;
+    } catch (err) {
+      if (!isFileNotFoundError(err)) throw new ConfigDiskUnreadableError(err);
     }
     if (diskSha256 !== opts.baseSha256) throw new ConfigStaleBaseError(diskSha256);
   }
