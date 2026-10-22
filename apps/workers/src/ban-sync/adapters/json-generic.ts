@@ -36,10 +36,22 @@ export function resolvePath(record: unknown, path: string): unknown {
   return current;
 }
 
-/** Converts unix seconds to a Date; returns null when the value is outside the range a Date can represent. */
+/** The first second Postgres `timestamptz` accepts as a four-digit-year ISO string (0001-01-01T00:00:00Z). */
+const MIN_STORABLE_UNIX_SECONDS = -62_135_596_800;
+/** The last second whose ISO string still has a four-digit year (9999-12-31T23:59:59Z). */
+const MAX_STORABLE_UNIX_SECONDS = 253_402_300_799;
+
+/**
+ * Converts unix seconds to a Date. A `Date` reaches year 275760, but the driver sends
+ * years past 9999 as `+010000-...` and Postgres rejects that (and year 0 and earlier),
+ * which would fail the whole source sync, so values outside the years 1 to 9999 give null.
+ *
+ * @param seconds - A file-supplied unix timestamp in seconds.
+ * @returns the Date, or null when the value is NaN or outside the years 1 to 9999.
+ */
 export function unixSecondsToDate(seconds: number): Date | null {
-  const date = new Date(seconds * 1000);
-  return Number.isNaN(date.getTime()) ? null : date;
+  if (!(seconds >= MIN_STORABLE_UNIX_SECONDS && seconds <= MAX_STORABLE_UNIX_SECONDS)) return null;
+  return new Date(seconds * 1000);
 }
 
 export function asString(value: unknown): string | null {
