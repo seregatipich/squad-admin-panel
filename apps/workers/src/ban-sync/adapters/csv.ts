@@ -1,5 +1,10 @@
-import type { ParsedBan, ParseResult } from './index.js';
-import { parseTimestamp, unixSecondsToDate } from './json-generic.js';
+import type { ParsedBan, ParseResult, RejectedBan } from './index.js';
+import {
+  type ExpiryReading,
+  parseTimestamp,
+  readExpiry,
+  unixSecondsToDate,
+} from './json-generic.js';
 
 interface CsvColumns {
   steam_id64?: number | string;
@@ -100,6 +105,13 @@ function asDate(value: string | undefined): Date | null {
   return parseTimestamp(str);
 }
 
+/** Reads an `expires_at` cell: empty means no expiry, digits are unix seconds (see {@link readExpiry}). */
+function readCsvExpiry(value: string | undefined): ExpiryReading {
+  const str = asString(value);
+  if (!str) return { rejected: false, expiresAt: null };
+  return readExpiry(/^\d+$/.test(str) ? Number(str) : str);
+}
+
 function columnIndex(column: number | string | undefined, header: string[] | null): number | null {
   if (column === undefined) return null;
   if (typeof column === 'number') return column;
@@ -113,7 +125,9 @@ function columnIndex(column: number | string | undefined, header: string[] | nul
  * has_header?, columns } }` mapping, where each column is either a numeric
  * index or (when `has_header` is true) a header name. Rows with neither a
  * resolvable `steam_id64` nor `eos_id`, or that fail to split (unterminated
- * quote), are skipped rather than aborting the whole sync.
+ * quote), are skipped rather than aborting the whole sync. A digits-only
+ * `expires_at` outside the years 1 to 9999 as unix seconds is skipped and
+ * listed in `rejected` rather than read as permanent.
  */
 export function parseCsv(text: string, parserConfig: Record<string, unknown> = {}): ParseResult {
   const config = readCsvConfig(parserConfig);
@@ -122,7 +136,7 @@ export function parseCsv(text: string, parserConfig: Record<string, unknown> = {
   const columns = config.columns ?? {};
 
   const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0);
-  if (lines.length === 0) return { records: [], skipped: 0 };
+  if (lines.length === 0) return { records: [], skipped: 0, rejected: [] };
 
   let header: string[] | null = null;
   let dataLines = lines;
@@ -140,6 +154,7 @@ export function parseCsv(text: string, parserConfig: Record<string, unknown> = {
   const expiresIdx = columnIndex(columns.expires_at, header);
 
   const records: ParsedBan[] = [];
+  const rejected: RejectedBan[] = [];
   let skipped = 0;
 
   for (const line of dataLines) {
@@ -154,17 +169,24 @@ export function parseCsv(text: string, parserConfig: Record<string, unknown> = {
       skipped++;
       continue;
     }
+    const issuedAt = issuedIdx !== null ? asDate(fields[issuedIdx]) : null;
+    const expiry = expiresIdx !== null ? readCsvExpiry(fields[expiresIdx]) : null;
+    if (expiry?.rejected) {
+      skipped++;
+      rejected.push({ steamId64, eosId, issuedAt, rejection: expiry.rejection });
+      continue;
+    }
     records.push({
       steamId64,
       eosId,
       nickname: nicknameIdx !== null ? asString(fields[nicknameIdx]) : null,
       reason: reasonIdx !== null ? asString(fields[reasonIdx]) : null,
       adminName: adminIdx !== null ? asString(fields[adminIdx]) : null,
-      issuedAt: issuedIdx !== null ? asDate(fields[issuedIdx]) : null,
-      expiresAt: expiresIdx !== null ? asDate(fields[expiresIdx]) : null,
+      issuedAt,
+      expiresAt: expiry?.expiresAt ?? null,
       raw: { fields },
     });
   }
 
-  return { records, skipped };
+  return { records, skipped, rejected };
 }

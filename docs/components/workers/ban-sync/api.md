@@ -31,7 +31,7 @@ Entry field `job`: `{ "source_id": "<uuid>", "actor_player_id": "<uuid|null>", "
 
 | Type | Payload |
 |---|---|
-| `bansync.completed` (only when the sync added, updated or revoked a ban) | `{ source_id, added, updated, revoked, skipped, duration_ms, bytes }`; `duration_ms`/`bytes` describe the download; `skipped` = adapter-skipped records plus duplicate keys in the list |
+| `bansync.completed` (only when the sync added, updated or revoked a ban) | `{ source_id, added, updated, revoked, skipped, duration_ms, bytes }`; `duration_ms`/`bytes` describe the download; `skipped` = adapter-skipped records (rejected expiries included, see [flows.md](flows.md#out-of-range-expires_at-json-and-csv)) plus duplicate keys in the list |
 | `bansync.failed` | `{ source_id, error, consecutive_failures, duration_ms }` (time until the failure) |
 
 `persistAndPublish` inserts into `events` (`ON CONFLICT (event_id, occurred_at) DO NOTHING`), then appends to `events:global` once per event id (`publishEnvelopeOnce` from `@squad/worker-kit`; the dedup key is written only after the XADD, so a failed XADD is retried). The events are never published to the `live-bus` channel because they name sources and fetch errors and would reach every WebSocket viewer.

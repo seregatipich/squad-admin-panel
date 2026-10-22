@@ -12,6 +12,9 @@ import { buildBansyncEnvelope, persistAndPublish } from './events.js';
 import { type FetchBanListResult, fetchBanList } from './fetch-source.js';
 import { applyMergePlan, type ExistingBanRow, type MergePlan, planMerge } from './merge.js';
 
+/** How many rejected records one sync names in its warn log; the rest are only counted. */
+const MAX_LOGGED_REJECTIONS = 5;
+
 /** The failure-streak threshold at which one AUTO-3 alert is raised (see raiseBanSyncFailureAlert). */
 export const ALERT_CONSECUTIVE_FAILURE_THRESHOLD = 3;
 
@@ -167,9 +170,23 @@ export async function syncSource(
       : null;
 
     fetched = await deps.fetchBanList(source.url, authHeader);
-    const { records, skipped } = parseBanList(source.format, fetched.text, source.parserConfig);
+    const { records, skipped, rejected } = parseBanList(
+      source.format,
+      fetched.text,
+      source.parserConfig,
+    );
+    if (rejected.length > 0) {
+      deps.log?.warn(
+        {
+          sourceId: source.id,
+          rejected: rejected.length,
+          samples: rejected.slice(0, MAX_LOGGED_REJECTIONS),
+        },
+        'ban-sync records with an unusable expiry were skipped; their stored bans are kept as they are',
+      );
+    }
     const existing = await deps.loadExistingBans(source.id);
-    const plan = planMerge(existing, records);
+    const plan = planMerge(existing, records, rejected);
     assertNoMassRevoke(existing, records.length, plan, isMassRevokeAllowed(source.parserConfig));
     applied = await deps.applyMergePlan(source.id, plan);
     totalSkipped = skipped + plan.skippedDuplicateKeys;

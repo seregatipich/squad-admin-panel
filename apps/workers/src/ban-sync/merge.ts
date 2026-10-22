@@ -2,7 +2,7 @@ import type { DatabaseClient } from '@squad/db';
 import { externalBans } from '@squad/db/schema';
 import { and, inArray, isNull, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
-import type { ParsedBan } from './adapters/index.js';
+import type { ParsedBan, RejectedBan } from './adapters/index.js';
 
 export interface ExistingBanRow {
   id: string;
@@ -96,8 +96,17 @@ function fieldsDiffer(existing: ExistingBanRow, incoming: ParsedBan): boolean {
  * index. Never deletes: records absent from the incoming set are queued
  * for `revoked_at`, and a record that reappears after being revoked gets
  * `revoked_at` cleared via `toUpdate`.
+ *
+ * `rejected` are records the source did send but whose expiry could not be
+ * read. They are neither inserted nor updated, and the stored row with the
+ * same key is not revoked: the source still lists the ban, so its absence from
+ * `incoming` says nothing about whether it was lifted.
  */
-export function planMerge(existing: ExistingBanRow[], incoming: ParsedBan[]): MergePlan {
+export function planMerge(
+  existing: ExistingBanRow[],
+  incoming: ParsedBan[],
+  rejected: readonly RejectedBan[] = [],
+): MergePlan {
   const existingByKey = new Map<string, ExistingBanRow>();
   for (const row of existing) {
     existingByKey.set(dedupKey(row), row);
@@ -134,8 +143,12 @@ export function planMerge(existing: ExistingBanRow[], incoming: ParsedBan[]): Me
     }
   }
 
+  const rejectedKeys = new Set(rejected.map(dedupKey));
   const toRevokeIds = existing
-    .filter((row) => row.revokedAt === null && !seenKeys.has(dedupKey(row)))
+    .filter(
+      (row) =>
+        row.revokedAt === null && !seenKeys.has(dedupKey(row)) && !rejectedKeys.has(dedupKey(row)),
+    )
     .map((row) => row.id);
 
   return { toInsert, toUpdate, toRevokeIds, skippedDuplicateKeys };
