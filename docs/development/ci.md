@@ -23,7 +23,7 @@ Both workflows run on self-hosted runners on the stand host, installed by [`scri
 | `stand-ci-1`, `stand-ci-2` | `squad-ci` | system user `gha-ci` (home `/var/lib/gha-ci`, never sees the stand directory) | the two `ci` jobs |
 | `stand-deploy` | `squad-deploy` | the stand owner | `deploy.yml` |
 
-All runners share `actions-runners.slice` (CPUQuota 500 %, MemoryMax 8G, Nice 10); containers a job starts run under dockerd outside the slice, so `ci.yml` gives each its own `--cpus`/`--memory` limits. Self-hosted minutes are free and the caches below survive between runs; GitHub-hosted minutes had cost about 5,350 minutes in October 2026 until the account's spending limit blocked CI.
+All runners share `actions-runners.slice` (CPUQuota 500 %, MemoryHigh 5G, MemoryMax 7G, Nice 10); containers a job starts run under dockerd outside the slice, so `ci.yml` gives each its own `--cpus`/`--memory` limits. Self-hosted minutes are free and the caches below survive between runs; GitHub-hosted minutes had cost about 5,350 minutes in October 2026 until the account's spending limit blocked CI.
 
 `gha-ci` is in the `docker` group, which is root-equivalent on the host. That is acceptable only because nothing outside the repository reaches a runner: the repository is private, workflows trigger on `push` and `workflow_dispatch` alone, and the repository settings *Require approval for all outside collaborators* and *Workflow permissions: read repository contents* must stay on. Never add a `pull_request`, `pull_request_target` or `workflow_run` trigger.
 
@@ -32,13 +32,22 @@ All runners share `actions-runners.slice` (CPUQuota 500 %, MemoryMax 8G, Nice 10
 | Job | Steps |
 |---|---|
 | `checks` | on a push, fail unless the SHA is an ancestor of `origin/dev`; gitleaks (pinned version + sha256); actionlint and zizmor (digest-pinned images, `--min-severity medium`) over `.github`; `biome check --error-on-warnings`; `turbo run typecheck`; `lint:types`; `solve:issues:test`; [`scripts/test-repo-contracts.sh`](../../scripts/test-repo-contracts.sh); warn-only `pnpm audit --prod --audit-level=high`; Go bridge `go vet`, `go test -race`, `govulncheck`, static-link check; `docker buildx bake default` tagged `squad-ci/<image>:<sha>` and [`scripts/smoke-test-images.sh`](../../scripts/smoke-test-images.sh); the backup/restore round trip ([`scripts/test-backup-restore.sh`](../../scripts/test-backup-restore.sh)); Stryker on `packages/shared-config` only when it changed in the pushed range (always on a dispatch) |
-| `test` | Postgres and Redis service containers (the digests `docker/compose.stand.yml` deploys, on tmpfs, `fsync` off, CPU/memory capped); applies the migrations, then `pnpm test:cov` and `pnpm test:scripts`, and writes the [weapon icon coverage](../components/web/game-assets.md#coverage-report) of the frozen snapshot into the run summary |
+| `test` | Postgres and Redis service containers (the digests `docker/compose.stand.yml` deploys, on tmpfs, `fsync` off, CPU/memory capped); applies the migrations, then `pnpm test:cov` between two [pressure snapshots](#pressure-report), then `pnpm test:scripts`, and writes the [weapon icon coverage](../components/web/game-assets.md#coverage-report) of the frozen snapshot into the run summary |
 
 There are no shards, artifacts or gate job: each package's coverage thresholds apply to its whole suite inside `test:cov`. [`.github/actionlint.yaml`](../../.github/actionlint.yaml) declares the runner labels.
 
 **Caches** (all on the host, outside the checkout): the pnpm store; Turbo's cache in `TURBO_CACHE_DIR=/var/lib/gha-ci/.cache/turbo`, whose entries unused for 7 days are pruned by [`.github/actions/setup-node-pnpm`](../../.github/actions/setup-node-pnpm/action.yml); the Go module and build caches; and Docker's BuildKit layer cache, shared with the deploy — the release images of a commit the stand already deployed are normally a cache hit. The `squad-ci/` images are removed at the end of `checks`, so the deploy's image pruning never sees them.
 
 **Adding a package needs no registration.** `pnpm test:cov` is `turbo run test -- --coverage` over every package with a `test` script (the Go bridge excluded), and `pnpm lint:types` is the `lint:types` Turbo task; both are cached by their inputs in the runner's persistent Turbo cache, so CI re-runs only the packages a push affected. Neither does a script contract: `pnpm test:scripts` runs every `scripts/*.test.ts`. Only the shell suites of the git harness (branch guard, `verify-done.sh`, the pre-push checklist with real gitleaks, the migration lint) are listed, in the `SUITES` of `scripts/test-repo-contracts.sh`, which runs all of them and lists every failure at the end.
+
+## Pressure report
+
+The `test` job brackets `pnpm test:cov` with [`scripts/ci-pressure-snapshot.sh`](../../scripts/ci-pressure-snapshot.sh) to make a stalled test (a 5 s timeout on a file that takes 2 s alone, `Timeout waiting for worker to respond`; [#211](https://github.com/seregatipich/squad-admin-panel/issues/211)) diagnosable. The step *Report the pressure during the test suites* runs even when the suites fail and prints, for the window of the suites, the before, after and delta of:
+
+- the runner slice (found from `/proc/self/cgroup`, so it is the slice of whichever runner ran the job): `memory.events` (`high` counts reclaim throttling at MemoryHigh, `max`/`oom_kill` the hard cap), `cpu.stat` (`nr_throttled`, `throttled_usec` against the CPU quota) and the `total=` stall times of `memory.pressure`, `cpu.pressure` and `io.pressure`;
+- the whole host: `/proc/pressure/{cpu,memory,io}`, which also covers the job's service containers and the deploy's image builds outside the slice.
+
+Stall times are in microseconds and also shown as a share of the window. A large `cgroup.memory.pressure.full_total_us` or `memory.events.high` delta in a red run points at the slice's memory limit; `throttled_usec` at its CPU quota; host pressure with a quiet slice at something outside it. The counters are read only (see the [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) and [PSI](https://docs.kernel.org/accounting/psi.html) docs) and both steps end in `|| true`, so they never fail the job; `scripts/ci-pressure-snapshot.test.ts` covers the script and that wiring.
 
 ## A red run
 
