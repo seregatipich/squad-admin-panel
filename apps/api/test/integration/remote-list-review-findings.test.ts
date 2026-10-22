@@ -27,6 +27,18 @@ vi.mock('../../src/lib/rcon-worker-command.js', async (importOriginal) => ({
   sendRconCommandViaWorker: vi.fn(),
 }));
 
+vi.mock('node:dns/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:dns/promises')>();
+  return {
+    ...actual,
+    lookup: vi.fn((host: string, options?: unknown) =>
+      host === 'silent-resolver.test'
+        ? new Promise(() => undefined)
+        : (actual.lookup as (host: string, options?: unknown) => Promise<unknown>)(host, options),
+    ),
+  };
+});
+
 import type { WorkerRconCommandOutcome } from '../../src/lib/rcon-worker-command.js';
 import { sendRconCommandViaWorker } from '../../src/lib/rcon-worker-command.js';
 
@@ -302,9 +314,50 @@ describe('"server is pulling" cannot be faked by a holder of the URL', () => {
     const named = await seedServer('Named', { runtime: 'external', rconHost: 'localhost' });
     const namedToken = await createToken('bans', named);
     await fetchList('bans.cfg', namedToken.token, OUTSIDER);
+    await new Promise((resolve) => setTimeout(resolve, 100));
     expect((await listState(named)).bans.pulling).toBe(false);
     await fetchList('bans.cfg', namedToken.token, '127.0.0.1');
-    expect((await listState(named)).bans.pulling).toBe(true);
+    await vi.waitFor(async () => expect((await listState(named)).bans.pulling).toBe(true));
+  });
+
+  it('does not hold the list back for a host name that never resolves', async () => {
+    const serverId = await seedServer('Silent Resolver', {
+      runtime: 'external',
+      rconHost: 'silent-resolver.test',
+    });
+    const token = await createToken('bans', serverId);
+
+    const startedAt = performance.now();
+    const res = await fetchList('bans.cfg', token.token, SERVER_HOST);
+    const elapsedMs = performance.now() - startedAt;
+
+    expect(res.statusCode).toBe(200);
+    expect(elapsedMs).toBeLessThan(1_000);
+    expect((await listState(serverId)).bans.pulling).toBe(false);
+  });
+
+  it('answers the list and keeps the process alive when recording a named-host pull fails', async () => {
+    const serverId = await seedServer('Failing Record', {
+      runtime: 'external',
+      rconHost: 'localhost',
+    });
+    const token = await createToken('bans', serverId);
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    const update = vi.spyOn(h.app.db, 'update').mockImplementationOnce(() => {
+      throw new Error('database unavailable');
+    });
+    try {
+      const res = await fetchList('bans.cfg', token.token, '127.0.0.1');
+      await vi.waitFor(() => expect(update).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(res.statusCode).toBe(200);
+      expect(unhandled).not.toHaveBeenCalled();
+      expect((await listState(serverId)).bans.pulling).toBe(false);
+    } finally {
+      process.off('unhandledRejection', unhandled);
+      update.mockRestore();
+    }
   });
 
   it('never counts a fetch of an external server with no configured host', async () => {
