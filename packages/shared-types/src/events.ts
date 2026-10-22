@@ -328,8 +328,8 @@ export type BansCfgChangedPayload = z.infer<typeof bansCfgChangedPayload>;
  * kept). `loadBansCfgObservation` in `@squad/db` starts its fold from the newest checkpoint and
  * reads only the `bans_cfg.changed` events after it, so a read costs a day of changes and the
  * observation survives the drop of the oldest `events` partitions. `gone` holds only the latest
- * vanish per line id, which is all `resolveBanLineStatus` reads. Stored in `events` only (never
- * published).
+ * vanish per line (id and expiry) and only vanishes a reader can still ask for
+ * (`compactGoneLines` in `@squad/db`). Stored in `events` only (never published).
  */
 export const bansCfgCheckpointPayload = z.strictObject({
   /** The time of the first read of the server's file. */
