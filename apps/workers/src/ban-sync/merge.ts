@@ -2,7 +2,7 @@ import type { DatabaseClient } from '@squad/db';
 import { externalBans } from '@squad/db/schema';
 import { and, inArray, isNull, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
-import type { ParsedBan } from './adapters/index.js';
+import type { ParsedBan, RejectedBan } from './adapters/index.js';
 
 export interface ExistingBanRow {
   id: string;
@@ -96,8 +96,23 @@ function fieldsDiffer(existing: ExistingBanRow, incoming: ParsedBan): boolean {
  * index. Never deletes: records absent from the incoming set are queued
  * for `revoked_at`, and a record that reappears after being revoked gets
  * `revoked_at` cleared via `toUpdate`.
+ *
+ * `rejected` are records the source did send but whose expiry could not be
+ * read. They are neither inserted nor updated, and no stored row that shares a
+ * `steam_id64` or an `eos_id` with one of them is revoked, whatever its
+ * `issued_at`: the source still lists the ban, so its absence from `incoming`
+ * says nothing about whether it was lifted. Sharing either id is enough (a
+ * record with only a Steam id protects a stored Steam+EOS row and the other way
+ * round) because revoking a ban is the unsafe direction when the identities are
+ * not written alike. `issued_at` is ignored because a source that writes
+ * `expires_at` in milliseconds usually writes `issued_at` the same way, which
+ * reads as no date and would never equal the stored one.
  */
-export function planMerge(existing: ExistingBanRow[], incoming: ParsedBan[]): MergePlan {
+export function planMerge(
+  existing: ExistingBanRow[],
+  incoming: ParsedBan[],
+  rejected: readonly RejectedBan[] = [],
+): MergePlan {
   const existingByKey = new Map<string, ExistingBanRow>();
   for (const row of existing) {
     existingByKey.set(dedupKey(row), row);
@@ -134,8 +149,19 @@ export function planMerge(existing: ExistingBanRow[], incoming: ParsedBan[]): Me
     }
   }
 
+  const rejectedSteamIds = new Set<string>();
+  const rejectedEosIds = new Set<string>();
+  for (const record of rejected) {
+    if (record.steamId64) rejectedSteamIds.add(record.steamId64);
+    if (record.eosId) rejectedEosIds.add(record.eosId);
+  }
+  const isRejectedIdentity = (row: ExistingBanRow): boolean =>
+    (row.steamId64 !== null && rejectedSteamIds.has(row.steamId64)) ||
+    (row.eosId !== null && rejectedEosIds.has(row.eosId));
   const toRevokeIds = existing
-    .filter((row) => row.revokedAt === null && !seenKeys.has(dedupKey(row)))
+    .filter(
+      (row) => row.revokedAt === null && !seenKeys.has(dedupKey(row)) && !isRejectedIdentity(row),
+    )
     .map((row) => row.id);
 
   return { toInsert, toUpdate, toRevokeIds, skippedDuplicateKeys };

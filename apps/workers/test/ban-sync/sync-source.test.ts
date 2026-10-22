@@ -185,6 +185,148 @@ describe('syncSource', () => {
     expect(report.error).toBe('fetch timed out');
   });
 
+  describe('a record whose expires_at is a millisecond epoch', () => {
+    const temporaryBan = { ...activeBans(1)[0], expiresAt: new Date(1_893_456_000 * 1000) };
+    const body = (records: unknown[]) => ({
+      text: JSON.stringify(records),
+      bytes: 80,
+      durationMs: 5,
+    });
+
+    it('keeps the stored temporary ban, counts the record as skipped and logs the reason', async () => {
+      const warn = vi.fn();
+      const deps = makeDeps({
+        fetchBanList: vi.fn().mockResolvedValue(
+          body([
+            { steam_id64: temporaryBan.steamId64, expires_at: 1_893_456_000_000 },
+            { steam_id64: '76561198000000002', expires_at: 1_893_456_000 },
+          ]),
+        ),
+        loadExistingBans: vi.fn().mockResolvedValue([temporaryBan]),
+        log: { warn },
+      });
+
+      const report = await syncSource(deps, makeSource({ format: 'json_generic' }));
+
+      expect(report).toMatchObject({ ok: true, skipped: 1 });
+      const plan = vi.mocked(deps.applyMergePlan).mock.calls[0]?.[1];
+      expect(plan?.toRevokeIds).toEqual([]);
+      expect(plan?.toUpdate).toEqual([]);
+      expect(plan?.toInsert.map((ban) => ban.steamId64)).toEqual(['76561198000000002']);
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sourceId: 'source-1',
+          rejected: 1,
+          samples: [
+            expect.objectContaining({
+              steamId64: temporaryBan.steamId64,
+              rejection: expect.stringContaining('outside the years 1 to 9999'),
+            }),
+          ],
+        }),
+        expect.stringContaining('unusable expiry'),
+      );
+    });
+
+    const storedIn2023 = {
+      ...activeBans(1)[0],
+      issuedAt: new Date('2023-11-14T22:13:20.000Z'),
+      expiresAt: new Date('2030-01-01T00:00:00.000Z'),
+    };
+    const otherSteamId = '76561198000000002';
+    const MS_ISSUED = 1_700_000_000_000;
+    const MS_EXPIRES = 1_893_456_000_000;
+
+    it.each([
+      [
+        'json_generic',
+        {},
+        JSON.stringify([
+          { steam_id64: storedIn2023.steamId64, issued_at: MS_ISSUED, expires_at: MS_EXPIRES },
+          { steam_id64: otherSteamId },
+        ]),
+      ],
+      [
+        'battlemetrics_json',
+        {},
+        JSON.stringify({
+          data: [
+            {
+              attributes: {
+                identifiers: [{ type: 'steamID', identifier: storedIn2023.steamId64 }],
+                timestamp: MS_ISSUED,
+                expires: MS_EXPIRES,
+              },
+            },
+            { attributes: { identifiers: [{ type: 'steamID', identifier: otherSteamId }] } },
+          ],
+        }),
+      ],
+      [
+        'csv',
+        { csv: { columns: { steam_id64: 'steam', issued_at: 'issued', expires_at: 'exp' } } },
+        `steam,issued,exp\n${storedIn2023.steamId64},${MS_ISSUED},${MS_EXPIRES}\n${otherSteamId},,`,
+      ],
+    ])(
+      '%s: keeps the stored ban when issued_at and expires_at are both milliseconds (#239)',
+      async (format, parserConfig, text) => {
+        const deps = makeDeps({
+          fetchBanList: vi.fn().mockResolvedValue({ text, bytes: text.length, durationMs: 5 }),
+          loadExistingBans: vi.fn().mockResolvedValue([storedIn2023]),
+        });
+
+        const report = await syncSource(
+          deps,
+          makeSource({ format: format as 'json_generic', parserConfig }),
+        );
+
+        expect(report).toMatchObject({ ok: true, skipped: 1 });
+        const plan = vi.mocked(deps.applyMergePlan).mock.calls[0]?.[1];
+        expect(plan?.toRevokeIds).toEqual([]);
+        expect(plan?.toUpdate).toEqual([]);
+        expect(plan?.toInsert.map((ban) => ban.steamId64)).toEqual([otherSteamId]);
+      },
+    );
+
+    it('counts every rejected record but names only the first 5 in the warn log', async () => {
+      const warn = vi.fn();
+      const stored = activeBans(7);
+      const records = [
+        ...stored.map((row) => ({ steam_id64: row.steamId64, expires_at: MS_EXPIRES })),
+        { steam_id64: otherSteamId },
+      ];
+      const deps = makeDeps({
+        fetchBanList: vi.fn().mockResolvedValue(body(records)),
+        loadExistingBans: vi.fn().mockResolvedValue(stored),
+        log: { warn },
+      });
+
+      const report = await syncSource(deps, makeSource({ format: 'json_generic' }));
+
+      expect(report).toMatchObject({ ok: true, skipped: 7 });
+      const logged = warn.mock.calls[0]?.[0];
+      expect(logged.rejected).toBe(7);
+      expect(logged.samples.map((sample: { steamId64: string }) => sample.steamId64)).toEqual(
+        stored.slice(0, 5).map((row) => row.steamId64),
+      );
+    });
+
+    it('fails the sync instead of revoking when every record is rejected', async () => {
+      const deps = makeDeps({
+        fetchBanList: vi
+          .fn()
+          .mockResolvedValue(body([{ steam_id64: temporaryBan.steamId64, expires_at: 1e12 }])),
+        loadExistingBans: vi.fn().mockResolvedValue([temporaryBan]),
+      });
+
+      const report = await syncSource(deps, makeSource({ format: 'json_generic' }));
+
+      expect(report.ok).toBe(false);
+      expect(report.error).toMatch(/none of the 1 rows parsed into a ban/);
+      expect(deps.applyMergePlan).not.toHaveBeenCalled();
+    });
+  });
+
   it('decrypts the auth header when present and passes it to fetchBanList', async () => {
     const deps = makeDeps();
     await syncSource(deps, makeSource({ authHeaderEncrypted: Buffer.from('blob') }));
