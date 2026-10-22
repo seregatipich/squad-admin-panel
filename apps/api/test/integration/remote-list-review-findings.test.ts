@@ -336,6 +336,30 @@ describe('"server is pulling" cannot be faked by a holder of the URL', () => {
     expect((await listState(serverId)).bans.pulling).toBe(false);
   });
 
+  it('answers the list and keeps the process alive when recording a named-host pull fails', async () => {
+    const serverId = await seedServer('Failing Record', {
+      runtime: 'external',
+      rconHost: 'localhost',
+    });
+    const token = await createToken('bans', serverId);
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    const update = vi.spyOn(h.app.db, 'update').mockImplementationOnce(() => {
+      throw new Error('database unavailable');
+    });
+    try {
+      const res = await fetchList('bans.cfg', token.token, '127.0.0.1');
+      await vi.waitFor(() => expect(update).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(res.statusCode).toBe(200);
+      expect(unhandled).not.toHaveBeenCalled();
+      expect((await listState(serverId)).bans.pulling).toBe(false);
+    } finally {
+      process.off('unhandledRejection', unhandled);
+      update.mockRestore();
+    }
+  });
+
   it('never counts a fetch of an external server with no configured host', async () => {
     const noHost = await seedServer('No Host', { runtime: 'external', rconHost: null });
     const noCredentials = await seedServer('No Credentials', { runtime: 'external' });
