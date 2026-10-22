@@ -31,6 +31,7 @@ export const EVENT_TYPES = [
   'ban.observed',
   'ban.join_refused',
   'bans_cfg.changed',
+  'bans_cfg.checkpoint',
   'bansync.completed',
   'bansync.failed',
   'server.seeding_started',
@@ -322,6 +323,25 @@ export const bansCfgChangedPayload = z.strictObject({
 export type BansCfgChangedPayload = z.infer<typeof bansCfgChangedPayload>;
 
 /**
+ * `bans_cfg.checkpoint`: the whole `Bans.cfg` observation of a panel-hosted server as of the time
+ * the event was stored, written by `config-sync` about once a day (only the newest per server is
+ * kept). `loadBansCfgObservation` in `@squad/db` starts its fold from the newest checkpoint and
+ * reads only the `bans_cfg.changed` events after it, so a read costs a day of changes and the
+ * observation survives the drop of the oldest `events` partitions. `gone` holds only the latest
+ * vanish per line (id and expiry) and only vanishes a reader can still ask for
+ * (`compactGoneLines` in `@squad/db`). Stored in `events` only (never published).
+ */
+export const bansCfgCheckpointPayload = z.strictObject({
+  /** The time of the first read of the server's file. */
+  baseline_at: z.iso.datetime(),
+  /** The lines the file held at the last read, with the read that first showed each. */
+  present: z.array(bansCfgLine.extend({ seen_at: z.iso.datetime() })),
+  /** Lines that vanished: when each was first seen and first missed. */
+  gone: z.array(bansCfgLine.extend({ seen_at: z.iso.datetime(), gone_at: z.iso.datetime() })),
+});
+export type BansCfgCheckpointPayload = z.infer<typeof bansCfgCheckpointPayload>;
+
+/**
  * Payload schema per event type that has a typed payload. `satisfies` (rather
  * than an annotation) keeps each entry's exact schema type, which is what lets
  * {@link validatePayload} return the matching inferred payload type.
@@ -347,6 +367,7 @@ export const PAYLOAD_SCHEMAS = {
   'ban.observed': banObservedPayload,
   'ban.join_refused': banJoinRefusedPayload,
   'bans_cfg.changed': bansCfgChangedPayload,
+  'bans_cfg.checkpoint': bansCfgCheckpointPayload,
   'server.seeding_started': seedingTransitionPayload,
   'server.seeding_ended': seedingTransitionPayload,
   'squad.created': squadCreatedPayload,

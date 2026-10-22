@@ -2,7 +2,10 @@ import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   BANS_CFG_CHANGED_KIND,
+  BANS_CFG_CHECKPOINT_KIND,
+  BANS_CFG_GONE_HORIZON_DAYS,
   type BansCfgLine,
+  compactGoneLines,
   diffBansCfgLines,
   extractBansCfgLines,
   loadBansCfgObservation,
@@ -16,6 +19,7 @@ import { createIsolatedPackageTestDatabase } from './helpers/isolated-database.j
 const DATABASE_URL = process.env.DATABASE_URL;
 const STEAM = '76561198000000001';
 const EOS = '0002aa0186d9414e8e15c66eb3dbf7e5';
+const OTHER_EOS = '0002bb0186d9414e8e15c66eb3dbf7e5';
 const HOUR = 3_600_000;
 const T0 = new Date('2026-10-21T00:00:00.000Z');
 const at = (hours: number) => new Date(T0.getTime() + hours * HOUR);
@@ -57,6 +61,7 @@ describe('resolveBanLineStatus', () => {
     baselineAt: at(0),
     present: [] as { id: string; expiryUnix: number; seenAt: Date }[],
     gone: [] as { id: string; expiryUnix: number; seenAt: Date; goneAt: Date }[],
+    checkpointAt: null as Date | null,
   };
 
   it('is unknown before the first observation', () => {
@@ -102,6 +107,94 @@ describe('resolveBanLineStatus', () => {
 
     expect(status).toEqual({ lineInFile: false, goneAt: at(4), expiredInFile: false });
   });
+
+  it('finds the lines of a ban among many by id, whatever the case, and ignores the other ids', () => {
+    const other = (n: number) => `7656119900000${String(n).padStart(4, '0')}`;
+    const gone = Array.from({ length: 2000 }, (_, n) => ({
+      ...line(other(n), 0),
+      seenAt: at(0),
+      goneAt: at(1 + (n % 5)),
+    }));
+    const observation = {
+      ...base,
+      present: [{ ...line(EOS, 0), seenAt: at(0) }],
+      gone: [...gone, { ...line(STEAM, 0), seenAt: at(0), goneAt: at(30) }],
+    };
+
+    expect(resolveBanLineStatus(observation, [STEAM], at(2), at(40))?.goneAt).toEqual(at(30));
+    expect(resolveBanLineStatus(observation, [other(7)], at(2), at(40))?.goneAt).toEqual(at(3));
+    expect(resolveBanLineStatus(observation, [other(5000)], at(2), at(40))?.goneAt).toBeNull();
+    expect(resolveBanLineStatus(observation, [EOS.toUpperCase()], at(2), at(40))).toEqual({
+      lineInFile: true,
+      goneAt: null,
+      expiredInFile: false,
+    });
+  });
+});
+
+describe('compactGoneLines', () => {
+  const DAY = 24 * HOUR;
+  const now = new Date(T0.getTime() + 400 * DAY);
+  const goneLine = (id: string, expiryUnix: number, goneAt: Date) => ({
+    id,
+    expiryUnix,
+    seenAt: at(0),
+    goneAt,
+  });
+  const daysAgo = (days: number) => new Date(now.getTime() - days * DAY);
+
+  it('keeps the latest vanish of each line, and a line with another expiry separately', () => {
+    const compacted = compactGoneLines(
+      [
+        goneLine(STEAM, 0, daysAgo(5)),
+        goneLine(STEAM, 0, daysAgo(2)),
+        goneLine(STEAM, 100, daysAgo(4)),
+      ],
+      now,
+      [],
+    );
+
+    expect(compacted).toEqual([goneLine(STEAM, 0, daysAgo(2)), goneLine(STEAM, 100, daysAgo(4))]);
+  });
+
+  it('drops a vanish older than the horizon and keeps one inside it', () => {
+    const compacted = compactGoneLines(
+      [
+        goneLine(STEAM, 0, daysAgo(BANS_CFG_GONE_HORIZON_DAYS + 1)),
+        goneLine(EOS, 0, daysAgo(BANS_CFG_GONE_HORIZON_DAYS - 1)),
+      ],
+      now,
+      [],
+    );
+
+    expect(compacted.map((line) => line.id)).toEqual([EOS]);
+  });
+
+  it('keeps an old vanish a ledger ban created before it can read, whatever the id case', () => {
+    const old = daysAgo(300);
+    const compacted = compactGoneLines(
+      [goneLine(STEAM, 0, old), goneLine(EOS, 0, old), goneLine(OTHER_EOS, 0, old)],
+      now,
+      [
+        { ids: [STEAM], createdAt: daysAgo(350) },
+        { ids: [EOS.toUpperCase()], createdAt: daysAgo(350) },
+        { ids: [OTHER_EOS], createdAt: daysAgo(100) },
+      ],
+    );
+
+    expect(compacted.map((line) => line.id)).toEqual([STEAM, EOS]);
+  });
+
+  it('judges a vanish by the oldest ledger ban of the id', () => {
+    const old = daysAgo(300);
+
+    expect(
+      compactGoneLines([goneLine(STEAM, 0, old)], now, [
+        { ids: [STEAM], createdAt: daysAgo(100) },
+        { ids: [STEAM], createdAt: daysAgo(350) },
+      ]),
+    ).toHaveLength(1);
+  });
 });
 
 describeIfDb('loadBansCfgObservation', () => {
@@ -146,6 +239,7 @@ describeIfDb('loadBansCfgObservation', () => {
       baselineAt: null,
       present: [],
       gone: [],
+      checkpointAt: null,
     });
   });
 
@@ -190,6 +284,107 @@ describeIfDb('loadBansCfgObservation', () => {
 
     expect((await loadBansCfgObservation(db, serverId)).present).toEqual([
       { id: STEAM, expiryUnix: 0, seenAt: at(0) },
+    ]);
+  });
+
+  it('starts from the newest checkpoint and folds only the changes after it', async () => {
+    const serverId = await seedServer();
+    await seedChange(serverId, at(0), { baseline: true, added: [steam(), eos(7)], removed: [] });
+    await seedChange(serverId, at(2), { baseline: false, added: [], removed: [steam()] });
+    await seedChange(
+      serverId,
+      at(30),
+      {
+        baseline_at: at(0).toISOString(),
+        present: [{ ...eos(7), seen_at: at(0).toISOString() }],
+        gone: [{ ...steam(), seen_at: at(0).toISOString(), gone_at: at(2).toISOString() }],
+      },
+      BANS_CFG_CHECKPOINT_KIND,
+    );
+    await seedChange(serverId, at(30), { baseline: false, added: [steam(99)], removed: [] });
+    await seedChange(serverId, at(31), { baseline: false, added: [steam(5)], removed: [] });
+    await seedChange(serverId, at(32), { baseline: false, added: [], removed: [eos(7)] });
+
+    expect(await loadBansCfgObservation(db, serverId)).toEqual({
+      baselineAt: at(0),
+      present: [{ id: STEAM, expiryUnix: 5, seenAt: at(31) }],
+      gone: [
+        { id: STEAM, expiryUnix: 0, seenAt: at(0), goneAt: at(2) },
+        { id: EOS, expiryUnix: 7, seenAt: at(0), goneAt: at(32) },
+      ],
+      checkpointAt: at(30),
+    });
+  });
+
+  it('ignores changes older than the checkpoint, so dropped and surviving history read alike', async () => {
+    const serverId = await seedServer();
+    await seedChange(
+      serverId,
+      at(30),
+      {
+        baseline_at: at(0).toISOString(),
+        present: [{ ...steam(), seen_at: at(0).toISOString() }],
+        gone: [],
+      },
+      BANS_CFG_CHECKPOINT_KIND,
+    );
+    await seedChange(serverId, at(5), { baseline: false, added: [], removed: [steam()] });
+
+    const observation = await loadBansCfgObservation(db, serverId);
+
+    expect(observation.present).toEqual([{ id: STEAM, expiryUnix: 0, seenAt: at(0) }]);
+    expect(observation.gone).toEqual([]);
+  });
+
+  it('reads the newest of several checkpoints and skips malformed checkpoint lines', async () => {
+    const serverId = await seedServer();
+    await seedChange(
+      serverId,
+      at(24),
+      { baseline_at: at(0).toISOString(), present: [], gone: [] },
+      BANS_CFG_CHECKPOINT_KIND,
+    );
+    await seedChange(
+      serverId,
+      at(48),
+      {
+        baseline_at: at(0).toISOString(),
+        present: [{ ...steam(), seen_at: at(1).toISOString() }, { id: 5 }, null],
+        gone: 'nope',
+      },
+      BANS_CFG_CHECKPOINT_KIND,
+    );
+
+    expect(await loadBansCfgObservation(db, serverId)).toEqual({
+      baselineAt: at(0),
+      present: [{ id: STEAM, expiryUnix: 0, seenAt: at(1) }],
+      gone: [],
+      checkpointAt: at(48),
+    });
+  });
+
+  it('finds a checkpoint older than the recent lookup window, for a worker that was down for days', async () => {
+    const serverId = await seedServer();
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * HOUR);
+    const afterIt = new Date(thirtyDaysAgo.getTime() + HOUR);
+    await seedChange(
+      serverId,
+      thirtyDaysAgo,
+      {
+        baseline_at: new Date(thirtyDaysAgo.getTime() - HOUR).toISOString(),
+        present: [{ ...steam(), seen_at: thirtyDaysAgo.toISOString() }],
+        gone: [],
+      },
+      BANS_CFG_CHECKPOINT_KIND,
+    );
+    await seedChange(serverId, afterIt, { baseline: false, added: [eos()], removed: [] });
+
+    const observation = await loadBansCfgObservation(db, serverId);
+
+    expect(observation.checkpointAt).toEqual(thirtyDaysAgo);
+    expect(observation.present).toEqual([
+      { id: STEAM, expiryUnix: 0, seenAt: thirtyDaysAgo },
+      { id: EOS, expiryUnix: 0, seenAt: afterIt },
     ]);
   });
 });
