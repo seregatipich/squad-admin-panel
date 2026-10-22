@@ -5,6 +5,7 @@ import {
   bannameMatchedPayload,
   banObservedPayload,
   bansCfgChangedPayload,
+  bansCfgCheckpointPayload,
   EVENT_TYPES,
   eventEnvelope,
   externalBanMatchedPayload,
@@ -162,6 +163,41 @@ describe('bans_cfg.changed payload schema', () => {
     ).toBe(false);
     expect(bansCfgChangedPayload.safeParse({ baseline: false, added: [] }).success).toBe(false);
     expect(bansCfgChangedPayload.safeParse({ ...base, extra: 1 }).success).toBe(false);
+  });
+});
+
+describe('bans_cfg.checkpoint payload schema', () => {
+  const steamLine = { id: '76561198012345678', expiry_unix: 0 };
+  const seenAt = '2026-10-21T10:00:00.000Z';
+  const goneAt = '2026-10-21T10:07:00.000Z';
+  const checkpoint = {
+    baseline_at: seenAt,
+    present: [{ ...steamLine, seen_at: seenAt }],
+    gone: [{ ...steamLine, expiry_unix: 5, seen_at: seenAt, gone_at: goneAt }],
+  };
+
+  it('accepts a whole observation and is registered for validatePayload', () => {
+    expect(bansCfgCheckpointPayload.safeParse(checkpoint).success).toBe(true);
+    expect(validatePayload('bans_cfg.checkpoint', checkpoint).ok).toBe(true);
+    expect(
+      bansCfgCheckpointPayload.safeParse({ ...checkpoint, present: [], gone: [] }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a line without seen_at, a gone line without gone_at and unknown keys', () => {
+    expect(
+      bansCfgCheckpointPayload.safeParse({ ...checkpoint, present: [steamLine] }).success,
+    ).toBe(false);
+    expect(
+      bansCfgCheckpointPayload.safeParse({
+        ...checkpoint,
+        gone: [{ ...steamLine, seen_at: seenAt }],
+      }).success,
+    ).toBe(false);
+    expect(bansCfgCheckpointPayload.safeParse({ ...checkpoint, extra: 1 }).success).toBe(false);
+    expect(
+      bansCfgCheckpointPayload.safeParse({ present: checkpoint.present, gone: [] }).success,
+    ).toBe(false);
   });
 });
 
