@@ -373,15 +373,11 @@ export const WEAPON_ALIASES: Readonly<Record<string, WeaponIcon>> = {
   RGD5Frag_Brown: 'rgd5',
 
   // Launcher rounds.
-  RPG7_Frag_Proj2: 'rpg7frag',
-  RPG7_Heat_Proj2: 'rpg7heat',
-  RPG7_Tandem_Heat_Proj2: 'rpg7tandem',
   RPG29_Tandem_Heat_Proj2: 'rpg29',
   RPG26_Rocket_Proj2: 'rpg26',
   AT4_Rocket_Proj2: 'at4',
   M72A5_Rocket_Proj: 'm72law',
   M72A6_Rocket_Proj: 'm72law',
-  M72A7_Rocket_Proj2: 'm72law',
   M3MAAWS_Tandem_Heat_Proj2: 'm3maaws_tandem',
 };
 

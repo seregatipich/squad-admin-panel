@@ -110,6 +110,20 @@ const REMOVED_FOR_LACK_OF_EVIDENCE = [
   'Razorwire_Dirty_2',
 ];
 
+/**
+ * Rounds that several launcher records fire while those records carry different
+ * display names and HUD textures, so the round does not say which icon is the weapon
+ * (the dump's `BP_HAR66` fires the round of `BP_M72A7`; `BP_RPG7`, `BP_RPG7V1` and
+ * `BP_RPG7V2` fire one round with three HUD textures). The review of #174 found the
+ * first by hand; they stay excluded.
+ */
+const SHARED_ROUNDS_WITH_DIFFERENT_ICONS = [
+  'M72A7_Rocket_Proj2',
+  'RPG7_Frag_Proj2',
+  'RPG7_Heat_Proj2',
+  'RPG7_Tandem_Heat_Proj2',
+];
+
 describe('weapon alias evidence (issue #174)', () => {
   const document = readFileSync(DOCUMENT, 'utf8');
   const rows = parseEvidenceRows(document);
@@ -174,6 +188,26 @@ describe('weapon alias evidence (issue #174)', () => {
     for (const id of REMOVED_FOR_LACK_OF_EVIDENCE) {
       assert.ok(excluded.includes(id), `${id} is not in the excluded table`);
       assert.equal(id in WEAPON_ALIASES, false, `${id} is aliased again`);
+    }
+  });
+
+  it('keeps a round shared by launchers with different icons out of the manifest', () => {
+    const excluded = parseExcludedIds(document);
+    for (const id of SHARED_ROUNDS_WITH_DIFFERENT_ICONS) {
+      assert.ok(excluded.includes(id), `${id} is not in the excluded table`);
+      assert.equal(id in WEAPON_ALIASES, false, `${id} is aliased again`);
+      assert.equal(weaponIconSrc(`BP_${id}`), null, `${id} resolves to an icon`);
+    }
+  });
+
+  it('does not claim that every launcher of a documented round shows the icon', () => {
+    const launcherRows = rows.filter((row) => row.kind === 'launcher');
+    assert.ok(launcherRows.length > 0, 'the launcher rows are unreadable');
+    for (const row of launcherRows) {
+      assert.ok(
+        !/\ball with HUD texture\b/i.test(row.source),
+        `${row.engineIds[0]}: "all with HUD texture" is a claim about every record that fires the round, which this table does not list`,
+      );
     }
   });
 
