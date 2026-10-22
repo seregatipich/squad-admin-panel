@@ -165,11 +165,12 @@ const remoteListsRoutes: FastifyPluginAsync = async (app) => {
           : await classifyFetchSource(app.db, token.serverId, req.ip);
       const body =
         kind === 'admins' ? await renderAdminsList(app) : await renderBansList(app, token.serverId);
+      const fetchedAt = new Date();
       const recordFetch = async (counts: boolean) => {
         if (counts) {
           await app.db
             .update(remoteListTokens)
-            .set({ lastFetchedAt: new Date() })
+            .set({ lastFetchedAt: fetchedAt })
             .where(eq(remoteListTokens.id, token.id));
           return;
         }
