@@ -783,6 +783,60 @@ describe('PUT /api/v1/servers/:id/configs/:name', () => {
     ).toBe(gameWritten);
   });
 
+  it('refuses a Bans.cfg PUT with 503 when the guard read fails transiently, instead of treating the file as absent (#226)', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    const path = `${PANEL_CONFIGS_ROOT}/${id}/ServerConfig/Bans.cfg`;
+    const gameWritten = 'N/A Banned:76561198000000001:0 //game-written\n';
+    seedFakeConfig(id, 'Bans.cfg', gameWritten);
+    // Only the first read (the lost-update guard) fails; the pre-write snapshot read would succeed.
+    const original = h.bridge.fileRead;
+    let failedOnce = false;
+    h.bridge.fileRead = async (p) => {
+      if (!failedOnce && p.path === path) {
+        failedOnce = true;
+        throw new Error('bridge: connection refused');
+      }
+      return original(p);
+    };
+
+    const put = await h.app.inject({
+      method: 'PUT',
+      url: `/api/v1/servers/${id}/configs/Bans.cfg`,
+      headers: { cookie },
+      payload: { content: '// editor copy\n' },
+    });
+    expect(put.statusCode).toBe(503);
+    expect(h.bridge.files.get(path)?.toString()).toBe(gameWritten);
+  });
+
+  it('answers 503, not stale_base, when the guard read of a PUT with base_sha256 fails (#226)', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    const path = `${PANEL_CONFIGS_ROOT}/${id}/ServerConfig/Server.cfg`;
+    seedFakeConfig(id, 'Server.cfg', 'original content');
+    const get = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/servers/${id}/configs/Server.cfg`,
+      headers: { cookie },
+    });
+    const baseSha = get.json<{ sha256: string }>().sha256;
+    const original = h.bridge.fileRead;
+    h.bridge.fileRead = async (p) => {
+      if (p.path === path) throw new Error('bridge: connection refused');
+      return original(p);
+    };
+
+    const put = await h.app.inject({
+      method: 'PUT',
+      url: `/api/v1/servers/${id}/configs/Server.cfg`,
+      headers: { cookie },
+      payload: { content: 'edited', base_sha256: baseSha },
+    });
+    expect(put.statusCode).toBe(503);
+    expect(h.bridge.files.get(path)?.toString()).toBe('original content');
+  });
+
   it('creates a missing Bans.cfg from a PUT without base_sha256 (#226)', async () => {
     const cookie = await login();
     const id = await createServer(cookie);

@@ -61,9 +61,12 @@ PUT …/configs/:name  body={content, message?, base_sha256?}
     cap gets the schema's 400, not Fastify's 413)
 
 writeVersion():
-  0 lost-update guard (only with base_sha256), inside the per-file advisory lock
-    (Admins.cfg: the server-wide fence): sha256(disk) != base → 409 stale_base
-    {current_sha256}, nothing written. POST …/drift/accept uses the same guard.
+  0 lost-update guard (only with base_sha256; a Bans.cfg PUT without it is guarded
+    against "file absent", so it is refused with 409 stale_base whenever the file exists),
+    inside the per-file advisory lock (Admins.cfg: the server-wide fence):
+    sha256(disk) != base → 409 stale_base {current_sha256}, nothing written. The guard's
+    read treats only "not found" as an absent file; any other read failure →
+    ConfigDiskUnreadableError → 503, nothing written. POST …/drift/accept uses the same guard.
   0b snapshotUnrecordedDisk: read the file on disk. "not found" → nothing to keep. Any other
     read failure (timeout, socket, I/O) → ConfigDiskUnreadableError → 503, nothing written
     (unban: bans_cfg_unavailable). Bytes no version holds are appended as a `system` version.
