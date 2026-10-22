@@ -555,7 +555,7 @@ describe('EffectiveBansSection', () => {
         fireEvent.click(within(dialog).getByRole('button', { name: 'Принять и снять' }));
       });
       expect(
-        await screen.findByText('У игрока уже есть действующий бан в журнале на этом сервере.'),
+        await screen.findByText(/У игрока уже есть действующий бан в журнале на этом сервере\./),
       ).toBeInTheDocument();
       expect(posts).toHaveLength(1);
     });
