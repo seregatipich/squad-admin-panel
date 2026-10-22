@@ -33,7 +33,7 @@ Causes: worker not running (no heartbeat); source disabled (the tick lists only 
 | `refusing to apply: the source returned no bans while <n> are active` / `...would revoke <x> of <n> active bans` | Mass-revoke guard ([flows.md](flows.md#syncing-one-source-syncsource)). If the source really dropped its bans, enable "Разрешить массовое снятие банов" (`parser_config.allow_mass_revoke`), sync again, then turn it off; otherwise fix, disable or delete the source. |
 | `unsupported encryption version: <v>` or GCM auth failure | `auth_header_encrypted` cannot be decrypted, usually because `APP_ENCRYPTION_KEY` differs from the encrypting key. |
 
-An unparseable or empty-while-active list is an error and never revokes bans. A partly parseable list succeeds with a `skipped` count; check the `bansync.completed` payload when a source loses many bans.
+An unparseable or empty-while-active list is an error and never revokes bans. A partly parseable list succeeds with a `skipped` count; check the `bansync.completed` payload when a source loses many bans. A JSON or CSV record whose `expires_at` is a number outside the years 1 to 9999 as unix seconds (typically milliseconds) is skipped, never read as permanent, and the ban already stored for it is kept: look for the `ban-sync records with an unusable expiry were skipped` warn line, whose `samples` name the records and the reason, and fix the source or its `parser_config` mapping ([flows.md](flows.md#out-of-range-expires_at-json-and-csv)).
 
 ## A manual sync does nothing
 

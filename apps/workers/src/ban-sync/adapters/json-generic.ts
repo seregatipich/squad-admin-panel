@@ -1,4 +1,4 @@
-import type { ParsedBan, ParseResult } from './index.js';
+import type { ParsedBan, ParseResult, RejectedBan } from './index.js';
 
 export interface FieldPaths {
   steam_id64?: string;
@@ -52,6 +52,68 @@ const MAX_STORABLE_UNIX_SECONDS = 253_402_300_799;
 export function unixSecondsToDate(seconds: number): Date | null {
   if (!(seconds >= MIN_STORABLE_UNIX_SECONDS && seconds <= MAX_STORABLE_UNIX_SECONDS)) return null;
   return new Date(seconds * 1000);
+}
+
+/** A string of unix seconds, e.g. `1893456000`. */
+const DIGITS_ONLY = /^\d+$/;
+/**
+ * The fewest digits a string must have to be read as unix seconds. A 9-digit value is
+ * September 2001 or later and a 10-digit one runs to the year 2286, while shorter
+ * digit strings are far likelier to be a year (`"2030"`) or a compact date
+ * (`"20301231"`), which unix seconds would turn into an already-expired 1970 date.
+ */
+const MIN_UNIX_SECONDS_DIGITS = 9;
+/** Digits of an out-of-range string quoted in a rejection reason, so a pathological value cannot bloat the log. */
+const MAX_SHOWN_DIGITS = 40;
+
+/** How an `expires_at` value was read: as a date (`null` = no expiry, a permanent ban), or not at all. */
+export type ExpiryReading =
+  | { rejected: false; expiresAt: Date | null }
+  | { rejected: true; rejection: string };
+
+/**
+ * Reads a source's `expires_at` value for the JSON and CSV adapters.
+ *
+ * Unlike `Bans.cfg`, where a far-future expiry is the game's way of writing "never"
+ * ({@link banLineExpiryDate}), a JSON or CSV source marks a permanent ban with a
+ * missing or null expiry. A number that is not a unix-seconds date from the years 1
+ * to 9999 (a millisecond epoch, a garbage value) must therefore not fall back to
+ * null, or a temporary ban would silently become permanent.
+ *
+ * A digits-only string of {@link MIN_UNIX_SECONDS_DIGITS} digits or more is read as the
+ * number it spells: `"1893456000000"` is as much a millisecond epoch as
+ * `1893456000000`, and `parseTimestamp` cannot read either form (it gives null, a
+ * permanent ban). A shorter digits-only string keeps going through
+ * {@link parseTimestamp}, so `"2030"` stays the year 2030.
+ *
+ * @param value - The raw field: a number of unix seconds, a string of 9 or more
+ *   digits holding them, a timestamp string, or nothing.
+ * @returns the reading; `rejected` carries the reason for an out-of-range number.
+ *   Any other string goes through {@link parseTimestamp}, and one that does not
+ *   parse still reads as no expiry.
+ */
+export function readExpiry(value: unknown): ExpiryReading {
+  const trimmed = typeof value === 'string' ? value.trim() : null;
+  const isUnixSecondsString =
+    trimmed !== null && DIGITS_ONLY.test(trimmed) && trimmed.length >= MIN_UNIX_SECONDS_DIGITS;
+  if (typeof value !== 'number' && !isUnixSecondsString) {
+    return { rejected: false, expiresAt: asDate(value) };
+  }
+  const seconds = typeof value === 'number' ? value : Number(trimmed);
+  const expiresAt = unixSecondsToDate(seconds);
+  if (!expiresAt) {
+    const shown = typeof value === 'number' ? value : String(trimmed).slice(0, MAX_SHOWN_DIGITS);
+    return {
+      rejected: true,
+      rejection: `expires_at ${shown} is outside the years 1 to 9999 as unix seconds`,
+    };
+  }
+  return { rejected: false, expiresAt };
+}
+
+/** Narrows a per-record parse result to the rejected case. */
+export function isRejectedBan(result: ParsedBan | RejectedBan): result is RejectedBan {
+  return 'rejection' in result;
 }
 
 export function asString(value: unknown): string | null {
@@ -144,11 +206,14 @@ export function resolveListPath(format: string, root: unknown, listPath?: string
   return list;
 }
 
-function recordToParsedBan(record: unknown, fields: FieldPaths): ParsedBan | null {
+function recordToParsedBan(record: unknown, fields: FieldPaths): ParsedBan | RejectedBan | null {
   const merged = { ...DEFAULT_FIELDS, ...fields };
   const steamId64 = asString(resolvePath(record, merged.steam_id64));
   const eosId = asString(resolvePath(record, merged.eos_id));
   if (!steamId64 && !eosId) return null;
+
+  const expiry = readExpiry(resolvePath(record, merged.expires_at));
+  if (expiry.rejected) return { steamId64, eosId, rejection: expiry.rejection };
 
   return {
     steamId64,
@@ -157,7 +222,7 @@ function recordToParsedBan(record: unknown, fields: FieldPaths): ParsedBan | nul
     reason: asString(resolvePath(record, merged.reason)),
     adminName: asString(resolvePath(record, merged.admin_name)),
     issuedAt: asDate(resolvePath(record, merged.issued_at)),
-    expiresAt: asDate(resolvePath(record, merged.expires_at)),
+    expiresAt: expiry.expiresAt,
     raw: record,
   };
 }
@@ -167,7 +232,9 @@ function recordToParsedBan(record: unknown, fields: FieldPaths): ParsedBan | nul
  * `{ list_path?: string, fields: { steam_id64?, eos_id?, ... } }`, each
  * field value being a dot-path into each list record. Records lacking both
  * a `steam_id64` and an `eos_id` are skipped (mirrors the DB's
- * `external_bans_identity_chk` constraint).
+ * `external_bans_identity_chk` constraint); records with a numeric
+ * `expires_at` outside the years 1 to 9999 are skipped and listed in
+ * `rejected` ({@link readExpiry}).
  */
 export function parseJsonGeneric(
   text: string,
@@ -183,14 +250,18 @@ export function parseJsonGeneric(
 
   const list = resolveListPath('json_generic', root, config.list_path);
   const records: ParsedBan[] = [];
+  const rejected: RejectedBan[] = [];
   let skipped = 0;
   for (const entry of list) {
     const parsed = recordToParsedBan(entry, config.fields ?? {});
-    if (parsed) {
-      records.push(parsed);
-    } else {
+    if (!parsed) {
       skipped++;
+    } else if (isRejectedBan(parsed)) {
+      skipped++;
+      rejected.push(parsed);
+    } else {
+      records.push(parsed);
     }
   }
-  return { records, skipped };
+  return { records, skipped, rejected };
 }

@@ -38,5 +38,5 @@ export function parseSquadBansCfg(text: string): ParseResult {
     });
   }
 
-  return { records, skipped };
+  return { records, skipped, rejected: [] };
 }

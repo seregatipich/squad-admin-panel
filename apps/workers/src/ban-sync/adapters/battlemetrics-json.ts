@@ -1,8 +1,10 @@
-import type { ParsedBan, ParseResult } from './index.js';
+import type { ParsedBan, ParseResult, RejectedBan } from './index.js';
 import {
   asDate,
   asString,
   type FieldPaths,
+  isRejectedBan,
+  readExpiry,
   readPathConfig,
   resolveListPath,
   resolvePath,
@@ -41,7 +43,7 @@ function findIdentifier(record: unknown, type: string): string | null {
   return null;
 }
 
-function extractOne(record: unknown, fields: FieldPaths): ParsedBan | null {
+function extractOne(record: unknown, fields: FieldPaths): ParsedBan | RejectedBan | null {
   const steamId64 = fields.steam_id64
     ? asString(resolvePath(record, fields.steam_id64))
     : findIdentifier(record, 'steamID');
@@ -49,6 +51,11 @@ function extractOne(record: unknown, fields: FieldPaths): ParsedBan | null {
     ? asString(resolvePath(record, fields.eos_id))
     : findIdentifier(record, 'eosID');
   if (!steamId64 && !eosId) return null;
+
+  const expiry = readExpiry(
+    resolvePath(record, fields.expires_at ?? DEFAULT_FIELDS.expires_at ?? ''),
+  );
+  if (expiry.rejected) return { steamId64, eosId, rejection: expiry.rejection };
 
   return {
     steamId64,
@@ -59,7 +66,7 @@ function extractOne(record: unknown, fields: FieldPaths): ParsedBan | null {
     reason: asString(resolvePath(record, fields.reason ?? DEFAULT_FIELDS.reason ?? '')),
     adminName: asString(resolvePath(record, fields.admin_name ?? DEFAULT_FIELDS.admin_name ?? '')),
     issuedAt: asDate(resolvePath(record, fields.issued_at ?? DEFAULT_FIELDS.issued_at ?? '')),
-    expiresAt: asDate(resolvePath(record, fields.expires_at ?? DEFAULT_FIELDS.expires_at ?? '')),
+    expiresAt: expiry.expiresAt,
     raw: record,
   };
 }
@@ -68,7 +75,8 @@ function extractOne(record: unknown, fields: FieldPaths): ParsedBan | null {
  * Parses a BattleMetrics ban-export JSON payload with sensible defaults for
  * its `data[].attributes` shape (null `expires` = permanent ban), all
  * overridable via the same `parserConfig.fields` dot-path mapping used by
- * `json_generic`.
+ * `json_generic`. A numeric `expires` outside the years 1 to 9999 is skipped
+ * and listed in `rejected` rather than read as permanent.
  */
 export function parseBattlemetrics(
   text: string,
@@ -85,14 +93,18 @@ export function parseBattlemetrics(
   const list = resolveListPath('battlemetrics_json', root, config.list_path ?? DEFAULT_LIST_PATH);
   const fields = config.fields ?? {};
   const records: ParsedBan[] = [];
+  const rejected: RejectedBan[] = [];
   let skipped = 0;
   for (const entry of list) {
     const parsed = extractOne(entry, fields);
-    if (parsed) {
-      records.push(parsed);
-    } else {
+    if (!parsed) {
       skipped++;
+    } else if (isRejectedBan(parsed)) {
+      skipped++;
+      rejected.push(parsed);
+    } else {
+      records.push(parsed);
     }
   }
-  return { records, skipped };
+  return { records, skipped, rejected };
 }
