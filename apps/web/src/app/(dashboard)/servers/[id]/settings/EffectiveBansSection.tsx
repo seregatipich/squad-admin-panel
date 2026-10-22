@@ -45,6 +45,11 @@ export interface EffectiveBanRow {
   moderation_action_id: string | null;
   /** Событие лога, по которому бан «Не из панели» принимают в журнал. */
   observation_event_id: string | null;
+  /**
+   * Строка Bans.cfg, которую видит только файл (бан «Не из панели» без записи в логе): по ней же
+   * бан принимают в журнал. `null` — бан из журнала панели или из лога.
+   */
+  file_line?: { id: string; expiry_unix: number } | null;
   /** Админ, названный в строке лога (`N/A` для RCON). */
   observed_admin_label: string | null;
   player_id: string | null;
@@ -99,6 +104,10 @@ interface EffectiveBansResponse {
   /** Время первого чтения Bans.cfg сервера панелью; `null` — файл ещё не читали. */
   file_observed_since?: string | null;
   stale_fetch?: StaleFetch | null;
+  /** Сколько всего строк Bans.cfg «Не из панели» (с учётом не показанных). Нет поля у старого API. */
+  unmanaged_file_total?: number;
+  /** Строк Bans.cfg «Не из панели» больше, чем показано: список обрезан по самым новым. */
+  unmanaged_file_truncated?: boolean;
   bans: EffectiveBanRow[];
 }
 
@@ -126,7 +135,7 @@ const STATE_INFO: Record<BanState, { label: string; tone: BadgeTone; hint: strin
   unmanaged: {
     label: 'Не из панели',
     tone: 'neutral',
-    hint: 'Бан увиден в логе игры, но в журнале панели его нет: админ в игре или другой инструмент.',
+    hint: 'Бан увиден в логе игры или как строка в Bans.cfg сервера панели, но в журнале панели его нет: админ в игре, другой инструмент или правка файла вручную.',
   },
   expired_in_file: {
     label: 'Истёк в файле',
@@ -142,13 +151,14 @@ type FileLineInfo = { label: string; tone: BadgeTone; hint: string };
 /**
  * Что известно о строке бана в Bans.cfg. Строки видны только у серверов панели: файл внешнего
  * сервера панель не читает, для него и для сервера, файл которого ещё не читали, ответ
- * «неизвестно». Бан в списке панели строки в файле не имеет по замыслу.
+ * «неизвестно». Бан в списке панели строки в файле не имеет по замыслу. Для бана «Не из панели»
+ * строка показана так же, как для бана из журнала.
  */
 function describeFileLine(
   ban: EffectiveBanRow,
   fileObservation: EffectiveBansResponse['file_observation'],
 ): FileLineInfo | null {
-  if (ban.enforced_via !== 'bans_cfg') return null;
+  if (ban.enforced_via !== 'bans_cfg' && ban.provenance !== 'unmanaged') return null;
   if (fileObservation === 'none') {
     return {
       label: 'неизвестно',
@@ -207,11 +217,12 @@ const ADOPT_ERROR_TEXT: Record<string, string> = {
   forbidden: 'Недостаточно прав: нужны разрешение на перманентный бан и право ban в игре.',
   server_not_found: 'Сервер не найден.',
   unmanaged_ban_not_found:
-    'Этот бан больше не «Не из панели»: он истёк, снят или уже принят. Обновите список.',
+    'Этот бан больше не «Не из панели»: он истёк, снят, уже принят или его строка пропала из Bans.cfg. Обновите список.',
   already_adopted: 'Этот бан уже принят в журнал. Обновите список.',
   player_unknown:
     'Панель ещё не видела этого игрока, поэтому запись в журнале не создаётся. Игрок появится после первого захода на любой сервер панели.',
-  ledger_ban_exists: 'У игрока уже есть действующий бан в журнале на этом сервере.',
+  ledger_ban_exists:
+    'У игрока уже есть действующий бан в журнале на этом сервере. Строка в файле может быть дольше: дождитесь окончания бана в журнале и усыновите её, либо снимите бан и выдайте постоянный.',
 };
 
 function describeAdoptError(error: unknown): string {
@@ -221,6 +232,28 @@ function describeAdoptError(error: unknown): string {
     if (text) return text;
   }
   return describeLoadError(error);
+}
+
+/**
+ * Тело запроса на принятие бана «Не из панели» в журнал: по событию лога или по строке Bans.cfg.
+ * `null`, если принять нельзя: игрок неизвестен панели, нет ни события, ни строки в файле или
+ * строка уже пропала из файла.
+ */
+function adoptTargetOf(ban: EffectiveBanRow): object | null {
+  if (ban.state !== 'unmanaged' || !ban.player_id) return null;
+  if (ban.observation_event_id) {
+    return {
+      observation_event_id: ban.observation_event_id,
+      reason: `Принят из лога игры (админ: ${ban.observed_admin_label ?? 'неизвестно'})`,
+    };
+  }
+  if (ban.file_line && ban.line_in_file === true) {
+    return {
+      file_line: ban.file_line,
+      reason: 'Принят из Bans.cfg сервера (строки без записи в журнале)',
+    };
+  }
+  return null;
 }
 
 interface PendingAction {
@@ -240,9 +273,13 @@ function parseResponse(body: unknown): EffectiveBansResponse | null {
  * Собирается из журнала банов панели и строк лога игры (`ban.observed`, `ban.join_refused`).
  * Для сервера панели добавлен столбец «Строка в Bans.cfg» (`line_in_file`, `gone_at`,
  * `expired_in_file`): их даёт чтение файла воркером config-sync; у внешнего сервера и пока файл
- * не прочитан там «неизвестно». Бан, выданный в игре без источника логов, не виден, а строку,
- * удалённую из файла вручную, лог не покажет (файл её покажет только у сервера панели и только
- * для бана из журнала). Список доступен пользователям с `player:view`.
+ * не прочитан там «неизвестно». Строка Bans.cfg сервера панели, которую не объясняет ни одна
+ * запись журнала (правка вручную, другой инструмент, автокик за тимкилл), показана как «Не из
+ * панели» с `file_line`; после удаления строки из файла у неё появляется `gone_at`. Таких строк
+ * показано не больше лимита API (самые новые), при обрезке над таблицей стоит предупреждение с
+ * числом строк в файле (`unmanaged_file_truncated`). Бан, выданный в
+ * игре без источника логов, у внешнего сервера не виден. Список доступен пользователям с
+ * `player:view`.
  *
  * Когда игра не скачала список банов панели на старте последнего матча (`stale_fetch.stale`) и
  * в таблице есть хотя бы один бан, который держится только в списке, над таблицей показано
@@ -250,8 +287,9 @@ function parseResponse(body: unknown): EffectiveBansResponse | null {
  * Без таких банов предупреждения нет: терять нечего. Поведение бана не меняется.
  *
  * Бан «Не из панели» можно принять в журнал («Принять в журнал», нужно `mod:ban_perm`): панель
- * создаёт запись о бане по строке лога, игре ничего не отправляется, а сама запись попадает в
- * опубликованный список банов. «Принять и снять» (дополнительно `mod:unban`) сразу откатывает
+ * создаёт запись о бане по строке лога или по строке Bans.cfg (со сроком этой строки), игре
+ * ничего не отправляется, а сама запись попадает в опубликованный список банов. Строку, которой
+ * уже нет в файле, принять нельзя. «Принять и снять» (дополнительно `mod:unban`) сразу откатывает
  * принятый бан обычным разбаном, то есть удаляет строку из Bans.cfg сервера панели.
  *
  * @param serverId Сервер, баны которого показаны.
@@ -275,8 +313,10 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   async function confirmPending() {
-    if (!pending?.ban.observation_event_id) return;
+    if (!pending) return;
     const { kind, ban } = pending;
+    const adoptTarget = adoptTargetOf(ban);
+    if (!adoptTarget) return;
     setBusy(true);
     setActionError(null);
     setActionNotice(null);
@@ -286,10 +326,7 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
         `/api/v1/servers/${serverId}/bans/adopt`,
         {
           method: 'POST',
-          json: {
-            observation_event_id: ban.observation_event_id,
-            reason: `Принят из лога игры (админ: ${ban.observed_admin_label ?? 'неизвестно'})`,
-          },
+          json: adoptTarget,
         },
       );
       adoptedId = adopted.moderation_action_id;
@@ -300,7 +337,11 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
       try {
         await apiFetch(`/api/v1/moderation-actions/${adoptedId}/revert`, {
           method: 'POST',
-          json: { reason: 'Снят после принятия в журнал из лога игры' },
+          json: {
+            reason: ban.file_line
+              ? 'Снят после принятия в журнал из Bans.cfg'
+              : 'Снят после принятия в журнал из лога игры',
+          },
         });
         setActionNotice(`Бан игрока ${ban.name} принят в журнал и снят.`);
       } catch (error) {
@@ -325,9 +366,11 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
           <p className="text-sm text-ink-2">
             Список собран из журнала банов панели и строк лога игры за последние{' '}
             {data?.observation_days ?? 90} дней. У серверов панели Bans.cfg читается раз в минуту:
-            по нему видно, пропала ли строка бана из файла и истекла ли она. Файл внешнего сервера
-            панель не читает (там «неизвестно»), а лог не показывает строку, которую удалили из
-            файла вручную, поэтому «Не из панели» остаётся в списке до конца срока бана.
+            по нему видно, пропала ли строка бана из файла и истекла ли она, а строки, которых нет в
+            журнале панели, показаны как «Не из панели». Файл внешнего сервера панель не читает (там
+            «неизвестно»), а лог не показывает строку, которую удалили из файла вручную, поэтому бан
+            «Не из панели» из лога остаётся в списке до конца срока бана; строка из файла остаётся
+            неделю после удаления.
           </p>
         </CardBody>
         {me !== null && !canView ? (
@@ -374,6 +417,13 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
                 onRetry={() => void resource.refresh()}
               />
             ) : null}
+            {data?.unmanaged_file_truncated ? (
+              <InlineBanner
+                tone="warn"
+                title="Показана только часть строк Bans.cfg"
+                description={`В файле ${data.unmanaged_file_total ?? 'много'} строк, которых нет в журнале панели; в списке самые новые: ${bans.filter((ban) => ban.file_line).length}. Остальные в списке не показаны.`}
+              />
+            ) : null}
             {me === null || resource.loading ? (
               <SkeletonTable rows={3} cols={8} label="Загрузка действующих банов" />
             ) : data && bans.length === 0 ? (
@@ -396,7 +446,13 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
                 <TableBody>
                   {bans.map((ban) => (
                     <TableRow
-                      key={ban.moderation_action_id ?? ban.observation_event_id ?? ban.issued_at}
+                      key={
+                        ban.moderation_action_id ??
+                        ban.observation_event_id ??
+                        (ban.file_line
+                          ? `${ban.file_line.id}:${ban.file_line.expiry_unix}`
+                          : ban.issued_at)
+                      }
                     >
                       <Td>
                         <div className="text-sm text-ink">{ban.name}</div>
@@ -429,9 +485,7 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
                       </Td>
                       {canAdopt ? (
                         <Td>
-                          {ban.state === 'unmanaged' &&
-                          ban.observation_event_id &&
-                          ban.player_id ? (
+                          {adoptTargetOf(ban) ? (
                             <div className="flex gap-1.5">
                               <Button
                                 size="sm"
@@ -450,6 +504,8 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
                                 </Button>
                               ) : null}
                             </div>
+                          ) : ban.state === 'unmanaged' && !ban.player_id ? (
+                            <span className="text-xs text-ink-3">игрок неизвестен панели</span>
                           ) : null}
                         </Td>
                       ) : null}
@@ -471,7 +527,7 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
         body={
           pending?.kind === 'remove'
             ? `Панель запишет бан игрока ${pending.ban.name} в журнал и сразу снимет его обычным разбаном: удалит строку из Bans.cfg сервера. На внешнем сервере файла нет, снять бан не получится, и бан останется в журнале. В игре бан перестанет действовать при следующем старте матча.`
-            : `Панель запишет бан игрока ${pending?.ban.name ?? ''} в журнал по строке лога. Игре ничего не отправляется. С этого момента бан виден на карточке игрока, его можно снять в панели, и он попадает в список банов, который скачивают серверы (для токена без привязки к серверу — на все серверы).`
+            : `Панель запишет бан игрока ${pending?.ban.name ?? ''} в журнал по ${pending?.ban.file_line ? 'строке Bans.cfg' : 'строке лога'}. Игре ничего не отправляется. С этого момента бан виден на карточке игрока, его можно снять в панели, и он попадает в список банов, который скачивают серверы (для токена без привязки к серверу — на все серверы).`
         }
         confirmLabel={pending?.kind === 'remove' ? 'Принять и снять' : 'Принять в журнал'}
         busy={busy}

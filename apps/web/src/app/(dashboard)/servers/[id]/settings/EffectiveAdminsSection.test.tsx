@@ -82,6 +82,145 @@ describe('EffectiveAdminsSection', () => {
     expect(screen.getByText(/Loaded N Unique Admins/)).toBeInTheDocument();
   });
 
+  describe('entries of Admins.cfg outside the block of the panel', () => {
+    const OUTSIDE_ADMIN = {
+      id: '76561198000000009',
+      id_kind: 'steam',
+      steam_id64: '76561198000000009',
+      eos_id: '0002d8c200e54d8f8ec2706a6af59a99',
+      player_id: 'pl-9',
+      name: 'Hand Added',
+      group: 'HandMods',
+      permissions: ['kick', 'ban'],
+      comment: 'by hand',
+    };
+
+    beforeEach(() => {
+      body = {
+        ...body,
+        file_observation: 'container',
+        file_state: 'read',
+        unmanaged_groups: [{ name: 'HandMods', permissions: ['kick', 'ban'], comment: null }],
+        unmanaged_admins: [
+          OUTSIDE_ADMIN,
+          {
+            ...OUTSIDE_ADMIN,
+            id: 'ffff0000ffff0000ffff0000ffff0001',
+            id_kind: 'eos',
+            steam_id64: null,
+            eos_id: 'ffff0000ffff0000ffff0000ffff0001',
+            player_id: null,
+            name: null,
+            group: 'Nowhere',
+            permissions: [],
+            comment: null,
+          },
+        ],
+      };
+    });
+
+    it('lists them as not from the panel, with the player when the panel knows the id', async () => {
+      await renderSection();
+      const table = await screen.findByRole('table', { name: 'Записи вне блока панели' });
+      const known = within(table).getByText('Hand Added').closest('tr') as HTMLElement;
+      expect(within(known).getByText('HandMods')).toBeInTheDocument();
+      expect(within(known).getByText('kick, ban')).toBeInTheDocument();
+      expect(within(known).getByText('by hand')).toBeInTheDocument();
+      expect(within(known).getByText('Не из панели')).toBeInTheDocument();
+      const unknown = within(table)
+        .getByText(/ffff0000ffff0000ffff0000ffff0001/)
+        .closest('tr') as HTMLElement;
+      expect(within(unknown).getByText('игрок неизвестен панели')).toBeInTheDocument();
+      expect(within(unknown).getByText('Nowhere')).toBeInTheDocument();
+      expect(
+        screen.getByText(/Группы вне блока панели: HandMods \(kick, ban\)/),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('Вне блока панели в Admins.cfg записей нет.')).toBeNull();
+      expect(screen.queryByText('Показана только часть записей Admins.cfg')).toBeNull();
+    });
+
+    it('does not say nothing is outside the block when only groups are', async () => {
+      body = { ...(body as object), unmanaged_admins: [] };
+      await renderSection();
+      expect(await screen.findByText(/Группы вне блока панели: HandMods/)).toBeInTheDocument();
+      expect(screen.queryByText('Вне блока панели в Admins.cfg записей нет.')).toBeNull();
+    });
+
+    it('warns that only part of a long file is listed, with the counts', async () => {
+      body = {
+        ...(body as object),
+        unmanaged_admins_total: 70_002,
+        unmanaged_groups_total: 1,
+        unmanaged_truncated: true,
+      };
+      await renderSection();
+      expect(
+        await screen.findByText('Показана только часть записей Admins.cfg'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/Admin=: показано 2 из 70002; Group=: показано 1 из 1/),
+      ).toBeInTheDocument();
+    });
+
+    it('says so when nothing is outside the block', async () => {
+      body = { ...(body as object), unmanaged_groups: [], unmanaged_admins: [] };
+      await renderSection();
+      expect(
+        await screen.findByText('Вне блока панели в Admins.cfg записей нет.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('table', { name: 'Записи вне блока панели' })).toBeNull();
+    });
+
+    it('says the file does not exist yet', async () => {
+      body = {
+        ...(body as object),
+        file_state: 'missing',
+        unmanaged_groups: [],
+        unmanaged_admins: [],
+      };
+      await renderSection();
+      expect(await screen.findByText('Файла Admins.cfg у сервера ещё нет.')).toBeInTheDocument();
+    });
+
+    it('warns that the entries are unknown when the file could not be read', async () => {
+      body = {
+        ...(body as object),
+        file_state: 'unreadable',
+        unmanaged_groups: [],
+        unmanaged_admins: [],
+      };
+      await renderSection();
+      expect(await screen.findByText('Не удалось прочитать Admins.cfg')).toBeInTheDocument();
+    });
+
+    it('says an external server file is not read', async () => {
+      body = {
+        ...(body as object),
+        runtime: 'external',
+        delivery: 'none',
+        file_observation: 'none',
+        file_state: null,
+        unmanaged_groups: [],
+        unmanaged_admins: [],
+      };
+      await renderSection();
+      expect(
+        await screen.findByText(/Admins\.cfg внешнего сервера панель не читает/),
+      ).toBeInTheDocument();
+    });
+
+    it('shows nothing about the file for an API that does not report it', async () => {
+      body = Object.fromEntries(
+        Object.entries(body).filter(
+          ([key]) => !key.startsWith('unmanaged_') && !key.startsWith('file_'),
+        ),
+      );
+      await renderSection();
+      await screen.findByRole('table', { name: 'Действующие админы' });
+      expect(screen.queryByText('Записи Admins.cfg вне блока панели')).toBeNull();
+    });
+  });
+
   it('shows the file path for a default container server', async () => {
     await renderSection();
     expect(await screen.findByText('Блок в Admins.cfg')).toBeInTheDocument();
