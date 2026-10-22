@@ -92,6 +92,54 @@ describe('parseBanLine', () => {
     });
   });
 
+  it.each([
+    [
+      'a `//` inside the admin name',
+      `Tim//Admin [SteamID 76561198000000009] Banned:${STEAM}:0 //cheat`,
+      'Tim//Admin [SteamID 76561198000000009]',
+      'cheat',
+    ],
+    [
+      'a URL clan tag in the admin name',
+      `[https://clan.example] Banned:${EOS}:1791136110 //spam`,
+      '[https://clan.example]',
+      'spam',
+    ],
+    ['a `//` prefix and no reason', `Tim//Admin Banned:${STEAM}:5`, 'Tim//Admin', null],
+  ])('reads the ban of a line with %s before the ban token', (_label, line, prefix, comment) => {
+    expect(parseBanLine(line)).toMatchObject({ prefix, comment, expiryUnix: expect.any(Number) });
+    expect(parseBanLine(line)?.id).toBe(line.includes(STEAM) ? STEAM : EOS);
+  });
+
+  it('still reads only the first ban token when the reason names another one', () => {
+    const other = '76561198000000009';
+
+    expect(parseBanLine(`Tim//Admin Banned:${STEAM}:0 //alt Banned:${other}:5`)).toMatchObject({
+      id: STEAM,
+      expiryUnix: 0,
+      comment: `alt Banned:${other}:5`,
+    });
+  });
+
+  it.each([
+    [
+      'an invalid first ban token followed by a ban-shaped reason',
+      `Banned:junk // Banned:${STEAM}:5`,
+    ],
+    ['an unparsable tail after the expiry', `Tim//Admin Banned:${STEAM}:5 trailing`],
+    ['a short id after the token', 'Tim//Admin Banned:12345:0'],
+  ])('returns null for %s', (_label, line) => {
+    expect(parseBanLine(line)).toBeNull();
+  });
+
+  it('keeps a bare line whose reason mentions the ban token', () => {
+    expect(parseBanLine(`${STEAM}:5 //was Banned:foo`)).toMatchObject({ id: STEAM, expiryUnix: 5 });
+    expect(parseBanLine(`${STEAM}:5 //was Banned:${EOS}:7`)).toMatchObject({
+      id: STEAM,
+      expiryUnix: 5,
+    });
+  });
+
   it('keeps the raw prefix for bracketed text', () => {
     expect(parseBanLine(`[Mod] Banned:${STEAM}:0`)?.prefix).toBe('[Mod]');
   });
@@ -135,6 +183,25 @@ describe('formatBanLine', () => {
       expect(parsed?.expiryUnix).toBe(expiry);
       expect(parsed?.idKind).toBe(id.length === 17 ? 'steam' : 'eos');
       expect(parsed?.adminName === null).toBe(prefix === '' || prefix === 'N/A ');
+    },
+  );
+
+  test.prop([
+    fc.constantFrom('Tim//Admin ', '[https://clan.example] ', 'a//b//c ', 'x// '),
+    fc.oneof(fc.stringMatching(/^[0-9]{17}$/), fc.stringMatching(/^[0-9a-fA-F]{32}$/)),
+    fc.integer({ min: 0, max: 4_000_000_000 }),
+    fc.option(fc.constantFrom('cheat', 'alt of 76561198000000009:5', 'Banned:junk'), { nil: null }),
+  ])(
+    'reads the ban token behind a `//` in the admin name, and the reason after the expiry',
+    (prefix, id, expiry, reason) => {
+      const parsed = parseBanLine(
+        `${prefix}Banned:${id}:${expiry}${reason === null ? '' : ` //${reason}`}`,
+      );
+
+      expect(parsed?.id).toBe(id.toLowerCase());
+      expect(parsed?.expiryUnix).toBe(expiry);
+      expect(parsed?.prefix).toBe(prefix.trim());
+      expect(parsed?.comment).toBe(reason);
     },
   );
 
