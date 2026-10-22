@@ -1878,8 +1878,12 @@ describe('POST /api/v1/moderation-actions/:id/revert — EOS-keyed bans and exte
   });
 
   describe('a ban in force whose player carries no id at all', () => {
-    async function seedIdlessPlayerWithBan(name: string, context: Record<string, unknown>) {
-      const serverId = await seedServer(`${name} Server`);
+    async function seedIdlessPlayerWithBan(
+      name: string,
+      context: Record<string, unknown>,
+      runtime: 'container' | 'external' = 'container',
+    ) {
+      const serverId = await seedServer(`${name} Server`, runtime);
       const [row] = await h.db
         .insert(players)
         .values({
@@ -1937,6 +1941,85 @@ describe('POST /api/v1/moderation-actions/:id/revert — EOS-keyed bans and exte
       });
       expect(writeVersion).not.toHaveBeenCalled();
       expect(h.bridge.files.get(bansCfgPath(serverId))?.toString('utf-8')).toBe(content);
+      const [unban] = await h.db
+        .select({ context: moderationActions.context })
+        .from(moderationActions)
+        .where(
+          and(
+            eq(moderationActions.playerId, playerRowId),
+            eq(moderationActions.actionType, 'unban'),
+          ),
+        );
+      expect(unban?.context).toMatchObject({
+        ledger_only_reason: 'acknowledged',
+        ledger_only_ack_by: actorId,
+      });
+    });
+
+    // The ban never had a line in Bans.cfg (the server pulled the panel's list), so having no id to
+    // look for in the file is no reason to refuse.
+    it('reverts the ledger alone, without a 409, when the ban is held by the remote list', async () => {
+      const { playerRowId, serverId, actionId, content } = await seedIdlessPlayerWithBan(
+        'IdlessRemoteList',
+        { ban_length: '0', enforced_via: 'remote_list' },
+      );
+
+      const res = await revert(actionId);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({
+        removed_lines: 0,
+        ledger_only_reason: 'remote_list',
+        unbanned_in_game: null,
+      });
+      expect(writeVersion).not.toHaveBeenCalled();
+      expect(h.bridge.files.get(bansCfgPath(serverId))?.toString('utf-8')).toBe(content);
+      const bans = await h.db
+        .select({ revertedAt: moderationActions.revertedAt })
+        .from(moderationActions)
+        .where(
+          and(eq(moderationActions.playerId, playerRowId), eq(moderationActions.actionType, 'ban')),
+        );
+      expect(bans[0]?.revertedAt).toBeInstanceOf(Date);
+    });
+
+    it('answers external_server_unban_unsupported for an external server, not ban_line_not_found', async () => {
+      const { playerRowId, actionId } = await seedIdlessPlayerWithBan(
+        'IdlessExternal',
+        { ban_length: '0' },
+        'external',
+      );
+
+      const res = await revert(actionId);
+
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({ error: 'external_server_unban_unsupported' });
+      expect(writeVersion).not.toHaveBeenCalled();
+      const bans = await h.db
+        .select({ revertedAt: moderationActions.revertedAt })
+        .from(moderationActions)
+        .where(eq(moderationActions.playerId, playerRowId));
+      expect(bans).toEqual([{ revertedAt: null }]);
+      await expectRefusalLeftNoSuccessTrace(playerRowId);
+    });
+
+    it('reverts the ledger alone for an external server when the operator acknowledges it', async () => {
+      const { playerRowId, actionId } = await seedIdlessPlayerWithBan(
+        'IdlessExternalAck',
+        { ban_length: '0' },
+        'external',
+      );
+
+      const res = await h.app.inject({
+        method: 'POST',
+        url: `/api/v1/moderation-actions/${actionId}/revert`,
+        headers: { cookie, 'content-type': 'application/json' },
+        payload: JSON.stringify({ reason: 'removed by hand', acknowledge_ledger_only: true }),
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ ledger_only_reason: 'acknowledged' });
+      expect(writeVersion).not.toHaveBeenCalled();
       const [unban] = await h.db
         .select({ context: moderationActions.context })
         .from(moderationActions)

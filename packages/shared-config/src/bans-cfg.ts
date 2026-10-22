@@ -12,8 +12,16 @@
  * - `Banned:<id>:<unix-expiry>` without prefix or comment,
  * - the bare form `<id>:<unix-expiry> //<reason>` documented in the shipped `RemoteBanListHosts.cfg`.
  *
- * Expiry `0` means permanent. A `//` starts the comment: the id and expiry are read only from the
- * text before it, so a ban reason that holds an id-shaped token (`//alt of <id>:5`) is never a ban.
+ * Expiry `0` means permanent. A `//` starts the comment, but where it starts depends on the shape:
+ *
+ * - A line whose text before the first `//` is a ban (`Banned:<id>:<expiry>`, with or without
+ *   prefix, or the bare form) is read from that text only, so a ban reason that holds an id-shaped
+ *   token (`//alt of <id>:5`) is never a ban.
+ * - Otherwise the first `Banned:` on the line is the ban token and must be followed by the id and
+ *   expiry. This keeps a `//` inside the admin name (`Tim//Admin Banned:<id>:0 //cheat`, a URL clan
+ *   tag) readable, because the game writes the name as typed. The `//` of the reason is the first one
+ *   after the expiry. The cost is one ambiguity: `Tim //alt Banned:<id>:5` cannot be told from an
+ *   admin name that contains `//`, and reads as a ban of `<id>`.
  */
 
 /** Which identifier a ban line carries: a 17-digit SteamID64 or a 32-hex EOS id. */
@@ -35,11 +43,18 @@ export interface ParsedBanLine {
   comment: string | null;
 }
 
+const BAN_TOKEN = 'Banned:';
+
 // Optional prefix, optional "Banned:", the id (not glued to other alphanumerics) and ":<unix>". It is
-// matched against the text before the `//` trailer only, so an id-shaped token in a ban reason is
+// matched against the text before the first `//` only, so an id-shaped token in a ban reason is
 // never read as a ban.
 const BAN_LINE_PATTERN =
   /^(?<prefix>.*?)(?:Banned:)?(?<id>(?<![0-9A-Za-z])(?:\d{17}|[0-9A-Fa-f]{32})(?![0-9A-Za-z])):(?<expiry>\d+)\s*$/;
+
+// What follows the first "Banned:" of a line whose prefix holds a `//`: the id, ":<unix>" and the
+// optional `//` reason, which starts only after the expiry.
+const BAN_TOKEN_TAIL_PATTERN =
+  /^(?<id>(?<![0-9A-Za-z])(?:\d{17}|[0-9A-Fa-f]{32})(?![0-9A-Za-z])):(?<expiry>\d+)\s*(?:\/\/(?<comment>.*))?$/;
 
 function adminNameOf(prefix: string): string | null {
   const bracketed = prefix.match(/^[[(](.+)[\])]$/);
@@ -61,20 +76,49 @@ export function parseBanLine(line: string): ParsedBanLine | null {
 
   const commentStart = trimmed.indexOf('//');
   const body = commentStart === -1 ? trimmed : trimmed.slice(0, commentStart);
-  const comment = commentStart === -1 ? '' : trimmed.slice(commentStart + 2).trim();
-
   const match = body.match(BAN_LINE_PATTERN);
-  if (!match) return null;
-  // `prefix`, `id` and `expiry` take part in every match.
-  const groups = match.groups as { prefix: string; id: string; expiry: string };
+  if (match) {
+    // `prefix`, `id` and `expiry` take part in every match.
+    const groups = match.groups as { prefix: string; id: string; expiry: string };
+    const comment = commentStart === -1 ? '' : trimmed.slice(commentStart + 2).trim();
+    return toParsedBanLine(groups.prefix, groups.id, groups.expiry, comment);
+  }
+  return parseBanTokenBehindSlashes(trimmed, commentStart);
+}
 
-  const expiryUnix = Number(groups.expiry);
+/**
+ * Reads a line whose admin name holds a `//`: the first `Banned:` is the ban token, and only a
+ * `//` before it can belong to the name.
+ */
+function parseBanTokenBehindSlashes(trimmed: string, commentStart: number): ParsedBanLine | null {
+  const tokenStart = trimmed.indexOf(BAN_TOKEN);
+  if (commentStart === -1 || tokenStart < commentStart) return null;
+
+  const tail = trimmed.slice(tokenStart + BAN_TOKEN.length).match(BAN_TOKEN_TAIL_PATTERN);
+  if (!tail) return null;
+  // `id` and `expiry` take part in every match; `comment` only when a reason follows.
+  const groups = tail.groups as { id: string; expiry: string; comment?: string };
+  return toParsedBanLine(
+    trimmed.slice(0, tokenStart),
+    groups.id,
+    groups.expiry,
+    (groups.comment ?? '').trim(),
+  );
+}
+
+function toParsedBanLine(
+  rawPrefix: string,
+  id: string,
+  expiry: string,
+  comment: string,
+): ParsedBanLine | null {
+  const expiryUnix = Number(expiry);
   if (!Number.isSafeInteger(expiryUnix)) return null;
 
-  const prefix = groups.prefix.trim();
+  const prefix = rawPrefix.trim();
   return {
-    idKind: groups.id.length === 17 ? 'steam' : 'eos',
-    id: groups.id.toLowerCase(),
+    idKind: id.length === 17 ? 'steam' : 'eos',
+    id: id.toLowerCase(),
     expiryUnix,
     prefix,
     adminName: adminNameOf(prefix),
