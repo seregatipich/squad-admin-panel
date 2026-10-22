@@ -16,7 +16,7 @@ Do the research; do not guess. Read the sources yourself and cite them.
 ## What the issue contains
 
 * **Recommended solution**: the decided best solution, not only the problem. Rejected alternatives are listed with one reason each; the issue never hands the reader a menu to choose from. A choice only the owner can make (product scope, money, production) is stated once as an explicit question under **Owner decision**, with the recommendation.
-* Steps that change production are never part of a panel issue: production is a read-only source of facts, and any production change is an owner decision.
+* Steps that change production are never part of a panel issue, an owner sub-issue included: production is a read-only source of facts. A production change the owner may want is one **Owner decision** line (what, why, the recommendation), never numbered steps or an acceptance criterion.
 * Summary, reproduction steps, observed and expected behavior, suspected root cause, relevant logs and evidence, affected files with verified paths and lines, next steps.
 * **Expert view**, **Primary sources**, **Methods and tools**, **Independent evidence and acceptance criteria** as explicit sections.
 * A clear split between **verified** facts and **hypotheses**.
@@ -27,7 +27,8 @@ Do the research; do not guess. Read the sources yourself and cite them.
 
 * **Title:** at most 100 characters, in the form `<area>: <observable wrong behavior>` (`rbac: explicit-mode roles can change the map`).
 * **Body:** at most about 1,500 words, executor brief included. Long command output, logs and query results go inside a `<details>` block or in a comment and are cited from the body. In this repository every body under 500 words was closed and most bodies over 3,000 words stalled open.
-* **Too big to fit** means more than one concern: split it into a parent and sub-issues instead of growing the body.
+* **Too big to fit** means more than one concern: split it into a parent and sub-issues instead of growing the body. A body over budget is split before it is posted, never filed anyway.
+* The budget holds for every later edit too. An edit that leaves an existing body over budget trims it in the same edit: collapse history into the current truth, move raw output into `<details>`, or split.
 
 ## Hygiene
 
@@ -78,7 +79,7 @@ With an older `gh` (`gh --version` below 2.94, e.g. a cloud sandbox), use the RE
 
 ## Executor brief
 
-The analysis above is written for a reviewer. The brief is written for the agent that implements the fix, which may be a smaller model (`pnpm solve:issues -- <n> --model ...`, Copilot, a subagent) that sees only the issue body and the repository rules, not this conversation and not later comments. The writer makes every decision; the executor follows steps and proves the result. Fill every field; write `none` rather than leaving one out.
+The analysis above is written for a reviewer. The brief is written for the agent that implements the fix, which may be a smaller model (`pnpm solve:issues -- <n> --model ...`, Copilot, a subagent) that sees only the issue body and the repository rules, not this conversation and not later comments. The writer makes every decision; the executor follows steps and proves the result. Fill every field; write `none` rather than leaving one out. Only two forms replace the whole brief: `not ready: <question>` (an executor must not take it) and `owner step: <who does what>` (no agent can do it).
 
 ```
 ## Executor brief
@@ -118,13 +119,16 @@ Rules for the brief:
 * The body is the current truth and comments are the history. When facts change, edit the body (`gh issue edit <n> --body-file <file>`), then comment on what changed and why, with the new evidence.
 * A claim that turned out wrong is struck through or marked **refuted** with its evidence, never silently deleted.
 * A new, separate problem gets its own issue, linked from this one.
-* Never append a "Corrections", "Verification update" or "Status" section that contradicts the text above it: rewrite the affected sections so the body reads correctly from top to bottom, and leave the history to the comment.
+* No dated or history sections in the body ("Status as of", "Corrections", "Verification update", "Direction update", "Update"): rewrite the affected sections so the body reads correctly from top to bottom, and leave the history to the comment. A comment that says "body left as is" while the body is now wrong is not an update.
 * When the code has moved, re-verify every `path:line` against the new revision and move the executor brief's base revision to it. A commit with `Refs #<n>` that touches a file the issue anchors to is such a move.
 * **Brief retrofit.** An open issue without an executor brief gets one, or `not ready: <question>`, before it is handed to `pnpm solve:issues` or any other executor. Retrofitting is an edit of the body like any other, dry run included.
-* Edit through a file: `gh issue view <n> --json body -q .body > <file>`, change it with an editor tool, `gh issue edit <n> --body-file <file>`. Read issues with `--json` (as above): it gives exact text for editing, and `gh` before 2.94 fails on plain `gh issue view` with `Projects (classic) is being deprecated`.
+* Edit through a file, every time: `gh issue view <n> --json body -q .body > <file>`, change it with the Edit or Write tool (never `sed -i`, a heredoc or a Python patch: a failed substitution leaves the edit half applied and a heredoc that mentions RCON trips the production guard), `gh issue edit <n> --body-file <file>`, then read the body back and check the change is there. Read issues with `--json`: it gives exact text for editing, and `gh` before 2.94 fails on plain `gh issue view` with `Projects (classic) is being deprecated`.
+* To cite a new comment from the body, post the comment first and paste the URL `gh` prints; never guess a comment id.
 
 ## Working on an issue
 
+* Check nobody else is on it: no open branch for it (`git ls-remote --heads origin | grep -E '/(issue-)?<n>-'`) and no handoff comment newer than the last completion or blocker comment. If there is one, coordinate instead of starting a second implementation.
+* Read the rules from `origin/dev` when working in an older worktree: `git show origin/dev:docs/development/issue-writing.md`. A worktree created before the last rules commit carries the old text.
 * Reproduce on the current `origin/dev` first. If it no longer reproduces, comment with what was run on which revision, and change nothing.
 * When the issue has an executor brief, follow its steps in order and stay inside "Files to change". If a stop-and-ask condition hits, stop, comment with what was found on which revision, and leave the fix to the writer, who corrects the brief.
 * Keep the acceptance criteria as the issue's checklist and tick them as they are proven; that checklist is the status.
@@ -134,7 +138,8 @@ Rules for the brief:
 ## Follow-up findings
 
 * File every separate finding in the same turn it is found, without asking which ones; report each as one line with its link.
-* A finding inside the area of the task being worked on is part of that task: fix it, test it, and record it in the issue. It is not parked as an open issue "for later".
+* A finding inside the area of the task being worked on is part of that task: fix it, test it, and record it in the issue. It is not parked as an open issue "for later". *In the area* means it touches the same files, the same subsystem (bans, rcon, log-ingest, …) or the same acceptance criteria as the current task.
+* Before closing an issue or reporting a task done, check for in-area issues filed during the task: each is fixed, or the report names it with the reason it could not be fixed now. An open issue with work an agent can do is never reported as "waiting".
 * A check that has to wait (until a match ends, a deploy lands, a timer fires) is written into the issue's acceptance checklist with its trigger, or scheduled as a persistent task. A reminder that lives only in the current session is lost with it.
 
 ## Closing
@@ -150,7 +155,7 @@ Pick the close reason from the outcome, never from what makes the list look fini
 | Won't do, superseded, infeasible | `not planned` | label `wontfix` or `Superseded by #<m>` |
 | Work remains | do not close | progress or blocker comment |
 
-A comment that says "not done" or "closed at the owner's request" never goes with `completed`. "Закрой задачи" from the owner means finish them, not close them unfinished.
+A comment that says "not done" or "closed at the owner's request" never goes with `completed`. An acceptance criterion is never reworded at closing to fit the result: changing a criterion is an owner decision recorded before the close, and a criterion that missed its target stays failed. "Закрой задачи" from the owner means finish them, not close them unfinished.
 
 * **Duplicate:** move anything unique to the original first, comment `Duplicate of #<m>` (GitHub recognises the phrase), and close with `--reason "not planned"`.
 * **Not planned:** close with `--reason "not planned"` and a comment giving the reason (out of scope, infeasible, superseded by #<m>) and any workaround.
