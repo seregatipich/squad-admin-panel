@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LogList } from './LogList';
 
@@ -344,7 +344,7 @@ describe('LogList', () => {
     await vi.waitFor(() => expect(screen.getByText('Ничего не нашлось')).toBeInTheDocument());
     // The first held poll belongs to the filter that was just replaced.
     heldPolls[0]?.(new Response(JSON.stringify({ entries: [stale], newest_scanned_id: '6-0' })));
-    await vi.advanceTimersByTimeAsync(10);
+    await act(() => vi.advanceTimersByTimeAsync(10));
 
     expect(screen.queryByText('запись прошлого фильтра')).not.toBeInTheDocument();
   });
