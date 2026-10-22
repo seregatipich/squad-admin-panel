@@ -57,12 +57,20 @@ describe('parseSquadBansCfg', () => {
   });
 });
 
-describe('parseSquadBansCfg out-of-range expiry', () => {
-  it('counts a line whose expiry overflows the Date range as skipped', async () => {
-    const { parseSquadBansCfg } = await import('../../src/ban-sync/adapters/squad-bans-cfg.js');
-    const result = parseSquadBansCfg('Banned:76561198000000010:99999999999999');
-    expect(result.records).toHaveLength(0);
-    expect(result.skipped).toBe(1);
+describe('parseSquadBansCfg expiry past the year 9999', () => {
+  it.each([253_402_300_800, 8_640_000_000_000, 99_999_999_999_999])(
+    'reads expiry %i as a permanent ban instead of skipping the line',
+    (expiryUnix) => {
+      const result = parseSquadBansCfg(`Banned:76561198000000010:${expiryUnix}`);
+      expect(result.skipped).toBe(0);
+      expect(result.records).toHaveLength(1);
+      expect(result.records[0]?.expiresAt).toBeNull();
+    },
+  );
+
+  it('keeps the last second of the year 9999 as a date', () => {
+    const result = parseSquadBansCfg('Banned:76561198000000010:253402300799');
+    expect(result.records[0]?.expiresAt?.toISOString()).toBe('9999-12-31T23:59:59.000Z');
   });
 });
 
