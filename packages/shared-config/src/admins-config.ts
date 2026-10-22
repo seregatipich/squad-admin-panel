@@ -190,3 +190,80 @@ export function spliceManagedSegment(originalContent: string, newSegmentBody: st
   }
   return `${newSegmentBody}${SEGMENT_NEWLINE}${SEGMENT_NEWLINE}${originalContent}`;
 }
+
+/** A `Group=<name>:<permission>,<permission>` line outside the managed segment. */
+export interface AdminsCfgGroupLine {
+  name: string;
+  permissions: string[];
+  /** The `//` trailer, trimmed, or null. */
+  comment: string | null;
+}
+
+/** An `Admin=<id>:<group>` line outside the managed segment. */
+export interface AdminsCfgAdminLine {
+  /** SteamID64, or EOS id lower-cased so ids compare with `===`. */
+  id: string;
+  idKind: 'steam' | 'eos';
+  group: string;
+  /** The `//` trailer, trimmed, or null. */
+  comment: string | null;
+}
+
+/** What {@link parseAdminsCfgOutsideSegment} found, in file order. */
+export interface AdminsCfgOutsideEntries {
+  groups: AdminsCfgGroupLine[];
+  admins: AdminsCfgAdminLine[];
+}
+
+const ADMIN_ID = /^(?:\d{17}|[0-9A-Fa-f]{32})$/;
+
+/**
+ * Reads the `Group=` and `Admin=` entries of an `Admins.cfg` that are not the panel's: everything
+ * outside the `//SQUAD-PANEL BEGIN` / `END` segment ({@link findManagedSegment}; an unterminated
+ * segment runs to the end of the file, as config-sync treats it). Entries are written by hand, by
+ * another tool or by the game's host; the panel only observes them.
+ *
+ * Lines that are blank, comments (`//`), not `Group=` / `Admin=`, or malformed (a group without a
+ * name, an admin whose id is neither a SteamID64 nor a 32-hex EOS id, or without a group) are
+ * skipped. Keywords are matched case-sensitively, as the panel writes them; whether the game also
+ * accepts other spellings was not measured.
+ *
+ * @param content - The whole file.
+ * @returns The groups and admins outside the segment in file order; duplicates are kept.
+ */
+export function parseAdminsCfgOutsideSegment(content: string): AdminsCfgOutsideEntries {
+  const located = findManagedSegment(content);
+  const outside = located ? content.slice(0, located.start) + content.slice(located.end) : content;
+  const groups: AdminsCfgGroupLine[] = [];
+  const admins: AdminsCfgAdminLine[] = [];
+
+  for (const rawLine of outside.split(/\r\n|\n/)) {
+    const commentStart = rawLine.indexOf('//');
+    const code = (commentStart < 0 ? rawLine : rawLine.slice(0, commentStart)).trim();
+    const comment = commentStart < 0 ? null : rawLine.slice(commentStart + 2).trim() || null;
+    const separator = code.indexOf('=');
+    if (separator < 0) continue;
+    const keyword = code.slice(0, separator);
+    const value = code.slice(separator + 1);
+    const colon = value.indexOf(':');
+    if (colon < 0) continue;
+    const head = value.slice(0, colon).trim();
+    const tail = value.slice(colon + 1).trim();
+
+    if (keyword === 'Group' && head !== '') {
+      const permissions = tail
+        .split(',')
+        .map((permission) => permission.trim())
+        .filter((permission) => permission !== '');
+      groups.push({ name: head, permissions, comment });
+    } else if (keyword === 'Admin' && ADMIN_ID.test(head) && tail !== '') {
+      admins.push({
+        id: head.toLowerCase(),
+        idKind: head.length === 17 ? 'steam' : 'eos',
+        group: tail,
+        comment,
+      });
+    }
+  }
+  return { groups, admins };
+}

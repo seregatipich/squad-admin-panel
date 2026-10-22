@@ -1,6 +1,6 @@
 import { fc, test } from '@fast-check/vitest';
 import { describe, expect, it } from 'vitest';
-import { formatBanLine, parseBanLine } from '../src/bans-cfg.js';
+import { banLineExpiryDate, formatBanLine, parseBanLine } from '../src/bans-cfg.js';
 
 const STEAM = '76561198000000001';
 const EOS = '0123456789abcdef0123456789abcdef';
@@ -131,4 +131,26 @@ describe('formatBanLine', () => {
       expect(Number.isSafeInteger(parsed.expiryUnix)).toBe(true);
     },
   );
+});
+
+describe('banLineExpiryDate', () => {
+  it('turns a unix expiry into a date', () => {
+    expect(banLineExpiryDate(1_800_000_000)?.toISOString()).toBe('2027-01-15T08:00:00.000Z');
+  });
+
+  it('reads 0 as permanent', () => {
+    expect(banLineExpiryDate(0)).toBeNull();
+  });
+
+  it('reads an expiry past the year 9999 as permanent, up to the largest safe integer', () => {
+    expect(banLineExpiryDate(253_402_300_799)?.toISOString()).toBe('9999-12-31T23:59:59.000Z');
+    expect(banLineExpiryDate(253_402_300_800)).toBeNull();
+    expect(banLineExpiryDate(Number.MAX_SAFE_INTEGER)).toBeNull();
+  });
+
+  it('never yields an invalid date for anything parseBanLine accepts', () => {
+    const parsed = parseBanLine('Banned:76561198000000001:9007199254740991');
+    expect(parsed).not.toBeNull();
+    expect(banLineExpiryDate(parsed?.expiryUnix ?? 0)).toBeNull();
+  });
 });
