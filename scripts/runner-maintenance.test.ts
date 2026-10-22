@@ -25,8 +25,22 @@ after(() => {
 interface GithubState {
   /** What `GET /actions/runners` reports for each runner. */
   runners: { name: string; status: string; busy: boolean; labels: string[] }[];
-  /** Queued jobs, each belonging to the run `runId`, created `minutesAgo` minutes ago. */
-  queuedJobs: { runId: number; minutesAgo: number; labels: string[] }[];
+  /**
+   * Queued jobs, each belonging to the run `runId`, created `minutesAgo` minutes ago.
+   * `createdAt` and `reportedRunId` replace what the API reports for the job (`null` leaves the field empty).
+   */
+  queuedJobs: {
+    runId: number;
+    minutesAgo: number;
+    labels: string[];
+    createdAt?: string | null;
+    reportedRunId?: string | null;
+  }[];
+  /**
+   * Makes every `gh api` call whose URL contains this text fail the way gh does on an HTTP error:
+   * the error body on stdout and a non-zero exit status.
+   */
+  failingEndpoint?: string;
 }
 
 interface Host {
@@ -37,6 +51,10 @@ interface Host {
   github?: GithubState;
   /** How long ago every runner unit started (default: 7 days). */
   startedMinutesAgo?: number;
+  /** Runner directories that exist on disk but have no systemd unit installed. */
+  runnersWithoutUnit?: string[];
+  /** Value of RUNNER_STALL_MINUTES (default: unset). */
+  stallMinutes?: string;
 }
 
 const isoSecondsAgo = (seconds: number) =>
@@ -64,7 +82,7 @@ function run(host: Host) {
     writeFileSync(path.join(bin, name), `#!/usr/bin/env bash\n${body}\n`);
     chmodSync(path.join(bin, name), 0o755);
   };
-  for (const name of Object.keys(host.runners)) {
+  for (const name of [...Object.keys(host.runners), ...(host.runnersWithoutUnit ?? [])]) {
     mkdirSync(path.join(runners, name, '_work/_temp'), { recursive: true });
     mkdirSync(path.join(runners, name, '_diag'), { recursive: true });
   }
@@ -120,9 +138,10 @@ function run(host: Host) {
       jobs: (host.github?.queuedJobs ?? [])
         .filter((job) => job.runId === runId)
         .map((job) => ({
-          run_id: job.runId,
+          run_id: job.reportedRunId === undefined ? job.runId : job.reportedRunId,
           status: 'queued',
-          created_at: isoSecondsAgo(job.minutesAgo * 60),
+          created_at:
+            job.createdAt === undefined ? isoSecondsAgo(job.minutesAgo * 60) : job.createdAt,
           labels: job.labels,
         })),
     });
@@ -140,6 +159,9 @@ function run(host: Host) {
       '  esac',
       '  shift',
       'done',
+      'if [ -n "${FAIL_URL:-}" ] && [[ "$url" == *"$FAIL_URL"* ]]; then',
+      '  echo \'{"message":"Server Error","status":"500"}\'; exit 1',
+      'fi',
       'case "$url" in',
       '  */actions/runners) file=runners.json ;;',
       '  */actions/runs\\?status=*) status="${url#*status=}"; file="runs-${status%%&*}.json" ;;',
@@ -169,6 +191,8 @@ function run(host: Host) {
       API: api,
       STARTED_AT: isoSecondsAgo((host.startedMinutesAgo ?? 7 * 24 * 60) * 60),
       ...(host.github ? { GH_TOKEN: 'test', RUNNER_REPO: 'owner/repo' } : {}),
+      ...(host.github?.failingEndpoint ? { FAIL_URL: host.github.failingEndpoint } : {}),
+      ...(host.stallMinutes === undefined ? {} : { RUNNER_STALL_MINUTES: host.stallMinutes }),
     },
   });
   return {
@@ -252,22 +276,77 @@ describe('runner-maintenance.sh', () => {
       assert.equal(warningsMentioning(result.calls, 101).length, 1);
     });
 
-    it('does not restart a runner that has a worker, or a job for other labels or one that has not waited long', () => {
+    it('does not restart a runner that has a local worker', () => {
       const result = run({
-        runners: {
-          'stand-ci-1': { active: true, listeners: 1, workers: 1 },
-          'stand-deploy': { active: true, listeners: 1 },
-        },
+        runners: { 'stand-deploy': { active: true, listeners: 1, workers: 1 } },
         diskPercent: 40,
         github: {
-          runners: [
-            deployRunner(),
-            deployRunner({ name: 'stand-ci-1', labels: ['self-hosted', 'squad-ci'] }),
-          ],
+          runners: [deployRunner()],
+          queuedJobs: [{ runId: 201, minutesAgo: 20, labels: ['self-hosted', 'squad-deploy'] }],
+        },
+      });
+      assert.deepEqual(restarts(result.calls), []);
+    });
+
+    it('does not restart a runner for a job that needs labels it lacks', () => {
+      const result = run({
+        runners: { 'stand-deploy': { active: true, listeners: 1 } },
+        diskPercent: 40,
+        github: {
+          runners: [deployRunner()],
+          queuedJobs: [{ runId: 211, minutesAgo: 20, labels: ['self-hosted', 'squad-ci'] }],
+        },
+      });
+      assert.deepEqual(restarts(result.calls), []);
+    });
+
+    it('does not restart a runner for a job that has not waited long enough', () => {
+      const result = run({
+        runners: { 'stand-deploy': { active: true, listeners: 1 } },
+        diskPercent: 40,
+        github: {
+          runners: [deployRunner()],
+          queuedJobs: [{ runId: 221, minutesAgo: 1, labels: ['self-hosted', 'squad-deploy'] }],
+        },
+      });
+      assert.deepEqual(restarts(result.calls), []);
+    });
+
+    it('does not take a job label that is a prefix of a runner label for a match', () => {
+      const result = run({
+        runners: { 'stand-deploy': { active: true, listeners: 1 } },
+        diskPercent: 40,
+        github: {
+          runners: [deployRunner()],
+          queuedJobs: [{ runId: 231, minutesAgo: 20, labels: ['self-hosted', 'squad'] }],
+        },
+      });
+      assert.deepEqual(restarts(result.calls), []);
+    });
+
+    it('restarts a runner once when several stalled jobs match it', () => {
+      const result = run({
+        runners: { 'stand-deploy': { active: true, listeners: 1 } },
+        diskPercent: 40,
+        github: {
+          runners: [deployRunner()],
           queuedJobs: [
-            { runId: 201, minutesAgo: 20, labels: ['self-hosted', 'squad-ci'] },
-            { runId: 202, minutesAgo: 1, labels: ['self-hosted', 'squad-deploy'] },
+            { runId: 241, minutesAgo: 20, labels: ['self-hosted', 'squad-deploy'] },
+            { runId: 242, minutesAgo: 30, labels: ['self-hosted', 'squad-deploy'] },
           ],
+        },
+      });
+      assert.equal(restarts(result.calls).length, 1);
+    });
+
+    it('skips a runner directory that has no systemd unit', () => {
+      const result = run({
+        runners: {},
+        runnersWithoutUnit: ['stand-deploy'],
+        diskPercent: 40,
+        github: {
+          runners: [deployRunner()],
+          queuedJobs: [{ runId: 251, minutesAgo: 20, labels: ['self-hosted', 'squad-deploy'] }],
         },
       });
       assert.deepEqual(restarts(result.calls), []);
@@ -328,6 +407,217 @@ describe('runner-maintenance.sh', () => {
       assert.equal(result.status, 0, result.output);
       assert.deepEqual(restarts(result.calls), []);
       assert.ok(!result.calls.some((call) => call.startsWith('logger')));
+    });
+
+    describe('when the GitHub API cannot be trusted', () => {
+      const stalledDeploy = (runId: number) => ({
+        runId,
+        minutesAgo: 20,
+        labels: ['self-hosted', 'squad-deploy'],
+      });
+      const skippedPass = (calls: string[]) =>
+        calls.filter((call) => call.startsWith('logger') && call.includes('user.warning'));
+
+      for (const [endpoint, failingEndpoint] of [
+        ['listing runners', '/actions/runners'],
+        ['listing queued runs', 'status=queued'],
+        ['listing in-progress runs', 'status=in_progress'],
+        ['listing the jobs of one run', '/runs/302/jobs'],
+      ] as const) {
+        it(`skips the whole pass and logs once when ${endpoint} fails`, () => {
+          const result = run({
+            runners: { 'stand-deploy': { active: true, listeners: 1 } },
+            diskPercent: 40,
+            github: {
+              runners: [deployRunner()],
+              queuedJobs: [stalledDeploy(301), stalledDeploy(302)],
+              failingEndpoint,
+            },
+          });
+          assert.equal(result.status, 0, result.output);
+          assert.deepEqual(restarts(result.calls), []);
+          assert.equal(skippedPass(result.calls).length, 1, result.calls.join('\n'));
+          assert.ok(
+            result.calls
+              .filter((call) => call.startsWith('gh '))
+              .at(-1)
+              ?.includes(failingEndpoint),
+            'no API call follows the failed one',
+          );
+          assert.ok(result.calls.includes('docker builder prune --force --keep-storage 30GB'));
+        });
+      }
+
+      it('ignores a job without a creation time', () => {
+        const result = run({
+          runners: { 'stand-deploy': { active: true, listeners: 1 } },
+          diskPercent: 40,
+          github: {
+            runners: [deployRunner()],
+            queuedJobs: [{ ...stalledDeploy(311), createdAt: null }],
+          },
+        });
+        assert.deepEqual(restarts(result.calls), []);
+        assert.deepEqual(warningsMentioning(result.calls, 311), []);
+      });
+
+      it('ignores a job whose creation time cannot be parsed', () => {
+        const result = run({
+          runners: { 'stand-deploy': { active: true, listeners: 1 } },
+          diskPercent: 40,
+          github: {
+            runners: [deployRunner()],
+            queuedJobs: [{ ...stalledDeploy(312), createdAt: 'not a time' }],
+          },
+        });
+        assert.deepEqual(restarts(result.calls), []);
+        assert.deepEqual(warningsMentioning(result.calls, 312), []);
+      });
+
+      it('ignores a job whose run id is not numeric', () => {
+        const result = run({
+          runners: { 'stand-deploy': { active: true, listeners: 1 } },
+          diskPercent: 40,
+          github: {
+            runners: [deployRunner()],
+            queuedJobs: [{ ...stalledDeploy(321), reportedRunId: 'abc' }],
+          },
+        });
+        assert.deepEqual(restarts(result.calls), []);
+        assert.deepEqual(warningsMentioning(result.calls, 321), []);
+      });
+
+      it('does not match a job that lists no labels', () => {
+        const result = run({
+          runners: { 'stand-deploy': { active: true, listeners: 1 } },
+          diskPercent: 40,
+          github: {
+            runners: [deployRunner()],
+            queuedJobs: [{ runId: 331, minutesAgo: 20, labels: [] }],
+          },
+        });
+        assert.deepEqual(restarts(result.calls), []);
+        assert.deepEqual(warningsMentioning(result.calls, 331), []);
+      });
+    });
+
+    describe('RUNNER_STALL_MINUTES', () => {
+      const queuedFor20Minutes = {
+        runners: [
+          {
+            name: 'stand-deploy',
+            status: 'online',
+            busy: false,
+            labels: ['self-hosted', 'squad-deploy'],
+          },
+        ],
+        queuedJobs: [{ runId: 341, minutesAgo: 20, labels: ['self-hosted', 'squad-deploy'] }],
+      };
+
+      it('falls back to 5 minutes and warns when it is not a number', () => {
+        const result = run({
+          runners: { 'stand-deploy': { active: true, listeners: 1 } },
+          diskPercent: 40,
+          stallMinutes: 'soon',
+          github: queuedFor20Minutes,
+        });
+        assert.deepEqual(restarts(result.calls), [
+          'systemctl restart actions-runner-stand-deploy.service',
+        ]);
+        assert.ok(
+          result.calls.some(
+            (call) => call.includes('user.warning') && call.includes('RUNNER_STALL_MINUTES'),
+          ),
+        );
+      });
+
+      // A job queued for 3 minutes is below the default of 5, so a restart means the bad value was
+      // honoured (0 or a wrapped negative number) instead of falling back.
+      const queuedFor3Minutes = {
+        runners: queuedFor20Minutes.runners,
+        queuedJobs: [{ runId: 342, minutesAgo: 3, labels: ['self-hosted', 'squad-deploy'] }],
+      };
+
+      const rejectedValues: Array<[string, string]> = [
+        ['zero', '0'],
+        ['zeros only', '000'],
+        ['seven digits', '1000000'],
+        ['nineteen digits that wrap to a positive number past the cap', '9999999999999999999'],
+        ['nineteen digits that wrap to a negative number', '9223372036854775808'],
+        ['twenty digits', '99999999999999999999'],
+        ['a minus sign', '-5'],
+        ['a plus sign', '+5'],
+        ['a decimal', '2.5'],
+      ];
+
+      for (const [label, value] of rejectedValues) {
+        it(`falls back to 5 minutes and warns for ${label}`, () => {
+          const result = run({
+            runners: { 'stand-deploy': { active: true, listeners: 1 } },
+            diskPercent: 40,
+            stallMinutes: value,
+            github: queuedFor3Minutes,
+          });
+          assert.deepEqual(restarts(result.calls), []);
+          assert.ok(
+            result.calls.some(
+              (call) => call.includes('user.warning') && call.includes('RUNNER_STALL_MINUTES'),
+            ),
+          );
+        });
+      }
+
+      it('still restarts after the default of 5 minutes when the value is rejected', () => {
+        const result = run({
+          runners: { 'stand-deploy': { active: true, listeners: 1 } },
+          diskPercent: 40,
+          stallMinutes: '0',
+          github: queuedFor20Minutes,
+        });
+        assert.deepEqual(restarts(result.calls), [
+          'systemctl restart actions-runner-stand-deploy.service',
+        ]);
+      });
+
+      for (const [value, expectedRestarts] of [
+        ['1', ['systemctl restart actions-runner-stand-deploy.service']],
+        ['3', ['systemctl restart actions-runner-stand-deploy.service']],
+        ['999999', []],
+      ] as const) {
+        it(`accepts ${value} without a warning`, () => {
+          const result = run({
+            runners: { 'stand-deploy': { active: true, listeners: 1 } },
+            diskPercent: 40,
+            stallMinutes: value,
+            github: queuedFor3Minutes,
+          });
+          assert.ok(!result.calls.some((call) => call.includes('RUNNER_STALL_MINUTES')));
+          assert.deepEqual(restarts(result.calls), expectedRestarts);
+        });
+      }
+
+      it('reads a value with a leading zero as decimal', () => {
+        const result = run({
+          runners: { 'stand-deploy': { active: true, listeners: 1 } },
+          diskPercent: 40,
+          stallMinutes: '08',
+          github: queuedFor20Minutes,
+        });
+        assert.deepEqual(restarts(result.calls), [
+          'systemctl restart actions-runner-stand-deploy.service',
+        ]);
+      });
+
+      it('honours a numeric value', () => {
+        const result = run({
+          runners: { 'stand-deploy': { active: true, listeners: 1 } },
+          diskPercent: 40,
+          stallMinutes: '30',
+          github: queuedFor20Minutes,
+        });
+        assert.deepEqual(restarts(result.calls), []);
+        assert.ok(!result.calls.some((call) => call.startsWith('logger')));
+      });
     });
 
     it('never calls the GitHub API without GH_TOKEN', () => {
