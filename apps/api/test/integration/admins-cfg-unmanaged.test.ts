@@ -3,6 +3,10 @@ import { players, roleSquadPermissions, roles, servers } from '@squad/db/schema'
 import { BEGIN_MARKER, END_MARKER, PANEL_CONFIGS_ROOT } from '@squad/shared-config';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  ADMINS_FILE_READ_TIMEOUT_MS,
+  UNMANAGED_ENTRIES_LIMIT,
+} from '../../src/lib/effective-admins.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   buildIntegrationApp,
@@ -74,6 +78,9 @@ async function seedPlayer(roleId?: string) {
 interface UnmanagedBody {
   file_observation: string;
   file_state: string | null;
+  unmanaged_groups_total: number;
+  unmanaged_admins_total: number;
+  unmanaged_truncated: boolean;
   unmanaged_groups: Array<{ name: string; permissions: string[]; comment: string | null }>;
   unmanaged_admins: Array<{
     id: string;
@@ -222,6 +229,67 @@ describe('GET /api/v1/servers/:id/admins/effective: entries outside the managed 
       bridge.fileRead = original as never;
     }
   });
+
+  it('lists the first entries of a huge file in file order and counts the rest', async () => {
+    const serverId = await seedServer();
+    const total = UNMANAGED_ENTRIES_LIMIT + 70_000;
+    const groups = Array.from(
+      { length: UNMANAGED_ENTRIES_LIMIT + 3 },
+      (_, i) => `Group=G${i}:kick`,
+    );
+    const admins = Array.from(
+      { length: total },
+      (_, i) => `Admin=${76_561_198_800_000_000n + BigInt(i)}:G0`,
+    );
+    h.bridge.files.set(
+      adminsCfgPath(serverId),
+      Buffer.from([...groups, ...admins, ''].join('\n'), 'utf-8'),
+    );
+
+    const body = await getAdmins(serverId);
+
+    expect(body.file_state).toBe('read');
+    expect(body.unmanaged_truncated).toBe(true);
+    expect(body.unmanaged_admins_total).toBe(total);
+    expect(body.unmanaged_groups_total).toBe(UNMANAGED_ENTRIES_LIMIT + 3);
+    expect(body.unmanaged_admins).toHaveLength(UNMANAGED_ENTRIES_LIMIT);
+    expect(body.unmanaged_groups).toHaveLength(UNMANAGED_ENTRIES_LIMIT);
+    expect(body.unmanaged_admins[0]?.id).toBe('76561198800000000');
+    expect(body.unmanaged_admins[0]?.permissions).toEqual(['kick']);
+  }, 60_000);
+
+  it('reports nothing cut for a small file', async () => {
+    const serverId = await seedServer();
+    h.bridge.files.set(
+      adminsCfgPath(serverId),
+      Buffer.from(`Group=Small:kick\nAdmin=${UNKNOWN_STEAM}:Small\n`, 'utf-8'),
+    );
+
+    expect(await getAdmins(serverId)).toMatchObject({
+      unmanaged_truncated: false,
+      unmanaged_groups_total: 1,
+      unmanaged_admins_total: 1,
+    });
+  });
+
+  it('calls a read that does not come back in time unreadable instead of holding the response', async () => {
+    const serverId = await seedServer();
+    const bridge = h.bridge as unknown as Record<string, (p: { path: string }) => Promise<unknown>>;
+    const original = bridge.fileRead;
+    bridge.fileRead = () => new Promise(() => undefined);
+    const startedAt = Date.now();
+    try {
+      expect(await getAdmins(serverId)).toMatchObject({
+        file_state: 'unreadable',
+        unmanaged_groups: [],
+        unmanaged_admins: [],
+        unmanaged_truncated: false,
+      });
+    } finally {
+      bridge.fileRead = original as never;
+    }
+    expect(Date.now() - startedAt).toBeLessThan(ADMINS_FILE_READ_TIMEOUT_MS + 2_000);
+  }, 15_000);
 
   it('does not read anything for an external server', async () => {
     const serverId = await seedServer('external');

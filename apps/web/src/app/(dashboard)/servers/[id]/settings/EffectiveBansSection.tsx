@@ -104,6 +104,10 @@ interface EffectiveBansResponse {
   /** Время первого чтения Bans.cfg сервера панелью; `null` — файл ещё не читали. */
   file_observed_since?: string | null;
   stale_fetch?: StaleFetch | null;
+  /** Сколько всего строк Bans.cfg «Не из панели» (с учётом не показанных). Нет поля у старого API. */
+  unmanaged_file_total?: number;
+  /** Строк Bans.cfg «Не из панели» больше, чем показано: список обрезан по самым новым. */
+  unmanaged_file_truncated?: boolean;
   bans: EffectiveBanRow[];
 }
 
@@ -270,7 +274,9 @@ function parseResponse(body: unknown): EffectiveBansResponse | null {
  * `expired_in_file`): их даёт чтение файла воркером config-sync; у внешнего сервера и пока файл
  * не прочитан там «неизвестно». Строка Bans.cfg сервера панели, которую не объясняет ни одна
  * запись журнала (правка вручную, другой инструмент, автокик за тимкилл), показана как «Не из
- * панели» с `file_line`; после удаления строки из файла у неё появляется `gone_at`. Бан, выданный в
+ * панели» с `file_line`; после удаления строки из файла у неё появляется `gone_at`. Таких строк
+ * показано не больше лимита API (самые новые), при обрезке над таблицей стоит предупреждение с
+ * числом строк в файле (`unmanaged_file_truncated`). Бан, выданный в
  * игре без источника логов, у внешнего сервера не виден. Список доступен пользователям с
  * `player:view`.
  *
@@ -408,6 +414,13 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
               <RequestErrorBanner
                 message={resource.errorMessage}
                 onRetry={() => void resource.refresh()}
+              />
+            ) : null}
+            {data?.unmanaged_file_truncated ? (
+              <InlineBanner
+                tone="warn"
+                title="Показана только часть строк Bans.cfg"
+                description={`В файле ${data.unmanaged_file_total ?? 'много'} строк, которых нет в журнале панели; в списке самые новые: ${bans.filter((ban) => ban.file_line).length}. Остальные в списке не показаны.`}
               />
             ) : null}
             {me === null || resource.loading ? (
