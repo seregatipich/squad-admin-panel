@@ -81,6 +81,17 @@ export interface StaleFetch {
   stale: boolean;
   /** Список не скачан на старте последнего матча (независимо от того, есть ли баны в списке). */
   overdue: boolean;
+  /**
+   * Панель может определить, пора ли игре скачивать список. При `false` значения `stale: false` и
+   * `overdue: false` ничего не говорят о сервере (отсутствует в ответе старого API).
+   */
+  assessable?: boolean;
+  /**
+   * Почему проверить нельзя: `no_match_data` — панель не знает о матчах сервера (нет источника
+   * логов), `match_start_too_old` — последний матч начался больше 3 часов назад (сервер
+   * остановлен или обновляется).
+   */
+  unassessable_reason?: 'no_match_data' | 'match_start_too_old' | null;
   last_fetched_at: string;
   age_seconds: number;
   /** Старт последнего матча сервера; `null` — данных о матчах нет. */
@@ -228,6 +239,13 @@ interface PendingAction {
   ban: EffectiveBanRow;
 }
 
+const UNASSESSABLE_REASON_TEXT = {
+  no_match_data:
+    'Панель не знает о матчах этого сервера (нет источника логов), поэтому не видит, когда игре пора скачивать список.',
+  match_start_too_old:
+    'Последний матч начался слишком давно (больше 3 часов назад): сервер остановлен или обновляется, поэтому скачивание не ожидается.',
+} as const;
+
 function parseResponse(body: unknown): EffectiveBansResponse | null {
   if (typeof body !== 'object' || body === null) return null;
   const value = body as Partial<EffectiveBansResponse>;
@@ -249,6 +267,11 @@ function parseResponse(body: unknown): EffectiveBansResponse | null {
  * предупреждение: при неудачном скачивании игра загружает 0 банов из списка (issue #196, S6).
  * Без таких банов предупреждения нет: терять нечего. Поведение бана не меняется.
  *
+ * Когда проверить скачивание нельзя (`stale_fetch.assessable === false`: у сервера нет данных о
+ * матчах или последний матч начался больше 3 часов назад) и в таблице есть бан, который
+ * держится только в списке, показано нейтральное сообщение: отсутствие предупреждения тогда не
+ * значит, что список скачивается.
+ *
  * Бан «Не из панели» можно принять в журнал («Принять в журнал», нужно `mod:ban_perm`): панель
  * создаёт запись о бане по строке лога, игре ничего не отправляется, а сама запись попадает в
  * опубликованный список банов. «Принять и снять» (дополнительно `mod:unban`) сразу откатывает
@@ -266,6 +289,7 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
   const data = resource.data;
   const bans = data?.bans ?? [];
   const staleFetch = data?.stale_fetch?.stale ? data.stale_fetch : null;
+  const unassessableFetch = data?.stale_fetch?.assessable === false ? data.stale_fetch : null;
   const listOnlyBans = bans.filter((ban) => ban.enforced_via === 'remote_list').length;
   const canAdopt = hasPermission(me, 'mod:ban_perm');
   const canRemove = canAdopt && hasPermission(me, 'mod:unban');
@@ -342,6 +366,13 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
                 tone="crit"
                 title="Игра не скачала список банов на старте матча"
                 description={`Последнее скачивание: ${formatDateTimeRu(staleFetch.last_fetched_at)} (${formatDurationRu(staleFetch.age_seconds)} назад)${staleFetch.latest_match_started_at ? `, а последний матч начался ${formatDateTimeRu(staleFetch.latest_match_started_at)}` : ''}. Игра скачивает список на старте каждого матча; если скачивание не удалось, она загрузила 0 банов из него. Баны, которые держатся только в списке панели, могут не действовать в этом матче (таких банов в таблице: ${listOnlyBans}). Проверьте, что адрес списка доступен игровому серверу.`}
+              />
+            ) : null}
+            {unassessableFetch && listOnlyBans > 0 ? (
+              <InlineBanner
+                tone="info"
+                title="Нельзя проверить, скачивает ли игра список банов"
+                description={`${UNASSESSABLE_REASON_TEXT[unassessableFetch.unassessable_reason ?? 'no_match_data']} Это не значит, что список скачивается: баны, которые держатся только в списке панели (таких банов в таблице: ${listOnlyBans}), могут не действовать, если игра не скачала список на старте матча.`}
               />
             ) : null}
             {data?.log_observation === 'none' ? (

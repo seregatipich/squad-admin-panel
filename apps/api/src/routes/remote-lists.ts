@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { buildBanlistEntries, formatRemoteBanList } from '../lib/banlist-publish.js';
 import { hitFixedWindow } from '../lib/fixed-window-rate-limit.js';
 import { computeEtag, ifNoneMatchHits } from '../lib/http-etag.js';
-import { isFetchFromServer } from '../lib/remote-list-fetch-source.js';
+import { classifyFetchSource } from '../lib/remote-list-fetch-source.js';
 import {
   hashRemoteListToken,
   mintRemoteListToken,
@@ -155,22 +155,37 @@ const remoteListsRoutes: FastifyPluginAsync = async (app) => {
 
       // A bound token's `last_fetched_at` is the evidence that the server pulls the list, so only
       // a fetch from the server's own address is recorded; a URL holder elsewhere gets the list
-      // but cannot make the panel believe the server pulls it. It is recorded after the list
+      // but cannot make the panel believe the server pulls. It is recorded after the list
       // rendered: a fetch the panel answered with a 500 delivered nothing, so it is no pull.
-      const countsAsPull =
-        token.serverId === null || (await isFetchFromServer(app.db, token.serverId, req.ip));
+      // An external server whose host is a name needs a DNS lookup to tell; the list is not held
+      // back for it (the game's fetch has its own timeout), the pull is recorded once it settles.
+      const source =
+        token.serverId === null
+          ? { counts: true }
+          : await classifyFetchSource(app.db, token.serverId, req.ip);
       const body =
         kind === 'admins' ? await renderAdminsList(app) : await renderBansList(app, token.serverId);
-      if (countsAsPull) {
-        await app.db
-          .update(remoteListTokens)
-          .set({ lastFetchedAt: new Date() })
-          .where(eq(remoteListTokens.id, token.id));
-      } else {
+      const recordFetch = async (counts: boolean) => {
+        if (counts) {
+          await app.db
+            .update(remoteListTokens)
+            .set({ lastFetchedAt: new Date() })
+            .where(eq(remoteListTokens.id, token.id));
+          return;
+        }
         req.log.info(
           { tokenId: token.id, serverId: token.serverId, clientIp: req.ip },
           'remote list fetched by a client that is not the bound server; not counted as a pull',
         );
+      };
+      if ('pending' in source) {
+        void source.pending
+          .then(recordFetch)
+          .catch((error: unknown) =>
+            req.log.error({ err: error, tokenId: token.id }, 'recording a remote list pull failed'),
+          );
+      } else {
+        await recordFetch(source.counts);
       }
       const etag = computeEtag(body);
       void reply.header('cache-control', 'private, no-cache');

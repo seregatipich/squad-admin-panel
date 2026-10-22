@@ -21,7 +21,9 @@ const adoptBody = z.object({
  * `loadEffectiveBans` for the sources and what the view cannot know), and the one write on it,
  * adopting an unmanaged ban into the ledger. The view also carries `stale_fetch`, the warning that
  * the server's game missed the list fetch of its latest match start (issue #196, S6) while bans
- * live only in the list: they may not be enforced in the current match. For a panel-hosted server
+ * live only in the list: they may not be enforced in the current match. `stale_fetch.assessable`
+ * is `false` (with `unassessable_reason`) when the panel cannot tell whether a fetch is due, so
+ * `stale: false` is then no evidence of a healthy server. For a panel-hosted server
  * each `Bans.cfg` ban also carries `line_in_file`, `gone_at` and `expired_in_file`, taken from the
  * file observation `config-sync` stores as `bans_cfg.changed` events; they are `null` (unknown)
  * for an external server, before the first observation and for a ban held by the remote list.
@@ -59,6 +61,8 @@ const serverEffectiveBansRoutes: FastifyPluginAsync = async (app) => {
         stale_fetch: staleness && {
           stale: staleness.stale,
           overdue: staleness.overdue,
+          assessable: staleness.assessable,
+          unassessable_reason: staleness.unassessableReason,
           last_fetched_at: staleness.lastFetchedAt.toISOString(),
           age_seconds: Math.floor(staleness.ageMs / 1000),
           latest_match_started_at: staleness.latestMatchStartedAt?.toISOString() ?? null,

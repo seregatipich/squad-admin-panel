@@ -208,6 +208,8 @@ describe('EffectiveBansSection', () => {
   const STALE_FETCH = {
     stale: true,
     overdue: true,
+    assessable: true,
+    unassessable_reason: null,
     last_fetched_at: '2026-10-21T08:00:00.000Z',
     age_seconds: 14_400,
     latest_match_started_at: '2026-10-21T11:40:00.000Z',
@@ -244,11 +246,61 @@ describe('EffectiveBansSection', () => {
     ).not.toBeInTheDocument();
   });
 
+  const NOT_ASSESSABLE_TITLE = 'Нельзя проверить, скачивает ли игра список банов';
+
+  it.each([
+    ['no_match_data', 'Панель не знает о матчах этого сервера'],
+    ['match_start_too_old', 'Последний матч начался слишком давно'],
+  ])(
+    'says it cannot check the list fetch (%s) while a ban lives only in the list',
+    async (reason, text) => {
+      body = {
+        ...(body as object),
+        stale_fetch: {
+          ...STALE_FETCH,
+          stale: false,
+          overdue: false,
+          assessable: false,
+          unassessable_reason: reason,
+          latest_match_started_at: reason === 'no_match_data' ? null : '2026-10-21T01:00:00.000Z',
+        },
+        bans: [{ ...BASE_BAN, enforced_via: 'remote_list', name: 'ListOnly' }],
+      };
+      await renderSection();
+      const banner = await screen.findByText(NOT_ASSESSABLE_TITLE);
+      expect(banner.parentElement?.textContent).toContain(text);
+      expect(banner.parentElement?.textContent).toContain('таких банов в таблице: 1');
+      expect(
+        screen.queryByText('Игра не скачала список банов на старте матча'),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it('does not say it cannot check the fetch when no ban lives only in the list', async () => {
+    body = {
+      ...(body as object),
+      stale_fetch: {
+        ...STALE_FETCH,
+        stale: false,
+        overdue: false,
+        assessable: false,
+        unassessable_reason: 'no_match_data',
+        latest_match_started_at: null,
+        list_only_bans: 0,
+      },
+      bans: [BASE_BAN],
+    };
+    await renderSection();
+    await screen.findByRole('table', { name: 'Действующие баны' });
+    expect(screen.queryByText(NOT_ASSESSABLE_TITLE)).not.toBeInTheDocument();
+  });
+
   it('shows no stale-fetch warning for a fetched start, a server it does not apply to or an old API', async () => {
     const fresh = {
       ...STALE_FETCH,
       stale: false,
       overdue: false,
+      assessable: true,
       last_fetched_at: '2026-10-21T11:50:00.000Z',
       age_seconds: 600,
     };
@@ -264,6 +316,7 @@ describe('EffectiveBansSection', () => {
       expect(
         screen.queryByText('Игра не скачала список банов на старте матча'),
       ).not.toBeInTheDocument();
+      expect(screen.queryByText(NOT_ASSESSABLE_TITLE)).not.toBeInTheDocument();
     }
   });
 

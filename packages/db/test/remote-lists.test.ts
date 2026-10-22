@@ -268,6 +268,8 @@ describeIfDb('stale ban-list fetch detection (#196, S6)', () => {
       expect(await loadBanListFetchStaleness(db, serverId, NOW)).toEqual({
         stale: true,
         overdue: true,
+        assessable: true,
+        unassessableReason: null,
         lastFetchedAt,
         ageMs: NOW.getTime() - lastFetchedAt.getTime(),
         latestMatchStartedAt: starts[0],
@@ -289,6 +291,8 @@ describeIfDb('stale ban-list fetch detection (#196, S6)', () => {
       expect(await loadBanListFetchStaleness(db, serverId, NOW)).toMatchObject({
         stale: false,
         overdue: false,
+        assessable: true,
+        unassessableReason: null,
       });
     });
   });
@@ -330,7 +334,11 @@ describeIfDb('stale ban-list fetch detection (#196, S6)', () => {
       const start = agoFromNow(5 * HOUR);
       const serverId = await serverWith(afterStart(start), [start], { runtime: 'external' });
 
-      expect((await loadBanListFetchStaleness(db, serverId, NOW))?.stale).toBe(false);
+      expect(await loadBanListFetchStaleness(db, serverId, NOW)).toMatchObject({
+        stale: false,
+        assessable: false,
+        unassessableReason: 'match_start_too_old',
+      });
     });
 
     it('does not flag a server whose last start is older than the pull window, even unfetched', async () => {
@@ -340,16 +348,32 @@ describeIfDb('stale ban-list fetch detection (#196, S6)', () => {
       expect(await loadBanListFetchStaleness(db, serverId, NOW)).toMatchObject({
         stale: false,
         overdue: false,
+        assessable: false,
+        unassessableReason: 'match_start_too_old',
       });
     });
 
-    it('gives no verdict for a server without any match data', async () => {
+    it('stays assessable at the edge of the pull window', async () => {
+      const start = agoFromNow(BAN_LIST_PULL_WINDOW_MS);
+      const serverId = await serverWith(agoFromNow(10 * HOUR), [start], { runtime: 'external' });
+
+      expect(await loadBanListFetchStaleness(db, serverId, NOW)).toMatchObject({
+        overdue: true,
+        assessable: true,
+        unassessableReason: null,
+      });
+    });
+
+    it('says it cannot judge a server without any match data, instead of reporting it healthy', async () => {
       const serverId = await serverWith(agoFromNow(10 * HOUR), [], { runtime: 'external' });
 
       expect(await loadBanListFetchStaleness(db, serverId, NOW)).toMatchObject({
         stale: false,
         overdue: false,
+        assessable: false,
+        unassessableReason: 'no_match_data',
         latestMatchStartedAt: null,
+        listOnlyBans: 1,
       });
     });
 

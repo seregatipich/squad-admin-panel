@@ -272,7 +272,9 @@ async function syncServerAdminsCfgLocked(
   // (§2.7.6) wants the operator to be alerted with a Force-sync button
   // rather than have the worker silently overwrite manual edits. Active
   // mutations (role.update, player.role.assign, …) and explicit
-  // force_sync requests still write.
+  // force_sync requests still write. Two exceptions write on a passive sweep too: a server that
+  // pulls the list, whose leftover segment is cleared whenever it is found (`pulledList`), and
+  // the refill of a segment that the cleanup emptied (`refillsCleanedSegment`).
   const needsWrite = pulledList
     ? hasDrift
     : opts.forceWrite || (!isPassiveCheck && hasDrift) || refillsCleanedSegment;
