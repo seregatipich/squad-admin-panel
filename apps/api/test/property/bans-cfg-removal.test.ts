@@ -24,10 +24,21 @@ interface GeneratedLine {
   id: string | null;
 }
 
-const lineForm = fc.record({
-  prefix: fc.constantFrom('', 'N/A ', 'Admin ', '[Mod] '),
-  banned: fc.constantFrom('', 'Banned:'),
-});
+// An admin name is written as typed, so it may hold a `//` (a URL clan tag); the game always writes
+// `Banned:` after it. Without the token a `//` in front of the id starts the comment.
+const lineForm = fc
+  .record({
+    prefix: fc.constantFrom(
+      '',
+      'N/A ',
+      'Admin ',
+      '[Mod] ',
+      'Tim//Admin ',
+      '[https://clan.example] ',
+    ),
+    banned: fc.constantFrom('', 'Banned:'),
+  })
+  .filter(({ prefix, banned }) => banned === 'Banned:' || !prefix.includes('//'));
 
 const banLine: fc.Arbitrary<GeneratedLine> = fc
   .record({

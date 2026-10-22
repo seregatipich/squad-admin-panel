@@ -33,6 +33,19 @@ describe('parseSquadBansCfg', () => {
     });
   });
 
+  it('keeps a ban whose admin name holds a `//`, with the admin and the reason', () => {
+    const { records, skipped } = parseSquadBansCfg(
+      'Tim//Admin Banned:76561198000000004:0 //cheating',
+    );
+    expect(skipped).toBe(0);
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      steamId64: '76561198000000004',
+      adminName: 'Tim//Admin',
+      reason: 'cheating',
+    });
+  });
+
   it('skips a malformed line and a non-17-digit SteamID64, counting them', () => {
     const text = ['not a ban line at all', 'Banned:12345:0', 'Banned:76561198000000004:0'].join(
       '\n',
