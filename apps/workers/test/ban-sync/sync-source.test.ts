@@ -185,6 +185,65 @@ describe('syncSource', () => {
     expect(report.error).toBe('fetch timed out');
   });
 
+  describe('a JSON record whose expires_at is a millisecond epoch', () => {
+    const temporaryBan = { ...activeBans(1)[0], expiresAt: new Date(1_893_456_000 * 1000) };
+    const body = (records: unknown[]) => ({
+      text: JSON.stringify(records),
+      bytes: 80,
+      durationMs: 5,
+    });
+
+    it('keeps the stored temporary ban, counts the record as skipped and logs the reason', async () => {
+      const warn = vi.fn();
+      const deps = makeDeps({
+        fetchBanList: vi.fn().mockResolvedValue(
+          body([
+            { steam_id64: temporaryBan.steamId64, expires_at: 1_893_456_000_000 },
+            { steam_id64: '76561198000000002', expires_at: 1_893_456_000 },
+          ]),
+        ),
+        loadExistingBans: vi.fn().mockResolvedValue([temporaryBan]),
+        log: { warn },
+      });
+
+      const report = await syncSource(deps, makeSource({ format: 'json_generic' }));
+
+      expect(report).toMatchObject({ ok: true, skipped: 1 });
+      const plan = vi.mocked(deps.applyMergePlan).mock.calls[0]?.[1];
+      expect(plan?.toRevokeIds).toEqual([]);
+      expect(plan?.toUpdate).toEqual([]);
+      expect(plan?.toInsert.map((ban) => ban.steamId64)).toEqual(['76561198000000002']);
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sourceId: 'source-1',
+          rejected: 1,
+          samples: [
+            expect.objectContaining({
+              steamId64: temporaryBan.steamId64,
+              rejection: expect.stringContaining('outside the years 1 to 9999'),
+            }),
+          ],
+        }),
+        expect.stringContaining('unusable expiry'),
+      );
+    });
+
+    it('fails the sync instead of revoking when every record is rejected', async () => {
+      const deps = makeDeps({
+        fetchBanList: vi
+          .fn()
+          .mockResolvedValue(body([{ steam_id64: temporaryBan.steamId64, expires_at: 1e12 }])),
+        loadExistingBans: vi.fn().mockResolvedValue([temporaryBan]),
+      });
+
+      const report = await syncSource(deps, makeSource({ format: 'json_generic' }));
+
+      expect(report.ok).toBe(false);
+      expect(report.error).toMatch(/none of the 1 rows parsed into a ban/);
+      expect(deps.applyMergePlan).not.toHaveBeenCalled();
+    });
+  });
+
   it('decrypts the auth header when present and passes it to fetchBanList', async () => {
     const deps = makeDeps();
     await syncSource(deps, makeSource({ authHeaderEncrypted: Buffer.from('blob') }));

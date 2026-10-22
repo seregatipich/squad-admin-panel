@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ParsedBan } from '../../src/ban-sync/adapters/index.js';
+import type { ParsedBan, RejectedBan } from '../../src/ban-sync/adapters/index.js';
 import type { ExistingBanRow } from '../../src/ban-sync/merge.js';
 import { planMerge } from '../../src/ban-sync/merge.js';
 
@@ -121,5 +121,61 @@ describe('planMerge', () => {
     const plan = planMerge([], [ban(), ban()]);
     expect(plan.toInsert).toHaveLength(1);
     expect(plan.skippedDuplicateKeys).toBe(1);
+  });
+
+  describe('records the source sent with an unusable expiry', () => {
+    const rejection = (overrides: Partial<RejectedBan> = {}): RejectedBan => ({
+      steamId64: '76561198000000001',
+      eosId: null,
+      issuedAt: null,
+      rejection: 'expires_at 1893456000000 is outside the years 1 to 9999 as unix seconds',
+      ...overrides,
+    });
+
+    it('keeps the stored ban: no revoke, no update, no insert', () => {
+      const plan = planMerge(
+        [existingRow({ expiresAt: new Date('2030-01-01T00:00:00.000Z') })],
+        [],
+        [rejection()],
+      );
+      expect(plan.toRevokeIds).toEqual([]);
+      expect(plan.toUpdate).toEqual([]);
+      expect(plan.toInsert).toEqual([]);
+    });
+
+    it('matches the stored row by the same key as the DB index, including issued_at', () => {
+      const issuedAt = new Date('2026-01-01T00:00:00.000Z');
+      const kept = planMerge([existingRow({ issuedAt })], [], [rejection({ issuedAt })]);
+      expect(kept.toRevokeIds).toEqual([]);
+      const otherIssuedAt = planMerge(
+        [existingRow({ issuedAt })],
+        [],
+        [rejection({ issuedAt: new Date('2026-02-01T00:00:00.000Z') })],
+      );
+      expect(otherIssuedAt.toRevokeIds).toEqual(['row-1']);
+    });
+
+    it('protects only the rejected identity: other absent rows are still revoked', () => {
+      const plan = planMerge(
+        [existingRow(), existingRow({ id: 'row-2', steamId64: '76561198000000002' })],
+        [],
+        [rejection()],
+      );
+      expect(plan.toRevokeIds).toEqual(['row-2']);
+    });
+
+    it('does not insert a ban that was never stored', () => {
+      const plan = planMerge([], [], [rejection()]);
+      expect(plan.toInsert).toEqual([]);
+    });
+
+    it('does not reinstate a revoked row', () => {
+      const plan = planMerge(
+        [existingRow({ revokedAt: new Date('2026-01-01T00:00:00.000Z') })],
+        [],
+        [rejection()],
+      );
+      expect(plan.toUpdate).toEqual([]);
+    });
   });
 });
