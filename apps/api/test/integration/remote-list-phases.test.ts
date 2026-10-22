@@ -902,6 +902,8 @@ describe('GET /api/v1/servers/:id/bans/effective', () => {
     type StaleFetch = {
       stale: boolean;
       overdue: boolean;
+      assessable: boolean;
+      unassessable_reason: 'no_match_data' | 'match_start_too_old' | null;
       last_fetched_at: string;
       age_seconds: number;
       latest_match_started_at: string | null;
@@ -963,7 +965,12 @@ describe('GET /api/v1/servers/:id/bans/effective', () => {
       await seedMatchStartsAgo(serverId, [10 * 60_000, 55 * 60_000]);
       await seedListOnlyBan(serverId);
 
-      expect(await staleFetchOf(serverId)).toMatchObject({ stale: false, overdue: false });
+      expect(await staleFetchOf(serverId)).toMatchObject({
+        stale: false,
+        overdue: false,
+        assessable: true,
+        unassessable_reason: null,
+      });
     });
 
     it('does not warn when no ban lives only in the list', async () => {
@@ -988,7 +995,27 @@ describe('GET /api/v1/servers/:id/bans/effective', () => {
       await seedMatchStartsAgo(serverId, [5 * HOUR, 6 * HOUR]);
       await seedListOnlyBan(serverId);
 
-      expect(await staleFetchOf(serverId)).toMatchObject({ stale: false, overdue: false });
+      expect(await staleFetchOf(serverId)).toMatchObject({
+        stale: false,
+        overdue: false,
+        assessable: false,
+        unassessable_reason: 'match_start_too_old',
+        list_only_bans: 1,
+      });
+    });
+
+    it('reports a server without any match data as not assessable instead of healthy', async () => {
+      const { serverId } = await runningServer('No Match Data', 6 * HOUR, 'external');
+      await seedListOnlyBan(serverId);
+
+      expect(await staleFetchOf(serverId)).toMatchObject({
+        stale: false,
+        overdue: false,
+        assessable: false,
+        unassessable_reason: 'no_match_data',
+        latest_match_started_at: null,
+        list_only_bans: 1,
+      });
     });
 
     it('is null when the check does not apply: not running, never fetched, no bound token', async () => {

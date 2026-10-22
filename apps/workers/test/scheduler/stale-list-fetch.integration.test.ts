@@ -36,6 +36,7 @@ const freshServerId = randomUUID();
 const stoppedServerId = randomUUID();
 const noListBansServerId = randomUUID();
 const stoppedExternalServerId = randomUUID();
+const noMatchDataServerId = randomUUID();
 const ruleIds = { warning: randomUUID(), critical: randomUUID(), other: randomUUID() };
 const disabledRuleId = randomUUID();
 const serverIds = [
@@ -44,6 +45,7 @@ const serverIds = [
   stoppedServerId,
   noListBansServerId,
   stoppedExternalServerId,
+  noMatchDataServerId,
 ];
 const playerIds: string[] = [];
 
@@ -130,6 +132,13 @@ beforeAll(async () => {
       status: 'running',
       runtime: 'external',
     },
+    {
+      id: noMatchDataServerId,
+      displayName: 'No match data',
+      slug: `no-match-data-${noMatchDataServerId}`,
+      status: 'running',
+      runtime: 'external',
+    },
   ]);
   await db.insert(remoteListTokens).values(
     [
@@ -138,6 +147,7 @@ beforeAll(async () => {
       [stoppedServerId, 55 * MINUTE],
       [noListBansServerId, 55 * MINUTE],
       [stoppedExternalServerId, 6 * HOUR],
+      [noMatchDataServerId, 6 * HOUR],
     ].map(([serverId, agoMs]) => ({
       id: randomUUID(),
       kind: 'bans',
@@ -158,7 +168,13 @@ beforeAll(async () => {
       ...startsAgo(noListBansServerId, 10 * MINUTE, 55 * MINUTE),
       ...startsAgo(stoppedExternalServerId, 5 * HOUR, 6 * HOUR),
     ]);
-  for (const serverId of [staleServerId, freshServerId, stoppedServerId, stoppedExternalServerId]) {
+  for (const serverId of [
+    staleServerId,
+    freshServerId,
+    stoppedServerId,
+    stoppedExternalServerId,
+    noMatchDataServerId,
+  ]) {
     await banThroughList(serverId, 'remote_list');
   }
   await banThroughList(noListBansServerId, 'bans_cfg');
@@ -234,6 +250,10 @@ describeIfDb('stale ban-list fetch tick (#196, S6)', () => {
 
   it('stays quiet for a stopped external server that the panel still shows as running', async () => {
     expect(await alertsFor(stoppedExternalServerId)).toEqual([]);
+  });
+
+  it('stays quiet for a server the panel cannot assess (no match data): not assessable is no alert', async () => {
+    expect(await alertsFor(noMatchDataServerId)).toEqual([]);
   });
 
   it('does not repeat the alert on the next tick of the same stale episode', async () => {
