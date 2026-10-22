@@ -6,6 +6,7 @@ Reads `roles`, `role_squad_permissions` (source of truth for permissions, one of
 
 - `audit_log`: `action_type` `admins_cfg.synced` / `admins_cfg.force_synced` / `admins_cfg.sync_failed`; chained `row_hash`. `context.reload` is `enqueued | skipped_rcon_disconnected | failed`. Payloads: [api.md](./api.md#output-audit_log-rows).
 - `events`: one `bans_cfg.changed` row per observed change of a panel-hosted server's `Bans.cfg` (`server_id` set, `actor_kind = 'system'`, `actor_id = 'config-sync'`, `version` 1; payload `{ baseline, added: [{ id, expiry_unix }], removed: [...], lines_total }`, schema `bansCfgChangedPayload` in `@squad/shared-types`). The first row of a server is the baseline. Idempotent on `(event_id, occurred_at)`; kept for the `events` retention (24 months by default). Folded by `loadBansCfgObservation`; no table of its own.
+- `events`: about one `bans_cfg.checkpoint` row a day per panel-hosted server, only the newest is kept (same actor and `version`; payload `{ baseline_at, present: [{ id, expiry_unix, seen_at }], gone: [{ id, expiry_unix, seen_at, gone_at }] }`, schema `bansCfgCheckpointPayload` in `@squad/shared-types`). `loadBansCfgObservation` starts its fold from it, so the observation outlives the retention drop of the oldest `bans_cfg.changed` rows.
 - `admins-cfg:status:<server_id>`: see [api.md](./api.md#output-admins-cfgstatusserver_id).
 - `rcon:commands:<server_id>`: `AdminReloadServerConfig` with `request_id=admins-cfg-sync:<outbox_id>`; a live server counts as applied only after an exact `ok=true` result.
 

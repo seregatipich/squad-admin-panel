@@ -56,12 +56,44 @@ function fileBridge(initial: string | null) {
   };
 }
 
+/** A bridge whose successive reads return the given bodies; the last body repeats. */
+function scriptedBridge(...bodies: string[]) {
+  let reads = 0;
+  return {
+    fileRead: vi.fn(async () => {
+      const content = bodies[Math.min(reads, bodies.length - 1)] ?? '';
+      reads += 1;
+      return { content };
+    }),
+  };
+}
+
 function observe(
   stand: ReturnType<typeof fileBridge>,
   now: Date,
   log: ReturnType<typeof logger> = logger(),
 ) {
-  return observeBansCfg({ db, bridge: stand.bridge, log: log as never }, serverId, now);
+  return observeBansCfg(
+    { db, bridge: stand.bridge, log: log as never, removalConfirmDelayMs: 0 },
+    serverId,
+    now,
+  );
+}
+
+function observeWith(bridge: ReturnType<typeof scriptedBridge>, now: Date) {
+  return observeBansCfg(
+    { db, bridge, log: logger() as never, removalConfirmDelayMs: 0 },
+    serverId,
+    now,
+  );
+}
+
+async function storedCheckpoints() {
+  return db
+    .select()
+    .from(events)
+    .where(and(eq(events.serverId, serverId), eq(events.kind, 'bans_cfg.checkpoint')))
+    .orderBy(asc(events.occurredAt));
 }
 
 async function storedChanges() {
@@ -232,5 +264,81 @@ describeIfDb('config-sync Bans.cfg observation', () => {
 
     stand.failWith(null);
     expect(await observe(stand, minutes(1))).toBe('baseline');
+  });
+
+  it('records no removal when a second read contradicts the first, as with a file read half-written', async () => {
+    const both = `Banned:${EOS}:0\nBanned:${OTHER_EOS}:0\n`;
+    await observe(fileBridge(both), minutes(0));
+
+    const bridge = scriptedBridge(`Banned:${OTHER_EOS}:0\n`, both);
+    expect(await observeWith(bridge, minutes(1))).toBe('unchanged');
+
+    expect(bridge.fileRead).toHaveBeenCalledTimes(2);
+    expect(await storedChanges()).toHaveLength(1);
+    expect((await loadBansCfgObservation(db, serverId)).gone).toEqual([]);
+  });
+
+  it('records a removal both reads agree on, at the time of the tick', async () => {
+    const both = `Banned:${EOS}:0\nBanned:${OTHER_EOS}:0\n`;
+    await observe(fileBridge(both), minutes(0));
+
+    const bridge = scriptedBridge(`Banned:${OTHER_EOS}:0\n`);
+    expect(await observeWith(bridge, minutes(1))).toBe('changed');
+
+    expect(bridge.fileRead).toHaveBeenCalledTimes(2);
+    expect((await loadBansCfgObservation(db, serverId)).gone).toEqual([
+      { id: EOS, expiryUnix: 0, seenAt: minutes(0), goneAt: minutes(1) },
+    ]);
+  });
+
+  it('reports the outcome of the second read when it fails', async () => {
+    const both = `Banned:${EOS}:0\nBanned:${OTHER_EOS}:0\n`;
+    await observe(fileBridge(both), minutes(0));
+
+    const bridge = {
+      fileRead: vi
+        .fn()
+        .mockResolvedValueOnce({ content: `Banned:${OTHER_EOS}:0\n` })
+        .mockRejectedValueOnce(new Error('bridge socket closed')),
+    };
+    expect(await observeWith(bridge as never, minutes(1))).toBe('unreadable');
+    expect(await storedChanges()).toHaveLength(1);
+  });
+
+  it('keeps the observation when the oldest events are dropped, through a daily checkpoint', async () => {
+    const stand = fileBridge(`Banned:${EOS}:0\nBanned:${OTHER_EOS}:0\n`);
+    await observe(stand, minutes(0));
+    stand.setContent(`Banned:${OTHER_EOS}:0\n`);
+    await observe(stand, minutes(7));
+    await observe(stand, minutes(25 * 60));
+
+    await db
+      .delete(events)
+      .where(and(eq(events.serverId, serverId), eq(events.kind, 'bans_cfg.changed')));
+
+    expect(await observe(stand, minutes(26 * 60))).toBe('unchanged');
+    expect(await loadBansCfgObservation(db, serverId)).toEqual({
+      baselineAt: minutes(0),
+      present: [{ id: OTHER_EOS, expiryUnix: 0, seenAt: minutes(0) }],
+      gone: [{ id: EOS, expiryUnix: 0, seenAt: minutes(0), goneAt: minutes(7) }],
+      checkpointAt: minutes(25 * 60),
+    });
+  });
+
+  it('writes one checkpoint a day and keeps only the newest', async () => {
+    const stand = fileBridge(`Banned:${EOS}:0\n`);
+    for (const tick of [0, 7, 60, 25 * 60, 26 * 60, 50 * 60]) {
+      await observe(stand, minutes(tick));
+    }
+
+    const checkpoints = await storedCheckpoints();
+    expect(checkpoints.map((checkpoint) => checkpoint.occurredAt)).toEqual([minutes(50 * 60)]);
+    expect(checkpoints[0]).toMatchObject({
+      serverId,
+      version: 1,
+      actorKind: 'system',
+      actorId: 'config-sync',
+    });
+    expect(validatePayload('bans_cfg.checkpoint', checkpoints[0]?.payload).ok).toBe(true);
   });
 });
