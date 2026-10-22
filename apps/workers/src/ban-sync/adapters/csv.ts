@@ -1,5 +1,10 @@
 import type { ParsedBan, ParseResult, RejectedBan } from './index.js';
-import { parseTimestamp, readExpiry, unixSecondsToDate } from './json-generic.js';
+import {
+  type ExpiryReading,
+  parseTimestamp,
+  readExpiry,
+  unixSecondsToDate,
+} from './json-generic.js';
 
 interface CsvColumns {
   steam_id64?: number | string;
@@ -100,6 +105,16 @@ function asDate(value: string | undefined): Date | null {
   return parseTimestamp(str);
 }
 
+/**
+ * Reads an `expires_at` cell: empty means no expiry and every digits-only cell is
+ * unix seconds whatever its length, as it always was in CSV (`issued_at` reads the
+ * same way); see {@link readExpiry} for the JSON rule, which differs for short digit strings.
+ */
+function readCsvExpiry(value: string | undefined): ExpiryReading {
+  const cell = asString(value);
+  return readExpiry(cell !== null && /^\d+$/.test(cell) ? Number(cell) : cell);
+}
+
 function columnIndex(column: number | string | undefined, header: string[] | null): number | null {
   if (column === undefined) return null;
   if (typeof column === 'number') return column;
@@ -157,7 +172,7 @@ export function parseCsv(text: string, parserConfig: Record<string, unknown> = {
       skipped++;
       continue;
     }
-    const expiry = expiresIdx !== null ? readExpiry(asString(fields[expiresIdx])) : null;
+    const expiry = expiresIdx !== null ? readCsvExpiry(fields[expiresIdx]) : null;
     if (expiry?.rejected) {
       skipped++;
       rejected.push({ steamId64, eosId, rejection: expiry.rejection });
