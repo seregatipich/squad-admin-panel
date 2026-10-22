@@ -71,8 +71,25 @@ describe('parseBanLine', () => {
     ['id glued to a longer digit run', `Banned:${STEAM}9:0`],
     ['id glued to a leading letter run', `Banned:x${STEAM}:0`],
     ['expiry beyond safe integers', `Banned:${STEAM}:99999999999999999999`],
+    ['an id-shaped token only inside the comment', `Banned:junk // ${STEAM}:5`],
+    ['an id-shaped token in the comment of a bare junk line', `junk //${EOS}:5`],
   ])('returns null for %s', (_label, line) => {
     expect(parseBanLine(line)).toBeNull();
+  });
+
+  it('reads the id before the comment, never one named inside it', () => {
+    const other = '76561198000000009';
+
+    expect(parseBanLine(`Banned:${STEAM}:0 // alt of ${other}:5`)).toMatchObject({
+      id: STEAM,
+      expiryUnix: 0,
+      comment: `alt of ${other}:5`,
+    });
+    expect(parseBanLine(`${EOS}:7 //${other}:5`)).toMatchObject({
+      id: EOS,
+      expiryUnix: 7,
+      comment: `${other}:5`,
+    });
   });
 
   it('keeps the raw prefix for bracketed text', () => {

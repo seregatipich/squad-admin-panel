@@ -35,7 +35,13 @@ const banLine: fc.Arbitrary<GeneratedLine> = fc
     id: fc.constantFrom(...ALL_IDS),
     upperCase: fc.boolean(),
     expiry: fc.constantFrom('0', '1791136110'),
-    comment: fc.constantFrom('', ' //cheat', ' // spaced reason'),
+    comment: fc.constantFrom(
+      '',
+      ' //cheat',
+      ' // spaced reason',
+      ' // alt of 76561198000000002:5',
+      ' //0002ffeeddccbbaa99887766554433cc:0 evading',
+    ),
   })
   .map(({ form, id, upperCase, expiry, comment }) => {
     const written = upperCase ? id.toUpperCase() : id;
@@ -46,7 +52,14 @@ const banLine: fc.Arbitrary<GeneratedLine> = fc
   });
 
 const fillerLine: fc.Arbitrary<GeneratedLine> = fc
-  .constantFrom('', '// a comment', '#hash', 'Banned:notanid:0 //junk', 'plain text')
+  .constantFrom(
+    '',
+    '// a comment',
+    '#hash',
+    'Banned:notanid:0 //junk',
+    'Banned:junk // 76561198000000001:5',
+    'plain text',
+  )
   .map((text) => ({ text, id: null }));
 
 const fileLines = fc.array(fc.oneof({ weight: 3, arbitrary: banLine }, fillerLine), {
