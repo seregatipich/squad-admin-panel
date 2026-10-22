@@ -33,6 +33,11 @@ describe('weaponFamily', () => {
     ['BP_M240H_WPMC_DoorGun', 'vehicle-gun'],
     ['BP_SancakRWS_MG3', 'vehicle-gun'],
     ['BP_EmplacedM2_Weapon_ACOG', 'vehicle-gun'],
+    ['BP_C16_C6', 'vehicle-gun'],
+    ['BP_C6_LUVW_Desert', 'vehicle-gun'],
+    ['BP_C6_Commander_Turret_Weapon', 'vehicle-gun'],
+    ['BP_PMV_Mag58_Weapon', 'vehicle-gun'],
+    ['BP_MRH90_Mag58', 'vehicle-gun'],
   ])('puts %s in the %s family', (weapon, family) => {
     expect(weaponFamily(weapon)).toBe(family);
   });
@@ -54,6 +59,52 @@ describe('weaponFamily', () => {
     'BP_Technical4Seater_Logi',
   ])('gives no glyph to %s, which has none on purpose', (weapon) => {
     expect(weaponFamily(weapon)).toBeNull();
+  });
+
+  // The blueprint dump files these under Items/MachineGuns (game-assets.md, "Generic family glyphs").
+  it.each([
+    'BP_C9A2',
+    'BP_C9A2_C79A2',
+    'BP_C9A2_Foregrip',
+    'BP_C9A2_Holo',
+    'BP_C6',
+    'BP_C6A1',
+    'BP_C6_Tripod',
+    'BP_Mag58',
+  ])('puts the infantry machine gun %s in the machine-gun family', (weapon) => {
+    expect(weaponFamily(weapon)).toBe('machine-gun');
+  });
+
+  it.each([
+    'BP_C8A3_M203_ET_UGL_HE',
+    'BP_M4M203_UGL_Smoke',
+    'BP_AK74GP25_UGL_Smoke_Red',
+    'BP_FNFAL_GL_HEAT',
+    'BP_FNFAL_GL_HEAT_Rifle',
+    'BP_M3MAAWS_Heat',
+    'BP_M3MDFSW_Heat',
+    'BP_M320_HE',
+    'BP_MGL_HE',
+  ])('puts the grenade or rocket launcher %s in the launcher family', (weapon) => {
+    expect(weaponFamily(weapon)).toBe('launcher');
+  });
+
+  it.each([
+    // The dump files both under Items/MachineGuns but draws them from the Rifles HUD
+    // folder (an M27 / G3 with another magazine): the dump itself is split.
+    'BP_HK416_SDO',
+    'BP_G3A3_Drum',
+    'BP_G3A3_Drum_Optic',
+  ])('gives no glyph to %s, whose kind the dump does not settle', (weapon) => {
+    expect(weaponFamily(weapon)).toBeNull();
+  });
+
+  it('keeps the rifles of the same families', () => {
+    expect(weaponFamily('BP_C7A2_C79A2')).toBe('rifle');
+    expect(weaponFamily('BP_C8A3_Ironsights_4mags')).toBe('rifle');
+    expect(weaponFamily('BP_HK416_Optic')).toBe('rifle');
+    expect(weaponFamily('BP_G3A3')).toBe('rifle');
+    expect(weaponFamily('BP_M4M203_Rifle')).toBe('rifle');
   });
 
   it('gives no glyph to a class that fits no family instead of guessing one', () => {
