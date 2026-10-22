@@ -309,7 +309,6 @@ describe('a numeric expires_at that is not a storable unix-seconds date', () => 
         {
           steamId64: STEAM,
           eosId: null,
-          issuedAt: null,
           rejection: expect.stringMatching(/^expires_at .* outside the years 1 to 9999/),
         },
       ]);
@@ -335,14 +334,82 @@ describe('a numeric expires_at that is not a storable unix-seconds date', () => 
     expect(result.rejected).toHaveLength(1);
   });
 
-  it("keeps the rejected record's issued_at so merge can match the stored row", () => {
-    const issuedAt = '2026-01-01T00:00:00.000Z';
-    const text = JSON.stringify([
-      { steam_id64: STEAM, issued_at: issuedAt, expires_at: 1893456000000 },
-      { steam_id64: GOOD_STEAM, expires_at: 1893456000 },
-    ]);
-    const { rejected } = parseJsonGeneric(text);
-    expect(rejected[0]?.issuedAt?.toISOString()).toBe(issuedAt);
+  describe('a digit-only string expires_at is read like the number (as the CSV adapter does)', () => {
+    const jsonBody = (expires: string) =>
+      JSON.stringify([
+        { steam_id64: STEAM, expires_at: expires },
+        { steam_id64: GOOD_STEAM, expires_at: 1893456000 },
+      ]);
+    const bmBody = (expires: string) =>
+      JSON.stringify({
+        data: [
+          { attributes: { identifiers: [{ type: 'steamID', identifier: STEAM }], expires } },
+          {
+            attributes: {
+              identifiers: [{ type: 'steamID', identifier: GOOD_STEAM }],
+              expires: 1893456000,
+            },
+          },
+        ],
+      });
+
+    it.each([
+      ['json_generic', jsonBody('1893456000000')],
+      ['json_generic', jsonBody(' 1893456000000 ')],
+      ['json_generic', jsonBody('253402300800')],
+      ['battlemetrics_json', bmBody('1893456000000')],
+    ])('%s: out-of-range digits are rejected, not read as a permanent ban', (format, text) => {
+      const result = parseBanList(format, text);
+
+      expect(result.records.map((record) => record.steamId64)).toEqual([GOOD_STEAM]);
+      expect(result.skipped).toBe(1);
+      expect(result.rejected).toEqual([
+        {
+          steamId64: STEAM,
+          eosId: null,
+          rejection: expect.stringMatching(/^expires_at .* outside the years 1 to 9999/),
+        },
+      ]);
+    });
+
+    it('names the string in the rejection, trimmed', () => {
+      const { rejected } = parseJsonGeneric(jsonBody(' 1893456000000 '));
+      expect(rejected[0]?.rejection).toBe(
+        'expires_at 1893456000000 is outside the years 1 to 9999 as unix seconds',
+      );
+    });
+
+    it('reads in-range digits as unix seconds instead of as a permanent ban', () => {
+      const json = parseJsonGeneric(
+        JSON.stringify([{ steam_id64: STEAM, expires_at: '1893456000' }]),
+      );
+      expect(json.rejected).toEqual([]);
+      expect(json.records[0]?.expiresAt).toEqual(new Date(1_893_456_000 * 1000));
+      const bm = parseBattlemetrics(bmBody('1893456000'));
+      expect(bm.records[0]?.expiresAt).toEqual(new Date(1_893_456_000 * 1000));
+    });
+
+    it('keeps reading a date string as a date and an unparseable string as no expiry', () => {
+      const json = parseJsonGeneric(
+        JSON.stringify([
+          { steam_id64: STEAM, expires_at: '2030-01-01T00:00:00Z' },
+          { steam_id64: GOOD_STEAM, expires_at: 'never' },
+        ]),
+      );
+      expect(json.records.map((record) => record.expiresAt)).toEqual([
+        new Date('2030-01-01T00:00:00.000Z'),
+        null,
+      ]);
+    });
+
+    it('keeps the CSV reading: digits are seconds, out of range is rejected', () => {
+      const csv = parseCsv(
+        `steam,issued,exp\n${STEAM},,1893456000000\n${GOOD_STEAM},,1893456000`,
+        csvConfig,
+      );
+      expect(csv.rejected).toHaveLength(1);
+      expect(csv.records[0]?.expiresAt).toEqual(new Date(1_893_456_000 * 1000));
+    });
   });
 
   it('still reads an absent, null or empty expiry as a permanent ban', () => {

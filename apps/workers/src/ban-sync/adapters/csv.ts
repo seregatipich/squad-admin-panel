@@ -1,10 +1,5 @@
 import type { ParsedBan, ParseResult, RejectedBan } from './index.js';
-import {
-  type ExpiryReading,
-  parseTimestamp,
-  readExpiry,
-  unixSecondsToDate,
-} from './json-generic.js';
+import { parseTimestamp, readExpiry, unixSecondsToDate } from './json-generic.js';
 
 interface CsvColumns {
   steam_id64?: number | string;
@@ -105,13 +100,6 @@ function asDate(value: string | undefined): Date | null {
   return parseTimestamp(str);
 }
 
-/** Reads an `expires_at` cell: empty means no expiry, digits are unix seconds (see {@link readExpiry}). */
-function readCsvExpiry(value: string | undefined): ExpiryReading {
-  const str = asString(value);
-  if (!str) return { rejected: false, expiresAt: null };
-  return readExpiry(/^\d+$/.test(str) ? Number(str) : str);
-}
-
 function columnIndex(column: number | string | undefined, header: string[] | null): number | null {
   if (column === undefined) return null;
   if (typeof column === 'number') return column;
@@ -169,11 +157,10 @@ export function parseCsv(text: string, parserConfig: Record<string, unknown> = {
       skipped++;
       continue;
     }
-    const issuedAt = issuedIdx !== null ? asDate(fields[issuedIdx]) : null;
-    const expiry = expiresIdx !== null ? readCsvExpiry(fields[expiresIdx]) : null;
+    const expiry = expiresIdx !== null ? readExpiry(asString(fields[expiresIdx])) : null;
     if (expiry?.rejected) {
       skipped++;
-      rejected.push({ steamId64, eosId, issuedAt, rejection: expiry.rejection });
+      rejected.push({ steamId64, eosId, rejection: expiry.rejection });
       continue;
     }
     records.push({
@@ -182,7 +169,7 @@ export function parseCsv(text: string, parserConfig: Record<string, unknown> = {
       nickname: nicknameIdx !== null ? asString(fields[nicknameIdx]) : null,
       reason: reasonIdx !== null ? asString(fields[reasonIdx]) : null,
       adminName: adminIdx !== null ? asString(fields[adminIdx]) : null,
-      issuedAt,
+      issuedAt: issuedIdx !== null ? asDate(fields[issuedIdx]) : null,
       expiresAt: expiry?.expiresAt ?? null,
       raw: { fields },
     });

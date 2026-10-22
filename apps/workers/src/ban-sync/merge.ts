@@ -60,6 +60,15 @@ function dedupKey(row: {
 }
 
 /**
+ * The identity a record names, `steam|eos`: `dedupKey` without `issued_at`.
+ * Used to match a stored ban against a rejected record, whose `issued_at` may be
+ * unreadable too and so cannot be part of the match.
+ */
+function identityKey(row: { steamId64: string | null; eosId: string | null }): string {
+  return `${row.steamId64 ?? ''}|${row.eosId ?? ''}`;
+}
+
+/**
  * Serializes a JSON value with object keys sorted at every depth, so two
  * values that differ only in key order compare equal. Needed because `raw`
  * is read back from a jsonb column, and Postgres does not keep the key order
@@ -98,9 +107,12 @@ function fieldsDiffer(existing: ExistingBanRow, incoming: ParsedBan): boolean {
  * `revoked_at` cleared via `toUpdate`.
  *
  * `rejected` are records the source did send but whose expiry could not be
- * read. They are neither inserted nor updated, and the stored row with the
- * same key is not revoked: the source still lists the ban, so its absence from
- * `incoming` says nothing about whether it was lifted.
+ * read. They are neither inserted nor updated, and no stored row with the same
+ * identity (`steam_id64`, `eos_id`) is revoked, whatever its `issued_at`: the
+ * source still lists the ban, so its absence from `incoming` says nothing about
+ * whether it was lifted. The match ignores `issued_at` because a source that
+ * writes `expires_at` in milliseconds usually writes `issued_at` the same way,
+ * which reads as no date and would never equal the stored one.
  */
 export function planMerge(
   existing: ExistingBanRow[],
@@ -143,11 +155,13 @@ export function planMerge(
     }
   }
 
-  const rejectedKeys = new Set(rejected.map(dedupKey));
+  const rejectedIdentities = new Set(rejected.map(identityKey));
   const toRevokeIds = existing
     .filter(
       (row) =>
-        row.revokedAt === null && !seenKeys.has(dedupKey(row)) && !rejectedKeys.has(dedupKey(row)),
+        row.revokedAt === null &&
+        !seenKeys.has(dedupKey(row)) &&
+        !rejectedIdentities.has(identityKey(row)),
     )
     .map((row) => row.id);
 

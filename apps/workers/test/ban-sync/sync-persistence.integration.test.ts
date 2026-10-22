@@ -385,6 +385,51 @@ describeIfDbAndRedis('ban-sync failure bookkeeping against Postgres and Redis', 
       );
     });
 
+    it('keeps a stored dated ban when its JSON issued_at and expires_at both turn into milliseconds', async () => {
+      const sourceId = await createSource({ format: 'json_generic' });
+      const firstBody = JSON.stringify([
+        { steam_id64: '76561198000000001', issued_at: 1_700_000_000, expires_at: 1_893_456_000 },
+        { steam_id64: '76561198000000003' },
+      ]);
+      const secondBody = JSON.stringify([
+        {
+          steam_id64: '76561198000000001',
+          issued_at: 1_700_000_000_000,
+          expires_at: 1_893_456_000_000,
+        },
+        { steam_id64: '76561198000000003' },
+      ]);
+      const fetchBanList = vi
+        .fn()
+        .mockResolvedValueOnce({ text: firstBody, bytes: firstBody.length, durationMs: 3 })
+        .mockResolvedValueOnce({ text: secondBody, bytes: secondBody.length, durationMs: 3 });
+      const tick = buildTick({ fetchBanList });
+      const base = Date.now();
+
+      await tick.run(new Date(base + 2 * 3_600_000));
+      await tick.run(new Date(base + 4 * 3_600_000));
+
+      const stored = await db
+        .select({
+          steamId64: externalBans.steamId64,
+          issuedAt: externalBans.issuedAt,
+          expiresAt: externalBans.expiresAt,
+          revokedAt: externalBans.revokedAt,
+        })
+        .from(externalBans)
+        .where(eq(externalBans.sourceId, sourceId))
+        .orderBy(externalBans.steamId64);
+      expect(stored).toEqual([
+        {
+          steamId64: '76561198000000001',
+          issuedAt: new Date(1_700_000_000 * 1000),
+          expiresAt: new Date(1_893_456_000 * 1000),
+          revokedAt: null,
+        },
+        { steamId64: '76561198000000003', issuedAt: null, expiresAt: null, revokedAt: null },
+      ]);
+    });
+
     it('lists only enabled sources and backs a failed one off for the cooldown of its new streak', async () => {
       const enabledId = await createSource({ consecutiveFailures: 2 });
       const disabledId = await createSource({ enabled: false });

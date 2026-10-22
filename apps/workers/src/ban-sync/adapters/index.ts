@@ -19,12 +19,12 @@ export interface ParsedBan {
  * (a numeric value outside the years 1 to 9999 as unix seconds, typically a
  * millisecond epoch). It is not imported, since reading it as "no expiry" would
  * turn a temporary ban permanent, and the ban already stored for it is left as
- * it is (see `planMerge`). Counted in `ParseResult.skipped`.
+ * it is (see `planMerge`, which matches stored bans on `steamId64` and `eosId`
+ * alone). Counted in `ParseResult.skipped`.
  */
 export interface RejectedBan {
   steamId64: string | null;
   eosId: string | null;
-  issuedAt: Date | null;
   /** Why the record was rejected, e.g. `expires_at 1893456000000 is outside the years 1 to 9999 as unix seconds`. */
   rejection: string;
 }
