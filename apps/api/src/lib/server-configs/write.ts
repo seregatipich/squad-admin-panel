@@ -108,8 +108,8 @@ export class ConfigDiskUnreadableError extends Error {
  * `reload` outcome.
  *
  * `opts.baseSha256` is the lost-update guard: the digest of the on-disk bytes the caller's content
- * was derived from, compared inside the lock; the loser gets {@link ConfigStaleBaseError} and
- * nothing is written.
+ * was derived from, or `null` when the caller saw no file; it is compared inside the lock and the
+ * loser gets {@link ConfigStaleBaseError} with nothing written. `undefined` skips the check.
  *
  * `Rcon.cfg`: a masked `Password=` line is replaced with the panel's password before the disk
  * write, the history row keeps the masked rendering, and its `sha256` is the digest of the bytes
@@ -118,8 +118,8 @@ export class ConfigDiskUnreadableError extends Error {
  * Also used by the unban flow (`Bans.cfg`).
  *
  * @throws {ConfigServerNotFoundError} 404 when the server is unknown or deleted.
- * @throws {ConfigStaleBaseError} 409 when `opts.baseSha256` is set and the file
- *   on disk no longer has that digest.
+ * @throws {ConfigStaleBaseError} 409 when `opts.baseSha256` is not `undefined` and the file
+ *   on disk no longer has that digest (or, for `null`, exists).
  * @throws {ConfigDiskUnreadableError} 503 when the pre-write read of the file fails for any reason
  *   other than "file not found"; nothing is written.
  * @throws {RconPasswordUnavailableError} 422 when a masked `Rcon.cfg` has no
@@ -135,7 +135,7 @@ export async function writeVersion(
   message: string | null,
   authorPlayerId: string | null,
   authorIp: string | null,
-  opts?: { force?: boolean; baseSha256?: string },
+  opts?: { force?: boolean; baseSha256?: string | null },
 ) {
   // `content` may carry the masked RCON password (editor round-trip or masked history row). The
   // disk gets the real bytes and the sha describes them; the history row keeps the masked
@@ -237,7 +237,7 @@ async function persistVersion(
   message: string | null,
   authorPlayerId: string | null,
   authorIp: string | null,
-  opts?: { force?: boolean; baseSha256?: string },
+  opts?: { force?: boolean; baseSha256?: string | null },
 ) {
   const live = await db
     .select({ id: servers.id })
@@ -246,7 +246,7 @@ async function persistVersion(
     .limit(1);
   if (live.length === 0) throw new ConfigServerNotFoundError();
 
-  if (opts?.baseSha256) {
+  if (opts?.baseSha256 !== undefined) {
     let diskSha256: string | null = null;
     try {
       const onDisk = await app.bridge.fileRead({ path: configPath(serverId, name) });
