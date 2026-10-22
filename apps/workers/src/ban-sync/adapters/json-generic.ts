@@ -54,6 +54,11 @@ export function unixSecondsToDate(seconds: number): Date | null {
   return new Date(seconds * 1000);
 }
 
+/** A string of unix seconds, e.g. `1893456000`. */
+const DIGITS_ONLY = /^\d+$/;
+/** Digits of an out-of-range string quoted in a rejection reason, so a pathological value cannot bloat the log. */
+const MAX_SHOWN_DIGITS = 40;
+
 /** How an `expires_at` value was read: as a date (`null` = no expiry, a permanent ban), or not at all. */
 export type ExpiryReading =
   | { rejected: false; expiresAt: Date | null }
@@ -68,18 +73,29 @@ export type ExpiryReading =
  * to 9999 (a millisecond epoch, a garbage value) must therefore not fall back to
  * null, or a temporary ban would silently become permanent.
  *
- * @param value - The raw field: a number of unix seconds, a timestamp string, or nothing.
+ * A digits-only string is read as the number it spells, as the CSV adapter does for
+ * a cell: `"1893456000000"` is as much a millisecond epoch as `1893456000000`, and
+ * `parseTimestamp` cannot read either form (it gives null, a permanent ban).
+ *
+ * @param value - The raw field: a number of unix seconds, a digits-only string of
+ *   them, a timestamp string, or nothing.
  * @returns the reading; `rejected` carries the reason for an out-of-range number.
- *   Strings go through {@link parseTimestamp}, and a string that does not parse
- *   still reads as no expiry.
+ *   Any other string goes through {@link parseTimestamp}, and one that does not
+ *   parse still reads as no expiry.
  */
 export function readExpiry(value: unknown): ExpiryReading {
-  if (typeof value !== 'number') return { rejected: false, expiresAt: asDate(value) };
-  const expiresAt = unixSecondsToDate(value);
+  const trimmed = typeof value === 'string' ? value.trim() : null;
+  const isDigitsOnly = trimmed !== null && DIGITS_ONLY.test(trimmed);
+  if (typeof value !== 'number' && !isDigitsOnly) {
+    return { rejected: false, expiresAt: asDate(value) };
+  }
+  const seconds = typeof value === 'number' ? value : Number(trimmed);
+  const expiresAt = unixSecondsToDate(seconds);
   if (!expiresAt) {
+    const shown = typeof value === 'number' ? value : String(trimmed).slice(0, MAX_SHOWN_DIGITS);
     return {
       rejected: true,
-      rejection: `expires_at ${value} is outside the years 1 to 9999 as unix seconds`,
+      rejection: `expires_at ${shown} is outside the years 1 to 9999 as unix seconds`,
     };
   }
   return { rejected: false, expiresAt };
@@ -186,9 +202,8 @@ function recordToParsedBan(record: unknown, fields: FieldPaths): ParsedBan | Rej
   const eosId = asString(resolvePath(record, merged.eos_id));
   if (!steamId64 && !eosId) return null;
 
-  const issuedAt = asDate(resolvePath(record, merged.issued_at));
   const expiry = readExpiry(resolvePath(record, merged.expires_at));
-  if (expiry.rejected) return { steamId64, eosId, issuedAt, rejection: expiry.rejection };
+  if (expiry.rejected) return { steamId64, eosId, rejection: expiry.rejection };
 
   return {
     steamId64,
@@ -196,7 +211,7 @@ function recordToParsedBan(record: unknown, fields: FieldPaths): ParsedBan | Rej
     nickname: asString(resolvePath(record, merged.nickname)),
     reason: asString(resolvePath(record, merged.reason)),
     adminName: asString(resolvePath(record, merged.admin_name)),
-    issuedAt,
+    issuedAt: asDate(resolvePath(record, merged.issued_at)),
     expiresAt: expiry.expiresAt,
     raw: record,
   };

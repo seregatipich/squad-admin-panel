@@ -52,11 +52,10 @@ function extractOne(record: unknown, fields: FieldPaths): ParsedBan | RejectedBa
     : findIdentifier(record, 'eosID');
   if (!steamId64 && !eosId) return null;
 
-  const issuedAt = asDate(resolvePath(record, fields.issued_at ?? DEFAULT_FIELDS.issued_at ?? ''));
   const expiry = readExpiry(
     resolvePath(record, fields.expires_at ?? DEFAULT_FIELDS.expires_at ?? ''),
   );
-  if (expiry.rejected) return { steamId64, eosId, issuedAt, rejection: expiry.rejection };
+  if (expiry.rejected) return { steamId64, eosId, rejection: expiry.rejection };
 
   return {
     steamId64,
@@ -66,7 +65,7 @@ function extractOne(record: unknown, fields: FieldPaths): ParsedBan | RejectedBa
       : findIdentifier(record, 'name'),
     reason: asString(resolvePath(record, fields.reason ?? DEFAULT_FIELDS.reason ?? '')),
     adminName: asString(resolvePath(record, fields.admin_name ?? DEFAULT_FIELDS.admin_name ?? '')),
-    issuedAt,
+    issuedAt: asDate(resolvePath(record, fields.issued_at ?? DEFAULT_FIELDS.issued_at ?? '')),
     expiresAt: expiry.expiresAt,
     raw: record,
   };
