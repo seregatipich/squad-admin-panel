@@ -12,7 +12,8 @@
  * - `Banned:<id>:<unix-expiry>` without prefix or comment,
  * - the bare form `<id>:<unix-expiry> //<reason>` documented in the shipped `RemoteBanListHosts.cfg`.
  *
- * Expiry `0` means permanent.
+ * Expiry `0` means permanent. A `//` starts the comment: the id and expiry are read only from the
+ * text before it, so a ban reason that holds an id-shaped token (`//alt of <id>:5`) is never a ban.
  */
 
 /** Which identifier a ban line carries: a 17-digit SteamID64 or a 32-hex EOS id. */
@@ -34,10 +35,11 @@ export interface ParsedBanLine {
   comment: string | null;
 }
 
-// Optional prefix, optional "Banned:", the id (not glued to other alphanumerics), ":<unix>", and an
-// optional "// comment" trailer.
+// Optional prefix, optional "Banned:", the id (not glued to other alphanumerics) and ":<unix>". It is
+// matched against the text before the `//` trailer only, so an id-shaped token in a ban reason is
+// never read as a ban.
 const BAN_LINE_PATTERN =
-  /^(?<prefix>.*?)(?:Banned:)?(?<id>(?<![0-9A-Za-z])(?:\d{17}|[0-9A-Fa-f]{32})(?![0-9A-Za-z])):(?<expiry>\d+)\s*(?:\/\/\s*(?<comment>.*))?$/;
+  /^(?<prefix>.*?)(?:Banned:)?(?<id>(?<![0-9A-Za-z])(?:\d{17}|[0-9A-Fa-f]{32})(?![0-9A-Za-z])):(?<expiry>\d+)\s*$/;
 
 function adminNameOf(prefix: string): string | null {
   const bracketed = prefix.match(/^[[(](.+)[\])]$/);
@@ -57,10 +59,14 @@ export function parseBanLine(line: string): ParsedBanLine | null {
   const trimmed = line.trim();
   if (trimmed === '' || trimmed.startsWith('//') || trimmed.startsWith('#')) return null;
 
-  const match = trimmed.match(BAN_LINE_PATTERN);
+  const commentStart = trimmed.indexOf('//');
+  const body = commentStart === -1 ? trimmed : trimmed.slice(0, commentStart);
+  const comment = commentStart === -1 ? '' : trimmed.slice(commentStart + 2).trim();
+
+  const match = body.match(BAN_LINE_PATTERN);
   if (!match) return null;
-  // `prefix`, `id` and `expiry` take part in every match; only `comment` is optional.
-  const groups = match.groups as { prefix: string; id: string; expiry: string; comment?: string };
+  // `prefix`, `id` and `expiry` take part in every match.
+  const groups = match.groups as { prefix: string; id: string; expiry: string };
 
   const expiryUnix = Number(groups.expiry);
   if (!Number.isSafeInteger(expiryUnix)) return null;
@@ -72,7 +78,7 @@ export function parseBanLine(line: string): ParsedBanLine | null {
     expiryUnix,
     prefix,
     adminName: adminNameOf(prefix),
-    comment: groups.comment?.trim() || null,
+    comment: comment || null,
   };
 }
 
