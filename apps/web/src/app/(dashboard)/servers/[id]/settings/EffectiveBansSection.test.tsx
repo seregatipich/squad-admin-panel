@@ -24,6 +24,20 @@ const UNMANAGED_BAN = {
   last_join_refused_at: null,
 };
 
+const FILE_LINE_BAN = {
+  ...UNMANAGED_BAN,
+  observation_event_id: null,
+  observed_admin_label: null,
+  file_line: { id: '0002d8c200e54d8f8ec2706a6af59a9f', expiry_unix: 1_792_000_000 },
+  name: 'HandWritten',
+  issued_at: '2026-10-21T09:00:00.000Z',
+  expires_at: '2026-10-14T00:00:00.000Z',
+  observed_at: '2026-10-21T09:00:00.000Z',
+  line_in_file: true,
+  gone_at: null,
+  expired_in_file: false,
+};
+
 const BASE_BAN = {
   provenance: 'panel',
   enforced_via: 'bans_cfg',
@@ -167,6 +181,33 @@ describe('EffectiveBansSection', () => {
         { file_observed_since: null },
       );
       expect(within(unobserved).getByText('неизвестно')).toBeInTheDocument();
+    });
+
+    it('shows a Bans.cfg line nobody explains as not from the panel, with the line present', async () => {
+      body = {
+        ...(body as object),
+        file_observation: 'container',
+        file_observed_since: '2026-10-20T00:00:00.000Z',
+        bans: [FILE_LINE_BAN],
+      };
+      await renderSection();
+      const table = await screen.findByRole('table', { name: 'Действующие баны' });
+      const row = within(table).getByText('HandWritten').closest('tr') as HTMLElement;
+      expect(within(row).getByText('Не из панели')).toBeInTheDocument();
+      expect(within(row).getByText('Есть')).toBeInTheDocument();
+    });
+
+    it('shows when such a line was removed from the file', async () => {
+      body = {
+        ...(body as object),
+        file_observation: 'container',
+        file_observed_since: '2026-10-20T00:00:00.000Z',
+        bans: [{ ...FILE_LINE_BAN, line_in_file: false, gone_at: '2026-10-21T10:30:00.000Z' }],
+      };
+      await renderSection();
+      const table = await screen.findByRole('table', { name: 'Действующие баны' });
+      const row = within(table).getByText('HandWritten').closest('tr') as HTMLElement;
+      expect(within(row).getByText(/^Пропала /)).toBeInTheDocument();
     });
 
     it('shows nothing for a ban the published list holds', async () => {
@@ -362,6 +403,62 @@ describe('EffectiveBansSection', () => {
       await renderSection();
       const table = await screen.findByRole('table', { name: 'Действующие баны' });
       expect(within(table).queryByRole('button')).toBeNull();
+    });
+
+    describe('from a Bans.cfg line', () => {
+      beforeEach(() => {
+        body = {
+          ...(body as object),
+          file_observation: 'container',
+          bans: [FILE_LINE_BAN],
+        };
+      });
+
+      it('adopts the line by its id and expiry, saying the line is the source', async () => {
+        await renderSection();
+        const table = await screen.findByRole('table', { name: 'Действующие баны' });
+        const row = within(table).getByText('HandWritten').closest('tr') as HTMLElement;
+        await act(async () => {
+          fireEvent.click(within(row).getByRole('button', { name: 'Принять в журнал' }));
+        });
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByText(/по строке Bans\.cfg/)).toBeInTheDocument();
+        expect(posts).toEqual([]);
+
+        await act(async () => {
+          fireEvent.click(within(dialog).getByRole('button', { name: 'Принять в журнал' }));
+        });
+        expect(posts).toEqual([
+          {
+            url: ADOPT_PATH,
+            body: {
+              file_line: { id: '0002d8c200e54d8f8ec2706a6af59a9f', expiry_unix: 1_792_000_000 },
+              reason: 'Принят из Bans.cfg сервера (строки без записи в журнале)',
+            },
+          },
+        ]);
+        expect(
+          await screen.findByText('Бан игрока HandWritten принят в журнал.'),
+        ).toBeInTheDocument();
+      });
+
+      it('does not offer adoption for a line that left the file', async () => {
+        body = {
+          ...(body as object),
+          bans: [{ ...FILE_LINE_BAN, line_in_file: false, gone_at: '2026-10-21T10:30:00.000Z' }],
+        };
+        await renderSection();
+        const table = await screen.findByRole('table', { name: 'Действующие баны' });
+        expect(within(table).queryByRole('button')).toBeNull();
+      });
+
+      it('says why a line of a player the panel has not seen cannot be adopted', async () => {
+        body = { ...(body as object), bans: [{ ...FILE_LINE_BAN, player_id: null }] };
+        await renderSection();
+        const table = await screen.findByRole('table', { name: 'Действующие баны' });
+        expect(within(table).queryByRole('button')).toBeNull();
+        expect(within(table).getByText('игрок неизвестен панели')).toBeInTheDocument();
+      });
     });
 
     it('sends nothing until the dialog is confirmed, and says the ban reaches the published list', async () => {

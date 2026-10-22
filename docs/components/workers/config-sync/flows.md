@@ -31,7 +31,7 @@ Read-only; issue #196. For each active (`container`, not deleted) server `observ
 - Same lines: stores nothing, however the text changed.
 - File missing (`not_found`): nothing is stored, so a file that is briefly absent does not read as every ban lifted. Bridge failure: nothing is stored, `Bans.cfg observation read failed` is logged at `warn`, the next tick retries.
 
-The event is written to `events` only (actor `system` / `config-sync`, `version` 1), not published to Redis. The sweep takes no admins lock and no backoff; one failing server is logged (`Bans.cfg observation failed`) and the sweep goes on.
+The event is written to `events` only (actor `system` / `config-sync`, `version` 1), not published to Redis. The API reads these events to list a line that no ledger row explains as an `unmanaged` ban within one interval of its appearance and to set `gone_at` when it is removed ([Bans.cfg lines nobody explains](../../../operations/remote-lists.md#banscfg-lines-nobody-explains)); the worker needs nothing extra for that. The sweep takes no admins lock and no backoff; one failing server is logged (`Bans.cfg observation failed`) and the sweep goes on.
 
 ## Drift detection (every `ADMINS_CFG_DRIFT_INTERVAL_MS`)
 

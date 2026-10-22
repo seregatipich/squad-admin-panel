@@ -12,6 +12,7 @@ import {
 import { isBanInForce, resolveBanExpiry } from '@squad/shared-config';
 import { banObservedPayload } from '@squad/shared-types';
 import { and, desc, eq, gte, inArray, isNull, max, sql } from 'drizzle-orm';
+import { loadUnmanagedFileBans } from './unmanaged-file-bans.js';
 
 /** How far back the game's own log lines (`ban.observed`, `ban.join_refused`) are read. */
 export const EFFECTIVE_BANS_OBSERVATION_DAYS = 90;
@@ -32,8 +33,10 @@ export const EXPIRY_TOLERANCE_MS = 5_000;
  * - `mismatch`: the game logged the ban, but with an expiry that differs from the ledger's by more
  *   than {@link EXPIRY_TOLERANCE_MS} (or one is permanent and the other is not). The ledger is not
  *   changed; the operator decides which side is right.
- * - `unmanaged`: the game logged a ban that no ledger row explains (an in-game admin, another
- *   tool). The panel did not write it and does not publish it until an operator adopts it.
+ * - `unmanaged`: a ban that no ledger row explains (an in-game admin, another tool, a hand edit,
+ *   the game's automatic kick): the game logged it, or, on a panel-hosted server, a `Bans.cfg`
+ *   line shows it. The panel did not write it and does not publish it until an operator adopts
+ *   it.
  *
  * - `expired_in_file`: the ledger says the ban is in force and the file still holds the player's
  *   line, but every such line has expired, so the game no longer enforces it. Needs the
@@ -63,6 +66,11 @@ export interface EffectiveBan {
    * ledger ban.
    */
   observationEventId: string | null;
+  /**
+   * The `Bans.cfg` line of an unmanaged ban that only the file shows (no log line explains it):
+   * what an operator adopts it by. `null` for a ledger ban and for a ban the game logged.
+   */
+  fileLine: { id: string; expiryUnix: number } | null;
   /** Who the game's log names as the banning admin (`N/A` for RCON); `null` for a ledger ban. */
   observedAdminLabel: string | null;
   playerId: string | null;
@@ -73,7 +81,10 @@ export interface EffectiveBan {
   issuedAt: Date;
   /** `null` is permanent. */
   expiresAt: Date | null;
-  /** When the game's log showed the ban being applied. */
+  /**
+   * When the game's log showed the ban being applied; for a ban only the file shows, when the
+   * panel first read the line (the real write time is not known).
+   */
   observedAt: Date | null;
   /** The latest `Unable to PreLogin ... banned` line for this player's EOS id. */
   lastJoinRefusedAt: Date | null;
@@ -121,10 +132,14 @@ export interface EffectiveBans {
  * A ledger ban is compared with the observation linked to it (`context.game_observed_event_id`):
  * a different expiry makes it `mismatch`. An observed ban is `unmanaged` unless a ledger row is
  * linked to its event, it has not lapsed, and the player was not unbanned in the panel after it;
- * an operator turns it into a ledger ban with `adoptUnmanagedBan`. The log cannot show a line removed from `Bans.cfg` by hand, so an unmanaged ban
- * stays listed until its expiry or until the event leaves the observation window; a permanent
- * in-game ban older than the window drops out of this view, which is not a statement that the game
- * lifted it. Reading is the whole job: nothing here writes to the database or to a game host.
+ * an operator turns it into a ledger ban with `adoptUnmanagedBan`. For a panel-hosted server the
+ * `Bans.cfg` observation also fills `lineInFile` and `goneAt` of such an entry, and a line of the
+ * file that no ledger row and no logged ban explains is an `unmanaged` entry of its own
+ * (`loadUnmanagedFileBans`, `fileLine` set). Without a file observation the log cannot show a line
+ * removed from `Bans.cfg` by hand, so a logged unmanaged ban stays listed until its expiry or until
+ * the event leaves the observation window; a permanent in-game ban older than the window drops out
+ * of this view, which is not a statement that the game lifted it. Reading is the whole job:
+ * nothing here writes to the database or to a game host.
  *
  * @param db - The database client.
  * @param serverId - The server.
@@ -295,6 +310,7 @@ export async function loadEffectiveBans(
       enforcedVia,
       moderationActionId: row.id,
       observationEventId: null,
+      fileLine: null,
       observedAdminLabel: null,
       playerId: row.playerId,
       name: row.name,
@@ -337,12 +353,21 @@ export async function loadEffectiveBans(
     const playerId = playerIdByEos.get(payload.eos_id) ?? null;
     const unbanned = playerId ? unbannedAt.get(playerId) : null;
     if (unbanned && unbanned.getTime() > occurredAt.getTime()) continue;
+    const fileStatus = hosted
+      ? resolveBanLineStatus(
+          bansCfgObservation,
+          [payload.eos_id, payload.steam_id64].filter((id): id is string => id !== null),
+          occurredAt,
+          now,
+        )
+      : null;
     entries.push({
       state: 'unmanaged',
       provenance: 'unmanaged',
       enforcedVia: null,
       moderationActionId: null,
       observationEventId: eventId,
+      fileLine: null,
       observedAdminLabel: payload.admin_label,
       playerId,
       name: payload.name,
@@ -353,10 +378,49 @@ export async function loadEffectiveBans(
       expiresAt: payload.expires_at === null ? null : new Date(payload.expires_at),
       observedAt: occurredAt,
       lastJoinRefusedAt: lastJoinRefusedByEos.get(payload.eos_id) ?? null,
-      lineInFile: null,
-      goneAt: null,
-      expiredInFile: null,
+      lineInFile: fileStatus?.lineInFile ?? null,
+      goneAt: fileStatus?.goneAt ?? null,
+      expiredInFile: fileStatus ? fileStatus.expiredInFile : null,
     });
+  }
+
+  if (hosted) {
+    const loggedIds = new Set(
+      unmanaged.flatMap(({ payload }) =>
+        [payload.eos_id, payload.steam_id64].filter((id): id is string => id !== null),
+      ),
+    );
+    const fileOnly = await loadUnmanagedFileBans(db, {
+      serverId,
+      observation: bansCfgObservation,
+      now,
+      coveredIds: loggedIds,
+    });
+    for (const ban of fileOnly) {
+      entries.push({
+        state: 'unmanaged',
+        provenance: 'unmanaged',
+        enforcedVia: null,
+        moderationActionId: null,
+        observationEventId: null,
+        fileLine: ban.line,
+        observedAdminLabel: null,
+        playerId: ban.player?.id ?? null,
+        name: ban.player?.name ?? ban.line.id,
+        steamId64: ban.player?.steamId64 ?? (ban.idKind === 'steam' ? ban.line.id : null),
+        eosId: ban.player?.eosId ?? (ban.idKind === 'eos' ? ban.line.id : null),
+        reason: null,
+        issuedAt: ban.firstSeenAt,
+        expiresAt: ban.expiresAt,
+        observedAt: ban.firstSeenAt,
+        lastJoinRefusedAt: ban.player?.eosId
+          ? (lastJoinRefusedByEos.get(ban.player.eosId) ?? null)
+          : null,
+        lineInFile: ban.goneAt === null,
+        goneAt: ban.goneAt,
+        expiredInFile: false,
+      });
+    }
   }
 
   entries.sort((a, b) => b.issuedAt.getTime() - a.issuedAt.getTime());
