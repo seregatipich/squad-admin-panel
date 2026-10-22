@@ -151,6 +151,8 @@ Description=Self-hosted runner health and disk maintenance
 [Service]
 Type=oneshot
 Environment=RUNNER_ROOT=$RUNNER_ROOT
+Environment=RUNNER_REPO=$REPO
+EnvironmentFile=-/etc/runner-maintenance.env
 ExecStart=/usr/local/sbin/runner-maintenance
 Nice=10
 IOSchedulingClass=idle

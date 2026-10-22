@@ -165,6 +165,27 @@ describe('adapter hardening', () => {
     expect(parsed.records[0]?.expiresAt).toBeNull();
   });
 
+  it('reads JSON and CSV unix seconds outside the years 1 to 9999 as null', () => {
+    const json = JSON.stringify([
+      { steam_id64: '76561198000000010', issued_at: -62_135_596_801, expires_at: 253_402_300_800 },
+    ]);
+    const [record] = parseJsonGeneric(json).records;
+    expect(record?.issuedAt).toBeNull();
+    expect(record?.expiresAt).toBeNull();
+    const csv = 'steam,exp\n76561198000000010,253402300800';
+    const parsed = parseCsv(csv, { csv: { columns: { steam_id64: 'steam', expires_at: 'exp' } } });
+    expect(parsed.records[0]?.expiresAt).toBeNull();
+  });
+
+  it('keeps the first and last second Postgres can store as dates', () => {
+    const json = JSON.stringify([
+      { steam_id64: '76561198000000010', issued_at: -62_135_596_800, expires_at: 253_402_300_799 },
+    ]);
+    const [record] = parseJsonGeneric(json).records;
+    expect(record?.issuedAt?.toISOString()).toBe('0001-01-01T00:00:00.000Z');
+    expect(record?.expiresAt?.toISOString()).toBe('9999-12-31T23:59:59.000Z');
+  });
+
   it('rejects malformed parser_config with a descriptive error', () => {
     expect(() => parseJsonGeneric('[]', { list_path: 5 })).toThrow(/list_path must be a string/);
     expect(() => parseBattlemetrics('{}', { fields: { reason: 7 } })).toThrow(

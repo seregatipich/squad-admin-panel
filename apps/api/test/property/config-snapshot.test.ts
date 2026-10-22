@@ -39,6 +39,7 @@ const writeOperation: fc.Arbitrary<WriteOperation> = fc.oneof(
 let h: IntegrationHarness;
 let cookie: string;
 let serverId: string;
+let outOfBandSequence = 0;
 
 function diskPath(): string {
   return `${PANEL_CONFIGS_ROOT}/${serverId}/ServerConfig/${FILE}`;
@@ -71,9 +72,6 @@ async function apply(operation: WriteOperation): Promise<void> {
       headers: { cookie },
       payload: {},
     });
-    // The out-of-band disk text can equal the latest recorded version (earlier iterations leave
-    // the history behind): there is then no drift to revert and the bytes are already recorded.
-    if (resp.statusCode === 409 && resp.json<{ error: string }>().error === 'no_drift') return;
     expect(resp.statusCode, resp.body).toBe(200);
     return;
   }
@@ -129,11 +127,16 @@ describe('config write snapshot invariant', () => {
     'keeps every on-disk byte sequence a panel write replaces in history',
     async (outOfBandDisk, operations) => {
       for (const operation of operations) {
-        h.bridge.files.set(diskPath(), Buffer.from(outOfBandDisk, 'utf-8'));
+        // A fresh first line per operation: bytes some earlier write already recorded would make
+        // the check below pass without the snapshot running.
+        outOfBandSequence += 1;
+        const disk = `// out-of-band ${outOfBandSequence}\n${outOfBandDisk}`;
+        h.bridge.files.set(diskPath(), Buffer.from(disk, 'utf-8'));
+        expect(await recordedContents()).not.toContain(disk);
 
         await apply(operation);
 
-        expect(await recordedContents()).toContain(outOfBandDisk);
+        expect(await recordedContents()).toContain(disk);
       }
     },
   );

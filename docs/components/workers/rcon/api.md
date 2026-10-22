@@ -93,7 +93,7 @@ One field per squad creator (EOS id) who gave up command of a squad they created
 Entries have field `envelope` with a JSON `EventEnvelope`. Published by this worker:
 
 - `rcon.connected` (AUTH succeeded) and `rcon.disconnected` (TCP drop or supervisor stop): empty payload.
-- `rcon.players_polled`, after every successful full poll (`RCON_POLL_INTERVAL_MS`, 30 s): `{ player_count, polled_at, latency_ms }`. It carries the count only, not the roster (see `rcon:roster:{id}`), to keep the 10000-entry stream small; readers also accept the legacy `players` array (`rconPlayersPolledPayload`).
+- `rcon.players_polled`, after every successful full poll (every 30 s): `{ player_count, polled_at, latency_ms }`. It carries the count only, not the roster (see `rcon:roster:{id}`), to keep the 10000-entry stream small; readers also accept the legacy `players` array (`rconPlayersPolledPayload`).
 - `squad.created` / `squad.leader_changed` / `squad.disbanded` (also inserted into `events`), `actor` = `{ kind: "player", id: "<eos>" }`. Payload `{ team_id, team_name, squad_id, squad_name, creator: { eos_id, steam_id64, name } }`; `leader_changed` adds `from`, `to` and `reason` (`passed` | `left_squad` | `disconnected`); `disbanded` adds `last_leader` (or `null`) and `creator_was_leader`.
 
 ## Heartbeat key: `worker:heartbeat:rcon`

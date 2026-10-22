@@ -18,6 +18,7 @@ import {
   sha256,
   userMessage,
 } from '../../lib/server-configs/common.js';
+import { gameWrittenFileError } from '../../lib/server-configs/drift.js';
 import {
   isExternalServer,
   listSnapshotFiles,
@@ -43,6 +44,7 @@ const bodySchema = z.object({
   // Optional lost-update guard: the sha256 the editor's content was
   // last loaded from. When present, the write is rejected with 409 if the
   // file on disk no longer matches it; the check runs inside the write lock.
+  // Optional, except that a Bans.cfg write without it is refused with 409 when the file exists.
   base_sha256: z
     .string()
     .regex(/^[0-9a-f]{64}$/)
@@ -203,7 +205,11 @@ const serverConfigFilesRoutes: FastifyPluginAsync = async (app) => {
           req.body.message ?? null,
           requestUser(req).playerId,
           req.ip,
-          { baseSha256: req.body.base_sha256 },
+          {
+            // The game appends to Bans.cfg, so no hash means "I saw no file".
+            baseSha256:
+              req.body.base_sha256 ?? (gameWrittenFileError(req.params.name) ? null : undefined),
+          },
         );
       } catch (err) {
         if (!(err instanceof ConfigStaleBaseError)) throw err;

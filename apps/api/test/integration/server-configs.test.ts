@@ -764,6 +764,41 @@ describe('PUT /api/v1/servers/:id/configs/:name', () => {
     );
   });
 
+  it('refuses a Bans.cfg PUT without base_sha256 when the file exists, keeping the game-written lines (#226)', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    const gameWritten = 'N/A Banned:76561198000000001:0 //game-written\n';
+    seedFakeConfig(id, 'Bans.cfg', gameWritten);
+
+    const put = await h.app.inject({
+      method: 'PUT',
+      url: `/api/v1/servers/${id}/configs/Bans.cfg`,
+      headers: { cookie },
+      payload: { content: '// editor copy\n' },
+    });
+    expect(put.statusCode).toBe(409);
+    expect(put.json<{ error: string }>().error).toBe('stale_base');
+    expect(
+      h.bridge.files.get(`${PANEL_CONFIGS_ROOT}/${id}/ServerConfig/Bans.cfg`)?.toString(),
+    ).toBe(gameWritten);
+  });
+
+  it('creates a missing Bans.cfg from a PUT without base_sha256 (#226)', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    const path = `${PANEL_CONFIGS_ROOT}/${id}/ServerConfig/Bans.cfg`;
+    h.bridge.files.delete(path);
+
+    const put = await h.app.inject({
+      method: 'PUT',
+      url: `/api/v1/servers/${id}/configs/Bans.cfg`,
+      headers: { cookie },
+      payload: { content: '// new ban list\n' },
+    });
+    expect(put.statusCode).toBe(200);
+    expect(h.bridge.files.get(path)?.toString()).toBe('// new ban list\n');
+  });
+
   it('accepts a PUT whose base_sha256 still matches the file on disk', async () => {
     const cookie = await login();
     const id = await createServer(cookie);
