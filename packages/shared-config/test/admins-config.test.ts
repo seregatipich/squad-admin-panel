@@ -7,6 +7,7 @@ import {
   findManagedSegment,
   isAdminsCfgSafeRoleName,
   isAdminsCfgSingleLineText,
+  parseAdminsCfgOutsideSegment,
   type SegmentInputs,
   spliceManagedSegment,
 } from '../src/admins-config.js';
@@ -432,5 +433,80 @@ describe('spliceManagedSegment', () => {
     expect(result.includes('Group=Admin:kick')).toBe(false);
     // Only one BEGIN marker survives — no duplicate segment prepended in front.
     expect(result.split(BEGIN_MARKER)).toHaveLength(2);
+  });
+});
+
+describe('parseAdminsCfgOutsideSegment', () => {
+  const STEAM = '76561198000000001';
+  const EOS = '0002A10186D9414E8E15C66EB3DBF70A';
+
+  it('returns the Group= and Admin= entries outside the managed segment and none inside it', () => {
+    const content = [
+      'Group=Mods:kick,ban // hand written',
+      `Admin=${STEAM}:Mods // head moderator`,
+      '',
+      `${BEGIN_MARKER} — не редактировать вручную`,
+      'Group=PanelAdmin:ban',
+      'Admin=0002b20286d9414e8e15c66eb3dbf70b:PanelAdmin',
+      END_MARKER,
+      `Admin=${EOS}:Mods`,
+    ].join('\r\n');
+
+    expect(parseAdminsCfgOutsideSegment(content)).toEqual({
+      groups: [{ name: 'Mods', permissions: ['kick', 'ban'], comment: 'hand written' }],
+      admins: [
+        { id: STEAM, idKind: 'steam', group: 'Mods', comment: 'head moderator' },
+        { id: EOS.toLowerCase(), idKind: 'eos', group: 'Mods', comment: null },
+      ],
+    });
+  });
+
+  it('reads the whole file when there is no managed segment and treats an unterminated one as running to the end', () => {
+    expect(parseAdminsCfgOutsideSegment(`Admin=${STEAM}:Mods\n`).admins).toHaveLength(1);
+    expect(
+      parseAdminsCfgOutsideSegment(`Admin=${STEAM}:Mods\n${BEGIN_MARKER}\nAdmin=${EOS}:Mods\n`)
+        .admins,
+    ).toEqual([{ id: STEAM, idKind: 'steam', group: 'Mods', comment: null }]);
+  });
+
+  it('ignores comments, blank lines, commented-out entries and entries it cannot read', () => {
+    const content = [
+      '// Group=Old:kick',
+      `//Admin=${STEAM}:Old`,
+      '',
+      '   ',
+      'Admin=not-an-id:Mods',
+      `Admin=${STEAM}`,
+      'Group=:kick',
+      'Group=NoColon',
+      'Something=else',
+    ].join('\n');
+
+    expect(parseAdminsCfgOutsideSegment(content)).toEqual({ groups: [], admins: [] });
+  });
+
+  it('keeps a group without permissions and trims whitespace around names, ids and permissions', () => {
+    const content = `  Group= Empty : \n  Group=Spaced: kick , ban ,\n  Admin= ${STEAM} : Spaced \n  Admin=${EOS}:Spaced //  \n`;
+
+    expect(parseAdminsCfgOutsideSegment(content)).toEqual({
+      groups: [
+        { name: 'Empty', permissions: [], comment: null },
+        { name: 'Spaced', permissions: ['kick', 'ban'], comment: null },
+      ],
+      admins: [
+        { id: STEAM, idKind: 'steam', group: 'Spaced', comment: null },
+        { id: EOS.toLowerCase(), idKind: 'eos', group: 'Spaced', comment: null },
+      ],
+    });
+  });
+
+  it('reads the text a spliced file keeps outside the generated block', () => {
+    const generated = buildManagedSegmentBody(REPRESENTATIVE_INPUTS).body;
+    const original = `Admin=${STEAM}:Mods\r\n`;
+
+    expect(parseAdminsCfgOutsideSegment(spliceManagedSegment(original, generated))).toEqual({
+      groups: [],
+      admins: [{ id: STEAM, idKind: 'steam', group: 'Mods', comment: null }],
+    });
   });
 });

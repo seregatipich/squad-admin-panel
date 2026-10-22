@@ -804,17 +804,18 @@ describe('GET /api/v1/servers/:id/admins/effective', () => {
     expect(anonymous.statusCode).toBe(401);
   });
 
-  it('reads no game file and sends no RCON command', async () => {
+  it('only reads the Admins.cfg of a panel-hosted server: no write, no other file, no RCON command', async () => {
     const serverId = await seedServer('Phase4 Admins No Access');
     const bridge = h.bridge as unknown as Record<string, (p: { path: string }) => Promise<unknown>>;
     const original = { read: bridge.fileRead, write: bridge.fileAtomicWrite };
-    const touched: string[] = [];
+    const read: string[] = [];
+    const written: string[] = [];
     bridge.fileRead = async (p) => {
-      touched.push(p.path);
+      read.push(p.path);
       return original.read?.(p);
     };
     bridge.fileAtomicWrite = async (p) => {
-      touched.push(p.path);
+      written.push(p.path);
       return original.write?.(p);
     };
     try {
@@ -823,7 +824,8 @@ describe('GET /api/v1/servers/:id/admins/effective', () => {
       bridge.fileRead = original.read as never;
       bridge.fileAtomicWrite = original.write as never;
     }
-    expect(touched).toEqual([]);
+    expect(read).toEqual([`${PANEL_CONFIGS_ROOT}/${serverId}/ServerConfig/Admins.cfg`]);
+    expect(written).toEqual([]);
     expect(vi.mocked(sendRconCommandViaWorker)).not.toHaveBeenCalled();
   });
 });

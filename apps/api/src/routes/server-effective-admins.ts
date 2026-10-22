@@ -10,7 +10,9 @@ const serverParams = z.object({ id: z.uuid() });
 /**
  * Read-only view of the admins one server is meant to enforce, for issue #196 phase 4: the
  * panel's roles, admins and clan-priority members as config-sync writes them and the remote list
- * serves them, with how they reach this server and when the server last pulled the list. See
+ * serves them, with how they reach this server and when the server last pulled the list. For a
+ * panel-hosted server it also lists the `Group=` / `Admin=` entries of its `Admins.cfg` outside the
+ * managed segment as unmanaged, read through the bridge without writing anything. See
  * `loadEffectiveAdmins` for the sources and what the view cannot know.
  */
 const serverEffectiveAdminsRoutes: FastifyPluginAsync = async (app) => {
@@ -31,7 +33,7 @@ const serverEffectiveAdminsRoutes: FastifyPluginAsync = async (app) => {
       if (!server) return reply.code(404).send({ error: 'server_not_found' });
 
       const now = new Date();
-      const view = await loadEffectiveAdmins(app.db, server.id, now);
+      const view = await loadEffectiveAdmins(app.db, server.id, now, app.bridge);
       return {
         server_id: server.id,
         generated_at: now.toISOString(),
@@ -62,6 +64,24 @@ const serverEffectiveAdminsRoutes: FastifyPluginAsync = async (app) => {
           source: admin.source,
           in_list: admin.inList,
           skip_reason: admin.skipReason,
+        })),
+        file_observation: view.fileObservation,
+        file_state: view.fileState,
+        unmanaged_groups: view.unmanagedGroups.map((group) => ({
+          name: group.name,
+          permissions: group.permissions,
+          comment: group.comment,
+        })),
+        unmanaged_admins: view.unmanagedAdmins.map((admin) => ({
+          id: admin.id,
+          id_kind: admin.idKind,
+          steam_id64: admin.steamId64,
+          eos_id: admin.eosId,
+          player_id: admin.playerId,
+          name: admin.name,
+          group: admin.group,
+          permissions: admin.permissions,
+          comment: admin.comment,
         })),
       };
     },

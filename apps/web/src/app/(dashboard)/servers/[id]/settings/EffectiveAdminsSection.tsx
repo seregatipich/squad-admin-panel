@@ -48,6 +48,28 @@ export interface EffectiveAdminRow {
   skip_reason: SkipReason | null;
 }
 
+/** Запись `Admin=` из Admins.cfg сервера панели вне блока панели (`unmanaged_admins`). */
+export interface UnmanagedAdminRow {
+  /** SteamID64 или EOS ID из строки файла. */
+  id: string;
+  id_kind: 'steam' | 'eos';
+  steam_id64: string | null;
+  eos_id: string | null;
+  /** `null` — панель не знает игрока с таким ID. */
+  player_id: string | null;
+  name: string | null;
+  group: string;
+  permissions: string[];
+  comment: string | null;
+}
+
+/** Строка `Group=` из Admins.cfg сервера панели вне блока панели (`unmanaged_groups`). */
+export interface UnmanagedGroupRow {
+  name: string;
+  permissions: string[];
+  comment: string | null;
+}
+
 interface EffectiveAdminsResponse {
   server_id: string;
   generated_at: string;
@@ -59,6 +81,12 @@ interface EffectiveAdminsResponse {
   admins_count: number;
   groups: EffectiveAdminGroupRow[];
   admins: EffectiveAdminRow[];
+  /** `none` — внешний сервер: его Admins.cfg панель не читает. Нет поля у старого API. */
+  file_observation?: 'container' | 'none';
+  /** Чем кончилось чтение Admins.cfg; `null` — файл не читали (внешний сервер). */
+  file_state?: 'read' | 'missing' | 'unreadable' | null;
+  unmanaged_groups?: UnmanagedGroupRow[];
+  unmanaged_admins?: UnmanagedAdminRow[];
 }
 
 const DELIVERY_INFO: Record<Delivery, { label: string; tone: BadgeTone }> = {
@@ -98,15 +126,40 @@ function deliveryText(data: EffectiveAdminsResponse): string {
   return 'Это внешний сервер: панель не может писать в его файлы, а он не скачивает список админов с панели. Записи ниже панель на этот сервер не доставляет.';
 }
 
+/** Пояснение к чтению Admins.cfg: что показано под таблицей записей вне блока панели. */
+function OutsideBlockNotice({ data }: { data: EffectiveAdminsResponse }) {
+  if (data.file_observation === 'none') {
+    return (
+      <p className="text-sm text-ink-2">
+        Admins.cfg внешнего сервера панель не читает: записи вне блока панели неизвестны.
+      </p>
+    );
+  }
+  if (data.file_state === 'unreadable') {
+    return (
+      <InlineBanner
+        tone="warn"
+        title="Не удалось прочитать Admins.cfg"
+        description="Записи вне блока панели неизвестны: панель не смогла получить файл у хоста. Повторите позже."
+      />
+    );
+  }
+  if (data.file_state === 'missing') {
+    return <p className="text-sm text-ink-2">Файла Admins.cfg у сервера ещё нет.</p>;
+  }
+  return <p className="text-sm text-ink-2">Вне блока панели в Admins.cfg записей нет.</p>;
+}
+
 /**
  * Секция настроек сервера «Действующие админы» (issue #196, фаза 4): только чтение.
  *
- * Собирается из ролей, админов и клановых приоритетов панели (те же данные, что пишет config-sync
- * и отдаёт список для серверов) и времени запросов токена списка админов, привязанного к серверу;
- * Admins.cfg не читается. Поэтому записи, добавленные в файл вручную или другим инструментом,
- * здесь не видны. Переключатель «Не писать Admins.cfg» выключен по умолчанию: пока сервер не
- * замечен скачивающим список, панель продолжает писать блок в файл. Доступна пользователям с
- * `admin_group:view`.
+ * Список панели собирается из ролей, админов и клановых приоритетов (те же данные, что пишет
+ * config-sync и отдаёт список для серверов) и времени запросов токена списка админов, привязанного
+ * к серверу. У сервера панели дополнительно читается Admins.cfg (через bridge, без записи), и
+ * записи `Group=` / `Admin=` вне блока панели показаны отдельной таблицей «Не из панели»: их
+ * добавили вручную или другой инструмент. У внешнего сервера файл не читается. Переключатель «Не
+ * писать Admins.cfg» выключен по умолчанию: пока сервер не замечен скачивающим список, панель
+ * продолжает писать блок в файл. Доступна пользователям с `admin_group:view`.
  *
  * @param serverId Сервер, админы которого показаны.
  */
@@ -120,6 +173,8 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
   const data = resource.data;
   const admins = data?.admins ?? [];
   const excludedGroups = data?.groups.filter((group) => !group.in_list) ?? [];
+  const unmanagedGroups = data?.unmanaged_groups ?? [];
+  const unmanagedAdmins = data?.unmanaged_admins ?? [];
 
   return (
     // biome-ignore lint/correctness/useUniqueElementIds: fixed anchor target for deep links; rendered once per page
@@ -131,9 +186,10 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
         />
         <CardBody>
           <p className="text-sm text-ink-2">
-            Список собран из ролей и админов панели и времени запросов токена списка, привязанного к
-            серверу, а не из чтения Admins.cfg. Записи, которые добавили в файл вручную или другой
-            инструмент, и админы чужих списков здесь не видны.
+            Список панели собран из ролей и админов панели и времени запросов токена списка,
+            привязанного к серверу, а не из чтения Admins.cfg. Записи Admins.cfg вне блока панели
+            (добавлены вручную или другим инструментом) показаны отдельно ниже у серверов панели.
+            Админы чужих списков и файл внешнего сервера здесь не видны.
           </p>
         </CardBody>
         {me !== null && !canView ? (
@@ -254,6 +310,65 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
                       ))}
                     </TableBody>
                   </Table>
+                )}
+                {data.file_observation === undefined ? null : (
+                  <div className="space-y-2 pt-2" data-testid="admins-outside-block">
+                    <h3 className="text-sm font-medium text-ink">
+                      Записи Admins.cfg вне блока панели
+                    </h3>
+                    <OutsideBlockNotice data={data} />
+                    {unmanagedGroups.length > 0 ? (
+                      <p className="text-xs text-ink-3">
+                        Группы вне блока панели:{' '}
+                        {unmanagedGroups
+                          .map((group) => `${group.name} (${group.permissions.join(', ') || '—'})`)
+                          .join('; ')}
+                      </p>
+                    ) : null}
+                    {unmanagedAdmins.length > 0 ? (
+                      <Table ariaLabel="Записи вне блока панели">
+                        <TableHead>
+                          <tr>
+                            <Th>Игрок</Th>
+                            <Th>Группа</Th>
+                            <Th>Права</Th>
+                            <Th>Комментарий</Th>
+                            <Th>Источник</Th>
+                          </tr>
+                        </TableHead>
+                        <TableBody>
+                          {unmanagedAdmins.map((admin, index) => (
+                            <TableRow key={`${admin.id}-${admin.group}-${index}`}>
+                              <Td>
+                                <div className="text-sm text-ink">{admin.name ?? '—'}</div>
+                                <div className="font-mono text-xs text-ink-3">
+                                  {[admin.steam_id64, admin.eos_id].filter(Boolean).join(' · ') ||
+                                    admin.id}
+                                </div>
+                                {admin.player_id ? null : (
+                                  <div className="text-xs text-ink-3">игрок неизвестен панели</div>
+                                )}
+                              </Td>
+                              <Td className="text-xs text-ink-2">{admin.group}</Td>
+                              <Td className="text-xs text-ink-3">
+                                {admin.permissions.join(', ') || '—'}
+                              </Td>
+                              <Td className="text-xs text-ink-3">{admin.comment ?? '—'}</Td>
+                              <Td>
+                                <Badge
+                                  tone="neutral"
+                                  size="sm"
+                                  title="Запись в Admins.cfg вне блока панели: панель её не писала и не меняет."
+                                >
+                                  Не из панели
+                                </Badge>
+                              </Td>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    ) : null}
+                  </div>
                 )}
               </>
             ) : null}

@@ -119,6 +119,7 @@ interface EffectiveBansBody {
   file_observed_since: string | null;
   bans: Array<{
     state: string;
+    provenance: string;
     enforced_via: string | null;
     line_in_file: boolean | null;
     gone_at: string | null;
@@ -219,7 +220,10 @@ describe('effective bans: Bans.cfg file observation (#196)', () => {
     });
     await seedBan({ playerId: target.id, serverId, createdAt: new Date(now - 1 * HOUR) });
 
-    expect((await getEffectiveBans(serverId)).bans).toEqual([
+    const { bans } = await getEffectiveBans(serverId);
+
+    // The older line belongs to no ledger ban and is reported on its own as unmanaged.
+    expect(bans.filter((ban) => ban.provenance === 'panel')).toEqual([
       expect.objectContaining({ line_in_file: false, gone_at: null }),
     ]);
   });

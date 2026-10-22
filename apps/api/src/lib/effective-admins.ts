@@ -1,3 +1,4 @@
+import type { BridgeClient } from '@squad/bridge-client';
 import {
   type DatabaseClient,
   loadRemoteListPullState,
@@ -8,12 +9,17 @@ import {
   snapshotRolesAndAdmins,
 } from '@squad/db';
 import {
+  type AdminsCfgAdminLine,
+  type AdminsCfgGroupLine,
   buildManagedSegmentBody,
   CLAN_PRIORITY_GROUP_NAME,
   CLAN_PRIORITY_PERMISSION,
   isAdminsCfgSafeRoleName,
+  parseAdminsCfgOutsideSegment,
 } from '@squad/shared-config/admins-config';
 import { eq, inArray, isNotNull, or } from 'drizzle-orm';
+import { isFileNotFoundError } from './bridge-file-errors.js';
+import { configPath } from './server-configs/common.js';
 
 /**
  * How the admin entries reach one server's game:
@@ -58,6 +64,31 @@ export interface EffectiveAdmin {
   skipReason: AdminSkipReason | null;
 }
 
+/**
+ * What reading the server's `Admins.cfg` came to: `read`, `missing` (the file does not exist yet)
+ * or `unreadable` (the bridge failed, so nothing is known about the lines outside the segment).
+ */
+export type AdminsFileState = 'read' | 'missing' | 'unreadable';
+
+/** A `Group=` line outside the managed segment of `Admins.cfg`. */
+export type UnmanagedAdminGroup = AdminsCfgGroupLine;
+
+/** An `Admin=` line outside the managed segment of `Admins.cfg`, resolved to a panel player if known. */
+export interface UnmanagedAdmin {
+  /** The id as the line has it: SteamID64, or an EOS id in lower case. */
+  id: string;
+  idKind: AdminsCfgAdminLine['idKind'];
+  steamId64: string | null;
+  eosId: string | null;
+  /** `null` when the panel has no player row for the id. */
+  playerId: string | null;
+  name: string | null;
+  group: string;
+  /** From the group's `Group=` line outside the segment, else the panel role of that name; empty when neither exists. */
+  permissions: string[];
+  comment: string | null;
+}
+
 export interface EffectiveAdmins {
   runtime: 'container' | 'external';
   delivery: AdminDelivery;
@@ -69,6 +100,29 @@ export interface EffectiveAdmins {
   adminsCount: number;
   groups: EffectiveAdminGroup[];
   admins: EffectiveAdmin[];
+  /** `none` for an external server: its `Admins.cfg` is out of the panel's reach. */
+  fileObservation: 'container' | 'none';
+  /** `null` when {@link fileObservation} is `none`. */
+  fileState: AdminsFileState | null;
+  unmanagedGroups: UnmanagedAdminGroup[];
+  unmanagedAdmins: UnmanagedAdmin[];
+}
+
+/** Reads the `Admins.cfg` of a panel-hosted server and keeps the entries outside the managed segment. */
+async function readUnmanagedEntries(
+  bridge: Pick<BridgeClient, 'fileRead'>,
+  serverId: string,
+): Promise<{ state: AdminsFileState; groups: AdminsCfgGroupLine[]; admins: AdminsCfgAdminLine[] }> {
+  try {
+    const { content } = await bridge.fileRead({ path: configPath(serverId, 'Admins.cfg') });
+    return { state: 'read', ...parseAdminsCfgOutsideSegment(content ?? '') };
+  } catch (err) {
+    return {
+      state: isFileNotFoundError(err) ? 'missing' : 'unreadable',
+      groups: [],
+      admins: [],
+    };
+  }
 }
 
 /**
@@ -77,20 +131,28 @@ export interface EffectiveAdmins {
  * config-sync writes and the remote list serves (`snapshotRolesAndAdmins`,
  * `buildManagedSegmentBody`), plus the fetch times of the admin-list tokens bound to the server.
  *
- * What it cannot show: entries a hand edit or another tool put into `Admins.cfg` outside the
- * panel's block, and the admins of a remote list the panel does not serve. Counts come from the
- * generator, so `adminsCount` is exactly the number of `Admin=` lines served; Squad's own
- * `Loaded N Unique Admins` line may count fewer if one id appears in two groups.
+ * For a panel-hosted server it also reads `Admins.cfg` through the bridge (read-only: only
+ * `fileRead` is used) and reports every `Group=` / `Admin=` entry outside the managed segment, which
+ * a hand edit or another tool put there, as unmanaged, with the panel player the id belongs to when
+ * there is one. An external server's file is not reachable, so it reports none.
+ *
+ * What it cannot show: the admins of a remote list the panel does not serve, and the entries of an
+ * external server's file. Counts come from the generator, so `adminsCount` is exactly the number of
+ * `Admin=` lines served; Squad's own `Loaded N Unique Admins` line may count fewer if one id appears
+ * in two groups or in the file as well.
  *
  * @param db - The database client.
  * @param serverId - The server; it must exist.
  * @param now - Reference time for the pull window.
- * @returns The delivery path, the pull state and every group and admin with its listing state.
+ * @param bridge - Bridge client; only `fileRead` is used.
+ * @returns The delivery path, the pull state, every group and admin with its listing state, and
+ *   the unmanaged entries of the file.
  */
 export async function loadEffectiveAdmins(
   db: DatabaseClient,
   serverId: string,
   now: Date,
+  bridge: Pick<BridgeClient, 'fileRead'>,
 ): Promise<EffectiveAdmins> {
   const [snapshot, [server], pull] = await Promise.all([
     snapshotRolesAndAdmins(db),
@@ -186,6 +248,12 @@ export async function loadEffectiveAdmins(
     });
   }
 
+  const hosted = server.runtime === 'container';
+  const outside = hosted ? await readUnmanagedEntries(bridge, serverId) : null;
+  const unmanagedAdmins = outside
+    ? await resolveUnmanagedAdmins(db, outside, permissionsByRole)
+    : [];
+
   const delivery: AdminDelivery =
     server.enabled && pull.pulling
       ? 'remote_list'
@@ -201,5 +269,65 @@ export async function loadEffectiveAdmins(
     adminsCount: generated.adminsCount,
     groups,
     admins,
+    fileObservation: hosted ? 'container' : 'none',
+    fileState: outside?.state ?? null,
+    unmanagedGroups: outside?.groups ?? [],
+    unmanagedAdmins,
   };
+}
+
+/** Matches the `Admin=` lines outside the segment to panel players and to the permissions of their group. */
+async function resolveUnmanagedAdmins(
+  db: DatabaseClient,
+  outside: { groups: AdminsCfgGroupLine[]; admins: AdminsCfgAdminLine[] },
+  panelPermissionsByRole: ReadonlyMap<string, string[]>,
+): Promise<UnmanagedAdmin[]> {
+  if (outside.admins.length === 0) return [];
+  const steamIds = outside.admins
+    .filter((admin) => admin.idKind === 'steam')
+    .map((admin) => BigInt(admin.id));
+  const eosIds = outside.admins.filter((admin) => admin.idKind === 'eos').map((admin) => admin.id);
+  const rows = await db
+    .select({
+      id: players.id,
+      name: players.canonicalName,
+      steamId64: players.steamId64,
+      eosId: players.eosId,
+    })
+    .from(players)
+    .where(
+      or(
+        steamIds.length > 0 ? inArray(players.steamId64, steamIds) : undefined,
+        eosIds.length > 0 ? inArray(players.eosId, eosIds) : undefined,
+      ),
+    );
+  const playerById = new Map<string, (typeof rows)[number]>();
+  for (const row of rows) {
+    if (row.steamId64 !== null) playerById.set(String(row.steamId64), row);
+    if (row.eosId !== null) playerById.set(row.eosId, row);
+  }
+  const outsidePermissions = new Map(
+    outside.groups.map((group) => [group.name, group.permissions]),
+  );
+
+  return outside.admins.map((admin) => {
+    const player = playerById.get(admin.id);
+    return {
+      id: admin.id,
+      idKind: admin.idKind,
+      steamId64:
+        player?.steamId64 != null
+          ? String(player.steamId64)
+          : admin.idKind === 'steam'
+            ? admin.id
+            : null,
+      eosId: player?.eosId ?? (admin.idKind === 'eos' ? admin.id : null),
+      playerId: player?.id ?? null,
+      name: player?.name ?? null,
+      group: admin.group,
+      permissions:
+        outsidePermissions.get(admin.group) ?? panelPermissionsByRole.get(admin.group) ?? [],
+      comment: admin.comment,
+    };
+  });
 }
