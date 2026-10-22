@@ -216,8 +216,18 @@ jobs:
       # Turbo runs each package's suite with coverage and caches the result by
       # its inputs (sources, dependencies, migrations), so a package nothing
       # touched since an earlier green run is replayed instead of re-run.
+      # The pressure snapshots around it are diagnostics for test stalls
+      # (#211): the runner slice's memory.high breaches, CPU throttling and
+      # PSI stall times during the suites. They never fail the job.
+      - name: Snapshot the runner's pressure counters
+        run: bash scripts/ci-pressure-snapshot.sh snapshot "${RUNNER_TEMP}/pressure-before" || true
       - name: Run every test suite with coverage
         run: pnpm test:cov
+      - name: Report the pressure during the test suites
+        if: always()
+        run: |
+          bash scripts/ci-pressure-snapshot.sh snapshot "${RUNNER_TEMP}/pressure-after" || true
+          bash scripts/ci-pressure-snapshot.sh report "${RUNNER_TEMP}/pressure-before" "${RUNNER_TEMP}/pressure-after" || true
       - name: Run the operations-script tests
         run: pnpm test:scripts
       - name: Report the weapon icon coverage

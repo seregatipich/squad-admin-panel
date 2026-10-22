@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -168,7 +168,7 @@ describe('ClanSettingsPanel', () => {
     const confirmButton = screen.getByRole('button', { name: /Подтвердить \(\d+с\)/ });
     expect(confirmButton).toBeDisabled();
 
-    await vi.advanceTimersByTimeAsync(3000);
+    await act(() => vi.advanceTimersByTimeAsync(3000));
 
     expect(screen.getByRole('button', { name: 'Подтвердить расформирование' })).not.toBeDisabled();
   });
@@ -179,7 +179,7 @@ describe('ClanSettingsPanel', () => {
     render(<ClanSettingsPanel clanId="clan-1" initial={INITIAL} servers={[]} onSaved={vi.fn()} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Расформировать клан' }));
-    await vi.advanceTimersByTimeAsync(3000);
+    await act(() => vi.advanceTimersByTimeAsync(3000));
     fireEvent.click(screen.getByRole('button', { name: 'Подтвердить расформирование' }));
 
     const confirm = screen.getByRole('button', { name: 'Расформировать навсегда' });
@@ -208,13 +208,13 @@ describe('ClanSettingsPanel', () => {
     render(<ClanSettingsPanel clanId="clan-1" initial={INITIAL} servers={[]} onSaved={vi.fn()} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Расформировать клан' }));
-    await vi.advanceTimersByTimeAsync(3000);
+    await act(() => vi.advanceTimersByTimeAsync(3000));
     fireEvent.click(screen.getByRole('button', { name: 'Подтвердить расформирование' }));
     fireEvent.change(screen.getByLabelText(/Введите название клана/), {
       target: { value: 'Альфа' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Расформировать навсегда' }));
-    await vi.advanceTimersByTimeAsync(0);
+    await act(() => vi.advanceTimersByTimeAsync(0));
 
     expect(pushMock).toHaveBeenCalledWith('/clans');
   });
