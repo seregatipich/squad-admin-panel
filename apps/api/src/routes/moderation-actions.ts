@@ -372,8 +372,9 @@ async function readBansCfg(app: FastifyInstance, path: string): Promise<string |
  * attest that with `acknowledgeLedgerOnly`, which reverts the ledger alone and
  * records `ledger_only_reason: acknowledged` and `ledger_only_ack_by` on the
  * `unban` row. A player with no id at all (neither a current id nor a recorded
- * `context.target`) has no representable `Bans.cfg` line, so only the ledger is
- * updated.
+ * `context.target`) gives nothing to look for in the file, so an enforced ban is refused with
+ * `ban_line_not_found` the same way, without reading it; `acknowledgeLedgerOnly` reverts the
+ * ledger alone, and an expired ban is reverted without it.
  *
  * A ban issued while the server pulled the panel's ban list (`context.enforced_via =
  * 'remote_list'`, see `enforceModerationAction`) has no line in `Bans.cfg`: when every ban in
@@ -447,6 +448,14 @@ export async function unbanPlayerOnServer(
   } else if (external) {
     if (enforced && !acknowledged) return { ok: false, error: 'external_server_unban_unsupported' };
     ledgerOnlyReason = enforced ? 'acknowledged' : 'expired';
+  }
+
+  const enforcedByFile = enforced && !external && !heldOnlyByRemoteList;
+  if (enforcedByFile && playerIds.length === 0) {
+    // No id to look for in the file does not mean no line: the ban is refused like any enforced
+    // ban whose line is missing, and only the operator's attestation reverts the ledger alone.
+    if (!acknowledged) return { ok: false, error: 'ban_line_not_found' };
+    ledgerOnlyReason = 'acknowledged';
   }
 
   if (playerIds.length > 0 && !external && !heldOnlyByRemoteList) {

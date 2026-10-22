@@ -1877,6 +1877,94 @@ describe('POST /api/v1/moderation-actions/:id/revert — EOS-keyed bans and exte
     expect(h.bridge.files.get(bansCfgPath(serverId))?.toString('utf-8')).toBe('');
   });
 
+  describe('a ban in force whose player carries no id at all', () => {
+    async function seedIdlessPlayerWithBan(name: string, context: Record<string, unknown>) {
+      const serverId = await seedServer(`${name} Server`);
+      const [row] = await h.db
+        .insert(players)
+        .values({
+          steamId64: null,
+          eosId: null,
+          canonicalName: name,
+          canonicalNameNormalized: name.toLowerCase(),
+        })
+        .returning({ id: players.id });
+      if (!row) throw new Error('failed to seed id-less player');
+      const content = `Banned:${String(testSteamId(977231))}:0 // someone else\n`;
+      h.bridge.files.set(bansCfgPath(serverId), Buffer.from(content, 'utf-8'));
+      const actionId = await seedBan(row.id, serverId, context);
+      return { playerRowId: row.id, serverId, actionId, content };
+    }
+
+    it('refuses the revert instead of reverting the ledger silently', async () => {
+      const { playerRowId, serverId, actionId, content } = await seedIdlessPlayerWithBan(
+        'IdlessRefused',
+        { ban_length: '0' },
+      );
+
+      const res = await revert(actionId);
+
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({ error: 'ban_line_not_found' });
+      expect(writeVersion).not.toHaveBeenCalled();
+      expect(h.bridge.files.get(bansCfgPath(serverId))?.toString('utf-8')).toBe(content);
+      const bans = await h.db
+        .select({ revertedAt: moderationActions.revertedAt })
+        .from(moderationActions)
+        .where(eq(moderationActions.playerId, playerRowId));
+      expect(bans).toEqual([{ revertedAt: null }]);
+      await expectRefusalLeftNoSuccessTrace(playerRowId);
+    });
+
+    it('reverts the ledger alone, recording the acknowledgement, when the operator attests it', async () => {
+      const { playerRowId, serverId, actionId, content } = await seedIdlessPlayerWithBan(
+        'IdlessAcknowledged',
+        { ban_length: '0' },
+      );
+
+      const res = await h.app.inject({
+        method: 'POST',
+        url: `/api/v1/moderation-actions/${actionId}/revert`,
+        headers: { cookie, 'content-type': 'application/json' },
+        payload: JSON.stringify({ reason: 'removed by hand', acknowledge_ledger_only: true }),
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({
+        removed_lines: 0,
+        ledger_only_reason: 'acknowledged',
+        unbanned_in_game: null,
+      });
+      expect(writeVersion).not.toHaveBeenCalled();
+      expect(h.bridge.files.get(bansCfgPath(serverId))?.toString('utf-8')).toBe(content);
+      const [unban] = await h.db
+        .select({ context: moderationActions.context })
+        .from(moderationActions)
+        .where(
+          and(
+            eq(moderationActions.playerId, playerRowId),
+            eq(moderationActions.actionType, 'unban'),
+          ),
+        );
+      expect(unban?.context).toMatchObject({
+        ledger_only_reason: 'acknowledged',
+        ledger_only_ack_by: actorId,
+      });
+    });
+
+    it('still reverts an expired temporary ban without an acknowledgement', async () => {
+      const { actionId } = await seedIdlessPlayerWithBan('IdlessExpired', {
+        ban_length: '1d',
+        expires_at: new Date(Date.now() - 86_400_000).toISOString(),
+      });
+
+      const res = await revert(actionId);
+
+      expect(res.statusCode).toBe(200);
+      expect(writeVersion).not.toHaveBeenCalled();
+    });
+  });
+
   // Regression: on an external server the panel has no Bans.cfg to edit; the unban read a path that
   // does not exist, treated "not found" as an empty file, removed nothing and still said "unbanned".
   it('refuses to unban an enforced ban on an external server and leaves the ledger alone', async () => {
