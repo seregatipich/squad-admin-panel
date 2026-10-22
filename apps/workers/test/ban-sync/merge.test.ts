@@ -166,14 +166,48 @@ describe('planMerge', () => {
       expect(plan.toRevokeIds).toEqual([]);
     });
 
-    it('matches the identity on both ids: an EOS-only record protects only EOS-only rows', () => {
-      const eosOnly = existingRow({ id: 'row-eos', steamId64: null, eosId: 'a'.repeat(32) });
-      const plan = planMerge(
-        [existingRow(), eosOnly],
-        [],
-        [rejection({ steamId64: null, eosId: 'a'.repeat(32) })],
-      );
-      expect(plan.toRevokeIds).toEqual(['row-1']);
+    describe('matches a stored row that shares either id with a rejected record', () => {
+      const EOS = 'a'.repeat(32);
+      const storedBoth = existingRow({
+        id: 'row-both',
+        steamId64: '76561198000000001',
+        eosId: EOS,
+      });
+      const storedSteamOnly = existingRow({ id: 'row-steam', steamId64: '76561198000000001' });
+      const storedEosOnly = existingRow({ id: 'row-eos', steamId64: null, eosId: EOS });
+
+      it('a steam-only record protects a stored steam+eos row', () => {
+        const plan = planMerge([storedBoth], [], [rejection()]);
+        expect(plan.toRevokeIds).toEqual([]);
+      });
+
+      it('an eos-only record protects a stored steam+eos row', () => {
+        const plan = planMerge([storedBoth], [], [rejection({ steamId64: null, eosId: EOS })]);
+        expect(plan.toRevokeIds).toEqual([]);
+      });
+
+      it('a steam+eos record protects a stored steam-only and a stored eos-only row', () => {
+        const plan = planMerge([storedSteamOnly, storedEosOnly], [], [rejection({ eosId: EOS })]);
+        expect(plan.toRevokeIds).toEqual([]);
+      });
+
+      it('does not protect a row that shares neither id', () => {
+        const plan = planMerge(
+          [existingRow(), storedEosOnly],
+          [],
+          [rejection({ steamId64: null, eosId: 'b'.repeat(32) })],
+        );
+        expect(plan.toRevokeIds).toEqual(['row-1', 'row-eos']);
+      });
+
+      it('does not match two null ids as the same identity', () => {
+        const plan = planMerge(
+          [existingRow({ id: 'row-null-eos', eosId: null })],
+          [],
+          [rejection({ steamId64: null, eosId: EOS })],
+        );
+        expect(plan.toRevokeIds).toEqual(['row-null-eos']);
+      });
     });
 
     it('protects only the rejected identity: other absent rows are still revoked', () => {

@@ -56,6 +56,13 @@ export function unixSecondsToDate(seconds: number): Date | null {
 
 /** A string of unix seconds, e.g. `1893456000`. */
 const DIGITS_ONLY = /^\d+$/;
+/**
+ * The fewest digits a string must have to be read as unix seconds. A 9-digit value is
+ * September 2001 or later and a 10-digit one runs to the year 2286, while shorter
+ * digit strings are far likelier to be a year (`"2030"`) or a compact date
+ * (`"20301231"`), which unix seconds would turn into an already-expired 1970 date.
+ */
+const MIN_UNIX_SECONDS_DIGITS = 9;
 /** Digits of an out-of-range string quoted in a rejection reason, so a pathological value cannot bloat the log. */
 const MAX_SHOWN_DIGITS = 40;
 
@@ -73,20 +80,23 @@ export type ExpiryReading =
  * to 9999 (a millisecond epoch, a garbage value) must therefore not fall back to
  * null, or a temporary ban would silently become permanent.
  *
- * A digits-only string is read as the number it spells, as the CSV adapter does for
- * a cell: `"1893456000000"` is as much a millisecond epoch as `1893456000000`, and
- * `parseTimestamp` cannot read either form (it gives null, a permanent ban).
+ * A digits-only string of {@link MIN_UNIX_SECONDS_DIGITS} digits or more is read as the
+ * number it spells: `"1893456000000"` is as much a millisecond epoch as
+ * `1893456000000`, and `parseTimestamp` cannot read either form (it gives null, a
+ * permanent ban). A shorter digits-only string keeps going through
+ * {@link parseTimestamp}, so `"2030"` stays the year 2030.
  *
- * @param value - The raw field: a number of unix seconds, a digits-only string of
- *   them, a timestamp string, or nothing.
+ * @param value - The raw field: a number of unix seconds, a string of 9 or more
+ *   digits holding them, a timestamp string, or nothing.
  * @returns the reading; `rejected` carries the reason for an out-of-range number.
  *   Any other string goes through {@link parseTimestamp}, and one that does not
  *   parse still reads as no expiry.
  */
 export function readExpiry(value: unknown): ExpiryReading {
   const trimmed = typeof value === 'string' ? value.trim() : null;
-  const isDigitsOnly = trimmed !== null && DIGITS_ONLY.test(trimmed);
-  if (typeof value !== 'number' && !isDigitsOnly) {
+  const isUnixSecondsString =
+    trimmed !== null && DIGITS_ONLY.test(trimmed) && trimmed.length >= MIN_UNIX_SECONDS_DIGITS;
+  if (typeof value !== 'number' && !isUnixSecondsString) {
     return { rejected: false, expiresAt: asDate(value) };
   }
   const seconds = typeof value === 'number' ? value : Number(trimmed);
