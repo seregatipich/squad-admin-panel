@@ -36,24 +36,32 @@ const NO_FAMILY =
  * that kind of weapon carries (`_proj` rounds, `coax`, `mortar`). A class that
  * fits no rule has no glyph rather than a guessed one, which is why soldier
  * pawns, generic projectiles and vehicle wreck causes never get one.
+ *
+ * Where the blueprint dump settles a class, the rule follows its folder: a bare
+ * `_he`, `heat` or `c6` token must not pull an infantry or hand-held class into
+ * `vehicle-gun` (`BP_C6`, `BP_M3MAAWS_Heat`, `*_UGL_HE`), and a class the dump
+ * contradicts itself on (`BP_HK416_SDO`, `BP_G3A3_Drum`) gets no family.
  */
 const FAMILY_RULES: readonly (readonly [WeaponFamily, RegExp])[] = [
   ['sniper', /sniper|dmr|(?:^|_)(?:svdm?|vss|keskin)(?:_|$)/],
   ['artillery', /mortar|^bm21|howitzer|155mm|(?:^|_)grad(?:_|$)/],
   [
     'launcher',
-    /(?:^|_)proj\d*(?:_|$)|spg9|(?:^|_)(?:rpg\d\w*|nlaw|pf-?98|dzj-?08|smaw|c90|ffv\d+\w*|hydra70|s8|m72a\d\w*|at4|javelin|hj-?73c?|konkurs|tow)(?:_|$)/,
+    /(?:^|_)proj\d*(?:_|$)|spg9|m3m(?:aaws|dfsw)|fnfal_gl_heat(?!_rifle)|(?:^|_)(?:ugl|m320|mgl|rpg\d\w*|nlaw|pf-?98|dzj-?08|smaw|c90|ffv\d+\w*|hydra70|s8|m72a\d\w*|at4|javelin|hj-?73c?|konkurs|tow)(?:_|$)/,
   ],
   [
     'vehicle-gun',
-    /(?:^|_)(?:ap|apfsds|coax|pkt|he|heat|zpt-?\d+\w*|zpl-?\d+\w*|zta\w*|ztd\w*|zsl\d+|zbd\d+\w*|2a\d+\w*|l55|m68a2|m256a1|kba3|m252|qtj02|mg253|m134\w*|ctm131|csk131|qjz-?89|zu-?23|kord|dshk|cupola|crows|rws|doorgun|50cal|technical\w*|m2|mag58|turret|c6|kt762|(?:aslav|lav\d*|coyote)_762)(?:_|$)|^emplaced|sancak/,
+    /(?:^|_)(?:ap|apfsds|coax|pkt|he|heat|zpt-?\d+\w*|zpl-?\d+\w*|zta\w*|ztd\w*|zsl\d+|zbd\d+\w*|2a\d+\w*|l55|m68a2|m256a1|kba3|m252|qtj02|mg253|m134\w*|ctm131|csk131|qjz-?89|zu-?23|kord|dshk|cupola|crows|rws|doorgun|50cal|technical\w*|m2|turret|kt762|(?:aslav|lav\d*|coyote)_762)(?:_|$)|_mag58(?:_|$)|c16_c6|c6_luvw|^emplaced|sancak/,
   ],
   ['grenade', /frag|^c13|^rgo/],
-  ['machine-gun', /^(?:rpd|mg3|m249|minimi|maximi|f89|m240|qjy|qjb|pkm|rpk|m60)/],
+  [
+    'machine-gun',
+    /^(?:rpd|mg3|m249|minimi|maximi|f89|m240|qjy|qjb|pkm|rpk|m60|c9a2|c6(?:a1)?(?:_tripod)?$|mag58$)/,
+  ],
   ['smg', /^(?:mp5|mp7|qcw|ump|pp19|ppsh)/],
   [
     'rifle',
-    /^(?:qbz|ak101|ak74|akm|m4|m16|ef88|malyuk|aug|sks|g3|hk416|hk417|m14|m1carbine|leeenfield|mosin|asval|mpt76|c[789]a)/,
+    /^(?:qbz|ak101|ak74|akm|m4|m16|ef88|malyuk|aug|sks|g3(?!a3_drum)|hk416(?!_sdo)|hk417|m14|m1carbine|leeenfield|mosin|asval|mpt76|c[78]a)/,
   ],
 ];
 
