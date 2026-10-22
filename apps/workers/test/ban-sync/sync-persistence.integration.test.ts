@@ -305,6 +305,34 @@ describeIfDbAndRedis('ban-sync failure bookkeeping against Postgres and Redis', 
       expect(row.lastSyncError).not.toContain('should-not-leak');
     });
 
+    it('syncs a Bans.cfg whose line expires past the year 9999 as a permanent ban next to its other lines', async () => {
+      const sourceId = await createSource();
+      const text = [
+        'Banned:76561198000000001:1893456000 //ordinary temporary ban',
+        'Banned:76561198000000002:253402300800 //hand-written far-future expiry',
+      ].join('\n');
+      const fetchBanList = vi.fn().mockResolvedValue({ text, bytes: text.length, durationMs: 3 });
+      const tick = buildTick({ fetchBanList });
+
+      const result = await tick.run(new Date(Date.now() + 2 * 3_600_000));
+
+      expect(result).toMatchObject({ synced: 1, failed: 0 });
+      expect(await sourceRow(sourceId)).toMatchObject({
+        lastSyncStatus: 'ok',
+        consecutiveFailures: 0,
+        importedCount: 2,
+      });
+      const stored = await db
+        .select({ steamId64: externalBans.steamId64, expiresAt: externalBans.expiresAt })
+        .from(externalBans)
+        .where(eq(externalBans.sourceId, sourceId))
+        .orderBy(externalBans.steamId64);
+      expect(stored).toEqual([
+        { steamId64: '76561198000000001', expiresAt: new Date(1_893_456_000 * 1000) },
+        { steamId64: '76561198000000002', expiresAt: null },
+      ]);
+    });
+
     it('lists only enabled sources and backs a failed one off for the cooldown of its new streak', async () => {
       const enabledId = await createSource({ consecutiveFailures: 2 });
       const disabledId = await createSource({ enabled: false });
