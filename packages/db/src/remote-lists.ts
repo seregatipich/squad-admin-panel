@@ -92,12 +92,28 @@ export const BAN_LIST_FETCH_GRACE_MS = 5 * 60_000;
  */
 export const BAN_LIST_FETCH_SLACK_MS = 5 * 60_000;
 
+/**
+ * Why {@link loadBanListFetchStaleness} cannot judge a server's fetches: `no_match_data` (the
+ * panel has no match start for the server, as with most external servers without a log source) or
+ * `match_start_too_old` (the newest start is older than {@link BAN_LIST_PULL_WINDOW_MS}: the
+ * server was stopped or is updating).
+ */
+export type BanListUnassessableReason = 'no_match_data' | 'match_start_too_old';
+
 /** What the last fetch of an online server's ban list says about its latest match start. */
 export interface BanListFetchStaleness {
   /** The fetch is overdue and at least one in-force ban lives only in the published list. */
   stale: boolean;
   /** The newest match start has passed {@link BAN_LIST_FETCH_GRACE_MS} without a fetch for it. */
   overdue: boolean;
+  /**
+   * The panel can tell whether a fetch is due. `false` means `stale: false` and `overdue: false`
+   * say nothing about the server: it is not known to be healthy, and
+   * {@link unassessableReason} names why.
+   */
+  assessable: boolean;
+  /** Why the server is not assessable; `null` when it is. */
+  unassessableReason: BanListUnassessableReason | null;
   /** The newest fetch of a token bound to the server. */
   lastFetchedAt: Date;
   /** Age of {@link lastFetchedAt} at the reference time. */
@@ -122,7 +138,9 @@ export interface BanListFetchStaleness {
  * a newest start older than {@link BAN_LIST_PULL_WINDOW_MS} (the server was stopped or updating;
  * past that window it no longer counts as pulling either, see {@link resolveBanEnforcement}) and a
  * server without any match data (no log source, so the panel cannot know when a fetch is due)
- * are never overdue.
+ * are never overdue. They are also not known to be healthy: the verdict reports
+ * `assessable: false` with the reason, so a consumer can tell "no verdict possible" from "fetched
+ * in time".
  *
  * The verdict `stale` also needs a ban that depends on the list: an in-force ledger ban with
  * `context.enforced_via = 'remote_list'`. A server whose bans are all in `Bans.cfg` loses nothing
@@ -160,16 +178,24 @@ export async function loadBanListFetchStaleness(
 
   const nowMs = now.getTime();
   const startAgeMs = latestMatchStartedAt === null ? 0 : nowMs - latestMatchStartedAt.getTime();
+  const unassessableReason: BanListUnassessableReason | null =
+    latestMatchStartedAt === null
+      ? 'no_match_data'
+      : startAgeMs > BAN_LIST_PULL_WINDOW_MS
+        ? 'match_start_too_old'
+        : null;
   const overdue =
     latestMatchStartedAt !== null &&
+    unassessableReason === null &&
     startAgeMs > BAN_LIST_FETCH_GRACE_MS &&
-    startAgeMs <= BAN_LIST_PULL_WINDOW_MS &&
     lastFetchedAt.getTime() < latestMatchStartedAt.getTime() - BAN_LIST_FETCH_SLACK_MS;
 
   const listOnlyBans = await countListOnlyBans(db, serverId, now);
   return {
     stale: overdue && listOnlyBans > 0,
     overdue,
+    assessable: unassessableReason === null,
+    unassessableReason,
     lastFetchedAt,
     ageMs: Math.max(0, nowMs - lastFetchedAt.getTime()),
     latestMatchStartedAt,

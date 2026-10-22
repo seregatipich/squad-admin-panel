@@ -14,15 +14,21 @@ import { eq } from 'drizzle-orm';
  * server's:
  *
  * - `external` server: the host the panel reaches it at (`server_credentials.rcon_host`, an IP
- *   literal or a name that is resolved now). The game is expected to fetch from the address it
- *   is hosted at; a host that fetches from another address is never counted as pulling, which is
- *   the safe direction (the panel keeps writing `Bans.cfg` / `Admins.cfg`).
+ *   literal or a name that is resolved at the fetch). The game is expected to fetch from the
+ *   address it is hosted at; a host that fetches from another address is never counted as
+ *   pulling, which is the safe direction (the panel keeps writing `Bans.cfg` / `Admins.cfg`).
  * - `container` server: it runs on the panel's own host, so the fetch must come from a loopback
  *   or private address (the compose network or the docker bridge). A game container that reaches
  *   the panel through the host's public address is not recognised, again the safe direction.
  *
  * The client address is `req.ip`, which honours `X-Forwarded-For` only from the peers listed in
  * `TRUST_PROXY` (see `trust-proxy.ts`).
+ *
+ * Resolving a host name can take as long as {@link HOST_LOOKUP_TIMEOUT_MS}, and the game's list
+ * fetch has its own timeout (a fetch that fails at a match start loads no bans), so the list is
+ * never held back for it: {@link classifyFetchSource} answers at once whenever the address alone
+ * decides, and otherwise hands back the lookup as a promise for the caller to settle after the
+ * response is on its way.
  */
 
 /** Longest wait for a hostname to resolve before the fetch is not counted as the server's. */
@@ -60,42 +66,60 @@ export function isLocalAddress(address: string): boolean {
   return LOCAL_ADDRESSES.check(ip, family === 4 ? 'ipv4' : 'ipv6');
 }
 
-async function resolveHost(host: string): Promise<string[]> {
+/**
+ * Resolves `host` to its addresses. Never rejects: a lookup that fails or takes longer than
+ * {@link HOST_LOOKUP_TIMEOUT_MS} yields no addresses, and the timeout timer is always cleared.
+ */
+export async function resolveHost(host: string): Promise<string[]> {
   if (net.isIP(host) !== 0) return [normalizeIp(host)];
+  let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
-    setTimeout(() => reject(new Error('lookup timeout')), HOST_LOOKUP_TIMEOUT_MS).unref();
+    timer = setTimeout(() => reject(new Error('lookup timeout')), HOST_LOOKUP_TIMEOUT_MS);
   });
   try {
     const found = await Promise.race([lookup(host, { all: true }), timeout]);
     return found.map((entry) => normalizeIp(entry.address));
   } catch {
     return [];
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 /**
- * Decides whether a fetch of a list token bound to `serverId` came from that server.
+ * Where a fetch came from, as far as it is known without waiting: `counts` is the verdict when
+ * the client address alone decides it; `pending` is the verdict of a host-name lookup that is
+ * still running (it settles within {@link HOST_LOOKUP_TIMEOUT_MS} and never rejects).
+ */
+export type FetchSource = { counts: boolean } | { pending: Promise<boolean> };
+
+/**
+ * Decides whether a fetch of a list token bound to `serverId` came from that server, without
+ * waiting for DNS.
  *
  * @param db - Database client.
  * @param serverId - The server the token is bound to.
  * @param clientIp - The address of the fetching client (`req.ip`).
- * @returns `true` only when the address is the server's (see the module notes); `false` for any
- *   other client, an unknown server, or an external server with no resolvable host.
+ * @returns `counts: true` only when the address is the server's (see the module notes); `false`
+ *   for any other client, an unknown server, or an external server with no host. An external
+ *   server whose host is a name returns the running lookup as `pending`.
  */
-export async function isFetchFromServer(
+export async function classifyFetchSource(
   db: Pick<DatabaseClient, 'select'>,
   serverId: string,
   clientIp: string,
-): Promise<boolean> {
+): Promise<FetchSource> {
   const [server] = await db
     .select({ runtime: servers.runtime, rconHost: serverCredentials.rconHost })
     .from(servers)
     .leftJoin(serverCredentials, eq(serverCredentials.serverId, servers.id))
     .where(eq(servers.id, serverId))
     .limit(1);
-  if (!server) return false;
-  if (server.runtime !== 'external') return isLocalAddress(clientIp);
+  if (!server) return { counts: false };
+  if (server.runtime !== 'external') return { counts: isLocalAddress(clientIp) };
   const host = server.rconHost?.trim();
-  if (!host) return false;
-  return (await resolveHost(host)).includes(normalizeIp(clientIp));
+  if (!host) return { counts: false };
+  const client = normalizeIp(clientIp);
+  if (net.isIP(host) !== 0) return { counts: normalizeIp(host) === client };
+  return { pending: resolveHost(host).then((addresses) => addresses.includes(client)) };
 }
