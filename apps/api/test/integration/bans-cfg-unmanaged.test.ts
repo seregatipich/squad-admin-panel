@@ -804,7 +804,11 @@ describe('POST /api/v1/servers/:id/bans/adopt from a file line (#196)', () => {
       adoptFileLine(serverId, line),
     ]);
 
-    expect(results.map((result) => result.statusCode).sort()).toEqual([201, 409]);
+    const [created, refused] = results.map((result) => result.statusCode).sort();
+    expect(created).toBe(201);
+    // The loser is refused as 409 when it passes the lock after the winner committed and as 404
+    // when its first lookup already finds the line explained by the winner's ledger row.
+    expect([404, 409]).toContain(refused);
     const rows = await h.db
       .select({ id: moderationActions.id })
       .from(moderationActions)
@@ -915,7 +919,11 @@ describe('POST /api/v1/servers/:id/bans/adopt from a file line (#196)', () => {
       adoptFileLine(serverId, bySteam),
     ]);
 
-    expect(results.map((result) => result.statusCode).sort()).toEqual([201, 409]);
+    const [created, refused] = results.map((result) => result.statusCode).sort();
+    expect(created).toBe(201);
+    // The loser is refused as 409 when it passes the lock after the winner committed and as 404
+    // when its first lookup already finds the line explained by the winner's ledger row.
+    expect([404, 409]).toContain(refused);
     const rows = await h.db
       .select({ id: moderationActions.id })
       .from(moderationActions)
