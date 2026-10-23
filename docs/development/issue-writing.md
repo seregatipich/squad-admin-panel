@@ -96,7 +96,7 @@ The analysis above is written for a reviewer. The brief is written for the agent
 ### Verify            exact commands and the expected result (test names passing, exit 0)
 ### Do not touch      paths and areas outside the change; new dependencies, migrations, CI files unless listed
 ### Stop and ask      conditions that mean the brief is wrong (see below)
-### Report back       the evidence to return, at most about 300 words: commands run with result lines, test names, diff stat
+### Report back       starts with `STATUS: DONE` or `STATUS: BLOCKED`; then the evidence, at most about 300 words: commands run with result lines, test names, diff stat; for BLOCKED the blocker and what was tried
 ### Size              files and changed lines expected; above the limit, split
 ```
 
