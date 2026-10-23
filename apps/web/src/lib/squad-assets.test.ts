@@ -59,7 +59,7 @@ describe('weaponIconSrc', () => {
   it('never falls back to a similar-looking name', () => {
     // The old matcher picked the shortest icon whose name is a prefix of the id.
     expect(weaponIconSrc('BP_M4')).toBeNull();
-    expect(weaponIconSrc('BP_MG3')).toBeNull();
+    expect(weaponIconSrc('BP_MG3_SomethingNew')).toBeNull();
     expect(weaponIconSrc('BP_AK74_SomethingNew')).toBeNull();
     expect(weaponIconSrc('BP_RPG7V2_C')).toBeNull();
     expect(weaponIconSrc('BP_AK74MGP25_Rifle_1P29')).toBeNull();
@@ -138,8 +138,7 @@ describe('weaponIconSrc: imported upstream icons (#174)', () => {
   });
 
   it.each([
-    // No C7A2 + M203 image exists; c8a3_m203 would show another rifle and c7a2 would hide the launcher.
-    'BP_C7A2_C79A2_M203A1',
+    // The C6A1 door gun is a vehicle mount; nothing shows it is drawn like the infantry C6A1.
     'BP_C6A1_DoorGun',
     // Equivalence not confirmed from repository evidence.
     'BP_Kord_Tigr',
@@ -166,6 +165,68 @@ describe('weaponIconSrc: imported upstream icons (#174)', () => {
     'BP_Deployable_M112_C4Explosive_Timed',
     'BP_Razorwire_Dirty_2',
     'BP_InfantryRazorwire',
+  ])('leaves %s without an icon', (weapon) => {
+    expect(weaponIconSrc(weapon)).toBeNull();
+  });
+});
+
+describe('weaponIconSrc: game HUD textures (#241)', () => {
+  it.each([
+    // A class named like its texture file.
+    ['BP_MP5A3', '/weapons/mp5a3.webp'],
+    ['BP_MP5A3_T800', '/weapons/MP5A3_T800.webp'],
+    ['BP_Mosin_M1891', '/weapons/mosinm1891.webp'],
+    ['BP_M4_Wormpool_T800', '/weapons/M4_Wormpool_T800.webp'],
+    ['BP_M14_M68', '/weapons/m14_m68.webp'],
+    ['BP_RPD', '/weapons/rpd.webp'],
+    ['BP_MG3', '/weapons/mg3.webp'],
+    ['BP_F89_Specter', '/weapons/f89_specter.webp'],
+    ['BP_MPT76_HNA', '/weapons/mpt76_hna.webp'],
+    ['BP_C7A2_C79A2_M203A1', '/weapons/C7A2_c79a2_m203a1.webp'],
+  ])('matches the texture file of %s by name', (weapon, icon) => {
+    expect(weaponIconSrc(weapon)).toBe(icon);
+  });
+
+  it.each([
+    // A class whose HUD texture has another name: one alias, the texture of that very class.
+    ['BP_M16_Wormpool_M150', '/weapons/M16_Wormpool_M150_Foregrip.webp'],
+    ['BP_M16_Wormpool_M150_Semi', '/weapons/M16_Wormpool_M150_Foregrip.webp'],
+    ['BP_M16_Wormpool_EXPS', '/weapons/M16_Wormpool_EXPS_Foregrip.webp'],
+    ['BP_M16_Wormpool_T800', '/weapons/M16_Wormpool_T800_Foregrip.webp'],
+    ['BP_M16_Wormpool_Meupold', '/weapons/M16_Wormpool_Meupold_Bipod.webp'],
+    ['BP_M16A4_M150_Foregrip', '/weapons/M16A4_acog_foregrip.webp'],
+    ['BP_M4_SimonOffense_EXPS', '/weapons/M4_SimonOffense_EXPS_Foregrip.webp'],
+    ['BP_M4_SimonOffense_T800', '/weapons/M4_SimonOffense_T800_Foregrip.webp'],
+    ['BP_M4_Wormpool_EXPS', '/weapons/M4_Wormpool_EXPS_Foregrip.webp'],
+    ['BP_M4_Wormpool_M150', '/weapons/M4_Wormpool_M150_Foregrip.webp'],
+    ['BP_M4_Wormpool_Ironsights', '/weapons/M4_Wormpool_Ironsights_Foregrip.webp'],
+    ['BP_EF88_ET552_Foregrip', '/weapons/EF88_Eotech.webp'],
+    ['BP_EF88_ET552_Grippod', '/weapons/EF88_Eotech_Grippod.webp'],
+    ['BP_EF88_Specter_Grippod', '/weapons/EF88_Grippod.webp'],
+    ['BP_EF88_Specter_SL40', '/weapons/EF88_SL40.webp'],
+    ['BP_HK417_Optic', '/weapons/HK417.webp'],
+    ['BP_AUG', '/weapons/F88.webp'],
+    ['BP_MP5A3_T800_9Mag', '/weapons/MP5A3_T800.webp'],
+  ])('follows the alias of %s to the texture the game gives that class', (weapon, icon) => {
+    expect(weaponIconSrc(weapon)).toBe(icon);
+  });
+
+  it.each([
+    // The game sets no HUD texture for these weapons, or has one (Malyuk, UAR-10: `Art/Items/*/UI`) whose pixels are not in the repository.
+    'BP_QBZ191_Optic_QMK171A',
+    'BP_QBZ192_Holo',
+    'BP_QBU-191_DMR_Optic_QMK-191',
+    'BP_QCW05_Holo_Suppressor',
+    'BP_Malyuk_545_M150',
+    'BP_SVDM_Optic',
+    'BP_UAR-10_Optic',
+    // The current game build does not confirm the texture the dump names, or the wiki file is not retrievable.
+    'BP_EF88_Specter_Foregrip',
+    'BP_C13Frag',
+    'BP_HK416_SDO',
+    'BP_TW_338_SWS',
+    'BP_AK101_PushCO_EXPS',
+    'BP_AK101_PushCO_T800_Foregrip',
   ])('leaves %s without an icon', (weapon) => {
     expect(weaponIconSrc(weapon)).toBeNull();
   });
