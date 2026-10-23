@@ -49,6 +49,7 @@ export const WEAPON_ICONS = [
   'c14',
   'c6a1',
   'c7a2',
+  'C7A2_c79a2_m203a1',
   'c8a3',
   'c8a3_c79a2',
   'c8a3_m203',
@@ -60,9 +61,15 @@ export const WEAPON_ICONS = [
   'coaxialmachinegun_m240c',
   'CROWS_M2_Stryker',
   'dshk',
+  'EF88_Eotech',
+  'EF88_Eotech_Grippod',
+  'EF88_Grippod',
+  'EF88_SL40',
   'EmplacedKord_SPP',
   'entrenchingtool',
   'f1',
+  'F88',
+  'f89_specter',
   'fielddressing',
   'fnfal',
   'g3a3',
@@ -79,6 +86,7 @@ export const WEAPON_ICONS = [
   'gp25_bluesmoke',
   'gp25_redsmoke',
   'gp25_whitesmoke',
+  'HK417',
   'hk51_zpoint',
   'IED',
   'incendiarygrenade',
@@ -112,7 +120,13 @@ export const WEAPON_ICONS = [
   'm110',
   'm110_suppressor',
   'm112_c4explosive',
+  'm14_m68',
   'm15_mine',
+  'M16_Wormpool_EXPS_Foregrip',
+  'M16_Wormpool_M150_Foregrip',
+  'M16_Wormpool_Meupold_Bipod',
+  'M16_Wormpool_T800_Foregrip',
+  'M16A4_acog_foregrip',
   'm17mhs',
   'm18_smoke',
   'm18_smoke_black',
@@ -152,6 +166,12 @@ export const WEAPON_ICONS = [
   'm4_m203_acog',
   'm4_m203_aimpoint',
   'M4_m203_ironsights',
+  'M4_SimonOffense_EXPS_Foregrip',
+  'M4_SimonOffense_T800_Foregrip',
+  'M4_Wormpool_EXPS_Foregrip',
+  'M4_Wormpool_Ironsights_Foregrip',
+  'M4_Wormpool_M150_Foregrip',
+  'M4_Wormpool_T800',
   'm60_detonator',
   'm67',
   'm72law',
@@ -160,10 +180,15 @@ export const WEAPON_ICONS = [
   'mag58',
   'makarov',
   'medibag',
+  'mg3',
   'MG3_Elcan',
   'minimi',
+  'mosinm1891',
   'mp443',
+  'mp5a3',
+  'MP5A3_T800',
   'mpl50_shovel',
+  'mpt76_hna',
   'nsv',
   'nsvt',
   'og7v_frag',
@@ -190,6 +215,7 @@ export const WEAPON_ICONS = [
   'rgd5',
   'rkg3',
   'rockdecoy',
+  'rpd',
   'rpg26',
   'rpg29',
   'rpg7',
@@ -296,8 +322,9 @@ export type MapImage = (typeof MAP_IMAGES)[number];
  * Engine ids whose name differs from the icon file. A key is an id as the logs
  * print it (the `BP_` prefix, a `_C` suffix and an instance number are ignored,
  * and so are case and separators). Only the same weapon in another loadout
- * (optic, magazine count, grip) or the projectile a launcher fires is
- * aliased; a weapon without an icon of its own gets no icon. Every entry needs a
+ * (optic, magazine count, grip), the projectile a launcher fires, or a class whose
+ * own HUD texture is the icon is aliased; a weapon without an icon of its own gets
+ * no icon. Every entry needs a
  * row with its second source (a blueprint record or a launcher record, never the
  * shared name alone) in docs/components/web/game-assets.md ("Alias evidence");
  * `scripts/weapon-alias-evidence.test.ts` enforces it.
@@ -364,6 +391,27 @@ export const WEAPON_ALIASES: Readonly<Record<string, WeaponIcon>> = {
   G17_ExtendedMag_33rd: 'glock17',
   G17_ExtendedMag_33rd_4Mags: 'glock17',
   Vz61_5mags: 'vz61',
+
+  // Classes whose own HUD texture is the icon (game art, issue #241): the class
+  // name differs from the texture name.
+  M16_Wormpool_M150: 'M16_Wormpool_M150_Foregrip',
+  M16_Wormpool_M150_Semi: 'M16_Wormpool_M150_Foregrip',
+  M16_Wormpool_EXPS: 'M16_Wormpool_EXPS_Foregrip',
+  M16_Wormpool_T800: 'M16_Wormpool_T800_Foregrip',
+  M16_Wormpool_Meupold: 'M16_Wormpool_Meupold_Bipod',
+  M16A4_M150_Foregrip: 'M16A4_acog_foregrip',
+  M4_SimonOffense_EXPS: 'M4_SimonOffense_EXPS_Foregrip',
+  M4_SimonOffense_T800: 'M4_SimonOffense_T800_Foregrip',
+  M4_Wormpool_EXPS: 'M4_Wormpool_EXPS_Foregrip',
+  M4_Wormpool_M150: 'M4_Wormpool_M150_Foregrip',
+  M4_Wormpool_Ironsights: 'M4_Wormpool_Ironsights_Foregrip',
+  MP5A3_T800_9Mag: 'MP5A3_T800',
+  EF88_ET552_Foregrip: 'EF88_Eotech',
+  EF88_ET552_Grippod: 'EF88_Eotech_Grippod',
+  EF88_Specter_Grippod: 'EF88_Grippod',
+  EF88_Specter_SL40: 'EF88_SL40',
+  HK417_Optic: 'HK417',
+  AUG: 'F88',
 
   // Hand grenades.
   M67Frag: 'm67',
