@@ -1,0 +1,180 @@
+diff --git a/cf/src/connection.js b/cf/src/connection.js
+index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..b33a0e320c4638fa3ea563e57d94cc90c530dada 100644
+--- a/cf/src/connection.js
++++ b/cf/src/connection.js
+@@ -562,8 +562,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       }
+ 
+       if (needsTypes) {
+-        initial.reserve && (initial = null)
+-        return fetchArrayTypes()
++        const reserve = initial.reserve ? initial : null
++        reserve && (initial = null)
++        return fetchArrayTypes(reserve)
+       }
+ 
+       initial && !initial.reserve && execute(initial)
+@@ -572,6 +573,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       return
+     }
+ 
++    // Array types fetch failed, so this connection would return arrays as
++    // strings. Close it instead of opening it; the next connection refetches.
++    if (needsTypes)
++      return terminate()
++
+     while (sent.length && (query = sent.shift()) && (query.active = true, query.cancelled))
+       Connection(options).cancel(query.state, query.cancelled.resolve, query.cancelled.reject)
+ 
+@@ -767,9 +773,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     backend.secret = x.readUInt32BE(9)
+   }
+ 
+-  async function fetchArrayTypes() {
++  async function fetchArrayTypes(reserve) {
+     needsTypes = false
+-    const types = await new Query([`
++    const query = new Query([`
+       select b.oid, b.typarray
+       from pg_catalog.pg_type a
+       left join pg_catalog.pg_type b on b.oid = a.typelem
+@@ -777,6 +783,19 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       group by b.oid, b.typarray
+       order by b.oid
+     `], [], execute)
++    // Flag the failure synchronously so ReadyForQuery closes the connection
++    // before onopen() can reuse it, and fail a waiting reserve(), which is no
++    // longer `initial`. errored() fails any other waiting query.
++    const reject = query.reject
++    query.reject = err => {
++      needsTypes = true
++      reserve && reserve.reject(err)
++      reject(err)
++    }
++    // ReadyForQuery drops this promise, so a failed fetch must not reject it.
++    const types = await query.catch(() => null)
++    if (types === null)
++      return
+     types.forEach(({ oid, typarray }) => addArrayType(oid, typarray))
+   }
+ 
+diff --git a/cjs/src/connection.js b/cjs/src/connection.js
+index 07f6716702ac888215c86ad6e0071aaf55ae519c..9b23cb350099b855bcb195200c2a7d628cc8d9e9 100644
+--- a/cjs/src/connection.js
++++ b/cjs/src/connection.js
+@@ -560,8 +560,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       }
+ 
+       if (needsTypes) {
+-        initial.reserve && (initial = null)
+-        return fetchArrayTypes()
++        const reserve = initial.reserve ? initial : null
++        reserve && (initial = null)
++        return fetchArrayTypes(reserve)
+       }
+ 
+       initial && !initial.reserve && execute(initial)
+@@ -570,6 +571,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       return
+     }
+ 
++    // Array types fetch failed, so this connection would return arrays as
++    // strings. Close it instead of opening it; the next connection refetches.
++    if (needsTypes)
++      return terminate()
++
+     while (sent.length && (query = sent.shift()) && (query.active = true, query.cancelled))
+       Connection(options).cancel(query.state, query.cancelled.resolve, query.cancelled.reject)
+ 
+@@ -765,9 +771,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     backend.secret = x.readUInt32BE(9)
+   }
+ 
+-  async function fetchArrayTypes() {
++  async function fetchArrayTypes(reserve) {
+     needsTypes = false
+-    const types = await new Query([`
++    const query = new Query([`
+       select b.oid, b.typarray
+       from pg_catalog.pg_type a
+       left join pg_catalog.pg_type b on b.oid = a.typelem
+@@ -775,6 +781,19 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       group by b.oid, b.typarray
+       order by b.oid
+     `], [], execute)
++    // Flag the failure synchronously so ReadyForQuery closes the connection
++    // before onopen() can reuse it, and fail a waiting reserve(), which is no
++    // longer `initial`. errored() fails any other waiting query.
++    const reject = query.reject
++    query.reject = err => {
++      needsTypes = true
++      reserve && reserve.reject(err)
++      reject(err)
++    }
++    // ReadyForQuery drops this promise, so a failed fetch must not reject it.
++    const types = await query.catch(() => null)
++    if (types === null)
++      return
+     types.forEach(({ oid, typarray }) => addArrayType(oid, typarray))
+   }
+ 
+diff --git a/src/connection.js b/src/connection.js
+index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..d039cb072118d1ea00439e684f365649732ac36a 100644
+--- a/src/connection.js
++++ b/src/connection.js
+@@ -560,8 +560,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       }
+ 
+       if (needsTypes) {
+-        initial.reserve && (initial = null)
+-        return fetchArrayTypes()
++        const reserve = initial.reserve ? initial : null
++        reserve && (initial = null)
++        return fetchArrayTypes(reserve)
+       }
+ 
+       initial && !initial.reserve && execute(initial)
+@@ -570,6 +571,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       return
+     }
+ 
++    // Array types fetch failed, so this connection would return arrays as
++    // strings. Close it instead of opening it; the next connection refetches.
++    if (needsTypes)
++      return terminate()
++
+     while (sent.length && (query = sent.shift()) && (query.active = true, query.cancelled))
+       Connection(options).cancel(query.state, query.cancelled.resolve, query.cancelled.reject)
+ 
+@@ -765,9 +771,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     backend.secret = x.readUInt32BE(9)
+   }
+ 
+-  async function fetchArrayTypes() {
++  async function fetchArrayTypes(reserve) {
+     needsTypes = false
+-    const types = await new Query([`
++    const query = new Query([`
+       select b.oid, b.typarray
+       from pg_catalog.pg_type a
+       left join pg_catalog.pg_type b on b.oid = a.typelem
+@@ -775,6 +781,19 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       group by b.oid, b.typarray
+       order by b.oid
+     `], [], execute)
++    // Flag the failure synchronously so ReadyForQuery closes the connection
++    // before onopen() can reuse it, and fail a waiting reserve(), which is no
++    // longer `initial`. errored() fails any other waiting query.
++    const reject = query.reject
++    query.reject = err => {
++      needsTypes = true
++      reserve && reserve.reject(err)
++      reject(err)
++    }
++    // ReadyForQuery drops this promise, so a failed fetch must not reject it.
++    const types = await query.catch(() => null)
++    if (types === null)
++      return
+     types.forEach(({ oid, typarray }) => addArrayType(oid, typarray))
+   }
+ 
