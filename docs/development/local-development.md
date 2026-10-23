@@ -95,6 +95,8 @@ Root `package.json` `pnpm.overrides` pins transitive versions workspace-wide. Ev
 
 Only the packages in root `pnpm.onlyBuiltDependencies` (`@biomejs/biome`, `@node-rs/argon2`, `esbuild`) may run install scripts; it must stay in `package.json` because pnpm 9 ignores the setting in `pnpm-workspace.yaml`. `ssh2` (its optional native crypto binding is not needed) and `lefthook` (the root `prepare` script installs hooks) are deliberately excluded. Add a package only when it cannot work without its script, and say why here.
 
+Root `pnpm.patchedDependencies` holds one patch, `patches/postgres@3.4.9.patch`: the unreleased upstream fix [porsager/postgres#1265](https://github.com/porsager/postgres/pull/1265) for [porsager/postgres#1192](https://github.com/porsager/postgres/issues/1192), applied to the `src`, `cjs/src` and `cf/src` copies of `connection.js`. Without it, a backend terminated right after a new connection's startup (`DROP DATABASE … WITH (FORCE)`, `pg_terminate_backend`, a server restart) rejects the driver's internal array-type query with nobody listening; the api exits on that unhandled rejection and Vitest fails a green run. `packages/db/test/postgres-startup-termination.test.ts` pins the behavior. The patch is tied to that exact version: when `postgres` is bumped, drop it if the release contains the fix, otherwise regenerate it with `pnpm patch`. The Dockerfiles' `manifests` stage copies `patches/` next to the lockfile, since `pnpm install --frozen-lockfile` fails without it.
+
 ## Bridge development
 
 ```bash

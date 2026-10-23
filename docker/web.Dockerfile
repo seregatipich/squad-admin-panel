@@ -16,14 +16,14 @@ RUN corepack enable && \
     exit 1
 WORKDIR /app
 
-# The lockfile and every workspace package.json, and nothing else. This step
-# reruns on any context change, but its output only changes with a manifest,
-# and BuildKit keys `COPY --from=manifests` on that content: a source-only
-# commit reuses both install layers below.
+# The lockfile, the dependency patches and every workspace package.json, and
+# nothing else. This step reruns on any context change, but its output only
+# changes with a manifest or a patch, and BuildKit keys `COPY --from=manifests`
+# on that content: a source-only commit reuses both install layers below.
 FROM base AS manifests
 RUN --mount=type=bind,target=/context \
     cd /context && \
-    cp pnpm-lock.yaml pnpm-workspace.yaml /app/ && \
+    cp -r pnpm-lock.yaml pnpm-workspace.yaml patches /app/ && \
     find . -name node_modules -prune -o -name package.json -print0 | \
       xargs -0 cp --parents -t /app
 
