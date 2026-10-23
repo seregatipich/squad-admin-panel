@@ -257,32 +257,34 @@ describe('the frozen snapshot with the real matcher (issue #174)', () => {
     // 35 aliases without a second source (34 on the shared designation and AK74_45rnd; all 35 occur in the
     // snapshot, 1,105 rows) were removed (acceptance criterion 5), which leaves 7,995 rows. The review of #174
     // then removed the four rounds that launchers with different icons share (M72A7_Rocket_Proj2 with the
-    // HAR-66, the three RPG7 rounds; 14 + 152 + 34 + 32 = 232 rows), which leaves 7,763 rows.
-    assert.deepEqual(report.totals.resolved, { classes: 116, rows: 7_763 });
-    assert.equal(report.metrics.m1, 7_763 / 18_647);
+    // HAR-66, the three RPG7 rounds; 14 + 152 + 34 + 32 = 232 rows), which leaves 7,763 rows. The 26 game HUD
+    // textures imported for option C (#241) serve 28 classes (the aliases of "Alias evidence" and the classes
+    // named like their file) and add 2,012 rows: 9,775.
+    assert.deepEqual(report.totals.resolved, { classes: 144, rows: 9_775 });
+    assert.equal(report.metrics.m1, 9_775 / 18_647);
   });
 
   // Ratchet: these floors are today's values. A change that lowers one (a removed
   // icon or alias, a family rule that no longer matches) fails here; raise the
   // floor in the same change that improves coverage.
   it('does not let coverage drop below the recorded floors', () => {
-    assert.ok((report.metrics.m1 as number) >= 7_763 / 18_647, 'M1 dropped');
-    assert.ok((report.metrics.m2 as number) >= 116 / 568, 'M2 dropped');
+    assert.ok((report.metrics.m1 as number) >= 9_775 / 18_647, 'M1 dropped');
+    assert.ok((report.metrics.m2 as number) >= 144 / 568, 'M2 dropped');
     assert.ok((report.metrics.m6 as number) >= 15_779 / 18_647, 'M6 dropped');
   });
 
-  it('gives family glyphs to 288 of the gap classes and none to an intentionally iconless one', () => {
+  it('gives family glyphs to 260 of the gap classes and none to an intentionally iconless one', () => {
     assert.deepEqual(report.glyph, {
-      classes: 288,
-      rows: 8_016,
+      classes: 260,
+      rows: 6_004,
       byFamily: {
-        rifle: 4_858,
+        rifle: 3_116,
         'vehicle-gun': 1_017,
         launcher: 762,
         sniper: 381,
-        smg: 287,
+        smg: 121,
         artillery: 263,
-        'machine-gun': 257,
+        'machine-gun': 153,
         grenade: 191,
       },
     });
@@ -297,22 +299,17 @@ describe('the frozen snapshot with the real matcher (issue #174)', () => {
     const gaps = new Set(
       report.classes.filter((row) => row.kind === 'gap').map((row) => row.weapon),
     );
-    for (const weapon of [
-      'BP_C7A2_C79A2_M203A1',
-      'BP_C6A1_DoorGun',
-      'BP_Kord_Tigr',
-      'BP_Mortarround4',
-    ]) {
+    for (const weapon of ['BP_C6A1_DoorGun', 'BP_Kord_Tigr', 'BP_Mortarround4']) {
       assert.ok(gaps.has(weapon), `${weapon} must stay a gap`);
     }
   });
 
   it('prints a stable report', () => {
     const text = formatCoverageReport(report);
-    assert.match(text, /^M1 {2}rows, pawn classes excluded {6}41\.6 % {2}\(7,763 \/ 18,647\)$/m);
+    assert.match(text, /^M1 {2}rows, pawn classes excluded {6}52\.4 % {2}\(9,775 \/ 18,647\)$/m);
     assert.match(text, /^M5 {2}ceiling of M1 +88\.8 %$/m);
     assert.match(text, /^M6 {2}icon or family glyph +84\.6 % {2}\(15,779 \/ 18,647\)$/m);
-    assert.match(text, /^ {4}433 {5}417 {5}16 {4}4\.9 % {2}BP_QBZ191_Optic_QMK171A {2}\[rifle\]$/m);
+    assert.match(text, /^ {4}433 {5}417 {5}16 {4}6\.4 % {2}BP_QBZ191_Optic_QMK171A {2}\[rifle\]$/m);
   });
 });
 
@@ -321,7 +318,7 @@ describe('weapon-icon-coverage CLI', () => {
     const result = runCli(['--csv', FIXTURE, '--top', '2'], { DATABASE_URL: undefined });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /^Weapon icon coverage\n/);
-    assert.match(result.stdout, /\(7,763 \/ 18,647\)/);
+    assert.match(result.stdout, /\(9,775 \/ 18,647\)/);
     assert.match(result.stdout, /Top 2 classes without an icon/);
     assert.equal(result.stderr, '');
   });
