@@ -26,7 +26,7 @@ Do the research; do not guess. Read the sources yourself and cite them.
 ## Size budget
 
 * **Title:** at most 100 characters, in the form `<area>: <observable wrong behavior>` (`rbac: explicit-mode roles can change the map`).
-* **Body:** at most about 1,500 words, executor brief included. Long command output, logs and query results go inside a `<details>` block or in a comment and are cited from the body. In this repository every body under 500 words was closed and most bodies over 3,000 words stalled open.
+* **Body:** at most about 1,500 words, executor brief included. Long command output, logs and query results go inside a `<details>` block or in a comment and are cited from the body. Only raw output goes in `<details>`; the executor brief, criteria and analysis count against the budget wherever they sit. In this repository every body under 500 words was closed and most bodies over 3,000 words stalled open.
 * **Too big to fit** means more than one concern: split it into a parent and sub-issues instead of growing the body. A body over budget is split before it is posted, never filed anyway.
 * The budget holds for every later edit too. An edit that leaves an existing body over budget trims it in the same edit: collapse history into the current truth, move raw output into `<details>`, or split.
 
@@ -155,7 +155,7 @@ Pick the close reason from the outcome, never from what makes the list look fini
 | Won't do, superseded, infeasible | `not planned` | label `wontfix` or `Superseded by #<m>` |
 | Work remains | do not close | progress or blocker comment |
 
-A comment that says "not done" or "closed at the owner's request" never goes with `completed`. An acceptance criterion is never reworded at closing to fit the result: changing a criterion is an owner decision recorded before the close, and a criterion that missed its target stays failed. "Закрой задачи" from the owner means finish them, not close them unfinished.
+A comment that says "not done" or "closed at the owner's request" never goes with `completed`. An acceptance criterion is never reworded at closing to fit the result: changing a criterion is an owner decision recorded before the close, and a criterion that missed its target stays failed. An owner decision is the owner's own words naming the criterion and its new text, quoted in an issue comment with a link to where they were said; a general "закрой" or "сделай все" is not one, and an integrator's "reversible restatement" is not allowed. A failed criterion may be measured again only after a change aimed at its cause, with both results recorded. "Закрой задачи" from the owner means finish them, not close them unfinished.
 
 * **Duplicate:** move anything unique to the original first, comment `Duplicate of #<m>` (GitHub recognises the phrase), and close with `--reason "not planned"`.
 * **Not planned:** close with `--reason "not planned"` and a comment giving the reason (out of scope, infeasible, superseded by #<m>) and any workaround.
