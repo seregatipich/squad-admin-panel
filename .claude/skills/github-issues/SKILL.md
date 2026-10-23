@@ -5,7 +5,7 @@ description: "Load before any GitHub issue action or `gh issue` write in squad-a
 
 # GitHub issues
 
-Rules revision: 2026-10-23
+Rules revision: 2026-10-23.2
 
 The rules live in the repository docs. This skill only makes sure they are loaded and followed in the right order. Read them in full before acting: they are short and they are the source of truth.
 
@@ -18,7 +18,7 @@ The rules live in the repository docs. This skill only makes sure they are loade
 - **"Закрой / закрыть / закрой все задачи"** means *finish the work*, then close each issue once its done definition holds. Never close an issue to make a list look finished; if work remains, do it or report the blocker.
 - **"Заведи / занеси"** means file *every* finding in this turn, without asking which ones.
 - A finding in the area of the current task (same files, subsystem or acceptance criteria) is part of the task: fix it now. File it instead only when it is a different concern; then link it and say so.
-- **Delegating issue work:** the prompt tells the agent to load this skill and never narrows these rules ("comments only, no body edits" is not allowed). Before spawning, pull the checkout when `origin/dev` changed `.claude/skills` or `docs/development`. When a subagent refuses an action and cites a rule, the orchestrator does not override it: it resolves the cause or reports it.
+- **Delegating issue work:** the prompt tells the agent to load this skill and never narrows these rules ("comments only, no body edits" is not allowed). Before spawning, pull the checkout when `origin/dev` changed `.claude/skills` or `docs/development`. The agent finishes or returns `STATUS: BLOCKED` with the exact blocker; its final message starts with `STATUS: DONE` or `STATUS: BLOCKED`, then the evidence. The orchestrator checks one piece of evidence of every DONE itself and removes every blocker an agent can remove before reporting. When a subagent refuses an action and cites a rule, the orchestrator does not override it: it resolves the cause or reports it.
 - **What the owner's words authorise:** "закрой", "сделай все" or "разрешаю" authorise finishing the work. They never authorise rewording or dropping an acceptance criterion; that takes the owner's own words naming the criterion and its new text, quoted in an issue comment.
 
 ## Procedure
@@ -43,7 +43,7 @@ Pick the matching action and walk its section of `issue-writing.md`.
 - **Close:** completed only after the done definition holds and the `Completion evidence — 100% verified` comment is posted. Tick only the criteria that comment proves. Never reword a criterion to fit the result. Check that no in-area issue filed during the task is still open. Duplicate, not planned and cannot-reproduce closes follow the doc's close-reason table.
 - **Hand off (parallel task agent):** post the handoff comment with a `Fix commit: <sha>` line, starting with `Supersedes <url>` when an earlier handoff exists (`completion-evidence.md`), then stop.
 - **Close out a wave:** after integrating handoff branches, run the close-out audit in `completion-evidence.md` and post completion evidence for every issue whose work is on `master`, in the same session.
-- **Report back:** before telling the owner the work is done, list every issue reopened or left open with work an agent can do since the task began, and say so. A comment states the result of an action only after its exit status is known.
+- **Report back:** the reply to the owner is what was done, with evidence, plus "Нужно от тебя" for owner-only actions; never a list of what is left. Before sending it, finish or hand to an agent every issue reopened or left open with work an agent can do since the task began. A comment states the result of an action only after its exit status is known.
 - **Revert or regression:** reopen with the revert SHA and the evidence, or file `Regression of #<n>` with the last good and first bad commit.
 
 ## Commands that work here

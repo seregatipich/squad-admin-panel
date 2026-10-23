@@ -290,7 +290,7 @@ First read CLAUDE.md at the repository root — its rules are mandatory. Then:
 6. Do NOT merge into \`dev\`, do NOT push \`dev\` or \`master\`, and do NOT open pull requests. Your terminal state is the pushed feature branch (CLAUDE.md "Parallel-wave handoff"); verify it with \`bash scripts/verify-done.sh --feature\`.
 7. Post a \`Feature-branch handoff evidence — not yet 100% complete\` comment on issue #${issue.number}, exactly as required by docs/development/completion-evidence.md (linked from CLAUDE.md). It must contain the branch, a line \`Fix commit: <sha>\` with the tip commit of your branch (exactly that form: the close-out audit reads it), point-by-point requirement coverage, exact test and gate commands with results, real runtime/functionality verification and the tools used, verification provenance, and all skips or limitations. State explicitly that final completion is pending merge to \`dev\`, full \`dev\` CI, and the integrating agent's completion verification. Re-read the published comment to verify it is visible, and retain its URL.
 
-End with a final report: the branch name, what changed and why, test commands run with their results, anything you had to skip, and the verified GitHub handoff-evidence comment URL.`;
+End with a final report that starts with \`STATUS: DONE\` or \`STATUS: BLOCKED\` (blocked: the exact blocker and what you tried; a partial result is BLOCKED, never DONE), then: the branch name, what changed and why, test commands run with their results, anything you had to skip, and the verified GitHub handoff-evidence comment URL.`;
 }
 
 /**
