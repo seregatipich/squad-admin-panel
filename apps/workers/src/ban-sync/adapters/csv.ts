@@ -106,9 +106,9 @@ function asDate(value: string | undefined): Date | null {
 }
 
 /**
- * Reads an `expires_at` cell: empty means no expiry and every digits-only cell is
+ * Reads an `expires_at` cell: empty means no expiry, every digits-only cell is
  * unix seconds whatever its length, as it always was in CSV (`issued_at` reads the
- * same way); see {@link readExpiry} for the JSON rule, which differs for short digit strings.
+ * same way), and any other cell that is not a date is rejected; see {@link readExpiry} for the JSON rule, which differs for short digit strings.
  */
 function readCsvExpiry(value: string | undefined): ExpiryReading {
   const cell = asString(value);
@@ -128,8 +128,8 @@ function columnIndex(column: number | string | undefined, header: string[] | nul
  * has_header?, columns } }` mapping, where each column is either a numeric
  * index or (when `has_header` is true) a header name. Rows with neither a
  * resolvable `steam_id64` nor `eos_id`, or that fail to split (unterminated
- * quote), are skipped rather than aborting the whole sync. A digits-only
- * `expires_at` outside the years 1 to 9999 as unix seconds is skipped and
+ * quote), are skipped rather than aborting the whole sync. An `expires_at`
+ * cell that is not empty and not a date from the years 1 to 9999 is skipped and
  * listed in `rejected` rather than read as permanent.
  */
 export function parseCsv(text: string, parserConfig: Record<string, unknown> = {}): ParseResult {
