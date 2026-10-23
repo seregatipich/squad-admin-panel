@@ -63,52 +63,80 @@ const DIGITS_ONLY = /^\d+$/;
  * (`"20301231"`), which unix seconds would turn into an already-expired 1970 date.
  */
 const MIN_UNIX_SECONDS_DIGITS = 9;
-/** Digits of an out-of-range string quoted in a rejection reason, so a pathological value cannot bloat the log. */
-const MAX_SHOWN_DIGITS = 40;
+/** Characters of a file-supplied value quoted in a rejection reason, so a pathological value cannot bloat the log. */
+const MAX_SHOWN_CHARS = 40;
 
 /** How an `expires_at` value was read: as a date (`null` = no expiry, a permanent ban), or not at all. */
 export type ExpiryReading =
   | { rejected: false; expiresAt: Date | null }
   | { rejected: true; rejection: string };
 
-/**
- * Reads a source's `expires_at` value for the JSON and CSV adapters.
- *
- * Unlike `Bans.cfg`, where a far-future expiry is the game's way of writing "never"
- * ({@link banLineExpiryDate}), a JSON or CSV source marks a permanent ban with a
- * missing or null expiry. A number that is not a unix-seconds date from the years 1
- * to 9999 (a millisecond epoch, a garbage value) must therefore not fall back to
- * null, or a temporary ban would silently become permanent.
- *
- * A digits-only string of {@link MIN_UNIX_SECONDS_DIGITS} digits or more is read as the
- * number it spells: `"1893456000000"` is as much a millisecond epoch as
- * `1893456000000`, and `parseTimestamp` cannot read either form (it gives null, a
- * permanent ban). A shorter digits-only string keeps going through
- * {@link parseTimestamp}, so `"2030"` stays the year 2030.
- *
- * @param value - The raw field: a number of unix seconds, a string of 9 or more
- *   digits holding them, a timestamp string, or nothing.
- * @returns the reading; `rejected` carries the reason for an out-of-range number.
- *   Any other string goes through {@link parseTimestamp}, and one that does not
- *   parse still reads as no expiry.
- */
-export function readExpiry(value: unknown): ExpiryReading {
-  const trimmed = typeof value === 'string' ? value.trim() : null;
-  const isUnixSecondsString =
-    trimmed !== null && DIGITS_ONLY.test(trimmed) && trimmed.length >= MIN_UNIX_SECONDS_DIGITS;
-  if (typeof value !== 'number' && !isUnixSecondsString) {
-    return { rejected: false, expiresAt: asDate(value) };
-  }
-  const seconds = typeof value === 'number' ? value : Number(trimmed);
+const PERMANENT: ExpiryReading = { rejected: false, expiresAt: null };
+
+/** Reads a number of unix seconds; `shown` is how the value is quoted in a rejection. */
+function readUnixSeconds(seconds: number, shown: string): ExpiryReading {
   const expiresAt = unixSecondsToDate(seconds);
   if (!expiresAt) {
-    const shown = typeof value === 'number' ? value : String(trimmed).slice(0, MAX_SHOWN_DIGITS);
     return {
       rejected: true,
       rejection: `expires_at ${shown} is outside the years 1 to 9999 as unix seconds`,
     };
   }
   return { rejected: false, expiresAt };
+}
+
+/**
+ * Reads a source's `expires_at` value for the JSON and CSV adapters.
+ *
+ * Unlike `Bans.cfg`, where a far-future expiry is the game's way of writing "never"
+ * ({@link banLineExpiryDate}), a JSON or CSV source marks a permanent ban with a
+ * missing or null expiry, or an empty or whitespace-only string. Only those mean
+ * permanent: a value that is present but cannot be read as a date (a millisecond
+ * epoch, an unexpected date format, `true`, an object) must not fall back to null,
+ * or a temporary ban would silently become permanent. It is rejected instead.
+ *
+ * A digits-only string of {@link MIN_UNIX_SECONDS_DIGITS} digits or more is read as the
+ * number it spells: `"1893456000000"` is as much a millisecond epoch as
+ * `1893456000000`, and `parseTimestamp` cannot read either form. A shorter digits-only
+ * string goes through {@link parseTimestamp} like any other string, so `"2030"` is
+ * the year 2030 and `"20301231"`, which parses to nothing, is rejected.
+ *
+ * @param value - The raw field: a number of unix seconds, a string of 9 or more
+ *   digits holding them, a timestamp string, or nothing.
+ * @returns the reading; `rejected` carries the reason when the value is present but
+ *   is not a date from the years 1 to 9999.
+ */
+export function readExpiry(value: unknown): ExpiryReading {
+  if (value === null || value === undefined) return PERMANENT;
+  if (typeof value === 'number') return readUnixSeconds(value, String(value));
+  if (typeof value !== 'string') return unreadableExpiry(value);
+
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return PERMANENT;
+  if (DIGITS_ONLY.test(trimmed) && trimmed.length >= MIN_UNIX_SECONDS_DIGITS) {
+    return readUnixSeconds(Number(trimmed), trimmed.slice(0, MAX_SHOWN_CHARS));
+  }
+  const parsed = parseTimestamp(trimmed);
+  if (!parsed) return unreadableExpiry(trimmed);
+  if (!unixSecondsToDate(parsed.getTime() / 1000)) {
+    return {
+      rejected: true,
+      rejection: `expires_at ${quoteForReason(trimmed)} is outside the years 1 to 9999`,
+    };
+  }
+  return { rejected: false, expiresAt: parsed };
+}
+
+/** Quotes a file-supplied value in a rejection reason, capped at {@link MAX_SHOWN_CHARS} characters. */
+function quoteForReason(value: unknown): string {
+  return JSON.stringify(value).slice(0, MAX_SHOWN_CHARS);
+}
+
+function unreadableExpiry(value: unknown): ExpiryReading {
+  return {
+    rejected: true,
+    rejection: `expires_at ${quoteForReason(value)} is not a readable date`,
+  };
 }
 
 /** Narrows a per-record parse result to the rejected case. */
@@ -233,8 +261,8 @@ function recordToParsedBan(record: unknown, fields: FieldPaths): ParsedBan | Rej
  * field value being a dot-path into each list record. Records lacking both
  * a `steam_id64` and an `eos_id` are skipped (mirrors the DB's
  * `external_bans_identity_chk` constraint); records with a numeric
- * `expires_at` outside the years 1 to 9999 are skipped and listed in
- * `rejected` ({@link readExpiry}).
+ * `expires_at` that is present but not a date from the years 1 to 9999 are skipped and
+ * listed in `rejected` ({@link readExpiry}).
  */
 export function parseJsonGeneric(
   text: string,
