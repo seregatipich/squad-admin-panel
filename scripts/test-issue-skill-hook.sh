@@ -48,7 +48,7 @@ prompt_input() {
 # check <expected: allow|deny|remind> <description> <hook input JSON>
 check() {
   local expected=$1 desc=$2 payload=$3 out err rc got
-  out=$(printf '%s' "$payload" | bash "$HOOK" 2>"$TMP/stderr")
+  out=$(printf '%s' "$payload" | env -u CLAUDE_PROJECT_DIR ${PROJECT_DIR:+CLAUDE_PROJECT_DIR="$PROJECT_DIR"} bash "$HOOK" 2>"$TMP/stderr")
   rc=$?
   err=$(cat "$TMP/stderr")
   case "$rc" in
@@ -112,6 +112,35 @@ check remind "issue number at the start" "$(prompt_input "#231 почини")"
 check allow "unrelated prompt" "$(prompt_input "почини тест на воркере")"
 check allow "word containing issue" "$(prompt_input "reissued tokens are fine")"
 check allow "HTML entity is not an issue number" "$(prompt_input "escape &#39; in the label")"
+
+# PreToolUse: the loaded skill text must carry the current rules revision.
+mkdir -p "$TMP/repo/.claude/skills/github-issues"
+printf -- '---\nname: github-issues\n---\n\nRules revision: 2026-10-23\n' >"$TMP/repo/.claude/skills/github-issues/SKILL.md"
+printf '%s\n' '{"type":"user","message":{"content":[{"type":"text","text":"Base directory for this skill: /repo/.claude/skills/github-issues\n\nRules revision: 2026-10-20\n"}]}}' >"$TMP/project/old-rev.jsonl"
+printf '%s\n' '{"type":"user","message":{"content":[{"type":"text","text":"Base directory for this skill: /repo/.claude/skills/github-issues\n\nRules revision: 2026-10-23\n"}]}}' >"$TMP/project/new-rev.jsonl"
+PROJECT_DIR="$TMP/repo"
+{ cat "$TMP/project/old-rev.jsonl"; printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"echo Rules revision: 2026-10-23"}}]}}'; } >"$TMP/project/quoted-rev.jsonl"
+check deny "the current revision quoted outside a load record does not count" "$(tool_input "gh issue close 7" "$TMP/project/quoted-rev.jsonl")"
+check deny "skill loaded with an older rules revision" "$(tool_input "gh issue close 7" "$TMP/project/old-rev.jsonl")"
+check allow "skill loaded with the current rules revision" "$(tool_input "gh issue close 7" "$TMP/project/new-rev.jsonl")"
+check deny "skill loaded without any revision line" "$(tool_input "gh issue close 7" "$LOADED")"
+PROJECT_DIR=""
+check allow "no project SKILL.md: revision not checked" "$(tool_input "gh issue close 7" "$LOADED")"
+
+# PreToolUse: issue text files are edited with the Edit or Write tool, never in the shell.
+check deny "sed -i on an issue body file" "$(tool_input "sed -i 's/^- \\[ \\]/- [x]/' /tmp/issue-12.md" "$LOADED")"
+check deny "sed --in-place on a comment file" "$(tool_input "sed --in-place -e 's/a/b/' /tmp/comment-12.md" "$LOADED")"
+check deny "perl -pi on a body file" "$(tool_input "perl -pi -e 's/a/b/' /tmp/x/body.md" "$LOADED")"
+check deny "heredoc into a comment file" "$(tool_input "cat > /tmp/comment-5.md <<'EOF'
+text
+EOF" "$LOADED")"
+check deny "python patch of an issue body" "$(tool_input "python3 - /tmp/issue-5.md <<'EOF'
+print(1)
+EOF" "$LOADED")"
+check allow "reading the body into a file" "$(tool_input "gh issue view 5 --json body -q .body > /tmp/issue-5.md" "$LOADED")"
+check allow "grepping an issue file" "$(tool_input "grep -n token /tmp/issue-5.md" "$LOADED")"
+check allow "sed -i on a repository doc" "$(tool_input "sed -i 's/a/b/' docs/development/issue-writing.md" "$LOADED")"
+check allow "sed -n on an issue file is read-only" "$(tool_input "sed -n 1,20p /tmp/issue-5.md" "$LOADED")"
 
 echo "issue-skill-hook: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
