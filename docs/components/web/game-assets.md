@@ -18,42 +18,44 @@ Owner decision, 2026-10-17: using and extending the icons from this archive is a
 
 Owner decision, 2026-10-23 (issue #241, option C of #174): using the game's own art for the weapon icons the archive lacks is acceptable, and no permission request to the publisher is needed (the Owner's words in chat: "Лицензия по ней нет вопросов никаких все круто"). No licence text is attached to this decision either; the repository's MIT licence covers the code, not these images. The project's rule is unchanged: a wrong or approximated icon is forbidden, so an icon is imported only with the evidence described below, and a class whose game data names no icon texture gets none.
 
+What the rights position rests on, and what it does not. The rights holder of the game's textures is the game's publisher or developer; no licence text from it exists in this repository's reach. The wiki's own statement is the `{{Copyright Game}}` tag on the file pages (checked through `https://squad.fandom.com/api.php?action=query&titles=File:<file>&prop=revisions&rvprop=content&rvslots=main` on 2026-10-23): 24 of the 26 wiki files carry it, under a `== Licensing ==` heading, and the two others, `M16_Wormpool_Meupold_Bipod.png` and `Mpt76_hna.png`, have a page with no licensing text at all. The template ([`Template:Copyright Game`](https://squad.fandom.com/wiki/Template:Copyright_Game)) says the image comes from the video game, "the copyright of which is held by the publisher or developer of the game", and that its use to illustrate articles about the game is "believed to qualify as fair use under United States copyright law". That is the wiki's assertion for its own articles, not a grant to this project, and the CC BY-NC-SA 3.0 licence of the wiki's [copyright notice](https://squad.fandom.com/wiki/Squad_Wiki:Copyrights) covers only what the wiki may lawfully license, which excludes the game's content. The Owner decision above is therefore the whole basis for use here.
+
 The 26 icons imported for option C are the game's own HUD inventory textures (256x128, white on transparent, the style of the archive icons). The game's dedicated server build holds no pixel data of any texture, so they come from the community wiki, which publishes those textures under the texture's name ([How the route was chosen](#how-the-icons-were-sourced-option-c)). Each row is verified three ways:
 
-1. **The game names the texture.** The blueprint dump (`hud_selected_texture` of the class) and the blueprint of that very class in the current dedicated server build (Steam app 403240, build `26005357`, manifest `8331940709159798163`; for `BP_MP5A3_T800_9Mag` and `BP_M4_Wormpool_Ironsights` the parent blueprint, as the rows of [Alias evidence](#alias-evidence) say) both reference `/Game/UI/HUD/Inventory/Weapons/<Game texture>`. The second check lists the texture and reads the blueprint with [`retoc`](https://github.com/trumank/retoc) `list --path` and `get` on the `pakchunk*-LinuxServer.utoc` containers (not encrypted).
+1. **The game names the texture.** The blueprint dump (`hud_selected_texture` of the class) and the blueprint of that very class in the current dedicated server build (Steam app 403240, build `26005357`, manifest `8331940709159798163`; for `BP_MP5A3_T800_9Mag` and `BP_M4_Wormpool_Ironsights` the parent blueprint, as the rows of [Alias evidence](#alias-evidence) say) both reference `/Game/UI/HUD/Inventory/Weapons/<Game texture>`. The second check lists the texture and reads the blueprint with [`retoc`](https://github.com/trumank/retoc) `list --path` and `get` on the `pakchunk*-LinuxServer.utoc` containers (not encrypted); the commands and what was recorded are under [Reproducing check 1](#reproducing-check-1).
 2. **The file is the texture.** The wiki file has the texture's name (case, spaces and the `T_` prefix apart) and 256x128 pixels. Of the 21 icons already in the repository whose same-named wiki file was downloaded as a control, 20 are pixel-identical to it (the alpha channel of both differs by 0.0000), so the wiki files and the archive icons are the same game art; the 21st is `c6a1`, which this repository converted itself from the shaded upstream render.
-3. **The bytes are the wiki's.** The Fandom CDN answers scripted downloads with a Cloudflare challenge, which is not bypassed. Each file is the [Internet Archive](https://web.archive.org/) snapshot (`https://web.archive.org/web/<snapshot>id_/<CDN address of the file>`) whose SHA-1 equals the SHA-1 the wiki's own API records for the file's current revision (`https://squad.fandom.com/api.php?action=query&titles=File:<file>&prop=imageinfo&iiprop=sha1`); `sha1sum` of the downloaded file must print that value. A file without such a snapshot is not imported.
+3. **The bytes are the wiki's.** The Fandom CDN answers scripted downloads with a Cloudflare challenge, which is not bypassed. Each file is the [Internet Archive](https://web.archive.org/) snapshot whose SHA-1 equals the SHA-1 the wiki's own API records for the file's current revision (`https://squad.fandom.com/api.php?action=query&titles=File:<file>&prop=imageinfo&iiprop=sha1`); `sha1sum` of the downloaded file must print that value. A file without such a snapshot is not imported. The snapshot of a row is `https://web.archive.org/web/<snapshot>id_/https://static.wikia.nocookie.net/squad_gamepedia/images/<archived CDN address>`, with the address and the snapshot timestamp from the table. The address is the `url` field of the same API call with `iiprop=url` (`https://squad.fandom.com/api.php?action=query&titles=File:<file>&prop=imageinfo&iiprop=url|sha1|size`); the archive holds some files only under the address without the `?cb=<upload time>` suffix, so the table gives the address exactly as archived.
 
 The PNG is converted to lossless webp with `sharp` (`webp({ lossless: true })`; the visible pixels are compared before saving). The wiki page of a file is `https://squad.fandom.com/wiki/File:<file>`.
 
-| Slug | Game texture (under `/Game/UI/HUD/Inventory/Weapons/`) | Wiki file and its SHA-1 | Snapshot (UTC) | sha256 of the committed `.webp` |
+| Slug | Game texture (under `/Game/UI/HUD/Inventory/Weapons/`) | Wiki file and its SHA-1 | Archived CDN address and snapshot (UTC) | sha256 of the committed `.webp` |
 |---|---|---|---|---|
-| `M16_Wormpool_M150_Foregrip` | `Rifles/T_M16_Wormpool_M150_Foregrip` | `M16_Wormpool_M150_Foregrip.png`<br>`d074243daefffc0ef8a7334af6e8809608a2a69b` | 20250210170214 | `96acd0026c0f59608e55eee4734173bbd1c6fabd5bb4635e42f0d56ffb1de656` |
-| `EF88_Eotech` | `Rifles/T_EF88_Eotech` | `EF88_Eotech.png`<br>`c66b4cc30eda0d7cd0c946e9cd2ded8e60d0579c` | 20250823200815 | `b782ac1d7a21e837fedbebd70f25917d88d71afb0a767fed4074a858c82e0e36` |
-| `M4_SimonOffense_EXPS_Foregrip` | `Rifles/T_M4_SimonOffense_EXPS_Foregrip` | `M4_SimonOffense_EXPS_Foregrip.png`<br>`faa2bff71130633fd6cda3c0433290ea41e2e92d` | 20241228075822 | `db4a438b86d0966ffadbb90843ace135ff66f62fe46919105b60ae289a2aff72` |
-| `M4_Wormpool_EXPS_Foregrip` | `Rifles/T_M4_Wormpool_EXPS_Foregrip` | `M4_Wormpool_EXPS_Foregrip.png`<br>`c192983f1299577c5d84604cc01df58de63e75ea` | 20241227163800 | `7f27267271488488406bdc8948864b3edde172eb6e3c8654de76f7447adb0116` |
-| `M16_Wormpool_T800_Foregrip` | `Rifles/T_M16_Wormpool_T800_Foregrip` | `M16_Wormpool_T800_Foregrip.png`<br>`8280282260ad5deca9948993f0568f6ce2531060` | 20241227044451 | `6fe5633908e863ca869ea577b4e25e86ac4e61efd111b3666ae956b7f0c6da61` |
-| `M4_SimonOffense_T800_Foregrip` | `Rifles/T_M4_SimonOffense_T800_Foregrip` | `M4_SimonOffense_T800_Foregrip.png`<br>`f368ff69f82cfa368020cf9581f88f66d8a1b3de` | 20241228002841 | `52321cbee03810d5f3c52b14bb41d69ef683114822aa69b76c53305a932a71a2` |
-| `M4_Wormpool_T800` | `Rifles/T_M4_Wormpool_T800` | `M4_Wormpool_T800.png`<br>`f6b4e60d2997a286e26319455c40ed4573e52048` | 20241227121508 | `57942fae33ceb4b7eb80c2a70ca16b541f9e0254ea8966501f133e7c975ce03d` |
-| `mosinm1891` | `Rifles/mosinm1891` | `Mosinm1891.png`<br>`e8bdde0d834ae52c3a3098aa92e6e98eb5a241dd` | 20251101171311 | `becd082f59460e4e9651ec92e4a6b9ea9ab9cb3c74b22f182c427a9efdfb6497` |
-| `mp5a3` | `SubmachineGuns/T_mp5a3` | `Mp5a3.png`<br>`1f325d2329330edfb95c0e14e8999d96dd288c4e` | 20241227170759 | `1f4e3444ab8ba4ca840c191adc2692e64d51c95206ed6f6ebf9aa065399ff1ea` |
-| `M4_Wormpool_M150_Foregrip` | `Rifles/T_M4_Wormpool_M150_Foregrip` | `M4_Wormpool_M150_Foregrip.png`<br>`8cfff8e6745f19c5846463b529c066522e981bfd` | 20241226172045 | `6919683605d1e8dce29a6ee775eddf2f5c454e51149b0e2e0a575d6127852c7b` |
-| `HK417` | `Rifles/HK417` | `HK417.png`<br>`94272af4f5cc1ac36a6ec9ff13f145c4e4f31315` | 20250827100355 | `fccaf746a69d48d9b59bc227a1dbb5babaa854d20d7450805e505cfb74122d16` |
-| `C7A2_c79a2_m203a1` | `Rifles/C7A2_c79a2_m203a1` | `C7A2_c79a2_m203a1.png`<br>`4eff9e787340d7c6088d999cae7a01bb9b9d5d3b` | 20250822004436 | `0cc5b283b2dd344cb4af924f18bc942906ccd57fed0460287b28068ea15250cf` |
-| `M16_Wormpool_EXPS_Foregrip` | `Rifles/T_M16_Wormpool_EXPS_Foregrip` | `M16_Wormpool_EXPS_Foregrip.png`<br>`5e548a3dd1d971afd811dc964e80057c8601a4db` | 20241226104906 | `75d35e2b86ce2146615f233e3e1bb4f81c192bdd00da2c803d9d7dc29deac8aa` |
-| `EF88_Grippod` | `Rifles/EF88_Grippod` | `EF88_Grippod.png`<br>`66744a727e9279fd9322045d1e56551e5f9aace4` | 20250823205509 | `84fa8379bbfb220daadd24316c93535f61730661c5141617952891b9c595098f` |
-| `M16_Wormpool_Meupold_Bipod` | `Rifles/T_M16_Wormpool_Meupold_Bipod` | `M16_Wormpool_Meupold_Bipod.png`<br>`f608725de63c61563243e84d0cbea654fab75c4b` | 20241227193410 | `4163e958d39b0944923056a9c356c5c384e2ec5ec6eca7e9ad864bec7520eb0b` |
-| `m14_m68` | `Rifles/T_m14_m68` | `M14_m68.png`<br>`47c511c5bbf3e344b72754712b70d793fba84112` | 20241227132058 | `323946ff032d7394f44a0819afc4c4352ddae5c9944e51f02460c9b43c92d9ea` |
-| `rpd` | `MachineGuns/rpd` | `Rpd.png`<br>`11d52557a975cb38f172fb9fd086ceb9fb99b6f5` | 20250827095351 | `30a81798052f78e519271316f0d73722832472e8cc1ea9155e49e40761d6f998` |
-| `mg3` | `MachineGuns/mg3` | `Mg3.png`<br>`46d2819b98c9903763a730c23954337b13d537a9` | 20250822205714 | `35030ae09a599163016a8c1552721e69b00ac942f62ca3fe916567961cb2e942` |
-| `EF88_Eotech_Grippod` | `Rifles/T_EF88_Eotech_Grippod` | `EF88_Eotech_Grippod.png`<br>`e73f79da3d5186b5270679abd659c3f4a5057bf7` | 20250823233507 | `66a64746eb6e4650ad5d6e7ea50d02d6db1f8c97a60b336b3c74d78eca02c41f` |
-| `f89_specter` | `MachineGuns/T_f89_specter` | `F89_specter.png`<br>`e7640d5651885fb05e251711576bd36f76b4f356` | 20250823084728 | `83e6b4a207d7cc91dc1f88ed6e42fd3834e7287ecae55f9988161f30fb52925f` |
-| `EF88_SL40` | `Rifles/EF88_SL40` | `EF88_SL40.png`<br>`0d5b6dd550c50f1731be7c551a511b7e62e66de3` | 20250823204045 | `d418a5a6e4c710e27c7d75bdeae0b4990aadce39723a916085fa9805d228d1f9` |
-| `F88` | `Rifles/F88` | `F88.png`<br>`bec0ae29ea6b67b6d9d54a8aab0ae443d442d282` | 20251102053457 | `21cc4afeca219fddc8e3216d2ba1e3bd40760cf8f82f9f0fe2087d7d12566c87` |
-| `M16A4_acog_foregrip` | `Rifles/M16A4_acog_foregrip` | `M16A4_acog_foregrip.png`<br>`559711633bfe53dec9202a965cb6614efcd8060a` | 20250827101037 | `6a621d4473ea7befbbad1e9524a74a11a69ca8cc921d6cbf5843f1441ddaa914` |
-| `mpt76_hna` | `Rifles/T_mpt76_hna` | `Mpt76_hna.png`<br>`3906202d1de14fe6bf182a037fdec60e5a075138` | 20240918031517 | `0f36af0b1eaeecdd46a13b796e3753a62b048a3a8716f815dbba590e291610c8` |
-| `M4_Wormpool_Ironsights_Foregrip` | `Rifles/T_M4_Wormpool_Ironsights_Foregrip` | `M4_Wormpool_Ironsights_Foregrip.png`<br>`4f0c4def668f75d6975c37019467cd2e1a890b93` | 20241228030846 | `41f8a91457c5cb86f40ae090029b4ff297d70c0e6487953f0b551115ddffa68f` |
-| `MP5A3_T800` | `SubmachineGuns/T_MP5A3_T800` | `MP5A3_T800.png`<br>`0a733248650de20c9ec12e59610d3cc72f17aa45` | 20241227134107 | `09f040acc8852d6750a5f4aad6cac170000d78566ea21986d7c3c30877cd0e29` |
+| `M16_Wormpool_M150_Foregrip` | `Rifles/T_M16_Wormpool_M150_Foregrip` | `M16_Wormpool_M150_Foregrip.png`<br>`d074243daefffc0ef8a7334af6e8809608a2a69b` | `8/83/M16_Wormpool_M150_Foregrip.png/revision/latest?cb=20241208113224`<br>20250210170214 | `96acd0026c0f59608e55eee4734173bbd1c6fabd5bb4635e42f0d56ffb1de656` |
+| `EF88_Eotech` | `Rifles/T_EF88_Eotech` | `EF88_Eotech.png`<br>`c66b4cc30eda0d7cd0c946e9cd2ded8e60d0579c` | `c/c4/EF88_Eotech.png/revision/latest?cb=20231107160027`<br>20250823200815 | `b782ac1d7a21e837fedbebd70f25917d88d71afb0a767fed4074a858c82e0e36` |
+| `M4_SimonOffense_EXPS_Foregrip` | `Rifles/T_M4_SimonOffense_EXPS_Foregrip` | `M4_SimonOffense_EXPS_Foregrip.png`<br>`faa2bff71130633fd6cda3c0433290ea41e2e92d` | `8/8f/M4_SimonOffense_EXPS_Foregrip.png/revision/latest`<br>20241228075822 | `db4a438b86d0966ffadbb90843ace135ff66f62fe46919105b60ae289a2aff72` |
+| `M4_Wormpool_EXPS_Foregrip` | `Rifles/T_M4_Wormpool_EXPS_Foregrip` | `M4_Wormpool_EXPS_Foregrip.png`<br>`c192983f1299577c5d84604cc01df58de63e75ea` | `d/d8/M4_Wormpool_EXPS_Foregrip.png/revision/latest?cb=20241208112635`<br>20241227163800 | `7f27267271488488406bdc8948864b3edde172eb6e3c8654de76f7447adb0116` |
+| `M16_Wormpool_T800_Foregrip` | `Rifles/T_M16_Wormpool_T800_Foregrip` | `M16_Wormpool_T800_Foregrip.png`<br>`8280282260ad5deca9948993f0568f6ce2531060` | `1/10/M16_Wormpool_T800_Foregrip.png/revision/latest`<br>20241227044451 | `6fe5633908e863ca869ea577b4e25e86ac4e61efd111b3666ae956b7f0c6da61` |
+| `M4_SimonOffense_T800_Foregrip` | `Rifles/T_M4_SimonOffense_T800_Foregrip` | `M4_SimonOffense_T800_Foregrip.png`<br>`f368ff69f82cfa368020cf9581f88f66d8a1b3de` | `9/9e/M4_SimonOffense_T800_Foregrip.png/revision/latest`<br>20241228002841 | `52321cbee03810d5f3c52b14bb41d69ef683114822aa69b76c53305a932a71a2` |
+| `M4_Wormpool_T800` | `Rifles/T_M4_Wormpool_T800` | `M4_Wormpool_T800.png`<br>`f6b4e60d2997a286e26319455c40ed4573e52048` | `f/f0/M4_Wormpool_T800.png/revision/latest?cb=20241208112756`<br>20241227121508 | `57942fae33ceb4b7eb80c2a70ca16b541f9e0254ea8966501f133e7c975ce03d` |
+| `mosinm1891` | `Rifles/mosinm1891` | `Mosinm1891.png`<br>`e8bdde0d834ae52c3a3098aa92e6e98eb5a241dd` | `4/46/Mosinm1891.png/revision/latest?cb=20231120175959`<br>20251101171311 | `becd082f59460e4e9651ec92e4a6b9ea9ab9cb3c74b22f182c427a9efdfb6497` |
+| `mp5a3` | `SubmachineGuns/T_mp5a3` | `Mp5a3.png`<br>`1f325d2329330edfb95c0e14e8999d96dd288c4e` | `4/4c/Mp5a3.png/revision/latest?cb=20241208114132`<br>20241227170759 | `1f4e3444ab8ba4ca840c191adc2692e64d51c95206ed6f6ebf9aa065399ff1ea` |
+| `M4_Wormpool_M150_Foregrip` | `Rifles/T_M4_Wormpool_M150_Foregrip` | `M4_Wormpool_M150_Foregrip.png`<br>`8cfff8e6745f19c5846463b529c066522e981bfd` | `9/99/M4_Wormpool_M150_Foregrip.png/revision/latest`<br>20241226172045 | `6919683605d1e8dce29a6ee775eddf2f5c454e51149b0e2e0a575d6127852c7b` |
+| `HK417` | `Rifles/HK417` | `HK417.png`<br>`94272af4f5cc1ac36a6ec9ff13f145c4e4f31315` | `c/c7/HK417.png/revision/latest`<br>20250827100355 | `fccaf746a69d48d9b59bc227a1dbb5babaa854d20d7450805e505cfb74122d16` |
+| `C7A2_c79a2_m203a1` | `Rifles/C7A2_c79a2_m203a1` | `C7A2_c79a2_m203a1.png`<br>`4eff9e787340d7c6088d999cae7a01bb9b9d5d3b` | `6/62/C7A2_c79a2_m203a1.png/revision/latest?cb=20231107234211`<br>20250822004436 | `0cc5b283b2dd344cb4af924f18bc942906ccd57fed0460287b28068ea15250cf` |
+| `M16_Wormpool_EXPS_Foregrip` | `Rifles/T_M16_Wormpool_EXPS_Foregrip` | `M16_Wormpool_EXPS_Foregrip.png`<br>`5e548a3dd1d971afd811dc964e80057c8601a4db` | `5/52/M16_Wormpool_EXPS_Foregrip.png/revision/latest?cb=20241208113116`<br>20241226104906 | `75d35e2b86ce2146615f233e3e1bb4f81c192bdd00da2c803d9d7dc29deac8aa` |
+| `EF88_Grippod` | `Rifles/EF88_Grippod` | `EF88_Grippod.png`<br>`66744a727e9279fd9322045d1e56551e5f9aace4` | `b/bf/EF88_Grippod.png/revision/latest`<br>20250823205509 | `84fa8379bbfb220daadd24316c93535f61730661c5141617952891b9c595098f` |
+| `M16_Wormpool_Meupold_Bipod` | `Rifles/T_M16_Wormpool_Meupold_Bipod` | `M16_Wormpool_Meupold_Bipod.png`<br>`f608725de63c61563243e84d0cbea654fab75c4b` | `2/2b/M16_Wormpool_Meupold_Bipod.png/revision/latest`<br>20241227193410 | `4163e958d39b0944923056a9c356c5c384e2ec5ec6eca7e9ad864bec7520eb0b` |
+| `m14_m68` | `Rifles/T_m14_m68` | `M14_m68.png`<br>`47c511c5bbf3e344b72754712b70d793fba84112` | `c/c6/M14_m68.png/revision/latest?cb=20241208112843`<br>20241227132058 | `323946ff032d7394f44a0819afc4c4352ddae5c9944e51f02460c9b43c92d9ea` |
+| `rpd` | `MachineGuns/rpd` | `Rpd.png`<br>`11d52557a975cb38f172fb9fd086ceb9fb99b6f5` | `e/e3/Rpd.png/revision/latest`<br>20250827095351 | `30a81798052f78e519271316f0d73722832472e8cc1ea9155e49e40761d6f998` |
+| `mg3` | `MachineGuns/mg3` | `Mg3.png`<br>`46d2819b98c9903763a730c23954337b13d537a9` | `1/12/Mg3.png/revision/latest?cb=20231123190636`<br>20250822205714 | `35030ae09a599163016a8c1552721e69b00ac942f62ca3fe916567961cb2e942` |
+| `EF88_Eotech_Grippod` | `Rifles/T_EF88_Eotech_Grippod` | `EF88_Eotech_Grippod.png`<br>`e73f79da3d5186b5270679abd659c3f4a5057bf7` | `4/4c/EF88_Eotech_Grippod.png/revision/latest`<br>20250823233507 | `66a64746eb6e4650ad5d6e7ea50d02d6db1f8c97a60b336b3c74d78eca02c41f` |
+| `f89_specter` | `MachineGuns/T_f89_specter` | `F89_specter.png`<br>`e7640d5651885fb05e251711576bd36f76b4f356` | `3/39/F89_specter.png/revision/latest?cb=20231122033315`<br>20250823084728 | `83e6b4a207d7cc91dc1f88ed6e42fd3834e7287ecae55f9988161f30fb52925f` |
+| `EF88_SL40` | `Rifles/EF88_SL40` | `EF88_SL40.png`<br>`0d5b6dd550c50f1731be7c551a511b7e62e66de3` | `f/f2/EF88_SL40.png/revision/latest`<br>20250823204045 | `d418a5a6e4c710e27c7d75bdeae0b4990aadce39723a916085fa9805d228d1f9` |
+| `F88` | `Rifles/F88` | `F88.png`<br>`bec0ae29ea6b67b6d9d54a8aab0ae443d442d282` | `e/e6/F88.png/revision/latest?cb=20231107152409`<br>20251102053457 | `21cc4afeca219fddc8e3216d2ba1e3bd40760cf8f82f9f0fe2087d7d12566c87` |
+| `M16A4_acog_foregrip` | `Rifles/M16A4_acog_foregrip` | `M16A4_acog_foregrip.png`<br>`559711633bfe53dec9202a965cb6614efcd8060a` | `8/85/M16A4_acog_foregrip.png/revision/latest?cb=20231107204459`<br>20250827101037 | `6a621d4473ea7befbbad1e9524a74a11a69ca8cc921d6cbf5843f1441ddaa914` |
+| `mpt76_hna` | `Rifles/T_mpt76_hna` | `Mpt76_hna.png`<br>`3906202d1de14fe6bf182a037fdec60e5a075138` | `6/67/Mpt76_hna.png/revision/latest`<br>20240918031517 | `0f36af0b1eaeecdd46a13b796e3753a62b048a3a8716f815dbba590e291610c8` |
+| `M4_Wormpool_Ironsights_Foregrip` | `Rifles/T_M4_Wormpool_Ironsights_Foregrip` | `M4_Wormpool_Ironsights_Foregrip.png`<br>`4f0c4def668f75d6975c37019467cd2e1a890b93` | `d/d8/M4_Wormpool_Ironsights_Foregrip.png/revision/latest`<br>20241228030846 | `41f8a91457c5cb86f40ae090029b4ff297d70c0e6487953f0b551115ddffa68f` |
+| `MP5A3_T800` | `SubmachineGuns/T_MP5A3_T800` | `MP5A3_T800.png`<br>`0a733248650de20c9ec12e59610d3cc72f17aa45` | `d/d1/MP5A3_T800.png/revision/latest?cb=20241208114202`<br>20241227134107 | `09f040acc8852d6750a5f4aad6cac170000d78566ea21986d7c3c30877cd0e29` |
 
 The classes named like their file (`BP_MP5A3`, `BP_MP5A3_T800`, `BP_Mosin_M1891`, `BP_M4_Wormpool_T800`, `BP_M14_M68`, `BP_RPD`, `BP_MG3`, `BP_F89_Specter`, `BP_MPT76_HNA`, `BP_C7A2_C79A2_M203A1`) resolve by that name; their texture is the one in the row. The classes with another name are aliases with their own row in [Alias evidence](#alias-evidence).
 
@@ -80,7 +82,7 @@ The blob is the git object id from `gh api repos/daeks-archive/squad-assets/git/
 
 ## Alias evidence
 
-Every entry of `WEAPON_ALIASES` is the same weapon in another loadout or the round a launcher fires, under the loose reading of the owner decision of 2026-10-17: an optic, magazine or foregrip variant of one weapon shares its icon (as `AK74_EXPS_Pro` shares `ak74`). The 18 last rows (issue #241) are not a loose reading: the class is not a variant of another icon's weapon, the game's own HUD texture for that very class is the icon and has its own file, and the class only differs from the file name. The table below is the second source for each one, next to the first (the upstream archive or the game's HUD texture has the icon, the log has the class).
+Every entry of `WEAPON_ALIASES` is the same weapon in another loadout or the round a launcher fires, under the loose reading of the owner decision of 2026-10-17: an optic, magazine or foregrip variant of one weapon shares its icon (as `AK74_EXPS_Pro` shares `ak74`). The 17 last rows (issue #241; they cover 18 ids, `M16_Wormpool_M150` and `M16_Wormpool_M150_Semi` share one) are not a loose reading: the class is not a variant of another icon's weapon, the game's own HUD texture for that very class is the icon and has its own file, and the class only differs from the file name. The table below is the second source for each one, next to the first (the upstream archive or the game's HUD texture has the icon, the log has the class).
 
 **The rule (acceptance criterion 5 of #174).** An alias is kept only when the blueprint dump has a record under the very id and either its `display_name` names the weapon of the icon or the game's own HUD texture for that class is the icon (`record`), or a launcher record whose `projectile_class` is the round and whose display name and HUD texture are the icon, with no other record in the dump firing the same round under a different display name or HUD texture (`launcher`); a name shared by the id and the icon, an id the dump lacks (vehicle weapons, deployables), a record without a display name, a different calibre or variant, and a round that launchers with different icons share are not evidence. An id that fails the rule has no alias and is listed in the second table below, where the glyph of its [family](#generic-family-glyphs) is all it shows.
 
@@ -161,6 +163,8 @@ The game draws one HUD texture per loadout (`c7a2_irons`, `c7a2_eotech_foregrip`
 | `EF88_Specter_SL40` | `EF88_SL40` | `record` | "EF88 SL40 + Specter"; HUD texture `EF88_SL40`, the icon itself |
 | `HK417_Optic` | `HK417` | `record` | "HK417"; HUD texture `HK417`, the icon itself |
 | `AUG` | `F88` | `record` | "AUG"; HUD texture `F88`, the icon itself |
+
+Open verification, `AUG`: the only row of the table above whose icon is named after another weapon than the class. `BP_AUG` ("AUG") references the HUD texture `/Game/UI/HUD/Inventory/Weapons/Rifles/F88`, and nothing else ties the class to the F88 art: no second record, no launcher, no in-game observation. The evidence is the HUD texture alone. Not verified: that a kill with the AUG draws the F88 rifle in the game. A kill with the AUG on Training (`squad2`, once the Owner has said to test there) with the combat-log class `BP_AUG` and a screenshot of the kill feed or inventory would settle it; if the game draws something else, the row and the alias are removed.
 
 Left without an icon because the rule above is not met. Add one only with a record that names the same weapon or an in-game observation on Training turned into a record row, as the [alias review](#what-is-still-missing-and-why) requires. `scripts/weapon-alias-evidence.test.ts` fails if any of these resolves to an icon without moving to the table above.
 
@@ -282,6 +286,60 @@ Steps of the import, per class: read `hud_selected_texture` in the dump; confirm
 To settle a weapon the game gives no texture (`QBZ-191` and the others above) the Owner can show what the game draws: a screenshot of the in-game inventory of a character carrying it, taken on Training, with the class name from the log. Without that, a family glyph is the honest answer.
 
 Alias review: a class in the top 40 of the report, or with 50 or more rows over the retention window, becomes a work item. State the class, the evidence that it is the same weapon (the game's display name, or an in-game observation on a non-production server; never probe production), the icon or alias, and the provenance row above. A similar name is not evidence: the rule of [Alias evidence](#alias-evidence) accepts a record or a launcher record, and nothing else.
+
+### Reproducing check 1
+
+Tool: `retoc_cli` 0.1.5 (`retoc --version`), the `x86_64-unknown-linux-gnu` release of [trumank/retoc](https://github.com/trumank/retoc) (archive sha256 `3c309a4aea0c6d0a5c6ee31b1d1b32768eb86ac67e3a1890d677eabe6ce26b36`). Input: the dedicated server depot of Steam app 403240 downloaded as described above (build `26005357`, manifest `8331940709159798163`), `SquadGame/Content/Paks/`. No AES key is needed. For each class:
+
+```bash
+PAKS=<depot>/SquadGame/Content/Paks
+for f in "$PAKS"/pakchunk*-LinuxServer.utoc; do
+  retoc list --path "$f" | grep -H --label="$(basename "$f")" -E '/<BP_Class>\.uasset'      # which container holds the blueprint, and its chunk id
+done
+retoc get "$PAKS/<container>.utoc" <chunk id> - | strings | grep '/Game/UI/HUD/Inventory/Weapons/'   # the texture the blueprint references
+```
+
+The same `list --path` with the pattern `UI/HUD/Inventory/Weapons/<dir>/<texture>\.uasset` shows the texture itself, as a header-only asset. A worked run of both commands on an older server install (build `23797339`, which still has `BP_MG3` and `mg3`; the build of the table is no longer on disk, see below):
+
+```text
+pakchunk2-LinuxServer          38bf96f78094af5b00000001 ExportBundleData     ../../../SquadGame/Content/UI/HUD/Inventory/Weapons/MachineGuns/mg3.uasset
+pakchunk299-LinuxServer        c17fe1a17d99e73a00000001 ExportBundleData     ../../../SquadGame/Content/Blueprints/Items/MachineGuns/BP_MG3.uasset
+...,/Game/Art/Items/MG3/MG3/Game/UI/HUD/Inventory/Weapons/MachineGuns/mg3/Game/Blueprints/Items/MachineGuns/BP_GenericMachineGun...
+```
+
+What was recorded for build `26005357`, and what was not. The build was downloaded to a scratch directory, read, and deleted; the raw `retoc` output was not kept, and the build's depot is not on any host now. Kept is the per-class verdict of the script that ran the two commands over every class in the table (`REF-OK <texture>`: the blueprint of that class references the texture in the second column; `REF-ABSENT <texture>`: it does not reference it; the texture is the one the dump names). The 27 lines for the 26 rows of the table (`BP_M16_Wormpool_M150` and `BP_M16_Wormpool_M150_Semi` share a texture) are:
+
+```text
+BP_M16_Wormpool_M150 REF-OK T_M16_Wormpool_M150_Foregrip
+BP_M16_Wormpool_M150_Semi REF-OK T_M16_Wormpool_M150_Foregrip
+BP_EF88_ET552_Foregrip REF-OK T_EF88_Eotech
+BP_M4_SimonOffense_EXPS REF-OK T_M4_SimonOffense_EXPS_Foregrip
+BP_M4_Wormpool_EXPS REF-OK T_M4_Wormpool_EXPS_Foregrip
+BP_M16_Wormpool_T800 REF-OK T_M16_Wormpool_T800_Foregrip
+BP_M4_SimonOffense_T800 REF-OK T_M4_SimonOffense_T800_Foregrip
+BP_M4_Wormpool_T800 REF-OK T_M4_Wormpool_T800
+BP_Mosin_M1891 REF-OK mosinm1891
+BP_MP5A3 REF-OK T_mp5a3
+BP_M4_Wormpool_M150 REF-OK T_M4_Wormpool_M150_Foregrip
+BP_HK417_Optic REF-OK HK417
+BP_C7A2_C79A2_M203A1 REF-OK C7A2_c79a2_m203a1
+BP_M16_Wormpool_EXPS REF-OK T_M16_Wormpool_EXPS_Foregrip
+BP_EF88_Specter_Grippod REF-OK EF88_Grippod
+BP_M16_Wormpool_Meupold REF-OK T_M16_Wormpool_Meupold_Bipod
+BP_M14_M68 REF-OK T_m14_m68
+BP_RPD REF-OK rpd
+BP_MG3 REF-OK mg3
+BP_EF88_ET552_Grippod REF-OK T_EF88_Eotech_Grippod
+BP_F89_Specter REF-OK T_f89_specter
+BP_EF88_Specter_SL40 REF-OK EF88_SL40
+BP_AUG REF-OK F88
+BP_M16A4_M150_Foregrip REF-OK M16A4_acog_foregrip
+BP_MPT76_HNA REF-OK T_mpt76_hna
+BP_M4_Wormpool_Ironsights REF-ABSENT T_M4_Wormpool_Ironsights_Foregrip
+BP_MP5A3_T800_9Mag REF-ABSENT T_MP5A3_T800
+```
+
+The two `REF-ABSENT` lines are the classes the [Alias evidence](#alias-evidence) rows mark: their blueprints carry no `HUDSelectedTexture` of their own in this build, and the texture is named by the parent blueprint (`BP_M4_Wormpool_Parent`, `BP_MP5A3_T800`). The parent check is recorded in those rows only as prose; no verdict line of it was kept. Repeating the check needs the depot again (about 14.6 GB; the steps and flags are in the table above) and takes minutes with the commands here. The listing of every container of that build (`retoc list`, no paths) is the only raw `retoc` output still on the machine that ran the import, and it does not name the textures.
 
 ## Converting the images
 
