@@ -183,10 +183,14 @@ jobs:
           --health-interval 2s --health-timeout 5s --health-retries 30
     env:
       POSTGRES_PASSWORD: test_password
-      # Both CI runners share the slice's memory (scripts/install-ci-runner.sh):
-      # two suites with three forks each stay well inside it.
+      # Both CI runners share the slice's CPU quota and memory
+      # (scripts/install-ci-runner.sh), and `checks` usually runs next to this
+      # job. One package suite at a time: two at once held the slice at its
+      # limits and stalled tests for tens of seconds (#211: runs 39874257842 and
+      # 39882591326 spent 71 % and 104 % of the window CPU-throttled, up to 31 %
+      # in full memory stall).
       VITEST_MAX_FORKS: '3'
-      PNPM_WORKSPACE_CONCURRENCY: '2'
+      PNPM_WORKSPACE_CONCURRENCY: '1'
     steps:
       - name: Point the suites at the job's Postgres and Redis
         env:
