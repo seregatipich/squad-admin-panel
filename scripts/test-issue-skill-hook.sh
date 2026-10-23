@@ -142,5 +142,24 @@ check allow "grepping an issue file" "$(tool_input "grep -n token /tmp/issue-5.m
 check allow "sed -i on a repository doc" "$(tool_input "sed -i 's/a/b/' docs/development/issue-writing.md" "$LOADED")"
 check allow "sed -n on an issue file is read-only" "$(tool_input "sed -n 1,20p /tmp/issue-5.md" "$LOADED")"
 
+# PreToolUse: ## Problem and ## Solution are at most 750 characters each.
+long=$(printf 'x%.0s' $(seq 1 751))
+ok=$(printf 'y%.0s' $(seq 1 750))
+cyr=$(printf 'ж%.0s' $(seq 1 700))
+printf '## Problem\n%s\n\n## Solution\n%s\n\n## Evidence\n%s\n' "$ok" "$ok" "$long$long" >"$TMP/fits.md"
+printf '## Problem\n%s\n\n## Solution\nshort\n' "$long" >"$TMP/long-problem.md"
+printf '## Problem\nshort\n\n## Solution\n%s\n' "$long" >"$TMP/long-solution.md"
+printf '## Problem\n%s\n\n## Solution\nshort\n' "$cyr" >"$TMP/cyrillic.md"
+printf '## Summary\nold layout\n' >"$TMP/old-layout.md"
+NEW="gh issue cr""eate"
+check allow "Problem and Solution at the limit" "$(tool_input "$NEW --title t --body-file $TMP/fits.md" "$LOADED")"
+check deny "Problem over 750 characters" "$(tool_input "$NEW --title t --body-file $TMP/long-problem.md" "$LOADED")"
+check deny "Solution over 750 characters on edit" "$(tool_input "gh issue edit 5 --body-file=$TMP/long-solution.md" "$LOADED")"
+check deny "short -F form is checked too" "$(tool_input "$NEW -t t -F $TMP/long-problem.md" "$LOADED")"
+check allow "700 Cyrillic letters are 700 characters, not bytes" "$(tool_input "$NEW --title t --body-file $TMP/cyrillic.md" "$LOADED")"
+check deny "a new issue without the two sections" "$(tool_input "$NEW --title t --body-file $TMP/old-layout.md" "$LOADED")"
+check allow "editing an old issue without the sections" "$(tool_input "gh issue edit 5 --body-file $TMP/old-layout.md" "$LOADED")"
+check allow "a comment body is not an issue body" "$(tool_input "gh issue comment 5 --body-file $TMP/long-problem.md" "$LOADED")"
+
 echo "issue-skill-hook: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

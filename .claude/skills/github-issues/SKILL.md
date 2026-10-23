@@ -5,13 +5,13 @@ description: "Files, updates, fixes and closes GitHub issues in squad-admin-pane
 
 # GitHub issues
 
-Rules revision: 2026-10-23.3
+Rules revision: 2026-10-23.4
 
 The rules are in [`docs/development/issue-writing.md`](../../../docs/development/issue-writing.md); closing comments are in [`docs/development/completion-evidence.md`](../../../docs/development/completion-evidence.md). Read the section for your action before acting. In an older worktree, read them from `origin/dev` (`git show origin/dev:<path>`).
 
 | Action | Section |
 |---|---|
-| File an issue | issue-writing: Before filing, Layout, Executor brief |
+| File an issue | issue-writing: Before filing, Layout (Problem and Solution, 750 characters each), Executor brief |
 | Add to or correct an issue | issue-writing: Updating |
 | Fix an issue | issue-writing: Working on an issue, Findings along the way |
 | Close, duplicate, not planned | issue-writing: Closing; completion-evidence: the five parts |

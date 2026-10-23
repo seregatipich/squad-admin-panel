@@ -21,11 +21,13 @@ Never probe production game servers for evidence. Production is a read-only sour
 
 * English. One concern per issue. Labels from the existing set.
 * **Title:** at most 100 characters, `<area>: <observable wrong behavior>`, e.g. `rbac: explicit-mode roles can change the map`.
+* **Problem and Solution:** at most 750 characters each (the issue hook rejects a longer one, and a new issue without both). Problem says what is wrong, for whom, and how often; Solution says the fix and why it is the right one, naming the rejected alternative in a few words. Plain sentences, no lists, no evidence: that goes below.
 * **Body:** at most about 1,500 words. Raw output (logs, query results) goes in `<details>` or a comment; everything else counts. Over budget means split into a parent and sub-issues before posting. The budget holds for every later edit.
 * **No secrets or personal data:** no credentials, production addresses, player names, Steam or EOS ids. Before posting a body or comment, scan it for IPv4 addresses, `token`, `password`, `key=` and long hex or base64 strings, and use synthetic ids of the same shape.
 
 ```
-## Summary              3-5 lines: what breaks, who is affected, the recommended fix, the revision examined
+## Problem              ≤750 characters: what is wrong, for whom, how often; the revision examined
+## Solution             ≤750 characters: the fix and why; the rejected alternative in a few words
 ## Reproduction steps   numbered, copy-pasteable, synthetic data; how often
 ## Observed behavior
 ## Expected behavior
@@ -33,7 +35,7 @@ Never probe production game servers for evidence. Production is a read-only sour
 ## Evidence             commands with output, queries, log excerpts
 ## Affected files       paths and line ranges, every call site
 ## Impact               who sees what, data at risk, workaround
-## Recommended solution the fix; rejected alternatives with a reason; tests, docs, migration, rollback
+## Solution details     the fix step by step; rejected alternatives with a reason; tests, docs, migration, rollback
 ## Expert view
 ## Primary sources
 ## Methods and tools
@@ -42,7 +44,17 @@ Never probe production game servers for evidence. Production is a read-only sour
 ## Executor brief       below
 ```
 
-A feature or task uses **Problem**, **Current behavior** and **Proposed behavior** instead of reproduction, observed, expected and root cause.
+A feature or task keeps Problem and Solution and replaces reproduction, observed, expected and root cause with **Current behavior** and **Proposed behavior**.
+
+Example of the two sections:
+
+```
+## Problem
+Unbanning a player in the panel leaves their line in Bans.cfg, so the game keeps the ban after the next map change while the panel shows them unbanned. Hits every unban made from the panel since the bans rewrite (dev @ 1a2b3c4d); the only workaround is editing Bans.cfg by hand.
+
+## Solution
+Remove the player's line from Bans.cfg in the same bridge write that marks the ban reverted, and fail the unban if the line is still there on read-back. Doing it in the nightly sync instead was rejected: the player would stay banned until then.
+```
 
 Split work: a parent issue with sub-issues, order between them as "blocked by", and children that can run together marked `parallel` in the parent's checklist. With `gh` 2.94 or later (the stand has 2.102):
 
