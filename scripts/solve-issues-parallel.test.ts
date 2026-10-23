@@ -170,6 +170,11 @@ describe('buildTaskPrompt', () => {
     assert.ok(prompt.includes('do not improvise: push nothing'));
   });
 
+  test('makes the final report start with a DONE or BLOCKED status', () => {
+    const prompt = buildTaskPrompt(issue, 'octo/repo', '/workspace/repo');
+    assert.ok(prompt.includes('`STATUS: DONE` or `STATUS: BLOCKED`'));
+  });
+
   test('asks for the fix commit line the close-out audit reads', () => {
     const prompt = buildTaskPrompt(issue, 'octo/repo', '/workspace/repo');
     assert.ok(prompt.includes('a line `Fix commit: <sha>`'));
