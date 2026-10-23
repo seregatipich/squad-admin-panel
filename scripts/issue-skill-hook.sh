@@ -20,6 +20,10 @@
 #                     body or comment file under /tmp in the shell (`sed -i`,
 #                     `perl -pi`, a heredoc, a Python patch): those files are
 #                     edited with the Edit or Write tool.
+#                     For `gh issue create` and `gh issue edit` with a body file
+#                     (`--body-file`, `-F`), the `## Problem` and `## Solution`
+#                     sections are at most 750 characters each, and a new issue
+#                     must have both.
 #
 # "Loaded" means the transcript has the message Claude Code records when a
 # skill is loaded, by the Skill tool or by `/github-issues`: a JSON text block
@@ -99,6 +103,52 @@ revision_loaded() {
   return 1
 }
 
+SECTION_LIMIT=750
+
+# body_file — print the path given to --body-file / -F in the command, if any.
+body_file() {
+  printf '%s' "$1" | grep -oE '(--body-file[= ]|-F )[^[:space:]]+' | head -n1 | sed -E 's/^(--body-file[= ]|-F )//; s/^["'"'"']//; s/["'"'"']$//'
+}
+
+# section_chars <file> <heading> — print the character count of a `## <heading>`
+# section (trimmed), or nothing when the file has no such section.
+section_chars() {
+  grep -qE "^## $2([[:space:]]|$)" "$1" || return 0
+  awk -v h="## $2" '
+    $0 == h || index($0, h " ") == 1 { inside = 1; found = 1; next }
+    inside && /^## / { inside = 0 }
+    inside { text = text $0 "\n" }
+    END { if (found) printf "%s", text }
+  ' "$1" | LC_ALL=C.UTF-8 python3 -c 'import sys; print(len(sys.stdin.read().strip()))' 2>/dev/null
+}
+
+# sections_ok <command> — false (with the reason on stderr) when the body file
+# breaks the Problem/Solution limits.
+sections_ok() {
+  local file kind name count missing=""
+  printf '%s' "$1" | grep -qE '(^|[^[:alnum:]_-])gh[[:space:]]+issue[[:space:]]+(create|new|edit)([^[:alnum:]_-]|$)' || return 0
+  file=$(body_file "$1")
+  [ -n "$file" ] && [ -r "$file" ] || return 0
+  kind=edit
+  printf '%s' "$1" | grep -qE 'gh[[:space:]]+issue[[:space:]]+(create|new)([^[:alnum:]_-]|$)' && kind=create
+  for name in Problem Solution; do
+    count=$(section_chars "$file" "$name")
+    if [ -z "$count" ]; then
+      [ "$kind" = create ] && missing="$missing ## $name"
+      continue
+    fi
+    if [ "$count" -gt "$SECTION_LIMIT" ]; then
+      echo "issue-skill-hook: the ## $name section of $file is $count characters; the limit is $SECTION_LIMIT (skill: github-issues, issue-writing.md Layout). Say it shorter: what is wrong and for whom, or the fix and why; details go in Evidence and the Executor brief." >&2
+      return 1
+    fi
+  done
+  if [ -n "$missing" ]; then
+    echo "issue-skill-hook: a new issue needs these sections:$missing (at most $SECTION_LIMIT characters each; skill: github-issues, issue-writing.md Layout)." >&2
+    return 1
+  fi
+  return 0
+}
+
 ISSUE_FILE='/tmp/[^[:space:]'"'"'"]*(issue|comment|body)[^[:space:]'"'"'"]*'
 
 case "$(json_field hook_event_name)" in
@@ -122,7 +172,10 @@ case "$(json_field hook_event_name)" in
     printf '%s' "$cmd" | grep -qE '(^|[^[:alnum:]_-])gh[[:space:]]+issue[[:space:]]+(create|new|edit|comment|close|reopen|delete|transfer|lock|unlock|pin|unpin|develop)([^[:alnum:]_-]|$)' || exit 0
     printf '%s' "$cmd" | grep -q 'ISSUE_SKILL_LOADED=1' && exit 0
     if skill_loaded; then
-      revision_loaded && exit 0
+      if revision_loaded; then
+        sections_ok "$cmd" && exit 0
+        exit 2
+      fi
       {
         echo "issue-skill-hook: this session loaded an older github-issues skill than the checkout holds ($(current_revision))."
         echo "Load it again with the Skill tool (skill: github-issues) and re-read docs/development/issue-writing.md, then retry the command."
