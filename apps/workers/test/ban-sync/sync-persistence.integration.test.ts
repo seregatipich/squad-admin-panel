@@ -385,6 +385,59 @@ describeIfDbAndRedis('ban-sync failure bookkeeping against Postgres and Redis', 
       );
     });
 
+    it('keeps a stored temporary ban when its JSON expires_at turns into a date string nobody can read', async () => {
+      const sourceId = await createSource({ format: 'json_generic' });
+      const stableBan = { steam_id64: '76561198000000003', expires_at: 1_893_456_000 };
+      const firstBody = JSON.stringify([
+        { steam_id64: '76561198000000001', expires_at: 1_893_456_000 },
+        stableBan,
+      ]);
+      const secondBody = JSON.stringify([
+        { steam_id64: '76561198000000001', expires_at: '31.12.2030' },
+        { steam_id64: '76561198000000004', expires_at: 'never' },
+        stableBan,
+      ]);
+      const fetchBanList = vi
+        .fn()
+        .mockResolvedValueOnce({ text: firstBody, bytes: firstBody.length, durationMs: 3 })
+        .mockResolvedValueOnce({ text: secondBody, bytes: secondBody.length, durationMs: 3 });
+      const tick = buildTick({ fetchBanList });
+      const base = Date.now();
+
+      await tick.run(new Date(base + 2 * 3_600_000));
+      await tick.run(new Date(base + 4 * 3_600_000));
+
+      expect(await sourceRow(sourceId)).toMatchObject({
+        lastSyncStatus: 'ok',
+        consecutiveFailures: 0,
+      });
+      const stored = await db
+        .select({
+          steamId64: externalBans.steamId64,
+          expiresAt: externalBans.expiresAt,
+          revokedAt: externalBans.revokedAt,
+        })
+        .from(externalBans)
+        .where(eq(externalBans.sourceId, sourceId))
+        .orderBy(externalBans.steamId64);
+      expect(stored).toEqual([
+        {
+          steamId64: '76561198000000001',
+          expiresAt: new Date(1_893_456_000 * 1000),
+          revokedAt: null,
+        },
+        {
+          steamId64: '76561198000000003',
+          expiresAt: new Date(1_893_456_000 * 1000),
+          revokedAt: null,
+        },
+      ]);
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ sourceId, rejected: 2 }),
+        expect.stringContaining('unusable expiry'),
+      );
+    });
+
     it('keeps a stored dated ban when its JSON issued_at and expires_at both turn into milliseconds', async () => {
       const sourceId = await createSource({ format: 'json_generic' });
       const firstBody = JSON.stringify([
