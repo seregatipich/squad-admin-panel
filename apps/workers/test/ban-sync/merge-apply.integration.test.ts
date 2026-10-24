@@ -81,6 +81,38 @@ describeIfDb('applyMergePlan against Postgres (#853, #854)', () => {
     expect(row?.expiresAt).toBeNull();
   });
 
+  it('batch-updates rows to a non-null expiry and stores that instant (#249)', async () => {
+    await applyMergePlan(db, sourceId, planMerge([], [ban('8'), ban('9')]));
+    const expiresAt = new Date('2031-05-06T07:08:09.000Z');
+
+    const result = await applyMergePlan(
+      db,
+      sourceId,
+      planMerge(await rows(), [
+        ban('8', { expiresAt, reason: 'ban evasion' }),
+        ban('9', { reason: 'griefing' }),
+      ]),
+    );
+
+    expect(result).toEqual({ added: 0, updated: 2, revoked: 0 });
+    const byId = new Map((await rows()).map((row) => [row.steamId64, row]));
+    expect(byId.get('8')?.reason).toBe('ban evasion');
+    expect(byId.get('8')?.expiresAt?.toISOString()).toBe('2031-05-06T07:08:09.000Z');
+    expect(byId.get('9')?.expiresAt).toBeNull();
+  });
+
+  it('clears revoked_at on a reappearing temporary ban and keeps its expiry (#249)', async () => {
+    const expiresAt = new Date('2031-05-06T07:08:09.000Z');
+    await applyMergePlan(db, sourceId, planMerge([], [ban('10', { expiresAt })]));
+    await applyMergePlan(db, sourceId, planMerge(await rows(), []));
+
+    await applyMergePlan(db, sourceId, planMerge(await rows(), [ban('10', { expiresAt })]));
+
+    const [row] = await rows();
+    expect(row?.revokedAt).toBeNull();
+    expect(row?.expiresAt?.toISOString()).toBe('2031-05-06T07:08:09.000Z');
+  });
+
   it('leaves no partial state when applying a plan fails midway', async () => {
     await applyMergePlan(db, sourceId, planMerge([], [ban('1')]));
     const plan = planMerge(await rows(), [

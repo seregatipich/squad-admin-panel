@@ -333,6 +333,49 @@ describeIfDbAndRedis('ban-sync failure bookkeeping against Postgres and Redis', 
       ]);
     });
 
+    it('updates a stored temporary ban whose Bans.cfg comment changed and still adds the new bans (#249)', async () => {
+      const sourceId = await createSource();
+      const expiry = 1_893_456_000;
+      const firstText = `Banned:76561198000000001:${expiry} //griefing`;
+      const secondText = [
+        `Banned:76561198000000001:${expiry} //griefing, appeal denied`,
+        'Banned:76561198000000002:0 //cheating',
+      ].join('\n');
+      const fetchBanList = vi
+        .fn()
+        .mockResolvedValueOnce({ text: firstText, bytes: firstText.length, durationMs: 3 })
+        .mockResolvedValueOnce({ text: secondText, bytes: secondText.length, durationMs: 3 });
+      const tick = buildTick({ fetchBanList });
+      const base = Date.now();
+
+      await tick.run(new Date(base + 2 * 3_600_000));
+      const result = await tick.run(new Date(base + 4 * 3_600_000));
+
+      expect(result).toMatchObject({ synced: 1, failed: 0 });
+      expect(await sourceRow(sourceId)).toMatchObject({
+        lastSyncStatus: 'ok',
+        lastSyncError: null,
+        consecutiveFailures: 0,
+      });
+      const stored = await db
+        .select({
+          steamId64: externalBans.steamId64,
+          reason: externalBans.reason,
+          expiresAt: externalBans.expiresAt,
+        })
+        .from(externalBans)
+        .where(eq(externalBans.sourceId, sourceId))
+        .orderBy(externalBans.steamId64);
+      expect(stored).toEqual([
+        {
+          steamId64: '76561198000000001',
+          reason: 'griefing, appeal denied',
+          expiresAt: new Date(expiry * 1000),
+        },
+        { steamId64: '76561198000000002', reason: 'cheating', expiresAt: null },
+      ]);
+    });
+
     it('keeps a stored temporary ban when its JSON expires_at turns into a millisecond epoch', async () => {
       const sourceId = await createSource({ format: 'json_generic' });
       const stableBan = { steam_id64: '76561198000000003', expires_at: 1_893_456_000 };
