@@ -1,10 +1,5 @@
 import type { ParsedBan, ParseResult, RejectedBan } from './index.js';
-import {
-  type ExpiryReading,
-  parseTimestamp,
-  readExpiry,
-  unixSecondsToDate,
-} from './json-generic.js';
+import { parseTimestamp, readExpiry, unixSecondsToDate } from './json-generic.js';
 
 interface CsvColumns {
   steam_id64?: number | string;
@@ -105,16 +100,6 @@ function asDate(value: string | undefined): Date | null {
   return parseTimestamp(str);
 }
 
-/**
- * Reads an `expires_at` cell: empty means no expiry, every digits-only cell is
- * unix seconds whatever its length, as it always was in CSV (`issued_at` reads the
- * same way), and any other cell that is not a date is rejected; see {@link readExpiry} for the JSON rule, which differs for short digit strings.
- */
-function readCsvExpiry(value: string | undefined): ExpiryReading {
-  const cell = asString(value);
-  return readExpiry(cell !== null && /^\d+$/.test(cell) ? Number(cell) : cell);
-}
-
 function columnIndex(column: number | string | undefined, header: string[] | null): number | null {
   if (column === undefined) return null;
   if (typeof column === 'number') return column;
@@ -129,7 +114,8 @@ function columnIndex(column: number | string | undefined, header: string[] | nul
  * index or (when `has_header` is true) a header name. Rows with neither a
  * resolvable `steam_id64` nor `eos_id`, or that fail to split (unterminated
  * quote), are skipped rather than aborting the whole sync. An `expires_at`
- * cell that is not empty and not a date from the years 1 to 9999 is skipped and
+ * cell that is not empty and not in an accepted format from the years 1 to 9999
+ * (see `readExpiry`) is skipped and
  * listed in `rejected` rather than read as permanent.
  */
 export function parseCsv(text: string, parserConfig: Record<string, unknown> = {}): ParseResult {
@@ -172,7 +158,7 @@ export function parseCsv(text: string, parserConfig: Record<string, unknown> = {
       skipped++;
       continue;
     }
-    const expiry = expiresIdx !== null ? readCsvExpiry(fields[expiresIdx]) : null;
+    const expiry = expiresIdx !== null ? readExpiry(asString(fields[expiresIdx])) : null;
     if (expiry?.rejected) {
       skipped++;
       rejected.push({ steamId64, eosId, rejection: expiry.rejection });
