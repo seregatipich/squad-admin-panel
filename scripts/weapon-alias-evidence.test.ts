@@ -212,6 +212,14 @@ describe('weapon alias evidence (issue #174)', () => {
     }
   });
 
+  it('says in its own row that the icon of PKM_BTR-D is the NSV art, not a PKM', () => {
+    const row = rows.find((candidate) => candidate.engineIds.includes('PKM_BTR-D'));
+    assert.deepEqual(row?.engineIds, ['PKM_BTR-D']);
+    assert.equal(row?.icon, 'nsv');
+    assert.match(row?.source ?? '', /`BP_PKM_BTR-D`[^|]*`BP_Kord_Tigr`/);
+    assert.match(row?.source ?? '', /NSV, not a PKM/);
+  });
+
   it('moved the ids the client settled from the excluded tables to evidence rows', () => {
     const excluded = parseExcludedIds(document, clientDocument);
     for (const id of SETTLED_BY_THE_CLIENT) {
