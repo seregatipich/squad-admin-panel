@@ -1,6 +1,6 @@
 # Bans drift report
 
-A read-only dry run that compares the panel's ban ledger (`moderation_actions`, `action_type = 'ban'`) with a **copy** of a server's `Bans.cfg` and lists the rows that disagree. It is the measuring step of the repair described in issue #197; the repair itself (removing lines, `AdminReloadServerConfig`) is a separate step that needs the owner's approval and is not automated.
+A read-only dry run that compares the panel's ban ledger (`moderation_actions`, `action_type = 'ban'`) with a **copy** of a server's `Bans.cfg` and lists the rows that disagree. It is the measuring step of the repair described in issue #197; the repair itself (removing lines; the game drops the ban only at its next match start or server start, because `AdminReloadServerConfig` does not read `Bans.cfg`, [remote-lists.md](remote-lists.md)) is a separate step that needs the owner's approval and is not automated.
 
 It writes nothing and touches no game host: the database is read in a `READ ONLY` transaction, `Bans.cfg` is read from files you placed in a directory, and neither the bridge nor RCON is contacted.
 
@@ -30,6 +30,6 @@ Exit code `0` means the report was printed (with or without findings); `2` means
 
 ## Acting on a finding
 
-A `reverted_but_line_present` line is a ban the game still enforces until the file is edited and the server re-reads it. Removing it is a change on a game host: follow the host change protocol (back up `Bans.cfg`, remove the line, check the player count before any reload on a production server, verify, record the rollback). On a panel-hosted server the unban in the web UI does exactly that with a recorded `config_versions` entry once the line is found; append an audit note to the existing `unban` row instead of rewriting history.
+A `reverted_but_line_present` line is a ban the game still enforces until the file is edited and the game next reads it, which is at server start or at the next match start (`AdminReloadServerConfig` does not read `Bans.cfg`, [remote-lists.md](remote-lists.md)). Removing it is a change on a game host: follow the host change protocol (back up `Bans.cfg`, remove the line, check the player count before any restart or match restart on a production server, verify, record the rollback). On a panel-hosted server the unban in the web UI does exactly that with a recorded `config_versions` entry once the line is found; append an audit note to the existing `unban` row instead of rewriting history.
 
 Implementation: `scripts/bans-drift-report.ts` (queries and output), `apps/api/src/lib/bans-drift-report.ts` (`findBanDrift`, the comparison). Tests: `apps/api/test/bans-drift-report.test.ts` and `scripts/bans-drift-report.test.ts`.
