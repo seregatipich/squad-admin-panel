@@ -565,6 +565,25 @@ describe('ConfigsPage — restart button', () => {
     expect(screen.queryByRole('button', { name: 'Рестарт сервера' })).not.toBeInTheDocument();
   });
 
+  it('offers no restart for ServerMessages.cfg, which the game reads at every match start (#264)', async () => {
+    installFetch({
+      fileName: 'ServerMessages.cfg',
+      content: 'Welcome\n',
+      behavior: 'rotation',
+      permissions: [...WRITE_PERMISSIONS, 'server:restart'],
+    });
+    await renderPage();
+    await openFile('ServerMessages.cfg');
+    await startEditing();
+    await act(async () => {
+      editorCapture.onChange?.('Welcome back\n');
+    });
+    await clickButton('Сохранить');
+
+    expect(screen.getByText('Сохранено — применится со следующего матча')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Рестарт сервера' })).not.toBeInTheDocument();
+  });
+
   it('POSTs to /servers/:id/restart after confirmation', async () => {
     const calls = installFetch({
       fileName: 'Server.cfg',
