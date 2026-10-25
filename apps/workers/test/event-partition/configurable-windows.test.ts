@@ -83,7 +83,7 @@ describeIfDb('configurable retention windows against a real database', () => {
     const taskId = randomUUID();
     await sql`
       INSERT INTO scheduled_tasks (id, server_id, name, task_type, recurrence)
-      VALUES (${taskId}, ${serverId}, 'configurable', 'broadcast', '0 * * * *')`;
+      VALUES (${taskId}, ${serverId}, 'configurable', 'restart', '0 * * * *')`;
     await sql`
       INSERT INTO scheduled_task_runs (task_id, executed_at, status)
       VALUES (${taskId}, now() - interval '20 days', 'executed'),

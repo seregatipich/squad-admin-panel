@@ -78,7 +78,7 @@ describeIfDb('journal retention in the hourly tick', () => {
     const taskId = randomUUID();
     await sql`
       INSERT INTO scheduled_tasks (id, server_id, name, task_type, recurrence)
-      VALUES (${taskId}, ${serverId}, 'retention', 'broadcast', '0 * * * *')`;
+      VALUES (${taskId}, ${serverId}, 'retention', 'restart', '0 * * * *')`;
     const run = { old: randomUUID(), recent: randomUUID() };
     await sql.unsafe(`
       INSERT INTO scheduled_task_runs (id, task_id, executed_at, status) VALUES

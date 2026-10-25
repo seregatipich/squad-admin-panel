@@ -517,25 +517,9 @@ describe('scheduled_tasks cascade', () => {
   });
 });
 
-// #253: the panel no longer schedules in-game broadcasts. The task-type check still admits
-// 'broadcast' until release 2 (#254), so leftover rows must be refused, hidden and untouchable.
+// #253: the panel no longer schedules in-game broadcasts, and since #254 the task-type check
+// admits only 'restart' (packages/db/test/drop-economy.migration.test.ts).
 describe('#253: scheduled broadcast tasks are removed', () => {
-  async function insertBroadcastRow(serverId: string): Promise<string> {
-    const id = uuidv7();
-    await h.db.insert(scheduledTasks).values({
-      id,
-      serverId,
-      name: 'Leftover broadcast',
-      taskType: 'broadcast',
-      params: { message: 'Hello' },
-      recurrence: '0 * * * *',
-    });
-    await h.db
-      .insert(scheduledTaskRuns)
-      .values({ taskId: id, executedAt: new Date(), status: 'executed', detail: {} });
-    return id;
-  }
-
   it('answers 400 to a broadcast POST and creates nothing, while a restart still works', async () => {
     const cookie = await login();
     const serverId = await createServer(cookie);
@@ -566,52 +550,6 @@ describe('#253: scheduled broadcast tasks are removed', () => {
       task_type: 'restart',
       recurrence: '0 5 * * *',
     });
-  });
-
-  it('hides a leftover broadcast row from the list and the history', async () => {
-    const cookie = await login();
-    const serverId = await createServer(cookie);
-    await insertBroadcastRow(serverId);
-
-    const list = await h.app.inject({
-      method: 'GET',
-      url: `/api/v1/servers/${serverId}/scheduled-tasks`,
-      headers: { cookie },
-    });
-    expect(list.statusCode).toBe(200);
-    expect(list.json<{ tasks: unknown[] }>().tasks).toEqual([]);
-
-    const history = await h.app.inject({
-      method: 'GET',
-      url: `/api/v1/servers/${serverId}/scheduled-tasks/history`,
-      headers: { cookie },
-    });
-    expect(history.statusCode).toBe(200);
-    expect(history.json<{ runs: unknown[] }>().runs).toEqual([]);
-  });
-
-  it('answers 404 to PATCH and DELETE of a leftover broadcast row and leaves it unchanged', async () => {
-    const cookie = await login();
-    const serverId = await createServer(cookie);
-    const taskId = await insertBroadcastRow(serverId);
-
-    const patch = await h.app.inject({
-      method: 'PATCH',
-      url: `/api/v1/servers/${serverId}/scheduled-tasks/${taskId}`,
-      headers: { cookie },
-      payload: { enabled: false },
-    });
-    expect(patch.statusCode).toBe(404);
-
-    const remove = await h.app.inject({
-      method: 'DELETE',
-      url: `/api/v1/servers/${serverId}/scheduled-tasks/${taskId}`,
-      headers: { cookie },
-    });
-    expect(remove.statusCode).toBe(404);
-
-    const [row] = await h.db.select().from(scheduledTasks).where(eq(scheduledTasks.id, taskId));
-    expect(row).toMatchObject({ taskType: 'broadcast', enabled: true });
   });
 
   it('does not take broadcast params or a fan-out server list on a restart', async () => {
