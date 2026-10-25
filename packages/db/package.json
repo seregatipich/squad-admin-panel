@@ -22,6 +22,7 @@
     "generate": "tsc -p tsconfig.build.json && tsx src/generate-migration.ts",
     "migrate": "tsx src/migrate.ts",
     "dossier:reconcile": "tsx src/dossier/reconcile-cli.ts",
+    "server-daily:teamkills": "tsx src/statistics/server-daily-teamkills-cli.ts",
     "seed:demo": "tsx src/seed-demo.ts",
     "studio": "drizzle-kit studio",
     "test": "vitest run",

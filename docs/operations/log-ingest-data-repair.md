@@ -9,8 +9,9 @@ Operator plan for correcting rows that older `worker-log-ingest` releases wrote 
 | #195 (a) | self hits flagged as teamkills | store guard (earlier), every reader | step C |
 | #184 | kills credited to the victim's pawn class | wound-to-death resolution in `LogIngestor` | step D |
 | #267 | players created named `BP_PlayerController_C_<n>` from `Wound()`/`Die()` attackers | `nameForNewPlayer` in `combat/store.ts` | step G |
+| #271 | `server_daily_stats.teamkills` of old days counted wounds and damage rows as well as deaths | one death-only rule on every surface | step F |
 
-Run them in this order, in one maintenance window, so the aggregates are rebuilt once against fully repaired data: A, B, C, D, G (it touches no aggregate, so it may also run on its own), then `pnpm db:dossier-reconcile --repair` ([dossier-repair.md](./dossier-repair.md)), then the `match_players` recompute of the affected matches.
+Run them in this order, in one maintenance window, so the aggregates are rebuilt once against fully repaired data: A, B, C, D, G (it touches no aggregate, so it may also run on its own), then `pnpm db:dossier-reconcile --repair` ([dossier-repair.md](./dossier-repair.md)), then the `match_players` recompute of the affected matches and `pnpm db:server-daily-teamkills` (step F).
 
 ## Before you start
 
@@ -134,7 +135,7 @@ ROLLBACK;
 
 The only trigger on `events` is `AFTER INSERT`, so the update notifies nobody. Rehearsal: a self death and a self wound flagged as teamkills were cleared, a genuine teamkill kept its flag.
 
-`server_daily_stats.teamkills` for the retained window must be recomputed afterwards (`recomputeServerDailyStats`), and `match_players` for the matches that held the self deaths (step F). The teamkill definition itself (deaths only, or wounds as well) is a separate owner decision (#195); this plan does not change it.
+`server_daily_stats.teamkills` for the retained window must be recomputed afterwards (step F), and `match_players` for the matches that held the self deaths (step F). The teamkill definition is settled: only `death` rows count, on every surface (#271, [flows.md](../components/workers/log-ingest/flows.md)); wounds are never counted, whether or not the victim died.
 
 ## D. Weapon of bleed-out deaths (#184)
 
@@ -194,7 +195,26 @@ WHERE EXISTS (SELECT 1 FROM events e
                  AND e.payload->>'is_suicide' = 'true');
 ```
 
-Then recompute `server_daily_stats` for the retained window.
+Then correct `server_daily_stats.teamkills` for every stored day. The worker rebuilds only yesterday and today, and since #271 the figure counts `death` rows only (before, a wound and a death of one teamkill counted twice, and a damage row once more), so every older day of a database that already holds combat events is too high until this runs. Run it once after the release is deployed and after steps C and D, before or after the dossier rebuild (they do not depend on each other). It rewrites that one column, touches no other `server_daily_stats` column, and a second run changes nothing:
+
+```bash
+pnpm db:server-daily-teamkills                                  # every stored day
+pnpm db:server-daily-teamkills --from 2026-09-01 --to 2026-10-25   # or a window
+```
+
+It rewrites a day only while that server still has combat rows on it. A stored day whose `combat_events` are gone (`COMBAT_EVENTS_RETENTION_MONTHS`, a dropped partition) keeps its figure: the aggregate outlives the partitions, and the figure of such a day cannot be rebuilt. It prints `{ fromDay, toDay, rowsChanged }`. Run both queries before and after:
+
+```sql
+SELECT sum(teamkills) AS total FROM server_daily_stats;
+SELECT coalesce(sum(s.teamkills), 0) AS without_events
+FROM server_daily_stats s
+WHERE NOT EXISTS (SELECT 1 FROM combat_events e
+                  WHERE e.server_id = s.server_id
+                    AND e.occurred_at >= s.day::timestamp AT TIME ZONE 'UTC'
+                    AND e.occurred_at < (s.day + 1)::timestamp AT TIME ZONE 'UTC');
+```
+
+`total` falls or stays equal, and `without_events` is identical before and after: a lower `without_events` means the run wrote zeros over days it could not recount, so restore the dump and stop. A second run reports `rowsChanged: 0`. Rollback: take `pg_dump --data-only -t server_daily_stats > server_daily_stats.before.sql` before the first run and restore that table from it; the previous release has no such command and its worker recomputes only yesterday and today, so it cannot put the old figures back. Pass the flags directly (`pnpm db:server-daily-teamkills --from 2026-09-01`); a literal `--` before them is accepted too.
 
 ## G. Players named after a controller (#267)
 
