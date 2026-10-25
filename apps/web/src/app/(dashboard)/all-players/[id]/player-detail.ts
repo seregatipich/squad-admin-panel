@@ -32,6 +32,10 @@ export interface IpHistory {
   first_seen_at: string;
   last_seen_at: string;
   observation_count: number;
+  /** Other players seen on this IP (`0` when none). */
+  other_accounts?: number;
+  /** The other player seen on this IP most recently, or `null`. */
+  other_player_id?: string | null;
 }
 
 export interface CountryLocation {

@@ -2,6 +2,7 @@
 
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
+import 'flag-icons/css/flag-icons.min.css';
 import { use } from 'react';
 import { Button, InlineBanner, PageContainer, PageHeader, Skeleton } from '@/components/ui';
 import { describeLoadError } from '@/lib/load-error';
@@ -118,6 +119,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
         playerId={playerId}
         name={player.canonical_name}
         steamId64={player.steam_id64}
+        hasEosId={Boolean(player.eos_id)}
         avatarUrl={player.avatar_url ?? null}
         stats={{
           firstSeenLabel: fmtShortDate(player.first_seen_at),
