@@ -243,7 +243,9 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(playerIpHistory.playerId, id))
         .orderBy(desc(playerIpHistory.lastSeenAt));
 
-      const sharedByIp = ipsVisible ? await loadOtherAccountsByIp(app, id) : new Map();
+      const sharedByIp = ipsVisible
+        ? await loadOtherAccountsByIp(app, id)
+        : new Map<string, { count: number; latestPlayerId: string }>();
 
       const [geoSettings] = await app.db
         .select({ enabled: geoipSettings.enabled })
