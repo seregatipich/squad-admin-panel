@@ -7,7 +7,7 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
-import type { RconPlayer } from '../../src/rcon/parse-list-players.js';
+import { parseListPlayersDetailed, type RconPlayer } from '../../src/rcon/parse-list-players.js';
 import { accruePlayerKitTime, upsertPlayers } from '../../src/rcon/persist.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -154,6 +154,28 @@ describeIfDb('accruePlayerKitTime', () => {
     const byKit = Object.fromEntries(rows.map((row) => [row.kit, row.seconds]));
     expect(byKit.Medic).toBe(30);
     expect(byKit.Rifleman).toBe(30);
+  });
+
+  it('accrues kit time for a player of a faction outside the original seven (real IMF roster line)', async () => {
+    const eosId = randomBytes(16).toString('hex');
+    const roster = parseListPlayersDetailed(
+      [
+        '----- Active Players -----',
+        `ID: 13 | Online IDs: EOS: ${eosId} | Name: КУНГФУ ПАДЛА | Team ID: 2 | Party ID: #3 | Squad ID: N/A | Is Leader: False | Role: IMF_Rifleman_01 | Vehicle: N/A`,
+        '----- Recently Disconnected Players [Max of 15] -----',
+      ].join('\n'),
+    ).players;
+    expect(roster).toHaveLength(1);
+    await upsertPlayers(db, roster);
+
+    const poll1 = new Date('2026-01-06T00:00:00.000Z');
+    await accruePlayerKitTime(db, roster, null, poll1, serverId);
+    await accruePlayerKitTime(db, roster, poll1, new Date(poll1.getTime() + 30_000), serverId);
+
+    const rows = await kitTimeRows(await playerIdByEos(eosId));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.kit).toBe('Rifleman');
+    expect(rows[0]?.seconds).toBe(30);
   });
 
   it('accrues nothing for a null/unrecognized role', async () => {
