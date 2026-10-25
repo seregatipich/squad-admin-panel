@@ -662,7 +662,7 @@ Every engine id of `WEAPON_ALIASES`. A row names the icon and the evidence: the 
 
 ## Vehicle map icons
 
-For each `vehicle_catalog` row the blueprints that `resolveCatalogAssetId` maps to it (and, where the catalog id is not a prefix of the class name, the blueprints that carry the same display name: `BP_BFV*` is "M2A3 IFV", `BP_LAV2_Coyote*` the Coyote, `BP_M1126*` the Stryker) name a `StaticUIData` asset in `UI/UIStaticDataAssets`; its `MapIcon` is the symbol the game draws. The base variant of each family is listed (armed or logistics variants carry another symbol). The full join of every vehicle blueprint to the catalog, with the same columns, is `vehicles.tsv` of the data export described in [game-assets.md](game-assets.md#reproducing-the-client-import).
+For each `vehicle_catalog` row the blueprints that `resolveCatalogAssetId` maps to it (and, where the catalog id is not a prefix of the class name, the blueprints that carry the same display name: `BP_BFV*` is "M2A3 IFV", `BP_LAV2_Coyote*` the Coyote, `BP_M1126*` the Stryker, `BP_Ural_375_Logi_*` the Ural 375 logistics truck) name a `StaticUIData` asset in `UI/UIStaticDataAssets`; its `MapIcon` is the symbol the game draws. The base variant of each family is listed (armed or logistics variants carry another symbol). The full join of every vehicle blueprint to the catalog, with the same columns, is `vehicles.tsv` of the data export described in [game-assets.md](game-assets.md#reproducing-the-client-import).
 
 | Catalog id | Client blueprints | `StaticUIData` | `MapIcon` | Catalog class |
 |---|---|---|---|---|
@@ -683,14 +683,14 @@ For each `vehicle_catalog` row the blueprints that `resolveCatalogAssetId` maps 
 | `FV510` | `BP_FV510`, `BP_FV510_Woodland` ("FV510 IFV") | `IFVTrackedUIStaticData` | `map_trackedifv` | IFV |
 | `FV107` | `BP_FV107`, `BP_FV107_Woodland` ("FV107 CVR(T)") | `ReconTrackedUIStaticData` | `map_trackedrecon` | Recon |
 | `Coyote` | `BP_LAV2_Coyote`, `BP_LAV2_Coyote_Woodland`, `BP_LAV2_Coyote_CRF` ("Coyote Reconnaissance Vehicle") | `ReconUIStaticData` | `map_wheeledrecon` | Recon |
-| `Ural375` | none: no blueprint resolves to this id | | | |
+| `Ural375` | `BP_Ural_375_Logi_INS`, `BP_Ural_375_Logi_MIL` ("Ural 375 Logistics Truck") | `TruckLogisticsUIStaticData` | `map_truck_logistics` | Logi |
 | `Logi_Truck` | none: no blueprint resolves to this id | | | |
 | `Technical_DShK` | `BP_Technical_Dshk_INS` ("Technical DShK") | `JeepUIStaticData` | `map_jeep` | Transport |
 | `MI8` | `BP_MI8`, `BP_MI8_VDV`, `BP_MI8_AFU` ("MI-8MTV-5") | `HelicopterTransportUIStaticData` | `map_transporthelo` | Heli |
 | `UH60` | `BP_UH60_AUS`, `BP_UH60`, `BP_UH60_TLF_PKM` ("UH-60M") | `HelicopterTransportUIStaticData` | `map_transporthelo` | Heli |
 | `RHIB` | `BP_RHIB_AGS17` ("RHIB AGS-17") | `BoatTurretUIStaticData` | `map_boat_openturret` | Boat |
 
-`MTLB_VMK`: the blueprints of the MT-LB name no `StaticUIData` (the default comes from the native class), so the tracked symbol `map_trackedapc` rests on the vehicle type: all `ESQVehicleType::APCTracked` blueprints that name a `StaticUIData` use `APCTrackedUIStaticData`, `APCLOGITrackedUIStaticData` or a variant of it. `Ural375` and `Logi_Truck` have no counterpart in the client (there is no `Ural` blueprint; logistics trucks are per faction), `MRAP_M2` ("M-ATV (M2)") matches both `BP_MATV` (`map_jeep`) and `BP_MATV_CROWS` (`map_jeep_turret`), so the catalog class symbol stays and no entry is added.
+`MTLB_VMK`: the blueprints of the MT-LB name no `StaticUIData` (the default comes from the native class), so the tracked symbol `map_trackedapc` rests on the vehicle type: all `ESQVehicleType::APCTracked` blueprints that name a `StaticUIData` use `APCTrackedUIStaticData`, `APCLOGITrackedUIStaticData` or a variant of it. `Logi_Truck` has no counterpart in the client (logistics trucks are per faction), `Ural375` is `BP_Ural_375_Logi_*` (the catalog id has no underscore, so the prefix rule misses it), `MRAP_M2` ("M-ATV (M2)") matches both `BP_MATV` (`map_jeep`) and `BP_MATV_CROWS` (`map_jeep_turret`), so the catalog class symbol stays and no entry is added.
 
 `map_jet_su25` and `map_jet_tornado` have no texture in build `26005399` (the client has `map_jet_a10` only); no catalog class uses them, they are kept unchanged.
 
