@@ -232,7 +232,7 @@ export async function applyMergePlan(
     for (const batch of chunk(plan.toUpdate, UPDATE_BATCH_ROWS)) {
       const rows = batch.map(
         (update) =>
-          sql`(${update.id}::uuid, ${update.nickname}::text, ${update.reason}::text, ${update.adminName}::text, ${update.expiresAt}::timestamptz, ${JSON.stringify(update.raw ?? {})}::jsonb)`,
+          sql`(${update.id}::uuid, ${update.nickname}::text, ${update.reason}::text, ${update.adminName}::text, ${update.expiresAt?.toISOString() ?? null}::timestamptz, ${JSON.stringify(update.raw ?? {})}::jsonb)`,
       );
       await tx.execute(sql`
         UPDATE external_bans AS target
