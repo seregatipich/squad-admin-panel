@@ -54,7 +54,7 @@ export function unixSecondsToDate(seconds: number): Date | null {
   return new Date(seconds * 1000);
 }
 
-/** A string of unix seconds, e.g. `1893456000`. */
+/** A string of digits only, e.g. `1893456000`. */
 const DIGITS_ONLY = /^\d+$/;
 /**
  * The earliest `expires_at` read as unix seconds (1973-03-03). Below it a value is a
@@ -65,6 +65,12 @@ const DIGITS_ONLY = /^\d+$/;
 const MIN_EXPIRY_UNIX_SECONDS = 100_000_000;
 /** Characters of a file-supplied value quoted in a rejection reason, so a pathological value cannot bloat the log. */
 const MAX_SHOWN_CHARS = 40;
+
+/** How {@link readExpiry} treats a digits-only string, which only a CSV cell may mean as unix seconds. */
+export interface ReadExpiryOptions {
+  /** Reads a digits-only string as unix seconds instead of rejecting it; set for CSV, where every cell is text. */
+  digitsAreUnixSeconds?: boolean;
+}
 
 /** How an `expires_at` value was read: as a date (`null` = no expiry, a permanent ban), or not at all. */
 export type ExpiryReading =
@@ -103,16 +109,18 @@ function readUnixSeconds(seconds: number, shown: string): ExpiryReading {
  * date. It is rejected instead.
  *
  * The accepted formats are those of {@link parseExpiryTimestamp} and unix seconds of at
- * least {@link MIN_EXPIRY_UNIX_SECONDS}, as a number or a digits-only string, so
- * `"1893456000000"` is as much a millisecond epoch as `1893456000000`, and `0`, `-1`,
- * `"0"` and `"2030"` are rejected like any other sentinel or typo.
+ * least {@link MIN_EXPIRY_UNIX_SECONDS}, so `0`, `-1` and `2030` are rejected like any
+ * other sentinel or typo. Unix seconds are a JSON number: a digits-only JSON string such
+ * as `"1893456000"` is rejected, because a number written as text is as likely a
+ * millisecond epoch, an id or a mangled date as it is seconds (#242). A CSV cell cannot
+ * be anything but text, so `options.digitsAreUnixSeconds` reads its digits as seconds.
  *
- * @param value - The raw field: a number of unix seconds, a string of digits holding
- *   them, a timestamp string, or nothing.
+ * @param value - The raw field: a number of unix seconds, a timestamp string, or nothing.
+ * @param options - How a digits-only string is read; by default it is rejected.
  * @returns the reading; `rejected` carries the reason when the value is present but
  *   is not an accepted date from the years 1 to 9999.
  */
-export function readExpiry(value: unknown): ExpiryReading {
+export function readExpiry(value: unknown, options: ReadExpiryOptions = {}): ExpiryReading {
   if (value === null || value === undefined) return PERMANENT;
   if (typeof value === 'number') return readUnixSeconds(value, String(value));
   if (typeof value !== 'string') return unreadableExpiry(value);
@@ -120,7 +128,13 @@ export function readExpiry(value: unknown): ExpiryReading {
   const trimmed = value.trim();
   if (trimmed.length === 0) return PERMANENT;
   if (DIGITS_ONLY.test(trimmed)) {
-    return readUnixSeconds(Number(trimmed), trimmed.slice(0, MAX_SHOWN_CHARS));
+    if (options.digitsAreUnixSeconds) {
+      return readUnixSeconds(Number(trimmed), trimmed.slice(0, MAX_SHOWN_CHARS));
+    }
+    return {
+      rejected: true,
+      rejection: `expires_at "${trimmed.slice(0, MAX_SHOWN_CHARS)}" is a numeric string, which is not accepted; write unix seconds as a JSON number`,
+    };
   }
   const parsed = parseExpiryTimestamp(trimmed);
   if (!parsed) return unreadableExpiry(trimmed);
