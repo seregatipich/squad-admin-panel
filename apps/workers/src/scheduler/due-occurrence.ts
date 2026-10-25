@@ -1,11 +1,4 @@
-import { findLastCron5Occurrence, type RconOperatorCommandName } from '@squad/shared-types';
-
-/** Operator RCON command queued onto worker-rcon's command stream. */
-export interface SendRconCommandInput {
-  serverId: string;
-  command: RconOperatorCommandName;
-  args: string[];
-}
+import { findLastCron5Occurrence } from '@squad/shared-types';
 
 /** The scheduling fields of a `scheduled_tasks` row. */
 export interface CronScheduleFields {

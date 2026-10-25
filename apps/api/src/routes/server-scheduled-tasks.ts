@@ -1,17 +1,9 @@
-import {
-  SCHEDULED_TASK_TYPES,
-  type ScheduledTaskParams,
-  type ScheduledTaskType,
-  scheduledTaskRuns,
-  scheduledTasks,
-  servers,
-} from '@squad/db/schema';
-import { isValidCron5, minCron5IntervalMinutes } from '@squad/shared-types';
-import { and, desc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import { scheduledTaskRuns, scheduledTasks, servers } from '@squad/db/schema';
+import { isValidCron5 } from '@squad/shared-types';
+import { and, desc, eq, gte, isNull, lte } from 'drizzle-orm';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { hasNoUnresolvedTokens, UNRESOLVED_TOKEN_ERROR } from '../lib/message-tokens.js';
 import { requestUser } from '../lib/request-user.js';
 import { rescheduledCursor } from '../lib/schedule-cursor.js';
 
@@ -24,12 +16,6 @@ const historyQuery = z.object({
   limit: z.coerce.number().int().min(1).max(500).optional(),
 });
 
-/** Anti-spam floor for recurring broadcasts: minimum minutes between fires. */
-const MIN_BROADCAST_INTERVAL_MINUTES = 5;
-/** AdminBroadcast caps at 300 chars; a rotation carries up to 10 messages. */
-const BROADCAST_MESSAGE_MAX = 300;
-const MAX_ROTATION_MESSAGES = 10;
-const MAX_FANOUT_SERVERS = 50;
 /**
  * How far in the past a one-off `scheduled_at` may be before it is refused
  * with `schedule_in_past`: absorbs clock skew and the time a form spends open,
@@ -44,51 +30,26 @@ function isInPast(scheduledAt: string): boolean {
 }
 
 /**
- * The scheduler fills in `{server}` per target at send time, so a stored text may keep it;
- * any other token (`{player}`: a broadcast has no addressee) would go out literally.
+ * The only task type the panel schedules. In-game broadcasts are not panel automation (#253) and
+ * map rotation is edited only as `LayerRotation.cfg` (#206), so the `broadcast` rows the
+ * `scheduled_tasks` check constraint still admits are neither accepted, listed nor executed.
  */
-const hasOnlyServerToken = hasNoUnresolvedTokens(['{server}']);
+const PANEL_TASK_TYPE = 'restart';
 
-/**
- * Task types the panel schedules. Map rotation is not scheduled; it is edited only as
- * `LayerRotation.cfg` in the config editor (#206).
- */
-type PanelTaskType = ScheduledTaskType;
-
-const taskTypeSchema = z.enum(SCHEDULED_TASK_TYPES);
-const paramsSchema = z.object({
-  message: z.string().min(1).max(512).refine(hasOnlyServerToken, UNRESOLVED_TOKEN_ERROR).optional(),
-  messages: z
-    .array(
-      z
-        .string()
-        .trim()
-        .min(1)
-        .max(BROADCAST_MESSAGE_MAX)
-        .refine(hasOnlyServerToken, UNRESOLVED_TOKEN_ERROR),
-    )
-    .min(1)
-    .max(MAX_ROTATION_MESSAGES)
-    .optional(),
-  template_ids: z.array(z.guid()).max(MAX_ROTATION_MESSAGES).optional(),
-});
-type ParamsInput = z.infer<typeof paramsSchema>;
+/** Rows of the task type the panel schedules; see {@link PANEL_TASK_TYPE}. */
+const panelTaskTypeFilter = eq(scheduledTasks.taskType, PANEL_TASK_TYPE);
 
 const createBody = z.object({
   name: z.string().min(1).max(128),
-  task_type: taskTypeSchema,
-  params: paramsSchema.optional(),
+  task_type: z.literal(PANEL_TASK_TYPE),
   scheduled_at: z.iso.datetime().nullable().optional(),
   recurrence: z.string().min(1).max(64).nullable().optional(),
   enabled: z.boolean().optional(),
-  /** Additional target servers for a broadcast fan-out; the path server is always included. */
-  server_ids: z.array(z.guid()).max(MAX_FANOUT_SERVERS).optional(),
 });
 
 const updateBody = z
   .object({
     name: z.string().min(1).max(128).optional(),
-    params: paramsSchema.optional(),
     scheduled_at: z.iso.datetime().nullable().optional(),
     recurrence: z.string().min(1).max(64).nullable().optional(),
     enabled: z.boolean().optional(),
@@ -101,31 +62,27 @@ interface ScheduledTaskOut {
   id: string;
   server_id: string;
   name: string;
-  task_type: PanelTaskType;
-  params: ScheduledTaskParams;
+  task_type: typeof PANEL_TASK_TYPE;
   scheduled_at: string | null;
   recurrence: string | null;
   enabled: boolean;
-  rotation_index: number;
   created_by: string | null;
   last_executed_at: string | null;
   created_at: string;
   updated_at: string;
 }
 
-type PanelTaskRow = typeof scheduledTasks.$inferSelect;
+type TaskRow = typeof scheduledTasks.$inferSelect;
 
-function serialize(row: PanelTaskRow): ScheduledTaskOut {
+function serialize(row: TaskRow): ScheduledTaskOut {
   return {
     id: row.id,
     server_id: row.serverId,
     name: row.name,
-    task_type: row.taskType,
-    params: row.params,
+    task_type: PANEL_TASK_TYPE,
     scheduled_at: row.scheduledAt?.toISOString() ?? null,
     recurrence: row.recurrence,
     enabled: row.enabled,
-    rotation_index: row.rotationIndex,
     created_by: row.createdBy,
     last_executed_at: row.lastExecutedAt?.toISOString() ?? null,
     created_at: row.createdAt.toISOString(),
@@ -134,46 +91,18 @@ function serialize(row: PanelTaskRow): ScheduledTaskOut {
 }
 
 /**
- * Enforces the permission a given `task_type` requires: `restart` reuses the `server:restart` panel
- * permission (the same guard as `POST /api/v1/servers/:id/restart`); `broadcast` reuses the
- * `chat` squad permission (as the messaging route does) and additionally requires the
- * `role:edit` panel permission (`can_edit_roles`) for scheduled-rule authorship. The `chat` check runs first so a chat-less caller still gets the unchanged
- * `required_squad_permission: 'chat'` payload.
- */
-function taskTypeGuard(
-  req: FastifyRequest,
-  reply: FastifyReply,
-  taskType: PanelTaskType,
-): { error: string; required_permission?: string; required_squad_permission?: string } | null {
-  if (taskType === 'restart') {
-    if (!requestUser(req).permissions.permissions.has('server:restart')) {
-      reply.code(403);
-      return { error: 'forbidden', required_permission: 'server:restart' };
-    }
-    return null;
-  }
-  if (!requestUser(req).permissions.squadPermissions.has('chat')) {
-    reply.code(403);
-    return { error: 'forbidden', required_squad_permission: 'chat' };
-  }
-  if (!requestUser(req).permissions.permissions.has('role:edit')) {
-    reply.code(403);
-    return { error: 'forbidden', required_permission: 'role:edit' };
-  }
-  return null;
-}
-
-/**
- * CRUD plus a read-only execution history for the general
- * `scheduled_tasks` table — server actions (restart, broadcast) run on a
- * one-off `scheduled_at` instant or a recurring 5-field cron `recurrence`. Execution is performed out-of-band by
+ * CRUD plus a read-only execution history for scheduled server restarts
+ * (`scheduled_tasks`), run on a one-off `scheduled_at` instant or a recurring
+ * 5-field cron `recurrence`. Execution is performed out-of-band by
  * `worker-scheduler`'s `runScheduledTaskTick`
  * (`apps/workers/src/scheduler/scheduled-task-tick.ts`), not by this route,
  * which only manages task definitions and surfaces their run history.
  *
- * Reads are gated on `panel_access`; the list response reports per-type
- * `capabilities` so the web can hide actions the caller may not schedule.
- * Mutations are gated per `task_type` — see {@link taskTypeGuard}.
+ * Reads need `server:view`; the list response reports `capabilities.restart`
+ * so the web can hide actions the caller may not take. Mutations need
+ * `server:restart`, the same permission as `POST /api/v1/servers/:id/restart`.
+ * Leftover `broadcast` rows are invisible: lists and history skip them and
+ * PATCH/DELETE answer 404.
  */
 const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -184,36 +113,14 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
     });
   }
 
-  /**
-   * Validates + normalizes `params` for the given task type. Returns the
-   * params to store, or an `{ error }` when a required value is missing.
-   *
-   * For `broadcast` either `message` (single) or `messages`
-   * (rotation) must be present. A one-entry `messages` normalises to the legacy
-   * single-`message` shape; two or more entries store `{ messages, templateIds? }`.
-   */
-  function resolveParams(
-    taskType: PanelTaskType,
-    params: ParamsInput | undefined,
-  ): { value: ScheduledTaskParams } | { error: 'invalid_params' } {
-    switch (taskType) {
-      case 'restart':
-        return { value: {} };
-      case 'broadcast': {
-        const messages = params?.messages;
-        if (messages && messages.length > 0) {
-          if (messages.length === 1) return { value: { message: messages[0] } };
-          const value: ScheduledTaskParams = { messages };
-          if (params.template_ids && params.template_ids.length > 0) {
-            value.templateIds = params.template_ids;
-          }
-          return { value };
-        }
-        const message = params?.message;
-        if (!message) return { error: 'invalid_params' };
-        return { value: { message } };
-      }
-    }
+  async function loadTask(serverId: string, taskId: string) {
+    return app.db.query.scheduledTasks.findFirst({
+      where: and(
+        eq(scheduledTasks.id, taskId),
+        eq(scheduledTasks.serverId, serverId),
+        panelTaskTypeFilter,
+      ),
+    });
   }
 
   fast.get(
@@ -226,20 +133,13 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       const rows = await app.db
         .select()
         .from(scheduledTasks)
-        .where(eq(scheduledTasks.serverId, req.params.id))
+        .where(and(eq(scheduledTasks.serverId, req.params.id), panelTaskTypeFilter))
         .orderBy(desc(scheduledTasks.createdAt));
 
-      const panelPermissions = requestUser(req).permissions.permissions;
-      const squadPermissions = requestUser(req).permissions.squadPermissions;
       return {
         tasks: rows.map(serialize),
         capabilities: {
-          restart: panelPermissions.has('server:restart'),
-          // TaskTypeGuard requires both the 'chat' squad permission and
-          // the 'role:edit' panel permission for broadcast;
-          // capabilities must match or a caller with 'chat' but not
-          // 'role:edit' sees the create form and only then gets a 403.
-          broadcast: squadPermissions.has('chat') && panelPermissions.has('role:edit'),
+          restart: requestUser(req).permissions.permissions.has('server:restart'),
         },
       };
     },
@@ -262,7 +162,6 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
           id: scheduledTaskRuns.id,
           taskId: scheduledTaskRuns.taskId,
           taskName: scheduledTasks.name,
-          taskType: scheduledTasks.taskType,
           executedAt: scheduledTaskRuns.executedAt,
           status: scheduledTaskRuns.status,
           detail: scheduledTaskRuns.detail,
@@ -272,6 +171,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
         .where(
           and(
             eq(scheduledTasks.serverId, req.params.id),
+            panelTaskTypeFilter,
             ...(from ? [gte(scheduledTaskRuns.executedAt, from)] : []),
             ...(to ? [lte(scheduledTaskRuns.executedAt, to)] : []),
           ),
@@ -284,7 +184,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
           id: row.id,
           task_id: row.taskId,
           task_name: row.taskName,
-          task_type: row.taskType,
+          task_type: PANEL_TASK_TYPE,
           executed_at: row.executedAt.toISOString(),
           status: row.status,
           detail: row.detail ?? {},
@@ -296,13 +196,13 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
   fast.post(
     '/api/v1/servers/:id/scheduled-tasks',
     {
-      config: { audit: { action: 'server.scheduled_task.create', resource: 'scheduled_task' } },
+      config: {
+        permissions: ['server:restart'],
+        audit: { action: 'server.scheduled_task.create', resource: 'scheduled_task' },
+      },
       schema: { params: serverIdParams, body: createBody },
     },
     async (req, reply) => {
-      const denied = taskTypeGuard(req, reply, req.body.task_type);
-      if (denied) return denied;
-
       const server = await loadServer(req.params.id);
       if (!server) return reply.code(404).send({ error: 'not_found' });
 
@@ -317,107 +217,48 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       if (recurrence !== null && !isValidCron5(recurrence)) {
         return reply.code(400).send({ error: 'invalid_recurrence', recurrence });
       }
-      if (
-        req.body.task_type === 'broadcast' &&
-        recurrence !== null &&
-        minCron5IntervalMinutes(recurrence) < MIN_BROADCAST_INTERVAL_MINUTES
-      ) {
-        reply.code(400);
-        return {
-          error: 'interval_too_short',
-          min_interval_minutes: MIN_BROADCAST_INTERVAL_MINUTES,
-        };
-      }
-      const resolvedParams = resolveParams(req.body.task_type, req.body.params);
-      if ('error' in resolvedParams) return reply.code(400).send({ error: resolvedParams.error });
 
-      // `server_ids` is the extra fan-out of a broadcast; accepting it for other task
-      // types would let one POST create e.g. a restart on MAX_FANOUT_SERVERS servers.
-      if (req.body.task_type !== 'broadcast' && (req.body.server_ids?.length ?? 0) > 0) {
-        return reply.code(400).send({ error: 'server_ids_only_for_broadcast' });
-      }
+      const [inserted] = await app.db
+        .insert(scheduledTasks)
+        .values({
+          serverId: req.params.id,
+          name: req.body.name,
+          taskType: PANEL_TASK_TYPE,
+          params: {},
+          scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
+          recurrence,
+          enabled: req.body.enabled ?? true,
+          createdBy: requestUser(req).playerId,
+        })
+        .returning();
+      if (!inserted) throw new Error('scheduled_tasks insert returned no row');
 
-      // fan-out — create one row per unique target server (the
-      // path server is always included). Every target must exist and not be
-      // soft-deleted; all rows are inserted in one transaction so a bad id
-      // rolls the whole batch back.
-      const targetIds = [...new Set([req.params.id, ...(req.body.server_ids ?? [])])];
-      const extraTargetIds = targetIds.filter((id) => id !== req.params.id);
-      if (extraTargetIds.length > 0) {
-        // One query resolves every extra target.
-        const foundRows = await app.db
-          .select({ id: servers.id })
-          .from(servers)
-          .where(and(inArray(servers.id, extraTargetIds), isNull(servers.deletedAt)));
-        const foundIds = new Set(foundRows.map((row) => row.id));
-        const missing = extraTargetIds.find((id) => !foundIds.has(id));
-        if (missing) return reply.code(404).send({ error: 'not_found', server_id: missing });
-      }
-
-      const insertedRows = await app.db.transaction(async (tx) => {
-        const created: PanelTaskRow[] = [];
-        for (const targetId of targetIds) {
-          const [inserted] = await tx
-            .insert(scheduledTasks)
-            .values({
-              serverId: targetId,
-              name: req.body.name,
-              taskType: req.body.task_type,
-              params: resolvedParams.value,
-              scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
-              recurrence,
-              enabled: req.body.enabled ?? true,
-              createdBy: requestUser(req).playerId,
-            })
-            .returning();
-          if (!inserted) throw new Error('scheduled_tasks insert returned no row');
-          created.push(inserted);
-        }
-        return created;
-      });
-
-      const primary = insertedRows[0];
-      if (!primary) throw new Error('scheduled_tasks insert returned no row');
-
-      // A fan-out creates one task per target server; the request is audited
-      // once, naming the primary task and listing the others in its context.
       req.auditSnapshots = {
-        targetId: primary.id,
-        after: serialize(primary),
-        context: {
-          server_id: primary.serverId,
-          also_created: insertedRows.slice(1).map((r) => ({ id: r.id, server_id: r.serverId })),
-        },
+        targetId: inserted.id,
+        after: serialize(inserted),
+        context: { server_id: inserted.serverId },
       };
 
       reply.code(201);
-      return {
-        ...serialize(primary),
-        also_created: insertedRows.slice(1).map((r) => ({ id: r.id, server_id: r.serverId })),
-      };
+      return serialize(inserted);
     },
   );
 
   fast.patch(
     '/api/v1/servers/:id/scheduled-tasks/:taskId',
     {
-      config: { audit: { action: 'server.scheduled_task.update', resource: 'scheduled_task' } },
+      config: {
+        permissions: ['server:restart'],
+        audit: { action: 'server.scheduled_task.update', resource: 'scheduled_task' },
+      },
       schema: { params: taskParams, body: updateBody },
     },
     async (req, reply) => {
       const server = await loadServer(req.params.id);
       if (!server) return reply.code(404).send({ error: 'not_found' });
 
-      const existing = await app.db.query.scheduledTasks.findFirst({
-        where: and(
-          eq(scheduledTasks.id, req.params.taskId),
-          eq(scheduledTasks.serverId, req.params.id),
-        ),
-      });
+      const existing = await loadTask(req.params.id, req.params.taskId);
       if (!existing) return reply.code(404).send({ error: 'not_found' });
-
-      const denied = taskTypeGuard(req, reply, existing.taskType);
-      if (denied) return denied;
 
       const nextScheduledAt =
         req.body.scheduled_at !== undefined
@@ -440,26 +281,9 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
           .code(400)
           .send({ error: 'invalid_recurrence', recurrence: req.body.recurrence });
       }
-      if (
-        existing.taskType === 'broadcast' &&
-        nextRecurrence !== null &&
-        isValidCron5(nextRecurrence) &&
-        minCron5IntervalMinutes(nextRecurrence) < MIN_BROADCAST_INTERVAL_MINUTES
-      ) {
-        reply.code(400);
-        return {
-          error: 'interval_too_short',
-          min_interval_minutes: MIN_BROADCAST_INTERVAL_MINUTES,
-        };
-      }
 
       const updateSet: Partial<typeof scheduledTasks.$inferInsert> = { updatedAt: new Date() };
       if (req.body.name !== undefined) updateSet.name = req.body.name;
-      if (req.body.params !== undefined) {
-        const resolvedParams = resolveParams(existing.taskType, req.body.params);
-        if ('error' in resolvedParams) return reply.code(400).send({ error: resolvedParams.error });
-        updateSet.params = resolvedParams.value;
-      }
       if (req.body.scheduled_at !== undefined) {
         updateSet.scheduledAt = req.body.scheduled_at ? new Date(req.body.scheduled_at) : null;
       }
@@ -496,23 +320,18 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
   fast.delete(
     '/api/v1/servers/:id/scheduled-tasks/:taskId',
     {
-      config: { audit: { action: 'server.scheduled_task.delete', resource: 'scheduled_task' } },
+      config: {
+        permissions: ['server:restart'],
+        audit: { action: 'server.scheduled_task.delete', resource: 'scheduled_task' },
+      },
       schema: { params: taskParams },
     },
     async (req, reply) => {
       const server = await loadServer(req.params.id);
       if (!server) return reply.code(404).send({ error: 'not_found' });
 
-      const existing = await app.db.query.scheduledTasks.findFirst({
-        where: and(
-          eq(scheduledTasks.id, req.params.taskId),
-          eq(scheduledTasks.serverId, req.params.id),
-        ),
-      });
+      const existing = await loadTask(req.params.id, req.params.taskId);
       if (!existing) return reply.code(404).send({ error: 'not_found' });
-
-      const denied = taskTypeGuard(req, reply, existing.taskType);
-      if (denied) return denied;
 
       await app.db.delete(scheduledTasks).where(eq(scheduledTasks.id, req.params.taskId));
 

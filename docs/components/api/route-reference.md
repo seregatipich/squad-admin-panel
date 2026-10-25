@@ -684,9 +684,9 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | GET | `/api/v1/servers/:id/scheduled-tasks` | `server:view` | — |
 | GET | `/api/v1/servers/:id/scheduled-tasks/history` | `server:view` | — |
-| POST | `/api/v1/servers/:id/scheduled-tasks` | signed in | `server.scheduled_task.create` on `scheduled_task` |
-| PATCH | `/api/v1/servers/:id/scheduled-tasks/:taskId` | signed in | `server.scheduled_task.update` on `scheduled_task` |
-| DELETE | `/api/v1/servers/:id/scheduled-tasks/:taskId` | signed in | `server.scheduled_task.delete` on `scheduled_task` |
+| POST | `/api/v1/servers/:id/scheduled-tasks` | `server:restart` | `server.scheduled_task.create` on `scheduled_task` |
+| PATCH | `/api/v1/servers/:id/scheduled-tasks/:taskId` | `server:restart` | `server.scheduled_task.update` on `scheduled_task` |
+| DELETE | `/api/v1/servers/:id/scheduled-tasks/:taskId` | `server:restart` | `server.scheduled_task.delete` on `scheduled_task` |
 
 ## server-seeding
 

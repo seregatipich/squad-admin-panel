@@ -70,7 +70,7 @@ Every directory under `apps/workers/src/` has a row here, each with a `worker-<n
 | [worker-diag-flush](./worker-diag-flush/README.md) | Reads the `diag:queue` stream via `XREADGROUP`, batches inserts into `diagnostic_events` (directory `apps/workers/src/diag-flush/`) |
 | [discord](./discord/README.md) | Event relay to webhooks, panel-role sync to a guild, status-channel rename and read-only slash commands |
 | [automation](./automation/README.md) | Trigger-rule engine: evaluates `automation_rules` against events and executes the matching action |
-| [scheduler](./scheduler/README.md) | Scheduled tasks (restart, broadcast) and season finalisation, ticking every 30 s by default |
+| [scheduler](./scheduler/README.md) | Scheduled restarts, season finalisation and stale ban-list fetch alerts, ticking every 30 s by default |
 | [audit-archiver](./audit-archiver/README.md) | Deployed stub: heartbeat only, archiving of `audit_log` rows older than 90 days is not implemented |
 
 Directories are `apps/workers/src/<name>/`, tests `apps/workers/test/<name>/`.
