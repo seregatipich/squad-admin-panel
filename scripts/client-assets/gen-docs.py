@@ -99,6 +99,14 @@ doc = open('/dev/null').read()
 open(BASE + 'doc-parts.json', 'w').write(json.dumps({'alias': alias_lines, 'prov': prov_lines, 'cross': cross, 'veh': veh_lines, 'cross_counts': cross_counts, 'excluded': plan['excluded']}))
 print(len(alias_lines), sum(len(l) for l in alias_lines), len(prov_lines), len(cross), cross_counts)
 
+from lib import IDX, cdo, objname
+ui_lines = []
+for package in sorted(IDX):
+    if not package.startswith('/Game/UI/UIStaticDataAssets/'): continue
+    props = (cdo(package) or IDX[package]['exports'][0])['props']
+    if not any(k in props for k in ('MapIcon', 'SideImage', 'FrontImage')): continue
+    cell = lambda key: '`' + re.sub(r'^T_', '', objname(props[key]).rsplit('/', 1)[-1].rsplit('.', 1)[0]) + '`' if key in props else 'none'
+    ui_lines.append(f"| `{package.rsplit('/', 1)[1]}` | {cell('MapIcon')} | {cell('SideImage')} | {cell('FrontImage')} |")
 # ---------------- write the document
 decoded = len({l.split('\t')[0] for d in ('tex-weapons', 'tex-ui', 'tex-refs') for l in open(f'{BASE}out/{d}/_report.tsv') if len(l.split('\t')) >= 5})
 excl_groups = collections.OrderedDict()
@@ -167,6 +175,14 @@ For each `vehicle_catalog` row the blueprints that `resolveCatalogAssetId` maps 
 `MTLB_VMK`: the blueprints of the MT-LB name no `StaticUIData` (the default comes from the native class), so the tracked symbol `map_trackedapc` rests on the vehicle type: all `ESQVehicleType::APCTracked` blueprints that name a `StaticUIData` use `APCTrackedUIStaticData`, `APCLOGITrackedUIStaticData` or a variant of it. `Ural375` and `Logi_Truck` have no counterpart in the client (there is no `Ural` blueprint; logistics trucks are per faction), `MRAP_M2` ("M-ATV (M2)") matches both `BP_MATV` (`map_jeep`) and `BP_MATV_CROWS` (`map_jeep_turret`), so the catalog class symbol stays and no entry is added.
 
 `map_jet_su25` and `map_jet_tornado` have no texture in build `26005399` (the client has `map_jet_a10` only); no catalog class uses them, they are kept unchanged.
+
+## Vehicle UI static data
+
+Every `SQVehicleUIStaticDataAsset` of `UI/UIStaticDataAssets` and the symbols it names. The vehicle blueprints name one through `StaticUIData` (`vehicles.tsv` of the data export has the join). `MapIcon` is the map symbol; `SideImage` and `FrontImage` are the silhouettes of the vehicle HUD, files of `public/vehicles` (128x128).
+
+| Static UI data | Map icon | Side image | Front image |
+|---|---|---|---|
+""" + '\n'.join(ui_lines) + f"""
 
 ## Cross-check of the icons imported earlier
 

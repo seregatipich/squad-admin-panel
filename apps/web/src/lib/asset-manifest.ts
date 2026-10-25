@@ -507,8 +507,14 @@ export const WEAPON_ICONS = [
   'WJQ308_Shovel',
 ] as const;
 
-/** Vehicle map symbols (`public/vehicles`). */
+/** Vehicle map symbols, deployable symbols and the side and front silhouettes of the vehicle HUD (`public/vehicles`). */
 export const VEHICLE_ICONS = [
+  'AA_Front',
+  'AA_Side',
+  'APC_Front',
+  'APC_Side',
+  'Boat_Front',
+  'Boat_Side',
   'deployable_ammocrate',
   'deployable_anti_tank',
   'deployable_anti_tank_gun',
@@ -522,6 +528,10 @@ export const VEHICLE_ICONS = [
   'deployable_mortars',
   'deployable_repairstation',
   'deployable_ub32rockets',
+  'IFVTracked_Front',
+  'IFVTracked_Side',
+  'Jeep_Front',
+  'Jeep_Side',
   'map_antiair',
   'map_apc',
   'map_apc_open_turret',
@@ -562,6 +572,14 @@ export const VEHICLE_ICONS = [
   'map_truck_transport_armed',
   'map_uav',
   'map_wheeledrecon',
+  'Minsk_01',
+  'Minsk_02',
+  'Tank_Front',
+  'Tank_Side',
+  'Tracked_Front',
+  'Tracked_Side',
+  'Truck_Front',
+  'Truck_Side',
 ] as const;
 
 /** Map preview images (`public/maps`). */

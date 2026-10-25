@@ -48,6 +48,18 @@ for f in sorted(os.listdir(ddir)):
     slug = f[:-4].replace('Deployable_HellCannon', 'deployable_hellcannon')
     t = '/Game/UI/HUD/DeployableIcons/' + f[:-4]
     build.append(('vehicles', slug, ddir + f, 'q85', t, 'new'))
+# the side and front silhouettes of the vehicle HUD: the textures that a StaticUIData asset names as SideImage or FrontImage
+from lib import IDX, cdo, objname
+speedo_dir = BASE + 'out/tex-ui/SquadGame/Content/UI/Widgets/Vehicles/VehicleSpeedo/Icons/'
+named = set()
+for package in IDX:
+    if package.startswith('/Game/UI/UIStaticDataAssets/'):
+        export = cdo(package) or IDX[package]['exports'][0]
+        for key in ('SideImage', 'FrontImage'):
+            if key in export['props']: named.add(objname(export['props'][key]).rsplit('.', 1)[0])
+for f in sorted(os.listdir(speedo_dir)):
+    package = '/Game/UI/Widgets/Vehicles/VehicleSpeedo/Icons/' + f[:-4]
+    if package in named: build.append(('vehicles', f[:-4], speedo_dir + f, 'q85', package, 'new'))
 rdir = BASE + 'out/tex-ui/SquadGame/Content/UI/HUD/Roles/'
 import subprocess
 existing_kits = {os.path.basename(f)[:-4] for f in subprocess.check_output(['git', '-C', REPO, 'ls-tree', '--name-only', BASE_REF, 'apps/web/public/kits/']).decode().split()}
