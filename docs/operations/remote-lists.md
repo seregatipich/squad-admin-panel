@@ -227,6 +227,7 @@ Run on the Training server only (game v10.6.2), empty of players throughout (`Li
 **Still open after the connected-player run and the panel-driven checks** (see the next sections for what they settled)
 
 - E1: the line the game writes for an `AdminBan` of an in-game admin (the Steam-target form and the form the panel's RCON ban produces are verified); E3: whether the next ban rewrites the whole file from memory (resurrecting a line removed by hand) or appends, which also decides whether a rename-replace of the file loses a later append.
+- `ServerMessages.cfg`: the capture shows the game opens the file at a match start, but the effect of changed content at that moment (a new message shown, or the old text kept) was not observed. The panel classes it `rotation` (applies from the next match, no restart offered) on the open alone.
 - E4 on the join side: whether an expired line still refuses a join. The `Bans.cfg` drift controls of #200 on a panel-hosted server (an external server's configs are read-only in the panel, so Training cannot exercise them).
 
 **Consequences for the panel**
