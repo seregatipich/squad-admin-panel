@@ -57,12 +57,12 @@ export function unixSecondsToDate(seconds: number): Date | null {
 /** A string of unix seconds, e.g. `1893456000`. */
 const DIGITS_ONLY = /^\d+$/;
 /**
- * The fewest digits a string must have to be read as unix seconds. A 9-digit value is
- * September 2001 or later and a 10-digit one runs to the year 2286, while shorter
- * digit strings are far likelier to be a year (`"2030"`) or a compact date
- * (`"20301231"`), which unix seconds would turn into an already-expired 1970 date.
+ * The earliest `expires_at` read as unix seconds (1973-03-03). Below it a value is a
+ * sentinel or a typo, never a real expiry: exports write `0` or `-1` for "never", and
+ * a year (`2030`) or a compact date (`20301231`) would otherwise become an
+ * already-expired 1970 date, i.e. a lifted ban.
  */
-const MIN_UNIX_SECONDS_DIGITS = 9;
+const MIN_EXPIRY_UNIX_SECONDS = 100_000_000;
 /** Characters of a file-supplied value quoted in a rejection reason, so a pathological value cannot bloat the log. */
 const MAX_SHOWN_CHARS = 40;
 
@@ -75,6 +75,12 @@ const PERMANENT: ExpiryReading = { rejected: false, expiresAt: null };
 
 /** Reads a number of unix seconds; `shown` is how the value is quoted in a rejection. */
 function readUnixSeconds(seconds: number, shown: string): ExpiryReading {
+  if (seconds < MIN_EXPIRY_UNIX_SECONDS) {
+    return {
+      rejected: true,
+      rejection: `expires_at ${shown} is below ${MIN_EXPIRY_UNIX_SECONDS} unix seconds; leave it empty for a permanent ban`,
+    };
+  }
   const expiresAt = unixSecondsToDate(seconds);
   if (!expiresAt) {
     return {
@@ -91,20 +97,20 @@ function readUnixSeconds(seconds: number, shown: string): ExpiryReading {
  * Unlike `Bans.cfg`, where a far-future expiry is the game's way of writing "never"
  * ({@link banLineExpiryDate}), a JSON or CSV source marks a permanent ban with a
  * missing or null expiry, or an empty or whitespace-only string. Only those mean
- * permanent: a value that is present but cannot be read as a date (a millisecond
- * epoch, an unexpected date format, `true`, an object) must not fall back to null,
- * or a temporary ban would silently become permanent. It is rejected instead.
+ * permanent: a value that is present but is not in an accepted format (a millisecond
+ * epoch, a day-first date, `Permanent 1`, `0`, `true`, an object) must not fall back to
+ * null, or a temporary ban would silently become permanent, nor be guessed into a
+ * date. It is rejected instead.
  *
- * A digits-only string of {@link MIN_UNIX_SECONDS_DIGITS} digits or more is read as the
- * number it spells: `"1893456000000"` is as much a millisecond epoch as
- * `1893456000000`, and `parseTimestamp` cannot read either form. A shorter digits-only
- * string goes through {@link parseTimestamp} like any other string, so `"2030"` is
- * the year 2030 and `"20301231"`, which parses to nothing, is rejected.
+ * The accepted formats are those of {@link parseExpiryTimestamp} and unix seconds of at
+ * least {@link MIN_EXPIRY_UNIX_SECONDS}, as a number or a digits-only string, so
+ * `"1893456000000"` is as much a millisecond epoch as `1893456000000`, and `0`, `-1`,
+ * `"0"` and `"2030"` are rejected like any other sentinel or typo.
  *
- * @param value - The raw field: a number of unix seconds, a string of 9 or more
- *   digits holding them, a timestamp string, or nothing.
+ * @param value - The raw field: a number of unix seconds, a string of digits holding
+ *   them, a timestamp string, or nothing.
  * @returns the reading; `rejected` carries the reason when the value is present but
- *   is not a date from the years 1 to 9999.
+ *   is not an accepted date from the years 1 to 9999.
  */
 export function readExpiry(value: unknown): ExpiryReading {
   if (value === null || value === undefined) return PERMANENT;
@@ -113,10 +119,10 @@ export function readExpiry(value: unknown): ExpiryReading {
 
   const trimmed = value.trim();
   if (trimmed.length === 0) return PERMANENT;
-  if (DIGITS_ONLY.test(trimmed) && trimmed.length >= MIN_UNIX_SECONDS_DIGITS) {
+  if (DIGITS_ONLY.test(trimmed)) {
     return readUnixSeconds(Number(trimmed), trimmed.slice(0, MAX_SHOWN_CHARS));
   }
-  const parsed = parseTimestamp(trimmed);
+  const parsed = parseExpiryTimestamp(trimmed);
   if (!parsed) return unreadableExpiry(trimmed);
   if (!unixSecondsToDate(parsed.getTime() / 1000)) {
     return {
@@ -155,10 +161,16 @@ export function asString(value: unknown): string | null {
 const OFFSETLESS_ISO_DATE_TIME = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/;
 
 /**
- * Parses a timestamp string into a Date. An ISO date-time without an offset
- * is read as UTC: `new Date()` would read it in the container's local time
- * zone, so the same export would yield different ban expiries (and dedup keys)
- * on hosts with different `TZ` settings.
+ * Parses an `issued_at` string into a Date, leniently: an ISO date-time without an
+ * offset is read as UTC and anything else goes to `new Date()`, which accepts free
+ * text such as `"Permanent 1"` and reads zone-less non-ISO forms in the container's
+ * local time zone.
+ *
+ * This is deliberately not the strict {@link parseExpiryTimestamp}. `issued_at` is part
+ * of the dedup key `(steam_id64, eos_id, issued_at)`, so a stricter reading would turn a
+ * stored ban's `issued_at` into `null`, and the next sync would revoke the stored row
+ * and insert a new one. A wrong `issued_at` costs only a different identity, an
+ * unreadable one stays `null`, while a wrong `expires_at` lifts or extends a ban (#248).
  *
  * @returns the Date, or null when the string is not a parseable timestamp.
  */
@@ -166,6 +178,109 @@ export function parseTimestamp(value: string): Date | null {
   const offsetless = OFFSETLESS_ISO_DATE_TIME.exec(value);
   const parsed = offsetless ? new Date(`${offsetless[1]}T${offsetless[2]}Z`) : new Date(value);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+/**
+ * ISO 8601 `YYYY-MM-DD` or `YYYY-MM-DD[T ]hh:mm[:ss[.f+]]` with an optional `Z` or
+ * `±hh:mm` / `±hhmm` offset on the date-time (ECMA-262 Date Time String Format, RFC 3339).
+ */
+const ISO_TIMESTAMP =
+  /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+
+/** RFC 2822 section 3.3 date-time: `[Www, ]d Mon yyyy hh:mm[:ss] [GMT|UT|Z|±hhmm]`; obsolete zone names such as `EST` are not accepted. */
+const RFC_2822_TIMESTAMP =
+  /^(?:(?:mon|tue|wed|thu|fri|sat|sun),\s*)?(\d{1,2})\s+([a-z]{3})\s+(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?(?:\s+(GMT|UT|Z|[+-]\d{4}))?$/i;
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/**
+ * Builds the UTC instant of a calendar date and time, or null when a part does not
+ * exist: the parts are set on a UTC `Date` and read back, so February 30, hour 24, second
+ * 60 and month 13 (all of which `Date` would roll over) differ and are refused.
+ *
+ * @param offset - `Z`, `GMT`, `UT`, `±hh:mm`, `±hhmm`, or undefined for UTC; at most 23:59.
+ */
+function utcDate(
+  parts: {
+    year: number;
+    month: number;
+    day: number;
+    hour: number;
+    minute: number;
+    second: number;
+    millisecond: number;
+  },
+  offset: string | undefined,
+): Date | null {
+  const { year, month, day, hour, minute, second, millisecond } = parts;
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  date.setUTCHours(hour, minute, second, millisecond);
+  const roundTrips =
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day &&
+    date.getUTCHours() === hour &&
+    date.getUTCMinutes() === minute &&
+    date.getUTCSeconds() === second;
+  if (!roundTrips) return null;
+
+  const signed = /^([+-])(\d{2}):?(\d{2})$/.exec(offset ?? '');
+  if (!signed) return date;
+  const offsetHours = Number(signed[2]);
+  const offsetMinutes = Number(signed[3]);
+  if (offsetHours > 23 || offsetMinutes > 59) return null;
+  const offsetMs = (offsetHours * 60 + offsetMinutes) * 60_000;
+  return new Date(date.getTime() - (signed[1] === '-' ? -offsetMs : offsetMs));
+}
+
+/**
+ * Parses an `expires_at` timestamp string in one of two formats, or returns null:
+ * {@link ISO_TIMESTAMP} or {@link RFC_2822_TIMESTAMP}. A time without an offset is UTC
+ * whatever the host time zone, and a date that does not exist (`2030-02-30`) is refused
+ * rather than rolled over. Anything else is null, including what `new Date()` would
+ * guess a date from: `"Permanent 1"`, the day-first `"05.06.2030"`, `"6/5/2030"`,
+ * `"Jun 5 2030"`, and a bare year or year-month. Unix seconds are handled by
+ * {@link readExpiry}.
+ *
+ * @see https://tc39.es/ecma262/#sec-date-time-string-format
+ * @see https://www.rfc-editor.org/rfc/rfc2822#section-3.3
+ * @param value - A trimmed, non-empty string.
+ * @returns the Date, which may lie outside the years 1 to 9999 after an offset is applied; null when the string is in neither format or names an impossible date or offset.
+ */
+export function parseExpiryTimestamp(value: string): Date | null {
+  const iso = ISO_TIMESTAMP.exec(value);
+  if (iso) {
+    return utcDate(
+      {
+        year: Number(iso[1]),
+        month: Number(iso[2]),
+        day: Number(iso[3]),
+        hour: Number(iso[4] ?? 0),
+        minute: Number(iso[5] ?? 0),
+        second: Number(iso[6] ?? 0),
+        millisecond: Number((iso[7] ?? '').slice(0, 3).padEnd(3, '0')),
+      },
+      iso[8],
+    );
+  }
+
+  const rfc = RFC_2822_TIMESTAMP.exec(value);
+  if (!rfc) return null;
+  const month = MONTHS.indexOf((rfc[2] ?? '').toLowerCase()) + 1;
+  if (month === 0) return null;
+  return utcDate(
+    {
+      year: Number(rfc[3]),
+      month,
+      day: Number(rfc[1]),
+      hour: Number(rfc[4]),
+      minute: Number(rfc[5]),
+      second: Number(rfc[6] ?? 0),
+      millisecond: 0,
+    },
+    rfc[7],
+  );
 }
 
 export function asDate(value: unknown): Date | null {
@@ -260,9 +375,9 @@ function recordToParsedBan(record: unknown, fields: FieldPaths): ParsedBan | Rej
  * `{ list_path?: string, fields: { steam_id64?, eos_id?, ... } }`, each
  * field value being a dot-path into each list record. Records lacking both
  * a `steam_id64` and an `eos_id` are skipped (mirrors the DB's
- * `external_bans_identity_chk` constraint); records with a numeric
- * `expires_at` that is present but not a date from the years 1 to 9999 are skipped and
- * listed in `rejected` ({@link readExpiry}).
+ * `external_bans_identity_chk` constraint); records whose
+ * `expires_at` is present but not in an accepted format from the years 1 to 9999 are
+ * skipped and listed in `rejected` ({@link readExpiry}).
  */
 export function parseJsonGeneric(
   text: string,
