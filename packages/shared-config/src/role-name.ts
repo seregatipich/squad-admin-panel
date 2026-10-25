@@ -1,34 +1,30 @@
 /**
  * Squad `ListPlayers` role-strings are faction-scoped kit identifiers, e.g.
- * `USA_Rifleman_01`, `RGF_SL_01`, `INS_Medic`. The numeric suffix is a
+ * `USA_Rifleman_01`, `IMF_SL_01`, `INS_Medic`. The numeric suffix is a
  * loadout variant (not a distinct kit) and the leading faction token varies
- * per faction (USA/RGF/MEA/INS/BAF/CAF/USMC) while the underlying kit is the
- * same across factions. This module strips both so `player_kit_time` can key on a single
- * faction-agnostic kit name.
+ * per faction (USA, RGF, IMF, ADF, PLA, WPMC, PLANMC, ...) while the underlying
+ * kit is the same across factions. The faction is read as the first token
+ * instead of being checked against a list, so a faction added by a Squad update
+ * keeps accruing kit time. This module strips both so `player_kit_time` can key
+ * on a single faction-agnostic kit name.
  */
 
-const KNOWN_FACTIONS: ReadonlySet<string> = new Set([
-  'USA',
-  'RGF',
-  'MEA',
-  'INS',
-  'BAF',
-  'CAF',
-  'USMC',
-]);
+const FACTION_TOKEN = /^[A-Z]{2,8}$/;
 
 const NUMERIC_SUFFIX = /^\d+$/;
 
 /**
  * Normalize a raw Squad role-string into a faction-agnostic kit name.
  *
- * Strips the leading faction token (one of USA/RGF/MEA/INS/BAF/CAF/USMC) and any trailing numeric
- * loadout-variant suffix (e.g. `_01`), leaving the shared kit identifier (`Rifleman`, `SL`, `Medic`, ...).
+ * Strips the leading faction token (2 to 8 upper-case letters, e.g. `USA`,
+ * `IMF`, `PLANMC`) and any trailing numeric loadout-variant suffix (e.g. `_01`),
+ * leaving the shared kit identifier (`Rifleman`, `SL`, `Medic`, ...).
  *
  * @param rawRole - The raw `Role:` field from `ListPlayers` (or `null`/`undefined`
  *   for a player without a role, e.g. between spawns).
- * @returns The normalized kit name, or `null` when `rawRole` is null/empty, has
- *   no recognized faction prefix, or has no kit segment left after stripping.
+ * @returns The normalized kit name, or `null` when `rawRole` is null/empty, its
+ *   first token is not a faction token (for example `Unarmed`, or a lower-case
+ *   prefix), or no kit segment is left after stripping.
  */
 export function normalizeRoleName(rawRole: string | null | undefined): string | null {
   if (!rawRole) return null;
@@ -39,7 +35,7 @@ export function normalizeRoleName(rawRole: string | null | undefined): string | 
   if (parts.length < 2) return null;
 
   const [faction, ...rest] = parts as [string, ...string[]];
-  if (!KNOWN_FACTIONS.has(faction)) return null;
+  if (!FACTION_TOKEN.test(faction)) return null;
 
   while (rest.length > 1 && NUMERIC_SUFFIX.test(rest[rest.length - 1] as string)) {
     rest.pop();
