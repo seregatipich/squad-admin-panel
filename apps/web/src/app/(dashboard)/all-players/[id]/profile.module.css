@@ -4,9 +4,14 @@
  * accent #9CB574, green #9CD28A, red #D8605C, amber #E0BC55; Geist / Geist Mono; 13px text, 20px name).
  * Class names follow the mockup so the two stay comparable; every rule is scoped under `.root`.
  */
+/*
+ * The top nav spans the whole viewport, so the profile does too: lift the shell's 1600 px cap
+ * on <main> for this page only, keeping its side padding.
+ */
+:global(main):has(.root) {
+  max-width: none;
+}
 .root {
-  max-width: 1476px;
-  margin: 0 auto;
   color: #eceeea;
   font-family: "Geist Variable", system-ui, sans-serif;
   font-size: 13px;
@@ -434,6 +439,9 @@
   margin-left: auto;
   padding: 0 8px;
 }
+.ipr .bdg + .bdg {
+  margin-left: 4px;
+}
 .ipv {
   color: #eceeea;
 }
@@ -443,13 +451,21 @@
   margin: 0 -16px;
   padding: 0 16px;
 }
-/* Country flag as a regional-indicator emoji; no flag images ship with the panel. */
+/* Country flag from `flag-icons` (self-hosted SVG), cropped to the mockup's 16×11 box. */
 .flag {
   display: inline-block;
-  min-width: 16px;
-  font-size: 13px;
-  line-height: 1;
+  width: 16px;
+  height: 11px;
+  border-radius: 2px;
+  overflow: hidden;
   flex: 0 0 auto;
+}
+.flag > span {
+  display: block;
+  width: 16px;
+  height: 11px;
+  line-height: 11px;
+  background-size: cover;
 }
 .cp {
   width: 28px;

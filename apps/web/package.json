@@ -23,6 +23,7 @@
     "@monaco-editor/react": "^4.7.0",
     "@squad/shared-config": "workspace:*",
     "@squad/shared-types": "workspace:*",
+    "flag-icons": "^7",
     "next": "^16.3.8",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

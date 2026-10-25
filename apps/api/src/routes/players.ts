@@ -97,6 +97,32 @@ function playerSortColumn(sort: (typeof PLAYER_SORTS)[number]) {
   return players.lastSeenAt;
 }
 
+/**
+ * For every IP in the player's history: how many other players were seen on it, and the one of
+ * them seen there most recently (the profile's «ещё N аккаунт» badge links to that player).
+ * One grouped query over `player_ip_history_ip_idx`.
+ *
+ * @param playerId The player whose IPs are looked up; their own rows are excluded.
+ * @returns Map keyed by the IP text as the route serialises it (`String(inet)`).
+ */
+async function loadOtherAccountsByIp(
+  app: Parameters<FastifyPluginAsync>[0],
+  playerId: string,
+): Promise<Map<string, { count: number; latestPlayerId: string }>> {
+  const rows = await app.db.execute<{ ip: string; count: number; latest_player_id: string }>(sql`
+    SELECT host(other.ip) AS ip,
+           COUNT(DISTINCT other.player_id)::int AS count,
+           (ARRAY_AGG(other.player_id ORDER BY other.last_seen_at DESC))[1]::text AS latest_player_id
+    FROM ${playerIpHistory} other
+    WHERE other.ip IN (SELECT own.ip FROM ${playerIpHistory} own WHERE own.player_id = ${playerId}::uuid)
+      AND other.player_id <> ${playerId}::uuid
+    GROUP BY other.ip
+  `);
+  return new Map(
+    rows.map((row) => [row.ip, { count: Number(row.count), latestPlayerId: row.latest_player_id }]),
+  );
+}
+
 const playerRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
@@ -217,6 +243,8 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(playerIpHistory.playerId, id))
         .orderBy(desc(playerIpHistory.lastSeenAt));
 
+      const sharedByIp = ipsVisible ? await loadOtherAccountsByIp(app, id) : new Map();
+
       const [geoSettings] = await app.db
         .select({ enabled: geoipSettings.enabled })
         .from(geoipSettings)
@@ -288,6 +316,8 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
               first_seen_at: ip.firstSeenAt,
               last_seen_at: ip.lastSeenAt,
               observation_count: ip.observationCount,
+              other_accounts: sharedByIp.get(String(ip.ip))?.count ?? 0,
+              other_player_id: sharedByIp.get(String(ip.ip))?.latestPlayerId ?? null,
             }))
           : [],
         locations,
