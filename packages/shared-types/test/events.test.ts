@@ -435,6 +435,23 @@ describe('exhaustive payload schemas', () => {
     ).toBe(true);
   });
 
+  it('player.disconnected accepts an EOS-only payload with a null steam_id64 (the log line has none)', () => {
+    const payload = {
+      steam_id64: null,
+      eos_id: '0002aaaa0002aaaa0002aaaa0002aaaa',
+      reason: null,
+    };
+    expect(playerDisconnectedPayload.safeParse(payload).success).toBe(true);
+    expect(validatePayload('player.disconnected', payload).ok).toBe(true);
+  });
+
+  it('player.disconnected rejects a malformed steam_id64', () => {
+    expect(
+      playerDisconnectedPayload.safeParse({ steam_id64: '123', eos_id: null, reason: null })
+        .success,
+    ).toBe(false);
+  });
+
   it('player.disconnected rejects bad eos_id format', () => {
     expect(
       playerDisconnectedPayload.safeParse({

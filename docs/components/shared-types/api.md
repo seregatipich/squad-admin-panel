@@ -11,7 +11,7 @@ Field lists and constraints are in the source modules under [`packages/shared-ty
 ## `events.ts`
 
 - `EVENT_TYPES`, `PAYLOAD_SCHEMAS` (Zod schema per type that has a typed payload), `STREAM_NAME.eventsServer(serverId)` / `eventsGlobal()` / `eventsDlq()` (`events:server:{id}`, `events:global`, `events:dlq`), `DEDUP_TTL_SECONDS` (86 400), `DEDUP_KEY(group, eventId)` (`dedup:{group}:{eventId}`).
-- Typed payload schemas: `playerConnectedPayload` (`steam_id64` string `/^\d{17}$/`, `eos_id` `/^[a-f0-9]{32}$/` or null, `name`, `ip`), `playerDisconnectedPayload`, `rconPlayersPolledPayload` (`players[]`, `polled_at`, `latency_ms`; newer entries carry `player_count` only), `matchStateChangedPayload` (`match.started`/`match.ended`), `serverLifecyclePayload` (`server.ready|stopped|crashed`).
+- Typed payload schemas: `playerConnectedPayload` (`steam_id64` string `/^\d{17}$/`, `eos_id` `/^[a-f0-9]{32}$/` or null, `name`, `ip`), `playerDisconnectedPayload` (`steam_id64` is null for events read from the log: the disconnect line names only the EOS id), `rconPlayersPolledPayload` (`players[]`, `polled_at`, `latency_ms`; newer entries carry `player_count` only), `matchStateChangedPayload` (`match.started`/`match.ended`), `serverLifecyclePayload` (`server.ready|stopped|crashed`).
 - `validatePayload(type, payload)` returns `{ ok: true, data } | { ok: false, errors }`. For a type with a registered schema `data` is typed; any other type returns `ok: true` with `data: unknown` (forward compatibility). Only the log-ingest alt-ban handler calls it (an invalid `player.connected` is ignored); other consumers narrow `event.payload` with assertions, because validating everywhere would send events from a newer producer to the DLQ.
 
 ## `json-boundary.ts`

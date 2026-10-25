@@ -49,9 +49,11 @@ describe('benign-noise filter against player-controlled text (regression #930)',
 
   it('a nickname containing a noise marker still produces player.connected', () => {
     const ing = new LogIngestor({ serverId: SERVER_ID, beaconPort: 15000 });
-    ing.ingest('[2026.04.23-11.30.00:000][0]LogNet: Join succeeded: LogRedpointEOS: Verbose: ');
+    ing.ingest(
+      `[2026.04.23-11.30.00:000][5]LogSquad: PostLogin: NewPlayer: BP_PlayerController_C /Game/Maps/X.X:PersistentLevel.BP_PlayerController_C_5 (IP: 203.0.113.9 | Online IDs: EOS: ${EOS} steam: ${STEAM})`,
+    );
     const events = ing.ingest(
-      `[2026.04.23-11.30.00:100][0]LogRedpointEOS: EOSNet VoiceChat EOS:${EOS} Steam:${STEAM}`,
+      '[2026.04.23-11.30.00:100][5]LogNet: Join succeeded: LogRedpointEOS: Verbose: ',
     );
     expect(events.map((event) => event.type)).toEqual(['player.connected']);
     expect((events[0]?.payload as Record<string, unknown>).name).toBe('LogRedpointEOS: Verbose: ');

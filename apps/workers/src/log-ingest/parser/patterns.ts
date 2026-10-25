@@ -65,23 +65,24 @@ export const ORDERLY_EXIT_CODES: ReadonlySet<number> = new Set([0, 129, 130, 143
 
 export const PLAYER_JOIN_SUCCEEDED = /^Join succeeded: (.+)$/;
 
-export const PLAYER_EOS_CONNECTION =
-  /(?:EOS Connection|EOSNet).*?EOS:([a-f0-9]{32}).*Steam:(\d{17})/;
-
-export const PLAYER_DISCONNECT =
-  /^UChannel::Close: .+UniqueId: (?:EOS:([a-f0-9]{32})\|STEAM:)?(\d{17})/;
+/**
+ * `LogSquad: PostLogin: NewPlayer: BP_PlayerController_C /Game/Maps/...:PersistentLevel.BP_PlayerController_C_<n>
+ * (IP: <ip> | Online IDs: EOS: <eos> steam: <steam>)` — the only connect line that carries the
+ * address and both ids; the name arrives on the `Join succeeded` line with the same chain id
+ * (SquadJS `player-connected.js` and `player-join-succeeded.js` join them the same way). A player
+ * without a Steam id (Epic only) does not match.
+ */
+export const PLAYER_POST_LOGIN =
+  /^PostLogin: NewPlayer: .*?PersistentLevel\.\S+ \(IP: (\d{1,3}(?:\.\d{1,3}){3}) \| Online IDs: EOS: ([0-9a-f]{32}) steam: (\d{17})\)/i;
 
 /**
- * `LogNet: AddClientConnection: Added client connection: [UNetConnection]
- * RemoteAddr: <ip>:<port>, Name: EOSIpNetConnection_..., Driver: GameNetDriver
- * EOSNetDriver_..., ...` — fires when the client's network connection is
- * established, shortly before `Join succeeded`. Only the EOS/IP driver
- * variant carries a real dotted-quad address (the Steam driver variant
- * puts the SteamID64 in the RemoteAddr slot instead), so anchoring on a
- * dotted IPv4 address naturally excludes it.
+ * `LogNet: UChannel::Close: ... PC: <PlayerController>_C_<n>, ... UniqueId: RedpointEOS:<eos>` — the
+ * disconnect line names the EOS id only (upper case possible), never a Steam id. Like SquadJS and
+ * SquadTS it requires the player controller: a connection that was refused before login closes with
+ * `PC: NULL` and must not count as a player leaving.
  */
-export const PLAYER_REMOTE_ADDR =
-  /^AddClientConnection: Added client connection: \[UNetConnection\] RemoteAddr: (\d{1,3}(?:\.\d{1,3}){3}):\d+/;
+export const PLAYER_DISCONNECT =
+  /^UChannel::Close: .+PC: \S*PlayerController_C_\d+, .+UniqueId: RedpointEOS:([0-9a-f]{32})\b/i;
 
 /**
  * Benign engine noise, matched against a parsed line's structural fields —
