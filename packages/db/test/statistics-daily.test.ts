@@ -1,6 +1,9 @@
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { recomputeServerDailyStats } from '../src/statistics/daily.js';
+import {
+  recomputeServerDailyStats,
+  recomputeServerDailyTeamkills,
+} from '../src/statistics/daily.js';
 import { defined } from './helpers/defined.js';
 import { describeIfDb } from './helpers/describe-if.js';
 
@@ -474,6 +477,21 @@ describeIfDb('recomputeServerDailyStats community and moderation', () => {
     expect((await rowFor(SERVER_1, '2026-07-04')).teamkills).toBe(1);
   });
 
+  it('counts a teamkill once however many damage, wound and death rows it wrote (#271)', async () => {
+    await sql`
+      INSERT INTO combat_events (event_type, server_id, attacker_player_id, victim_player_id, is_teamkill, occurred_at)
+      VALUES
+        ('damage', ${SERVER_1}, ${PLAYER_A}, ${PLAYER_B}, true, '2026-07-04T10:00:00Z'),
+        ('wound',  ${SERVER_1}, ${PLAYER_A}, ${PLAYER_B}, true, '2026-07-04T10:00:00Z'),
+        ('death',  ${SERVER_1}, ${PLAYER_A}, ${PLAYER_B}, true, '2026-07-04T10:00:30Z'),
+        ('wound',  ${SERVER_1}, ${PLAYER_A}, ${PLAYER_C}, true, '2026-07-04T11:00:00Z')
+    `;
+
+    await recomputeServerDailyStats(sql, { fromDay: FROM_DAY, toDay: TO_DAY, now: NOW });
+
+    expect((await rowFor(SERVER_1, '2026-07-04')).teamkills).toBe(1);
+  });
+
   it('counts moderation actions per server and day', async () => {
     await sql`
       INSERT INTO moderation_actions (player_id, server_id, action_type, author_system_label, created_at)
@@ -623,5 +641,50 @@ describeIfDb('recomputeServerDailyStats write semantics', () => {
     } finally {
       await sql`UPDATE servers SET deleted_at = NULL WHERE id = ${SERVER_2}`;
     }
+  });
+});
+
+describeIfDb('recomputeServerDailyTeamkills (#271)', () => {
+  const OLD_DAY = '2026-07-04';
+
+  async function seedOldCounts(): Promise<void> {
+    await sql`
+      INSERT INTO combat_events (event_type, server_id, attacker_player_id, victim_player_id, is_teamkill, occurred_at)
+      VALUES
+        ('wound', ${SERVER_1}, ${PLAYER_A}, ${PLAYER_B}, true, '2026-07-04T10:00:00Z'),
+        ('death', ${SERVER_1}, ${PLAYER_A}, ${PLAYER_B}, true, '2026-07-04T10:00:30Z')
+    `;
+    await recomputeServerDailyStats(sql, { fromDay: FROM_DAY, toDay: TO_DAY, now: NOW });
+    await sql`UPDATE server_daily_stats SET teamkills = 2 WHERE server_id = ${SERVER_1} AND day = ${OLD_DAY}::date`;
+    await sql`UPDATE server_daily_stats SET teamkills = 5 WHERE server_id = ${SERVER_2} AND day = ${OLD_DAY}::date`;
+  }
+
+  it('corrects the stored counts of old days under the current rule and nothing else', async () => {
+    await seedOldCounts();
+    await sql`UPDATE server_daily_stats SET chat_messages = 7 WHERE server_id = ${SERVER_1} AND day = ${OLD_DAY}::date`;
+
+    const changed = await recomputeServerDailyTeamkills(sql, { fromDay: OLD_DAY, toDay: OLD_DAY });
+
+    expect(changed).toBe(2);
+    const row = await rowFor(SERVER_1, OLD_DAY);
+    expect([row.teamkills, row.chat_messages]).toEqual([1, 7]);
+    expect((await rowFor(SERVER_2, OLD_DAY)).teamkills).toBe(0);
+  });
+
+  it('is idempotent and leaves days outside the window alone', async () => {
+    await seedOldCounts();
+    await sql`UPDATE server_daily_stats SET teamkills = 9 WHERE server_id = ${SERVER_1} AND day = '2026-07-05'::date`;
+
+    await recomputeServerDailyTeamkills(sql, { fromDay: OLD_DAY, toDay: OLD_DAY });
+
+    expect(await recomputeServerDailyTeamkills(sql, { fromDay: OLD_DAY, toDay: OLD_DAY })).toBe(0);
+    expect((await rowFor(SERVER_1, '2026-07-05')).teamkills).toBe(9);
+  });
+
+  it('does nothing for an inverted window', async () => {
+    await seedOldCounts();
+
+    expect(await recomputeServerDailyTeamkills(sql, { fromDay: TO_DAY, toDay: FROM_DAY })).toBe(0);
+    expect((await rowFor(SERVER_1, OLD_DAY)).teamkills).toBe(2);
   });
 });

@@ -68,6 +68,15 @@ describe('aggregateCombatStats', () => {
     expect(stats.byPlayer.get(BOB)).toMatchObject({ deaths: 1 });
   });
 
+  it('counts one teamkill for a wound that ends in a death and none for a revived wound (#271)', () => {
+    const stats = aggregateCombatStats([
+      wound(ALICE, BOB, { isTeamkill: true }),
+      death(ALICE, BOB, { isTeamkill: true }),
+      wound(ALICE, CAROL, { isTeamkill: true }),
+    ]);
+    expect(stats.byPlayer.get(ALICE)).toMatchObject({ teamkills: 1, wounds: 0 });
+  });
+
   it('records a suicide as a death without a kill', () => {
     const stats = aggregateCombatStats([death(ALICE, ALICE, { isSuicide: true })]);
     expect(stats.byPlayer.get(ALICE)).toMatchObject({ kills: 0, deaths: 1, teamkills: 0 });

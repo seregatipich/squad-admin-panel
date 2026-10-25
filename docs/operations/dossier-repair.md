@@ -86,6 +86,10 @@ docker compose exec -T postgres pg_restore -U admin -d admin --clean --if-exists
   < ~/backups/dossier-pre-repair-<UTC time>.dump
 ```
 
+### After rolling the release back
+
+The rebuilt aggregates follow the rules of the release that ran the repair. If the release is rolled back to one before #271, new `damage` events fold team damage and self-inflicted damage into `shots_events`, `damage` and the vehicle damage again, and the full drift check (`pnpm db:dossier-reconcile`, run by the previous release's code or by this one) reports those players as drift. That is expected, not a failure of the repair: repeat the dry run, and repair again once the release is forward again. Kills and teamkills are not affected, they never counted `damage` rows.
+
 ## Related
 
 - [Data model](../components/db/data-model.md): the three aggregate tables.

@@ -8,8 +8,9 @@ Operator plan for correcting rows that older `worker-log-ingest` releases wrote 
 | #186 | rounds left open forever; combat events attached to them | bounded close of an unknown start; combat lookup no longer falls through to an older open row | step B |
 | #195 (a) | self hits flagged as teamkills | store guard (earlier), every reader | step C |
 | #184 | kills credited to the victim's pawn class | wound-to-death resolution in `LogIngestor` | step D |
+| #271 | `server_daily_stats.teamkills` of old days counted wounds and damage rows as well as deaths | one death-only rule on every surface | step F |
 
-Run them in this order, in one maintenance window, so the aggregates are rebuilt once against fully repaired data: A, B, C, D, then `pnpm db:dossier-reconcile --repair` ([dossier-repair.md](./dossier-repair.md)), then the `match_players` recompute of the affected matches.
+Run them in this order, in one maintenance window, so the aggregates are rebuilt once against fully repaired data: A, B, C, D, then `pnpm db:dossier-reconcile --repair` ([dossier-repair.md](./dossier-repair.md)), then the `match_players` recompute of the affected matches and `pnpm db:server-daily-teamkills` (step F).
 
 ## Before you start
 
@@ -133,7 +134,7 @@ ROLLBACK;
 
 The only trigger on `events` is `AFTER INSERT`, so the update notifies nobody. Rehearsal: a self death and a self wound flagged as teamkills were cleared, a genuine teamkill kept its flag.
 
-`server_daily_stats.teamkills` for the retained window must be recomputed afterwards (`recomputeServerDailyStats`), and `match_players` for the matches that held the self deaths (step F). The teamkill definition itself (deaths only, or wounds as well) is a separate owner decision (#195); this plan does not change it.
+`server_daily_stats.teamkills` for the retained window must be recomputed afterwards (step F), and `match_players` for the matches that held the self deaths (step F). The teamkill definition is settled: only `death` rows count, on every surface (#271, [flows.md](../components/workers/log-ingest/flows.md)); wounds are never counted, whether or not the victim died.
 
 ## D. Weapon of bleed-out deaths (#184)
 
@@ -193,7 +194,14 @@ WHERE EXISTS (SELECT 1 FROM events e
                  AND e.payload->>'is_suicide' = 'true');
 ```
 
-Then recompute `server_daily_stats` for the retained window.
+Then correct `server_daily_stats.teamkills` for every stored day. The worker rebuilds only yesterday and today, and since #271 the figure counts `death` rows only (before, a wound and a death of one teamkill counted twice, and a damage row once more), so every older day of a database that already holds combat events is too high until this runs. Run it once after the release is deployed and after steps C and D, before or after the dossier rebuild (they do not depend on each other). It rewrites that one column, touches no other `server_daily_stats` column, and a second run changes nothing:
+
+```bash
+pnpm db:server-daily-teamkills                                  # every stored day
+pnpm db:server-daily-teamkills --from 2026-09-01 --to 2026-10-25   # or a window
+```
+
+It prints `{ fromDay, toDay, rowsChanged }`. Check before and after with `SELECT sum(teamkills) FROM server_daily_stats;` (the sum falls or stays equal) and that a second run reports `rowsChanged: 0`. Rollback after a release rollback: run it again with the previous release, which counts deaths and wounds again; or take `pg_dump --data-only -t server_daily_stats` before the first run and restore that table.
 
 ## Verify and roll back
 

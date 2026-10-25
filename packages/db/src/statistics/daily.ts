@@ -7,6 +7,31 @@ function dayNumberFromKey(day: string): number {
   return Math.floor(Date.parse(`${day}T00:00:00.000Z`) / DAY_MS);
 }
 
+type StatsSql = postgres.Sql | postgres.TransactionSql;
+
+/**
+ * Query fragment counting teamkills per server and UTC day between two epoch seconds
+ * (`server_id`, `day_number`, `teamkills`). One real teamkill is stored as a damage, a wound and a
+ * death row that all carry `is_teamkill`, so only `death` rows count: the same rule as the kills and
+ * deaths of the dossier, the match roster and the leaderboards, and as `genuineTeamkill` of the API
+ * (#271). A row whose attacker is the victim never counts, whatever its flag says (#195).
+ */
+function teamkillsPerServerDay(sql: StatsSql, windowStartEpoch: number, windowEndEpoch: number) {
+  return sql`
+    SELECT
+      e.server_id,
+      FLOOR(EXTRACT(EPOCH FROM e.occurred_at) / ${DAY_SECONDS})::bigint AS day_number,
+      COUNT(*)::int AS teamkills
+    FROM combat_events e
+    WHERE e.is_teamkill
+      AND e.event_type = 'death'
+      AND e.attacker_player_id IS DISTINCT FROM e.victim_player_id
+      AND e.occurred_at >= to_timestamp(${windowStartEpoch})
+      AND e.occurred_at < to_timestamp(${windowEndEpoch})
+    GROUP BY e.server_id, day_number
+  `;
+}
+
 export interface RecomputeServerDailyStatsInput {
   /** Inclusive first UTC day (`YYYY-MM-DD`) to rebuild. */
   fromDay: string;
@@ -220,17 +245,7 @@ export async function recomputeServerDailyStats(
         GROUP BY c.server_id, day_number
       ),
       teamkills AS (
-        SELECT
-          e.server_id,
-          FLOOR(EXTRACT(EPOCH FROM e.occurred_at) / ${DAY_SECONDS})::bigint AS day_number,
-          COUNT(*)::int AS teamkills
-        FROM combat_events e
-        WHERE e.is_teamkill
-          AND e.event_type IN ('death', 'wound')
-          AND e.attacker_player_id IS DISTINCT FROM e.victim_player_id
-          AND e.occurred_at >= to_timestamp(${windowStartEpoch})
-          AND e.occurred_at < to_timestamp(${windowEndEpoch})
-        GROUP BY e.server_id, day_number
+        ${teamkillsPerServerDay(tx, windowStartEpoch, windowEndEpoch)}
       ),
       punishments AS (
         SELECT
@@ -296,4 +311,46 @@ export async function recomputeServerDailyStats(
 
     return inserted.length;
   });
+}
+
+/**
+ * Rewrites only the `teamkills` column of the existing `server_daily_stats` rows of `fromDay..toDay`
+ * (inclusive, UTC days), for a database whose stored days were counted under an older teamkill rule.
+ *
+ * {@link recomputeServerDailyStats} replaces whole rows and the worker runs it for yesterday and today
+ * only, so older days keep their old teamkill count until this runs (#271). Unlike the full recompute
+ * it reads `combat_events` alone and leaves the presence, match, chat and moderation columns as they
+ * are. Idempotent: a second run changes nothing. Days without a row are not created.
+ *
+ * @param sql - Postgres client used for the statement.
+ * @param window - The inclusive UTC days to correct.
+ * @returns The number of rows whose `teamkills` value changed.
+ */
+export async function recomputeServerDailyTeamkills(
+  sql: postgres.Sql,
+  window: { fromDay: string; toDay: string },
+): Promise<number> {
+  const fromDayNumber = dayNumberFromKey(window.fromDay);
+  const toDayNumber = dayNumberFromKey(window.toDay);
+  if (toDayNumber < fromDayNumber) return 0;
+
+  const updated = await sql`
+    WITH teamkills AS (
+      ${teamkillsPerServerDay(sql, fromDayNumber * DAY_SECONDS, (toDayNumber + 1) * DAY_SECONDS)}
+    ),
+    corrected AS (
+      SELECT s.server_id, s.day, COALESCE(tk.teamkills, 0) AS teamkills
+      FROM server_daily_stats s
+      LEFT JOIN teamkills tk
+        ON tk.server_id = s.server_id
+       AND tk.day_number = FLOOR(EXTRACT(EPOCH FROM s.day::timestamp AT TIME ZONE 'UTC') / ${DAY_SECONDS})::bigint
+      WHERE s.day >= ${window.fromDay}::date AND s.day <= ${window.toDay}::date
+    )
+    UPDATE server_daily_stats s
+    SET teamkills = c.teamkills
+    FROM corrected c
+    WHERE s.server_id = c.server_id AND s.day = c.day AND s.teamkills IS DISTINCT FROM c.teamkills
+    RETURNING s.server_id
+  `;
+  return updated.length;
 }

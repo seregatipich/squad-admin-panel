@@ -1,4 +1,4 @@
-import { bucketSessionsByLocalHour } from '@squad/db';
+import { bucketSessionsByLocalHour, recomputeLeaderboardPeriod } from '@squad/db';
 import {
   clanMembers,
   clans,
@@ -8,7 +8,7 @@ import {
   players,
   servers,
 } from '@squad/db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
@@ -399,6 +399,35 @@ describeIfDb('GET /api/v1/clans/:id/stats', () => {
     const histogramSum = body.primetime.histogram.reduce((sum, seconds) => sum + seconds, 0);
     expect(histogramSum).toBe(body.primetime.total_seconds);
     expect(body.primetime.total_seconds).toBeGreaterThan(0);
+  });
+
+  it('leaves seed rounds out of the clan combat figures, like the dossier (#272)', async () => {
+    const day = '2026-04-08';
+    for (const [startedAt, isSeed, kills, deaths] of [
+      [`${day}T08:00:00Z`, true, 30, 0],
+      [`${day}T12:00:00Z`, false, 4, 2],
+    ] as const) {
+      await h.db.execute(sql`
+        WITH round AS (
+          INSERT INTO matches (server_id, started_at, is_seed)
+          VALUES (${serverAId}::uuid, ${startedAt}::timestamptz, ${isSeed})
+          RETURNING id
+        )
+        INSERT INTO match_players (match_id, player_id, joined_at, play_seconds, kills, deaths)
+        SELECT id, ${memberOne}::uuid, ${startedAt}::timestamptz, 600, ${kills}, ${deaths} FROM round
+      `);
+    }
+    await recomputeLeaderboardPeriod(h.db.$client, { periodType: 'day', periodStart: day });
+
+    const res = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/clans/${clanId}/stats?from=${day}&to=${day}`,
+      headers: { cookie: await loginAsOwner(h) },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const { combat } = res.json() as ClanStatsResponse;
+    expect([combat.kills, combat.deaths]).toEqual([4, 2]);
   });
 
   it('buckets the exact seconds of each session into its UTC hour', async () => {
