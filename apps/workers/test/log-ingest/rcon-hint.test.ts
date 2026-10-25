@@ -38,7 +38,7 @@ describe('publishRconRefreshHint', () => {
   it('asks for a roster refresh on a leave', async () => {
     const ing = new LogIngestor({ serverId: SERVER_ID, beaconPort: 15000 });
     const [event] = ing.ingest(
-      '[2026.04.23-11.35.00:000][0]LogNet: UChannel::Close: Sending CloseBunch. UniqueId: RedpointEOS:abcdef1234567890abcdef1234567890',
+      '[2026.04.23-11.35.00:000][0]LogNet: UChannel::Close: Sending CloseBunch. PC: BP_PlayerController_C_7, Owner: BP_PlayerController_C_7, UniqueId: RedpointEOS:abcdef1234567890abcdef1234567890',
     );
     expect(event?.type).toBe('player.disconnected');
 

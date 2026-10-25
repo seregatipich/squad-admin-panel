@@ -69,10 +69,13 @@ export const PLAYER_POST_LOGIN =
   /^PostLogin: NewPlayer: .*?PersistentLevel\.\S+ \(IP: (\d{1,3}(?:\.\d{1,3}){3}) \| Online IDs: EOS: ([0-9a-f]{32}) steam: (\d{17})\)/i;
 
 /**
- * `LogNet: UChannel::Close: ... UniqueId: RedpointEOS:<eos>` — the disconnect line names the EOS id
- * only (upper case possible), never a Steam id.
+ * `LogNet: UChannel::Close: ... PC: <PlayerController>_C_<n>, ... UniqueId: RedpointEOS:<eos>` — the
+ * disconnect line names the EOS id only (upper case possible), never a Steam id. Like SquadJS and
+ * SquadTS it requires the player controller: a connection that was refused before login closes with
+ * `PC: NULL` and must not count as a player leaving.
  */
-export const PLAYER_DISCONNECT = /^UChannel::Close: .+UniqueId: RedpointEOS:([0-9a-f]{32})\b/i;
+export const PLAYER_DISCONNECT =
+  /^UChannel::Close: .+PC: \S*PlayerController_C_\d+, .+UniqueId: RedpointEOS:([0-9a-f]{32})\b/i;
 
 /**
  * Benign engine noise, matched against a parsed line's structural fields —

@@ -69,16 +69,37 @@ describe('player connect and disconnect from real Squad log lines (#266)', () =>
     ]);
   });
 
-  it('falls back to the oldest queued PostLogin when the Join succeeded chain id differs', () => {
+  it('does not give a Join succeeded the identity of another queued PostLogin', () => {
     const ing = newIngestor();
+    const eosB = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     const events = [
       postLogin(10, EOS, STEAM, '203.0.113.10', 100),
-      join(99, 'PlayerA', 120),
+      postLogin(11, eosB, '76561198000000002', '203.0.113.11', 110),
+      join(12, 'PlayerB', 120),
+    ].flatMap((line) => ing.ingest(line));
+
+    expect(events).toEqual([]);
+  });
+
+  it('reads the ids of a PostLogin written in upper case and emits them in lower case', () => {
+    const ing = newIngestor();
+    const events = [
+      postLogin(10, EOS.toUpperCase(), STEAM, '203.0.113.10', 100),
+      join(10, 'PlayerA', 120),
     ].flatMap((line) => ing.ingest(line));
 
     expect(events.map((event) => event.payload)).toEqual([
       { name: 'PlayerA', eos_id: EOS, steam_id64: STEAM, ip: '203.0.113.10' },
     ]);
+  });
+
+  it('emits no disconnect for a Close line without a player controller, as a refused connection writes', () => {
+    const refused = CLOSE.replace(/PC: [^,]+,/, 'PC: NULL,').replace(
+      /Owner: [^,]+,/,
+      'Owner: NULL,',
+    );
+    expect(refused).toContain('PC: NULL');
+    expect(newIngestor().ingest(refused)).toEqual([]);
   });
 
   it('drops a Join succeeded that arrives after the correlation window', () => {

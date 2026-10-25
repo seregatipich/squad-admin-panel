@@ -59,8 +59,9 @@ export class LogIngestor {
   // A FIFO queue, not a single slot: two connects can interleave their PostLogin and Join
   // succeeded lines, and a single slot would let the second PostLogin overwrite the first,
   // cross-assigning ids and IP between the two players (#63 finding 931). The two lines of one
-  // connect share the log chain id, which pairs them exactly; an entry whose chain id is not
-  // found falls back to the oldest pending PostLogin inside the correlation window.
+  // connect share the log chain id, which pairs them exactly. A Join succeeded whose chain id has
+  // no queued PostLogin is dropped: taking the oldest entry instead would hand the identity (ids,
+  // IP) of a player whose Join never arrived to the next one.
   private readonly pendingLogins: PendingLogin[] = [];
   private static readonly MAX_PENDING_CORRELATIONS = 64;
   private readonly joinCorrelationWindowMs: number;
@@ -319,24 +320,20 @@ export class LogIngestor {
   }
 
   /**
-   * Removes and returns the pending `PostLogin` that belongs to a `Join succeeded` line: the one
-   * with the same chain id inside the correlation window, else the oldest one inside it. Entries
-   * older than the window are discarded.
+   * Removes and returns the pending `PostLogin` of the same log chain id as a `Join succeeded`
+   * line. Entries at least one correlation window older than the line are discarded first, so a
+   * chain id that Squad reuses later never pairs with a stale entry.
    */
   private takePendingLogin(chainId: number, ts: number): PendingLogin | null {
-    const inWindow = (login: PendingLogin) => {
-      const age = ts - login.ts;
-      return age >= 0 && age < this.joinCorrelationWindowMs;
-    };
-    const sameChain = this.pendingLogins.findIndex(
-      (login) => login.chainId === chainId && inWindow(login),
+    const fresh = this.pendingLogins.filter(
+      (login) => ts - login.ts < this.joinCorrelationWindowMs,
     );
-    if (sameChain >= 0) return this.pendingLogins.splice(sameChain, 1)[0] ?? null;
-    while (this.pendingLogins.length > 0) {
-      const login = this.pendingLogins.shift() as PendingLogin;
-      if (inWindow(login)) return login;
-    }
-    return null;
+    this.pendingLogins.splice(0, this.pendingLogins.length, ...fresh);
+    const sameChain = this.pendingLogins.findIndex(
+      (login) => login.chainId === chainId && login.ts <= ts,
+    );
+    if (sameChain < 0) return null;
+    return this.pendingLogins.splice(sameChain, 1)[0] ?? null;
   }
 
   private feedMatch(commands: MatchCommand[]): void {

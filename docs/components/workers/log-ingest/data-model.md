@@ -51,4 +51,4 @@ Benign noise dropped before parsing (matched on parsed category/verbosity/messag
 
 ## Per-server ingestor state
 
-`LogIngestor` keeps a queue of at most 64 pending `PostLogin` entries (`{ chainId, ts, ip, eosId, steamId64 }`), each consumed by the `Join succeeded` line of the same chain id, or the oldest entry, within 2500 ms ([flows.md](./flows.md#player-connect-correlation)).
+`LogIngestor` keeps a queue of at most 64 pending `PostLogin` entries (`{ chainId, ts, ip, eosId, steamId64 }`), each consumed by the `Join succeeded` line of the same chain id within 2500 ms ([flows.md](./flows.md#player-connect-correlation)).

@@ -49,7 +49,7 @@ describe('LogIngestor vehicle wiring', () => {
   it.each([
     [
       'the player disconnects',
-      `[2026.07.05-12.19.30:000][0]LogNet: UChannel::Close: Sending CloseBunch. UniqueId: RedpointEOS:${ALICE_EOS}`,
+      `[2026.07.05-12.19.30:000][0]LogNet: UChannel::Close: Sending CloseBunch. PC: BP_PlayerController_C_7, Owner: BP_PlayerController_C_7, UniqueId: RedpointEOS:${ALICE_EOS}`,
     ],
     [
       'a new game starts',
