@@ -127,11 +127,14 @@ body_file() {
 }
 
 # section_chars <file> <heading> — print the character count of a `## <heading>`
-# section (trimmed), or nothing when the file has no such section.
+# section (trimmed), or nothing when the file has no such section. The heading
+# must match exactly (trailing blanks aside): `## Solution details` is a section
+# of its own, not part of `## Solution`.
 section_chars() {
-  grep -qE "^## $2([[:space:]]|$)" "$1" || return 0
+  grep -qE "^## $2[[:space:]]*$" "$1" || return 0
   awk -v h="## $2" '
-    $0 == h || index($0, h " ") == 1 { inside = 1; found = 1; next }
+    { line = $0; sub(/[[:space:]]+$/, "", line) }
+    line == h { inside = 1; found = 1; next }
     inside && /^## / { inside = 0 }
     inside { text = text $0 "\n" }
     END { if (found) printf "%s", text }
