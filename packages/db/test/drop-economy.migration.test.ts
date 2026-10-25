@@ -1,12 +1,7 @@
-import { drizzle } from 'drizzle-orm/postgres-js';
-import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
 import { expect, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
-import {
-  createIsolatedPackageTestDatabase,
-  MIGRATIONS_FOLDER,
-} from './helpers/isolated-database.js';
+import { createIsolatedPackageTestDatabase, migrateThrough } from './helpers/isolated-database.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -87,7 +82,7 @@ describeIfDb('migration 0164 drop_economy', () => {
 
       const before = await constraintsAndIndexes(sql);
 
-      await migrate(drizzle(sql), { migrationsFolder: MIGRATIONS_FOLDER });
+      await migrateThrough(sql, '0164_drop_economy');
 
       const tables = await sql<{ name: string }[]>`
         SELECT relname AS name FROM pg_class
