@@ -14,9 +14,9 @@ test.describe('wave-7 pages (Owner)', () => {
       timeout: 12_000,
     });
   });
-  test('/settings/economy renders (ECON-3)', async ({ ownerPage }) => {
-    await ownerPage.goto('/settings/economy');
-    await expect(ownerPage.locator('body')).toContainText(/эконом|бонус|коэффициент/i, {
+  test('/settings/role-expiry renders (#252)', async ({ ownerPage }) => {
+    await ownerPage.goto('/settings/role-expiry');
+    await expect(ownerPage.locator('body')).toContainText(/напоминан|сроки ролей/i, {
       timeout: 12_000,
     });
   });

@@ -3,7 +3,6 @@ import {
   loadActiveSeasonTarget,
   periodsToRecompute,
   type RecomputePeriodInput,
-  recomputeBonusAccruals,
   recomputeLeaderboardPeriods,
 } from '@squad/db';
 import type { Diag } from '@squad/diag';
@@ -108,27 +107,9 @@ export async function runLeaderboardAggregatorTick(deps: LeaderboardTickDeps): P
       alltimeState.lastRecomputedAtMs = now.getTime();
     }
 
-    // ECON-5 (#165): the tick's second responsibility — rebuild the rolling
-    // 30-day bonus accrual window. Its failure must not kill the tick, so it
-    // is guarded separately and reported via its own diag kind.
-    let bonusAccrualRows = 0;
-    try {
-      bonusAccrualRows = await recomputeBonusAccruals(sql, now);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      log.error({ err: message }, 'bonus accrual window recompute failed');
-      await diag.emit({
-        component: COMPONENT,
-        kind: 'leaderboard_aggregator.bonus_accruals_failed',
-        severity: 'error',
-        message: `bonus accrual window recompute failed: ${message}`,
-        payload: {},
-      });
-    }
-
     const invalidated = deps.invalidateCache ? await deps.invalidateCache() : 0;
     log.info(
-      { periods: periods.length, rows, bonusAccrualRows, invalidated, season: seasonName },
+      { periods: periods.length, rows, invalidated, season: seasonName },
       'leaderboard recompute ok',
     );
     await diag.emit({
@@ -136,7 +117,7 @@ export async function runLeaderboardAggregatorTick(deps: LeaderboardTickDeps): P
       kind: 'leaderboard_aggregator.run_ok',
       severity: 'info',
       message: `recomputed ${periods.length} periods (${rows} rows)`,
-      payload: { periods: periods.length, rows, bonusAccrualRows, invalidated, season: seasonName },
+      payload: { periods: periods.length, rows, invalidated, season: seasonName },
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

@@ -40,7 +40,6 @@ const FORBIDDEN_ROUTES: Array<{ method: 'GET'; url: string }> = [
   { method: 'GET', url: '/api/v1/servers' },
   { method: 'GET', url: '/api/v1/message-templates' },
   { method: 'GET', url: '/api/v1/banned-names' },
-  { method: 'GET', url: '/api/v1/bonus-shop/tiers' },
   { method: 'GET', url: '/api/v1/me/tokens' },
   { method: 'GET', url: '/api/v1/me/sessions' },
   { method: 'GET', url: '/api/v1/me/names' },
@@ -138,10 +137,28 @@ describeIfDb('self-service session scope (VIPSUB-5)', () => {
     });
   }
 
-  it('denies a self-service session another player’s bonus balance', async () => {
+  it('serves a self-service session its own role and expiry (#252)', async () => {
+    const expiresAt = new Date('2031-01-02T03:04:05.000Z');
+    await h.db
+      .update(players)
+      .set({ roleExpiresAt: expiresAt })
+      .where(eq(players.steamId64, VIP_STEAM));
     const res = await h.app.inject({
       method: 'GET',
-      url: `/api/v1/players/${panelPlayerId}/bonus-balance`,
+      url: '/api/v1/me/role',
+      headers: { cookie: selfServiceCookie },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      role_name: expect.stringMatching(/^SelfServiceVip-/),
+      role_expires_at: expiresAt.toISOString(),
+    });
+  });
+
+  it('denies a self-service session another player’s presence', async () => {
+    const res = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/players/${panelPlayerId}/presence`,
       headers: { cookie: selfServiceCookie },
     });
     expect(res.statusCode).toBe(401);
@@ -150,7 +167,7 @@ describeIfDb('self-service session scope (VIPSUB-5)', () => {
   it('denies a self-service session its own panel-gated player card', async () => {
     const res = await h.app.inject({
       method: 'GET',
-      url: `/api/v1/players/${vipPlayerId}/bonus-balance`,
+      url: `/api/v1/players/${vipPlayerId}/presence`,
       headers: { cookie: selfServiceCookie },
     });
     expect(res.statusCode).toBe(401);

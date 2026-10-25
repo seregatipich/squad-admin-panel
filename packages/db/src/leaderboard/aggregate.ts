@@ -134,12 +134,7 @@ export async function recomputeLeaderboardPeriod(
   // indexes.
   return sql.begin(async (tx) => {
     const [result] = await tx<{ total: number }[]>`
-      WITH settings AS (
-        SELECT
-          COALESCE((SELECT k_online FROM economy_settings WHERE id = 1), 1) AS k_online,
-          COALESCE((SELECT k_boost FROM economy_settings WHERE id = 1), 2) AS k_boost
-      ),
-      presence_agg AS (
+      WITH presence_agg AS (
         SELECT player_id, server_id,
                COALESCE(SUM(online_seconds), 0)::int AS online_seconds,
                COALESCE(SUM(boost_seconds), 0)::int AS boost_seconds,
@@ -217,27 +212,18 @@ export async function recomputeLeaderboardPeriod(
           CASE WHEN all_rows.deaths = 0 THEN all_rows.kills
                ELSE all_rows.kills::numeric / all_rows.deaths END AS kd_ratio,
           all_rows.matches_played,
-          all_rows.boost_seconds,
-          -- k_online/k_boost are points-per-hour (accrual.ts:
-          -- round(k * seconds / 3600)); dividing by 3600 here keeps
-          -- bonus_points in the same unit as the real bonus_transactions
-          -- ledger it is meant to mirror, instead of overstating it 3600x (#1103).
-          -- Seeding time earns like online time: there is no seed bonus (#206).
-          ROUND(
-            (settings.k_online * (all_rows.online_seconds + all_rows.seed_seconds)
-              + settings.k_boost * all_rows.boost_seconds)::numeric / 3600
-          ) AS bonus_points
-        FROM all_rows CROSS JOIN settings
+          all_rows.boost_seconds
+        FROM all_rows
       ),
       upserted AS (
         INSERT INTO player_stat_periods AS existing
           (player_id, server_id, period_type, period_start,
            online_seconds, seeding_seconds, kills, deaths, teamkills, revives, kd_ratio,
-           matches_played, boost_seconds, bonus_points)
+           matches_played, boost_seconds)
         SELECT
           player_id, server_id, ${periodType}, ${periodStart}::date,
           online_seconds, seeding_seconds, kills, deaths, teamkills, revives, kd_ratio,
-          matches_played, boost_seconds, bonus_points
+          matches_played, boost_seconds
         FROM computed
         ON CONFLICT ON CONSTRAINT player_stat_periods_identity DO UPDATE SET
           online_seconds = EXCLUDED.online_seconds,
@@ -248,15 +234,14 @@ export async function recomputeLeaderboardPeriod(
           revives = EXCLUDED.revives,
           kd_ratio = EXCLUDED.kd_ratio,
           matches_played = EXCLUDED.matches_played,
-          boost_seconds = EXCLUDED.boost_seconds,
-          bonus_points = EXCLUDED.bonus_points
+          boost_seconds = EXCLUDED.boost_seconds
         WHERE (existing.online_seconds, existing.seeding_seconds, existing.kills,
                existing.deaths, existing.teamkills, existing.revives, existing.kd_ratio,
-               existing.matches_played, existing.boost_seconds, existing.bonus_points)
+               existing.matches_played, existing.boost_seconds)
           IS DISTINCT FROM
               (EXCLUDED.online_seconds, EXCLUDED.seeding_seconds, EXCLUDED.kills,
                EXCLUDED.deaths, EXCLUDED.teamkills, EXCLUDED.revives, EXCLUDED.kd_ratio,
-               EXCLUDED.matches_played, EXCLUDED.boost_seconds, EXCLUDED.bonus_points)
+               EXCLUDED.matches_played, EXCLUDED.boost_seconds)
         RETURNING 1
       ),
       removed AS (

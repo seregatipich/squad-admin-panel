@@ -18,7 +18,6 @@ const INTERN: RoleGrantDefinition = {
   canManageBanSources: false,
   canManageIntegrations: false,
   canManageClans: false,
-  canManageEconomy: false,
   canManageMedia: false,
   canHandleReports: false,
   combatView: true,

@@ -18,7 +18,6 @@ const WEEK_DAYS = 7;
 const PRIMETIME_WINDOW_DAYS = 30;
 const SESSION_WINDOW_CAP = 2000;
 const ONLINE_STATUS_CAP = 1000;
-const BONUS_FORMULA_LABEL = 'online + 2×boost';
 
 const playerIdParams = z.object({ playerId: z.guid() });
 /**
@@ -147,10 +146,6 @@ const playerPresenceRoutes: FastifyPluginAsync = async (app) => {
 
       return {
         totals,
-        bonus: {
-          formula: BONUS_FORMULA_LABEL,
-          value_seconds: totals.online_seconds + 2 * totals.boost_seconds,
-        },
         by_server: byServer,
         sessions,
         week: { from: weekStart.toISOString().slice(0, 10), to: endDay },

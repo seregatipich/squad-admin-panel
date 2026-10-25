@@ -101,13 +101,13 @@ export default async function VipsPage({ searchParams }: VipsPageProps) {
 
   // Reminder windows drive the «истекает» badge (server-side default when the settings endpoint is unavailable); read first so the
   // «Истекают скоро» filter uses the same window.
-  const economySettings = await apiFetch<{ vip_expiry_windows_days?: number[] }>(
-    '/api/v1/settings/economy',
+  const roleExpirySettings = await apiFetch<{ windows_days?: number[] }>(
+    '/api/v1/settings/role-expiry',
     { cookie },
   ).catch(() => null);
-  const economyWindows = economySettings?.vip_expiry_windows_days;
-  const expiryWindows = Array.isArray(economyWindows)
-    ? economyWindows
+  const configuredWindows = roleExpirySettings?.windows_days;
+  const expiryWindows = Array.isArray(configuredWindows)
+    ? configuredWindows
     : DEFAULT_VIP_EXPIRY_WINDOWS_DAYS;
 
   const query = new URLSearchParams();

@@ -25,19 +25,15 @@ export type PaletteResult =
 /**
  * Returns the nav pages visible to `permissions` whose label or href match
  * `query` (case-insensitive substring). An empty query matches every visible
- * page. Items with `requiresEconomy` are visible only while `economyEnabled`
- * is true, mirroring the sidebar filter.
+ * page.
  */
 export function filterPageResults(
   groups: NavGroup[],
   permissions: string[],
   query: string,
-  economyEnabled = false,
 ): NavItem[] {
   const visible = flattenNavItems(groups).filter(
-    (item) =>
-      (!item.permission || permissions.includes(item.permission)) &&
-      (!item.requiresEconomy || economyEnabled),
+    (item) => !item.permission || permissions.includes(item.permission),
   );
   const needle = query.trim().toLowerCase();
   if (!needle) return visible;

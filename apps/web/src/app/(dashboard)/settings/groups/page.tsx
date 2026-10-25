@@ -52,7 +52,6 @@ interface RoleRow {
   can_edit_roles: boolean;
   can_manage_ban_sources: boolean;
   can_manage_clans: boolean;
-  can_manage_economy: boolean;
   can_manage_infrastructure: boolean;
   can_manage_integrations: boolean;
   can_manage_media: boolean;
@@ -74,7 +73,6 @@ type FlagKey =
   | 'can_edit_roles'
   | 'can_manage_ban_sources'
   | 'can_manage_clans'
-  | 'can_manage_economy'
   | 'can_manage_infrastructure'
   | 'can_manage_integrations'
   | 'can_manage_media'
@@ -91,7 +89,6 @@ const ACCESS_FLAGS: ReadonlyArray<{ key: FlagKey; label: string; description?: s
   { key: 'can_edit_roles', label: 'Может редактировать роли' },
   { key: 'can_manage_ban_sources', label: 'Может управлять источниками банов' },
   { key: 'can_manage_clans', label: 'Может управлять кланами' },
-  { key: 'can_manage_economy', label: 'Может управлять экономикой' },
   {
     key: 'can_manage_infrastructure',
     label: 'Может управлять инфраструктурой',
@@ -210,8 +207,6 @@ export default function GroupsPage() {
       if (patch.can_manage_ban_sources !== undefined)
         body.can_manage_ban_sources = patch.can_manage_ban_sources;
       if (patch.can_manage_clans !== undefined) body.can_manage_clans = patch.can_manage_clans;
-      if (patch.can_manage_economy !== undefined)
-        body.can_manage_economy = patch.can_manage_economy;
       if (patch.can_manage_infrastructure !== undefined)
         body.can_manage_infrastructure = patch.can_manage_infrastructure;
       if (patch.can_manage_integrations !== undefined)
@@ -275,7 +270,6 @@ export default function GroupsPage() {
       can_edit_roles: false,
       can_manage_ban_sources: false,
       can_manage_clans: false,
-      can_manage_economy: false,
       can_manage_infrastructure: false,
       can_manage_integrations: false,
       can_manage_media: false,
