@@ -41,6 +41,7 @@ const fetchMock = vi.fn(() =>
 vi.stubGlobal('fetch', fetchMock);
 
 import { TopNav } from './TopNav';
+import styles from './TopNav.module.css';
 
 const ALL_PERMISSIONS = [
   'server:view',
@@ -179,10 +180,9 @@ describe('TopNav', () => {
   it('marks the owning entry active for a nested page', () => {
     mockUsePathname.mockReturnValue('/settings/integrations/discord');
     renderNav();
-    // `classList` rather than a substring match: every trigger carries
-    // `hover:bg-raised/60`, which contains the active class as a substring.
-    expect(screen.getByRole('button', { name: /^Настройки/ }).classList).toContain('bg-raised');
-    expect(screen.getByRole('button', { name: /^Игроки/ }).classList).not.toContain('bg-raised');
+    // The active section carries the mockup's green frame class; the others only the base one.
+    expect(screen.getByRole('button', { name: /^Настройки/ }).classList).toContain(styles.nvOn);
+    expect(screen.getByRole('button', { name: /^Игроки/ }).classList).not.toContain(styles.nvOn);
   });
 
   it('marks the dashboard link as the current page via aria-current', () => {
