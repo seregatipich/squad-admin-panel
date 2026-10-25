@@ -1,6 +1,7 @@
 import {
   appendAuditEntry,
   type DatabaseClient,
+  enqueueAdminsCfgSyncForLinkedPlayer,
   type GeoLookup,
   playerNameHistory,
   players,
@@ -190,6 +191,15 @@ async function applyToExisting(
   await db.transaction(async (tx) => {
     if (Object.keys(updates).length > 0) {
       await tx.update(players).set(updates).where(eq(players.id, row.id));
+    }
+
+    if (updates.eosId) {
+      await enqueueAdminsCfgSyncForLinkedPlayer(tx, row.id, {
+        reason: 'player.eos_linked',
+        actor_player_id: null,
+        enqueued_at: eventAt.toISOString(),
+        request_id: `player-eos-link:${row.id}`,
+      });
     }
 
     if (nameChanged) {
