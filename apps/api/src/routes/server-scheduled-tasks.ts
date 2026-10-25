@@ -30,14 +30,11 @@ function isInPast(scheduledAt: string): boolean {
 }
 
 /**
- * The only task type the panel schedules. In-game broadcasts are not panel automation (#253) and
- * map rotation is edited only as `LayerRotation.cfg` (#206), so the `broadcast` rows the
- * `scheduled_tasks` check constraint still admits are neither accepted, listed nor executed.
+ * The only task type the panel schedules and the only one `scheduled_tasks_task_type_check`
+ * admits since #254. In-game broadcasts are not panel automation (#253) and map rotation is
+ * edited only as `LayerRotation.cfg` (#206).
  */
 const PANEL_TASK_TYPE = 'restart';
-
-/** Rows of the task type the panel schedules; see {@link PANEL_TASK_TYPE}. */
-const panelTaskTypeFilter = eq(scheduledTasks.taskType, PANEL_TASK_TYPE);
 
 const createBody = z.object({
   name: z.string().min(1).max(128),
@@ -101,8 +98,6 @@ function serialize(row: TaskRow): ScheduledTaskOut {
  * Reads need `server:view`; the list response reports `capabilities.restart`
  * so the web can hide actions the caller may not take. Mutations need
  * `server:restart`, the same permission as `POST /api/v1/servers/:id/restart`.
- * Leftover `broadcast` rows are invisible: lists and history skip them and
- * PATCH/DELETE answer 404.
  */
 const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -115,11 +110,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
 
   async function loadTask(serverId: string, taskId: string) {
     return app.db.query.scheduledTasks.findFirst({
-      where: and(
-        eq(scheduledTasks.id, taskId),
-        eq(scheduledTasks.serverId, serverId),
-        panelTaskTypeFilter,
-      ),
+      where: and(eq(scheduledTasks.id, taskId), eq(scheduledTasks.serverId, serverId)),
     });
   }
 
@@ -133,7 +124,7 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
       const rows = await app.db
         .select()
         .from(scheduledTasks)
-        .where(and(eq(scheduledTasks.serverId, req.params.id), panelTaskTypeFilter))
+        .where(eq(scheduledTasks.serverId, req.params.id))
         .orderBy(desc(scheduledTasks.createdAt));
 
       return {
@@ -171,7 +162,6 @@ const serverScheduledTasksRoutes: FastifyPluginAsync = async (app) => {
         .where(
           and(
             eq(scheduledTasks.serverId, req.params.id),
-            panelTaskTypeFilter,
             ...(from ? [gte(scheduledTaskRuns.executedAt, from)] : []),
             ...(to ? [lte(scheduledTaskRuns.executedAt, to)] : []),
           ),

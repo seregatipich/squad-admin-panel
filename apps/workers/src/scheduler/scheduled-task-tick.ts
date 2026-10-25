@@ -5,7 +5,7 @@ import { resolveCronDueOccurrence } from './due-occurrence.js';
 /**
  * The only server action the scheduler executes (AUTO-2, #73): a container restart. In-game
  * broadcasts are not panel automation (#253), and map rotation is edited only as
- * `LayerRotation.cfg` (#206). `scheduled_tasks` rows of any other type are never loaded.
+ * `LayerRotation.cfg` (#206); `scheduled_tasks_task_type_check` admits nothing else (#254).
  */
 export const EXECUTED_TASK_TYPE = 'restart';
 

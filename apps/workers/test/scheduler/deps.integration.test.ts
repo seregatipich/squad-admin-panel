@@ -40,7 +40,6 @@ const deletedServerId = randomUUID();
 const externalServerId = randomUUID();
 const liveTaskId = randomUUID();
 const deletedServerTaskId = randomUUID();
-const broadcastTaskId = randomUUID();
 
 beforeAll(async () => {
   if (!db) return;
@@ -83,15 +82,6 @@ beforeAll(async () => {
       scheduledAt: new Date('2026-01-01T00:00:00.000Z'),
       enabled: true,
     },
-    {
-      id: broadcastTaskId,
-      serverId: liveServerId,
-      name: 'Deps loader task — removed broadcast type',
-      taskType: 'broadcast',
-      params: { message: 'hi' },
-      scheduledAt: new Date('2026-01-01T00:00:00.000Z'),
-      enabled: true,
-    },
   ]);
 });
 
@@ -112,14 +102,6 @@ describeIfDb('scheduler loaders exclude soft-deleted servers (#1001)', () => {
     const serverIds = rows.map((row) => row.serverId);
     expect(serverIds).toContain(liveServerId);
     expect(serverIds).not.toContain(deletedServerId);
-  });
-
-  it('loadEnabledScheduledTasks skips rows of the removed broadcast task type (#253)', async () => {
-    if (!db) throw new Error('database not configured');
-    const ids = (await loadEnabledScheduledTasks(db)).map((row) => row.id);
-    expect(ids).toContain(liveTaskId);
-    expect(ids).not.toContain(deletedServerTaskId);
-    expect(ids).not.toContain(broadcastTaskId);
   });
 
   it('restartServer refuses a soft-deleted server instead of retrying forever (#1001)', async () => {

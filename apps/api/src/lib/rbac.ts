@@ -141,6 +141,11 @@ const PANEL_PERMS_GATED_BY_TRIGGER_EDIT = gatedKeys('trigger:edit');
 const PANEL_PERMS_GATED_BY_EDIT_OR_GRANT = gatedKeys('message_template:manage');
 const PANEL_PERMS_GATED_BY_INTEGRATIONS = gatedKeys('integration:manage');
 const PANEL_PERMS_GATED_BY_VIEW_IPS = gatedKeys('player:view_ips');
+/**
+ * Raw combat data is read on the `combatView` flag itself (`config.roleFlags`);
+ * the key exists so an API token can be delegated that flag (#256).
+ */
+const PANEL_PERMS_GATED_BY_COMBAT_VIEW = gatedKeys('combat:view');
 // Tuning alt detection (weights, thresholds, ignored IP ranges) can switch a
 // panel-wide security check off, so IP-history read access alone must not
 // grant it: it takes both `can_view_ips` and `can_edit_roles`. Kept out of the
@@ -180,6 +185,7 @@ const FLAG_GATES: ReadonlyArray<
   [PANEL_PERMS_GATED_BY_EDIT_OR_GRANT, (flags) => flags.canEditRoles],
   [PANEL_PERMS_GATED_BY_INTEGRATIONS, (flags) => flags.canManageIntegrations],
   [PANEL_PERMS_GATED_BY_VIEW_IPS, (flags) => flags.canViewIps],
+  [PANEL_PERMS_GATED_BY_COMBAT_VIEW, (flags) => flags.combatView],
   [PANEL_PERMS_GATED_BY_VIEW_IPS_AND_EDIT, (flags) => flags.canViewIps && flags.canEditRoles],
   [PANEL_PERMS_GATED_BY_SQUAD_KICK, (flags) => flags.squadPermissions.has('kick')],
   [PANEL_PERMS_GATED_BY_SQUAD_BAN, (flags) => flags.squadPermissions.has('ban')],
@@ -216,7 +222,7 @@ const EXPLICITLY_GRANTABLE_GATED_KEYS: ReadonlySet<PermissionKey> = new Set<Perm
 /** The role flags {@link keyPassesFlagGates} checks a key against. */
 type RoleFlagGates = Pick<
   PermissionContext,
-  'canAssignRoles' | 'canEditRoles' | 'canManageIntegrations' | 'canViewIps'
+  'canAssignRoles' | 'canEditRoles' | 'canManageIntegrations' | 'canViewIps' | 'combatView'
 > & {
   canManageInfrastructure: boolean;
   squadPermissions: ReadonlySet<string>;
@@ -572,6 +578,7 @@ export function narrowToTokenScopes(
   }
   const delegatedBy: Partial<Record<RoleFlag, ReadonlySet<PermissionKey>>> = {
     canViewIps: PANEL_PERMS_GATED_BY_VIEW_IPS,
+    combatView: PANEL_PERMS_GATED_BY_COMBAT_VIEW,
     canAssignRoles: PANEL_PERMS_GATED_BY_ASSIGN,
     canEditRoles: PANEL_PERMS_GATED_BY_EDIT,
     canManageIntegrations: PANEL_PERMS_GATED_BY_INTEGRATIONS,
