@@ -1,12 +1,13 @@
 import { type SQL, sql } from 'drizzle-orm';
 
 /**
- * SQL condition for a genuine teamkill row of `combat_events`: flagged as a teamkill, a death or a
- * wound (not a damage tick), and not inflicted by the player on themselves.
+ * SQL condition for a genuine teamkill row of `combat_events`: flagged as a teamkill, a death (not a
+ * wound or a damage tick), and not inflicted by the player on themselves.
  *
- * `is_teamkill` means "attacker and victim share a team", so `ActualDamage` rows of splash on
- * teammates carry it too although the game recorded no kill; SquadJS counts a teamkill only on a
- * wound for the same reason (#271).
+ * `is_teamkill` means "attacker and victim share a team" on every event type, so one real teamkill
+ * is stored as a damage, a wound and a death row with the flag. Counting the death only matches the
+ * kills and deaths of the dossier, the match roster and the leaderboards; a teammate who was wounded
+ * and revived is not a teamkill. SquadJS raises its teamkill event on the wound instead (#271).
  *
  * Rows written before the store resolved self-damage (before 2026-09-28) carry `is_teamkill` for a
  * player who hit themselves, so every reader of the flag has to exclude `attacker = victim` itself
@@ -18,5 +19,5 @@ import { type SQL, sql } from 'drizzle-orm';
  */
 export function genuineTeamkill(alias: string): SQL {
   const column = (name: string) => sql`${sql.identifier(alias)}.${sql.identifier(name)}`;
-  return sql`(${column('is_teamkill')} AND ${column('event_type')} IN ('death', 'wound') AND ${column('attacker_player_id')} IS DISTINCT FROM ${column('victim_player_id')})`;
+  return sql`(${column('is_teamkill')} AND ${column('event_type')} = 'death' AND ${column('attacker_player_id')} IS DISTINCT FROM ${column('victim_player_id')})`;
 }

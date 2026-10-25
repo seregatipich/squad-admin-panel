@@ -27,6 +27,10 @@ One transaction per period (`recomputeLeaderboardPeriod`):
 
 `loadActiveSeasonTarget` selects the single `seasons` row with `status = 'active' AND finalized = false` (at most one `active`, enforced by the `seasons_one_active` index). `period_type = 'season'`, `period_start` is the UTC day of `starts_at`, and the explicit range is `[starts_at day, day of (ends_at - 1 ms)]` inclusive (it cannot be derived from `period_start`). Closed or finalized seasons are never returned, so their rows stop changing.
 
+## Readers of the combat columns
+
+`player_stat_periods` feeds more than the leaderboard, and all of them now exclude seed rounds from kills, deaths, revives, `kd_ratio` and `matches_played` (#272), like the player dossier: the clan statistics (`GET /api/v1/clans/:id/stats`, `lib/clan-stats.ts`, summing `day` rows), the public clan pages (`routes/public-clans.ts`) and the in-game `!stats` chat command (`chat/commands.ts`, the `alltime` row). The `online_seconds` they show still counts the time spent seeding. Clan statistics are tested in `apps/api/test/integration/clans-stats.test.ts` ("leaves seed rounds out of the clan combat figures").
+
 ## Backfill
 
 `backfillMonths(sql, months)` recomputes the `month` period for each of the last `months` calendar months counting back from the current UTC month (inclusive); writes only `player_stat_periods`.
