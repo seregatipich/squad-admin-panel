@@ -57,10 +57,12 @@ The generic `events` row stays as the idempotency anchor (`combat_events` has no
 
 ### Line shapes and their evidence
 
-The combat rules in `src/parser/combat.ts` were written against synthetic fixtures. Which shape each one reads, and where that shape comes from:
+The combat rules in `src/parser/combat.ts` were written against synthetic fixtures; the two connect rules in `src/parser/patterns.ts` are listed here because theirs were too (#266). Which shape each one reads, and where that shape comes from:
 
 | Rule | Shape read | Evidence |
 |---|---|---|
+| `PostLogin` | `LogSquad: PostLogin: NewPlayer: BP_PlayerController_C <path>:PersistentLevel.<controller> (IP: <ip> \| Online IDs: EOS: <eos> steam: <steam>)` | public SquadTS capture (2025-01-27), SquadJS `player-connected.js`; not captured from the owner's servers (#224) |
+| `UChannel::Close` | `LogNet: UChannel::Close: Sending CloseBunch. … UniqueId: RedpointEOS:<eos>` (upper case possible) | public SquadTS capture (2025-01-27), SquadJS `player-disconnected.js`; not captured from the owner's servers (#224) |
 | `Wound()` / `Die()` | `LogSquadTrace: [DedicatedServer]ASQSoldier::Wound(): Player:<name> KillingDamage=-<n> from <controller> (Online IDs: ... \| Contoller ID: ...) caused by <pawn or weapon>_C` | 37k stored rows from a live server; public SquadTS fixtures |
 | `ActualDamage` | `LogSquad: Player:<name> ActualDamage=<n> from <name> (Online IDs: ... \| Player Controller ID: ...)caused by <weapon>_C`, with or without a space before `caused by` (#190) | SquadJS `player-damaged.js`; the space-less form is not captured from the owner's servers |
 | `OnPossess` / `OnUnPossess` | `LogSquadTrace: [DedicatedServer]ASQPlayerController::OnPossess(): PC=<name> (Online IDs: ...) Pawn=<pawn>_C_<n>`, or `... Entered Vehicle Pawn=... (Asset Name = ...) Seat Number=<n>` and `Exited Vehicle`; the bare `LogSquad: OnPossess()` form of the fixtures stays accepted (#181) | SquadJS `player-possess.js`, `squad-logs` `playerPossess.ts` / `vehicleSeat.ts`; not captured from the owner's servers |
@@ -114,9 +116,11 @@ Replays are harmless: the handler runs only for an event the `events` insert rep
 
 ## Player-connect correlation
 
-1. `LogNet: AddClientConnection: … RemoteAddr: <ip>:<port> … EOSNetDriver …` sets `recentIp = { ip, ts }`. The Steam driver variant puts the SteamID64 in the `RemoteAddr` slot and is ignored.
-2. `LogNet: Join succeeded: <name>` attaches `recentIp` if within the window, clears it and sets `recentJoin = { name, ts, ip }`.
-3. Within 2500 ms, `LogRedpointEOS: … EOS:<id> … Steam:<id>` emits `player.connected` and clears `recentJoin`. A later EOS line drops the join on purpose (avoids spurious connections); `ip` is `null` if nothing correlated.
+1. `LogSquad: PostLogin: NewPlayer: … (IP: <ip> | Online IDs: EOS: <eos> steam: <steam>)` queues `{ chainId, ts, ip, eosId, steamId64 }`, where `chainId` is the `[n]` after the timestamp. A `PostLogin` without a `steam:` id (Epic-only player) does not match and produces nothing, because the `player.connected` payload requires a Steam id.
+2. `LogNet: Join succeeded: <name>` takes the queued entry with the same chain id, else the oldest entry, in both cases only within 2500 ms of the `PostLogin`, and emits `player.connected` with the name from the join line. Older entries in front of the oldest-entry fallback are dropped.
+3. `LogNet: UChannel::Close … UniqueId: RedpointEOS:<eos>` emits `player.disconnected` with the lower-cased EOS id and `steam_id64: null`: the line has no Steam id.
+
+The rules replaced the `AddClientConnection … RemoteAddr` and `LogRedpointEOS: EOSNet … EOS:<id> Steam:<id>` rules of the first versions, which matched no line a real server writes (#266). `PostLogin` and the chain-id pairing follow SquadJS `player-connected.js` / `player-join-succeeded.js`; the fixtures of `test/log-ingest/real-connect-lines.regression.test.ts` are the shapes of a public SquadTS capture (2025-01-27) with the ids and the address replaced. Enabling the rules these events feed (banned names and IPs, alt-ban, external bans, VIP warning, clan guard, GeoIP) is an owner decision, see #266.
 
 ## GeoIP
 
