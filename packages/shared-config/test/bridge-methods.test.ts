@@ -159,9 +159,10 @@ describe('configFileClass', () => {
     }
   });
 
-  it('classifies the ban files as rotation: the game reads them at match start, not on reload (#264)', () => {
+  it('classifies the files the game reads at match start as rotation, not hot_reload or requires_restart (#264)', () => {
     expect(configFileClass('Bans.cfg')).toBe('rotation');
     expect(configFileClass('RemoteBanListHosts.cfg')).toBe('rotation');
+    expect(configFileClass('ServerMessages.cfg')).toBe('rotation');
   });
 
   it('keeps the admin files hot-reloaded', () => {
@@ -174,7 +175,6 @@ describe('configFileClass', () => {
     expect(configFileClass('License.cfg')).toBe('requires_restart');
     expect(configFileClass('MOTD.cfg')).toBe('requires_restart');
     expect(configFileClass('CustomOptions.cfg')).toBe('requires_restart');
-    expect(configFileClass('ServerMessages.cfg')).toBe('requires_restart');
   });
 
   it('classifies every entry in ALLOWED_CONFIG_FILES exactly once', () => {

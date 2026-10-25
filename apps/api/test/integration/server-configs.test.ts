@@ -532,11 +532,12 @@ describe('PUT /api/v1/servers/:id/configs/:name gates reload on hot_reload (CFG-
     }
   });
 
-  // The game reads these two files at server start and at each match start, never on
+  // The game reads these files at server start and at each match start, never on
   // AdminReloadServerConfig (docs/operations/remote-lists.md, #264).
   it.each([
     ['RemoteBanListHosts.cfg', 'https://example.test/bans.txt'],
     ['Bans.cfg', 'Admin=76561198000000001:0 //created by the panel'],
+    ['ServerMessages.cfg', 'Welcome to the server'],
   ])(
     'does NOT fire RCON for %s (read at match start), returns reason=not_hot_reload',
     async (name, content) => {
