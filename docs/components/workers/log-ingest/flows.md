@@ -33,7 +33,7 @@ The worker logs the counters and emits `log.retention.sweep` (severity `warn` wh
 For each line:
 
 1. `parseLine`, then `isBenignNoise` drops noise (no diag emit).
-2. `detectSquadFatal(line)` emits `squad.log.fatal` on `LogExit:` / `Fatal error:` / `Assertion failed: … [File:… Line:…]`. It runs before the prefix parser so assertion lines (no timestamp prefix) still surface.
+2. `detectSquadFatal(line)` emits `squad.log.fatal` on `Fatal error:` / `Assertion failed: … [File:… Line:…]`. It runs before the prefix parser so assertion lines (no timestamp prefix) still surface.
 3. If `parseLine` returned null, the line started with `[` and no fatal matched, emit `parser_error` (`regex: 'PREFIX'`); otherwise drop silently.
 4. `LogIngestor.handleMessage(category, message, ts)` returns zero or more envelopes; a throw becomes a `parser_error` with the category as `regex`.
 5. For each envelope `persistIsNewEvent` stores it in `events` (a replayed line is a no-op) and `publish` checks the dedup key, runs `XADD`, then sets the key.
@@ -65,6 +65,8 @@ The combat rules in `src/parser/combat.ts` were written against synthetic fixtur
 | `ActualDamage` | `LogSquad: Player:<name> ActualDamage=<n> from <name> (Online IDs: ... \| Player Controller ID: ...)caused by <weapon>_C`, with or without a space before `caused by` (#190) | SquadJS `player-damaged.js`; the space-less form is not captured from the owner's servers |
 | `OnPossess` / `OnUnPossess` | `LogSquadTrace: [DedicatedServer]ASQPlayerController::OnPossess(): PC=<name> (Online IDs: ...) Pawn=<pawn>_C_<n>`, or `... Entered Vehicle Pawn=... (Asset Name = ...) Seat Number=<n>` and `Exited Vehicle`; the bare `LogSquad: OnPossess()` form of the fixtures stays accepted (#181) | SquadJS `player-possess.js`, `squad-logs` `playerPossess.ts` / `vehicleSeat.ts`; not captured from the owner's servers |
 | `TraceAndMessageClient()` vehicle health lines | `SQVehicleSeat::TakeDamage[...] <actor>_C_<n> for <damage> damage`, and `<actor or occupant>: <damage> damage taken by causer <causer>_C_<n> instigator (Online Ids: <name>) EOS: ... steam: ... health remaining <n>`, optionally behind `ASQVehicleSeat::` (#193) | public captures (squad-layer-manager 2026-09-27, SquadTS 2025-02-13), `squad-logs` `vehicleDamaged.ts`; not captured from the owner's servers |
+
+The text after `from` on a `Wound()` / `Die()` line is the attacker's PlayerController (`BP_PlayerController_C_<n>`), so `CombatIdentity.name` and `payload.attacker_name` hold that token. When such an attacker has to be created as a new player, `nameForNewPlayer` (`combat/store.ts`) names the row after the roster entry with the same EOS id or SteamID, else after the EOS id (or SteamID), which the RCON sync replaces on its next sight of the player (#267). Existing rows are repaired by step G of [log-ingest-data-repair.md](../../../operations/log-ingest-data-repair.md).
 
 ### Weapon of a death (#184, #195)
 
