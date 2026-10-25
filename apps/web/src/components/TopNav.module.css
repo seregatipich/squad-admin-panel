@@ -11,11 +11,13 @@
   border-bottom: 1px solid #1b1e1b;
   font-family: "Geist Variable", system-ui, sans-serif;
 }
+/* `--px` centres the bar's content on 1476 px with at least 24 px at the edges, as the page below. */
 .inner {
+  --px: max(24px, calc((100vw - 1476px) / 2));
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 6px 24px;
+  padding: 6px var(--px);
 }
 .row {
   display: flex;
@@ -44,6 +46,13 @@
   white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
+}
+/* Section entries are links in the mockup: content-box, 30 px tall; the search and user buttons stay border-box (28 px). */
+.row .nv {
+  box-sizing: content-box;
+}
+.tools .nv {
+  box-sizing: border-box;
 }
 .nv:hover {
   background: #151815;
@@ -74,6 +83,7 @@
   flex: 0 1 auto;
   align-items: center;
   gap: 4px;
+  margin-right: -10px;
 }
 .search {
   flex: 0 1 240px;
@@ -122,9 +132,6 @@
 @media (max-width: 760px) {
   .bar {
     position: static;
-  }
-  .inner {
-    padding: 6px 12px;
   }
 }
 @media (max-width: 639px) {
