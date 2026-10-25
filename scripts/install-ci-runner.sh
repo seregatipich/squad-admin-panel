@@ -27,9 +27,21 @@
 # RUNNER_MEMORY_HIGH (default 5G) the kernel reclaims and throttles the runners
 # instead of letting the whole host run out, RUNNER_MEMORY_MAX (default 7G) is
 # the hard cap, and RUNNER_CPU_QUOTA (default 500%, i.e. five cores) caps CPU.
+# RUNNER_MEMORY_LOW (default 1G) protects the runners' first gigabyte from
+# reclaim, so a listener keeps answering GitHub's heartbeat while the rest of
+# the host is short of memory (a thrashing host loses the job with "The
+# self-hosted runner lost communication with the server", #244).
 # The runners' processes also carry OOMScoreAdjust=500, so if the host itself
-# runs out of memory the kernel kills a CI process before a stand container. Containers a job starts run under dockerd, outside the slice;
-# the workflows give them their own --cpus/--memory limits.
+# runs out of memory the kernel kills a CI process before a stand container.
+# Containers a job starts run under dockerd, outside the slice; the workflows
+# give them their own --cpus/--memory limits.
+#
+# The stand owner's own sessions (agent sessions and the tests they run in
+# worktrees) are the other large memory user and had no limit: the script caps
+# the owner's user-<uid>.slice at OWNER_MEMORY_MAX (default 6G, reclaim from
+# OWNER_MEMORY_HIGH, default 5500M) with at most OWNER_SWAP_MAX (default 1G)
+# of swap, so a runaway session is OOM-killed inside its own slice instead of
+# pushing the host into swap thrash.
 set -euo pipefail
 
 REPO="${RUNNER_REPO:-seregatipich/squad-admin-panel}"
@@ -39,6 +51,10 @@ RUNNER_ROOT="${RUNNER_ROOT:-/opt/actions-runner}"
 CPU_QUOTA="${RUNNER_CPU_QUOTA:-500%}"
 MEMORY_HIGH="${RUNNER_MEMORY_HIGH:-5G}"
 MEMORY_MAX="${RUNNER_MEMORY_MAX:-7G}"
+MEMORY_LOW="${RUNNER_MEMORY_LOW:-1G}"
+OWNER_MEMORY_HIGH="${OWNER_MEMORY_HIGH:-5500M}"
+OWNER_MEMORY_MAX="${OWNER_MEMORY_MAX:-6G}"
+OWNER_SWAP_MAX="${OWNER_SWAP_MAX:-1G}"
 CI_USER=gha-ci
 
 fatal() {
@@ -104,15 +120,27 @@ sudo -u "$user" -H bash -c 'cd "$1" && ./config.sh --unattended --replace \
   --url "https://github.com/$2" --token "$3" --name "$4" --labels "$5" --work _work' \
   _ "$dir" "$REPO" "$token" "$name" "$label"
 
-echo "==> Writing actions-runners.slice (CPUQuota=$CPU_QUOTA, MemoryHigh=$MEMORY_HIGH, MemoryMax=$MEMORY_MAX) and $unit"
+echo "==> Writing actions-runners.slice (CPUQuota=$CPU_QUOTA, MemoryLow=$MEMORY_LOW, MemoryHigh=$MEMORY_HIGH, MemoryMax=$MEMORY_MAX) and $unit"
 sudo tee /etc/systemd/system/actions-runners.slice >/dev/null <<EOF
 [Unit]
 Description=GitHub Actions self-hosted runners (shared CPU and memory cap)
 
 [Slice]
 CPUQuota=$CPU_QUOTA
+MemoryLow=$MEMORY_LOW
 MemoryHigh=$MEMORY_HIGH
 MemoryMax=$MEMORY_MAX
+EOF
+owner_slice="user-$(id -u).slice"
+echo "==> Capping the stand owner's $owner_slice (MemoryHigh=$OWNER_MEMORY_HIGH, MemoryMax=$OWNER_MEMORY_MAX, MemorySwapMax=$OWNER_SWAP_MAX)"
+sudo mkdir -p "/etc/systemd/system/$owner_slice.d"
+sudo tee "/etc/systemd/system/$owner_slice.d/50-memory-cap.conf" >/dev/null <<EOF
+# Agent sessions and their local test runs: cap them so they are OOM-killed
+# inside this slice instead of pushing the whole host into swap thrash (#244).
+[Slice]
+MemoryHigh=$OWNER_MEMORY_HIGH
+MemoryMax=$OWNER_MEMORY_MAX
+MemorySwapMax=$OWNER_SWAP_MAX
 EOF
 sudo tee "/etc/systemd/system/$unit" >/dev/null <<EOF
 [Unit]
