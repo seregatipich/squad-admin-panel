@@ -393,7 +393,7 @@ describe('weapon-icon-coverage CLI with a migrated database', { skip: !DATABASE_
       ['wound', 'BP_AK74M'],
       ['wound', 'BP_AK74M'],
       ['death', 'BP_AK74M'],
-      ['wound', 'BP_QBZ191_Holo'],
+      ['wound', 'BP_RPG7_Frag_Proj2'],
       ['death', 'BP_Soldier_RU_Medic'],
       ['revive', null],
     ];
@@ -407,7 +407,10 @@ describe('weapon-icon-coverage CLI with a migrated database', { skip: !DATABASE_
     const result = runCli(['--top', '5'], { DATABASE_URL: databaseUrl(database) });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /\(3 \/ 4\)/);
-    assert.match(result.stdout, /^ {6}1 {7}1 {6}0 {2}100\.0 % {2}BP_QBZ191_Holo {2}\[rifle\]$/m);
+    assert.match(
+      result.stdout,
+      /^ {6}1 {7}1 {6}0 {2}100\.0 % {2}BP_RPG7_Frag_Proj2 {2}\[launcher\]$/m,
+    );
     assert.doesNotMatch(result.stdout, /BP_AK74M|Soldier/);
   });
 });
