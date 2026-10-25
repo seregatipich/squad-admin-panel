@@ -17,6 +17,6 @@ apps/workers/src/scheduler/
   deps.ts, deps/              loaders, writes and tick deps per tick (shared.ts: depot check)
 ```
 
-The scheduler sends nothing in game: scheduled `broadcast` tasks were removed (#253) because RNSquadJS already broadcasts on the production server. It does not touch the map rotation either: that is edited only as `LayerRotation.cfg` in the config editor ([ADR](../../../architecture/decisions.md#map-rotation-is-edited-only-as-a-config-file)). Leftover `broadcast` rows in `scheduled_tasks` are never loaded; release 2 (#254) deletes them and narrows the task-type check.
+The scheduler sends nothing in game: scheduled `broadcast` tasks were removed (#253) because RNSquadJS already broadcasts on the production server. It does not touch the map rotation either: that is edited only as `LayerRotation.cfg` in the config editor ([ADR](../../../architecture/decisions.md#map-rotation-is-edited-only-as-a-config-file)). Migration `0164_drop_economy` (#254) deleted the leftover `broadcast` rows, and the task-type check admits only `restart`.
 
 Related: [api.md](./api.md), [data-model.md](./data-model.md), [flows.md](./flows.md), [configuration.md](./configuration.md), [testing.md](./testing.md), [troubleshooting.md](./troubleshooting.md)

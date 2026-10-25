@@ -8,7 +8,7 @@ Each leaderboard metric has an index `player_stat_periods_<metric>_idx` on `(per
 
 Read: `player_daily_presence`, `match_players`, `matches`, `seasons`.
 
-Since #252 the economy is gone: the recompute no longer writes `player_stat_periods.bonus_points` (new rows take its `DEFAULT 0`; the column, `player_stat_periods_bonus_idx` and `player_stat_periods_economy_chk` stay in the database until #254 drops them) and `player_bonus_accruals` is no longer rebuilt.
+Since #252 the economy is gone: the recompute no longer writes `player_stat_periods.bonus_points` and no longer rebuilds `player_bonus_accruals`; migration `0164_drop_economy` (#254) dropped both, and `player_stat_periods_boost_seconds_chk` keeps `boost_seconds >= 0`.
 
 ## `player_stat_periods` recompute
 

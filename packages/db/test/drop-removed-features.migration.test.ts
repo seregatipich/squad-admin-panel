@@ -1,12 +1,7 @@
-import { drizzle } from 'drizzle-orm/postgres-js';
-import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
 import { expect, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
-import {
-  createIsolatedPackageTestDatabase,
-  MIGRATIONS_FOLDER,
-} from './helpers/isolated-database.js';
+import { createIsolatedPackageTestDatabase, migrateThrough } from './helpers/isolated-database.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -88,7 +83,7 @@ describeIfDb('migration 0159 drops the features removed in #206', () => {
           (${player.id}, 3, 'earn_seed', 'daily_presence', '2026-10-10', ${LEDGER_TIME}),
           (${other.id}, 4, 'earn_seed', 'daily_presence', '2026-10-10', ${LEDGER_TIME})`;
 
-      await migrate(drizzle(sql), { migrationsFolder: MIGRATIONS_FOLDER });
+      await migrateThrough(sql, '0159_drop_removed_features');
 
       expect(
         await sql`SELECT permission_key FROM role_permissions WHERE role_id = ${role.id}`,
