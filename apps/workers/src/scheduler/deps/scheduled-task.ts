@@ -4,7 +4,6 @@ import { scheduledTaskRuns, scheduledTasks, servers } from '@squad/db/schema';
 import { and, eq, isNull, lt } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import {
-  EXECUTED_TASK_TYPE,
   PermanentTaskDispatchError,
   type ScheduledTaskEntry,
   type ScheduledTaskRunRecord,
@@ -14,9 +13,8 @@ import { isDepotUpdating } from './shared.js';
 
 /**
  * Loads the enabled scheduled restarts (AUTO-2, #73) for the scheduler tick, excluding
- * soft-deleted servers and rows of the removed task types ({@link EXECUTED_TASK_TYPE}): the
- * `scheduled_tasks` check constraint still admits `broadcast` until it is narrowed (#254), and
- * such rows must never run (#253).
+ * soft-deleted servers. `scheduled_tasks_task_type_check` admits only `restart` since #254, so
+ * every row is a restart.
  */
 export async function loadEnabledScheduledTasks(db: DatabaseClient): Promise<ScheduledTaskEntry[]> {
   return db
@@ -30,13 +28,7 @@ export async function loadEnabledScheduledTasks(db: DatabaseClient): Promise<Sch
     })
     .from(scheduledTasks)
     .innerJoin(servers, eq(servers.id, scheduledTasks.serverId))
-    .where(
-      and(
-        eq(scheduledTasks.enabled, true),
-        eq(scheduledTasks.taskType, EXECUTED_TASK_TYPE),
-        isNull(servers.deletedAt),
-      ),
-    );
+    .where(and(eq(scheduledTasks.enabled, true), isNull(servers.deletedAt)));
 }
 
 /** Advances a scheduled task's execution cursor after a successful dispatch. */

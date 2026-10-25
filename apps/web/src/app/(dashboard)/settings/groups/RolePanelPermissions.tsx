@@ -31,6 +31,7 @@ const CATEGORY_LABEL: Record<PermissionCategory, string> = {
 
 const FLAG_LABEL: Record<Extract<PermissionRequirement, { flag: string }>['flag'], string> = {
   can_view_ips: '«Видит историю IP»',
+  combat_view: '«Видит боевые данные»',
   can_assign_roles: '«Может выдавать роли»',
   can_edit_roles: '«Может редактировать роли»',
   can_manage_integrations: '«Может управлять интеграциями»',
@@ -41,6 +42,8 @@ const FLAG_LABEL: Record<Extract<PermissionRequirement, { flag: string }>['flag'
 export interface RoleRequirementState {
   squad_permissions: readonly string[];
   can_view_ips: boolean;
+  /** Read-only `roles.combat_view`: the panel has no switch for it. */
+  combat_view: boolean;
   can_assign_roles: boolean;
   can_edit_roles: boolean;
   can_manage_integrations: boolean;

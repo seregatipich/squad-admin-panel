@@ -113,6 +113,29 @@ async function truncatedMigrationsFolder(
 }
 
 /**
+ * Applies the real migrations up to and including `lastTag` to a database built with
+ * `throughMigration`, so an upgrade test checks its migration at its own point in the chain. A
+ * later migration may drop what the test asserts on (#254 drops the economy that 0115, 0117,
+ * 0159 and 0163 touch); the test of each later migration covers the chain past that point.
+ *
+ * @param sql - Connection to the database under test.
+ * @param lastTag - Journal tag of the last migration to apply, e.g. `0159_drop_removed_features`.
+ * @throws If `lastTag` is not in the journal, or a migration fails.
+ */
+export async function migrateThrough(sql: SqlClient, lastTag: string): Promise<void> {
+  const [{ drizzle }, { migrate }] = await Promise.all([
+    import('drizzle-orm/postgres-js'),
+    import('drizzle-orm/postgres-js/migrator'),
+  ]);
+  const truncated = await truncatedMigrationsFolder(lastTag);
+  try {
+    await migrate(drizzle(sql), { migrationsFolder: truncated.folder });
+  } finally {
+    await truncated.cleanup();
+  }
+}
+
+/**
  * Creates and migrates a database isolated from every other Turbo package.
  *
  * @param baseUrl - Any URL on the target PostgreSQL server.
