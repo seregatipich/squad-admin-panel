@@ -28,7 +28,7 @@ async function tick(): Promise<void> {
 async function createTask(): Promise<string> {
   const [task] = await sql<{ id: string }[]>`
     INSERT INTO scheduled_tasks (server_id, name, task_type, recurrence)
-    VALUES (${serverId}, 'issue-52', 'broadcast', '* * * * *')
+    VALUES (${serverId}, 'issue-52', 'restart', '* * * * *')
     RETURNING id`;
   return task?.id as string;
 }

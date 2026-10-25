@@ -116,7 +116,7 @@ First-time setup: `GET /api/v1/setup/status` → `{ setup_completed, first_owner
 
 ## Server scheduled tasks
 
-Definitions are run by `worker-scheduler`; these routes manage definitions and show run history. The only task type is `restart`, fired on a one-off `scheduled_at` or a recurring 5-field UTC cron `recurrence`. Reads need `server:view`; mutations need `server:restart` (403 `{ error: 'forbidden', required: ['server:restart'] }`). The panel schedules neither in-game broadcasts (#253; RNSquadJS does that) nor the map rotation (edited only as `LayerRotation.cfg`, [ADR](../../architecture/decisions.md#map-rotation-is-edited-only-as-a-config-file)): any other `task_type` is refused with 400, and leftover `broadcast` rows are neither listed (tasks or history) nor editable or deletable (404) until release 2 (#254) deletes them.
+Definitions are run by `worker-scheduler`; these routes manage definitions and show run history. The only task type is `restart`, fired on a one-off `scheduled_at` or a recurring 5-field UTC cron `recurrence`. Reads need `server:view`; mutations need `server:restart` (403 `{ error: 'forbidden', required: ['server:restart'] }`). The panel schedules neither in-game broadcasts (#253; RNSquadJS does that) nor the map rotation (edited only as `LayerRotation.cfg`, [ADR](../../architecture/decisions.md#map-rotation-is-edited-only-as-a-config-file)): any other `task_type` is refused with 400, and the database admits no other type since migration `0164_drop_economy` (#254).
 
 | Method | Path | Behaviour |
 |---|---|---|

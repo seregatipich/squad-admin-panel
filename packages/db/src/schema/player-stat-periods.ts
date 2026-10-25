@@ -117,6 +117,9 @@ export const playerStatPeriods = pgTable(
       'player_stat_periods_metrics_chk',
       sql`online_seconds >= 0 AND seeding_seconds >= 0 AND kills >= 0 AND deaths >= 0 AND teamkills >= 0 AND revives >= 0 AND matches_played >= 0 AND kd_ratio >= 0`,
     ),
+    // Takes over the boost half of `player_stat_periods_economy_chk`, which went with
+    // `bonus_points` in migration 0164 (#254).
+    check('player_stat_periods_boost_seconds_chk', sql`boost_seconds >= 0`),
   ],
 );
 

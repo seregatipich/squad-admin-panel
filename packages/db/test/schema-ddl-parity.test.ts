@@ -88,11 +88,7 @@ describeIfDb('TypeScript schema vs migrated database', () => {
       // Monthly partitions carry their own copies of the parent's indexes.
       .filter((name) => !/_p\d{4}_\d{2}|_default/.test(name))
       .sort();
-    // Indexes of columns retired from the schema by 0163 (#252); #254 drops them.
-    expect(undeclared).toEqual([
-      'player_stat_periods.player_stat_periods_bonus_idx',
-      'players.players_bonus_balance_desc_idx',
-    ]);
+    expect(undeclared).toEqual([]);
   });
 
   it('declares every CHECK constraint of a declared table, except the known gaps', async () => {
@@ -108,11 +104,8 @@ describeIfDb('TypeScript schema vs migrated database', () => {
       .map((row) => `${row.tablename}.${row.conname}`)
       .sort();
     // Shrink this list as the checks get declared; a new entry means a migration added a CHECK the
-    // schema file does not describe. The first two guard columns retired from the schema by 0163
-    // (#252) and go with them in #254.
+    // schema file does not describe.
     expect(undeclared).toEqual([
-      'player_stat_periods.player_stat_periods_economy_chk',
-      'players.players_bonus_balance_nonneg_chk',
       'role_squad_permissions.role_squad_permissions_key_enum',
       'roles.roles_color_format',
       'roles.roles_flag_dependency',
