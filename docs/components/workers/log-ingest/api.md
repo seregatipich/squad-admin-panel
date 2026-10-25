@@ -17,8 +17,8 @@ Field `envelope` holds a JSON `EventEnvelope`; published with MAXLEN ~10 000.
 | Type | Trigger | Payload |
 |---|---|---|
 | `server.ready` | `LogNet: Created socket for bind address: 0.0.0.0:{beaconPort}` | `{ port }` |
-| `server.stopped` | `LogCore: RequestExit(... ReturnCode=143)` or `ReturnCode=0` | `{ exit_code }` |
-| `server.crashed` | `LogCore: RequestExit(... ReturnCode=<other non-zero>)` | `{ exit_code }` |
+| `server.stopped` | `LogCore: RequestExit(... ReturnCode=<n>)` with `n` in `ORDERLY_EXIT_CODES`: 0, or 128 plus the signal: 129 (SIGHUP, the nightly restart), 130 (SIGINT), 143 (SIGTERM) | `{ exit_code }` |
+| `server.crashed` | `LogCore: RequestExit(... ReturnCode=<n>)` with any `n` outside `ORDERLY_EXIT_CODES` (for example 134, 137, 139) | `{ exit_code }` |
 | `player.connected` | `Join succeeded` correlated with `EOS Connection` within 2500 ms; `ip` comes from a correlated `AddClientConnection … RemoteAddr:` line, else `null` | `{ name, eos_id, steam_id64, ip }` |
 | `player.disconnected` | `LogNet: UChannel::Close … UniqueId: EOS:…\|STEAM:…` | `{ eos_id, steam_id64, reason: null }` |
 | `rcon.admin_command` | `LogSquad: ADMIN COMMAND: <summary> from <source>`, every admin command, including a ban | `{ summary, source }` |
@@ -72,6 +72,6 @@ Emitted through `@squad/diag` (`createDiag({ redis, log })`), fire-and-forget (f
 | `tail.stopped` | info | stream returned, threw, or was aborted | `container`, `reason: 'aborted' \| 'stream-end' \| 'stream-error'`, `error?` |
 | `tails.changed` | info (no `serverId`) | `TailManager.reconcile()` net delta is non-zero | `added: string[]`, `removed: string[]`, `total` |
 | `parser_error` | warn | a `[`-prefixed line did not match `PREFIX`, or `handleMessage` threw | `lineSample` (<=200), `regex` (`'PREFIX'` or failing category), `errorMessage` |
-| `squad.log.fatal` | fatal | a line matched `LogExit:`, `Fatal error:` or `Assertion failed: …`; no de-duplication | `ts`, `file`, `line`, `raw` (<=500); `message` is the parsed `msg` sliced to <=200 |
+| `squad.log.fatal` | fatal | a line matched `Fatal error:` or `Assertion failed: …`; no de-duplication. `LogExit:` lines are not fatal: Unreal writes them at every orderly shutdown (#269) | `ts`, `file`, `line`, `raw` (<=500); `message` is the parsed `msg` sliced to <=200 |
 
-The regexes are `SQUAD_LOG_EXIT`, `SQUAD_FATAL_ERROR`, `SQUAD_ASSERTION_FAILED` in `parser/patterns.ts`; `detectSquadFatal(line)` returns `{ ts, message, file, line } | null` and runs before the prefix parser (after the noise filter). `file`/`line` are set only for assertions.
+The regexes are `SQUAD_FATAL_ERROR`, `SQUAD_ASSERTION_FAILED` in `parser/patterns.ts`; `detectSquadFatal(line)` returns `{ ts, message, file, line } | null` and runs before the prefix parser (after the noise filter). `file`/`line` are set only for assertions.

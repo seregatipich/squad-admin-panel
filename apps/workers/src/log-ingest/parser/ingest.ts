@@ -16,6 +16,7 @@ import {
   detectSquadFatal,
   isBenignNoise,
   MATCH_STATE_CHANGED,
+  ORDERLY_EXIT_CODES,
   PLAYER_DISCONNECT,
   PLAYER_EOS_CONNECTION,
   PLAYER_JOIN_SUCCEEDED,
@@ -265,7 +266,7 @@ export class LogIngestor {
       const exit = SERVER_EXIT_CODE.exec(message);
       if (exit) {
         const code = Number(exit[2]);
-        const type = code === 143 || code === 0 ? 'server.stopped' : 'server.crashed';
+        const type = ORDERLY_EXIT_CODES.has(code) ? 'server.stopped' : 'server.crashed';
         events.push(this.build(type, ts, { exit_code: code }));
         // Either exit path can leave a match assembled in memory (e.g. a
         // clean stop mid-round); close it out for both, not only a crash,

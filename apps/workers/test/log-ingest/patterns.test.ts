@@ -117,13 +117,24 @@ describe('LogIngestor event extraction', () => {
     expect(ev[0]?.type).toBe('server.stopped');
   });
 
-  it('emits server.crashed on non-143 non-zero exit', () => {
+  it.each([0, 129, 130, 143])('emits server.stopped on orderly exit code %i', (code) => {
     const ing = new LogIngestor({ serverId: SERVER_ID, beaconPort: 15000 });
     const ev = ing.ingest(
-      '[2026.04.23-11.36.27:300][366]LogCore: FUnixPlatformMisc::RequestExit(bForce=true, ReturnCode=134)',
+      `[2026.09.09-00.00.17:974][  1]LogCore: FUnixPlatformMisc::RequestExit(bForce=false, ReturnCode=${code})`,
+    );
+    expect(ev).toHaveLength(1);
+    expect(ev[0]?.type).toBe('server.stopped');
+    expect(ev[0]?.payload).toEqual({ exit_code: code });
+  });
+
+  it.each([1, 134, 137, 139])('emits server.crashed on exit code %i', (code) => {
+    const ing = new LogIngestor({ serverId: SERVER_ID, beaconPort: 15000 });
+    const ev = ing.ingest(
+      `[2026.04.23-11.36.27:300][366]LogCore: FUnixPlatformMisc::RequestExit(bForce=true, ReturnCode=${code})`,
     );
     expect(ev).toHaveLength(1);
     expect(ev[0]?.type).toBe('server.crashed');
+    expect(ev[0]?.payload).toEqual({ exit_code: code });
   });
 
   it('drops benign audio-export noise before parsing', () => {
@@ -136,15 +147,26 @@ describe('LogIngestor event extraction', () => {
   });
 });
 
-describe('Squad fatal/log-exit/assertion detection', () => {
-  it('detects LogExit lines and exposes ts + msg', () => {
-    const line = '[2026.04.23-11.40.00:001][999]LogExit: Game engine shut down with exit code 0';
-    const match = detectSquadFatal(line);
-    expect(match).not.toBeNull();
-    expect(match?.ts).toBe('2026.04.23-11.40.00:001');
-    expect(match?.message).toBe('Game engine shut down with exit code 0');
-    expect(match?.file).toBeNull();
-    expect(match?.line).toBeNull();
+describe('Squad fatal/assertion detection', () => {
+  it.each([
+    '[2026.04.22-09.05.04:848][203]LogExit: Exiting.',
+    '[2026.04.23-11.40.00:001][999]LogExit: Game engine shut down with exit code 0',
+  ])('does not treat the orderly shutdown line %s as fatal', (line) => {
+    expect(detectSquadFatal(line)).toBeNull();
+  });
+
+  it('LogIngestor does not raise onSquadFatal for an orderly LogExit line', () => {
+    const onSquadFatal = vi.fn();
+    const onParseError = vi.fn();
+    const ing = new LogIngestor({
+      serverId: SERVER_ID,
+      beaconPort: 15000,
+      onSquadFatal,
+      onParseError,
+    });
+    ing.ingest('[2026.04.22-09.05.04:848][203]LogExit: Exiting.');
+    expect(onSquadFatal).not.toHaveBeenCalled();
+    expect(onParseError).not.toHaveBeenCalled();
   });
 
   it('detects Fatal error lines and exposes ts + msg', () => {
@@ -179,24 +201,22 @@ describe('Squad fatal/log-exit/assertion detection', () => {
     expect(detectSquadFatal(line)).toBeNull();
   });
 
-  it('LogIngestor invokes onSquadFatal once per matching line for each pattern', () => {
+  it('LogIngestor invokes onSquadFatal once per matching line for each remaining pattern', () => {
     const onSquadFatal = vi.fn();
     const ing = new LogIngestor({ serverId: SERVER_ID, beaconPort: 15000, onSquadFatal });
 
-    ing.ingest('[2026.04.23-11.40.00:001][999]LogExit: Game engine shut down');
     ing.ingest('[2026.04.23-11.41.10:500][123]Fatal error: nullptr deref in FStreamingManager');
     ing.ingest('Assertion failed: bIsValid [File:/SquadGame/Foo.cpp Line: 42]');
 
-    expect(onSquadFatal).toHaveBeenCalledTimes(3);
+    expect(onSquadFatal).toHaveBeenCalledTimes(2);
     const calls = onSquadFatal.mock.calls.map((c) => c[0] as SquadFatalReport);
-    expect(calls[0]?.message).toBe('Game engine shut down');
-    expect(calls[0]?.ts).toBe('2026.04.23-11.40.00:001');
+    expect(calls[0]?.message).toBe('nullptr deref in FStreamingManager');
+    expect(calls[0]?.ts).toBe('2026.04.23-11.41.10:500');
     expect(calls[0]?.file).toBeNull();
     expect(calls[0]?.line).toBeNull();
-    expect(calls[1]?.message).toBe('nullptr deref in FStreamingManager');
-    expect(calls[2]?.file).toBe('/SquadGame/Foo.cpp');
-    expect(calls[2]?.line).toBe(42);
-    expect(calls[2]?.raw).toBe('Assertion failed: bIsValid [File:/SquadGame/Foo.cpp Line: 42]');
+    expect(calls[1]?.file).toBe('/SquadGame/Foo.cpp');
+    expect(calls[1]?.line).toBe(42);
+    expect(calls[1]?.raw).toBe('Assertion failed: bIsValid [File:/SquadGame/Foo.cpp Line: 42]');
   });
 
   it('does not invoke onSquadFatal for ordinary log lines', () => {
