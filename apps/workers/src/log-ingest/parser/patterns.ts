@@ -56,6 +56,13 @@ export const RCON_ADMIN_COMMAND = /^ADMIN COMMAND: (.+?) from (RCON|\S+)$/;
 export const SERVER_EXIT_CODE =
   /^FUnixPlatformMisc::RequestExit\(bForce=(true|false), ReturnCode=(\d+)\)/;
 
+/**
+ * `RequestExit` return codes that mean an orderly stop: 0 (clean exit) and 128 plus the signal
+ * that asked the server to terminate, 129 (SIGHUP, the nightly restart), 130 (SIGINT) and
+ * 143 (SIGTERM). Any other code is a crash.
+ */
+export const ORDERLY_EXIT_CODES: ReadonlySet<number> = new Set([0, 129, 130, 143]);
+
 export const PLAYER_JOIN_SUCCEEDED = /^Join succeeded: (.+)$/;
 
 export const PLAYER_EOS_CONNECTION =
@@ -113,7 +120,6 @@ export function isBenignNoise(line: LogLine): boolean {
   );
 }
 
-const SQUAD_LOG_EXIT = /^\[(?<ts>[^\]]+)\]\[ *\d+\]LogExit: (?<msg>.*)$/;
 const SQUAD_FATAL_ERROR = /^\[(?<ts>[^\]]+)\]\[ *\d+\]Fatal error: (?<msg>.*)$/;
 /**
  * Anchored to the line start (optionally behind the standard `[ts][id]Category:`
@@ -129,6 +135,11 @@ export interface SquadFatalMatch {
   line: number | null;
 }
 
+/**
+ * Detects a crash-grade line (`Fatal error:` or `Assertion failed:`). `LogExit:` lines are not
+ * fatal: Unreal writes them at every orderly shutdown, and the exit itself is reported through
+ * `RequestExit` ({@link ORDERLY_EXIT_CODES}).
+ */
 export function detectSquadFatal(line: string): SquadFatalMatch | null {
   const assertion = SQUAD_ASSERTION_FAILED.exec(line);
   if (assertion?.groups) {
@@ -137,15 +148,6 @@ export function detectSquadFatal(line: string): SquadFatalMatch | null {
       message: assertion.groups.msg ?? '',
       file: assertion.groups.file ?? null,
       line: Number(assertion.groups.line),
-    };
-  }
-  const exit = SQUAD_LOG_EXIT.exec(line);
-  if (exit?.groups) {
-    return {
-      ts: exit.groups.ts ?? null,
-      message: exit.groups.msg ?? '',
-      file: null,
-      line: null,
     };
   }
   const fatal = SQUAD_FATAL_ERROR.exec(line);

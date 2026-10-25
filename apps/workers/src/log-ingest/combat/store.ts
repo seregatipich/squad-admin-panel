@@ -120,8 +120,36 @@ async function resolveByName(db: DatabaseClient, rawName: string): Promise<strin
   return historical.length === 1 ? (historical[0]?.id ?? null) : null;
 }
 
-async function createPlayer(db: DatabaseClient, identity: CombatIdentity): Promise<string | null> {
-  const created = await createPlayerWithHistory(db, identity, 'log-ingest-combat');
+/** The attacker token `Wound()`/`Die()` lines carry: a PlayerController instance, not a display name. */
+const CONTROLLER_TOKEN = /PlayerController\w*_C_\d+$/;
+
+/**
+ * Picks the name a new player is created with. Wound and death lines name the attacker by its
+ * PlayerController (`BP_PlayerController_C_2130401015`), which must not become the canonical
+ * name: the roster entry with the same EOS id or SteamID supplies the real one, and without it
+ * the EOS id (or SteamID) stands in until the RCON sync renames the player.
+ */
+function nameForNewPlayer(identity: CombatIdentity, roster: RosterTeamMember[]): string {
+  if (!CONTROLLER_TOKEN.test(identity.name)) return identity.name;
+  const member = roster.find(
+    (candidate) =>
+      candidate.name &&
+      ((identity.eosId && candidate.eos_id === identity.eosId) ||
+        (identity.steamId64 && String(candidate.steam_id64) === identity.steamId64)),
+  );
+  return member?.name || identity.eosId || identity.steamId64 || identity.name;
+}
+
+async function createPlayer(
+  db: DatabaseClient,
+  identity: CombatIdentity,
+  roster: RosterTeamMember[],
+): Promise<string | null> {
+  const created = await createPlayerWithHistory(
+    db,
+    { ...identity, name: nameForNewPlayer(identity, roster) },
+    'log-ingest-combat',
+  );
   if (created) return created;
   const existing = await resolveByIdentity(db, {
     eosId: identity.eosId,
@@ -201,7 +229,7 @@ async function resolveOrCreatePlayer(
     await backfillIdentity(db, existing, identity);
     playerId = existing.id;
   } else {
-    playerId = await createPlayer(db, identity);
+    playerId = await createPlayer(db, identity, roster);
   }
   if (playerId) playerIds.remember(identity, playerId);
   return playerId;
