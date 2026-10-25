@@ -112,6 +112,16 @@ export interface RecomputePeriodInput {
   range?: DayRange;
 }
 
+/**
+ * Rewrites one `player_stat_periods` period (per-server rows plus the all-servers rollup) from
+ * `player_daily_presence` and `match_players`. Presence columns count every day; the match-derived
+ * columns (`matches_played`, kills, deaths, teamkills, revives, `kd_ratio`) skip seed rounds
+ * (`matches.is_seed`), the rule the player dossier applies (#272).
+ *
+ * @param sql - postgres.js connection.
+ * @param input - the period to rebuild, with an optional explicit day window.
+ * @returns the number of rows the period holds after the rewrite.
+ */
 export async function recomputeLeaderboardPeriod(
   sql: postgres.Sql,
   input: RecomputePeriodInput,
@@ -124,10 +134,13 @@ export async function recomputeLeaderboardPeriod(
     : sql``;
   // The day bounds are UTC days everywhere else in this file (`utcDayKey`, and
   // `player_daily_presence.day`), so the match window must be anchored to UTC too.
+  // Seed rounds are left out of every match-derived figure, as in the player dossier (#272);
+  // presence columns keep counting the time spent seeding.
   const matchesFilter = range
-    ? sql`WHERE m.started_at >= (${range.fromDay}::date)::timestamp AT TIME ZONE 'UTC'
+    ? sql`WHERE NOT m.is_seed
+        AND m.started_at >= (${range.fromDay}::date)::timestamp AT TIME ZONE 'UTC'
         AND m.started_at < (${range.toDay}::date + INTERVAL '1 day')::timestamp AT TIME ZONE 'UTC'`
-    : sql``;
+    : sql`WHERE NOT m.is_seed`;
 
   // One statement rewrites the period in place: rows whose numbers are unchanged are not touched,
   // so a 15-minute recompute of `alltime` does not rewrite every row and all twelve of their

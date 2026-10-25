@@ -1,3 +1,4 @@
+import { recomputeLeaderboardPeriod } from '@squad/db';
 import { playerNameHistory, playerStatPeriods, players, roles, servers } from '@squad/db/schema';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
@@ -638,5 +639,53 @@ describeIfDb('GET /api/v1/leaderboards — seeding metric (LEAD-6)', () => {
     expect(body.rows.map((r) => r.current_name)).toEqual(['Charlie', 'Alpha', 'Bravo']);
     // Alpha's SERVER_A seeding (1200) is not its all-servers rollup (1600).
     expect(body.rows.find((r) => r.current_name === 'Alpha')?.metric_value).toBe(1200);
+  });
+});
+
+describeIfDb('leaderboard and dossier agree on seed rounds (#272)', () => {
+  const PARITY_DAY = '2026-03-02';
+
+  it('serves the same K/D on the board as in the dossier', async () => {
+    const player = await seedPlayer(h.db, {
+      steamId64: testSteamId(830090),
+      name: 'Parity',
+      eosId: 'eos-parity',
+    });
+    for (const [startedAt, isSeed, kills, deaths] of [
+      [`${PARITY_DAY}T08:00:00Z`, true, 30, 0],
+      [`${PARITY_DAY}T12:00:00Z`, false, 10, 10],
+    ] as const) {
+      await h.db.execute(sql`
+        WITH round AS (
+          INSERT INTO matches (server_id, started_at, is_seed)
+          VALUES (${SERVER_A}::uuid, ${startedAt}::timestamptz, ${isSeed})
+          RETURNING id
+        )
+        INSERT INTO match_players (match_id, player_id, joined_at, play_seconds, kills, deaths)
+        SELECT id, ${player}::uuid, ${startedAt}::timestamptz, 600, ${kills}, ${deaths} FROM round
+      `);
+    }
+    await recomputeLeaderboardPeriod(h.db.$client, { periodType: 'day', periodStart: PARITY_DAY });
+
+    const board = await fetchLeaderboard(
+      `?metric=kd&period=day&period_start=${PARITY_DAY}&search=Parity`,
+    );
+    const dossier = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/players/${player}/dossier`,
+      headers: { cookie: ownerCookie },
+    });
+
+    expect(board.statusCode).toBe(200);
+    expect(dossier.statusCode).toBe(200);
+    const boardRow = (board.json() as LeaderboardBody).rows.find((r) => r.player_id === player);
+    const skill = (dossier.json() as { skill: { kd: number; kills: number; matches: number } })
+      .skill;
+    expect(boardRow?.secondary.kd).toBe(skill.kd);
+    expect([boardRow?.secondary.kills, boardRow?.secondary.matches_played]).toEqual([
+      skill.kills,
+      skill.matches,
+    ]);
+    expect(skill.kd).toBe(1);
   });
 });

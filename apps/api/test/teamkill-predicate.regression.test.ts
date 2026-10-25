@@ -26,6 +26,7 @@ describeIfDb('teamkill list ignores self-inflicted rows flagged as teamkills (#1
   let selfHitter: string;
   let genuine: string;
   let victim: string;
+  let splash: string;
 
   beforeAll(async () => {
     h = await buildIntegrationApp({
@@ -46,6 +47,7 @@ describeIfDb('teamkill list ignores self-inflicted rows flagged as teamkills (#1
     selfHitter = await seedPlayer(h.db, { name: 'Self Hitter' });
     genuine = await seedPlayer(h.db, { name: 'Genuine TK' });
     victim = await seedPlayer(h.db, { name: 'TK Victim' });
+    splash = await seedPlayer(h.db, { name: 'Splash Damage' });
 
     await h.db.execute(sql`
       INSERT INTO combat_events
@@ -53,7 +55,8 @@ describeIfDb('teamkill list ignores self-inflicted rows flagged as teamkills (#1
       VALUES
         ('death', ${serverId}::uuid, ${selfHitter}::uuid, ${selfHitter}::uuid, 'BP_Soldier_RU_Medic', true, now() - interval '1 hour'),
         ('wound', ${serverId}::uuid, ${selfHitter}::uuid, ${selfHitter}::uuid, 'BP_Soldier_RU_Medic', true, now() - interval '1 hour'),
-        ('death', ${serverId}::uuid, ${genuine}::uuid, ${victim}::uuid, 'BP_AK74M', true, now() - interval '2 hours')
+        ('death', ${serverId}::uuid, ${genuine}::uuid, ${victim}::uuid, 'BP_AK74M', true, now() - interval '2 hours'),
+        ('damage', ${serverId}::uuid, ${splash}::uuid, ${victim}::uuid, 'BP_Frag', true, now() - interval '3 hours')
     `);
   });
 
@@ -72,6 +75,17 @@ describeIfDb('teamkill list ignores self-inflicted rows flagged as teamkills (#1
     expect(res.statusCode).toBe(200);
     const body = res.json() as { rows: Array<{ player_id: string; tk_total: number }> };
     expect(body.rows.map((row) => row.player_id)).toEqual([genuine]);
+  });
+
+  it('leaves a player who only damaged teammates out of the offender ranking (#271)', async () => {
+    const res = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/players/${splash}/teamkills?serverId=${serverId}`,
+      headers: { cookie },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as { recent: unknown[] }).recent).toEqual([]);
   });
 
   it('shows no teamkill events for the self-hitter', async () => {

@@ -460,6 +460,20 @@ describeIfDb('recomputeServerDailyStats community and moderation', () => {
     expect((await rowFor(SERVER_1, '2026-07-04')).teamkills).toBe(1);
   });
 
+  it('does not count a damage row between teammates as a teamkill (#271)', async () => {
+    await sql`
+      INSERT INTO combat_events (event_type, server_id, attacker_player_id, victim_player_id, is_teamkill, occurred_at)
+      VALUES
+        ('death',  ${SERVER_1}, ${PLAYER_A}, ${PLAYER_B}, true, '2026-07-04T10:00:00Z'),
+        ('damage', ${SERVER_1}, ${PLAYER_A}, ${PLAYER_C}, true, '2026-07-04T10:01:00Z'),
+        ('damage', ${SERVER_1}, ${PLAYER_A}, ${PLAYER_B}, true, '2026-07-04T10:02:00Z')
+    `;
+
+    await recomputeServerDailyStats(sql, { fromDay: FROM_DAY, toDay: TO_DAY, now: NOW });
+
+    expect((await rowFor(SERVER_1, '2026-07-04')).teamkills).toBe(1);
+  });
+
   it('counts moderation actions per server and day', async () => {
     await sql`
       INSERT INTO moderation_actions (player_id, server_id, action_type, author_system_label, created_at)
