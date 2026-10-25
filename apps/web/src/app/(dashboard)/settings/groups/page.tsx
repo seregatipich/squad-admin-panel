@@ -56,6 +56,8 @@ interface RoleRow {
   can_manage_integrations: boolean;
   can_manage_media: boolean;
   can_handle_reports: boolean;
+  /** Только чтение: в панели переключателя нет, API отдаёт его для серых строк `combat:view`. */
+  combat_view: boolean;
   squad_permissions: SquadPermissionKey[];
   /** Роль держит ровно `panel_permissions`, а не все права, открытые доступом к панели. */
   explicit_permissions: boolean;
