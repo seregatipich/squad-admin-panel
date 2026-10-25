@@ -4,7 +4,7 @@
 
 Reads enabled `scheduled_tasks` of the `restart` type on servers that are not soft-deleted, appends one `scheduled_task_runs` row per attempt (`executed` / `skipped_depot_update` / `failed`; `detail.task_type` is `restart`), audit actor `task-scheduler`. `worker-event-partition` deletes run rows older than 90 days and all but the newest 1000 per task, hourly. `last_executed_at` is the dedup cursor: a one-off row never fires again once it is set.
 
-`scheduled_tasks_task_type_check` admits only `restart` and `params` is always `{}`: migration `0164_drop_economy` (#254) deleted the `broadcast` rows of the removed broadcast tasks (#253) with their runs; their `rotation_index` column is no longer in the schema and is dropped by the next migration.
+`scheduled_tasks_task_type_check` admits only `restart` and `params` is always `{}`: migration `0164_drop_economy` (#254) deleted the `broadcast` rows of the removed broadcast tasks (#253) with their runs; migration `0165_drop_rotation_index` dropped their `rotation_index` column.
 
 ## Stale ban-list fetch alerts
 
