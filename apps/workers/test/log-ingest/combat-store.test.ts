@@ -3,6 +3,7 @@ import {
   createDatabaseClient,
   events,
   matches,
+  playerNameHistory,
   players,
   playerVehicleStats,
   playerWeaponStats,
@@ -34,6 +35,7 @@ const NEWCOMER_EOS = '0002eeee0002eeee0002eeee0002eeee';
 const ALICE_STEAM = '76561198000000001';
 const CAROL_STEAM = '76561198000000003';
 const DAVE_STEAM = '76561198000000004';
+const NEWCOMER_STEAM = '76561198000000005';
 
 function command(raw: string): CombatRecordCommand {
   const parsed = parseLine(raw);
@@ -66,6 +68,7 @@ const SUICIDE_LINE = `[2026.07.05-12.10.00:000][300]LogSquadTrace: [DedicatedSer
 const SELF_DAMAGE_NAME_MISMATCH_LINE = `[2026.07.05-12.11.00:000][301]LogSquadTrace: [DedicatedServer]ASQSoldier::Die(): Player:VictimBob KillingDamage=-100.000000 from BP_PlayerController_C_2147481777 (Online IDs: EOS: ${BOB_EOS}) caused by BP_Grenade_C`;
 const ENV_LINE = `[2026.07.05-12.11.00:000][301]LogSquad: Player:VictimBob ActualDamage=15.000000 from nullptr caused by BP_FallDamage_C`;
 const EOS_ONLY_KILL = `[2026.07.05-12.05.00:000][200]LogSquadTrace: [DedicatedServer]ASQSoldier::Die(): Player:VictimBob KillingDamage=-100.000000 from Newcomer (Online IDs: EOS: ${NEWCOMER_EOS}) caused by BP_M4_C`;
+const CONTROLLER_WOUND_LINE = `[2026.07.05-12.00.01:000][101]LogSquadTrace: [DedicatedServer]ASQSoldier::Wound(): Player:VictimBob KillingDamage=-50.000000 from BP_PlayerController_C_2130401015 (Online IDs: EOS: ${NEWCOMER_EOS} steam: ${NEWCOMER_STEAM}) caused by BP_AK74_C`;
 const WOUND_LINE = `[2026.07.05-12.00.01:000][101]LogSquadTrace: [DedicatedServer]ASQSoldier::Wound(): Player:VictimBob KillingDamage=-50.000000 from AttackerAlice (Online IDs: EOS: ${ALICE_EOS} steam: ${ALICE_STEAM}) caused by BP_AK74_C`;
 
 const AGGREGATE_PLAYER_IDS = [ALICE_ID, BOB_ID, MEDIC_ID, REVIVED_ID];
@@ -245,6 +248,50 @@ describeIfDb('handleCombat player resolution edge cases', () => {
     expect(created).toHaveLength(1);
     expect(created[0]!.id).toBe(result.attackerPlayerId);
     expect(created[0]!.steamId64).toBeNull();
+  });
+
+  // #267: Wound()/Die() name the attacker's PlayerController, not the player.
+  it('names a new wound attacker after the roster entry instead of its controller', async () => {
+    const roster = [
+      { eos_id: NEWCOMER_EOS, steam_id64: NEWCOMER_STEAM, name: 'Alice', team_id: 1 },
+    ];
+    const result = await handleCombat(db, makeRedis(roster), command(CONTROLLER_WOUND_LINE));
+    const created = await db.select().from(players).where(eq(players.eosId, NEWCOMER_EOS));
+    expect(created).toHaveLength(1);
+    expect(created[0]!.id).toBe(result.attackerPlayerId);
+    expect(created[0]!.canonicalName).toBe('Alice');
+    expect(created[0]!.canonicalNameNormalized).toBe('alice');
+    const history = await db
+      .select()
+      .from(playerNameHistory)
+      .where(eq(playerNameHistory.playerId, created[0]!.id));
+    expect(history.map((row) => row.name)).toEqual(['Alice']);
+  });
+
+  it('matches the roster entry by SteamID when the roster lacks the EOS id', async () => {
+    const roster = [{ eos_id: null, steam_id64: NEWCOMER_STEAM, name: 'Alice', team_id: 1 }];
+    await handleCombat(db, makeRedis(roster), command(CONTROLLER_WOUND_LINE));
+    const created = await db.select().from(players).where(eq(players.eosId, NEWCOMER_EOS));
+    expect(created[0]!.canonicalName).toBe('Alice');
+  });
+
+  it('uses the EOS id as a provisional name when the controller attacker is not on the roster', async () => {
+    await handleCombat(db, makeRedis(), command(CONTROLLER_WOUND_LINE));
+    const created = await db.select().from(players).where(eq(players.eosId, NEWCOMER_EOS));
+    expect(created).toHaveLength(1);
+    expect(created[0]!.canonicalName).toBe(NEWCOMER_EOS);
+    const history = await db
+      .select()
+      .from(playerNameHistory)
+      .where(eq(playerNameHistory.playerId, created[0]!.id));
+    expect(history.map((row) => row.name)).toEqual([NEWCOMER_EOS]);
+  });
+
+  it('keeps the controller token in the event payload and the event id', async () => {
+    await handleCombat(db, makeRedis(), command(CONTROLLER_WOUND_LINE));
+    const rows = await eventsOfKind('combat_wound');
+    const payload = rows[0]!.payload as Record<string, unknown>;
+    expect(payload.attacker_name).toBe('BP_PlayerController_C_2130401015');
   });
 
   it('records a suicide without a teamkill flag', async () => {

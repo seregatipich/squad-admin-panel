@@ -1,4 +1,4 @@
-# Log-ingest data repair (ghost matches, open matches, self teamkills, bleed-out weapons)
+# Log-ingest data repair (ghost matches, open matches, self teamkills, bleed-out weapons, controller names)
 
 Operator plan for correcting rows that older `worker-log-ingest` releases wrote wrongly. **Nothing in this document has been run against a real database.** Every statement was rehearsed only on synthetic rows in a throwaway Postgres 18 (the rehearsal data is described under each step). Run it on a restored copy of the target database first, compare the counts with the dry run, and only then in a quiet window on the real one. The code fixes that stop new bad rows are already in the release; repairing before that release is deployed would be undone by the next round.
 
@@ -8,14 +8,15 @@ Operator plan for correcting rows that older `worker-log-ingest` releases wrote 
 | #186 | rounds left open forever; combat events attached to them | bounded close of an unknown start; combat lookup no longer falls through to an older open row | step B |
 | #195 (a) | self hits flagged as teamkills | store guard (earlier), every reader | step C |
 | #184 | kills credited to the victim's pawn class | wound-to-death resolution in `LogIngestor` | step D |
+| #267 | players created named `BP_PlayerController_C_<n>` from `Wound()`/`Die()` attackers | `nameForNewPlayer` in `combat/store.ts` | step G |
 
-Run them in this order, in one maintenance window, so the aggregates are rebuilt once against fully repaired data: A, B, C, D, then `pnpm db:dossier-reconcile --repair` ([dossier-repair.md](./dossier-repair.md)), then the `match_players` recompute of the affected matches.
+Run them in this order, in one maintenance window, so the aggregates are rebuilt once against fully repaired data: A, B, C, D, G (it touches no aggregate, so it may also run on its own), then `pnpm db:dossier-reconcile --repair` ([dossier-repair.md](./dossier-repair.md)), then the `match_players` recompute of the affected matches.
 
 ## Before you start
 
 1. Dump what the steps change. Name the dump files in the report.
    ```bash
-   pg_dump --data-only -t matches -t match_players "$DATABASE_URL" > matches-before-repair.sql
+   pg_dump --data-only -t matches -t match_players -t players -t player_name_history "$DATABASE_URL" > matches-before-repair.sql
    psql "$DATABASE_URL" -c "\copy (SELECT id, occurred_at, match_uuid, weapon, is_teamkill FROM combat_events WHERE match_uuid IS NOT NULL OR weapon ~ '^BP_Soldiers?_' OR is_teamkill) TO 'combat-before-repair.csv' CSV"
    ```
 2. Take the dossier aggregate dump from [dossier-repair.md](./dossier-repair.md) as well.
@@ -195,6 +196,43 @@ WHERE EXISTS (SELECT 1 FROM events e
 
 Then recompute `server_daily_stats` for the retained window.
 
+## G. Players named after a controller (#267)
+
+Before the fix, a player first seen as the attacker of a `Wound()` or `Die()` line was created with the PlayerController token (`BP_PlayerController_C_2130401015`) as `canonical_name` and as the first `player_name_history` row. Players the RCON sync has seen since were renamed, but their history keeps the controller row. The statement below gives the still-controller-named players their EOS id as a provisional name (the same value the fixed code uses; the RCON sync replaces it on its next sight of the player, `rcon/persist.ts`), and removes the controller names from the history. `audit_log` is append-only and keeps the original `player.created` context.
+
+```sql
+BEGIN;
+
+CREATE TEMP TABLE controller_named ON COMMIT DROP AS
+SELECT id, eos_id,
+       lower(coalesce(nullif(regexp_replace(eos_id, '^[^[:alpha:]]+', ''), ''), eos_id)) AS eos_normalized
+  FROM players
+ WHERE canonical_name ~ '^BP_.*PlayerController.*_C_[0-9]+$' AND eos_id IS NOT NULL;
+
+SELECT count(*) AS still_controller_named FROM controller_named;                    -- stand: expect 49
+SELECT count(*) AS controller_named_without_eos
+  FROM players WHERE canonical_name ~ '^BP_.*PlayerController.*_C_[0-9]+$' AND eos_id IS NULL;  -- must be 0
+
+DELETE FROM player_name_history
+ WHERE name ~ '^BP_.*PlayerController.*_C_[0-9]+$'
+   AND player_id NOT IN (SELECT id FROM controller_named);                          -- stand: expect 189
+
+UPDATE player_name_history h SET name = c.eos_id, name_normalized = c.eos_normalized
+  FROM controller_named c
+ WHERE h.player_id = c.id AND h.name ~ '^BP_.*PlayerController.*_C_[0-9]+$';       -- stand: expect 49
+
+UPDATE players p SET canonical_name = c.eos_id, canonical_name_normalized = c.eos_normalized,
+                     updated_at = now()
+  FROM controller_named c WHERE p.id = c.id;                                          -- stand: expect 49
+
+SELECT (SELECT count(*) FROM players WHERE canonical_name ~ '^BP_.*PlayerController.*_C_[0-9]+$') AS players_left,
+       (SELECT count(*) FROM player_name_history WHERE name ~ '^BP_.*PlayerController.*_C_[0-9]+$') AS history_left;  -- both must be 0
+
+ROLLBACK;
+```
+
+`eos_normalized` repeats `normalizePlayerName` for a hex id (leading digits are stripped, so `0002aaaa…` normalizes to `aaaa…`). Rollback: the `players` and `player_name_history` rows from the dump taken above. Rehearsal: on synthetic rows in a throwaway Postgres 18, a renamed player with a stale controller history row, a player with only the controller row and a normal player: the stale row was deleted, the second player got its EOS id as name in `players` and in the history, the normal player was untouched, both final counts were 0, and `ROLLBACK` restored the original rows. The counts 49, 189 and 49 are the figures the issue read from the stand database; the statement was not run there.
+
 ## Verify and roll back
 
-After the commit, run the read-only queries of #186 (open rows, servers with more than one open round, events attached after the successor started) and #191 (zero-second rows, rows without a layer): the counts must match the figures in this document. Roll back from the dumps taken above: `matches` from `matches-before-repair.sql` (truncate the affected rows first), `combat_events` columns from the CSV.
+After the commit, run the read-only queries of #186 (open rows, servers with more than one open round, events attached after the successor started) and #191 (zero-second rows, rows without a layer): the counts must match the figures in this document. Roll back from the dumps taken above: `players` and `player_name_history` for step G, `matches` from `matches-before-repair.sql` (truncate the affected rows first), `combat_events` columns from the CSV.
