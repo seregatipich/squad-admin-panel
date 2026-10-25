@@ -1,12 +1,14 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useApiResource } from '@/lib/use-polled-resource';
+import type { RosterResponse } from '../../servers/[id]/roster-format';
 import type { IpHistory, NameHistory } from './player-detail';
 import type { PresenceResponse } from './presence';
 import s from './profile.module.css';
-import { flagEmoji, fmtHm, fmtHours, fmtShortDate } from './profile-format';
-import { CheckGlyph, CopyGlyph } from './profile-icons';
+import { flagCode, fmtHm, fmtHours, fmtShortDate, otherAccountsLabel } from './profile-format';
+import { CheckGlyph, CopyGlyph, WarnGlyph } from './profile-icons';
 import type { SteamSnapshot } from './SteamProfileSection';
 
 /** How long a copy control shows its «copied» state. */
@@ -62,7 +64,8 @@ function CopyIconButton({ value }: { value: string }) {
 
 /**
  * «Сейчас в игре»: shown only while the player has an open session — server, time in the
- * session, and a button that copies the admin teleport command.
+ * session, squad and kit role from the server's live roster (`—` while unknown), and a button
+ * that copies the admin teleport command.
  */
 export function NowPlayingCard({
   playerId,
@@ -81,7 +84,18 @@ export function NowPlayingCard({
   );
   const [copied, copy] = useCopyFlash();
   const session = read.data?.sessions.find((row) => row.disconnected_at === null);
+  const roster = useApiResource<RosterResponse>(
+    session?.server_id ? `/api/v1/servers/${session.server_id}/roster` : null,
+    { intervalMs: 60_000 },
+  );
   if (!session) return null;
+  const entry = roster.data?.players.find((row) => row.player_id === playerId);
+  const squad =
+    entry?.squad_id == null
+      ? null
+      : (roster.data?.squads?.find(
+          (row) => row.team_id === entry.team_id && row.squad_id === entry.squad_id,
+        )?.name ?? `Squad ${entry.squad_id}`);
   const elapsed = (Date.now() - new Date(session.connected_at).getTime()) / 1000;
   const command = `AdminTeleportToPlayer ${steamId64 ?? name}`;
 
@@ -107,10 +121,10 @@ export function NowPlayingCard({
           <b>{session.server_name ?? session.server_slug ?? '—'}</b>
         </span>
         <span>
-          <span className={s.k}>Сквад</span> <b>—</b>
+          <span className={s.k}>Сквад</span> <b>{squad ?? '—'}</b>
         </span>
         <span>
-          <span className={s.k}>Роль</span> <b>—</b>
+          <span className={s.k}>Роль</span> <b>{entry?.role ?? '—'}</b>
         </span>
       </div>
     </section>
@@ -217,16 +231,34 @@ export function IdentityCard({
             IP адреса <span className={s.mono}>{sortedIps.length}</span>
           </h2>
           <ul className={s.ipl}>
-            {sortedIps.map((entry, index) => (
-              <li key={entry.ip} className={s.ipr}>
-                <span className={s.flag} title={entry.country_name ?? undefined} aria-hidden="true">
-                  {flagEmoji(entry.country_code)}
-                </span>
-                <span className={`${s.mono} ${s.ipv}`}>{entry.ip}</span>
-                <CopyIconButton value={entry.ip} />
-                {index === 0 ? <span className={`${s.bdg} ${s.tgOk}`}>последний</span> : null}
-              </li>
-            ))}
+            {sortedIps.map((entry, index) => {
+              const code = flagCode(entry.country_code);
+              const others = entry.other_accounts ?? 0;
+              return (
+                <li key={entry.ip} className={`${s.ipr}${others > 0 ? ` ${s.iprAlt}` : ''}`}>
+                  <span
+                    className={s.flag}
+                    title={entry.country_name ?? undefined}
+                    aria-hidden="true"
+                  >
+                    {code ? <span className={`fi fi-${code}`} /> : null}
+                  </span>
+                  <span className={`${s.mono} ${s.ipv}`}>{entry.ip}</span>
+                  <CopyIconButton value={entry.ip} />
+                  {index === 0 ? <span className={`${s.bdg} ${s.tgOk}`}>последний</span> : null}
+                  {others > 0 && entry.other_player_id ? (
+                    <Link
+                      className={`${s.bdg} ${s.tgTk}`}
+                      href={`/all-players/${entry.other_player_id}`}
+                      title="Другие аккаунты с этим IP"
+                    >
+                      <WarnGlyph />
+                      {otherAccountsLabel(others)}
+                    </Link>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}
