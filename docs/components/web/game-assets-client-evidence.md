@@ -438,7 +438,8 @@ Every engine id of `WEAPON_ALIASES`. A row names the icon and the evidence: the 
 | `NLAW_Proj` | `nlaw` | `launcher` | every blueprint that fires the round (`BP_NLAW`) names HUD texture `Art/Items/NLAW/Textures/nlaw`; display names "NLAW" |
 | `Arbalet_Kord_Desert` | `nsv` | `client` | "Arbalet Kord"; HUD texture `VehicleWeapons/nsv` inherited from `BP_Arbalet_Kord` |
 | `EmplacedKord_SPP` | `nsv` | `client` | "NSV"; HUD texture `VehicleWeapons/nsv` inherited from `BP_EmplacedKord` |
-| `Kord_BTR-D`, `PKM_BTR-D` | `nsv` | `client` | "Kord", "PKM"; HUD texture `VehicleWeapons/nsv` inherited from `BP_Kord_Tigr` |
+| `Kord_BTR-D` | `nsv` | `client` | "Kord"; HUD texture `VehicleWeapons/nsv` inherited from `BP_Kord_Tigr` |
+| `PKM_BTR-D` | `nsv` | `client` | "PKM" (fires `Projectile_7_62mm`); `BP_PKM_BTR-D` sets no texture and its parent is `BP_Kord_Tigr` (`hud_texture_source` `parent:BP_Kord_Tigr` in `weapons.tsv` of the data export), so the HUD texture `VehicleWeapons/nsv` is inherited from the Kord mount and the game itself draws the NSV art for this PKM. The icon shows an NSV, not a PKM; the rule that the game's own HUD texture decides keeps it, as it keeps `pkp` for `PKM_RHIB_Weapon` and `PKM_DoorGun` |
 | `Arbalet_Kord`, `EmplacedKord`, `Kord_Kozak`, `Kord_Tigr`, `NSV_RHIB_Weapon` | `nsv` | `client` | "Arbalet Kord", "NSV", "Kord"; HUD texture `VehicleWeapons/nsv` set by the class itself |
 | `Cupola_Dshk_MIL` | `nsvt` | `client` | "DshK"; HUD texture `VehicleWeapons/nsvt` inherited from `BP_Cupola_Dshk` |
 | `Kord_Cupola_Weapon_Desert` | `nsvt` | `client` | "NSVT"; HUD texture `VehicleWeapons/nsvt` inherited from `BP_Kord_Cupola_Weapon` |

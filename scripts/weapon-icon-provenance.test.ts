@@ -9,6 +9,10 @@
  * committed file. Without a check, replacing a file leaves the tables claiming a source the bytes
  * no longer have. This test hashes every listed file under `apps/web/public` and compares.
  *
+ * The other direction matters as much: every image of `weapons`, `vehicles` and `kits` must have a
+ * row in one of those tables or be named in the "Archive files without a row" table of
+ * game-assets.md, so an image added without its provenance fails here.
+ *
  * Run: `pnpm exec tsx --test scripts/weapon-icon-provenance.test.ts`
  */
 
@@ -19,6 +23,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -112,6 +117,47 @@ function mismatchedFiles(rows: ProvenanceRow[], directory: string): string[] {
   });
 }
 
+/** The folders of `apps/web/public` whose every image needs a provenance row. */
+const IMAGE_FOLDERS = ['weapons', 'vehicles', 'kits'];
+
+/**
+ * Files named by the "Archive files without a row" table of game-assets.md: one row per folder,
+ * the first cell `folder/*.ext`, the last cell the slugs as code spans.
+ */
+function archiveFiles(): string[] {
+  const section = sectionBody(
+    readFileSync(path.join(DOCUMENTS, 'game-assets.md'), 'utf8'),
+    '## Provenance and licence',
+  );
+  const header = '| Files of `apps/web/public`';
+  const start = section.findIndex((line) => line.startsWith(header));
+  assert.notEqual(start, -1, `no table headed "${header}"`);
+  const files: string[] = [];
+  for (const line of section.slice(start + 2)) {
+    if (!line.startsWith('|')) break;
+    const cells = tableCells(line);
+    const target = /^`([a-z]+)\/\*\.([a-z]+)`$/.exec(cells[0] ?? '');
+    assert.ok(target, `unreadable archive row: ${line.slice(0, 80)}`);
+    const slugs = [...(cells[cells.length - 1] ?? '').matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+    for (const slug of slugs) files.push(`${target[1]}/${slug}.${target[2]}`);
+  }
+  return files;
+}
+
+/** Every image file of the three folders under `directory`, as `folder/name.ext`. */
+function imageFiles(directory: string): string[] {
+  return IMAGE_FOLDERS.flatMap((folder) =>
+    readdirSync(path.join(directory, folder)).map((name) => `${folder}/${name}`),
+  );
+}
+
+/** The files of `directory` that no row of `listed` names. */
+function unlistedFiles(listed: Set<string>, directory: string): string[] {
+  return imageFiles(directory)
+    .filter((file) => !listed.has(file))
+    .sort();
+}
+
 describe('icon provenance (issue #174)', () => {
   const tables = TABLES.map(provenanceRows);
   const rows = tables.flat();
@@ -132,9 +178,65 @@ describe('icon provenance (issue #174)', () => {
     assert.deepEqual(mismatchedFiles(rows, PUBLIC_DIRECTORY), []);
   });
 
+  it('names every image of weapons, vehicles and kits in a provenance table or the archive table', () => {
+    const listed = new Set([...rows.map((row) => row.file), ...archiveFiles()]);
+    assert.deepEqual(unlistedFiles(listed, PUBLIC_DIRECTORY), []);
+  });
+
+  it('keeps the archive table to files that exist and have no other row', () => {
+    const archive = archiveFiles();
+    const rowFiles = new Set(rows.map((row) => row.file));
+    const onDisk = new Set(imageFiles(PUBLIC_DIRECTORY));
+    assert.deepEqual(
+      archive.filter((file, index) => archive.indexOf(file) !== index),
+      [],
+      'archive table lists a file twice',
+    );
+    assert.deepEqual(
+      archive.filter((file) => !onDisk.has(file)),
+      [],
+      'archive table lists a missing file',
+    );
+    assert.deepEqual(
+      archive.filter((file) => rowFiles.has(file)),
+      [],
+      'archive table repeats a file that has a provenance row',
+    );
+  });
+
+  it('documents the file count of every folder', () => {
+    const document = readFileSync(path.join(DOCUMENTS, 'game-assets.md'), 'utf8');
+    for (const folder of [...IMAGE_FOLDERS, 'maps']) {
+      const documented = new RegExp(`^\\| \`public/${folder}\` \\| (\\d+) \\|`, 'm').exec(
+        document,
+      )?.[1];
+      assert.equal(
+        Number(documented),
+        readdirSync(path.join(PUBLIC_DIRECTORY, folder)).length,
+        `game-assets.md counts ${documented} files in public/${folder}`,
+      );
+    }
+  });
+
   it('lists the client files of every folder it imported into', () => {
     const folders = new Set((tables[2] ?? []).map((row) => row.file.split('/')[0]));
     assert.deepEqual([...folders].sort(), ['kits', 'vehicles', 'weapons']);
+  });
+
+  it('notices an image that no table lists', () => {
+    const scratch = mkdtempSync(path.join(tmpdir(), 'icon-unlisted-'));
+    try {
+      for (const file of imageFiles(PUBLIC_DIRECTORY)) {
+        mkdirSync(path.dirname(path.join(scratch, file)), { recursive: true });
+        copyFileSync(path.join(PUBLIC_DIRECTORY, file), path.join(scratch, file));
+      }
+      const listed = new Set([...rows.map((row) => row.file), ...archiveFiles()]);
+      assert.deepEqual(unlistedFiles(listed, scratch), []);
+      writeFileSync(path.join(scratch, 'weapons/unlisted_icon.webp'), Buffer.from('no row'));
+      assert.deepEqual(unlistedFiles(listed, scratch), ['weapons/unlisted_icon.webp']);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
   });
 
   it('notices a listed file replaced with other bytes', () => {

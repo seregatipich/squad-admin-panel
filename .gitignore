@@ -72,3 +72,6 @@ scripts/caddy-root.crt
 # `next dev` writes these two agent-rules files into apps/web on every start; they are generated.
 apps/web/AGENTS.md
 apps/web/CLAUDE.md
+
+# Python bytecode (scripts/client-assets runs under python3).
+__pycache__/
