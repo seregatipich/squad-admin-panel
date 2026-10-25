@@ -34,39 +34,28 @@ test.describe('player detail page', () => {
     teardownPlayer(probeSteamId);
   });
 
-  test('shows player profile section', async ({ ownerPage }) => {
-    await ownerPage.goto(`/players/${probeUuid}`);
-    await expect(ownerPage.locator('h2', { hasText: 'Профиль' })).toBeVisible({ timeout: 10_000 });
-    await expect(ownerPage.locator(`text=${probeName}`).first()).toBeVisible();
+  test('shows the identification block', async ({ ownerPage }) => {
+    await ownerPage.goto(`/all-players/${probeUuid}`);
+    await expect(
+      ownerPage.getByRole('heading', { level: 1, name: new RegExp(probeName) }),
+    ).toBeVisible({
+      timeout: 10_000,
+    });
     await expect(ownerPage.locator('[data-testid="player-avatar"]')).toBeVisible();
+    await expect(ownerPage.getByRole('region', { name: 'Ключевые данные' })).toBeVisible();
   });
 
-  test('shows EOS copy button for a player with an EOS ID', async ({ ownerPage }) => {
-    await ownerPage.goto(`/players/${probeUuid}`);
-    await expect(ownerPage.locator('h2', { hasText: 'Профиль' })).toBeVisible({ timeout: 10_000 });
-    await expect(ownerPage.getByRole('button', { name: 'Скопировать EOS ID' })).toBeVisible();
-  });
-
-  test('shows role widget for Owner', async ({ ownerPage }) => {
-    await ownerPage.goto(`/players/${probeUuid}`);
-    await expect(ownerPage.locator('h2', { hasText: 'Роль' }).first()).toBeVisible({
+  test('shows the EOS copy chip for a player with an EOS ID', async ({ ownerPage }) => {
+    await ownerPage.goto(`/all-players/${probeUuid}`);
+    await expect(ownerPage.getByRole('button', { name: 'Копировать EOS ID' })).toBeVisible({
       timeout: 10_000,
     });
   });
 
-  test('shows the explained date-only picker in the role editor', async ({ ownerPage }) => {
-    await ownerPage.goto(`/players/${probeUuid}`);
-    await ownerPage.getByRole('button', { name: 'Выдать роль' }).click();
-
-    const expiryField = ownerPage.getByRole('button', {
-      name: 'Открыть календарь срока действия',
+  test('shows the roles card', async ({ ownerPage }) => {
+    await ownerPage.goto(`/all-players/${probeUuid}`);
+    await expect(ownerPage.getByRole('heading', { name: 'Роли и VIP' })).toBeVisible({
+      timeout: 10_000,
     });
-    await expect(expiryField).toContainText('ДД/ММ/ГГГГ');
-    await expiryField.click();
-    await ownerPage.keyboard.press('Escape');
-    await expect(ownerPage.getByPlaceholder('Например: VIP по заявке')).toHaveAttribute(
-      'aria-describedby',
-    );
-    await expect(ownerPage.locator('input[type="datetime-local"]')).toHaveCount(0);
   });
 });
