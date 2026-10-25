@@ -10,7 +10,7 @@ const ROWS: CombatApiRow[] = [
     eventType: 'death',
     serverId: 'srv-1',
     matchId: null,
-    weapon: 'M4A1',
+    weapon: 'BP_BTR4_AFU',
     damage: '100',
     attackerKit: null,
     isTeamkill: false,
@@ -125,6 +125,6 @@ describe('CombatTable layout', () => {
     const { container } = renderTable();
 
     expect(container.querySelector('img')).toBeNull();
-    expect(screen.getByText('M4A1')).toBeInTheDocument();
+    expect(screen.getByText('BP_BTR4_AFU')).toBeInTheDocument();
   });
 });

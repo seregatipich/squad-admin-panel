@@ -1,12 +1,14 @@
 /**
- * weapon-alias-evidence.test.ts — every weapon alias needs a documented second source.
+ * weapon-alias-evidence.test.ts — every weapon alias needs documented evidence.
  *
- * `WEAPON_ALIASES` maps an engine id to the icon of the same weapon in another
- * loadout. Issue #174 requires that each such equivalence is backed by evidence
- * beyond the similar name, kept in the "Alias evidence" section of
- * docs/components/web/game-assets.md. This test reads that section, so an alias
- * cannot be added, retargeted or left behind without its row, and the ids that
- * are excluded for lack of a second source cannot start resolving unnoticed.
+ * `WEAPON_ALIASES` maps an engine id to the icon the game gives that class. Issue #174
+ * requires that each such equivalence is backed by evidence beyond the similar name: since
+ * the game client became available (build 26005399) that is the HUD texture the class's
+ * blueprint names, kept in the "Alias evidence" section of
+ * docs/components/web/game-assets-client-evidence.md. This test reads that section, so an alias
+ * cannot be added, retargeted or left behind without its row, and the ids that are excluded
+ * for lack of evidence (that document and docs/components/web/game-assets.md) cannot start
+ * resolving unnoticed.
  *
  * Run: `pnpm exec tsx --test scripts/weapon-alias-evidence.test.ts`
  */
@@ -20,14 +22,18 @@ import { weaponIconSrc } from '../apps/web/src/lib/squad-assets.ts';
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(process.argv[1] ?? process.cwd()), '..');
 const DOCUMENT = path.join(REPOSITORY_ROOT, 'docs/components/web/game-assets.md');
+const CLIENT_DOCUMENT = path.join(
+  REPOSITORY_ROOT,
+  'docs/components/web/game-assets-client-evidence.md',
+);
 
 /**
- * The only evidence kinds the document accepts: a blueprint record under the id
- * whose display name or the game's own HUD texture for that class names the icon
- * (`record`), or a launcher record that fires the round (`launcher`). A name shared
- * by the id and the icon is not evidence (issue #174, acceptance criterion 5).
+ * The only evidence kinds the documents accept: the blueprint of the class names the
+ * HUD texture, set by the class or inherited from a parent blueprint (`client`), or
+ * the blueprints that fire a round all name one HUD texture (`launcher`). A name
+ * shared by the id and the icon is not evidence (issue #174, acceptance criterion 5).
  */
-const EVIDENCE_KINDS = ['record', 'launcher'];
+const EVIDENCE_KINDS = ['client', 'launcher'];
 
 interface EvidenceRow {
   engineIds: string[];
@@ -50,11 +56,11 @@ function codeSpans(cell: string): string[] {
   return [...cell.matchAll(/`([^`]+)`/g)].map((match) => match[1] as string);
 }
 
-/** The body of the `## Alias evidence` section of the document. */
-function aliasEvidenceSection(document: string): string[] {
+/** The body of the section of the document titled `title`. */
+function section(document: string, title: string): string[] {
   const lines = document.split('\n');
-  const start = lines.indexOf('## Alias evidence');
-  assert.notEqual(start, -1, 'game-assets.md has no "## Alias evidence" section');
+  const start = lines.indexOf(title);
+  assert.notEqual(start, -1, `no "${title}" section`);
   const length = lines.slice(start + 1).findIndex((line) => line.startsWith('## '));
   return lines.slice(start + 1, length === -1 ? undefined : start + 1 + length);
 }
@@ -71,9 +77,9 @@ function tableRows(section: string[], header: string): string[][] {
   return rows;
 }
 
-/** Reads the evidence table: ids, icon, kind and source of each row. */
+/** Reads the evidence table of the client evidence document: ids, icon, kind and source of each row. */
 function parseEvidenceRows(document: string): EvidenceRow[] {
-  return tableRows(aliasEvidenceSection(document), '| Engine ids |').map((cells) => ({
+  return tableRows(section(document, '## Alias evidence'), '| Engine ids |').map((cells) => ({
     engineIds: codeSpans(cells[0] ?? ''),
     icon: codeSpans(cells[1] ?? '')[0] ?? '',
     kind: codeSpans(cells[2] ?? '')[0] ?? '',
@@ -81,33 +87,40 @@ function parseEvidenceRows(document: string): EvidenceRow[] {
   }));
 }
 
-/** Reads the ids of the table of aliases that stay excluded. */
-function parseExcludedIds(document: string): string[] {
-  return tableRows(aliasEvidenceSection(document), '| Engine id |').flatMap((cells) =>
-    codeSpans(cells[0] ?? ''),
-  );
+/** Reads the ids of the tables of ids that stay without an icon, in both documents. */
+function parseExcludedIds(document: string, clientDocument: string): string[] {
+  return [
+    ...tableRows(section(document, '## Alias evidence'), '| Engine id |'),
+    ...tableRows(section(clientDocument, '## Ids that stay without an icon'), '| Engine id |'),
+  ].flatMap((cells) => codeSpans(cells[0] ?? ''));
 }
 
-/** Ids whose alias was removed because their only link to the icon was the shared name. */
+/**
+ * Ids that the earlier review left without an icon because their only link to it was the
+ * shared name, and for which the game client still has no proof (a placeholder default, or no
+ * blueprint with a HUD texture). Ids the client settled (`DShK_Technical_Shield`, `Deployable_IED`,
+ * `BMP2_2A42_AP`, ...) have a row in the client evidence document instead.
+ */
 const REMOVED_FOR_LACK_OF_EVIDENCE = [
-  'AK74_45rnd',
   'Kornet_Proj2',
-  'TOW_Proj',
-  'S5_Proj2',
   'Kornet_Safir_Weapon',
+  'Deployable_M112_C4Explosive_Timed',
+  'Razorwire_Dirty_2',
+];
+
+/** Ids that the review of 2026-10-23 excluded and the game client then settled: the evidence moved to a `client` row. */
+const SETTLED_BY_THE_CLIENT = [
   'DShK_Technical_Shield',
+  'Deployable_IED',
+  'Deployable_TM62Mine',
+  'Deployable_M15Mine',
   'M1126_CROWS_M2',
-  'Projectile_30mm_HE',
-  'Projectile_115mm_HEAT',
-  'Projectile_120mm_HEAT',
-  'Projectile_125mm_HEAT',
-  'Projectile_100mm_Frag',
-  'Projectile_125mm_Frag',
   'BMP2_2A42_AP',
   'BTR80_RUS_KPVT',
-  'Deployable_IED',
-  'Deployable_M112_C4Explosive',
-  'Razorwire_Dirty_2',
+  'TOW_Proj',
+  'S5_Proj2',
+  'Projectile_30mm_HE',
+  'Projectile_125mm_Frag',
 ];
 
 /**
@@ -126,7 +139,8 @@ const SHARED_ROUNDS_WITH_DIFFERENT_ICONS = [
 
 describe('weapon alias evidence (issue #174)', () => {
   const document = readFileSync(DOCUMENT, 'utf8');
-  const rows = parseEvidenceRows(document);
+  const clientDocument = readFileSync(CLIENT_DOCUMENT, 'utf8');
+  const rows = parseEvidenceRows(clientDocument);
   const documentedIds = rows.flatMap((row) => row.engineIds);
 
   it('has a row for every alias of the manifest', () => {
@@ -160,7 +174,7 @@ describe('weapon alias evidence (issue #174)', () => {
     }
   });
 
-  it('grounds each row in a display name or a HUD texture of the dump', () => {
+  it('grounds each row in a display name or a HUD texture of the client build', () => {
     for (const row of rows) {
       assert.ok(
         /"[^"]+"|HUD texture/.test(row.source),
@@ -169,7 +183,22 @@ describe('weapon alias evidence (issue #174)', () => {
     }
   });
 
-  it('rejects the name kind and any row whose source says the id is not in the dump', () => {
+  it('gives a `client` row the HUD texture of a blueprint and a `launcher` row the blueprints that fire the round', () => {
+    for (const row of rows) {
+      assert.ok(
+        /HUD texture `[^`]+`/.test(row.source),
+        `${row.engineIds[0]}: no HUD texture cited`,
+      );
+      if (row.kind === 'launcher') {
+        assert.ok(
+          /`BP_[^`]+`/.test(row.source),
+          `${row.engineIds[0]}: a launcher row names no firing blueprint`,
+        );
+      }
+    }
+  });
+
+  it('rejects the name kind and any row that rests on the name alone', () => {
     for (const row of rows) {
       assert.notEqual(
         row.kind,
@@ -177,14 +206,22 @@ describe('weapon alias evidence (issue #174)', () => {
         `${row.engineIds[0]}: a shared name is not a second source`,
       );
       assert.ok(
-        !/not in the dump/i.test(row.source),
-        `${row.engineIds[0]}: an id the dump lacks has no second source`,
+        !/not in the dump|name alone|shared name/i.test(row.source),
+        `${row.engineIds[0]}: the source rests on the name`,
       );
     }
   });
 
+  it('moved the ids the client settled from the excluded tables to evidence rows', () => {
+    const excluded = parseExcludedIds(document, clientDocument);
+    for (const id of SETTLED_BY_THE_CLIENT) {
+      assert.ok(documentedIds.includes(id), `${id} has no evidence row`);
+      assert.equal(excluded.includes(id), false, `${id} is documented as excluded and as aliased`);
+    }
+  });
+
   it('lists the ids removed for lack of evidence as excluded', () => {
-    const excluded = parseExcludedIds(document);
+    const excluded = parseExcludedIds(document, clientDocument);
     for (const id of REMOVED_FOR_LACK_OF_EVIDENCE) {
       assert.ok(excluded.includes(id), `${id} is not in the excluded table`);
       assert.equal(id in WEAPON_ALIASES, false, `${id} is aliased again`);
@@ -192,7 +229,7 @@ describe('weapon alias evidence (issue #174)', () => {
   });
 
   it('keeps a round shared by launchers with different icons out of the manifest', () => {
-    const excluded = parseExcludedIds(document);
+    const excluded = parseExcludedIds(document, clientDocument);
     for (const id of SHARED_ROUNDS_WITH_DIFFERENT_ICONS) {
       assert.ok(excluded.includes(id), `${id} is not in the excluded table`);
       assert.equal(id in WEAPON_ALIASES, false, `${id} is aliased again`);
@@ -212,7 +249,7 @@ describe('weapon alias evidence (issue #174)', () => {
   });
 
   it('keeps the ids without a second source out of the manifest', () => {
-    const excluded = parseExcludedIds(document);
+    const excluded = parseExcludedIds(document, clientDocument);
     assert.ok(excluded.length > 0, 'the excluded table is empty or unreadable');
     for (const id of excluded) {
       assert.equal(id in WEAPON_ALIASES, false, `${id} is aliased but documented as excluded`);

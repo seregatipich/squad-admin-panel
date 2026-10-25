@@ -249,7 +249,7 @@ describe('the frozen snapshot with the real matcher (issue #174)', () => {
     assert.equal(classes, 870);
     assert.equal(rows, 33_438);
     assert.deepEqual(report.totals.pawn, { classes: 302, rows: 14_791 });
-    assert.deepEqual(report.totals['no-icon'], { classes: 56, rows: 2_090 });
+    assert.deepEqual(report.totals['no-icon'], { classes: 46, rows: 1_865 });
   });
 
   it('resolves the imported CAF icons and the M4 M68 aliases, and no alias without a second source', () => {
@@ -259,33 +259,31 @@ describe('the frozen snapshot with the real matcher (issue #174)', () => {
     // then removed the four rounds that launchers with different icons share (M72A7_Rocket_Proj2 with the
     // HAR-66, the three RPG7 rounds; 14 + 152 + 34 + 32 = 232 rows), which leaves 7,763 rows. The 26 game HUD
     // textures imported for option C (#241) serve 28 classes (the aliases of "Alias evidence" and the classes
-    // named like their file) and add 2,012 rows: 9,775.
-    assert.deepEqual(report.totals.resolved, { classes: 144, rows: 9_775 });
-    assert.equal(report.metrics.m1, 9_775 / 18_647);
+    // named like their file) and add 2,012 rows: 9,775. The game client (build 26005399, #174) names the HUD
+    // texture of every weapon blueprint: 1,204 aliases, 387 resolving classes and 15,767 rows.
+    assert.deepEqual(report.totals.resolved, { classes: 387, rows: 15_767 });
+    assert.equal(report.metrics.m1, 15_767 / 18_647);
   });
 
   // Ratchet: these floors are today's values. A change that lowers one (a removed
   // icon or alias, a family rule that no longer matches) fails here; raise the
   // floor in the same change that improves coverage.
   it('does not let coverage drop below the recorded floors', () => {
-    assert.ok((report.metrics.m1 as number) >= 9_775 / 18_647, 'M1 dropped');
-    assert.ok((report.metrics.m2 as number) >= 144 / 568, 'M2 dropped');
-    assert.ok((report.metrics.m6 as number) >= 15_779 / 18_647, 'M6 dropped');
+    assert.ok((report.metrics.m1 as number) >= 15_767 / 18_647, 'M1 dropped');
+    assert.ok((report.metrics.m2 as number) >= 387 / 568, 'M2 dropped');
+    assert.ok((report.metrics.m6 as number) >= 16_585 / 18_647, 'M6 dropped');
   });
 
-  it('gives family glyphs to 260 of the gap classes and none to an intentionally iconless one', () => {
+  it('gives family glyphs to 55 of the gap classes and none to an intentionally iconless one', () => {
     assert.deepEqual(report.glyph, {
-      classes: 260,
-      rows: 6_004,
+      classes: 55,
+      rows: 818,
       byFamily: {
-        rifle: 3_116,
-        'vehicle-gun': 1_017,
-        launcher: 762,
-        sniper: 381,
-        smg: 121,
-        artillery: 263,
-        'machine-gun': 153,
-        grenade: 191,
+        'vehicle-gun': 267,
+        launcher: 423,
+        artillery: 45,
+        'machine-gun': 12,
+        grenade: 71,
       },
     });
     for (const row of report.classes) {
@@ -299,17 +297,18 @@ describe('the frozen snapshot with the real matcher (issue #174)', () => {
     const gaps = new Set(
       report.classes.filter((row) => row.kind === 'gap').map((row) => row.weapon),
     );
-    for (const weapon of ['BP_C6A1_DoorGun', 'BP_Kord_Tigr', 'BP_Mortarround4']) {
+    // A round that launchers with different HUD textures fire, a placeholder default of a generic base.
+    for (const weapon of ['BP_RPG7_Frag_Proj2', 'BP_35MM_Proj_QLZ87_HEDP', 'BP_C13Frag']) {
       assert.ok(gaps.has(weapon), `${weapon} must stay a gap`);
     }
   });
 
   it('prints a stable report', () => {
     const text = formatCoverageReport(report);
-    assert.match(text, /^M1 {2}rows, pawn classes excluded {6}52\.4 % {2}\(9,775 \/ 18,647\)$/m);
-    assert.match(text, /^M5 {2}ceiling of M1 +88\.8 %$/m);
-    assert.match(text, /^M6 {2}icon or family glyph +84\.6 % {2}\(15,779 \/ 18,647\)$/m);
-    assert.match(text, /^ {4}433 {5}417 {5}16 {4}6\.4 % {2}BP_QBZ191_Optic_QMK171A {2}\[rifle\]$/m);
+    assert.match(text, /^M1 {2}rows, pawn classes excluded {6}84\.6 % {2}\(15,767 \/ 18,647\)$/m);
+    assert.match(text, /^M5 {2}ceiling of M1 +90\.0 %$/m);
+    assert.match(text, /^M6 {2}icon or family glyph +88\.9 % {2}\(16,585 \/ 18,647\)$/m);
+    assert.match(text, /^ {4}152 {5}145 {6}7 {3}15\.0 % {2}BP_RPG7_Frag_Proj2 {2}\[launcher\]$/m);
   });
 });
 
@@ -318,7 +317,7 @@ describe('weapon-icon-coverage CLI', () => {
     const result = runCli(['--csv', FIXTURE, '--top', '2'], { DATABASE_URL: undefined });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /^Weapon icon coverage\n/);
-    assert.match(result.stdout, /\(9,775 \/ 18,647\)/);
+    assert.match(result.stdout, /\(15,767 \/ 18,647\)/);
     assert.match(result.stdout, /Top 2 classes without an icon/);
     assert.equal(result.stderr, '');
   });
