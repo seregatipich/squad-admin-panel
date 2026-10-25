@@ -17,7 +17,7 @@ Check the prefix format `[YYYY.MM.DD-HH.MM.SS:mmm][tick]Category: [Verbosity: ]m
 
 ## `player.connected` missing
 
-The `LogRedpointEOS` line arrived more than 2500 ms after `Join succeeded`, typically under heavy load. Compare timestamps: `docker compose logs worker-log-ingest --since 5m | grep -E 'Join succeeded|EOS Connection'`. If the window is consistently too tight, raise the join-correlation window in the `LogIngestor` construction in `src/index.ts`.
+Either the `LogSquad: PostLogin` line is missing, or it has no `steam:` id (an Epic-only player), or `Join succeeded` arrived more than 2500 ms after it, typically under heavy load. Compare timestamps and chain ids (the `[n]` after the time): `docker compose logs worker-log-ingest --since 5m | grep -E 'PostLogin|Join succeeded'`. If the window is consistently too tight, raise the join-correlation window in the `LogIngestor` construction in `src/index.ts`. `player.disconnected` has `steam_id64: null` by design: the game's disconnect line names only the EOS id.
 
 ## Useful commands
 

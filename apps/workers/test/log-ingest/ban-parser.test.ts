@@ -176,10 +176,10 @@ describe('LogIngestor ban lines', () => {
     const ing = ingestor();
 
     ing.ingest(PRELOGIN);
-    ing.ingest('[2026.10.17-09.15.31:000][112]LogNet: Join succeeded: Neighbour');
-    const events = ing.ingest(
-      '[2026.10.17-09.15.31:100][112]LogRedpointEOS: EOSNet VoiceChat EOS:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb Steam:76561198000000002',
+    ing.ingest(
+      '[2026.10.17-09.15.31:000][112]LogSquad: PostLogin: NewPlayer: BP_PlayerController_C /Game/Maps/X.X:PersistentLevel.BP_PlayerController_C_112 (IP: 203.0.113.9 | Online IDs: EOS: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb steam: 76561198000000002)',
     );
+    const events = ing.ingest('[2026.10.17-09.15.31:100][112]LogNet: Join succeeded: Neighbour');
 
     expect(events.map((event) => event.type)).toEqual(['player.connected']);
     expect(events[0]?.payload).toMatchObject({
