@@ -3,6 +3,7 @@ import {
   isPermissionKey,
   PERMISSION_CATEGORIES,
   PERMISSION_KEYS,
+  PERMISSION_REQUIREMENTS,
   PERMISSIONS,
   type PermissionDef,
 } from '../src/permissions.js';
@@ -98,6 +99,14 @@ describe('PERMISSIONS registry', () => {
     expect(byKey.get('trigger:view')?.unimplemented).toBeUndefined();
     expect(byKey.get('trigger:edit')?.unimplemented).toBeUndefined();
     expect(byKey.get('trigger:edit')?.dangerous).toBe(true);
+  });
+
+  // Lets an API token carry the combat_view role flag (#256); rbac.ts derives it from the flag.
+  it('exposes combat:view as an implemented events key gated by combat_view', () => {
+    const def = PERMISSIONS.find((p) => p.key === 'combat:view') as PermissionDef | undefined;
+    expect(def?.category).toBe('events');
+    expect(def?.unimplemented).toBeUndefined();
+    expect(PERMISSION_REQUIREMENTS['combat:view']).toEqual([{ flag: 'combat_view' }]);
   });
 
   it('PERMISSION_KEYS matches PERMISSIONS', () => {

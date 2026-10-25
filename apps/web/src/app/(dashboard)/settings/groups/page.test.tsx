@@ -24,6 +24,7 @@ interface RoleFixture {
   can_view_ips?: boolean;
   can_manage_infrastructure?: boolean;
   can_manage_media?: boolean;
+  combat_view?: boolean;
   explicit_permissions?: boolean;
   panel_permissions?: string[];
   etag?: string;
@@ -46,6 +47,7 @@ function makeRole(f: RoleFixture) {
     can_manage_integrations: false,
     can_manage_media: f.can_manage_media ?? false,
     can_handle_reports: false,
+    combat_view: f.combat_view ?? true,
     squad_permissions: f.squad_permissions,
     explicit_permissions: f.explicit_permissions ?? false,
     panel_permissions: f.panel_permissions ?? [],
@@ -901,6 +903,24 @@ describe('explicit panel permissions (#205)', () => {
     expect(
       within(infra.closest('li') as HTMLElement).getByText(/Может управлять инфраструктурой/),
     ).toBeInTheDocument();
+  });
+
+  it('greys out combat:view for a role without combat_view (#256)', async () => {
+    stubFetch({ roles: [intern({ explicit_permissions: true, combat_view: false })] });
+    render(<GroupsPage />);
+
+    const combat = await screen.findByRole('checkbox', { name: /Боевые данные/ });
+    expect(combat).toBeDisabled();
+    expect(
+      within(combat.closest('li') as HTMLElement).getByText(/Видит боевые данные/),
+    ).toBeInTheDocument();
+  });
+
+  it('enables combat:view for a role with combat_view (#256)', async () => {
+    stubFetch({ roles: [intern({ explicit_permissions: true })] });
+    render(<GroupsPage />);
+
+    expect(await screen.findByRole('checkbox', { name: /Боевые данные/ })).toBeEnabled();
   });
 
   it('enables a gated key once the role has what it needs', async () => {
