@@ -137,6 +137,8 @@ EOF" "$LOADED")"
 check deny "python patch of an issue body" "$(tool_input "python3 - /tmp/issue-5.md <<'EOF'
 print(1)
 EOF" "$LOADED")"
+check deny "python one-liner that rewrites an issue body" "$(tool_input "python3 -c \"open('/tmp/issue-5.md','w').write('x')\"" "$LOADED")"
+check allow "python that only measures an issue body" "$(tool_input "python3 -c \"print(len(open('/tmp/issue-5.md').read()))\"" "$LOADED")"
 check allow "reading the body into a file" "$(tool_input "gh issue view 5 --json body -q .body > /tmp/issue-5.md" "$LOADED")"
 check allow "grepping an issue file" "$(tool_input "grep -n token /tmp/issue-5.md" "$LOADED")"
 check allow "sed -i on a repository doc" "$(tool_input "sed -i 's/a/b/' docs/development/issue-writing.md" "$LOADED")"
@@ -159,6 +161,15 @@ check deny "short -F form is checked too" "$(tool_input "$NEW -t t -F $TMP/long-
 check allow "700 Cyrillic letters are 700 characters, not bytes" "$(tool_input "$NEW --title t --body-file $TMP/cyrillic.md" "$LOADED")"
 check deny "a new issue without the two sections" "$(tool_input "$NEW --title t --body-file $TMP/old-layout.md" "$LOADED")"
 check allow "editing an old issue without the sections" "$(tool_input "gh issue edit 5 --body-file $TMP/old-layout.md" "$LOADED")"
+# PreToolUse: a new issue body is at most 1,000 words outside <details>.
+words=$(printf 'w %.0s' $(seq 1 1001))
+printf '## Problem\nshort\n\n## Solution\nshort\n\n## Evidence\n%s\n' "$words" >"$TMP/wordy.md"
+printf '## Problem\nshort\n\n## Solution\nshort\n\n## Evidence\n<details>\n%s\n</details>\n' "$words" >"$TMP/raw-in-details.md"
+printf '## Problem\nshort\n\n## Solution\nshort\n\n## Executor brief\n```ts\n%s\n```\n' "$words" >"$TMP/code-in-fence.md"
+check allow "code in a fenced block does not count" "$(tool_input "$NEW --title t --body-file $TMP/code-in-fence.md" "$LOADED")"
+check deny "a new issue over 1,000 words" "$(tool_input "$NEW --title t --body-file $TMP/wordy.md" "$LOADED")"
+check allow "raw output in <details> does not count" "$(tool_input "$NEW --title t --body-file $TMP/raw-in-details.md" "$LOADED")"
+check allow "the word limit applies to new issues only" "$(tool_input "gh issue edit 5 --body-file $TMP/wordy.md" "$LOADED")"
 check allow "a comment body is not an issue body" "$(tool_input "gh issue comment 5 --body-file $TMP/long-problem.md" "$LOADED")"
 
 echo "issue-skill-hook: $PASS passed, $FAIL failed"

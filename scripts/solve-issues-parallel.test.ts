@@ -161,12 +161,12 @@ describe('buildTaskPrompt', () => {
     assert.ok(prompt.includes('handoff-evidence comment URL'));
   });
 
-  test('makes an executor brief the plan and stops on its stop-and-ask conditions', () => {
+  test('makes an executor brief the plan and stops on its stop conditions', () => {
     const prompt = buildTaskPrompt(issue, 'octo/repo', '/workspace/repo');
     assert.ok(prompt.includes('`## Executor brief`'));
     assert.ok(prompt.includes('docs/development/issue-writing.md'));
     assert.ok(prompt.includes('change only the files it lists'));
-    assert.ok(prompt.includes('stop-and-ask conditions'));
+    assert.ok(prompt.includes('stop conditions'));
     assert.ok(prompt.includes('do not improvise: push nothing'));
   });
 

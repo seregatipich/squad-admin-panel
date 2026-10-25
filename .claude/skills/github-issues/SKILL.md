@@ -5,50 +5,53 @@ description: "Files, updates, fixes and closes GitHub issues in squad-admin-pane
 
 # GitHub issues
 
-Rules revision: 2026-10-23.4
+Rules revision: 2026-10-25.1
 
-The rules are in [`docs/development/issue-writing.md`](../../../docs/development/issue-writing.md); closing comments are in [`docs/development/completion-evidence.md`](../../../docs/development/completion-evidence.md). Read the section for your action before acting. In an older worktree, read them from `origin/dev` (`git show origin/dev:<path>`).
+Read only the section for your action, from [`issue-writing.md`](../../../docs/development/issue-writing.md) or [`completion-evidence.md`](../../../docs/development/completion-evidence.md). In an older worktree, read them with `git show origin/dev:<path>`.
 
 | Action | Section |
 |---|---|
-| File an issue | issue-writing: Before filing, Layout (Problem and Solution, 750 characters each), Executor brief |
-| Add to or correct an issue | issue-writing: Updating |
-| Fix an issue | issue-writing: Working on an issue, Findings along the way |
-| Close, duplicate, not planned | issue-writing: Closing; completion-evidence: the five parts |
-| Hand off from a parallel wave, or close a wave out | completion-evidence: Parallel-wave handoff, Close-out audit |
+| File | issue-writing: Before filing, Layout, Executor brief |
+| Add to or correct | issue-writing: Updating |
+| Fix | issue-writing: Working on an issue, Findings along the way |
+| Close, duplicate, not planned | issue-writing: Closing; completion-evidence: completion evidence |
+| Parallel wave: hand off or close out | completion-evidence: Parallel-wave handoff, Close-out audit |
 | Revert or regression | issue-writing: Reopening |
 | Many issues at once | [`solve-issues-parallel.md`](../../../docs/development/solve-issues-parallel.md) |
 
-## What the owner's words mean
+## Rules that are broken most often
 
-- **«Закрой» / «закрой все задачи»:** finish the work, then close each issue with evidence. Never close unfinished work, and never reword an acceptance criterion to make it fit.
+1. A finding in the area of the task is fixed in the task, not filed and left open.
+2. A new issue is short: Problem and Solution at most 750 characters each, at most 1,000 words of prose (code and `<details>` do not count). Each explanation appears once.
+3. Bodies and comments are edited with the Edit or Write tool, never `sed -i`, a heredoc or Python.
+4. An acceptance criterion is never reworded to fit the result; a missed one stays failed.
+5. Closed only with the `Completion evidence — 100% verified` comment, after `verify-done.sh --wait` passes. Commits say `Refs #<n>`.
+6. No steps that change production, and no probing of production game servers.
+
+## The owner's words
+
+- **«Закрой»:** finish the work, then close with evidence.
 - **«Заведи» / «занеси»:** file every finding now, without asking which ones.
-- **«Сделай все», «разрешаю»:** do the work. They do not approve changing a criterion; that needs the owner's own words with the new text.
+- **«Сделай все», «разрешаю»:** do the work. Changing a criterion needs the owner's own words with the new text.
 
-## Talking to the owner
+## Reply to the owner
 
-The owner reads results, not process. Write replies in plain Russian about what changed in the panel or on the servers. Do not use words from these rules in the reply: «критерий», «доказать», «доказательство», «независимый», «executor brief», «handoff», «под-issue», «фикстура», «stop-and-ask». Name an issue by its number and what it is about.
+Plain Russian about what changed in the panel or on the servers, and «Нужно от тебя» only for what only the owner can do. No list of what is left, and none of these words: «критерий», «доказать», «независимый», «executor brief», «handoff», «под-issue», «фикстура».
 
-Bad:
-> #247 — новый под-issue. Туда вынесены два пункта #211, которые можно доказать только будущими прогонами; критерий 2 агент сузил.
+> Bad: #247 — новый под-issue, туда вынесены пункты #211, которые можно доказать только будущими прогонами.
+> Good: #211 закрыт: CI 20 раз подряд прошёл без падений. Следующие 20 прогонов проверяет ежедневный запуск, отчёт придёт в #247.
 
-Good:
-> #211 закрыт: CI 20 раз подряд прошёл без падений. Проверку на следующих 20 прогонах я поставил на ежедневный запуск, отчёт придёт в #247.
+## Delegating
 
-The reply has two parts: what was done, with links and numbers, and «Нужно от тебя» for what only the owner can do. There is no list of what is left: do it, or give it to an agent.
-
-## Delegating issue work
-
-The agent's prompt says to load this skill, never narrows these rules, and asks for a final message that starts with `STATUS: DONE` or `STATUS: BLOCKED`. Before spawning agents, pull the checkout if `origin/dev` changed `.claude/skills` or `docs/development`. Check one piece of evidence of every DONE yourself, and remove every blocker an agent can remove. A refusal that cites a rule is resolved, never overridden.
+The prompt tells the agent to load this skill and never narrows these rules. Pull the checkout first if `origin/dev` changed `.claude/skills` or `docs/development`. Check one piece of evidence of every `STATUS: DONE` yourself; remove every blocker an agent can remove; resolve, never override, a refusal that cites a rule.
 
 ## Commands
 
 ```bash
-gh issue view <n> --repo <owner/repo> --json title,body,state,labels,comments
-gh issue view <n> --repo <owner/repo> --json body -q .body > /tmp/issue-<n>.md   # edit with the Edit tool
-gh issue edit <n> --repo <owner/repo> --body-file /tmp/issue-<n>.md               # then read the body back
-gh issue comment <n> --repo <owner/repo> --body-file /tmp/comment-<n>.md
-gh issue edit <parent> --repo <owner/repo> --add-sub-issue <child>
+gh issue view <n> --json title,body,state,labels,comments
+gh issue view <n> --json body -q .body > /tmp/issue-<n>.md        # edit with the Edit tool
+gh issue edit <n> --body-file /tmp/issue-<n>.md                    # then read the body back
+gh issue comment <n> --body-file /tmp/comment-<n>.md
 ```
 
-Write bodies and comments with the Write or Edit tool. The issue hook blocks `sed -i`, heredocs and Python on these files, and blocks issue writes when this skill was loaded at an older revision than the checkout's (reload it). Pass `--repo` outside the clone. Never probe production game servers for evidence.
+Add `--repo <owner/repo>` outside the clone. The issue hook blocks writes when this skill was loaded at an older revision than the checkout's: load it again.
