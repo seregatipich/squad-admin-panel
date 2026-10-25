@@ -260,11 +260,11 @@ export type UnbanPlayerResult =
       removedLines: string[];
       reload: ReloadOutcome;
       /**
-       * Whether the game now enforces the file without the line: `true` when a line was removed
-       * and `AdminReloadServerConfig` was accepted, `false` when a line was removed but the game
-       * was not told to reload (server stopped, no RCON credentials, RCON failure), so it may keep
-       * the ban in memory until it re-reads the file. `null` when no file edit was made (a
-       * ledger-only revert), where the panel cannot tell.
+       * Whether the running game already enforces the file without the line: `false` when a line
+       * was removed, because the game reads `Bans.cfg` only at server start and at each match
+       * start and `AdminReloadServerConfig` does not re-read it, so it keeps the ban in memory
+       * until then. `null` when no file edit was made (a ledger-only revert), where the panel
+       * cannot tell. Never `true`: the panel has no signal that the game dropped the ban.
        */
       unbannedInGame: boolean | null;
       /** Set when no `Bans.cfg` line was removed and the ledger alone was reverted. */
@@ -565,7 +565,7 @@ export async function unbanPlayerOnServer(
     revertedActionIds,
     removedLines: removed,
     reload,
-    unbannedInGame: removed.length > 0 ? reload.applied : null,
+    unbannedInGame: removed.length > 0 ? false : null,
     ledgerOnlyReason,
   };
 }
@@ -828,10 +828,9 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
    * `unban` row and event publish. Answers `409 bans_cfg_conflict` when a
    * concurrent editor kept winning the read-verify-write race.
    *
-   * The 200 body carries `unbanned_in_game`: `true`/`false` when a line was removed (whether the
-   * reload command was accepted, `reload.applied`), `null` when no file edit was made. The game
-   * re-reads `Bans.cfg` only at server start and at each match start, so a boolean never means
-   * the running game already dropped the ban.
+   * The 200 body carries `unbanned_in_game`: `false` when a line was removed (the game reads
+   * `Bans.cfg` only at server start and at each match start, so it never means the running game
+   * already dropped the ban), `null` when no file edit was made.
    */
   fast.post(
     '/api/v1/moderation-actions/:id/revert',

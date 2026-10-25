@@ -531,6 +531,48 @@ describe('PUT /api/v1/servers/:id/configs/:name gates reload on hot_reload (CFG-
       fake.close();
     }
   });
+
+  // The game reads these two files at server start and at each match start, never on
+  // AdminReloadServerConfig (docs/operations/remote-lists.md, #264).
+  it.each([
+    ['RemoteBanListHosts.cfg', 'https://example.test/bans.txt'],
+    ['Bans.cfg', 'Admin=76561198000000001:0 //created by the panel'],
+  ])(
+    'does NOT fire RCON for %s (read at match start), returns reason=not_hot_reload',
+    async (name, content) => {
+      const cookie = await login();
+      const id = await createServer(cookie);
+      await h.db
+        .update(servers)
+        .set({ status: 'running', updatedAt: new Date() })
+        .where(eq(servers.id, id));
+      const fake = await startFakeRcon();
+      try {
+        await h.db
+          .update(serverCredentials)
+          .set({ rconHost: '127.0.0.1', rconPort: fake.port })
+          .where(eq(serverCredentials.serverId, id));
+
+        const resp = await h.app.inject({
+          method: 'PUT',
+          url: `/api/v1/servers/${id}/configs/${name}`,
+          headers: { cookie },
+          payload: { content },
+        });
+        expect(resp.statusCode).toBe(200);
+        const body = resp.json<{
+          behavior: string;
+          reload: { applied: boolean; reason?: string };
+        }>();
+        expect(body.behavior).toBe('rotation');
+        expect(body.reload.applied).toBe(false);
+        expect(body.reload.reason).toBe('not_hot_reload');
+        expect(fake.receivedCommands).toHaveLength(0);
+      } finally {
+        fake.close();
+      }
+    },
+  );
 });
 
 describe('PUT /api/v1/servers/:id/configs/:name', () => {

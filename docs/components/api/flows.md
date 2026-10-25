@@ -89,8 +89,8 @@ audit: config.write with before/after sha256 (content never recorded; Rcon.cfg h
 
 | Class | Files | After step 3 |
 |---|---|---|
-| `hot_reload` | `Admins.cfg`, `Bans.cfg`, `RemoteAdminListHosts.cfg`, `RemoteBanListHosts.cfg` | RCON `AdminReloadServerConfig`, so Squad re-reads live. |
-| `rotation` | `LayerRotation.cfg`, `LevelRotation.cfg`, `Excluded{Layers,Levels,Factions}.cfg`, `LayerVoting{,LowPlayers,Night}.cfg`, `VoteConfig.cfg` | Applies from the next match; no RCON; UI shows a "next match" hint. |
+| `hot_reload` | `Admins.cfg`, `RemoteAdminListHosts.cfg` | RCON `AdminReloadServerConfig`, so Squad re-reads live. |
+| `rotation` | `LayerRotation.cfg`, `LevelRotation.cfg`, `Excluded{Layers,Levels,Factions}.cfg`, `LayerVoting{,LowPlayers,Night}.cfg`, `VoteConfig.cfg`, `Bans.cfg`, `RemoteBanListHosts.cfg` | Applies from the next match; no RCON; UI shows a "next match" hint. The game reads the two ban files only at server start and at each match start ([remote-lists.md](../../operations/remote-lists.md), #264). |
 | `requires_restart` | `CustomOptions.cfg`, `License.cfg`, `MOTD.cfg`, `Rcon.cfg`, `Server.cfg`, `ServerMessages.cfg` | Squad cached the old values at boot; no RCON; the editor offers "Рестарт сервера" (needs `server:restart`). |
 
 **Failure modes.**

@@ -222,7 +222,7 @@ Run on the Training server only (game v10.6.2), empty of players throughout (`Li
 | Shape of lines the game wrote itself | 17 lines, all `N/A Banned:<32-hex EOS id>:<unix expiry> //Automatic Teamkill Kick`: EOS ids only, no SteamID64, `N/A` as the admin name. The game **appends without de-duplicating**: 17 lines carry 15 distinct ids (one id three times), so an unban has to remove every line of the id. |
 | Can RCON ban an id that is not connected? | No. `AdminBan "<EOS id>"`, `AdminBan "<SteamID64>"`, `AdminBan "<unknown name>"` and `AdminKick "<EOS id>"` answer `ERROR: Unable to find player with name or id (<arg>)`; `AdminBanById 99` answers `ERROR: Unable to find player with id (99)`. No log line and no `Bans.cfg` change. The panel's offline-player ban therefore depends on the game finding the player. |
 | Is there an RCON unban? | No. `ListCommands` has no unban command and `ShowCommandInfo AdminUnban` / `AdminUnbanById` answer `ERROR: ... is not a valid admin command`. Removing the line is the only way to unban a `Bans.cfg` entry. |
-| When is a changed `RemoteBanListHosts.cfg` applied? | At the next **match start**, with no restart: a URL appended to the file was fetched at the following `AdminRestartMatch` (`Remote Ban List: <url> Received`, `Loaded 0 Unique Bans` for a refused connection, logged as a `LogHttp` warning `ConnectionError`). `AdminReloadServerConfig` does not read the file, although the panel's `HOT_RELOAD_FILES` lists it. |
+| When is a changed `RemoteBanListHosts.cfg` applied? | At the next **match start**, with no restart: a URL appended to the file was fetched at the following `AdminRestartMatch` (`Remote Ban List: <url> Received`, `Loaded 0 Unique Bans` for a refused connection, logged as a `LogHttp` warning `ConnectionError`). `AdminReloadServerConfig` does not read the file, so the panel classes it as `rotation` (no reload sent, #264). |
 
 **Still open after the connected-player run and the panel-driven checks** (see the next sections for what they settled)
 
@@ -231,7 +231,7 @@ Run on the Training server only (game v10.6.2), empty of players throughout (`Li
 
 **Consequences for the panel**
 
-- `AdminReloadServerConfig` after a `Bans.cfg` write does not apply the change. The effect comes at the next match start, where the game drops the in-memory ban of a removed line (verified on Training with a connected player, no server restart). The `unbanned_in_game: true` answer of the revert route and the `reload.applied` flag of a `Bans.cfg` write are weaker than their names suggest.
+- `AdminReloadServerConfig` after a `Bans.cfg` write does not apply the change. The effect comes at the next match start, where the game drops the in-memory ban of a removed line (verified on Training with a connected player, no server restart). The panel therefore classes `Bans.cfg` as `rotation` (a save sends no reload, `reload.reason` is `not_hot_reload`) and the revert route answers `unbanned_in_game: false` whenever a line was removed, never `true` (#264).
 - A ban made by the game from `AdminBan` is enforced by EOS id and is lifted by removing every `Bans.cfg` line of that id and waiting for the next match start; do not tell the operator the player is free earlier.
 - Do not use `AdminEndMatch` to trigger a match start on an empty server: Training stayed in `Match ended` with no map change for minutes. `AdminRestartMatch` starts a match at once.
 - Tooling that must observe a ban has the `ADMIN COMMAND` line of `AdminBan` and the `PreLogin` line of a refused join; nothing in the log shows a hand edit.

@@ -705,8 +705,8 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
     expect(h.bridge.files.get(bansCfgPath(serverId))?.toString('utf-8')).toBe(unrelatedContent);
   });
 
-  // The file edit is only enforced once the game re-reads it. A stopped server (or a failed RCON
-  // reload) leaves the ban live in memory, so the response must not read as a plain success.
+  // The game re-reads Bans.cfg only at server start and at each match start, so a line removal is
+  // never enforced immediately and the response must not read as a plain success.
   describe('whether the game was told to reload the ban list', () => {
     async function revertSeededBan(steamId: bigint, name: string) {
       const targetId = await seedPlayer(steamId, name);
@@ -745,36 +745,24 @@ describe('POST /api/v1/moderation-actions/:id/revert', () => {
         reload: { applied: boolean; reason?: string };
       };
       expect(body.removed_lines).toBe(1);
-      expect(body.reload).toMatchObject({ applied: false, reason: 'not_running' });
+      expect(body.reload).toMatchObject({ applied: false, reason: 'not_hot_reload' });
       expect(body.unbanned_in_game).toBe(false);
       await assertAuditRow(h, { action: 'moderation.revert', resource: 'player', targetId });
     });
 
-    it('reports unbanned_in_game false when the RCON reload fails', async () => {
-      await h.db.update(servers).set({ status: 'running' }).where(eq(servers.id, serverId));
-      vi.mocked(sendRconCommandViaWorker).mockResolvedValue({
-        attempted: true,
-        ok: false,
-        reason: 'timeout',
-      } as WorkerRconCommandOutcome);
-
-      const { res } = await revertSeededBan(testSteamId(977205), 'RconFailedTarget');
-
-      expect(res.statusCode).toBe(200);
-      const body = res.json() as { unbanned_in_game: boolean | null; reload: { reason?: string } };
-      expect(body.reload.reason).toBe('rcon_failed');
-      expect(body.unbanned_in_game).toBe(false);
-    });
-
-    it('reports unbanned_in_game true once the game accepted the reload', async () => {
+    it('reports unbanned_in_game false even with a reachable RCON: Bans.cfg is read at match start (#264)', async () => {
       await h.db.update(servers).set({ status: 'running' }).where(eq(servers.id, serverId));
 
       const { res } = await revertSeededBan(testSteamId(977206), 'ReloadedTarget');
 
       expect(res.statusCode).toBe(200);
-      const body = res.json() as { unbanned_in_game: boolean | null; reload: { applied: boolean } };
-      expect(body.reload.applied).toBe(true);
-      expect(body.unbanned_in_game).toBe(true);
+      const body = res.json() as {
+        unbanned_in_game: boolean | null;
+        reload: { applied: boolean; reason?: string };
+      };
+      expect(body.reload).toMatchObject({ applied: false, reason: 'not_hot_reload' });
+      expect(body.unbanned_in_game).toBe(false);
+      expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
     });
   });
 
