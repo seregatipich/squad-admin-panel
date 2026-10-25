@@ -1,9 +1,8 @@
-import { playerNameHistory, players, sessions as sessionsTable } from '@squad/db/schema';
+import { playerNameHistory, players, roles, sessions as sessionsTable } from '@squad/db/schema';
 import { and, desc, eq, gt } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { loadEconomySettings } from '../lib/economy-settings.js';
 import { requestUser } from '../lib/request-user.js';
 import { revokeAllForPlayer, revokeSession, tokenIdFromToken } from '../lib/sessions.js';
 import { HOST_COOKIE_ATTRIBUTES, SESSION_COOKIE } from '../plugins/auth.js';
@@ -29,7 +28,6 @@ const meResponse = z.object({
   squad_permissions: z.array(z.string()).describe('Live-Squad permissions of the role.'),
   can_manage_ban_sources: z.boolean(),
   can_manage_clans: z.boolean(),
-  can_manage_economy: z.boolean(),
   can_handle_reports: z.boolean(),
   can_manage_media: z
     .boolean()
@@ -37,7 +35,6 @@ const meResponse = z.object({
   combat_view: z
     .boolean()
     .describe('Role flag `combat_view`: may read combat events, teamkills and vehicle stats.'),
-  economy_enabled: z.boolean(),
 });
 
 const authRoutes: FastifyPluginAsync = async (app) => {
@@ -75,8 +72,6 @@ const authRoutes: FastifyPluginAsync = async (app) => {
     { schema: { response: { 200: meResponse } }, config: { audit: false, selfService: true } },
     async (req) => {
       const user = requestUser(req);
-      // The web nav hides economy-gated pages on this flag.
-      const economyRow = await loadEconomySettings(app.db);
       return {
         player_id: user.playerId,
         steam_id64: user.steamId64 ? String(user.steamId64) : null,
@@ -86,14 +81,41 @@ const authRoutes: FastifyPluginAsync = async (app) => {
         squad_permissions: Array.from(user.permissions.squadPermissions),
         can_manage_ban_sources: user.permissions.canManageBanSources,
         can_manage_clans: user.permissions.canManageClans,
-        can_manage_economy: user.permissions.canManageEconomy,
         can_handle_reports: user.permissions.canHandleReports,
         // The media settings switch is disabled up front without it.
         can_manage_media: user.permissions.canManageMedia,
         // Combat routes gate on this role flag, not a catalogue key; the player card skips its combat tabs
         // (and their requests) without it.
         combat_view: user.permissions.combatView,
-        economy_enabled: economyRow?.economyEnabled ?? false,
+      };
+    },
+  );
+
+  /**
+   * The caller's own role and when it runs out, for the self-service «Мой VIP» page (#252). A
+   * separate route rather than fields of
+   * `/api/v1/me`, which every page render reads from the auth cache without a query.
+   * `selfService`: the response is the session's own player only.
+   */
+  fast.get(
+    '/api/v1/me/role',
+    { config: { audit: false, selfService: true } },
+    async (req, reply) => {
+      const [row] = await app.db
+        .select({
+          roleId: players.roleId,
+          roleName: roles.name,
+          roleExpiresAt: players.roleExpiresAt,
+        })
+        .from(players)
+        .leftJoin(roles, eq(roles.id, players.roleId))
+        .where(eq(players.id, requestUser(req).playerId))
+        .limit(1);
+      if (!row) return reply.code(404).send({ error: 'player_not_found' });
+      return {
+        role_id: row.roleId,
+        role_name: row.roleName,
+        role_expires_at: row.roleExpiresAt?.toISOString() ?? null,
       };
     },
   );

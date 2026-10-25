@@ -49,14 +49,7 @@ interface Section {
  * from `PLAYER_SEARCH_MIN_LENGTH` characters) or a server (fetched once, filtered client-side).
  * The window is a {@link Modal} (native `<dialog>`): Tab stays inside, Escape/backdrop closes, focus returns to the opener.
  */
-export function CommandPalette({
-  permissions,
-  economyEnabled = false,
-}: {
-  permissions: string[];
-  /** Pages with `requiresEconomy` are hidden while false. */
-  economyEnabled?: boolean;
-}) {
+export function CommandPalette({ permissions }: { permissions: string[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -129,12 +122,9 @@ export function CommandPalette({
   }, [open, query]);
 
   const sections: Section[] = useMemo(() => {
-    const pageResults: PaletteResult[] = filterPageResults(
-      NAV_GROUPS,
-      permissions,
-      query,
-      economyEnabled,
-    ).map((item) => ({ kind: 'page', ...item }));
+    const pageResults: PaletteResult[] = filterPageResults(NAV_GROUPS, permissions, query).map(
+      (item) => ({ kind: 'page', ...item }),
+    );
     const playerResults: PaletteResult[] = players.map((player) => ({
       kind: 'player',
       ...player,
@@ -148,7 +138,7 @@ export function CommandPalette({
       { title: 'Игроки', results: playerResults },
       { title: 'Серверы', results: serverResults },
     ].filter((section) => section.results.length > 0);
-  }, [permissions, economyEnabled, query, players, servers]);
+  }, [permissions, query, players, servers]);
 
   const flatResults = useMemo(() => sections.flatMap((section) => section.results), [sections]);
 

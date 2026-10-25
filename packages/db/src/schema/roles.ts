@@ -15,7 +15,6 @@ export const roles = pgTable(
     canManageBanSources: boolean('can_manage_ban_sources').notNull().default(false),
     canManageIntegrations: boolean('can_manage_integrations').notNull().default(false),
     canManageClans: boolean('can_manage_clans').notNull().default(false),
-    canManageEconomy: boolean('can_manage_economy').notNull().default(false),
     canManageMedia: boolean('can_manage_media').notNull().default(false),
     canHandleReports: boolean('can_handle_reports').notNull().default(false),
     canManageInfrastructure: boolean('can_manage_infrastructure').notNull().default(false),

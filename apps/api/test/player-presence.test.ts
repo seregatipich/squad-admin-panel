@@ -76,7 +76,6 @@ interface PresenceResponse {
     queue_seconds: number;
     seed_seconds: number;
   };
-  bonus: { formula: string; value_seconds: number };
   by_server: Array<{
     server_id: string;
     server_name: string | null;
@@ -154,7 +153,7 @@ describeIfDb('player presence API (PRES-4)', () => {
     expect(res.json()).toMatchObject({ error: 'unauthenticated' });
   });
 
-  it('computes totals, the default bonus, per-server breakdown and calendar sessions (AC)', async () => {
+  it('computes totals, per-server breakdown and calendar sessions (AC)', async () => {
     const serverA = await seedServer(h.db, 'PresenceEU');
     const serverB = await seedServer(h.db, 'PresenceUS');
     const player = await seedPlayer(h.db, { name: 'PresencePlayer' });
@@ -215,8 +214,6 @@ describeIfDb('player presence API (PRES-4)', () => {
       queue_seconds: 0,
       seed_seconds: 0,
     });
-    expect(body.bonus.formula).toBe('online + 2×boost');
-    expect(body.bonus.value_seconds).toBe(7200 + 2 * 1800);
 
     const byServer = new Map(body.by_server.map((row) => [row.server_id, row]));
     expect(byServer.get(serverA)).toMatchObject({
@@ -267,8 +264,6 @@ describeIfDb('player presence API (PRES-4)', () => {
     expect(body.by_server).toEqual([
       expect.objectContaining({ server_id: server, seed_seconds: 7440, session_count: 1 }),
     ]);
-    // Seeding has its own reward track; it must not inflate the online bonus.
-    expect(body.bonus.value_seconds).toBe(0);
   });
 
   it('excludes sessions outside the 7-day calendar window (AC)', async () => {
@@ -344,7 +339,6 @@ describeIfDb('player presence API (PRES-4)', () => {
     });
     expect(body.by_server).toEqual([]);
     expect(body.sessions).toEqual([]);
-    expect(body.bonus.value_seconds).toBe(0);
   });
 });
 

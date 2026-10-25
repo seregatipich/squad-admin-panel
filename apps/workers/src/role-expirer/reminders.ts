@@ -2,20 +2,19 @@ import type { DatabaseClient } from '@squad/db';
 import {
   alertEvents,
   type ExpiryNotificationRecipient,
-  economySettings,
   expiryNotifications,
   players,
   ROLE_EXPIRY_ALERT_RULE_ID,
+  ROLE_EXPIRY_DEFAULT_WINDOWS_DAYS,
+  roleExpirySettings,
   roles,
 } from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
-import { and, asc, eq, gt, isNotNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, lte } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { publishAlertFrame } from './system-events.js';
-import { roleRenewedBySubscription } from './tick.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const DEFAULT_WINDOWS_DAYS = [7, 3, 1];
 const WINDOW_DAYS_MIN = 1;
 const WINDOW_DAYS_MAX = 90;
 
@@ -98,8 +97,8 @@ function normalizeWindows(windows: number[]): number[] {
  * time by `can_assign_roles`), plus a pending `player` dedup row that log-ingest
  * turns into a one-shot in-game AdminWarn on the player's next connect. Re-runs
  * are no-ops (dedup claim conflicts); a renewed grant re-arms mechanically
- * because `expires_at` is part of the dedup key. A grant an active VIP
- * subscription is about to renew is not reminded about.
+ * because `expires_at` is part of the dedup key. The windows come from
+ * `role_expiry_settings` (edited at `/api/v1/settings/role-expiry`).
  *
  * Each grant is isolated: a failure is reported as
  * `role_expirer.reminder_failed` and the remaining grants still run. When the
@@ -237,22 +236,22 @@ async function releaseAdminAlert(
   });
 }
 
+/**
+ * Reads the reminder windows from the `role_expiry_settings` singleton.
+ *
+ * @returns The configured windows, or the defaults while the row is missing.
+ */
 async function loadReminderWindows(db: DatabaseClient): Promise<number[]> {
   const rows = await db
-    .select({ windows: economySettings.vipExpiryWindowsDays })
-    .from(economySettings)
-    .where(eq(economySettings.id, 1))
+    .select({ windows: roleExpirySettings.windowsDays })
+    .from(roleExpirySettings)
+    .where(eq(roleExpirySettings.id, 1))
     .limit(1);
   const windows = rows[0]?.windows;
-  return Array.isArray(windows) ? windows : DEFAULT_WINDOWS_DAYS;
+  return Array.isArray(windows) ? windows : [...ROLE_EXPIRY_DEFAULT_WINDOWS_DAYS];
 }
 
-/**
- * Time-limited grants expiring within `maxWindowDays`, soonest first. Grants
- * an active VIP subscription is about to renew are excluded exactly as the
- * expiry tick excludes them (`roleRenewedBySubscription`): reminding a
- * subscriber whose role renews automatically would be wrong every period.
- */
+/** Time-limited grants expiring within `maxWindowDays`, soonest first. */
 async function findExpiringGrants(
   db: DatabaseClient,
   now: Date,
@@ -276,7 +275,6 @@ async function findExpiringGrants(
         isNotNull(players.roleExpiresAt),
         gt(players.roleExpiresAt, now),
         lte(players.roleExpiresAt, horizon),
-        sql`NOT ${roleRenewedBySubscription()}`,
       ),
     )
     .orderBy(asc(players.roleExpiresAt))

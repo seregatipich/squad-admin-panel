@@ -14,7 +14,6 @@ const SETTINGS_COLUMNS: NavItem[] =
 /**
  * Витрина раздела настроек: собственный экран для `/settings` и место, куда возвращает `PageHeader backHref`.
  * Права те же, что у меню (`permission` — ключ из `GET /api/v1/me`); недоступная страница не показывается.
- * Ни один пункт не зависит от модуля экономики, поэтому фильтр по `requiresEconomy` не нужен.
  */
 export default function SettingsIndexPage() {
   const { me } = useMe();

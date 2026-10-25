@@ -157,12 +157,13 @@ const COMBAT_EVENTS_TABLE: DefaultBackedMonthlyTable = {
  * SQL files assumed was never installed), and migration 0117 gave each a
  * DEFAULT partition. Nothing is dropped by default: `chat_messages` and
  * `combat_events` have an opt-in window (`CHAT_MESSAGES_RETENTION_MONTHS`,
- * `COMBAT_EVENTS_RETENTION_MONTHS`), the bonus ledger none. `events` and
- * `player_sessions` use the same rotation from their own steps.
+ * `COMBAT_EVENTS_RETENTION_MONTHS`). `events` and `player_sessions` use the
+ * same rotation from their own steps. A table of a retired feature (#252) is
+ * no longer rotated: nothing writes it, and a rollback's inserts land in its
+ * DEFAULT partition.
  */
 export const DEFAULT_BACKED_MONTHLY_TABLES: readonly DefaultBackedMonthlyTable[] = [
   CHAT_MESSAGES_TABLE,
-  { name: 'bonus_transactions', keyColumn: 'created_at' },
   COMBAT_EVENTS_TABLE,
 ];
 
@@ -170,10 +171,8 @@ export const DEFAULT_BACKED_MONTHLY_TABLES: readonly DefaultBackedMonthlyTable[]
  * Ensures the current month and {@link MONTHS_AHEAD} months ahead have
  * partitions of a DEFAULT-backed monthly table (issue #6).
  *
- * Without them `chat_messages` and `bonus_transactions` reject every insert
- * past the migration-created window ("no partition of relation … found for
- * row"), taking the chat log, bonus accruals, manual adjustments and VIP grants
- * down, and `combat_events` piles every row into its DEFAULT partition.
+ * Without them every row past the migration-created window lands in the
+ * DEFAULT partition, where it later blocks creating that month's partition.
  *
  * Postgres refuses to add a partition whose range the DEFAULT partition still
  * holds rows for, so a missing month is built as a plain table, receives the

@@ -1,5 +1,5 @@
 import type { DatabaseClient } from '@squad/db';
-import { players, rolePermissions, roleSquadPermissions, roles, vipTiers } from '@squad/db/schema';
+import { players, rolePermissions, roleSquadPermissions, roles } from '@squad/db/schema';
 import {
   isAdminsCfgSafeRoleName,
   isPermissionKey,
@@ -79,7 +79,6 @@ const createBody = z.object({
   can_manage_ban_sources: z.boolean().default(false),
   can_manage_integrations: z.boolean().default(false),
   can_manage_clans: z.boolean().default(false),
-  can_manage_economy: z.boolean().default(false),
   can_manage_media: z.boolean().default(false),
   can_handle_reports: z.boolean().default(false),
   can_manage_infrastructure: z.boolean().default(false),
@@ -99,7 +98,6 @@ const updateBody = z.object({
   can_manage_ban_sources: z.boolean().optional(),
   can_manage_integrations: z.boolean().optional(),
   can_manage_clans: z.boolean().optional(),
-  can_manage_economy: z.boolean().optional(),
   can_manage_media: z.boolean().optional(),
   can_handle_reports: z.boolean().optional(),
   can_manage_infrastructure: z.boolean().optional(),
@@ -126,7 +124,6 @@ interface RoleWithCount {
   can_manage_ban_sources: boolean;
   can_manage_integrations: boolean;
   can_manage_clans: boolean;
-  can_manage_economy: boolean;
   can_manage_media: boolean;
   can_handle_reports: boolean;
   can_manage_infrastructure: boolean;
@@ -154,7 +151,6 @@ const ROLE_FLAG_COLUMNS = [
   'can_manage_ban_sources',
   'can_manage_integrations',
   'can_manage_clans',
-  'can_manage_economy',
   'can_manage_media',
   'can_handle_reports',
   'can_manage_infrastructure',
@@ -195,7 +191,7 @@ async function listRolesWithCounts(
     SELECT r.id, r.name, r.color, r.description, r.is_system_role,
       r.panel_access, r.can_view_ips, r.can_assign_roles, r.can_edit_roles,
       r.can_manage_ban_sources, r.can_manage_integrations, r.can_manage_clans,
-      r.can_manage_economy, r.can_manage_media, r.can_handle_reports,
+      r.can_manage_media, r.can_handle_reports,
       r.can_manage_infrastructure, r.combat_view, r.explicit_permissions,
       COALESCE(
         (SELECT array_agg(rsp.squad_permission_key ORDER BY rsp.squad_permission_key)
@@ -236,7 +232,6 @@ type PanelGatedFlags = Partial<
     | 'can_manage_ban_sources'
     | 'can_manage_integrations'
     | 'can_manage_clans'
-    | 'can_manage_economy'
     | 'can_manage_media'
     | 'can_handle_reports'
     | 'can_manage_infrastructure',
@@ -266,7 +261,6 @@ function ensureFlagDependency(flags: { panel_access?: boolean } & PanelGatedFlag
     flags.can_manage_ban_sources ||
     flags.can_manage_integrations ||
     flags.can_manage_clans ||
-    flags.can_manage_economy ||
     flags.can_manage_media ||
     flags.can_handle_reports ||
     flags.can_manage_infrastructure
@@ -346,7 +340,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         canManageBanSources: req.body.can_manage_ban_sources,
         canManageIntegrations: req.body.can_manage_integrations,
         canManageClans: req.body.can_manage_clans,
-        canManageEconomy: req.body.can_manage_economy,
         canManageMedia: req.body.can_manage_media,
         canHandleReports: req.body.can_handle_reports,
         // roles.combat_view defaults to true and this route does not set it.
@@ -372,7 +365,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           canManageBanSources: req.body.can_manage_ban_sources,
           canManageIntegrations: req.body.can_manage_integrations,
           canManageClans: req.body.can_manage_clans,
-          canManageEconomy: req.body.can_manage_economy,
           canManageMedia: req.body.can_manage_media,
           canHandleReports: req.body.can_handle_reports,
           canManageInfrastructure: req.body.can_manage_infrastructure,
@@ -400,7 +392,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
             canManageBanSources: req.body.can_manage_ban_sources,
             canManageIntegrations: req.body.can_manage_integrations,
             canManageClans: req.body.can_manage_clans,
-            canManageEconomy: req.body.can_manage_economy,
             canManageMedia: req.body.can_manage_media,
             canHandleReports: req.body.can_handle_reports,
             canManageInfrastructure: req.body.can_manage_infrastructure,
@@ -483,7 +474,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           canManageBanSources: req.body.can_manage_ban_sources ?? roleRow.canManageBanSources,
           canManageIntegrations: req.body.can_manage_integrations ?? roleRow.canManageIntegrations,
           canManageClans: req.body.can_manage_clans ?? roleRow.canManageClans,
-          canManageEconomy: req.body.can_manage_economy ?? roleRow.canManageEconomy,
           canManageMedia: req.body.can_manage_media ?? roleRow.canManageMedia,
           canHandleReports: req.body.can_handle_reports ?? roleRow.canHandleReports,
           canManageInfrastructure:
@@ -504,7 +494,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         can_manage_ban_sources: req.body.can_manage_ban_sources ?? roleRow.canManageBanSources,
         can_manage_integrations: req.body.can_manage_integrations ?? roleRow.canManageIntegrations,
         can_manage_clans: req.body.can_manage_clans ?? roleRow.canManageClans,
-        can_manage_economy: req.body.can_manage_economy ?? roleRow.canManageEconomy,
         can_manage_media: req.body.can_manage_media ?? roleRow.canManageMedia,
         can_handle_reports: req.body.can_handle_reports ?? roleRow.canHandleReports,
         can_manage_infrastructure:
@@ -528,7 +517,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         canManageBanSources: req.body.can_manage_ban_sources ?? roleRow.canManageBanSources,
         canManageIntegrations: req.body.can_manage_integrations ?? roleRow.canManageIntegrations,
         canManageClans: req.body.can_manage_clans ?? roleRow.canManageClans,
-        canManageEconomy: req.body.can_manage_economy ?? roleRow.canManageEconomy,
         canManageMedia: req.body.can_manage_media ?? roleRow.canManageMedia,
         canHandleReports: req.body.can_handle_reports ?? roleRow.canHandleReports,
         combatView: roleRow.combatView,
@@ -568,8 +556,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
             updates.canManageIntegrations = req.body.can_manage_integrations;
           if (req.body.can_manage_clans !== undefined)
             updates.canManageClans = req.body.can_manage_clans;
-          if (req.body.can_manage_economy !== undefined)
-            updates.canManageEconomy = req.body.can_manage_economy;
           if (req.body.can_manage_media !== undefined)
             updates.canManageMedia = req.body.can_manage_media;
           if (req.body.can_handle_reports !== undefined)
@@ -659,18 +645,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
       // actor is as off-limits here as it is to editing.
       const hierarchyRefusal = await checkRoleWithinActor(app.db, req.user, deleteTarget.id);
       if (hierarchyRefusal) return reply.code(403).send(hierarchyRefusal);
-      // A VIP tier maps to an RBAC role via vip_tiers.role_id (ON DELETE
-      // RESTRICT, migration 0035). Reject before any cache churn or delete work
-      // so a referenced role returns a clean 409 rather than a raw FK-violation
-      // 500.
-      const referencingTier = await app.db
-        .select({ id: vipTiers.id })
-        .from(vipTiers)
-        .where(eq(vipTiers.roleId, req.params.id))
-        .limit(1);
-      if (referencingTier.length > 0) {
-        return reply.code(409).send({ error: 'role_referenced_by_vip_tier' });
-      }
       const before = await loadRoleSnapshot(app.db, req.params.id);
       const memberIds = await listMemberIds(req.params.id);
       try {
@@ -688,8 +662,9 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           });
         });
       } catch (err) {
-        // Backstop for any other ON DELETE RESTRICT referrer added in future:
-        // a foreign-key violation maps to a clean 409, never a 500.
+        // A role still referenced through an ON DELETE RESTRICT foreign key
+        // (a retired VIP tier row until #254 drops that table) maps to a clean
+        // 409, never a 500; the transaction rolls the holders' clear back.
         if (
           (err as { code?: string }).code === '23503' ||
           (err as { cause?: { code?: string } }).cause?.code === '23503'

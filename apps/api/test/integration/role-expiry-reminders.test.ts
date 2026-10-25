@@ -1,5 +1,12 @@
-import { alertEvents, players, ROLE_EXPIRY_ALERT_RULE_ID, roles } from '@squad/db/schema';
-import { eq } from 'drizzle-orm';
+import {
+  alertEvents,
+  auditLog,
+  players,
+  ROLE_EXPIRY_ALERT_RULE_ID,
+  roleExpirySettings,
+  roles,
+} from '@squad/db/schema';
+import { and, desc, eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
@@ -116,64 +123,104 @@ afterAll(async () => {
   await h.cleanup();
 }, 60_000);
 
-describeIfDb('VIP expiry reminders (VIPSUB-4, #170)', () => {
-  it('settings round-trip persists windows and warn flag', async () => {
-    const put = await h.app.inject({
-      method: 'PUT',
-      url: '/api/v1/settings/economy',
-      headers: { cookie: ownerCookie, 'content-type': 'application/json' },
-      payload: JSON.stringify({
-        vip_expiry_windows_days: [14, 5, 2],
-        vip_expiry_warn_in_game: false,
-      }),
-    });
+/** PUTs the reminder settings as `cookie`. */
+function putRoleExpiry(cookie: string, payload: Record<string, unknown>) {
+  return h.app.inject({
+    method: 'PUT',
+    url: '/api/v1/settings/role-expiry',
+    headers: { cookie, 'content-type': 'application/json' },
+    payload: JSON.stringify(payload),
+  });
+}
+
+describeIfDb('role expiry reminders (VIPSUB-4, #170; settings #252)', () => {
+  it('settings round-trip persists both settings with an audit row', async () => {
+    const put = await putRoleExpiry(ownerCookie, { windows_days: [14, 5, 2], warn_in_game: false });
     expect(put.statusCode).toBe(200);
-    const putBody = put.json() as Record<string, unknown>;
-    expect(putBody.vip_expiry_windows_days).toEqual([14, 5, 2]);
-    expect(putBody.vip_expiry_warn_in_game).toBe(false);
+    expect(put.json()).toMatchObject({ windows_days: [14, 5, 2], warn_in_game: false });
 
     const get = await h.app.inject({
       method: 'GET',
-      url: '/api/v1/settings/economy',
+      url: '/api/v1/settings/role-expiry',
       headers: { cookie: ownerCookie },
     });
     expect(get.statusCode).toBe(200);
-    const getBody = get.json() as Record<string, unknown>;
-    expect(getBody.vip_expiry_windows_days).toEqual([14, 5, 2]);
-    expect(getBody.vip_expiry_warn_in_game).toBe(false);
+    expect(get.json()).toMatchObject({ windows_days: [14, 5, 2], warn_in_game: false });
+
+    const [row] = await h.db.select().from(roleExpirySettings).where(eq(roleExpirySettings.id, 1));
+    expect(row).toMatchObject({ windowsDays: [14, 5, 2], warnInGame: false });
+
+    const [audit] = await h.db
+      .select({
+        targetId: auditLog.targetId,
+        before: auditLog.beforeSnapshot,
+        after: auditLog.afterSnapshot,
+      })
+      .from(auditLog)
+      .where(
+        and(
+          eq(auditLog.actionType, 'role_expiry.settings.update'),
+          eq(auditLog.targetType, 'role_expiry_settings'),
+        ),
+      )
+      .orderBy(desc(auditLog.id))
+      .limit(1);
+    expect(audit?.targetId).toBe('1');
+    expect(audit?.before).toMatchObject({ windows_days: [7, 3, 1], warn_in_game: true });
+    expect(audit?.after).toMatchObject({ windows_days: [14, 5, 2], warn_in_game: false });
 
     // Restore the defaults so the tick tests below use [7,3,1].
-    const restore = await h.app.inject({
-      method: 'PUT',
-      url: '/api/v1/settings/economy',
-      headers: { cookie: ownerCookie, 'content-type': 'application/json' },
-      payload: JSON.stringify({
-        vip_expiry_windows_days: [7, 3, 1],
-        vip_expiry_warn_in_game: true,
-      }),
+    const restore = await putRoleExpiry(ownerCookie, {
+      windows_days: [7, 3, 1],
+      warn_in_game: true,
     });
     expect(restore.statusCode).toBe(200);
   });
 
-  it('rejects out-of-range windows', async () => {
-    const put = await h.app.inject({
-      method: 'PUT',
-      url: '/api/v1/settings/economy',
-      headers: { cookie: ownerCookie, 'content-type': 'application/json' },
-      payload: JSON.stringify({ vip_expiry_windows_days: [0] }),
-    });
-    expect(put.statusCode).toBe(400);
+  it('reminder tick reads its windows from role_expiry_settings', async () => {
+    expect((await putRoleExpiry(ownerCookie, { windows_days: [5] })).statusCode).toBe(200);
+    const expiresAt = new Date(Date.now() + 90 * DAY_MS);
+    await h.db
+      .update(players)
+      .set({ roleExpiresAt: expiresAt })
+      .where(eq(players.steamId64, VIP_STEAM));
+    try {
+      // 4.5 days left: the default windows would pick 7, the configured [5] picks 5.
+      const result = await runReminderTick(new Date(expiresAt.getTime() - 4.5 * DAY_MS));
+      expect(result.notified).toBe(1);
+      const windows = (await roleExpiringEvents()).map(
+        (event) => (event.payload as { window_days: number }).window_days,
+      );
+      expect(windows).toEqual([5]);
+    } finally {
+      await h.db.delete(alertEvents).where(eq(alertEvents.ruleId, ROLE_EXPIRY_ALERT_RULE_ID));
+      const restore = await putRoleExpiry(ownerCookie, { windows_days: [7, 3, 1] });
+      expect(restore.statusCode).toBe(200);
+    }
   });
 
-  it('requires can_manage_economy for the reminder settings', async () => {
-    const put = await h.app.inject({
-      method: 'PUT',
-      url: '/api/v1/settings/economy',
-      headers: { cookie: viewerCookie, 'content-type': 'application/json' },
-      payload: JSON.stringify({ vip_expiry_windows_days: [7, 3, 1] }),
+  it('rejects out-of-range windows and an empty update', async () => {
+    for (const payload of [
+      { windows_days: [0] },
+      { windows_days: [91] },
+      { windows_days: [] },
+      { windows_days: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
+      {},
+    ]) {
+      const put = await putRoleExpiry(ownerCookie, payload);
+      expect(put.statusCode, JSON.stringify(payload)).toBe(400);
+    }
+  });
+
+  it('lets a role assigner edit the settings and refuses a viewer without user:manage_roles', async () => {
+    const viewerGet = await h.app.inject({
+      method: 'GET',
+      url: '/api/v1/settings/role-expiry',
+      headers: { cookie: viewerCookie },
     });
-    expect(put.statusCode).toBe(403);
-    expect((put.json() as Record<string, unknown>).required).toBe('can_manage_economy');
+    expect(viewerGet.statusCode).toBe(200);
+    expect((await putRoleExpiry(viewerCookie, { warn_in_game: true })).statusCode).toBe(403);
+    expect((await putRoleExpiry(assignerCookie, { warn_in_game: true })).statusCode).toBe(200);
   });
 
   it('reminder tick against the harness db creates one alert_events row per window', async () => {

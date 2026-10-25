@@ -48,14 +48,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <ConnectionBanner />
         <RoleExpiryToast />
       </ToastRegion>
-      <TopNav
-        permissions={me.permissions}
-        displayName={me.canonical_name}
-        groups={NAV_GROUPS}
-        economyEnabled={me.economy_enabled ?? false}
-      />
+      <TopNav permissions={me.permissions} displayName={me.canonical_name} groups={NAV_GROUPS} />
       <ServerBar />
-      <CommandPalette permissions={me.permissions} economyEnabled={me.economy_enabled ?? false} />
+      <CommandPalette permissions={me.permissions} />
       <main
         id={MAIN_CONTENT_ID}
         tabIndex={-1}

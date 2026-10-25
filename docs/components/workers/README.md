@@ -59,10 +59,10 @@ Every directory under `apps/workers/src/` has a row here, each with a `worker-<n
 | [log-ingest](./log-ingest/README.md) | Tails `docker logs -f squad-{uuid}` via bridge, parses Squad log lines, emits events to Redis Streams |
 | [config-sync](./config-sync/README.md) | Consumes Admins.cfg sync events and writes managed role/group segments through the bridge |
 | [event-partition](./event-partition/README.md) | Hourly partition rotation for the partitioned tables and retention of the journal tables ([windows](./event-partition/configuration.md#journal-table-retention-windows)) |
-| [role-expirer](./role-expirer/README.md) | Clears expired player roles, revokes sessions, audits, enqueues Admins.cfg sync via the outbox; VIP expiry reminders and subscription renewals |
+| [role-expirer](./role-expirer/README.md) | Clears expired player roles, revokes sessions, audits, enqueues Admins.cfg sync via the outbox; role expiry reminders |
 | [steam-refresh](./steam-refresh/README.md) | Refreshes seven-day-stale Steam profile, ban, ownership and playtime snapshots in bounded batches |
-| [leaderboard-aggregator](./leaderboard-aggregator/README.md) | Recomputes `player_stat_periods` every 15 min, rebuilds `player_bonus_accruals`, materialises the running named season |
-| [presence-daily](./presence-daily/README.md) | Hourly rebuild of `player_daily_presence`, `server_daily_stats`, `player_coplay`; daily economy bonus accrual |
+| [leaderboard-aggregator](./leaderboard-aggregator/README.md) | Recomputes `player_stat_periods` every 15 min, materialises the running named season |
+| [presence-daily](./presence-daily/README.md) | Hourly rebuild of `player_daily_presence`, `server_daily_stats`, `player_coplay` |
 | [ban-sync](./ban-sync/README.md) | Downloads third-party ban lists and merges them into `external_bans` (never deleting); serves `bansync:manual` requests |
 | [clan-guard](./clan-guard/README.md) | Warns then kicks online players wearing a protected clan tag they do not own, via RCON commands queued for worker-rcon |
 | [clan-priority-expirer](./clan-priority-expirer/README.md) | Records expired clan reserved-slot priority windows once and enqueues an Admins.cfg sync per active server |

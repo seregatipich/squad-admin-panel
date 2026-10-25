@@ -19,6 +19,5 @@ Both worker-specific variables are in `.env.example` and [environment variables]
 | `alltime` rebuild throttle | 3 600 000 ms | `ALLTIME_RECOMPUTE_INTERVAL_MS`, `src/index.ts` |
 | Cache `SCAN` batch size | 200 | `invalidateLeaderboardCache` |
 | Postgres pool size | 1 | `runWorker` options |
-| Bonus accrual window | 30 days | `recomputeBonusAccruals` |
 | Heartbeat | 5 s / 30 s | `@squad/shared-config` |
 | Postgres shutdown wait | 5 s | `@squad/worker-kit` |

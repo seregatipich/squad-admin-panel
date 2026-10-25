@@ -34,7 +34,6 @@ export const playerStatPeriods = pgTable(
     kdRatio: numeric('kd_ratio', { mode: 'number' }).notNull().default(0),
     matchesPlayed: integer('matches_played').notNull().default(0),
     boostSeconds: integer('boost_seconds').notNull().default(0),
-    bonusPoints: numeric('bonus_points', { mode: 'number' }).notNull().default(0),
   },
   (table) => [
     // The row identity.
@@ -105,13 +104,6 @@ export const playerStatPeriods = pgTable(
       table.boostSeconds.desc(),
       table.playerId,
     ),
-    index('player_stat_periods_bonus_idx').on(
-      table.periodType,
-      table.periodStart,
-      table.serverId,
-      table.bonusPoints.desc(),
-      table.playerId,
-    ),
     index('player_stat_periods_player_idx').on(
       table.playerId,
       table.periodType,
@@ -125,7 +117,6 @@ export const playerStatPeriods = pgTable(
       'player_stat_periods_metrics_chk',
       sql`online_seconds >= 0 AND seeding_seconds >= 0 AND kills >= 0 AND deaths >= 0 AND teamkills >= 0 AND revives >= 0 AND matches_played >= 0 AND kd_ratio >= 0`,
     ),
-    check('player_stat_periods_economy_chk', sql`boost_seconds >= 0 AND bonus_points >= 0`),
   ],
 );
 

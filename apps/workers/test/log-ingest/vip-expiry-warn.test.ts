@@ -1,4 +1,4 @@
-import { createDatabaseClient, economySettings, expiryNotifications, players } from '@squad/db';
+import { createDatabaseClient, expiryNotifications, players, roleExpirySettings } from '@squad/db';
 import type { EventEnvelope } from '@squad/shared-types';
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
@@ -189,13 +189,13 @@ describeIfDb('handleVipExpiryWarnConnect', () => {
     );
   });
 
-  it('respects vip_expiry_warn_in_game=false', async () => {
+  it('respects role_expiry_settings.warn_in_game=false (#252)', async () => {
     const playerId = await seedPlayerWithPendingWarn(3);
     const redis = makeRedis();
     await db
-      .insert(economySettings)
-      .values({ id: 1, vipExpiryWarnInGame: false })
-      .onConflictDoUpdate({ target: economySettings.id, set: { vipExpiryWarnInGame: false } });
+      .insert(roleExpirySettings)
+      .values({ id: 1, warnInGame: false })
+      .onConflictDoUpdate({ target: roleExpirySettings.id, set: { warnInGame: false } });
     try {
       const result = await handleVipExpiryWarnConnect(db, redis, {
         serverId: SERVER_ID,
@@ -209,9 +209,9 @@ describeIfDb('handleVipExpiryWarnConnect', () => {
       expect(rows[0]?.queuedAt).not.toBeNull();
     } finally {
       await db
-        .update(economySettings)
-        .set({ vipExpiryWarnInGame: true })
-        .where(eq(economySettings.id, 1));
+        .update(roleExpirySettings)
+        .set({ warnInGame: true })
+        .where(eq(roleExpirySettings.id, 1));
     }
   });
 });

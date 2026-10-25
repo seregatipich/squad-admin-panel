@@ -191,7 +191,6 @@ function stubFetch(scenario: Scenario = {}) {
       case `/api/v1/players/${PLAYER_ID}/presence`:
         return json({
           totals: {},
-          bonus: { formula: '', value_seconds: 0 },
           by_server: [],
           sessions: scenario.openSession
             ? [

@@ -32,7 +32,7 @@ function resolveWindow(days: number): { fromDay: string; toDay: string } {
  * per day. worker-presence-daily (`recomputeDailyPresence`) fills the column
  * from the player's sessions in `seed` mode, which worker-rcon opens while the
  * server's seeding state machine (`apps/workers/src/rcon/seeding.ts`) reports
- * `seeding`. Seeding earns no bonus (#206), so the response carries time only.
+ * `seeding`. The response carries time only.
  */
 const playerSeedContributionRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
