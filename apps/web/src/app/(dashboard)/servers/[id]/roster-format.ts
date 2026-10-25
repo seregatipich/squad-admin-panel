@@ -104,12 +104,15 @@ export function kitLabel(role: string | null): string | null {
 }
 
 /**
- * Ассеты ролей из репозитория daeks-archive/squad-assets (`roles/128x128`),
- * скачанные в `apps/web/public/kits`. Ключ — нормализованное имя кита
- * (нижний регистр, без пробелов и подчёркиваний).
+ * Ассеты ролей из репозитория daeks-archive/squad-assets (`roles/128x128`) и из
+ * клиента игры (сборка 26005399, `UI/HUD/Roles`), лежат в `apps/web/public/kits`.
+ * Ключ — нормализованное имя кита (нижний регистр, без пробелов и подчёркиваний).
+ * Имена `sl`, `slcrewman`, `slpilot`, `ar` и `sniper` взяты из таблиц ролей игры
+ * (`Settings/Roles/<фракция>/RoleTable_*`, поле `UI_Icon`): docs/components/web/game-assets.md.
  */
 const KIT_ICONS: Record<string, string> = {
   antiair: 'antiair',
+  ar: 'automaticrifleman',
   automaticrifleman: 'automaticrifleman',
   breacher: 'breacher',
   cellleader: 'cellleader',
@@ -138,21 +141,55 @@ const KIT_ICONS: Record<string, string> = {
   rifleman: 'rifleman',
   sapper: 'sapper',
   scout: 'scout',
-  sniper: 'recon',
+  sl: 'squadleader',
+  slcrewman: 'crewman_squadleader',
+  slpilot: 'pilot_squadleader',
+  sniper: 'sniper',
   squadleader: 'squadleader',
   unarmed: 'unarmed',
 };
 
 /**
+ * Роли, чья иконка в игре не совпадает с иконкой их кита (`T_role_rifleman_scoped`,
+ * `T_role_automaticrifleman_optic`): точный id роли из `ListPlayers` → файл в `public/kits`.
+ * Источник — поле `UI_Icon` строк `RoleTable_*` клиента игры (сборка 26005399).
+ */
+const ROLE_ICON_OVERRIDES: ReadonlyMap<string, string> = new Map(
+  Object.entries({
+    PLA_AR_02: 'automaticrifleman_optic',
+    PLAAGF_AR_02: 'automaticrifleman_optic',
+    PLANMC_AR_02: 'automaticrifleman_optic',
+    PLANMC_95_AR_02: 'automaticrifleman_optic',
+    PLA_Rifleman_03: 'rifleman_scoped',
+    PLA_Rifleman_04: 'rifleman_scoped',
+    PLA_Rifleman_05: 'rifleman_scoped',
+    PLA_Rifleman_06: 'rifleman_scoped',
+    PLAAGF_Rifleman_03: 'rifleman_scoped',
+    PLAAGF_Rifleman_04: 'rifleman_scoped',
+    PLANMC_Rifleman_03: 'rifleman_scoped',
+    PLANMC_Rifleman_04: 'rifleman_scoped',
+    PLANMC_Rifleman_05: 'rifleman_scoped',
+    PLANMC_Rifleman_06: 'rifleman_scoped',
+    PLANMC_95_Rifleman_03: 'rifleman_scoped',
+    PLANMC_95_Rifleman_04: 'rifleman_scoped',
+    TLF_Rifleman_04: 'rifleman_scoped',
+  }).map(([roleId, file]) => [roleId.toLowerCase(), file]),
+);
+
+/**
  * Путь к иконке кита для значения `role` из `ListPlayers`, например
  * `US_SquadLeader_01` → `/kits/squadleader.png`. `null` — кита нет в
- * ассетах, тогда рядом остаётся текстовая подпись.
+ * ассетах, тогда рядом остаётся текстовая подпись. Перед именем кита
+ * отбрасываются фракция и номер модели (`PLANMC_95_AR_01` → `ar`).
  */
 export function kitIconSrc(role: string | null): string | null {
   if (!role) return null;
+  const override = ROLE_ICON_OVERRIDES.get(role.toLowerCase());
+  if (override) return `/kits/${override}.png`;
   const parts = role.split('_').filter((part) => part.length > 0);
   if (parts.length === 0) return null;
   if (parts.length > 1) parts.shift();
+  if (parts.length > 1 && /^\d+$/.test(parts[0] ?? '')) parts.shift();
   if (parts.length > 1 && /^\d+$/.test(parts[parts.length - 1] ?? '')) parts.pop();
   const slug = parts.join('').toLowerCase();
   const file = KIT_ICONS[slug];

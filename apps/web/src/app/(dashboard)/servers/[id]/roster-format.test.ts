@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   crownTooltipLines,
@@ -5,6 +7,7 @@ import {
   formatTimeOnServer,
   groupRosterBySquad,
   groupRosterByTeam,
+  kitIconSrc,
   kitLabel,
   type RosterPlayer,
   type RosterSquadMeta,
@@ -86,6 +89,62 @@ describe('kitLabel', () => {
     expect(kitLabel(null)).toBeNull();
     expect(kitLabel('')).toBeNull();
     expect(kitLabel('___')).toBeNull();
+  });
+});
+
+describe('kitIconSrc', () => {
+  const kitsDirectory = join(__dirname, '..', '..', '..', '..', '..', 'public', 'kits');
+
+  it('maps the kit name of a role id to its icon', () => {
+    expect(kitIconSrc('USA_Rifleman_01')).toBe('/kits/rifleman.png');
+    expect(kitIconSrc('CAF_SL_01')).toBe('/kits/squadleader.png');
+    expect(kitIconSrc('USMC_SLCrewman_01')).toBe('/kits/crewman_squadleader.png');
+    expect(kitIconSrc('RGF_SLPilot_01')).toBe('/kits/pilot_squadleader.png');
+    expect(kitIconSrc('USMC_AR_01')).toBe('/kits/automaticrifleman.png');
+  });
+
+  it('gives a sniper the sniper icon of the game, not the recon one', () => {
+    expect(kitIconSrc('PLA_Sniper_01')).toBe('/kits/sniper.png');
+  });
+
+  it('ignores the model number that follows the faction (PLANMC_95_AR_01)', () => {
+    expect(kitIconSrc('PLANMC_95_AR_01')).toBe('/kits/automaticrifleman.png');
+    expect(kitIconSrc('PLANMC_95_Medic_02')).toBe('/kits/medic.png');
+  });
+
+  it.each([
+    ['PLA_AR_02', '/kits/automaticrifleman_optic.png'],
+    ['PLANMC_95_AR_02', '/kits/automaticrifleman_optic.png'],
+    ['PLA_Rifleman_03', '/kits/rifleman_scoped.png'],
+    ['plaagf_rifleman_04', '/kits/rifleman_scoped.png'],
+    ['TLF_Rifleman_04', '/kits/rifleman_scoped.png'],
+  ])('gives the role %s the icon the game table names for that very role', (role, icon) => {
+    expect(kitIconSrc(role)).toBe(icon);
+  });
+
+  it('keeps a plain rifleman of a faction with a scoped variant on the plain icon', () => {
+    expect(kitIconSrc('PLA_Rifleman_01')).toBe('/kits/rifleman.png');
+    expect(kitIconSrc('TLF_Rifleman_03')).toBe('/kits/rifleman.png');
+  });
+
+  it('returns null for an unknown or empty role', () => {
+    expect(kitIconSrc(null)).toBeNull();
+    expect(kitIconSrc('')).toBeNull();
+    expect(kitIconSrc('USA_Unheardof_01')).toBeNull();
+  });
+
+  it('only names files that exist in public/kits', () => {
+    for (const role of [
+      'CAF_SL_01',
+      'PLA_Sniper_01',
+      'PLA_AR_02',
+      'PLA_Rifleman_03',
+      'USMC_SLPilot_01',
+    ]) {
+      const src = kitIconSrc(role);
+      expect(src, role).not.toBeNull();
+      expect(existsSync(join(kitsDirectory, (src ?? '').replace('/kits/', ''))), role).toBe(true);
+    }
   });
 });
 
