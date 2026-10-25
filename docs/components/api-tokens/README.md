@@ -78,4 +78,5 @@ Unit tests in `apps/api/test/api-tokens.test.ts`; integration (real Postgres + R
 ## Related
 
 - [rbac](../rbac/README.md) and [architecture/rbac.md](../../architecture/rbac.md) — permission model.
+- [Reading player data from an external tool](../api/external-read-api.md) — the read endpoints a token can reach.
 - [api](../api/README.md) — Bearer mention in the conventions.

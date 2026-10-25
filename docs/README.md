@@ -15,7 +15,7 @@ Open-source, self-hosted control panel for Squad dedicated servers. Owns the ful
 ### Components
 
 - [`api`](components/api/README.md) — Fastify HTTP/WebSocket (every route: [route reference](components/api/route-reference.md), generated)
-- [`api-tokens`](components/api-tokens/README.md) — Bearer auth + per-user API tokens
+- [`api-tokens`](components/api-tokens/README.md) — Bearer auth + per-user API tokens ([reading player data from an external tool](components/api/external-read-api.md))
 - [`live-bus`](components/live-bus/README.md) — typed WebSocket push channel + Redis pub/sub fan-out
 - [`web`](components/web/README.md) — Next.js dashboard ([design system](components/web/design-system.md), [game assets](components/web/game-assets.md))
 - [`bridge`](components/bridge/README.md) — Go host daemon (the only privileged component)
