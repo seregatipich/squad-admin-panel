@@ -652,7 +652,8 @@ describeIfDb('recomputeServerDailyTeamkills (#271)', () => {
       INSERT INTO combat_events (event_type, server_id, attacker_player_id, victim_player_id, is_teamkill, occurred_at)
       VALUES
         ('wound', ${SERVER_1}, ${PLAYER_A}, ${PLAYER_B}, true, '2026-07-04T10:00:00Z'),
-        ('death', ${SERVER_1}, ${PLAYER_A}, ${PLAYER_B}, true, '2026-07-04T10:00:30Z')
+        ('death', ${SERVER_1}, ${PLAYER_A}, ${PLAYER_B}, true, '2026-07-04T10:00:30Z'),
+        ('wound', ${SERVER_2}, ${PLAYER_A}, ${PLAYER_C}, true, '2026-07-04T10:00:00Z')
     `;
     await recomputeServerDailyStats(sql, { fromDay: FROM_DAY, toDay: TO_DAY, now: NOW });
     await sql`UPDATE server_daily_stats SET teamkills = 2 WHERE server_id = ${SERVER_1} AND day = ${OLD_DAY}::date`;
@@ -669,6 +670,17 @@ describeIfDb('recomputeServerDailyTeamkills (#271)', () => {
     const row = await rowFor(SERVER_1, OLD_DAY);
     expect([row.teamkills, row.chat_messages]).toEqual([1, 7]);
     expect((await rowFor(SERVER_2, OLD_DAY)).teamkills).toBe(0);
+  });
+
+  it('keeps the stored count of a day whose combat events are gone', async () => {
+    await seedOldCounts();
+    await sql`DELETE FROM combat_events WHERE server_id = ${SERVER_2}`;
+
+    const changed = await recomputeServerDailyTeamkills(sql, { fromDay: OLD_DAY, toDay: OLD_DAY });
+
+    expect(changed).toBe(1);
+    expect((await rowFor(SERVER_1, OLD_DAY)).teamkills).toBe(1);
+    expect((await rowFor(SERVER_2, OLD_DAY)).teamkills).toBe(5);
   });
 
   it('is idempotent and leaves days outside the window alone', async () => {

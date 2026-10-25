@@ -322,6 +322,11 @@ export async function recomputeServerDailyStats(
  * it reads `combat_events` alone and leaves the presence, match, chat and moderation columns as they
  * are. Idempotent: a second run changes nothing. Days without a row are not created.
  *
+ * The aggregate outlives the `combat_events` partitions (retention, a hand-dropped month), so a day
+ * is rewritten only while that server still has at least one combat row on it: a day whose events
+ * are gone keeps its stored figure instead of being overwritten with zero. Partitions are whole UTC
+ * months, so a day with any row is a day with all of its rows.
+ *
  * @param sql - Postgres client used for the statement.
  * @param window - The inclusive UTC days to correct.
  * @returns The number of rows whose `teamkills` value changed.
@@ -333,17 +338,29 @@ export async function recomputeServerDailyTeamkills(
   const fromDayNumber = dayNumberFromKey(window.fromDay);
   const toDayNumber = dayNumberFromKey(window.toDay);
   if (toDayNumber < fromDayNumber) return 0;
+  const windowStartEpoch = fromDayNumber * DAY_SECONDS;
+  const windowEndEpoch = (toDayNumber + 1) * DAY_SECONDS;
 
   const updated = await sql`
     WITH teamkills AS (
-      ${teamkillsPerServerDay(sql, fromDayNumber * DAY_SECONDS, (toDayNumber + 1) * DAY_SECONDS)}
+      ${teamkillsPerServerDay(sql, windowStartEpoch, windowEndEpoch)}
+    ),
+    retained_days AS (
+      SELECT DISTINCT
+        e.server_id,
+        FLOOR(EXTRACT(EPOCH FROM e.occurred_at) / ${DAY_SECONDS})::bigint AS day_number
+      FROM combat_events e
+      WHERE e.occurred_at >= to_timestamp(${windowStartEpoch})
+        AND e.occurred_at < to_timestamp(${windowEndEpoch})
     ),
     corrected AS (
       SELECT s.server_id, s.day, COALESCE(tk.teamkills, 0) AS teamkills
       FROM server_daily_stats s
+      JOIN retained_days rd
+        ON rd.server_id = s.server_id
+       AND rd.day_number = FLOOR(EXTRACT(EPOCH FROM s.day::timestamp AT TIME ZONE 'UTC') / ${DAY_SECONDS})::bigint
       LEFT JOIN teamkills tk
-        ON tk.server_id = s.server_id
-       AND tk.day_number = FLOOR(EXTRACT(EPOCH FROM s.day::timestamp AT TIME ZONE 'UTC') / ${DAY_SECONDS})::bigint
+        ON tk.server_id = rd.server_id AND tk.day_number = rd.day_number
       WHERE s.day >= ${window.fromDay}::date AND s.day <= ${window.toDay}::date
     )
     UPDATE server_daily_stats s
