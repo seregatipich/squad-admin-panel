@@ -42,4 +42,4 @@ Tiers and general setup: [development/testing.md](../../development/testing.md) 
 
 ## See also
 
-[API reference](api.md), [configuration](configuration.md), [data model](data-model.md), [flows](flows.md), [troubleshooting](troubleshooting.md).
+[API reference](api.md), [reading player data from an external tool](external-read-api.md), [configuration](configuration.md), [data model](data-model.md), [flows](flows.md), [troubleshooting](troubleshooting.md).
