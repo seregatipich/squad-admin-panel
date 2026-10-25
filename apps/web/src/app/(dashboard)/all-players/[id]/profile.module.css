@@ -10,6 +10,7 @@
  */
 :global(main):has(.root) {
   max-width: none;
+  padding-top: 16px;
 }
 .root {
   color: #eceeea;
