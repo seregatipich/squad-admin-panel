@@ -481,6 +481,55 @@ describeIfDbAndRedis('ban-sync failure bookkeeping against Postgres and Redis', 
       );
     });
 
+    it('keeps every stored temporary ban when its JSON expires_at turns into one of the six unusable values of #242', async () => {
+      const sourceId = await createSource({ format: 'json_generic' });
+      const unusable = ['never', '2026-13-45', '31.12.2026', '1893456000', true, {}];
+      const steamIds = unusable.map((_, index) => `7656119800000010${index}`);
+      const stableBan = { steam_id64: '76561198000000199', expires_at: 1_893_456_000 };
+      const firstBody = JSON.stringify([
+        ...steamIds.map((steam_id64) => ({ steam_id64, expires_at: 1_893_456_000 })),
+        stableBan,
+      ]);
+      const secondBody = JSON.stringify([
+        ...steamIds.map((steam_id64, index) => ({ steam_id64, expires_at: unusable[index] })),
+        stableBan,
+      ]);
+      const fetchBanList = vi
+        .fn()
+        .mockResolvedValueOnce({ text: firstBody, bytes: firstBody.length, durationMs: 3 })
+        .mockResolvedValueOnce({ text: secondBody, bytes: secondBody.length, durationMs: 3 });
+      const tick = buildTick({ fetchBanList });
+      const base = Date.now();
+
+      await tick.run(new Date(base + 2 * 3_600_000));
+      await tick.run(new Date(base + 4 * 3_600_000));
+
+      expect(await sourceRow(sourceId)).toMatchObject({
+        lastSyncStatus: 'ok',
+        consecutiveFailures: 0,
+      });
+      const stored = await db
+        .select({
+          steamId64: externalBans.steamId64,
+          expiresAt: externalBans.expiresAt,
+          revokedAt: externalBans.revokedAt,
+        })
+        .from(externalBans)
+        .where(eq(externalBans.sourceId, sourceId))
+        .orderBy(externalBans.steamId64);
+      expect(stored).toEqual(
+        [...steamIds, stableBan.steam_id64].map((steamId64) => ({
+          steamId64,
+          expiresAt: new Date(1_893_456_000 * 1000),
+          revokedAt: null,
+        })),
+      );
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ sourceId, rejected: 6 }),
+        expect.stringContaining('unusable expiry'),
+      );
+    });
+
     it('keeps a stored temporary ban when its JSON expires_at turns into a status word with a number', async () => {
       const sourceId = await createSource({ format: 'json_generic' });
       const stableBan = { steam_id64: '76561198000000005', expires_at: 1_893_456_000 };
