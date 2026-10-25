@@ -13,7 +13,7 @@
 | Self-service (VIP) login reaching the panel | A Steam login whose role has no `panel_access` gets `sessions.scope = 'self_service'`. `plugins/auth.ts` honours it only on routes with `config.selfService` and drops `req.user` everywhere else (401). Deny-by-default is needed because many routes authorise on `req.user` alone (`apps/api/test/security/self-service-session.test.ts`). |
 | Container escape into other servers | Squad containers run `--user 1001:1001 --read-only` with two RW bind mounts (own `ServerConfig/` and `Saved/`); the depot volume is `:ro`; nothing else is shared except the bridge socket. |
 | Steam-CDN-as-backdoor | `depot_update` runs a transient `depot-init` container with steamcmd args composed inside the bridge; callers cannot inject tokens. |
-| Lateral movement to RCON | RCON ports stay on `127.0.0.1`; `ufw_rule` opens only game/query/beacon. |
+| Lateral movement to RCON | Squad containers run `--network host` and the seeded `Rcon.cfg` (`IP=0.0.0.0`) and `RCONIP` make the game listen on every interface, because the api reaches it through `host.docker.internal`, so the host firewall is the filter. The panel opens a server's RCON TCP port in ufw only `from` `PANEL_RCON_SOURCE_CIDR` (bridge `ufw_rule` `from`, never `any` or `/0`) and opens nothing when it is unset. Rules created before this restriction were open to everyone and stay until deleted: `ufw status` must show no `squad-rcon-*` rule from `Anywhere` ([#262](https://github.com/seregatipich/squad-admin-panel/issues/262)). |
 | Operator-supplied hosts aimed at the panel host | `rcon_host`/`ssh_host` (`rconHostString`, `packages/shared-types/src/api.ts`) refuse loopback, unspecified, link-local, multicast/reserved, IPv4-in-IPv6, non-canonical numeric forms, `localhost` and single-label names (`isRestrictedNetworkHost`, `packages/shared-types/src/network-host.ts`). Private LAN ranges are allowed unless narrowed by `EXTERNAL_HOST_PRIVATE_ALLOWLIST` (`none` or a CIDR list), checked on save and again by `worker-rcon` at connect time on the literal and each DNS answer it dials (rebinding safe). `rcon_password` refuses control characters. |
 | Untrusted code on the self-hosted runners | Workflows trigger only on `push` and `workflow_dispatch`, never `pull_request`; the deploy runs in the `stand` environment that admits `dev` alone. See [ci.md](../development/ci.md#runners-and-trust-model). |
 | Authenticated responses cached by a browser or proxy | `plugins/cache-control.ts` sends `Vary: Cookie, Authorization` on every API response and `Cache-Control: private, no-store` on caller-specific ones, including early 401/403. The federated banlist keeps `ETag` with `private, no-cache`. |
@@ -44,7 +44,7 @@ Secrets live in `.env` (an install) or `.env.stand` (the dev stand), never in gi
 ## Rate limiting and attack surface
 
 - Steam callback is rate-limited by IP; all API calls are limited to 300/min per `(IP, steamId64)`; static assets bypass the limiter.
-- Public: 80/443 only (the stand: 443). Postgres and Redis sit on an internal compose network and are published only on `127.0.0.1`. Per server: game/query/beacon UDP are opened by ufw, RCON TCP is not.
+- Public: 80/443 only (the stand: 443). Postgres and Redis sit on an internal compose network and are published only on `127.0.0.1`. Per server: game/query/beacon UDP are opened by ufw for everyone; RCON TCP only for `PANEL_RCON_SOURCE_CIDR` (nothing when unset).
 
 ## Hardening checks
 

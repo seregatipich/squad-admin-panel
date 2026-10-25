@@ -12,6 +12,7 @@ Project-wide table: [environment-variables.md](../../operations/environment-vari
 | `APP_ENCRYPTION_KEY` | yes | — | 32-byte base64 AES-256-GCM key for `server_credentials.*_encrypted` (sensitive). |
 | `SESSION_SECRET` | yes | — | Cookie-signing secret (sensitive). |
 | `EXTERNAL_HOST_PRIVATE_ALLOWLIST` | no | blank | Private LAN networks an external server's RCON host may be in: blank = all, `none` = none, else comma-separated addresses/CIDRs. Violations return `400 rcon_host_private_not_allowed`; a malformed value stops startup. |
+| `PANEL_RCON_SOURCE_CIDR` | no | blank | The one source (IP address or canonical CIDR) each server's RCON TCP `ufw` rule is restricted to. Blank opens no RCON rule. `0.0.0.0/0`, `::/0` and the unspecified address stop startup. See [environment-variables.md](../../operations/environment-variables.md). |
 | `STEAM_API_KEY` | no | — | Steam Web API key for persona/avatar enrichment; without it the persona is `Player <last 4 of steam_id64>` (sensitive). |
 | `SESSION_TTL_SECONDS` | no | `21600` (6 h) | Sliding session lifetime. |
 | `SESSION_ABSOLUTE_TTL_SECONDS` | no | `2592000` (30 d) | Absolute lifetime from `sessions.created_at`; a session past it is rejected and deleted regardless of activity. |

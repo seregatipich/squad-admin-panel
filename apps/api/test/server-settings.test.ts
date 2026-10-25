@@ -2,7 +2,7 @@ import { serverCredentials, serverSettings, servers } from '@squad/db/schema';
 import { serverSettingsView } from '@squad/shared-types';
 import { eq, isNull } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   assertAuditRow,
   buildIntegrationApp,
@@ -482,6 +482,53 @@ describe('PUT /api/v1/servers/:id/settings', () => {
       payload: { max_players: 50 },
     });
     expect(res.statusCode).toBe(401);
+  });
+});
+
+// #262: RCON is opened in ufw only for PANEL_RCON_SOURCE_CIDR, and a port change must
+// close the old port whether its rule was created restricted or, before #262, for everyone.
+describe('PUT /api/v1/servers/:id/settings RCON firewall rule', () => {
+  type RecordedRule = { action: string; port: number; proto: string; from?: string };
+  let ufwCalls: RecordedRule[];
+
+  async function changeRconPort(slug: string, newPort: number) {
+    const serverId = await seedServer({ slug, status: 'stopped', rconPort: 21114 });
+    ufwCalls = [];
+    h.bridge.ufwRule = vi.fn(async (p) => {
+      ufwCalls.push({ action: p.action, port: p.port, proto: p.proto, from: p.from });
+      return { output: '', status: 'ok' };
+    });
+    const cookie = await loginAsOwner(h);
+    return h.app.inject({
+      method: 'PUT',
+      url: `/api/v1/servers/${serverId}/settings`,
+      headers: { cookie, 'content-type': 'application/json' },
+      payload: { rcon_port: newPort },
+    });
+  }
+
+  afterEach(() => {
+    h.app.config.PANEL_RCON_SOURCE_CIDR = undefined;
+  });
+
+  it('opens the new port for the configured source and closes the old restricted and legacy rules', async () => {
+    h.app.config.PANEL_RCON_SOURCE_CIDR = '172.18.0.0/16';
+
+    const res = await changeRconPort('settings-rcon-source', 21199);
+
+    expect(res.statusCode).toBe(200);
+    expect(ufwCalls).toEqual([
+      { action: 'add', port: 21199, proto: 'tcp', from: '172.18.0.0/16' },
+      { action: 'remove', port: 21114, proto: 'tcp', from: '172.18.0.0/16' },
+      { action: 'remove', port: 21114, proto: 'tcp', from: undefined },
+    ]);
+  });
+
+  it('opens no new rule without a configured source but still closes the old open rule', async () => {
+    const res = await changeRconPort('settings-rcon-no-source', 21199);
+
+    expect(res.statusCode).toBe(200);
+    expect(ufwCalls).toEqual([{ action: 'remove', port: 21114, proto: 'tcp', from: undefined }]);
   });
 });
 

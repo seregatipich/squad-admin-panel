@@ -258,16 +258,38 @@ async function runInstall(
     payload: { seededCount, durationMs: Date.now() - seedT0 },
   });
 
+  const rconSource = app.config.PANEL_RCON_SOURCE_CIDR;
   emit(
     'ufw',
-    `allow udp ${settings.gamePort}, udp ${settings.queryPort}, udp ${settings.beaconPort}, tcp ${settings.rconPort}`,
+    `allow udp ${settings.gamePort}, udp ${settings.queryPort}, udp ${settings.beaconPort}` +
+      (rconSource ? `, tcp ${settings.rconPort} from ${rconSource}` : ''),
   );
-  for (const [proto, port, comment] of [
-    ['udp', settings.gamePort, 'squad-game'],
-    ['udp', settings.queryPort, 'squad-query'],
-    ['udp', settings.beaconPort, 'squad-beacon'],
-    ['tcp', settings.rconPort, 'squad-rcon'],
-  ] as const) {
+  if (!rconSource) {
+    emit(
+      'ufw',
+      `tcp/${settings.rconPort} not opened in ufw: PANEL_RCON_SOURCE_CIDR is not set, so a default-deny firewall blocks the panel from RCON`,
+      'stderr',
+    );
+  }
+  const firewallRules: Array<{
+    proto: 'udp' | 'tcp';
+    port: number;
+    comment: string;
+    from?: string;
+  }> = [
+    { proto: 'udp', port: settings.gamePort, comment: 'squad-game' },
+    { proto: 'udp', port: settings.queryPort, comment: 'squad-query' },
+    { proto: 'udp', port: settings.beaconPort, comment: 'squad-beacon' },
+  ];
+  if (rconSource) {
+    firewallRules.push({
+      proto: 'tcp',
+      port: settings.rconPort,
+      comment: 'squad-rcon',
+      from: rconSource,
+    });
+  }
+  for (const { proto, port, comment, from } of firewallRules) {
     const ufwT0 = Date.now();
     try {
       const r = await app.bridge.ufwRule({
@@ -275,6 +297,7 @@ async function runInstall(
         proto,
         port,
         comment: `${comment}-${serverId.slice(0, 8)}`,
+        ...(from && { from }),
       });
       emit('ufw', `${proto}/${port} ${r.status}`, 'stdout');
       await emitCtx.diag.emit({

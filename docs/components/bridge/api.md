@@ -76,7 +76,7 @@ Allowed cfg names are `ALLOWED_CONFIG_FILES` in `shared-config` (19 files, `Admi
 
 ### Network
 
-- `ufw_rule({ action, proto, port, comment? })` -> `{ output, status }`. `action` is `add` | `remove`, `proto` `tcp` | `udp`, `port` 1024-65535, `comment` optional `^[a-z][a-z0-9-]{0,63}$` (panel tags `squad-<kind>-<8 hex>`); violations are `forbidden`. `remove` is idempotent: ufw's "Could not delete non-existent rule" (exit 0 or 1 by version) is reported as success.
+- `ufw_rule({ action, proto, port, comment?, from? })` -> `{ output, status }`. `action` is `add` | `remove`, `proto` `tcp` | `udp`, `port` 1024-65535, `comment` optional `^[a-z][a-z0-9-]{0,63}$` (panel tags `squad-<kind>-<8 hex>`); violations are `forbidden`. `from` is optional: absent means every source (`ufw allow <port>/<proto>`), present restricts the rule to one IP address or canonical CIDR block (`ufw allow from <from> to any port <port> proto <proto>`). An empty `from`, `any`, the unspecified address and a zero-length prefix (`0.0.0.0/0`, `::/0`) are `forbidden` (`validate.UFWSource`), so a restriction cannot silently turn back into "Anywhere". A restricted rule is removed with the same `from`. The panel uses `from` for each server's RCON TCP rule ([`PANEL_RCON_SOURCE_CIDR`](../../operations/environment-variables.md)). `remove` is idempotent: ufw's "Could not delete non-existent rule" (exit 0 or 1 by version) is reported as success.
 
 ### Containers
 
