@@ -313,7 +313,6 @@ describeIfDb('flag dependency — panel_access=false ⇒ flags off', () => {
     'can_manage_ban_sources',
     'can_manage_integrations',
     'can_manage_clans',
-    'can_manage_economy',
     'can_handle_reports',
     'can_manage_infrastructure',
   ])('rejects creating a role with panel_access=false but %s=true', async (flag) => {
@@ -362,7 +361,7 @@ describeIfDb('flag dependency — panel_access=false ⇒ flags off', () => {
     const clearsAll = await put({ panel_access: false, can_manage_clans: false });
     expect(clearsAll.statusCode).toBe(200);
 
-    const flagWithoutPanel = await put({ can_manage_economy: true });
+    const flagWithoutPanel = await put({ can_manage_media: true });
     expect(flagWithoutPanel.statusCode).toBe(400);
     expect((flagWithoutPanel.json() as { error: string }).error).toBe('panel_access_required');
   });

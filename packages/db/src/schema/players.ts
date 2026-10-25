@@ -2,7 +2,6 @@ import { sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
-  check,
   index,
   inet,
   integer,
@@ -38,7 +37,6 @@ export const players = pgTable(
     totalTimePlayedSeconds: bigint('total_time_played_seconds', { mode: 'number' })
       .notNull()
       .default(0),
-    bonusBalance: integer('bonus_balance').notNull().default(0),
     // INT-1: durable Steam Web API snapshot.
     avatarUrl: text('avatar_url'),
     personaName: text('persona_name'),
@@ -75,8 +73,6 @@ export const players = pgTable(
     index('players_steam_checked_at_idx')
       .on(sql`${table.steamCheckedAt} NULLS FIRST`)
       .where(sql`steam_id64 IS NOT NULL`),
-    index('players_bonus_balance_desc_idx').on(table.bonusBalance.desc()),
-    check('players_bonus_balance_nonneg_chk', sql`bonus_balance >= 0`),
   ],
 );
 

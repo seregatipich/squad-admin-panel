@@ -65,6 +65,7 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | POST | `/api/v1/auth/logout` | self-service session | `user.logout` on `session` |
 | GET | `/api/v1/me` | self-service session | — |
+| GET | `/api/v1/me/role` | self-service session | — |
 | GET | `/api/v1/me/names` | signed in | — |
 | GET | `/api/v1/me/sessions` | signed in | — |
 | DELETE | `/api/v1/me/sessions/:id` | signed in | `user.session.revoke` on `session` |
@@ -171,16 +172,6 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | POST | `/api/v1/integrations/discord/interactions` | public | `discord.interaction` on `discord_command` |
 
-## economy
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/players/:playerId/bonus-balance` | `player:view` | — |
-| GET | `/api/v1/players/:playerId/bonus-transactions` | `player:view` | — |
-| POST | `/api/v1/players/:playerId/bonus-adjustments` | role flag `canManageEconomy` | `player.bonus.adjust` on `player` |
-| GET | `/api/v1/bonus-shop/tiers` | `player:view` | — |
-| POST | `/api/v1/players/:playerId/bonus-purchases` | role flag `canManageEconomy`, `canAssignRoles` | `player.bonus.purchase` on `player` |
-
 ## events
 
 | Method | Path | Access | Audit |
@@ -264,12 +255,6 @@ audit hook writes after a mutating request.
 | Method | Path | Access | Audit |
 |---|---|---|---|
 | GET | `/api/v1/layers` | `server:view` | — |
-
-## leaderboards-bonuses
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/leaderboards/bonuses` | `player:view` | — |
 
 ## leaderboards
 
@@ -778,12 +763,12 @@ audit hook writes after a mutating request.
 | GET | `/api/v1/settings/clan-guard` | role flag `panelAccess` | — |
 | PATCH | `/api/v1/settings/clan-guard` | role flag `canManageClans` | `clan_guard.settings.update` on `clan_guard_settings` |
 
-## settings-economy
+## settings-role-expiry
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| GET | `/api/v1/settings/economy` | `player:view` | — |
-| PUT | `/api/v1/settings/economy` | signed in | `economy.settings.update` on `economy_settings` |
+| GET | `/api/v1/settings/role-expiry` | `user:view` | — |
+| PUT | `/api/v1/settings/role-expiry` | `user:manage_roles` | `role_expiry.settings.update` on `role_expiry_settings` |
 
 ## setup
 
@@ -824,29 +809,6 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | GET | `/api/v1/vehicle-catalog` | role flag `combatView` | — |
 | PUT | `/api/v1/vehicle-catalog/:assetId` | `config:edit` | `vehicle_catalog.upsert` on `vehicle_catalog` |
-
-## vip-subscriptions
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/me/tiers` | self-service session | — |
-| GET | `/api/v1/me/bonus-balance` | self-service session | — |
-| GET | `/api/v1/me/bonus-transactions` | self-service session | — |
-| GET | `/api/v1/me/subscriptions` | self-service session | — |
-| POST | `/api/v1/me/purchases` | self-service session | `me.purchase.create` on `player` |
-| POST | `/api/v1/me/subscriptions` | self-service session | `me.subscription.create` on `player` |
-| DELETE | `/api/v1/me/subscriptions/:id` | self-service session | `me.subscription.cancel` on `vip_subscription` |
-| GET | `/api/v1/players/:playerId/subscriptions` | `player:view` | — |
-| POST | `/api/v1/players/:playerId/subscriptions` | role flag `canManageEconomy`, `canAssignRoles` | `player.subscription.grant` on `player` |
-
-## vip-tiers
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/vip-tiers` | role flag `canEditRoles` | — |
-| POST | `/api/v1/vip-tiers` | role flag `canEditRoles` | `vip_tier.create` on `vip_tier` |
-| PUT | `/api/v1/vip-tiers/:id` | role flag `canEditRoles` | `vip_tier.update` on `vip_tier` |
-| DELETE | `/api/v1/vip-tiers/:id` | role flag `canEditRoles` | `vip_tier.delete` on `vip_tier` |
 
 ## whitelist-applications
 

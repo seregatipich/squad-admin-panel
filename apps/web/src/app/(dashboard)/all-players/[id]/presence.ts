@@ -16,7 +16,7 @@ interface PresenceTotals {
   online_seconds: number;
   boost_seconds: number;
   queue_seconds: number;
-  /** Time played while the server was seeding; rewarded separately (SEED-2), not by the bonus formula. */
+  /** Time played while the server was seeding. */
   seed_seconds: number;
 }
 
@@ -33,7 +33,6 @@ export interface ServerPresence {
 
 export interface PresenceResponse {
   totals: PresenceTotals;
-  bonus: { formula: string; value_seconds: number };
   by_server: ServerPresence[];
   sessions: PresenceSession[];
   week: { from: string; to: string };
@@ -180,14 +179,6 @@ export function sortServersByOnline(servers: ServerPresence[]): ServerPresence[]
     if (b.online_seconds !== a.online_seconds) return b.online_seconds - a.online_seconds;
     return serverLabel(a).localeCompare(serverLabel(b));
   });
-}
-
-/**
- * Russian wording of the API's bonus formula label (`online + 2×boost`), so the
- * Russian-only UI does not quote English identifiers.
- */
-export function localizeBonusFormula(formula: string): string {
-  return formula.replace(/\bonline\b/g, 'онлайн').replace(/\bboost\b/g, 'буст');
 }
 
 export function fmtDuration(seconds: number): string {

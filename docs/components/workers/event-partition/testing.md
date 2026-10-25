@@ -10,7 +10,7 @@ pnpm --filter @squad/workers exec vitest run test/event-partition/partition.test
 Tests live in `apps/workers/test/event-partition/`. Shared setup: [testing.md](../../../development/testing.md), [local-test-setup.md](../../../development/local-test-setup.md).
 
 - Unit (no DB): `utc-bounds.test.ts` (pinned clock 23:30 UTC at month end; every rotator sends explicit `...T00:00:00Z` bounds), `diag-partition.test.ts`, `diag-lifecycle.test.ts`, `index.test.ts`, `retention.test.ts` (recording/mocked `sql`).
-- Integration (real migrated DB, skipped via `describe.skip` when `DATABASE_URL` is unset): `partition.test.ts` (events create/retention), `partition-horizon.test.ts` (DEFAULT partitions and the 3-month horizon, including a held `events_default` lock failing within 20 s and recovering once released), `default-backed-partition.test.ts` (chat/bonus/combat rotation, row move out of DEFAULT, nothing dropped), `player-session-partition.test.ts`, `journal-retention.test.ts`.
+- Integration (real migrated DB, skipped via `describe.skip` when `DATABASE_URL` is unset): `partition.test.ts` (events create/retention), `partition-horizon.test.ts` (DEFAULT partitions and the 3-month horizon, including a held `events_default` lock failing within 20 s and recovering once released), `default-backed-partition.test.ts` (chat/combat rotation, row move out of DEFAULT, nothing dropped), `player-session-partition.test.ts`, `journal-retention.test.ts`.
 - `contract.test.ts` spawns `dist/event-partition/index.js` on Redis DB 14: heartbeat TTL <= 30 s, exit 0 on SIGTERM within 5 s.
 - Importing `src/index.ts` does not start the worker: `runWorker` only starts it when the file is the entry script.
 

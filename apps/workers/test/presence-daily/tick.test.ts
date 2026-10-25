@@ -7,8 +7,6 @@ const {
   recentCoplayWindow,
   recomputeCoplayForAllSessions,
   recomputeServerDailyStats,
-  accrueDailyBonuses,
-  daysInWindow,
 } = vi.hoisted(() => ({
   recomputeDailyPresence: vi.fn(),
   recentPresenceWindow: vi.fn(() => ({ fromDay: '2026-07-04', toDay: '2026-07-05' })),
@@ -16,8 +14,6 @@ const {
   recentCoplayWindow: vi.fn(() => ({ fromDay: '2026-07-04', toDay: '2026-07-05' })),
   recomputeCoplayForAllSessions: vi.fn(),
   recomputeServerDailyStats: vi.fn(),
-  accrueDailyBonuses: vi.fn(),
-  daysInWindow: vi.fn((from: string, to: string) => (from === to ? [from] : [from, to])),
 }));
 
 vi.mock('@squad/db', () => ({
@@ -27,28 +23,13 @@ vi.mock('@squad/db', () => ({
   recentCoplayWindow,
   recomputeCoplayForAllSessions,
   recomputeServerDailyStats,
-  accrueDailyBonuses,
-  daysInWindow,
 }));
 vi.mock('pino', () => {
   const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() };
   return { default: vi.fn(() => logger) };
 });
 
-import {
-  runCoplayFullRebuild,
-  runEconomyAccrual,
-  runPresenceDailyTick,
-} from '../../src/presence-daily/index.js';
-
-const ACCRUAL_OK = {
-  day: '2026-07-05',
-  economyEnabled: true,
-  playersAccrued: 1,
-  transactionsWritten: 2,
-  balanceDelta: 4,
-  shortfallForgiven: 0,
-};
+import { runCoplayFullRebuild, runPresenceDailyTick } from '../../src/presence-daily/index.js';
 
 describe('runPresenceDailyTick', () => {
   beforeEach(() => {
@@ -60,9 +41,6 @@ describe('runPresenceDailyTick', () => {
     recomputeCoplayForAllSessions.mockReset();
     recomputeServerDailyStats.mockReset();
     recomputeServerDailyStats.mockResolvedValue(0);
-    accrueDailyBonuses.mockReset();
-    accrueDailyBonuses.mockResolvedValue(ACCRUAL_OK);
-    daysInWindow.mockClear();
   });
 
   it('recomputes the recent window and emits run_ok', async () => {
@@ -127,7 +105,7 @@ describe('runPresenceDailyTick', () => {
     );
   });
 
-  it('emits server_daily_stats.run_failed and still accrues economy when the rollup throws', async () => {
+  it('emits server_daily_stats.run_failed and still recomputes co-play when the rollup throws', async () => {
     recomputeDailyPresence.mockResolvedValue(0);
     recomputeServerDailyStats.mockRejectedValue(new Error('rollup boom'));
     const diag = { emit: vi.fn().mockResolvedValue(undefined) };
@@ -141,7 +119,7 @@ describe('runPresenceDailyTick', () => {
     expect(diag.emit).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'server_daily_stats.run_failed', severity: 'error' }),
     );
-    expect(accrueDailyBonuses).toHaveBeenCalled();
+    expect(recomputeCoplayWindow).toHaveBeenCalled();
   });
 
   it('emits run_failed when the recompute throws', async () => {
@@ -172,60 +150,6 @@ describe('runPresenceDailyTick', () => {
 
     expect(diag.emit).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'coplay.run_failed', severity: 'error' }),
-    );
-  });
-
-  it('accrues economy bonuses for every day in the window and emits run_ok', async () => {
-    recomputeDailyPresence.mockResolvedValue(1);
-    const diag = { emit: vi.fn().mockResolvedValue(undefined) };
-    const now = new Date('2026-07-05T02:00:00.000Z');
-    const sql = {} as never;
-
-    await runPresenceDailyTick({ sql, diag, now });
-
-    expect(daysInWindow).toHaveBeenCalledWith('2026-07-04', '2026-07-05');
-    expect(accrueDailyBonuses).toHaveBeenCalledWith(sql, { day: '2026-07-04' });
-    expect(accrueDailyBonuses).toHaveBeenCalledWith(sql, { day: '2026-07-05' });
-    expect(diag.emit).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'economy_accrual.run_ok', severity: 'info' }),
-    );
-  });
-
-  it('emits economy_accrual.run_failed when accrual throws', async () => {
-    accrueDailyBonuses.mockRejectedValue(new Error('accrual boom'));
-    const diag = { emit: vi.fn().mockResolvedValue(undefined) };
-
-    await runEconomyAccrual({
-      sql: {} as never,
-      diag,
-      now: new Date('2026-07-05T02:00:00.000Z'),
-    });
-
-    expect(diag.emit).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'economy_accrual.run_failed', severity: 'error' }),
-    );
-  });
-
-  it('still accrues today when yesterday fails, and reports the failed day (#18)', async () => {
-    accrueDailyBonuses.mockImplementation(async (_sql: unknown, input: { day: string }) => {
-      if (input.day === '2026-07-04') throw new Error('yesterday boom');
-      return ACCRUAL_OK;
-    });
-    const diag = { emit: vi.fn().mockResolvedValue(undefined) };
-    const now = new Date('2026-07-05T02:00:00.000Z');
-
-    await runEconomyAccrual({ sql: {} as never, diag, now });
-
-    expect(accrueDailyBonuses).toHaveBeenCalledWith({}, { day: '2026-07-05' });
-    expect(diag.emit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        kind: 'economy_accrual.run_failed',
-        severity: 'error',
-        payload: expect.objectContaining({ day: '2026-07-04' }),
-      }),
-    );
-    expect(diag.emit).not.toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'economy_accrual.run_ok' }),
     );
   });
 });

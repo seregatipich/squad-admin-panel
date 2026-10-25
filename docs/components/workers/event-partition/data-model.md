@@ -22,9 +22,9 @@ There is deliberately no DEFAULT partition: day partitions are dropped after 24 
 
 Monthly `player_sessions_YYYY_MM` by `connected_at` (migration `0024`) plus `player_sessions_default` (migration `0143`). Current + 3 months ahead kept. Nothing is dropped unless `PLAYER_SESSIONS_RETENTION_MONTHS` is set (then monthly partitions older than the window are dropped whole, and expired DEFAULT rows are deleted in batches).
 
-### `chat_messages`, `bonus_transactions`, `combat_events`
+### `chat_messages`, `combat_events`
 
-`chat_messages` and `combat_events` are pruned like `player_sessions` when `CHAT_MESSAGES_RETENTION_MONTHS` / `COMBAT_EVENTS_RETENTION_MONTHS` is set; `bonus_transactions` is never pruned.
+`chat_messages` and `combat_events` are pruned like `player_sessions` when `CHAT_MESSAGES_RETENTION_MONTHS` / `COMBAT_EVENTS_RETENTION_MONTHS` is set. `bonus_transactions` is no longer rotated (#252): nothing writes it, and a rollback's inserts land in `bonus_transactions_default`.
 
 Monthly `<name>_YYYY_MM` by `sent_at` / `created_at` / `occurred_at` (migrations `0025` / `0026` / `0029`), each with `<name>_default` (`combat_events` since `0029`, the others since `0117_monthly_partition_defaults`). Current + 3 months kept, DEFAULT rows for a new month moved in; nothing dropped by default (see above). A row outside every monthly partition (e.g. a wildly wrong clock) lands in DEFAULT instead of failing the insert.
 

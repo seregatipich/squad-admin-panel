@@ -51,7 +51,7 @@ describe('audit coverage (TZ §17.12 CI guard)', () => {
   it('collects the full registerRoutes() table, not a hand-picked subset', async () => {
     const routes = await routesPromise;
     expect(new Set(routes.map((r) => r.file)).size).toBe(registeredRouteFiles().length);
-    expect(registeredRouteFiles().length).toBeGreaterThan(100);
+    expect(registeredRouteFiles().length).toBeGreaterThan(90);
   });
 
   it('every mutating route declares config.audit', async () => {

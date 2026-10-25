@@ -3,7 +3,6 @@ import { ApiError } from '@/lib/api';
 import {
   buildApiQuery,
   buildQueryString,
-  COLUMNS,
   canNavigatePeriod,
   columnMetric,
   currentPeriodStart,
@@ -220,7 +219,7 @@ describe('period navigation', () => {
 describe('combat column visibility', () => {
   it('hides combat columns when combat data is unavailable', () => {
     const keys = visibleColumns(false).map((column) => column.key);
-    expect(keys).toEqual(['rank', 'player', 'online', 'seeding']);
+    expect(keys).toEqual(['rank', 'player', 'online', 'seeding', 'boost']);
     expect(keys).not.toContain('kills');
   });
 
@@ -235,39 +234,14 @@ describe('combat column visibility', () => {
       'kd',
       'revives',
       'seeding',
+      'boost',
     ]);
   });
 });
 
-describe('economy column visibility (LEAD-4)', () => {
-  it('hides bonus and boost columns when economy is disabled', () => {
-    const keys = visibleColumns(true, false).map((column) => column.key);
-    expect(keys).not.toContain('bonus');
-    expect(keys).not.toContain('boost');
-  });
-
-  it('shows bonus and boost columns when economy is enabled', () => {
-    const keys = visibleColumns(true, true).map((column) => column.key);
-    expect(keys).toContain('bonus');
-    expect(keys).toContain('boost');
-  });
-
-  it('defaults to hiding economy columns when the flag is omitted', () => {
-    const keys = visibleColumns(false).map((column) => column.key);
-    expect(keys).toEqual(['rank', 'player', 'online', 'seeding']);
-  });
-
-  it('formats boost as a duration and bonus as a count', () => {
+describe('boost column (LEAD-4)', () => {
+  it('formats boost as a duration', () => {
     expect(normalizeSpaces(formatMetricValue('boost', 3600))).toBe('1ч 0м');
-    expect(normalizeSpaces(formatMetricValue('bonus', 12345))).toBe('12 345');
-  });
-
-  it('names the seeding component in the bonus tooltip (LEAD-6)', () => {
-    const bonus = COLUMNS.find((column) => column.key === 'bonus');
-    expect(bonus?.tooltip).toContain('сидинг');
-    expect(bonus?.tooltip).toBe(
-      'Начисленные бонусы (онлайн + буст + сидинг по коэффициентам экономики)',
-    );
   });
 });
 

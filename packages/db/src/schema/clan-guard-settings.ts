@@ -11,7 +11,7 @@ export const CLAN_GUARD_DEFAULT_GRACE_PERIOD_SECONDS = 300;
  * unrecognized player wearing a protected clan's tag is warned immediately and kicked once
  * `gracePeriodSeconds` has elapsed since the warn (unless they hold panel access, in which case
  * they are only re-warned — see clan-guard worker). Mirrors the `coplay_settings` /
- * `economy_settings` singleton pattern.
+ * `role_expiry_settings` singleton pattern.
  */
 export const clanGuardSettings = pgTable(
   'clan_guard_settings',

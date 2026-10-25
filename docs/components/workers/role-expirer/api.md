@@ -1,10 +1,10 @@
 # API
 
-No HTTP API and no port; the worker is driven by three timers. Grants, subscriptions, reminder windows and alerts are written by the API (`players.role_expires_at` by the role routes, `vip_subscriptions` by `apps/api/src/routes/vip-subscriptions.ts`, reminder settings by `PUT /api/v1/settings/economy`).
+No HTTP API and no port; the worker is driven by two timers. Grants and reminder settings are written by the API (`players.role_expires_at` by the role routes, `role_expiry_settings` by `PUT /api/v1/settings/role-expiry`).
 
 ## Code
 
-Tick entry points: `runRoleExpiryTick` in [`src/tick.ts`](../../../../apps/workers/src/role-expirer/tick.ts) (returns `{ expired, enqueued }`, batch default 500), `runRoleExpiryReminderTick` in [`src/reminders.ts`](../../../../apps/workers/src/role-expirer/reminders.ts) (`{ notified }`, batch 1000) and `runSubscriptionRenewalTick` in [`src/renewal.ts`](../../../../apps/workers/src/role-expirer/renewal.ts) (`{ renewed, expired, enqueued }`, batch 500). Each has a `create...Deps(db, redis, { batchSize? })`. [`src/system-events.ts`](../../../../apps/workers/src/role-expirer/system-events.ts) holds the audit entry shape and `publishAlertFrame`; audit rows go through `appendAuditEntry` from `@squad/db`.
+Tick entry points: `runRoleExpiryTick` in [`src/tick.ts`](../../../../apps/workers/src/role-expirer/tick.ts) (returns `{ expired, enqueued }`, batch default 500), `runRoleExpiryReminderTick` in [`src/reminders.ts`](../../../../apps/workers/src/role-expirer/reminders.ts) (`{ notified }`, batch 1000). Each has a `create...Deps(db, redis, { batchSize? })`. [`src/system-events.ts`](../../../../apps/workers/src/role-expirer/system-events.ts) holds the audit entry shape and `publishAlertFrame`; audit rows go through `appendAuditEntry` from `@squad/db`.
 
 ## Redis
 
@@ -26,24 +26,12 @@ Tick entry points: `runRoleExpiryTick` in [`src/tick.ts`](../../../../apps/worke
   "role_id": "<uuid>", "role_name": "<role name>", "expires_at": "<ISO 8601>", "window_days": 3 }
 ```
 
-`subscription_expired` (renewal tick):
-
-```json
-{ "event_kind": "subscription_expired", "player_id": "<uuid>", "player_name": "<canonical name>",
-  "subscription_id": "<uuid>", "tier_id": "<uuid>", "tier_name": "<tier name>",
-  "reason": "insufficient_balance", "price_bonuses": 100, "balance": 40 }
-```
-
-`reason` is one of `insufficient_balance`, `role_conflict`, `role_permanent`, `player_not_found`, `role_grants_panel_access`. `balance` is set only for `insufficient_balance`, otherwise `null`.
-
 ### Admins.cfg sync outbox payload
 
 ```json
 { "reason": "player.role.expire", "actor_player_id": null,
   "enqueued_at": "<ISO 8601>", "request_id": "role-expirer:<ISO 8601>" }
 ```
-
-The renewal tick uses `reason: "player.role.assign"` and `request_id: "role-expirer:renewals:<ISO 8601>"`.
 
 ## Diagnostic events
 
@@ -56,5 +44,3 @@ Component `worker-role-expirer`.
 | `role_expirer.run_failed` | `error` | The expiry pass threw; rethrown to the runner. |
 | `role_expirer.session_notify_failed` | `warn` | Redis fan-out for one player failed after the commit. |
 | `role_expirer.reminders_ok` / `.reminders_failed` | `info` / `error` | Reminder pass finished `{ notified, windows }` / threw. |
-| `role_expirer.renewals_ok` / `.renewals_failed` | `info` / `error` | Renewal pass finished `{ renewed, expired, enqueued }` / scan threw. |
-| `role_expirer.renewal_failed` | `error` | One subscription failed inside the batch; the rest continue. `{ subscription_id, player_id }`. |

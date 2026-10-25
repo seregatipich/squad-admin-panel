@@ -23,7 +23,6 @@ const STORED_ROLE = {
   canManageBanSources: false,
   canManageIntegrations: false,
   canManageClans: false,
-  canManageEconomy: false,
   canManageMedia: false,
   canHandleReports: false,
   canManageInfrastructure: false,
@@ -65,7 +64,6 @@ const PANEL_GATED_FLAGS = [
   'can_manage_ban_sources',
   'can_manage_integrations',
   'can_manage_clans',
-  'can_manage_economy',
   'can_handle_reports',
   'can_manage_infrastructure',
 ] as const;

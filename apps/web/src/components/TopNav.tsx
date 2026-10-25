@@ -18,14 +18,11 @@ import { useApiResource } from '@/lib/use-polled-resource';
 import styles from './TopNav.module.css';
 
 /** Filters an item's own gates, and — for a menu column — its children's too. */
-function visibleFor(item: NavItem, permissions: string[], economyEnabled: boolean): NavItem | null {
-  const allowed =
-    (!item.permission || permissions.includes(item.permission)) &&
-    (!item.requiresEconomy || economyEnabled);
-  if (!allowed) return null;
+function visibleFor(item: NavItem, permissions: string[]): NavItem | null {
+  if (item.permission && !permissions.includes(item.permission)) return null;
   if (!item.children) return item;
   const children = item.children
-    .map((child) => visibleFor(child, permissions, economyEnabled))
+    .map((child) => visibleFor(child, permissions))
     .filter((child): child is NavItem => child !== null);
   return children.length > 0 ? { ...item, children } : null;
 }
@@ -249,14 +246,11 @@ export function TopNav({
   permissions,
   displayName,
   groups,
-  economyEnabled = false,
 }: {
   permissions: string[];
   displayName: string;
   /** Navigation tree; the layout passes the panel's own {@link NAV_GROUPS}. */
   groups: NavGroup[];
-  /** Items with `requiresEconomy` are hidden while false. */
-  economyEnabled?: boolean;
 }) {
   const pathname = usePathname() ?? '';
   const pendingReports = usePendingReportsCount();
@@ -276,7 +270,7 @@ export function TopNav({
   // не помещается, нужен список пунктов до того, как хоть один из них отрисован.
   const entries: BarEntry[] = groups.flatMap<BarEntry>((group, groupIndex) => {
     const visible = group.items
-      .map((item) => visibleFor(item, permissions, economyEnabled))
+      .map((item) => visibleFor(item, permissions))
       .filter((item): item is NavItem => item !== null);
     if (visible.length === 0) return [];
 

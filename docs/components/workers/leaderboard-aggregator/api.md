@@ -29,13 +29,12 @@ From [`src/index.ts`](../../../../apps/workers/src/leaderboard-aggregator/index.
 |---|---|---|---|
 | `leaderboard_aggregator.started` | `info` | After startup, before backfill and first tick | `pid` |
 | `leaderboard_aggregator.stopped` | `info` | SIGTERM/SIGINT handler | `sig` |
-| `leaderboard_aggregator.run_ok` | `info` | Period recompute completed (even if the accrual rebuild failed) | `periods`, `rows`, `bonusAccrualRows`, `invalidated`, `season` (name or `null`) |
-| `leaderboard_aggregator.run_failed` | `error` | `recomputeLeaderboardPeriods` threw; accrual rebuild and invalidation skipped | `periods` |
-| `leaderboard_aggregator.bonus_accruals_failed` | `error` | `recomputeBonusAccruals` threw; tick continues and still emits `run_ok` | none |
+| `leaderboard_aggregator.run_ok` | `info` | Period recompute completed | `periods`, `rows`, `invalidated`, `season` (name or `null`) |
+| `leaderboard_aggregator.run_failed` | `error` | `recomputeLeaderboardPeriods` threw; invalidation skipped | `periods` |
 | `leaderboard_aggregator.season_window_failed` | `error` | `loadActiveSeasonTarget` threw; tick continues without the season | none |
 | `leaderboard_aggregator.backfill_ok` | `info` | Startup backfill finished | `months`, `rows` |
 | `leaderboard_aggregator.backfill_failed` | `error` | Startup backfill threw; worker keeps running | `months` |
 
 `periods` counts the descriptors handed to the recompute (including the season), not the periods that changed.
 
-Log messages (`service: "worker-leaderboard-aggregator"`): `leaderboard recompute ok|failed`, `bonus accrual window recompute failed`, `active season lookup failed`, `leaderboard backfill ok|failed`, `previous leaderboard tick still running, skipping this interval`.
+Log messages (`service: "worker-leaderboard-aggregator"`): `leaderboard recompute ok|failed`, `active season lookup failed`, `leaderboard backfill ok|failed`, `previous leaderboard tick still running, skipping this interval`.

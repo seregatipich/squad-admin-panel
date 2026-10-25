@@ -42,7 +42,6 @@ function makeRole(f: RoleFixture) {
     can_edit_roles: false,
     can_manage_ban_sources: false,
     can_manage_clans: false,
-    can_manage_economy: false,
     can_manage_infrastructure: f.can_manage_infrastructure ?? false,
     can_manage_integrations: false,
     can_manage_media: f.can_manage_media ?? false,
