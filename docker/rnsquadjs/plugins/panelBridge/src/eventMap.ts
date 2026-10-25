@@ -228,6 +228,7 @@ const EOS_ID = /^[a-f0-9]{32}$/;
 
 const isSteamId64 = (value: unknown): boolean =>
   typeof value === 'string' && STEAM_ID64.test(value);
+const isNullableSteamId64 = (value: unknown): boolean => value === null || isSteamId64(value);
 const isNullableEosId = (value: unknown): boolean =>
   value === null || (typeof value === 'string' && EOS_ID.test(value));
 
@@ -252,7 +253,7 @@ export function isPublishablePayload(envelope: Pick<EventEnvelope, 'type' | 'pay
   }
   if (envelope.type === 'player.disconnected') {
     return (
-      isSteamId64(payload.steam_id64) &&
+      isNullableSteamId64(payload.steam_id64) &&
       isNullableEosId(payload.eos_id) &&
       (payload.reason === null || typeof payload.reason === 'string')
     );

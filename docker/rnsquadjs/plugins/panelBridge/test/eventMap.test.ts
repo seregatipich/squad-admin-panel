@@ -219,7 +219,7 @@ describe('mapEvent', () => {
     expect(envelope && isPublishablePayload(envelope)).toBe(true);
   });
 
-  it('leaves identity fields empty when the player is unknown, and flags the payload unpublishable', () => {
+  it('leaves identity fields empty when the player is unknown; a connect is then unpublishable, a disconnect stays publishable', () => {
     const connected = mapEvent(
       SERVER_ID,
       'PLAYER_CONNECTED',
@@ -236,7 +236,7 @@ describe('mapEvent', () => {
 
     const disconnected = mapEvent(SERVER_ID, 'PLAYER_DISCONNECTED', RAW.PLAYER_DISCONNECTED);
     expect(disconnected?.payload).toEqual({ steam_id64: null, eos_id: EOS_A, reason: null });
-    expect(disconnected && isPublishablePayload(disconnected)).toBe(false);
+    expect(disconnected && isPublishablePayload(disconnected)).toBe(true);
   });
 
   it('parses the Squad log time format as UTC', () => {
@@ -336,6 +336,21 @@ describe('isPublishablePayload', () => {
     ['a 129-char name', { steam_id64: STEAM_A, eos_id: EOS_A, name: 'x'.repeat(129), ip: null }],
   ])('rejects player.connected with %s', (_label, payload) => {
     expect(isPublishablePayload(envelopeOf('player.connected', payload))).toBe(false);
+  });
+
+  it.each([
+    ['a null steam id', { steam_id64: null, eos_id: EOS_A, reason: null }],
+    ['a steam id and no EOS id', { steam_id64: STEAM_A, eos_id: null, reason: 'quit' }],
+  ])('accepts player.disconnected with %s, as the shared schema does', (_label, payload) => {
+    expect(isPublishablePayload(envelopeOf('player.disconnected', payload))).toBe(true);
+  });
+
+  it.each([
+    ['a malformed steam id', { steam_id64: '123', eos_id: EOS_A, reason: null }],
+    ['an upper-case EOS id', { steam_id64: null, eos_id: EOS_A.toUpperCase(), reason: null }],
+    ['a non-string reason', { steam_id64: null, eos_id: EOS_A, reason: 3 }],
+  ])('rejects player.disconnected with %s', (_label, payload) => {
+    expect(isPublishablePayload(envelopeOf('player.disconnected', payload))).toBe(false);
   });
 
   it('accepts player.connected with a null EOS id, as the shared schema does', () => {

@@ -19,8 +19,8 @@ Field `envelope` holds a JSON `EventEnvelope`; published with MAXLEN ~10 000.
 | `server.ready` | `LogNet: Created socket for bind address: 0.0.0.0:{beaconPort}` | `{ port }` |
 | `server.stopped` | `LogCore: RequestExit(... ReturnCode=<n>)` with `n` in `ORDERLY_EXIT_CODES`: 0, or 128 plus the signal: 129 (SIGHUP, the nightly restart), 130 (SIGINT), 143 (SIGTERM) | `{ exit_code }` |
 | `server.crashed` | `LogCore: RequestExit(... ReturnCode=<n>)` with any `n` outside `ORDERLY_EXIT_CODES` (for example 134, 137, 139) | `{ exit_code }` |
-| `player.connected` | `Join succeeded` correlated with `EOS Connection` within 2500 ms; `ip` comes from a correlated `AddClientConnection … RemoteAddr:` line, else `null` | `{ name, eos_id, steam_id64, ip }` |
-| `player.disconnected` | `LogNet: UChannel::Close … UniqueId: EOS:…\|STEAM:…` | `{ eos_id, steam_id64, reason: null }` |
+| `player.connected` | `LogNet: Join succeeded: <name>` paired with the `LogSquad: PostLogin … (IP: <ip> \| Online IDs: EOS: <eos> steam: <steam>)` line of the same log chain id within 2500 ms ([flows.md](./flows.md#player-connect-correlation)); a `PostLogin` without a `steam:` id emits nothing | `{ name, eos_id, steam_id64, ip }` |
+| `player.disconnected` | `LogNet: UChannel::Close … PC: <PlayerController>_C_<n>, … UniqueId: RedpointEOS:<eos>`; the line carries no Steam id | `{ eos_id, steam_id64: null, reason: null }` |
 | `rcon.admin_command` | `LogSquad: ADMIN COMMAND: <summary> from <source>`, every admin command, including a ban | `{ summary, source }` |
 | `ban.observed` | `LogSquad: ADMIN COMMAND: <admin> Banned player <n>. [Online IDs= EOS: <eos> steam: <steam>] <name> for interval <length> from <source>`, emitted next to the `rcon.admin_command` of the same line ([flows.md](./flows.md#ban-observations-196)) | `{ steam_id64, eos_id, name, admin_label, source, interval, expires_at }` |
 | `ban.join_refused` | `LogGameMode: Unable to PreLogin Player <eos> due to Unable to join, banned from server.`; the refused player never reaches `player.connected` | `{ eos_id }` |

@@ -19,10 +19,10 @@ function hintsSent(redis: ReturnType<typeof fakeRedis>) {
 describe('publishRconRefreshHint', () => {
   it('asks worker-rcon for a roster refresh the moment a join is parsed from the log', async () => {
     const ing = new LogIngestor({ serverId: SERVER_ID, beaconPort: 15000 });
-    ing.ingest('[2026.04.23-11.30.00:000][0]LogNet: Join succeeded: PlayerName123');
-    const [event] = ing.ingest(
-      '[2026.04.23-11.30.00:100][0]LogRedpointEOS: EOSNet VoiceChat EOS:abcdef1234567890abcdef1234567890 Steam:76561198012345678',
+    ing.ingest(
+      '[2026.04.23-11.30.00:000][9]LogSquad: PostLogin: NewPlayer: BP_PlayerController_C /Game/Maps/X.X:PersistentLevel.BP_PlayerController_C_9 (IP: 203.0.113.9 | Online IDs: EOS: abcdef1234567890abcdef1234567890 steam: 76561198012345678)',
     );
+    const [event] = ing.ingest('[2026.04.23-11.30.00:100][9]LogNet: Join succeeded: PlayerName123');
     expect(event?.type).toBe('player.connected');
 
     const redis = fakeRedis();
@@ -38,7 +38,7 @@ describe('publishRconRefreshHint', () => {
   it('asks for a roster refresh on a leave', async () => {
     const ing = new LogIngestor({ serverId: SERVER_ID, beaconPort: 15000 });
     const [event] = ing.ingest(
-      '[2026.04.23-11.35.00:000][0]LogNet: UChannel::Close: Sending CloseBunch UniqueId: EOS:abcdef1234567890abcdef1234567890|STEAM:76561198012345678',
+      '[2026.04.23-11.35.00:000][0]LogNet: UChannel::Close: Sending CloseBunch. PC: BP_PlayerController_C_7, Owner: BP_PlayerController_C_7, UniqueId: RedpointEOS:abcdef1234567890abcdef1234567890',
     );
     expect(event?.type).toBe('player.disconnected');
 

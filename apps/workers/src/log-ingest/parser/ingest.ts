@@ -18,9 +18,8 @@ import {
   MATCH_STATE_CHANGED,
   ORDERLY_EXIT_CODES,
   PLAYER_DISCONNECT,
-  PLAYER_EOS_CONNECTION,
   PLAYER_JOIN_SUCCEEDED,
-  PLAYER_REMOTE_ADDR,
+  PLAYER_POST_LOGIN,
   parseLine,
   RCON_ADMIN_COMMAND,
   SERVER_EXIT_CODE,
@@ -30,6 +29,15 @@ import { VehicleDestroyDetector } from './vehicle-health.js';
 import { WoundTracker } from './wounds.js';
 
 const LOG_EVENT_NAMESPACE = '5f4df020-f9ac-5e7d-a813-bec3e6eb3b42';
+
+/** A `PostLogin` line waiting for the `Join succeeded` line that names the player. */
+interface PendingLogin {
+  chainId: number;
+  ts: number;
+  ip: string;
+  eosId: string;
+  steamId64: string;
+}
 
 export interface ParseErrorReport {
   lineSample: string;
@@ -49,16 +57,13 @@ export interface SquadFatalReport {
 export class LogIngestor {
   private readonly serverId: string;
   private readonly beaconPort: number;
-  // FIFO queues, not single slots: two connects can interleave their
-  // RemoteAddr/Join/EOS lines (e.g. A's RemoteAddr, B's RemoteAddr, A's
-  // Join, B's Join, ...), and a single slot per kind would let the second
-  // connect's line silently overwrite the first's, cross-assigning IP/name
-  // between the two players (#63 finding 931). The game server still emits
-  // each connect's own three lines in order relative to each other, so
-  // matching the oldest pending item of the other kind (within the
-  // correlation window) keeps connects paired correctly.
-  private readonly pendingJoins: Array<{ name: string; ts: number; ip: string | null }> = [];
-  private readonly pendingIps: Array<{ ip: string; ts: number }> = [];
+  // A FIFO queue, not a single slot: two connects can interleave their PostLogin and Join
+  // succeeded lines, and a single slot would let the second PostLogin overwrite the first,
+  // cross-assigning ids and IP between the two players (#63 finding 931). The two lines of one
+  // connect share the log chain id, which pairs them exactly. A Join succeeded whose chain id has
+  // no queued PostLogin is dropped: taking the oldest entry instead would hand the identity (ids,
+  // IP) of a player whose Join never arrived to the next one.
+  private readonly pendingLogins: PendingLogin[] = [];
   private static readonly MAX_PENDING_CORRELATIONS = 64;
   private readonly joinCorrelationWindowMs: number;
   private readonly onParseError?: ((report: ParseErrorReport) => void) | undefined;
@@ -139,7 +144,12 @@ export class LogIngestor {
       }
     }
     try {
-      return this.handleMessage(parsed.category, parsed.message, parsed.ts.toISOString());
+      return this.handleMessage(
+        parsed.category,
+        parsed.message,
+        parsed.ts.toISOString(),
+        parsed.tick,
+      );
     } catch (err) {
       this.onParseError?.({
         lineSample: line.slice(0, 200),
@@ -150,7 +160,12 @@ export class LogIngestor {
     }
   }
 
-  private handleMessage(category: string, message: string, ts: string): EventEnvelope[] {
+  private handleMessage(
+    category: string,
+    message: string,
+    ts: string,
+    chainId: number,
+  ): EventEnvelope[] {
     const events: EventEnvelope[] = [];
 
     if (category === 'LogWorld') {
@@ -181,28 +196,30 @@ export class LogIngestor {
         return events;
       }
 
-      const remoteAddr = PLAYER_REMOTE_ADDR.exec(message);
-      if (remoteAddr) {
-        this.pushCorrelation(this.pendingIps, { ip: remoteAddr[1] as string, ts: Date.parse(ts) });
-        return events;
-      }
-
       const join = PLAYER_JOIN_SUCCEEDED.exec(message);
       if (join) {
-        const joinTs = Date.parse(ts);
-        const ip = this.consumeCorrelated(this.pendingIps, joinTs)?.ip ?? null;
-        this.pushCorrelation(this.pendingJoins, { name: join[1] as string, ts: joinTs, ip });
+        const login = this.takePendingLogin(chainId, Date.parse(ts));
+        if (login) {
+          events.push(
+            this.build('player.connected', ts, {
+              name: join[1],
+              eos_id: login.eosId,
+              steam_id64: login.steamId64,
+              ip: login.ip,
+            }),
+          );
+        }
         return events;
       }
 
       const disc = PLAYER_DISCONNECT.exec(message);
       if (disc) {
-        this.occupiedVehicleByPlayer.delete(`steam:${disc[2]}`);
-        if (disc[1]) this.occupiedVehicleByPlayer.delete(`eos:${disc[1]}`);
+        const eosId = (disc[1] as string).toLowerCase();
+        this.occupiedVehicleByPlayer.delete(`eos:${eosId}`);
         events.push(
           this.build('player.disconnected', ts, {
-            eos_id: disc[1] ?? null,
-            steam_id64: disc[2],
+            eos_id: eosId,
+            steam_id64: null,
             reason: null,
           }),
         );
@@ -236,6 +253,20 @@ export class LogIngestor {
     }
 
     if (category === 'LogSquad') {
+      const login = PLAYER_POST_LOGIN.exec(message);
+      if (login) {
+        this.pendingLogins.push({
+          chainId,
+          ts: Date.parse(ts),
+          ip: login[1] as string,
+          eosId: (login[2] as string).toLowerCase(),
+          steamId64: login[3] as string,
+        });
+        while (this.pendingLogins.length > LogIngestor.MAX_PENDING_CORRELATIONS) {
+          this.pendingLogins.shift();
+        }
+        return events;
+      }
       const admin = RCON_ADMIN_COMMAND.exec(message);
       if (admin) {
         events.push(
@@ -286,45 +317,24 @@ export class LogIngestor {
       return events;
     }
 
-    if (category.startsWith('LogRedpointEOS') || category === 'LogEOS') {
-      const eos = PLAYER_EOS_CONNECTION.exec(message);
-      if (eos) {
-        const join = this.consumeCorrelated(this.pendingJoins, Date.parse(ts));
-        if (join) {
-          events.push(
-            this.build('player.connected', ts, {
-              name: join.name,
-              eos_id: eos[1],
-              steam_id64: eos[2],
-              ip: join.ip,
-            }),
-          );
-        }
-      }
-      return events;
-    }
-
     return events;
   }
 
-  /** Appends to a correlation queue, dropping the oldest entry past the cap. */
-  private pushCorrelation<T>(queue: T[], entry: T): void {
-    queue.push(entry);
-    while (queue.length > LogIngestor.MAX_PENDING_CORRELATIONS) queue.shift();
-  }
-
   /**
-   * Pops the oldest queued item that is still within the correlation window
-   * of `ts`, discarding any stale items in front of it. FIFO order (not
-   * "most recent") is what keeps two interleaved connects paired correctly.
+   * Removes and returns the pending `PostLogin` of the same log chain id as a `Join succeeded`
+   * line. Entries at least one correlation window older than the line are discarded first, so a
+   * chain id that Squad reuses later never pairs with a stale entry.
    */
-  private consumeCorrelated<T extends { ts: number }>(queue: T[], ts: number): T | null {
-    while (queue.length > 0) {
-      const item = queue.shift() as T;
-      const age = ts - item.ts;
-      if (age >= 0 && age < this.joinCorrelationWindowMs) return item;
-    }
-    return null;
+  private takePendingLogin(chainId: number, ts: number): PendingLogin | null {
+    const fresh = this.pendingLogins.filter(
+      (login) => ts - login.ts < this.joinCorrelationWindowMs,
+    );
+    this.pendingLogins.splice(0, this.pendingLogins.length, ...fresh);
+    const sameChain = this.pendingLogins.findIndex(
+      (login) => login.chainId === chainId && login.ts <= ts,
+    );
+    if (sameChain < 0) return null;
+    return this.pendingLogins.splice(sameChain, 1)[0] ?? null;
   }
 
   private feedMatch(commands: MatchCommand[]): void {

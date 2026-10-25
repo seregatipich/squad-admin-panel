@@ -93,6 +93,11 @@ vi.mock('@squad/worker-kit', async (importOriginal) => ({
   runWorker: vi.fn(),
 }));
 
+/** A `LogSquad: PostLogin` line in the shape a real Squad server writes (SquadTS capture, ids replaced). */
+function postLoginLine(stamp: string, chain: number, eos: string, steam: string, ip: string) {
+  return `[${stamp}][${chain}]LogSquad: PostLogin: NewPlayer: BP_PlayerController_C /Game/Maps/Harju/Gameplay_Layers/Harju_RAAS_v1.Harju_RAAS_v1:PersistentLevel.BP_PlayerController_C_${chain} (IP: ${ip} | Online IDs: EOS: ${eos} steam: ${steam})`;
+}
+
 describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', () => {
   const liveId = randomUUID();
   const stoppedId = randomUUID();
@@ -226,11 +231,8 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
   });
 
   it('runs a join through persistence, the event stream, the rcon hint and the player identity', async () => {
-    feed(
-      '[2026.04.23-11.29.59:900][0]LogNet: AddClientConnection: Added client connection: [UNetConnection] RemoteAddr: 203.0.113.55:7787, Name: EOSIpNetConnection_1, Driver: GameNetDriver EOSNetDriver_1, IsServer: YES, PC: NULL, Owner: NULL, UniqueId: INVALID',
-    );
-    feed(`[2026.04.23-11.30.00:000][0]LogNet: Join succeeded: ${playerName}`);
-    feed(`[2026.04.23-11.30.00:100][0]LogRedpointEOS: EOSNet VoiceChat EOS:${eos} Steam:${steam}`);
+    feed(postLoginLine('2026.04.23-11.29.59:900', 7, eos, steam, '203.0.113.55'));
+    feed(`[2026.04.23-11.30.00:000][7]LogNet: Join succeeded: ${playerName}`);
 
     const persisted = await waitFor(
       () => eventRows('player.connected'),
@@ -271,11 +273,8 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
   });
 
   it('does not duplicate the event or its publication when the same lines are replayed', async () => {
-    feed(
-      '[2026.04.23-11.29.59:900][0]LogNet: AddClientConnection: Added client connection: [UNetConnection] RemoteAddr: 203.0.113.55:7787, Name: EOSIpNetConnection_1, Driver: GameNetDriver EOSNetDriver_1, IsServer: YES, PC: NULL, Owner: NULL, UniqueId: INVALID',
-    );
-    feed(`[2026.04.23-11.30.00:000][0]LogNet: Join succeeded: ${playerName}`);
-    feed(`[2026.04.23-11.30.00:100][0]LogRedpointEOS: EOSNet VoiceChat EOS:${eos} Steam:${steam}`);
+    feed(postLoginLine('2026.04.23-11.29.59:900', 7, eos, steam, '203.0.113.55'));
+    feed(`[2026.04.23-11.30.00:000][7]LogNet: Join succeeded: ${playerName}`);
     await new Promise((resolve) => setTimeout(resolve, 600));
 
     expect(await eventRows('player.connected')).toHaveLength(1);
@@ -449,10 +448,10 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
         `[${logStamp(now)}][111]LogGameMode: Unable to PreLogin Player ${bannedEos} due to Unable to join, banned from server., remove from PendingPlayers map if they are already in it`,
       );
       feed(banLine(now, { eos: bannedEos, steam: bannedSteam }));
-      feed(`[${logStamp(now)}][112]LogNet: Join succeeded: WiredExternal`);
       feed(
-        `[${logStamp(now)}][112]LogRedpointEOS: EOSNet VoiceChat EOS:${externalBannedEos} Steam:${externalBannedSteam}`,
+        postLoginLine(logStamp(now), 112, externalBannedEos, externalBannedSteam, '203.0.113.56'),
       );
+      feed(`[${logStamp(now)}][112]LogNet: Join succeeded: WiredExternal`);
 
       const [kick] = await waitFor(
         async () => {
