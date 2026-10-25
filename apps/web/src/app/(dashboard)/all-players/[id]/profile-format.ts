@@ -156,7 +156,9 @@ export function activityDetails(action: ActivityAction, now: Date = new Date()):
     const expiry = resolveBanExpiry(action.context ?? {}, new Date(action.created_at));
     parts.push(expiry ? `до ${fmtShortDate(expiry.toISOString(), now)}` : 'навсегда');
   }
-  if (action.reason) parts.push(action.reason);
+  if (action.reason) {
+    parts.push(action.action_type === 'unban' ? `причина: ${action.reason}` : action.reason);
+  }
   return parts.join(' · ');
 }
 

@@ -150,6 +150,9 @@ describe('activity rows', () => {
     expect(
       activityDetails(action({ action_type: 'warn', reason: 'мат', in_force: null }), NOW),
     ).toBe('мат');
+    expect(
+      activityDetails(action({ action_type: 'unban', reason: 'Ертт', in_force: null }), NOW),
+    ).toBe('причина: Ертт');
   });
 
   it('builds the ban line from the first ban in force', () => {
