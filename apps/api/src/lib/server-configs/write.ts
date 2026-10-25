@@ -156,8 +156,8 @@ export async function writeVersion(
       : await withConfigFileLock(app.db, serverId, name, persist);
   if (!wroteDisk) return response;
 
-  // Only hot-reload files (Admins/Bans/RemoteAdmin/RemoteBan) are pushed live; `rotation` files apply
-  // on the next match and `requires_restart` files need a restart, so the UI surfaces
+  // Only hot-reload files (Admins/RemoteAdminListHosts) are pushed live; `rotation` files (including
+  // Bans/RemoteBanListHosts) apply on the next match and `requires_restart` files need a restart, so the UI surfaces
   // `not_hot_reload` instead. Best-effort: skipped when the server isn't running or has no RCON
   // credentials, and the outcome is returned.
   const reload: ReloadOutcome =

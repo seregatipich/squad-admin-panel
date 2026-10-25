@@ -22,7 +22,7 @@ Client components must use the sub-paths: the barrel re-exports `log-stream-sink
 - The bridge-method allowlist must be identical in [`apps/bridge`](../bridge/README.md) (Go hardcodes it) and the TS clients. `test/bridge-go-parity.test.ts` checks methods, config files, roots, images, container pattern and `BRIDGE_MAX_FRAME_BYTES` against the Go source (`handlers.go`, `rpc/frame.go`); `apps/api/test/e2e/bridge-rpc.e2e.test.ts` cross-checks every method on the live socket. Drift shows up as `invalid_args`/`forbidden`, a rejected config write, or `container_run` failing on an image.
 - Permission keys are written into route configs and the DB; drift silently breaks authorization.
 - `ROLE_COLORS` must equal the `roles_color_palette` SQL CHECK; `role-colors.test.ts` reads that constraint from `0009_panel_rbac.sql` (if it fails with "CHECK constraint not found", the migration was renamed or the format changed: `grep -n roles_color_palette packages/db/drizzle/*.sql`).
-- `HOT_RELOAD_FILES` decides whether a config save needs a "restart required" banner.
+- `HOT_RELOAD_FILES` decides whether a config save sends `AdminReloadServerConfig`; `ROTATION_FILES` (which includes the two ban files) apply at the next match with no command.
 
 ## Adding a permission key
 

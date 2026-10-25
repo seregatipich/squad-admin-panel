@@ -167,16 +167,20 @@ export const ALLOWED_CONFIG_FILES = [
 
 export type AllowedConfigFile = (typeof ALLOWED_CONFIG_FILES)[number];
 
-// Files Squad re-reads live from disk without needing a restart. Everything else in
-// ALLOWED_CONFIG_FILES \ HOT_RELOAD_FILES requires the operator to restart the container.
+// Files `AdminReloadServerConfig` makes Squad re-read from disk (verified on game 10.6.2, see
+// docs/operations/remote-lists.md). Saving one on a running server sends the command. Files in
+// neither this list nor ROTATION_FILES need a container restart.
 export const HOT_RELOAD_FILES: readonly AllowedConfigFile[] = [
   'Admins.cfg',
-  'Bans.cfg',
   'RemoteAdminListHosts.cfg',
-  'RemoteBanListHosts.cfg',
 ];
 
+// Files that only take effect at the next match: the rotation and voting files, and the two ban
+// files, which the game reads at server start and at every match start but never on a reload.
+// Saving one sends no RCON command.
 export const ROTATION_FILES: readonly AllowedConfigFile[] = [
+  'Bans.cfg',
+  'RemoteBanListHosts.cfg',
   'LayerRotation.cfg',
   'LevelRotation.cfg',
   'ExcludedLayers.cfg',
