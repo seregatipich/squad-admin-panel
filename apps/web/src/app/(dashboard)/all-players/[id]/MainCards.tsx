@@ -15,6 +15,13 @@ import { StarGlyph } from './profile-icons';
 /** How many partners the «Часто играет с» card shows as chips. */
 const COPLAY_CHIPS = 5;
 
+/** The grey line under a role: its comment and `выдал <name>`, joined by a dot. */
+function roleSubline(role: SingleRole): string {
+  return [role.role_comment, role.assigned_by_name ? `выдал ${role.assigned_by_name}` : null]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 /**
  * «Роли и VIP»: the player's current panel role (only what is in force); the full history is
  * behind «Лог →» (the audit journal).
@@ -48,9 +55,12 @@ export function RolesCard({ playerId }: { playerId: string }) {
                     {role.name}{' '}
                     {role.role_expires_at ? `до ${fmtShortDate(role.role_expires_at)}` : 'навсегда'}
                   </b>
-                  {role.role_comment ? <span className={s.nil}>{role.role_comment}</span> : null}
+                  {roleSubline(role) ? <span className={s.nil}>{roleSubline(role)}</span> : null}
                 </span>
               </div>
+              {role.assigned_at ? (
+                <span className={`${s.mono} ${s.nil}`}>{fmtShortDate(role.assigned_at)}</span>
+              ) : null}
             </li>
           </ul>
         ) : (
