@@ -29,11 +29,33 @@ const ufwMissingRuleMessage = "Could not delete non-existent rule"
 // cannot reopen the port by accident. Removing a restricted rule needs the
 // same from it was added with.
 //
+// Adding a restricted rule also removes the unrestricted rule for the same
+// port and proto, the form the panel created before it could restrict a source
+// (#262). Without that, every host that installed a server earlier keeps the
+// port open to everyone next to the new rule. The unrestricted rule is removed
+// only after the restricted one is in place, so the caller never loses access
+// in between, and a failure to remove it is returned: the port would still be
+// open to everyone. ufw matches a delete on port, protocol and source, not on
+// the comment, so a restricted rule is never matched by that delete.
+//
 // Removing is idempotent: the RPC is retried on transport errors, so a retry
 // after a delete whose reply was lost finds the rule already gone. ufw's
 // "Could not delete non-existent rule" is therefore reported as success for
 // "remove", whatever exit code the installed ufw version gives it.
 func (u *UFW) Rule(ctx context.Context, action, proto string, port int, comment string, from *string) (string, error) {
+	out, err := u.run(ctx, action, proto, port, comment, from)
+	if err != nil || action != "add" || from == nil {
+		return out, err
+	}
+	legacyOut, err := u.run(ctx, "remove", proto, port, comment, nil)
+	if err != nil {
+		return out + legacyOut, fmt.Errorf("restricted rule added, but the unrestricted rule could not be removed: %w", err)
+	}
+	return out + legacyOut, nil
+}
+
+// run executes one ufw invocation for Rule after validating every argument.
+func (u *UFW) run(ctx context.Context, action, proto string, port int, comment string, from *string) (string, error) {
 	if err := validate.UFWAction(action); err != nil {
 		return "", err
 	}

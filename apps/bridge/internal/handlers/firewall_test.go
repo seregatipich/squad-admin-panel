@@ -36,6 +36,24 @@ func TestUfwRule_FromRestrictsTheRule(t *testing.T) {
 	}
 }
 
+// #262: applying the restriction through the RPC also closes the rule older
+// installs left open to everyone.
+func TestUfwRule_FromAlsoRemovesTheUnrestrictedRule(t *testing.T) {
+	fake := &runnertest.Fake{Stdout: []byte("done")}
+	resp := callUfwRule(t, fake, map[string]any{
+		"action": "add", "proto": "tcp", "port": 21114, "comment": "squad-rcon-0a1b2c3d", "from": "172.18.0.0/16",
+	})
+	if !resp.OK {
+		t.Fatalf("expected success, got %+v", resp.Error)
+	}
+	if len(fake.Calls) != 2 {
+		t.Fatalf("ufw calls=%d want 2 (restricted add, unrestricted delete)", len(fake.Calls))
+	}
+	if got := strings.Join(fake.Calls[1].Args, " "); got != "delete allow 21114/tcp comment squad-rcon-0a1b2c3d" {
+		t.Fatalf("second ufw call=%q", got)
+	}
+}
+
 func TestUfwRule_WithoutFromStaysUnrestricted(t *testing.T) {
 	fake := &runnertest.Fake{Stdout: []byte("Rule added")}
 	resp := callUfwRule(t, fake, map[string]any{"action": "add", "proto": "udp", "port": 7787})

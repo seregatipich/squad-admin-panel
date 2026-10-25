@@ -195,9 +195,10 @@ services:
       # reach the Squad listener. See apps/api/src/routes/servers.ts and
       # server-configs.ts.
       RCON_HOST_DEFAULT: host.docker.internal
-      # The only source ufw lets reach a panel-created server's RCON TCP port: the
-      # subnet of the compose network this service is on. Blank opens no RCON
-      # rule (#262); see docs/operations/environment-variables.md.
+      # The only source ufw lets reach a panel-created server's RCON TCP port
+      # (#262). Blank detects it: the subnet of the network of this service that
+      # has the default route (egress; app and data are internal and carry none).
+      # See docs/operations/environment-variables.md.
       PANEL_RCON_SOURCE_CIDR: ${PANEL_RCON_SOURCE_CIDR:-}
       PANEL_PUBLIC_URL: ${PANEL_PUBLIC_URL:-https://squad-panel.lan}
       STEAM_API_KEY: ${STEAM_API_KEY:-}

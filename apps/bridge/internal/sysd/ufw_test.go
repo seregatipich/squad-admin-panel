@@ -189,3 +189,119 @@ func TestUFWRuleRejectsUnsafeSource(t *testing.T) {
 		t.Fatalf("ufw was invoked %d times for rejected sources", len(fake.Calls))
 	}
 }
+
+// scriptedRunner answers each ufw call with the next scripted reply, so a test
+// can give the restricted add and the legacy delete different outcomes.
+type scriptedRunner struct {
+	calls   [][]string
+	replies []scriptedReply
+}
+
+type scriptedReply struct {
+	stdout string
+	exit   int
+}
+
+func (s *scriptedRunner) Run(_ context.Context, _ string, args []string, _ []string) ([]byte, []byte, int, error) {
+	s.calls = append(s.calls, append([]string(nil), args...))
+	reply := scriptedReply{}
+	if len(s.calls) <= len(s.replies) {
+		reply = s.replies[len(s.calls)-1]
+	}
+	return []byte(reply.stdout), nil, reply.exit, nil
+}
+
+func (s *scriptedRunner) Stream(context.Context, string, []string, []string, func([]byte), func([]byte)) (int, error) {
+	return 0, errors.New("not used")
+}
+
+func joinedCalls(s *scriptedRunner) []string {
+	joined := make([]string, len(s.calls))
+	for i, args := range s.calls {
+		joined[i] = strings.Join(args, " ")
+	}
+	return joined
+}
+
+// Regression for #262: installs made before the source restriction opened the
+// port to "Anywhere"; applying the restricted rule must also close that rule,
+// otherwise the restriction is decorative on every existing host.
+func TestUFWRuleAddWithSourceClosesTheLegacyUnrestrictedRule(t *testing.T) {
+	runner := &scriptedRunner{replies: []scriptedReply{{stdout: "Rule added\n"}, {stdout: "Rule deleted\n"}}}
+	u := &UFW{R: runner}
+	out, err := u.Rule(context.Background(), "add", "tcp", 21114, "squad-rcon-0a1b2c3d", sourcePtr("172.18.0.0/16"))
+	if err != nil {
+		t.Fatalf("Rule: %v", err)
+	}
+	want := []string{
+		"allow from 172.18.0.0/16 to any port 21114 proto tcp comment squad-rcon-0a1b2c3d",
+		"delete allow 21114/tcp comment squad-rcon-0a1b2c3d",
+	}
+	if got := joinedCalls(runner); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("ufw calls=%q want %q", got, want)
+	}
+	if !strings.Contains(out, "Rule added") || !strings.Contains(out, "Rule deleted") {
+		t.Fatalf("out=%q must report both steps", out)
+	}
+}
+
+// A host without the legacy rule (a fresh install, or a retried call) answers
+// "non-existent rule"; that is the expected state, not a failure.
+func TestUFWRuleAddWithSourceToleratesNoLegacyRule(t *testing.T) {
+	for _, exit := range []int{0, 1} {
+		runner := &scriptedRunner{replies: []scriptedReply{
+			{stdout: "Rule added\n"},
+			{stdout: "Could not delete non-existent rule\nCould not delete non-existent rule (v6)\n", exit: exit},
+		}}
+		u := &UFW{R: runner}
+		if _, err := u.Rule(context.Background(), "add", "tcp", 21114, "squad-rcon-0a1b2c3d", sourcePtr("172.18.0.0/16")); err != nil {
+			t.Fatalf("exit %d: a missing legacy rule must not fail the add: %v", exit, err)
+		}
+	}
+}
+
+// If the legacy rule cannot be removed the restricted rule is in place but the
+// port is still open to everyone: the caller must hear about it.
+func TestUFWRuleAddWithSourceReportsALegacyRuleThatStaysOpen(t *testing.T) {
+	runner := &scriptedRunner{replies: []scriptedReply{{stdout: "Rule added\n"}, {stdout: "ERROR: problem running ufw\n", exit: 1}}}
+	u := &UFW{R: runner}
+	if _, err := u.Rule(context.Background(), "add", "tcp", 21114, "squad-rcon-0a1b2c3d", sourcePtr("172.18.0.0/16")); err == nil {
+		t.Fatal("expected an error when the unrestricted rule could not be removed")
+	}
+}
+
+// The legacy rule is the only access an existing server has: it is closed only
+// after the restricted rule is in place.
+func TestUFWRuleAddWithSourceKeepsTheLegacyRuleWhenTheAddFails(t *testing.T) {
+	runner := &scriptedRunner{replies: []scriptedReply{{stdout: "ERROR: bad rule\n", exit: 1}}}
+	u := &UFW{R: runner}
+	if _, err := u.Rule(context.Background(), "add", "tcp", 21114, "squad-rcon-0a1b2c3d", sourcePtr("172.18.0.0/16")); err == nil {
+		t.Fatal("expected the failed add to fail")
+	}
+	if len(runner.calls) != 1 {
+		t.Fatalf("ufw calls=%q, the unrestricted rule must stay when the add fails", joinedCalls(runner))
+	}
+}
+
+// Only applying a restriction closes the unrestricted rule: a plain add, and
+// the removal of a restricted rule, touch exactly one rule.
+func TestUFWRuleOnlyAnAddWithSourceTouchesTheUnrestrictedRule(t *testing.T) {
+	cases := []struct {
+		action string
+		from   *string
+	}{
+		{"add", nil},
+		{"remove", sourcePtr("172.18.0.0/16")},
+		{"remove", nil},
+	}
+	for _, tc := range cases {
+		runner := &scriptedRunner{}
+		u := &UFW{R: runner}
+		if _, err := u.Rule(context.Background(), tc.action, "tcp", 21114, "squad-rcon-0a1b2c3d", tc.from); err != nil {
+			t.Fatalf("%s: %v", tc.action, err)
+		}
+		if len(runner.calls) != 1 {
+			t.Errorf("%s from=%v: ufw calls=%q want exactly one", tc.action, tc.from, joinedCalls(runner))
+		}
+	}
+}

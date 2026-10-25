@@ -20,9 +20,21 @@ Squad v10 does not respond to A2S queries. Visibility depends on the EOS session
 - Host has a public IPv4 (not behind CGNAT).
 - `Server.cfg` has `ShouldAdvertise=true` (default).
 - `IsLANMatch=false` (default).
-- UFW allows game/query/beacon ports — `ufw status` on the host. The panel reaches RCON only if `PANEL_RCON_SOURCE_CIDR` is set to the api's subnet and the server's `squad-rcon-*` rule shows that source; a rule from `Anywhere` is a leftover of an install made before #262 and should be deleted.
+- UFW allows game/query/beacon ports — `ufw status` on the host. For the RCON rule see [the panel cannot reach a server's RCON port](#the-panel-cannot-reach-a-servers-rcon-port-firewall).
 - `License.cfg` is populated. The panel does not ship a Squad license key (free, per-operator, from Offworld Industries) — attach yours in **Настройки сервера → Лицензия** (Server settings → License) and the panel writes `License.cfg` for you; it takes effect after a server restart (the settings page shows a «рестарт» (restart) badge until then). Do not edit the file by hand or through the config editor — it is panel-managed there (shown masked, writes rejected). If the license is empty, the server log shows `Warning: [LogEOSSessions] Session will be created, but user lacks permission to advertise presence`.
 - Give it 1–3 minutes after start; first registration with EOS takes a moment.
+
+## The panel cannot reach a server's RCON port (firewall)
+
+Server pages show RCON as down, a stop does not broadcast, or the install log ends with `did not answer: the host firewall drops the api's connections`. The api dials `host.docker.internal` (the docker host gateway), and the host's `ufw` (default deny) only passes it if the server's `squad-rcon-*` rule names the right source.
+
+1. Find the source the host sees. The api container is on `app`, `data` and `egress`, but only `egress` is not `internal`, so it carries the default route: the source of every connection to the host gateway is the api's address on `egress`, not on `app`. The api logs the source it uses at startup (`RCON firewall source`) and warns when it cannot work it out. To check by hand, the subnet of `egress` is `docker network inspect <project>_egress --format '{{(index .IPAM.Config 0).Subnet}}'`.
+2. Compare it with `ufw status`: the `squad-rcon-*` rule must show a source that contains that address. If `PANEL_RCON_SOURCE_CIDR` is set and does not, blank it (blank detects) or set it to the subnet of that address, restart the api, then change the server's RCON port to a new value (a port change opens the new port for the current source) or reinstall.
+3. The subnet changes when Docker recreates the network and picks another block. Rules that name the old block then stop matching; repeat the steps above.
+
+### One-time check on existing hosts (#262)
+
+Installs made before the source restriction opened the RCON port to everyone (`Anywhere`). The bridge now removes that unrestricted rule in the same call that opens the restricted one (`ufw_rule add` with `from`), and delete and a port change remove both forms, but a server that is not installed again, deleted or given a new RCON port keeps its old rule. Once per panel host, run `ufw status numbered` and remove every `squad-rcon-*` line whose source is `Anywhere` (`ufw delete <number>`); the restricted rule stays. Afterwards `ufw status` must show no RCON rule from `Anywhere`. Only the host's owner can do this: the panel has no call that lists ufw rules, so it cannot find them itself.
 
 ## Audit log shows a gap or hash mismatch
 

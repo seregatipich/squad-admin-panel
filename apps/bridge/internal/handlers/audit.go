@@ -152,6 +152,10 @@ func auditTarget(req *rpc.Request) string {
 		target := fmt.Sprintf("%s %d/%s", p.Action, p.Port, p.Proto)
 		if p.From != "" {
 			target += " from " + p.From
+			if p.Action == "add" {
+				// sysd.UFW.Rule also removes the unrestricted rule for this port.
+				target += fmt.Sprintf(" + remove %d/%s", p.Port, p.Proto)
+			}
 		}
 		return sanitizeTarget(target)
 	case "backup_restore":

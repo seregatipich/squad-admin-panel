@@ -68,7 +68,7 @@ POST /servers/:id/install
                                      per file, under the config lock: snapshot unrecorded disk bytes
                                      (re-install of a failed server), INSERT config_versions × 19 (baseline),
                                      then write (Rcon.cfg mode 0640, the rest 0644)
-                                   ──────────────────────▶   ufw_rule add … (×3 udp, + RCON tcp from PANEL_RCON_SOURCE_CIDR)
+                                   ──────────────────────▶   ufw_rule add … (×3 udp, + RCON tcp from the api's source subnet)
                                    ──────────────────────▶   container_run {image, name, mounts, env, host_network}
                                                        ◀──   {ok, container_id}
 status-reconciler (immediate on onReady, then every 4 s) ──▶  container_inspect_batch
@@ -113,7 +113,7 @@ A server hosted elsewhere attaches over RCON alone (`servers.runtime='external'`
 `DELETE /api/v1/servers/:id` runs `softDeleteServer` (`apps/api/src/lib/server-delete.ts`):
 
 1. Backup (all or nothing): read every allowed `.cfg` through `file_read` and insert `config_versions` rows with message `deletion-backup-marker <iso>`. Only a bridge `not_found` is tolerated; any other failure returns 500 and the server stays alive.
-2. Best-effort, each result recorded in `result.errors[]` and `audit_log.context.errors`: `container_stop` (30 s) and `container_rm`, `directory_delete` of `configs/{id}` and `saved/{id}`, `ufw_rule` remove for game/query/beacon/rcon (the RCON rule under `PANEL_RCON_SOURCE_CIDR` and once unrestricted).
+2. Best-effort, each result recorded in `result.errors[]` and `audit_log.context.errors`: `container_stop` (30 s) and `container_rm`, `directory_delete` of `configs/{id}` and `saved/{id}`, `ufw_rule` remove for game/query/beacon/rcon (the RCON rule under the api's source subnet and once unrestricted).
 3. `UPDATE servers SET deleted_at=now(), status='stopped', deleted_by_steam_id64, deletion_backup_marker_id WHERE id=$1 AND deleted_at IS NULL`.
 4. The route writes the `server.delete` audit row and publishes `server.deleted` on the live bus.
 
