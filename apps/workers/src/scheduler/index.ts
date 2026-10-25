@@ -23,10 +23,10 @@ const RUN_PRUNE_INTERVAL_MS = 60 * 60_000;
 const DEFAULT_RUN_RETENTION_DAYS = 30;
 
 /**
- * `worker-scheduler`: hosts the scheduled task (restart, broadcast), season finalize and stale
- * ban-list fetch ticks (the last one raises the #196 S6 alert at most every five minutes).
- * Broadcasts are queued for worker-rcon; restarts go through the host bridge. Map rotation is
- * not scheduled here: it is edited only as `LayerRotation.cfg` in the config editor (#206).
+ * `worker-scheduler`: hosts the scheduled restart, season finalize and stale ban-list fetch
+ * ticks (the last one raises the #196 S6 alert at most every five minutes). Restarts go through
+ * the host bridge. In-game broadcasts are not scheduled by the panel (#253), and map rotation is
+ * edited only as `LayerRotation.cfg` in the config editor (#206).
  *
  * The runner never starts a tick while the previous one still runs and waits for the tick in
  * flight at shutdown, before the database, the bridge and Redis are closed: a restart task waits

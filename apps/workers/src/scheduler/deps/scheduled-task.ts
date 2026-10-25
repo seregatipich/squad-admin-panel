@@ -1,41 +1,42 @@
 import type { BridgeClient } from '@squad/bridge-client';
 import { appendAuditEntry, type DatabaseClient } from '@squad/db';
-import { chatMessages, scheduledTaskRuns, scheduledTasks, servers } from '@squad/db/schema';
+import { scheduledTaskRuns, scheduledTasks, servers } from '@squad/db/schema';
 import { and, eq, isNull, lt } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import {
+  EXECUTED_TASK_TYPE,
   PermanentTaskDispatchError,
-  type ScheduledBroadcastEcho,
   type ScheduledTaskEntry,
   type ScheduledTaskRunRecord,
   type ScheduledTaskTickDeps,
 } from '../scheduled-task-tick.js';
-import { isDepotUpdating, sendRconCommand } from './shared.js';
+import { isDepotUpdating } from './shared.js';
 
 /**
- * Loads enabled general scheduled tasks (AUTO-2, #73) for the scheduler tick, excluding
- * soft-deleted servers.
+ * Loads the enabled scheduled restarts (AUTO-2, #73) for the scheduler tick, excluding
+ * soft-deleted servers and rows of the removed task types ({@link EXECUTED_TASK_TYPE}): the
+ * `scheduled_tasks` check constraint still admits `broadcast` until it is narrowed (#254), and
+ * such rows must never run (#253).
  */
 export async function loadEnabledScheduledTasks(db: DatabaseClient): Promise<ScheduledTaskEntry[]> {
-  const rows = await db
+  return db
     .select({
       id: scheduledTasks.id,
       serverId: scheduledTasks.serverId,
-      serverName: servers.displayName,
-      name: scheduledTasks.name,
-      taskType: scheduledTasks.taskType,
-      params: scheduledTasks.params,
       scheduledAt: scheduledTasks.scheduledAt,
       recurrence: scheduledTasks.recurrence,
       lastExecutedAt: scheduledTasks.lastExecutedAt,
-      rotationIndex: scheduledTasks.rotationIndex,
-      createdBy: scheduledTasks.createdBy,
       createdAt: scheduledTasks.createdAt,
     })
     .from(scheduledTasks)
     .innerJoin(servers, eq(servers.id, scheduledTasks.serverId))
-    .where(and(eq(scheduledTasks.enabled, true), isNull(servers.deletedAt)));
-  return rows.map((row) => ({ ...row, params: row.params ?? {} }));
+    .where(
+      and(
+        eq(scheduledTasks.enabled, true),
+        eq(scheduledTasks.taskType, EXECUTED_TASK_TYPE),
+        isNull(servers.deletedAt),
+      ),
+    );
 }
 
 /** Advances a scheduled task's execution cursor after a successful dispatch. */
@@ -48,38 +49,6 @@ async function setScheduledTaskLastExecutedAt(
     .update(scheduledTasks)
     .set({ lastExecutedAt: executedAt, updatedAt: new Date() })
     .where(eq(scheduledTasks.id, taskId));
-}
-
-/** Advances a rotating broadcast's cursor to `nextIndex` (MSG-4, #187). */
-async function setScheduledTaskRotationIndex(
-  db: DatabaseClient,
-  taskId: string,
-  nextIndex: number,
-): Promise<void> {
-  await db
-    .update(scheduledTasks)
-    .set({ rotationIndex: nextIndex, updatedAt: new Date() })
-    .where(eq(scheduledTasks.id, taskId));
-}
-
-/**
- * Records a scheduled broadcast in `chat_messages` the same way the MSG-3
- * messaging route does — scope `broadcast`, source `panel`, authored by the
- * task's creator (`created_by`). Skipped by the tick when the task has no
- * author, since `chat_messages.player_id` is NOT NULL.
- */
-async function echoScheduledBroadcast(
-  db: DatabaseClient,
-  echo: ScheduledBroadcastEcho,
-): Promise<void> {
-  await db.insert(chatMessages).values({
-    playerId: echo.authorPlayerId,
-    serverId: echo.serverId,
-    scope: 'broadcast',
-    source: 'panel',
-    message: echo.message,
-    sentAt: echo.sentAt,
-  });
 }
 
 /** Appends one execution-history row to `scheduled_task_runs`. */
@@ -161,14 +130,13 @@ export function scheduledRestartClaimKey(requestId: string): string {
  */
 export function createScheduledTaskDeps(
   db: DatabaseClient,
-  redis: Pick<Redis, 'get' | 'xadd' | 'set' | 'del'>,
+  redis: Pick<Redis, 'get' | 'set' | 'del'>,
   bridge: Pick<BridgeClient, 'containerStop' | 'containerStart' | 'containerInspect'>,
 ): Omit<ScheduledTaskTickDeps, 'now' | 'diag'> {
   return {
     retries: new Map(),
     loadEnabledTasks: () => loadEnabledScheduledTasks(db),
     isDepotUpdating: () => isDepotUpdating(redis),
-    sendRconCommand: (input, requestId) => sendRconCommand(redis, input, requestId),
     restartServer: async (serverId, requestId) => {
       // A scheduled restart drives the panel's own container; an external
       // server's process is not ours to bounce, and a soft-deleted server's
@@ -206,9 +174,6 @@ export function createScheduledTaskDeps(
     },
     setLastExecutedAt: (taskId, executedAt) =>
       setScheduledTaskLastExecutedAt(db, taskId, executedAt),
-    advanceRotationIndex: (taskId, nextIndex) =>
-      setScheduledTaskRotationIndex(db, taskId, nextIndex),
-    echoBroadcastToChat: (echo) => echoScheduledBroadcast(db, echo),
     recordRun: (run) => recordScheduledTaskRun(db, run),
     writeAuditEntry: (entry) => appendAuditEntry(db, entry),
   };

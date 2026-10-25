@@ -29,10 +29,7 @@ const TASKS = [
   },
 ];
 
-const CAPABILITIES = {
-  restart: true,
-  broadcast: true,
-};
+const CAPABILITIES = { restart: true };
 
 const RUNS = [
   {
@@ -46,61 +43,13 @@ const RUNS = [
   },
 ];
 
-const TEMPLATES = [
-  {
-    id: 't1',
-    title: 'Rules',
-    body: 'Welcome to {server}! Follow the rules.',
-    category: 'info',
-    locale: 'ru',
-    sort_order: 1,
-    is_enabled: true,
-    created_by: null,
-    created_at: '2026-07-01T00:00:00.000Z',
-    updated_at: '2026-07-01T00:00:00.000Z',
-  },
-  {
-    id: 't2',
-    title: 'Discord',
-    body: 'Join {server} Discord',
-    category: 'info',
-    locale: 'ru',
-    sort_order: 2,
-    is_enabled: true,
-    created_by: null,
-    created_at: '2026-07-01T00:00:00.000Z',
-    updated_at: '2026-07-01T00:00:00.000Z',
-  },
-  {
-    id: 't3',
-    title: 'Greeting',
-    body: '{player}, welcome to {server}',
-    category: 'info',
-    locale: 'ru',
-    sort_order: 3,
-    is_enabled: true,
-    created_by: null,
-    created_at: '2026-07-01T00:00:00.000Z',
-    updated_at: '2026-07-01T00:00:00.000Z',
-  },
-];
-
-const SERVERS = {
-  items: [
-    { id: 'srv-1', display_name: 'Alpha' },
-    { id: 'srv-2', display_name: 'Bravo' },
-    { id: 'srv-3', display_name: 'Charlie' },
-  ],
-  total: 3,
-};
-
 interface CapturedPost {
   url: string;
   // biome-ignore lint/suspicious/noExplicitAny: test captures arbitrary POST bodies
   body: any;
 }
 
-function mockBroadcastFetch(): CapturedPost[] {
+function mockCreateFetch(): CapturedPost[] {
   const posts: CapturedPost[] = [];
   vi.stubGlobal(
     'fetch',
@@ -112,30 +61,17 @@ function mockBroadcastFetch(): CapturedPost[] {
         if (init?.method === 'POST') {
           posts.push({ url, body: JSON.parse(init.body as string) });
           return Promise.resolve(
-            new Response(JSON.stringify({ id: 'new-task', server_id: 'srv-1', also_created: [] }), {
-              status: 201,
-            }),
+            new Response(JSON.stringify({ id: 'new-task', server_id: 'srv-1' }), { status: 201 }),
           );
         }
         return Promise.resolve(
           new Response(JSON.stringify({ tasks: [], capabilities: CAPABILITIES }), { status: 200 }),
         );
       }
-      if (url.startsWith('/api/v1/message-templates')) {
-        return Promise.resolve(new Response(JSON.stringify(TEMPLATES), { status: 200 }));
-      }
-      if (url.startsWith('/api/v1/servers')) {
-        return Promise.resolve(new Response(JSON.stringify(SERVERS), { status: 200 }));
-      }
       return Promise.resolve(new Response('not found', { status: 404 }));
     }),
   );
   return posts;
-}
-
-async function selectBroadcast() {
-  fireEvent.change(screen.getByLabelText('Тип задачи'), { target: { value: 'broadcast' } });
-  await screen.findByTestId('broadcast-editor');
 }
 
 function mockFetch(capabilities = CAPABILITIES, opts: { fail?: 'list' | 'history' } = {}) {
@@ -186,6 +122,7 @@ describe('SchedulePage', () => {
     await renderPage();
     const list = await screen.findByTestId('scheduled-tasks-list');
     expect(within(list).getByText('Nightly restart')).toBeInTheDocument();
+    expect(within(list).getByText('Рестарт')).toBeInTheDocument();
     expect(within(list).getByText(/0 5 \* \* \*/)).toBeInTheDocument();
   });
 
@@ -201,28 +138,51 @@ describe('SchedulePage', () => {
     await screen.findByText(/HTTP 500/);
   });
 
-  it('shows create/delete controls with edit capabilities', async () => {
+  it('shows create/delete controls with the restart capability', async () => {
     await renderPage();
     await screen.findByTestId('scheduled-tasks-list');
     expect(screen.getByRole('button', { name: 'Создать задачу' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'удалить' })).toBeInTheDocument();
   });
 
-  // Map rotation is edited only as LayerRotation.cfg (#206): no layer task type is offered.
-  it('offers only restart and broadcast task types and never loads the layer catalog', async () => {
-    mockFetch();
+  // The panel schedules only restarts: in-game broadcasts are not panel automation (#253), and
+  // map rotation is edited only as LayerRotation.cfg (#206).
+  it('offers no broadcast or layer task and loads neither templates nor the layer catalog', async () => {
     await renderPage();
     await screen.findByTestId('scheduled-tasks-list');
-    const options = Array.from(
-      (screen.getByLabelText('Тип задачи') as HTMLSelectElement).options,
-    ).map((o) => o.value);
-    expect(options).toEqual(['restart', 'broadcast']);
+    expect(screen.queryByLabelText('Тип задачи')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Оповещени/)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Текст оповещения')).not.toBeInTheDocument();
     const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
     expect(urls.some((url) => url.startsWith('/api/v1/layers'))).toBe(false);
+    expect(urls.some((url) => url.startsWith('/api/v1/message-templates'))).toBe(false);
   });
 
-  it('hides controls and shows a read-only note without any edit capability', async () => {
-    mockFetch({ restart: false, broadcast: false });
+  it('creates a restart task: the POST carries task_type restart and no broadcast fields', async () => {
+    const posts = mockCreateFetch();
+    await renderPage();
+    await screen.findByTestId('scheduled-tasks-list');
+
+    fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
+      target: { value: 'Nightly' },
+    });
+    fireEvent.change(screen.getByLabelText('Тип расписания'), { target: { value: 'cron' } });
+    fireEvent.change(screen.getByPlaceholderText('* * * * *'), { target: { value: '0 5 * * *' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Создать задачу' }));
+    });
+    await screen.findByText('Задача создана');
+
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.body).toEqual({
+      name: 'Nightly',
+      task_type: 'restart',
+      recurrence: '0 5 * * *',
+    });
+  });
+
+  it('hides controls and shows a read-only note without the restart capability', async () => {
+    mockFetch({ restart: false });
     await renderPage();
     await screen.findByTestId('scheduled-tasks-list');
     expect(screen.queryByRole('button', { name: 'Создать задачу' })).not.toBeInTheDocument();
@@ -269,123 +229,8 @@ describe('SchedulePage', () => {
     expect(screen.getByRole('button', { name: 'Создать задачу' })).toBeEnabled();
   });
 
-  describe('MSG-4 (#187): broadcast rotation, fan-out, and 5-minute floor', () => {
-    it('renders the template picker only for the broadcast task type', async () => {
-      mockBroadcastFetch();
-      await renderPage();
-      await screen.findByTestId('scheduled-tasks-list');
-
-      expect(screen.queryByTestId('broadcast-editor')).not.toBeInTheDocument();
-
-      await selectBroadcast();
-      expect(screen.getByTestId('broadcast-editor')).toBeInTheDocument();
-      expect(screen.getByText('Rules')).toBeInTheDocument();
-      expect(screen.getByText('Discord')).toBeInTheDocument();
-    });
-
-    // A scheduled broadcast has no addressee: the worker fills in {server} only (#189).
-    it('offers {server} templates but not {player} ones', async () => {
-      mockBroadcastFetch();
-      await renderPage();
-      await screen.findByTestId('scheduled-tasks-list');
-      await selectBroadcast();
-
-      expect(screen.getByText('Rules')).toBeInTheDocument();
-      expect(screen.queryByText('Greeting')).not.toBeInTheDocument();
-    });
-
-    it('posts the ordered rotation keeping the {server} token raw for two picked templates', async () => {
-      const posts = mockBroadcastFetch();
-      await renderPage();
-      await screen.findByTestId('scheduled-tasks-list');
-      await selectBroadcast();
-
-      fireEvent.click(screen.getByText('Rules'));
-      fireEvent.click(screen.getByText('Discord'));
-
-      const rotation = screen.getByTestId('broadcast-rotation');
-      expect(
-        within(rotation).getByText(/Welcome to \{server\}! Follow the rules\./),
-      ).toBeInTheDocument();
-      expect(within(rotation).getByText(/Join \{server\} Discord/)).toBeInTheDocument();
-
-      fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
-        target: { value: 'Rotation rules' },
-      });
-      fireEvent.change(screen.getByLabelText('Тип расписания'), { target: { value: 'cron' } });
-      fireEvent.change(screen.getByPlaceholderText('* * * * *'), {
-        target: { value: '*/30 * * * *' },
-      });
-
-      const submit = screen.getByRole('button', { name: 'Создать задачу' });
-      expect(submit).toBeEnabled();
-      await act(async () => {
-        fireEvent.click(submit);
-      });
-      await screen.findByText('Задача создана');
-
-      const post = posts.find((p) => p.body.task_type === 'broadcast');
-      expect(post).toBeDefined();
-      expect(post?.body.params.messages).toEqual([
-        'Welcome to {server}! Follow the rules.',
-        'Join {server} Discord',
-      ]);
-    });
-
-    it('includes the selected servers as server_ids in the broadcast POST', async () => {
-      const posts = mockBroadcastFetch();
-      await renderPage();
-      await screen.findByTestId('scheduled-tasks-list');
-      await selectBroadcast();
-
-      fireEvent.click(screen.getByText('Rules'));
-      fireEvent.click(screen.getByLabelText('Bravo'));
-
-      fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
-        target: { value: 'To Bravo too' },
-      });
-      fireEvent.change(screen.getByLabelText('Тип расписания'), { target: { value: 'cron' } });
-      fireEvent.change(screen.getByPlaceholderText('* * * * *'), {
-        target: { value: '0 * * * *' },
-      });
-
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: 'Создать задачу' }));
-      });
-      await screen.findByText('Задача создана');
-
-      const post = posts.find((p) => p.body.task_type === 'broadcast');
-      expect(post?.body.server_ids).toEqual(['srv-2']);
-    });
-
-    it('disables submit and shows the 5-minute hint for a broadcast recurring more often than 5 minutes', async () => {
-      mockBroadcastFetch();
-      await renderPage();
-      await screen.findByTestId('scheduled-tasks-list');
-      await selectBroadcast();
-
-      fireEvent.click(screen.getByText('Rules'));
-      fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
-        target: { value: 'Spammy' },
-      });
-      fireEvent.change(screen.getByLabelText('Тип расписания'), { target: { value: 'cron' } });
-      fireEvent.change(screen.getByPlaceholderText('* * * * *'), {
-        target: { value: '*/2 * * * *' },
-      });
-
-      expect(screen.getByTestId('broadcast-interval-hint')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Создать задачу' })).toBeDisabled();
-
-      fireEvent.change(screen.getByPlaceholderText('* * * * *'), {
-        target: { value: '*/5 * * * *' },
-      });
-      expect(screen.queryByTestId('broadcast-interval-hint')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Создать задачу' })).toBeEnabled();
-    });
-  });
-
   it('interprets the one-off date as UTC, matching the field label', async () => {
-    const posts = mockBroadcastFetch();
+    const posts = mockCreateFetch();
     await renderPage();
     await screen.findByTestId('scheduled-tasks-list');
 
@@ -401,46 +246,19 @@ describe('SchedulePage', () => {
     await screen.findByText('Задача создана');
     expect(posts[0]?.body.scheduled_at).toBe('2099-08-01T18:00:00.000Z');
   });
-
-  it('blocks a broadcast whose pending text would exceed the message length or rotation limits', async () => {
-    mockBroadcastFetch();
-    await renderPage();
-    await screen.findByTestId('scheduled-tasks-list');
-    await selectBroadcast();
-
-    fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
-      target: { value: 'Too many' },
-    });
-    fireEvent.change(screen.getByLabelText('Тип расписания'), { target: { value: 'cron' } });
-    fireEvent.change(screen.getByPlaceholderText('* * * * *'), { target: { value: '0 * * * *' } });
-
-    const input = screen.getByPlaceholderText('Текст оповещения');
-    expect(input).toHaveAttribute('maxLength', '300');
-    for (let i = 0; i < 10; i += 1) {
-      fireEvent.change(input, { target: { value: `msg ${i}` } });
-      fireEvent.click(screen.getByRole('button', { name: 'добавить в ротацию' }));
-    }
-    const submit = screen.getByRole('button', { name: 'Создать задачу' });
-    expect(submit).toBeEnabled();
-
-    fireEvent.change(input, { target: { value: 'eleventh' } });
-    expect(submit).toBeDisabled();
-  });
 });
 
 describe('SchedulePage — ошибки, гонки и повторные нажатия', () => {
-  const taskFor = (serverId: string, name: string, extra: object = {}) => ({
+  const taskFor = (serverId: string, name: string) => ({
     ...TASKS[0],
     id: `task-${serverId}`,
     server_id: serverId,
     name,
-    ...extra,
   });
 
   function stubPerServer(handlers: {
     list: (serverId: string) => Promise<Response>;
     onDelete?: (url: string) => Promise<Response>;
-    onPost?: (url: string) => Promise<Response>;
   }) {
     vi.stubGlobal(
       'fetch',
@@ -452,16 +270,7 @@ describe('SchedulePage — ошибки, гонки и повторные наж
         if (match && init?.method === 'DELETE') {
           return handlers.onDelete?.(url) ?? Promise.resolve(new Response('{}', { status: 200 }));
         }
-        if (match && init?.method === 'POST') {
-          return handlers.onPost?.(url) ?? Promise.resolve(new Response('{}', { status: 201 }));
-        }
         if (match) return handlers.list(match[1] as string);
-        if (url.startsWith('/api/v1/servers')) {
-          return Promise.resolve(new Response(JSON.stringify(SERVERS), { status: 200 }));
-        }
-        if (url.startsWith('/api/v1/message-templates')) {
-          return Promise.resolve(new Response(JSON.stringify(TEMPLATES), { status: 200 }));
-        }
         return Promise.resolve(new Response('not found', { status: 404 }));
       }),
     );
@@ -553,68 +362,6 @@ describe('SchedulePage — ошибки, гонки и повторные наж
     });
   });
 
-  it('удаление оповещения просит подтверждение и предупреждает о копиях на других серверах', async () => {
-    let deletes = 0;
-    stubPerServer({
-      list: () =>
-        listResponse([
-          taskFor('srv-1', 'Hourly notice', {
-            task_type: 'broadcast',
-            params: { message: 'Hello' },
-          }),
-        ]),
-      onDelete: () => {
-        deletes += 1;
-        return Promise.resolve(new Response('{}', { status: 200 }));
-      },
-    });
-    await renderPage();
-
-    await act(async () => {
-      fireEvent.click(await screen.findByRole('button', { name: 'удалить' }));
-    });
-    expect(await screen.findByText(/копии на других серверах останутся/)).toBeInTheDocument();
-    expect(deletes).toBe(0);
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Удалить' }));
-    });
-    expect(deletes).toBe(1);
-  });
-
-  it('называет серверы, на которых оповещение создано копиями (also_created)', async () => {
-    stubPerServer({
-      list: () => listResponse([]),
-      onPost: () =>
-        Promise.resolve(
-          new Response(
-            JSON.stringify({
-              id: 'new-task',
-              also_created: [{ id: 'copy-1', server_id: 'srv-2' }],
-            }),
-            { status: 201 },
-          ),
-        ),
-    });
-    await renderPage();
-    await screen.findByTestId('scheduled-tasks-list');
-    await selectBroadcast();
-    fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
-      target: { value: 'Fanout' },
-    });
-    fireEvent.change(screen.getByPlaceholderText('Текст оповещения'), {
-      target: { value: 'Hello' },
-    });
-    fireEvent.change(screen.getByLabelText('Дата и время (UTC)'), {
-      target: { value: '2099-08-01T18:00' },
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Создать задачу' }));
-    });
-
-    expect(await screen.findByText(/Копии созданы на серверах: Bravo/)).toBeInTheDocument();
-  });
-
   it('время в прошлом блокирует создание разовой задачи и объясняет почему', async () => {
     await renderPage();
     await screen.findByTestId('scheduled-tasks-list');
@@ -632,13 +379,9 @@ describe('SchedulePage — ошибки, гонки и повторные наж
   });
 
   it('невалидная дата в истории не роняет страницу', async () => {
-    stubPerServer({ list: () => listResponse([]) });
     vi.stubGlobal(
       'fetch',
       vi.fn((url: string) => {
-        if (url.startsWith('/api/v1/message-templates')) {
-          return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
-        }
         if (url.includes('/scheduled-tasks/history')) {
           return Promise.resolve(
             new Response(
