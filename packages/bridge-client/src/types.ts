@@ -129,6 +129,12 @@ export interface UfwRuleParams {
   port: number;
   proto: 'tcp' | 'udp';
   comment?: string;
+  /**
+   * Restricts the rule to one IP address or CIDR block (`ufw allow from <from> to any port ...`).
+   * Absent means every source; `any`, an empty string, `0.0.0.0/0` and `::/0` are `forbidden`.
+   * Removing a restricted rule needs the same `from` it was added with.
+   */
+  from?: string;
 }
 
 export interface ContainerRunParams {

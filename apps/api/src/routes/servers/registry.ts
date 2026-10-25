@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { serverCredentials, serverSettings, servers } from '@squad/db/schema';
-import { PANEL_CONFIGS_ROOT } from '@squad/shared-config';
+import { PANEL_CONFIGS_ROOT, resolveRconHost } from '@squad/shared-config';
 import {
   externalServerConnectionUpdate,
   externalServerCreateInput,
@@ -15,6 +15,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { fireAutoPrune } from '../../lib/auto-prune.js';
 import { encrypt, serialize } from '../../lib/crypto.js';
 import { isUniqueViolation } from '../../lib/pg-errors.js';
+import { planRconFirewall } from '../../lib/rcon-firewall.js';
 import { requestUser } from '../../lib/request-user.js';
 import { softDeleteServer } from '../../lib/server-delete.js';
 import { hasContainerPortConflict } from '../../lib/server-ports.js';
@@ -302,6 +303,10 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
         payload: {},
       });
       try {
+        const rconPlan = await planRconFirewall(
+          app.config.PANEL_RCON_SOURCE_CIDR,
+          resolveRconHost(null),
+        );
         const result = await softDeleteServer(
           {
             db: app.db,
@@ -311,6 +316,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
             actorIp: req.ip,
             actorLabel: req.user ? `player:${requestUser(req).playerId}` : 'system',
             redis: app.redis,
+            rconSource: rconPlan.source,
           },
           row.id,
         );

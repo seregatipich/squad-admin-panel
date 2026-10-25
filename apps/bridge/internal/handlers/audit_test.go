@@ -70,6 +70,7 @@ func TestAudited_LogsEveryStateChangingMethodOnceAtStartAndOnceAtEnd(t *testing.
 		{"squad_log_retention_sweep", map[string]any{"archive_server_ids": []string{serverID}}, ClassDestructive, "archive_server_ids=1"},
 		{"file_atomic_write", map[string]any{"path": dirPath + "/ServerConfig/Server.cfg", "content": leakProbe}, ClassMutating, dirPath + "/ServerConfig/Server.cfg"},
 		{"ufw_rule", map[string]any{"action": "allow", "port": 7787, "proto": "udp", "comment": leakProbe}, ClassMutating, "allow 7787/udp"},
+		{"ufw_rule", map[string]any{"action": "add", "port": 21114, "proto": "tcp", "from": "172.18.0.0/16"}, ClassMutating, "add 21114/tcp from 172.18.0.0/16 + remove 21114/tcp"},
 		{"container_run", map[string]any{"server_id": serverID, "image": "squad-server:latest", "game_port": 7787}, ClassMutating, "server_id=" + serverID + " image=squad-server:latest"},
 		{"container_run_rnsquadjs", map[string]any{"server_id": serverID, "env": map[string]string{"RCON_PASSWORD": leakProbe}}, ClassMutating, "server_id=" + serverID},
 		{"container_start", map[string]any{"name": "squad-" + serverID}, ClassMutating, "squad-" + serverID},

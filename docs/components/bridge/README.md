@@ -84,7 +84,7 @@ Classification (the list is enforced by `audit_test.go`, which fails when a meth
 | destructive | `backup_restore` | `snapshot_id=<id>` |
 | destructive | `squad_log_retention_sweep` | `archive_server_ids=<count>` |
 | mutating | `file_atomic_write` | path (never the content) |
-| mutating | `ufw_rule` | `<action> <port>/<proto>` (never the comment) |
+| mutating | `ufw_rule` | `<action> <port>/<proto>`, plus ` from <source>` when restricted (never the comment) |
 | mutating | `container_run` | `server_id=<id> image=<image>` |
 | mutating | `container_run_rnsquadjs` | `server_id=<id>` (never `env`) |
 | mutating | `container_start` | container name |
@@ -102,10 +102,10 @@ sudo journalctl -u panel-host-bridge -o cat --since "2026-10-19 00:00" | jq -c '
 
 ## Flows
 
-- **Install:** `container_inspect` (depot present) -> `depot_update` (streams steamcmd output, final `exit_code`) -> `ufw_rule add` x4 -> `container_run`; the status-reconciler then polls `container_inspect_batch` every 4 s.
+- **Install:** `container_inspect` (depot present) -> `depot_update` (streams steamcmd output, final `exit_code`) -> `ufw_rule add` x3 (game/query/beacon) plus x1 for RCON (restricted with `from`: `PANEL_RCON_SOURCE_CIDR`, or the subnet the api connects from when blank; the bridge also removes the unrestricted rule for that port) -> `container_run`; the status-reconciler then polls `container_inspect_batch` every 4 s.
 - **Config edit:** the API validates the body and hashes it, calls `file_atomic_write` (temp file, fsync, rename), then inserts `config_versions` and an audit row. The API then sends `AdminReloadServerConfig` for `Admins.cfg` and `RemoteAdminListHosts.cfg` only, so Squad re-reads those live; `Bans.cfg`, `RemoteBanListHosts.cfg`, `ServerMessages.cfg` and the rotation and voting files apply at the next match start (no reload); the other files need a restart.
 - **Log streaming:** a WebSocket opens a dedicated `makeBridgeClient()` and `container_logs_follow`; closing the socket closes that connection, which kills `docker logs -f`. A shared client would starve sibling calls behind a long follow.
-- **Stop / delete:** RCON broadcast + `AdminEndMatch`, `container_stop` (SIGTERM, SIGKILL after `timeout_sec`), the reconciler marks `stopped`; delete runs `container_rm`, `ufw_rule remove` x4, then removes the DB row. Bind-mounted dirs under `configs/` and `saved/` are retained unless `directory_delete` is called by soft-delete.
+- **Stop / delete:** RCON broadcast + `AdminEndMatch`, `container_stop` (SIGTERM, SIGKILL after `timeout_sec`), the reconciler marks `stopped`; delete runs `container_rm`, `ufw_rule remove` x4 (the RCON rule once more without `from`, for rules older installs opened to everyone), then removes the DB row. Bind-mounted dirs under `configs/` and `saved/` are retained unless `directory_delete` is called by soft-delete.
 - **Decode error / connection loss:** the client drops the socket and reconnects on the next call; it must not set `closed = true` ([bridge-client](../bridge-client/README.md#connection-lifecycle)).
 
 ## Testing

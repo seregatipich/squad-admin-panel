@@ -265,4 +265,44 @@ describe('loadConfig', () => {
       expect(exitSpy).toHaveBeenCalledWith(1);
     });
   });
+
+  describe('PANEL_RCON_SOURCE_CIDR (#262)', () => {
+    it.each([
+      [undefined, undefined],
+      ['', undefined],
+      ['  ', undefined],
+      ['172.18.0.0/16', '172.18.0.0/16'],
+      [' 10.0.0.5 ', '10.0.0.5'],
+      ['fd00::/8', 'fd00::/8'],
+    ])('reads %j as %j', async (value, expected) => {
+      Object.assign(process.env, VALID_ENV);
+      if (value === undefined) delete process.env.PANEL_RCON_SOURCE_CIDR;
+      else process.env.PANEL_RCON_SOURCE_CIDR = value;
+      const cfg = (await freshLoadConfig())();
+      expect(cfg.PANEL_RCON_SOURCE_CIDR).toBe(expected);
+    });
+
+    it.each([
+      '0.0.0.0/0',
+      '::/0',
+      '0.0.0.0',
+      '::',
+      'any',
+      '172.18.0.5/16',
+      'docker',
+      '10.0.0.0/8,10.1.0.0/16',
+    ])(
+      'rejects %s because it would open the port to everyone or is not a source',
+      async (value) => {
+        const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => {
+          throw new Error('process.exit called');
+        });
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        Object.assign(process.env, VALID_ENV, { PANEL_RCON_SOURCE_CIDR: value });
+        const loadConfig = await freshLoadConfig();
+        expect(() => loadConfig()).toThrow('process.exit called');
+        expect(exitSpy).toHaveBeenCalledWith(1);
+      },
+    );
+  });
 });

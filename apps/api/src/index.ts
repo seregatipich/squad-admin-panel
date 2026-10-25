@@ -1,5 +1,6 @@
-import { createGracefulShutdownController } from '@squad/shared-config';
+import { createGracefulShutdownController, resolveRconHost } from '@squad/shared-config';
 import { loadConfig } from './config.js';
+import { logRconFirewallPlan, planRconFirewall } from './lib/rcon-firewall.js';
 import { buildServer } from './server.js';
 
 async function main() {
@@ -16,6 +17,12 @@ async function main() {
 
   await app.listen({ host: config.API_HOST, port: config.API_PORT });
   await shutdown.markReady();
+
+  // A wrong source leaves the panel without RCON and nothing else says why (#262).
+  logRconFirewallPlan(
+    app.log,
+    await planRconFirewall(config.PANEL_RCON_SOURCE_CIDR, resolveRconHost(null)),
+  );
 }
 
 main().catch((err) => {

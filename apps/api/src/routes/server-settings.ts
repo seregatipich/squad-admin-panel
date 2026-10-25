@@ -1,4 +1,5 @@
 import { serverCredentials, serverSettings, servers } from '@squad/db/schema';
+import { resolveRconHost } from '@squad/shared-config';
 import { serverPatch, serverSettingsUpdate } from '@squad/shared-types';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
@@ -6,6 +7,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { encrypt, serialize } from '../lib/crypto.js';
 import { idParam } from '../lib/id-param.js';
 import { syncLicenseCfg } from '../lib/license-cfg.js';
+import { planRconFirewall, rconRuleSources } from '../lib/rcon-firewall.js';
 import { requestUser } from '../lib/request-user.js';
 import { hasContainerPortConflict } from '../lib/server-ports.js';
 import { isExternalRuntime } from '../lib/server-runtime.js';
@@ -37,6 +39,8 @@ const PORT_COLUMN = {
 interface UfwRuleSpec {
   port: number;
   proto: 'udp' | 'tcp';
+  /** Source the rule is restricted to; absent means every source. */
+  from?: string;
 }
 
 /**
@@ -46,12 +50,18 @@ interface UfwRuleSpec {
  * closes one the server still uses and a rollback never closes a rule that
  * existed before.
  *
+ * RCON (#262) is the one TCP port: it is added only for `rconSource` (no rule at
+ * all without one), and removed under every source its rule may exist for,
+ * including the unrestricted rule installs created before `rconSource` existed.
+ *
  * @param current - The settings row before the change.
  * @param portChange - Fields whose port actually changes, with the new value.
+ * @param rconSource - `PANEL_RCON_SOURCE_CIDR`, if configured.
  */
 function ufwRuleChanges(
   current: typeof serverSettings.$inferSelect,
   portChange: Partial<Record<PortField, number>>,
+  rconSource: string | undefined,
 ): { toAdd: UfwRuleSpec[]; toRemove: UfwRuleSpec[] } {
   const key = (rule: UfwRuleSpec) => `${rule.port}/${rule.proto}`;
   const oldRules = PORT_FIELDS.map((field) => ({
@@ -64,10 +74,19 @@ function ufwRuleChanges(
   }));
   const oldKeys = new Set(oldRules.map(key));
   const newKeys = new Set(newRules.map(key));
-  return {
-    toAdd: newRules.filter((rule) => !oldKeys.has(key(rule))),
-    toRemove: oldRules.filter((rule) => !newKeys.has(key(rule))),
-  };
+  const toAdd = newRules
+    .filter((rule) => !oldKeys.has(key(rule)))
+    .flatMap((rule): UfwRuleSpec[] => {
+      if (rule.proto === 'udp') return [rule];
+      return rconSource ? [{ ...rule, from: rconSource }] : [];
+    });
+  const toRemove = oldRules
+    .filter((rule) => !newKeys.has(key(rule)))
+    .flatMap((rule): UfwRuleSpec[] => {
+      if (rule.proto === 'udp') return [rule];
+      return rconRuleSources(rconSource).map((from) => ({ ...rule, ...(from && { from }) }));
+    });
+  return { toAdd, toRemove };
 }
 
 function serializeSettings(row: typeof serverSettings.$inferSelect) {
@@ -248,12 +267,19 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
       // --- open new ports, persist, then close old ports ---
       // Order matters: until the DB points at the new ports the old ones must
       // stay open, and a failed `add` must leave host and DB as they were.
-      const { toAdd, toRemove } = ufwRuleChanges(currentSettings, portChange);
+      const { source: rconSource } = await planRconFirewall(
+        app.config.PANEL_RCON_SOURCE_CIDR,
+        resolveRconHost(null),
+      );
+      const { toAdd, toRemove } = ufwRuleChanges(currentSettings, portChange, rconSource);
       const added: UfwRuleSpec[] = [];
       try {
         for (const rule of toAdd) {
+          // A restricted add also removes the unrestricted rule and fails when that removal
+          // fails, after the restricted rule is already in place; it must be rolled back too.
+          if (rule.from) added.push(rule);
           await app.bridge.ufwRule({ action: 'add', ...rule });
-          added.push(rule);
+          if (!rule.from) added.push(rule);
         }
       } catch (err) {
         for (const rule of added) {
