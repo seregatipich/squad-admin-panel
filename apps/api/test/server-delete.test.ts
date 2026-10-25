@@ -174,6 +174,50 @@ describe('softDeleteServer (orchestrator)', () => {
     expect(row?.status).toBe('stopped');
   });
 
+  // #262: with a configured RCON source the delete removes the restricted rule and the
+  // unrestricted one that installs before the fix created; it still counts one rule per port.
+  it('removes the restricted and the legacy unrestricted RCON rule when a source is configured', async () => {
+    const seeded = await seedServer(h, { slug: 'rcon-source' });
+    for (const file of ALLOWED_CONFIG_FILES) {
+      h.bridge.files.set(
+        `/var/lib/squad-panel/configs/${seeded.id}/ServerConfig/${file}`,
+        Buffer.from(`# ${file}\n`, 'utf-8'),
+      );
+    }
+    const ufwRule = vi.fn(
+      async (_p: { action: string; port: number; proto: string; from?: string }) => ({
+        output: '',
+        status: 'ok',
+      }),
+    );
+    const bridge = {
+      ...h.bridge,
+      directoryDelete: vi.fn(async () => ({ removed: true })),
+      ufwRule,
+      containerStop: vi.fn(async () => ({ status: 'ok' })),
+      containerRm: vi.fn(async () => ({ status: 'ok' })),
+    };
+
+    const result = await softDeleteServer(
+      {
+        db: h.db,
+        bridge: bridge as unknown as FakeBridge,
+        log: silentLogger,
+        actorPlayerId: h.seed.ownerPlayerId as string,
+        actorIp: null,
+        actorLabel: `player:${h.seed.ownerPlayerId}`,
+        rconSource: '172.18.0.0/16',
+      },
+      seeded.id,
+    );
+
+    const tcp = ufwRule.mock.calls.map(([p]) => p).filter((p) => p.proto === 'tcp');
+    expect(tcp.map((p) => p.from)).toEqual(['172.18.0.0/16', undefined]);
+    expect(ufwRule).toHaveBeenCalledTimes(5);
+    expect(result.ufw_rules_removed).toBe(4);
+    expect(result.errors).toEqual([]);
+  });
+
   it('aborts deletion when bridge errors look like a transport issue (not missing dir)', async () => {
     const seeded = await seedServer(h, { slug: 'transport-broken' });
     const bridge = {

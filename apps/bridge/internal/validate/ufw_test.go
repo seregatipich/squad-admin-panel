@@ -64,3 +64,22 @@ func TestUFWComment(t *testing.T) {
 		}
 	}
 }
+
+// #262: the source of a restricted rule is one address or one CIDR block,
+// never the whole internet and never free text.
+func TestUFWSource(t *testing.T) {
+	for _, good := range []string{"172.18.0.0/16", "10.0.0.5", "192.168.1.0/24", "fd00::/8", "2001:db8::1", "172.18.0.1/32"} {
+		if err := UFWSource(good); err != nil {
+			t.Errorf("UFWSource(%q) = %v, want nil", good, err)
+		}
+	}
+	for _, bad := range []string{
+		"", "any", "Anywhere", "0.0.0.0/0", "::/0", "0.0.0.0", "::",
+		"172.18.0.5/16", "172.18.0.0/33", "fe80::1%eth0", "::ffff:10.0.0.1",
+		" 10.0.0.5", "10.0.0.5 ", "10.0.0.0/8 to any", "--force", "10.0.0.0/",
+	} {
+		if err := UFWSource(bad); !errors.Is(err, ErrForbidden) {
+			t.Errorf("UFWSource(%q) = %v, want ErrForbidden", bad, err)
+		}
+	}
+}

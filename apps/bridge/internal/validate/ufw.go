@@ -2,7 +2,9 @@ package validate
 
 import (
 	"fmt"
+	"net/netip"
 	"regexp"
+	"strings"
 )
 
 // UFWAction is add | remove.
@@ -45,4 +47,43 @@ func UFWComment(comment string) error {
 		return fmt.Errorf("%w: ufw comment %q must match %s", ErrForbidden, comment, ufwCommentRegex)
 	}
 	return nil
+}
+
+// UFWSource accepts the source of a source-restricted rule: one IP address or
+// one CIDR block in canonical form (no host bits set). It refuses what would
+// make the rule apply to every source again: the unspecified address, a
+// zero-length prefix (`0.0.0.0/0`, `::/0`), `any` and the empty string. IPv6
+// zones and IPv4-mapped IPv6 addresses are refused as ambiguous.
+func UFWSource(source string) error {
+	prefix, err := parseUFWSource(source)
+	if err != nil {
+		return fmt.Errorf("%w: ufw source %q is not an IP address or CIDR block", ErrForbidden, source)
+	}
+	if prefix.Addr().Is4In6() {
+		return fmt.Errorf("%w: ufw source %q is an IPv4-mapped IPv6 address", ErrForbidden, source)
+	}
+	// A canonical zero-length prefix is the unspecified address, so this also
+	// refuses `0.0.0.0/0` and `::/0`.
+	if prefix.Addr().IsUnspecified() {
+		return fmt.Errorf("%w: ufw source %q matches every address", ErrForbidden, source)
+	}
+	if prefix != prefix.Masked() {
+		return fmt.Errorf("%w: ufw source %q has host bits set", ErrForbidden, source)
+	}
+	return nil
+}
+
+// parseUFWSource reads a bare address as a single-host prefix.
+func parseUFWSource(source string) (netip.Prefix, error) {
+	if strings.Contains(source, "/") {
+		return netip.ParsePrefix(source)
+	}
+	addr, err := netip.ParseAddr(source)
+	if err != nil {
+		return netip.Prefix{}, err
+	}
+	if addr.Zone() != "" {
+		return netip.Prefix{}, fmt.Errorf("zone %q", addr.Zone())
+	}
+	return addr.Prefix(addr.BitLen())
 }
