@@ -60,6 +60,8 @@ function playerBody(overrides: Record<string, unknown> = {}) {
         first_seen_at: iso(1, 1),
         last_seen_at: iso(3, 1),
         observation_count: 1,
+        other_accounts: 2,
+        other_player_id: 'b1e2c3d4-0000-0000-0000-000000000009',
       },
       {
         ip: '10.0.0.2',
@@ -120,9 +122,47 @@ function stubFetch(scenario: Scenario = {}) {
           201,
         );
       }
+      if (path === '/api/v1/moderation-actions/bulk') {
+        return json({
+          applied: 1,
+          failed: 0,
+          results: [{ player_id: PLAYER_ID, status: 'applied' }],
+        });
+      }
       return json({}, 200);
     }
     switch (path) {
+      case `/api/v1/players/${PLAYER_ID}/moderation-summary`:
+        return json({ kick: { total: 3, last_30d: 1 } });
+      case '/api/v1/servers/srv-1/roster':
+        return json({
+          polled_at: null,
+          players: [
+            {
+              player_id: PLAYER_ID,
+              rcon_id: 1,
+              eos_id: EOS_ID,
+              steam_id64: STEAM_ID,
+              name: 'CurrentNick',
+              team_id: 1,
+              squad_id: 2,
+              is_leader: false,
+              role: 'AFU_Grenadier_02',
+              first_seen_at: null,
+            },
+          ],
+          squads: [
+            {
+              team_id: 1,
+              squad_id: 2,
+              name: 'Tanks',
+              size: 4,
+              locked: false,
+              is_command_squad: false,
+              creator_eos_id: null,
+            },
+          ],
+        });
       case `/api/v1/players/${PLAYER_ID}`:
         return json(scenario.player ?? playerBody());
       case '/api/v1/me':
@@ -322,15 +362,101 @@ describe('player profile page', () => {
     );
   });
 
-  it('tells the moderator the player is offline instead of opening a ban over RCON', async () => {
+  it('keeps the ban popover open with the offline note when the player is not on a server', async () => {
     stubFetch({ permissions: ['mod:ban_temp'] });
     await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Забанить' }));
+    const dialog = screen.getByRole('dialog', { name: 'Забанить CurrentNick' });
+    fireEvent.change(within(dialog).getByLabelText('Причина'), { target: { value: 'читы' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Забанить' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Забанить' }));
     });
     expect(
-      await screen.findByText('Игрок сейчас оффлайн — действие через RCON недоступно.'),
+      await within(dialog).findByText('Игрок сейчас оффлайн — действие через RCON недоступно.'),
     ).toBeTruthy();
+    expect(posts.some((post) => post.url === '/api/v1/moderation-actions/bulk')).toBe(false);
+  });
+
+  it('bans from the popover: a reason is required and the term goes to the API', async () => {
+    stubFetch({ permissions: ['mod:ban_temp', 'mod:ban_perm'], openSession: true });
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Забанить' }));
+    const dialog = screen.getByRole('dialog', { name: 'Забанить CurrentNick' });
+    expect(
+      within(dialog)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['1 день', '7 дней', '30 дней', 'Навсегда']);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Забанить' }));
+    expect(within(dialog).getByText('Укажите причину')).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText('Срок'), { target: { value: '7d' } });
+    fireEvent.change(within(dialog).getByLabelText('Причина'), { target: { value: 'читы' } });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Забанить' }));
+    });
+    await waitFor(() =>
+      expect(posts).toContainEqual({
+        url: '/api/v1/moderation-actions/bulk',
+        body: {
+          server_id: 'srv-1',
+          action_type: 'ban',
+          player_ids: [PLAYER_ID],
+          reason: 'читы',
+          ban_length: '7d',
+          ban_subject: 'eos',
+          confirm_bulk: true,
+        },
+      }),
+    );
+    expect(await screen.findByText('Игрок забанен')).toBeTruthy();
+  });
+
+  it('offers only the ban terms the viewer may give', async () => {
+    stubFetch({ permissions: ['mod:ban_temp'] });
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Забанить' }));
+    const options = within(screen.getByRole('dialog')).getAllByRole('option');
+    expect(options.map((o) => o.textContent)).not.toContain('Навсегда');
+  });
+
+  it('kicks from the popover with the kick count and a default reason', async () => {
+    stubFetch({ permissions: ['mod:kick'], openSession: true });
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Кикнуть' }));
+    const dialog = screen.getByRole('dialog', { name: 'Кикнуть CurrentNick?' });
+    expect(await within(dialog).findByText('Уже выдано киков: 3')).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Кикнуть' }));
+    });
+    await waitFor(() =>
+      expect(posts).toContainEqual(
+        expect.objectContaining({
+          url: '/api/v1/moderation-actions/bulk',
+          body: expect.objectContaining({ action_type: 'kick', reason: 'Кик администратором' }),
+        }),
+      ),
+    );
+  });
+
+  it('bans the nick from the popover as an exact kick rule', async () => {
+    stubFetch({ squadPermissions: ['ban'] });
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Забанить ник' }));
+    const dialog = screen.getByRole('dialog', { name: 'Забанить ник «CurrentNick»?' });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Забанить ник' }));
+    });
+    expect(posts).toContainEqual({
+      url: '/api/v1/banned-names',
+      body: {
+        pattern: 'CurrentNick',
+        match_type: 'exact',
+        action: 'kick',
+        reason: null,
+        is_active: true,
+      },
+    });
+    expect(await screen.findByText('Ник забанен')).toBeTruthy();
   });
 
   it('offers the «Админ» activity filter only for a member of the administration', async () => {
@@ -430,6 +556,10 @@ describe('player profile page', () => {
       .filter((item) => item.textContent?.includes('10.0.0.'));
     expect(ips[0]?.textContent).toContain('10.0.0.2');
     expect(ips[0]?.textContent).toContain('последний');
+    const altBadge = screen.getByRole('link', { name: /ещё 2 аккаунта/ });
+    expect(altBadge.getAttribute('href')).toBe('/all-players/b1e2c3d4-0000-0000-0000-000000000009');
+    expect(ips[1]?.textContent).toContain('10.0.0.1');
+    expect(ips[0]?.querySelector('.fi-ru')).toBeTruthy();
   });
 
   it('hides the IPs when the viewer may not see them', async () => {
@@ -447,6 +577,8 @@ describe('player profile page', () => {
     const writeText = stubClipboard();
     await renderPage();
     expect(await screen.findByText('[RU] Deadline')).toBeTruthy();
+    expect(await screen.findByText('Tanks')).toBeTruthy();
+    expect(screen.getByText('AFU_Grenadier_02')).toBeTruthy();
     expect(screen.getByText('1ч 54м')).toBeTruthy();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Копировать телепорт' }));

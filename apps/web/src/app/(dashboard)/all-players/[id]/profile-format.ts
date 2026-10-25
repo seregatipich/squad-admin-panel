@@ -48,12 +48,26 @@ export function fmtHm(seconds: number): string {
   return `${Math.floor(minutes / 60)}ч ${pad(minutes % 60)}м`;
 }
 
-/** Regional-indicator emoji for an ISO 3166-1 alpha-2 code; empty for anything else. */
-export function flagEmoji(countryCode: string | null | undefined): string {
-  if (!countryCode || !/^[A-Za-z]{2}$/.test(countryCode)) return '';
-  const base = 0x1f1e6 - 'A'.charCodeAt(0);
-  const upper = countryCode.toUpperCase();
-  return String.fromCodePoint(base + upper.charCodeAt(0), base + upper.charCodeAt(1));
+/**
+ * The `flag-icons` class suffix for an ISO 3166-1 alpha-2 code (`ru`), or `null` for anything
+ * else, so a malformed value never becomes a class name.
+ */
+export function flagCode(countryCode: string | null | undefined): string | null {
+  if (!countryCode || !/^[A-Za-z]{2}$/.test(countryCode)) return null;
+  return countryCode.toLowerCase();
+}
+
+/** «ещё N аккаунт(а/ов)» with the Russian plural of «аккаунт». */
+export function otherAccountsLabel(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  const word =
+    mod10 === 1 && mod100 !== 11
+      ? 'аккаунт'
+      : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)
+        ? 'аккаунта'
+        : 'аккаунтов';
+  return `ещё ${count} ${word}`;
 }
 
 /** `UTC+03:00` from a minute offset. */

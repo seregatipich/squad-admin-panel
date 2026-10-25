@@ -7,7 +7,7 @@ import {
   activityTag,
   dailyAxisMax,
   dailyHours,
-  flagEmoji,
+  flagCode,
   fmtDayLabel,
   fmtDayShort,
   fmtHm,
@@ -16,6 +16,7 @@ import {
   fmtShortDateTime,
   fmtUtcOffset,
   highlightSegments,
+  otherAccountsLabel,
   splitChatCommand,
 } from './profile-format';
 
@@ -77,16 +78,28 @@ describe('durations', () => {
   });
 });
 
-describe('flagEmoji', () => {
-  it('builds regional indicators from a two-letter code', () => {
-    expect(flagEmoji('ru')).toBe('🇷🇺');
-    expect(flagEmoji('DE')).toBe('🇩🇪');
+describe('flagCode', () => {
+  it('lowercases a two-letter code for the flag-icons class', () => {
+    expect(flagCode('RU')).toBe('ru');
+    expect(flagCode('de')).toBe('de');
   });
 
-  it('returns nothing for a missing or malformed code', () => {
-    expect(flagEmoji(null)).toBe('');
-    expect(flagEmoji('RUS')).toBe('');
-    expect(flagEmoji('1A')).toBe('');
+  it('returns null for a missing or malformed code', () => {
+    expect(flagCode(null)).toBeNull();
+    expect(flagCode('RUS')).toBeNull();
+    expect(flagCode('1A')).toBeNull();
+    expect(flagCode('r"')).toBeNull();
+  });
+});
+
+describe('otherAccountsLabel', () => {
+  it('uses the Russian plural of «аккаунт»', () => {
+    expect(otherAccountsLabel(1)).toBe('ещё 1 аккаунт');
+    expect(otherAccountsLabel(2)).toBe('ещё 2 аккаунта');
+    expect(otherAccountsLabel(5)).toBe('ещё 5 аккаунтов');
+    expect(otherAccountsLabel(11)).toBe('ещё 11 аккаунтов');
+    expect(otherAccountsLabel(21)).toBe('ещё 21 аккаунт');
+    expect(otherAccountsLabel(14)).toBe('ещё 14 аккаунтов');
   });
 });
 

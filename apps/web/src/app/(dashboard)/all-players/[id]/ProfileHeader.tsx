@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
-import { BannedNameRuleModal } from '@/components/BannedNameRuleModal';
-import { apiFetch } from '@/lib/api';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { TARGET_ERROR_LABEL } from '@/components/BulkModerationModal';
+import { ApiError, apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
+import { triggerPermach } from '@/lib/permach';
 import { invalidateReadCache } from '@/lib/read-cache';
+import { useApiResource } from '@/lib/use-polled-resource';
 import {
   describeUnbanError,
   isLedgerOnlyUnbanRefusal,
@@ -17,7 +19,7 @@ import {
   quickAbilities,
 } from '../../servers/[id]/QuickModerationDialog';
 import s from './profile.module.css';
-import { AvatarPlaceholder, DotsGlyph, ExternalGlyph } from './profile-icons';
+import { AvatarPlaceholder, ChevronIcon, DotsGlyph, ExternalGlyph } from './profile-icons';
 
 /** Header numbers; `null` renders as `—` (no data, or no right to see it). */
 export interface ProfileHeaderStats {
@@ -36,19 +38,82 @@ interface PresenceSessions {
   }>;
 }
 
-type OpenPop = 'more' | 'unban' | null;
+interface BulkResult {
+  results?: Array<{ status: 'applied' | 'failed'; error?: string; detail?: string }>;
+}
+
+type OpenPop = 'nick' | 'kick' | 'ban' | 'unban' | 'more' | null;
+
+/** Ban lengths of the popover, as `ban_length` values of the moderation API. */
+const BAN_TERMS = [
+  { value: '1d', label: '1 день', permanent: false },
+  { value: '7d', label: '7 дней', permanent: false },
+  { value: '30d', label: '30 дней', permanent: false },
+  { value: '0', label: 'Навсегда', permanent: true },
+] as const;
+
+/** Sent when the kick popover's optional reason is left empty: the API requires one. */
+const KICK_DEFAULT_REASON = 'Кик администратором';
+
+const OFFLINE_TEXT = 'Игрок сейчас оффлайн — действие через RCON недоступно.';
+
+/** Confirmation popover of the mockup: a title, fields, «Отмена» and the confirm button. */
+function ConfirmPopover({
+  title,
+  children,
+  error,
+  busy,
+  confirmLabel,
+  confirmClass,
+  onCancel,
+  onConfirm,
+}: {
+  title: string;
+  children?: ReactNode;
+  error: string | null;
+  busy: boolean;
+  confirmLabel: string;
+  confirmClass: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const titleId = useId();
+  return (
+    <div className={s.pop} role="dialog" aria-labelledby={titleId}>
+      <h2 id={titleId}>{title}</h2>
+      {children}
+      {error ? <span className={s.err}>{error}</span> : null}
+      <div className={s.acts}>
+        <button className={s.b} type="button" onClick={onCancel}>
+          Отмена
+        </button>
+        <button
+          className={`${s.b} ${confirmClass}`}
+          type="button"
+          disabled={busy}
+          onClick={onConfirm}
+        >
+          {confirmLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /**
  * Header of the player profile: avatar, the name as a link to the Steam profile, one line of
- * stats, the red ban line while a ban binds, and the moderation buttons. Warn, kick and ban go
- * over RCON to the server of the player's open session through {@link QuickModerationDialog};
- * «Забанить ник» opens the name-ban rule editor; «Разбанить» replaces «Забанить» while a ban
- * binds and reverts it through `POST /api/v1/moderation-actions/:id/revert`.
+ * stats, the red ban line while a ban binds, and the moderation buttons. «Забанить ник»,
+ * «Кикнуть» and «Забанить» open the mockup's confirmation popovers: the nick ban adds an exact
+ * `banned_name_rules` row, kick and ban go over RCON (`POST /api/v1/moderation-actions/bulk`
+ * with one target) to the server of the player's open session. «Предупредить» opens
+ * {@link QuickModerationDialog}, whose message the player reads. «Разбанить» replaces
+ * «Забанить» while a ban binds and reverts it through `POST /api/v1/moderation-actions/:id/revert`.
  */
 export function ProfileHeader({
   playerId,
   name,
   steamId64,
+  hasEosId,
   avatarUrl,
   stats,
   banLine,
@@ -60,6 +125,8 @@ export function ProfileHeader({
   playerId: string;
   name: string;
   steamId64: string | null;
+  /** The ban goes to the EOS ID when the player has one, otherwise to the SteamID64. */
+  hasEosId: boolean;
   avatarUrl: string | null;
   stats: ProfileHeaderStats;
   /** Active ban summary, or `null` when no ban binds. */
@@ -72,23 +139,28 @@ export function ProfileHeader({
   onModerationChanged: () => void;
 }) {
   const abilities = quickAbilities(permissions);
+  const banTerms = BAN_TERMS.filter((term) =>
+    permissions.includes(term.permanent ? 'mod:ban_perm' : 'mod:ban_temp'),
+  );
   const [openPop, setOpenPop] = useState<OpenPop>(null);
-  const [dialog, setDialog] = useState<{
-    request: QuickRequest;
+  const [warnDialog, setWarnDialog] = useState<{
     serverId: string;
     serverName: string | null;
   } | null>(null);
-  const [nickModalOpen, setNickModalOpen] = useState(false);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
-  const [unbanReason, setUnbanReason] = useState('');
-  const [unbanError, setUnbanError] = useState<string | null>(null);
-  const [unbanBusy, setUnbanBusy] = useState(false);
+  const [reason, setReason] = useState('');
+  const [banTerm, setBanTerm] = useState<string>(banTerms[0]?.value ?? '0');
+  const [popError, setPopError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [ackNeeded, setAckNeeded] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
   const actionsRef = useRef<HTMLDivElement>(null);
-  const unbanTitleId = useId();
-  const unbanReasonId = useId();
+  const reasonId = useId();
+  const termId = useId();
+  const summary = useApiResource<{ kick?: { total: number } }>(
+    abilities.kick ? `/api/v1/players/${playerId}/moderation-summary` : null,
+  );
 
   useEffect(() => {
     if (!openPop) return;
@@ -113,60 +185,163 @@ export function ProfileHeader({
     return () => clearTimeout(timer);
   }, [note]);
 
-  /** RCON actions need the server of the open session; offline players get a note instead. */
-  async function openAction(action: QuickRequest['action']) {
-    setOpenPop(null);
-    setNote(null);
-    let presence: PresenceSessions;
-    try {
-      presence = await apiFetch<PresenceSessions>(`/api/v1/players/${playerId}/presence`);
-    } catch (err) {
-      setNote({
-        text: `Не удалось определить, на сервере ли игрок. ${describeLoadError(err)}`,
-        bad: true,
-      });
-      return;
-    }
-    const session = presence.sessions?.find((row) => row.disconnected_at === null);
-    if (!session?.server_id) {
-      setNote({ text: 'Игрок сейчас оффлайн — действие через RCON недоступно.', bad: false });
-      return;
-    }
-    setDialog({
-      request: { action, target: { playerId, name } },
-      serverId: session.server_id,
-      serverName: session.server_name,
-    });
+  function togglePop(pop: Exclude<OpenPop, null>) {
+    setReason('');
+    setPopError(null);
+    setAckNeeded(false);
+    setAcknowledged(false);
+    setOpenPop(openPop === pop ? null : pop);
   }
 
-  async function submitUnban() {
-    if (!banLine || unbanBusy) return;
-    const reason = unbanReason.trim();
-    if (!reason) {
-      setUnbanError('Укажите причину');
+  /** The server of the player's open session, or an error text for the popover. */
+  async function sessionServer(): Promise<
+    { serverId: string; serverName: string | null } | { error: string }
+  > {
+    try {
+      const presence = await apiFetch<PresenceSessions>(`/api/v1/players/${playerId}/presence`);
+      const session = presence.sessions?.find((row) => row.disconnected_at === null);
+      if (!session?.server_id) return { error: OFFLINE_TEXT };
+      return { serverId: session.server_id, serverName: session.server_name };
+    } catch (err) {
+      return { error: `Не удалось определить, на сервере ли игрок. ${describeLoadError(err)}` };
+    }
+  }
+
+  /** Kick or ban over RCON; returns the error text, or `null` once the API applied it. */
+  async function applyOnServer(
+    action: 'kick' | 'ban',
+    text: string,
+    banLength: string,
+  ): Promise<string | null> {
+    const server = await sessionServer();
+    if ('error' in server) return server.error;
+    invalidateReadCache();
+    try {
+      const body = await apiFetch<BulkResult>('/api/v1/moderation-actions/bulk', {
+        method: 'POST',
+        json: {
+          server_id: server.serverId,
+          action_type: action,
+          player_ids: [playerId],
+          reason: text,
+          ban_length: action === 'ban' ? banLength : '0',
+          ban_subject: action === 'ban' ? (hasEosId ? 'eos' : 'steam') : 'account',
+          confirm_bulk: true,
+        },
+      });
+      const failure = body?.results?.find((row) => row.status === 'failed');
+      if (failure) {
+        const label =
+          TARGET_ERROR_LABEL[failure.error ?? ''] ?? failure.error ?? 'Не удалось применить';
+        return failure.detail ? `${label} (${failure.detail})` : label;
+      }
+      if (!body?.results?.some((row) => row.status === 'applied')) {
+        return 'Некорректный ответ сервера';
+      }
+      return null;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 403)
+        return 'Недостаточно прав для этого действия';
+      return describeLoadError(err);
+    }
+  }
+
+  /**
+   * Runs a popover action: an error string keeps the popover open with it; otherwise the popover
+   * closes, the note shows `done` (or the text the task returned) and the journal reloads.
+   */
+  async function run(task: () => Promise<string | { done: string } | null>, done: string) {
+    if (busy) return;
+    setBusy(true);
+    setPopError(null);
+    try {
+      const outcome = await task();
+      if (typeof outcome === 'string') {
+        setPopError(outcome);
+        return;
+      }
+      setOpenPop(null);
+      setNote({ text: outcome?.done ?? done, bad: false });
+      invalidateReadCache(`/api/v1/players/${playerId}`);
+      onModerationChanged();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function confirmKick() {
+    void run(async () => {
+      const error = await applyOnServer('kick', reason.trim() || KICK_DEFAULT_REASON, '0');
+      if (!error) void summary.refresh();
+      return error;
+    }, 'Кик выдан');
+  }
+
+  function confirmBan() {
+    const text = reason.trim();
+    if (!text) {
+      setPopError('Укажите причину');
+      return;
+    }
+    void run(async () => {
+      const error = await applyOnServer('ban', text, banTerm);
+      if (!error && banTerm === '0') triggerPermach();
+      return error;
+    }, 'Игрок забанен');
+  }
+
+  function confirmNickBan() {
+    void run(async () => {
+      try {
+        await apiFetch('/api/v1/banned-names', {
+          method: 'POST',
+          json: {
+            pattern: name,
+            match_type: 'exact',
+            action: 'kick',
+            reason: reason.trim() || null,
+            is_active: true,
+          },
+        });
+        return null;
+      } catch (err) {
+        return describeLoadError(err);
+      }
+    }, 'Ник забанен');
+  }
+
+  async function openWarn() {
+    setOpenPop(null);
+    setNote(null);
+    const server = await sessionServer();
+    if ('error' in server) {
+      setNote({ text: server.error, bad: server.error !== OFFLINE_TEXT });
+      return;
+    }
+    setWarnDialog(server);
+  }
+
+  function confirmUnban() {
+    if (!banLine) return;
+    const text = reason.trim();
+    if (!text) {
+      setPopError('Укажите причину');
       return;
     }
     if (ackNeeded && !acknowledged) {
-      setUnbanError('Отметьте подтверждение');
+      setPopError('Отметьте подтверждение');
       return;
     }
-    setUnbanBusy(true);
-    setUnbanError(null);
-    try {
-      const notice = await sendUnban(banLine.actionId, reason, ackNeeded);
-      invalidateReadCache(`/api/v1/players/${playerId}`);
-      setOpenPop(null);
-      setUnbanReason('');
-      setAckNeeded(false);
-      setNote({ text: notice ? notice.title : 'Бан снят', bad: false });
-      onModerationChanged();
-    } catch (err) {
-      setAckNeeded(isLedgerOnlyUnbanRefusal(err));
-      setAcknowledged(false);
-      setUnbanError(describeUnbanError(err));
-    } finally {
-      setUnbanBusy(false);
-    }
+    void run(async () => {
+      try {
+        const notice = await sendUnban(banLine.actionId, text, ackNeeded);
+        return notice ? { done: notice.title } : null;
+      } catch (err) {
+        setAckNeeded(isLedgerOnlyUnbanRefusal(err));
+        setAcknowledged(false);
+        return describeUnbanError(err);
+      }
+    }, 'Бан снят');
   }
 
   async function copyLink() {
@@ -181,6 +356,25 @@ export function ProfileHeader({
       setOpenPop(null);
     }
   }
+
+  const reasonField = (label: string, optional: boolean) => (
+    <div className={s.fld}>
+      <label htmlFor={reasonId}>
+        {label}
+        {optional ? <span className={s.nil}> (необязательно)</span> : null}
+      </label>
+      <input
+        id={reasonId}
+        className={s.in}
+        type="text"
+        value={reason}
+        aria-invalid={popError && !optional ? true : undefined}
+        onChange={(event) => setReason(event.target.value)}
+        // biome-ignore lint/a11y/noAutofocus: the popover opens on an explicit click and its first field takes focus, as in the mockup
+        autoFocus
+      />
+    </div>
+  );
 
   const steamHref = steamId64 ? `https://steamcommunity.com/profiles/${steamId64}` : null;
   const dash = (value: string | null) => value ?? '—';
@@ -242,19 +436,64 @@ export function ProfileHeader({
       <div className={s.spacer} />
       <div className={s.actions} ref={actionsRef}>
         {canBanNick ? (
-          <button className={s.b} type="button" onClick={() => setNickModalOpen(true)}>
-            Забанить ник
-          </button>
+          <div className={s.pw}>
+            <button
+              className={s.b}
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={openPop === 'nick'}
+              onClick={() => togglePop('nick')}
+            >
+              Забанить ник
+            </button>
+            {openPop === 'nick' ? (
+              <ConfirmPopover
+                title={`Забанить ник «${name}»?`}
+                error={popError}
+                busy={busy}
+                confirmLabel="Забанить ник"
+                confirmClass={s.bDanger ?? ''}
+                onCancel={() => setOpenPop(null)}
+                onConfirm={confirmNickBan}
+              >
+                {reasonField('Причина', true)}
+              </ConfirmPopover>
+            ) : null}
+          </div>
         ) : null}
         {abilities.warn ? (
-          <button className={s.b} type="button" onClick={() => void openAction('warn')}>
+          <button className={s.b} type="button" onClick={() => void openWarn()}>
             Предупредить
           </button>
         ) : null}
         {abilities.kick ? (
-          <button className={s.b} type="button" onClick={() => void openAction('kick')}>
-            Кикнуть
-          </button>
+          <div className={s.pw}>
+            <button
+              className={s.b}
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={openPop === 'kick'}
+              onClick={() => togglePop('kick')}
+            >
+              Кикнуть
+            </button>
+            {openPop === 'kick' ? (
+              <ConfirmPopover
+                title={`Кикнуть ${name}?`}
+                error={popError}
+                busy={busy}
+                confirmLabel="Кикнуть"
+                confirmClass={s.bPri ?? ''}
+                onCancel={() => setOpenPop(null)}
+                onConfirm={confirmKick}
+              >
+                <p className={s.nil} style={{ margin: '-4px 0 0' }}>
+                  Уже выдано киков: {summary.data?.kick?.total ?? '—'}
+                </p>
+                {reasonField('Причина', true)}
+              </ConfirmPopover>
+            ) : null}
+          </div>
         ) : null}
         {banLine ? (
           canUnban ? (
@@ -264,27 +503,21 @@ export function ProfileHeader({
                 type="button"
                 aria-haspopup="dialog"
                 aria-expanded={openPop === 'unban'}
-                onClick={() => setOpenPop(openPop === 'unban' ? null : 'unban')}
+                onClick={() => togglePop('unban')}
               >
                 Разбанить
               </button>
               {openPop === 'unban' ? (
-                <div className={s.pop} role="dialog" aria-labelledby={unbanTitleId}>
-                  <h2 id={unbanTitleId}>Разбанить {name}?</h2>
-                  <div className={s.fld}>
-                    <label htmlFor={unbanReasonId}>Причина</label>
-                    <input
-                      id={unbanReasonId}
-                      className={s.in}
-                      type="text"
-                      value={unbanReason}
-                      aria-invalid={unbanError ? true : undefined}
-                      onChange={(event) => setUnbanReason(event.target.value)}
-                      // biome-ignore lint/a11y/noAutofocus: the popover opens on an explicit click and its only field takes focus, as in the mockup
-                      autoFocus
-                    />
-                    {unbanError ? <span className={s.err}>{unbanError}</span> : null}
-                  </div>
+                <ConfirmPopover
+                  title={`Разбанить ${name}?`}
+                  error={popError}
+                  busy={busy}
+                  confirmLabel="Разбанить"
+                  confirmClass={s.bPri ?? ''}
+                  onCancel={() => setOpenPop(null)}
+                  onConfirm={confirmUnban}
+                >
+                  {reasonField('Причина', false)}
                   {ackNeeded ? (
                     <label className={s.nil}>
                       <input
@@ -295,31 +528,53 @@ export function ProfileHeader({
                       {UNBAN_ACKNOWLEDGE_LABEL}
                     </label>
                   ) : null}
-                  <div className={s.acts}>
-                    <button className={s.b} type="button" onClick={() => setOpenPop(null)}>
-                      Отмена
-                    </button>
-                    <button
-                      className={`${s.b} ${s.bPri}`}
-                      type="button"
-                      disabled={unbanBusy}
-                      onClick={() => void submitUnban()}
-                    >
-                      Разбанить
-                    </button>
-                  </div>
-                </div>
+                </ConfirmPopover>
               ) : null}
             </div>
           ) : null
-        ) : abilities.ban ? (
-          <button
-            className={`${s.b} ${s.bDanger}`}
-            type="button"
-            onClick={() => void openAction('ban')}
-          >
-            Забанить
-          </button>
+        ) : abilities.ban && banTerms.length > 0 ? (
+          <div className={s.pw}>
+            <button
+              className={`${s.b} ${s.bDanger}`}
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={openPop === 'ban'}
+              onClick={() => togglePop('ban')}
+            >
+              Забанить
+            </button>
+            {openPop === 'ban' ? (
+              <ConfirmPopover
+                title={`Забанить ${name}`}
+                error={popError}
+                busy={busy}
+                confirmLabel="Забанить"
+                confirmClass={s.bDanger ?? ''}
+                onCancel={() => setOpenPop(null)}
+                onConfirm={confirmBan}
+              >
+                <div className={s.fld}>
+                  <label htmlFor={termId}>Срок</label>
+                  <span className={s.sel} style={{ width: '100%' }}>
+                    <select
+                      id={termId}
+                      className={s.in}
+                      value={banTerm}
+                      onChange={(event) => setBanTerm(event.target.value)}
+                    >
+                      {banTerms.map((term) => (
+                        <option key={term.value} value={term.value}>
+                          {term.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronIcon />
+                  </span>
+                </div>
+                {reasonField('Причина', false)}
+              </ConfirmPopover>
+            ) : null}
+          </div>
         ) : null}
         <div className={s.pw}>
           <button
@@ -329,7 +584,7 @@ export function ProfileHeader({
             aria-expanded={openPop === 'more'}
             aria-label="Ещё действия"
             style={{ minWidth: 34, padding: 0 }}
-            onClick={() => setOpenPop(openPop === 'more' ? null : 'more')}
+            onClick={() => togglePop('more')}
           >
             <DotsGlyph />
           </button>
@@ -350,29 +605,20 @@ export function ProfileHeader({
           <output className={`${s.actionNote}${note.bad ? ` ${s.bad}` : ''}`}>{note.text}</output>
         ) : null}
       </div>
-      {dialog ? (
+      {warnDialog ? (
         <QuickModerationDialog
-          serverId={dialog.serverId}
-          {...(dialog.serverName ? { serverName: dialog.serverName } : {})}
-          request={dialog.request}
+          serverId={warnDialog.serverId}
+          {...(warnDialog.serverName ? { serverName: warnDialog.serverName } : {})}
+          request={{ action: 'warn', target: { playerId, name } } satisfies QuickRequest}
           permissions={permissions}
-          onClose={() => setDialog(null)}
+          onClose={() => setWarnDialog(null)}
           onApplied={() => {
             invalidateReadCache(`/api/v1/players/${playerId}`);
-            setDialog(null);
+            setWarnDialog(null);
             onModerationChanged();
           }}
         />
       ) : null}
-      <BannedNameRuleModal
-        open={nickModalOpen}
-        initial={{ pattern: name, match_type: 'exact' }}
-        onClose={() => setNickModalOpen(false)}
-        onSaved={() => {
-          setNickModalOpen(false);
-          setNote({ text: 'Ник забанен', bad: false });
-        }}
-      />
     </header>
   );
 }
