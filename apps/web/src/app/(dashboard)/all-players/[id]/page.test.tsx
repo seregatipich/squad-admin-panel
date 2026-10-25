@@ -337,6 +337,7 @@ describe('player profile page', () => {
     expect(rows).toHaveLength(2);
     expect(within(rows[0] as HTMLElement).getByText('Разбан')).toBeTruthy();
     expect(within(rows[0] as HTMLElement).getByText('ALFA')).toBeTruthy();
+    expect(within(rows[0] as HTMLElement).getByText(/причина: руин админки/)).toBeTruthy();
     expect(within(rows[1] as HTMLElement).getByText(/до 22\.12 · Тимкилл/)).toBeTruthy();
     expect(screen.getByText('Забанен до 22.12 · Тимкилл')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Разбанить' })).toBeTruthy();
@@ -483,6 +484,26 @@ describe('player profile page', () => {
     );
     fireEvent.change(staffSelect, { target: { value: 'admin' } });
     expect(screen.getByLabelText('Действия админа: тип')).toBeTruthy();
+  });
+
+  it('shows the role in force with its comment, who gave it and when', async () => {
+    stubFetch({
+      role: {
+        id: 'r',
+        name: 'VIP',
+        color: 'amber',
+        is_system_role: false,
+        role_expires_at: null,
+        role_comment: 'Старший администратор',
+        assigned_at: iso(10, 19),
+        assigned_by_name: 'Afraidist',
+      },
+    });
+    await renderPage();
+    const list = await screen.findByRole('list', { name: 'Действующие роли и VIP' });
+    expect(within(list).getByText('VIP навсегда')).toBeTruthy();
+    expect(within(list).getByText('Старший администратор · выдал Afraidist')).toBeTruthy();
+    expect(within(list).getByText('19.10')).toBeTruthy();
   });
 
   it('shows the chat only with events:view and filters it by the search text', async () => {
