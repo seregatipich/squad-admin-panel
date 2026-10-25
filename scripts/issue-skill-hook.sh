@@ -23,7 +23,9 @@
 #                     For `gh issue create` and `gh issue edit` with a body file
 #                     (`--body-file`, `-F`), the `## Problem` and `## Solution`
 #                     sections are at most 750 characters each, and a new issue
-#                     must have both.
+#                     must have both. A new issue is at most 1,000 words of prose,
+#                     not counting fenced code and `<details>` blocks. Python on
+#                     an issue file is denied only when it writes (write, re.sub, .replace, mode w/a).
 #
 # "Loaded" means the transcript has the message Claude Code records when a
 # skill is loaded, by the Skill tool or by `/github-issues`: a JSON text block
@@ -104,6 +106,20 @@ revision_loaded() {
 }
 
 SECTION_LIMIT=750
+WORD_LIMIT=1000
+
+# body_words <file> — print the word count of a body file outside <details>
+# blocks and fenced code blocks (raw output, test code and commands are exact
+# text an executor needs, not prose to cut).
+body_words() {
+  awk '
+    /^[[:space:]]*(```|~~~)/ { fence = !fence; next }
+    fence { next }
+    /<details/ { skip = 1 }
+    !skip { print }
+    /<\/details>/ { skip = 0 }
+  ' "$1" | wc -w | tr -d ' '
+}
 
 # body_file — print the path given to --body-file / -F in the command, if any.
 body_file() {
@@ -146,6 +162,13 @@ sections_ok() {
     echo "issue-skill-hook: a new issue needs these sections:$missing (at most $SECTION_LIMIT characters each; skill: github-issues, issue-writing.md Layout)." >&2
     return 1
   fi
+  if [ "$kind" = create ]; then
+    count=$(body_words "$file")
+    if [ "$count" -gt "$WORD_LIMIT" ]; then
+      echo "issue-skill-hook: $file is $count words outside <details> and code blocks; a new issue is at most $WORD_LIMIT (skill: github-issues, issue-writing.md Layout). Cut repetition, move raw output into <details>, or split into a parent and sub-issues." >&2
+      return 1
+    fi
+  fi
   return 0
 }
 
@@ -162,10 +185,12 @@ case "$(json_field hook_event_name)" in
   PreToolUse)
     cmd=$(json_field command)
     if printf '%s' "$cmd" | grep -qE "$ISSUE_FILE" &&
-      printf '%s' "$cmd" | grep -qE '(^|[^[:alnum:]_-])(sed[[:space:]]+(-[[:alnum:]]*i|--in-place)|perl[[:space:]]+-[[:alnum:]]*i|python3?[[:space:]])|<<'; then
+      { printf '%s' "$cmd" | grep -qE '(^|[^[:alnum:]_-])(sed[[:space:]]+(-[[:alnum:]]*i|--in-place)|perl[[:space:]]+-[[:alnum:]]*i)|<<' ||
+        { printf '%s' "$cmd" | grep -qE '(^|[^[:alnum:]_-])python3?[[:space:]]' &&
+          printf '%s' "$cmd" | grep -qE "write|re\.sub|\.replace\(|['\"][wa]\+?['\"]"; }; }; then
       {
         echo "issue-skill-hook: issue bodies and comments are edited with the Edit or Write tool, not in the shell (sed -i, perl -pi, a heredoc or a Python patch)."
-        echo "See the skill: github-issues, \"Commands that work here\". Read the file, change it with Edit, then gh issue edit --body-file and read the body back."
+        echo "See the skill: github-issues, \"Commands\". Read the file, change it with Edit, then gh issue edit --body-file and read the body back."
       } >&2
       exit 2
     fi
