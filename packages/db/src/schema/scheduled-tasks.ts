@@ -5,7 +5,8 @@ import { servers } from './servers.js';
 
 /**
  * Values `scheduled_tasks_task_type_check` admits. `broadcast` was removed by #253 and its rows,
- * params and `rotation_index` column were dropped by #254 (migration 0164).
+ * params were dropped by #254 (migration 0164), which also took `rotation_index` out of this
+ * schema; the column itself is dropped by the following migration.
  */
 export const SCHEDULED_TASK_TYPES = ['restart'] as const;
 export type ScheduledTaskType = (typeof SCHEDULED_TASK_TYPES)[number];

@@ -102,7 +102,8 @@ describeIfDb('migration 0164 drop_economy', () => {
                                             ('roles', 'can_manage_economy'),
                                             ('player_stat_periods', 'bonus_points'),
                                             ('scheduled_tasks', 'rotation_index'))`;
-      expect(columns).toEqual([]);
+      // rotation_index stays until 0165: the previous release still selects it.
+      expect(columns).toEqual([{ column: 'scheduled_tasks.rotation_index' }]);
 
       // Exactly the retired objects of the surviving tables went; the boost half of the old
       // economy check came back under its own name; nothing else was dropped by CASCADE.
@@ -123,7 +124,7 @@ describeIfDb('migration 0164 drop_economy', () => {
       const functions = await sql<{ name: string }[]>`
         SELECT proname AS name FROM pg_proc
         WHERE pronamespace = current_schema()::regnamespace
-          AND prosrc ~* '(bonus_transactions|economy_settings|player_bonus_accruals|vip_tiers|vip_subscriptions|bonus_balance|can_manage_economy|bonus_points|rotation_index)'`;
+          AND prosrc ~* '(bonus_transactions|economy_settings|player_bonus_accruals|vip_tiers|vip_subscriptions|bonus_balance|can_manage_economy|bonus_points)'`;
       expect(functions).toEqual([]);
 
       const tasks = await sql<{ id: string; task_type: string }[]>`
@@ -148,9 +149,8 @@ describeIfDb('migration 0164 drop_economy', () => {
         sql`UPDATE player_stat_periods SET boost_seconds = -1 WHERE player_id = ${player.id}`,
       ).rejects.toThrow(/player_stat_periods_boost_seconds_chk/);
 
-      // The documented step before a rollback to release 1, whose SELECTs still name the column.
-      await sql`
-        ALTER TABLE scheduled_tasks ADD COLUMN IF NOT EXISTS rotation_index integer NOT NULL DEFAULT 0`;
+      // The previous release's SELECTs still name the column, and a restart inserted without it
+      // gets the default, so a rollback needs no manual step.
       expect(
         await sql`SELECT rotation_index FROM scheduled_tasks WHERE id = ${restart.id}`,
       ).toEqual([{ rotation_index: 0 }]);

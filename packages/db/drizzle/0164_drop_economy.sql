@@ -4,9 +4,10 @@
 -- The previous release: 0163 (#252) took `players.bonus_balance`, `roles.can_manage_economy` and
 -- `player_stat_periods.bonus_points` out of the Drizzle schema, and that release neither reads nor
 -- writes the economy tables or `broadcast` task rows (#253 stopped accepting, listing and running
--- them). It still names `scheduled_tasks.rotation_index` in its SELECTs, so a rollback to it must
--- re-add that column first (docs/operations/migrations.md, 0164). Nothing dropped here is
--- restorable by a rollback; restore the `pg_dump` taken before the deploy to get it back.
+-- them). It still names `scheduled_tasks.rotation_index` in its SELECTs, so that column only leaves
+-- the Drizzle schema here and is dropped by the next migration (0165), keeping the rollback to the
+-- previous release working. Nothing dropped here is restorable by a rollback; restore the
+-- `pg_dump` taken before the deploy to get it back.
 --
 -- No `migration-lint: allow` marker: the file builds no index, rewrites no row of a large table and
 -- adds no constraint to one, so the lint has nothing to waive and keeps checking the file.
@@ -30,7 +31,7 @@ DROP TABLE IF EXISTS economy_settings CASCADE;
 DROP TABLE IF EXISTS bonus_transactions CASCADE;
 --> statement-breakpoint
 
--- 3. Columns retired from the schema by 0163 and 0164, with the indexes and checks on them.
+-- 3. Columns retired from the schema by 0163, with the indexes and checks on them.
 --    `player_stat_periods_economy_chk` also guarded `boost_seconds >= 0`, which stays: that half is
 --    re-added as `player_stat_periods_boost_seconds_chk` (every row already satisfies it, so the
 --    validating scan cannot fail).
@@ -51,8 +52,6 @@ ALTER TABLE player_stat_periods
 --> statement-breakpoint
 ALTER TABLE player_stat_periods
   ADD CONSTRAINT player_stat_periods_boost_seconds_chk CHECK (boost_seconds >= 0);
---> statement-breakpoint
-ALTER TABLE scheduled_tasks DROP COLUMN IF EXISTS rotation_index;
 --> statement-breakpoint
 
 -- 4. scheduled_tasks_task_type_check narrowed to the one type that remains.
