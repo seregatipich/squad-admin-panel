@@ -1,6 +1,22 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { normalizeRoleName } from '../src/role-name.js';
+
+/**
+ * The repo root, found by walking up to `pnpm-workspace.yaml`: the Stryker sandbox runs this file from
+ * `.stryker-tmp/sandbox-*`, so a fixed number of `../` would land inside the package.
+ */
+function repoRoot(): string {
+  let dir = path.dirname(fileURLToPath(import.meta.url));
+  while (!existsSync(path.join(dir, 'pnpm-workspace.yaml'))) {
+    const parent = path.dirname(dir);
+    if (parent === dir) throw new Error('pnpm-workspace.yaml not found above the test file');
+    dir = parent;
+  }
+  return dir;
+}
 
 describe('normalizeRoleName', () => {
   it('strips the USA faction prefix and numeric suffix', () => {
@@ -99,7 +115,7 @@ describe('normalizeRoleName', () => {
 
   it('normalises every role id in the committed real ListPlayers samples', () => {
     const sampleFile = readFileSync(
-      new URL('../../../apps/workers/test/rcon/parse-list-players.test.ts', import.meta.url),
+      path.join(repoRoot(), 'apps/workers/test/rcon/parse-list-players.test.ts'),
       'utf8',
     );
     const roles = [...sampleFile.matchAll(/Role: ([A-Z]+_[A-Za-z0-9_]+)/g)].map(
