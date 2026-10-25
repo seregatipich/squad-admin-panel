@@ -1,19 +1,15 @@
 'use client';
 
-import { isValidCron5, minCron5IntervalMinutes } from '@squad/shared-types';
-import { use, useEffect, useMemo, useState } from 'react';
-import { TemplatePicker } from '@/components/TemplatePicker';
+import { isValidCron5 } from '@squad/shared-types';
+import { use, useState } from 'react';
 import {
-  AlertDialog,
   Badge,
   Button,
   Card,
   CardBody,
   CardHeader,
-  Checkbox,
   EmptyState,
   FieldRow,
-  IconButton,
   InlineBanner,
   PageContainer,
   Select,
@@ -26,47 +22,33 @@ import {
   TextInput,
   Th,
 } from '@/components/ui';
-import { apiFetch, apiResult, apiSend } from '@/lib/api';
-import { type MessageTemplate, resolvableTemplates } from '@/lib/messageTemplates';
+import { apiFetch, apiSend } from '@/lib/api';
 import { usePolledResource } from '@/lib/use-polled-resource';
 import { describeServerApiError } from '../../server-errors';
 
-type TaskType = 'restart' | 'broadcast';
 type ScheduleMode = 'one_off' | 'cron';
 type RunStatus = 'executed' | 'skipped_depot_update' | 'failed';
 
-/** Minimum minutes between recurring broadcast fires (anti-spam floor). */
-const MIN_BROADCAST_INTERVAL_MINUTES = 5;
-/** A broadcast rotation carries at most this many messages. */
-const MAX_ROTATION_MESSAGES = 10;
-/** Mirrors BROADCAST_MESSAGE_MAX in the scheduled-tasks API (AdminBroadcast cap). */
-const BROADCAST_MESSAGE_MAX = 300;
 /** Mirrors PAST_SCHEDULE_TOLERANCE_MS in the scheduled-tasks API (`schedule_in_past`). */
 const PAST_SCHEDULE_TOLERANCE_MS = 60_000;
 
+/** A scheduled server restart: the only task type the panel schedules (#253). */
 interface ScheduledTask {
   id: string;
   server_id: string;
   name: string;
-  task_type: TaskType;
-  params: { message?: string; messages?: string[]; template_ids?: string[] };
+  task_type: 'restart';
   scheduled_at: string | null;
   recurrence: string | null;
   enabled: boolean;
-  rotation_index?: number;
   last_executed_at: string | null;
-}
-
-interface ServerRow {
-  id: string;
-  display_name: string;
 }
 
 interface TaskRun {
   id: string;
   task_id: string;
   task_name: string;
-  task_type: TaskType;
+  task_type: 'restart';
   executed_at: string;
   status: RunStatus;
   detail: Record<string, unknown>;
@@ -74,13 +56,7 @@ interface TaskRun {
 
 interface Capabilities {
   restart: boolean;
-  broadcast: boolean;
 }
-
-const TASK_TYPE_LABELS: Record<TaskType, string> = {
-  restart: 'Рестарт',
-  broadcast: 'Оповещение',
-};
 
 const STATUS_LABELS: Record<RunStatus, string> = {
   executed: 'Выполнено',
@@ -95,9 +71,7 @@ const STATUS_TONE: Record<RunStatus, 'good' | 'warn' | 'crit'> = {
   failed: 'crit',
 };
 
-const ALL_TASK_TYPES: TaskType[] = ['restart', 'broadcast'];
-
-const EMPTY_CAPS: Capabilities = { restart: false, broadcast: false };
+const EMPTY_CAPS: Capabilities = { restart: false };
 
 function utcMillis(localValue: string): number {
   return Date.parse(`${localValue}Z`);
@@ -109,11 +83,11 @@ function formatRunTime(value: string): string {
 }
 
 /**
- * Manages the general `scheduled_tasks` for a server — restart and broadcast
- * actions run on a one-off instant or a recurring 5-field cron — plus a read-only execution history. Backed by
- * `/api/v1/servers/:id/scheduled-tasks`; execution happens out-of-band in
- * `worker-scheduler`. Actions the caller lacks permission for (per the API's
- * `capabilities`) are hidden.
+ * Manages the scheduled restarts (`scheduled_tasks`) of a server, run on a one-off instant or a
+ * recurring 5-field cron, plus a read-only execution history. Backed by
+ * `/api/v1/servers/:id/scheduled-tasks`; execution happens out-of-band in `worker-scheduler`.
+ * The panel does not schedule in-game broadcasts (#253). Without the `restart` capability the
+ * page is read-only.
  */
 export default function SchedulePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -128,99 +102,21 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
       ),
       apiFetch<{ runs: TaskRun[] }>(`/api/v1/servers/${id}/scheduled-tasks/history`, { signal }),
     ]);
-    // Broadcast extras (templates + servers) are best-effort: a failure here
-    // only disables the template picker / server multi-select, never the page.
-    const extras = await Promise.all([
-      apiResult<MessageTemplate[]>('/api/v1/message-templates', { signal }),
-      apiResult<{ items: ServerRow[] }>('/api/v1/servers', { signal }),
-    ]).catch(() => null);
-    return {
-      tasks: tasksBody.tasks,
-      caps: tasksBody.capabilities,
-      runs: historyBody.runs,
-      templates: extras?.[0].ok ? extras[0].data : [],
-      serverList: extras?.[1].ok ? (extras[1].data.items ?? []) : [],
-    };
+    return { tasks: tasksBody.tasks, caps: tasksBody.capabilities, runs: historyBody.runs };
   });
   const { data, refresh } = schedule;
   const tasks = data?.tasks ?? [];
   const runs = data?.runs ?? [];
-  const caps = data?.caps ?? EMPTY_CAPS;
-  const templates = data?.templates ?? [];
-  // The scheduler worker fills in `{server}` per target at send time, so those templates stay
-  // pickable (the value below only marks the token as resolvable); `{player}` has no addressee.
-  const rotationTemplates = resolvableTemplates(templates, { server: '{server}' });
-  const serverList = data?.serverList ?? [];
+  const canEdit = (data?.caps ?? EMPTY_CAPS).restart;
   const [actionError, setErr] = useState<string | null>(null);
   const err = actionError ?? schedule.errorMessage;
   const [msg, setMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
-  const [taskToDelete, setTaskToDelete] = useState<ScheduledTask | null>(null);
   const [name, setName] = useState('');
-  const [taskType, setTaskType] = useState<TaskType>('restart');
-  const [message, setMessage] = useState('');
   const [scheduleMode, setScheduleMode] = useState<ScheduleMode>('one_off');
   const [scheduledAt, setScheduledAt] = useState('');
   const [recurrence, setRecurrence] = useState('');
-
-  // Broadcast rotation + fan-out targets.
-  const [rotation, setRotation] = useState<string[]>([]);
-  const [selectedServerIds, setSelectedServerIds] = useState<string[]>([]);
-
-  const allowedTypes = useMemo(() => ALL_TASK_TYPES.filter((t) => caps[t]), [caps]);
-  const canEditAny = allowedTypes.length > 0;
-
-  useEffect(() => {
-    if (allowedTypes.length > 0 && !allowedTypes.includes(taskType)) {
-      setTaskType(allowedTypes[0] as TaskType);
-    }
-  }, [allowedTypes, taskType]);
-
-  function canManage(type: TaskType): boolean {
-    return caps[type];
-  }
-
-  const otherServers = useMemo(() => serverList.filter((s) => s.id !== id), [serverList, id]);
-  const allServersSelected =
-    otherServers.length > 0 && selectedServerIds.length === otherServers.length;
-
-  // The rotation drives the broadcast; any un-added free text becomes a
-  // trailing message so nothing the operator typed is lost on submit.
-  const effectiveMessages = useMemo(() => {
-    const list = [...rotation];
-    if (taskType === 'broadcast' && message.trim() !== '') list.push(message.trim());
-    return list;
-  }, [rotation, message, taskType]);
-
-  function addToRotation(text: string) {
-    const trimmed = text.trim();
-    if (trimmed === '') return;
-    setRotation((prev) => (prev.length >= MAX_ROTATION_MESSAGES ? prev : [...prev, trimmed]));
-  }
-  function addCustomMessage() {
-    if (message.trim() === '') return;
-    addToRotation(message);
-    setMessage('');
-  }
-  function removeFromRotation(index: number) {
-    setRotation((prev) => prev.filter((_, i) => i !== index));
-  }
-  function toggleServer(sid: string) {
-    setSelectedServerIds((prev) =>
-      prev.includes(sid) ? prev.filter((x) => x !== sid) : [...prev, sid],
-    );
-  }
-  function toggleAllServers(checked: boolean) {
-    setSelectedServerIds(checked ? otherServers.map((s) => s.id) : []);
-  }
-
-  const broadcastIntervalTooShort =
-    taskType === 'broadcast' &&
-    scheduleMode === 'cron' &&
-    recurrence.trim() !== '' &&
-    isValidCron5(recurrence) &&
-    minCron5IntervalMinutes(recurrence) < MIN_BROADCAST_INTERVAL_MINUTES;
 
   const cronInvalid =
     scheduleMode === 'cron' && recurrence.trim() !== '' && !isValidCron5(recurrence);
@@ -234,54 +130,22 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
     scheduleMode === 'one_off'
       ? !Number.isNaN(utcMillis(scheduledAt)) && !scheduledInPast
       : recurrence.trim() !== '' && isValidCron5(recurrence);
-  const paramsValid =
-    taskType === 'restart'
-      ? true
-      : effectiveMessages.length >= 1 &&
-        effectiveMessages.length <= MAX_ROTATION_MESSAGES &&
-        effectiveMessages.every((text) => text.length <= BROADCAST_MESSAGE_MAX);
-  const canSubmit =
-    canEditAny &&
-    name.trim() !== '' &&
-    paramsValid &&
-    scheduleValid &&
-    !broadcastIntervalTooShort &&
-    !saving;
+  const canSubmit = canEdit && name.trim() !== '' && scheduleValid && !saving;
 
   async function submit() {
     setSaving(true);
     setErr(null);
     setMsg(null);
     try {
-      const body: Record<string, unknown> = { name: name.trim(), task_type: taskType };
-      if (taskType === 'broadcast') {
-        body.params = { messages: effectiveMessages };
-        if (selectedServerIds.length > 0) body.server_ids = selectedServerIds;
-      }
+      const body: Record<string, unknown> = { name: name.trim(), task_type: 'restart' };
       if (scheduleMode === 'one_off') body.scheduled_at = new Date(`${scheduledAt}Z`).toISOString();
       else body.recurrence = recurrence.trim();
 
-      const created = await apiFetch<{ also_created?: { id: string; server_id: string }[] }>(
-        `/api/v1/servers/${id}/scheduled-tasks`,
-        { method: 'POST', json: body },
-      );
+      await apiFetch(`/api/v1/servers/${id}/scheduled-tasks`, { method: 'POST', json: body });
       setName('');
-      setMessage('');
       setScheduledAt('');
       setRecurrence('');
-      setRotation([]);
-      setSelectedServerIds([]);
-      // A broadcast fan-out creates one independent task per server: say where
-      // the copies went, because each one is edited and deleted on its own page.
-      const copies = (created.also_created ?? []).map(
-        (copy) =>
-          serverList.find((server) => server.id === copy.server_id)?.display_name ?? copy.server_id,
-      );
-      setMsg(
-        copies.length > 0
-          ? `Задача создана. Копии созданы на серверах: ${copies.join(', ')}. Каждая копия редактируется и удаляется отдельно, на странице расписания своего сервера.`
-          : 'Задача создана',
-      );
+      setMsg('Задача создана');
       await refresh();
     } catch (e) {
       setErr(describeServerApiError(e));
@@ -321,14 +185,6 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
     }
   }
 
-  function requestRemove(task: ScheduledTask) {
-    if (task.task_type === 'broadcast') {
-      setTaskToDelete(task);
-      return;
-    }
-    void remove(task);
-  }
-
   if (schedule.loading) {
     return (
       <PageContainer width="wide">
@@ -357,8 +213,8 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
   return (
     <PageContainer width="wide">
       <p className="text-xs text-ink-3">
-        Задачи по расписанию: рестарт и оповещение. Разовые или по 5-полевому cron (UTC). Во время
-        обновления депота выполнение откладывается.
+        Рестарты сервера по расписанию: разово или по 5-полевому cron (UTC). Во время обновления
+        депота выполнение откладывается.
       </p>
 
       {err ? (
@@ -374,10 +230,10 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
       ) : null}
       {msg ? <InlineBanner tone="good" title={msg} /> : null}
 
-      {!canEditAny ? (
+      {!canEdit ? (
         <InlineBanner
           tone="info"
-          title="Только просмотр — нужны привилегии на рестарт (server:restart) или оповещение (chat и role:edit)."
+          title="Только просмотр — нужна привилегия на рестарт (server:restart)."
         />
       ) : null}
 
@@ -400,34 +256,16 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[13px] font-semibold text-ink">{task.name}</span>
-                  <Badge>{TASK_TYPE_LABELS[task.task_type]}</Badge>
+                  <Badge>Рестарт</Badge>
                   {!task.enabled ? <Badge tone="warn">Выключена</Badge> : null}
                 </div>
                 <div className="mt-0.5 font-mono text-xs text-ink-3">
                   {task.recurrence
                     ? `cron: ${task.recurrence}`
                     : `разово: ${task.scheduled_at ?? '—'}`}
-                  {task.params.messages && task.params.messages.length > 0
-                    ? ` · ротация ${task.params.messages.length} (индекс ${task.rotation_index ?? 0})`
-                    : task.params.message
-                      ? ` · «${task.params.message}»`
-                      : ''}
                 </div>
-                {task.params.messages && task.params.messages.length > 0 ? (
-                  <ol className="mt-1 space-y-0.5 text-2xs text-ink-3">
-                    {task.params.messages.map((entry, index) => (
-                      <li
-                        key={`${task.id}-${index}`}
-                        className={index === (task.rotation_index ?? 0) ? 'text-good' : ''}
-                      >
-                        {index + 1}. {entry}
-                        {index === (task.rotation_index ?? 0) ? ' — следующее' : ''}
-                      </li>
-                    ))}
-                  </ol>
-                ) : null}
               </div>
-              {canManage(task.task_type) ? (
+              {canEdit ? (
                 <div className="flex shrink-0 items-center gap-1">
                   <Button
                     variant="ghost"
@@ -441,7 +279,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
                     variant="ghost"
                     size="sm"
                     disabled={busyTaskId === task.id}
-                    onClick={() => requestRemove(task)}
+                    onClick={() => void remove(task)}
                   >
                     удалить
                   </Button>
@@ -452,12 +290,12 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
         </ul>
       </Card>
 
-      {canEditAny ? (
+      {canEdit ? (
         <Card padding="none">
-          <CardHeader title="Новая задача" />
+          <CardHeader title="Новый рестарт" />
           <CardBody className="space-y-3">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <FieldRow label="Название задачи">
+              <FieldRow label="Название задачи" className="sm:col-span-2">
                 <TextInput
                   type="text"
                   value={name}
@@ -465,98 +303,6 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
                   placeholder="Название задачи"
                 />
               </FieldRow>
-              <FieldRow label="Тип задачи">
-                <Select value={taskType} onChange={(e) => setTaskType(e.target.value as TaskType)}>
-                  {allowedTypes.map((t) => (
-                    <option key={t} value={t}>
-                      {TASK_TYPE_LABELS[t]}
-                    </option>
-                  ))}
-                </Select>
-              </FieldRow>
-
-              {taskType === 'broadcast' ? (
-                <div className="space-y-3 sm:col-span-2" data-testid="broadcast-editor">
-                  <div className="flex items-end gap-2">
-                    <FieldRow label="Текст оповещения" className="flex-1">
-                      <TextInput
-                        type="text"
-                        value={message}
-                        onChange={(e) => setMessage(e.target.value)}
-                        maxLength={BROADCAST_MESSAGE_MAX}
-                        placeholder="Текст оповещения"
-                      />
-                    </FieldRow>
-                    <Button
-                      onClick={addCustomMessage}
-                      disabled={message.trim() === '' || rotation.length >= MAX_ROTATION_MESSAGES}
-                      aria-label="добавить в ротацию"
-                    >
-                      Добавить
-                    </Button>
-                  </div>
-
-                  <div className="space-y-1">
-                    <p className="text-xs text-ink-3">
-                      Шаблоны ({'{server}'} подставляется при отправке для каждого сервера):
-                    </p>
-                    <TemplatePicker
-                      templates={rotationTemplates}
-                      context={{}}
-                      onSelect={addToRotation}
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <p className="text-xs text-ink-3">
-                      Ротация ({rotation.length}/{MAX_ROTATION_MESSAGES}) — по кругу за каждый
-                      запуск:
-                    </p>
-                    <ol className="space-y-1" data-testid="broadcast-rotation">
-                      {rotation.length === 0 ? (
-                        <li className="text-xs text-ink-3">
-                          Пусто — выберите шаблон или добавьте текст.
-                        </li>
-                      ) : null}
-                      {rotation.map((entry, index) => (
-                        <li
-                          key={`${index}-${entry}`}
-                          className="flex items-center justify-between gap-2 rounded-ctl border border-line bg-raised px-2 py-1 text-xs text-ink"
-                        >
-                          <span className="truncate">
-                            {index + 1}. {entry}
-                          </span>
-                          <IconButton
-                            icon={<span aria-hidden="true">×</span>}
-                            label={`убрать из ротации ${index + 1}`}
-                            tone="destructive"
-                            onClick={() => removeFromRotation(index)}
-                          />
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-
-                  {otherServers.length > 0 ? (
-                    <fieldset className="space-y-1">
-                      <legend className="text-xs text-ink-3">Серверы получатели</legend>
-                      <Checkbox
-                        label="Все серверы"
-                        checked={allServersSelected}
-                        onChange={(e) => toggleAllServers(e.target.checked)}
-                      />
-                      {otherServers.map((s) => (
-                        <Checkbox
-                          key={s.id}
-                          label={s.display_name}
-                          checked={selectedServerIds.includes(s.id)}
-                          onChange={() => toggleServer(s.id)}
-                        />
-                      ))}
-                    </fieldset>
-                  ) : null}
-                </div>
-              ) : null}
 
               <FieldRow label="Тип расписания">
                 <Select
@@ -596,12 +342,6 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
                 </FieldRow>
               )}
             </div>
-            {broadcastIntervalTooShort ? (
-              <p className="text-xs text-crit" data-testid="broadcast-interval-hint">
-                Слишком часто: минимальный интервал оповещения — {MIN_BROADCAST_INTERVAL_MINUTES}{' '}
-                мин.
-              </p>
-            ) : null}
             <div className="flex justify-end">
               <Button variant="primary" onClick={submit} disabled={!canSubmit}>
                 Создать задачу
@@ -643,21 +383,6 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
           )}
         </div>
       </Card>
-
-      <AlertDialog
-        open={taskToDelete !== null}
-        onClose={() => setTaskToDelete(null)}
-        title="Удалить оповещение"
-        body={`Задача «${taskToDelete?.name ?? ''}» будет удалена только на этом сервере. Если оповещение создавалось сразу для нескольких серверов, его копии на других серверах останутся — удалите их на страницах расписания этих серверов.`}
-        confirmLabel="Удалить"
-        busy={busyTaskId !== null}
-        onConfirm={async () => {
-          if (!taskToDelete) return;
-          const task = taskToDelete;
-          setTaskToDelete(null);
-          await remove(task);
-        }}
-      />
     </PageContainer>
   );
 }
