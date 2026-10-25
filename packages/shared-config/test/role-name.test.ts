@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { normalizeRoleName } from '../src/role-name.js';
 
@@ -58,13 +59,77 @@ describe('normalizeRoleName', () => {
     expect(normalizeRoleName('   ')).toBeNull();
   });
 
-  it('returns null for an unrecognized faction prefix', () => {
-    expect(normalizeRoleName('ZZZ_Rifleman_01')).toBeNull();
+  it.each([
+    ['IMF_Rifleman_01', 'Rifleman'],
+    ['ADF_Medic_01', 'Medic'],
+    ['PLA_SL_01', 'SL'],
+    ['WPMC_Crewman_01', 'Crewman'],
+    ['VDV_Rifleman_01', 'Rifleman'],
+    ['TLF_Rifleman_01', 'Rifleman'],
+    ['PLANMC_Rifleman_01', 'Rifleman'],
+    ['PLAAGF_SLCrewman_01', 'SLCrewman'],
+  ])('reads the faction of %s from its first token', (role, kit) => {
+    expect(normalizeRoleName(role)).toBe(kit);
+  });
+
+  it('accepts every faction id of the Squad 10.6 unit list', () => {
+    const factions = [
+      'ADF',
+      'AFU',
+      'BAF',
+      'CAF',
+      'CRF',
+      'GFI',
+      'IMF',
+      'MEI',
+      'PLA',
+      'PLAAGF',
+      'PLANMC',
+      'RGF',
+      'TLF',
+      'USA',
+      'USMC',
+      'VDV',
+      'WPMC',
+    ];
+    for (const faction of factions) {
+      expect(normalizeRoleName(`${faction}_Rifleman_01`), faction).toBe('Rifleman');
+    }
+  });
+
+  it('normalises every role id in the committed real ListPlayers samples', () => {
+    const sampleFile = readFileSync(
+      new URL('../../../apps/workers/test/rcon/parse-list-players.test.ts', import.meta.url),
+      'utf8',
+    );
+    const roles = [...sampleFile.matchAll(/Role: ([A-Z]+_[A-Za-z0-9_]+)/g)].map(
+      (match) => match[1],
+    );
+    expect(roles).toContain('IMF_Rifleman_01');
+    for (const role of roles) {
+      expect(normalizeRoleName(role), role).not.toBeNull();
+    }
+  });
+
+  it('returns null for the faction-less Unarmed role of an unassigned player', () => {
+    expect(normalizeRoleName('Unarmed')).toBeNull();
+  });
+
+  it('accepts a faction token at both length boundaries (2 and 8 letters)', () => {
+    expect(normalizeRoleName('AB_Rifleman_01')).toBe('Rifleman');
+    expect(normalizeRoleName('ABCDEFGH_Rifleman_01')).toBe('Rifleman');
+  });
+
+  it('returns null for a faction token that is not 2 to 8 upper-case letters', () => {
+    expect(normalizeRoleName('X_Rifleman_01')).toBeNull();
+    expect(normalizeRoleName('ABCDEFGHI_Rifleman_01')).toBeNull();
+    expect(normalizeRoleName('US4_Rifleman_01')).toBeNull();
   });
 
   it('returns null for a malformed role-string with no kit segment', () => {
     expect(normalizeRoleName('USA')).toBeNull();
     expect(normalizeRoleName('USA_01')).toBeNull();
+    expect(normalizeRoleName('Rifleman_01')).toBeNull();
   });
 
   it('is case-sensitive on the faction prefix (lowercase is unrecognized)', () => {
