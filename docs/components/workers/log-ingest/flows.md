@@ -80,7 +80,7 @@ Difference from SquadJS: it raises its `TEAMKILL` event on the wound (`PLAYER_DI
 
 Team damage and self-inflicted damage are also left out of the dossier weapon and vehicle damage (`shots_events`, `damage`), in the incremental fold and in the reconcile and repair SQL alike. There is no separate team-damage counter.
 
-Existing databases: `server_daily_stats.teamkills` is recomputed by the worker for yesterday and today only, so older days keep the old count (deaths plus wounds) until `pnpm db:server-daily-teamkills` has run once after the release; it rewrites that one column, is idempotent, and prints the number of rows it changed. The dossier figures need [dossier-repair.md](../../../operations/dossier-repair.md) only on a database that holds `damage` rows. See step F of [log-ingest-data-repair.md](../../../operations/log-ingest-data-repair.md).
+Existing databases: `server_daily_stats.teamkills` is recomputed by the worker for yesterday and today only, so older days keep the old count (deaths plus wounds) until `pnpm db:server-daily-teamkills` has run once after the release; it rewrites that one column, only on days where the server still has combat rows (a day whose events were dropped by retention keeps its stored figure), is idempotent, and prints the number of rows it changed. The dossier figures need [dossier-repair.md](../../../operations/dossier-repair.md) only on a database that holds `damage` rows. See step F of [log-ingest-data-repair.md](../../../operations/log-ingest-data-repair.md).
 
 ### Vehicle destruction (#193)
 

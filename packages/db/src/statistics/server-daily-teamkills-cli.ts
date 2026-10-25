@@ -14,15 +14,17 @@ export interface TeamkillBackfillWindow {
 /**
  * Parses the flags of `pnpm db:server-daily-teamkills` into a day window.
  *
- * @param argv - The arguments after the script name.
+ * @param argv - The arguments after the script name; a leading `--` is skipped, because
+ *   `pnpm db:server-daily-teamkills -- --from X` forwards it literally.
  * @returns The requested bounds; a bound that was not given is left out.
  * @throws Error naming an unknown argument, a flag without a value or a day that is not `YYYY-MM-DD`.
  */
 export function parseTeamkillBackfillArgs(argv: readonly string[]): TeamkillBackfillWindow {
+  const flags = argv[0] === '--' ? argv.slice(1) : argv;
   const window: TeamkillBackfillWindow = {};
-  for (let index = 0; index < argv.length; index += 2) {
-    const flag = argv[index];
-    const day = argv[index + 1];
+  for (let index = 0; index < flags.length; index += 2) {
+    const flag = flags[index];
+    const day = flags[index + 1];
     if (flag !== '--from' && flag !== '--to') {
       throw new Error(`unknown argument ${flag}; ${USAGE}`);
     }

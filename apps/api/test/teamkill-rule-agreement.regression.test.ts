@@ -6,6 +6,7 @@ import {
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../packages/db/test/helpers/describe-if.js';
+import { aggregateCombatStats } from '../../workers/src/log-ingest/match-roster/combat.js';
 import { genuineTeamkill } from '../src/lib/teamkill-sql.js';
 import { seedPlayer, seedServer } from './helpers/seed.js';
 import { buildIntegrationApp, type IntegrationHarness } from './integration/harness.js';
@@ -14,7 +15,8 @@ import { buildIntegrationApp, type IntegrationHarness } from './integration/harn
  * Regression for #271: one real teamkill is written as a damage row, a wound row and a death row
  * with the same attacker and `is_teamkill`, and every surface that counts teamkills has to agree on
  * it. The rule is death-based, like the kills and deaths of the dossier, the roster and the
- * leaderboards; a teammate who was wounded and revived leaves no death and is no teamkill.
+ * leaderboards and the match roster; a teammate who was wounded and revived leaves no death and is
+ * no teamkill, and a player who hit or killed themselves is never their own teamkill (#195).
  */
 
 const DAY = '2020-01-06';
@@ -40,7 +42,10 @@ describeIfDb('every teamkill surface counts the same crafted rows (#271)', () =>
         ('wound',  ${serverId}::uuid, ${attacker}::uuid, ${killed}::uuid, 'BP_AK74', 40, true, ${AT('10:00:00')}::timestamptz),
         ('death',  ${serverId}::uuid, ${attacker}::uuid, ${killed}::uuid, 'BP_AK74', NULL, true, ${AT('10:00:30')}::timestamptz),
         ('damage', ${serverId}::uuid, ${attacker}::uuid, ${revived}::uuid, 'BP_AK74', 40, true, ${AT('11:00:00')}::timestamptz),
-        ('wound',  ${serverId}::uuid, ${attacker}::uuid, ${revived}::uuid, 'BP_AK74', 40, true, ${AT('11:00:00')}::timestamptz)
+        ('wound',  ${serverId}::uuid, ${attacker}::uuid, ${revived}::uuid, 'BP_AK74', 40, true, ${AT('11:00:00')}::timestamptz),
+        ('damage', ${serverId}::uuid, ${attacker}::uuid, ${attacker}::uuid, 'BP_AK74', 40, true, ${AT('12:00:00')}::timestamptz),
+        ('wound',  ${serverId}::uuid, ${attacker}::uuid, ${attacker}::uuid, 'BP_AK74', 40, true, ${AT('12:00:00')}::timestamptz),
+        ('death',  ${serverId}::uuid, ${attacker}::uuid, ${attacker}::uuid, 'BP_AK74', NULL, true, ${AT('12:00:30')}::timestamptz)
     `);
   });
 
@@ -50,7 +55,7 @@ describeIfDb('every teamkill surface counts the same crafted rows (#271)', () =>
     await h.cleanup();
   });
 
-  it('gives server_daily_stats, the API predicate and the dossier one teamkill', async () => {
+  it('gives server_daily_stats, the API predicate, the match roster and the dossier one teamkill', async () => {
     await recomputeServerDailyStats(h.db.$client, { fromDay: DAY, toDay: DAY });
     const [daily] = await h.db.execute<{ teamkills: number }>(sql`
       SELECT teamkills FROM server_daily_stats
@@ -86,6 +91,17 @@ describeIfDb('every teamkill surface counts the same crafted rows (#271)', () =>
         occurredAt: new Date(row.occurredAt),
       })),
     );
+    const roster = aggregateCombatStats(
+      rows.map((row) => ({
+        kind: `combat_${row.eventType}`,
+        payload: {
+          attacker_player_id: attacker,
+          victim_player_id: row.victimPlayerId,
+          is_teamkill: true,
+          damage: row.damage,
+        },
+      })),
+    );
     const [dossier] = await h.db.execute<{ teamkills: number }>(sql`
       SELECT COALESCE(SUM(teamkills), 0)::int AS teamkills FROM player_weapon_stats
       WHERE player_id = ${attacker}::uuid
@@ -94,7 +110,8 @@ describeIfDb('every teamkill surface counts the same crafted rows (#271)', () =>
     expect({
       daily: daily?.teamkills,
       predicate: predicate?.total,
+      roster: roster.byPlayer.get(attacker)?.teamkills,
       dossier: dossier?.teamkills,
-    }).toEqual({ daily: 1, predicate: 1, dossier: 1 });
+    }).toEqual({ daily: 1, predicate: 1, roster: 1, dossier: 1 });
   });
 });

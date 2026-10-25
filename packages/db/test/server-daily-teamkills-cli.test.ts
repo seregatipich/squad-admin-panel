@@ -13,6 +13,12 @@ describe('parseTeamkillBackfillArgs', () => {
     });
   });
 
+  it('skips the literal -- that pnpm forwards before the flags', () => {
+    expect(parseTeamkillBackfillArgs(['--', '--from', '2026-09-01'])).toEqual({
+      fromDay: '2026-09-01',
+    });
+  });
+
   it('refuses an unknown argument instead of silently running a different window', () => {
     expect(() => parseTeamkillBackfillArgs(['--form', '2026-09-01'])).toThrow(
       /unknown argument --form/,

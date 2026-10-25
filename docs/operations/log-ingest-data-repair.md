@@ -201,7 +201,19 @@ pnpm db:server-daily-teamkills                                  # every stored d
 pnpm db:server-daily-teamkills --from 2026-09-01 --to 2026-10-25   # or a window
 ```
 
-It prints `{ fromDay, toDay, rowsChanged }`. Check before and after with `SELECT sum(teamkills) FROM server_daily_stats;` (the sum falls or stays equal) and that a second run reports `rowsChanged: 0`. Rollback after a release rollback: run it again with the previous release, which counts deaths and wounds again; or take `pg_dump --data-only -t server_daily_stats` before the first run and restore that table.
+It rewrites a day only while that server still has combat rows on it. A stored day whose `combat_events` are gone (`COMBAT_EVENTS_RETENTION_MONTHS`, a dropped partition) keeps its figure: the aggregate outlives the partitions, and the figure of such a day cannot be rebuilt. It prints `{ fromDay, toDay, rowsChanged }`. Run both queries before and after:
+
+```sql
+SELECT sum(teamkills) AS total FROM server_daily_stats;
+SELECT coalesce(sum(s.teamkills), 0) AS without_events
+FROM server_daily_stats s
+WHERE NOT EXISTS (SELECT 1 FROM combat_events e
+                  WHERE e.server_id = s.server_id
+                    AND e.occurred_at >= s.day::timestamp AT TIME ZONE 'UTC'
+                    AND e.occurred_at < (s.day + 1)::timestamp AT TIME ZONE 'UTC');
+```
+
+`total` falls or stays equal, and `without_events` is identical before and after: a lower `without_events` means the run wrote zeros over days it could not recount, so restore the dump and stop. A second run reports `rowsChanged: 0`. Rollback: take `pg_dump --data-only -t server_daily_stats > server_daily_stats.before.sql` before the first run and restore that table from it; the previous release has no such command and its worker recomputes only yesterday and today, so it cannot put the old figures back. Pass the flags directly (`pnpm db:server-daily-teamkills --from 2026-09-01`); a literal `--` before them is accepted too.
 
 ## Verify and roll back
 
