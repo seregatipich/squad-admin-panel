@@ -8,5 +8,5 @@ three dependencies before investigating application errors.
 **Heartbeat absent:** inspect `docker compose logs worker-scheduler --since 5m`
 and verify `REDIS_URL` plus Redis availability.
 
-**Profile application fails:** verify `PANEL_BRIDGE_SOCKET` is mounted in the
+**Scheduled restart fails:** verify `PANEL_BRIDGE_SOCKET` is mounted in the
 container and that the worker's primary group matches the bridge trust group.

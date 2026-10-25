@@ -1,41 +1,23 @@
-import type { SCHEDULED_TASK_TYPES } from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
-import { findUnresolvedTokens } from '@squad/shared-config/message-tokens';
 import { errorMessage } from '@squad/shared-types';
-import { resolveCronDueOccurrence, type SendRconCommandInput } from './due-occurrence.js';
+import { resolveCronDueOccurrence } from './due-occurrence.js';
 
 /**
- * Server actions the scheduler executes (AUTO-2, #73): a container restart or an RCON broadcast.
- * Map rotation is not scheduled; it is edited only as `LayerRotation.cfg` (#206).
+ * The only server action the scheduler executes (AUTO-2, #73): a container restart. In-game
+ * broadcasts are not panel automation (#253), and map rotation is edited only as
+ * `LayerRotation.cfg` (#206). `scheduled_tasks` rows of any other type are never loaded.
  */
-type ScheduledTaskType = (typeof SCHEDULED_TASK_TYPES)[number];
+export const EXECUTED_TASK_TYPE = 'restart';
 
-/** Structured parameters carried by a task, discriminated by `taskType`. */
-interface ScheduledTaskParams {
-  message?: string;
-  /** Ordered rotation of broadcast texts (MSG-4, #187); overrides `message` when present. */
-  messages?: string[];
-  templateIds?: string[];
-}
-
-/** One enabled row of the `scheduled_tasks` table. */
+/** One enabled restart row of the `scheduled_tasks` table. */
 export interface ScheduledTaskEntry {
   id: string;
   serverId: string;
-  /** `servers.display_name` of the target; substituted for `{server}` in broadcast texts. */
-  serverName: string;
-  name: string;
-  taskType: ScheduledTaskType;
-  params: ScheduledTaskParams;
   /** One-off execution instant; null when the task is purely recurring. */
   scheduledAt: Date | null;
   /** 5-field cron expression, UTC. Null = one-off. */
   recurrence: string | null;
   lastExecutedAt: Date | null;
-  /** Index into `params.messages` that fires next for a rotating broadcast (MSG-4, #187). */
-  rotationIndex: number;
-  /** Player who created the task; the author of the chat echo. Null → echo skipped. */
-  createdBy: string | null;
   createdAt: Date;
 }
 
@@ -56,24 +38,11 @@ interface ScheduledTaskAuditEntry {
   context: Record<string, unknown>;
 }
 
-/** Echo of a scheduled broadcast into `chat_messages` (MSG-3/MSG-4). */
-export interface ScheduledBroadcastEcho {
-  serverId: string;
-  authorPlayerId: string;
-  message: string;
-  sentAt: Date;
-}
-
 export interface ScheduledTaskTickDeps {
   now?: Date;
+  /** Enabled restart tasks of live servers; see {@link EXECUTED_TASK_TYPE}. */
   loadEnabledTasks(): Promise<ScheduledTaskEntry[]>;
   isDepotUpdating(): Promise<boolean>;
-  /**
-   * Enqueues the command under `requestId`; worker-rcon runs a request id at
-   * most once, so re-dispatching an occurrence whose cursor write failed is a
-   * no-op for RCON task types.
-   */
-  sendRconCommand(input: SendRconCommandInput, requestId: string): Promise<void>;
   /**
    * Restarts a server via the SRV-3 container-restart mechanism. The restart
    * goes through the host bridge, which does not dedupe, so `requestId` (the
@@ -83,10 +52,6 @@ export interface ScheduledTaskTickDeps {
    */
   restartServer(serverId: string, requestId: string): Promise<void>;
   setLastExecutedAt(taskId: string, executedAt: Date): Promise<void>;
-  /** Advances a rotating broadcast's cursor after a successful dispatch (MSG-4, #187). */
-  advanceRotationIndex(taskId: string, nextIndex: number): Promise<void>;
-  /** Records a scheduled broadcast in `chat_messages` (scope broadcast, source panel). */
-  echoBroadcastToChat(echo: ScheduledBroadcastEcho): Promise<void>;
   recordRun(run: ScheduledTaskRunRecord): Promise<void>;
   writeAuditEntry(entry: ScheduledTaskAuditEntry): Promise<void>;
   diag: Pick<Diag, 'emit'>;
@@ -121,7 +86,7 @@ export interface ScheduledTaskTickResult {
  * server; deps.ts is the only thrower). {@link runScheduledTaskTick}'s catch
  * block advances the cursor past a permanent failure instead of leaving it
  * unset, so the entry is not retried every tick forever (#1016) — a
- * transient failure (RCON enqueue error, DB hiccup) still leaves the cursor
+ * transient failure (bridge error, DB hiccup) still leaves the cursor
  * unset so the next tick retries it.
  */
 export class PermanentTaskDispatchError extends Error {}
@@ -140,69 +105,21 @@ export function resolveDueOccurrence(entry: ScheduledTaskEntry, now: Date): Date
 /**
  * Request id of one scheduled-task occurrence. Deterministic, so a tick that
  * re-dispatches the occurrence (its cursor write failed) reuses the id:
- * worker-rcon drops the duplicate RCON command instead of broadcasting twice, and `restartServer` finds its claim on the id and
- * skips the second restart.
+ * `restartServer` finds its claim on the id and skips the second restart.
  */
 export function scheduledTaskRequestId(taskId: string, occurrence: Date): string {
   return `scheduled-task:${taskId}:${occurrence.toISOString()}`;
 }
 
 /**
- * Dispatches the RCON/restart action for a task. Restart uses the SRV-3
- * container-restart boundary (`deps.restartServer`); a broadcast enqueues
- * `AdminBroadcast` on worker-rcon's stream.
- * Both paths carry {@link scheduledTaskRequestId} for `occurrence` so a
- * re-dispatch of the same occurrence has no second effect.
- * Throws when a broadcast task is missing its required `params` value —
- * the caller records that as a `failed` run.
- */
-async function dispatchTask(
-  entry: ScheduledTaskEntry,
-  occurrence: Date,
-  deps: ScheduledTaskTickDeps,
-): Promise<{ command: string; broadcast?: { text: string; listLength: number } }> {
-  switch (entry.taskType) {
-    case 'restart':
-      await deps.restartServer(entry.serverId, scheduledTaskRequestId(entry.id, occurrence));
-      return { command: 'restart' };
-    case 'broadcast': {
-      // MSG-4 (#187): a rotating broadcast carries `messages`; a legacy single
-      // broadcast carries `message`. Fire the entry at the current cursor.
-      const list = entry.params.messages ?? (entry.params.message ? [entry.params.message] : []);
-      if (list.length === 0)
-        throw new Error(`scheduled_task ${entry.id} (broadcast) is missing a message`);
-      const template = list[entry.rotationIndex % list.length];
-      if (template === undefined)
-        throw new Error(`scheduled_task ${entry.id} (broadcast) has no message at rotation cursor`);
-      // Texts are stored with the raw token so a broadcast fanned out to several
-      // servers names each target, not the server it was authored on (#640).
-      const text = template.replace(/\{server\}/g, () => entry.serverName);
-      // A broadcast has no addressee, so a surviving token would reach every
-      // player as written; fail the run (recorded, not retried) instead.
-      const unresolved = findUnresolvedTokens(text);
-      if (unresolved.length > 0)
-        throw new Error(
-          `scheduled_task ${entry.id} (broadcast) still contains ${unresolved.join(', ')} after substitution`,
-        );
-      await deps.sendRconCommand(
-        { serverId: entry.serverId, command: 'AdminBroadcast', args: [text] },
-        scheduledTaskRequestId(entry.id, occurrence),
-      );
-      return { command: 'AdminBroadcast', broadcast: { text, listLength: list.length } };
-    }
-  }
-}
-
-/**
- * AUTO-2 (#73): executes every due `scheduled_tasks` row — one-off tasks fire
- * once at `scheduledAt`, recurring tasks fire on each cron occurrence — by
- * restarting the server (SRV-3) or enqueuing an operator RCON command
- * (`AdminBroadcast`). Every attempt is
+ * AUTO-2 (#73): executes every due scheduled restart — one-off tasks fire
+ * once at `scheduledAt`, recurring tasks fire on each cron occurrence — through
+ * the SRV-3 container-restart boundary (`deps.restartServer`). Every attempt is
  * appended to `scheduled_task_runs` via `recordRun`.
  *
  * While a depot update is in progress (redis `depot:updating`) a due task is
  * skipped without advancing its cursor (so it retries next tick), recorded as
- * `skipped_depot_update`, and audited. When dispatch throws, the run is
+ * `skipped_depot_update`, and audited. When the restart throws, the run is
  * recorded as `failed` and the cursor is likewise left unset so the occurrence
  * retries rather than being silently dropped. Successful executions advance the
  * cursor and write an `audit_log` entry with actor
@@ -231,7 +148,7 @@ export async function runScheduledTaskTick(
           taskId: entry.id,
           executedAt: now,
           status: 'skipped_depot_update',
-          detail: { occurrence: occurrence.toISOString(), task_type: entry.taskType },
+          detail: { occurrence: occurrence.toISOString(), task_type: EXECUTED_TASK_TYPE },
         });
         await deps.writeAuditEntry({
           actor: { kind: 'system', label: 'task-scheduler' },
@@ -250,10 +167,8 @@ export async function runScheduledTaskTick(
         continue;
       }
 
-      let command: string;
-      let broadcast: { text: string; listLength: number } | undefined;
       try {
-        ({ command, broadcast } = await dispatchTask(entry, occurrence, deps));
+        await deps.restartServer(entry.serverId, scheduledTaskRequestId(entry.id, occurrence));
       } catch (err) {
         failed++;
         const message = errorMessage(err);
@@ -266,7 +181,7 @@ export async function runScheduledTaskTick(
           status: 'failed',
           detail: {
             occurrence: occurrence.toISOString(),
-            task_type: entry.taskType,
+            task_type: EXECUTED_TASK_TYPE,
             error: message,
             permanent,
             attempts,
@@ -299,10 +214,10 @@ export async function runScheduledTaskTick(
       }
 
       deps.retries?.delete(retryKey);
-      // The dispatch already happened, so a bookkeeping failure must not abort
+      // The restart already happened, so a bookkeeping failure must not abort
       // the tick: the remaining tasks still need to run (#1015).
       try {
-        await recordSuccessfulDispatch(entry, occurrence, command, broadcast, now, deps);
+        await recordSuccessfulDispatch(entry, occurrence, now, deps);
         executed++;
       } catch (err) {
         const message = errorMessage(err);
@@ -340,64 +255,25 @@ export async function runScheduledTaskTick(
 }
 
 /**
- * Advances the cursor and records the audit trail after a successful dispatch.
+ * Advances the cursor and records the audit trail after a successful restart.
  * The cursor moves first so a later failure cannot re-dispatch the occurrence.
  */
 async function recordSuccessfulDispatch(
   entry: ScheduledTaskEntry,
   occurrence: Date,
-  command: string,
-  broadcast: { text: string; listLength: number } | undefined,
   now: Date,
   deps: ScheduledTaskTickDeps,
 ): Promise<void> {
   await deps.setLastExecutedAt(entry.id, occurrence);
-
-  const detail: Record<string, unknown> = {
-    occurrence: occurrence.toISOString(),
-    task_type: entry.taskType,
-    command,
-  };
-
-  // MSG-4 (#187): advance the rotation cursor and echo the broadcast into
-  // chat. Both run only after the RCON dispatch succeeded; an echo failure
-  // is logged but never downgrades the already-executed run.
-  if (broadcast) {
-    detail.message = broadcast.text;
-    if (broadcast.listLength > 1) {
-      await deps.advanceRotationIndex(entry.id, (entry.rotationIndex + 1) % broadcast.listLength);
-    }
-    if (entry.createdBy !== null) {
-      try {
-        await deps.echoBroadcastToChat({
-          serverId: entry.serverId,
-          authorPlayerId: entry.createdBy,
-          message: broadcast.text,
-          sentAt: now,
-        });
-        detail.echo = 'sent';
-      } catch (err) {
-        const message = errorMessage(err);
-        detail.echo = 'failed';
-        detail.echo_error = message;
-        await deps.diag.emit({
-          component: 'worker-scheduler',
-          kind: 'scheduled_task.echo_failed',
-          severity: 'warn',
-          message: `scheduled_task ${entry.id} broadcast echo failed: ${message}`,
-          payload: { task_id: entry.id, server_id: entry.serverId, err: message },
-        });
-      }
-    } else {
-      detail.echo = 'skipped_no_author';
-    }
-  }
-
   await deps.recordRun({
     taskId: entry.id,
     executedAt: now,
     status: 'executed',
-    detail,
+    detail: {
+      occurrence: occurrence.toISOString(),
+      task_type: EXECUTED_TASK_TYPE,
+      command: 'restart',
+    },
   });
   await deps.writeAuditEntry({
     actor: { kind: 'system', label: 'task-scheduler' },
@@ -406,8 +282,8 @@ async function recordSuccessfulDispatch(
     targetId: entry.id,
     context: {
       server_id: entry.serverId,
-      task_type: entry.taskType,
-      command,
+      task_type: EXECUTED_TASK_TYPE,
+      command: 'restart',
       occurrence: occurrence.toISOString(),
     },
   });

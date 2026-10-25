@@ -38,6 +38,9 @@ function fakeClaimRedis() {
 const liveServerId = randomUUID();
 const deletedServerId = randomUUID();
 const externalServerId = randomUUID();
+const liveTaskId = randomUUID();
+const deletedServerTaskId = randomUUID();
+const broadcastTaskId = randomUUID();
 
 beforeAll(async () => {
   if (!db) return;
@@ -63,16 +66,27 @@ beforeAll(async () => {
 
   await db.insert(scheduledTasks).values([
     {
+      id: liveTaskId,
       serverId: liveServerId,
       name: 'Deps loader task — live',
-      taskType: 'broadcast',
-      params: { message: 'hi' },
+      taskType: 'restart',
+      params: {},
       scheduledAt: new Date('2026-01-01T00:00:00.000Z'),
       enabled: true,
     },
     {
+      id: deletedServerTaskId,
       serverId: deletedServerId,
       name: 'Deps loader task — deleted',
+      taskType: 'restart',
+      params: {},
+      scheduledAt: new Date('2026-01-01T00:00:00.000Z'),
+      enabled: true,
+    },
+    {
+      id: broadcastTaskId,
+      serverId: liveServerId,
+      name: 'Deps loader task — removed broadcast type',
       taskType: 'broadcast',
       params: { message: 'hi' },
       scheduledAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -100,11 +114,12 @@ describeIfDb('scheduler loaders exclude soft-deleted servers (#1001)', () => {
     expect(serverIds).not.toContain(deletedServerId);
   });
 
-  it('loadEnabledScheduledTasks skips rows of the removed layer task types (#206)', async () => {
+  it('loadEnabledScheduledTasks skips rows of the removed broadcast task type (#253)', async () => {
     if (!db) throw new Error('database not configured');
-    const names = (await loadEnabledScheduledTasks(db)).map((row) => row.name);
-    expect(names).toContain('Deps loader task — live');
-    expect(names).not.toContain('Deps loader task — legacy layer');
+    const ids = (await loadEnabledScheduledTasks(db)).map((row) => row.id);
+    expect(ids).toContain(liveTaskId);
+    expect(ids).not.toContain(deletedServerTaskId);
+    expect(ids).not.toContain(broadcastTaskId);
   });
 
   it('restartServer refuses a soft-deleted server instead of retrying forever (#1001)', async () => {
@@ -229,15 +244,9 @@ describeIfDb('restartServer and run retention (#1002, #1016)', () => {
     const entry: ScheduledTaskEntry = {
       id: randomUUID(),
       serverId: liveServerId,
-      serverName: 'Deps loader — live',
-      name: 'replay fixture',
-      taskType: 'restart',
-      params: {},
       scheduledAt: new Date('2026-07-11T10:00:00.000Z'),
       recurrence: null,
       lastExecutedAt: null,
-      rotationIndex: 0,
-      createdBy: null,
       createdAt: new Date('2026-07-01T00:00:00.000Z'),
     };
     const deps = {

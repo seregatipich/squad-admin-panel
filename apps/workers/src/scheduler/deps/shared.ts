@@ -1,27 +1,6 @@
-import { enqueueRconCommand } from '@squad/shared-types';
 import type Redis from 'ioredis';
-import type { SendRconCommandInput } from '../due-occurrence.js';
 
+/** True while a depot update holds the `depot:updating` marker key. */
 export async function isDepotUpdating(redis: Pick<Redis, 'get'>): Promise<boolean> {
   return (await redis.get('depot:updating')) !== null;
-}
-
-/**
- * Enqueues an operator RCON command onto worker-rcon's command stream. The
- * actual RCON round-trip and result polling happen in `worker-rcon`
- * (`apps/workers/src/rcon`). `requestId` lets a caller that may re-send the same
- * action (the scheduled-task tick) pin a deterministic request id, which worker-rcon executes at most
- * once; omitted, a random one is used.
- */
-export async function sendRconCommand(
-  redis: Pick<Redis, 'xadd'>,
-  input: SendRconCommandInput,
-  requestId?: string,
-): Promise<void> {
-  await enqueueRconCommand(
-    redis,
-    input.serverId,
-    { command: input.command, args: input.args },
-    requestId,
-  );
 }

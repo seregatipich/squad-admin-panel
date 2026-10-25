@@ -13,7 +13,12 @@ import {
 import { players } from './players.js';
 import { servers } from './servers.js';
 
-/** Server action a scheduled task performs when it becomes due. */
+/**
+ * Values `scheduled_tasks_task_type_check` admits. Only `restart` is created, listed or executed;
+ * `broadcast` was removed in #253 and stays here, like its params and `rotation_index`, so the
+ * previous release can still read the table. Release 2 (#254) deletes the rows and narrows the
+ * check.
+ */
 export const SCHEDULED_TASK_TYPES = ['restart', 'broadcast'] as const;
 export type ScheduledTaskType = (typeof SCHEDULED_TASK_TYPES)[number];
 
@@ -21,7 +26,10 @@ export type ScheduledTaskType = (typeof SCHEDULED_TASK_TYPES)[number];
 export const SCHEDULED_TASK_RUN_STATUSES = ['executed', 'skipped_depot_update', 'failed'] as const;
 export type ScheduledTaskRunStatus = (typeof SCHEDULED_TASK_RUN_STATUSES)[number];
 
-/** Structured parameters carried by a task, discriminated by `task_type`. */
+/**
+ * Structured parameters carried by a task. A `restart` carries none (`{}`); the fields below
+ * belong to the removed `broadcast` type (#253) and are read by nothing.
+ */
 export interface ScheduledTaskParams {
   /** Broadcast text for a single-message `broadcast` (legacy/one-message form). */
   message?: string;
@@ -32,7 +40,7 @@ export interface ScheduledTaskParams {
 }
 
 /**
- * scheduled_tasks: general server actions run on a schedule by `worker-scheduler`
+ * scheduled_tasks: server restarts run on a schedule by `worker-scheduler`
  * (`apps/workers/src/scheduler/scheduled-task-tick.ts`) and managed via
  * `/api/v1/servers/:id/scheduled-tasks`.
  */
@@ -52,9 +60,8 @@ export const scheduledTasks = pgTable(
     recurrence: text('recurrence'),
     enabled: boolean('enabled').notNull().default(true),
     /**
-     * Rotation cursor for multi-message `broadcast` tasks: the index into `params.messages` that
-     * fires next, advanced after each successful broadcast. 0 for single-message and non-broadcast
-     * tasks.
+     * Rotation cursor of the removed multi-message `broadcast` tasks (#253): no longer read or
+     * written; always 0 for `restart`. Kept declared until release 2 (#254) drops it.
      */
     rotationIndex: integer('rotation_index').notNull().default(0),
     createdBy: uuid('created_by').references(() => players.id, { onDelete: 'set null' }),

@@ -1,17 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import {
   auditLog,
-  chatMessages,
   createDatabaseClient,
   type DatabaseClient,
-  players,
   scheduledTaskRuns,
   scheduledTasks,
   seasons,
   servers,
 } from '@squad/db';
 import { rconCommandStream } from '@squad/shared-types';
-import { and, eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import Redis from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
@@ -20,7 +18,7 @@ import {
   createSeasonFinalizeDeps,
   isDepotUpdating,
   loadEnabledScheduledTasks,
-  sendRconCommand,
+  scheduledRestartClaimKey,
 } from '../../src/scheduler/deps.js';
 import {
   runScheduledTaskTick,
@@ -29,15 +27,14 @@ import {
 
 /**
  * The scheduler's remaining persistence layer against real Postgres and Redis:
- * the shared RCON-queue and depot helpers, the scheduled-task cursor/echo/run
- * writes behind `createScheduledTaskDeps`, and the season-finalize loader and
- * cache invalidation.
+ * the depot helper, the scheduled-restart loader, cursor, claim and run writes
+ * behind `createScheduledTaskDeps`, and the season-finalize loader and cache
+ * invalidation.
  */
 
 describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
   const tag = randomUUID().slice(0, 8);
   const serverIds: string[] = [];
-  const playerIds: string[] = [];
   const seasonIds: string[] = [];
   const redisKeys: string[] = [];
   let db: DatabaseClient;
@@ -52,7 +49,6 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
     await redis.del(...redisKeys, ...serverIds.map(rconCommandStream));
     await db.delete(seasons).where(inArray(seasons.id, seasonIds));
     await db.delete(servers).where(inArray(servers.id, serverIds));
-    await db.delete(players).where(inArray(players.id, playerIds));
     await redis.quit();
     await db.$client.end();
   });
@@ -68,18 +64,8 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
     return id;
   }
 
-  async function createPlayer(): Promise<string> {
-    const id = randomUUID();
-    playerIds.push(id);
-    await db
-      .insert(players)
-      .values({ id, canonicalName: `sched-${id}`, canonicalNameNormalized: `sched-${id}` });
-    return id;
-  }
-
   async function streamEntries(serverId: string) {
-    const entries = await redis.xrange(rconCommandStream(serverId), '-', '+');
-    return entries.map(([, fields]) => JSON.parse(fields[1] as string) as Record<string, unknown>);
+    return redis.xrange(rconCommandStream(serverId), '-', '+');
   }
 
   async function taskRow(taskId: string) {
@@ -96,51 +82,14 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
       .orderBy(scheduledTaskRuns.executedAt);
   }
 
+  async function auditsOf(taskId: string) {
+    return db
+      .select({ actionType: auditLog.actionType })
+      .from(auditLog)
+      .where(eq(auditLog.targetId, taskId));
+  }
+
   describe('shared helpers', () => {
-    it('enqueues an operator command on the server stream with the pinned request id', async () => {
-      const serverId = await createServer();
-
-      await sendRconCommand(
-        redis,
-        { serverId, command: 'AdminBroadcast', args: ['hello'] },
-        'pinned-request-id',
-      );
-
-      expect(await streamEntries(serverId)).toEqual([
-        expect.objectContaining({
-          request_id: 'pinned-request-id',
-          command: 'AdminBroadcast',
-          args: ['hello'],
-          actor_player_id: null,
-        }),
-      ]);
-    });
-
-    it('generates a fresh request id per command when none is pinned', async () => {
-      const serverId = await createServer();
-      const input = { serverId, command: 'AdminBroadcast' as const, args: ['hi'] };
-
-      await sendRconCommand(redis, input);
-      await sendRconCommand(redis, input);
-
-      const ids = (await streamEntries(serverId)).map((entry) => entry.request_id);
-      expect(ids).toHaveLength(2);
-      expect(new Set(ids).size).toBe(2);
-    });
-
-    it('refuses a command outside the operator allowlist without touching the stream', async () => {
-      const serverId = await createServer();
-
-      await expect(
-        sendRconCommand(redis, { serverId, command: 'AdminKickById' as never, args: [] }),
-      ).rejects.toThrow();
-      await expect(
-        sendRconCommand(redis, { serverId, command: 'rm -rf' as never, args: [] }),
-      ).rejects.toThrow();
-
-      expect(await streamEntries(serverId)).toEqual([]);
-    });
-
     it('reports a depot update exactly while its marker key exists', async () => {
       // The marker is shared by every suite on this Redis database: only the read is exercised.
       const queried: string[] = [];
@@ -158,29 +107,38 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
   });
 
   describe('scheduled tasks', () => {
-    const bridge = {
-      containerStop: vi.fn().mockResolvedValue(undefined),
-      containerStart: vi.fn().mockResolvedValue(undefined),
-      containerInspect: vi.fn().mockResolvedValue({ running: false }),
-    };
+    function fakeBridge() {
+      const control = { failStart: false };
+      const bridge = {
+        containerStop: vi.fn().mockResolvedValue(undefined),
+        containerStart: vi.fn().mockImplementation(async () => {
+          if (control.failStart) throw new Error('bridge unavailable');
+        }),
+        containerInspect: vi.fn().mockResolvedValue({ running: false }),
+      };
+      return { control, bridge };
+    }
 
-    function flakyRedis() {
-      const control = { failXadd: false, depotUpdating: false };
+    function depotRedis() {
+      const control = { depotUpdating: false };
       const wrapper = {
         // Simulated: the real marker key is shared with every suite on this Redis database.
         get: async (key: string) =>
           key === 'depot:updating' ? (control.depotUpdating ? '1' : null) : redis.get(key),
-        set: ((...args: Parameters<Redis['set']>) => redis.set(...args)) as Redis['set'],
+        set: ((...args: Parameters<Redis['set']>) => {
+          redisKeys.push(String(args[0]));
+          return redis.set(...args);
+        }) as Redis['set'],
         del: ((...args: Parameters<Redis['del']>) => redis.del(...args)) as Redis['del'],
-        xadd: (async (...args: Parameters<Redis['xadd']>) => {
-          if (control.failXadd) throw new Error('redis unavailable');
-          return redis.xadd(...args);
-        }) as Redis['xadd'],
       };
       return { control, wrapper };
     }
 
-    function tickDeps(wrapper: ReturnType<typeof flakyRedis>['wrapper'], taskServerIds: string[]) {
+    function tickDeps(
+      wrapper: ReturnType<typeof depotRedis>['wrapper'],
+      bridge: ReturnType<typeof fakeBridge>['bridge'],
+      taskServerIds: string[],
+    ) {
       const base = createScheduledTaskDeps(db, wrapper, bridge);
       return {
         ...base,
@@ -193,15 +151,15 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
 
     async function createTask(
       serverId: string,
-      values: Partial<typeof scheduledTasks.$inferInsert>,
+      values: Partial<typeof scheduledTasks.$inferInsert> = {},
     ): Promise<string> {
       const [row] = await db
         .insert(scheduledTasks)
         .values({
           serverId,
           name: `task ${tag}`,
-          taskType: 'broadcast',
-          params: { message: 'hi' },
+          taskType: 'restart',
+          params: {},
           scheduledAt: new Date('2026-06-01T10:00:00Z'),
           ...values,
         })
@@ -209,38 +167,71 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
       return (row as { id: string }).id;
     }
 
-    it('loads only enabled tasks of live servers, with the server name and an empty params default', async () => {
-      const serverId = await createServer({ displayName: `Loader ${tag}` });
+    it('loads only enabled restart tasks of live servers', async () => {
+      const serverId = await createServer();
       const deletedServer = await createServer({ deletedAt: new Date() });
-      const enabled = await createTask(serverId, { params: { messages: ['a', 'b'] } });
+      const enabled = await createTask(serverId, { recurrence: '0 4 * * *', scheduledAt: null });
       const disabled = await createTask(serverId, { enabled: false });
-      const onDeleted = await createTask(deletedServer, {});
+      const onDeleted = await createTask(deletedServer);
+      const broadcast = await createTask(serverId, {
+        taskType: 'broadcast',
+        params: { message: 'hi' },
+      });
 
       const loaded = (await loadEnabledScheduledTasks(db)).filter((task) =>
-        [enabled, disabled, onDeleted].includes(task.id),
+        [enabled, disabled, onDeleted, broadcast].includes(task.id),
       );
 
-      expect(loaded).toHaveLength(1);
-      expect(loaded[0]).toMatchObject({
-        id: enabled,
-        serverId,
-        serverName: `Loader ${tag}`,
-        taskType: 'broadcast',
-        params: { messages: ['a', 'b'] },
-        lastExecutedAt: null,
-        rotationIndex: 0,
-      });
+      expect(loaded).toEqual([
+        {
+          id: enabled,
+          serverId,
+          scheduledAt: null,
+          recurrence: '0 4 * * *',
+          lastExecutedAt: null,
+          createdAt: expect.any(Date),
+        },
+      ]);
     });
 
-    it('dispatches a rotating broadcast: stream entry, cursor, rotation index, chat echo, run and audit', async () => {
-      const serverId = await createServer({ displayName: 'Alpha' });
-      const author = await createPlayer();
-      const taskId = await createTask(serverId, {
-        params: { messages: ['Welcome to {server}', 'Rules at /rules'] },
-        createdBy: author,
+    // #253: the check constraint still admits 'broadcast' until #254 narrows it.
+    it('never runs a seeded broadcast row and never enqueues AdminBroadcast', async () => {
+      const serverId = await createServer();
+      const oneOff = await createTask(serverId, {
+        taskType: 'broadcast',
+        params: { message: 'Leftover one-off' },
       });
-      const { wrapper } = flakyRedis();
-      const deps = tickDeps(wrapper, [serverId]);
+      const recurring = await createTask(serverId, {
+        taskType: 'broadcast',
+        params: { messages: ['a', 'b'] },
+        scheduledAt: null,
+        recurrence: '* * * * *',
+        createdAt: new Date('2026-06-01T00:00:00Z'),
+      });
+      const { wrapper } = depotRedis();
+      const { bridge } = fakeBridge();
+      const deps = tickDeps(wrapper, bridge, [serverId]);
+
+      expect(
+        await runScheduledTaskTick({ ...deps, now: new Date('2026-06-01T10:00:30Z') }),
+      ).toEqual({ executed: 0, skippedDepotUpdate: 0, failed: 0 });
+
+      expect(await streamEntries(serverId)).toEqual([]);
+      expect(bridge.containerStop).not.toHaveBeenCalled();
+      expect(bridge.containerStart).not.toHaveBeenCalled();
+      for (const taskId of [oneOff, recurring]) {
+        expect(await runsOf(taskId)).toEqual([]);
+        expect(await auditsOf(taskId)).toEqual([]);
+        expect(await taskRow(taskId)).toMatchObject({ lastExecutedAt: null, rotationIndex: 0 });
+      }
+    });
+
+    it('runs a due restart once: bridge restart, server status, cursor, run and audit', async () => {
+      const serverId = await createServer();
+      const taskId = await createTask(serverId);
+      const { wrapper } = depotRedis();
+      const { bridge } = fakeBridge();
+      const deps = tickDeps(wrapper, bridge, [serverId]);
       const now = new Date('2026-06-01T10:00:30Z');
 
       expect(await runScheduledTaskTick({ ...deps, now })).toEqual({
@@ -250,71 +241,42 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
       });
       expect(await runScheduledTaskTick({ ...deps, now })).toMatchObject({ executed: 0 });
 
-      const entries = await streamEntries(serverId);
-      expect(entries).toEqual([
-        expect.objectContaining({
-          request_id: scheduledTaskRequestId(taskId, new Date('2026-06-01T10:00:00Z')),
-          command: 'AdminBroadcast',
-          args: ['Welcome to Alpha'],
-        }),
-      ]);
-      expect(await taskRow(taskId)).toMatchObject({
-        lastExecutedAt: new Date('2026-06-01T10:00:00Z'),
-        rotationIndex: 1,
-      });
-      const echoed = await db
-        .select()
-        .from(chatMessages)
-        .where(and(eq(chatMessages.serverId, serverId), eq(chatMessages.playerId, author)));
-      expect(echoed).toHaveLength(1);
-      expect(echoed[0]).toMatchObject({
-        scope: 'broadcast',
-        source: 'panel',
-        message: 'Welcome to Alpha',
-      });
+      expect(bridge.containerStart).toHaveBeenCalledTimes(1);
+      expect(bridge.containerStart).toHaveBeenCalledWith({ name: `squad-${serverId}` });
+      expect(
+        await redis.exists(
+          scheduledRestartClaimKey(
+            scheduledTaskRequestId(taskId, new Date('2026-06-01T10:00:00Z')),
+          ),
+        ),
+      ).toBe(1);
+      const [server] = await db
+        .select({ status: servers.status })
+        .from(servers)
+        .where(eq(servers.id, serverId));
+      expect(server?.status).toBe('starting');
+      expect((await taskRow(taskId)).lastExecutedAt).toEqual(new Date('2026-06-01T10:00:00Z'));
       const runs = await runsOf(taskId);
       expect(runs).toHaveLength(1);
       expect(runs[0]).toMatchObject({
         status: 'executed',
-        detail: { command: 'AdminBroadcast', echo: 'sent', message: 'Welcome to Alpha' },
+        detail: { command: 'restart', task_type: 'restart' },
       });
-      const audits = await db
-        .select({ actionType: auditLog.actionType })
-        .from(auditLog)
-        .where(eq(auditLog.targetId, taskId));
-      expect(audits).toEqual([{ actionType: 'server.scheduled_task.execute' }]);
+      expect(await auditsOf(taskId)).toEqual([{ actionType: 'server.scheduled_task.execute' }]);
+      expect(await streamEntries(serverId)).toEqual([]);
     });
 
-    it('wraps the rotation index back to the first message', async () => {
+    it('records a failed run, leaves the cursor unset, backs off, and then restarts once', async () => {
       const serverId = await createServer();
-      const taskId = await createTask(serverId, {
-        params: { messages: ['one', 'two'] },
-        rotationIndex: 1,
-        scheduledAt: null,
-        recurrence: '0 10 * * *',
-        createdAt: new Date('2026-06-01T00:00:00Z'),
-      });
-      const { wrapper } = flakyRedis();
-
-      await runScheduledTaskTick({
-        ...tickDeps(wrapper, [serverId]),
-        now: new Date('2026-06-02T10:00:30Z'),
-      });
-
-      expect((await streamEntries(serverId))[0]).toMatchObject({ args: ['two'] });
-      expect(await taskRow(taskId)).toMatchObject({ rotationIndex: 0 });
-    });
-
-    it('records a failed run, leaves the cursor unset, backs off, and then dispatches once', async () => {
-      const serverId = await createServer();
-      const taskId = await createTask(serverId, { params: { message: 'Narva next' } });
-      const { control, wrapper } = flakyRedis();
-      const deps = tickDeps(wrapper, [serverId]);
+      const taskId = await createTask(serverId);
+      const { wrapper } = depotRedis();
+      const { control, bridge } = fakeBridge();
+      const deps = tickDeps(wrapper, bridge, [serverId]);
       const retries = new Map();
       const withRetries = { ...deps, retries };
       const first = new Date('2026-06-01T10:00:30Z');
 
-      control.failXadd = true;
+      control.failStart = true;
       expect(await runScheduledTaskTick({ ...withRetries, now: first })).toMatchObject({
         failed: 1,
       });
@@ -324,7 +286,7 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
       await runScheduledTaskTick({ ...withRetries, now: new Date(first.getTime() + 5_000) });
       expect(await runsOf(taskId)).toHaveLength(1);
 
-      control.failXadd = false;
+      control.failStart = false;
       const later = new Date(first.getTime() + 10 * 60_000);
       expect(await runScheduledTaskTick({ ...withRetries, now: later })).toMatchObject({
         executed: 1,
@@ -333,21 +295,20 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
       const runs = await runsOf(taskId);
       expect(runs.map((run) => run.status)).toEqual(['failed', 'executed']);
       expect(runs[0]?.detail).toMatchObject({
-        error: 'redis unavailable',
+        error: 'bridge unavailable',
         permanent: false,
         attempts: 1,
       });
-      expect(await streamEntries(serverId)).toEqual([
-        expect.objectContaining({ command: 'AdminBroadcast', args: ['Narva next'] }),
-      ]);
+      expect(bridge.containerStart).toHaveBeenCalledTimes(2);
       expect((await taskRow(taskId)).lastExecutedAt).toEqual(new Date('2026-06-01T10:00:00Z'));
     });
 
     it('advances the cursor past a permanent failure so an external server is not retried forever', async () => {
       const serverId = await createServer({ runtime: 'external' });
-      const taskId = await createTask(serverId, { taskType: 'restart', params: {} });
-      const { wrapper } = flakyRedis();
-      const deps = tickDeps(wrapper, [serverId]);
+      const taskId = await createTask(serverId);
+      const { wrapper } = depotRedis();
+      const { bridge } = fakeBridge();
+      const deps = tickDeps(wrapper, bridge, [serverId]);
       const now = new Date('2026-06-01T10:00:30Z');
 
       expect(await runScheduledTaskTick({ ...deps, now })).toMatchObject({ failed: 1 });
@@ -365,9 +326,10 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
 
     it('skips a due task during a depot update, records it, and runs it after the update', async () => {
       const serverId = await createServer();
-      const taskId = await createTask(serverId, {});
-      const { control, wrapper } = flakyRedis();
-      const deps = tickDeps(wrapper, [serverId]);
+      const taskId = await createTask(serverId);
+      const { control, wrapper } = depotRedis();
+      const { bridge } = fakeBridge();
+      const deps = tickDeps(wrapper, bridge, [serverId]);
       const now = new Date('2026-06-01T10:00:30Z');
 
       control.depotUpdating = true;
@@ -376,34 +338,13 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
       });
       control.depotUpdating = false;
       expect((await taskRow(taskId)).lastExecutedAt).toBeNull();
-      expect(await streamEntries(serverId)).toEqual([]);
+      expect(bridge.containerStart).not.toHaveBeenCalled();
 
       expect(await runScheduledTaskTick({ ...deps, now })).toMatchObject({ executed: 1 });
       expect((await runsOf(taskId)).map((run) => run.status)).toEqual([
         'skipped_depot_update',
         'executed',
       ]);
-    });
-
-    it('keeps the run executed when the chat echo cannot be stored', async () => {
-      const serverId = await createServer();
-      const ghostAuthor = randomUUID();
-      const taskId = await createTask(serverId, { createdBy: null });
-      const { wrapper } = flakyRedis();
-      const deps = tickDeps(wrapper, [serverId]);
-      // `created_by` is nulled by the FK when the author is deleted; a stale id must only fail the echo.
-      const loadWithGhost = async () =>
-        (await deps.loadEnabledTasks()).map((task) => ({ ...task, createdBy: ghostAuthor }));
-
-      await runScheduledTaskTick({
-        ...deps,
-        loadEnabledTasks: loadWithGhost,
-        now: new Date('2026-06-01T10:00:30Z'),
-      });
-
-      const [run] = await runsOf(taskId);
-      expect(run).toMatchObject({ status: 'executed', detail: { echo: 'failed' } });
-      expect((await taskRow(taskId)).lastExecutedAt).toEqual(new Date('2026-06-01T10:00:00Z'));
     });
   });
 

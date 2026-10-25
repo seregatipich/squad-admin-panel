@@ -4,7 +4,6 @@ import {
   expandCron5Occurrences,
   findLastCron5Occurrence,
   isValidCron5,
-  minCron5IntervalMinutes,
   parseCron5,
 } from '../src/cron5.js';
 
@@ -258,35 +257,5 @@ describe('findLastCron5Occurrence', () => {
     const expanded = expandCron5Occurrences('0 10 * * 6', from, to);
     const last = findLastCron5Occurrence('0 10 * * 6', from, to);
     expect(last?.toISOString()).toBe(expanded.at(-1)?.toISOString());
-  });
-});
-
-describe('minCron5IntervalMinutes', () => {
-  it('returns the minute step for a sub-hourly step expression', () => {
-    expect(minCron5IntervalMinutes('*/1 * * * *')).toBe(1);
-    expect(minCron5IntervalMinutes('*/5 * * * *')).toBe(5);
-    expect(minCron5IntervalMinutes('*/30 * * * *')).toBe(30);
-  });
-
-  it('returns 60 for an hourly expression', () => {
-    expect(minCron5IntervalMinutes('0 * * * *')).toBe(60);
-  });
-
-  it('returns the weekly gap (10080 minutes) for a once-a-week expression', () => {
-    expect(minCron5IntervalMinutes('0 10 * * 6')).toBe(10080);
-  });
-
-  it('returns the smallest gap when a day has two close occurrences', () => {
-    expect(minCron5IntervalMinutes('0,1 10 * * *')).toBe(1);
-  });
-
-  it('returns Infinity when fewer than two occurrences fall in the probe window', () => {
-    // 00:00 on the 1st of the month: only 2024-12-01 lands in the December
-    // probe window, so there is no consecutive pair to measure.
-    expect(minCron5IntervalMinutes('0 0 1 * *')).toBe(Number.POSITIVE_INFINITY);
-  });
-
-  it('throws on a malformed expression', () => {
-    expect(() => minCron5IntervalMinutes('not a cron')).toThrow();
   });
 });
