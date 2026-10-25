@@ -23,7 +23,6 @@ const METRIC_COLUMNS = [
   'kd_ratio',
   'matches_played',
   'boost_seconds',
-  'bonus_points',
 ] as const;
 
 let sql: postgres.Sql;
@@ -39,11 +38,11 @@ beforeAll(async () => {
   await sql`
     INSERT INTO player_stat_periods
       (player_id, server_id, period_type, period_start, online_seconds, seeding_seconds, kills,
-       deaths, teamkills, revives, kd_ratio, matches_played, boost_seconds, bonus_points)
+       deaths, teamkills, revives, kd_ratio, matches_played, boost_seconds)
     SELECT id, NULL, 'day', ${BOARD_START}::date, (steam_id64 % 7)::int, (steam_id64 % 5)::int,
            (steam_id64 % 11)::int, (steam_id64 % 13)::int, (steam_id64 % 3)::int,
            (steam_id64 % 17)::int, (steam_id64 % 4)::int, (steam_id64 % 19)::int,
-           (steam_id64 % 23)::int, (steam_id64 % 29)::int
+           (steam_id64 % 23)::int
     FROM players
     WHERE steam_id64 >= ${STEAM_BASE.toString()}::bigint AND steam_id64 < ${(STEAM_BASE + 100_000n).toString()}::bigint`;
   await sql`ANALYZE player_stat_periods`;

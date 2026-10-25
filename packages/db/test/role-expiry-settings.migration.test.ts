@@ -1,12 +1,7 @@
-import { drizzle } from 'drizzle-orm/postgres-js';
-import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
 import { expect, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
-import {
-  createIsolatedPackageTestDatabase,
-  MIGRATIONS_FOLDER,
-} from './helpers/isolated-database.js';
+import { createIsolatedPackageTestDatabase, migrateThrough } from './helpers/isolated-database.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -24,7 +19,7 @@ async function upgradeFrom0162(
   });
   const sql = postgres(isolated.url, { max: 1, onnotice: () => undefined });
   await seed(sql);
-  await migrate(drizzle(sql), { migrationsFolder: MIGRATIONS_FOLDER });
+  await migrateThrough(sql, '0163_role_expiry_settings');
   return {
     sql,
     drop: async () => {
