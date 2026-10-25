@@ -49,8 +49,8 @@ def resolve(raw):
         elif len(it) == bl: tied = True
     return None if tied else best
 def squash(s): return re.sub(r'[^a-z0-9]', '', s.lower())
-# Display names that equal the English name of a catalog row where the class name is no prefix of the catalog id (BP_BFV is the M2A3).
-DISPLAY_NAME_KEYS = {'M2A3 IFV': 'M2A3', 'Coyote Reconnaissance Vehicle': 'Coyote'}
+# Display names that equal the English name of a catalog row where the class name is no prefix of the catalog id (BP_BFV is the M2A3, BP_Ural_375_Logi_* the Ural375).
+DISPLAY_NAME_KEYS = {'M2A3 IFV': 'M2A3', 'Coyote Reconnaissance Vehicle': 'Coyote', 'Ural 375 Logistics Truck': 'Ural375'}
 rows = []
 for p in sorted(IDX):
     if not p.startswith('/Game/Vehicles/') or not base(p).startswith('BP_') or not cls_export(p): continue

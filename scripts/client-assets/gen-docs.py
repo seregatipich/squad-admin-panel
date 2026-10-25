@@ -82,6 +82,7 @@ for cid in CATALOG:
     if cid == 'M2A3': vs = [v for v in veh if v['blueprint_class'] in ('BP_BFV', 'BP_BFV_Woodland')]
     if cid == 'Coyote': vs = [v for v in veh if v['blueprint_class'].startswith('BP_LAV2_Coyote')]
     if cid == 'M1126_CROWS_M2': vs = [v for v in veh if v['blueprint_class'] in ('BP_M1126', 'BP_M1126_Woodland')]
+    if cid == 'Ural375': vs = [v for v in veh if v['blueprint_class'].startswith('BP_Ural_375_Logi')]
     if not vs: veh_lines.append(f"| `{cid}` | none: no blueprint resolves to this id | | | |"); continue
     names = collections.Counter(v['display_name'] for v in vs)
     main = names.most_common(1)[0][0]
@@ -172,7 +173,7 @@ For each `vehicle_catalog` row the blueprints that `resolveCatalogAssetId` maps 
 |---|---|---|---|---|
 """ + '\n'.join(veh_lines) + f"""
 
-`MTLB_VMK`: the blueprints of the MT-LB name no `StaticUIData` (the default comes from the native class), so the tracked symbol `map_trackedapc` rests on the vehicle type: all `ESQVehicleType::APCTracked` blueprints that name a `StaticUIData` use `APCTrackedUIStaticData`, `APCLOGITrackedUIStaticData` or a variant of it. `Ural375` and `Logi_Truck` have no counterpart in the client (there is no `Ural` blueprint; logistics trucks are per faction), `MRAP_M2` ("M-ATV (M2)") matches both `BP_MATV` (`map_jeep`) and `BP_MATV_CROWS` (`map_jeep_turret`), so the catalog class symbol stays and no entry is added.
+`MTLB_VMK`: the blueprints of the MT-LB name no `StaticUIData` (the default comes from the native class), so the tracked symbol `map_trackedapc` rests on the vehicle type: all `ESQVehicleType::APCTracked` blueprints that name a `StaticUIData` use `APCTrackedUIStaticData`, `APCLOGITrackedUIStaticData` or a variant of it. `Logi_Truck` has no counterpart in the client (logistics trucks are per faction), `Ural375` is `BP_Ural_375_Logi_*` (the catalog id has no underscore, so the prefix rule misses it), `MRAP_M2` ("M-ATV (M2)") matches both `BP_MATV` (`map_jeep`) and `BP_MATV_CROWS` (`map_jeep_turret`), so the catalog class symbol stays and no entry is added.
 
 `map_jet_su25` and `map_jet_tornado` have no texture in build `26005399` (the client has `map_jet_a10` only); no catalog class uses them, they are kept unchanged.
 
