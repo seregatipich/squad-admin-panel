@@ -99,6 +99,8 @@ function makeDb(
     select: vi.fn().mockReturnValue(selectChain),
     update: vi.fn().mockReturnValue(updateChain),
     insert: vi.fn().mockReturnValue(insertChain),
+    // The "holds a role or clan priority" lookup of an EOS link: nobody does here.
+    execute: vi.fn().mockResolvedValue([]),
     transaction: vi.fn(),
     _inserted: insertedValues,
     _updated: updatedValues,

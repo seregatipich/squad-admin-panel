@@ -27,9 +27,9 @@ export interface SegmentInputs {
 }
 
 /**
- * If a real DB role happens to be named `ClanPriority`, its own Group= line is used instead and the
- * synthetic one is skipped — the Admin= lines for clan-priority members are still emitted either
- * way.
+ * Name of the synthetic Admins.cfg group that carries clan-priority members. It is reserved: a
+ * panel role cannot use it (see `isAdminsCfgSafeRoleName`), so the group always holds only
+ * `CLAN_PRIORITY_PERMISSION`.
  */
 export const CLAN_PRIORITY_GROUP_NAME = 'ClanPriority';
 /** The one Squad permission the synthetic clan-priority group carries. */
@@ -53,7 +53,9 @@ const SLASH_RUNS = /\/{2,}/g;
  * Whether a panel role name can be written verbatim as an Admins.cfg group name (`Group=<name>:…`,
  * `Admin=<id>:<name>`) without changing the file's structure. Letters of any script, digits,
  * spaces, `-` and `_` are fine; a blank name, any control or line-separator character, `:`, `,` and
- * `/` are not.
+ * `/` are not. `ClanPriority` (compared case-insensitively, ignoring surrounding whitespace) is
+ * reserved for the synthetic clan-priority group: a role with that name would replace the group
+ * and hand its permissions to every clan-priority member.
  *
  * @param name - The role name as stored in `roles.name`.
  * @returns `true` when the name is safe to emit into the managed segment.
@@ -62,7 +64,8 @@ export function isAdminsCfgSafeRoleName(name: string): boolean {
   return (
     name.trim().length > 0 &&
     !LINE_BREAKING_CHARACTERS.test(name) &&
-    !ROLE_NAME_SYNTAX_CHARACTERS.test(name)
+    !ROLE_NAME_SYNTAX_CHARACTERS.test(name) &&
+    name.trim().toLowerCase() !== CLAN_PRIORITY_GROUP_NAME.toLowerCase()
   );
 }
 
@@ -121,8 +124,7 @@ export function buildManagedSegmentBody(inputs: SegmentInputs): ManagedSegmentBo
     });
 
   const clanPriority = inputs.clanPriority ?? [];
-  const hasClanPriorityRole = validRoleNames.has(CLAN_PRIORITY_GROUP_NAME);
-  const emitClanPriorityGroup = clanPriority.length > 0 && !hasClanPriorityRole;
+  const emitClanPriorityGroup = clanPriority.length > 0;
   const clanAdmins = [...clanPriority].sort((a, b) => a.eosId.localeCompare(b.eosId));
 
   const totalGroups = rolesWithPerms.length + (emitClanPriorityGroup ? 1 : 0);

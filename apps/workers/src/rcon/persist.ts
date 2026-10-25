@@ -2,6 +2,7 @@ import {
   appendAuditEntry,
   type ClosedReason,
   type DatabaseClient,
+  enqueueAdminsCfgSyncForLinkedPlayer,
   playerKitTime,
   playerNameHistory,
   playerSessions,
@@ -368,6 +369,15 @@ async function upsertPlayer(db: DatabaseClient, p: RconPlayer): Promise<string> 
   }
 
   await db.update(players).set(updates).where(eq(players.id, playerId));
+
+  if (updates.eosId) {
+    await enqueueAdminsCfgSyncForLinkedPlayer(db, playerId, {
+      reason: 'player.eos_linked',
+      actor_player_id: null,
+      enqueued_at: new Date().toISOString(),
+      request_id: `player-eos-link:${playerId}`,
+    });
+  }
 
   await db
     .insert(playerNameHistory)
