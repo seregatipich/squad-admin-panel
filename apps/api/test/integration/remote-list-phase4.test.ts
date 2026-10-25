@@ -742,11 +742,9 @@ describe('GET /api/v1/servers/:id/admins/effective', () => {
 
   it('keeps clan-priority members on reserve when a legacy role is named ClanPriority', async () => {
     const serverId = await seedServer('Phase4 Legacy Clan Role');
-    const legacyRoleId = uuidv7();
-    await h.db.insert(roles).values({ id: legacyRoleId, name: 'ClanPriority', panelAccess: true });
-    await h.db
-      .insert(roleSquadPermissions)
-      .values({ roleId: legacyRoleId, squadPermissionKey: 'ban' });
+    const id = uuidv7();
+    await h.db.insert(roles).values({ id: id, name: 'ClanPriority', panelAccess: true });
+    await h.db.insert(roleSquadPermissions).values({ roleId: id, squadPermissionKey: 'ban' });
     const clanId = uuidv7();
     await h.db.insert(clans).values({ id: clanId, name: 'Phase4 Legacy Clan' });
     const leader = await seedPlayer();
@@ -769,7 +767,7 @@ describe('GET /api/v1/servers/:id/admins/effective', () => {
         in_list: true,
       });
     } finally {
-      await h.db.delete(roles).where(eq(roles.id, legacyRoleId));
+      await h.db.delete(roles).where(eq(roles.id, id));
     }
   });
 
