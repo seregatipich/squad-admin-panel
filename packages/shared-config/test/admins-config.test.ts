@@ -176,18 +176,25 @@ describe('buildManagedSegmentBody — clan priority (CLAN-4)', () => {
     expect(withEmpty.body).toBe(withoutField.body);
   });
 
-  it('skips the synthetic Group= when a real role is named ClanPriority, but keeps clan Admin lines', () => {
-    const out = buildManagedSegmentBody({
-      roles: [{ name: 'ClanPriority', squadPermissions: ['reserve', 'cameraman'] }],
-      admins: [],
-      clanPriority: [{ eosId: '0002c30386d9414e8e15c66eb3dbf70c', clanName: 'Альфа' }],
-    });
-    const groupLines = out.body.split('\r\n').filter((l) => l.startsWith('Group='));
-    expect(groupLines).toEqual(['Group=ClanPriority:cameraman,reserve']);
-    expect(out.body).toContain('Admin=0002c30386d9414e8e15c66eb3dbf70c:ClanPriority // clan:Альфа');
-    expect(out.groupsCount).toBe(1);
-    expect(out.adminsCount).toBe(1);
-  });
+  it.each([['ClanPriority'], ['clanpriority'], ['CLANPRIORITY'], ['  ClanPriority ']])(
+    'keeps the reserve-only group when a legacy role is named %j and holds other permissions',
+    (legacyName) => {
+      const out = buildManagedSegmentBody({
+        roles: [{ name: legacyName, squadPermissions: ['ban', 'kick'] }],
+        admins: [{ eosId: '0002c30386d9414e8e15c66eb3dbf70d', roleName: legacyName }],
+        clanPriority: [{ eosId: '0002c30386d9414e8e15c66eb3dbf70c', clanName: 'Альфа' }],
+      });
+      const lines = out.body.split('\r\n');
+      expect(lines.filter((l) => l.startsWith('Group='))).toEqual(['Group=ClanPriority:reserve']);
+      expect(lines.filter((l) => l.startsWith('Admin='))).toEqual([
+        'Admin=0002c30386d9414e8e15c66eb3dbf70c:ClanPriority // clan:Альфа',
+      ]);
+      expect(out.body).not.toContain('ban');
+      expect(out.body).not.toContain('kick');
+      expect(out.groupsCount).toBe(1);
+      expect(out.adminsCount).toBe(1);
+    },
+  );
 });
 
 const INJECTED_EOS = '0002ffffffffffffffffffffffffffff';
@@ -350,6 +357,10 @@ describe('isAdminsCfgSafeRoleName', () => {
     expect(isAdminsCfgSafeRoleName(name)).toBe(true);
   });
 
+  it('accepts a name that only contains the reserved name', () => {
+    expect(isAdminsCfgSafeRoleName('ClanPriority 2')).toBe(true);
+  });
+
   it.each([
     '',
     '   ',
@@ -363,6 +374,10 @@ describe('isAdminsCfgSafeRoleName', () => {
     'A\u2029B',
     'A\u0085B',
     'A\u007fB',
+    'ClanPriority',
+    'clanpriority',
+    'CLANPRIORITY',
+    ' ClanPriority ',
   ])('rejects %j', (name) => {
     expect(isAdminsCfgSafeRoleName(name)).toBe(false);
   });

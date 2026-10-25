@@ -4,10 +4,21 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DatabaseClient } from '@squad/db';
 import * as schema from '@squad/db/schema';
-import { auditLog, playerNameHistory, players } from '@squad/db/schema';
+import {
+  adminsCfgSyncOutbox,
+  auditLog,
+  clanMembers,
+  clans,
+  playerNameHistory,
+  players,
+  roleSquadPermissions,
+  roles,
+  servers,
+} from '@squad/db/schema';
 import { and, sql as dsql, eq, inArray } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
+import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import type { RconPlayer } from '../../src/rcon/parse-list-players.js';
@@ -234,6 +245,168 @@ describeIfDb('upsertPlayers integration', () => {
       .from(auditLog)
       .where(eq(auditLog.targetId, eosRowId));
     expect(audits.map((row) => row.action)).toEqual(['player.eos_steam_conflict']);
+  });
+
+  describe('Admins.cfg sync when an EOS id is linked (#257)', () => {
+    const STEAM_BASE = 76561199000000100n;
+    let containerServerId: string;
+    let externalServerId: string;
+    let seeded = 0n;
+
+    beforeAll(async () => {
+      containerServerId = uuidv7();
+      externalServerId = uuidv7();
+      await db.insert(servers).values([
+        { id: containerServerId, displayName: 'eos-link', slug: `eos-link-${containerServerId}` },
+        {
+          id: externalServerId,
+          displayName: 'eos-link-external',
+          slug: `eos-link-ext-${externalServerId}`,
+          runtime: 'external',
+        },
+      ]);
+    });
+
+    /** A player the way a Steam login creates it: a SteamID64 and no EOS id. */
+    async function seedSteamOnlyPlayer(opts: {
+      role?: boolean;
+      roleWithoutPermissions?: boolean;
+      priority?: 'live' | 'lapsed' | 'off';
+    }) {
+      seeded += 1n;
+      const playerId = uuidv7();
+      let roleId: string | undefined;
+      if (opts.role) {
+        roleId = uuidv7();
+        await db.insert(roles).values({ id: roleId, name: `eos-link-${roleId}` });
+        if (!opts.roleWithoutPermissions) {
+          await db.insert(roleSquadPermissions).values({ roleId, squadPermissionKey: 'kick' });
+        }
+      }
+      await db.insert(players).values({
+        id: playerId,
+        steamId64: STEAM_BASE + seeded,
+        canonicalName: `Steam Only ${seeded}`,
+        canonicalNameNormalized: `steam only ${seeded}`,
+        roleId,
+      });
+      if (opts.priority) {
+        const clanId = uuidv7();
+        const leaderId = uuidv7();
+        await db.insert(clans).values({
+          id: clanId,
+          name: `eos-${clanId.slice(-12)}`,
+          priorityExpiresAt: opts.priority === 'lapsed' ? new Date(Date.now() - 60_000) : null,
+        });
+        await db.insert(players).values({
+          id: leaderId,
+          steamId64: STEAM_BASE + 500n + seeded,
+          canonicalName: `Leader ${seeded}`,
+          canonicalNameNormalized: `leader ${seeded}`,
+        });
+        await db.insert(clanMembers).values([
+          { clanId, playerId: leaderId, memberRole: 'leader' },
+          { clanId, playerId, memberRole: 'member', hasPriority: opts.priority !== 'off' },
+        ]);
+      }
+      return { playerId, steamId64: String(STEAM_BASE + seeded) };
+    }
+
+    async function outboxRowsFor(playerId: string) {
+      return db
+        .select({ serverId: adminsCfgSyncOutbox.serverId, payload: adminsCfgSyncOutbox.payload })
+        .from(adminsCfgSyncOutbox)
+        .where(
+          dsql`${adminsCfgSyncOutbox.payload}->>'request_id' = ${`player-eos-link:${playerId}`}`,
+        );
+    }
+
+    it('queues one sync per container server when a role holder gets its EOS id', async () => {
+      const { playerId, steamId64 } = await seedSteamOnlyPlayer({ role: true });
+
+      await upsertPlayers(db, [
+        makePlayer({ eos_id: 'eos-link-role-000000000000000001', steam_id64: steamId64 }),
+      ]);
+
+      const rows = await outboxRowsFor(playerId);
+      expect(rows.map((row) => row.serverId)).toEqual([containerServerId]);
+      expect(rows[0]?.payload).toMatchObject({
+        reason: 'player.eos_linked',
+        actor_player_id: null,
+        request_id: `player-eos-link:${playerId}`,
+      });
+    });
+
+    it('queues a sync when a clan-priority member gets its EOS id', async () => {
+      const { playerId, steamId64 } = await seedSteamOnlyPlayer({ priority: 'live' });
+
+      await upsertPlayers(db, [
+        makePlayer({ eos_id: 'eos-link-clan-000000000000000002', steam_id64: steamId64 }),
+      ]);
+
+      expect((await outboxRowsFor(playerId)).map((row) => row.serverId)).toEqual([
+        containerServerId,
+      ]);
+    });
+
+    it.each([
+      ['has no role and no clan', {}],
+      ['has a role without any Squad permission', { role: true, roleWithoutPermissions: true }],
+      ['is in a clan without priority', { priority: 'off' as const }],
+      ['has a lapsed clan priority', { priority: 'lapsed' as const }],
+    ])('queues no sync for a player who %s', async (_label, opts) => {
+      const { playerId, steamId64 } = await seedSteamOnlyPlayer(opts);
+
+      await upsertPlayers(db, [
+        makePlayer({ eos_id: `eos-link-none-${playerId.slice(-18)}`, steam_id64: steamId64 }),
+      ]);
+
+      expect(await outboxRowsFor(playerId)).toEqual([]);
+    });
+
+    it('queues the sync only for the poll that links the EOS id', async () => {
+      const { playerId, steamId64 } = await seedSteamOnlyPlayer({ role: true });
+      const poll = [
+        makePlayer({ eos_id: 'eos-link-once-0000000000000003', steam_id64: steamId64 }),
+      ];
+      await upsertPlayers(db, poll);
+      const afterLink = (await outboxRowsFor(playerId)).length;
+
+      await upsertPlayers(db, poll);
+
+      expect(afterLink).toBe(1);
+      expect(await outboxRowsFor(playerId)).toHaveLength(1);
+    });
+
+    it('rolls the EOS link back when the sync cannot be queued, so the next poll retries both', async () => {
+      const { playerId, steamId64 } = await seedSteamOnlyPlayer({ role: true });
+      await sql.unsafe(`
+          CREATE FUNCTION "${schemaName}".reject_outbox_insert() RETURNS trigger
+          LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'outbox unavailable'; END $$;
+          CREATE TRIGGER reject_outbox_insert BEFORE INSERT ON "${schemaName}".admins_cfg_sync_outbox
+          FOR EACH ROW EXECUTE FUNCTION "${schemaName}".reject_outbox_insert();
+        `);
+      const failed: string[] = [];
+      try {
+        await upsertPlayers(
+          db,
+          [makePlayer({ eos_id: 'eos-link-fail-0000000000000004', steam_id64: steamId64 })],
+          (p) => failed.push(p.eos_id),
+        );
+      } finally {
+        await sql.unsafe(`
+            DROP TRIGGER reject_outbox_insert ON "${schemaName}".admins_cfg_sync_outbox;
+            DROP FUNCTION "${schemaName}".reject_outbox_insert();
+          `);
+      }
+
+      expect(failed).toEqual(['eos-link-fail-0000000000000004']);
+      const [row] = await db
+        .select({ eosId: players.eosId })
+        .from(players)
+        .where(eq(players.id, playerId));
+      expect(row?.eosId).toBeNull();
+    });
   });
 
   describe('write volume of an 80-player roster', () => {

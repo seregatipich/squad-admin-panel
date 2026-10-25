@@ -1,7 +1,7 @@
 import { snapshotRolesAndAdmins } from '@squad/db';
 import { clans, players, roleSquadPermissions, roles } from '@squad/db/schema';
 import { buildManagedSegmentBody } from '@squad/shared-config/admins-config';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
@@ -111,6 +111,42 @@ describeIfDb('Admins.cfg injection guards on the API (issue #11)', () => {
         .where(eq(roles.id, assignableRoleId));
       expect(row?.name).toBe('InjectionGuardRole');
     });
+
+    it.each([['ClanPriority'], ['clanpriority'], ['  CLANPRIORITY ']])(
+      'POST /api/v1/roles rejects the reserved name %j',
+      async (name) => {
+        const res = await h.app.inject({
+          method: 'POST',
+          url: '/api/v1/roles',
+          headers: jsonHeaders(),
+          payload: { name, color: 'blue', squad_permissions: ['ban'] },
+        });
+        expect(res.statusCode).toBe(400);
+        const stored = await h.db
+          .select({ id: roles.id })
+          .from(roles)
+          .where(sql`lower(trim(${roles.name})) = 'clanpriority'`);
+        expect(stored).toEqual([]);
+      },
+    );
+
+    it.each([['ClanPriority'], ['clanpriority']])(
+      'PUT /api/v1/roles/:id rejects a rename to the reserved name %j and keeps the old name',
+      async (name) => {
+        const res = await h.app.inject({
+          method: 'PUT',
+          url: `/api/v1/roles/${assignableRoleId}`,
+          headers: jsonHeaders(),
+          payload: { expected_etag: await currentRoleEtag(h, assignableRoleId), name },
+        });
+        expect(res.statusCode).toBe(400);
+        const [row] = await h.db
+          .select({ name: roles.name })
+          .from(roles)
+          .where(eq(roles.id, assignableRoleId));
+        expect(row?.name).toBe('InjectionGuardRole');
+      },
+    );
 
     it('POST /api/v1/roles still accepts a Cyrillic name with a space', async () => {
       const res = await h.app.inject({

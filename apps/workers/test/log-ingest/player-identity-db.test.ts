@@ -1,14 +1,20 @@
 import {
+  adminsCfgSyncOutbox,
   auditLog,
+  clanMembers,
+  clans,
   createDatabaseClient,
   playerIpHistory,
   playerNameHistory,
   players,
+  roleSquadPermissions,
+  roles,
+  servers,
 } from '@squad/db';
 import type { EventEnvelope, PlayerConnectedPayload } from '@squad/shared-types';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { handlePlayerConnected } from '../../src/log-ingest/player-identity/store.js';
 
@@ -455,5 +461,232 @@ describeIfDb('handlePlayerConnected (real database)', () => {
       expect(player?.steamEosConflict).toBe(false);
       expect(await auditsFor(player?.id ?? '', 'player.eos_steam_conflict')).toHaveLength(0);
     });
+  });
+});
+
+describeIfDb('handlePlayerConnected: Admins.cfg sync when an EOS id is linked (#257)', () => {
+  const EOS_ROLE_HOLDER = 'aa00000000000000000000000000e101';
+  const EOS_CLAN_MEMBER = 'aa00000000000000000000000000e102';
+  const EOS_PLAIN = 'aa00000000000000000000000000e103';
+  const EOS_LAPSED_CLAN = 'aa00000000000000000000000000e104';
+  const EOS_PLAIN_CLAN = 'aa00000000000000000000000000e105';
+  const STEAM_BASE = 76561199220000100n;
+
+  const createdPlayerIds: string[] = [];
+  const createdRoleIds: string[] = [];
+  const createdClanIds: string[] = [];
+  let serverId: string;
+  let leaderCount = 0n;
+
+  async function outboxRowsFor(playerId: string) {
+    return db
+      .select({ serverId: adminsCfgSyncOutbox.serverId, payload: adminsCfgSyncOutbox.payload })
+      .from(adminsCfgSyncOutbox)
+      .where(sql`${adminsCfgSyncOutbox.payload}->>'request_id' = ${`player-eos-link:${playerId}`}`);
+  }
+
+  async function containerServerIds(): Promise<string[]> {
+    const rows = await db
+      .select({ id: servers.id })
+      .from(servers)
+      .where(and(sql`${servers.deletedAt} IS NULL`, eq(servers.runtime, 'container')));
+    return rows.map((row) => row.id);
+  }
+
+  /** A player the way a Steam login creates it: a SteamID64 and no EOS id. */
+  async function seedSteamOnlyPlayer(steamOffset: bigint, roleId?: string): Promise<string> {
+    const id = uuidv7();
+    await db.insert(players).values({
+      id,
+      steamId64: STEAM_BASE + steamOffset,
+      canonicalName: `Steam Only ${steamOffset}`,
+      canonicalNameNormalized: `steam only ${steamOffset}`,
+      roleId,
+    });
+    createdPlayerIds.push(id);
+    return id;
+  }
+
+  /** A role with one Squad permission by default; `[]` makes one that emits no Admins.cfg line. */
+  async function seedRole(squadPermissions: string[] = ['kick']): Promise<string> {
+    const id = uuidv7();
+    await db.insert(roles).values({ id, name: `eos-link-${id}` });
+    if (squadPermissions.length > 0) {
+      await db
+        .insert(roleSquadPermissions)
+        .values(squadPermissions.map((squadPermissionKey) => ({ roleId: id, squadPermissionKey })));
+    }
+    createdRoleIds.push(id);
+    return id;
+  }
+
+  async function seedClanMember(
+    playerId: string,
+    opts: { hasPriority: boolean; priorityExpiresAt?: Date },
+  ): Promise<void> {
+    const clanId = uuidv7();
+    await db.insert(clans).values({
+      id: clanId,
+      name: `eos-${clanId.slice(-12)}`,
+      priorityExpiresAt: opts.priorityExpiresAt,
+    });
+    createdClanIds.push(clanId);
+    // A clan must have exactly one leader before it can hold any other member.
+    leaderCount += 1n;
+    const leaderId = await seedSteamOnlyPlayer(900n + leaderCount);
+    await db.insert(clanMembers).values([
+      { clanId, playerId: leaderId, memberRole: 'leader' },
+      { clanId, playerId, memberRole: 'member', hasPriority: opts.hasPriority },
+    ]);
+  }
+
+  function connectWithEos(eosId: string, steamOffset: bigint, name = 'Steam Only') {
+    return handlePlayerConnected(
+      db,
+      connectEvent({ eos_id: eosId, steam_id64: String(STEAM_BASE + steamOffset), name }),
+    );
+  }
+
+  beforeEach(async () => {
+    serverId = uuidv7();
+    await db.insert(servers).values({
+      id: serverId,
+      displayName: `eos-link-${serverId}`,
+      slug: `eos-link-${serverId}`,
+    });
+  });
+
+  afterEach(async () => {
+    // Cascades drop the outbox rows of the test server; the other servers' rows
+    // are matched by this suite's request ids.
+    await db.delete(adminsCfgSyncOutbox).where(
+      inArray(
+        sql`${adminsCfgSyncOutbox.payload}->>'request_id'`,
+        createdPlayerIds.map((id) => `player-eos-link:${id}`),
+      ),
+    );
+    await db.delete(clans).where(inArray(clans.id, createdClanIds));
+    await db.delete(players).where(inArray(players.id, createdPlayerIds));
+    await db.delete(roles).where(inArray(roles.id, createdRoleIds));
+    await db.delete(servers).where(eq(servers.id, serverId));
+    createdPlayerIds.length = 0;
+    createdRoleIds.length = 0;
+    createdClanIds.length = 0;
+    await db
+      .delete(players)
+      .where(
+        inArray(players.eosId, [
+          EOS_ROLE_HOLDER,
+          EOS_CLAN_MEMBER,
+          EOS_PLAIN,
+          EOS_LAPSED_CLAN,
+          EOS_PLAIN_CLAN,
+        ]),
+      );
+  });
+
+  it('queues one sync per container server when a role holder gets its EOS id', async () => {
+    const playerId = await seedSteamOnlyPlayer(1n, await seedRole());
+
+    const outcome = await connectWithEos(EOS_ROLE_HOLDER, 1n);
+
+    expect(outcome).toMatchObject({ outcome: 'updated', playerId });
+    const rows = await outboxRowsFor(playerId);
+    expect(rows.map((row) => row.serverId).sort()).toEqual((await containerServerIds()).sort());
+    expect(rows.map((row) => row.serverId)).toContain(serverId);
+    expect(rows[0]?.payload).toMatchObject({
+      reason: 'player.eos_linked',
+      actor_player_id: null,
+      request_id: `player-eos-link:${playerId}`,
+    });
+  });
+
+  it('queues a sync when a clan-priority member gets its EOS id', async () => {
+    const playerId = await seedSteamOnlyPlayer(2n);
+    await seedClanMember(playerId, { hasPriority: true });
+
+    await connectWithEos(EOS_CLAN_MEMBER, 2n);
+
+    expect((await outboxRowsFor(playerId)).map((row) => row.serverId)).toContain(serverId);
+  });
+
+  it('queues no sync for a role holder whose role has no Squad permission', async () => {
+    const playerId = await seedSteamOnlyPlayer(7n, await seedRole([]));
+
+    await connectWithEos(EOS_PLAIN, 7n);
+
+    expect(await outboxRowsFor(playerId)).toEqual([]);
+  });
+
+  it('queues no sync for a player without a role or clan priority', async () => {
+    const playerId = await seedSteamOnlyPlayer(3n);
+
+    await connectWithEos(EOS_PLAIN, 3n);
+
+    expect(await outboxRowsFor(playerId)).toEqual([]);
+  });
+
+  it('queues no sync for a clan member without priority or with lapsed priority', async () => {
+    const withoutPriority = await seedSteamOnlyPlayer(4n);
+    await seedClanMember(withoutPriority, { hasPriority: false });
+    const lapsed = await seedSteamOnlyPlayer(5n);
+    await seedClanMember(lapsed, {
+      hasPriority: true,
+      priorityExpiresAt: new Date(Date.now() - 60_000),
+    });
+
+    await connectWithEos(EOS_PLAIN_CLAN, 4n);
+    await connectWithEos(EOS_LAPSED_CLAN, 5n);
+
+    expect(await outboxRowsFor(withoutPriority)).toEqual([]);
+    expect(await outboxRowsFor(lapsed)).toEqual([]);
+  });
+
+  it('rolls the EOS link back when the sync cannot be queued, and the next connect retries both', async () => {
+    const playerId = await seedSteamOnlyPlayer(8n, await seedRole());
+    const requestId = `player-eos-link:${playerId}`;
+    // Scoped to this player's request id, so concurrent suites sharing the table are unaffected.
+    await db.execute(sql`
+      CREATE FUNCTION reject_eos_link_outbox_insert() RETURNS trigger
+      LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'outbox unavailable'; END $$`);
+    await db.execute(
+      sql.raw(`
+        CREATE TRIGGER reject_eos_link_outbox_insert BEFORE INSERT ON admins_cfg_sync_outbox
+        FOR EACH ROW WHEN (NEW.payload->>'request_id' = '${requestId}')
+        EXECUTE FUNCTION reject_eos_link_outbox_insert()`),
+    );
+    try {
+      await expect(connectWithEos(EOS_ROLE_HOLDER, 8n)).rejects.toThrow();
+    } finally {
+      await db.execute(sql`DROP TRIGGER reject_eos_link_outbox_insert ON admins_cfg_sync_outbox`);
+      await db.execute(sql`DROP FUNCTION reject_eos_link_outbox_insert()`);
+    }
+
+    const [afterFailure] = await db
+      .select({ eosId: players.eosId })
+      .from(players)
+      .where(eq(players.id, playerId));
+    expect(afterFailure?.eosId).toBeNull();
+    expect(await outboxRowsFor(playerId)).toEqual([]);
+
+    await connectWithEos(EOS_ROLE_HOLDER, 8n);
+
+    const [afterRetry] = await db
+      .select({ eosId: players.eosId })
+      .from(players)
+      .where(eq(players.id, playerId));
+    expect(afterRetry?.eosId).toBe(EOS_ROLE_HOLDER);
+    expect((await outboxRowsFor(playerId)).map((row) => row.serverId)).toContain(serverId);
+  });
+
+  it('queues the sync only for the connect that links the EOS id', async () => {
+    const playerId = await seedSteamOnlyPlayer(6n, await seedRole());
+    await connectWithEos(EOS_ROLE_HOLDER, 6n);
+    const afterLink = (await outboxRowsFor(playerId)).length;
+
+    await connectWithEos(EOS_ROLE_HOLDER, 6n);
+
+    expect(afterLink).toBeGreaterThan(0);
+    expect(await outboxRowsFor(playerId)).toHaveLength(afterLink);
   });
 });

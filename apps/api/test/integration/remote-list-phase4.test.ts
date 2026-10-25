@@ -740,6 +740,39 @@ describe('GET /api/v1/servers/:id/admins/effective', () => {
     });
   });
 
+  it('keeps clan-priority members on reserve when a legacy role is named ClanPriority', async () => {
+    const serverId = await seedServer('Phase4 Legacy Clan Role');
+    const legacyRoleId = uuidv7();
+    await h.db.insert(roles).values({ id: legacyRoleId, name: 'ClanPriority', panelAccess: true });
+    await h.db
+      .insert(roleSquadPermissions)
+      .values({ roleId: legacyRoleId, squadPermissionKey: 'ban' });
+    const clanId = uuidv7();
+    await h.db.insert(clans).values({ id: clanId, name: 'Phase4 Legacy Clan' });
+    const leader = await seedPlayer();
+    const member = await seedPlayer();
+    await h.db.insert(clanMembers).values([
+      { clanId, playerId: leader.id, memberRole: 'leader' },
+      { clanId, playerId: member.id, memberRole: 'member', hasPriority: true },
+    ]);
+
+    try {
+      const body = (await getEffectiveAdmins(serverId)).json() as AdminsBody;
+      expect(body.groups.find((group) => group.name === 'ClanPriority')).toMatchObject({
+        in_list: false,
+        skip_reason: 'unsafe_role_name',
+      });
+      expect(body.admins.find((admin) => admin.player_id === member.id)).toMatchObject({
+        role: 'ClanPriority',
+        permissions: ['reserve'],
+        source: 'clan_priority',
+        in_list: true,
+      });
+    } finally {
+      await h.db.delete(roles).where(eq(roles.id, legacyRoleId));
+    }
+  });
+
   it('derives the delivery path from the runtime, the switch and the bound-token fetch', async () => {
     const container = await seedServer('Phase4 Delivery Container');
     const external = await seedServer('Phase4 Delivery External', { runtime: 'external' });

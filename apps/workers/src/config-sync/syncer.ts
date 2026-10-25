@@ -6,6 +6,7 @@ import {
   shouldSkipAdminsCfgWrite,
   withAdminsCfgServerLock,
 } from '@squad/db';
+import { isAdminsCfgSafeRoleName } from '@squad/shared-config/admins-config';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
@@ -166,7 +167,10 @@ export interface SyncOptions {
  * banner outlives the switch. When the server stops pulling (the pull evidence lapses), the
  * segment cleared by that cleanup would leave the game with neither the list nor the local
  * entries, so the next passive sweep writes it back (see `refillsCleanedSegment`; audit
- * `context.restored = 'remote_list_lapsed'`). Reads via bridge.fileRead, splices the segment,
+ * `context.restored = 'remote_list_lapsed'`). A role with Squad permissions that
+ * `isAdminsCfgSafeRoleName` rejects (reserved `ClanPriority`, or a name that would alter the
+ * file's syntax) is left out of the segment; every sync logs a warning naming such roles. Reads via
+ * bridge.fileRead, splices the segment,
  * writes atomically via bridge.fileAtomicWrite only if the hash differs
  * (or forceWrite=true). Publishes status to Redis. On success, queues the
  * audit_log row `admins_cfg.synced` (or `admins_cfg.force_synced`), and on a
@@ -189,6 +193,15 @@ async function syncServerAdminsCfgLocked(
 
   const snapshot = await snapshotRolesAndAdmins(db);
   const generated = buildManagedSegment(snapshot);
+  const unwrittenRoles = snapshot.roles
+    .filter((role) => role.squadPermissions.length > 0 && !isAdminsCfgSafeRoleName(role.name))
+    .map((role) => role.name);
+  if (unwrittenRoles.length > 0) {
+    log.warn(
+      { serverId, roles: unwrittenRoles },
+      'roles with Squad permissions are left out of Admins.cfg (reserved or unsafe name): their holders lose in-game access until the roles are renamed',
+    );
+  }
   const pulledList = await shouldSkipAdminsCfgWrite(db, serverId, new Date());
   const target = pulledList ? EMPTY_MANAGED_SEGMENT : generated;
   const result = (
