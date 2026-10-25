@@ -46,11 +46,6 @@ describe('schema surface', () => {
     expect(cols.roleComment.notNull).toBe(false);
   });
 
-  it('vip_tiers carries nullable price_bonuses', () => {
-    const cols = getTableColumns(schema.vipTiers);
-    expect(cols.priceBonuses.notNull).toBe(false);
-  });
-
   it('media_links carries the entity-type check and the uniqueness key', () => {
     const config = getTableConfig(schema.mediaLinks);
     expect(config.checks.map((check) => check.name)).toContain('media_links_entity_type_check');

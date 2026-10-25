@@ -37,8 +37,6 @@ export interface NavItem {
   hintKey?: NavLabelKey;
   /** When set, renders a live count badge of reports awaiting moderation. */
   showsPendingReports?: boolean;
-  /** When set, the item is visible only while the economy module is enabled. */
-  requiresEconomy?: boolean;
   /** When set, the item is a menu column of sub-items rather than a link. */
   children?: NavItem[];
 }
@@ -141,12 +139,6 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
             href: '/leaderboards',
             labelKey: 'nav.leaderboards',
             hintKey: 'nav.hint.leaderboards',
-          },
-          {
-            href: '/leaderboards/bonuses',
-            labelKey: 'nav.bonusLeaderboard',
-            hintKey: 'nav.hint.bonusLeaderboard',
-            requiresEconomy: true,
           },
           {
             href: '/matches',
@@ -311,9 +303,10 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
             permission: 'role:edit',
           },
           {
-            href: '/settings/economy',
-            labelKey: 'nav.economy',
-            hintKey: 'nav.hint.economy',
+            href: '/settings/role-expiry',
+            labelKey: 'nav.roleExpiry',
+            hintKey: 'nav.hint.roleExpiry',
+            permission: 'user:manage_roles',
           },
           {
             href: '/settings/message-templates',

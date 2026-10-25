@@ -55,6 +55,7 @@ export * from './players.js';
 export * from './remote-list-tokens.js';
 export * from './report-evidence.js';
 export * from './reporter-stats.js';
+export * from './role-expiry-settings.js';
 export * from './role-permissions.js';
 export * from './role-squad-permissions.js';
 export * from './roles.js';

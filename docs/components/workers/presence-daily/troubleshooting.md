@@ -4,7 +4,7 @@
 
 ```bash
 redis-cli TTL worker:heartbeat:presence-daily
-docker compose logs worker-presence-daily --since 2h | grep -E 'recompute|rollup|accrual|failed'
+docker compose logs worker-presence-daily --since 2h | grep -E 'recompute|rollup|failed'
 redis-cli XREVRANGE diag:queue + - COUNT 50
 ```
 
@@ -14,14 +14,6 @@ Look for the `*.run_ok` events (data can lag up to an hour).
 2. One step reports `*.run_failed`: read the event `message`; other steps keep running, so one table can be stale alone.
 3. `player_sessions` empty or stale: it is written by `worker-rcon`.
 4. Data older than yesterday missing: the tick only rewrites yesterday and today.
-
-## `economy_accrual.run_failed` for one day
-
-Other days still accrue; `run_ok` is withheld until a tick where every day succeeds, and the next tick retries. A persistent failure points at that day's data.
-
-## Bonuses not accruing
-
-`economy_accrual.run_ok` with `economyEnabled: false` means `economy_settings.economy_enabled` is off (`player_daily_presence`, seed seconds included, is still rebuilt). If enabled with 0 counts, check that `player_daily_presence` has rows for the day.
 
 ## Co-play full rebuild
 

@@ -11,7 +11,6 @@ export type Metric =
   | 'kd'
   | 'revives'
   | 'teamkills'
-  | 'bonus'
   | 'boost';
 export type Period = 'day' | 'week' | 'month' | 'season' | 'alltime';
 type OrderDir = 'asc' | 'desc';
@@ -43,7 +42,6 @@ export interface LeaderboardRow {
     kd: number;
     matches_played: number;
     boost_seconds?: number;
-    bonus_points?: number;
   };
 }
 
@@ -94,7 +92,6 @@ export interface LeaderboardBody {
   server_id: string | null;
   available: boolean;
   combat_available: boolean;
-  economy_enabled?: boolean;
   total_rows: number;
   total_pages: number;
   rows: LeaderboardRow[];
@@ -115,7 +112,6 @@ export type ColumnKey =
   | 'kd'
   | 'revives'
   | 'seeding'
-  | 'bonus'
   | 'boost';
 
 export interface ColumnDef {
@@ -124,7 +120,6 @@ export interface ColumnDef {
   tooltip: string;
   metric: Metric | null;
   combat: boolean;
-  economy: boolean;
   align: 'left' | 'right';
 }
 
@@ -135,7 +130,6 @@ export const COLUMNS: ColumnDef[] = [
     tooltip: 'Место в общем рейтинге',
     metric: null,
     combat: false,
-    economy: false,
     align: 'right',
   },
   {
@@ -144,7 +138,6 @@ export const COLUMNS: ColumnDef[] = [
     tooltip: 'Никнейм игрока',
     metric: null,
     combat: false,
-    economy: false,
     align: 'left',
   },
   {
@@ -153,7 +146,6 @@ export const COLUMNS: ColumnDef[] = [
     tooltip: 'Суммарное время в игре',
     metric: 'online',
     combat: false,
-    economy: false,
     align: 'right',
   },
   {
@@ -162,7 +154,6 @@ export const COLUMNS: ColumnDef[] = [
     tooltip: 'Количество убийств',
     metric: 'kills',
     combat: true,
-    economy: false,
     align: 'right',
   },
   {
@@ -171,7 +162,6 @@ export const COLUMNS: ColumnDef[] = [
     tooltip: 'Количество смертей',
     metric: 'deaths',
     combat: true,
-    economy: false,
     align: 'right',
   },
   {
@@ -180,7 +170,6 @@ export const COLUMNS: ColumnDef[] = [
     tooltip: 'Отношение убийств к смертям',
     metric: 'kd',
     combat: true,
-    economy: false,
     align: 'right',
   },
   {
@@ -189,7 +178,6 @@ export const COLUMNS: ColumnDef[] = [
     tooltip: 'Поднятия союзников',
     metric: 'revives',
     combat: true,
-    economy: false,
     align: 'right',
   },
   {
@@ -198,16 +186,6 @@ export const COLUMNS: ColumnDef[] = [
     tooltip: 'Время на прогреве сервера',
     metric: 'seeding',
     combat: false,
-    economy: false,
-    align: 'right',
-  },
-  {
-    key: 'bonus',
-    label: 'Бонусы',
-    tooltip: 'Начисленные бонусы (онлайн + буст + сидинг по коэффициентам экономики)',
-    metric: 'bonus',
-    combat: false,
-    economy: true,
     align: 'right',
   },
   {
@@ -216,7 +194,6 @@ export const COLUMNS: ColumnDef[] = [
     tooltip: 'Время в режиме буста',
     metric: 'boost',
     combat: false,
-    economy: true,
     align: 'right',
   },
 ];
@@ -237,7 +214,6 @@ const METRIC_VALUES = new Set<Metric>([
   'kd',
   'revives',
   'teamkills',
-  'bonus',
   'boost',
 ]);
 const PERIOD_VALUES = new Set<Period>(['day', 'week', 'month', 'season', 'alltime']);
@@ -400,12 +376,8 @@ export function nextSort(
   return { metric, order: 'desc', page: 1 };
 }
 
-export function visibleColumns(combatAvailable: boolean, economyAvailable = false): ColumnDef[] {
-  return COLUMNS.filter((column) => {
-    if (column.combat && !combatAvailable) return false;
-    if (column.economy && !economyAvailable) return false;
-    return true;
-  });
+export function visibleColumns(combatAvailable: boolean): ColumnDef[] {
+  return COLUMNS.filter((column) => combatAvailable || !column.combat);
 }
 
 export function rankBadgeTone(rank: number): 'accent' | 'warn' | 'neutral' | null {

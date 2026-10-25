@@ -86,7 +86,7 @@ export function formatVipExpiry(expiresAt: string | null | undefined): string {
   return `через ${diffDays} дн.`;
 }
 
-/** Server-side default for `vip_expiry_windows_days`. */
+/** Server-side default for `role_expiry_settings.windows_days` (`GET /api/v1/settings/role-expiry`). */
 export const DEFAULT_VIP_EXPIRY_WINDOWS_DAYS = [7, 3, 1];
 
 /**

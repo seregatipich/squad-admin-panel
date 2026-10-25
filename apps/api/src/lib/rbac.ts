@@ -24,7 +24,6 @@ const ROLE_FLAGS = [
   'canManageBanSources',
   'canManageIntegrations',
   'canManageClans',
-  'canManageEconomy',
   'canManageMedia',
   'canHandleReports',
   'combatView',
@@ -34,7 +33,6 @@ type RoleFlag = (typeof ROLE_FLAGS)[number];
 /** Flags that only count while the role also has `panel_access` (Owner excepted). */
 const PANEL_GATED_FLAGS: ReadonlySet<RoleFlag> = new Set<RoleFlag>([
   'canManageBanSources',
-  'canManageEconomy',
   'canManageMedia',
   'combatView',
 ]);

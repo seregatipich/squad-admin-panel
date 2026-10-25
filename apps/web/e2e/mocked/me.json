@@ -59,6 +59,5 @@
     "scheduler:view",
     "scheduler:edit"
   ],
-  "squad_permissions": ["reserve", "canseeadminchat", "changemap", "kick", "ban"],
-  "economy_enabled": false
+  "squad_permissions": ["reserve", "canseeadminchat", "changemap", "kick", "ban"]
 }

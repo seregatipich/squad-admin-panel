@@ -3,10 +3,10 @@ import {
   type DatabaseClient,
   enqueueAdminsCfgSyncForAllServers,
 } from '@squad/db';
-import { players, roles, sessions, vipSubscriptions, vipTiers } from '@squad/db/schema';
+import { players, roles, sessions } from '@squad/db/schema';
 import type { Diag } from '@squad/diag';
 import { errorMessage } from '@squad/shared-types';
-import { and, asc, eq, isNotNull, lte, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, lte, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { LIVE_BUS_CHANNEL } from './system-events.js';
 
@@ -18,8 +18,7 @@ export interface ExpiredRoleAssignment {
 }
 
 export interface AdminsCfgSyncEvent {
-  /** `player.role.assign` is emitted by the VIPSUB-5 renewal tick. */
-  reason: 'player.role.expire' | 'player.role.assign';
+  reason: 'player.role.expire';
   actor_player_id: null;
   enqueued_at: string;
   request_id: string;
@@ -137,44 +136,8 @@ export function createRoleExpiryDeps(
 }
 
 /**
- * How far past `role_expires_at` a subscription's `next_renewal_at` may sit
- * and still count as "about to renew" the role. Creation sets both to
- * ~now + days a few milliseconds apart, and a renewal that runs late moves
- * the role from `now` while the billing date keeps its own schedule, so the
- * two drift by up to one renewal interval (1 h by default).
- */
-const SUBSCRIPTION_RENEWAL_GRACE = '1 day';
-
-/**
- * SQL predicate, over the `players` row of the enclosing query, that holds
- * while an active VIP subscription is about to renew the player's current
- * role: it maps to that role and is due no later than
- * `SUBSCRIPTION_RENEWAL_GRACE` after the role expires (#989). Such a role is
- * neither expired by the expiry tick nor reminded about by the reminder pass.
- */
-export function roleRenewedBySubscription(): SQL {
-  return sql`EXISTS (
-    SELECT 1 FROM ${vipSubscriptions}
-    INNER JOIN ${vipTiers} ON ${vipTiers.id} = ${vipSubscriptions.tierId}
-    WHERE ${vipSubscriptions.playerId} = ${players.id}
-      AND ${vipSubscriptions.status} = 'active'
-      AND ${vipTiers.roleId} = ${players.roleId}
-      AND ${vipSubscriptions.nextRenewalAt}
-        <= ${players.roleExpiresAt} + ${SUBSCRIPTION_RENEWAL_GRACE}::interval
-  )`;
-}
-
-/**
- * Role assignments whose `role_expires_at` has passed and must be cleared.
- *
- * Excludes the system Owner role, and roles an active VIP subscription is
- * about to renew (#989): the expiry tick runs every minute while renewals run
- * hourly, so without this the role — and every session — would be dropped at
- * each period boundary and re-granted up to an hour later. The subscription
- * protects the role only while it maps to the player's current role and is
- * due no later than `SUBSCRIPTION_RENEWAL_GRACE` after the role expires; a
- * cancelled or `expired` subscription never does, so the paid period runs out
- * normally once the renewal tick gives up.
+ * Role assignments whose `role_expires_at` has passed and must be cleared,
+ * soonest first. The system Owner role never expires.
  */
 export async function findExpiredAssignments(
   db: DatabaseClient,
@@ -196,7 +159,6 @@ export async function findExpiredAssignments(
         isNotNull(players.roleExpiresAt),
         lte(players.roleExpiresAt, now),
         sql`NOT (${roles.name} = 'Owner' AND ${roles.isSystemRole} = true)`,
-        sql`NOT ${roleRenewedBySubscription()}`,
       ),
     )
     .orderBy(asc(players.roleExpiresAt))

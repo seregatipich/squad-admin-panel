@@ -1,4 +1,4 @@
-import { type DatabaseClient, economySettings, expiryNotifications, players } from '@squad/db';
+import { type DatabaseClient, expiryNotifications, players, roleExpirySettings } from '@squad/db';
 import type { EventEnvelope, PlayerConnectedPayload } from '@squad/shared-types';
 import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import { type RconEnqueue, sendRconCommand } from '../chat/commands.js';
@@ -24,9 +24,9 @@ async function findConnectingPlayerId(
 
 async function isWarnInGameEnabled(db: DatabaseClient): Promise<boolean> {
   const rows = await db
-    .select({ enabled: economySettings.vipExpiryWarnInGame })
-    .from(economySettings)
-    .where(eq(economySettings.id, 1))
+    .select({ enabled: roleExpirySettings.warnInGame })
+    .from(roleExpirySettings)
+    .where(eq(roleExpirySettings.id, 1))
     .limit(1);
   return rows[0]?.enabled ?? true;
 }
@@ -37,7 +37,7 @@ async function isWarnInGameEnabled(db: DatabaseClient): Promise<boolean> {
  * (recipient `player`, `queued_at IS NULL`) produce a single `AdminWarn`
  * — «VIP истекает через N дн.» with the most urgent (smallest) pending window
  * — and every pending row is stamped `queued_at` so the next connect does not
- * re-warn. With `vip_expiry_warn_in_game=false` nothing is sent, but the rows
+ * re-warn. With `role_expiry_settings.warn_in_game=false` nothing is sent, but the rows
  * are still stamped to avoid an infinite pending queue.
  *
  * The rows are stamped first, atomically (`UPDATE … RETURNING`), and sent

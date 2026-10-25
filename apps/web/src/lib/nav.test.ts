@@ -59,7 +59,6 @@ describe('NAV_GROUPS', () => {
     expect(tools?.items.flatMap((c) => c.children ?? []).map((c) => c.href)).toEqual([
       '/statistics',
       '/leaderboards',
-      '/leaderboards/bonuses',
       '/matches',
       '/combat-log',
       '/moderation/teamkills',
@@ -67,12 +66,11 @@ describe('NAV_GROUPS', () => {
     ]);
   });
 
-  it('keeps the bonus leaderboard gated on the economy module (ECON-5, #165)', () => {
-    const tools = NAV_GROUPS.find((group) => group.label === 'Инструменты');
-    const bonuses = tools?.items
-      .flatMap((column) => column.children ?? [])
-      .find((child) => child.href === '/leaderboards/bonuses');
-    expect(bonuses?.requiresEconomy).toBe(true);
+  it('links the role-expiry settings for role assigners (#252)', () => {
+    const item = flattenNavItems(NAV_GROUPS).find(
+      (entry) => entry.href === '/settings/role-expiry',
+    );
+    expect(item?.permission).toBe('user:manage_roles');
   });
 
   it('flags «Жалобы» as the item carrying the pending-reports badge', () => {
@@ -220,9 +218,7 @@ describe('activeNavGroupLabel', () => {
   });
 
   it('prefers the longest matching href when two entries share a prefix', () => {
-    // `/leaderboards` and `/leaderboards/bonuses` both live under
-    // «Инструменты», and `/settings/groups` must not lose to a shorter match.
-    expect(activeNavGroupLabel('/leaderboards/bonuses')).toBe('Инструменты');
+    // `/settings/groups` must not lose to a shorter match.
     expect(activeNavGroupLabel('/settings/groups')).toBe('Настройки');
   });
 

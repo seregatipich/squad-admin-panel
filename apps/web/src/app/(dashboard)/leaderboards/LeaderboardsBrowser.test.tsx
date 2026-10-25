@@ -44,7 +44,6 @@ function emptyLeaderboard(overrides: Record<string, unknown> = {}) {
     server_id: null,
     available: true,
     combat_available: true,
-    economy_enabled: false,
     total_rows: 0,
     total_pages: 1,
     rows: [],
@@ -493,19 +492,7 @@ describe('LeaderboardsBrowser — ошибка не выглядит как пу
   );
 
   it(
-    'explains an unavailable economy metric instead of claiming nobody played',
-    async () => {
-      stubLeaderboardAnswer(200, emptyLeaderboard({ metric: 'bonus', available: false }));
-      render(<LeaderboardsBrowser />);
-
-      expect(await screen.findByText('Метрика недоступна')).toBeInTheDocument();
-      expect(screen.queryByText('Нет данных за выбранный период.')).not.toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'still reports an empty period as empty when the metric is available',
+    'reports an empty period as empty',
     async () => {
       stubLeaderboardAnswer(200, emptyLeaderboard());
       render(<LeaderboardsBrowser />);

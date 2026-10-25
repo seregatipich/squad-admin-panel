@@ -163,20 +163,6 @@ describe('TopNav', () => {
     expect(screen.queryByRole('button', { name: /^Серверы/ })).not.toBeInTheDocument();
   });
 
-  it('hides the bonus leaderboard while the economy module is off (ECON-5, #165)', () => {
-    renderNav({ economyEnabled: false });
-    fireEvent.click(screen.getByRole('button', { name: /^Инструменты/ }));
-    expect(screen.queryByRole('menuitem', { name: /Бонусы/ })).not.toBeInTheDocument();
-
-    cleanup();
-    renderNav({ economyEnabled: true });
-    fireEvent.click(screen.getByRole('button', { name: /^Инструменты/ }));
-    expect(screen.getByRole('menuitem', { name: /Бонусы/ })).toHaveAttribute(
-      'href',
-      '/leaderboards/bonuses',
-    );
-  });
-
   it('marks the owning entry active for a nested page', () => {
     mockUsePathname.mockReturnValue('/settings/integrations/discord');
     renderNav();

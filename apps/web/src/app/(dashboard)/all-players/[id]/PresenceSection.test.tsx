@@ -10,7 +10,6 @@ const TEST_TIMEOUT_MS = 15_000;
 function presence(overrides: Partial<PresenceResponse> = {}): PresenceResponse {
   return {
     totals: { online_seconds: 0, boost_seconds: 0, queue_seconds: 0, seed_seconds: 7440 },
-    bonus: { formula: 'online + 2×boost', value_seconds: 3600 },
     by_server: [
       {
         server_id: 's1',
@@ -67,28 +66,13 @@ describe('PresenceSection', () => {
   );
 
   it(
-    'shows the seed total next to boost and bonuses',
+    'shows the seed total next to boost',
     async () => {
       stubFetch(presence());
       render(<PresenceSection playerId="player-seed" />);
 
       expect(await screen.findByText(/сек сид-времени/)).toBeInTheDocument();
       expect(screen.getByText('2ч 4м')).toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  // Regression: the tile was titled «Бонусы» (not the economy balance) and its hint came from a client-side copy of the formula.
-  it(
-    'labels the weighted-time tile honestly and takes its formula from the API',
-    async () => {
-      stubFetch(presence({ bonus: { formula: 'online + 3×boost', value_seconds: 3600 } }));
-      render(<PresenceSection playerId="player-seed" />);
-
-      expect(await screen.findByText('Взвешенное время')).toBeInTheDocument();
-      expect(screen.getByText(/онлайн \+ 3×буст/)).toBeInTheDocument();
-      expect(screen.queryByText(/boost/)).not.toBeInTheDocument();
-      expect(screen.queryByText('Бонусы')).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );

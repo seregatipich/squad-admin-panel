@@ -1,7 +1,6 @@
 import type { SeasonRow, StatPeriodType } from '@squad/db';
 import {
   ALLTIME_PERIOD_START,
-  economySettings,
   periodStartFor,
   playerStatPeriods,
   players,
@@ -27,13 +26,9 @@ const METRIC_FIELDS = {
   revives: 'revives',
   kd: 'kdRatio',
   matches: 'matchesPlayed',
-  bonus: 'bonusPoints',
   boost: 'boostSeconds',
 } as const;
 
-type Metric = keyof typeof METRIC_FIELDS;
-
-const ECONOMY_METRICS = new Set<Metric>(['bonus', 'boost']);
 // Combat columns are materialised from match_players by the leaderboard recompute.
 const COMBAT_STATS_AVAILABLE = true;
 const CACHE_PREFIX = 'leaderboard:';
@@ -62,7 +57,6 @@ const leaderboardsQuery = z.object({
     'revives',
     'kd',
     'matches',
-    'bonus',
     'boost',
   ]),
   period: z.enum(STAT_PERIOD_TYPES).default('alltime'),
@@ -177,28 +171,6 @@ const leaderboardsRoutes: FastifyPluginAsync = async (app) => {
           .send({ error: { code: 'invalid_period', message: 'period_start is required' } });
       }
 
-      const [economyRow] = await app.db
-        .select({ enabled: economySettings.economyEnabled })
-        .from(economySettings)
-        .limit(1);
-      const economyEnabled = economyRow?.enabled ?? false;
-
-      if (ECONOMY_METRICS.has(metric) && !economyEnabled) {
-        return reply.send({
-          metric,
-          period,
-          period_start: periodStart,
-          season: seasonMeta,
-          server_id: server_id === 'all' ? null : server_id,
-          available: false,
-          combat_available: COMBAT_STATS_AVAILABLE,
-          economy_enabled: false,
-          total_rows: 0,
-          total_pages: 1,
-          rows: [],
-        });
-      }
-
       if (search) {
         const rateKey = `${SEARCH_RATE_LIMIT_PREFIX}${req.ip}:${requestUser(req).playerId}`;
         // INCR and EXPIRE NX in one MULTI: the key can never be left without a
@@ -236,7 +208,7 @@ const leaderboardsRoutes: FastifyPluginAsync = async (app) => {
       );
       const whereClause = and(boardClause, searchFilter);
 
-      const cacheKey = `${CACHE_PREFIX}${metric}:${period}:${periodStart}:${server_id}:${order}:${search ?? ''}:${limit}:${offset}:econ${economyEnabled ? 1 : 0}`;
+      const cacheKey = `${CACHE_PREFIX}${metric}:${period}:${periodStart}:${server_id}:${order}:${search ?? ''}:${limit}:${offset}`;
       const cached = await app.redis.get(cacheKey).catch(() => null);
       if (cached) {
         reply.header('x-cache', 'hit');
@@ -315,7 +287,6 @@ const leaderboardsRoutes: FastifyPluginAsync = async (app) => {
         kdRatio: number;
         matchesPlayed: number;
         boostSeconds: number;
-        bonusPoints: number;
       }>;
       let total: number;
       try {
@@ -336,7 +307,6 @@ const leaderboardsRoutes: FastifyPluginAsync = async (app) => {
               kdRatio: playerStatPeriods.kdRatio,
               matchesPlayed: playerStatPeriods.matchesPlayed,
               boostSeconds: playerStatPeriods.boostSeconds,
-              bonusPoints: playerStatPeriods.bonusPoints,
             })
             .from(page)
             .innerJoin(
@@ -396,7 +366,6 @@ const leaderboardsRoutes: FastifyPluginAsync = async (app) => {
         server_id: server_id === 'all' ? null : server_id,
         available: true,
         combat_available: COMBAT_STATS_AVAILABLE,
-        economy_enabled: economyEnabled,
         total_rows: total,
         total_pages: Math.max(1, Math.ceil(total / limit)),
         rows: rows.map((row) => ({
@@ -415,12 +384,7 @@ const leaderboardsRoutes: FastifyPluginAsync = async (app) => {
             teamkills: row.teamkills,
             kd: Number(row.kdRatio),
             matches_played: row.matchesPlayed,
-            ...(economyEnabled
-              ? {
-                  boost_seconds: row.boostSeconds,
-                  bonus_points: Number(row.bonusPoints),
-                }
-              : {}),
+            boost_seconds: row.boostSeconds,
           },
         })),
       };

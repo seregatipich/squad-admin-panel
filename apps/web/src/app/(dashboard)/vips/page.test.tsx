@@ -129,7 +129,7 @@ describe('VipsPage', () => {
   // while the badge used the configured reminder windows.
   it('asks for the widest configured reminder window when filtering expiring roles', async () => {
     vi.mocked(apiFetch).mockImplementation(async (path: string) => {
-      if (path === '/api/v1/settings/economy') return { vip_expiry_windows_days: [14, 3, 1] };
+      if (path === '/api/v1/settings/role-expiry') return { windows_days: [14, 3, 1] };
       return [];
     });
     await VipsPage({ searchParams: Promise.resolve({ expiring_soon: 'true' }) });
@@ -140,9 +140,9 @@ describe('VipsPage', () => {
     );
   });
 
-  it('falls back to the default reminder windows when the economy settings are unavailable', async () => {
+  it('falls back to the default reminder windows when the role-expiry settings are unavailable', async () => {
     vi.mocked(apiFetch).mockImplementation(async (path: string) => {
-      if (path === '/api/v1/settings/economy') throw new Error('API 500');
+      if (path === '/api/v1/settings/role-expiry') throw new Error('API 500');
       return [];
     });
     await VipsPage({ searchParams: Promise.resolve({ expiring_soon: 'true' }) });

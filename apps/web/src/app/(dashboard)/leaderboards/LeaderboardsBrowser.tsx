@@ -140,14 +140,7 @@ export function LeaderboardsBrowser() {
   // The API always answers `combat_available: true` today; defaulting to `true` here avoids
   // flashing the «недоступны» banner before `data` has been set.
   const combatAvailable = data?.combat_available ?? true;
-  const economyAvailable = data?.economy_enabled ?? false;
-  // `available: false` is an answer, not a failure: the requested metric needs
-  // the economy, which is switched off, so the empty table must say so.
-  const metricUnavailable = data?.available === false;
-  const columns = useMemo(
-    () => visibleColumns(combatAvailable, economyAvailable),
-    [combatAvailable, economyAvailable],
-  );
+  const columns = useMemo(() => visibleColumns(combatAvailable), [combatAvailable]);
   const rows = Array.isArray(data?.rows) ? data.rows : [];
   const totalRows = data?.total_rows ?? 0;
   const totalPages = Math.max(1, data?.total_pages ?? 1);
@@ -205,7 +198,6 @@ export function LeaderboardsBrowser() {
               filtersApplied={filtersApplied}
               loading={loading}
               failed={error !== null}
-              metricUnavailable={metricUnavailable}
               onSort={(column) => {
                 const sort = nextSort(filters, column);
                 if (sort) navigate(sort);
@@ -390,7 +382,6 @@ function LeaderboardTable({
   filtersApplied,
   loading,
   failed,
-  metricUnavailable,
   onSort,
 }: {
   columns: ReturnType<typeof visibleColumns>;
@@ -400,8 +391,6 @@ function LeaderboardTable({
   loading: boolean;
   /** The last request failed: an empty table then means «unknown», not «no data». */
   failed: boolean;
-  /** The API answered `available: false` (the metric needs the disabled economy). */
-  metricUnavailable: boolean;
   onSort: (column: ColumnKey) => void;
 }) {
   if (loading && rows.length === 0) {
@@ -414,14 +403,6 @@ function LeaderboardTable({
   if (!loading && rows.length === 0 && failed) {
     return (
       <p className="p-4 text-xs text-ink-3">Данные недоступны — см. сообщение об ошибке выше.</p>
-    );
-  }
-  if (!loading && rows.length === 0 && metricUnavailable) {
-    return (
-      <EmptyState
-        title="Метрика недоступна"
-        description="Бонусные очки и время буста считаются только при включённой экономике. Включите её в настройках, и данные появятся после следующего пересчёта."
-      />
     );
   }
   if (!loading && rows.length === 0) {
@@ -539,8 +520,6 @@ function metricValue(row: LeaderboardRow, metric: Metric): number {
       return row.secondary.revives;
     case 'teamkills':
       return row.secondary.teamkills;
-    case 'bonus':
-      return row.secondary.bonus_points ?? 0;
     case 'boost':
       return row.secondary.boost_seconds ?? 0;
     default: {

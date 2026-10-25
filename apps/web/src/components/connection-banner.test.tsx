@@ -92,7 +92,7 @@ describe('ConnectionBanner', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  describe('probe economy', () => {
+  describe('probe budget', () => {
     function renderBanner() {
       return render(<ConnectionBanner />);
     }

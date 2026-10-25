@@ -11,12 +11,11 @@ A startup tick that rejects aborts the worker with exit 1; since every step catc
 
 ## Hourly tick
 
-`runPresenceDailyTick` runs four independent steps in order; a failing step is logged, emits its own `*.run_failed`, and the next step still runs.
+`runPresenceDailyTick` runs three independent steps in order, then prunes co-play buckets older than the read window; a failing step is logged, emits its own `*.run_failed`, and the next step still runs.
 
 1. Presence: `recentPresenceWindow(now)` (yesterday..today UTC), `recomputeDailyPresence`, then `players.total_time_played_seconds`.
 2. Server daily stats over the same window.
 3. Co-play: `recentCoplayWindow(now)` into `recomputeCoplayWindow`.
-4. Economy accrual: `daysInWindow` ascending (yesterday first); each day is its own `try`, a failure emits `economy_accrual.run_failed` with `day` and the remaining days still run.
 
 Earlier days are never rewritten by the tick; a session crossing midnight is split across both days' rows.
 
@@ -26,7 +25,7 @@ Earlier days are never rewritten by the tick; a session crossing midnight is spl
 
 ## Overlap
 
-`overlap: 'allow'`: a tick running longer than 60 minutes does not delay the next. The pool holds one connection so the queries serialise, and the per-day accrual advisory lock prevents double accrual.
+`overlap: 'allow'`: a tick running longer than 60 minutes does not delay the next. The pool holds one connection so the queries serialise.
 
 ## Shutdown (SIGTERM/SIGINT)
 

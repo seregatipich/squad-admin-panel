@@ -135,11 +135,6 @@ const FLAG_GATED_WRITES: ScopedRequest[] = [
     url: () => `/api/v1/banned-names/${randomUUID()}`,
   },
   {
-    name: 'vip-tiers delete (can_edit_roles)',
-    method: 'DELETE',
-    url: () => `/api/v1/vip-tiers/${randomUUID()}`,
-  },
-  {
     name: 'seasons update (can_edit_roles)',
     method: 'PATCH',
     url: () => `/api/v1/seasons/${randomUUID()}`,
@@ -231,9 +226,10 @@ describeIfDb('API token scopes narrow role flags and squad permissions (#7)', ()
   it('keeps can_edit_roles for a token delegated every role-editing catalogue scope', async () => {
     const token = await ownerToken(['role:create', 'role:edit', 'role:delete']);
     const res = await h.app.inject({
-      method: 'DELETE',
-      url: `/api/v1/vip-tiers/${randomUUID()}`,
-      headers: { authorization: `Bearer ${token}` },
+      method: 'PATCH',
+      url: `/api/v1/seasons/${randomUUID()}`,
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      payload: JSON.stringify({ name: 'scope-probe' }),
     });
     expect(res.statusCode).toBe(404);
   });
@@ -275,11 +271,7 @@ function panelReadsByScope(): Array<{ url: () => string; scope: string; allowed:
     ['player:view', 404, () => `/api/v1/clans/${missing()}/roster/export`],
     ['player:view', 404, () => `/api/v1/clans/${missing()}/stats`],
     ['player:view', 404, () => `/api/v1/clans/${missing()}/stats/export`],
-    ['player:view', 404, () => `/api/v1/players/${missing()}/bonus-balance`],
-    ['player:view', 200, () => `/api/v1/players/${missing()}/bonus-transactions`],
-    ['player:view', 200, () => '/api/v1/bonus-shop/tiers'],
     ['player:view', 200, () => '/api/v1/leaderboards?metric=online'],
-    ['player:view', 200, () => '/api/v1/leaderboards/bonuses'],
     ['player:view', 404, () => `/api/v1/media/${missing()}`],
     ['player:view', 404, () => `/api/v1/media/${missing()}/stream`],
     ['player:view', 404, () => `/api/v1/media/${missing()}/timecodes`],
@@ -301,9 +293,7 @@ function panelReadsByScope(): Array<{ url: () => string; scope: string; allowed:
     ['player:view', 200, () => '/api/v1/reports'],
     ['player:view', 404, () => `/api/v1/reports/${missing()}`],
     ['player:view', 404, () => `/api/v1/reports/${missing()}/actions`],
-    ['player:view', 200, () => '/api/v1/settings/economy'],
     ['player:view', 200, () => '/api/v1/suspects'],
-    ['player:view', 200, () => `/api/v1/players/${missing()}/subscriptions`],
     // events:view — game data journals and statistics
     ['events:view', 200, () => '/api/v1/matches'],
     ['events:view', 200, () => '/api/v1/matches/count'],

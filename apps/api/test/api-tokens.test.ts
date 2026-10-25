@@ -132,7 +132,6 @@ describe('narrowToTokenScopes', () => {
     canManageBanSources: true,
     canManageIntegrations: true,
     canManageClans: true,
-    canManageEconomy: true,
     canManageMedia: true,
     canHandleReports: true,
     combatView: true,

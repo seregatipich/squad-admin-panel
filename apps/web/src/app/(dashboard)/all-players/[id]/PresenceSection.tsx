@@ -31,7 +31,6 @@ import {
   cellTitle,
   dayRowLabel,
   fmtDuration,
-  localizeBonusFormula,
   MODE_HEX,
   MODE_LABELS,
   type PresenceResponse,
@@ -52,8 +51,7 @@ const TABS = [
 
 /**
  * «Присутствие» card: daily chart, primetime, time totals and the week calendar / per-server
- * split. «Взвешенное время» is `bonus.value_seconds` from the API (playtime weighted by its
- * formula, not the economy balance of «Бонусы»), so the tile quotes the formula the server used.
+ * split.
  */
 export function PresenceSection({ playerId }: { playerId: string }) {
   const { data, error, refresh } = useApiResource<PresenceResponse>(
@@ -91,7 +89,7 @@ export function PresenceSection({ playerId }: { playerId: string }) {
           <Skeleton variant="card" label="Загрузка присутствия" />
         ) : (
           <>
-            <CardGrid cols={3}>
+            <CardGrid cols={2}>
               <StatTile
                 label="Буст"
                 value={fmtDuration(data.totals.boost_seconds)}
@@ -101,11 +99,6 @@ export function PresenceSection({ playerId }: { playerId: string }) {
                 label="Сид"
                 value={fmtDuration(data.totals.seed_seconds)}
                 hint={`${data.totals.seed_seconds.toLocaleString('ru-RU')} сек сид-времени`}
-              />
-              <StatTile
-                label="Взвешенное время"
-                value={fmtDuration(data.bonus.value_seconds)}
-                hint={`Не баланс бонусов: ${localizeBonusFormula(data.bonus.formula)}`}
               />
             </CardGrid>
 
