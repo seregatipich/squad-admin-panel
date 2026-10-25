@@ -53,4 +53,4 @@ sudo cat /var/lib/squad-panel/configs/<server_id>/ServerConfig/Admins.cfg | sed 
 
 ## Useful log lines
 
-`admins.cfg sync` (per-event result with `state`, `groups`, `admins`, `reason`), `admins.cfg drift detected — awaiting force-sync`, and `audit_log` rows with `action_type LIKE 'admins_cfg.%'`. Several worker instances are safe: they share the `config-sync` group, one consumer per entry.
+`admins.cfg sync` (per-event result with `state`, `groups`, `admins`, `reason`), `admins.cfg drift detected — awaiting force-sync`, `roles with Squad permissions are left out of Admins.cfg (reserved or unsafe name)` (the `roles` field lists them; rename them in the panel, their holders have no in-game access until then), and `audit_log` rows with `action_type LIKE 'admins_cfg.%'`. Several worker instances are safe: they share the `config-sync` group, one consumer per entry.

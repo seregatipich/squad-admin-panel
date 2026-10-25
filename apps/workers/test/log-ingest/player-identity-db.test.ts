@@ -7,6 +7,7 @@ import {
   playerIpHistory,
   playerNameHistory,
   players,
+  roleSquadPermissions,
   roles,
   servers,
 } from '@squad/db';
@@ -506,9 +507,15 @@ describeIfDb('handlePlayerConnected: Admins.cfg sync when an EOS id is linked (#
     return id;
   }
 
-  async function seedRole(): Promise<string> {
+  /** A role with one Squad permission by default; `[]` makes one that emits no Admins.cfg line. */
+  async function seedRole(squadPermissions: string[] = ['kick']): Promise<string> {
     const id = uuidv7();
     await db.insert(roles).values({ id, name: `eos-link-${id}` });
+    if (squadPermissions.length > 0) {
+      await db
+        .insert(roleSquadPermissions)
+        .values(squadPermissions.map((squadPermissionKey) => ({ roleId: id, squadPermissionKey })));
+    }
     createdRoleIds.push(id);
     return id;
   }
@@ -603,6 +610,14 @@ describeIfDb('handlePlayerConnected: Admins.cfg sync when an EOS id is linked (#
     expect((await outboxRowsFor(playerId)).map((row) => row.serverId)).toContain(serverId);
   });
 
+  it('queues no sync for a role holder whose role has no Squad permission', async () => {
+    const playerId = await seedSteamOnlyPlayer(7n, await seedRole([]));
+
+    await connectWithEos(EOS_PLAIN, 7n);
+
+    expect(await outboxRowsFor(playerId)).toEqual([]);
+  });
+
   it('queues no sync for a player without a role or clan priority', async () => {
     const playerId = await seedSteamOnlyPlayer(3n);
 
@@ -625,6 +640,43 @@ describeIfDb('handlePlayerConnected: Admins.cfg sync when an EOS id is linked (#
 
     expect(await outboxRowsFor(withoutPriority)).toEqual([]);
     expect(await outboxRowsFor(lapsed)).toEqual([]);
+  });
+
+  it('rolls the EOS link back when the sync cannot be queued, and the next connect retries both', async () => {
+    const playerId = await seedSteamOnlyPlayer(8n, await seedRole());
+    const requestId = `player-eos-link:${playerId}`;
+    // Scoped to this player's request id, so concurrent suites sharing the table are unaffected.
+    await db.execute(sql`
+      CREATE FUNCTION reject_eos_link_outbox_insert() RETURNS trigger
+      LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'outbox unavailable'; END $$`);
+    await db.execute(
+      sql.raw(`
+        CREATE TRIGGER reject_eos_link_outbox_insert BEFORE INSERT ON admins_cfg_sync_outbox
+        FOR EACH ROW WHEN (NEW.payload->>'request_id' = '${requestId}')
+        EXECUTE FUNCTION reject_eos_link_outbox_insert()`),
+    );
+    try {
+      await expect(connectWithEos(EOS_ROLE_HOLDER, 8n)).rejects.toThrow();
+    } finally {
+      await db.execute(sql`DROP TRIGGER reject_eos_link_outbox_insert ON admins_cfg_sync_outbox`);
+      await db.execute(sql`DROP FUNCTION reject_eos_link_outbox_insert()`);
+    }
+
+    const [afterFailure] = await db
+      .select({ eosId: players.eosId })
+      .from(players)
+      .where(eq(players.id, playerId));
+    expect(afterFailure?.eosId).toBeNull();
+    expect(await outboxRowsFor(playerId)).toEqual([]);
+
+    await connectWithEos(EOS_ROLE_HOLDER, 8n);
+
+    const [afterRetry] = await db
+      .select({ eosId: players.eosId })
+      .from(players)
+      .where(eq(players.id, playerId));
+    expect(afterRetry?.eosId).toBe(EOS_ROLE_HOLDER);
+    expect((await outboxRowsFor(playerId)).map((row) => row.serverId)).toContain(serverId);
   });
 
   it('queues the sync only for the connect that links the EOS id', async () => {

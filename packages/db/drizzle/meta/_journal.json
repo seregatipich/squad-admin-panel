@@ -1058,6 +1058,13 @@
       "when": 1792957557152,
       "tag": "0165_drop_rotation_index",
       "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1792960601741,
+      "tag": "0166_rename_clan_priority_roles",
+      "breakpoints": true
     }
   ]
 }

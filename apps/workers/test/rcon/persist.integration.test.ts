@@ -11,6 +11,7 @@ import {
   clans,
   playerNameHistory,
   players,
+  roleSquadPermissions,
   roles,
   servers,
 } from '@squad/db/schema';
@@ -269,6 +270,7 @@ describeIfDb('upsertPlayers integration', () => {
     /** A player the way a Steam login creates it: a SteamID64 and no EOS id. */
     async function seedSteamOnlyPlayer(opts: {
       role?: boolean;
+      roleWithoutPermissions?: boolean;
       priority?: 'live' | 'lapsed' | 'off';
     }) {
       seeded += 1n;
@@ -277,6 +279,9 @@ describeIfDb('upsertPlayers integration', () => {
       if (opts.role) {
         roleId = uuidv7();
         await db.insert(roles).values({ id: roleId, name: `eos-link-${roleId}` });
+        if (!opts.roleWithoutPermissions) {
+          await db.insert(roleSquadPermissions).values({ roleId, squadPermissionKey: 'kick' });
+        }
       }
       await db.insert(players).values({
         id: playerId,
@@ -346,6 +351,7 @@ describeIfDb('upsertPlayers integration', () => {
 
     it.each([
       ['has no role and no clan', {}],
+      ['has a role without any Squad permission', { role: true, roleWithoutPermissions: true }],
       ['is in a clan without priority', { priority: 'off' as const }],
       ['has a lapsed clan priority', { priority: 'lapsed' as const }],
     ])('queues no sync for a player who %s', async (_label, opts) => {
