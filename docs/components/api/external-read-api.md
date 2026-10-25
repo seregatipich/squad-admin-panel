@@ -4,7 +4,7 @@ How a tool outside the panel (RNSquadJS plugins, the community site that compute
 
 ## Authentication
 
-1. A user whose role holds `api_token:create` mints a token in the panel (the tokens page, `/settings/tokens`, or `POST /api/v1/me/tokens` with a cookie session). `scopes` is a subset of the owner's own permissions; for the endpoints below `player:view` and `events:view` are enough, plus `combat:view` for raw combat data (see [Combat data](#combat-data-combat-view)). The plaintext `sqp_<uuid>_<secret>` is shown once.
+1. A user whose role holds `api_token:create` mints a token in the panel (the tokens page, `/settings/tokens`, or `POST /api/v1/me/tokens` with a cookie session). `scopes` is a subset of the owner's own permissions; for the endpoints below `player:view` and `events:view` are enough, plus `combat:view` for raw combat data (see [Combat data](#combat-data-combatview)). The plaintext `sqp_<uuid>_<secret>` is shown once.
 2. Every request sends `Authorization: Bearer sqp_...` and no cookie (a `__Host-sid` cookie wins over the header).
 3. The token acts with `owner permissions ∩ scopes`, recomputed per request: demoting the owner shrinks it within 30 s, and an owner without `panel_access` makes it answer 401. Revocation (`DELETE /api/v1/me/tokens/:id`) applies on the next request.
 4. A role flag reaches a token only through its permission key: `combatView` needs the `combat:view` scope (and the owner's role must still have `combat_view`). Without it, routes gated on the flag answer 403 `{ error: 'forbidden', required: 'combat_view' }`. Flags without a key (`canManageMedia`, `canManageClans`, ...) are never delegated.
