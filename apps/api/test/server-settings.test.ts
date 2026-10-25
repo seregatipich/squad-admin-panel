@@ -550,6 +550,43 @@ describe('PUT /api/v1/servers/:id/settings RCON firewall rule', () => {
     ]);
   });
 
+  it('takes the restricted rule back out when the bridge fails after adding it', async () => {
+    h.app.config.PANEL_RCON_SOURCE_CIDR = '172.18.0.0/16';
+    const serverId = await seedServer({
+      slug: 'settings-rcon-legacy-fail',
+      status: 'stopped',
+      rconPort: 21114,
+    });
+    ufwCalls = [];
+    // The bridge adds the restricted rule, then fails to remove the unrestricted one.
+    h.bridge.ufwRule = vi.fn(async (p) => {
+      ufwCalls.push({ action: p.action, port: p.port, proto: p.proto, from: p.from });
+      if (p.action === 'add') {
+        throw new Error('restricted rule added, but the unrestricted rule could not be removed');
+      }
+      return { output: '', status: 'ok' };
+    });
+    const cookie = await loginAsOwner(h);
+
+    const res = await h.app.inject({
+      method: 'PUT',
+      url: `/api/v1/servers/${serverId}/settings`,
+      headers: { cookie, 'content-type': 'application/json' },
+      payload: { rcon_port: 21199 },
+    });
+
+    expect(res.statusCode).toBe(502);
+    expect(ufwCalls).toEqual([
+      { action: 'add', port: 21199, proto: 'tcp', from: '172.18.0.0/16' },
+      { action: 'remove', port: 21199, proto: 'tcp', from: '172.18.0.0/16' },
+    ]);
+    const [row] = await h.db
+      .select({ rconPort: serverSettings.rconPort })
+      .from(serverSettings)
+      .where(eq(serverSettings.serverId, serverId));
+    expect(row?.rconPort).toBe(21114);
+  });
+
   it('opens no new rule without a configured source but still closes the old open rule', async () => {
     const res = await changeRconPort('settings-rcon-no-source', 21199);
 
