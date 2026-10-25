@@ -115,8 +115,9 @@ function columnIndex(column: number | string | undefined, header: string[] | nul
  * resolvable `steam_id64` nor `eos_id`, or that fail to split (unterminated
  * quote), are skipped rather than aborting the whole sync. An `expires_at`
  * cell that is not empty and not in an accepted format from the years 1 to 9999
- * (see `readExpiry`) is skipped and
- * listed in `rejected` rather than read as permanent.
+ * (see `readExpiry`) is skipped and listed in `rejected` rather than read as permanent.
+ * A digits-only cell is unix seconds: a CSV cell is text whatever it holds, unlike a
+ * JSON string, where `readExpiry` rejects digits.
  */
 export function parseCsv(text: string, parserConfig: Record<string, unknown> = {}): ParseResult {
   const config = readCsvConfig(parserConfig);
@@ -158,7 +159,10 @@ export function parseCsv(text: string, parserConfig: Record<string, unknown> = {
       skipped++;
       continue;
     }
-    const expiry = expiresIdx !== null ? readExpiry(asString(fields[expiresIdx])) : null;
+    const expiry =
+      expiresIdx !== null
+        ? readExpiry(asString(fields[expiresIdx]), { digitsAreUnixSeconds: true })
+        : null;
     if (expiry?.rejected) {
       skipped++;
       rejected.push({ steamId64, eosId, rejection: expiry.rejection });
