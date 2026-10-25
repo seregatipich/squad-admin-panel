@@ -188,12 +188,17 @@ services:
       # /var/lib/docker/volumes/squad-depot/_data, which does not exist for
       # bind-mounted volumes.
       PANEL_DEPOT_HOST_PATH: ${DATA_DIR}/depot
-      # Squad servers run with --network host and listen on 127.0.0.1:{rcon_port}
-      # of the host. From inside this bridge-network container, 127.0.0.1 is the
-      # api container itself — use the host-gateway alias instead so one-shot
-      # RCON calls (graceful stop broadcast, PUT /configs reload) can reach the
-      # Squad listener. See apps/api/src/routes/servers.ts and server-configs.ts.
+      # Squad servers run with --network host and listen on every interface of
+      # the host (Rcon.cfg IP=0.0.0.0). From inside this bridge-network container,
+      # 127.0.0.1 is the api container itself — use the host-gateway alias instead
+      # so one-shot RCON calls (graceful stop broadcast, PUT /configs reload) can
+      # reach the Squad listener. See apps/api/src/routes/servers.ts and
+      # server-configs.ts.
       RCON_HOST_DEFAULT: host.docker.internal
+      # The only source ufw lets reach a panel-created server's RCON TCP port: the
+      # subnet of the compose network this service is on. Blank opens no RCON
+      # rule (#262); see docs/operations/environment-variables.md.
+      PANEL_RCON_SOURCE_CIDR: ${PANEL_RCON_SOURCE_CIDR:-}
       PANEL_PUBLIC_URL: ${PANEL_PUBLIC_URL:-https://squad-panel.lan}
       STEAM_API_KEY: ${STEAM_API_KEY:-}
       # Discord OAuth login and signed interactions (DISCORD-4). Unset leaves

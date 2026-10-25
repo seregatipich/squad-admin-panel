@@ -104,6 +104,7 @@ export interface FakeBridge {
     port: number;
     proto: 'tcp' | 'udp';
     comment?: string;
+    from?: string;
   }) => Promise<{ output: string; status: string }>;
   directoryDelete: (p: { path: string }) => Promise<{ removed: boolean }>;
   hostAgentRestart: () => Promise<{ status: 'restarting' }>;

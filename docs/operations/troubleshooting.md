@@ -20,7 +20,7 @@ Squad v10 does not respond to A2S queries. Visibility depends on the EOS session
 - Host has a public IPv4 (not behind CGNAT).
 - `Server.cfg` has `ShouldAdvertise=true` (default).
 - `IsLANMatch=false` (default).
-- UFW allows game/query/beacon ports — `ufw status` on the host.
+- UFW allows game/query/beacon ports — `ufw status` on the host. The panel reaches RCON only if `PANEL_RCON_SOURCE_CIDR` is set to the api's subnet and the server's `squad-rcon-*` rule shows that source; a rule from `Anywhere` is a leftover of an install made before #262 and should be deleted.
 - `License.cfg` is populated. The panel does not ship a Squad license key (free, per-operator, from Offworld Industries) — attach yours in **Настройки сервера → Лицензия** (Server settings → License) and the panel writes `License.cfg` for you; it takes effect after a server restart (the settings page shows a «рестарт» (restart) badge until then). Do not edit the file by hand or through the config editor — it is panel-managed there (shown masked, writes rejected). If the license is empty, the server log shows `Warning: [LogEOSSessions] Session will be created, but user lacks permission to advertise presence`.
 - Give it 1–3 minutes after start; first registration with EOS takes a moment.
 

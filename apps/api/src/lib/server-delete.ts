@@ -8,6 +8,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import type Redis from 'ioredis';
 import { ADMINS_CFG_SYNC_GROUP, ADMINS_CFG_SYNC_STREAM_PREFIX } from './admins-cfg-sync.js';
 import { maskConfigSecrets } from './config-secrets.js';
+import { rconRuleSources } from './rcon-firewall.js';
 import { purgeSidecarDir, removeSidecar } from './sidecar-lifecycle.js';
 
 // Per-server Admins.cfg sync-status key published by the config-sync worker (mirrors
@@ -51,6 +52,11 @@ export interface DeleteContext {
    * cleanup is skipped and {@link DeleteResult.sync_queue_removed} stays `false`.
    */
   redis?: Pick<Redis, 'xgroup' | 'unlink' | 'del'>;
+  /**
+   * The configured `PANEL_RCON_SOURCE_CIDR`. The server's RCON rule is removed under this source and
+   * also unrestricted, the form installs created before the setting existed.
+   */
+  rconSource?: string;
 }
 
 const NOT_FOUND_RE = /not_found|no such container/i;
@@ -212,17 +218,25 @@ export async function softDeleteServer(
         { port: settings.rconPort, proto: 'tcp', comment: `squad-rcon-${shortId}` },
       ];
       for (const r of rules) {
-        try {
-          await ctx.bridge.ufwRule({
-            action: 'remove',
-            port: r.port,
-            proto: r.proto,
-            comment: r.comment,
-          });
-          result.ufw_rules_removed++;
-        } catch (err) {
-          result.errors.push({ phase: `ufw_${r.proto}_${r.port}`, error: (err as Error).message });
+        let removed = true;
+        for (const from of r.proto === 'tcp' ? rconRuleSources(ctx.rconSource) : [undefined]) {
+          try {
+            await ctx.bridge.ufwRule({
+              action: 'remove',
+              port: r.port,
+              proto: r.proto,
+              comment: r.comment,
+              ...(from && { from }),
+            });
+          } catch (err) {
+            removed = false;
+            result.errors.push({
+              phase: `ufw_${r.proto}_${r.port}`,
+              error: (err as Error).message,
+            });
+          }
         }
+        if (removed) result.ufw_rules_removed++;
       }
     }
   }

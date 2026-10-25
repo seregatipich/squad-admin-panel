@@ -1,6 +1,7 @@
 import { resolveBridgeSocket } from '@squad/shared-config';
 import { parsePrivateHostAllowlist } from '@squad/shared-types';
 import { z } from 'zod';
+import { isRconSourceCidr } from './lib/rcon-firewall.js';
 import { isValidTrustProxy } from './lib/trust-proxy.js';
 
 /**
@@ -75,6 +76,18 @@ const envSchema = z
         },
         { message: 'must be blank, "none", or comma-separated IPv4/IPv6 addresses or CIDRs' },
       ),
+    // The one source (address or CIDR) the panel opens each server's RCON TCP port to in ufw.
+    // Blank or unset opens no RCON rule at all (#262); `0.0.0.0/0` and `::/0` are refused.
+    PANEL_RCON_SOURCE_CIDR: z.preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z
+        .string()
+        .trim()
+        .refine(isRconSourceCidr, {
+          message: 'must be blank, or one IPv4/IPv6 address or CIDR block narrower than /0',
+        })
+        .optional(),
+    ),
     // Which peers' X-Forwarded-For the API believes (see lib/trust-proxy.ts). Blank trusts
     // loopback and private ranges, i.e. the Caddy container; `false`, a hop count or a
     // list of peers narrows or moves that.

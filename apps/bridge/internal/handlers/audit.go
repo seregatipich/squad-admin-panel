@@ -130,6 +130,7 @@ func auditTarget(req *rpc.Request) string {
 		Action     string   `json:"action"`
 		Proto      string   `json:"proto"`
 		Port       int      `json:"port"`
+		From       string   `json:"from"`
 		SnapshotID string   `json:"snapshot_id"`
 		ArchiveIDs []string `json:"archive_server_ids"`
 	}
@@ -148,7 +149,11 @@ func auditTarget(req *rpc.Request) string {
 	case "container_run_rnsquadjs":
 		return sanitizeTarget("server_id=" + p.ServerID)
 	case "ufw_rule":
-		return sanitizeTarget(fmt.Sprintf("%s %d/%s", p.Action, p.Port, p.Proto))
+		target := fmt.Sprintf("%s %d/%s", p.Action, p.Port, p.Proto)
+		if p.From != "" {
+			target += " from " + p.From
+		}
+		return sanitizeTarget(target)
 	case "backup_restore":
 		return sanitizeTarget("snapshot_id=" + p.SnapshotID)
 	case "squad_log_retention_sweep":

@@ -23,11 +23,17 @@ const ufwMissingRuleMessage = "Could not delete non-existent rule"
 // Rule manipulates a single ufw allow rule for <port>/<proto> with a
 // comment tag so the panel can recognise and remove its own rules.
 //
+// A nil from allows every source. A non-nil from restricts the rule to that
+// address or CIDR block (`ufw allow from <from> to any port <port> proto
+// <proto>`); it must pass validate.UFWSource, so an empty string or `any`
+// cannot reopen the port by accident. Removing a restricted rule needs the
+// same from it was added with.
+//
 // Removing is idempotent: the RPC is retried on transport errors, so a retry
 // after a delete whose reply was lost finds the rule already gone. ufw's
 // "Could not delete non-existent rule" is therefore reported as success for
 // "remove", whatever exit code the installed ufw version gives it.
-func (u *UFW) Rule(ctx context.Context, action, proto string, port int, comment string) (string, error) {
+func (u *UFW) Rule(ctx context.Context, action, proto string, port int, comment string, from *string) (string, error) {
 	if err := validate.UFWAction(action); err != nil {
 		return "", err
 	}
@@ -40,6 +46,11 @@ func (u *UFW) Rule(ctx context.Context, action, proto string, port int, comment 
 	if err := validate.UFWComment(comment); err != nil {
 		return "", err
 	}
+	if from != nil {
+		if err := validate.UFWSource(*from); err != nil {
+			return "", err
+		}
+	}
 
 	// Map panel-level action to ufw CLI verb: add → "allow", remove → "delete allow".
 	var args []string
@@ -49,7 +60,11 @@ func (u *UFW) Rule(ctx context.Context, action, proto string, port int, comment 
 	case "remove":
 		args = []string{"delete", "allow"}
 	}
-	args = append(args, strconv.Itoa(port)+"/"+proto)
+	if from == nil {
+		args = append(args, strconv.Itoa(port)+"/"+proto)
+	} else {
+		args = append(args, "from", *from, "to", "any", "port", strconv.Itoa(port), "proto", proto)
+	}
 	if comment != "" {
 		args = append(args, "comment", comment)
 	}

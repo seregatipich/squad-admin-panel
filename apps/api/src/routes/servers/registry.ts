@@ -311,6 +311,7 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
             actorIp: req.ip,
             actorLabel: req.user ? `player:${requestUser(req).playerId}` : 'system',
             redis: app.redis,
+            rconSource: app.config.PANEL_RCON_SOURCE_CIDR,
           },
           row.id,
         );

@@ -15,7 +15,7 @@ client → POST /api/v1/servers/:id/install, WS …/install/ws
    │    on-disk bytes as a `system` version (a re-install of a `failed` server), append the
    │    baseline config_versions row × 19, then write the file (Rcon.cfg with mode 0640, the
    │    rest with the bridge default)
-   ├─ ufw_rule add × 4 (game/query/beacon udp, RCON tcp)
+   ├─ ufw_rule add × 3 (game/query/beacon udp) + RCON tcp `from` PANEL_RCON_SOURCE_CIDR (skipped when unset)
    ├─ bridge.container_run with a structured spec
    └─ servers.status → 'running', WS resolves {ok:true}
 ```
@@ -29,7 +29,7 @@ Orchestrator [`lib/server-delete.ts`](../../../apps/api/src/lib/server-delete.ts
 1. **Backup (throws on total failure).** `bridge.fileRead` every `ALLOWED_CONFIG_FILES` entry under `${PANEL_CONFIGS_ROOT}/${id}/ServerConfig/`. A file the bridge reports `not_found` is skipped; any other failure aborts the whole delete. Zero files backed up → throw (500 `delete_failed`, server stays alive). Otherwise one transaction inserts a `config_versions` row per file (`message = 'deletion-backup-marker <iso>'`, author = actor or `system`); `backup_marker_id` is the first row id.
 2. **Container (best-effort).** `container_stop` (30 s, `not_found` ignored) then `container_rm` (`not_found` counts as success).
 3. **Disk (best-effort).** `directory_delete` on `${PANEL_CONFIGS_ROOT}/${id}` and `${PANEL_SAVED_ROOT}/${id}` (exact root, no children).
-4. **Firewall (best-effort, per port).** `ufw_rule remove` for game/query/beacon (udp) and rcon (tcp) from `server_settings`.
+4. **Firewall (best-effort, per port).** `ufw_rule remove` for game/query/beacon (udp) and rcon (tcp) from `server_settings`; the rcon rule is removed under `PANEL_RCON_SOURCE_CIDR` and once unrestricted, so rules older installs opened to everyone go too. `ufw_rules_removed` counts ports, not calls.
 5. **Soft-delete UPDATE.** `deleted_at = now()`, `status = 'stopped'` (a deleted row never keeps a live status), `deleted_by_steam_id64`, `deletion_backup_marker_id`, `WHERE id = ? AND deleted_at IS NULL`.
 6. **Admins.cfg sync-queue cleanup** (best-effort; needs `ctx.redis`, runs after 5 so the outbox relay's `deleted_at IS NULL` guard is live): mark pending `admins_cfg_sync_outbox` rows relayed, `XGROUP DESTROY events:admins-cfg-sync:<id> config-sync` (ignoring NOGROUP), `UNLINK` the stream (fallback `DEL`), `DEL admins-cfg:status:<id>`. Without `ctx.redis` the phase is skipped.
 
