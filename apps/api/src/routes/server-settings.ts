@@ -1,4 +1,5 @@
 import { serverCredentials, serverSettings, servers } from '@squad/db/schema';
+import { resolveRconHost } from '@squad/shared-config';
 import { serverPatch, serverSettingsUpdate } from '@squad/shared-types';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
@@ -6,7 +7,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { encrypt, serialize } from '../lib/crypto.js';
 import { idParam } from '../lib/id-param.js';
 import { syncLicenseCfg } from '../lib/license-cfg.js';
-import { rconRuleSources } from '../lib/rcon-firewall.js';
+import { planRconFirewall, rconRuleSources } from '../lib/rcon-firewall.js';
 import { requestUser } from '../lib/request-user.js';
 import { hasContainerPortConflict } from '../lib/server-ports.js';
 import { isExternalRuntime } from '../lib/server-runtime.js';
@@ -266,11 +267,11 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
       // --- open new ports, persist, then close old ports ---
       // Order matters: until the DB points at the new ports the old ones must
       // stay open, and a failed `add` must leave host and DB as they were.
-      const { toAdd, toRemove } = ufwRuleChanges(
-        currentSettings,
-        portChange,
+      const { source: rconSource } = await planRconFirewall(
         app.config.PANEL_RCON_SOURCE_CIDR,
+        resolveRconHost(null),
       );
+      const { toAdd, toRemove } = ufwRuleChanges(currentSettings, portChange, rconSource);
       const added: UfwRuleSpec[] = [];
       try {
         for (const rule of toAdd) {

@@ -1,5 +1,6 @@
 import net from 'node:net';
 import { isValidIpOrCidr } from './ip-cidr.js';
+import { type ApiRoute, detectApiRoute } from './rcon-reachability.js';
 
 /**
  * Whether a `PANEL_RCON_SOURCE_CIDR` value is usable as the source of a
@@ -27,4 +28,89 @@ export function isRconSourceCidr(value: string): boolean {
  */
 export function rconRuleSources(source: string | undefined): Array<string | undefined> {
   return source === undefined ? [undefined] : [source, undefined];
+}
+
+/**
+ * The source the panel restricts a server's RCON TCP rule to, and why.
+ * `configured`: `PANEL_RCON_SOURCE_CIDR`. `detected`: the subnet the api connects
+ * from, used when nothing is configured. `local`: the api reaches RCON without
+ * leaving the machine, so no rule is needed. `undetected`: nothing configured
+ * and the route could not be worked out, so no rule is opened.
+ */
+export interface RconFirewallPlan {
+  source?: string;
+  origin: 'configured' | 'detected' | 'local' | 'undetected';
+  /** The route the api connects over, when it was detected. */
+  route?: Extract<ApiRoute, { kind: 'remote' }>;
+  /** What an operator has to fix, when the plan will leave the panel without RCON. */
+  warning?: string;
+}
+
+function ipv4InCidr(cidr: string, address: string): boolean {
+  const [network, prefixText] = cidr.split('/');
+  if (!network || !net.isIPv4(network)) return false;
+  const toNumber = (ip: string) =>
+    ip.split('.').reduce((acc, octet) => acc * 256 + Number(octet), 0);
+  const hostSpan = 2 ** (32 - Number(prefixText ?? 32));
+  return Math.floor(toNumber(network) / hostSpan) === Math.floor(toNumber(address) / hostSpan);
+}
+
+/**
+ * Decides the source for the RCON rule. The api reaches the game servers through
+ * `host.docker.internal`, and the host firewall sees the address of the api's
+ * network that has the default route: the egress network, not the internal `app`
+ * or `data` ones. A configured block that misses that address leaves the panel
+ * without RCON and nothing says why, so it is checked against the detected route
+ * and the plan carries a warning naming the right subnet. With nothing configured
+ * the detected subnet is used.
+ *
+ * @param configured - `PANEL_RCON_SOURCE_CIDR`, if set.
+ * @param rconHost - The host the api dials for RCON (`RCON_HOST_DEFAULT`).
+ * @param detect - Route detection; defaults to the real one.
+ */
+export async function planRconFirewall(
+  configured: string | undefined,
+  rconHost: string,
+  detect: (host: string) => Promise<ApiRoute | undefined> = detectApiRoute,
+): Promise<RconFirewallPlan> {
+  const route = await detect(rconHost);
+  const remote = route?.kind === 'remote' ? route : undefined;
+  if (configured) {
+    if (remote && !ipv4InCidr(configured, remote.address)) {
+      return {
+        source: configured,
+        origin: 'configured',
+        route: remote,
+        warning:
+          `PANEL_RCON_SOURCE_CIDR=${configured} does not contain ${remote.address}, the address the api ` +
+          `connects to ${rconHost} from, so the host firewall drops the panel's RCON connections. ` +
+          `Set PANEL_RCON_SOURCE_CIDR=${remote.subnet}.`,
+      };
+    }
+    return { source: configured, origin: 'configured', ...(remote && { route: remote }) };
+  }
+  if (remote) return { source: remote.subnet, origin: 'detected', route: remote };
+  if (route) return { origin: 'local' };
+  return {
+    origin: 'undetected',
+    warning:
+      `Cannot work out which address the api connects to ${rconHost} from, so no RCON rule is ` +
+      'opened in the firewall. Set PANEL_RCON_SOURCE_CIDR to the subnet of the api container ' +
+      'network that has the default route (the egress network).',
+  };
+}
+
+/**
+ * Logs the outcome of {@link planRconFirewall}: a warning when the panel will be
+ * cut off from RCON, otherwise the source in use.
+ */
+export function logRconFirewallPlan(
+  log: { info: (obj: object, msg: string) => void; warn: (obj: object, msg: string) => void },
+  plan: RconFirewallPlan,
+): void {
+  if (plan.warning) {
+    log.warn({ origin: plan.origin }, plan.warning);
+    return;
+  }
+  log.info({ source: plan.source, origin: plan.origin }, 'RCON firewall source');
 }

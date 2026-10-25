@@ -11,6 +11,11 @@ import {
   makeFakeBridge,
 } from './integration/harness.js';
 
+// The api route to the RCON host comes from the machine the tests run on; the rule the port
+// change opens depends on it, so the #262 cases decide it.
+const reachability = vi.hoisted(() => ({ detectApiRoute: vi.fn() }));
+vi.mock('../src/lib/rcon-reachability.js', () => reachability);
+
 const OWNER_STEAM_ID = 76561198222000001n;
 
 let h: IntegrationHarness;
@@ -507,8 +512,29 @@ describe('PUT /api/v1/servers/:id/settings RCON firewall rule', () => {
     });
   }
 
+  beforeEach(() => {
+    reachability.detectApiRoute.mockReset().mockResolvedValue(undefined);
+  });
+
   afterEach(() => {
     h.app.config.PANEL_RCON_SOURCE_CIDR = undefined;
+  });
+
+  it('opens the new port for the subnet the api connects from when no source is configured', async () => {
+    reachability.detectApiRoute.mockResolvedValue({
+      kind: 'remote',
+      address: '10.231.3.2',
+      subnet: '10.231.3.0/24',
+    });
+
+    const res = await changeRconPort('settings-rcon-detected', 21199);
+
+    expect(res.statusCode).toBe(200);
+    expect(ufwCalls).toEqual([
+      { action: 'add', port: 21199, proto: 'tcp', from: '10.231.3.0/24' },
+      { action: 'remove', port: 21114, proto: 'tcp', from: '10.231.3.0/24' },
+      { action: 'remove', port: 21114, proto: 'tcp', from: undefined },
+    ]);
   });
 
   it('opens the new port for the configured source and closes the old restricted and legacy rules', async () => {

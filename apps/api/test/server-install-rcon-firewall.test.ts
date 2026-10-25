@@ -11,6 +11,16 @@ import {
 // install opens its TCP port in ufw only for the source the panel connects from
 // (PANEL_RCON_SOURCE_CIDR), never for every address.
 
+// The route detection and the port probe talk to the machine the tests run on; the install
+// reacts to their answers, so each test decides them.
+const reachability = vi.hoisted(() => ({
+  detectApiRoute: vi.fn(),
+  probeTcpPort: vi.fn(),
+}));
+vi.mock('../src/lib/rcon-reachability.js', () => reachability);
+
+const EGRESS_ROUTE = { kind: 'remote', address: '10.231.3.2', subnet: '10.231.3.0/24' } as const;
+
 // The sidecar relaunch writes real files under /run; keep install tests off
 // the host's runtime dir (see server-install-configs.test.ts).
 vi.mock('../src/lib/rnsquadjs.js', async (importOriginal) => ({
@@ -102,6 +112,8 @@ beforeEach(async () => {
   });
   await h.redis.del('depot:updating');
   h.app.config.PANEL_RCON_SOURCE_CIDR = undefined;
+  reachability.detectApiRoute.mockReset().mockResolvedValue(undefined);
+  reachability.probeTcpPort.mockReset().mockResolvedValue('reachable');
 });
 
 describe('POST /api/v1/servers/:id/install firewall rules', () => {
@@ -140,5 +152,63 @@ describe('POST /api/v1/servers/:id/install firewall rules', () => {
         l.step === 'ufw' && l.stream === 'stderr' && l.message.includes('PANEL_RCON_SOURCE_CIDR'),
     );
     expect(warning).toBeDefined();
+  });
+  it('uses the subnet the api connects from when the source is not configured', async () => {
+    reachability.detectApiRoute.mockResolvedValue(EGRESS_ROUTE);
+
+    const { ports, lines } = await installServer();
+
+    const rcon = ufwCalls.filter((c) => c.action === 'add' && c.proto === 'tcp');
+    expect(rcon).toHaveLength(1);
+    expect(rcon[0]).toMatchObject({ port: ports.rcon, from: '10.231.3.0/24' });
+    expect(lines.some((l) => l.step === 'ufw' && l.message.includes('from 10.231.3.0/24'))).toBe(
+      true,
+    );
+    expect(lines.some((l) => l.stream === 'stderr' && l.step === 'ufw')).toBe(false);
+  });
+
+  it('opens no rule and no warning when the api reaches RCON without leaving the machine', async () => {
+    reachability.detectApiRoute.mockResolvedValue({ kind: 'local' });
+
+    const { lines } = await installServer();
+
+    expect(ufwCalls.filter((c) => c.proto === 'tcp')).toEqual([]);
+    expect(lines.some((l) => l.step === 'ufw' && l.stream === 'stderr')).toBe(false);
+  });
+
+  it('warns, naming the right subnet, when the configured source misses the api address', async () => {
+    h.app.config.PANEL_RCON_SOURCE_CIDR = '10.231.1.0/24';
+    reachability.detectApiRoute.mockResolvedValue(EGRESS_ROUTE);
+
+    const { lines } = await installServer();
+
+    expect(ufwCalls.find((c) => c.proto === 'tcp')?.from).toBe('10.231.1.0/24');
+    const warning = lines.find((l) => l.step === 'ufw' && l.stream === 'stderr');
+    expect(warning?.message).toContain('PANEL_RCON_SOURCE_CIDR=10.231.3.0/24');
+    expect(warning?.message).toContain('10.231.3.2');
+  });
+
+  it('reports that RCON is reachable after the rule is in place', async () => {
+    h.app.config.PANEL_RCON_SOURCE_CIDR = '172.18.0.0/16';
+
+    const { ports, lines } = await installServer();
+
+    expect(reachability.probeTcpPort).toHaveBeenCalledWith(expect.any(String), ports.rcon);
+    const line = lines.find((l) => l.message.includes(`tcp/${ports.rcon} reachable`));
+    expect(line?.stream).toBe('stdout');
+  });
+
+  it('says the firewall drops the api connections when the RCON port is filtered', async () => {
+    h.app.config.PANEL_RCON_SOURCE_CIDR = '10.231.1.0/24';
+    reachability.detectApiRoute.mockResolvedValue(EGRESS_ROUTE);
+    reachability.probeTcpPort.mockResolvedValue('filtered');
+
+    const { ports, lines } = await installServer();
+
+    const line = lines.find((l) => l.stream === 'stderr' && l.message.includes('did not answer'));
+    expect(line?.message).toContain(`tcp/${ports.rcon}`);
+    expect(line?.message).toContain('10.231.3.2');
+    expect(line?.message).toContain('PANEL_RCON_SOURCE_CIDR=10.231.3.0/24');
+    expect(lines.some((l) => l.step === 'done')).toBe(true);
   });
 });

@@ -12,6 +12,7 @@ import {
   DEPOT_VOLUME_NAME,
   PANEL_CONFIGS_ROOT,
   PANEL_SAVED_ROOT,
+  resolveRconHost,
   SERVER_IMAGE,
 } from '@squad/shared-config';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
@@ -22,6 +23,8 @@ import { type AdminsCfgSyncEvent, publishAdminsCfgSyncForServer } from '../lib/a
 import { writeAuditEntry } from '../lib/audit.js';
 import { maskConfigSecrets } from '../lib/config-secrets.js';
 import { decryptString, deserialize } from '../lib/crypto.js';
+import { planRconFirewall, type RconFirewallPlan } from '../lib/rcon-firewall.js';
+import { probeTcpPort } from '../lib/rcon-reachability.js';
 import { requestUser } from '../lib/request-user.js';
 import { relaunchSidecar } from '../lib/rnsquadjs.js';
 import { sha256 } from '../lib/server-configs/common.js';
@@ -211,6 +214,40 @@ export async function markServerRunningAndEnqueue(
   });
 }
 
+/**
+ * Tells the install log whether the api can reach the new server's RCON port
+ * through the host firewall. The game is not listening yet, so a refusal means
+ * the packets got through; silence means the firewall dropped them, which is
+ * what a source that misses the api's address looks like (#262).
+ */
+async function reportRconReachability(
+  emit: (step: string, message: string, stream?: 'stdout' | 'stderr') => void,
+  rconHost: string,
+  rconPort: number,
+  plan: RconFirewallPlan,
+): Promise<void> {
+  const probe = await probeTcpPort(rconHost, rconPort);
+  if (probe === 'reachable') {
+    emit('ufw', `tcp/${rconPort} reachable from the api on ${rconHost}`, 'stdout');
+    return;
+  }
+  if (probe === 'unreachable') {
+    emit('ufw', `tcp/${rconPort} on ${rconHost} is unreachable from the api (no route)`, 'stderr');
+    return;
+  }
+  const from = plan.route
+    ? ` The api connects from ${plan.route.address} (${plan.route.subnet}).`
+    : '';
+  const fix = plan.route ? ` Set PANEL_RCON_SOURCE_CIDR=${plan.route.subnet}.` : '';
+  emit(
+    'ufw',
+    `tcp/${rconPort} on ${rconHost} did not answer: the host firewall drops the api's connections, ` +
+      `so the panel cannot use RCON on this server.${from}${fix} ` +
+      "Then change the server's RCON port to open the rule again.",
+    'stderr',
+  );
+}
+
 async function runInstall(
   app: FastifyInstance,
   serverId: string,
@@ -258,17 +295,20 @@ async function runInstall(
     payload: { seededCount, durationMs: Date.now() - seedT0 },
   });
 
-  const rconSource = app.config.PANEL_RCON_SOURCE_CIDR;
+  const rconHost = resolveRconHost(null);
+  const rconPlan = await planRconFirewall(app.config.PANEL_RCON_SOURCE_CIDR, rconHost);
+  const rconSource = rconPlan.source;
   emit(
     'ufw',
     `allow udp ${settings.gamePort}, udp ${settings.queryPort}, udp ${settings.beaconPort}` +
       (rconSource ? `, tcp ${settings.rconPort} from ${rconSource}` : ''),
   );
-  if (!rconSource) {
+  if (rconPlan.warning) emit('ufw', rconPlan.warning, 'stderr');
+  if (rconPlan.origin === 'local') {
     emit(
       'ufw',
-      `tcp/${settings.rconPort} not opened in ufw: PANEL_RCON_SOURCE_CIDR is not set, so a default-deny firewall blocks the panel from RCON`,
-      'stderr',
+      `tcp/${settings.rconPort} needs no ufw rule: the api reaches RCON on ${rconHost} without leaving the machine`,
+      'stdout',
     );
   }
   const firewallRules: Array<{
@@ -323,6 +363,8 @@ async function runInstall(
       });
     }
   }
+
+  await reportRconReachability(emit, rconHost, settings.rconPort, rconPlan);
 
   // Every Squad container mounts the one shared depot volume. A depot
   // update may have started after the request-time check; booting now would
