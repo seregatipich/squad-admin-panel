@@ -147,6 +147,13 @@ describeIfDb('migration 0164 drop_economy', () => {
       await expect(
         sql`UPDATE player_stat_periods SET boost_seconds = -1 WHERE player_id = ${player.id}`,
       ).rejects.toThrow(/player_stat_periods_boost_seconds_chk/);
+
+      // The documented step before a rollback to release 1, whose SELECTs still name the column.
+      await sql`
+        ALTER TABLE scheduled_tasks ADD COLUMN IF NOT EXISTS rotation_index integer NOT NULL DEFAULT 0`;
+      expect(
+        await sql`SELECT rotation_index FROM scheduled_tasks WHERE id = ${restart.id}`,
+      ).toEqual([{ rotation_index: 0 }]);
     } finally {
       await sql.end({ timeout: 5 }).catch(() => undefined);
       await isolated.drop();
