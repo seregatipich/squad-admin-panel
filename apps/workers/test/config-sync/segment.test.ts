@@ -48,15 +48,16 @@ describe('buildManagedSegment — clan priority (CLAN-4)', () => {
     expect(withEmpty.hash).toBe(withoutField.hash);
   });
 
-  it('skips the synthetic Group= line when a real role is already named ClanPriority, but still emits Admin lines', () => {
+  it('keeps the reserve-only Group= line when a legacy role is named ClanPriority', () => {
     const out = buildManagedSegment({
-      roles: [{ name: 'ClanPriority', squadPermissions: ['reserve', 'cameraman'] }],
+      roles: [{ name: 'ClanPriority', squadPermissions: ['ban', 'cameraman'] }],
       admins: [],
       clanPriority: [{ eosId: '0002c30386d9414e8e15c66eb3dbf70c', clanName: 'Альфа' }],
     });
     const groupLines = out.body.split('\r\n').filter((l) => l.startsWith('Group='));
-    expect(groupLines).toEqual(['Group=ClanPriority:cameraman,reserve']);
+    expect(groupLines).toEqual(['Group=ClanPriority:reserve']);
     expect(out.body).toContain('Admin=0002c30386d9414e8e15c66eb3dbf70c:ClanPriority // clan:Альфа');
+    expect(out.body).not.toContain('ban');
     expect(out.groupsCount).toBe(1);
     expect(out.adminsCount).toBe(1);
   });

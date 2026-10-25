@@ -263,9 +263,7 @@ export async function loadEffectiveAdmins(
       eosId: entry.eosId,
       ...toIdentity(holderByEos.get(entry.eosId)),
       role: CLAN_PRIORITY_GROUP_NAME,
-      permissions: listedRoles.has(CLAN_PRIORITY_GROUP_NAME)
-        ? (permissionsByRole.get(CLAN_PRIORITY_GROUP_NAME) ?? [])
-        : [CLAN_PRIORITY_PERMISSION],
+      permissions: [CLAN_PRIORITY_PERMISSION],
       comment: `clan:${entry.clanName}`,
       source: 'clan_priority',
       inList: true,
