@@ -334,7 +334,7 @@ describe('a numeric expires_at that is not a storable unix-seconds date', () => 
     expect(result.rejected).toHaveLength(1);
   });
 
-  describe('a digit-only string expires_at is read like the number (as the CSV adapter does)', () => {
+  describe('a digits-only string expires_at is rejected in JSON, where a number is written as a number; a CSV cell is text and stays unix seconds', () => {
     const jsonBody = (expires: string) =>
       JSON.stringify([
         { steam_id64: STEAM, expires_at: expires },
@@ -358,7 +358,10 @@ describe('a numeric expires_at that is not a storable unix-seconds date', () => 
       ['json_generic', jsonBody(' 1893456000000 ')],
       ['json_generic', jsonBody('253402300800')],
       ['battlemetrics_json', bmBody('1893456000000')],
-    ])('%s: out-of-range digits are rejected, not read as a permanent ban', (format, text) => {
+      ['json_generic', jsonBody('1893456000')],
+      ['json_generic', jsonBody(' 1893456000 ')],
+      ['battlemetrics_json', bmBody('1893456000')],
+    ])('%s: a numeric string is rejected, not read as a permanent ban', (format, text) => {
       const result = parseBanList(format, text);
 
       expect(result.records.map((record) => record.steamId64)).toEqual([GOOD_STEAM]);
@@ -367,26 +370,26 @@ describe('a numeric expires_at that is not a storable unix-seconds date', () => 
         {
           steamId64: STEAM,
           eosId: null,
-          rejection: expect.stringMatching(/^expires_at .* outside the years 1 to 9999/),
+          rejection: expect.stringMatching(
+            /^expires_at ".*" is a numeric string, which is not accepted/,
+          ),
         },
       ]);
     });
 
-    it('names the string in the rejection, trimmed', () => {
+    it('names the string in the rejection, trimmed, and says to write a JSON number', () => {
       const { rejected } = parseJsonGeneric(jsonBody(' 1893456000000 '));
       expect(rejected[0]?.rejection).toBe(
-        'expires_at 1893456000000 is outside the years 1 to 9999 as unix seconds',
+        'expires_at "1893456000000" is a numeric string, which is not accepted; write unix seconds as a JSON number',
       );
     });
 
-    it('reads in-range digits as unix seconds instead of as a permanent ban', () => {
+    it('reads the same digits written as a JSON number as unix seconds', () => {
       const json = parseJsonGeneric(
-        JSON.stringify([{ steam_id64: STEAM, expires_at: '1893456000' }]),
+        JSON.stringify([{ steam_id64: STEAM, expires_at: 1_893_456_000 }]),
       );
       expect(json.rejected).toEqual([]);
       expect(json.records[0]?.expiresAt).toEqual(new Date(1_893_456_000 * 1000));
-      const bm = parseBattlemetrics(bmBody('1893456000'));
-      expect(bm.records[0]?.expiresAt).toEqual(new Date(1_893_456_000 * 1000));
     });
 
     it('keeps reading a date string as a date', () => {
@@ -398,7 +401,7 @@ describe('a numeric expires_at that is not a storable unix-seconds date', () => 
       ]);
     });
 
-    it('keeps the CSV reading: digits are seconds, out of range is rejected', () => {
+    it('keeps the CSV reading: a digits cell is seconds, out of range is rejected', () => {
       const csv = parseCsv(
         `steam,issued,exp\n${STEAM},,1893456000000\n${GOOD_STEAM},,1893456000`,
         csvConfig,
@@ -407,12 +410,12 @@ describe('a numeric expires_at that is not a storable unix-seconds date', () => 
       expect(csv.records[0]?.expiresAt).toEqual(new Date(1_893_456_000 * 1000));
     });
 
-    describe('a short digits-only string is a sentinel or a typo, not unix seconds (only 100000000 and above are)', () => {
-      const readJson = (expires: string) =>
+    describe('a short number is a sentinel or a typo, not unix seconds (only 100000000 and above are)', () => {
+      const readJson = (expires: string | number) =>
         parseJsonGeneric(JSON.stringify([{ steam_id64: STEAM, expires_at: expires }]));
 
-      it('rejects "2030" instead of reading it as the year 2030 or as 1970', () => {
-        const result = readJson('2030');
+      it('rejects 2030 instead of reading it as the year 2030 or as 1970', () => {
+        const result = readJson(2030);
         expect(result.records).toEqual([]);
         expect(result.rejected).toHaveLength(1);
       });
@@ -427,33 +430,34 @@ describe('a numeric expires_at that is not a storable unix-seconds date', () => 
         'rejects the "never" sentinel %j instead of reading 1970',
         (sentinel) => {
           expect(readExpiry(sentinel)).toMatchObject({ rejected: true });
-          expect(readJson(String(sentinel)).records).toEqual([]);
+          expect(readJson(sentinel).records).toEqual([]);
         },
       );
 
-      it('names the minimum in the rejection of a short digits-only string', () => {
-        expect(readJson('12345678').rejected[0]?.rejection).toBe(
+      it('names the minimum in the rejection of a short number', () => {
+        expect(readJson(12_345_678).rejected[0]?.rejection).toBe(
           'expires_at 12345678 is below 100000000 unix seconds; leave it empty for a permanent ban',
         );
       });
 
-      it('reads 9 and 10 digits as unix seconds', () => {
-        expect(readExpiry('999999999')).toEqual({
-          rejected: false,
-          expiresAt: new Date('2001-09-09T01:46:39.000Z'),
-        });
-        expect(readExpiry('100000000')).toEqual({
-          rejected: false,
-          expiresAt: new Date('1973-03-03T09:46:40.000Z'),
-        });
-        expect(readExpiry('9999999999')).toEqual({
-          rejected: false,
-          expiresAt: new Date('2286-11-20T17:46:39.000Z'),
-        });
+      it('reads a 9 or 10 digit number as unix seconds, and the same CSV cell', () => {
+        const cell = { digitsAreUnixSeconds: true };
+        for (const [digits, iso] of [
+          [999_999_999, '2001-09-09T01:46:39.000Z'],
+          [100_000_000, '1973-03-03T09:46:40.000Z'],
+          [9_999_999_999, '2286-11-20T17:46:39.000Z'],
+        ] as const) {
+          const expected = { rejected: false, expiresAt: new Date(iso) };
+          expect(readExpiry(digits)).toEqual(expected);
+          expect(readExpiry(String(digits), cell)).toEqual(expected);
+        }
       });
 
-      it('rejects 13 digits, a millisecond epoch', () => {
-        expect(readExpiry('1893456000000')).toMatchObject({ rejected: true });
+      it('rejects 13 digits, a millisecond epoch, as a number and as a CSV cell', () => {
+        expect(readExpiry(1_893_456_000_000)).toMatchObject({ rejected: true });
+        expect(readExpiry('1893456000000', { digitsAreUnixSeconds: true })).toMatchObject({
+          rejected: true,
+        });
       });
 
       it('rejects the same short cell in CSV, which used to be read as 1970', () => {
@@ -465,10 +469,14 @@ describe('a numeric expires_at that is not a storable unix-seconds date', () => 
 
     it('caps the digits quoted in a rejection so a pathological value cannot bloat the log', () => {
       const digits = '9'.repeat(100);
-      const result = parseJsonGeneric(JSON.stringify([{ steam_id64: STEAM, expires_at: digits }]));
-      const reason = `expires_at ${'9'.repeat(40)} is outside the years 1 to 9999 as unix seconds`;
-      expect(result.rejected[0]?.rejection).toBe(reason);
-      expect(result.rejected[0]?.rejection).toHaveLength(reason.length);
+      const json = parseJsonGeneric(JSON.stringify([{ steam_id64: STEAM, expires_at: digits }]));
+      expect(json.rejected[0]?.rejection).toBe(
+        `expires_at "${'9'.repeat(40)}" is a numeric string, which is not accepted; write unix seconds as a JSON number`,
+      );
+      const csv = parseCsv(`steam,issued,exp\n${STEAM},,${digits}`, csvConfig);
+      expect(csv.rejected[0]?.rejection).toBe(
+        `expires_at ${'9'.repeat(40)} is outside the years 1 to 9999 as unix seconds`,
+      );
     });
   });
 
@@ -501,7 +509,16 @@ describe('a numeric expires_at that is not a storable unix-seconds date', () => 
           },
         ],
       });
-    const unreadable: unknown[] = ['never', '2026-13-45', '31.12.2026', true, false, {}, []];
+    const unreadable: unknown[] = [
+      'never',
+      '2026-13-45',
+      '31.12.2026',
+      '1893456000',
+      true,
+      false,
+      {},
+      [],
+    ];
 
     it.each(
       unreadable.flatMap((value) => [
@@ -519,13 +536,15 @@ describe('a numeric expires_at that is not a storable unix-seconds date', () => 
           {
             steamId64: STEAM,
             eosId: null,
-            rejection: expect.stringMatching(/^expires_at .* is not a readable date$/),
+            rejection: expect.stringMatching(
+              /^expires_at .* (is not a readable date|is a numeric string, which is not accepted.*)$/,
+            ),
           },
         ]);
       },
     );
 
-    it.each(['never', '2026-13-45', '31.12.2026', 'Permanent 1'])(
+    it.each(['never', '2026-13-45', '31.12.2026', 'Permanent 1', 'true', '{}'])(
       'csv: the cell "%s" is rejected, counted as skipped and not stored as permanent',
       (cell) => {
         const result = parseCsv(
