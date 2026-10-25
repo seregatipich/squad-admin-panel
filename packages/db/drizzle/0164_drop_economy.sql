@@ -1,10 +1,11 @@
 -- Drop the retired bonus economy and the broadcast-only scheduled-task schema (issue #254, release 2
 -- of 2 after #252 and #253).
 --
--- Safe for the previous release: 0163 (#252) took `players.bonus_balance`,
--- `roles.can_manage_economy` and `player_stat_periods.bonus_points` out of the Drizzle schema, and
--- that release neither reads nor writes the economy tables, `scheduled_tasks.rotation_index` or
--- `broadcast` task rows (#253 stopped accepting, listing and running them). Nothing dropped here is
+-- The previous release: 0163 (#252) took `players.bonus_balance`, `roles.can_manage_economy` and
+-- `player_stat_periods.bonus_points` out of the Drizzle schema, and that release neither reads nor
+-- writes the economy tables or `broadcast` task rows (#253 stopped accepting, listing and running
+-- them). It still names `scheduled_tasks.rotation_index` in its SELECTs, so a rollback to it must
+-- re-add that column first (docs/operations/migrations.md, 0164). Nothing dropped here is
 -- restorable by a rollback; restore the `pg_dump` taken before the deploy to get it back.
 --
 -- No `migration-lint: allow` marker: the file builds no index, rewrites no row of a large table and
