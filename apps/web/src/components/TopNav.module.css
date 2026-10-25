@@ -1,0 +1,134 @@
+/*
+ * The top bar as drawn in the approved player-profile mockup: a 41 px strip on the page
+ * background, 13 px Geist items with 15 px icons, the current section framed in green.
+ * Colours are the mockup's tokens (bg #0B0C0B, border #1B1E1B, text #C9CEC5 / #9AA096).
+ */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: #0b0c0b;
+  border-bottom: 1px solid #1b1e1b;
+  font-family: "Geist Variable", system-ui, sans-serif;
+}
+.inner {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 24px;
+}
+.row {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 0 -10px;
+  padding: 0;
+  list-style: none;
+}
+.nv {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: none;
+  color: #c9cec5;
+  font:
+    500 13px "Geist Variable",
+    system-ui,
+    sans-serif;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+.nv:hover {
+  background: #151815;
+  color: #ffffff;
+}
+.nv svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+.nvOn,
+.nvOn:hover {
+  border-color: #4a5a36;
+  background: #151a12;
+  color: #ffffff;
+}
+.chev {
+  width: 12px;
+  height: 12px;
+  color: #9aa096;
+}
+.nv .chev {
+  width: 12px;
+  height: 12px;
+}
+.tools {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+}
+.search {
+  flex: 0 1 240px;
+  justify-content: space-between;
+  border-color: #2a2e2a;
+  color: #9aa096;
+}
+.searchLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.search svg {
+  width: 14px;
+  height: 14px;
+}
+.kbd {
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid #2a2e2a;
+  font:
+    400 13px "Geist Mono Variable",
+    ui-monospace,
+    monospace;
+}
+.avatar {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+}
+@media (max-width: 1023px) {
+  .search {
+    flex: 0 0 auto;
+  }
+  .searchLabel span,
+  .kbd {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .bar {
+    position: static;
+  }
+  .inner {
+    padding: 6px 12px;
+  }
+}
+@media (max-width: 639px) {
+  .userName {
+    display: none;
+  }
+}

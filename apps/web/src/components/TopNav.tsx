@@ -2,9 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { logout } from '@/components/LogoutButton';
-import { KeyIcon, LogoutIcon, SearchIcon, UserIcon } from '@/components/ui/icons';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
+import { ChevronDownIcon, KeyIcon, LogoutIcon, SearchIcon, UserIcon } from '@/components/ui/icons';
 import { Menu, type MenuItem } from '@/components/ui/Menu';
 import { navGroupIcon, navPageIcon } from '@/components/ui/nav-icons';
 import { t } from '@/i18n/translate';
@@ -13,6 +15,7 @@ import { activeNavGroupLabel, isNavHrefActive, type NavGroup, type NavItem } fro
 import { fitNavEntries } from '@/lib/nav-overflow';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
+import styles from './TopNav.module.css';
 
 /** Filters an item's own gates, and — for a menu column — its children's too. */
 function visibleFor(item: NavItem, permissions: string[], economyEnabled: boolean): NavItem | null {
@@ -83,6 +86,21 @@ function PendingBadge({ count, label }: { count: number; label: string }) {
     >
       {count > 99 ? '99+' : count}
     </span>
+  );
+}
+
+/** Class of a bar entry in the mockup style; the current section gets the green frame. */
+function navClass(active: boolean): string {
+  return active ? `${styles.nv} ${styles.nvOn}` : (styles.nv ?? '');
+}
+
+/** The dropdown cue drawn after a menu trigger's label (bare triggers draw none themselves). */
+function MenuLabel({ children }: { children: ReactNode }) {
+  return (
+    <>
+      {children}
+      <ChevronDownIcon className={styles.chev} />
+    </>
   );
 }
 
@@ -298,28 +316,21 @@ export function TopNav({
   );
 
   return (
-    <nav
-      aria-label={t('nav.mainNav')}
-      className="sticky top-0 z-40 border-b border-line bg-surface"
-    >
-      <div className="flex h-14 items-center gap-2 px-2 sm:h-[60px] sm:gap-4 sm:px-5">
+    <nav aria-label={t('nav.mainNav')} className={styles.bar}>
+      <div className={styles.inner}>
         {/* Прокрутки здесь нет намеренно: пункт, уехавший за край, недостижим,
             и единственным намёком на него служила полоска прокрутки. Всё, что
             не поместилось, уходит в меню «Ещё» ниже. */}
-        <ul ref={rowRef} className="flex min-w-0 flex-1 items-center justify-center gap-1">
+        <ul ref={rowRef} className={styles.row}>
           {inBar.map((entry) =>
             entry.kind === 'link' ? (
               <li key={entry.key}>
                 <Link
                   href={entry.item.href ?? '#'}
                   aria-current={isNavHrefActive(pathname, entry.item.href) ? 'page' : undefined}
-                  className={`flex h-10 items-center gap-2 whitespace-nowrap rounded-ctl px-4 text-sm font-medium no-underline transition-colors duration-150 ${
-                    isNavHrefActive(pathname, entry.item.href)
-                      ? 'bg-raised text-ink shadow-[inset_2px_0_0_var(--color-accent)]'
-                      : 'text-ink-2 hover:bg-raised/60 hover:text-ink'
-                  }`}
+                  className={navClass(isNavHrefActive(pathname, entry.item.href))}
                 >
-                  {navPageIcon(entry.item.href, 'size-[18px]')}
+                  {navPageIcon(entry.item.href)}
                   {entry.item.labelKey ? t(entry.item.labelKey) : entry.item.label}
                 </Link>
               </li>
@@ -334,9 +345,12 @@ export function TopNav({
               >
                 <Menu
                   trigger={{
-                    label: entry.label,
+                    label: <MenuLabel>{entry.label}</MenuLabel>,
                     icon: navGroupIcon(entry.groupLabel),
                     active: activeGroup === entry.groupLabel,
+                    className: navClass(
+                      activeGroup === entry.groupLabel || open === entry.groupLabel,
+                    ),
                     badge:
                       open !== entry.groupLabel &&
                       pendingReports > 0 &&
@@ -371,8 +385,9 @@ export function TopNav({
             <Menu
               align="end"
               trigger={{
-                label: t('nav.more'),
+                label: <MenuLabel>{t('nav.more')}</MenuLabel>,
                 active: overflowHasActive,
+                className: navClass(overflowHasActive || open === OVERFLOW_KEY),
                 badge: overflowHasBadge ? (
                   <PendingBadge
                     count={pendingReports}
@@ -388,18 +403,18 @@ export function TopNav({
           </li>
         </ul>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+        <div className={styles.tools}>
           <button
             type="button"
             onClick={openCommandPalette}
             aria-label={t('nav.search')}
-            className="flex h-10 w-[300px] items-center gap-2.5 rounded-ctl border border-line-2 bg-bg px-3 text-sm text-ink-3 transition-colors duration-150 hover:border-accent/60 max-xl:w-[220px] max-lg:w-10 max-lg:justify-center max-lg:px-0"
+            className={`${styles.nv} ${styles.search}`}
           >
-            <SearchIcon className="size-4" />
-            <span className="max-lg:hidden">{t('nav.search')}</span>
-            <kbd className="ml-auto rounded border border-line-2 px-1 font-mono text-2xs max-lg:hidden">
-              ⌘K
-            </kbd>
+            <span className={styles.searchLabel}>
+              <SearchIcon />
+              <span>{t('nav.search')}</span>
+            </span>
+            <kbd className={styles.kbd}>⌘K</kbd>
           </button>
 
           <UserMenu displayName={displayName} />
@@ -438,16 +453,15 @@ function UserMenu({ displayName }: { displayName: string }) {
       trigger={{
         // The visible text is the user's name; WCAG 2.5.3 wants it inside the accessible name.
         ariaLabel: `${t('nav.userMenu')}: ${displayName}`,
+        className: navClass(open),
         label: (
-          <span className="flex items-center gap-2">
-            <span
-              aria-hidden
-              className={`grid size-7 place-items-center rounded-ctl font-mono text-sm font-semibold text-bg ${avatarColor(displayName)}`}
-            >
+          <>
+            <span aria-hidden className={`${styles.avatar} ${avatarColor(displayName)}`}>
               {displayName.slice(0, 1).toUpperCase()}
             </span>
-            <span className="font-medium max-sm:hidden">{displayName}</span>
-          </span>
+            <span className={styles.userName}>{displayName}</span>
+            <ChevronDownIcon className={styles.chev} />
+          </>
         ),
       }}
       items={[
