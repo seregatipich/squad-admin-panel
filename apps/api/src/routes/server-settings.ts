@@ -275,8 +275,11 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
       const added: UfwRuleSpec[] = [];
       try {
         for (const rule of toAdd) {
+          // A restricted add also removes the unrestricted rule and fails when that removal
+          // fails, after the restricted rule is already in place; it must be rolled back too.
+          if (rule.from) added.push(rule);
           await app.bridge.ufwRule({ action: 'add', ...rule });
-          added.push(rule);
+          if (!rule.from) added.push(rule);
         }
       } catch (err) {
         for (const rule of added) {

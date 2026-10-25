@@ -170,10 +170,13 @@ describe('POST /api/v1/servers/:id/install firewall rules', () => {
   it('opens no rule and no warning when the api reaches RCON without leaving the machine', async () => {
     reachability.detectApiRoute.mockResolvedValue({ kind: 'local' });
 
-    const { lines } = await installServer();
+    const { ports, lines } = await installServer();
 
     expect(ufwCalls.filter((c) => c.proto === 'tcp')).toEqual([]);
     expect(lines.some((l) => l.step === 'ufw' && l.stream === 'stderr')).toBe(false);
+    const note = lines.find((l) => l.step === 'ufw' && l.message.includes('needs no ufw rule'));
+    expect(note?.message).toContain(`tcp/${ports.rcon}`);
+    expect(note?.stream).toBe('stdout');
   });
 
   it('warns, naming the right subnet, when the configured source misses the api address', async () => {
