@@ -400,6 +400,144 @@ describeIfDb('self-inflicted rows flagged as teamkills (#195)', () => {
   });
 });
 
+// Squad logs `ActualDamage` for splash on teammates and for self-inflicted damage, and the store
+// flags the former `is_teamkill`. Neither is damage dealt to the enemy (#271).
+describeIfDb('team and self damage in the dossier aggregates (#271)', () => {
+  const teamDamage = (overrides: Partial<DossierCombatEvent> = {}) =>
+    death({
+      eventType: 'damage',
+      damage: 100,
+      victimPlayerId: EOS_ONLY,
+      isTeamkill: true,
+      ...overrides,
+    });
+  const selfDamage = (overrides: Partial<DossierCombatEvent> = {}) =>
+    death({ eventType: 'damage', damage: 50, victimPlayerId: ATTACKER, ...overrides });
+
+  it('leaves no weapon row when only team and self damage is folded', async () => {
+    await ingest(teamDamage({ attackerVehicle: 'BTR82A' }));
+    await ingest(selfDamage({ occurredAt: new Date(monthStart.getTime() + 2000) }));
+
+    expect(await sql`SELECT 1 FROM player_weapon_stats WHERE player_id = ${ATTACKER}`).toHaveLength(
+      0,
+    );
+    expect(
+      await sql`SELECT 1 FROM player_vehicle_stats WHERE player_id = ${ATTACKER}`,
+    ).toHaveLength(0);
+  });
+
+  it('counts only enemy damage when team, self and enemy damage are mixed', async () => {
+    await ingest(death({ eventType: 'damage', damage: 40, victimPlayerId: EOS_ONLY }));
+    await ingest(teamDamage({ occurredAt: new Date(monthStart.getTime() + 2000) }));
+    await ingest(selfDamage({ occurredAt: new Date(monthStart.getTime() + 3000) }));
+
+    const [row] = await sql<{ shots_events: number; damage: string }[]>`
+      SELECT shots_events, damage FROM player_weapon_stats
+      WHERE player_id = ${ATTACKER} AND weapon = 'BP_AK74'`;
+    expect([row?.shots_events, Number(row?.damage)]).toEqual([1, 40]);
+  });
+
+  it('applies the same rule to a batch', async () => {
+    await insertCombatEvent(sql, teamDamage());
+    await insertCombatEvent(sql, selfDamage());
+    await applyCombatEventsToDossier(sql, [teamDamage(), selfDamage()]);
+
+    expect(await sql`SELECT 1 FROM player_weapon_stats WHERE player_id = ${ATTACKER}`).toHaveLength(
+      0,
+    );
+  });
+
+  it('reports no drift and rebuilds the same aggregates in every path', async () => {
+    await ingest(
+      death({
+        eventType: 'damage',
+        damage: 40,
+        attackerVehicle: 'BTR82A',
+        victimPlayerId: EOS_ONLY,
+      }),
+    );
+    await ingest(
+      teamDamage({ attackerVehicle: 'MTLB', occurredAt: new Date(monthStart.getTime() + 2000) }),
+    );
+    await ingest(
+      selfDamage({
+        attackerVehicle: 'MTLB',
+        weapon: 'BP_M4',
+        occurredAt: new Date(monthStart.getTime() + 3000),
+      }),
+    );
+
+    expect((await reconcileDossierAggregates(sql)).discrepancies.total).toBe(0);
+    expect(
+      (await reconcileDossierAggregates(sql, { windowHours: 24 * 62 })).discrepancies.total,
+    ).toBe(0);
+
+    await reconcileDossierAggregates(sql, { repair: true });
+    const weapons = await sql<{ weapon: string; shots_events: number; damage: string }[]>`
+      SELECT weapon, shots_events, damage FROM player_weapon_stats WHERE player_id = ${ATTACKER}`;
+    expect(weapons.map((r) => [r.weapon, r.shots_events, Number(r.damage)])).toEqual([
+      ['BP_AK74', 1, 40],
+    ]);
+    const [vehicle] = await sql<{ damage: string }[]>`
+      SELECT damage FROM player_vehicle_stats WHERE player_id = ${ATTACKER}`;
+    expect(Number(vehicle?.damage)).toBe(40);
+    expect((await reconcileDossierAggregates(sql)).discrepancies.total).toBe(0);
+  });
+});
+
+describeIfDb('repairing team and self damage rows left in combat_events (#271)', () => {
+  it('rebuilds only the enemy damage when the aggregates never saw the events', async () => {
+    const at = (offset: number) => new Date(monthStart.getTime() + offset);
+    await insertCombatEvent(
+      sql,
+      death({
+        eventType: 'damage',
+        damage: 40,
+        attackerVehicle: 'BTR82A',
+        victimPlayerId: EOS_ONLY,
+      }),
+    );
+    await insertCombatEvent(
+      sql,
+      death({
+        eventType: 'damage',
+        damage: 100,
+        attackerVehicle: 'BTR82A',
+        victimPlayerId: EOS_ONLY,
+        isTeamkill: true,
+        occurredAt: at(2000),
+      }),
+    );
+    await insertCombatEvent(
+      sql,
+      death({
+        eventType: 'damage',
+        damage: 50,
+        weapon: 'BP_M4',
+        attackerVehicle: 'BTR82A',
+        victimPlayerId: ATTACKER,
+        occurredAt: at(3000),
+      }),
+    );
+
+    const report = await reconcileDossierAggregates(sql);
+    expect(report.discrepancies.weaponStats).toBe(1);
+    expect(report.discrepancies.vehicleStats).toBe(1);
+
+    await reconcileDossierAggregates(sql, { repair: true });
+
+    const weapons = await sql<{ weapon: string; shots_events: number; damage: string }[]>`
+      SELECT weapon, shots_events, damage FROM player_weapon_stats WHERE player_id = ${ATTACKER}`;
+    expect(weapons.map((r) => [r.weapon, r.shots_events, Number(r.damage)])).toEqual([
+      ['BP_AK74', 1, 40],
+    ]);
+    const [vehicle] = await sql<{ damage: string }[]>`
+      SELECT damage FROM player_vehicle_stats WHERE player_id = ${ATTACKER}`;
+    expect(Number(vehicle?.damage)).toBe(40);
+    expect((await reconcileDossierAggregates(sql)).discrepancies.total).toBe(0);
+  });
+});
+
 describeIfDb('reconcileDossierAggregates', () => {
   it('reports no drift when incremental aggregates match combat_events', async () => {
     await ingest(death({ occurredAt: new Date(monthStart.getTime() + 1000) }));

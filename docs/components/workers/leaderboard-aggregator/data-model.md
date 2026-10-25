@@ -15,7 +15,7 @@ Since #252 the economy is gone: the recompute no longer writes `player_stat_peri
 One transaction per period (`recomputeLeaderboardPeriod`):
 
 - Presence columns from `player_daily_presence`, summed per player and server over the period's day range: `online_seconds`, `boost_seconds`, `seed_seconds` (stored as `seeding_seconds`).
-- Combat columns from `match_players` joined to `matches`, filtered by `matches.started_at` in the period's UTC window: `matches_played` (distinct), `kills`, `deaths`, `teamkills`, `revives`.
+- Combat columns from `match_players` joined to `matches`, filtered by `matches.started_at` in the period's UTC window and by `NOT matches.is_seed`: `matches_played` (distinct), `kills`, `deaths`, `teamkills`, `revives`. Seed rounds count in none of them, the same rule as the player dossier `skill` (#272), so the board and the dossier show the same K/D; the presence columns above still count the time spent seeding.
 - `kd_ratio` is `kills` when `deaths = 0`, else `kills / deaths`.
 - Per-server rows plus one rollup row (`server_id = NULL`). Unchanged rows are not rewritten (`ON CONFLICT ... DO UPDATE ... WHERE ... IS DISTINCT FROM`); rows of that period no longer in the computed set are deleted. `alltime` has no day filter.
 
@@ -30,3 +30,5 @@ One transaction per period (`recomputeLeaderboardPeriod`):
 ## Backfill
 
 `backfillMonths(sql, months)` recomputes the `month` period for each of the last `months` calendar months counting back from the current UTC month (inclusive); writes only `player_stat_periods`.
+
+Rows computed before #272 still carry seed rounds in the combat columns. After the release, rebuild them: set `LEADERBOARD_BACKFILL_MONTHS` to the number of months to correct and restart the worker (see [troubleshooting](./troubleshooting.md)); the hourly tick rebuilds `alltime` and the recent day, week and month periods by itself. `day`, `week` and finished `season` rows older than the tick window are not rebuilt and keep the old figures (the board serves them only on request, and the clan statistics sum `day` rows). The rows are derived, so the rebuild loses no data; rolling the release back and rebuilding the same way restores the previous figures.

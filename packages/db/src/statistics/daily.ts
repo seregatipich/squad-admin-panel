@@ -226,6 +226,7 @@ export async function recomputeServerDailyStats(
           COUNT(*)::int AS teamkills
         FROM combat_events e
         WHERE e.is_teamkill
+          AND e.event_type IN ('death', 'wound')
           AND e.attacker_player_id IS DISTINCT FROM e.victim_player_id
           AND e.occurred_at >= to_timestamp(${windowStartEpoch})
           AND e.occurred_at < to_timestamp(${windowEndEpoch})

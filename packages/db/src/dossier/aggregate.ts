@@ -292,6 +292,9 @@ export async function applyCombatEventsToDossier(
     }
 
     if (event.eventType === 'damage') {
+      // Splash on teammates and self-inflicted damage are not damage dealt (#271); the SQL
+      // recomputations exclude the same rows.
+      if (event.isTeamkill || event.victimPlayerId === attackerPlayerId) continue;
       const row = weaponRow(attackerPlayerId, weapon, occurredAt);
       row.shots += 1;
       row.damage = addDamage(row.damage, event.damage);
@@ -410,7 +413,9 @@ async function countWeaponDrift(sql: DossierSql, retainedOnly: boolean): Promise
         MAX(occurred_at) AS last_used_at
       FROM combat_events
       WHERE attacker_player_id IS NOT NULL AND weapon IS NOT NULL
-        AND event_type IN ('death', 'damage')
+        AND (event_type = 'death'
+             OR (event_type = 'damage' AND NOT is_teamkill
+                 AND attacker_player_id IS DISTINCT FROM victim_player_id))
         ${onlyRetainedAttackers(sql, retainedOnly)}
       GROUP BY attacker_player_id, weapon
     )
@@ -438,7 +443,8 @@ async function countVehicleStatsDrift(sql: DossierSql, retainedOnly: boolean): P
       WHERE attacker_player_id IS NOT NULL AND attacker_vehicle IS NOT NULL
         AND ((event_type = 'death' AND NOT is_teamkill
               AND attacker_player_id IS DISTINCT FROM victim_player_id)
-             OR event_type = 'damage')
+             OR (event_type = 'damage' AND NOT is_teamkill
+                 AND attacker_player_id IS DISTINCT FROM victim_player_id))
         ${onlyRetainedAttackers(sql, retainedOnly)}
       GROUP BY attacker_player_id, attacker_vehicle
     )
@@ -501,7 +507,9 @@ async function countWeaponDriftWindowed(sql: DossierSql, windowHours: number): P
         COUNT(*) FILTER (WHERE event_type = 'damage')::int AS shots_events
       FROM combat_events
       WHERE attacker_player_id IS NOT NULL AND weapon IS NOT NULL
-        AND event_type IN ('death', 'damage')
+        AND (event_type = 'death'
+             OR (event_type = 'damage' AND NOT is_teamkill
+                 AND attacker_player_id IS DISTINCT FROM victim_player_id))
         AND occurred_at >= now() - make_interval(hours => ${windowHours})
       GROUP BY attacker_player_id, weapon
     )
@@ -529,7 +537,8 @@ async function countVehicleStatsDriftWindowed(
       WHERE attacker_player_id IS NOT NULL AND attacker_vehicle IS NOT NULL
         AND ((event_type = 'death' AND NOT is_teamkill
               AND attacker_player_id IS DISTINCT FROM victim_player_id)
-             OR event_type = 'damage')
+             OR (event_type = 'damage' AND NOT is_teamkill
+                 AND attacker_player_id IS DISTINCT FROM victim_player_id))
         AND occurred_at >= now() - make_interval(hours => ${windowHours})
       GROUP BY attacker_player_id, attacker_vehicle
     )
@@ -599,7 +608,9 @@ async function rebuildFromEvents(
       MAX(occurred_at)
     FROM combat_events
     WHERE attacker_player_id IS NOT NULL AND weapon IS NOT NULL
-      AND event_type IN ('death', 'damage')
+      AND (event_type = 'death'
+           OR (event_type = 'damage' AND NOT is_teamkill
+               AND attacker_player_id IS DISTINCT FROM victim_player_id))
       ${onlyRetained}
     GROUP BY attacker_player_id, weapon
   `;
@@ -613,7 +624,8 @@ async function rebuildFromEvents(
     WHERE attacker_player_id IS NOT NULL AND attacker_vehicle IS NOT NULL
       AND ((event_type = 'death' AND NOT is_teamkill
             AND attacker_player_id IS DISTINCT FROM victim_player_id)
-           OR event_type = 'damage')
+           OR (event_type = 'damage' AND NOT is_teamkill
+               AND attacker_player_id IS DISTINCT FROM victim_player_id))
       ${onlyRetained}
     GROUP BY attacker_player_id, attacker_vehicle
   `;

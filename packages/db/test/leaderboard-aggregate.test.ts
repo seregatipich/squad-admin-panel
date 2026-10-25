@@ -51,12 +51,13 @@ async function seedMatch(
   startedAt: string,
   playerSeeds: (string | MatchPlayerSeed)[],
   winner: 'team1' | 'team2' | 'draw' | null = null,
+  isSeed = false,
 ) {
   const match = defined(
     (
       await sql<{ id: string }[]>`
-    INSERT INTO matches (server_id, started_at, winner)
-    VALUES (${serverId}, ${startedAt}::timestamptz, ${winner})
+    INSERT INTO matches (server_id, started_at, winner, is_seed)
+    VALUES (${serverId}, ${startedAt}::timestamptz, ${winner}, ${isSeed})
     RETURNING id
   `
     )[0],
@@ -380,6 +381,89 @@ describeIfDb('combat aggregation (DOSSIER-4)', () => {
     const july = await statRows('month', '2026-07-01');
     expect(june.find((r) => r.server_id === SERVER_1)?.kills).toBe(5);
     expect(july.find((r) => r.server_id === SERVER_1)?.kills).toBe(4);
+  });
+});
+
+describeIfDb('seed rounds (#272)', () => {
+  const seedAndLiveRound = async () => {
+    await seedMatch(
+      SERVER_1,
+      '2026-07-05T08:00:00.000Z',
+      [{ playerId: PLAYER_A, kills: 30, deaths: 0, teamkills: 2, revives: 4 }],
+      null,
+      true,
+    );
+    await seedMatch(SERVER_1, '2026-07-05T12:00:00.000Z', [
+      { playerId: PLAYER_A, kills: 10, deaths: 10, teamkills: 1, revives: 1 },
+    ]);
+  };
+
+  it('counts live rounds only in kills, deaths, teamkills, revives, kd and matches', async () => {
+    await seedAndLiveRound();
+
+    await recomputeLeaderboardPeriod(sql, { periodType: 'day', periodStart: '2026-07-05' });
+
+    const rows = await statRows('day', '2026-07-05');
+    for (const serverId of [SERVER_1, null]) {
+      const row = rows.find((r) => r.player_id === PLAYER_A && r.server_id === serverId);
+      expect([row?.kills, row?.deaths, row?.teamkills, row?.revives, row?.kd_ratio]).toEqual([
+        10, 10, 1, 1, 1,
+      ]);
+      expect(row?.matches_played).toBe(1);
+    }
+  });
+
+  it('keeps online and seeding time of a seed-only day and gives it no combat figures', async () => {
+    await seedPresence(PLAYER_A, SERVER_1, '2026-07-05', 3600, 0, 1800);
+    await seedMatch(
+      SERVER_1,
+      '2026-07-05T08:00:00.000Z',
+      [{ playerId: PLAYER_A, kills: 30, deaths: 0 }],
+      null,
+      true,
+    );
+
+    await recomputeLeaderboardPeriod(sql, { periodType: 'day', periodStart: '2026-07-05' });
+
+    const row = (await statRows('day', '2026-07-05')).find(
+      (r) => r.player_id === PLAYER_A && r.server_id === SERVER_1,
+    );
+    expect([row?.online_seconds, row?.seeding_seconds]).toEqual([3600, 1800]);
+    expect([row?.kills, row?.deaths, row?.matches_played]).toEqual([0, 0, 0]);
+  });
+
+  it('applies the rule to the unbounded alltime period', async () => {
+    await seedAndLiveRound();
+
+    await recomputeLeaderboardPeriod(sql, {
+      periodType: 'alltime',
+      periodStart: ALLTIME_PERIOD_START,
+    });
+
+    const row = (await statRows('alltime', ALLTIME_PERIOD_START)).find(
+      (r) => r.player_id === PLAYER_A && r.server_id === null,
+    );
+    expect([row?.kills, row?.matches_played]).toEqual([10, 1]);
+  });
+
+  it('drops stale seed figures when a stored period is rebuilt', async () => {
+    await seedAndLiveRound();
+    await sql`UPDATE matches SET is_seed = false`;
+    await recomputeLeaderboardPeriod(sql, { periodType: 'day', periodStart: '2026-07-05' });
+    expect(
+      (await statRows('day', '2026-07-05')).find(
+        (r) => r.player_id === PLAYER_A && r.server_id === null,
+      )?.kills,
+    ).toBe(40);
+
+    await sql`UPDATE matches SET is_seed = true WHERE started_at < '2026-07-05T10:00:00Z'`;
+    await recomputeLeaderboardPeriod(sql, { periodType: 'day', periodStart: '2026-07-05' });
+
+    expect(
+      (await statRows('day', '2026-07-05')).find(
+        (r) => r.player_id === PLAYER_A && r.server_id === null,
+      )?.kills,
+    ).toBe(10);
   });
 });
 
