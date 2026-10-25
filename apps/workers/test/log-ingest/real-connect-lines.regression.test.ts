@@ -102,6 +102,27 @@ describe('player connect and disconnect from real Squad log lines (#266)', () =>
     expect(newIngestor().ingest(refused)).toEqual([]);
   });
 
+  it('keeps only the newest 64 PostLogin lines: the first of 70 is forgotten, the last still pairs', () => {
+    const ing = newIngestor();
+    const logins = Array.from({ length: 70 }, (_, index) =>
+      postLogin(index + 1, EOS, STEAM, '203.0.113.10', 100 + index),
+    );
+    const events = [...logins, join(1, 'First', 300), join(70, 'Last', 310)].flatMap((line) =>
+      ing.ingest(line),
+    );
+
+    expect(events.map((event) => (event.payload as { name: string }).name)).toEqual(['Last']);
+  });
+
+  it('ignores a Join succeeded stamped before the queued PostLogin of the same chain id', () => {
+    const ing = newIngestor();
+    const events = [postLogin(10, EOS, STEAM, '203.0.113.10', 200), join(10, 'Early', 100)].flatMap(
+      (line) => ing.ingest(line),
+    );
+
+    expect(events).toEqual([]);
+  });
+
   it('drops a Join succeeded that arrives after the correlation window', () => {
     const ing = newIngestor(100);
     const events = [postLogin(10, EOS, STEAM, '203.0.113.10', 100), join(10, 'Late', 400)].flatMap(
