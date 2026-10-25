@@ -223,7 +223,7 @@ describe('production-mode identity resolution (#33)', () => {
     await bridge.stop();
   });
 
-  it('drops a production event whose identity cannot be resolved instead of publishing an invalid payload', async () => {
+  it('drops a production connect whose identity cannot be resolved but publishes the disconnect with a null steam id', async () => {
     const emitter = new EventEmitter();
     const bridge = await startPanelBridge(makeContext(emitter, vi.fn(), () => undefined));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -233,8 +233,11 @@ describe('production-mode identity resolution (#33)', () => {
     emitter.emit('NEW_GAME', { time: '2026.04.24-16.12.12:945' });
     await Promise.resolve();
 
-    expect(publishedEnvelopes().map((e) => e.type)).toEqual(['match.started']);
-    expect(warn).toHaveBeenCalledTimes(2);
+    expect(publishedEnvelopes().map((e) => [e.type, e.payload])).toEqual([
+      ['player.disconnected', { steam_id64: null, eos_id: EOS_ID, reason: null }],
+      ['match.started', expect.anything()],
+    ]);
+    expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
     await bridge.stop();
   });

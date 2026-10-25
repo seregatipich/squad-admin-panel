@@ -110,7 +110,7 @@ describe('LogIngestor – player connect/disconnect flow', () => {
   it('emits player.disconnected with the lower-cased EOS id and no steam_id64', () => {
     const ing = new LogIngestor({ serverId: SERVER_ID, beaconPort: 15000 });
     const events = ing.ingest(
-      '[2026.04.23-11.35.00:000][0]LogNet: UChannel::Close: Sending CloseBunch. ChIndex == 0. UniqueId: RedpointEOS:ABCDEF1234567890ABCDEF1234567890',
+      '[2026.04.23-11.35.00:000][0]LogNet: UChannel::Close: Sending CloseBunch. ChIndex == 0. PC: BP_PlayerController_C_2130438728, Owner: BP_PlayerController_C_2130438728, UniqueId: RedpointEOS:ABCDEF1234567890ABCDEF1234567890',
     );
     expect(events).toHaveLength(1);
     expect(events[0]?.type).toBe('player.disconnected');
