@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { players, roleSquadPermissions, roles } from '@squad/db/schema';
+import { matches, players, roleSquadPermissions, roles, servers } from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
@@ -24,6 +24,7 @@ import {
 
 const OWNER_STEAM = testSteamId(986100);
 const DEMOTED_STEAM = testSteamId(986102);
+const COMBAT_STEAM = testSteamId(986103);
 
 let h: IntegrationHarness;
 let ownerCookie: string;
@@ -74,6 +75,8 @@ async function seedRole(opts: {
   /** Grants `api_token:create`, which minting the player's own token needs. */
   canManageInfrastructure?: boolean;
   squad?: string[];
+  /** `roles.combat_view`; the column defaults to true. */
+  combatView?: boolean;
 }): Promise<string> {
   const id = randomUUID();
   await h.db.insert(roles).values({
@@ -81,6 +84,7 @@ async function seedRole(opts: {
     name: `ApiTokenScope-${id}`,
     panelAccess: opts.panelAccess,
     canManageInfrastructure: opts.canManageInfrastructure ?? false,
+    combatView: opts.combatView ?? true,
   });
   if (opts.squad?.length) {
     await h.db
@@ -426,6 +430,87 @@ describeIfDb('panel writes narrow to their catalogue scope (#99)', () => {
       expect(res.statusCode, res.body).toBe(write.clears);
     });
   }
+});
+
+/**
+ * Raw combat data (kills, teamkills, the match timeline) is gated on the role's
+ * `combat_view` flag. A token carries the flag only when its scopes include
+ * `combat:view` and its owner's role still has the flag (#256).
+ */
+describeIfDb('combat:view delegates combat_view to an API token (#256)', () => {
+  const COMBAT_READS = [
+    '/api/v1/combat-events',
+    '/api/v1/combat-events/export',
+    '/api/v1/moderation/teamkills',
+    '/api/v1/vehicle-catalog',
+  ];
+
+  async function get(url: string, token: string) {
+    return h.app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${token}` } });
+  }
+
+  it('token with combat:view reads combat events', async () => {
+    const token = await ownerToken(['combat:view']);
+    for (const url of COMBAT_READS) {
+      const res = await get(url, token);
+      expect(res.statusCode, `${url}: ${res.body}`).toBe(200);
+    }
+  });
+
+  it('403s every combat read for a token without combat:view', async () => {
+    const token = await ownerToken(['events:view', 'player:view']);
+    for (const url of COMBAT_READS) {
+      const res = await get(url, token);
+      expect(res.statusCode, url).toBe(403);
+      expect(res.json()).toEqual({ error: 'forbidden', required: 'combat_view' });
+    }
+  });
+
+  it('returns the combat timeline of a match only to a token scoped combat:view', async () => {
+    const serverId = randomUUID();
+    await h.db.insert(servers).values({
+      id: serverId,
+      displayName: 'ApiTokenScope combat',
+      slug: `api-token-scope-combat-${serverId}`,
+    });
+    const matchId = randomUUID();
+    await h.db.insert(matches).values({
+      id: matchId,
+      serverId,
+      layer: 'Yehorivka_RAAS_v1',
+      map: 'Yehorivka',
+      gameMode: 'RAAS',
+      startedAt: new Date(Date.now() - 3_600_000),
+    });
+
+    const scoped = await get(
+      `/api/v1/matches/${matchId}`,
+      await ownerToken(['events:view', 'combat:view']),
+    );
+    expect(scoped.statusCode, scoped.body).toBe(200);
+    expect((scoped.json() as { combat_events: unknown }).combat_events).toEqual([]);
+
+    const unscoped = await get(`/api/v1/matches/${matchId}`, await ownerToken(['events:view']));
+    expect(unscoped.statusCode, unscoped.body).toBe(200);
+    expect((unscoped.json() as { combat_events: unknown }).combat_events).toBeNull();
+  });
+
+  it('403s a combat:view token once its owner role loses combat_view', async () => {
+    const roleId = await seedRole({
+      panelAccess: true,
+      canManageInfrastructure: true,
+      combatView: true,
+    });
+    await seedPlayer(COMBAT_STEAM, roleId);
+    const token = await mintToken(await cookieFor(COMBAT_STEAM), ['combat:view']);
+    expect((await get('/api/v1/combat-events', token)).statusCode).toBe(200);
+
+    await h.db.update(roles).set({ combatView: false }).where(eq(roles.id, roleId));
+    invalidateAllPermissionCaches();
+
+    const res = await get('/api/v1/combat-events', token);
+    expect(res.statusCode, res.body).toBe(403);
+  });
 });
 
 describeIfDb('API tokens of a player who lost panel_access (#7)', () => {
