@@ -333,6 +333,49 @@ describeIfDbAndRedis('ban-sync failure bookkeeping against Postgres and Redis', 
       ]);
     });
 
+    it('updates a stored temporary ban whose Bans.cfg comment changed and still adds the new bans (#249)', async () => {
+      const sourceId = await createSource();
+      const expiry = 1_893_456_000;
+      const firstText = `Banned:76561198000000001:${expiry} //griefing`;
+      const secondText = [
+        `Banned:76561198000000001:${expiry} //griefing, appeal denied`,
+        'Banned:76561198000000002:0 //cheating',
+      ].join('\n');
+      const fetchBanList = vi
+        .fn()
+        .mockResolvedValueOnce({ text: firstText, bytes: firstText.length, durationMs: 3 })
+        .mockResolvedValueOnce({ text: secondText, bytes: secondText.length, durationMs: 3 });
+      const tick = buildTick({ fetchBanList });
+      const base = Date.now();
+
+      await tick.run(new Date(base + 2 * 3_600_000));
+      const result = await tick.run(new Date(base + 4 * 3_600_000));
+
+      expect(result).toMatchObject({ synced: 1, failed: 0 });
+      expect(await sourceRow(sourceId)).toMatchObject({
+        lastSyncStatus: 'ok',
+        lastSyncError: null,
+        consecutiveFailures: 0,
+      });
+      const stored = await db
+        .select({
+          steamId64: externalBans.steamId64,
+          reason: externalBans.reason,
+          expiresAt: externalBans.expiresAt,
+        })
+        .from(externalBans)
+        .where(eq(externalBans.sourceId, sourceId))
+        .orderBy(externalBans.steamId64);
+      expect(stored).toEqual([
+        {
+          steamId64: '76561198000000001',
+          reason: 'griefing, appeal denied',
+          expiresAt: new Date(expiry * 1000),
+        },
+        { steamId64: '76561198000000002', reason: 'cheating', expiresAt: null },
+      ]);
+    });
+
     it('keeps a stored temporary ban when its JSON expires_at turns into a millisecond epoch', async () => {
       const sourceId = await createSource({ format: 'json_generic' });
       const stableBan = { steam_id64: '76561198000000003', expires_at: 1_893_456_000 };
@@ -436,6 +479,115 @@ describeIfDbAndRedis('ban-sync failure bookkeeping against Postgres and Redis', 
         expect.objectContaining({ sourceId, rejected: 2 }),
         expect.stringContaining('unusable expiry'),
       );
+    });
+
+    it('keeps a stored temporary ban when its JSON expires_at turns into a status word with a number', async () => {
+      const sourceId = await createSource({ format: 'json_generic' });
+      const stableBan = { steam_id64: '76561198000000005', expires_at: 1_893_456_000 };
+      const firstBody = JSON.stringify([
+        { steam_id64: '76561198000000001', expires_at: 1_893_456_000 },
+        { steam_id64: '76561198000000003', expires_at: '2030-06-05T12:00:00Z' },
+        stableBan,
+      ]);
+      const secondBody = JSON.stringify([
+        { steam_id64: '76561198000000001', expires_at: 'Permanent 1' },
+        { steam_id64: '76561198000000003', expires_at: '05.06.2030' },
+        { steam_id64: '76561198000000004', expires_at: 0 },
+        stableBan,
+      ]);
+      const fetchBanList = vi
+        .fn()
+        .mockResolvedValueOnce({ text: firstBody, bytes: firstBody.length, durationMs: 3 })
+        .mockResolvedValueOnce({ text: secondBody, bytes: secondBody.length, durationMs: 3 });
+      const tick = buildTick({ fetchBanList });
+      const base = Date.now();
+
+      await tick.run(new Date(base + 2 * 3_600_000));
+      await tick.run(new Date(base + 4 * 3_600_000));
+
+      expect(await sourceRow(sourceId)).toMatchObject({
+        lastSyncStatus: 'ok',
+        consecutiveFailures: 0,
+      });
+      const stored = await db
+        .select({
+          steamId64: externalBans.steamId64,
+          expiresAt: externalBans.expiresAt,
+          revokedAt: externalBans.revokedAt,
+        })
+        .from(externalBans)
+        .where(eq(externalBans.sourceId, sourceId))
+        .orderBy(externalBans.steamId64);
+      expect(stored).toEqual([
+        {
+          steamId64: '76561198000000001',
+          expiresAt: new Date(1_893_456_000 * 1000),
+          revokedAt: null,
+        },
+        {
+          steamId64: '76561198000000003',
+          expiresAt: new Date('2030-06-05T12:00:00.000Z'),
+          revokedAt: null,
+        },
+        {
+          steamId64: '76561198000000005',
+          expiresAt: new Date(1_893_456_000 * 1000),
+          revokedAt: null,
+        },
+      ]);
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ sourceId, rejected: 3 }),
+        expect.stringContaining('unusable expiry'),
+      );
+    });
+
+    it('does not revoke or re-insert a stored ban whose issued_at only the lenient date reader understands', async () => {
+      const sourceId = await createSource({ format: 'json_generic' });
+      const storedId = randomUUID();
+      const record = {
+        steam_id64: '76561198000000001',
+        issued_at: 'Wed, 05 Jun 2030 12:00:00 EST',
+        expires_at: 1_893_456_000,
+      };
+      // What the release before the strict expires_at formats stored for this source row:
+      // issued_at is part of the dedup key, so reading it as null now would not match it.
+      await db.insert(externalBans).values({
+        id: storedId,
+        sourceId,
+        steamId64: '76561198000000001',
+        issuedAt: new Date('2030-06-05T17:00:00.000Z'),
+        expiresAt: new Date(1_893_456_000 * 1000),
+        raw: record,
+      });
+      const body = JSON.stringify([record]);
+      const fetchBanList = vi
+        .fn()
+        .mockResolvedValue({ text: body, bytes: body.length, durationMs: 3 });
+      const tick = buildTick({ fetchBanList });
+
+      await tick.run(new Date(Date.now() + 2 * 3_600_000));
+
+      expect(await sourceRow(sourceId)).toMatchObject({
+        lastSyncStatus: 'ok',
+        consecutiveFailures: 0,
+      });
+      const stored = await db
+        .select({
+          id: externalBans.id,
+          issuedAt: externalBans.issuedAt,
+          expiresAt: externalBans.expiresAt,
+          revokedAt: externalBans.revokedAt,
+        })
+        .from(externalBans)
+        .where(eq(externalBans.sourceId, sourceId));
+      expect(stored).toEqual([
+        {
+          id: storedId,
+          issuedAt: new Date('2030-06-05T17:00:00.000Z'),
+          expiresAt: new Date(1_893_456_000 * 1000),
+          revokedAt: null,
+        },
+      ]);
     });
 
     it('keeps a stored dated ban when its JSON issued_at and expires_at both turn into milliseconds', async () => {

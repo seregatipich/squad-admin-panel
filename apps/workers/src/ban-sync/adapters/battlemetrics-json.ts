@@ -75,8 +75,8 @@ function extractOne(record: unknown, fields: FieldPaths): ParsedBan | RejectedBa
  * Parses a BattleMetrics ban-export JSON payload with sensible defaults for
  * its `data[].attributes` shape (null `expires` = permanent ban), all
  * overridable via the same `parserConfig.fields` dot-path mapping used by
- * `json_generic`. An `expires` that is present but not a date from the years 1
- * to 9999 is skipped and listed in `rejected` rather than read as permanent.
+ * `json_generic`. An `expires` that is present but not in an accepted format
+ * from the years 1 to 9999 (see `readExpiry`) is skipped and listed in `rejected` rather than read as permanent.
  */
 export function parseBattlemetrics(
   text: string,
