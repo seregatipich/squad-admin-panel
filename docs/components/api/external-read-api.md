@@ -4,10 +4,10 @@ How a tool outside the panel (RNSquadJS plugins, the community site that compute
 
 ## Authentication
 
-1. A user whose role holds `api_token:create` mints a token in the panel (the tokens page, `/settings/tokens`, or `POST /api/v1/me/tokens` with a cookie session). `scopes` is a subset of the owner's own permissions; for the endpoints below `player:view` and `events:view` are enough. The plaintext `sqp_<uuid>_<secret>` is shown once.
+1. A user whose role holds `api_token:create` mints a token in the panel (the tokens page, `/settings/tokens`, or `POST /api/v1/me/tokens` with a cookie session). `scopes` is a subset of the owner's own permissions; for the endpoints below `player:view` and `events:view` are enough, plus `combat:view` for raw combat data (see [Combat data](#combat-data-combat-view)). The plaintext `sqp_<uuid>_<secret>` is shown once.
 2. Every request sends `Authorization: Bearer sqp_...` and no cookie (a `__Host-sid` cookie wins over the header).
 3. The token acts with `owner permissions ∩ scopes`, recomputed per request: demoting the owner shrinks it within 30 s, and an owner without `panel_access` makes it answer 401. Revocation (`DELETE /api/v1/me/tokens/:id`) applies on the next request.
-4. Role flags without a permission key, such as `combatView`, are never delegated to a token. Routes gated on them answer 403 `{ error: 'forbidden', required: 'combat_view' }` to every token; see [Not reachable with a token](#not-reachable-with-a-token).
+4. A role flag reaches a token only through its permission key: `combatView` needs the `combat:view` scope (and the owner's role must still have `combat_view`). Without it, routes gated on the flag answer 403 `{ error: 'forbidden', required: 'combat_view' }`. Flags without a key (`canManageMedia`, `canManageClans`, ...) are never delegated.
 
 Errors: 401 `unauthenticated` (unknown, revoked or malformed token), 403 `{ error: 'forbidden', required: [...] }` (scope missing), 429 `{ error: 'rate_limited', retry_after_s }` above 1200 requests per minute per IP and player. Times are ISO-8601 UTC, days are `YYYY-MM-DD` UTC, durations are whole seconds. Token storage and scope rules: [api-tokens](../api-tokens/README.md).
 
@@ -45,7 +45,7 @@ There is no separate sessions endpoint: individual sessions come from `presence`
 | `GET /api/v1/matches` | `serverIds` (repeatable), `layer`, `dateFrom`, `dateTo`, `hideSeeding` (default `true`), `winner`, `playerId`, `sort` (`started_at` default, `duration_seconds`, `layer`), `order`, `limit` (default 50, max 100), `cursor` | `{ items: [{ id, server_id, server_name, server_slug, layer, map, game_mode, team1_faction, team2_faction, team1_tickets, team2_tickets, winner, is_seed, started_at, ended_at, duration_seconds, end_reason }], next_cursor, limit }`; pass `next_cursor` back as `cursor` |
 | `GET /api/v1/matches/count` | the same filters | `{ total }`: the number of filtered matches |
 | `GET /api/v1/matches/export` | the same filters, `format=csv` | CSV of the filtered matches |
-| `GET /api/v1/matches/:id` | — | The match plus `roster[]` (`player_id, nickname, team, squad_name, play_seconds, left_at, left_early, kills, deaths, teamkills, wounds, revives`), `teams`, `previous_match`, `next_match`; `combat_events` is always `null` for a token (it needs `combatView`) |
+| `GET /api/v1/matches/:id` | — | The match plus `roster[]` (`player_id, nickname, team, squad_name, play_seconds, left_at, left_early, kills, deaths, teamkills, wounds, revives`), `teams`, `previous_match`, `next_match`; `combat_events` (the kill/wound/revive timeline) is `null` unless the token holds `combat:view` |
 
 ### Leaderboards (`routes/leaderboards.ts`, `player:view`)
 
@@ -53,11 +53,11 @@ There is no separate sessions endpoint: individual sessions come from `presence`
 
 ### Dossier (`routes/player-dossier.ts`, `player:view`)
 
-`GET /api/v1/players/:playerId/dossier` with `from`, `to`, `serverId` (`all` default), `weaponsLimit` (1..100, default 20) returns one payload: `skill` (kills, deaths, teamkills, revives, `kd`, wins/losses/draws, `winrate`, `matches`, `online_seconds`; seed matches excluded), `kd_trend` by month, `weapons` and `weapons_total`, `vehicles`, `vehicle_kills`, `kits` (`kit, seconds, last_played_at`). Cached for 60 s.
+`GET /api/v1/players/:playerId/dossier` (another player's needs `combat:view` too; `combatGuard` in `lib/combat-guard.ts`) with `from`, `to`, `serverId` (`all` default), `weaponsLimit` (1..100, default 20) returns one payload: `skill` (kills, deaths, teamkills, revives, `kd`, wins/losses/draws, `winrate`, `matches`, `online_seconds`; seed matches excluded), `kd_trend` by month, `weapons` and `weapons_total`, `vehicles`, `vehicle_kills`, `kits` (`kit, seconds, last_played_at`). Cached for 60 s.
 
-## Not reachable with a token
+### Combat data (`combat:view`)
 
-`GET /api/v1/combat-events`, `GET /api/v1/combat-events/export`, `GET /api/v1/moderation/teamkills` and `GET /api/v1/players/:playerId/teamkills` (`routes/combat-events.ts`, `routes/teamkills.ts`) are gated on the `combatView` role flag, which a token never carries; they answer 403 to every token. The per-match and per-player combat aggregates above (`roster` kills/deaths/teamkills, `dossier`, leaderboard combat metrics) are the token-readable form of the same data.
+`GET /api/v1/combat-events`, `GET /api/v1/combat-events/export`, `GET /api/v1/moderation/teamkills`, `GET /api/v1/players/:playerId/teamkills` and `GET /api/v1/vehicle-catalog` (`routes/combat-events.ts`, `routes/teamkills.ts`, `routes/vehicle-catalog.ts`) are gated on the `combatView` role flag. A token carries it only when its scopes include `combat:view` and its owner's role has `combat_view`; clearing the flag on the role turns the token's combat reads into 403 within the 30 s permission cache (at once when cleared through the panel). Without the scope these routes answer 403 `{ error: 'forbidden', required: 'combat_view' }`, `matches/:id` returns `combat_events: null`, and another player's `dossier` is refused. The `roster` kills/deaths/teamkills and the leaderboard combat metrics need only `player:view`/`events:view` (#256).
 
 ## Where the data comes from
 

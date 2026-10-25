@@ -127,6 +127,11 @@ interface RoleWithCount {
   can_manage_media: boolean;
   can_handle_reports: boolean;
   can_manage_infrastructure: boolean;
+  /**
+   * `roles.combat_view`, read-only here (no route sets it). The role editor reads it to tell
+   * whether an explicit `combat:view` row takes effect.
+   */
+  combat_view: boolean;
   squad_permissions: string[];
   /** `roles.explicit_permissions`: the role holds exactly `panel_permissions`. */
   explicit_permissions: boolean;
@@ -138,9 +143,7 @@ interface RoleWithCount {
 }
 
 /** The `roles` row as {@link listRolesWithCounts} reads it, before serialization. */
-interface RoleStateRow extends Record<string, unknown>, Omit<RoleWithCount, 'etag'> {
-  combat_view: boolean;
-}
+type RoleStateRow = Record<string, unknown> & Omit<RoleWithCount, 'etag'>;
 
 /** Every boolean flag column of `roles` an edit can change; all of them feed the etag. */
 const ROLE_FLAG_COLUMNS = [
@@ -158,12 +161,11 @@ const ROLE_FLAG_COLUMNS = [
   'explicit_permissions',
 ] as const satisfies ReadonlyArray<keyof RoleStateRow>;
 
-/** Drops the read-only state columns and adds the role's {@link roleEtag}. */
+/** Adds the role's {@link roleEtag} to its state row. */
 function serializeRole(row: RoleStateRow): RoleWithCount {
-  const { combat_view: _combatView, ...role } = row;
   const flags = Object.fromEntries(ROLE_FLAG_COLUMNS.map((column) => [column, row[column]]));
   return {
-    ...role,
+    ...row,
     etag: roleEtag({
       name: row.name,
       color: row.color,
