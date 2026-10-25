@@ -5,7 +5,7 @@ The images the web UI shows for Squad content: weapon and vehicle icons, kit (ro
 | Folder | Files | Size | Source dimensions | Shown for |
 |---|---|---|---|---|
 | `public/weapons` | 496 | 1,654 KiB | 256x128 (two 128x128) | combat log rows, player dossier weapons and destroyed-vehicle tables |
-| `public/vehicles` | 53 | 78 KiB | 128x128 | player dossier vehicle tables |
+| `public/vehicles` | 71 | 93 KiB | 128x128 | player dossier vehicle tables |
 | `public/kits` | 32 | 113 KiB | 128x128 PNG | role icons of the roster and the dossier kits tab (`kitIconSrc`) |
 | `public/maps` | 22 | 253 KiB | 375x211 | server cards on the dashboard and the server list (`MapArt`) |
 
@@ -17,7 +17,7 @@ The images in the repository come from three sources. The newest one, the game c
 
 | Source | Files | Where the evidence is |
 |---|---|---|
-| Squad game client, Steam app 393380, build `26005399` (issue #174, option C of #241) | 274 in `public/weapons` (257 added, 17 replaced), 29 in `public/vehicles`, 6 in `public/kits` | [game-assets-client-evidence.md](game-assets-client-evidence.md#provenance-of-the-client-icons) |
+| Squad game client, Steam app 393380, build `26005399` (issue #174, option C of #241) | 274 in `public/weapons` (257 added, 17 replaced), 47 in `public/vehicles`, 6 in `public/kits` | [game-assets-client-evidence.md](game-assets-client-evidence.md#provenance-of-the-client-icons) |
 | The archive [`daeks-archive/squad-assets`](https://github.com/daeks-archive/squad-assets) | 199 in `public/weapons` that the client did not replace (5 of them are the black-only icons below), the rest of `public/vehicles` and `public/kits`, none of `public/maps` | [History: the archive and the wiki](#history-the-archive-and-the-wiki) |
 | Community wiki (`squad.fandom.com`) through the Internet Archive | 23 in `public/weapons` | the table of [History](#history-the-archive-and-the-wiki) |
 
@@ -29,7 +29,7 @@ What the rights position rests on, and what it does not. The rights holder of th
 
 ### The game client
 
-The client build was downloaded with `steamcmd` (app 393380, depot `393381`, manifest `6133854141110418572`; a licence is needed) and read with `retoc` 0.1.5 and CUE4Parse; [Reproducing the client import](#reproducing-the-client-import) lists the commands. The icons are the HUD textures the game itself draws (`UI/HUD/Inventory/Weapons`, `UI/Widgets/Vehicles/VehicleMapIcons`, `UI/HUD/DeployableIcons`, `UI/HUD/Roles`), decoded from the containers and saved without any change of the visible pixels. They come in two kinds of proof:
+The client build was downloaded with `steamcmd` (app 393380, depot `393381`, manifest `6133854141110418572`; a licence is needed) and read with `retoc` 0.1.5 and CUE4Parse; [Reproducing the client import](#reproducing-the-client-import) lists the commands. The icons are the HUD textures the game itself draws (`UI/HUD/Inventory/Weapons`, `UI/Widgets/Vehicles/VehicleMapIcons`, `UI/Widgets/Vehicles/VehicleSpeedo/Icons`, `UI/HUD/DeployableIcons`, `UI/HUD/Roles`), decoded from the containers and saved without any change of the visible pixels. They come in two kinds of proof:
 
 - **The file is the texture.** Every imported file's row in [Provenance of the client icons](game-assets-client-evidence.md#provenance-of-the-client-icons) names the asset path inside its container, the sha256 of the texture's chunks (`retoc get <utoc> <chunk id>`) and the sha256 of the committed file; `scripts/weapon-icon-provenance.test.ts` hashes every listed file.
 - **The class is the texture.** An icon is attached to an engine id only through the blueprint of that class, as the rule of [Alias evidence](#alias-evidence) says.

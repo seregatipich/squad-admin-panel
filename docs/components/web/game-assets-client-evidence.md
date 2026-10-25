@@ -11,7 +11,7 @@ Owner decision, 2026-10-23 (issue #241): using the game's own art is acceptable 
 | Files added to `public/weapons` | 257 |
 | Files of `public/weapons` replaced by the client texture | 17 |
 | Files of `public/weapons` removed (they showed another weapon than the client names for the class) | 10 |
-| Files added to `public/vehicles` | 29 |
+| Files added to `public/vehicles` | 47 |
 | Files added to `public/kits` | 6 |
 
 ## Alias evidence
@@ -694,6 +694,55 @@ For each `vehicle_catalog` row the blueprints that `resolveCatalogAssetId` maps 
 
 `map_jet_su25` and `map_jet_tornado` have no texture in build `26005399` (the client has `map_jet_a10` only); no catalog class uses them, they are kept unchanged.
 
+## Vehicle UI static data
+
+Every `SQVehicleUIStaticDataAsset` of `UI/UIStaticDataAssets` and the symbols it names. The vehicle blueprints name one through `StaticUIData` (`vehicles.tsv` of the data export has the join). `MapIcon` is the map symbol; `SideImage` and `FrontImage` are the silhouettes of the vehicle HUD, files of `public/vehicles` (128x128).
+
+| Static UI data | Map icon | Side image | Front image |
+|---|---|---|---|
+| `APCArtilleryUIStaticData` | `map_trackedapc_artillery` | `Tracked_Side` | `Tracked_Front` |
+| `APCLOGITrackedUIStaticData` | `map_trackedapc_logistics` | `Tracked_Side` | `Tracked_Front` |
+| `APCOpenTurretUIStaticData` | `map_apc_open_turret` | `APC_Side` | `APC_Front` |
+| `APCTrackedNoTurretUIStaticData` | `map_trackedapc_noturret` | `Tracked_Side` | `Tracked_Front` |
+| `APCTrackedUIStaticData` | `map_trackedapc` | `Tracked_Side` | `Tracked_Front` |
+| `APCUIStaticData` | `map_apc` | `APC_Side` | `APC_Front` |
+| `AntiAirTrackedUIStaticData` | `map_antiair` | `AA_Side` | `AA_Front` |
+| `BoatLogiUIStaticData` | `map_boat_logistics` | `Boat_Side` | `Boat_Front` |
+| `BoatTransportUIStaticData` | `map_boat` | `Boat_Side` | `Boat_Front` |
+| `BoatTurretUIStaticData` | `map_boat_openturret` | `Boat_Side` | `Boat_Front` |
+| `AntiAirUIStaticData` | `deployable_AntiAirGun` | none | none |
+| `AntiTankGunUIStaticData` | `deployable_anti_tank_gun` | none | none |
+| `AntiTankUIStaticData` | `deployable_anti_tank` | none | none |
+| `GrenadeMachineGunUIStaticData` | `deployable_GMG` | none | none |
+| `HellCannonUIStaticData` | `deployable_hellcannon` | none | none |
+| `MortarUIStaticData` | `deployable_mortars` | none | none |
+| `UB32UIStaticData` | `deployable_ub32rockets` | none | none |
+| `HelicopterAttackUIStaticData1` | `map_attackhelo` | `Truck_Side` | `Truck_Front` |
+| `HelicopterLightCAS_UIStaticData` | `map_helicopter_lightcas` | `Truck_Side` | `Truck_Front` |
+| `HelicopterScout_UIStaticData` | `map_helicopter_scout` | `Truck_Side` | `Truck_Front` |
+| `HelicopterTransportUIStaticData` | `map_transporthelo` | `Truck_Side` | `Truck_Front` |
+| `IFVTrackedUIStaticData` | `map_trackedifv` | `IFVTracked_Side` | `IFVTracked_Front` |
+| `IFVUIStaticData` | `map_ifv` | `APC_Side` | `APC_Front` |
+| `JeepAntiAirUIStaticData` | `map_jeep_antiair` | `Jeep_Side` | `Jeep_Front` |
+| `JeepAntiTankUIStaticData` | `map_jeep_antitank` | `Jeep_Side` | `Jeep_Front` |
+| `JeepArtilleryUIStaticData` | `map_jeep_artillery` | `Jeep_Side` | `Jeep_Front` |
+| `JeepLogisticsUIStaticData` | `map_jeep_logistics` | `Jeep_Side` | `Jeep_Front` |
+| `JeepTrackedUIStaticData` | `map_trackedjeep` | `Tracked_Side` | `Tracked_Front` |
+| `JeepTransportUIStaticData` | `map_jeep_transport` | `Jeep_Side` | `Jeep_Front` |
+| `JeepTurretUIStaticData` | `map_jeep_turret` | `Jeep_Side` | `Jeep_Front` |
+| `JeepUIStaticData` | `map_jeep` | `Jeep_Side` | `Jeep_Front` |
+| `MGSTrackedUIStaticData` | `map_mgs` | `Tank_Side` | `Tank_Front` |
+| `MSVTrackedUIStaticData` | `map_trackedapc_msv` | `Tracked_Side` | `Tracked_Front` |
+| `MotorcycleUIStaticData` | `map_motorcycle` | `Minsk_02` | `Minsk_01` |
+| `ReconTrackedUIStaticData` | `map_trackedrecon` | `IFVTracked_Side` | `IFVTracked_Front` |
+| `ReconUIStaticData` | `map_wheeledrecon` | `APC_Side` | `APC_Front` |
+| `TankUIStaticData` | `map_tank` | `Tank_Side` | `Tank_Front` |
+| `TruckAntiAirUIStaticData` | `map_truck_antiair` | `Truck_Side` | `Truck_Front` |
+| `TruckArtilleryUIStaticData` | `map_truck_artillery` | `Truck_Side` | `Truck_Front` |
+| `TruckLogisticsUIStaticData` | `map_truck_logistics` | `Truck_Side` | `Truck_Front` |
+| `TruckTransportArmedUIStaticData` | `map_truck_transport_armed` | `Truck_Side` | `Truck_Front` |
+| `TruckTransportUIStaticData` | `map_truck_transport` | `Truck_Side` | `Truck_Front` |
+
 ## Cross-check of the icons imported earlier
 
 The 205 icons that were already in the repository and have a client texture of the same name were compared with it, pixel by pixel on the alpha channel (the colour of these textures is white or a flat grey). A mean alpha difference below 1.0 (out of 255) is compression noise: the archive and the wiki files are the uncompressed originals, the client holds them as DXT5 (`PF_DXT5`), which moves single pixels by up to about 30 of 255 and the mean by 0.05 to 0.8. A larger difference means other art: the file is replaced by the client texture. Result: 3 identical, 185 the same art, 17 replaced.
@@ -950,6 +999,12 @@ Source: `Squad client build 26005399` (Steam app 393380, depots 393381 and 39338
 | `kits/category_specialist.png` | `pakchunk2-Windows`: `SquadGame/Content/UI/HUD/Roles/T_rolecategory_specialist.uasset` | `64d5725547edb1c7f58a71bd468c085404e804a7091a14e237f2139e90d1bd31` | `f4f49f79b35f47428e9376647bc4cf70e311649aca72ab47fc827cbec562a627` |
 | `kits/dead.png` | `pakchunk0-Windows`: `SquadGame/Content/UI/HUD/Roles/T_role_dead.uasset` | `6444fbabab1887c794e6fb601702ab2d982768425e9e2610b323c5b5a637bd15` | `cccfe66e0cb1696d8fb36736def73fa1abb2e9a9546da2080e5ad51177d669e1` |
 | `kits/sniper.png` | `pakchunk0-Windows`: `SquadGame/Content/UI/HUD/Roles/T_role_sniper.uasset` | `183555aee167f84dd1c16f024283d76c68c08f3327f444558c2057413f7f77aa` | `92dc14566a056c8161adadbecd1f0799ee441df766c314823a1e1d809f617595` |
+| `vehicles/AA_Front.webp` | `pakchunk2-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleSpeedo/Icons/AA_Front.uasset` | `748f4621052a20f548cc95b4cfe4f6ae6ff87c99681fb09fbf4afbc8be0e71bd` | `35e9459bcd0b6fcdfa51e716c3f90ee70d66aa1fd9bd41c18b4ac0da09b71138` |
+| `vehicles/AA_Side.webp` | `pakchunk2-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleSpeedo/Icons/AA_Side.uasset` | `5953f9f7328c4d5bfafd1e0b0c6b1dfeff5ba3609bb85ca836997707c1de17dc` | `bf2be9beb1acd05647fe2dbb7133917a6015180547de2adb7ff8a5b5104de01b` |
+| `vehicles/APC_Front.webp` | `pakchunk2-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleSpeedo/Icons/APC_Front.uasset` | `b0620de68771cb67d92e69ad3c3a9a613d7b9b70ee0d5b95c3bbfd50be174850` | `16164dc17a9fe0f5210b52c1c6834dd39f6463afb6ab67539c12b1c869d7f7ab` |
+| `vehicles/APC_Side.webp` | `pakchunk0-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleSpeedo/Icons/APC_Side.uasset` | `e4c55136c0a5a72be895621d82971b93798826a52926a457b9020dfc236a0880` | `c262f645f4651a791a466ae7c434eeb93f11a5c45cb8bbfc560e21d0dac261af` |
+| `vehicles/Boat_Front.webp` | `pakchunk2-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleSpeedo/Icons/Boat_Front.uasset` | `e4256d6f07fc5f074329accf12b5f65e393b9473eafd5cc238f82001aada9ca9` | `3452a347aa9a538e1109fd3cd4b7fe1fb84d523330785557846e9a8dfb821324` |
+| `vehicles/Boat_Side.webp` | `pakchunk2-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleSpeedo/Icons/Boat_Side.uasset` | `c346340dfc401fa685b4669b28230b4346fb7098feb4b34d6eef6551a30da194` | `8d43d541ee371da6db1c781e8189c2bc23edae545e30cb8f55f7bf0ef981cea5` |
 | `vehicles/deployable_ammocrate.webp` | `pakchunk0-Windows`: `SquadGame/Content/UI/HUD/DeployableIcons/deployable_ammocrate.uasset` | `17af75715173a8acf571be4e210270b56ef4b682667306e271936b7177adae87` | `aea88f4d06e88c16f6684e9b1c80595c2528bb73a2c61fdd265e8f656bd0e14b` |
 | `vehicles/deployable_anti_tank.webp` | `pakchunk0-Windows`: `SquadGame/Content/UI/HUD/DeployableIcons/deployable_anti_tank.uasset` | `ef8313f49d34da267d18b2ec89c21af481d43ba6b9d775b8350d1b7fd0fbbbfe` | `c8e6231d7ba41bf5b9f3a8e9a391d4405ee591eb31c48851c02ad2a4d8d69d81` |
 | `vehicles/deployable_anti_tank_gun.webp` | `pakchunk0-Windows`: `SquadGame/Content/UI/HUD/DeployableIcons/deployable_anti_tank_gun.uasset` | `1744b8492fcf7426a9a79c3a854517d05302e34d5d797b0cbd8937f360c378c6` | `29934eb2fa9a6dd7acd0817109b11c478077dd51dd02b8946c2f812d37c9bc7d` |
@@ -963,6 +1018,10 @@ Source: `Squad client build 26005399` (Steam app 393380, depots 393381 and 39338
 | `vehicles/deployable_mortars.webp` | `pakchunk0-Windows`: `SquadGame/Content/UI/HUD/DeployableIcons/deployable_mortars.uasset` | `eb1949ddd9c9cb71074368fdb6facc649035300cc4405c5684a8c2d9615f7753` | `99ffd3bf414bd43f997d6b6dcc690233e4ec32aa6a1c50cfc06568eef46327eb` |
 | `vehicles/deployable_repairstation.webp` | `pakchunk0-Windows`: `SquadGame/Content/UI/HUD/DeployableIcons/deployable_repairstation.uasset` | `7cef9663b3dc97201493cf861aa49d50ead410835ebe50fd28f7aa3e39b270e4` | `da4b58a55862ec0ce162bf6686053aa8cddd9e7ec42d4c3f7a33207d94266e9c` |
 | `vehicles/deployable_ub32rockets.webp` | `pakchunk0-Windows`: `SquadGame/Content/UI/HUD/DeployableIcons/deployable_ub32rockets.uasset` | `888198faf021160ffabdb0db5e8fc4477cea3d9b37d4ac4f21cca554b7566a19` | `38e27325a24525b84860edac11a90b08bdfde63d371f2b6d4f6f44da182f9cc0` |
+| `vehicles/IFVTracked_Front.webp` | `pakchunk2-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleSpeedo/Icons/IFVTracked_Front.uasset` | `69d108c6b042275a0c690d79c2c7f9ae9f3d2f6b8a9276c20e3d2e1ada4220d4` | `1184abe7fa0c4b0718fb31f5bcf3b80bb6e8bde71c066fb37825ee83b896bd5d` |
+| `vehicles/IFVTracked_Side.webp` | `pakchunk2-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleSpeedo/Icons/IFVTracked_Side.uasset` | `16f24e55818fcbd8534a83b6feb51ef2d4d83953899b821bbc426d4c5d7fa9f7` | `6ed29725107d4a3891390ade3832d218dafbe9c97468009fb8af08451d04b2e3` |
+| `vehicles/Jeep_Front.webp` | `pakchunk0-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleSpeedo/Icons/Jeep_Front.uasset` | `9dd818c27a3c3ab108d257385d58af87bff1a8ea043ebe2c52f315f5328499df` | `92bdaa2f95cd5f32455c60563f5d2b0468bd72bd1130d033e2048ea698ee2ccd` |
+| `vehicles/Jeep_Side.webp` | `pakchunk0-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleSpeedo/Icons/Jeep_Side.uasset` | `f05fe3ae9eb8b73e5eac44bb80627328031d50b0bda76b4bb7fdae303b1fe209` | `c1c63150d71050e6b87bc5a32dc5a57f5ebeeb162ad500c1ac2065271ad52e1c` |
 | `vehicles/map_apc_open_turret.webp` | `pakchunk0-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleMapIcons/map_apc_open_turret.uasset` | `4ae5ab972402fb665cd3140c8fb282594ba071ee29fc66bcd8362e7c9fe57598` | `0d69ffaf2826c3a7ecd44c857974ac5104edc6834105ccd4a3e347dc9e23e86f` |
 | `vehicles/map_boat_logistics.webp` | `pakchunk0-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleMapIcons/map_boat_logistics.uasset` | `f295643c28a9f80a321a03400f1355ac790c802f124f239d7f19a5d80562bb40` | `01dcaf402fbe4e32aad523f721e2158719bfd7d5007bc5d35a6356a2f1a2424a` |
 | `vehicles/map_boat_openturret.webp` | `pakchunk0-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleMapIcons/map_boat_openturret.uasset` | `99694f53e7879e3ace2fb2b4953ad54aa84db5a6c06afd8c686db2d542d64538` | `0c12b67fded547ebb62357f118ee13c473388ba3880297e320481d21ab73fdb8` |
@@ -979,6 +1038,14 @@ Source: `Squad client build 26005399` (Steam app 393380, depots 393381 and 39338
 | `vehicles/map_truck_artillery.webp` | `pakchunk2-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleMapIcons/map_truck_artillery.uasset` | `41dac9c11b3d42c6e1ec4ad1debb5784e318ed96aaebd89fdb6fd410d2ac1464` | `1be4fc92f091e80964eff23fa7cfc23fc573d5aa59895645ab02113e759d32a3` |
 | `vehicles/map_truck_transport_armed.webp` | `pakchunk0-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleMapIcons/map_truck_transport_armed.uasset` | `dfceefecd011aae3307e9e1960b47b3bf2c7f3388feadf642bfa3aad751c163c` | `932736490691244082e1ccfbb481c34b845f9891f69c57aac281fa67d181c07b` |
 | `vehicles/map_wheeledrecon.webp` | `pakchunk0-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleMapIcons/map_wheeledrecon.uasset` | `6592ced7576281a640de8d058b88d6d36d0176b82d2c35172a45b7d218156e91` | `260a8bdcb0b360200c20c30b6ecb445c587d01e613af38c1545e60e3023f92ca` |
+| `vehicles/Minsk_01.webp` | `pakchunk2-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleSpeedo/Icons/Minsk_01.uasset` | `9b9cddc729cc8b108c3e051313844afe55e1f8dd3ecb8eff5cc6a85dd1652486` | `15d9d61ca8812d206cfb9ee8100bf4e2721af6afcae817f52102e856698c8986` |
+| `vehicles/Minsk_02.webp` | `pakchunk2-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleSpeedo/Icons/Minsk_02.uasset` | `28925451cfa8917218e77eb34740a04f4c015d1dc313d8e083544b922861897a` | `ce8b9aba8a22a51ebf7274666878e54482b44d40d85151873a8315f699886b5c` |
+| `vehicles/Tank_Front.webp` | `pakchunk2-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleSpeedo/Icons/Tank_Front.uasset` | `cdb1eeaac298846489cb3dcb8133e1d8bbaec379330a91b13dea0112a136589a` | `d0ae7d2984ed7329edd2c2a5f947fe5f63f764c0ab8ccef4203d25f037722636` |
+| `vehicles/Tank_Side.webp` | `pakchunk2-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleSpeedo/Icons/Tank_Side.uasset` | `27a595932cfe87fc3263f2a21a30786af877b249870b334096b8740264e4dac4` | `63ce0aafaf1b168fb86db36394e7199770e5ec16d871deba9db2821d14096e9a` |
+| `vehicles/Tracked_Front.webp` | `pakchunk0-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleSpeedo/Icons/Tracked_Front.uasset` | `00f6fd3715818bd0ff0c3ea11d12b254187b94e7b8b9f19acdf561ac9f254053` | `b1b3cd504706aa699c474ebe6b076476222acfd3cd1500eda0c0a63d6a4ba722` |
+| `vehicles/Tracked_Side.webp` | `pakchunk0-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleSpeedo/Icons/Tracked_Side.uasset` | `53775259550a273b56d0ba03a48960b68e6a6d12ecfa09df32fbae8037726a3a` | `9afa3281f3e827aa9b7c9c5d49cda75e015a4ea5fb97270f66875bf5686da6d4` |
+| `vehicles/Truck_Front.webp` | `pakchunk0-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleSpeedo/Icons/Truck_Front.uasset` | `ec6c628af8accb0c89312a1e1f19c72930f728db13aa258967a247723c11aea4` | `7aa8c81279b8ba0e0b9ba6841ed047140b3e8b6384da26170341b563e1b885b0` |
+| `vehicles/Truck_Side.webp` | `pakchunk0-Windows`: `SquadGame/Content/UI/Widgets/Vehicles/VehicleSpeedo/Icons/Truck_Side.uasset` | `78aeb298368cccdfdcd14a2d91d9c4f737e3d68285522e0ddb7a32e220e2d6bf` | `f24d2645aad03632ac7824fb273b186e3e6f4b6a57bc0edf1242b17dad3de188` |
 | `weapons/40mmhedp.webp` | `pakchunk2-Windows`: `SquadGame/Content/UI/HUD/Inventory/Weapons/VehicleWeapons/40mmhedp.uasset` | `cee2c39ef381837a90bcdfb39a13d696952ce2f6c3e9efe93e0fbcbe1abfd9ba` | `2ae79993e26aa2648d3c0f6578cd8b8fdb6956ff11f292f11d08e283490cdbc1` |
 | `weapons/adff1frag.webp` | `pakchunk2-Windows`: `SquadGame/Content/UI/HUD/Inventory/Weapons/Grenades/adff1frag.uasset` | `f12e6905d842793fcf0d8474ab17efd41d3ac38461376d0fdb735e06afff9a15` | `eac1b1f4660cb98ef8cfbf68b2afba44e400874d7b9ad991d86b0cf3c7f4be68` |
 | `weapons/AK101_HNA.webp` | `pakchunk2-Windows`: `SquadGame/Content/UI/HUD/Inventory/Weapons/Rifles/T_AK101_HNA.uasset` | `c9430fcd422bbd99933bd5bbf13d9a5e393162acb54f48b38e9b8268403a5bdd` | `abcff370bb6375ce67b572af00e71a1df2909707aec9b82db8160075b6759eb2` |
