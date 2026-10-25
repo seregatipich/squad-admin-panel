@@ -114,6 +114,8 @@ ALTER TABLE servers VALIDATE CONSTRAINT servers_deleted_not_live_chk;
 
 **`0165_drop_rotation_index`** (#254) drops `scheduled_tasks.rotation_index`, which 0164 kept for the release after 0163. The release after 0164 no longer names the column, so rolling back to it needs no step; a rollback to the release after 0163 would need the column back (`ALTER TABLE scheduled_tasks ADD COLUMN IF NOT EXISTS rotation_index integer NOT NULL DEFAULT 0`).
 
+**`0166_rename_clan_priority_roles`** (#258) renames every role whose name, trimmed and case-folded, is `clanpriority` to `ClanPriority (role)` (`ClanPriority (role N)` when taken), because that name is reserved for the synthetic clan-priority group of `Admins.cfg` and the role routes now reject it. When it renamed any, it queues one `admins_cfg_sync_outbox` row (reason `role.reserved_name_renamed`) per live container server, so the file gets the renamed group without waiting for a role event; each rename is a NOTICE in the migrator output and no `audit_log` row is written. Roles are referenced by id and names stay unique, so rolling back needs no step (the previous release still accepts a new role with the reserved name; the sync then logs the warning above and leaves it out of the file).
+
 ## Schema scheduled for removal
 
 `processed_events` (table and `processed_events_processed_at_idx`): nothing writes or prunes it any more; it stays because the previous release still reads and prunes it. Drop it in the release after next.

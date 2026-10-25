@@ -145,6 +145,48 @@ describe('syncServerAdminsCfg', () => {
     expect(firstSetKey).toBe(`${ADMINS_CFG_STATUS_KEY_PREFIX}${SERVER_ID}`);
   });
 
+  describe('roles left out of the file', () => {
+    /** A db whose snapshot returns `roles`; the first `execute` is the advisory lock. */
+    function dbWithRoles(roles: { name: string; squad_permissions: string[] }[]) {
+      const tx = makeTx(null);
+      tx.execute.mockResolvedValueOnce([]).mockResolvedValueOnce(roles);
+      return {
+        execute: vi.fn().mockResolvedValue([]),
+        transaction: vi.fn().mockImplementation((fn: (t: unknown) => Promise<unknown>) => fn(tx)),
+      } as never;
+    }
+
+    it('warns about a role with Squad permissions whose name is reserved or unsafe', async () => {
+      const ctx = {
+        ...makeCtx(new Error('no such file')),
+        db: dbWithRoles([
+          { name: 'ClanPriority', squad_permissions: ['ban'] },
+          { name: 'a:b', squad_permissions: ['kick'] },
+          { name: 'Moderator', squad_permissions: ['kick'] },
+          { name: 'clanpriority', squad_permissions: [] },
+        ]),
+      };
+      await syncServerAdminsCfg(ctx, SERVER_ID, { reason: 'manual', actorPlayerId: null });
+
+      const warn = (ctx.log as unknown as { warn: ReturnType<typeof vi.fn> }).warn;
+      expect(warn).toHaveBeenCalledWith(
+        { serverId: SERVER_ID, roles: ['ClanPriority', 'a:b'] },
+        expect.stringContaining('left out of Admins.cfg'),
+      );
+    });
+
+    it('stays quiet when every role with permissions is written', async () => {
+      const ctx = {
+        ...makeCtx(new Error('no such file')),
+        db: dbWithRoles([{ name: 'Moderator', squad_permissions: ['kick'] }]),
+      };
+      await syncServerAdminsCfg(ctx, SERVER_ID, { reason: 'manual', actorPlayerId: null });
+
+      const warn = (ctx.log as unknown as { warn: ReturnType<typeof vi.fn> }).warn;
+      expect(warn).not.toHaveBeenCalledWith(expect.anything(), expect.stringContaining('left out'));
+    });
+  });
+
   it('publishes unreachable status when fileRead fails', async () => {
     const ctx = makeCtx(new Error('timeout'));
     await syncServerAdminsCfg(ctx, SERVER_ID, { reason: 'manual', actorPlayerId: null });

@@ -93,9 +93,14 @@ export async function enqueueAdminsCfgSyncForAllServers(
  *
  * Call it in the transaction that sets `players.eos_id`, after the update: the
  * enqueue then commits or rolls back with the link. A player holds a place in
- * the list when they have a role, or priority in a clan that is not deleted and
- * whose priority has not expired (the clan-priority rule of
- * `snapshotRolesAndAdmins`).
+ * the list when their role has at least one Squad permission (a role without
+ * any emits no `Admin=` line, so the sync would rewrite identical bytes), or
+ * they have priority in a clan that is not deleted and whose priority has not
+ * expired. A reserve-only role still counts: it is a Squad permission, and the
+ * role's own `Admin=` line is what the link adds. The check does not look at
+ * the role name, so a role with a reserved or unsafe name still queues a sync
+ * that leaves the player out. `test/admins-cfg-outbox.test.ts` compares the
+ * result with `snapshotRolesAndAdmins` for each case.
  *
  * @param playerId - The player whose EOS id was just set.
  * @param payload - The sync event, as for {@link enqueueAdminsCfgSyncForAllServers}.
@@ -111,7 +116,9 @@ export async function enqueueAdminsCfgSyncForLinkedPlayer(
     FROM players p
     WHERE p.id = ${playerId}
       AND (
-        p.role_id IS NOT NULL
+        EXISTS (
+          SELECT 1 FROM role_squad_permissions rsp WHERE rsp.role_id = p.role_id
+        )
         OR EXISTS (
           SELECT 1
           FROM clan_members cm

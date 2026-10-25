@@ -1,3 +1,4 @@
+import { buildManagedSegmentBody } from '@squad/shared-config/admins-config';
 import { getTableColumns, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
@@ -7,14 +8,25 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   ADMINS_CFG_SYNC_STREAM_MAX_LEN,
   enqueueAdminsCfgSyncForAllServers,
+  enqueueAdminsCfgSyncForLinkedPlayer,
   getAdminsCfgSyncOutboxState,
   markAdminsCfgSyncApplied,
   markAdminsCfgSyncFailed,
   type OutboxRelayRedis,
   relayAdminsCfgSyncOutbox,
 } from '../src/admins-cfg-outbox.js';
+import { snapshotRolesAndAdmins } from '../src/admins-cfg-sync.js';
 import * as schema from '../src/schema/index.js';
-import { ADMINS_CFG_RELOAD_OUTCOMES, adminsCfgSyncOutbox, servers } from '../src/schema/index.js';
+import {
+  ADMINS_CFG_RELOAD_OUTCOMES,
+  adminsCfgSyncOutbox,
+  clanMembers,
+  clans,
+  players,
+  roleSquadPermissions,
+  roles,
+  servers,
+} from '../src/schema/index.js';
 import { describeIfDb } from './helpers/describe-if.js';
 import {
   createIsolatedPackageTestDatabase,
@@ -239,4 +251,106 @@ describeIfDb('enqueueAdminsCfgSyncForAllServers and external servers', () => {
       await db.delete(servers).where(sql`id = ${externalId}::uuid`);
     }
   });
+});
+
+type ClanState = 'live' | 'lapsed' | 'deleted' | 'no_priority';
+
+interface LinkScenario {
+  label: string;
+  /** Squad permissions of the player's role; `undefined` means the player has no role. */
+  rolePermissions?: string[];
+  clan?: ClanState;
+  /** Whether the player's new EOS id lands in the managed segment, so a sync is needed. */
+  listed: boolean;
+}
+
+const LINK_SCENARIOS: LinkScenario[] = [
+  { label: 'a role with a Squad permission', rolePermissions: ['kick'], listed: true },
+  { label: 'a reserve-only role', rolePermissions: ['reserve'], listed: true },
+  { label: 'a role without any Squad permission', rolePermissions: [], listed: false },
+  { label: 'neither a role nor a clan', listed: false },
+  { label: 'live clan priority', clan: 'live', listed: true },
+  {
+    label: 'a role without permissions and live clan priority',
+    rolePermissions: [],
+    clan: 'live',
+    listed: true,
+  },
+  {
+    label: 'a reserve-only role and live clan priority',
+    rolePermissions: ['reserve'],
+    clan: 'live',
+    listed: true,
+  },
+  { label: 'priority in a deleted clan', clan: 'deleted', listed: false },
+  { label: 'a lapsed clan priority', clan: 'lapsed', listed: false },
+  { label: 'a clan membership without priority', clan: 'no_priority', listed: false },
+];
+
+describeIfDb('enqueueAdminsCfgSyncForLinkedPlayer matches the Admins.cfg segment', () => {
+  let seeded = 0;
+
+  /** Seeds a Steam-only player, links an EOS id the way the workers do and returns both ids. */
+  async function seedLinkedPlayer(scenario: LinkScenario) {
+    seeded += 1;
+    const playerId = uuidv7();
+    const eosId = `ee${String(seeded).padStart(2, '0')}${playerId.replaceAll('-', '').slice(-28)}`;
+    let roleId: string | undefined;
+    if (scenario.rolePermissions) {
+      roleId = uuidv7();
+      await db.insert(roles).values({ id: roleId, name: `link-role-${roleId}` });
+      if (scenario.rolePermissions.length > 0) {
+        await db.insert(roleSquadPermissions).values(
+          scenario.rolePermissions.map((key) => ({
+            roleId: roleId as string,
+            squadPermissionKey: key,
+          })),
+        );
+      }
+    }
+    await db.insert(players).values({
+      id: playerId,
+      steamId64: BigInt(76561199300000000n) + BigInt(seeded),
+      canonicalName: `Link ${seeded}`,
+      canonicalNameNormalized: `link ${seeded}`,
+      roleId,
+    });
+    if (scenario.clan) {
+      const clanId = uuidv7();
+      const leaderId = uuidv7();
+      await db.insert(clans).values({
+        id: clanId,
+        name: `link-${clanId.slice(-12)}`,
+        priorityExpiresAt: scenario.clan === 'lapsed' ? new Date(Date.now() - 60_000) : null,
+        deletedAt: scenario.clan === 'deleted' ? new Date() : null,
+      });
+      await db.insert(players).values({
+        id: leaderId,
+        steamId64: BigInt(76561199400000000n) + BigInt(seeded),
+        canonicalName: `Link leader ${seeded}`,
+        canonicalNameNormalized: `link leader ${seeded}`,
+      });
+      await db.insert(clanMembers).values([
+        { clanId, playerId: leaderId, memberRole: 'leader' },
+        { clanId, playerId, memberRole: 'member', hasPriority: scenario.clan !== 'no_priority' },
+      ]);
+    }
+    await db.update(players).set({ eosId }).where(sql`id = ${playerId}::uuid`);
+    return { playerId, eosId };
+  }
+
+  it.each(LINK_SCENARIOS)(
+    'queues a sync exactly when the player is listed: $label',
+    async (scenario) => {
+      const { playerId, eosId } = await seedLinkedPlayer(scenario);
+
+      const { enqueued } = await db.transaction((tx) =>
+        enqueueAdminsCfgSyncForLinkedPlayer(tx, playerId, { reason: 'player.eos_linked' }),
+      );
+
+      const segment = buildManagedSegmentBody(await snapshotRolesAndAdmins(db));
+      expect(segment.body.includes(eosId)).toBe(scenario.listed);
+      expect(enqueued > 0).toBe(scenario.listed);
+    },
+  );
 });
