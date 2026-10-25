@@ -152,6 +152,7 @@ printf '## Problem\n%s\n\n## Solution\n%s\n\n## Evidence\n%s\n' "$ok" "$ok" "$lo
 printf '## Problem\n%s\n\n## Solution\nshort\n' "$long" >"$TMP/long-problem.md"
 printf '## Problem\nshort\n\n## Solution\n%s\n' "$long" >"$TMP/long-solution.md"
 printf '## Problem\n%s\n\n## Solution\nshort\n' "$cyr" >"$TMP/cyrillic.md"
+printf '## Problem\nshort\n\n## Solution\n%s\n\n## Solution details\n%s\n' "$ok" "$long" >"$TMP/solution-details.md"
 printf '## Summary\nold layout\n' >"$TMP/old-layout.md"
 NEW="gh issue cr""eate"
 check allow "Problem and Solution at the limit" "$(tool_input "$NEW --title t --body-file $TMP/fits.md" "$LOADED")"
@@ -159,6 +160,7 @@ check deny "Problem over 750 characters" "$(tool_input "$NEW --title t --body-fi
 check deny "Solution over 750 characters on edit" "$(tool_input "gh issue edit 5 --body-file=$TMP/long-solution.md" "$LOADED")"
 check deny "short -F form is checked too" "$(tool_input "$NEW -t t -F $TMP/long-problem.md" "$LOADED")"
 check allow "700 Cyrillic letters are 700 characters, not bytes" "$(tool_input "$NEW --title t --body-file $TMP/cyrillic.md" "$LOADED")"
+check allow "## Solution details is its own section, not part of ## Solution" "$(tool_input "$NEW --title t --body-file $TMP/solution-details.md" "$LOADED")"
 check deny "a new issue without the two sections" "$(tool_input "$NEW --title t --body-file $TMP/old-layout.md" "$LOADED")"
 check allow "editing an old issue without the sections" "$(tool_input "gh issue edit 5 --body-file $TMP/old-layout.md" "$LOADED")"
 # PreToolUse: a new issue body is at most 1,000 words outside <details>.
