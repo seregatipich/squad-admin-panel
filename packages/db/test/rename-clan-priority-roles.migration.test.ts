@@ -9,6 +9,28 @@ const PREVIOUS_MIGRATION = '0165_drop_rotation_index';
 const MIGRATION = '0166_rename_clan_priority_roles';
 
 /**
+ * Every character `String.prototype.trim()` strips (ECMAScript WhiteSpace and LineTerminator), so
+ * the migration must trim the same set as `isAdminsCfgSafeRoleName`.
+ */
+const JS_TRIM_WHITESPACE = [
+  '\t',
+  '\n',
+  '\v',
+  '\f',
+  '\r',
+  ' ',
+  '\u00a0',
+  '\u1680',
+  ...Array.from({ length: 11 }, (_, offset) => String.fromCharCode(0x2000 + offset)),
+  '\u2028',
+  '\u2029',
+  '\u202f',
+  '\u205f',
+  '\u3000',
+  '\ufeff',
+];
+
+/**
  * Migration 0166 (#258): a role named like the reserved Admins.cfg group `ClanPriority` is renamed
  * (unique, safe) and queues one sync per panel-hosted server; no other role is touched.
  */
@@ -33,6 +55,14 @@ describeIfDb('migration 0166 rename_clan_priority_roles', () => {
       await insertRole('ClanPriority (role)', '2026-01-04T00:00:00Z');
       const lookalike = await insertRole('ClanPriority 2', '2026-01-05T00:00:00Z');
       const unrelated = await insertRole('Custom QA role', '2026-01-06T00:00:00Z');
+      const unicodePadded = new Map<string, string>();
+      for (const [index, space] of JS_TRIM_WHITESPACE.entries()) {
+        const name = `${space}ClanPriority${space}`;
+        unicodePadded.set(
+          name,
+          await insertRole(name, `2026-02-01T00:${String(index).padStart(2, '0')}:00Z`),
+        );
+      }
 
       const insertServer = async (slug: string, runtime: string, deleted: boolean) => {
         const [row] = await sql<{ id: string }[]>`
@@ -56,7 +86,10 @@ describeIfDb('migration 0166 rename_clan_priority_roles', () => {
       expect(nameOf(lookalike)).toBe('ClanPriority 2');
       expect(nameOf(unrelated)).toBe('Custom QA role');
       expect(new Set(names.map((row) => row.name)).size).toBe(names.length);
-      for (const id of [exact, lower, padded]) {
+      for (const [name, id] of unicodePadded) {
+        expect(nameOf(id), JSON.stringify(name)).toMatch(/^ClanPriority \(role \d+\)$/);
+      }
+      for (const id of [exact, lower, padded, ...unicodePadded.values()]) {
         const renamed = nameOf(id) ?? '';
         expect(renamed.length).toBeLessThanOrEqual(64);
         expect(isAdminsCfgSafeRoleName(renamed)).toBe(true);
