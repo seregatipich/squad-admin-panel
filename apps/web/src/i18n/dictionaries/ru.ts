@@ -105,7 +105,6 @@ export const ru = {
   'nav.hint.geoip': 'база геолокации',
   'nav.more': 'Ещё',
   'nav.mainNav': 'Основная навигация',
-  'nav.dockNav': 'Быстрые переходы',
   'nav.search': 'Поиск по панели',
   'nav.userMenu': 'Меню пользователя',
   'nav.serverSwitcher': 'Переключатель серверов',

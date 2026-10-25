@@ -21,7 +21,6 @@ vi.mock('@/components/TopNav', () => ({
 }));
 vi.mock('@/components/ServerBar', () => ({ ServerBar: () => null }));
 vi.mock('@/components/CommandPalette', () => ({ CommandPalette: () => null }));
-vi.mock('@/components/PanelDock', () => ({ PanelDock: () => null }));
 
 import { apiFetch } from '@/lib/api';
 import { requireSession } from '@/lib/dal';
