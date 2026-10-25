@@ -79,8 +79,15 @@ export const playerConnectedPayload = z.strictObject({
 });
 export type PlayerConnectedPayload = z.infer<typeof playerConnectedPayload>;
 
+/**
+ * Payload of `player.disconnected`. Squad's disconnect line (`UChannel::Close ... UniqueId:
+ * RedpointEOS:<eos>`) carries no Steam id, so `steam_id64` is null for events read from the log.
+ */
 export const playerDisconnectedPayload = z.strictObject({
-  steam_id64: z.string().regex(/^\d{17}$/),
+  steam_id64: z
+    .string()
+    .regex(/^\d{17}$/)
+    .nullable(),
   eos_id: z
     .string()
     .regex(/^[a-f0-9]{32}$/)
