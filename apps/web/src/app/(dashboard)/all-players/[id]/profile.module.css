@@ -5,12 +5,24 @@
  * Class names follow the mockup so the two stay comparable; every rule is scoped under `.root`.
  */
 /*
- * The top nav spans the whole viewport, so the profile does too: lift the shell's 1600 px cap
- * on <main> for this page only, keeping its side padding.
+ * The mockup's page frame, at every width: content at most 1476 px wide and centred, never
+ * closer than 24 px to the window edge (`--px`, the same formula the top bar uses), 16 px
+ * below the bar. Applied to the shell's <main> on this page only, replacing its 1600 px cap.
  */
 :global(main):has(.root) {
+  --px: max(24px, calc((100vw - 1476px) / 2));
   max-width: none;
   padding-top: 16px;
+  padding-left: var(--px);
+  padding-right: var(--px);
+}
+/*
+ * The mockup is plain HTML without the panel's preflight, so its boxes use the browser's own
+ * sizing (content-box, border-box only where the browser says so). Restoring it keeps every
+ * height equal to the mockup's; dialogs opened from the page keep the panel's sizing.
+ */
+:where(.root) :where(*:not(dialog, dialog *)) {
+  box-sizing: revert;
 }
 .root {
   color: #eceeea;
@@ -183,6 +195,10 @@
 .row:last-child {
   border-bottom: 0;
 }
+/* The header row is the last row of <thead>, yet keeps its line as in the mockup. */
+.chat thead .row {
+  border-bottom: 1px solid #1a1d1a;
+}
 .rh {
   font-size: 13px;
   color: #9aa096;
@@ -207,7 +223,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  padding: 0 0 14px;
+  /* Full-bleed band from edge to edge, as in the mockup: cancel <main>'s top and side padding. */
+  margin: -16px calc(-1 * var(--px)) 0;
+  padding: 14px var(--px);
+  background: #0b0c0b;
   border-bottom: 1px solid #1b1e1b;
 }
 .top > div {
@@ -224,7 +243,6 @@
   display: block;
   overflow: hidden;
   object-fit: cover;
-  box-sizing: border-box;
 }
 .name {
   margin: 0;
