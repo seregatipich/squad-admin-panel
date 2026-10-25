@@ -153,6 +153,12 @@ export const PERMISSIONS = [
   },
   { key: 'audit:view', category: 'audit', label: 'Читать audit log' },
   { key: 'events:view', category: 'events', label: 'Game events log' },
+  // Derived only while the role has combat_view; lets an API token carry that flag (#256).
+  {
+    key: 'combat:view',
+    category: 'events',
+    label: 'Боевые данные: убийства, тимкиллы, хронология матча',
+  },
   { key: 'user:view', category: 'users', label: 'Список пользователей панели' },
   { key: 'user:manage_roles', category: 'users', label: 'Назначать роли', dangerous: true },
   { key: 'role:view', category: 'roles', label: 'Видеть роли' },
@@ -215,6 +221,7 @@ export type PermissionRequirement =
   | {
       readonly flag:
         | 'can_view_ips'
+        | 'combat_view'
         | 'can_assign_roles'
         | 'can_edit_roles'
         | 'can_manage_integrations'
@@ -239,6 +246,7 @@ export const PERMISSION_REQUIREMENTS: Partial<
   'role:delete': [{ flag: 'can_edit_roles' }],
   'integration:manage': [{ flag: 'can_manage_integrations' }],
   'player:view_ips': [{ flag: 'can_view_ips' }],
+  'combat:view': [{ flag: 'combat_view' }],
   'player:manage_alt_detection': [{ flag: 'can_view_ips' }, { flag: 'can_edit_roles' }],
   'mod:kick': NEEDS_KICK,
   'mod:warn': NEEDS_KICK,

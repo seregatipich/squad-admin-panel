@@ -1,12 +1,7 @@
-import { drizzle } from 'drizzle-orm/postgres-js';
-import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
 import { expect, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
-import {
-  createIsolatedPackageTestDatabase,
-  MIGRATIONS_FOLDER,
-} from './helpers/isolated-database.js';
+import { createIsolatedPackageTestDatabase, migrateThrough } from './helpers/isolated-database.js';
 
 /**
  * Before the fix, `chat_messages` (0025) and `bonus_transactions` (0026) had only the monthly partitions
@@ -18,6 +13,8 @@ const DATABASE_URL = process.env.DATABASE_URL;
 
 const PLAYER_STEAM_ID = '76561190000060602';
 const TABLES = ['chat_messages', 'bonus_transactions', 'combat_events'] as const;
+/** The tables of {@link TABLES} a fully migrated database still has: 0164 dropped `bonus_transactions` (#254). */
+const CURRENT_TABLES = TABLES.filter((table) => table !== 'bonus_transactions');
 
 function monthStart(offsetMonths: number): Date {
   const now = new Date();
@@ -64,7 +61,7 @@ describeIfDb('migration 0117 monthly_partition_defaults', () => {
             VALUES (${player?.id as string}, ${server?.id as string}, ${monthStart(1).toISOString()}, 'all', 'x')`,
       ).rejects.toThrow(/no partition of relation "chat_messages" found for row/);
 
-      await migrate(drizzle(sql), { migrationsFolder: MIGRATIONS_FOLDER });
+      await migrateThrough(sql, '0117_monthly_partition_defaults');
 
       for (const table of TABLES) {
         const partitions = await sql<{ name: string; bound: string }[]>`
@@ -118,7 +115,7 @@ describeIfDb('migration 0117 monthly_partition_defaults', () => {
     if (!DATABASE_URL) throw new Error('DATABASE_URL is required');
     const sql = postgres(DATABASE_URL, { max: 1, onnotice: () => undefined });
     try {
-      for (const table of TABLES) {
+      for (const table of CURRENT_TABLES) {
         const [row] = await sql<{ bound: string | null }[]>`
           SELECT pg_get_expr(p.relpartbound, p.oid) AS bound
           FROM pg_class p WHERE p.relname = ${`${table}_default`}`;

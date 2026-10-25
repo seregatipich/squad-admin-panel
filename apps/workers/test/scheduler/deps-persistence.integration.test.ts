@@ -173,13 +173,9 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
       const enabled = await createTask(serverId, { recurrence: '0 4 * * *', scheduledAt: null });
       const disabled = await createTask(serverId, { enabled: false });
       const onDeleted = await createTask(deletedServer);
-      const broadcast = await createTask(serverId, {
-        taskType: 'broadcast',
-        params: { message: 'hi' },
-      });
 
       const loaded = (await loadEnabledScheduledTasks(db)).filter((task) =>
-        [enabled, disabled, onDeleted, broadcast].includes(task.id),
+        [enabled, disabled, onDeleted].includes(task.id),
       );
 
       expect(loaded).toEqual([
@@ -192,38 +188,6 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
           createdAt: expect.any(Date),
         },
       ]);
-    });
-
-    // #253: the check constraint still admits 'broadcast' until #254 narrows it.
-    it('never runs a seeded broadcast row and never enqueues AdminBroadcast', async () => {
-      const serverId = await createServer();
-      const oneOff = await createTask(serverId, {
-        taskType: 'broadcast',
-        params: { message: 'Leftover one-off' },
-      });
-      const recurring = await createTask(serverId, {
-        taskType: 'broadcast',
-        params: { messages: ['a', 'b'] },
-        scheduledAt: null,
-        recurrence: '* * * * *',
-        createdAt: new Date('2026-06-01T00:00:00Z'),
-      });
-      const { wrapper } = depotRedis();
-      const { bridge } = fakeBridge();
-      const deps = tickDeps(wrapper, bridge, [serverId]);
-
-      expect(
-        await runScheduledTaskTick({ ...deps, now: new Date('2026-06-01T10:00:30Z') }),
-      ).toEqual({ executed: 0, skippedDepotUpdate: 0, failed: 0 });
-
-      expect(await streamEntries(serverId)).toEqual([]);
-      expect(bridge.containerStop).not.toHaveBeenCalled();
-      expect(bridge.containerStart).not.toHaveBeenCalled();
-      for (const taskId of [oneOff, recurring]) {
-        expect(await runsOf(taskId)).toEqual([]);
-        expect(await auditsOf(taskId)).toEqual([]);
-        expect(await taskRow(taskId)).toMatchObject({ lastExecutedAt: null, rotationIndex: 0 });
-      }
     });
 
     it('runs a due restart once: bridge restart, server status, cursor, run and audit', async () => {
