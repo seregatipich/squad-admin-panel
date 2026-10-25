@@ -73,4 +73,8 @@ export interface SingleRole {
   is_system_role: boolean;
   role_expires_at: string | null;
   role_comment: string | null;
+  /** When the role was assigned through the panel (latest audit row), or `null`/absent. */
+  assigned_at?: string | null;
+  /** Who assigned it, or `null`/absent. */
+  assigned_by_name?: string | null;
 }

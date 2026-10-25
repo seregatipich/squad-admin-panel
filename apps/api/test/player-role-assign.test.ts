@@ -451,6 +451,56 @@ describeIfDb('PUT /api/v1/players/:playerId/role — HTTP integration', () => {
     });
   });
 
+  it('tells on GET role when and by whom the current role was assigned', async () => {
+    const cookie = await loginAsOwner(h);
+    const [viewerRole] = await h.db
+      .select({ id: roles.id })
+      .from(roles)
+      .where(eq(roles.name, 'Viewer'))
+      .limit(1);
+    if (!viewerRole) throw new Error('viewer role missing');
+    const [target] = await h.db
+      .insert(players)
+      .values({
+        steamId64: testSteamId(810009),
+        canonicalName: 'GrantedVip',
+        canonicalNameNormalized: 'grantedvip',
+      })
+      .returning({ id: players.id });
+    if (!target) throw new Error('target player missing');
+
+    const before = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/players/${target.id}/role`,
+      headers: { cookie },
+    });
+    expect(before.json()).toEqual({ role: null });
+
+    const startedAt = Date.now();
+    const put = await h.app.inject({
+      method: 'PUT',
+      url: `/api/v1/players/${target.id}/role`,
+      headers: { cookie },
+      payload: { role_id: viewerRole.id },
+    });
+    expect(put.statusCode).toBe(200);
+
+    const [owner] = await h.db
+      .select({ name: players.canonicalName })
+      .from(players)
+      .where(eq(players.id, h.seed.ownerPlayerId ?? ''));
+    const res = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/players/${target.id}/role`,
+      headers: { cookie },
+    });
+    const role = (
+      res.json() as { role: { assigned_at: string | null; assigned_by_name: string | null } }
+    ).role;
+    expect(role.assigned_by_name).toBe(owner?.name);
+    expect(new Date(role.assigned_at ?? 0).getTime()).toBeGreaterThanOrEqual(startedAt - 1000);
+  });
+
   it('returns 404 when role_id does not exist', async () => {
     const cookie = await loginAsOwner(h);
     const target = testSteamId(810002);

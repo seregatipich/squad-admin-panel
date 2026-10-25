@@ -342,13 +342,30 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
         role_is_system: boolean | null;
         role_expires_at: string | null;
         role_comment: string | null;
+        assigned_at: string | null;
+        assigned_by_name: string | null;
       };
+      // The latest successful «assign role» audit row tells when and by whom the current role was
+      // given; a role given another way (whitelist, purchase, worker) has none and reads `null`.
       const rows = await app.db.execute<RoleRow>(sql`
         SELECT r.id AS role_id, r.name AS role_name, r.color AS role_color,
                r.is_system_role AS role_is_system,
                p.role_expires_at::text AS role_expires_at,
-               p.role_comment AS role_comment
-        FROM players p LEFT JOIN roles r ON r.id = p.role_id
+               p.role_comment AS role_comment,
+               grant_row.created_at::text AS assigned_at,
+               grant_row.actor_name AS assigned_by_name
+        FROM players p
+        LEFT JOIN roles r ON r.id = p.role_id
+        LEFT JOIN LATERAL (
+          SELECT a.created_at, actor.canonical_name AS actor_name
+          FROM audit_log a
+          LEFT JOIN players actor ON actor.id = a.actor_player_id
+          WHERE a.action_type = 'player.role.assign'
+            AND a.target_id = ${id}::text
+            AND (a.status_code IS NULL OR a.status_code < 400)
+          ORDER BY a.id DESC
+          LIMIT 1
+        ) grant_row ON true
         WHERE p.id = ${id}
       `);
       const r = rows[0];
@@ -361,6 +378,8 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
           is_system_role: r.role_is_system,
           role_expires_at: r.role_expires_at ? new Date(r.role_expires_at).toISOString() : null,
           role_comment: r.role_comment,
+          assigned_at: r.assigned_at ? new Date(r.assigned_at).toISOString() : null,
+          assigned_by_name: r.assigned_by_name,
         },
       };
     },
