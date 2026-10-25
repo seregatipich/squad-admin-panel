@@ -58,7 +58,7 @@ describe('weaponIconSrc', () => {
 
   it('never falls back to a similar-looking name', () => {
     // The old matcher picked the shortest icon whose name is a prefix of the id.
-    expect(weaponIconSrc('BP_M4')).toBeNull();
+    expect(weaponIconSrc('BP_M4_SomethingNew')).toBeNull();
     expect(weaponIconSrc('BP_MG3_SomethingNew')).toBeNull();
     expect(weaponIconSrc('BP_AK74_SomethingNew')).toBeNull();
     expect(weaponIconSrc('BP_RPG7V2_C')).toBeNull();
@@ -72,8 +72,8 @@ describe('weaponIconSrc', () => {
   });
 
   it('gives the AK-74 GP-25 with the 1P63 the texture the game uses for that class', () => {
-    // BP_AK74GP25_Rifle_1P63 draws the HUD texture ak74mgp25_1p63, not the one of the plain GP-25.
-    expect(weaponIconSrc('BP_AK74GP25_Rifle_1P63')).toBe('/weapons/ak74mgp25_1p63.webp');
+    // BP_AK74GP25_Rifle_1P63 names the HUD texture T_ak74gp25_1p63, not the AK-74M one it used to borrow.
+    expect(weaponIconSrc('BP_AK74GP25_Rifle_1P63')).toBe('/weapons/ak74gp25_1p63.webp');
   });
 
   it('gives no icon to a soldier class or a generic projectile', () => {
@@ -96,13 +96,13 @@ describe('weaponIconSrc: imported upstream icons (#174)', () => {
     ['BP_C8A3', '/weapons/c8a3.webp'],
     ['BP_C8A3_C79A2', '/weapons/c8a3_c79a2.webp'],
     ['BP_C8A3_M203', '/weapons/c8a3_m203.webp'],
-    ['BP_C9A2', '/weapons/c9a2.webp'],
+    ['BP_C9A2', '/weapons/C9A2_Irons.webp'],
     ['BP_C14', '/weapons/c14.webp'],
     ['BP_C6A1', '/weapons/c6a1.webp'],
-    ['BP_BrowningHP', '/weapons/browninghp.webp'],
-    ['BP_L7A2', '/weapons/l7a2.webp'],
+    ['BP_BrowningHP', '/weapons/browningHP_CAF.webp'],
+    ['BP_L7A2', '/weapons/mag58.webp'],
     ['BP_CarlGustavM2', '/weapons/carlgustavm2.webp'],
-    ['BP_CarlGustavM2_FFV441D_No78mk1', '/weapons/carlgustavm2_ffv441d_no78mk1.webp'],
+    ['BP_CarlGustavM2_FFV441D_No78mk1', '/weapons/carlgustavm2_no78mk1.webp'],
     ['BP_G3A3_zpoint', '/weapons/g3a3_zpoint.webp'],
     ['BP_G3KA4_zpoint', '/weapons/g3ka4_zpoint.webp'],
     ['BP_HK51_zpoint', '/weapons/hk51_zpoint.webp'],
@@ -111,22 +111,23 @@ describe('weaponIconSrc: imported upstream icons (#174)', () => {
   });
 
   it.each([
-    // The upstream C7A2 and C7A2_C79A2 files are byte-identical, so one file serves every loadout.
-    ['BP_C7A2_C79A2', '/weapons/c7a2.webp'],
-    ['BP_C7A2_C79A2_Foregrip', '/weapons/c7a2.webp'],
-    ['BP_C7A2_ET552_Foregrip', '/weapons/c7a2.webp'],
-    ['BP_C7A2_Ironsights', '/weapons/c7a2.webp'],
-    ['BP_C7A2_Ironsights_Foregrip', '/weapons/c7a2.webp'],
-    ['BP_C7A2_1mag', '/weapons/c7a2.webp'],
-    ['BP_C8A3_C79A2_Foregrip', '/weapons/c8a3_c79a2.webp'],
-    ['BP_C8A3_ET552_Foregrip', '/weapons/c8a3.webp'],
-    ['BP_C8A3_Ironsights_4mags', '/weapons/c8a3.webp'],
-    ['BP_C8A3_Ironsights_Foregrip', '/weapons/c8a3.webp'],
-    ['BP_C8A3_ET552_M203', '/weapons/c8a3_m203.webp'],
-    ['BP_C9A2_C79A2', '/weapons/c9a2.webp'],
-    ['BP_C9A2_Foregrip', '/weapons/c9a2.webp'],
-    ['BP_BrowningHP_ADF', '/weapons/browninghp.webp'],
-  ])('shares the icon of the same rifle or pistol for the loadout %s', (weapon, icon) => {
+    // The game gives each loadout its own HUD texture (T_c7a2_irons, T_c7a2_eotech_foregrip, ...), so the
+    // base icon the 2021 archive offered is no longer borrowed (issue #174, client build 26005399).
+    ['BP_C7A2_C79A2', '/weapons/c7a2_standard.webp'],
+    ['BP_C7A2_C79A2_Foregrip', '/weapons/c7a2_c79a2_foregrip.webp'],
+    ['BP_C7A2_ET552_Foregrip', '/weapons/c7a2_eotech_foregrip.webp'],
+    ['BP_C7A2_Ironsights', '/weapons/c7a2_irons.webp'],
+    ['BP_C7A2_Ironsights_Foregrip', '/weapons/c7a2_irons_foregrip.webp'],
+    ['BP_C7A2_1mag', '/weapons/c7a2_irons.webp'],
+    ['BP_C8A3_C79A2_Foregrip', '/weapons/C8A3C79A2_Foregrip.webp'],
+    ['BP_C8A3_ET552_Foregrip', '/weapons/C8A3_Eotech_Foregrip.webp'],
+    ['BP_C8A3_Ironsights_4mags', '/weapons/C8A3_Ironsight.webp'],
+    ['BP_C8A3_Ironsights_Foregrip', '/weapons/C8A3_Ironsight_Foregrip.webp'],
+    ['BP_C8A3_ET552_M203', '/weapons/C8A3M203EoTech.webp'],
+    ['BP_C9A2_C79A2', '/weapons/c9a2_tex.webp'],
+    ['BP_C9A2_Foregrip', '/weapons/c9a2_foregrip_irons.webp'],
+    ['BP_BrowningHP_ADF', '/weapons/Browning_HiPower.webp'],
+  ])('gives the loadout %s the HUD texture of that very class', (weapon, icon) => {
     expect(weaponIconSrc(weapon)).toBe(icon);
   });
 
@@ -138,35 +139,39 @@ describe('weaponIconSrc: imported upstream icons (#174)', () => {
   });
 
   it.each([
-    // The C6A1 door gun is a vehicle mount; nothing shows it is drawn like the infantry C6A1.
-    'BP_C6A1_DoorGun',
-    // Equivalence not confirmed from repository evidence.
-    'BP_Kord_Tigr',
-    'BP_Mortarround4',
+    // Aliases removed for lacking a second source (acceptance criterion 5): the shared designation alone is not evidence.
+    'BP_Kornet_Proj2',
+    'BP_Kornet_Safir_Weapon',
+    // Placed by two items that carry different HUD textures (the remote and the timed charge).
+    'BP_Deployable_M112_C4Explosive_Timed',
+    'BP_Razorwire_Dirty_2',
   ])('leaves %s without an icon', (weapon) => {
     expect(weaponIconSrc(weapon)).toBeNull();
   });
 
   it.each([
-    // Aliases removed for lacking a second source (acceptance criterion 5): the shared designation alone is not evidence.
-    'BP_AK74_45rnd',
-    'BP_Kornet_Proj2',
-    'BP_Kornet_Safir_Weapon',
-    'BP_TOW_Proj',
-    'BP_S5_Proj2',
-    'BP_DShK_Technical_Shield',
-    'BP_Projectile_30mm_HE',
-    'BP_BMP2_2A42_AP',
-    'BP_BTR80_RUS_KPVT',
-    'BP_Projectile_120mm_HEAT',
-    'BP_Projectile_125mm_Frag',
-    'BP_M1126_CROWS_M2',
-    'BP_Deployable_IED',
-    'BP_Deployable_M112_C4Explosive_Timed',
-    'BP_Razorwire_Dirty_2',
-    'BP_InfantryRazorwire',
-  ])('leaves %s without an icon', (weapon) => {
-    expect(weaponIconSrc(weapon)).toBeNull();
+    // The game client settles these: the blueprint of the class (or its parent) names the HUD texture.
+    ['BP_C6A1_DoorGun', '/weapons/m240b.webp'],
+    ['BP_Kord_Tigr', '/weapons/nsv.webp'],
+    ['BP_AK74_45rnd', '/weapons/ak74_45rnd.webp'],
+    ['BP_DShK_Technical_Shield', '/weapons/dshk.webp'],
+    ['BP_BMP2_2A42_AP', '/weapons/30mm_ap.webp'],
+    ['BP_BTR80_RUS_KPVT', '/weapons/14_5mm_ap.webp'],
+    ['BP_M1126_CROWS_M2', '/weapons/m2browning.webp'],
+    ['BP_InfantryRazorwire', '/weapons/razorwire.webp'],
+    // A placed actor takes the icon of the item whose static info places it.
+    ['BP_Deployable_IED', '/weapons/IED.webp'],
+    ['BP_Deployable_M15Mine', '/weapons/m15_mine.webp'],
+    ['BP_Deployable_TM62Mine', '/weapons/tm62_mine.webp'],
+    // A round that every blueprint firing it draws with one HUD texture.
+    ['BP_Mortarround4', '/weapons/81mm_mortar_he.webp'],
+    ['BP_TOW_Proj', '/weapons/bgm71_tow.webp'],
+    ['BP_S5_Proj2', '/weapons/s5rocket.webp'],
+    ['BP_Projectile_30mm_HE', '/weapons/30mm_he.webp'],
+    ['BP_Projectile_120mm_HEAT', '/weapons/tank_heat.webp'],
+    ['BP_Projectile_125mm_Frag', '/weapons/tank_frag.webp'],
+  ])('gives %s the HUD texture its blueprint names', (weapon, icon) => {
+    expect(weaponIconSrc(weapon)).toBe(icon);
   });
 });
 
@@ -212,22 +217,56 @@ describe('weaponIconSrc: game HUD textures (#241)', () => {
   });
 
   it.each([
-    // The game sets no HUD texture for these weapons, or has one (Malyuk, UAR-10: `Art/Items/*/UI`) whose pixels are not in the repository.
-    'BP_QBZ191_Optic_QMK171A',
-    'BP_QBZ192_Holo',
-    'BP_QBU-191_DMR_Optic_QMK-191',
-    'BP_QCW05_Holo_Suppressor',
-    'BP_Malyuk_545_M150',
-    'BP_SVDM_Optic',
-    'BP_UAR-10_Optic',
-    // The current game build does not confirm the texture the dump names, or the wiki file is not retrievable.
-    'BP_EF88_Specter_Foregrip',
+    // The dedicated server build strips the texture references of these weapons; the game client names them (issue #174).
+    ['BP_QBZ191_Optic_QMK171A', '/weapons/QBZ191_QMK171A.webp'],
+    ['BP_QBZ192_Holo', '/weapons/QBZ192_Holo.webp'],
+    ['BP_QBU-191_DMR_Optic_QMK-191', '/weapons/QBU191_QMK191.webp'],
+    ['BP_QCW05_Holo_Suppressor', '/weapons/QCW05_Holo_Suppressed.webp'],
+    ['BP_Malyuk_545_M150', '/weapons/malyuk_545_m150.webp'],
+    ['BP_SVDM_Optic', '/weapons/SVDM.webp'],
+    ['BP_UAR-10_Optic', '/weapons/uar10.webp'],
+    ['BP_EF88_Specter_Foregrip', '/weapons/EF88.webp'],
+    ['BP_HK416_SDO', '/weapons/M27_Optic_Bipod.webp'],
+    ['BP_TW_338_SWS', '/weapons/TW_338_SWS.webp'],
+    ['BP_AK101_PushCO_EXPS', '/weapons/AK101_HNA.webp'],
+    ['BP_AK101_PushCO_T800_Foregrip', '/weapons/AK101_T800_Foregrip.webp'],
+  ])('gives %s the texture the game client names for that class', (weapon, icon) => {
+    expect(weaponIconSrc(weapon)).toBe(icon);
+  });
+});
+
+describe('weaponIconSrc: game client HUD textures (#174)', () => {
+  it.each([
+    // A parent blueprint that is a real weapon sets the texture its variants inherit.
+    ['BP_M4', '/weapons/M4_ironsights.webp'],
+    ['BP_AK74_Pro', '/weapons/ak74.webp'],
+    ['BP_AK74_EXPS_Pro', '/weapons/ak74_exps.webp'],
+    ['BP_M4M203_Rifle_Woodland', '/weapons/M4_m203.webp'],
+    ['BP_CarlGustavM2_FFV551_No78Mk1', '/weapons/carlgustavm2_no78mk1.webp'],
+  ])('follows the blueprint chain of %s', (weapon, icon) => {
+    expect(weaponIconSrc(weapon)).toBe(icon);
+  });
+
+  it.each([
+    // The name of the class equals the file of another texture: that texture got a `_tex` suffix.
+    ['BP_BrowningHP', '/weapons/browningHP_CAF.webp'],
+    ['BP_Browning_P35_5Mags', '/weapons/browninghp_tex.webp'],
+    ['BP_C9A2', '/weapons/C9A2_Irons.webp'],
+    ['BP_RPG7V2_Frag', '/weapons/rpg7frag.webp'],
+    ['BP_RPG7V1_Frag_2Mag', '/weapons/rpg7v2frag_tex.webp'],
+  ])('keeps the class and the texture of %s apart', (weapon, icon) => {
+    expect(weaponIconSrc(weapon)).toBe(icon);
+  });
+
+  it.each([
+    // The texture is the default of a `BP_Generic*` base (or `BP_TankGun`), not set for the class: a placeholder.
     'BP_C13Frag',
-    'BP_HK416_SDO',
-    'BP_TW_338_SWS',
-    'BP_AK101_PushCO_EXPS',
-    'BP_AK101_PushCO_T800_Foregrip',
-  ])('leaves %s without an icon', (weapon) => {
+    'BP_AGS-17_Weapon',
+    'BP_Emplaced_F2_Milan',
+    'BP_L131A1',
+    'BP_M256A1_AP',
+    'BP_Technical_M252mortar',
+  ])('gives no icon to %s, whose texture is only a generic default', (weapon) => {
     expect(weaponIconSrc(weapon)).toBeNull();
   });
 });
@@ -253,6 +292,12 @@ describe('vehicleIconSrc', () => {
     expect(vehicleIconSrc('BMP2', 'IFV')).toBe('/vehicles/map_trackedifv.webp');
     expect(vehicleIconSrc('M2A3', 'IFV')).toBe('/vehicles/map_trackedifv.webp');
     expect(vehicleIconSrc('MTLB_VMK', 'APC')).toBe('/vehicles/map_trackedapc.webp');
+  });
+
+  it('gives a reconnaissance hull and the technical the symbol the game client names for them', () => {
+    expect(vehicleIconSrc('FV107', 'Recon')).toBe('/vehicles/map_trackedrecon.webp');
+    expect(vehicleIconSrc('Coyote', 'Recon')).toBe('/vehicles/map_wheeledrecon.webp');
+    expect(vehicleIconSrc('Technical_DShK', 'Transport')).toBe('/vehicles/map_jeep.webp');
   });
 
   it('resolves an asset id with the engine decorations', () => {
