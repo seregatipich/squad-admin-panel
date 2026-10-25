@@ -541,6 +541,9 @@ describeIfDb('roles HTTP — can_manage_media, /me flags and etag (#157)', () =>
 
     await h.db.update(roles).set({ combatView: false }).where(eq(roles.id, role.id));
     expect(await meOf(role.id)).toMatchObject({ can_manage_media: false, combat_view: false });
+    // The role editor reads combat_view to grey out an inert combat:view row (#256).
+    const reread = await owner('GET', `/api/v1/roles/${role.id}`);
+    expect(reread.json()).toMatchObject({ combat_view: false });
     await h.db
       .update(players)
       .set({ roleId: null })

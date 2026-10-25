@@ -22,7 +22,6 @@ All tables live in the `public` schema of Postgres 18+. The Drizzle schema in [`
 | `servers`, `server_settings`, `server_credentials` | `servers.ts`, ... | Managed Squad servers |
 | `player_weapon_stats`, `player_vehicle_stats`, `player_vehicle_kills` | `player-*.ts` | Dossier aggregates |
 | `whitelist_applications` | `whitelist-applications.ts` | Public whitelist/VIP application queue |
-| `vip_subscriptions` | `vip-subscriptions.ts` | Retired with the economy (#252): no reader or writer; dropped by #254 |
 | `role_expiry_settings` | `role-expiry-settings.ts` | Singleton: role-expiry reminder windows and the in-game warning flag (#252) |
 | `geoip_settings` | `geoip-settings.ts` | Singleton MaxMind configuration |
 | `media_files`, `media_links` | `media-files.ts`, `media-links.ts` | Evidence store: stored videos/images and external links, attached to players, moderation actions, matches |
@@ -87,7 +86,6 @@ Singleton (`CHECK (id = 1)`, constraint `panel_meta_singleton`) created by migra
 ## Queues and subscriptions
 
 - `whitelist_applications`: anyone may apply; a Steam-signed-in applicant files a `verified` application. Two partial unique indexes allow one `pending` application per SteamID64 per verification state, so an anonymous application for someone else's SteamID never blocks the owner. Approval grants a time-bounded role; expiry is handled by `worker-role-expirer` through `players.role_expires_at`.
-- Economy tables (`vip_subscriptions`, `vip_tiers`, `bonus_transactions`, `player_bonus_accruals`, `economy_settings`) stay declared but unused since #252, so the previous release can still roll back; #254 drops them.
 
 ## `geoip_settings`
 

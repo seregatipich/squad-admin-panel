@@ -24,7 +24,7 @@ Monthly `player_sessions_YYYY_MM` by `connected_at` (migration `0024`) plus `pla
 
 ### `chat_messages`, `combat_events`
 
-`chat_messages` and `combat_events` are pruned like `player_sessions` when `CHAT_MESSAGES_RETENTION_MONTHS` / `COMBAT_EVENTS_RETENTION_MONTHS` is set. `bonus_transactions` is no longer rotated (#252): nothing writes it, and a rollback's inserts land in `bonus_transactions_default`.
+`chat_messages` and `combat_events` are pruned like `player_sessions` when `CHAT_MESSAGES_RETENTION_MONTHS` / `COMBAT_EVENTS_RETENTION_MONTHS` is set. `bonus_transactions` is no longer rotated (#252) and was dropped with all its partitions by migration `0164_drop_economy` (#254).
 
 Monthly `<name>_YYYY_MM` by `sent_at` / `created_at` / `occurred_at` (migrations `0025` / `0026` / `0029`), each with `<name>_default` (`combat_events` since `0029`, the others since `0117_monthly_partition_defaults`). Current + 3 months kept, DEFAULT rows for a new month moved in; nothing dropped by default (see above). A row outside every monthly partition (e.g. a wildly wrong clock) lands in DEFAULT instead of failing the insert.
 
