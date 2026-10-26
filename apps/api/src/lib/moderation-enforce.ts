@@ -123,8 +123,10 @@ const RCON_REPLY_CONTEXT_MAX_CHARS = 200;
  * player at its next list fetch, `worker-log-ingest` kicks a reconnecting player until then, and
  * the ledger row records `context.enforced_via = 'remote_list'`. A player who is not on the server
  * makes that kick answer `Unable to find player ...`; the ban still succeeds (the list enforces it
- * at match start and at join), recording `reply_verdict = 'rejected'`, `reply_code =
- * 'player_not_found'`. Every other ban records `enforced_via = 'bans_cfg'`.
+ * at match start and at join). That row has no `reply_verdict` and no `reply_outcome` (the
+ * command that was sent had nothing to do, so neither word describes the ban); the kick's own
+ * answer is recorded as `kick_reply_verdict = 'rejected'`, `kick_reply_code = 'player_not_found'`
+ * and the capped `rcon_reply`. Every other ban records `enforced_via = 'bans_cfg'`.
  *
  * @param app - The Fastify instance (`app.db`, `app.redis`).
  * @param input - The action to enforce. `input.identity` must resolve a
@@ -194,9 +196,8 @@ export async function enforceModerationAction(
           : {}),
       }
     : {
-        reply_verdict: 'rejected',
-        reply_outcome: 'rejected',
-        reply_code: 'player_not_found',
+        kick_reply_verdict: 'rejected',
+        kick_reply_code: 'player_not_found',
         ...('detail' in outcome
           ? { rcon_reply: outcome.detail.slice(0, RCON_REPLY_CONTEXT_MAX_CHARS) }
           : {}),

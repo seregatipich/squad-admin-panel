@@ -252,8 +252,8 @@ describeIfDb('game-side rejection of operator commands (#182)', () => {
 
     expect(res.statusCode).toBe(502);
     expect(res.json().recipients).toEqual([
-      expect.objectContaining({ ok: false, reason: 'game_rejected' }),
-      expect.objectContaining({ ok: false, reason: 'game_rejected' }),
+      expect.objectContaining({ ok: false, reason: 'game_rejected', outcome: 'rejected' }),
+      expect.objectContaining({ ok: false, reason: 'game_rejected', outcome: 'rejected' }),
     ]);
   });
 
@@ -274,9 +274,13 @@ describeIfDb('game-side rejection of operator commands (#182)', () => {
     const { recipients } = res.json();
     expect(recipients).toEqual([
       expect.objectContaining({ target: first, ok: true, outcome: 'unconfirmed' }),
-      expect.objectContaining({ target: second, ok: false, reason: 'game_rejected' }),
+      expect.objectContaining({
+        target: second,
+        ok: false,
+        reason: 'game_rejected',
+        outcome: 'rejected',
+      }),
     ]);
-    expect(recipients[1]).not.toHaveProperty('outcome');
   });
 
   it('answers 502 for a rejected broadcast and writes no chat_messages row', async () => {

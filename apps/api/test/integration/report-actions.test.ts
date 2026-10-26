@@ -355,6 +355,10 @@ describeIfDb('POST /api/v1/reports/:id/actions', () => {
       .where(eq(moderationActions.reportId, reportId));
     expect(inLedger).toHaveLength(1);
     expect(inLedger[0]).toMatchObject({ playerId: targetId, actionType: 'warn', reportId });
+    expect(inLedger[0]?.context).toMatchObject({
+      reply_verdict: 'unknown',
+      reply_outcome: 'unconfirmed',
+    });
 
     const historyRes = await h.app.inject({
       method: 'GET',

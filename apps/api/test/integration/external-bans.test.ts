@@ -731,6 +731,8 @@ describeIfDb('POST /api/v1/players/:playerId/external-bans/:externalBanId/local-
       source: 'external_ban',
       target: STEAM_TWO_SOURCES,
       rcon_request_id: 'cban4-local-ban',
+      reply_verdict: 'unknown',
+      reply_outcome: 'unconfirmed',
     });
     const expiresAt = Date.parse(String((ledger?.context as { expires_at?: unknown }).expires_at));
     expect(expiresAt - Date.now()).toBeGreaterThan(29 * 86_400_000);
