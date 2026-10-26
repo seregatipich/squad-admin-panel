@@ -40,38 +40,7 @@ export interface PlayerMark {
   };
 }
 
-export interface MarkMenuItem {
-  type: MarkTypeOption;
-  activeMark: PlayerMark | null;
-}
-
 export type MarkTone = 'red' | 'amber' | 'neutral';
-
-export function partitionMarks(marks: PlayerMark[]): {
-  active: PlayerMark[];
-  cleared: PlayerMark[];
-} {
-  const active: PlayerMark[] = [];
-  const cleared: PlayerMark[] = [];
-  for (const mark of marks) {
-    if (mark.active) {
-      active.push(mark);
-    } else {
-      cleared.push(mark);
-    }
-  }
-  return { active, cleared };
-}
-
-export function markTypeMenuItems(
-  allTypes: MarkTypeOption[],
-  activeMarks: PlayerMark[],
-): MarkMenuItem[] {
-  const activeByType = new Map(activeMarks.map((mark) => [mark.mark_type_id, mark]));
-  return [...allTypes]
-    .sort((left, right) => left.sort_order - right.sort_order)
-    .map((type) => ({ type, activeMark: activeByType.get(type.id) ?? null }));
-}
 
 export function severityTone(severity: number): MarkTone {
   if (severity >= 5) return 'red';

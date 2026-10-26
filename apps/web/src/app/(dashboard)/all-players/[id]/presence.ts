@@ -1,6 +1,4 @@
-import { serverLabel } from '@/lib/format';
-
-export type SessionMode = 'online' | 'boost' | 'queue' | 'seed';
+type SessionMode = 'online' | 'boost' | 'queue' | 'seed';
 
 export interface PresenceSession {
   id: string;
@@ -42,18 +40,11 @@ export const HOUR_MS = 3_600_000;
 export const DAY_MS = 86_400_000;
 export const WEEK_DAYS = 7;
 
-export const MODE_LABELS: Record<SessionMode, string> = {
+const MODE_LABELS: Record<SessionMode, string> = {
   online: 'Онлайн',
   boost: 'Буст',
   queue: 'Очередь',
   seed: 'Сид',
-};
-
-export const MODE_HEX: Record<SessionMode, string> = {
-  online: '#5fa377',
-  boost: '#c99a3e',
-  queue: '#7f9a6b',
-  seed: '#8a86a6',
 };
 
 export function utcDayKey(ms: number): string {
@@ -154,31 +145,6 @@ export function buildWeekGrid(
     for (const cell of row) cell.mode = dominantMode(cell);
   }
   return { days, cells };
-}
-
-export function cellFillFraction(cell: WeekCell): number {
-  return Math.min(1, cell.total_seconds / 3600);
-}
-
-export function cellBackground(cell: WeekCell): string | undefined {
-  if (!cell.mode) return undefined;
-  const alpha = 0.25 + 0.65 * cellFillFraction(cell);
-  return hexWithAlpha(MODE_HEX[cell.mode], alpha);
-}
-
-function hexWithAlpha(hex: string, alpha: number): string {
-  const clamped = Math.max(0, Math.min(1, alpha));
-  const byte = Math.round(clamped * 255)
-    .toString(16)
-    .padStart(2, '0');
-  return `${hex}${byte}`;
-}
-
-export function sortServersByOnline(servers: ServerPresence[]): ServerPresence[] {
-  return [...servers].sort((a, b) => {
-    if (b.online_seconds !== a.online_seconds) return b.online_seconds - a.online_seconds;
-    return serverLabel(a).localeCompare(serverLabel(b));
-  });
 }
 
 export function fmtDuration(seconds: number): string {
