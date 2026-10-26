@@ -243,6 +243,22 @@ describeIfDb('automation-rules validation', () => {
     expect(statusCode).toBe(400);
   });
 
+  // worker-rcon refuses a layer argument that is not a Squad layer id (#260), after the run was
+  // recorded as executed; the rule must not be saved.
+  it.each(['AdminChangeLayer', 'AdminSetNextLayer'])(
+    'rejects %s with a layer argument that is not a Squad layer id (400)',
+    async (command) => {
+      const { statusCode, body } = await createRule(editorCookie, {
+        condition_type: 'player_count',
+        condition: { operator: 'gte', threshold: 60 },
+        action_type: 'rcon_command',
+        action: { command, args: ['Yehorivka_RAAS_v1'.replaceAll('_', ' ')] },
+      });
+      expect(statusCode).toBe(400);
+      expect(JSON.stringify(body)).toContain('Squad layer id');
+    },
+  );
+
   // An unknown zone saved fine and the rule silently never fired.
   it('rejects a time_of_day condition with an unknown timezone (400)', async () => {
     const { statusCode, body } = await createRule(editorCookie, {

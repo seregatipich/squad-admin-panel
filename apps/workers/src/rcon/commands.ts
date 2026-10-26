@@ -4,6 +4,7 @@ import {
   RCON_COMMAND_DEADLINE_FIELD,
   RCON_COMMAND_EXPIRED_ERROR,
   RCON_COMMAND_GROUP,
+  RCON_LAYER_ID_PATTERN,
   RCON_STALE_ERROR,
   type RconCommandRequest,
   type RconCommandResult,
@@ -25,11 +26,6 @@ const DEFAULT_COUNT = 10;
 const BROADCAST_MAX_CHARS = 300;
 const TARGET_MAX_CHARS = 64;
 const LAYER_NAME_MAX_CHARS = 128;
-// Squad layer ids are single tokens of letters, digits, `_` and `-`, e.g.
-// "Kohat_RAAS_v2" or "JensensRange_ADF-PLAAGF"; none contains a space or an
-// apostrophe. The allowlisted charset (plus the CR/LF/NUL ban from
-// assertSafeSingleLineText) guards against a malformed/injected argument.
-const LAYER_NAME_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const DEFAULT_RECLAIM_MIN_IDLE_MS = 60_000;
 const DEFAULT_RECLAIM_INTERVAL_MS = 30_000;
 /**
@@ -435,7 +431,7 @@ export class RconCommandQueue {
  * Validates the single `<layer>` argument for `AdminChangeLayer` /
  * `AdminSetNextLayer`. The argument is a Squad layer id (`layers.name`,
  * e.g. "Kohat_RAAS_v2"), never a display name: ids have no whitespace, so the
- * charset is allowlisted to letters, digits, `_` and `-`, and CR/LF/NUL are
+ * charset (`RCON_LAYER_ID_PATTERN`) is letters, digits, `_` and `-`, and CR/LF/NUL are
  * blocked by `assertSafeSingleLineText` like for the other text-bearing commands.
  *
  * @throws If there is not exactly one argument or it is not a layer id.
@@ -445,7 +441,7 @@ function validateLayerName(args: string[]): string {
     throw new Error('AdminChangeLayer/AdminSetNextLayer expects exactly one layer argument');
   }
   const text = assertSafeSingleLineText(args[0], 'layer name', LAYER_NAME_MAX_CHARS);
-  if (!LAYER_NAME_PATTERN.test(text)) {
+  if (!RCON_LAYER_ID_PATTERN.test(text)) {
     throw new Error('unsafe layer name');
   }
   return text;

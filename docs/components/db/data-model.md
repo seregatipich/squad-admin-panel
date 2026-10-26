@@ -23,7 +23,7 @@ All tables live in the `public` schema of Postgres 18+. The Drizzle schema in [`
 | `player_weapon_stats`, `player_vehicle_stats`, `player_vehicle_kills` | `player-*.ts` | Dossier aggregates |
 | `whitelist_applications` | `whitelist-applications.ts` | Public whitelist/VIP application queue |
 | `role_expiry_settings` | `role-expiry-settings.ts` | Singleton: role-expiry reminder windows and the in-game warning flag (#252) |
-| `layers` | `layers.ts` | Layer catalog of the map pickers: `layer_id` is the Squad id the game accepts, `name` a display name ([layer catalog](../api/layers.md)) |
+| `layers` | `layers.ts` | Layer catalog of the map pickers: `name` is the raw Squad layer id the game accepts, `map` / `gamemode` / `version` the readable parts ([layer catalog](../api/layers.md)) |
 | `geoip_settings` | `geoip-settings.ts` | Singleton MaxMind configuration |
 | `media_files`, `media_links` | `media-files.ts`, `media-links.ts` | Evidence store: stored videos/images and external links, attached to players, moderation actions, matches |
 | `media_timecodes` | `media-timecodes.ts` | Timecodes on a stored video: `offset_seconds numeric(8,1) >= 0`, `note` 1..200 chars, nullable `created_by_player_id` (null for an anonymous delegated upload); `ON DELETE CASCADE` with the media file. Only `kind = 'video'` files get rows (enforced by the api) |
