@@ -37,10 +37,63 @@ export function canSubmitLayer(layer: DeprecationGate | null, confirmChecked: bo
   return true;
 }
 
-export function filterLayers<T extends { name: string }>(rows: T[], query: string): T[] {
+/** A catalog row as the picker needs it: `name` is the Squad layer id the game accepts. */
+export interface LayerLabelParts {
+  name: string;
+  map: string;
+  gamemode: string;
+  version: string;
+}
+
+/**
+ * The picker text of a layer: «Kohat RAAS v2» from map, gamemode and version. The row's `name`
+ * is the raw Squad layer id (`Kohat_RAAS_v2`) and is what gets posted, never this label.
+ */
+export function layerLabel(row: LayerLabelParts): string {
+  return `${row.map} ${row.gamemode} ${row.version}`;
+}
+
+/** One side (current or next) of `GET /api/v1/servers/:id/map`; the catalog fields are `null` for a layer the catalog does not list. */
+export interface MapSideInfo {
+  layer: string;
+  map: string | null;
+  gamemode: string | null;
+  version?: string | null;
+}
+
+/**
+ * The two lines the widget shows for a layer. A layer the catalog lists reads like the picker
+ * («Kohat RAAS v2») with the Squad id underneath; an unknown one falls back to its raw id with
+ * whatever map and gamemode are known.
+ */
+export function describeMapSide(side: MapSideInfo): { title: string; detail: string } {
+  if (side.map && side.gamemode && side.version) {
+    return {
+      title: layerLabel({
+        name: side.layer,
+        map: side.map,
+        gamemode: side.gamemode,
+        version: side.version,
+      }),
+      detail: side.layer,
+    };
+  }
+  return {
+    title: side.layer,
+    detail: `${side.map ?? '—'}${side.gamemode ? ` · ${side.gamemode}` : ''}`,
+  };
+}
+
+/**
+ * Filters the layer picker by a case-insensitive substring of the label or of the layer id,
+ * so both «Kohat RAAS» and «Kohat_RAAS_v2» find the layer.
+ */
+export function filterLayers<T extends LayerLabelParts>(rows: T[], query: string): T[] {
   const q = query.trim().toLowerCase();
   if (!q) return rows;
-  return rows.filter((row) => row.name.toLowerCase().includes(q));
+  return rows.filter(
+    (row) => layerLabel(row).toLowerCase().includes(q) || row.name.toLowerCase().includes(q),
+  );
 }
 
 const MAP_ERROR_TEXT: Record<string, string> = {

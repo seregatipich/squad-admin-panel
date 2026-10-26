@@ -1,6 +1,6 @@
 import { DEFAULT_ITERATION_ALLOWANCE_MS } from '@squad/shared-config';
 import type { AutomationRuleInput } from '@squad/shared-types';
-import { runMatch } from '@squad/shared-types';
+import { createInvalidActionReporter, runMatch } from '@squad/shared-types';
 import { runWorker } from '@squad/worker-kit';
 import { runDispatchLoop } from './dispatch.js';
 import {
@@ -36,6 +36,7 @@ runWorker({
       rulesCache = { at: Date.now(), rules };
       return rules;
     };
+    const reportInvalidAction = createInvalidActionReporter();
     const runtimeDeps = {
       loadRules,
       resolvePlayerFlags: (ref: { steamId64: string | null; eosId: string | null }) =>
@@ -52,6 +53,7 @@ runWorker({
         ),
       redis,
       log,
+      onInvalidAction: (rule: AutomationRuleInput) => reportInvalidAction(log, rule),
     };
 
     return {

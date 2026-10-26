@@ -1,3 +1,7 @@
+import {
+  canonicalVehicleAssetId,
+  VEHICLE_BLUEPRINT_CATALOG_IDS,
+} from '@squad/shared-config/vehicle-catalog';
 import { sql as drizzleSql } from 'drizzle-orm';
 import type postgres from 'postgres';
 import type { CombatEventType } from '../schema/combat-events.js';
@@ -273,8 +277,10 @@ export async function applyCombatEventsToDossier(
   };
 
   for (const event of batch) {
-    const { attackerPlayerId, weapon, attackerVehicle, victimVehicle, occurredAt } = event;
+    const { attackerPlayerId, weapon, occurredAt } = event;
     if (!attackerPlayerId || !weapon) continue;
+    const attackerVehicle = event.attackerVehicle && canonicalVehicleAssetId(event.attackerVehicle);
+    const victimVehicle = event.victimVehicle && canonicalVehicleAssetId(event.victimVehicle);
 
     if (event.eventType === 'death') {
       // Same test as the SQL recomputations (`attacker_player_id IS DISTINCT FROM
@@ -400,6 +406,24 @@ function storedRows(sql: DossierSql, table: DossierAggregateTable, retainedOnly:
     : sql(table);
 }
 
+/**
+ * `combat_events` with `canonical_attacker_vehicle` / `canonical_victim_vehicle` next to the raw
+ * vehicle columns: the catalog id for a class of the blueprint table, the stored value otherwise.
+ * It is the SQL form of `canonicalVehicleAssetId` (an exact match on the stored class), so the
+ * recomputed vehicle aggregates are keyed like the rows the incremental writer produces. The
+ * table travels as one JSON parameter (`::text::jsonb`: postgres.js would JSON-encode a string
+ * that is typed `jsonb` a second time).
+ */
+function eventsWithCanonicalVehicles(sql: DossierSql) {
+  const catalogIds = JSON.stringify(VEHICLE_BLUEPRINT_CATALOG_IDS);
+  return sql`(
+    SELECT ce.*,
+      COALESCE(${catalogIds}::text::jsonb ->> ce.attacker_vehicle, ce.attacker_vehicle) AS canonical_attacker_vehicle,
+      COALESCE(${catalogIds}::text::jsonb ->> ce.victim_vehicle, ce.victim_vehicle) AS canonical_victim_vehicle
+    FROM combat_events ce
+  )`;
+}
+
 async function countWeaponDrift(sql: DossierSql, retainedOnly: boolean): Promise<number> {
   const rows = await sql<{ n: number }[]>`
     WITH expected AS (
@@ -436,17 +460,17 @@ async function countWeaponDrift(sql: DossierSql, retainedOnly: boolean): Promise
 async function countVehicleStatsDrift(sql: DossierSql, retainedOnly: boolean): Promise<number> {
   const rows = await sql<{ n: number }[]>`
     WITH expected AS (
-      SELECT attacker_player_id AS player_id, attacker_vehicle AS vehicle_asset_id,
+      SELECT attacker_player_id AS player_id, canonical_attacker_vehicle AS vehicle_asset_id,
         COUNT(*) FILTER (WHERE event_type = 'death')::int AS kills,
         SUM(damage) FILTER (WHERE event_type = 'damage') AS damage
-      FROM combat_events
-      WHERE attacker_player_id IS NOT NULL AND attacker_vehicle IS NOT NULL
+      FROM ${eventsWithCanonicalVehicles(sql)} combat_events
+      WHERE attacker_player_id IS NOT NULL AND canonical_attacker_vehicle IS NOT NULL
         AND ((event_type = 'death' AND NOT is_teamkill
               AND attacker_player_id IS DISTINCT FROM victim_player_id)
              OR (event_type = 'damage' AND NOT is_teamkill
                  AND attacker_player_id IS DISTINCT FROM victim_player_id))
         ${onlyRetainedAttackers(sql, retainedOnly)}
-      GROUP BY attacker_player_id, attacker_vehicle
+      GROUP BY attacker_player_id, canonical_attacker_vehicle
     )
     SELECT COUNT(*)::int AS n
     FROM expected e
@@ -462,13 +486,13 @@ async function countVehicleStatsDrift(sql: DossierSql, retainedOnly: boolean): P
 async function countVehicleKillsDrift(sql: DossierSql, retainedOnly: boolean): Promise<number> {
   const rows = await sql<{ n: number }[]>`
     WITH expected AS (
-      SELECT attacker_player_id AS player_id, victim_vehicle AS victim_vehicle_asset_id, weapon,
+      SELECT attacker_player_id AS player_id, canonical_victim_vehicle AS victim_vehicle_asset_id, weapon,
         COUNT(*)::int AS destroyed_count
-      FROM combat_events
+      FROM ${eventsWithCanonicalVehicles(sql)} combat_events
       WHERE event_type = 'vehicle_destroyed'
-        AND attacker_player_id IS NOT NULL AND victim_vehicle IS NOT NULL AND weapon IS NOT NULL
+        AND attacker_player_id IS NOT NULL AND canonical_victim_vehicle IS NOT NULL AND weapon IS NOT NULL
         ${onlyRetainedAttackers(sql, retainedOnly)}
-      GROUP BY attacker_player_id, victim_vehicle, weapon
+      GROUP BY attacker_player_id, canonical_victim_vehicle, weapon
     )
     SELECT COUNT(*)::int AS n
     FROM expected e
@@ -531,16 +555,16 @@ async function countVehicleStatsDriftWindowed(
 ): Promise<number> {
   const rows = await sql<{ n: number }[]>`
     WITH expected AS (
-      SELECT attacker_player_id AS player_id, attacker_vehicle AS vehicle_asset_id,
+      SELECT attacker_player_id AS player_id, canonical_attacker_vehicle AS vehicle_asset_id,
         COUNT(*) FILTER (WHERE event_type = 'death')::int AS kills
-      FROM combat_events
-      WHERE attacker_player_id IS NOT NULL AND attacker_vehicle IS NOT NULL
+      FROM ${eventsWithCanonicalVehicles(sql)} combat_events
+      WHERE attacker_player_id IS NOT NULL AND canonical_attacker_vehicle IS NOT NULL
         AND ((event_type = 'death' AND NOT is_teamkill
               AND attacker_player_id IS DISTINCT FROM victim_player_id)
              OR (event_type = 'damage' AND NOT is_teamkill
                  AND attacker_player_id IS DISTINCT FROM victim_player_id))
         AND occurred_at >= now() - make_interval(hours => ${windowHours})
-      GROUP BY attacker_player_id, attacker_vehicle
+      GROUP BY attacker_player_id, canonical_attacker_vehicle
     )
     SELECT COUNT(*)::int AS n
     FROM expected e
@@ -557,13 +581,13 @@ async function countVehicleKillsDriftWindowed(
 ): Promise<number> {
   const rows = await sql<{ n: number }[]>`
     WITH expected AS (
-      SELECT attacker_player_id AS player_id, victim_vehicle AS victim_vehicle_asset_id, weapon,
+      SELECT attacker_player_id AS player_id, canonical_victim_vehicle AS victim_vehicle_asset_id, weapon,
         COUNT(*)::int AS destroyed_count
-      FROM combat_events
+      FROM ${eventsWithCanonicalVehicles(sql)} combat_events
       WHERE event_type = 'vehicle_destroyed'
-        AND attacker_player_id IS NOT NULL AND victim_vehicle IS NOT NULL AND weapon IS NOT NULL
+        AND attacker_player_id IS NOT NULL AND canonical_victim_vehicle IS NOT NULL AND weapon IS NOT NULL
         AND occurred_at >= now() - make_interval(hours => ${windowHours})
-      GROUP BY attacker_player_id, victim_vehicle, weapon
+      GROUP BY attacker_player_id, canonical_victim_vehicle, weapon
     )
     SELECT COUNT(*)::int AS n
     FROM expected e
@@ -617,28 +641,28 @@ async function rebuildFromEvents(
   await sql`DELETE FROM player_vehicle_stats ${onlyRetainedStored}`;
   await sql`
     INSERT INTO player_vehicle_stats (player_id, vehicle_asset_id, kills, damage)
-    SELECT attacker_player_id, attacker_vehicle,
+    SELECT attacker_player_id, canonical_attacker_vehicle,
       COUNT(*) FILTER (WHERE event_type = 'death')::int,
       SUM(damage) FILTER (WHERE event_type = 'damage')
-    FROM combat_events
-    WHERE attacker_player_id IS NOT NULL AND attacker_vehicle IS NOT NULL
+    FROM ${eventsWithCanonicalVehicles(sql)} combat_events
+    WHERE attacker_player_id IS NOT NULL AND canonical_attacker_vehicle IS NOT NULL
       AND ((event_type = 'death' AND NOT is_teamkill
             AND attacker_player_id IS DISTINCT FROM victim_player_id)
            OR (event_type = 'damage' AND NOT is_teamkill
                AND attacker_player_id IS DISTINCT FROM victim_player_id))
       ${onlyRetained}
-    GROUP BY attacker_player_id, attacker_vehicle
+    GROUP BY attacker_player_id, canonical_attacker_vehicle
   `;
   await sql`DELETE FROM player_vehicle_kills ${onlyRetainedStored}`;
   await sql`
     INSERT INTO player_vehicle_kills
       (player_id, victim_vehicle_asset_id, weapon, destroyed_count)
-    SELECT attacker_player_id, victim_vehicle, weapon, COUNT(*)::int
-    FROM combat_events
+    SELECT attacker_player_id, canonical_victim_vehicle, weapon, COUNT(*)::int
+    FROM ${eventsWithCanonicalVehicles(sql)} combat_events
     WHERE event_type = 'vehicle_destroyed'
-      AND attacker_player_id IS NOT NULL AND victim_vehicle IS NOT NULL AND weapon IS NOT NULL
+      AND attacker_player_id IS NOT NULL AND canonical_victim_vehicle IS NOT NULL AND weapon IS NOT NULL
       ${onlyRetained}
-    GROUP BY attacker_player_id, victim_vehicle, weapon
+    GROUP BY attacker_player_id, canonical_victim_vehicle, weapon
   `;
 }
 

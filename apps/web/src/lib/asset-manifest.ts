@@ -1871,7 +1871,7 @@ export const VEHICLE_CLASS_ICONS: Readonly<Record<string, VehicleIcon>> = {
 };
 
 /**
- * Layer names (`Sumari Bala RAAS v1`) whose map part differs from the image file.
+ * Long map names of the Squad layer list (`Sumari Bala`, `Kohat Toi`) whose name differs from the image file.
  * The layer suffix (`RAAS`, `v1`) is stripped before the lookup.
  */
 export const MAP_ALIASES: Readonly<Record<string, MapImage>> = {

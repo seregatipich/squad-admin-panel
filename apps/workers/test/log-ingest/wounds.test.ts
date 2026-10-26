@@ -376,7 +376,7 @@ describe('LogIngestor wound-to-death resolution', () => {
   it('gives the death the vehicle held at wound time after the attacker dismounted', () => {
     const [, resolved] = commandsFor([enter, wound(5), exit, death(30)]);
 
-    expect(resolved?.attackerVehicle).toBe('BP_M1A2_Turret');
+    expect(resolved?.attackerVehicle).toBe('BP_M1A2');
   });
 
   it('gives the death no vehicle when the attacker mounted up after the wound', () => {

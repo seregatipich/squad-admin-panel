@@ -326,16 +326,31 @@ describe('mapImageSrc', () => {
     expect(mapImageSrc('Gorodok_RAAS_v1')).toBe('/maps/Gorodok.webp');
     expect(mapImageSrc('Yehorivka_AAS_v11')).toBe('/maps/Yehorivka.webp');
     expect(mapImageSrc('Sumari_Seed_v1')).toBe('/maps/Sumari.webp');
-    expect(mapImageSrc('Narva Skirmish v1')).toBe('/maps/Narva.webp');
+    expect(mapImageSrc('Narva_Skirmish_v1')).toBe('/maps/Narva.webp');
+    expect(mapImageSrc('AlBasrah_AAS_v3_CL')).toBe('/maps/Al_Basrah.webp');
+    expect(mapImageSrc('Manicouagan_Seed_v2_CL')).toBe('/maps/Manic.webp');
+    expect(mapImageSrc('Yehorivka_AAS_v1_WP')).toBe('/maps/Yehorivka.webp');
+    expect(mapImageSrc('FoolsRoad_AAS_v1')).toBe('/maps/Fools_Road.webp');
   });
 
-  it('matches the display name of a layer', () => {
+  it('finds the image of an id whose map is spelled longer in the layer list', () => {
+    expect(mapImageSrc('Sumari_AAS_v1')).toBe('/maps/Sumari.webp');
+    expect(mapImageSrc('Kohat_RAAS_v2')).toBe('/maps/Kohat.webp');
+    expect(mapImageSrc('Tallil_RAAS_v1')).toBe('/maps/Tallil.webp');
+  });
+
+  it('has no image for the short map name of the Lashkar layers (the image is Lashkar_Valley)', () => {
+    expect(mapImageSrc('Lashkar_Insurgency_v1')).toBeNull();
+  });
+
+  // The match log prints the spaced form (`... on layer Harju RAAS v1`), not the layer id.
+  it('matches the spaced layer name the match log prints', () => {
     expect(mapImageSrc('Al Basrah Invasion v3')).toBe('/maps/Al_Basrah.webp');
     expect(mapImageSrc("Fool's Road AAS v1")).toBe('/maps/Fools_Road.webp');
     expect(mapImageSrc('Lashkar Valley Insurgency v1')).toBe('/maps/Lashkar_Valley.webp');
   });
 
-  it('follows an alias where the layer name is longer than the image name', () => {
+  it('follows an alias where the spaced layer name is longer than the image name', () => {
     expect(mapImageSrc('Sumari Bala AAS v1')).toBe('/maps/Sumari.webp');
     expect(mapImageSrc('Kohat Toi RAAS v2')).toBe('/maps/Kohat.webp');
     expect(mapImageSrc('Manicouagan_RAAS_v1')).toBe('/maps/Manic.webp');

@@ -80,6 +80,14 @@ export const RCON_OPERATOR_COMMAND_ARG_COUNTS: Readonly<Record<RconOperatorComma
   AdminWarn: 2,
 };
 
+/**
+ * Shape of the Squad layer id that `AdminChangeLayer` / `AdminSetNextLayer` take (`Kohat_RAAS_v2`,
+ * `JensensRange_ADF-PLAAGF`): one token of letters, digits, `_` and `-`, never a display name with
+ * spaces. Shared by worker-rcon's `buildOperatorCommand` and the automation-rule validation, so a
+ * stored rule cannot fail only when it runs.
+ */
+export const RCON_LAYER_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+
 export const RCON_ARG_MAX_LENGTH = 1024;
 export const RCON_ARGS_MAX_COUNT = 8;
 

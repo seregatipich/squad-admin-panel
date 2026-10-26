@@ -16,7 +16,7 @@ function liveState(overrides: Partial<SeedingState> = {}): SeedingState {
     current_players: 80,
     live_at: LIVE_AT,
     progress_pct: 100,
-    layer: 'Yehorivka RAAS v11',
+    layer: 'Yehorivka_RAAS_v1',
     updated_at: '2026-07-14T10:00:00.000Z',
     ...overrides,
   };
@@ -24,16 +24,16 @@ function liveState(overrides: Partial<SeedingState> = {}): SeedingState {
 
 describe('isSeedLayer', () => {
   it('catalog isSeed=true wins regardless of name', () => {
-    expect(isSeedLayer('Yehorivka RAAS v11', true)).toBe(true);
+    expect(isSeedLayer('Yehorivka_RAAS_v1', true)).toBe(true);
   });
 
   it('catalog isSeed=false overrides a name that would otherwise match /seed/i', () => {
-    expect(isSeedLayer('Sumari Seed v1', false)).toBe(false);
+    expect(isSeedLayer('Sumari_Seed_v1', false)).toBe(false);
   });
 
   it('falls back to /seed/i on the layer name when the catalog has no entry (null)', () => {
-    expect(isSeedLayer('Sumari Seed v1', null)).toBe(true);
-    expect(isSeedLayer('Yehorivka RAAS v11', null)).toBe(false);
+    expect(isSeedLayer('Sumari_Seed_v1', null)).toBe(true);
+    expect(isSeedLayer('Yehorivka_RAAS_v1', null)).toBe(false);
   });
 
   it('returns false for a null layer name with no catalog entry', () => {
@@ -50,7 +50,7 @@ describe('computeSeedingTick: live -> seeding', () => {
       liveAt: LIVE_AT,
       hysteresis: HYSTERESIS,
       now: '2026-07-14T10:01:00.000Z',
-      layer: 'Yehorivka RAAS v11',
+      layer: 'Yehorivka_RAAS_v1',
     });
     expect(result.transition).toBe('started');
     expect(result.state.state).toBe('seeding');
@@ -65,7 +65,7 @@ describe('computeSeedingTick: live -> seeding', () => {
       liveAt: LIVE_AT,
       hysteresis: HYSTERESIS,
       now: '2026-07-14T10:01:00.000Z',
-      layer: 'Yehorivka RAAS v11',
+      layer: 'Yehorivka_RAAS_v1',
     });
     expect(result.transition).toBeNull();
     expect(result.state.state).toBe('live');
@@ -79,7 +79,7 @@ describe('computeSeedingTick: live -> seeding', () => {
       liveAt: LIVE_AT,
       hysteresis: HYSTERESIS,
       now: '2026-07-14T10:01:00.000Z',
-      layer: 'Sumari Seed v1',
+      layer: 'Sumari_Seed_v1',
     });
     expect(result.transition).toBe('started');
     expect(result.state.state).toBe('seeding');
@@ -93,7 +93,7 @@ describe('computeSeedingTick: seeding -> live', () => {
     current_players: 40,
     live_at: LIVE_AT,
     progress_pct: 66,
-    layer: 'Yehorivka RAAS v11',
+    layer: 'Yehorivka_RAAS_v1',
     updated_at: '2026-07-14T09:00:00.000Z',
     ...overrides,
   });
@@ -105,7 +105,7 @@ describe('computeSeedingTick: seeding -> live', () => {
       liveAt: LIVE_AT,
       hysteresis: HYSTERESIS,
       now: '2026-07-14T10:05:00.000Z',
-      layer: 'Yehorivka RAAS v11',
+      layer: 'Yehorivka_RAAS_v1',
     });
     expect(result.transition).toBe('ended');
     expect(result.state.state).toBe('live');
@@ -119,7 +119,7 @@ describe('computeSeedingTick: seeding -> live', () => {
       liveAt: LIVE_AT,
       hysteresis: HYSTERESIS,
       now: '2026-07-14T10:05:00.000Z',
-      layer: 'Yehorivka RAAS v11',
+      layer: 'Yehorivka_RAAS_v1',
     });
     expect(result.transition).toBeNull();
     expect(result.state.state).toBe('seeding');
@@ -132,7 +132,7 @@ describe('computeSeedingTick: seeding -> live', () => {
       liveAt: LIVE_AT,
       hysteresis: HYSTERESIS,
       now: '2026-07-14T10:05:00.000Z',
-      layer: 'Sumari Seed v1',
+      layer: 'Sumari_Seed_v1',
     });
     expect(result.transition).toBeNull();
     expect(result.state.state).toBe('seeding');
@@ -145,7 +145,7 @@ describe('computeSeedingTick: seeding -> live', () => {
       liveAt: LIVE_AT,
       hysteresis: HYSTERESIS,
       now: '2026-07-14T09:30:00.000Z',
-      layer: 'Yehorivka RAAS v11',
+      layer: 'Yehorivka_RAAS_v1',
     });
     expect(result.transition).toBeNull();
     expect(result.state.started_at).toBe('2026-07-14T09:00:00.000Z');
@@ -160,7 +160,7 @@ describe('computeSeedingTick: initial state (prev = null)', () => {
       liveAt: LIVE_AT,
       hysteresis: HYSTERESIS,
       now: '2026-07-14T08:00:00.000Z',
-      layer: 'Yehorivka RAAS v11',
+      layer: 'Yehorivka_RAAS_v1',
     });
     expect(result.transition).toBeNull();
     expect(result.state.state).toBe('live');
@@ -174,7 +174,7 @@ describe('computeSeedingTick: initial state (prev = null)', () => {
       liveAt: LIVE_AT,
       hysteresis: HYSTERESIS,
       now: '2026-07-14T08:00:00.000Z',
-      layer: 'Yehorivka RAAS v11',
+      layer: 'Yehorivka_RAAS_v1',
     });
     expect(result.transition).toBe('started');
     expect(result.state.state).toBe('seeding');
@@ -222,7 +222,7 @@ describe('computeSeedingTick: full crossing sequence (acceptance criterion 1)', 
         liveAt: LIVE_AT,
         hysteresis: HYSTERESIS,
         now: `2026-07-14T10:${String(ts).padStart(2, '0')}:00.000Z`,
-        layer: 'Yehorivka RAAS v11',
+        layer: 'Yehorivka_RAAS_v1',
       });
       state = result.state;
       if (result.transition) transitions.push(result.transition);
@@ -237,7 +237,7 @@ describe('computeSeedingTick: threshold changes without a transition', () => {
       playerCount: 80,
       liveAt: 70,
       hysteresis: HYSTERESIS,
-      layer: 'Yehorivka RAAS v11',
+      layer: 'Yehorivka_RAAS_v1',
       seedLayer: false,
       now: '2026-07-14T10:05:00.000Z',
     });
@@ -252,7 +252,7 @@ describe('computeSeedingTick: threshold changes without a transition', () => {
         playerCount: 20,
         liveAt: 70,
         hysteresis: HYSTERESIS,
-        layer: 'Sumari Seed v1',
+        layer: 'Sumari_Seed_v1',
         seedLayer: true,
         now: '2026-07-14T10:05:00.000Z',
       },

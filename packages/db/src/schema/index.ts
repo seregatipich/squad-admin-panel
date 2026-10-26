@@ -61,6 +61,7 @@ export * from './seasons.js';
 export * from './server-credentials.js';
 export * from './server-daily-stats.js';
 export * from './server-log-sources.js';
+export * from './server-queue-daily.js';
 export * from './server-settings.js';
 export * from './servers.js';
 export * from './sessions.js';

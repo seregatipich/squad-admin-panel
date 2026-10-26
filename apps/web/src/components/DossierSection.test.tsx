@@ -69,10 +69,11 @@ const FULL: DossierResponse = {
   weapons_total: 137,
   vehicles: [
     {
-      vehicle_asset_id: 'BP_MRAP_C',
-      name_en: 'MRAP',
-      name_ru: 'МРАП',
-      vehicle_class: 'Truck',
+      vehicle_asset_id: 'MRAP_M2',
+      catalog_asset_id: 'MRAP_M2',
+      name_en: 'M-ATV (M2)',
+      name_ru: 'M-ATV (M2)',
+      vehicle_class: 'Recon',
       unlocalized: false,
       kills: 12,
       damage: 3400,
@@ -80,7 +81,8 @@ const FULL: DossierResponse = {
   ],
   vehicle_kills: [
     {
-      victim_vehicle_asset_id: 'BP_BTR82A',
+      victim_vehicle_asset_id: 'BTR82A',
+      catalog_asset_id: 'BTR82A',
       name_en: 'BTR-82A',
       name_ru: 'БТР-82А',
       vehicle_class: 'IFV',
@@ -415,10 +417,10 @@ describe('DossierSection', () => {
       await screen.findByText('На технике');
       expect(screen.getByText('Уничтожено', { selector: 'h3' })).toBeInTheDocument();
 
-      const driven = screen.getByText('МРАП');
-      expect(driven).toHaveAttribute('title', 'BP_MRAP_C');
+      const driven = screen.getByText('M-ATV (M2)');
+      expect(driven).toHaveAttribute('title', 'MRAP_M2');
       const destroyed = screen.getByText('БТР-82А');
-      expect(destroyed).toHaveAttribute('title', 'BP_BTR82A');
+      expect(destroyed).toHaveAttribute('title', 'BTR82A');
       // formatDamage groups for ru-RU; testing-library normalises the U+00A0.
       expect(screen.getByText('3 400')).toBeInTheDocument();
     },
