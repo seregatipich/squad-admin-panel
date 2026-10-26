@@ -28,26 +28,18 @@ const TEST_TIMEOUT_MS = 15_000;
 const CATALOG = [
   {
     id: 'l1',
-    name: 'Yehorivka RAAS v1',
-    layer_id: 'Yehorivka_RAAS_v1',
+    name: 'Yehorivka_RAAS_v1',
     map: 'Yehorivka',
     gamemode: 'RAAS',
+    version: 'v1',
     deprecated: false,
   },
   {
     id: 'l2',
-    name: 'Old Layer AAS v1',
-    layer_id: 'OldLayer_AAS_v1',
+    name: 'OldLayer_AAS_v1',
     map: 'Old Map',
     gamemode: 'AAS',
-    deprecated: true,
-  },
-  {
-    id: 'l3',
-    name: 'Belaya Pass RAAS v1',
-    layer_id: null,
-    map: 'Belaya Pass',
-    gamemode: 'RAAS',
+    version: 'v1',
     deprecated: true,
   },
 ];
@@ -151,7 +143,7 @@ describe('MapWidget', () => {
       render(<MapWidget serverId="srv-1" canChangeMap={true} />);
       fireEvent.click(await screen.findByRole('button', { name: /следующая/i }));
 
-      const deprecatedRow = await screen.findByText('Old Layer AAS v1');
+      const deprecatedRow = await screen.findByText('Old Map AAS v1');
       expect(await screen.findByText('устаревший')).toBeInTheDocument();
       fireEvent.click(deprecatedRow);
 
@@ -197,7 +189,7 @@ describe('MapWidget', () => {
   );
 
   it(
-    'posts the Squad layer id, not the display name, and never offers a row without an id',
+    'labels a layer by map, gamemode and version, finds it by its id and posts the id (#260)',
     async () => {
       const fetchMock = mockFetch();
       vi.stubGlobal('fetch', fetchMock);
@@ -205,8 +197,10 @@ describe('MapWidget', () => {
       render(<MapWidget serverId="srv-1" canChangeMap={true} />);
       fireEvent.click(await screen.findByRole('button', { name: /следующая/i }));
       await screen.findByText('Yehorivka RAAS v1');
-      expect(screen.queryByText('Belaya Pass RAAS v1')).not.toBeInTheDocument();
+      expect(screen.queryByText('Yehorivka_RAAS_v1')).not.toBeInTheDocument();
 
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'yehorivka_raas' } });
+      expect(screen.queryByText('Old Map AAS v1')).not.toBeInTheDocument();
       fireEvent.click(screen.getByText('Yehorivka RAAS v1'));
       fireEvent.click(screen.getByRole('button', { name: /применить/i }));
 

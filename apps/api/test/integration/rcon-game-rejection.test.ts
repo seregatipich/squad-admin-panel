@@ -59,8 +59,7 @@ describeIfDb('game-side rejection of operator commands (#182)', () => {
     targetId = target.id;
     await h.db.insert(layers).values({
       id: uuidv7(),
-      name: `Rejection Test ${LAYER}`,
-      layerId: LAYER,
+      name: LAYER,
       map: 'Rejection Test Map',
       gamemode: 'RAAS',
       version: 'v1',

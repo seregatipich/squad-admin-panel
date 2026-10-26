@@ -1,5 +1,5 @@
 import { layers, players, roles } from '@squad/db/schema';
-import { eq, inArray, isNull } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { describeIfDb } from '../../../packages/db/test/helpers/describe-if.js';
@@ -78,7 +78,6 @@ describeIfDb('layers API (ROT-1)', () => {
       {
         id: uuidv7(),
         name: NAMES.raasA,
-        layerId: `TestLayer_RAAS_${RUN_TAG}`,
         map: 'TestMap_Alpha',
         gamemode: 'RAAS',
         version: 'v1',
@@ -164,7 +163,6 @@ describeIfDb('layers API (ROT-1)', () => {
     const body = res.json() as {
       rows: Array<{
         name: string;
-        layer_id: string | null;
         is_seed: boolean;
         deprecated: boolean;
         depot_version: string | null;
@@ -173,7 +171,6 @@ describeIfDb('layers API (ROT-1)', () => {
     };
     const raasA = body.rows.find((row) => row.name === NAMES.raasA);
     expect(raasA).toMatchObject({
-      layer_id: `TestLayer_RAAS_${RUN_TAG}`,
       is_seed: false,
       deprecated: false,
       depot_version: 'test-depot',
@@ -276,57 +273,40 @@ describeIfDb('layers API (ROT-1)', () => {
     expect(other.headers.etag).not.toBe(etag);
   });
 
-  describe('Squad 10.6 catalog seeded by migration 0167 (#260)', () => {
+  describe('Squad 10.6 catalog seeded by the layers_raw_ids migration (#260)', () => {
     const SEEDED = 'SquadLayerList 472ece8fa7d9';
 
-    it('holds the 209 playable layers with game ids, no display name as an id', async () => {
+    it('holds the 209 playable layers named by their raw Squad id', async () => {
       const rows = await h.db.select().from(layers).where(eq(layers.depotVersion, SEEDED));
       expect(rows).toHaveLength(209);
       for (const row of rows) {
-        expect(row.layerId, row.name).toMatch(/^[A-Za-z0-9_-]+$/);
+        expect(row.name, row.name).not.toContain(' ');
+        expect(row.name, row.name).toMatch(/^[A-Za-z0-9_-]+$/);
       }
       expect(rows.filter((row) => row.isSeed)).toHaveLength(14);
       expect(rows.some((row) => row.deprecated)).toBe(false);
     });
 
-    it('keeps the map name and the gamemode of the list, not tokens of the id', async () => {
-      const byId = async (layerId: string) =>
-        (await h.db.select().from(layers).where(eq(layers.layerId, layerId)))[0];
-      expect(await byId('Kohat_RAAS_v1')).toMatchObject({ map: 'Kohat Toi', gamemode: 'RAAS' });
-      expect(await byId('Chora_TC_v1')).toMatchObject({
+    it('takes the map name and the gamemode from the list, not from tokens of the id', async () => {
+      const byName = async (name: string) =>
+        (await h.db.select().from(layers).where(eq(layers.name, name)))[0];
+      expect(await byName('Kohat_RAAS_v1')).toMatchObject({ map: 'Kohat', gamemode: 'RAAS' });
+      expect(await byName('Chora_TC_v1')).toMatchObject({
+        map: 'Chora',
         gamemode: 'TerritoryControl',
         version: 'v1',
       });
-      expect(await byId('Sanxian_AAS_v1')).toMatchObject({ map: 'Sanxian Islands' });
-      expect(await byId('Yehorivka_RAAS_v1_WP')).toMatchObject({ version: 'v1_WP' });
+      expect(await byName('Yehorivka_RAAS_v1_WP')).toMatchObject({ version: 'v1_WP' });
     });
 
-    it('keeps the legacy rows that name no layer of the game, flagged deprecated', async () => {
-      const rows = await h.db.select().from(layers).where(isNull(layers.layerId));
-      const legacy = rows.filter((row) => row.depotVersion === 'v7.5');
-      expect(legacy.map((row) => row.name).sort()).toEqual([
-        'Belaya Pass RAAS v1',
-        'Belaya Seed v1',
-        'Gorodok Seed v1',
-        'Narva Seed v1',
-        'Tallil Outskirts Destruction v1',
-        'Yehorivka RAAS v11',
-        'Yehorivka Seed v1',
-      ]);
-      expect(legacy.every((row) => row.deprecated)).toBe(true);
-    });
-
-    it('serves the id next to the display name', async () => {
+    it('serves the ids as the layer names', async () => {
       const res = await h.app.inject({
         method: 'GET',
-        url: `/api/v1/layers?map=${encodeURIComponent('Kohat Toi')}&gamemode=RAAS`,
+        url: '/api/v1/layers?map=Kohat&gamemode=RAAS',
         headers: { cookie: ownerCookie },
       });
-      const body = res.json() as { rows: Array<{ name: string; layer_id: string | null }> };
-      expect(body.rows.map((row) => row.layer_id).sort()).toEqual([
-        'Kohat_RAAS_v1',
-        'Kohat_RAAS_v2',
-      ]);
+      const body = res.json() as { rows: Array<{ name: string }> };
+      expect(body.rows.map((row) => row.name).sort()).toEqual(['Kohat_RAAS_v1', 'Kohat_RAAS_v2']);
     });
   });
 });

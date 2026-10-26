@@ -37,19 +37,31 @@ export function canSubmitLayer(layer: DeprecationGate | null, confirmChecked: bo
   return true;
 }
 
+/** A catalog row as the picker needs it: `name` is the Squad layer id the game accepts. */
+export interface LayerLabelParts {
+  name: string;
+  map: string;
+  gamemode: string;
+  version: string;
+}
+
 /**
- * Filters the layer picker by a case-insensitive substring of the display name or of the layer id,
- * so both «Kohat Toi» and «Kohat_RAAS_v2» find the layer.
+ * The picker text of a layer: «Kohat RAAS v2» from map, gamemode and version. The row's `name`
+ * is the raw Squad layer id (`Kohat_RAAS_v2`) and is what gets posted, never this label.
  */
-export function filterLayers<T extends { name: string; layer_id: string | null }>(
-  rows: T[],
-  query: string,
-): T[] {
+export function layerLabel(row: LayerLabelParts): string {
+  return `${row.map} ${row.gamemode} ${row.version}`;
+}
+
+/**
+ * Filters the layer picker by a case-insensitive substring of the label or of the layer id,
+ * so both «Kohat RAAS» and «Kohat_RAAS_v2» find the layer.
+ */
+export function filterLayers<T extends LayerLabelParts>(rows: T[], query: string): T[] {
   const q = query.trim().toLowerCase();
   if (!q) return rows;
   return rows.filter(
-    (row) =>
-      row.name.toLowerCase().includes(q) || (row.layer_id?.toLowerCase().includes(q) ?? false),
+    (row) => layerLabel(row).toLowerCase().includes(q) || row.name.toLowerCase().includes(q),
   );
 }
 

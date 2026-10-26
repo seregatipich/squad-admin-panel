@@ -231,7 +231,8 @@ describe('buildOperatorCommand', () => {
   it.each(['AdminChangeLayer', 'AdminSetNextLayer'] as const)(
     '%s rejects a display name or any character a layer id never contains',
     (command) => {
-      for (const displayName of ['Yehorivka RAAS v11', "Fool's Road AAS v1", 'Kohat.RAAS']) {
+      const spaced = 'Yehorivka_RAAS_v11'.replaceAll('_', ' ');
+      for (const displayName of [spaced, "Fool'sRoad_AAS_v1", 'Kohat.RAAS']) {
         expect(() =>
           buildOperatorCommand(commandRequest({ command, args: [displayName] })),
         ).toThrow(/unsafe layer name/i);
