@@ -419,6 +419,22 @@ describeIfDb('handleCombat dossier aggregation (DOSSIER-2)', () => {
     expect(rows[0]?.kills).toBe(1);
   });
 
+  it('keys the vehicle aggregate by catalog id and keeps the class the log printed in combat_events (#171)', async () => {
+    const cmd: CombatRecordCommand = {
+      ...command(DEATH_LINE),
+      attackerVehicle: 'BP_BTR80_RUS_Desert',
+    };
+    await handleCombat(db, makeRedis(), cmd);
+
+    const stats = await db
+      .select()
+      .from(playerVehicleStats)
+      .where(eq(playerVehicleStats.playerId, ALICE_ID));
+    expect(stats.map((row) => [row.vehicleAssetId, row.kills])).toEqual([['BTR80', 1]]);
+    const [death] = await combatEventsOfType('death');
+    expect(death?.attackerVehicle).toBe('BP_BTR80_RUS_Desert');
+  });
+
   it('records a wound line in combat_events without moving any weapon aggregate', async () => {
     await handleCombat(db, makeRedis(), command(WOUND_LINE));
     const ce = await combatEventsOfType('wound');

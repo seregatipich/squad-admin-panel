@@ -40,6 +40,30 @@ function toNumber(value: string | null): number | null {
   return value === null ? null : Number(value);
 }
 
+/** A `vehicles` row of the dossier: the aggregate rows of one vehicle, merged. */
+interface DossierVehicleRow {
+  vehicle_asset_id: string;
+  catalog_asset_id: string | null;
+  name_en: string | null;
+  name_ru: string | null;
+  vehicle_class: string | null;
+  unlocalized: boolean;
+  kills: number;
+  damage: number | null;
+}
+
+/** A `vehicle_kills` row of the dossier: one vehicle destroyed with one weapon, merged. */
+interface DossierVehicleKillRow {
+  victim_vehicle_asset_id: string;
+  catalog_asset_id: string | null;
+  name_en: string | null;
+  name_ru: string | null;
+  vehicle_class: string | null;
+  unlocalized: boolean;
+  weapon: string;
+  destroyed_count: number;
+}
+
 /** Raw SQL aggregates bypass drizzle's column mapping: normalise Date-or-text timestamps. */
 /**
  * One consolidated read-only dossier payload per player.
@@ -60,10 +84,14 @@ function toNumber(value: string | null): number | null {
  *   weapon count) from `player_weapon_stats`.
  * - `vehicles` / `vehicle_kills` from `player_vehicle_stats` /
  *   `player_vehicle_kills`, enriched from `vehicle_catalog` through
- *   `resolveCatalogAssetId` (the stored engine class name `BP_BMP1_INS` finds
- *   its catalog row `BMP1`; the matching id is returned as `catalog_asset_id`).
- *   `unlocalized: true` + null names when no catalog row matches. Each is
- *   capped at {@link DOSSIER_VEHICLE_ROWS_LIMIT} rows.
+ *   `resolveCatalogAssetId` (a stored engine class name such as `BP_BMP1_INS`
+ *   finds its catalog row `BMP1` through the blueprint table). The rows that
+ *   resolve to one catalog vehicle are summed into one row whose
+ *   `vehicle_asset_id` / `victim_vehicle_asset_id` is that catalog id (rows
+ *   stored before the blueprint table was applied are one per class name);
+ *   `catalog_asset_id` repeats it. A stored id with no catalog row keeps its
+ *   own id, `catalog_asset_id: null`, `unlocalized: true` and null names. Each
+ *   is capped at {@link DOSSIER_VEHICLE_ROWS_LIMIT} stored rows, before merging.
  *
  * The section queries are independent and run concurrently.
  * - `kits` from `player_kit_time`, summed across servers for `serverId=all`.
@@ -276,6 +304,57 @@ const playerDossierRoutes: FastifyPluginAsync = async (app) => {
         return { catalogAssetId, entry };
       };
 
+      // Rows stored before the blueprint table (one per class name) and rows stored under the
+      // catalog id are one vehicle: merge them by the resolved catalog id, then order again.
+      const vehicleTotals = new Map<string, DossierVehicleRow>();
+      for (const row of vehicleRows) {
+        const { catalogAssetId, entry } = catalogEntryFor(row.vehicleAssetId);
+        const vehicleAssetId = catalogAssetId ?? row.vehicleAssetId;
+        const damage = toNumber(row.damage);
+        const total = vehicleTotals.get(vehicleAssetId);
+        if (total) {
+          total.kills += row.kills;
+          total.damage = damage === null ? total.damage : (total.damage ?? 0) + damage;
+          continue;
+        }
+        vehicleTotals.set(vehicleAssetId, {
+          vehicle_asset_id: vehicleAssetId,
+          catalog_asset_id: catalogAssetId,
+          name_en: entry?.nameEn ?? null,
+          name_ru: entry?.nameRu ?? null,
+          vehicle_class: entry?.vehicleClass ?? null,
+          unlocalized: entry === undefined,
+          kills: row.kills,
+          damage,
+        });
+      }
+      const vehicles = [...vehicleTotals.values()].sort((a, b) => b.kills - a.kills);
+
+      const vehicleKillTotals = new Map<string, DossierVehicleKillRow>();
+      for (const row of vehicleKillRows) {
+        const { catalogAssetId, entry } = catalogEntryFor(row.victimVehicleAssetId);
+        const victimVehicleAssetId = catalogAssetId ?? row.victimVehicleAssetId;
+        const key = `${victimVehicleAssetId}\u0000${row.weapon}`;
+        const total = vehicleKillTotals.get(key);
+        if (total) {
+          total.destroyed_count += row.destroyedCount;
+          continue;
+        }
+        vehicleKillTotals.set(key, {
+          victim_vehicle_asset_id: victimVehicleAssetId,
+          catalog_asset_id: catalogAssetId,
+          name_en: entry?.nameEn ?? null,
+          name_ru: entry?.nameRu ?? null,
+          vehicle_class: entry?.vehicleClass ?? null,
+          unlocalized: entry === undefined,
+          weapon: row.weapon,
+          destroyed_count: row.destroyedCount,
+        });
+      }
+      const vehicleKills = [...vehicleKillTotals.values()].sort(
+        (a, b) => b.destroyed_count - a.destroyed_count,
+      );
+
       // A grand-total aggregate always yields one row; the fallback only
       // satisfies the type system.
       const { kills, deaths, teamkills, revives, wins, losses, draws } = skillRow ?? {
@@ -317,32 +396,8 @@ const playerDossierRoutes: FastifyPluginAsync = async (app) => {
           last_used_at: row.lastUsedAt?.toISOString() ?? null,
         })),
         weapons_total: weaponCount?.total ?? 0,
-        vehicles: vehicleRows.map((row) => {
-          const { catalogAssetId, entry } = catalogEntryFor(row.vehicleAssetId);
-          return {
-            vehicle_asset_id: row.vehicleAssetId,
-            catalog_asset_id: catalogAssetId,
-            name_en: entry?.nameEn ?? null,
-            name_ru: entry?.nameRu ?? null,
-            vehicle_class: entry?.vehicleClass ?? null,
-            unlocalized: entry === undefined,
-            kills: row.kills,
-            damage: toNumber(row.damage),
-          };
-        }),
-        vehicle_kills: vehicleKillRows.map((row) => {
-          const { catalogAssetId, entry } = catalogEntryFor(row.victimVehicleAssetId);
-          return {
-            victim_vehicle_asset_id: row.victimVehicleAssetId,
-            catalog_asset_id: catalogAssetId,
-            name_en: entry?.nameEn ?? null,
-            name_ru: entry?.nameRu ?? null,
-            vehicle_class: entry?.vehicleClass ?? null,
-            unlocalized: entry === undefined,
-            weapon: row.weapon,
-            destroyed_count: row.destroyedCount,
-          };
-        }),
+        vehicles,
+        vehicle_kills: vehicleKills,
         kits: kitRows.map((row) => ({
           kit: row.kit,
           seconds: Number(row.seconds),

@@ -94,7 +94,10 @@ async function handleRconChatEntry(
         'command handling',
         handleChatCommand(deps.db, redis, { serverId, chat, playerIds: deps.playerIds }),
       ),
-      guard('automation handling', handleAutomationChat(deps.db, redis, { serverId, chat })),
+      guard(
+        'automation handling',
+        handleAutomationChat(deps.db, redis, { serverId, chat, log: deps.log }),
+      ),
     ]);
   }
   const report = parseReportFromChat(chat);

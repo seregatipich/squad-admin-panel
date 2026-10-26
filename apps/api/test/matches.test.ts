@@ -75,7 +75,11 @@ async function seedMatch(db: DatabaseClient, opts: SeedMatchOpts): Promise<strin
     winner: opts.winner ?? null,
     isSeed: opts.isSeed ?? false,
     startedAt: opts.startedAt,
-    endedAt: opts.endedAt ?? null,
+    // One open round per server (matches_one_open_per_server_key): a fixture ends unless it passes null.
+    endedAt:
+      opts.endedAt === undefined
+        ? new Date(opts.startedAt.getTime() + (opts.durationSeconds ?? 1) * 1000)
+        : opts.endedAt,
     durationSeconds: opts.durationSeconds ?? null,
     team1Tickets: opts.team1Tickets ?? null,
     team2Tickets: opts.team2Tickets ?? null,
@@ -622,7 +626,7 @@ describeIfDb('matches API (MATCH-4)', () => {
     const matchId = await seedMatch(h.db, {
       serverId: srv,
       startedAt: new Date('2026-05-23T10:00:00.000Z'),
-      // endedAt intentionally omitted: this is still an open match.
+      endedAt: null, // still an open match
     });
     const disconnected = await seedPlayer(h.db, { name: 'OpenDisconnectedRoster' });
     const stillConnected = await seedPlayer(h.db, { name: 'OpenStillConnectedRoster' });

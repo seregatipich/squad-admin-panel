@@ -103,6 +103,11 @@ export interface AutomationRuntimeDeps {
   /** Overrides {@link RETRY_BACKOFF_SECONDS} (tests). */
   retryBackoffSeconds?: number;
   log?: Pick<Logger, 'error'>;
+  /**
+   * Called for a rule whose condition matched but whose action no longer validates, so the
+   * engine skipped it. The worker wires it to a rate-limited warning.
+   */
+  onInvalidAction?: (rule: AutomationRuleInput) => void;
 }
 
 function readPlayerCount(payload: unknown): number | null {
@@ -375,7 +380,7 @@ export async function processAutomationEnvelope(
   const rules = await deps.loadRules();
   const input = await buildTriggerInput(deps, envelope, now, rules);
   if (!input) return drafts;
-  const matches = evaluate(input, rules);
+  const matches = evaluate(input, rules, { onInvalidAction: deps.onInvalidAction });
   await rearmPlayerCountRules(deps, input, rules, matches);
   const rulesById = new Map(rules.map((rule) => [rule.id, rule]));
   for (const match of matches) {

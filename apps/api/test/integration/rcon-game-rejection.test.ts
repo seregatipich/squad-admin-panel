@@ -303,7 +303,7 @@ describeIfDb('game-side rejection of operator commands (#182)', () => {
     await startWorker('ERROR: AdminSetNextLayer is not a valid admin command');
     await h.redis.set(
       `rcon:status:${serverId}`,
-      JSON.stringify({ state: 'connected', next_layer: 'Previous Layer' }),
+      JSON.stringify({ state: 'connected', next_layer: 'Anvil_RAAS_v1' }),
       'EX',
       120,
     );
@@ -318,7 +318,7 @@ describeIfDb('game-side rejection of operator commands (#182)', () => {
     expect(res.statusCode).toBe(502);
     expect(res.json()).toMatchObject({ error: 'rcon_failed', reason: 'game_rejected' });
     const status = JSON.parse((await h.redis.get(`rcon:status:${serverId}`)) ?? '{}');
-    expect(status.next_layer).toBe('Previous Layer');
+    expect(status.next_layer).toBe('Anvil_RAAS_v1');
   });
 
   it('does not announce a layer change the game rejected', async () => {

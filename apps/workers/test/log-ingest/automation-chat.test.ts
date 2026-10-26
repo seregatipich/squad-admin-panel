@@ -3,7 +3,7 @@ import { rconCommandStream } from '@squad/shared-types';
 import { and, eq } from 'drizzle-orm';
 import Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
 import {
   handleAutomationChat,
@@ -21,6 +21,7 @@ const redis = new Redis(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379/3', {
   lazyConnect: true,
 });
 
+const log = { warn: vi.fn() };
 const KEYWORD = `trg-${Date.now()}`;
 const SERVER_ID = uuidv7();
 let ruleId: string;
@@ -85,6 +86,7 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
     const drafts = await handleAutomationChat(db, redis, {
       serverId: SERVER_ID,
       chat: chat as never,
+      log,
     });
     expect(drafts.some((d) => d.ruleId === ruleId && d.status === 'executed')).toBe(true);
 
@@ -110,6 +112,7 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
     const drafts = await handleAutomationChat(db, redis, {
       serverId: SERVER_ID,
       chat: chat as never,
+      log,
     });
     expect(drafts).toHaveLength(0);
     const requests = await readRconRequests(SERVER_ID);
@@ -124,7 +127,7 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
     const results = [];
     for (let i = 0; i < 5; i++) {
       results.push(
-        await handleAutomationChat(db, redis, { serverId: SERVER_ID, chat: chat as never }),
+        await handleAutomationChat(db, redis, { serverId: SERVER_ID, chat: chat as never, log }),
       );
     }
 
@@ -155,6 +158,7 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
       const cached = await handleAutomationChat(db, redis, {
         serverId: SERVER_ID,
         chat: chat as never,
+        log,
       });
       expect(cached).toHaveLength(0);
 
@@ -162,6 +166,7 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
       const reloaded = await handleAutomationChat(db, redis, {
         serverId: SERVER_ID,
         chat: chat as never,
+        log,
       });
       expect(reloaded.some((d) => d.ruleId === late?.id)).toBe(true);
     } finally {
@@ -246,9 +251,50 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
     const drafts = await handleAutomationChat(db, null, {
       serverId: SERVER_ID,
       chat: chat as never,
+      log,
     });
     const draft = drafts.find((d) => d.ruleId === ruleId);
     expect(draft?.status).toBe('failed');
     expect(draft?.actionResult).toMatchObject({ error: expect.stringContaining('redis') });
+  });
+
+  // A rule saved with a display name before layer ids were required (#260) no longer parses.
+  it('skips a matched rule whose action no longer validates and warns once, naming the rule (#260)', async () => {
+    const staleKeyword = `stale-${Date.now()}`;
+    const chat = parseChatLine(chatLine('76561198012340003 Stale', `${staleKeyword} now`));
+    const [stale] = await db
+      .insert(automationRules)
+      .values({
+        serverId: null,
+        name: `chat-stale-${staleKeyword}`,
+        conditionType: 'chat_keyword',
+        condition: { keyword: staleKeyword },
+        actionType: 'rcon_command',
+        action: { command: 'AdminSetNextLayer', args: ['Narva RAAS v1'] },
+        enabled: true,
+      })
+      .returning({ id: automationRules.id });
+    log.warn.mockClear();
+    try {
+      invalidateAutomationChatRules();
+      for (let i = 0; i < 3; i++) {
+        const drafts = await handleAutomationChat(db, redis, {
+          serverId: SERVER_ID,
+          chat: chat as never,
+          log,
+        });
+        expect(drafts.some((d) => d.ruleId === stale?.id)).toBe(false);
+      }
+      const warnings = log.warn.mock.calls.filter(
+        ([fields]) => (fields as { ruleId?: string }).ruleId === stale?.id,
+      );
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]?.[0]).toMatchObject({
+        issues: [expect.stringContaining('Squad layer id')],
+      });
+    } finally {
+      if (stale) await db.delete(automationRules).where(eq(automationRules.id, stale.id));
+      invalidateAutomationChatRules();
+    }
   });
 });

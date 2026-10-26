@@ -8,6 +8,7 @@ import {
   playerSessions,
   players,
   type SessionMode,
+  serverQueueDaily,
 } from '@squad/db';
 import { normalizePlayerName, normalizeRoleName } from '@squad/shared-config';
 import { and, eq, inArray, isNull, notInArray, or, sql } from 'drizzle-orm';
@@ -503,6 +504,48 @@ export async function accruePlayerKitTime(
         lastPlayedAt: nowPollAt,
       },
     });
+}
+
+/**
+ * Adds one `ShowServerInfo` `PublicQueue_I` sample to the day's tally of a server
+ * (`server_queue_daily`, #273): one more sample, the queue added to the sum, the peak raised when
+ * this queue is the largest of the UTC day of `polledAt`. The upsert is atomic, so concurrent polls
+ * never lose a sample. Queued players are not in `ListPlayers`, so this is the only place the queue
+ * length is observed.
+ *
+ * @param db - Database client.
+ * @param serverId - The `servers.id` the poll was taken against.
+ * @param polledAt - Instant of the poll; its UTC day is the tally's day.
+ * @param queue - The reported queue length; anything but a non-negative integer (the reply omitted
+ *   the field, or it was unreadable) is not a sample and writes nothing.
+ * @returns `true` when a sample was recorded.
+ */
+export async function recordQueueSample(
+  db: DatabaseClient,
+  serverId: string,
+  polledAt: Date,
+  queue: number | null,
+): Promise<boolean> {
+  if (queue === null || !Number.isSafeInteger(queue) || queue < 0) return false;
+
+  await db
+    .insert(serverQueueDaily)
+    .values({
+      serverId,
+      day: polledAt.toISOString().slice(0, 10),
+      sampleCount: 1,
+      queueSum: queue,
+      queuePeak: queue,
+    })
+    .onConflictDoUpdate({
+      target: [serverQueueDaily.serverId, serverQueueDaily.day],
+      set: {
+        sampleCount: sql`${serverQueueDaily.sampleCount} + 1`,
+        queueSum: sql`${serverQueueDaily.queueSum} + excluded.queue_sum`,
+        queuePeak: sql`greatest(${serverQueueDaily.queuePeak}, excluded.queue_peak)`,
+      },
+    });
+  return true;
 }
 
 /**

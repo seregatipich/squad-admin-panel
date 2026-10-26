@@ -283,14 +283,25 @@ function scopeMatches(rule: AutomationRuleInput, input: AutomationTriggerInput):
   return rule.serverId === input.serverId;
 }
 
+export interface AutomationEvaluateOptions {
+  /**
+   * Called for a rule whose condition matched but whose `action` jsonb no longer parses (for
+   * instance an `AdminChangeLayer` rule saved with a display name before layer ids were
+   * required, #260). The rule is skipped either way; this makes the skip visible.
+   */
+  onInvalidAction?: ((rule: AutomationRuleInput) => void) | undefined;
+}
+
 /**
  * Evaluates every enabled, in-scope rule against a trigger and returns the
  * matches. A rule whose `action` jsonb fails validation is dropped (never
- * matched) so a corrupt action can never produce an unexecutable firing.
+ * matched) so a corrupt action can never produce an unexecutable firing; it is
+ * reported through `options.onInvalidAction`.
  */
 export function evaluate(
   input: AutomationTriggerInput,
   rules: readonly AutomationRuleInput[],
+  options: AutomationEvaluateOptions = {},
 ): AutomationMatch[] {
   const matches: AutomationMatch[] = [];
   for (const rule of rules) {
@@ -300,6 +311,43 @@ export function evaluate(
     if (!matched) continue;
     const match = buildMatch(rule, input, matched);
     if (match) matches.push(match);
+    else options.onInvalidAction?.(rule);
   }
   return matches;
+}
+
+/** The part of a pino logger the invalid-action report writes to. */
+export interface InvalidActionLog {
+  warn(fields: Record<string, unknown>, message: string): void;
+}
+
+/** How long a rule stays quiet after its invalid action was reported (it would repeat on every trigger). */
+const INVALID_ACTION_REPORT_INTERVAL_MS = 3_600_000;
+
+/**
+ * Creates the `onInvalidAction` handler of a worker process: it logs a warning that names the
+ * rule and what is wrong with its action, at most once per `intervalMs` per rule. The throttle
+ * is in memory, so a restarted worker reports each skipped rule once more.
+ *
+ * @param intervalMs - quiet period per rule id
+ * @param now - clock in milliseconds, replaceable in tests
+ * @returns a function taking the logger to write to and the skipped rule
+ */
+export function createInvalidActionReporter(
+  intervalMs: number = INVALID_ACTION_REPORT_INTERVAL_MS,
+  now: () => number = Date.now,
+): (log: InvalidActionLog, rule: AutomationRuleInput) => void {
+  const lastReportedAt = new Map<string, number>();
+  return (log, rule) => {
+    const last = lastReportedAt.get(rule.id);
+    const at = now();
+    if (last !== undefined && at - last < intervalMs) return;
+    lastReportedAt.set(rule.id, at);
+    const parsed = parseAutomationAction(rule.actionType, rule.action);
+    const issues = parsed.success ? [] : parsed.error.issues.map((issue) => issue.message);
+    log.warn(
+      { ruleId: rule.id, ruleName: rule.name, actionType: rule.actionType, issues },
+      'automation rule skipped: its action no longer validates, save the rule again',
+    );
+  };
 }

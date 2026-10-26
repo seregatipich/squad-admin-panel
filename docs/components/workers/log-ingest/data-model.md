@@ -12,7 +12,7 @@
 |---|---|
 | `events` | generic envelope (`combat_death`/`combat_damage`/`combat_wound`/`combat_revive`/`vehicle_destroyed`/`vehicle_damage`), `onConflictDoNothing` on `(event_id, occurred_at)` |
 | `combat_events` | typed raw feed row; `match_id` is left `NULL` (column is `bigint`, log-ingest resolves a `uuid`) |
-| `player_weapon_stats`, `player_vehicle_stats`, `player_vehicle_kills` | incremental dossier aggregate fold (`applyCombatEventToDossier`) |
+| `player_weapon_stats`, `player_vehicle_stats`, `player_vehicle_kills` | incremental dossier aggregate fold (`applyCombatEventToDossier`); vehicle ids are stored as the catalog id when the class is in the blueprint table, `combat_events` keeps the class as logged ([game-assets](../../web/game-assets.md#vehicle-ids-and-vehicle_catalog)) |
 
 The `combat_events` insert and the aggregate fold run only when the `events` insert actually inserted, so an offset replay never double-counts; an error rolls back all three. The Redis live-bus publish stays outside the transaction. Aggregate table shapes: [db/data-model.md](../../db/data-model.md); batching: [flows.md](./flows.md#combat--vehicle-events).
 

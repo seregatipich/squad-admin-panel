@@ -191,6 +191,33 @@ describeIfDb('GET /api/v1/servers/:serverId/map', () => {
     expect(body.match_started_at).toBe('2026-07-14T09:45:00.000Z');
   });
 
+  it('resolves the ids the game reports against the Squad 10.6 catalog (#260)', async () => {
+    await h.redis.set(
+      `rcon:status:${serverId}`,
+      rconStatus({ current_map: 'Anvil_RAAS_v1', next_layer: 'Chora_TC_v1', game_mode: undefined }),
+    );
+    const cookie = await asRoleWithSquadPermissions([]);
+    const resp = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/servers/${serverId}/map`,
+      headers: { cookie },
+    });
+    expect(resp.statusCode).toBe(200);
+    const body = resp.json();
+    expect(body.current).toMatchObject({
+      layer: 'Anvil_RAAS_v1',
+      map: 'Anvil',
+      gamemode: 'RAAS',
+      version: 'v1',
+    });
+    expect(body.next).toMatchObject({
+      layer: 'Chora_TC_v1',
+      map: 'Chora',
+      gamemode: 'TerritoryControl',
+      version: 'v1',
+    });
+  });
+
   it('returns next: null when ShowNextMap reports no next layer set ("to be voted")', async () => {
     await h.redis.set(`rcon:status:${serverId}`, rconStatus({ next_layer: undefined }));
     const cookie = await asRoleWithSquadPermissions([]);
@@ -371,6 +398,35 @@ describeIfDb('POST /api/v1/servers/:serverId/map/next', () => {
 });
 
 describeIfDb('POST /api/v1/servers/:serverId/map/change', () => {
+  it('sends the catalog layer id to AdminChangeLayer and rejects its spaced form (#260)', async () => {
+    vi.mocked(sendRconCommandViaWorker).mockResolvedValue(okOutcome());
+    const cookie = await asRoleWithSquadPermissions(['changemap']);
+    const url = `/api/v1/servers/${serverId}/map/change`;
+
+    const byId = await h.app.inject({
+      method: 'POST',
+      url,
+      headers: { cookie },
+      payload: { layer: 'Anvil_RAAS_v1' },
+    });
+    expect(byId.statusCode).toBe(200);
+    expect(sendRconCommandViaWorker).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ command: 'AdminChangeLayer', args: ['Anvil_RAAS_v1'] }),
+    );
+
+    vi.mocked(sendRconCommandViaWorker).mockClear();
+    const spaced = await h.app.inject({
+      method: 'POST',
+      url,
+      headers: { cookie },
+      payload: { layer: 'Anvil_RAAS_v1'.replaceAll('_', ' ') },
+    });
+    expect(spaced.statusCode).toBe(404);
+    expect(spaced.json()).toMatchObject({ error: 'unknown_layer' });
+    expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
+  });
+
   it('403s without the changemap squad permission', async () => {
     const cookie = await asRoleWithSquadPermissions([]);
     const resp = await h.app.inject({

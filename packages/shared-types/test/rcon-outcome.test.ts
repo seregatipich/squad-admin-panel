@@ -308,7 +308,7 @@ describe('dispatchRconCommand', () => {
     const dispatch = await dispatchRconCommand(
       redis,
       's1',
-      { command: 'AdminChangeLayer', args: ['Narva RAAS v1'] },
+      { command: 'AdminChangeLayer', args: ['Narva_RAAS_v1'] },
       fast,
     );
 

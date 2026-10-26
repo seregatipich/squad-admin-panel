@@ -16,6 +16,10 @@ Upserted on every `ListPlayers` poll by `persist.ts:upsertPlayers`. The whole ro
 - `player_name_history` is unique on `(player_id, name_normalized)`; `observation_count` increments when a name comes into use again, not on every poll.
 - `upsertPlayers` returns the resolved `players.id` per `eos_id`; the kit-time and session steps of the same poll reuse it.
 
+### `server_queue_daily`
+
+One row per server and UTC day, written by `persist.ts:recordQueueSample` from the full poll (not the light roster refresh): `sample_count + 1`, `queue_sum + n`, `queue_peak = greatest(queue_peak, n)` in one atomic upsert, where `n` is `ShowServerInfo` `PublicQueue_I`. A reply without the field, or with a negative or non-integer value, writes nothing. A failure is logged (`queue sample failed (db); rcon connection unaffected`) and is not counted as a poll failure. `recomputeServerDailyStats` turns the tally into `server_daily_stats.avg_queue` (`round(queue_sum / sample_count)`, an unweighted mean of the polls); see [external-read-api.md](../../api/external-read-api.md).
+
 ### `player_sessions`
 
 Reconciled on every full poll by `persist.ts:reconcilePlayerSessions`. The roster snapshot, not the log stream, is the source of truth for presence, so a missed disconnect line self-heals at the next poll.
