@@ -17,7 +17,7 @@ export const HEARTBEAT_PREFIX = 'worker:heartbeat:';
 
 /**
  * Heartbeat names of the workers every deployment runs — one per `worker-*`
- * service in `docker/compose.yml` (a test in `apps/api` keeps the two in
+ * service in `infrastructure/docker/compose.yml` (a test in `apps/api` keeps the two in
  * sync). The API's heartbeat watch reports `worker.heartbeat_lost` when one
  * of them stops publishing. `backup` and `stats` have no compose service and
  * are therefore not watched.

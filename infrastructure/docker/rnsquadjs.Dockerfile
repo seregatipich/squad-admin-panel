@@ -56,8 +56,8 @@ RUN deps_installed=false \
     && [ "$deps_installed" = true ]
 # panelBridge sources compile inside upstream's tree. Their relative imports are
 # extensionless to match upstream's moduleResolution:node so rollup resolves them.
-COPY docker/rnsquadjs/plugins/panelBridge/src/ src/plugins/panelBridge/
-COPY docker/rnsquadjs/upstream.patch /tmp/upstream.patch
+COPY infrastructure/docker/rnsquadjs/plugins/panelBridge/src/ src/plugins/panelBridge/
+COPY infrastructure/docker/rnsquadjs/upstream.patch /tmp/upstream.patch
 RUN git apply --check /tmp/upstream.patch && git apply /tmp/upstream.patch
 RUN yarn build
 # rollup/typescript and the rest of devDependencies are only needed to
@@ -66,7 +66,7 @@ RUN yarn build
 RUN yarn install --production=true --frozen-lockfile --network-timeout 600000
 
 FROM node:26-bookworm-slim@sha256:3ffc19ea878019d9e9ae8971732ad4a03cda44f167107173174b60ed7c65bed3 AS runtime
-# Sidecars are launched with `--pull never` (docker/compose.yml), like
+# Sidecars are launched with `--pull never` (infrastructure/docker/compose.yml), like
 # squad-server and depot-init, so this tag must survive on the host between
 # deploys. `panel.preserve=true` exempts it from SystemPrune's
 # `label!=panel.preserve=true` filter (apps/bridge/internal/runner/docker.go)
@@ -89,7 +89,7 @@ COPY --from=upstream /src/lib /app/lib
 COPY --from=upstream /src/node_modules /app/node_modules
 COPY --from=upstream /src/package.json /app/package.json
 COPY --from=upstream /UPSTREAM_SHA /UPSTREAM_SHA
-COPY docker/rnsquadjs/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY infrastructure/docker/rnsquadjs/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 # uid 1001 matches the squad-server container's runtime user and the host-side
 # ownership the bridge sets on /var/lib/squad-panel/saved/{uuid}/ trees.

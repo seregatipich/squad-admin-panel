@@ -9,7 +9,7 @@
 | `CLAN_PRIORITY_EXPIRER_INTERVAL_MS` | no | `60000` | Tick interval in ms, parsed by `positiveIntEnv` in `src/index.ts`. Blank falls back to the default; a non-positive-integer value throws at module load, so the worker fails at startup instead of ticking every millisecond. | no |
 | `LOG_LEVEL` | no | `info` | Pino log level (`createWorkerLog`). Neither compose file passes it to this service. | no |
 
-`docker/compose.yml` and `docker/compose.stand.yml` pass `DATABASE_URL`, `REDIS_URL` and `CLAN_PRIORITY_EXPIRER_INTERVAL_MS`, and build `docker/worker.Dockerfile` with `WORKER: clan-priority-expirer`.
+`infrastructure/docker/compose.yml` and `infrastructure/docker/compose.stand.yml` pass `DATABASE_URL`, `REDIS_URL` and `CLAN_PRIORITY_EXPIRER_INTERVAL_MS`, and build `infrastructure/docker/worker.Dockerfile` with `WORKER: clan-priority-expirer`.
 
 ## Constants
 

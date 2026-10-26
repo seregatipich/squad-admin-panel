@@ -5,22 +5,22 @@ Single-host deployment model. The entire panel stack runs via `docker compose up
 ## Prerequisites
 
 - Ubuntu 22.04 / 24.04 LTS or Debian 12.
-- Docker Engine 24+ with Compose v2 (`docker compose version`); the dev stand deployed by `scripts/deploy-stand.sh` needs Engine 25+ (healthcheck `start_interval`).
+- Docker Engine 24+ with Compose v2 (`docker compose version`); the dev stand deployed by `infrastructure/operations/deploy-stand.sh` needs Engine 25+ (healthcheck `start_interval`).
 - The Go version in `apps/bridge/go.mod` if building the bridge locally (binary can also be pre-built in CI).
 - ~50 GB free disk for the `squad-depot` volume.
 - `sudo` access on the host.
 
-The `scripts/install-host-bridge.sh` script handles all one-time host setup. Run it before starting the stack. If `.env` already exists, the installer synchronizes `DATA_DIR` and `PANEL_GID` so compose bind mounts and bridge peer checks match the host.
+The `infrastructure/operations/install-host-bridge.sh` script handles all one-time host setup. Run it before starting the stack. If `.env` already exists, the installer synchronizes `DATA_DIR` and `PANEL_GID` so compose bind mounts and bridge peer checks match the host.
 
 ## dev stand
 
 The development stand (its origin is `vars.STAND_URL` of the `stand` environment) is not production: every push to `dev` runs there within minutes, **without tests** — `ci` verifies the code only once `dev` is fast-forwarded to `master` ([ci.md](../development/ci.md)). A broken stand is fixed forward on `dev` or rolled back (below).
 
-[`docker/compose.stand.yml`](../../docker/compose.stand.yml) runs the same services as an install: both take every service from [`docker/compose.base.yml`](../../docker/compose.base.yml) and add only what differs (see [Compose files](#compose-files)) — on the stand the release images, the migrator outside `up`, fixed ports, named volumes for postgres/redis/caddy and the `stand` profile of the Caddyfile (DNS-01 through DuckDNS). `scripts/infra.test.ts` renders both with `docker compose config` and fails on any difference between the two deployments that it does not list as intended. The host's secrets live in `.env.stand` (from `.env.example`, `chmod 600`), which also needs `PANEL_GID` and `DATA_DIR` matching the `panel` group and data tree of `install-host-bridge.sh`; the deploy turns the secrets into [Docker secret files](environment-variables.md#docker-secrets) for the containers. The running release is recorded in `.release.env` (the one before it in `.release.prev.env`), so every compose command on the host reads both env files (Compose 2.17+):
+[`infrastructure/docker/compose.stand.yml`](../../infrastructure/docker/compose.stand.yml) runs the same services as an install: both take every service from [`infrastructure/docker/compose.base.yml`](../../infrastructure/docker/compose.base.yml) and add only what differs (see [Compose files](#compose-files)) — on the stand the release images, the migrator outside `up`, fixed ports, named volumes for postgres/redis/caddy and the `stand` profile of the Caddyfile (DNS-01 through DuckDNS). `scripts/infra.test.ts` renders both with `docker compose config` and fails on any difference between the two deployments that it does not list as intended. The host's secrets live in `.env.stand` (from `.env.example`, `chmod 600`), which also needs `PANEL_GID` and `DATA_DIR` matching the `panel` group and data tree of `install-host-bridge.sh`; the deploy turns the secrets into [Docker secret files](environment-variables.md#docker-secrets) for the containers. The running release is recorded in `.release.env` (the one before it in `.release.prev.env`), so every compose command on the host reads both env files (Compose 2.17+):
 
 ```bash
 cd ~/apps/squad-admin-panel
-docker compose --env-file .env.stand --env-file .release.env -f docker/compose.stand.yml ps
+docker compose --env-file .env.stand --env-file .release.env -f infrastructure/docker/compose.stand.yml ps
 ```
 
 ### How a push reaches the stand
@@ -28,9 +28,9 @@ docker compose --env-file .env.stand --env-file .release.env -f docker/compose.s
 [`deploy.yml`](../../.github/workflows/deploy.yml) runs one `deploy` job on the self-hosted `squad-deploy` runner on the stand host, in the `stand` environment, one at a time and never cancelled mid-flight (GitHub keeps only the newest pending run, so a merge wave deploys its last commit once). Pushes that only touch Markdown or `docs/` do not deploy. No registry and no SSH are involved:
 
 1. **Resolve the commit.** A push deploys its SHA; a dispatch's `sha` must be a full 40-hex SHA contained in `dev`.
-2. **Build.** `TAG=<sha> docker buildx bake --file docker/docker-bake.hcl --load release` builds `api`, `web`, `workers` and `caddy` with the host's Docker, so BuildKit's layer cache stays warm between deploys (the first deploy on this model, api and web cold: 3 min 08 s end to end).
-3. **Release.** [`scripts/deploy-release.sh`](../../scripts/deploy-release.sh) re-tags each image by content as `squad-panel/<image>:img-<first 20 hex of the image id>` — an unchanged image keeps its reference, so its containers are not recreated — rsyncs the checkout into `~/apps/squad-admin-panel` (keeping `.env*`, `.release*`, `data`, `.git`, `node_modules`, `.next` and `dist`) and execs that commit's `scripts/deploy-stand.sh`.
-4. **Deploy.** [`scripts/deploy-stand.sh`](../../scripts/deploy-stand.sh) compares the release with `.release.env` and touches only what differs:
+2. **Build.** `TAG=<sha> docker buildx bake --file infrastructure/docker/docker-bake.hcl --load release` builds `api`, `web`, `workers` and `caddy` with the host's Docker, so BuildKit's layer cache stays warm between deploys (the first deploy on this model, api and web cold: 3 min 08 s end to end).
+3. **Release.** [`infrastructure/operations/deploy-release.sh`](../../infrastructure/operations/deploy-release.sh) re-tags each image by content as `squad-panel/<image>:img-<first 20 hex of the image id>` — an unchanged image keeps its reference, so its containers are not recreated — rsyncs the checkout into `~/apps/squad-admin-panel` (keeping `.env*`, `.release*`, `data`, `.git`, `node_modules`, `.next` and `dist`) and execs that commit's `infrastructure/operations/deploy-stand.sh`.
+4. **Deploy.** [`infrastructure/operations/deploy-stand.sh`](../../infrastructure/operations/deploy-stand.sh) compares the release with `.release.env` and touches only what differs:
 
    | Differs from the running release | What the deploy does |
    |---|---|
@@ -39,15 +39,15 @@ docker compose --env-file .env.stand --env-file .release.env -f docker/compose.s
    | `packages/db/drizzle`, or the `PANEL_DB_USER` / `PANEL_DB_PASSWORD` login | `pg_dump -Fc` into `~/backups/panel-<UTC time>-<12-hex sha>.dump` (mode `0600`, newest 5 kept), then the migrator with `MIGRATE_LOCK_TIMEOUT_MS` (default 10000), which also provisions the login before the services that connect as it are recreated; a failed dump or migration stops the deploy before any app container is replaced |
    | a changed secret in `.env.stand` | rewrites the affected file under `PANEL_SECRETS_DIR` and recreates the services that mount it (`SECRETS_SHA`) |
    | the bridge's tmpfiles.d snippet | the api runs as uid 1000 once `/etc/tmpfiles.d/panel-host-bridge.conf` keeps `/run/squad-panel/rnsquadjs` at `root:panel 0770`, as uid 0 until then (`API_UID`, [below](#running-the-api-without-root)) |
-   | `docker/Caddyfile` | recreates `caddy` (`CADDYFILE_SHA`; a few seconds unreachable) |
-   | `docker/compose.stand.yml`, `docker/compose.base.yml`, `.env.stand` | compose recreates the services whose configuration changed |
+   | `infrastructure/caddy/Caddyfile` | recreates `caddy` (`CADDYFILE_SHA`; a few seconds unreachable) |
+   | `infrastructure/docker/compose.stand.yml`, `infrastructure/docker/compose.base.yml`, `.env.stand` | compose recreates the services whose configuration changed |
 
    Before it touches anything it generates a missing `REDIS_PASSWORD`, `REDIS_SIDECAR_PASSWORD`, `PANEL_DB_PASSWORD` or `PANEL_DB_USER` (`panel_app`) in `.env.stand`, writes the [secret files](environment-variables.md#docker-secrets), and runs the one-shots `media-permissions` and `rnsquadjs-permissions` (`compose run --rm --no-deps`): a failure of either, or an unreadable `.env.stand` value, fails the deploy before any container is recreated. It then runs `compose up -d --remove-orphans` (with `--profile backup` when `.env.stand` has a `RESTIC_PASSWORD`, so the backup service is reconciled too, see [Backup](#backup-optional)), waits up to `HEALTH_TIMEOUT` (180 s) for every recreated service to run and pass its healthcheck (a recreated api must also answer `/ready`; a recreated `backup` only has to run, and an unhealthy one is reported as a warning), probes `$STAND_URL/health` through Caddy on `127.0.0.1` with the public certificate, writes the release files, and removes panel images other than those of the running and the previous release. A failed deploy leaves `.release.env` untouched, so the next one redoes whatever is missing. It refuses Docker Engine older than 25 (healthcheck `start_interval`).
 5. **Public health check.** The job polls `$STAND_URL/health` for about 60 s until it reports `"status":"ok"`.
 
 `/health` reports `APP_VERSION`, the commit that introduced the **running api image**; a push that leaves the api image alone keeps the older SHA there, which is why the check only requires `status: "ok"`. The deploy log's last line names both.
 
-Release images: `docker/docker-bake.hcl` disables the BuildKit provenance and SBOM attestations, which embed the build time and would make every rebuild a new image. The `web` image ships Next's `output: 'standalone'` trace instead of a production `node_modules`; the `runtime` stages of the api, web and worker images start from the pinned Node image without corepack, pnpm, npm or setuid bits; builders keep turbo's (and Next's) cache in BuildKit cache mounts. Every release image carries `LABEL panel.preserve=true`, so the panel's «очистить docker» (Prune Docker) action spares them — it does clear the BuildKit cache, so the next deploy builds cold.
+Release images: `infrastructure/docker/docker-bake.hcl` disables the BuildKit provenance and SBOM attestations, which embed the build time and would make every rebuild a new image. The `web` image ships Next's `output: 'standalone'` trace instead of a production `node_modules`; the `runtime` stages of the api, web and worker images start from the pinned Node image without corepack, pnpm, npm or setuid bits; builders keep turbo's (and Next's) cache in BuildKit cache mounts. Every release image carries `LABEL panel.preserve=true`, so the panel's «очистить docker» (Prune Docker) action spares them — it does clear the BuildKit cache, so the next deploy builds cold.
 
 Contracts (`pnpm test:scripts`): `scripts/deploy-workflow.test.ts`, `deploy-release.test.ts`, `deploy-stand.test.ts`, `rebuild.test.ts`, `restore.test.ts`, `uninstall.test.ts`, and `scripts/infra.test.ts`.
 
@@ -72,27 +72,27 @@ gh workflow run deploy.yml --ref dev -f sha=<40-hex sha on dev>
 The workflow rebuilds that commit from the layer cache and deploys it like a push. On the host, without GitHub, the release before the running one:
 
 ```bash
-cd ~/apps/squad-admin-panel && bash scripts/rollback-stand.sh
+cd ~/apps/squad-admin-panel && bash infrastructure/operations/rollback-stand.sh
 ```
 
-[`scripts/rollback-stand.sh`](../../scripts/rollback-stand.sh) hands the images recorded in `.release.prev.env` (kept on the host by every deploy) to `deploy-stand.sh` and swaps the two release files — running it twice returns to where you started. The compose file, Caddyfile and schema stay those of the synced tree, and the next push to `dev` replaces the rollback.
+[`infrastructure/operations/rollback-stand.sh`](../../infrastructure/operations/rollback-stand.sh) hands the images recorded in `.release.prev.env` (kept on the host by every deploy) to `deploy-stand.sh` and swaps the two release files — running it twice returns to where you started. The compose file, Caddyfile and schema stay those of the synced tree, and the next push to `dev` replaces the rollback.
 
 Neither way undoes migrations: an older commit runs against the newer schema, which is why **every migration must stay compatible with the release before it** (add first, drop in a later release). Only when a migration itself destroyed data, restore the dump taken before it (this overwrites the whole database; stop the api and workers first):
 
 ```bash
-docker compose --env-file .env.stand --env-file .release.env -f docker/compose.stand.yml \
+docker compose --env-file .env.stand --env-file .release.env -f infrastructure/docker/compose.stand.yml \
   exec -T postgres pg_restore -U admin -d admin --clean --if-exists \
   < ~/backups/panel-<UTC time>-<12-hex sha>.dump
 ```
 
 ### Runners
 
-[`scripts/install-ci-runner.sh`](../../scripts/install-ci-runner.sh) installs or reinstalls one runner: it downloads the pinned official actions runner (version and sha256 in the script), registers it with `--replace` using a one-hour token minted by `gh`, and writes the systemd unit `actions-runner-<name>.service` in `actions-runners.slice` (CPUQuota 500 %, MemoryLow 1G, MemoryHigh 5G, MemoryMax 7G — override with `RUNNER_CPU_QUOTA`/`RUNNER_MEMORY_LOW`/`RUNNER_MEMORY_HIGH`/`RUNNER_MEMORY_MAX` — Nice 10, OOMScoreAdjust 500, so the kernel sacrifices a CI process before a stand container). It caps the invoking stand owner's `user-<uid>.slice` with the drop-in `50-memory-cap.conf` (MemoryHigh 5500M, MemoryMax 6G, MemorySwapMax 1G — override with `OWNER_MEMORY_HIGH`/`OWNER_MEMORY_MAX`/`OWNER_SWAP_MAX`), so agent sessions cannot push the host into swap thrash ([ci.md](../development/ci.md#runners-and-trust-model)). It also installs `runner-maintenance.timer` (every 10 minutes, [`scripts/runner-maintenance.sh`](../../scripts/runner-maintenance.sh)): it restarts a runner whose service is down or has a duplicate listener, or that GitHub shows online and idle while a job for its labels has been queued for `RUNNER_STALL_MINUTES` (default 5; accepted range is a whole number from 1 to 999999, and any other value, including 0, a negative number or one with more than six digits, falls back to 5 with a warning; the listener stall [actions/runner#4444](https://github.com/actions/runner/issues/4444); the warning in the journal names the run, which you then cancel and dispatch again, see [ci.md](../development/ci.md#runners-and-trust-model)), trims BuildKit's cache to 30 GB, clears old runner temp files and Turbo entries, and logs a warning (`journalctl -t runner-maintenance`) above 85 % disk use. The queue check acts on a runner at most once per pass, for the first matching job (newest run first), so a job that only produced the warning hides a newer stalled job until you cancel it. If any GitHub API call fails, it logs one warning and skips the whole pass, and it ignores a job without a numeric run id, a creation time or labels, so an API error never restarts a healthy runner. One race remains: the `busy: false` answer of the API is a snapshot that can be a few seconds stale, so a runner that has just picked up a job can be restarted; the window is about a second and needs a job that was already queued for `RUNNER_STALL_MINUTES`. That queue check is off until `/etc/runner-maintenance.env` (root, mode 0600) holds `GH_TOKEN=<fine-grained token for this repository with read-only Actions and Administration permissions>`; the unit reads it as an optional `EnvironmentFile` and sets `RUNNER_REPO` to the repository the installer registered the runners for. Remove the file to switch the check off. Run it on the stand host as the stand owner (not root; it uses sudo), with `gh` authenticated as a repository admin and Docker installed:
+[`infrastructure/operations/install-ci-runner.sh`](../../infrastructure/operations/install-ci-runner.sh) installs or reinstalls one runner: it downloads the pinned official actions runner (version and sha256 in the script), registers it with `--replace` using a one-hour token minted by `gh`, and writes the systemd unit `actions-runner-<name>.service` in `actions-runners.slice` (CPUQuota 500 %, MemoryLow 1G, MemoryHigh 5G, MemoryMax 7G — override with `RUNNER_CPU_QUOTA`/`RUNNER_MEMORY_LOW`/`RUNNER_MEMORY_HIGH`/`RUNNER_MEMORY_MAX` — Nice 10, OOMScoreAdjust 500, so the kernel sacrifices a CI process before a stand container). It caps the invoking stand owner's `user-<uid>.slice` with the drop-in `50-memory-cap.conf` (MemoryHigh 5500M, MemoryMax 6G, MemorySwapMax 1G — override with `OWNER_MEMORY_HIGH`/`OWNER_MEMORY_MAX`/`OWNER_SWAP_MAX`), so agent sessions cannot push the host into swap thrash ([ci.md](../development/ci.md#runners-and-trust-model)). It also installs `runner-maintenance.timer` (every 10 minutes, [`infrastructure/operations/runner-maintenance.sh`](../../infrastructure/operations/runner-maintenance.sh)): it restarts a runner whose service is down or has a duplicate listener, or that GitHub shows online and idle while a job for its labels has been queued for `RUNNER_STALL_MINUTES` (default 5; accepted range is a whole number from 1 to 999999, and any other value, including 0, a negative number or one with more than six digits, falls back to 5 with a warning; the listener stall [actions/runner#4444](https://github.com/actions/runner/issues/4444); the warning in the journal names the run, which you then cancel and dispatch again, see [ci.md](../development/ci.md#runners-and-trust-model)), trims BuildKit's cache to 30 GB, clears old runner temp files and Turbo entries, and logs a warning (`journalctl -t runner-maintenance`) above 85 % disk use. The queue check acts on a runner at most once per pass, for the first matching job (newest run first), so a job that only produced the warning hides a newer stalled job until you cancel it. If any GitHub API call fails, it logs one warning and skips the whole pass, and it ignores a job without a numeric run id, a creation time or labels, so an API error never restarts a healthy runner. One race remains: the `busy: false` answer of the API is a snapshot that can be a few seconds stale, so a runner that has just picked up a job can be restarted; the window is about a second and needs a job that was already queued for `RUNNER_STALL_MINUTES`. That queue check is off until `/etc/runner-maintenance.env` (root, mode 0600) holds `GH_TOKEN=<fine-grained token for this repository with read-only Actions and Administration permissions>`; the unit reads it as an optional `EnvironmentFile` and sets `RUNNER_REPO` to the repository the installer registered the runners for. Remove the file to switch the check off. Run it on the stand host as the stand owner (not root; it uses sudo), with `gh` authenticated as a repository admin and Docker installed:
 
 ```bash
-bash scripts/install-ci-runner.sh deploy     # stand-deploy, label squad-deploy, runs as the stand owner
-bash scripts/install-ci-runner.sh ci 1       # stand-ci-1, label squad-ci, runs as system user gha-ci
-bash scripts/install-ci-runner.sh ci 2       # stand-ci-2
+bash infrastructure/operations/install-ci-runner.sh deploy     # stand-deploy, label squad-deploy, runs as the stand owner
+bash infrastructure/operations/install-ci-runner.sh ci 1       # stand-ci-1, label squad-ci, runs as system user gha-ci
+bash infrastructure/operations/install-ci-runner.sh ci 2       # stand-ci-2
 ```
 
 The `ci` role creates the `gha-ci` system user (home `/var/lib/gha-ci`) and adds it to the `docker` group; the trust model behind that is in [ci.md](../development/ci.md#runners-and-trust-model). Re-running the same command upgrades or repairs a runner in place; check one with `systemctl status actions-runner-<name>` and `journalctl -u actions-runner-<name>`. To remove a runner, stop and disable its unit, run `./config.sh remove --token <token>` in `/opt/actions-runner/<name>` as its user (token: `gh api -X POST repos/seregatipich/squad-admin-panel/actions/runners/remove-token --jq .token`), and delete the directory.
@@ -170,27 +170,27 @@ Three more migrations need a step when you roll back past them or apply them lat
 | Service | Image | Notes |
 |---|---|---|
 | `caddy` | `caddy:2-alpine@sha256:…` | TLS termination + reverse proxy. Ports 80 + 443. `/metrics` and `/ready` answer 404 here. |
-| `api` | `docker/api.Dockerfile` | Fastify 5, port 3000 (internal only). |
-| `web` | `docker/web.Dockerfile` | Next.js 16 SSR, internal only, proxied by Caddy. |
-| `migrator` | `docker/api.Dockerfile` | One-shot: runs Drizzle migrations then exits. |
-| `media-permissions` | `docker/api.Dockerfile` | One-shot on every `up`, before `api`: puts the `media_data` tree in the `panel` group and makes its directories group-writable, then exits (see [Container hardening](#container-hardening)). |
-| `rnsquadjs-permissions` | `docker/api.Dockerfile` | One-shot on every `up`, before `api`: brings the RNSquadJS sidecar config tree `/run/squad-panel/rnsquadjs` to `root:panel 0770` (the root and each server's directory) and removes a stale `config.json.tmp`, then exits ([Running the api without root](#running-the-api-without-root)). |
+| `api` | `infrastructure/docker/api.Dockerfile` | Fastify 5, port 3000 (internal only). |
+| `web` | `infrastructure/docker/web.Dockerfile` | Next.js 16 SSR, internal only, proxied by Caddy. |
+| `migrator` | `infrastructure/docker/api.Dockerfile` | One-shot: runs Drizzle migrations then exits. |
+| `media-permissions` | `infrastructure/docker/api.Dockerfile` | One-shot on every `up`, before `api`: puts the `media_data` tree in the `panel` group and makes its directories group-writable, then exits (see [Container hardening](#container-hardening)). |
+| `rnsquadjs-permissions` | `infrastructure/docker/api.Dockerfile` | One-shot on every `up`, before `api`: brings the RNSquadJS sidecar config tree `/run/squad-panel/rnsquadjs` to `root:panel 0770` (the root and each server's directory) and removes a stale `config.json.tmp`, then exits ([Running the api without root](#running-the-api-without-root)). |
 | `postgres` | `postgres:18-alpine@sha256:…` | Port 5432, published on `127.0.0.1` only (for the host-network `worker-rcon`); containers reach it on the internal `data` network ([Networks](#networks)). |
 | `redis` | `redis:8-alpine@sha256:…` | Port 6379, published on `127.0.0.1` only (for `worker-rcon` and the host-network rnsquadjs sidecars); containers reach it on the internal `data` network. Append-only persistence (the stand too). Password required (`REDIS_PASSWORD`); the sidecars use the restricted ACL user `rnsquadjs` (`REDIS_SIDECAR_PASSWORD`). |
-| `worker-log-ingest` | `docker/worker.Dockerfile` | Tails squad container logs via bridge, writes events to Redis Streams. |
-| `worker-rcon` | `docker/worker.Dockerfile` | `--network host`: Squad's RCON listens on the host loopback, so it reaches postgres and redis on their published `127.0.0.1` ports. RCON poller. |
-| `worker-config-sync` | `docker/worker.Dockerfile` | Consumes Admins.cfg sync events and writes managed role/group segments. |
-| `worker-audit-archiver` | `docker/worker.Dockerfile` | Stub: publishes a heartbeat only; archiving `audit_log` rows older than 90 days is planned, not implemented. |
-| `worker-event-partition` | `docker/worker.Dockerfile` | Monthly Postgres partition rotation. |
-| `worker-role-expirer` | `docker/worker.Dockerfile` | Clears expired player roles and enqueues Admins.cfg sync. |
-| `worker-metrics-sampler` | `docker/worker.Dockerfile` | Samples `host_metrics` via bridge every 15 s, writes to `host:metrics` stream. |
-| `backup` (optional) | `docker/restic.Dockerfile` (`mazzolino/restic:1.8.2@sha256:…`) | Profile `backup`. Daily restic snapshot of logical postgres + redis dumps. Defined in both compose files. |
+| `worker-log-ingest` | `infrastructure/docker/worker.Dockerfile` | Tails squad container logs via bridge, writes events to Redis Streams. |
+| `worker-rcon` | `infrastructure/docker/worker.Dockerfile` | `--network host`: Squad's RCON listens on the host loopback, so it reaches postgres and redis on their published `127.0.0.1` ports. RCON poller. |
+| `worker-config-sync` | `infrastructure/docker/worker.Dockerfile` | Consumes Admins.cfg sync events and writes managed role/group segments. |
+| `worker-audit-archiver` | `infrastructure/docker/worker.Dockerfile` | Stub: publishes a heartbeat only; archiving `audit_log` rows older than 90 days is planned, not implemented. |
+| `worker-event-partition` | `infrastructure/docker/worker.Dockerfile` | Monthly Postgres partition rotation. |
+| `worker-role-expirer` | `infrastructure/docker/worker.Dockerfile` | Clears expired player roles and enqueues Admins.cfg sync. |
+| `worker-metrics-sampler` | `infrastructure/docker/worker.Dockerfile` | Samples `host_metrics` via bridge every 15 s, writes to `host:metrics` stream. |
+| `backup` (optional) | `infrastructure/docker/restic.Dockerfile` (`mazzolino/restic:1.8.2@sha256:…`) | Profile `backup`. Daily restic snapshot of logical postgres + redis dumps. Defined in both compose files. |
 
 Every third-party image — in the compose files and in every Dockerfile `FROM` — is pinned by digest, and the stand's Caddy DuckDNS module by version (#47). Dependabot's `docker` and `docker-compose` ecosystems propose the bumps; `scripts/infra.test.ts` (compose) and `scripts/images.test.ts` (Dockerfiles) fail on an unpinned image.
 
 ### Container hardening
 
-Every panel container (`caddy`, `migrator`, `api`, `web`, all workers, the two permission one-shots) runs with `cap_drop: [ALL]` and `no-new-privileges` (the `x-hardening` fragment of both compose files); `postgres`, `redis` and `backup` also drop every capability and get `no-new-privileges`, but their entrypoints start as root, so each adds back a short list (below). Capabilities come back only where a service needs one: `caddy` gets `NET_BIND_SERVICE`, `postgres` gets `CHOWN`, `FOWNER`, `SETUID`, `SETGID` (the entrypoint fixes the ownership of the data directory and drops to uid 70) and `DAC_READ_SEARCH` (`find` must read a data directory it does not own, otherwise a restart on an existing volume dies with `Permission denied`), `redis` gets `CHOWN`, `SETUID`, `SETGID` and `DAC_OVERRIDE` (the root one-off containers of `scripts/restore.sh` move the dataset aside in `/data`, which the redis user owns), `backup` gets `DAC_READ_SEARCH` only (restic reads the media files, owned by the api's uid with mode `0640`/`0600`; the dumps and the repository are root's own), `api` gets `CHOWN` (inert at uid 1000, where it has no effective capability; it matters only while `API_UID` is 0, see [Running the api without root](#running-the-api-without-root)), and the `media-permissions` and `rnsquadjs-permissions` one-shots get `CHOWN`, `FOWNER` and `DAC_READ_SEARCH`. The `web`, `api` and `worker` images declare `USER node`, so `web`, the migrator and every worker without a reason otherwise run unprivileged. The api, the migrator and every worker run as `1000:${PANEL_GID}` (the image's `node` user; the api's uid is `API_UID`, default 1000): the bridge checks only the primary GID, and the stand's [secret files](environment-variables.md#docker-secrets) are group-readable by the panel group. The panel group grants nothing else to a worker, because the bridge socket directory is mounted only into the bridge clients.
+Every panel container (`caddy`, `migrator`, `api`, `web`, all workers, the two permission one-shots) runs with `cap_drop: [ALL]` and `no-new-privileges` (the `x-hardening` fragment of both compose files); `postgres`, `redis` and `backup` also drop every capability and get `no-new-privileges`, but their entrypoints start as root, so each adds back a short list (below). Capabilities come back only where a service needs one: `caddy` gets `NET_BIND_SERVICE`, `postgres` gets `CHOWN`, `FOWNER`, `SETUID`, `SETGID` (the entrypoint fixes the ownership of the data directory and drops to uid 70) and `DAC_READ_SEARCH` (`find` must read a data directory it does not own, otherwise a restart on an existing volume dies with `Permission denied`), `redis` gets `CHOWN`, `SETUID`, `SETGID` and `DAC_OVERRIDE` (the root one-off containers of `infrastructure/operations/restore.sh` move the dataset aside in `/data`, which the redis user owns), `backup` gets `DAC_READ_SEARCH` only (restic reads the media files, owned by the api's uid with mode `0640`/`0600`; the dumps and the repository are root's own), `api` gets `CHOWN` (inert at uid 1000, where it has no effective capability; it matters only while `API_UID` is 0, see [Running the api without root](#running-the-api-without-root)), and the `media-permissions` and `rnsquadjs-permissions` one-shots get `CHOWN`, `FOWNER` and `DAC_READ_SEARCH`. The `web`, `api` and `worker` images declare `USER node`, so `web`, the migrator and every worker without a reason otherwise run unprivileged. The api, the migrator and every worker run as `1000:${PANEL_GID}` (the image's `node` user; the api's uid is `API_UID`, default 1000): the bridge checks only the primary GID, and the stand's [secret files](environment-variables.md#docker-secrets) are group-readable by the panel group. The panel group grants nothing else to a worker, because the bridge socket directory is mounted only into the bridge clients.
 
 Uid 0 is left to the services whose image or job needs it, and `scripts/infra.test.ts` pins the list:
 
@@ -202,13 +202,13 @@ The one-shots run on every `up`, before the services that need what they do:
 - `media-permissions` (before `api`): `chgrp ${PANEL_GID}` on every directory and file of `media_data` that is in another group and `chmod g+rwx` on every directory that lacks it. The api (uid 1000, group panel) can then create month directories and files in the volume a uid-0 api filled, and delete files there; both depend on group write on the directory, not on owning the files.
 - `rnsquadjs-permissions` (before `api`): `chgrp ${PANEL_GID}` and `chmod 0770` on `/run/squad-panel/rnsquadjs` and on each server's directory below it (not on `sock`, which belongs to the sidecar's uid 1001, and not on `config.json`, which the bridge re-owns at launch), and removes a `config.json.tmp` a crashed uid-0 api left behind.
 
-On the stand `scripts/deploy-stand.sh` runs both once more before it recreates anything, so a failure ends the deploy while the old containers still run. The api creates the `<yyyy>/<mm>` media directories `0775` itself; `media-permissions` covers older ones, a restore and `rebuild.sh`. `worker-diag-flush` keeps `group_add: [${JOURNAL_GID}]`, the host's `systemd-journal` group, which may read the journal files (`0640 root:systemd-journal`). It does not use the bridge, so `group_add` is fine there. With a wrong `JOURNAL_GID`, `journalctl` does not fail, it silently returns nothing, so check the forwarder after changing it: `docker compose exec worker-diag-flush journalctl -u panel-host-bridge -n 1` must print an entry.
+On the stand `infrastructure/operations/deploy-stand.sh` runs both once more before it recreates anything, so a failure ends the deploy while the old containers still run. The api creates the `<yyyy>/<mm>` media directories `0775` itself; `media-permissions` covers older ones, a restore and `rebuild.sh`. `worker-diag-flush` keeps `group_add: [${JOURNAL_GID}]`, the host's `systemd-journal` group, which may read the journal files (`0640 root:systemd-journal`). It does not use the bridge, so `group_add` is fine there. With a wrong `JOURNAL_GID`, `journalctl` does not fail, it silently returns nothing, so check the forwarder after changing it: `docker compose exec worker-diag-flush journalctl -u panel-host-bridge -n 1` must print an entry.
 
 Every panel container also runs with `read_only: true` and an in-memory `tmpfs` at `/tmp` (the same `x-hardening` fragment); `web` adds a tmpfs at `/app/apps/web/.next/cache` owned by uid 1000 for the Next.js cache. The services only write to their volumes and bind mounts (checked with `docker diff` on the stand), so nothing else needs to be writable. `postgres` and `redis` are read-only too (`postgres` adds a tmpfs at `/var/run/postgresql` owned by uid 70 for its socket; both write only their data volume), so only `backup` keeps a writable root filesystem (`scripts/infra.test.ts` pins this list).
 
-Docker SIGKILLs a container 10 s after SIGTERM unless `stop_grace_period` says otherwise, so every long-running service sets one: workers `30s` (`worker-scheduler` `130s`, it waits for a running tick), `api`, `web` and `redis` `30s`, and `postgres` `60s` (it stops on SIGINT and, with `shared_buffers=1GB`, needs time to checkpoint; a kill forces crash recovery on the next start). `scripts/infra.test.ts` pins them. The stand's `caddy` has the same healthcheck as `docker/compose.yml`: it probes Caddy's HTTP-to-HTTPS redirect on port 80 inside the container, so a dead Caddy shows as unhealthy and the deploy waits for it.
+Docker SIGKILLs a container 10 s after SIGTERM unless `stop_grace_period` says otherwise, so every long-running service sets one: workers `30s` (`worker-scheduler` `130s`, it waits for a running tick), `api`, `web` and `redis` `30s`, and `postgres` `60s` (it stops on SIGINT and, with `shared_buffers=1GB`, needs time to checkpoint; a kill forces crash recovery on the next start). `scripts/infra.test.ts` pins them. The stand's `caddy` has the same healthcheck as `infrastructure/docker/compose.yml`: it probes Caddy's HTTP-to-HTTPS redirect on port 80 inside the container, so a dead Caddy shows as unhealthy and the deploy waits for it.
 
-Resource limits are sized from the usage measured on the stand after two days of uptime (api 88 MiB, web 120 MiB, caddy 45 MiB, redis 126 MiB, postgres 1.0 GiB, workers 20-50 MiB and `worker-diag-flush` 116 MiB, CPU 0-6 %), with generous headroom: workers `mem_limit: 512m` / `cpus: 1.0` (the `x-worker-limits` fragment), `api` and `web` `1g` / `2.0`, `caddy` `256m`, `postgres` `4g` (no CPU limit), `redis` `1g`, `backup` `512m` / `1.0`. Redis also starts with `--maxmemory 768mb --maxmemory-policy noeviction`: a full Redis rejects writes instead of silently evicting stream entries, and requirepass, the `rnsquadjs` ACL user and the AOF are unchanged. To change a limit, edit the value in both `docker/compose.yml` and `docker/compose.stand.yml` (the contract test asserts them), then redeploy; a service that is killed with exit code 137 and `OOMKilled: true` in `docker inspect` needs a higher `mem_limit`.
+Resource limits are sized from the usage measured on the stand after two days of uptime (api 88 MiB, web 120 MiB, caddy 45 MiB, redis 126 MiB, postgres 1.0 GiB, workers 20-50 MiB and `worker-diag-flush` 116 MiB, CPU 0-6 %), with generous headroom: workers `mem_limit: 512m` / `cpus: 1.0` (the `x-worker-limits` fragment), `api` and `web` `1g` / `2.0`, `caddy` `256m`, `postgres` `4g` (no CPU limit), `redis` `1g`, `backup` `512m` / `1.0`. Redis also starts with `--maxmemory 768mb --maxmemory-policy noeviction`: a full Redis rejects writes instead of silently evicting stream entries, and requirepass, the `rnsquadjs` ACL user and the AOF are unchanged. To change a limit, edit the value in both `infrastructure/docker/compose.yml` and `infrastructure/docker/compose.stand.yml` (the contract test asserts them), then redeploy; a service that is killed with exit code 137 and `OOMKilled: true` in `docker inspect` needs a higher `mem_limit`.
 
 ### Networks
 
@@ -222,7 +222,7 @@ Both deployments declare five networks (the project name prefixes them, `squad-a
 | `egress` | no | `api`, `worker-ban-sync`, `worker-discord`, `worker-log-ingest`, `worker-steam-refresh`, `backup` | Outbound only: Steam and Discord APIs, ban-list sources, SSH log sources and the GeoIP download, a remote restic repository. No database is attached to it. |
 | `loopback` | no | `postgres`, `redis` | Nothing but the two databases. Docker publishes a port only for a container on a non-internal network, and `worker-rcon` (host network: Squad's RCON listens on the host loopback) and the rnsquadjs sidecars (`--network host`) reach postgres and redis on `127.0.0.1:5432` and `127.0.0.1:6379`. |
 
-So `caddy` and `web`, the services that take untrusted input, have no route to postgres or redis; a worker that never calls the internet cannot call out; no worker publishes a port; and the databases publish only on the host loopback, which is why the stand's ports `127.0.0.1:5432` and `127.0.0.1:6379` stay. The api and Caddy still reach the host through `host.docker.internal` (RCON, SquadCalc) over their routable network; the host firewall decides which ports answer there, as before. The image-builder services of the `images` profile have no network. On a running stack, `docker inspect -f '{{json .NetworkSettings.Networks}}' <container>` shows a container's networks, and `docker compose config --format json | jq '.services | map_values(.networks)'` the configured layout. A worker that starts calling the internet needs `egress` in `docker/compose.base.yml` and in the list of `scripts/infra.test.ts`. The first deploy after the networks were introduced recreates every container once (postgres and redis included); the old `squad-admin-panel_default` network stays unused and can be removed with `docker network rm squad-admin-panel_default`.
+So `caddy` and `web`, the services that take untrusted input, have no route to postgres or redis; a worker that never calls the internet cannot call out; no worker publishes a port; and the databases publish only on the host loopback, which is why the stand's ports `127.0.0.1:5432` and `127.0.0.1:6379` stay. The api and Caddy still reach the host through `host.docker.internal` (RCON, SquadCalc) over their routable network; the host firewall decides which ports answer there, as before. The image-builder services of the `images` profile have no network. On a running stack, `docker inspect -f '{{json .NetworkSettings.Networks}}' <container>` shows a container's networks, and `docker compose config --format json | jq '.services | map_values(.networks)'` the configured layout. A worker that starts calling the internet needs `egress` in `infrastructure/docker/compose.base.yml` and in the list of `scripts/infra.test.ts`. The first deploy after the networks were introduced recreates every container once (postgres and redis included); the old `squad-admin-panel_default` network stays unused and can be removed with `docker network rm squad-admin-panel_default`.
 
 ### Game server resource limits
 
@@ -240,7 +240,7 @@ When the game process exceeds the hard memory limit, the kernel OOM-kills it, `d
 
 ### Database roles
 
-The schema belongs to `admin`, the superuser the postgres image creates, and only the `migrator` and `worker-event-partition` (which creates and drops partitions) connect as it. With `PANEL_DB_USER` and `PANEL_DB_PASSWORD` set, the migrator provisions that login on every run ([`packages/db/src/app-role.ts`](../../packages/db/src/app-role.ts)): no SUPERUSER/CREATEDB/CREATEROLE, owns no table, DML on the application tables, only `SELECT`/`INSERT` on `audit_log` and `config_versions`, and default privileges for tables later migrations create. The `api` and the other workers then connect as it, so neither SQL injection nor code execution in them can switch the append-only triggers off, change the schema or run `COPY … TO PROGRAM`. Both variables are required: the compose files refuse to render without them. `scripts/bootstrap.sh` sets both for new installs and adds them to an existing `.env`; `scripts/deploy-stand.sh` adds `panel_app` and a generated password to `.env.stand` when they are missing, and runs the migrator (after a database dump) before it recreates the services whenever the login or `packages/db/drizzle` changed, so an existing stand needs no manual step. On an install updated by hand, run `docker compose run --rm migrator` once **before** the services restart.
+The schema belongs to `admin`, the superuser the postgres image creates, and only the `migrator` and `worker-event-partition` (which creates and drops partitions) connect as it. With `PANEL_DB_USER` and `PANEL_DB_PASSWORD` set, the migrator provisions that login on every run ([`packages/db/src/app-role.ts`](../../packages/db/src/app-role.ts)): no SUPERUSER/CREATEDB/CREATEROLE, owns no table, DML on the application tables, only `SELECT`/`INSERT` on `audit_log` and `config_versions`, and default privileges for tables later migrations create. The `api` and the other workers then connect as it, so neither SQL injection nor code execution in them can switch the append-only triggers off, change the schema or run `COPY … TO PROGRAM`. Both variables are required: the compose files refuse to render without them. `infrastructure/operations/bootstrap.sh` sets both for new installs and adds them to an existing `.env`; `infrastructure/operations/deploy-stand.sh` adds `panel_app` and a generated password to `.env.stand` when they are missing, and runs the migrator (after a database dump) before it recreates the services whenever the login or `packages/db/drizzle` changed, so an existing stand needs no manual step. On an install updated by hand, run `docker compose run --rm migrator` once **before** the services restart.
 
 ### Bridge daemon (host, not Docker)
 
@@ -250,7 +250,7 @@ The schema belongs to `admin`, the superuser the postgres image creates, and onl
 
 The `api` runs as `${API_UID:-1000}:${PANEL_GID}` and keeps `CAP_CHOWN` only for the fallback below. It writes two things: the RNSquadJS sidecar config under `/run/squad-panel/rnsquadjs` (a host path, not a volume) and the media volume. Both are prepared by the [one-shots](#container-hardening) before it starts, and the bridge owns the permissions of the sidecar tree afterwards (`root:panel 0770` on the root and each server's directory, `root:1001 0640` on `config.json`, asserted on every sidecar launch; [details](../components/bridge/api.md#rnsquadjs-sidecar-config-tree)).
 
-The bridge that does this is installed on the host by `sudo ./scripts/install-host-bridge.sh`, which a deploy cannot run (no root). It is also what makes the 0770 root survive a reboot: its tmpfiles.d snippet `d /run/squad-panel/rnsquadjs 0770 root panel -`. An older snippet (`0755 root root`) resets the directory at boot, after which a non-root api cannot create a server's directory, and an older bridge cannot open a directory a non-root api created, so a sidecar launch would fail. `scripts/deploy-stand.sh` therefore decides per deploy: it sets `API_UID=1000` in `.release.env` when `/etc/tmpfiles.d/panel-host-bridge.conf` has the 0770 line, and `API_UID=0` (with a warning in the deploy log) when it does not, which is today's behaviour. The first deploy after the host has run the installer switches the api to uid 1000 by itself. An install always runs the installer through `scripts/bootstrap.sh` and uses uid 1000.
+The bridge that does this is installed on the host by `sudo ./infrastructure/operations/install-host-bridge.sh`, which a deploy cannot run (no root). It is also what makes the 0770 root survive a reboot: its tmpfiles.d snippet `d /run/squad-panel/rnsquadjs 0770 root panel -`. An older snippet (`0755 root root`) resets the directory at boot, after which a non-root api cannot create a server's directory, and an older bridge cannot open a directory a non-root api created, so a sidecar launch would fail. `infrastructure/operations/deploy-stand.sh` therefore decides per deploy: it sets `API_UID=1000` in `.release.env` when `/etc/tmpfiles.d/panel-host-bridge.conf` has the 0770 line, and `API_UID=0` (with a warning in the deploy log) when it does not, which is today's behaviour. The first deploy after the host has run the installer switches the api to uid 1000 by itself. An install always runs the installer through `infrastructure/operations/bootstrap.sh` and uses uid 1000.
 
 | Combination | Works because |
 | --- | --- |
@@ -258,7 +258,7 @@ The bridge that does this is installed on the host by `sudo ./scripts/install-ho
 | new bridge, previous api image (uid 0) | the old api's `1001:1001 0600` file is re-owned to `root:1001 0640` at launch; the old api writes into the `root:panel 0770` directory as the owner (this is also the rollback case) |
 | old bridge or snippet, `API_UID=0` | the api sets the group of `config.json` to 1001 itself (`CAP_CHOWN`), as before |
 
-Host steps, once, with sudo (the stand shows the `API_UID` warning until then): `cd ~/apps/squad-admin-panel && sudo ./scripts/install-host-bridge.sh` (it replaces `/usr/local/bin/panel-host-bridge` and installs and applies the tmpfiles.d snippet). Then push or redeploy; no restart by hand.
+Host steps, once, with sudo (the stand shows the `API_UID` warning until then): `cd ~/apps/squad-admin-panel && sudo ./infrastructure/operations/install-host-bridge.sh` (it replaces `/usr/local/bin/panel-host-bridge` and installs and applies the tmpfiles.d snippet). Then push or redeploy; no restart by hand.
 
 ## Volumes
 
@@ -288,7 +288,7 @@ Caddy handles TLS automatically. Set `TLS_ISSUER` in `.env`:
 
 ### SquadCalc on the stand host
 
-The `stand` profile of [`docker/Caddyfile`](../../docker/Caddyfile) has a second site, `calc.${APP_DOMAIN}`,
+The `stand` profile of [`infrastructure/caddy/Caddyfile`](../../infrastructure/caddy/Caddyfile) has a second site, `calc.${APP_DOMAIN}`,
 that terminates TLS for a **separate** service running on the stand host outside this stack:
 [SquadCalc](https://github.com/sh4rkman/SquadCalc) (a static site) together with the relay
 that links it to the AGS-17 timer overlay (`/relay/<code>` WebSocket). Caddy only proxies
@@ -306,7 +306,7 @@ Preferred path:
 git clone git@github.com:seregatipich/squad-admin-panel.git
 cd squad-admin-panel
 
-sudo ./scripts/bootstrap.sh
+sudo ./infrastructure/operations/bootstrap.sh
 ```
 
 Manual path:
@@ -322,7 +322,7 @@ cp .env.example .env
 # Generate secrets: openssl rand -base64 32 (POSTGRES_PASSWORD must be URL-safe: openssl rand -base64 24 | tr -d '/+=' | head -c 32)
 # Save APP_ENCRYPTION_KEY offline — losing it makes RCON passwords unrecoverable.
 
-sudo ./scripts/install-host-bridge.sh
+sudo ./infrastructure/operations/install-host-bridge.sh
 # idempotent — creates panel group, systemd unit + socket, data tree, squad-depot volume,
 # and updates DATA_DIR, PANEL_GID and JOURNAL_GID in .env when the file exists.
 
@@ -340,7 +340,7 @@ Use the same single-host model for dev/staging as production. A staging host is 
 
 ```bash
 docker compose config --quiet
-sg panel -c 'bash scripts/verify-bridge.sh'
+sg panel -c 'bash infrastructure/operations/verify-bridge.sh'
 docker compose ps
 curl -sk https://${APP_DOMAIN}/health
 docker compose exec api wget -qO- http://localhost:3000/ready
@@ -383,26 +383,28 @@ sudo systemctl restart panel-host-bridge.service
 
 ## Compose files
 
-Every deployment runs the same services, defined once in [`docker/compose.base.yml`](../../docker/compose.base.yml). It is not run on its own: each deployment's compose file pulls every service in with `extends` and adds only what differs.
+Every deployment runs the same services, defined once in [`infrastructure/docker/compose.base.yml`](../../infrastructure/docker/compose.base.yml). It is not run on its own: each deployment's compose file pulls every service in with `extends` and adds only what differs.
 
 | File | Run by | Adds to the base services |
 |---|---|---|
-| [`docker/compose.yml`](../../docker/compose.yml) | an install (`COMPOSE_FILE` in `.env`, `scripts/bootstrap.sh`, `rebuild.sh`, the host bridge) | `build:` of the panel images (one per worker, `WORKER` build argument), the migrator in `up` (the panel services wait for it), host ports from `CADDY_HTTP_PORT`/`CADDY_HTTPS_PORT`/`POSTGRES_HOST_PORT`/`REDIS_HOST_PORT`, data volumes bound under `DATA_DIR`, the exec-form Redis command, Caddy's `APP_IP`/`TLS_ISSUER`, a required `RESTIC_PASSWORD`; secrets stay in the environment (`.env`) |
-| [`docker/compose.stand.yml`](../../docker/compose.stand.yml) | the dev stand (`scripts/deploy-stand.sh`, its host bridge) | the release images (`API_IMAGE`, `WEB_IMAGE`, `WORKERS_IMAGE` with `WORKER` per service, `CADDY_IMAGE`), the migrator only in the `migrate` profile, fixed ports, named volumes for postgres/redis/caddy, the Redis command that converts an old RDB into the AOF, Caddy's DuckDNS settings and `CADDY_PROFILE=stand`, `start_interval` on the healthchecks, the [Docker secrets](environment-variables.md#docker-secrets) (`NAME_FILE` variables and `secrets:` instead of inline `DATABASE_URL`, `REDIS_URL`, `APP_ENCRYPTION_KEY`, `SESSION_SECRET` and the Postgres and Redis passwords), an optional `RESTIC_PASSWORD`, `pull_policy: never` for host-built images |
-| [`docker/compose.local.yml`](../../docker/compose.local.yml) | local development, layered on `docker/compose.yml` (`COMPOSE_FILE=docker/compose.yml:docker/compose.local.yml`) | `next dev` for `web` with the sources bind-mounted, plain Docker volumes for Caddy and Redis |
+| [`infrastructure/docker/compose.yml`](../../infrastructure/docker/compose.yml) | an install (`COMPOSE_FILE` in `.env`, `infrastructure/operations/bootstrap.sh`, `rebuild.sh`, the host bridge) | `build:` of the panel images (one per worker, `WORKER` build argument), the migrator in `up` (the panel services wait for it), host ports from `CADDY_HTTP_PORT`/`CADDY_HTTPS_PORT`/`POSTGRES_HOST_PORT`/`REDIS_HOST_PORT`, data volumes bound under `DATA_DIR`, the exec-form Redis command, Caddy's `APP_IP`/`TLS_ISSUER`, a required `RESTIC_PASSWORD`; secrets stay in the environment (`.env`) |
+| [`infrastructure/docker/compose.stand.yml`](../../infrastructure/docker/compose.stand.yml) | the dev stand (`infrastructure/operations/deploy-stand.sh`, its host bridge) | the release images (`API_IMAGE`, `WEB_IMAGE`, `WORKERS_IMAGE` with `WORKER` per service, `CADDY_IMAGE`), the migrator only in the `migrate` profile, fixed ports, named volumes for postgres/redis/caddy, the Redis command that converts an old RDB into the AOF, Caddy's DuckDNS settings and `CADDY_PROFILE=stand`, `start_interval` on the healthchecks, the [Docker secrets](environment-variables.md#docker-secrets) (`NAME_FILE` variables and `secrets:` instead of inline `DATABASE_URL`, `REDIS_URL`, `APP_ENCRYPTION_KEY`, `SESSION_SECRET` and the Postgres and Redis passwords), an optional `RESTIC_PASSWORD`, `pull_policy: never` for host-built images |
+| [`infrastructure/docker/compose.local.yml`](../../infrastructure/docker/compose.local.yml) | local development, layered on `infrastructure/docker/compose.yml` (`COMPOSE_FILE=infrastructure/docker/compose.yml:infrastructure/docker/compose.local.yml`) | `next dev` for `web` with the sources bind-mounted, plain Docker volumes for Caddy and Redis |
 
-A change to a service therefore goes into `docker/compose.base.yml` and reaches both deployments; a new service also needs its `extends` entry (and `build:` or `image:`) in both deployment files, which `scripts/infra.test.ts` checks. `extends` does not carry top-level `volumes:` or `networks:`, so each deployment file declares the volumes it mounts and the five [networks](#networks). `scripts/infra.test.ts` checks the effective services of both deployments (it resolves `extends`); to see exactly what a deployment runs, render it:
+**Installs from before the `infrastructure/` layout.** The compose files moved from `docker/` to `infrastructure/docker/`, the Caddyfile to `infrastructure/caddy/` and the host scripts from `scripts/` to `infrastructure/operations/`. An install whose `.env` still says `COMPOSE_FILE=docker/compose.yml` sets it to `infrastructure/docker/compose.yml`, then reruns `sudo infrastructure/operations/install-host-bridge.sh` so the bridge's `PANEL_COMPOSE_FILE` and its `restore.sh` path follow. On the stand, the drop-in `/etc/systemd/system/panel-host-bridge.service.d/stand.conf` sets `PANEL_COMPOSE_FILE=infrastructure/docker/compose.stand.yml`.
+
+A change to a service therefore goes into `infrastructure/docker/compose.base.yml` and reaches both deployments; a new service also needs its `extends` entry (and `build:` or `image:`) in both deployment files, which `scripts/infra.test.ts` checks. `extends` does not carry top-level `volumes:` or `networks:`, so each deployment file declares the volumes it mounts and the five [networks](#networks). `scripts/infra.test.ts` checks the effective services of both deployments (it resolves `extends`); to see exactly what a deployment runs, render it:
 
 ```bash
-docker compose -f docker/compose.yml config                     # an install, with .env
-docker compose --env-file .env.stand --env-file .release.env -f docker/compose.stand.yml config
+docker compose -f infrastructure/docker/compose.yml config                     # an install, with .env
+docker compose --env-file .env.stand --env-file .release.env -f infrastructure/docker/compose.stand.yml config
 ```
 
-[`docker/Caddyfile`](../../docker/Caddyfile) serves both deployments as well: the panel routes live once in its `(panel)` snippet, and `CADDY_PROFILE` (default `install`, `stand` in `docker/compose.stand.yml`) picks the sites that import it — `APP_DOMAIN` and `https://APP_IP` with `TLS_ISSUER` certificates, or `APP_DOMAIN` and `calc.APP_DOMAIN` with DuckDNS DNS-01 certificates, which only the stand's Caddy image (`docker/caddy-duckdns.Dockerfile`) can answer.
+[`infrastructure/caddy/Caddyfile`](../../infrastructure/caddy/Caddyfile) serves both deployments as well: the panel routes live once in its `(panel)` snippet, and `CADDY_PROFILE` (default `install`, `stand` in `infrastructure/docker/compose.stand.yml`) picks the sites that import it — `APP_DOMAIN` and `https://APP_IP` with `TLS_ISSUER` certificates, or `APP_DOMAIN` and `calc.APP_DOMAIN` with DuckDNS DNS-01 certificates, which only the stand's Caddy image (`infrastructure/docker/caddy-duckdns.Dockerfile`) can answer.
 
 ## Panel update procedure
 
-The stack is `docker/compose.yml` (see [Compose files](#compose-files)); `COMPOSE_FILE=docker/compose.yml` in
+The stack is `infrastructure/docker/compose.yml` (see [Compose files](#compose-files)); `COMPOSE_FILE=infrastructure/docker/compose.yml` in
 `.env` lets the plain `docker compose` commands below find it from the repository
 root. An install whose `.env` predates that line needs it added once before the first
 update after the move (the scripts under `scripts/` set it themselves). The compose
@@ -430,13 +432,13 @@ sudo systemctl restart panel-host-bridge.service
 
 ### Upgrade note: media publisher removed (#206)
 
-`worker-media-publisher` (YouTube/Telegram fan-out) is gone. `scripts/deploy-stand.sh` runs `compose up -d --remove-orphans`, which removes the old container; on another install run `docker compose up -d --remove-orphans` once. `YOUTUBE_*`, `TELEGRAM_*` and `MEDIA_PUBLISHER_*` in `.env` are no longer read and can be deleted. The `media_publications` and `media_publish_settings` tables stay in the schema for one release so a rollback still finds them; a later migration drops them.
+`worker-media-publisher` (YouTube/Telegram fan-out) is gone. `infrastructure/operations/deploy-stand.sh` runs `compose up -d --remove-orphans`, which removes the old container; on another install run `docker compose up -d --remove-orphans` once. `YOUTUBE_*`, `TELEGRAM_*` and `MEDIA_PUBLISHER_*` in `.env` are no longer read and can be deleted. The `media_publications` and `media_publish_settings` tables stay in the schema for one release so a rollback still finds them; a later migration drops them.
 
 ### Upgrade note: diag-flush and the media tree without uid 0 (#157)
 
 The first update that runs `worker-diag-flush` unprivileged and keeps the media tree group-writable needs:
 
-- **`JOURNAL_GID` in `.env`.** Re-run `sudo ./scripts/install-host-bridge.sh` (it writes the host's `systemd-journal` GID next to `PANEL_GID`), or add `JOURNAL_GID=$(getent group systemd-journal | cut -d: -f3)` by hand. Compose falls back to `999` without it, which is wrong on many hosts and leaves the journald forwarder silently empty. On the stand, `scripts/deploy-stand.sh` writes it to `.env.stand` once.
+- **`JOURNAL_GID` in `.env`.** Re-run `sudo ./infrastructure/operations/install-host-bridge.sh` (it writes the host's `systemd-journal` GID next to `PANEL_GID`), or add `JOURNAL_GID=$(getent group systemd-journal | cut -d: -f3)` by hand. Compose falls back to `999` without it, which is wrong on many hosts and leaves the journald forwarder silently empty. On the stand, `infrastructure/operations/deploy-stand.sh` writes it to `.env.stand` once.
 - **Nothing else by hand.** The `media-permissions` one-shot moves the existing media tree to the `panel` group on the first `up` and repeats the check on every later one. It runs over every file, so the first run on a large tree takes a while; later runs touch only what is off. If it fails, `up` fails and `api` does not start: `docker compose logs media-permissions` names the path.
 
 Rolling back needs nothing either: owners never change, and directories and files only gain the `panel` group and group write. With a newer compose file and an older api image (the images change, the compose file stays) the api image creates new month directories `0755` until the next `up` runs `media-permissions` again; nothing fails meanwhile.
@@ -447,10 +449,10 @@ With `${DATA_DIR}/media` on NFS, a `root_squash` export maps the one-shot's uid 
 
 An install updated from a release before these changes needs, once:
 
-- **`sudo ./scripts/bootstrap.sh`** (or the pieces by hand): it re-runs `install-host-bridge.sh` (the current bridge and tmpfiles.d snippet that keep `/run/squad-panel/rnsquadjs` writable for the panel group, which the uid-1000 api needs) and adds `PANEL_DB_USER` and `PANEL_DB_PASSWORD` to an `.env` that lacks them. Without them `docker compose up` stops with `PANEL_DB_USER_is_required`; the migrator provisions the login on the next `up`, before the services that use it.
+- **`sudo ./infrastructure/operations/bootstrap.sh`** (or the pieces by hand): it re-runs `install-host-bridge.sh` (the current bridge and tmpfiles.d snippet that keep `/run/squad-panel/rnsquadjs` writable for the panel group, which the uid-1000 api needs) and adds `PANEL_DB_USER` and `PANEL_DB_PASSWORD` to an `.env` that lacks them. Without them `docker compose up` stops with `PANEL_DB_USER_is_required`; the migrator provisions the login on the next `up`, before the services that use it.
 - Nothing for the networks and the one-shots: `up` creates the new networks and recreates every container once, and the one-shots fix the media volume and the sidecar tree.
 
-On the stand none of this is manual except the host bridge step, which until it is done only leaves the api as uid 0 ([Running the api without root](#running-the-api-without-root)). **Rolling back across this change.** `scripts/rollback-stand.sh` keeps the newer compose file, which passes the secrets as `*_FILE` variables that only the new images' entrypoint understands, so `scripts/deploy-stand.sh` refuses to start an api or workers image that was built before it (`does not start through /usr/local/bin/load-secrets`) instead of crashing every service. Roll back to a release from before the change with `gh workflow run deploy.yml --ref dev -f sha=<sha>`, which deploys that commit's own compose file and Caddyfile; its services read the same `.env.stand` (now with `PANEL_DB_USER`, already provisioned in the database). Rolling back between releases that both contain the change works as before: owners never change and directories only gain group write.
+On the stand none of this is manual except the host bridge step, which until it is done only leaves the api as uid 0 ([Running the api without root](#running-the-api-without-root)). **Rolling back across this change.** `infrastructure/operations/rollback-stand.sh` keeps the newer compose file, which passes the secrets as `*_FILE` variables that only the new images' entrypoint understands, so `infrastructure/operations/deploy-stand.sh` refuses to start an api or workers image that was built before it (`does not start through /usr/local/bin/load-secrets`) instead of crashing every service. Roll back to a release from before the change with `gh workflow run deploy.yml --ref dev -f sha=<sha>`, which deploys that commit's own compose file and Caddyfile; its services read the same `.env.stand` (now with `PANEL_DB_USER`, already provisioned in the database). Rolling back between releases that both contain the change works as before: owners never change and directories only gain group write.
 
 ## Rollback
 
@@ -466,7 +468,7 @@ not restored; this is the only irreversible part of the transition.
 ## Verifying a deployment
 
 ```bash
-sg panel -c 'bash scripts/verify-bridge.sh'   # bridge RPC smoke test
+sg panel -c 'bash infrastructure/operations/verify-bridge.sh'   # bridge RPC smoke test
 curl -sk https://${APP_DOMAIN}/health          # {"status":"ok"}
 docker compose exec api wget -qO- http://localhost:3000/ready   # {"status":"ok","checks":{"postgres":"ok","redis":"ok","bridge":"ok"}}
 curl -skI https://${APP_DOMAIN}/api/docs        # API docs UI responds
@@ -474,7 +476,7 @@ curl -skI https://${APP_DOMAIN}/api/docs        # API docs UI responds
 
 The `/ready` endpoint returns 503 if Postgres or Redis is unhealthy (a failing bridge alone is `degraded` with HTTP 200). It reports only `ok`/`fail` per check; the reason is in the api log (`readiness check failed`). It is not reachable through Caddy (#47): every request costs a Postgres query, a Redis PING and a bridge RPC.
 
-Caddy's access log (`docker compose logs caddy`) masks the bearer credentials that public flows carry in the URL: the upload token (`?token=` and `/upload/<token>`) is written as `[REDACTED]` in `request.uri` and in the `Referer` header (`format filter` in the `(panel)` snippet of `docker/Caddyfile`, which both deployments serve; the API masks the same values in its logs and `http.5xx` diagnostic events). A new public route that puts a credential in its URL needs its pattern added there; `scripts/infra.test.ts` pins the current set.
+Caddy's access log (`docker compose logs caddy`) masks the bearer credentials that public flows carry in the URL: the upload token (`?token=` and `/upload/<token>`) is written as `[REDACTED]` in `request.uri` and in the `Referer` header (`format filter` in the `(panel)` snippet of `infrastructure/caddy/Caddyfile`, which both deployments serve; the API masks the same values in its logs and `http.5xx` diagnostic events). A new public route that puts a credential in its URL needs its pattern added there; `scripts/infra.test.ts` pins the current set.
 
 ## Backup (optional)
 
@@ -486,7 +488,7 @@ docker compose --profile backup up -d backup
 
 Requires `RESTIC_REPOSITORY` and `RESTIC_PASSWORD` in `.env`. Snapshots are taken daily at 03:00 UTC. Retention: 7 daily, 4 weekly, 6 monthly.
 
-`docker/compose.yml` has no fallback for `RESTIC_PASSWORD` any more: while it is empty, every `docker compose` command against the file fails (#47) — the repository holds full database dumps. Generate one with `openssl rand -hex 32` (`scripts/bootstrap.sh` does). A repository initialised while the old `changeme` fallback was in effect still opens only with `changeme`; rotate it: set `RESTIC_PASSWORD=changeme` in `.env`, run `docker compose --profile backup run --rm --entrypoint restic backup key passwd` (it prompts for the new password), then put the new password in `.env`. The stand's `backup` service in `docker/compose.stand.yml` is the same service with the same staging tree under `${DATA_DIR}`; there an empty `RESTIC_PASSWORD` does not block `docker compose` (the backup profile is opt-in) and restic refuses to run with it. `scripts/deploy-stand.sh` therefore checks `.env.stand` itself: a `RESTIC_REPOSITORY` without a `RESTIC_PASSWORD` aborts the deploy before anything is touched, and an empty `RESTIC_PASSWORD` alone prints a `warning: ... this stand has no backups` line. With a `RESTIC_PASSWORD` set, every compose call of the deploy runs with `--profile backup` (a `COMPOSE_PROFILES` in the caller's shell is ignored), so `up -d --remove-orphans` creates and recreates the `backup` service like any other: a release that changes it reaches the running container, on the current networks and hardening. Before #208 the deploy ran without the profile, Compose left the container alone, and it kept a configuration from before the `data` network: `pg_dump -h postgres` could not resolve the host and five nightly runs failed. The deploy waits only for a recreated `backup` to be *running*, since its health reports the age of the last snapshot, which a deploy cannot fix; an `unhealthy` backup prints `warning: the backup service is running/unhealthy: ...` at the end of the deploy instead of failing it. The backup container's healthcheck is unhealthy while the password is empty.
+`infrastructure/docker/compose.yml` has no fallback for `RESTIC_PASSWORD` any more: while it is empty, every `docker compose` command against the file fails (#47) — the repository holds full database dumps. Generate one with `openssl rand -hex 32` (`infrastructure/operations/bootstrap.sh` does). A repository initialised while the old `changeme` fallback was in effect still opens only with `changeme`; rotate it: set `RESTIC_PASSWORD=changeme` in `.env`, run `docker compose --profile backup run --rm --entrypoint restic backup key passwd` (it prompts for the new password), then put the new password in `.env`. The stand's `backup` service in `infrastructure/docker/compose.stand.yml` is the same service with the same staging tree under `${DATA_DIR}`; there an empty `RESTIC_PASSWORD` does not block `docker compose` (the backup profile is opt-in) and restic refuses to run with it. `infrastructure/operations/deploy-stand.sh` therefore checks `.env.stand` itself: a `RESTIC_REPOSITORY` without a `RESTIC_PASSWORD` aborts the deploy before anything is touched, and an empty `RESTIC_PASSWORD` alone prints a `warning: ... this stand has no backups` line. With a `RESTIC_PASSWORD` set, every compose call of the deploy runs with `--profile backup` (a `COMPOSE_PROFILES` in the caller's shell is ignored), so `up -d --remove-orphans` creates and recreates the `backup` service like any other: a release that changes it reaches the running container, on the current networks and hardening. Before #208 the deploy ran without the profile, Compose left the container alone, and it kept a configuration from before the `data` network: `pg_dump -h postgres` could not resolve the host and five nightly runs failed. The deploy waits only for a recreated `backup` to be *running*, since its health reports the age of the last snapshot, which a deploy cannot fix; an `unhealthy` backup prints `warning: the backup service is running/unhealthy: ...` at the end of the deploy instead of failing it. The backup container's healthcheck is unhealthy while the password is empty.
 
 ### What is backed up
 
@@ -494,7 +496,7 @@ Requires `RESTIC_REPOSITORY` and `RESTIC_PASSWORD` in `.env`. Snapshots are take
 
 Each dump is written to `admin.dump.partial` / `dump.rdb.partial` and moved over the previous one only when it is complete: a failing `pg_dump` stops the run before the `mv`, so the staging tree keeps the last good dump (before #208 a failed `pg_dump -f` truncated it to 0 bytes).
 
-`scripts/restore.sh` restores only `/data` (databases); put media back by hand with `restic restore <snapshot> --target <dir> --include /media` and copy it into the volume. Left out on purpose:
+`infrastructure/operations/restore.sh` restores only `/data` (databases); put media back by hand with `restic restore <snapshot> --target <dir> --include /media` and copy it into the volume. Left out on purpose:
 
 | Volume / path | Why it is not backed up |
 |---|---|
@@ -507,11 +509,11 @@ Each dump is written to `admin.dump.partial` / `dump.rdb.partial` and moved over
 
 #### Restoring a server's config directory
 
-Stop the server in the panel first (the game rewrites some files while it runs), then restore the directory from a snapshot into a scratch directory and copy it back. On the stand (an install drops the two `--env-file` flags and uses `-f docker/compose.yml`), from the app directory, with `<uuid>` the server's id and `<snapshot>` an id from `restic snapshots` or `latest`:
+Stop the server in the panel first (the game rewrites some files while it runs), then restore the directory from a snapshot into a scratch directory and copy it back. On the stand (an install drops the two `--env-file` flags and uses `-f infrastructure/docker/compose.yml`), from the app directory, with `<uuid>` the server's id and `<snapshot>` an id from `restic snapshots` or `latest`:
 
 ```bash
 sudo mkdir -m 0700 /tmp/config-restore
-docker compose --env-file .env.stand --env-file .release.env -f docker/compose.stand.yml --profile backup \
+docker compose --env-file .env.stand --env-file .release.env -f infrastructure/docker/compose.stand.yml --profile backup \
   run --rm --no-deps --cap-add CHOWN --cap-add FOWNER -v /tmp/config-restore:/restore --entrypoint restic backup \
   restore <snapshot> --target /restore --include /servers/configs/<uuid>
 sudo ls -la /tmp/config-restore/servers/configs/<uuid>/ServerConfig        # check what came back
@@ -523,7 +525,7 @@ The service drops every capability but `DAC_READ_SEARCH`; the one-off restore ad
 
 ### Integrity check
 
-A snapshot that was written is not proof it can be read back. After every successful backup the service runs `docker/backup-check.sh` (`POST_COMMANDS_SUCCESS`), which on one weekday a week runs `restic check --read-data-subset=5%` (the repository structure plus 5% of the pack data, so the whole repository is read about every 20 weeks). Settings, all optional: `BACKUP_CHECK_WEEKDAY` (ISO weekday 1-7, default `7`; `every` checks after every backup, `off` disables it) and `BACKUP_CHECK_READ_DATA_SUBSET` (default `5%`; `1/10` or `100%` are valid restic values). A failing check logs `BACKUP_CHECK_FAILED: ...` on stderr (`docker compose --profile backup logs backup | grep BACKUP_CHECK_FAILED`), makes that backup run exit non-zero (a manual run from the panel reports it as failed), and leaves the container `unhealthy` in `docker compose ps` until a later check passes. An invalid `BACKUP_CHECK_WEEKDAY` fails the same way, so a typo never silently disables the check.
+A snapshot that was written is not proof it can be read back. After every successful backup the service runs `infrastructure/docker/backup-check.sh` (`POST_COMMANDS_SUCCESS`), which on one weekday a week runs `restic check --read-data-subset=5%` (the repository structure plus 5% of the pack data, so the whole repository is read about every 20 weeks). Settings, all optional: `BACKUP_CHECK_WEEKDAY` (ISO weekday 1-7, default `7`; `every` checks after every backup, `off` disables it) and `BACKUP_CHECK_READ_DATA_SUBSET` (default `5%`; `1/10` or `100%` are valid restic values). A failing check logs `BACKUP_CHECK_FAILED: ...` on stderr (`docker compose --profile backup logs backup | grep BACKUP_CHECK_FAILED`), makes that backup run exit non-zero (a manual run from the panel reports it as failed), and leaves the container `unhealthy` in `docker compose ps` until a later check passes. An invalid `BACKUP_CHECK_WEEKDAY` fails the same way, so a typo never silently disables the check.
 
 ### Freshness and failed runs
 
@@ -536,45 +538,45 @@ Nothing forwards a scheduled run's failure to the panel's monitoring pages yet: 
 
 ### Disaster-recovery restore (manual)
 
-Restore is a deliberate host operation, run with [`scripts/restore.sh`](../../scripts/restore.sh) — it is **not** automated (CI only exercises the mechanism, see below). Run a dry run first; it lists the snapshots and mutates nothing:
+Restore is a deliberate host operation, run with [`infrastructure/operations/restore.sh`](../../infrastructure/operations/restore.sh) — it is **not** automated (CI only exercises the mechanism, see below). Run a dry run first; it lists the snapshots and mutates nothing:
 
 ```bash
-scripts/restore.sh                        # dry run — prints the plan and `restic snapshots`
-scripts/restore.sh --apply                # destructive — overwrites live Postgres + Redis (latest)
-scripts/restore.sh --apply --snapshot ID  # destructive — restore a specific restic snapshot id
+infrastructure/operations/restore.sh                        # dry run — prints the plan and `restic snapshots`
+infrastructure/operations/restore.sh --apply                # destructive — overwrites live Postgres + Redis (latest)
+infrastructure/operations/restore.sh --apply --snapshot ID  # destructive — restore a specific restic snapshot id
 ```
 
 `--apply` restores the selected snapshot (default `latest`; `--snapshot` takes a restic short/long id or `latest` and is regex-validated so it cannot smuggle arguments): it waits for `postgres` to be healthy, stages the snapshot's `admin.dump` and `dump.rdb` under `${DATA_DIR}/backup-dump/restore` and stops if either is missing — before anything live changes — then stops the running `worker-*` services, saves a safety `pg_dump` of the live database to `${DATA_DIR}/backup-dump/pre-restore/admin-<UTC time>.dump` (owner-only; the newest 3 are kept, and the path is printed; the restore stops here if the dump fails, before anything is dropped), runs `pg_restore --single-transaction --exit-on-error --clean --if-exists` (a failure rolls the whole restore back instead of leaving a half-dropped schema), and reloads the Redis dataset. The workers start again when the script exits, whether it succeeded or not. The api stays up: the bridge runs the restore for the api's request and cancels it if that connection drops. The reload runs inside a one-off container of the `redis` service, so it works for the bind-mounted `${DATA_DIR}/redis` and for the stand's named volume `redisdata` alike. The live Redis files are moved aside to `/data/pre-restore` inside that volume rather than deleted, put back if loading the new dataset fails, and removed once it succeeds; the one-off load and the AOF rewrite give up after `REDIS_READY_ATTEMPTS` (600) and `REDIS_REWRITE_ATTEMPTS` (2000) polls 0.3 s apart, or as soon as that `redis-server` exits. A `pre-restore` directory left in the Redis volume by an interrupted restore blocks the next one until an operator inspects and removes it. The one-off container runs as root, so `--apply` needs no host permissions on the Redis data. Redis is loaded via a one-off `redis-server` that reads the restored `dump.rdb` and rewrites it into an AOF, because the `redis` service runs with `--appendonly yes` and would otherwise ignore a bare `dump.rdb`.
 
 ### Backup/restore from the panel UI (INFRA-8-P1)
 
-Operators with the `host:manage` permission get a **Настройки → Бэкапы** (Settings → Backups) page (`/settings/backup`) that lists the restic snapshots, triggers a manual backup, and restores a chosen snapshot behind a strong typed confirmation (the operator must type the snapshot's short id). The API container has no docker socket, so these operations go through the Go host bridge — new RPCs `backup_snapshots` (`restic snapshots --json`), `backup_run` (`docker compose --profile backup run --rm --entrypoint /usr/local/bin/backup backup`, the image's backup script: dumps, snapshot, retention and the integrity check, the same flow as the nightly cron) and `backup_restore` (wraps `scripts/restore.sh --apply --snapshot <id>`) — behind the routes `GET/POST /api/v1/host/backups` and `POST /api/v1/host/backups/:id/restore` (audited `backup.run` / `backup.restore`).
+Operators with the `host:manage` permission get a **Настройки → Бэкапы** (Settings → Backups) page (`/settings/backup`) that lists the restic snapshots, triggers a manual backup, and restores a chosen snapshot behind a strong typed confirmation (the operator must type the snapshot's short id). The API container has no docker socket, so these operations go through the Go host bridge — new RPCs `backup_snapshots` (`restic snapshots --json`), `backup_run` (`docker compose --profile backup run --rm --entrypoint /usr/local/bin/backup backup`, the image's backup script: dumps, snapshot, retention and the integrity check, the same flow as the nightly cron) and `backup_restore` (wraps `infrastructure/operations/restore.sh --apply --snapshot <id>`) — behind the routes `GET/POST /api/v1/host/backups` and `POST /api/v1/host/backups/:id/restore` (audited `backup.run` / `backup.restore`).
 
-Because the bridge shells out to `docker compose` and `scripts/restore.sh` from the panel's deploy directory, its systemd unit must name that directory, the compose file and the env files, so the RPCs inherit `RESTIC_PASSWORD` and `POSTGRES_PASSWORD` from the deploy's own env files. `scripts/install-host-bridge.sh` writes all three into its drop-in (`panel-host-bridge.service.d/install.conf`); the compose file and env files default to the base install and are overridable for the stand:
+Because the bridge shells out to `docker compose` and `infrastructure/operations/restore.sh` from the panel's deploy directory, its systemd unit must name that directory, the compose file and the env files, so the RPCs inherit `RESTIC_PASSWORD` and `POSTGRES_PASSWORD` from the deploy's own env files. `infrastructure/operations/install-host-bridge.sh` writes all three into its drop-in (`panel-host-bridge.service.d/install.conf`); the compose file and env files default to the base install and are overridable for the stand:
 
 ```bash
 # base install (defaults)
-sudo ./scripts/install-host-bridge.sh
+sudo ./infrastructure/operations/install-host-bridge.sh
 # the stand
-sudo PANEL_COMPOSE_FILE=docker/compose.stand.yml PANEL_COMPOSE_ENV_FILES=.env.stand,.release.env \
-  ./scripts/install-host-bridge.sh
+sudo PANEL_COMPOSE_FILE=infrastructure/docker/compose.stand.yml PANEL_COMPOSE_ENV_FILES=.env.stand,.release.env \
+  ./infrastructure/operations/install-host-bridge.sh
 ```
 
 ```ini
 # generated drop-in — [Service]
 Environment=PANEL_COMPOSE_DIR=/opt/squad-admin-panel      # the checkout that ran the installer
-Environment=PANEL_COMPOSE_FILE=docker/compose.yml         # relative to PANEL_COMPOSE_DIR
+Environment=PANEL_COMPOSE_FILE=infrastructure/docker/compose.yml         # relative to PANEL_COMPOSE_DIR
 Environment=PANEL_COMPOSE_ENV_FILES=.env                  # comma-separated, relative
 # ProtectSystem=strict also requires the deploy dir on ReadWritePaths for the restore path.
 ```
 
-Unset or non-absolute `PANEL_COMPOSE_DIR`, or a compose/env file that is absolute or escapes it, makes the backup RPCs fail closed (`forbidden`), so the UI degrades to a clear error rather than running from an unexpected directory. `backup_restore` hands the same target to `scripts/restore.sh` through `COMPOSE_FILE`, `COMPOSE_ENV_FILES` and `ENV_FILE`.
+Unset or non-absolute `PANEL_COMPOSE_DIR`, or a compose/env file that is absolute or escapes it, makes the backup RPCs fail closed (`forbidden`), so the UI degrades to a clear error rather than running from an unexpected directory. `backup_restore` hands the same target to `infrastructure/operations/restore.sh` through `COMPOSE_FILE`, `COMPOSE_ENV_FILES` and `ENV_FILE`.
 
-A bridge installed with the defaults looks for `docker/compose.yml` and `.env`, which a stand checkout does not have (it deploys `docker/compose.stand.yml` with `.env.stand` and `.release.env`), so `backup_run` fails there with a missing env file. Point the running unit at the stand files without reinstalling:
+A bridge installed with the defaults looks for `infrastructure/docker/compose.yml` and `.env`, which a stand checkout does not have (it deploys `infrastructure/docker/compose.stand.yml` with `.env.stand` and `.release.env`), so `backup_run` fails there with a missing env file. Point the running unit at the stand files without reinstalling:
 
 ```bash
 sudo mkdir -p /etc/systemd/system/panel-host-bridge.service.d
-printf '[Service]\nEnvironment=PANEL_COMPOSE_FILE=docker/compose.stand.yml\nEnvironment=PANEL_COMPOSE_ENV_FILES=.env.stand,.release.env\n' \
+printf '[Service]\nEnvironment=PANEL_COMPOSE_FILE=infrastructure/docker/compose.stand.yml\nEnvironment=PANEL_COMPOSE_ENV_FILES=.env.stand,.release.env\n' \
   | sudo tee /etc/systemd/system/panel-host-bridge.service.d/stand.conf
 sudo systemctl daemon-reload && sudo systemctl restart panel-host-bridge
 ```
@@ -589,7 +591,7 @@ docker compose --profile backup run --rm --entrypoint /usr/local/bin/backup back
 docker compose --profile backup down -v            # stop everything, drop the volumes
 rm -rf data/postgres/* data/redis/*                # bind mounts survive `down -v`; wipe them too
 docker compose up -d postgres redis                # fresh, empty databases
-scripts/restore.sh --apply                          # restore from the restic repository
+infrastructure/operations/restore.sh --apply                          # restore from the restic repository
 ```
 
 Because the panel's volumes are host bind mounts (`type=none, o=bind`), `down -v` removes the volume definitions but leaves `${DATA_DIR}/{postgres,redis}` on disk; the `rm -rf` step is required to genuinely simulate data loss. The automated equivalent — build the image, dump, snapshot, `down -v`, restore, assert the seeded row and key survive — runs in every `ci` run via [`scripts/test-backup-restore.sh`](../../scripts/test-backup-restore.sh) in the `checks` job.

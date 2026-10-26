@@ -4,7 +4,7 @@ Structure, language choices, commit style and invariants every contributor follo
 
 ## Monorepo
 
-`apps/` holds runnable services (`api`, `web`, `bridge`, `workers/*`), `packages/` shared libraries with no process of their own, `docker/` Dockerfiles and compose files, `scripts/` operations scripts, `docs/` the documentation. Never import one `apps/` package from another: cross-service communication goes through Redis Streams, the REST API or the bridge socket.
+`apps/` holds runnable services (`api`, `web`, `bridge`, `workers/*`), `packages/` shared libraries with no process of their own, `infrastructure/` everything that runs or installs the stack on a host (`docker/` Dockerfiles and compose files, `caddy/` the Caddyfile, `operations/` install, deploy, restore and host scripts), `scripts/` development, CI and repository tooling, `docs/` the documentation. Never import one `apps/` package from another: cross-service communication goes through Redis Streams, the REST API or the bridge socket.
 
 API, workers, packages and web are TypeScript (Node 26, strict) with React/Next.js 16 for the web; the Go bridge (version in `go.mod`, `CGO_ENABLED=0`) is the only non-TS code. Flags and `exactOptionalPropertyTypes` status: [code-style.md](code-style.md#typescript). Do not use `// @ts-ignore` or `as unknown as T` outside generated code and test scaffolding. JSON crossing a process boundary (external API response, Redis value, queue field) is validated with a zod schema through `parseJson` / `parseResponseJson` from `@squad/shared-types`, not cast with `as T` ([API reference](../components/shared-types/README.md)).
 

@@ -21,8 +21,8 @@ const OWNER_UID = '1000';
  * host or the network is a shim. Returns the unit files the script wrote.
  */
 function install(args: string[], env: NodeJS.ProcessEnv = {}) {
-  const { root: repository, script } = copyScript('scripts/install-ci-runner.sh');
-  const maintenance = path.join(repository, 'scripts/runner-maintenance.sh');
+  const { root: repository, script } = copyScript('infrastructure/operations/install-ci-runner.sh');
+  const maintenance = path.join(repository, 'infrastructure/operations/runner-maintenance.sh');
   executable(maintenance, 'exit 0');
   const filesystem = plainTemporaryRoot('squad-runner-fs');
   const systemd = path.join(filesystem, 'etc/systemd/system');

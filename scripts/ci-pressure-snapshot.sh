@@ -7,7 +7,7 @@
 #   ci-pressure-snapshot.sh snapshot <file>         write the counters to <file>
 #   ci-pressure-snapshot.sh report <before> <after> print both and the deltas
 #
-# The counters come from the runner slice (scripts/install-ci-runner.sh puts
+# The counters come from the runner slice (infrastructure/operations/install-ci-runner.sh puts
 # every runner in actions-runners.slice): the script reads its own cgroup v2
 # path from /proc/self/cgroup and walks up to the first ancestor named
 # *runners.slice, so it works for whichever runner runs the job; outside a

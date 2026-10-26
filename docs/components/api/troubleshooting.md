@@ -25,7 +25,7 @@ Phase 1 of [`server-delete.ts`](../../../apps/api/src/lib/server-delete.ts) fail
 ```bash
 ls -la /var/lib/squad-panel/configs/<server-id>/ServerConfig/
 docker compose logs api --since 2m | grep server-delete
-sg panel -c 'bash scripts/verify-bridge.sh'
+sg panel -c 'bash infrastructure/operations/verify-bridge.sh'
 ```
 
 Do not add a `force=true` flag. If the server is truly abandoned and the directory is empty, drop it by hand: `DELETE FROM servers WHERE id='<id>';`, `docker rm -f squad-<id>`, `sudo rm -rf /var/lib/squad-panel/{configs,saved}/<id>`. This path writes no audit row; record it in the runbook.
@@ -58,7 +58,7 @@ curl -sk https://${APP_DOMAIN}/api/v1/health/reconciler | jq
 
 - `last_tick_at` older than ~12 s: the loop is wedged; `docker compose logs api --since 2m | grep reconciler:` for `tick failed`.
 - `consecutive_tick_errors > 0`: the SELECT itself fails (DB outage or schema mismatch).
-- `bridge_failures_by_server[<id>] >= 5`: the bridge cannot inspect that container; `sg panel -c 'bash scripts/verify-bridge.sh'` and `sudo systemctl status panel-host-bridge`.
+- `bridge_failures_by_server[<id>] >= 5`: the bridge cannot inspect that container; `sg panel -c 'bash infrastructure/operations/verify-bridge.sh'` and `sudo systemctl status panel-host-bridge`.
 - `stuck_servers[]` non-empty: the reconciler is alive but could not resolve the row, usually an unmapped docker state (`mapState` in [`status-reconciler.ts`](../../../apps/api/src/plugins/status-reconciler.ts)); `docker compose logs api --since 5m | grep 'unknown docker state'` shows it. Add the state to `mapState` and ship a patch; the reconciler never guesses.
 
 Force one server: `curl -skX POST https://${APP_DOMAIN}/api/v1/servers/<id>/reconcile -H "Cookie: __Host-sid=<session>" | jq` (`inspected_state`, `inspected_running`, `new_status`). 502 `bridge_unavailable` means fix the bridge first; the row moves on by itself after the next good tick. A row whose container no longer exists (`not_found`) flips to `stopped`.

@@ -1,5 +1,5 @@
 packages:
   - 'apps/*'
   - 'packages/*'
-  - 'docker/rnsquadjs/plugins/*'
+  - 'infrastructure/docker/rnsquadjs/plugins/*'
 
