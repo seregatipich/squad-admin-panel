@@ -42,6 +42,7 @@ const harness = vi.hoisted(() => ({
     onStarted: () => void;
     onStopped: (stop: { reason: string; error?: string }) => void;
   }>,
+  sweeps: [] as Array<() => Promise<Array<{ matchId: string; serverId: string }>>>,
   abortTail: vi.fn(),
   diagEmit: vi.fn().mockResolvedValue(undefined),
   bridgeClose: vi.fn().mockResolvedValue(undefined),
@@ -70,6 +71,15 @@ vi.mock('../../src/log-ingest/tail.js', () => ({
   tailContainerLogs: vi.fn((options: CapturedTail) => {
     harness.tails.push(options);
     return harness.abortTail;
+  }),
+}));
+// The hourly timer is replaced by a capture of the sweep `index.ts` builds, so the test runs that
+// exact sweep (with the feed monitor the tails report to) on demand.
+vi.mock('../../src/log-ingest/match/log-lost.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/log-ingest/match/log-lost.js')>()),
+  scheduleLogLostSweep: vi.fn((deps: { sweep: (typeof harness.sweeps)[number] }) => {
+    harness.sweeps.push(deps.sweep);
+    return vi.fn();
   }),
 }));
 vi.mock('../../src/log-ingest/geoip/provider.js', () => ({
@@ -103,7 +113,9 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
   const stoppedId = randomUUID();
   const externalId = randomUUID();
   const deletedId = randomUUID();
-  const allServerIds = [liveId, stoppedId, externalId, deletedId];
+  const quietId = randomUUID();
+  const deadFeedId = randomUUID();
+  const allServerIds = [liveId, stoppedId, externalId, deletedId, quietId, deadFeedId];
   const steam = `76561198${randomInt(100_000_000, 999_999_999)}`;
   const eos = randomBytes(16).toString('hex');
   const playerName = `Wired${randomInt(1000, 9999)}`;
@@ -181,6 +193,13 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
     await createServer(stoppedId, { status: 'stopped' });
     await createServer(externalId, { status: 'running', runtime: 'external' });
     await createServer(deletedId, { status: 'stopped', deletedAt: new Date() });
+    await createServer(quietId, { status: 'running' });
+    await createServer(deadFeedId, { status: 'running' });
+    const startedThreeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+    await db.insert(matches).values([
+      { serverId: quietId, startedAt: startedThreeDaysAgo },
+      { serverId: deadFeedId, startedAt: startedThreeDaysAgo },
+    ]);
 
     await import('../../src/log-ingest/index.js');
     const spec = vi.mocked(runWorker).mock.calls.at(-1)?.[0] as WorkerSpec;
@@ -476,6 +495,37 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
       expect(kick?.serverId).toBe(liveId);
       expect(await eventRows('player.connected')).toHaveLength(2);
     }, 20_000);
+  });
+
+  it('closes the round of a server whose log feed is dead and keeps a quiet one whose feed flows (#186)', async () => {
+    const openRound = async (serverId: string) =>
+      (await db.select().from(matches).where(eq(matches.serverId, serverId)))[0];
+    // No event the parser turns into a domain event: only engine chatter, as a quiet server writes.
+    const chatter = (at: Date) =>
+      `[${at
+        .toISOString()
+        .replace(
+          /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d{3})Z$/,
+          '$1.$2.$3-$4.$5.$6:$7',
+        )}][ 55]LogNet: Server tick rate heartbeat`;
+    const lastSpoke = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    harness.tails.find((tail) => tail.name === `squad-${quietId}`)?.onLine(chatter(new Date()));
+    harness.tails.find((tail) => tail.name === `squad-${deadFeedId}`)?.onLine(chatter(lastSpoke));
+    expect(harness.sweeps).toHaveLength(1);
+
+    // The tails have been read for longer than the grace period an hour from now.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60 * 60 * 1000 });
+    try {
+      const closed = await harness.sweeps[0]?.();
+      expect(closed?.map((round) => round.serverId)).toEqual([deadFeedId]);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect((await openRound(quietId))?.endedAt).toBeNull();
+    const lost = await openRound(deadFeedId);
+    expect(lost?.endReason).toBe('log_lost');
+    expect(lost?.endedAt?.toISOString()).toBe(lastSpoke.toISOString());
   });
 
   it('keeps the heartbeat only while the reconcile pass and both stream consumers make progress', async () => {

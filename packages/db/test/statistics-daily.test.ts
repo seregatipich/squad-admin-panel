@@ -141,6 +141,7 @@ afterAll(async () => {
   if (!sql) return;
   await sql`TRUNCATE server_daily_stats`;
   await sql`TRUNCATE player_sessions`;
+  await sql`DELETE FROM server_queue_daily WHERE server_id = ANY(${[SERVER_1, SERVER_2]})`;
   await sql`DELETE FROM chat_messages WHERE server_id = ANY(${[SERVER_1, SERVER_2]})`;
   await sql`DELETE FROM combat_events WHERE server_id = ANY(${[SERVER_1, SERVER_2]})`;
   await sql`DELETE FROM moderation_actions WHERE server_id = ANY(${[SERVER_1, SERVER_2]})`;
@@ -156,6 +157,7 @@ beforeEach(async () => {
   if (!sql) return;
   await sql`TRUNCATE server_daily_stats`;
   await sql`TRUNCATE player_sessions`;
+  await sql`DELETE FROM server_queue_daily WHERE server_id = ANY(${[SERVER_1, SERVER_2]})`;
   await sql`DELETE FROM chat_messages WHERE server_id = ANY(${[SERVER_1, SERVER_2]})`;
   await sql`DELETE FROM combat_events WHERE server_id = ANY(${[SERVER_1, SERVER_2]})`;
   await sql`DELETE FROM moderation_actions WHERE server_id = ANY(${[SERVER_1, SERVER_2]})`;
@@ -205,6 +207,27 @@ describeIfDb('server_daily_stats table shape', () => {
     const rows = await sql<{ n: number }[]>`
       SELECT count(*)::int AS n FROM server_daily_stats WHERE server_id = ${throwaway}
     `;
+    expect(rows[0]?.n).toBe(0);
+  });
+
+  it('keeps one server_queue_daily row per server and day, rejects negatives and cascades (#273)', async () => {
+    const throwaway = '00000994-0000-4000-8000-000000000000';
+    await sql`INSERT INTO servers (id, display_name, slug) VALUES (${throwaway}, 'tmp', 'queue-tmp')`;
+    try {
+      await sql`INSERT INTO server_queue_daily (server_id, day, sample_count, queue_sum, queue_peak)
+                VALUES (${throwaway}, '2026-07-04', 1, 3, 3)`;
+      await expect(
+        sql`INSERT INTO server_queue_daily (server_id, day) VALUES (${throwaway}, '2026-07-04')`,
+      ).rejects.toThrow(/server_queue_daily_server_id_day_pk/);
+      await expect(
+        sql`INSERT INTO server_queue_daily (server_id, day, queue_peak)
+            VALUES (${throwaway}, '2026-07-05', -1)`,
+      ).rejects.toThrow(/server_queue_daily_nonneg_chk/);
+    } finally {
+      await sql`DELETE FROM servers WHERE id = ${throwaway}`;
+    }
+    const rows = await sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM server_queue_daily WHERE server_id = ${throwaway}`;
     expect(rows[0]?.n).toBe(0);
   });
 });
@@ -302,6 +325,48 @@ describeIfDb('recomputeServerDailyStats population', () => {
     expect(row.avg_queue).toBe(1);
   });
 
+  it('reports the mean of the sampled public queue as avg_queue (#273)', async () => {
+    await sql`
+      INSERT INTO server_queue_daily (server_id, day, sample_count, queue_sum, queue_peak)
+      VALUES (${SERVER_1}, '2026-07-04', 5, 30, 10), (${SERVER_1}, '2026-07-05', 3, 8, 4),
+             (${SERVER_2}, '2026-07-04', 2, 7, 4)`;
+
+    await recomputeServerDailyStats(sql, { fromDay: FROM_DAY, toDay: TO_DAY, now: NOW });
+
+    expect((await rowFor(SERVER_1, '2026-07-04')).avg_queue).toBe(6);
+    // 8 / 3 = 2.67 rounds to 3; 7 / 2 = 3.5 rounds half up to 4.
+    expect((await rowFor(SERVER_1, '2026-07-05')).avg_queue).toBe(3);
+    expect((await rowFor(SERVER_2, '2026-07-04')).avg_queue).toBe(4);
+  });
+
+  it('reports a zero avg_queue for a day without samples and for a sampled empty queue', async () => {
+    await sql`
+      INSERT INTO server_queue_daily (server_id, day, sample_count, queue_sum, queue_peak)
+      VALUES (${SERVER_2}, '2026-07-04', 4, 0, 0), (${SERVER_1}, '2026-07-04', 0, 0, 0)`;
+
+    await recomputeServerDailyStats(sql, { fromDay: FROM_DAY, toDay: TO_DAY, now: NOW });
+
+    expect((await rowFor(SERVER_1, '2026-07-04')).avg_queue).toBe(0);
+    expect((await rowFor(SERVER_2, '2026-07-04')).avg_queue).toBe(0);
+  });
+
+  it('prefers the sampled queue over a queue session on the same day', async () => {
+    await seedSession({
+      playerId: PLAYER_A,
+      serverId: SERVER_1,
+      connectedAt: '2026-07-04T00:00:00.000Z',
+      disconnectedAt: '2026-07-05T00:00:00.000Z',
+      mode: 'queue',
+    });
+    await sql`
+      INSERT INTO server_queue_daily (server_id, day, sample_count, queue_sum, queue_peak)
+      VALUES (${SERVER_1}, '2026-07-04', 2, 10, 7)`;
+
+    await recomputeServerDailyStats(sql, { fromDay: FROM_DAY, toDay: TO_DAY, now: NOW });
+
+    expect((await rowFor(SERVER_1, '2026-07-04')).avg_queue).toBe(5);
+  });
+
   it('counts connected seed and boost sessions as online (#52 finding 1148)', async () => {
     await seedSession({
       playerId: PLAYER_A,
@@ -379,16 +444,17 @@ describeIfDb('recomputeServerDailyStats population', () => {
 
 describeIfDb('recomputeServerDailyStats matches', () => {
   beforeEach(async () => {
+    // Every fixture round has ended: a server holds one open round at most (matches_one_open_per_server_key).
     await sql`
-      INSERT INTO matches (server_id, map, layer, game_mode, is_seed, started_at, duration_seconds)
+      INSERT INTO matches (server_id, map, layer, game_mode, is_seed, started_at, duration_seconds, ended_at)
       VALUES
-        (${SERVER_1}, 'Narva',     'Narva_AAS_v1',     'AAS',      false, '2026-07-04T08:00:00Z', 1800),
-        (${SERVER_1}, 'Narva',     'Narva_RAAS_v1',    'RAAS',     false, '2026-07-04T09:00:00Z', 2400),
-        (${SERVER_1}, 'Gorodok',   'Gorodok_AAS_v1',   'AAS',      false, '2026-07-04T10:00:00Z', 1200),
-        (${SERVER_1}, 'Logar',     'Logar_Seed_v1',    'Seed',     true,  '2026-07-04T11:00:00Z', 900),
-        (${SERVER_1}, 'Sumari',    'Sumari_Skirm_v1',  'Skirmish', false, '2026-07-04T12:00:00Z', 600),
-        (${SERVER_2}, 'Yehorivka', 'Yehorivka_AAS_v1', 'AAS',      false, '2026-07-04T13:00:00Z', 900),
-        (${SERVER_1}, 'Narva',     'Narva_AAS_v1',     'AAS',      false, '2026-07-09T08:00:00Z', 1800)
+        (${SERVER_1}, 'Narva',     'Narva_AAS_v1',     'AAS',      false, '2026-07-04T08:00:00Z', 1800, '2026-07-04T08:30:00Z'),
+        (${SERVER_1}, 'Narva',     'Narva_RAAS_v1',    'RAAS',     false, '2026-07-04T09:00:00Z', 2400, '2026-07-04T09:40:00Z'),
+        (${SERVER_1}, 'Gorodok',   'Gorodok_AAS_v1',   'AAS',      false, '2026-07-04T10:00:00Z', 1200, '2026-07-04T10:20:00Z'),
+        (${SERVER_1}, 'Logar',     'Logar_Seed_v1',    'Seed',     true,  '2026-07-04T11:00:00Z', 900, '2026-07-04T11:15:00Z'),
+        (${SERVER_1}, 'Sumari',    'Sumari_Skirm_v1',  'Skirmish', false, '2026-07-04T12:00:00Z', 600, '2026-07-04T12:10:00Z'),
+        (${SERVER_2}, 'Yehorivka', 'Yehorivka_AAS_v1', 'AAS',      false, '2026-07-04T13:00:00Z', 900, '2026-07-04T13:15:00Z'),
+        (${SERVER_1}, 'Narva',     'Narva_AAS_v1',     'AAS',      false, '2026-07-09T08:00:00Z', 1800, '2026-07-09T08:30:00Z')
     `;
   });
 

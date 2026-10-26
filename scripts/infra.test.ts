@@ -387,6 +387,23 @@ for (const file of COMPOSE_FILES) {
       }
     });
 
+    it('forwards the documented match tuning of worker-log-ingest from the operator environment (#186)', () => {
+      const variables = file.includes('stand') ? STAND_VARIABLES : INSTALL_VARIABLES;
+      const forwarded = environmentOf(
+        render(file, {
+          ...variables,
+          MATCH_LOG_SILENCE_HOURS: '12',
+          MATCH_SEED_ONLINE_THRESHOLD: '30',
+        }).services['worker-log-ingest'],
+      );
+      assert.equal(forwarded.MATCH_LOG_SILENCE_HOURS, '12');
+      assert.equal(forwarded.MATCH_SEED_ONLINE_THRESHOLD, '30');
+
+      const unset = environmentOf(stackOf(file).services['worker-log-ingest']);
+      assert.equal(unset.MATCH_LOG_SILENCE_HOURS, '');
+      assert.equal(unset.MATCH_SEED_ONLINE_THRESHOLD, '');
+    });
+
     it('reads the host journal through the journal group as a supplementary group only', () => {
       const diagFlush = stackOf(file).services['worker-diag-flush'];
       assert.deepEqual(diagFlush?.group_add, ['998']);

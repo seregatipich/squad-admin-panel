@@ -71,7 +71,15 @@ async function seedToken(opts: {
 const MINUTE = 60_000;
 
 async function seedMatches(serverId: string, starts: Date[]): Promise<void> {
-  await db.insert(matches).values(starts.map((startedAt) => ({ serverId, startedAt })));
+  const newest = Math.max(...starts.map((startedAt) => startedAt.getTime()));
+  // One open round per server: every round but the newest has ended.
+  await db.insert(matches).values(
+    starts.map((startedAt) => ({
+      serverId,
+      startedAt,
+      ...(startedAt.getTime() === newest ? {} : { endedAt: new Date(startedAt.getTime() + 1000) }),
+    })),
+  );
 }
 
 describeIfDb('remote list pull state (#196)', () => {

@@ -157,8 +157,15 @@ beforeAll(async () => {
       lastFetchedAt: new Date(NOW.getTime() - (agoMs as number)),
     })),
   );
+  // `agoMs` lists the rounds newest first. The database allows one open round per server
+  // (`matches_one_open_per_server_key`), so every round but the newest ends where the next begins.
   const startsAgo = (serverId: string, ...agoMs: number[]) =>
-    agoMs.map((ago) => ({ serverId, startedAt: new Date(NOW.getTime() - ago) }));
+    agoMs.map((ago, index) => {
+      const startedAt = new Date(NOW.getTime() - ago);
+      const successorAgo = agoMs[index - 1];
+      if (successorAgo === undefined) return { serverId, startedAt };
+      return { serverId, startedAt, endedAt: new Date(NOW.getTime() - successorAgo) };
+    });
   await db
     .insert(matches)
     .values([
