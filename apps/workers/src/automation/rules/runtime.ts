@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type {
   AutomationMatch,
   AutomationRuleInput,
@@ -40,8 +41,39 @@ const PLAYER_COUNT_LATCH_TTL_SECONDS = 600;
  */
 const RETRY_BACKOFF_SECONDS = 60;
 
-/** Value of a `player_count` latch that is in its retry backoff: matching polls do not extend it. */
-const LATCH_RETRY_MARKER = 'retry';
+/**
+ * Claim values. A claim (the `time_of_day` cooldown, the `player_count` latch) is `1` while its
+ * rule's last firing succeeded or is running. A failed firing rewrites it to `<state>:<fingerprint>`
+ * ({@link ruleFingerprint}): `rejected` keeps the claim's lifetime (the failure will repeat),
+ * `retry` is the short backoff of a failure a later attempt can fix. A rule edit changes the
+ * fingerprint, so {@link CLAIM_SCRIPT} treats a failure marker of an older version as unclaimed:
+ * an operator who fixes a rejected rule gets the next firing, not a wait for the claim to expire.
+ */
+const CLAIM_REJECTED = 'rejected';
+const CLAIM_RETRY = 'retry';
+
+/**
+ * Atomically claims a rule's key. `KEYS[1]` is the claim, `ARGV[1]` its lifetime in seconds,
+ * `ARGV[2]` the rule's current fingerprint, `ARGV[3]` is `1` for a `player_count` latch, which
+ * matching polls keep alive (a `retry` backoff excepted, it must run out). Returns `1` when the
+ * caller may fire: the key was absent, or holds a failure marker of an older rule version.
+ */
+const CLAIM_SCRIPT = `
+local value = redis.call('GET', KEYS[1])
+if not value then
+  redis.call('SET', KEYS[1], '1', 'EX', ARGV[1])
+  return 1
+end
+local state, fingerprint = string.match(value, '^(%a+):(.+)$')
+if state and fingerprint ~= ARGV[2] then
+  redis.call('SET', KEYS[1], '1', 'EX', ARGV[1])
+  return 1
+end
+if ARGV[3] == '1' and state ~= '${CLAIM_RETRY}' then
+  redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+return 0
+`;
 
 export interface AutomationRuntimeDeps {
   loadRules: () => Promise<AutomationRuleInput[]>;
@@ -60,7 +92,7 @@ export interface AutomationRuntimeDeps {
     opts: { dryRun: boolean },
     eventId: string,
   ) => Promise<AutomationRunDraft>;
-  redis: Pick<Redis, 'set' | 'get' | 'del' | 'expire'>;
+  redis: Pick<Redis, 'set' | 'del' | 'eval'>;
   now?: () => Date;
   timeOfDayCooldownSeconds?: number;
   /** Overrides {@link RETRY_BACKOFF_SECONDS} (tests). */
@@ -143,10 +175,18 @@ function timeOfDayCooldownKey(match: AutomationMatch): string {
 async function claimTimeOfDayCooldown(
   deps: AutomationRuntimeDeps,
   match: AutomationMatch,
+  fingerprint: string,
 ): Promise<boolean> {
   const seconds = deps.timeOfDayCooldownSeconds ?? DEFAULT_TIME_OF_DAY_COOLDOWN_SECONDS;
-  const claimed = await deps.redis.set(timeOfDayCooldownKey(match), '1', 'EX', seconds, 'NX');
-  return claimed === 'OK';
+  const claimed = await deps.redis.eval(
+    CLAIM_SCRIPT,
+    1,
+    timeOfDayCooldownKey(match),
+    seconds,
+    fingerprint,
+    '0',
+  );
+  return claimed === 1;
 }
 
 function playerCountLatchKey(ruleId: string, serverId: string | null): string {
@@ -163,15 +203,17 @@ function playerCountLatchKey(ruleId: string, serverId: string | null): string {
 async function claimPlayerCountEdge(
   deps: AutomationRuntimeDeps,
   match: AutomationMatch,
+  fingerprint: string,
 ): Promise<boolean> {
-  const key = playerCountLatchKey(match.ruleId, match.serverId);
-  const claimed = await deps.redis.set(key, '1', 'EX', PLAYER_COUNT_LATCH_TTL_SECONDS, 'NX');
-  if (claimed === 'OK') return true;
-  // A latch in its retry backoff must run out, or a steady matching poll would extend it forever.
-  if ((await deps.redis.get(key)) !== LATCH_RETRY_MARKER) {
-    await deps.redis.expire(key, PLAYER_COUNT_LATCH_TTL_SECONDS);
-  }
-  return false;
+  const claimed = await deps.redis.eval(
+    CLAIM_SCRIPT,
+    1,
+    playerCountLatchKey(match.ruleId, match.serverId),
+    PLAYER_COUNT_LATCH_TTL_SECONDS,
+    fingerprint,
+    '1',
+  );
+  return claimed === 1;
 }
 
 /**
@@ -209,10 +251,28 @@ function needsServer(match: AutomationMatch): boolean {
 }
 
 /**
- * What a `failed` run does to its claim (the `time_of_day` cooldown, the `player_count` latch):
+ * Version of a rule's behaviour for the failure markers of its claims: changes whenever the rule
+ * is edited (its condition, its action, or `updated_at`, which every PATCH, enable and disable
+ * bumps). A recreated rule has a new id and so new claim keys.
+ */
+function ruleFingerprint(rule: AutomationRuleInput): string {
+  const version = [
+    rule.conditionType,
+    rule.condition,
+    rule.actionType,
+    rule.action,
+    rule.updatedAt?.getTime() ?? null,
+  ];
+  return createHash('sha256').update(JSON.stringify(version)).digest('hex').slice(0, 16);
+}
+
+/**
+ * What a `failed` run does to its claim (the `time_of_day` cooldown, the `player_count` latch);
+ * the claim is rewritten with a failure marker that a rule edit invalidates (see
+ * {@link CLAIM_SCRIPT}):
  * - a failure that will repeat (`retryable: false`: the game rejected the command, or the
- *   request is invalid) keeps the claim, so the rule fires once per window instead of recording
- *   the same failed run on every event or roster poll;
+ *   request is invalid) keeps the claim's lifetime, so the rule fires once per window instead of
+ *   recording the same failed run on every event or roster poll;
  * - any other failure (worker-rcon not connected, a stale command, Redis down) shortens the
  *   claim to {@link RETRY_BACKOFF_SECONDS}, so the rule retries soon but not on every event.
  */
@@ -220,59 +280,74 @@ async function backOffAfterFailure(
   deps: AutomationRuntimeDeps,
   match: AutomationMatch,
   draft: AutomationRunDraft,
+  fingerprint: string,
 ): Promise<void> {
-  if (draft.actionResult?.retryable === false) return;
+  if (match.conditionType !== 'time_of_day' && match.conditionType !== 'player_count') return;
+  const key =
+    match.conditionType === 'time_of_day'
+      ? timeOfDayCooldownKey(match)
+      : playerCountLatchKey(match.ruleId, match.serverId);
+  if (draft.actionResult?.retryable === false) {
+    // XX: a claim that expired meanwhile must not come back without a lifetime.
+    await deps.redis.set(key, `${CLAIM_REJECTED}:${fingerprint}`, 'KEEPTTL', 'XX');
+    return;
+  }
   const backoff = deps.retryBackoffSeconds ?? RETRY_BACKOFF_SECONDS;
-  if (match.conditionType === 'time_of_day') {
-    const cooldown = deps.timeOfDayCooldownSeconds ?? DEFAULT_TIME_OF_DAY_COOLDOWN_SECONDS;
-    await deps.redis.expire(timeOfDayCooldownKey(match), Math.min(backoff, cooldown));
-  }
-  if (match.conditionType === 'player_count') {
-    await deps.redis.set(
-      playerCountLatchKey(match.ruleId, match.serverId),
-      LATCH_RETRY_MARKER,
-      'EX',
-      backoff,
-    );
-  }
+  const cooldown = deps.timeOfDayCooldownSeconds ?? DEFAULT_TIME_OF_DAY_COOLDOWN_SECONDS;
+  const seconds = match.conditionType === 'time_of_day' ? Math.min(backoff, cooldown) : backoff;
+  await deps.redis.set(key, `${CLAIM_RETRY}:${fingerprint}`, 'EX', seconds);
 }
 
 /**
  * Fires one match. A `time_of_day` match first claims its per-server
  * cooldown and a `player_count` match its edge latch. When the firing then
  * records `failed`, {@link backOffAfterFailure} decides how long the claim
- * lasts; when `runMatch` itself throws (nothing was recorded), the claim is
- * released so the next event retries. A failure here is logged and swallowed:
- * the other matches of the same envelope still fire.
+ * lasts; if that back-off itself fails (Redis down) the claim stays as it is,
+ * because the run is already recorded and deleting the claim would let the rule
+ * fire again on the next event. When `runMatch` itself throws (nothing was
+ * recorded), the claim is released so the next event retries. A failure here is
+ * logged and swallowed: the other matches of the same envelope still fire.
  */
 async function fireMatch(
   deps: AutomationRuntimeDeps,
   match: AutomationMatch,
   eventId: string,
+  fingerprint: string,
 ): Promise<AutomationRunDraft | null> {
   const gated = match.conditionType === 'time_of_day';
   if (gated) {
     // A serverless envelope can never execute an RCON action; spending the
     // shared window on it would block the rule everywhere for an hour.
     if (match.serverId === null && needsServer(match)) return null;
-    if (!(await claimTimeOfDayCooldown(deps, match))) return null;
+    if (!(await claimTimeOfDayCooldown(deps, match, fingerprint))) return null;
   }
   const edgeTriggered = match.conditionType === 'player_count';
-  if (edgeTriggered && !(await claimPlayerCountEdge(deps, match))) return null;
-  const latchKey = playerCountLatchKey(match.ruleId, match.serverId);
+  if (edgeTriggered && !(await claimPlayerCountEdge(deps, match, fingerprint))) return null;
+  let draft: AutomationRunDraft;
   try {
-    const draft = await deps.runMatch(match, { dryRun: false }, eventId);
-    if (draft.status === 'failed') await backOffAfterFailure(deps, match, draft);
-    return draft;
+    draft = await deps.runMatch(match, { dryRun: false }, eventId);
   } catch (err) {
     deps.log?.error(
       { err: (err as Error).message, eventId, ruleId: match.ruleId },
       'automation rule firing failed',
     );
     if (gated) await deps.redis.del(timeOfDayCooldownKey(match)).catch(() => undefined);
-    if (edgeTriggered) await deps.redis.del(latchKey).catch(() => undefined);
+    if (edgeTriggered) {
+      await deps.redis
+        .del(playerCountLatchKey(match.ruleId, match.serverId))
+        .catch(() => undefined);
+    }
     return null;
   }
+  if (draft.status === 'failed') {
+    await backOffAfterFailure(deps, match, draft, fingerprint).catch((err: Error) =>
+      deps.log?.error(
+        { err: err.message, eventId, ruleId: match.ruleId },
+        'automation rule back-off after a failed run did not apply',
+      ),
+    );
+  }
+  return draft;
 }
 
 /**
@@ -296,8 +371,11 @@ export async function processAutomationEnvelope(
   if (!input) return drafts;
   const matches = evaluate(input, rules);
   await rearmPlayerCountRules(deps, input, rules, matches);
+  const rulesById = new Map(rules.map((rule) => [rule.id, rule]));
   for (const match of matches) {
-    const draft = await fireMatch(deps, match, envelope.event_id);
+    const rule = rulesById.get(match.ruleId);
+    if (!rule) continue;
+    const draft = await fireMatch(deps, match, envelope.event_id, ruleFingerprint(rule));
     if (draft) drafts.push(draft);
   }
   return drafts;

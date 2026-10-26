@@ -79,12 +79,12 @@ describe('processAutomationEnvelope — mapping & cooldown (mocked deps)', () =>
         };
       },
       redis: {
-        set: vi.fn(async (...args: unknown[]) => {
+        eval: vi.fn(async (...args: unknown[]) => {
           setCalls.push(args);
-          return 'OK';
+          return 1;
         }),
+        set: vi.fn(async () => 'OK'),
         del: vi.fn(async () => 0),
-        expire: vi.fn(async () => 1),
       } as never,
       ...overrides,
     };
@@ -178,14 +178,14 @@ describe('processAutomationEnvelope — mapping & cooldown (mocked deps)', () =>
       action: { command: 'AdminBroadcast', args: ['night'] },
       enabled: true,
     };
-    // First tick claims the cooldown (set → 'OK') and fires; second is gated (set → null).
+    // First tick claims the cooldown (script → 1) and fires; second is gated (script → 0).
     const setImpl = vi
-      .fn<(...a: unknown[]) => Promise<string | null>>()
-      .mockResolvedValueOnce('OK')
-      .mockResolvedValueOnce(null);
+      .fn<(...a: unknown[]) => Promise<number>>()
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(0);
     const { deps, fired } = makeDeps({
       loadRules: async () => [todRule],
-      redis: { set: setImpl } as never,
+      redis: { eval: setImpl } as never,
     });
     await processAutomationEnvelope(deps, envelope({ type: 'server.ready', payload: {} }));
     await processAutomationEnvelope(deps, envelope({ type: 'server.ready', payload: {} }));
@@ -211,20 +211,26 @@ describe('processAutomationEnvelope — mapping & cooldown (mocked deps)', () =>
     };
   }
 
-  /** A Redis `SET NX` / `DEL` fake that honours key existence, like the real cooldown. */
+  /**
+   * A Redis fake that honours key existence like the real cooldown: the claim script returns 1
+   * for an absent key only. The failure-marker and fingerprint semantics are covered against a
+   * real Redis below.
+   */
   function cooldownRedis() {
     const keys = new Set<string>();
     return {
       keys,
       redis: {
+        eval: vi.fn(async (_script: string, _keyCount: number, key: string) => {
+          if (keys.has(key)) return 0;
+          keys.add(key);
+          return 1;
+        }),
         set: vi.fn(async (key: string) => {
-          if (keys.has(key)) return null;
           keys.add(key);
           return 'OK';
         }),
-        get: vi.fn(async () => null),
         del: vi.fn(async (key: string) => (keys.delete(key) ? 1 : 0)),
-        expire: vi.fn(async (key: string) => (keys.has(key) ? 1 : 0)),
       },
     };
   }
@@ -316,7 +322,12 @@ describe('processAutomationEnvelope — mapping & cooldown (mocked deps)', () =>
 
     expect(runMatch).toHaveBeenCalledTimes(1);
     expect(keys.size).toBe(1);
-    expect(redis.expire).toHaveBeenCalledWith(expect.stringContaining(rule.id), 60);
+    expect(redis.set).toHaveBeenCalledWith(
+      expect.stringContaining(rule.id),
+      expect.stringMatching(/^retry:/),
+      'EX',
+      60,
+    );
   });
 
   it('keeps the full time_of_day cooldown after a failure that will repeat', async () => {
@@ -334,8 +345,54 @@ describe('processAutomationEnvelope — mapping & cooldown (mocked deps)', () =>
 
     await processAutomationEnvelope(deps, envelope({ type: 'server.ready' }));
 
-    expect(redis.expire).not.toHaveBeenCalled();
+    expect(redis.set).toHaveBeenCalledWith(
+      expect.stringContaining(rule.id),
+      expect.stringMatching(/^rejected:/),
+      'KEEPTTL',
+      'XX',
+    );
     expect(redis.del).not.toHaveBeenCalled();
+  });
+
+  it('keeps the claim and still returns the run when the back-off after a failed run cannot be written', async () => {
+    const rule = globalTimeOfDayRule();
+    const { redis, keys } = cooldownRedis();
+    redis.set.mockRejectedValue(new Error('redis down'));
+    const runMatch = vi.fn<AutomationRuntimeDeps['runMatch']>(async (match) => ({
+      ruleId: match.ruleId,
+      serverId: match.serverId,
+      matched: {},
+      actionResult: { error: 'rcon command not delivered: not_sent', retryable: true },
+      dryRun: false,
+      status: 'failed',
+    }));
+    const log = { error: vi.fn() };
+    const { deps } = makeDeps({
+      loadRules: async () => [rule],
+      redis: redis as never,
+      runMatch,
+      log,
+    });
+    const serverId = randomUUID();
+
+    const first = await processAutomationEnvelope(
+      deps,
+      envelope({ type: 'server.ready', server_id: serverId }),
+    );
+    const second = await processAutomationEnvelope(
+      deps,
+      envelope({ type: 'server.ready', server_id: serverId }),
+    );
+
+    expect(first.map((draft) => draft.status)).toEqual(['failed']);
+    expect(second).toEqual([]);
+    expect(runMatch).toHaveBeenCalledTimes(1);
+    expect(redis.del).not.toHaveBeenCalled();
+    expect(keys.size).toBe(1);
+    expect(log.error).toHaveBeenCalledWith(
+      expect.objectContaining({ err: 'redis down', ruleId: rule.id }),
+      expect.stringContaining('back-off'),
+    );
   });
 
   it('rejects when the rules cannot be loaded so the dispatcher leaves the entry pending (#841)', async () => {
@@ -438,6 +495,226 @@ describeIfRedis(
       expect(fired).toHaveLength(1);
 
       await redis.del(`automation:pc:${rule.id}:${serverId}`);
+    });
+  },
+);
+
+describeIfRedis(
+  'processAutomationEnvelope — a rule edit re-arms a failed rule (real Redis)',
+  () => {
+    let redis: Redis;
+
+    beforeAll(() => {
+      redis = new Redis(
+        process.env.TEST_REDIS_URL ?? process.env.REDIS_URL ?? 'redis://127.0.0.1:6379/13',
+      );
+    });
+
+    afterAll(async () => {
+      await redis?.quit().catch(() => undefined);
+    });
+
+    const rejection = {
+      error: 'rcon command not delivered: rejected',
+      retryable: false,
+    };
+
+    /** A rule that the game rejects until `acceptNow()` is called, loaded from a mutable list. */
+    function harness(initial: AutomationRuleInput[]) {
+      let rules = initial;
+      let accepting = false;
+      const ran: string[] = [];
+      const deps: AutomationRuntimeDeps = {
+        loadRules: async () => rules,
+        resolvePlayerFlags: async () => [],
+        runMatch: async (match) => {
+          ran.push(match.ruleId);
+          return {
+            ruleId: match.ruleId,
+            serverId: match.serverId,
+            matched: {},
+            actionResult: accepting ? {} : rejection,
+            dryRun: false,
+            status: accepting ? 'executed' : 'failed',
+          };
+        },
+        redis,
+        retryBackoffSeconds: 60,
+      };
+      return {
+        deps,
+        ran,
+        setRules: (next: AutomationRuleInput[]) => {
+          rules = next;
+        },
+        acceptNow: () => {
+          accepting = true;
+        },
+      };
+    }
+
+    const poll = (serverId: string, count: number) =>
+      envelope({
+        type: 'rcon.players_polled',
+        server_id: serverId,
+        payload: { players: Array.from({ length: count }, () => ({})) },
+      });
+    const tick = (serverId: string) => envelope({ type: 'server.ready', server_id: serverId });
+
+    function timeOfDayRule(): AutomationRuleInput {
+      return {
+        ...playerCountRule(),
+        conditionType: 'time_of_day',
+        condition: { startMinute: 0, endMinute: 1439, timezone: 'UTC' },
+      };
+    }
+
+    /** The same rule after a PATCH: `updated_at` moves on, plus whatever the PATCH changed. */
+    const edited = (rule: AutomationRuleInput, changes: Partial<AutomationRuleInput> = {}) => ({
+      ...rule,
+      updatedAt: new Date(Date.now() + 1_000),
+      ...changes,
+    });
+
+    const keysOf = (rule: AutomationRuleInput, serverId: string) => [
+      `automation:pc:${rule.id}:${serverId}`,
+      `automation:tod:${rule.id}:${serverId}`,
+    ];
+
+    it('keeps a rejected player_count rule silent for the full latch lifetime while it is not edited', async () => {
+      const rule = { ...playerCountRule(), updatedAt: new Date() };
+      const serverId = randomUUID();
+      const { deps, ran } = harness([rule]);
+
+      await processAutomationEnvelope(deps, poll(serverId, 3));
+      expect(await processAutomationEnvelope(deps, poll(serverId, 3))).toEqual([]);
+
+      expect(ran).toHaveLength(1);
+      expect(await redis.ttl(`automation:pc:${rule.id}:${serverId}`)).toBeGreaterThan(60);
+      await redis.del(...keysOf(rule, serverId));
+    });
+
+    it.each([
+      ['its action', { action: { command: 'AdminBroadcast', args: ['fixed'] } }],
+      ['its condition', { condition: { operator: 'gte', threshold: 3 } }],
+      ['only its name', { name: 'renamed' }],
+    ] as const)(
+      'fires a rejected player_count rule on the next poll once %s is edited',
+      async (_what, changes) => {
+        const rule = { ...playerCountRule(), updatedAt: new Date() };
+        const serverId = randomUUID();
+        const { deps, ran, setRules, acceptNow } = harness([rule]);
+
+        await processAutomationEnvelope(deps, poll(serverId, 3));
+        expect(await processAutomationEnvelope(deps, poll(serverId, 3))).toEqual([]);
+
+        acceptNow();
+        setRules([edited(rule, changes)]);
+        const drafts = await processAutomationEnvelope(deps, poll(serverId, 3));
+
+        expect(drafts.map((draft) => draft.status)).toEqual(['executed']);
+        expect(ran).toHaveLength(2);
+        expect(await processAutomationEnvelope(deps, poll(serverId, 3))).toEqual([]);
+        await redis.del(...keysOf(rule, serverId));
+      },
+    );
+
+    it('fires a rejected time_of_day rule on the next event once its action is edited', async () => {
+      const rule = { ...timeOfDayRule(), updatedAt: new Date() };
+      const serverId = randomUUID();
+      const { deps, ran, setRules, acceptNow } = harness([rule]);
+
+      await processAutomationEnvelope(deps, tick(serverId));
+      expect(await processAutomationEnvelope(deps, tick(serverId))).toEqual([]);
+      expect(await redis.ttl(`automation:tod:${rule.id}:${serverId}`)).toBeGreaterThan(60);
+
+      acceptNow();
+      setRules([edited(rule, { action: { command: 'AdminBroadcast', args: ['fixed'] } })]);
+      const drafts = await processAutomationEnvelope(deps, tick(serverId));
+
+      expect(drafts.map((draft) => draft.status)).toEqual(['executed']);
+      expect(ran).toHaveLength(2);
+      expect(await processAutomationEnvelope(deps, tick(serverId))).toEqual([]);
+      await redis.del(...keysOf(rule, serverId));
+    });
+
+    it('fires a rejected rule again after it is disabled and enabled', async () => {
+      const rule = { ...playerCountRule(), updatedAt: new Date() };
+      const serverId = randomUUID();
+      const { deps, ran, setRules, acceptNow } = harness([rule]);
+
+      await processAutomationEnvelope(deps, poll(serverId, 3));
+      setRules([]);
+      expect(await processAutomationEnvelope(deps, poll(serverId, 3))).toEqual([]);
+
+      acceptNow();
+      setRules([edited(rule)]);
+      const drafts = await processAutomationEnvelope(deps, poll(serverId, 3));
+
+      expect(drafts.map((draft) => draft.status)).toEqual(['executed']);
+      expect(ran).toHaveLength(2);
+      await redis.del(...keysOf(rule, serverId));
+    });
+
+    it('fires a recreated rule at once: it has a new id and so a claim of its own', async () => {
+      const rule = { ...playerCountRule(), updatedAt: new Date() };
+      const recreated = { ...playerCountRule(), updatedAt: new Date() };
+      const serverId = randomUUID();
+      const { deps, ran, setRules, acceptNow } = harness([rule]);
+
+      await processAutomationEnvelope(deps, poll(serverId, 3));
+      acceptNow();
+      setRules([recreated]);
+      const drafts = await processAutomationEnvelope(deps, poll(serverId, 3));
+
+      expect(drafts.map((draft) => draft.status)).toEqual(['executed']);
+      expect(ran).toEqual([rule.id, recreated.id]);
+      await redis.del(...keysOf(rule, serverId), ...keysOf(recreated, serverId));
+    });
+
+    it('re-arms a rule that is in its retry backoff when it is edited, and does not extend the backoff otherwise', async () => {
+      const rule = { ...playerCountRule(), updatedAt: new Date() };
+      const serverId = randomUUID();
+      const { deps, setRules } = harness([rule]);
+      const retryable = {
+        ...deps,
+        runMatch: async (match: AutomationMatch) => ({
+          ruleId: match.ruleId,
+          serverId: match.serverId,
+          matched: {},
+          actionResult: { error: 'rcon command not delivered: not_sent', retryable: true },
+          dryRun: false,
+          status: 'failed' as const,
+        }),
+      };
+
+      await processAutomationEnvelope(retryable, poll(serverId, 3));
+      expect(await processAutomationEnvelope(retryable, poll(serverId, 3))).toEqual([]);
+      expect(await redis.ttl(`automation:pc:${rule.id}:${serverId}`)).toBeLessThanOrEqual(60);
+
+      setRules([edited(rule)]);
+      const drafts = await processAutomationEnvelope(retryable, poll(serverId, 3));
+      expect(drafts.map((draft) => draft.status)).toEqual(['failed']);
+      await redis.del(...keysOf(rule, serverId));
+    });
+
+    it('does not re-fire a successful rule when it is edited: the cooldown and the latch stand', async () => {
+      const todRule = { ...timeOfDayRule(), updatedAt: new Date() };
+      const pcRule = { ...playerCountRule(), updatedAt: new Date() };
+      const serverId = randomUUID();
+      const { deps, ran, setRules, acceptNow } = harness([todRule, pcRule]);
+      acceptNow();
+
+      await processAutomationEnvelope(deps, tick(serverId));
+      await processAutomationEnvelope(deps, poll(serverId, 3));
+      const firedBefore = ran.length;
+
+      setRules([edited(todRule), edited(pcRule)]);
+      expect(await processAutomationEnvelope(deps, tick(serverId))).toEqual([]);
+      expect(await processAutomationEnvelope(deps, poll(serverId, 3))).toEqual([]);
+
+      expect(ran).toHaveLength(firedBefore);
+      await redis.del(...keysOf(todRule, serverId), ...keysOf(pcRule, serverId));
     });
   },
 );
@@ -638,7 +915,7 @@ describe('processAutomationEnvelope — firing identity', () => {
         loadRules: async () => [rule],
         resolvePlayerFlags: async () => [],
         runMatch,
-        redis: { set: async () => 'OK', del: async () => 1, expire: async () => 1 } as never,
+        redis: { eval: async () => 1, set: async () => 'OK', del: async () => 1 } as never,
       },
       env,
     );
@@ -758,6 +1035,7 @@ describeIfDbAndRedis(
       expect(await redis.xlen(rconCommandStream(serverId))).toBe(1);
       expect(await runsOf(rule.id)).toHaveLength(1);
       expect((await runsOf(rule.id))[0]?.actionResult).toMatchObject({ retryable: false });
+      expect(await redis.ttl(`automation:pc:${rule.id}:${serverId}`)).toBeGreaterThan(60);
 
       await processAutomationEnvelope(deps, poll(serverId, 1));
       const refired = await processAutomationEnvelope(deps, poll(serverId, 3));
@@ -816,6 +1094,50 @@ describeIfDbAndRedis(
       expect(retried.map((draft) => draft.status)).toEqual(['executed']);
       expect(await processAutomationEnvelope(deps, event())).toEqual([]);
       await redis.del(`automation:tod:${rule.id}:${serverId}`);
+    }, 30_000);
+
+    it('fires a rejected rule on the next poll once an operator edits it in the database (PATCH, disable, enable)', async () => {
+      const rule = await insertRule('player_count');
+      const serverId = newServer();
+      let accepting = false;
+      const worker = startFakeRconWorker(redis, serverId, () =>
+        accepting
+          ? { ok: true, response: '' }
+          : { ok: true, response: 'ERROR: Unable to parse argument' },
+      );
+      const deps = runtimeDeps(rule, {
+        loadRules: async () =>
+          (await loadEnabledAutomationRules(db)).filter((loaded) => loaded.id === rule.id),
+      });
+      const statusesOf = async () =>
+        (await processAutomationEnvelope(deps, poll(serverId, 3))).map((draft) => draft.status);
+      const edit = (changes: Partial<typeof automationRules.$inferInsert>) =>
+        db
+          .update(automationRules)
+          .set({ ...changes, updatedAt: new Date() })
+          .where(eq(automationRules.id, rule.id));
+
+      expect(await statusesOf()).toEqual(['failed']);
+      expect(await statusesOf()).toEqual([]);
+
+      await edit({ action: { command: 'AdminBroadcast', args: ['still rejected'] } });
+      expect(await statusesOf()).toEqual(['failed']);
+      expect(await statusesOf()).toEqual([]);
+
+      await edit({ enabled: false });
+      expect(await statusesOf()).toEqual([]);
+      accepting = true;
+      await edit({ enabled: true });
+      expect(await statusesOf()).toEqual(['executed']);
+      expect(await statusesOf()).toEqual([]);
+      await worker.stop();
+
+      expect((await runsOf(rule.id)).map((run) => run.status).sort()).toEqual([
+        'executed',
+        'failed',
+        'failed',
+      ]);
+      await redis.del(`automation:pc:${rule.id}:${serverId}`);
     }, 30_000);
 
     it('retries a player_count rule after the backoff, and a steady matching poll does not extend it', async () => {

@@ -131,6 +131,21 @@ function runStatus(status: string) {
   return RUN_STATUS[status] ?? { tone: 'neutral' as const, label: status };
 }
 
+/**
+ * Why a run failed: `action_result.error` plus whether the worker will try again. `null` when the
+ * run carries no error (an executed or skipped run).
+ */
+function runFailureNote(
+  actionResult: Record<string, unknown> | null,
+): { error: string; retryHint: string | null } | null {
+  if (typeof actionResult?.error !== 'string') return null;
+  const { retryable } = actionResult;
+  let retryHint: string | null = null;
+  if (retryable === true) retryHint = 'будет повторено';
+  if (retryable === false) retryHint = 'не будет повторено';
+  return { error: actionResult.error, retryHint };
+}
+
 function conditionLabel(type: string): string {
   return CONDITION_OPTIONS.find((o) => o.value === type)?.label ?? type;
 }
@@ -605,6 +620,7 @@ export default function AutomationPage() {
                 <TableBody>
                   {runs.map((run) => {
                     const status = runStatus(run.status);
+                    const failure = runFailureNote(run.action_result);
                     return (
                       <TableRow key={run.id}>
                         <Td className="whitespace-nowrap text-xs text-ink-2">
@@ -615,6 +631,12 @@ export default function AutomationPage() {
                           <Badge tone={status.tone} size="sm">
                             {status.label}
                           </Badge>
+                          {failure ? (
+                            <p className="mt-1 break-words text-xs text-ink-3">
+                              {failure.error}
+                              {failure.retryHint ? ` (${failure.retryHint})` : ''}
+                            </p>
+                          ) : null}
                         </Td>
                         <Td>
                           <Badge tone={run.dry_run ? 'accent' : 'neutral'} size="sm">
