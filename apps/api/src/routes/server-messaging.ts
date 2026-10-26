@@ -1,4 +1,5 @@
 import { chatMessages, players } from '@squad/db/schema';
+import type { RconActionOutcome } from '@squad/shared-types';
 import { eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -42,6 +43,8 @@ interface RecipientOutcome {
   name: string;
   ok: boolean;
   reason?: string;
+  /** What the game's reply supports; absent when the command got no reply. */
+  outcome?: RconActionOutcome;
 }
 
 const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
@@ -92,9 +95,16 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
         sentAt,
       });
 
-      req.auditSnapshots = { after: { message, reply_verdict: viaWorker.reply.verdict } };
+      req.auditSnapshots = {
+        after: { message, reply_verdict: viaWorker.reply.verdict, outcome: viaWorker.outcome },
+      };
 
-      return { ok: true, request_id: viaWorker.requestId, response: viaWorker.response };
+      return {
+        ok: true,
+        request_id: viaWorker.requestId,
+        response: viaWorker.response,
+        outcome: viaWorker.outcome,
+      };
     },
   );
 
@@ -147,6 +157,7 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
                 ? undefined
                 : viaWorker.reason
               : viaWorker.reason,
+            ...(viaWorker.attempted && viaWorker.ok ? { outcome: viaWorker.outcome } : {}),
           };
         }),
       );
@@ -236,10 +247,16 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
           message,
           log_to_card: logToCard,
           reply_verdict: viaWorker.reply.verdict,
+          outcome: viaWorker.outcome,
         },
       };
 
-      return { ok: true, request_id: viaWorker.requestId, response: viaWorker.response };
+      return {
+        ok: true,
+        request_id: viaWorker.requestId,
+        response: viaWorker.response,
+        outcome: viaWorker.outcome,
+      };
     },
   );
 };

@@ -142,7 +142,9 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
 
       await patchNextLayer(app.redis, serverId, layer);
 
-      req.auditSnapshots = { after: { layer, reply_verdict: outcome.reply.verdict } };
+      req.auditSnapshots = {
+        after: { layer, reply_verdict: outcome.reply.verdict, outcome: outcome.outcome },
+      };
 
       app.liveBus.publish({
         type: 'server.map.changed',
@@ -150,7 +152,7 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
         data: { server_id: serverId, action: 'server.map.set_next', layer },
       });
 
-      return { ok: true, layer };
+      return { ok: true, layer, outcome: outcome.outcome };
     },
   );
 
@@ -192,7 +194,9 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
           .send({ error: 'rcon_failed', reason: outcome.reason, detail: outcome.detail });
       }
 
-      req.auditSnapshots = { after: { layer, reply_verdict: outcome.reply.verdict } };
+      req.auditSnapshots = {
+        after: { layer, reply_verdict: outcome.reply.verdict, outcome: outcome.outcome },
+      };
 
       app.liveBus.publish({
         type: 'server.map.changed',
@@ -200,7 +204,7 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
         data: { server_id: serverId, action: 'server.map.change', layer },
       });
 
-      return { ok: true, layer };
+      return { ok: true, layer, outcome: outcome.outcome };
     },
   );
 
@@ -237,7 +241,11 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
       }
 
       req.auditSnapshots = {
-        after: { layer: status.current_map ?? null, reply_verdict: outcome.reply.verdict },
+        after: {
+          layer: status.current_map ?? null,
+          reply_verdict: outcome.reply.verdict,
+          outcome: outcome.outcome,
+        },
       };
 
       app.liveBus.publish({
@@ -246,7 +254,7 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
         data: { server_id: serverId, action: 'server.map.end_match', layer: null },
       });
 
-      return { ok: true };
+      return { ok: true, outcome: outcome.outcome };
     },
   );
 };

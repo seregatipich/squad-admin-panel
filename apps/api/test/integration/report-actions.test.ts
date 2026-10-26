@@ -63,6 +63,7 @@ function okOutcome(overrides: Partial<WorkerRconCommandOutcome> = {}): WorkerRco
     requestId: 'req-test',
     response: 'ok',
     reply: { verdict: 'unknown' },
+    outcome: 'unconfirmed',
     via: 'worker-rcon',
     ...overrides,
   } as WorkerRconCommandOutcome;

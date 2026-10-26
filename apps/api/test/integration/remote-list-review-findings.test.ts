@@ -121,6 +121,7 @@ function okOutcome(): WorkerRconCommandOutcome {
     requestId: 'req-review',
     response: 'ok',
     reply: { verdict: 'unknown' },
+    outcome: 'unconfirmed',
     via: 'worker-rcon',
   } as WorkerRconCommandOutcome;
 }

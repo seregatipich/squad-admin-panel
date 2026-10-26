@@ -112,8 +112,9 @@ const RCON_REPLY_CONTEXT_MAX_CHARS = 200;
  * example "player not found") never leaves a ledger row behind — the caller
  * gets `{ ok: false, outcome }` and nothing is persisted. The game's success
  * wording was never observed, so an unrecognised reply is recorded as
- * `reply_verdict: 'unknown'` (with the capped reply text) in the ledger
- * context instead of being claimed as confirmed. Once the command is applied, a failed stream publish is logged
+ * `reply_verdict: 'unknown'` and `reply_outcome: 'unconfirmed'` (with the capped reply text) in
+ * the ledger context instead of being claimed as confirmed. A ban is confirmed later, when
+ * `worker-log-ingest` reads the game's `Banned player` line and ties it to the row. Once the command is applied, a failed stream publish is logged
  * rather than thrown: failing the request would invite the operator to retry
  * and apply the action a second time.
  *
@@ -187,12 +188,14 @@ export async function enforceModerationAction(
   const replyContext = outcome.ok
     ? {
         reply_verdict: outcome.reply.verdict,
+        reply_outcome: outcome.outcome,
         ...(outcome.response
           ? { rcon_reply: outcome.response.slice(0, RCON_REPLY_CONTEXT_MAX_CHARS) }
           : {}),
       }
     : {
         reply_verdict: 'rejected',
+        reply_outcome: 'rejected',
         reply_code: 'player_not_found',
         ...('detail' in outcome
           ? { rcon_reply: outcome.detail.slice(0, RCON_REPLY_CONTEXT_MAX_CHARS) }

@@ -132,6 +132,7 @@ function okOutcome(): WorkerRconCommandOutcome {
     requestId: 'cban4-local-ban',
     response: 'ok',
     reply: { verdict: 'unknown' },
+    outcome: 'unconfirmed',
     via: 'worker-rcon',
   } as WorkerRconCommandOutcome;
 }

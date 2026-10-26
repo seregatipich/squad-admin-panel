@@ -36,6 +36,7 @@ function workerOk(requestId: string, response: string): WorkerRconCommandOutcome
     requestId,
     response,
     reply: { verdict: 'unknown' },
+    outcome: 'unconfirmed',
     via: 'worker-rcon',
   };
 }
