@@ -4,6 +4,7 @@ export * from './alt-ban.js';
 export * from './audit-append.js';
 export * from './bans-cfg-observation.js';
 export * from './client.js';
+export * from './combat/bleed-out-weapon-backfill.js';
 export * from './config-versions.js';
 export * from './coplay/aggregate.js';
 export * from './dossier/aggregate.js';

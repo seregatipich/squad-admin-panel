@@ -1,0 +1,329 @@
+import type postgres from 'postgres';
+
+/**
+ * Seconds between the last hit and the death that is still credited to it. Equal to the window of
+ * `WoundTracker` in `worker-log-ingest` (`apps/workers/src/log-ingest/parser/wounds.ts`), which a
+ * test in that package pins, so the backfill and live ingest give the same answer.
+ */
+export const BLEED_OUT_WINDOW_SECONDS = 300;
+
+/** Outcome of one UTC month of {@link backfillBleedOutWeapons}. */
+export interface BleedOutBackfillMonth {
+  /** First day of the month, `YYYY-MM-DD`. */
+  month: string;
+  /** Deaths on a pawn class with a credited attacker, before the run. */
+  candidates: number;
+  /** Deaths resolved from `combat_events` alone (victim and attacker ids on both rows). */
+  resolvedById: number;
+  /** Further deaths resolved through the victim name kept in `events.payload`. */
+  resolvedByName: number;
+  /** Candidates that stay on the pawn class: no qualifying hit was found in the retained rows. */
+  unresolved: number;
+}
+
+/** Outcome of {@link backfillBleedOutWeapons}. */
+export interface BleedOutBackfillReport {
+  /** `true` when the changes were committed; `false` for a dry run, which changes nothing. */
+  applied: boolean;
+  months: BleedOutBackfillMonth[];
+  /** Rows changed; in a dry run, the rows an apply would change (the dry run itself rolls back). */
+  rowsChanged: number;
+  /** Oldest row still in `combat_events`; a death within the window after it may have lost its hit. */
+  oldestCombatEvent: string | null;
+  /** Oldest row still in `events`; the name-based pass cannot see further back. */
+  oldestEvent: string | null;
+  /** Unresolved candidates dated within the window after `oldestCombatEvent`: their hit may be in a dropped partition. */
+  unresolvedAtRetentionEdge: number;
+}
+
+/** What to rewrite. */
+export interface BleedOutBackfillOptions {
+  /** Commit the changes; the default is a dry run that rolls back. */
+  apply?: boolean;
+  /** First month to process, `YYYY-MM`; default: the month of the oldest candidate. */
+  fromMonth?: string;
+  /** Last month to process, `YYYY-MM`; default: the month of the newest candidate. */
+  toMonth?: string;
+  /**
+   * Receives the CSV lines `id,occurred_at,old_weapon,new_weapon` of the rows of one month before
+   * that month is committed, so a crash never leaves committed rows without their rollback record.
+   * Required with `apply`.
+   */
+  writeDump?: (csvLines: string[]) => Promise<void>;
+}
+
+const PAWN_CAUSE = '^BP_Soldiers?_';
+
+/** Thrown inside the month transaction of a dry run so that it rolls back with the outcome attached. */
+class DryRunRollback extends Error {
+  constructor(readonly outcome: MonthOutcome) {
+    super('dry run');
+  }
+}
+
+/**
+ * Credits historic bleed-out kills to the weapon that downed the victim (#184).
+ *
+ * Before the fix, the `weapon` of a `death` row was the victim's own pawn class (`BP_Soldier_*`)
+ * whenever a downed player died. The rule here is the one live ingest applies (`WoundTracker`):
+ * the weapon of the last `wound` or `damage` by the same attacker on the same victim within
+ * {@link BLEED_OUT_WINDOW_SECONDS} before the death, unless the victim was revived or died in
+ * between. Only a death whose attacker is credited, is not the victim and still carries a pawn
+ * class is touched; every other column, `events` and the aggregates are left alone (rebuild the
+ * aggregates afterwards with `pnpm db:dossier-reconcile`).
+ *
+ * Two passes per UTC month, each in the same transaction:
+ * 1. by player id inside `combat_events`;
+ * 2. by victim name through `events.payload`, for deaths the first pass could not resolve (the
+ *    log names the victim by display name only, so a victim missing from the roster has a NULL
+ *    `victim_player_id`). A row is changed by this pass only when every matching event agrees.
+ *
+ * Idempotent: a changed row no longer carries a pawn class, so a second run finds nothing.
+ * Retention-aware: months with no candidate are skipped, a hit in a dropped partition simply is not
+ * found and the death stays on the raw cause (reported as `unresolved`), and the report names the
+ * oldest retained rows so the deaths at the retention edge can be told apart.
+ *
+ * @param sql - Postgres client.
+ * @param options - Dry run by default; see {@link BleedOutBackfillOptions}.
+ * @returns Per-month counts and totals.
+ * @throws Error when `apply` is set without `writeDump`, or when a month is not `YYYY-MM`.
+ */
+export async function backfillBleedOutWeapons(
+  sql: postgres.Sql,
+  options: BleedOutBackfillOptions = {},
+): Promise<BleedOutBackfillReport> {
+  const apply = options.apply === true;
+  if (apply && !options.writeDump) {
+    throw new Error('apply needs writeDump: the rollback record of the rows it changes');
+  }
+  for (const month of [options.fromMonth, options.toMonth]) {
+    if (month !== undefined && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+      throw new Error(`months are YYYY-MM, got ${month}`);
+    }
+  }
+
+  const monthStarts = await sql<{ month: string }[]>`
+    SELECT to_char(m, 'YYYY-MM-DD') AS month
+    FROM (
+      SELECT generate_series(
+        date_trunc('month', min(occurred_at AT TIME ZONE 'UTC')),
+        date_trunc('month', max(occurred_at AT TIME ZONE 'UTC')),
+        interval '1 month'
+      ) AS m
+      FROM combat_events
+      WHERE event_type = 'death' AND weapon ~ ${PAWN_CAUSE} AND attacker_player_id IS NOT NULL
+    ) months
+    WHERE (${options.fromMonth ?? null}::text IS NULL OR m >= (${options.fromMonth ?? null}::text || '-01')::date)
+      AND (${options.toMonth ?? null}::text IS NULL OR m <= (${options.toMonth ?? null}::text || '-01')::date)
+    ORDER BY m
+  `;
+
+  const months: BleedOutBackfillMonth[] = [];
+  let rowsChanged = 0;
+  let unresolvedAtRetentionEdge = 0;
+  for (const { month } of monthStarts) {
+    const outcome = await backfillMonth(sql, month, apply ? options.writeDump : undefined);
+    months.push(outcome.month);
+    rowsChanged += outcome.rowsChanged;
+    unresolvedAtRetentionEdge += outcome.unresolvedAtRetentionEdge;
+  }
+
+  const [oldest] = await sql<{ combat: string | null; events: string | null }[]>`
+    SELECT
+      (SELECT min(occurred_at) FROM combat_events)::text AS combat,
+      (SELECT min(occurred_at) FROM events)::text AS events
+  `;
+  return {
+    applied: apply,
+    months,
+    rowsChanged,
+    oldestCombatEvent: oldest?.combat ?? null,
+    oldestEvent: oldest?.events ?? null,
+    unresolvedAtRetentionEdge,
+  };
+}
+
+interface MonthOutcome {
+  month: BleedOutBackfillMonth;
+  rowsChanged: number;
+  unresolvedAtRetentionEdge: number;
+}
+
+async function backfillMonth(
+  sql: postgres.Sql,
+  month: string,
+  writeDump: BleedOutBackfillOptions['writeDump'],
+): Promise<MonthOutcome> {
+  try {
+    return await sql.begin(async (tx) => {
+      const { outcome, dump } = await planAndApplyMonth(tx, month);
+      if (!writeDump) throw new DryRunRollback(outcome);
+      await writeDump(dump);
+      return outcome;
+    });
+  } catch (err) {
+    if (err instanceof DryRunRollback) return err.outcome;
+    throw err;
+  }
+}
+
+async function planAndApplyMonth(
+  tx: postgres.TransactionSql,
+  month: string,
+): Promise<{ outcome: MonthOutcome; dump: string[] }> {
+  const window = BLEED_OUT_WINDOW_SECONDS;
+  // Month bounds are UTC instants computed here, so the session time zone cannot move them.
+  const monthStart = `${month}T00:00:00Z`;
+  const monthEnd = new Date(monthStart);
+  const nextMonthStart = new Date(
+    Date.UTC(monthEnd.getUTCFullYear(), monthEnd.getUTCMonth() + 1, 1),
+  ).toISOString();
+  await tx`
+    CREATE TEMP TABLE bleed_out_candidates ON COMMIT DROP AS
+    SELECT id, occurred_at, server_id, weapon, attacker_player_id, victim_player_id
+    FROM combat_events
+    WHERE event_type = 'death'
+      AND occurred_at >= ${monthStart}::timestamptz AND occurred_at < ${nextMonthStart}::timestamptz
+      AND weapon ~ ${PAWN_CAUSE}
+      AND attacker_player_id IS NOT NULL
+      AND attacker_player_id IS DISTINCT FROM victim_player_id
+  `;
+  const [{ count: candidates = 0 } = { count: 0 }] = await tx<{ count: number }[]>`
+    SELECT count(*)::int AS count FROM bleed_out_candidates
+  `;
+
+  await tx`
+    CREATE TEMP TABLE bleed_out_plan (
+      id bigint NOT NULL,
+      occurred_at timestamptz NOT NULL,
+      old_weapon text NOT NULL,
+      new_weapon text NOT NULL,
+      pass text NOT NULL
+    ) ON COMMIT DROP
+  `;
+
+  await tx`
+    INSERT INTO bleed_out_plan
+    SELECT d.id, d.occurred_at, d.weapon, h.weapon, 'id'
+    FROM bleed_out_candidates d
+    CROSS JOIN LATERAL (
+      SELECT w.weapon
+      FROM combat_events w
+      WHERE w.event_type IN ('wound', 'damage')
+        AND w.victim_player_id = d.victim_player_id
+        AND w.attacker_player_id = d.attacker_player_id
+        AND w.server_id = d.server_id
+        AND (w.occurred_at, w.id) < (d.occurred_at, d.id)
+        AND w.occurred_at >= d.occurred_at - make_interval(secs => ${window})
+        AND w.weapon IS NOT NULL AND w.weapon !~ ${PAWN_CAUSE}
+        AND NOT EXISTS (
+          SELECT 1 FROM combat_events x
+          WHERE x.server_id = d.server_id
+            AND x.victim_player_id = d.victim_player_id
+            AND x.event_type IN ('revive', 'death')
+            AND (x.occurred_at, x.id) > (w.occurred_at, w.id)
+            AND (x.occurred_at, x.id) < (d.occurred_at, d.id)
+            AND x.occurred_at >= w.occurred_at AND x.occurred_at <= d.occurred_at)
+      ORDER BY w.occurred_at DESC, w.id DESC
+      LIMIT 1
+    ) h
+    WHERE d.victim_player_id IS NOT NULL
+  `;
+  const [{ count: resolvedById = 0 } = { count: 0 }] = await tx<{ count: number }[]>`
+    SELECT count(*)::int AS count FROM bleed_out_plan WHERE pass = 'id'
+  `;
+
+  await tx`
+    CREATE TEMP TABLE bleed_out_lines ON COMMIT DROP AS
+    SELECT e.server_id, e.occurred_at, e.kind,
+           lower(regexp_replace(btrim(coalesce(e.payload->>'victim_name', e.payload->>'revived_name', '')),
+                                '\\s+', ' ', 'g')) AS victim_key,
+           e.payload->>'attacker_player_id' AS attacker_id,
+           e.payload->>'victim_player_id' AS victim_id,
+           e.payload->>'weapon' AS weapon
+    FROM events e
+    WHERE e.kind IN ('combat_wound', 'combat_damage', 'combat_death', 'combat_revive')
+      AND e.occurred_at >= ${monthStart}::timestamptz - make_interval(secs => ${window})
+      AND e.occurred_at < ${nextMonthStart}::timestamptz
+  `;
+  await tx`CREATE INDEX ON bleed_out_lines (server_id, victim_key, occurred_at)`;
+
+  await tx`
+    INSERT INTO bleed_out_plan
+    SELECT c.id, c.occurred_at, c.weapon, h.weapon, 'name'
+    FROM bleed_out_candidates c
+    JOIN bleed_out_lines d
+      ON d.kind = 'combat_death'
+     AND d.server_id = c.server_id
+     AND d.occurred_at = c.occurred_at
+     AND d.attacker_id = c.attacker_player_id::text
+     AND d.victim_id IS NOT DISTINCT FROM c.victim_player_id::text
+     AND d.weapon = c.weapon
+    CROSS JOIN LATERAL (
+      SELECT w.weapon
+      FROM bleed_out_lines w
+      WHERE w.kind IN ('combat_wound', 'combat_damage')
+        AND w.server_id = d.server_id
+        AND w.victim_key = d.victim_key
+        AND w.attacker_id = d.attacker_id
+        AND w.occurred_at <= d.occurred_at
+        AND w.occurred_at >= d.occurred_at - make_interval(secs => ${window})
+        AND w.weapon IS NOT NULL AND w.weapon !~ ${PAWN_CAUSE}
+        AND NOT EXISTS (
+          SELECT 1 FROM bleed_out_lines x
+          WHERE x.server_id = d.server_id
+            AND x.victim_key = d.victim_key
+            AND x.kind IN ('combat_revive', 'combat_death')
+            AND x.occurred_at > w.occurred_at AND x.occurred_at < d.occurred_at)
+      ORDER BY w.occurred_at DESC
+      LIMIT 1
+    ) h
+    WHERE d.victim_key <> ''
+      AND NOT EXISTS (SELECT 1 FROM bleed_out_plan p WHERE p.id = c.id AND p.occurred_at = c.occurred_at)
+  `;
+
+  await tx`
+    CREATE TEMP TABLE bleed_out_resolved ON COMMIT DROP AS
+    SELECT id, occurred_at, old_weapon, min(new_weapon) AS new_weapon, min(pass) AS pass
+    FROM bleed_out_plan
+    GROUP BY id, occurred_at, old_weapon
+    HAVING count(DISTINCT new_weapon) = 1
+  `;
+  const [{ byName = 0 } = { byName: 0 }] = await tx<{ byName: number }[]>`
+    SELECT count(*) FILTER (WHERE pass = 'name')::int AS "byName" FROM bleed_out_resolved
+  `;
+  const dump = await tx<{ line: string }[]>`
+    SELECT concat_ws(',', id, to_char(occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+                     old_weapon, new_weapon) AS line
+    FROM bleed_out_resolved ORDER BY occurred_at, id
+  `;
+  const changed = await tx`
+    UPDATE combat_events c SET weapon = r.new_weapon
+    FROM bleed_out_resolved r
+    WHERE c.id = r.id AND c.occurred_at = r.occurred_at
+    RETURNING c.id
+  `;
+  const [{ count: atEdge = 0 } = { count: 0 }] = await tx<{ count: number }[]>`
+    SELECT count(*)::int AS count
+    FROM bleed_out_candidates c
+    WHERE NOT EXISTS (
+        SELECT 1 FROM bleed_out_resolved r WHERE r.id = c.id AND r.occurred_at = c.occurred_at)
+      AND c.occurred_at < (SELECT min(occurred_at) FROM combat_events)
+        + make_interval(secs => ${window})
+  `;
+
+  return {
+    outcome: {
+      month: {
+        month,
+        candidates,
+        resolvedById,
+        resolvedByName: byName,
+        unresolved: candidates - resolvedById - byName,
+      },
+      rowsChanged: changed.length,
+      unresolvedAtRetentionEdge: atEdge,
+    },
+    dump: dump.map((row) => row.line),
+  };
+}
