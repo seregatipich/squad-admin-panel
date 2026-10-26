@@ -107,7 +107,9 @@ export function SegmentedControl({
       aria-label={ariaLabel}
       aria-orientation="horizontal"
       onKeyDown={handleKeyDown}
-      className="inline-flex gap-0.5 rounded-ctl bg-raised p-0.5"
+      // Wider than its container (a phone), the tabs scroll inside themselves instead of
+      // widening the page.
+      className="inline-flex max-w-full gap-0.5 overflow-x-auto rounded-ctl bg-raised p-0.5"
     >
       {items.map((item) => {
         const active = item.value === value;
