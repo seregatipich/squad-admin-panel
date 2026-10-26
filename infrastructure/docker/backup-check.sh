@@ -2,8 +2,8 @@
 # backup-check — periodic restic integrity check of the backup repository.
 #
 # The backup service runs it as POST_COMMANDS_SUCCESS, i.e. after every
-# successful snapshot and retention pass (see docker/compose.yml and
-# docker/compose.stand.yml). The base image's own `check` job cannot be used:
+# successful snapshot and retention pass (see infrastructure/docker/compose.yml and
+# infrastructure/docker/compose.stand.yml). The base image's own `check` job cannot be used:
 # it is mutually exclusive with BACKUP_CRON in one container and swallows a
 # failed check (it exits 0).
 #

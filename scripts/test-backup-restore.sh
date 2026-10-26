@@ -2,7 +2,7 @@
 # test-backup-restore.sh — end-to-end proof of the INFRA-8 backup/restore mechanism.
 #
 # Runs entirely on `docker` (the only tool the CI `docker` job has). It exercises
-# the EXACT dump commands the docker/compose.yml backup service runs in its
+# the EXACT dump commands the infrastructure/docker/compose.yml backup service runs in its
 # PRE_COMMANDS, backs them up with restic, simulates `docker compose down -v` by
 # destroying the databases, then restores from the latest snapshot into a fresh
 # Postgres + Redis and asserts the seeded data survived. It then runs the
@@ -35,7 +35,7 @@ TOOL_IMG="squad-panel/restic:citest-${SFX}"
 PG_IMG="postgres:18-alpine"
 RD_IMG="redis:8-alpine"
 # Same shape as the stack: Redis requires a password (#32, #97) and redis-cli reads it from
-# REDISCLI_AUTH, as in the compose redis/backup services and scripts/restore.sh.
+# REDISCLI_AUTH, as in the compose redis/backup services and infrastructure/operations/restore.sh.
 REDIS_PW="citest-$RANDOM$RANDOM"
 TMP="$(mktemp -d)"
 
@@ -122,12 +122,12 @@ wait_redis() {
 }
 
 # ── build the backup image ──────────────────────────────────────────────────
-step "Building the restic backup image (docker/restic.Dockerfile)"
+step "Building the restic backup image (infrastructure/docker/restic.Dockerfile)"
 if [ -n "${CI_BUILDX_BUILDER:-}" ]; then
   docker buildx build --builder "$CI_BUILDX_BUILDER" --load \
-    -f docker/restic.Dockerfile -t "$TOOL_IMG" . >/dev/null || fail "image build failed"
+    -f infrastructure/docker/restic.Dockerfile -t "$TOOL_IMG" . >/dev/null || fail "image build failed"
 else
-  docker build -f docker/restic.Dockerfile -t "$TOOL_IMG" . >/dev/null || fail "image build failed"
+  docker build -f infrastructure/docker/restic.Dockerfile -t "$TOOL_IMG" . >/dev/null || fail "image build failed"
 fi
 ok "image $TOOL_IMG built"
 
@@ -200,19 +200,19 @@ restore_script() {
   script="$(awk -v svc="$1" '
     !grab && $0 ~ ("-T " svc "( sh)? -c .$") { grab = 1; next }
     grab && /^.$/ { exit }
-    grab' scripts/restore.sh)"
-  [ -n "$script" ] || fail "could not extract the $1 script from scripts/restore.sh"
+    grab' infrastructure/operations/restore.sh)"
+  [ -n "$script" ] || fail "could not extract the $1 script from infrastructure/operations/restore.sh"
   printf '%s' "$script"
 }
 STAGE_SCRIPT="$(restore_script backup)"
-[[ "$STAGE_SCRIPT" == *'restic restore "$RESTORE_SNAPSHOT"'* ]] || fail "staging script not found in scripts/restore.sh"
+[[ "$STAGE_SCRIPT" == *'restic restore "$RESTORE_SNAPSHOT"'* ]] || fail "staging script not found in infrastructure/operations/restore.sh"
 PG_RESTORE_SCRIPT="$(awk '
   /-T backup -c .$/ { block++; grab = block == 3; next }
   grab && /^.$/ { exit }
-  grab' scripts/restore.sh)"
-[[ "$PG_RESTORE_SCRIPT" == *"pg_restore --single-transaction"* ]] || fail "pg_restore script not found in scripts/restore.sh"
+  grab' infrastructure/operations/restore.sh)"
+[[ "$PG_RESTORE_SCRIPT" == *"pg_restore --single-transaction"* ]] || fail "pg_restore script not found in infrastructure/operations/restore.sh"
 REDIS_CONVERT="$(restore_script redis)"
-[[ "$REDIS_CONVERT" == *"redis-server --dir /data"* ]] || fail "could not extract the Redis conversion script from scripts/restore.sh"
+[[ "$REDIS_CONVERT" == *"redis-server --dir /data"* ]] || fail "could not extract the Redis conversion script from infrastructure/operations/restore.sh"
 
 step "Staging the dumps from the latest snapshot (restore.sh staging script)"
 tool "export RESTORE_SNAPSHOT=latest; ${STAGE_SCRIPT}" || fail "staging the dumps failed"
@@ -267,12 +267,12 @@ ok "LOG-3 archived log restored from snapshot"
 # service. A failed run must neither leave the lock that makes every later run
 # skip itself nor truncate the last good dump, and the healthcheck must turn
 # unhealthy once the last successful snapshot is too old.
-step "Rendering the backup service from docker/compose.yml"
+step "Rendering the backup service from infrastructure/docker/compose.yml"
 env -i PATH="$PATH" HOME="${HOME:-/tmp}" DATA_DIR=/srv/panel-data PANEL_GID=986 JOURNAL_GID=998 \
   POSTGRES_PASSWORD=admin APP_ENCRYPTION_KEY=render SESSION_SECRET=render PANEL_DB_USER=panel_app \
   PANEL_DB_PASSWORD=render REDIS_PASSWORD="$REDIS_PW" REDIS_SIDECAR_PASSWORD=render RESTIC_PASSWORD=citest \
-  docker compose -f docker/compose.yml --profile backup config --format json > "$TMP/stack.json" \
-  || fail "docker compose config failed for docker/compose.yml"
+  docker compose -f infrastructure/docker/compose.yml --profile backup config --format json > "$TMP/stack.json" \
+  || fail "docker compose config failed for infrastructure/docker/compose.yml"
 # Prints one field of the rendered backup service with Compose's `$$` escape
 # undone: `env KEY`, `healthcheck` (the CMD-SHELL script) or `target PATH`
 # (the source of the mount at PATH).

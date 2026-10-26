@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const GRAMMAR_MODULE = 'packages/shared-config/src/bans-cfg.ts';
 // The three globs of pnpm-workspace.yaml: each package keeps its sources in `<package>/src`.
-const SOURCE_TOPS = ['apps', 'packages', 'docker/rnsquadjs/plugins'];
+const SOURCE_TOPS = ['apps', 'packages', 'infrastructure/docker/rnsquadjs/plugins'];
 const SOURCE_FILE = /\.(ts|tsx|js|mjs|cjs)$/;
 
 /*
@@ -249,7 +249,7 @@ describe('Bans.cfg grammar', () => {
 
   describe('scan scope', () => {
     // Spelled out on purpose: the scope under test must not follow the constant it checks.
-    const PACKAGE_TOPS = ['apps', 'packages', 'docker/rnsquadjs/plugins'];
+    const PACKAGE_TOPS = ['apps', 'packages', 'infrastructure/docker/rnsquadjs/plugins'];
     const MATCHER = String.raw`export const P = /^(\d{17}):(\d+)/;`;
     const fixtureRoot = mkdtempSync(join(tmpdir(), 'bans-cfg-guard-'));
     const place = (path: string) => {
@@ -299,7 +299,9 @@ describe('Bans.cfg grammar', () => {
     it('reads the RNSquadJS plugins of the real repository', () => {
       const scanned = scannedFiles(REPO_ROOT).map((file) => relative(REPO_ROOT, file));
 
-      expect(scanned.some((file) => file.startsWith('docker/rnsquadjs/plugins/'))).toBe(true);
+      expect(
+        scanned.some((file) => file.startsWith('infrastructure/docker/rnsquadjs/plugins/')),
+      ).toBe(true);
     });
   });
 });

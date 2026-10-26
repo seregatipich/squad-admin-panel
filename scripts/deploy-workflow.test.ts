@@ -124,12 +124,15 @@ describe('deploy workflow', () => {
     assert.match(deploy, /if: github\.repository == 'seregatipich\/squad-admin-panel'/u);
   });
 
-  it('builds the release group locally and hands over to scripts/deploy-release.sh', () => {
+  it('builds the release group locally and hands over to infrastructure/operations/deploy-release.sh', () => {
     assert.match(
       step(deploy, 'Build the release images'),
-      /run: docker buildx bake --file docker\/docker-bake\.hcl --load release\n/u,
+      /run: docker buildx bake --file infrastructure\/docker\/docker-bake\.hcl --load release\n/u,
     );
-    assert.match(step(deploy, 'Deploy the release'), /run: bash scripts\/deploy-release\.sh\n/u);
+    assert.match(
+      step(deploy, 'Deploy the release'),
+      /run: bash infrastructure\/operations\/deploy-release\.sh\n/u,
+    );
     assert.doesNotMatch(workflow, /ghcr\.io|docker\/login-action|ssh /u);
   });
 

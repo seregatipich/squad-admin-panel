@@ -23,7 +23,7 @@ cp .env.example .env
 # Save APP_ENCRYPTION_KEY OFFLINE — losing it makes encrypted secrets unrecoverable.
 # STEAM_API_KEY is optional; without it player names fall back to "Player <last 4 of SteamID>".
 
-sudo ./scripts/install-host-bridge.sh
+sudo ./infrastructure/operations/install-host-bridge.sh
 # Idempotent. Creates the `panel` system group, installs the systemd unit + socket,
 # creates the data tree, provisions the squad-depot bind volume, and updates
 # DATA_DIR, PANEL_GID and JOURNAL_GID in .env when the file exists.
@@ -40,7 +40,7 @@ docker compose up -d --build
 
 After `docker compose up -d`, the API, web, DB, Redis, workers, and bridge should be healthy before the first login. The 6 seeded roles (`Owner`, `Admin`, `Moderator`, `QueuePriority`, `Cameraman`, `Intern`) are created by DB migrations.
 
-**First login becomes Owner, but only with the setup code.** Read `PANEL_SETUP_TOKEN` from the deployment's `.env` (`.env.stand` on the stand; `scripts/bootstrap.sh` and `scripts/deploy-stand.sh` generate it and say where it is). Open `https://${APP_DOMAIN}/setup`, enter the code and click **«Подтвердить код»** (`POST /api/v1/setup/claim-token`: constant-time comparison, 5 attempts per minute per IP), then **"Войти через Steam"**. The code earns the browser a ten-minute `__Host-setup-claim` cookie that the first Steam OpenID callback on a fresh panel spends, once, to assign the Owner role to that Steam account (`claimFirstOwner` in `apps/api/src/lib/first-owner.ts`). A Steam login without the code lands on `/setup?error=setup_token_required` with no session and no role. All subsequent logins skip the claim, and the code is ignored once an Owner exists. With `PANEL_SETUP_TOKEN` blank the web claim is disabled (`503 setup_token_not_configured`); use `mint:owner-session` below.
+**First login becomes Owner, but only with the setup code.** Read `PANEL_SETUP_TOKEN` from the deployment's `.env` (`.env.stand` on the stand; `infrastructure/operations/bootstrap.sh` and `infrastructure/operations/deploy-stand.sh` generate it and say where it is). Open `https://${APP_DOMAIN}/setup`, enter the code and click **«Подтвердить код»** (`POST /api/v1/setup/claim-token`: constant-time comparison, 5 attempts per minute per IP), then **"Войти через Steam"**. The code earns the browser a ten-minute `__Host-setup-claim` cookie that the first Steam OpenID callback on a fresh panel spends, once, to assign the Owner role to that Steam account (`claimFirstOwner` in `apps/api/src/lib/first-owner.ts`). A Steam login without the code lands on `/setup?error=setup_token_required` with no session and no role. All subsequent logins skip the claim, and the code is ignored once an Owner exists. With `PANEL_SETUP_TOKEN` blank the web claim is disabled (`503 setup_token_not_configured`); use `mint:owner-session` below.
 
 After the Owner session is created, the dashboard layout checks `GET /api/v1/setup/status`. If `setup_completed=false`, the browser is redirected to `/setup`. Enter the organization/community name and submit; `POST /api/v1/setup/complete` stores it and marks setup complete. A completed panel redirects `/setup` back to `/`.
 
@@ -58,13 +58,13 @@ It atomically creates or updates the player, assigns the system Owner role witho
 ## Verifying the install
 
 ```bash
-sg panel -c 'bash scripts/verify-bridge.sh'   # smoke-tests the bridge and its allowlists
+sg panel -c 'bash infrastructure/operations/verify-bridge.sh'   # smoke-tests the bridge and its allowlists
 curl -sk https://${APP_DOMAIN}/health         # {"status":"ok"}
 docker compose exec api wget -qO- http://localhost:3000/ready   # {"status":"ok","checks":{...}} — not proxied by Caddy
 curl -skI https://${APP_DOMAIN}/api/docs       # API docs UI responds
 ```
 
-`scripts/verify-bridge.sh` calls `ping`, `host_info`, `host_metrics`, `process_info` and `container_inspect` (each must succeed) and three allowlist probes (`file_read` of `/etc/shadow`, `file_atomic_write` outside the permitted roots, `container_run` with a non-allowlisted image) that must each be refused with `forbidden`; any other response exits non-zero, and a refused probe's body is never printed.
+`infrastructure/operations/verify-bridge.sh` calls `ping`, `host_info`, `host_metrics`, `process_info` and `container_inspect` (each must succeed) and three allowlist probes (`file_read` of `/etc/shadow`, `file_atomic_write` outside the permitted roots, `container_run` with a non-allowlisted image) that must each be refused with `forbidden`; any other response exits non-zero, and a refused probe's body is never printed.
 
 ## First Squad server
 

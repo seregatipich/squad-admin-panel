@@ -1,11 +1,11 @@
-# The dev stand: the services of docker/compose.base.yml, plus what only the
+# The dev stand: the services of infrastructure/docker/compose.base.yml, plus what only the
 # stand has. Nothing is built here: the panel services run the release images
 # the deploy workflow built on this host (API_IMAGE, WEB_IMAGE, WORKERS_IMAGE,
-# CADDY_IMAGE). scripts/deploy-stand.sh records the running release in
+# CADDY_IMAGE). infrastructure/operations/deploy-stand.sh records the running release in
 # .release.env, so every compose command on the host reads both env files
 # (Compose 2.17+ merges them; .release.env wins):
 #
-#   docker compose --env-file .env.stand --env-file .release.env -f docker/compose.stand.yml ps
+#   docker compose --env-file .env.stand --env-file .release.env -f infrastructure/docker/compose.stand.yml ps
 #
 # The host-built images at the bottom are different: their short names would
 # resolve to somebody else's Docker Hub image, so they are never pulled — the
@@ -17,12 +17,12 @@ name: squad-admin-panel
 
 # Docker secrets. The stand's secrets reach the containers as files under
 # /run/secrets (bind mounts of ${PANEL_SECRETS_DIR}/<name>, written from
-# .env.stand by scripts/deploy-stand.sh) and are named by NAME_FILE variables,
+# .env.stand by infrastructure/operations/deploy-stand.sh) and are named by NAME_FILE variables,
 # so none of them is part of the rendered compose environment or of
 # `docker inspect`. The api and worker images export NAME from NAME_FILE before
-# they start (docker/load-secrets-entrypoint.sh); postgres reads
+# they start (infrastructure/docker/load-secrets-entrypoint.sh); postgres reads
 # POSTGRES_PASSWORD_FILE itself; redis reads its passwords in its `sh -c`
-# command. `!reset null` drops the inline NAME that docker/compose.base.yml
+# command. `!reset null` drops the inline NAME that infrastructure/docker/compose.base.yml
 # (which an install still uses) defines. Docker bind-mounts the files as they
 # are, so they carry mode 0640 and the panel group, and every reader runs with
 # the panel group as primary group or has a capability that overrides the mode.
@@ -91,7 +91,7 @@ services:
     # deploy sees a recreated api healthy as soon as it listens; after
     # `start_period` (or the first success) the probe drops to the steady-state
     # `interval`. start_interval needs Docker Engine 25+, which
-    # scripts/deploy-stand.sh checks before it touches anything.
+    # infrastructure/operations/deploy-stand.sh checks before it touches anything.
     healthcheck:
       start_interval: 1s
 
@@ -117,7 +117,7 @@ services:
     ports:
       - '443:443'
     environment:
-      # docker/Caddyfile serves its `stand` sites: DNS-01 certificates through
+      # infrastructure/caddy/Caddyfile serves its `stand` sites: DNS-01 certificates through
       # DuckDNS, which only the stand's Caddy image can answer.
       CADDY_PROFILE: stand
       # Let's Encrypt rejects contact addresses on the reserved example.com
@@ -127,7 +127,7 @@ services:
       # The site the stand serves; it lives in the host's .env.stand.
       APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN_is_required}
       DUCKDNS_TOKEN: ${DUCKDNS_TOKEN:?DUCKDNS_TOKEN_is_required}
-      # Hash of docker/Caddyfile, from .release.env. Compose cannot see a
+      # Hash of infrastructure/caddy/Caddyfile, from .release.env. Compose cannot see a
       # bind-mounted file change, and a single-file mount keeps showing the
       # replaced inode after rsync, so a Caddyfile edit must recreate caddy.
       CADDYFILE_SHA: ${CADDYFILE_SHA:-}
@@ -381,20 +381,20 @@ services:
     pull_policy: never
 
   # The host bridge's backup RPCs run it through this file
-  # (PANEL_COMPOSE_FILE=docker/compose.stand.yml, see
-  # scripts/install-host-bridge.sh). The image is host-built like the ones
+  # (PANEL_COMPOSE_FILE=infrastructure/docker/compose.stand.yml, see
+  # infrastructure/operations/install-host-bridge.sh). The image is host-built like the ones
   # above, so it is never pulled.
   backup:
     extends: { file: compose.base.yml, service: backup }
     pull_policy: never
     environment:
-      # No well-known default. Unlike docker/compose.yml this is not `:?`:
+      # No well-known default. Unlike infrastructure/docker/compose.yml this is not `:?`:
       # every stand deploy interpolates this file, and a stand without backups
       # configured must still deploy. restic itself refuses an empty password,
       # so an unset one fails the backup, never encrypts with a public secret.
       RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
 
-# Written by scripts/deploy-stand.sh from .env.stand into PANEL_SECRETS_DIR (a
+# Written by infrastructure/operations/deploy-stand.sh from .env.stand into PANEL_SECRETS_DIR (a
 # directory outside the synced tree, mode 0700); the path comes from
 # .release.env. A missing file fails `up` before any container is created.
 secrets:
@@ -423,7 +423,7 @@ secrets:
   redis_sidecar_password:
     file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/redis_sidecar_password
 
-# The five networks of docker/compose.base.yml: only the services listed there
+# The five networks of infrastructure/docker/compose.base.yml: only the services listed there
 # are attached to each. `app` and `data` are internal (no route out).
 networks:
   edge: {}
@@ -443,7 +443,7 @@ volumes:
   caddy_config:
   # Bound under DATA_DIR like an install: the host bridge archives expiring
   # server logs into ${DATA_DIR}/backup-dump (PANEL_BACKUP_DUMP_ROOT) and
-  # scripts/restore.sh reads the restored dump.rdb from there.
+  # infrastructure/operations/restore.sh reads the restored dump.rdb from there.
   backup_repo:
     driver: local
     driver_opts: { type: none, o: bind, device: '${DATA_DIR}/backup-repo' }

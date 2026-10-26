@@ -11,7 +11,7 @@ describe('rebuild confirmation, ordering, and stop-on-failure behavior', () => {
     env: NodeJS.ProcessEnv;
     log: string;
   } {
-    const { root, script } = copyScript('scripts/rebuild.sh');
+    const { root, script } = copyScript('infrastructure/operations/rebuild.sh');
     for (const subdirectory of [
       'postgres18',
       'redis',

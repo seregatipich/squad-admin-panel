@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploy one release to the dev stand. Runs ON the stand host from the app
-# directory, with .env.stand present. scripts/deploy-release.sh calls it
-# for every push to dev, scripts/rollback-stand.sh for a rollback. Idempotent:
+# directory, with .env.stand present. infrastructure/operations/deploy-release.sh calls it
+# for every push to dev, infrastructure/operations/rollback-stand.sh for a rollback. Idempotent:
 # safe to re-run.
 #
 # Nothing is built or pulled here. The deploy workflow builds the api, web,
@@ -36,11 +36,11 @@
 #   written from .env.stand into SECRETS_DIR (mode 0700, outside the synced
 #   tree; files 0640 in the panel group), and the directory and a hash of the
 #   files are recorded in the release file. Compose mounts them under
-#   /run/secrets (docker/compose.stand.yml); a changed secret changes the hash,
+#   /run/secrets (infrastructure/docker/compose.stand.yml); a changed secret changes the hash,
 #   which recreates the services that mount it.
 # - The api runs as uid 1000 only on a host whose bridge keeps the rnsquadjs
 #   tree writable for the panel group (API_UID, see api_uid below); otherwise
-#   it stays uid 0 until the operator re-runs scripts/install-host-bridge.sh.
+#   it stays uid 0 until the operator re-runs infrastructure/operations/install-host-bridge.sh.
 #
 # Once something differs, and before any container is touched, the one-shots
 # media-permissions and rnsquadjs-permissions bring the media volume and the
@@ -73,10 +73,10 @@ BRIDGE_TMPFILES="${BRIDGE_TMPFILES:-/etc/tmpfiles.d/panel-host-bridge.conf}"
 KEPT_BACKUPS=5
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
 MIGRATE_LOCK_TIMEOUT_MS="${MIGRATE_LOCK_TIMEOUT_MS:-10000}"
-COMPOSE_FILE="docker/compose.stand.yml"
+COMPOSE_FILE="infrastructure/docker/compose.stand.yml"
 # The service definitions COMPOSE_FILE extends; part of the configuration too.
-COMPOSE_BASE_FILE="docker/compose.base.yml"
-CADDYFILE="docker/Caddyfile"
+COMPOSE_BASE_FILE="infrastructure/docker/compose.base.yml"
+CADDYFILE="infrastructure/caddy/Caddyfile"
 ENV_FILE=".env.stand"
 RELEASE_FILE=".release.env"
 PREVIOUS_FILE=".release.prev.env"
@@ -106,7 +106,7 @@ app_domain="${app_domain//[\"\']/}"
 if [[ ! "$app_domain" =~ ^[A-Za-z0-9.-]+$ ]]; then
   fatal "APP_DOMAIN in $APP_DIR/$ENV_FILE must be the stand's host name (got '${app_domain}')"
 fi
-# docker/compose.stand.yml refuses to start without these; fail here with a
+# infrastructure/docker/compose.stand.yml refuses to start without these; fail here with a
 # clear message before any container is touched.
 for required in ACME_EMAIL DUCKDNS_TOKEN; do
   value="$(sed -n "s/^${required}=//p" "$ENV_FILE" | tail -n 1)"
@@ -202,7 +202,7 @@ if ! grep -qE '^JOURNAL_GID=.+' "$ENV_FILE"; then
   set_missing_env_value JOURNAL_GID "$journal_gid"
 fi
 
-# The least-privilege database login is required (docker/compose.base.yml): the
+# The least-privilege database login is required (infrastructure/docker/compose.base.yml): the
 # migrator provisions it, and every service but the schema owner's connects as
 # it. A .env.stand from before gets the default name and a generated password
 # once; existing values are never rotated.
@@ -218,7 +218,7 @@ env_value() {
 
 panel_gid="$(env_value PANEL_GID)"
 [[ "$panel_gid" =~ ^[0-9]+$ ]] ||
-  fatal "PANEL_GID in $APP_DIR/$ENV_FILE must be the numeric gid of the host's panel group (got '${panel_gid}'); scripts/install-host-bridge.sh writes it to .env"
+  fatal "PANEL_GID in $APP_DIR/$ENV_FILE must be the numeric gid of the host's panel group (got '${panel_gid}'); infrastructure/operations/install-host-bridge.sh writes it to .env"
 [[ "$SECRETS_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] ||
   fatal "SECRETS_DIR must be an absolute path of plain characters (got '${SECRETS_DIR}')"
 
@@ -242,7 +242,7 @@ write_secret() {
   chmod 0640 "$target"
 }
 
-# The secrets mounted by docker/compose.stand.yml, built from .env.stand. The
+# The secrets mounted by infrastructure/docker/compose.stand.yml, built from .env.stand. The
 # URLs embed the passwords verbatim, as compose used to (so they are URL-safe).
 for required in POSTGRES_PASSWORD APP_ENCRYPTION_KEY SESSION_SECRET; do
   [[ -n "$(env_value "$required")" ]] || fatal "$required in $APP_DIR/$ENV_FILE must be set (see .env.example)"
@@ -277,16 +277,16 @@ secrets_sha="$(
 # before the services that use it are recreated.
 db_role_sha="$(printf '%s:%s' "$db_user" "$db_password" | sha256sum | cut -d' ' -f1)"
 
-# The api runs as uid 1000 (docker/compose.base.yml) once the host's bridge
+# The api runs as uid 1000 (infrastructure/docker/compose.base.yml) once the host's bridge
 # keeps the sidecar config tree /run/squad-panel/rnsquadjs at root:panel 0770
 # across reboots, which its tmpfiles.d snippet says. A host that still has the
 # older snippet (root:root 0755) would lose the api's sidecar config writes
 # after a reboot, so the api stays uid 0 there until the operator re-runs
-# `sudo scripts/install-host-bridge.sh` (this deploy cannot: it has no root).
+# `sudo infrastructure/operations/install-host-bridge.sh` (this deploy cannot: it has no root).
 api_uid=1000
 if ! grep -qE '^d /run/squad-panel/rnsquadjs 0770 root panel( |$)' "$BRIDGE_TMPFILES" 2>/dev/null; then
   api_uid=0
-  echo "warning: $BRIDGE_TMPFILES does not keep /run/squad-panel/rnsquadjs at root:panel 0770: the api stays uid 0 until the host runs 'sudo scripts/install-host-bridge.sh' from this checkout" >&2
+  echo "warning: $BRIDGE_TMPFILES does not keep /run/squad-panel/rnsquadjs at root:panel 0770: the api stays uid 0 until the host runs 'sudo infrastructure/operations/install-host-bridge.sh' from this checkout" >&2
 fi
 
 # Prints KEY's value from a release file, or nothing. The files are data this
@@ -319,7 +319,7 @@ compose_config_sha="$(cat "$COMPOSE_FILE" "$COMPOSE_BASE_FILE" "$ENV_FILE" | sha
 
 trap 'rm -f "$NEXT_FILE"' EXIT
 {
-  echo "# Release running on the stand host, written by scripts/deploy-stand.sh. Compose reads it after .env.stand."
+  echo "# Release running on the stand host, written by infrastructure/operations/deploy-stand.sh. Compose reads it after .env.stand."
   echo "RELEASE_SHA=$RELEASE_SHA"
   echo "APP_VERSION=$app_version"
   for key in "${IMAGE_KEYS[@]}"; do echo "$key=${!key}"; done
@@ -350,7 +350,7 @@ if [[ ! "$compose_version" =~ ^([0-9]+)\.([0-9]+) ]] ||
   fatal "Docker Compose 2.17+ is required to merge $ENV_FILE and $RELEASE_FILE (found '${compose_version:-none}')"
 fi
 
-# docker/compose.stand.yml sets `start_interval` on the api and web
+# infrastructure/docker/compose.stand.yml sets `start_interval` on the api and web
 # healthchecks, which an engine older than 25 makes Compose refuse for the
 # whole file.
 engine_version="$(docker version --format '{{.Server.Version}}' 2>/dev/null || true)"
@@ -423,14 +423,14 @@ for i in "${!IMAGE_KEYS[@]}"; do
   echo "==> ${IMAGE_NAMES[$i]}: ${!key}"
 done
 
-# docker/compose.stand.yml hands the secrets over as NAME_FILE variables, which
+# infrastructure/docker/compose.stand.yml hands the secrets over as NAME_FILE variables, which
 # only the images' entrypoint turns into NAME. A release built before that (a
 # rollback to the previous release, which keeps this compose file) would start
 # without a database URL and crash every service, so refuse it here.
 for key in API_IMAGE WORKERS_IMAGE; do
   entrypoint="$(docker image inspect --format '{{json .Config.Entrypoint}}' "${!key}" 2>/dev/null || true)"
   [[ "$entrypoint" == *load-secrets* ]] ||
-    fatal "${!key} does not start through /usr/local/bin/load-secrets, which docker/compose.stand.yml needs to read the stand's Docker secrets; redeploy the older commit with 'gh workflow run deploy.yml --ref dev -f sha=<sha>' (it brings that commit's own compose file) instead of rolling back to it here"
+    fatal "${!key} does not start through /usr/local/bin/load-secrets, which infrastructure/docker/compose.stand.yml needs to read the stand's Docker secrets; redeploy the older commit with 'gh workflow run deploy.yml --ref dev -f sha=<sha>' (it brings that commit's own compose file) instead of rolling back to it here"
 done
 
 # The two one-shots also run on every `up` (the api waits for them); running

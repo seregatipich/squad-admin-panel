@@ -12,7 +12,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const SOURCE_ROOTS = ['apps', 'packages', 'docker/rnsquadjs/plugins', 'scripts'];
+const SOURCE_ROOTS = ['apps', 'packages', 'infrastructure/docker/rnsquadjs/plugins', 'scripts'];
 const SKIPPED_DIRECTORIES = new Set([
   'node_modules',
   'dist',
@@ -90,7 +90,7 @@ function variablesRead(): Map<string, string> {
 }
 
 /** Directories whose files may consume a variable: code, compose files, Dockerfiles and scripts. */
-const CONSUMER_ROOTS = ['apps', 'packages', 'docker', 'scripts'];
+const CONSUMER_ROOTS = ['apps', 'packages', 'infrastructure', 'scripts'];
 const CONSUMER_FILE =
   /\.(ts|tsx|mjs|go|sh|ya?ml)$|(?:^|\/)(?:Dockerfile[\w.]*|[\w.]*\.Dockerfile|Caddyfile[\w.]*)$/;
 const NOT_CONSUMER_DIRECTORIES = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage']);

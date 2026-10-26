@@ -2,11 +2,11 @@
 # on its own: each deployment's compose file pulls every service in with
 # `extends` and adds only what genuinely differs.
 #
-#   docker/compose.yml        an install (scripts/bootstrap.sh): builds the
+#   infrastructure/docker/compose.yml        an install (infrastructure/operations/bootstrap.sh): builds the
 #                             panel images here, runs the migrator on `up`,
 #                             publishes ports chosen through *_PORT variables
 #                             and keeps every data volume under DATA_DIR.
-#   docker/compose.stand.yml  the dev stand (scripts/deploy-stand.sh): runs
+#   infrastructure/docker/compose.stand.yml  the dev stand (infrastructure/operations/deploy-stand.sh): runs
 #                             the release images recorded in .release.env,
 #                             runs the migrator only from the deploy, and
 #                             serves TLS through DuckDNS.
@@ -67,7 +67,7 @@ x-worker: &worker
   <<: [*hardening, *worker-limits]
   restart: unless-stopped
   # Primary group = the panel group for every worker: the secret files of the
-  # stand (docker/compose.stand.yml) are group-readable by it, and the bridge
+  # stand (infrastructure/docker/compose.stand.yml) are group-readable by it, and the bridge
   # clients below need it anyway. The panel group grants nothing else here: the
   # bridge socket directory is mounted only into the bridge clients.
   user: "1000:${PANEL_GID:-987}"
@@ -114,7 +114,7 @@ services:
     # web and api. No route to postgres or redis.
     networks: [edge, app]
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
     # Caddy answers plain HTTP on :80 inside the container with the redirect
@@ -228,7 +228,7 @@ services:
     # image's `node`) wherever the host runs the bridge that keeps the rnsquadjs
     # tree root:panel 0770 across a reboot (apps/bridge/deploy/
     # panel-host-bridge.tmpfiles.conf, installed by install-host-bridge.sh).
-    # scripts/deploy-stand.sh sets API_UID=0 on a stand host that still has the
+    # infrastructure/operations/deploy-stand.sh sets API_UID=0 on a stand host that still has the
     # older snippet (root:root 0755), where a non-root api could not write the
     # sidecar config; see docs/operations/deployment.md#running-the-api-without-root.
     # It writes the rnsquadjs tree (group panel, 0770) and the media volume
@@ -399,7 +399,7 @@ services:
   # restore, or rebuild.sh). Idempotent, and it touches only entries that are off.
   # Owners stay as they are, so a release whose services run as uid 0 still
   # owns everything it wrote and keeps working after a rollback. It exits once
-  # done, so scripts/deploy-stand.sh does not wait for it to become healthy.
+  # done, so infrastructure/operations/deploy-stand.sh does not wait for it to become healthy.
   media-permissions:
     restart: 'no'
     <<: *hardening
@@ -475,7 +475,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
     # Reads the host journal (root:systemd-journal 0640) as the node user
     # (x-worker) through the host's systemd-journal group, whose GID
-    # install-host-bridge.sh (an install's .env) or scripts/deploy-stand.sh
+    # install-host-bridge.sh (an install's .env) or infrastructure/operations/deploy-stand.sh
     # (.env.stand) writes as JOURNAL_GID. With a wrong GID journalctl does not
     # fail, it silently reads nothing. No bridge access, so group_add is fine
     # here.
@@ -625,7 +625,7 @@ services:
     stop_grace_period: 30s
     # The entrypoint starts as root, fixes the ownership of /data and drops to
     # the redis user (CHOWN, SETUID, SETGID). DAC_OVERRIDE is for the root
-    # one-off containers of this service that scripts/restore.sh runs against
+    # one-off containers of this service that infrastructure/operations/restore.sh runs against
     # /data, which the redis user owns: without it they cannot move the live
     # dataset aside ("Permission denied"). The server writes only /data and /tmp.
     cap_drop: ['ALL']
@@ -672,11 +672,11 @@ services:
 
   # The bridge launches one rnsquadjs sidecar per cutover server with
   # `--pull never`, so the tag MUST already exist locally. Context is the repo
-  # root (not this directory) because the Dockerfile COPYs `docker/rnsquadjs/...`.
+  # root (not this directory) because the Dockerfile COPYs `infrastructure/docker/rnsquadjs/...`.
   rnsquadjs-image:
     build:
-      context: ..
-      dockerfile: docker/rnsquadjs.Dockerfile
+      context: ../..
+      dockerfile: infrastructure/docker/rnsquadjs.Dockerfile
     image: squad-panel/rnsquadjs:latest
     profiles: ['images']
     command: ['/bin/true']
@@ -687,15 +687,15 @@ services:
   # (via the base image, which evals them in bash) before each snapshot:
   # pg_dump writes a custom-format Postgres dump and redis-cli fetches the
   # Redis RDB into the backup_dump volume, then restic backs up /data. Logical
-  # dumps restore cleanly into a fresh stack (see scripts/restore.sh), which a
+  # dumps restore cleanly into a fresh stack (see infrastructure/operations/restore.sh), which a
   # snapshot of live WAL/AOF files cannot guarantee — that is the point of #14.
   # The host bridge's backup RPCs run it through the deployment's compose file
-  # (PANEL_COMPOSE_FILE, see scripts/install-host-bridge.sh). RESTIC_PASSWORD
+  # (PANEL_COMPOSE_FILE, see infrastructure/operations/install-host-bridge.sh). RESTIC_PASSWORD
   # is set per deployment.
   backup:
     build:
-      context: ..
-      dockerfile: docker/restic.Dockerfile
+      context: ../..
+      dockerfile: infrastructure/docker/restic.Dockerfile
     image: squad-panel/restic:latest
     restart: unless-stopped
     security_opt: ['no-new-privileges:true']
@@ -728,7 +728,7 @@ services:
       # never sees. See "Backup" in docs/operations/deployment.md for what is
       # left out on purpose (servers/saved among it).
       RESTIC_BACKUP_SOURCES: /data /media /servers/configs
-      # docker/backup-check.sh: weekly `restic check --read-data-subset` after a
+      # infrastructure/docker/backup-check.sh: weekly `restic check --read-data-subset` after a
       # successful snapshot; a failed check fails the run and the healthcheck.
       BACKUP_CHECK_WEEKDAY: ${BACKUP_CHECK_WEEKDAY:-7}
       BACKUP_CHECK_READ_DATA_SUBSET: ${BACKUP_CHECK_READ_DATA_SUBSET:-5%}

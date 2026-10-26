@@ -71,7 +71,7 @@ RUN --mount=type=cache,id=squad-web-turbo,target=/turbo-cache,sharing=locked \
 # no-new-privileges.
 FROM node:26-bookworm-slim@sha256:3ffc19ea878019d9e9ae8971732ad4a03cda44f167107173174b60ed7c65bed3 AS runtime
 # Spared by the panel's docker prune (--filter label!=panel.preserve=true) so the
-# previous release stays loaded for scripts/rollback-stand.sh.
+# previous release stays loaded for infrastructure/operations/rollback-stand.sh.
 LABEL panel.preserve=true
 ENV NODE_ENV=production
 ENV PORT=3000
