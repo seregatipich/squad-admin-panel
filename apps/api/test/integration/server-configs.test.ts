@@ -520,7 +520,7 @@ describe('PUT /api/v1/servers/:id/configs/:name gates reload on hot_reload (CFG-
         method: 'PUT',
         url: `/api/v1/servers/${id}/configs/LayerRotation.cfg`,
         headers: { cookie },
-        payload: { content: 'Yehorivka RAAS v1' },
+        payload: { content: 'Yehorivka_RAAS_v1' },
       });
       expect(resp.statusCode).toBe(200);
       const body = resp.json<{ reload: { applied: boolean; reason?: string } }>();

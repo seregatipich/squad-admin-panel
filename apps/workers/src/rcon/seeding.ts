@@ -3,7 +3,7 @@
  *
  * A server is considered "seeding" when its player count is below a
  * configurable `live_at` threshold, or when its current layer is a
- * dedicated seed layer (e.g. "Sumari Seed v1"). A hysteresis band around
+ * dedicated seed layer (e.g. "Sumari_Seed_v1"). A hysteresis band around
  * `live_at` prevents the state from flapping when the player count
  * oscillates right at the boundary.
  *

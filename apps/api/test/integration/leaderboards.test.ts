@@ -657,8 +657,9 @@ describeIfDb('leaderboard and dossier agree on seed rounds (#272)', () => {
     ] as const) {
       await h.db.execute(sql`
         WITH round AS (
-          INSERT INTO matches (server_id, started_at, is_seed)
-          VALUES (${SERVER_A}::uuid, ${startedAt}::timestamptz, ${isSeed})
+          INSERT INTO matches (server_id, started_at, ended_at, is_seed)
+          VALUES (${SERVER_A}::uuid, ${startedAt}::timestamptz,
+                  ${startedAt}::timestamptz + interval '1 minute', ${isSeed})
           RETURNING id
         )
         INSERT INTO match_players (match_id, player_id, joined_at, play_seconds, kills, deaths)

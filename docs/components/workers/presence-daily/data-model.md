@@ -13,6 +13,8 @@ Every function runs its writes in one transaction (`sql.begin`), so a failure le
 
 ## Tables read
 
+`server_queue_daily` (written by worker-rcon, #273) feeds `server_daily_stats.avg_queue`; `queue_seconds` of `player_daily_presence` stays 0 because no session has mode `queue`.
+
 `player_sessions` (sessions older than 2 days are skipped unless still open), `matches`, `chat_messages`, `combat_events`, `moderation_actions`, `players`, `servers`, `role_squad_permissions`, `player_daily_presence`.
 
 ## `player_daily_presence` row

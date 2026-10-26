@@ -42,10 +42,15 @@ export const matches = pgTable(
     index('matches_open_idx')
       .on(table.serverId, table.startedAt.desc())
       .where(sql`ended_at IS NULL`),
+    // At most one live round per server (#186): a round whose end was lost can no longer stay open
+    // next to its successor.
+    uniqueIndex('matches_one_open_per_server_key')
+      .on(table.serverId)
+      .where(sql`ended_at IS NULL`),
     check('matches_winner_enum', sql`winner IN ('team1','team2','draw')`),
     check(
       'matches_end_reason_enum',
-      sql`end_reason IN ('ended','server_crashed','server_restarted')`,
+      sql`end_reason IN ('ended','server_crashed','server_restarted','log_lost')`,
     ),
   ],
 );

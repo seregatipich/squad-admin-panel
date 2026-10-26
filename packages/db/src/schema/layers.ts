@@ -8,7 +8,7 @@ export const LAYER_GAMEMODES = [
   'RAAS',
   'AAS',
   'Invasion',
-  'TC',
+  'TerritoryControl',
   'Skirmish',
   'Destruction',
   'Insurgency',
@@ -32,6 +32,10 @@ export interface LayerTeams {
 /**
  * layers: catalog of RCON-addressable Squad layers used by the current/next-map widget and
  * the manual «set next map» / «change map» actions.
+ *
+ * `name` is the raw Squad layer id (`Kohat_RAAS_v2`) the game prints and accepts in
+ * `AdminChangeLayer` / `AdminSetNextLayer` and `LayerRotation.cfg`; `map`, `gamemode` and `version`
+ * carry the human-readable parts (docs/components/api/layers.md).
  */
 export const layers = pgTable('layers', {
   id: uuid('id').primaryKey().notNull(),

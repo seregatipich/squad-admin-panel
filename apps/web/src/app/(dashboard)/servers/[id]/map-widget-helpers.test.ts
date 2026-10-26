@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { canSubmitLayer, filterLayers, formatMatchElapsed } from './map-widget-helpers';
+import {
+  canSubmitLayer,
+  describeMapSide,
+  filterLayers,
+  formatMatchElapsed,
+  layerLabel,
+} from './map-widget-helpers';
 
 describe('formatMatchElapsed', () => {
   const started = '2026-07-14T10:00:00.000Z';
@@ -52,11 +58,42 @@ describe('canSubmitLayer', () => {
   });
 });
 
+describe('layerLabel', () => {
+  it('joins map, gamemode and version, never the id', () => {
+    expect(
+      layerLabel({ name: 'Kohat_RAAS_v2', map: 'Kohat', gamemode: 'RAAS', version: 'v2' }),
+    ).toBe('Kohat RAAS v2');
+  });
+});
+
+describe('describeMapSide', () => {
+  it('reads a catalog layer like the picker and shows the Squad id underneath', () => {
+    expect(
+      describeMapSide({
+        layer: 'Kohat_RAAS_v2',
+        map: 'Kohat',
+        gamemode: 'RAAS',
+        version: 'v2',
+      }),
+    ).toEqual({ title: 'Kohat RAAS v2', detail: 'Kohat_RAAS_v2' });
+  });
+
+  it('falls back to the raw id with the known map and gamemode for a layer the catalog lacks', () => {
+    expect(
+      describeMapSide({ layer: 'Mystery_RAAS_v1', map: null, gamemode: 'RAAS', version: null }),
+    ).toEqual({ title: 'Mystery_RAAS_v1', detail: '— · RAAS' });
+    expect(describeMapSide({ layer: 'Mystery_RAAS_v1', map: null, gamemode: null })).toEqual({
+      title: 'Mystery_RAAS_v1',
+      detail: '—',
+    });
+  });
+});
+
 describe('filterLayers', () => {
   const rows = [
-    { name: 'Yehorivka RAAS v11' },
-    { name: "Fool's Road AAS v1" },
-    { name: 'Narva Skirmish v1' },
+    { name: 'Yehorivka_RAAS_v1', map: 'Yehorivka', gamemode: 'RAAS', version: 'v1' },
+    { name: 'FoolsRoad_AAS_v1', map: "Fool's Road", gamemode: 'AAS', version: 'v1' },
+    { name: 'Narva_Skirmish_v1', map: 'Narva', gamemode: 'Skirmish', version: 'v1' },
   ];
 
   it('returns every row for an empty/whitespace query', () => {
@@ -64,10 +101,16 @@ describe('filterLayers', () => {
     expect(filterLayers(rows, '   ')).toEqual(rows);
   });
 
-  it('matches case-insensitively on a substring', () => {
+  it('matches case-insensitively on a substring of the label', () => {
     expect(filterLayers(rows, 'yehorivka')).toEqual([rows[0]]);
     expect(filterLayers(rows, 'RAAS')).toEqual([rows[0]]);
     expect(filterLayers(rows, "fool's")).toEqual([rows[1]]);
+    expect(filterLayers(rows, 'narva skirmish')).toEqual([rows[2]]);
+  });
+
+  it('matches a substring of the layer id as well', () => {
+    expect(filterLayers(rows, 'foolsroad_aas')).toEqual([rows[1]]);
+    expect(filterLayers(rows, '_v1')).toEqual(rows);
   });
 
   it('returns an empty array when nothing matches', () => {

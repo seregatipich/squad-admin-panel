@@ -89,12 +89,25 @@ describe('parseAutomationAction', () => {
     expect(parseAutomationAction('rcon_command', { command, args }).success).toBe(false);
   });
 
+  it.each(['AdminChangeLayer', 'AdminSetNextLayer'])(
+    'rejects %s with a layer argument that is not a Squad layer id (#260)',
+    (command) => {
+      const spaced = 'Yehorivka_RAAS_v1'.replaceAll('_', ' ');
+      for (const layer of [spaced, "Fool'sRoad_AAS_v1", 'Kohat.RAAS', 'Kohat_RAAS_v2;x']) {
+        expect(
+          parseAutomationAction('rcon_command', { command, args: [layer] }).success,
+          layer,
+        ).toBe(false);
+      }
+    },
+  );
+
   it.each([
     ['AdminBroadcast', ['hello']],
     ['AdminEndMatch', []],
     ['AdminReloadServerConfig', []],
-    ['AdminChangeLayer', ['Yehorivka RAAS v11']],
-    ['AdminSetNextLayer', ['Yehorivka RAAS v11']],
+    ['AdminChangeLayer', ['Yehorivka_RAAS_v1']],
+    ['AdminSetNextLayer', ['JensensRange_ADF-PLAAGF']],
     ['AdminWarn', ['76561198000000001', 'stop']],
     ['AdminKick', ['76561198000000001', 'afk']],
     ['AdminBan', ['76561198000000001', '0', 'cheating']],

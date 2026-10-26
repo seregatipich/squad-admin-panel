@@ -132,6 +132,22 @@ describe('VehicleDestroyDetector (#193)', () => {
     expect(run([prefixed('Occupant')])).toEqual([]);
   });
 
+  it('reads the SquadTS 2025-02-13 pair, whose TakeDamage line also carries the ASQVehicleSeat:: prefix', () => {
+    const seatPrefixedHit = seatHit(1, HELI, '960.000000').replace(
+      '[DedicatedServer]',
+      '[DedicatedServer]ASQVehicleSeat::',
+    );
+    const seatPrefixedHealth = crewedHit(1, 'Pilot Name', '960.00', '-130.00').replace(
+      '[DedicatedServer]',
+      '[DedicatedServer]ASQVehicleSeat::',
+    );
+
+    const events = run([seatPrefixedHit, seatPrefixedHealth]);
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ victimVehicle: 'BP_UH60_TLF_PKM', damage: 960 });
+  });
+
   it('ignores a crewed hit whose seat hit is missing, stale or has another damage', () => {
     expect(run([crewedHit(1, 'Pilot Name', '960.00', '-130.00')])).toEqual([]);
     expect(
@@ -140,6 +156,32 @@ describe('VehicleDestroyDetector (#193)', () => {
     expect(
       run([seatHit(1, HELI, '100.000000'), crewedHit(1, 'Pilot Name', '960.00', '-130.00')]),
     ).toEqual([]);
+  });
+
+  it('finds the hull among the seat hits of one tick, whichever order they come in', () => {
+    const hull = 'BP_M60T_Desert_C_2147476056';
+    const turret = 'BP_M60T_Turret_Desert_C_2147476046';
+    const hullFirst = [
+      seatHit(1, hull, '750.910339'),
+      seatHit(1, turret, '7509.103027'),
+      crewedHit(1, 'Driver Name', '750.91', '-313.74'),
+    ];
+    const turretFirst = [
+      seatHit(1, turret, '7509.103027'),
+      seatHit(1, hull, '750.910339'),
+      crewedHit(1, 'Driver Name', '750.91', '-313.74'),
+    ];
+
+    expect(run(hullFirst).map((event) => event.victimVehicle)).toEqual(['BP_M60T_Desert']);
+    expect(run(turretFirst).map((event) => event.victimVehicle)).toEqual(['BP_M60T_Desert']);
+  });
+
+  it('does not read the TakeDamage() line a burning wreck prints', () => {
+    // Production line of squad-layer-manager `destruction.models.test.ts` (2026-09-28): wrecks are
+    // actors of their own and log through TakeDamage(), not TraceAndMessageClient().
+    const wreck = `${at(1)}TakeDamage(): Loach_Destroyed_CAS_C_2147364155: 250.00 damage taken by causer BP_Mortarround4_C_2147330919 instigator nullptr health remaining 0.00`;
+
+    expect(run([wreck])).toEqual([]);
   });
 
   it('does not report a vehicle after clear() when the next hit shows it was already a wreck', () => {
