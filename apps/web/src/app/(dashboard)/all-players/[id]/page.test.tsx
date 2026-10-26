@@ -321,6 +321,20 @@ describe('player profile page', () => {
     expect(within(header).getByText('52%')).toBeTruthy();
   });
 
+  it('puts the moderation buttons first and the name and avatar last in the header', async () => {
+    stubFetch();
+    await renderPage();
+    const header = screen.getByRole('banner');
+    const link = within(header).getByRole('link', { name: /CurrentNick/ });
+    const firstButton = within(header).getAllByRole('button')[0] as HTMLElement;
+    const avatar = within(header).getByTestId('player-avatar');
+    expect(
+      firstButton.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(link.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(header.firstElementChild?.contains(firstButton)).toBe(true);
+  });
+
   it('renders dashes for match stats the viewer may not see', async () => {
     stubFetch({ dossierStatus: 403 });
     await renderPage();
