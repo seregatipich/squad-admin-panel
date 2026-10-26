@@ -5,7 +5,7 @@ Operator plan for correcting rows that older `worker-log-ingest` releases wrote 
 | Issue | Defect | Fixed in code | Repaired here |
 |---|---|---|---|
 | #191 | each round produced a zero-second "ghost" `matches` row holding the layer and a real row with `layer = NULL` | state-line dedupe in `LogIngestor` | step A |
-| #186 | rounds left open forever; combat events attached to them | bounded close of an unknown start; combat lookup no longer falls through to an older open row | step B |
+| #186 | rounds left open forever; combat events attached to them | bounded close of an unknown start; combat lookup no longer falls through to an older open row; one open round per server (index); `log_lost` sweep | step B (rounds: the `matches_one_open_per_server` migration; events: by hand) |
 | #195 (a) | self hits flagged as teamkills | store guard (earlier), every reader | step C |
 | #184 | kills credited to the victim's pawn class | wound-to-death resolution in `LogIngestor` | step D |
 | #267 | players created named `BP_PlayerController_C_<n>` from `Wound()`/`Die()` attackers | `nameForNewPlayer` in `combat/store.ts` | step G |
@@ -66,52 +66,38 @@ DELETE FROM matches WHERE id IN (SELECT ghost_id FROM ghost_pairs);
 
 ## B. Close the rounds whose end was lost (#186)
 
-For every open round that has a successor, the end is the first `match.ended` / `server.crashed` / `server.stopped` event between the two starts, else the successor's start, with the matching `end_reason`. The combat events that were attached to the open row after its real end are detached (`match_uuid = NULL`); they belong to no round, or to the successor, which the next recompute decides.
+Two parts: the rounds are closed by the release itself, the combat events they captured are detached by hand.
+
+**Rounds (automatic, nothing to run).** The `matches_one_open_per_server` migration (see [migrations.md](./migrations.md)) closes every open `matches` row that has a successor on the same server, before it builds the partial unique index that allows one open round per server. The end is the first `match.ended` / `server.crashed` / `server.stopped` event between the two starts, else the successor's start, with the matching `end_reason` (`ended`, `server_crashed`, `server_restarted`), no winner and `duration_seconds` from that end. The newest round of a server is never touched by the migration, so a live round survives the deploy; if its log feed is dead, `worker-log-ingest` closes it as `log_lost` at the last log evidence once the log has been silent for `MATCH_LOG_SILENCE_HOURS` (24 h by default), within the first sweep after the deploy. Both are idempotent: a closed round is never selected again. Dry run of the migration's rule on the stand (read-only):
 
 ```sql
-CREATE TEMP TABLE open_plan ON COMMIT DROP AS
-WITH open_rows AS (
-  SELECT m.id, m.server_id, m.started_at,
-         (SELECT min(x.started_at) FROM matches x
-           WHERE x.server_id = m.server_id AND x.started_at > m.started_at) AS next_start
-  FROM matches m WHERE m.ended_at IS NULL
-)
-SELECT o.id, o.started_at, o.next_start, ev.kind AS evidence_kind,
-       least(ev.occurred_at, o.next_start) AS new_ended_at,
-       CASE ev.kind WHEN 'match.ended' THEN 'ended'
-                    WHEN 'server.crashed' THEN 'server_crashed'
-                    ELSE 'server_restarted' END AS new_end_reason
-FROM open_rows o
-LEFT JOIN LATERAL (
-  SELECT e.kind, e.occurred_at FROM events e
-   WHERE e.server_id = o.server_id
-     AND e.kind IN ('match.ended', 'server.crashed', 'server.stopped')
-     AND e.occurred_at > o.started_at AND e.occurred_at < o.next_start
-   ORDER BY e.occurred_at LIMIT 1) ev ON true
-WHERE o.next_start IS NOT NULL;
-
-SELECT id, started_at, new_ended_at, new_end_reason FROM open_plan ORDER BY started_at;   -- dry run on the stand: expect 5
-
-UPDATE combat_events c SET match_uuid = NULL
-  FROM open_plan p WHERE c.match_uuid = p.id AND c.occurred_at > p.new_ended_at;   -- stand: expect 2289
-
-UPDATE matches m
-   SET ended_at = p.new_ended_at, end_reason = p.new_end_reason, winner = NULL,
-       duration_seconds = floor(extract(epoch FROM p.new_ended_at - m.started_at))::int
-  FROM open_plan p WHERE m.id = p.id AND m.ended_at IS NULL;
-
-SELECT count(*) FILTER (WHERE duration_seconds = 0) AS zero_second,
-       count(*) FILTER (WHERE ended_at IS NULL) AS still_open,
-       count(*) FILTER (WHERE duration_seconds < 0) AS negative_duration,
-       count(*) FILTER (WHERE layer IS NULL) AS layer_null
-  FROM matches;
-
-ROLLBACK;  -- COMMIT after steps A and B printed the expected counts
+SELECT m.id, m.started_at,
+       (SELECT min(x.started_at) FROM matches x
+         WHERE x.server_id = m.server_id AND x.started_at > m.started_at) AS next_start
+  FROM matches m WHERE m.ended_at IS NULL ORDER BY m.started_at;   -- stand: 6 rows, 5 with a successor
 ```
 
-Expected after A and B on the stand data of #191 / #186: `zero_second` 7 (the orphan ghosts), `still_open` 1, `negative_duration` 0, `layer_null` only for rounds that never had a `Bringing World` line. Rehearsal: the open round with a successor was closed at the successor's start as `server_restarted`; the zero-second orphan stayed; one open round without successor remained.
+**Combat events (by hand, after the migration and step A).** Events that a round captured after its end are detached (`match_uuid = NULL`): they belong to no round, or to the successor, which the next recompute decides. The rule is general and re-runnable: an event may not lie after the end of the round it points at.
 
-**The open round with no successor** (the log feed died; one row on the stand) is not closed by this plan. Its end is unknown, and the honest value needs an owner decision: either `server_restarted` at the last log-derived event of the server (`SELECT max(occurred_at) FROM events WHERE server_id = ...`), or a new `end_reason` value such as `log_lost` (a relaxing change of the `matches_end_reason_enum` CHECK, safe for the previous release). Never `now()`.
+```sql
+BEGIN;
+SELECT count(*) AS attached_after_end
+  FROM combat_events c JOIN matches m ON m.id = c.match_uuid
+ WHERE m.ended_at IS NOT NULL AND c.occurred_at > m.ended_at;   -- stand: expect 2289
+
+UPDATE combat_events c SET match_uuid = NULL
+  FROM matches m
+ WHERE c.match_uuid = m.id AND m.ended_at IS NOT NULL AND c.occurred_at > m.ended_at;   -- same count
+
+SELECT count(*) FILTER (WHERE ended_at IS NULL) AS still_open,
+       count(*) FILTER (WHERE duration_seconds < 0) AS negative_duration
+  FROM matches;
+SELECT server_id FROM matches WHERE ended_at IS NULL GROUP BY 1 HAVING count(*) > 1;   -- no rows
+
+ROLLBACK;  -- COMMIT after the counts match the dry run on the restored copy
+```
+
+Expected on the stand data of #186: `attached_after_end` 2289, then 0 on a second run; `still_open` at most 1 per server (the last round, until the sweep closes it as `log_lost`); `negative_duration` 0. Rehearsal (synthetic rows): the dry run counted the events past a round's end, the update detached exactly those, a second run changed 0 rows, and events inside the window kept their match.
 
 ## C. Self hits flagged as teamkills (#195 a)
 
@@ -254,5 +240,15 @@ ROLLBACK;
 `eos_normalized` repeats `normalizePlayerName` for a hex id (leading digits are stripped, so `0002aaaa…` normalizes to `aaaa…`). Rollback: the `players` and `player_name_history` rows from the dump taken above. Rehearsal: on synthetic rows in a throwaway Postgres 18, a renamed player with a stale controller history row, a player with only the controller row and a normal player: the stale row was deleted, the second player got its EOS id as name in `players` and in the history, the normal player was untouched, both final counts were 0, and `ROLLBACK` restored the original rows. The counts 49, 189 and 49 are the figures the issue read from the stand database; the statement was not run there.
 
 ## Verify and roll back
+
+After steps A and B on the stand data of #191 / #186 the check below must print `zero_second` 7 (the orphan ghosts), `still_open` at most one per server, `negative_duration` 0 and `layer_null` only for rounds that never had a `Bringing World` line:
+
+```sql
+SELECT count(*) FILTER (WHERE duration_seconds = 0) AS zero_second,
+       count(*) FILTER (WHERE ended_at IS NULL) AS still_open,
+       count(*) FILTER (WHERE duration_seconds < 0) AS negative_duration,
+       count(*) FILTER (WHERE layer IS NULL) AS layer_null
+  FROM matches;
+```
 
 After the commit, run the read-only queries of #186 (open rows, servers with more than one open round, events attached after the successor started) and #191 (zero-second rows, rows without a layer): the counts must match the figures in this document. Roll back from the dumps taken above: `players` and `player_name_history` for step G, `matches` from `matches-before-repair.sql` (truncate the affected rows first), `combat_events` columns from the CSV.

@@ -189,6 +189,7 @@ beforeAll(async () => {
     .values({
       serverId: SERVER_A,
       startedAt: new Date('2026-07-03T12:00:00Z'),
+      endedAt: new Date('2026-07-03T13:00:00Z'),
       winner: 'team1',
       isSeed: true,
     })
