@@ -31,7 +31,12 @@ import { persistIsNewEvent } from './event-store.js';
 import { ExternalBanCache } from './external-ban/cache.js';
 import { GeoIpProvider } from './geoip/provider.js';
 import { TailManager, type TailWanted } from './manager.js';
-import { closeLogLostMatches, parseLogSilenceMs, scheduleLogLostSweep } from './match/log-lost.js';
+import {
+  closeLogLostMatches,
+  LogFeedMonitor,
+  parseLogSilenceMs,
+  scheduleLogLostSweep,
+} from './match/log-lost.js';
 import { DEFAULT_SEED_ONLINE_THRESHOLD, handleMatchCommand } from './match/store.js';
 import { handleMatchClose } from './match-roster/store.js';
 import { LogIngestor } from './parser/ingest.js';
@@ -132,10 +137,12 @@ function setup({
   // with chat for ids), so a damage line does not repeat the same lookups.
   const combatLookups = new CombatLookups({ playerIds });
   // A round whose log feed died is never closed by a later round (#186): close it as `log_lost`
-  // once the server's log has been silent for MATCH_LOG_SILENCE_HOURS.
+  // once the server's log feed has been silent for MATCH_LOG_SILENCE_HOURS. Every tail reports the
+  // lines it delivers to `logFeed`, so a quiet server whose log still flows keeps its round.
   const logSilenceMs = parseLogSilenceMs(process.env.MATCH_LOG_SILENCE_HOURS);
+  const logFeed = new LogFeedMonitor();
   const stopLogLostSweep = scheduleLogLostSweep({
-    sweep: () => closeLogLostMatches(db, { silenceMs: logSilenceMs }),
+    sweep: () => closeLogLostMatches(db, { silenceMs: logSilenceMs, feed: logFeed }),
     log,
     onClosed: (closed) => {
       for (const { serverId } of closed) combatLookups.invalidateMatch(serverId);
@@ -170,6 +177,7 @@ function setup({
   const manager = new TailManager((wanted, onDead) => {
     const { serverId, beaconPort } = wanted;
     log.info({ serverId, beaconPort, source: wanted.source.kind }, 'attaching log tail');
+    logFeed.attach(serverId);
     let matchChain: Promise<void> = Promise.resolve();
     // Serialized like matchChain: two duplicate !report lines
     // handled concurrently would otherwise race the dedup read-then-write
@@ -320,6 +328,7 @@ function setup({
     });
     const onLine = (line: string) => {
       const events = ingestor.ingest(line);
+      if (ingestor.lastLineAt) logFeed.recordLine(serverId, ingestor.lastLineAt);
       for (const e of events) {
         // Replayed lines (tail re-read after a restart or reconnect) persist
         // as `false`; enforcement is for new events only.

@@ -148,3 +148,23 @@ describe('LogIngestor – player connect/disconnect flow', () => {
     expect(events).toHaveLength(0);
   });
 });
+
+describe('LogIngestor – lastLineAt (feed liveness, #186)', () => {
+  it('follows the timestamp of every well-formed line, including lines that yield no event', () => {
+    const ing = new LogIngestor({ serverId: SERVER_ID, beaconPort: 15000 });
+    expect(ing.lastLineAt).toBeNull();
+
+    ing.ingest('[2026.04.23-11.30.00:250][0]LogSomething: Random noise that matches nothing');
+
+    expect(ing.lastLineAt?.toISOString()).toBe('2026-04-23T11:30:00.250Z');
+  });
+
+  it('is not moved by a line without the timestamp prefix', () => {
+    const ing = new LogIngestor({ serverId: SERVER_ID, beaconPort: 15000 });
+    ing.ingest('[2026.04.23-11.30.00:250][0]LogSomething: Random noise that matches nothing');
+
+    ing.ingest('[garbled line without the timestamp and category prefix');
+
+    expect(ing.lastLineAt?.toISOString()).toBe('2026-04-23T11:30:00.250Z');
+  });
+});

@@ -5,7 +5,7 @@ Operator plan for correcting rows that older `worker-log-ingest` releases wrote 
 | Issue | Defect | Fixed in code | Repaired here |
 |---|---|---|---|
 | #191 | each round produced a zero-second "ghost" `matches` row holding the layer and a real row with `layer = NULL` | state-line dedupe in `LogIngestor` | step A |
-| #186 | rounds left open forever; combat events attached to them | bounded close of an unknown start; combat lookup no longer falls through to an older open row; one open round per server (index); `log_lost` sweep | step B (rounds: migration 0167; events: by hand) |
+| #186 | rounds left open forever; combat events attached to them | bounded close of an unknown start; combat lookup no longer falls through to an older open row; one open round per server (index); `log_lost` sweep | step B (rounds: the `matches_one_open_per_server` migration; events: by hand) |
 | #195 (a) | self hits flagged as teamkills | store guard (earlier), every reader | step C |
 | #184 | kills credited to the victim's pawn class | wound-to-death resolution in `LogIngestor` | step D |
 | #267 | players created named `BP_PlayerController_C_<n>` from `Wound()`/`Die()` attackers | `nameForNewPlayer` in `combat/store.ts` | step G |
@@ -68,7 +68,7 @@ DELETE FROM matches WHERE id IN (SELECT ghost_id FROM ghost_pairs);
 
 Two parts: the rounds are closed by the release itself, the combat events they captured are detached by hand.
 
-**Rounds (automatic, nothing to run).** Migration `0167_matches_one_open_per_server` closes every open `matches` row that has a successor on the same server, before it builds the partial unique index that allows one open round per server. The end is the first `match.ended` / `server.crashed` / `server.stopped` event between the two starts, else the successor's start, with the matching `end_reason` (`ended`, `server_crashed`, `server_restarted`), no winner and `duration_seconds` from that end. The newest round of a server is never touched by the migration, so a live round survives the deploy; if its log feed is dead, `worker-log-ingest` closes it as `log_lost` at the last log evidence once the log has been silent for `MATCH_LOG_SILENCE_HOURS` (24 h by default), within the first sweep after the deploy. Both are idempotent: a closed round is never selected again. Dry run of the migration's rule on the stand (read-only):
+**Rounds (automatic, nothing to run).** The `matches_one_open_per_server` migration (see [migrations.md](./migrations.md)) closes every open `matches` row that has a successor on the same server, before it builds the partial unique index that allows one open round per server. The end is the first `match.ended` / `server.crashed` / `server.stopped` event between the two starts, else the successor's start, with the matching `end_reason` (`ended`, `server_crashed`, `server_restarted`), no winner and `duration_seconds` from that end. The newest round of a server is never touched by the migration, so a live round survives the deploy; if its log feed is dead, `worker-log-ingest` closes it as `log_lost` at the last log evidence once the log has been silent for `MATCH_LOG_SILENCE_HOURS` (24 h by default), within the first sweep after the deploy. Both are idempotent: a closed round is never selected again. Dry run of the migration's rule on the stand (read-only):
 
 ```sql
 SELECT m.id, m.started_at,

@@ -82,6 +82,12 @@ export class LogIngestor {
   // patterns.test.ts), so a transition is applied only when it changes the state.
   // Reset on a new world and on a server exit, where the sequence starts over.
   private matchState: string | null = null;
+  /**
+   * The timestamp the newest well-formed line carried, whatever the line said (noise included).
+   * It is the line's own time, not the time it was read, so a re-read of old lines after a
+   * reconnect does not look like a live feed.
+   */
+  lastLineAt: Date | null = null;
 
   constructor(params: {
     serverId: string;
@@ -110,6 +116,7 @@ export class LogIngestor {
 
   ingest(line: string): EventEnvelope[] {
     const parsed = parseLine(line);
+    if (parsed) this.lastLineAt = parsed.ts;
     if (parsed && isBenignNoise(parsed)) return [];
     const fatal = detectSquadFatal(line);
     if (fatal && this.onSquadFatal) {
