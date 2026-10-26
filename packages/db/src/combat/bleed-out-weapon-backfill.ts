@@ -90,7 +90,8 @@ class DryRunRollback extends Error {
  * resolved set, so no row version is written and no lock on a death row is taken.
  *
  * Idempotent: a changed row no longer carries a pawn class, so a second run finds nothing.
- * Retention-aware: months with no candidate are skipped, a hit in a dropped partition simply is not
+ * Retention-aware: the months from the first to the last candidate are planned (an empty one in
+ * between reports zeros, one outside is never visited), a hit in a dropped partition simply is not
  * found and the death stays on the raw cause (reported as `unresolved`), and the report names the
  * oldest retained rows so the deaths at the retention edge can be told apart.
  *

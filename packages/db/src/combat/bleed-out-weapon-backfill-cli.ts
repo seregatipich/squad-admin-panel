@@ -1,4 +1,4 @@
-import { appendFile, writeFile } from 'node:fs/promises';
+import { open, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import postgres from 'postgres';
@@ -83,6 +83,20 @@ async function createDumpFile(dumpPath: string): Promise<void> {
   }
 }
 
+/**
+ * Appends to the rollback file and flushes it to disk before returning, because the month commits
+ * right after: a crash of the machine must not leave a committed month without its record.
+ */
+async function appendDurably(dumpPath: string, text: string): Promise<void> {
+  const file = await open(dumpPath, 'a');
+  try {
+    await file.appendFile(text);
+    await file.sync();
+  } finally {
+    await file.close();
+  }
+}
+
 async function main(): Promise<void> {
   const url = process.env.DATABASE_URL;
   if (!url) {
@@ -104,7 +118,7 @@ async function main(): Promise<void> {
       ...(dumpPath
         ? {
             writeDump: (lines: string[]) =>
-              appendFile(dumpPath, lines.map((line) => `${line}\n`).join('')),
+              appendDurably(dumpPath, lines.map((line) => `${line}\n`).join('')),
           }
         : {}),
     });
