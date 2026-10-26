@@ -129,6 +129,8 @@ What the canary can and cannot detect, by what changes in the log:
 | The prefix changed outside `ASQVehicle*::` (`ASQSoldier::`) or the call renamed | no: the line looks like nothing the canary watches |
 | The format of the vehicle actor name (`BP_<class>_C_<n>`) changed | partly: the empty vehicles then look crewed and read as unresolved in `vehicle_crewed_hit` |
 
+The dossier resolves either form to a catalog vehicle: the blueprint table of [game-assets.md](../../web/game-assets.md#turret-pawns) lists the turret pawn classes whose hull is a catalog vehicle next to the hulls (#171), so the hull from the `Asset Name` and the turret pawn of the SquadJS form land on the same catalog id.
+
 ## Ban observations (#196)
 
 A server that pulls its ban list from a URL ([remote-lists.md](../../../operations/remote-lists.md)) applies remote bans in memory and writes nothing to `Bans.cfg`, so the game log is where the panel sees what the game did. Two lines are read, both captured on a Squad v10.6.2 Training server on 2026-10-17 (`src/parser/ban.ts`, ids replaced here):

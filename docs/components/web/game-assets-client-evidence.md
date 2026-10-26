@@ -663,7 +663,7 @@ Every engine id of `WEAPON_ALIASES`. A row names the icon and the evidence: the 
 
 ## Vehicle map icons
 
-For each `vehicle_catalog` row the blueprints that `resolveCatalogAssetId` maps to it (and, where the catalog id is not a prefix of the class name, the blueprints that carry the same display name: `BP_BFV*` is "M2A3 IFV", `BP_LAV2_Coyote*` the Coyote, `BP_M1126*` the Stryker, `BP_Ural_375_Logi_*` the Ural 375 logistics truck) name a `StaticUIData` asset in `UI/UIStaticDataAssets`; its `MapIcon` is the symbol the game draws. The base variant of each family is listed (armed or logistics variants carry another symbol). The full join of every vehicle blueprint to the catalog, with the same columns, is `vehicles.tsv` of the data export described in [game-assets.md](game-assets.md#reproducing-the-client-import).
+For each `vehicle_catalog` row the blueprints that the table `VEHICLE_BLUEPRINT_CATALOG_IDS` (`packages/shared-config/src/vehicle-blueprints.ts`, [rules](game-assets.md#vehicle-ids-and-vehicle_catalog)) maps to it name a `StaticUIData` asset in `UI/UIStaticDataAssets`; its `MapIcon` is the symbol the game draws. The base variant of each family is listed (armed or logistics variants carry another symbol). The full join of every vehicle blueprint to the catalog, with the same columns, is `vehicles.tsv` of the data export described in [game-assets.md](game-assets.md#reproducing-the-client-import).
 
 | Catalog id | Client blueprints | `StaticUIData` | `MapIcon` | Catalog class |
 |---|---|---|---|---|
@@ -679,19 +679,19 @@ For each `vehicle_catalog` row the blueprints that `resolveCatalogAssetId` maps 
 | `M2A3` | `BP_BFV`, `BP_BFV_Woodland` ("M2A3 IFV") | `IFVTrackedUIStaticData` | `map_trackedifv` | IFV |
 | `LAV25` | `BP_LAV25`, `BP_LAV25_Woodland` ("LAV-25A2 Armored Recon Vehicle") | `IFVUIStaticData` | `map_ifv` | IFV |
 | `M1126_CROWS_M2` | `BP_M1126`, `BP_M1126_Woodland` ("M1126 M2HB APC") | `APCUIStaticData` | `map_apc` | APC |
-| `MRAP_M2` | none: no blueprint resolves to this id | | | |
+| `MRAP_M2` | `BP_MATV`, `BP_MATV_Woodland`, `BP_MATV_USMC`, `BP_MATV_USMC_Woodland` ("M-ATV M2HB") | `JeepUIStaticData` | `map_jeep` | Recon |
 | `FV4034` | `BP_FV4034`, `BP_FV4034_Woodland` ("FV4034 MBT") | `TankUIStaticData` | `map_tank` | MBT |
 | `FV510` | `BP_FV510`, `BP_FV510_Woodland` ("FV510 IFV") | `IFVTrackedUIStaticData` | `map_trackedifv` | IFV |
 | `FV107` | `BP_FV107`, `BP_FV107_Woodland` ("FV107 CVR(T)") | `ReconTrackedUIStaticData` | `map_trackedrecon` | Recon |
 | `Coyote` | `BP_LAV2_Coyote`, `BP_LAV2_Coyote_Woodland`, `BP_LAV2_Coyote_CRF` ("Coyote Reconnaissance Vehicle") | `ReconUIStaticData` | `map_wheeledrecon` | Recon |
 | `Ural375` | `BP_Ural_375_Logi_INS`, `BP_Ural_375_Logi_MIL` ("Ural 375 Logistics Truck") | `TruckLogisticsUIStaticData` | `map_truck_logistics` | Logi |
-| `Logi_Truck` | none: no blueprint resolves to this id | | | |
-| `Technical_DShK` | `BP_Technical_Dshk_INS` ("Technical DShK") | `JeepUIStaticData` | `map_jeep` | Transport |
+| `Logi_Truck` | `BP_WPMC_Util_Black_Logi`, `BP_US_Util_Woodland_Logi_CRF`, `BP_US_Util_Desert_Logi`, `BP_US_Util_USMC_Desert_Logi` and 2 more ("M939 Logistics Truck") | `TruckLogisticsUIStaticData` | `map_truck_logistics` | Logi |
+| `Technical_DShK` | `BP_Technical_Dshk_INS`, `BP_Technical2Seater_Generic`, `BP_Technical2Seater_White_Dshk` ("Technical DShK") | `JeepUIStaticData` | `map_jeep` | Transport |
 | `MI8` | `BP_MI8`, `BP_MI8_VDV`, `BP_MI8_AFU` ("MI-8MTV-5") | `HelicopterTransportUIStaticData` | `map_transporthelo` | Heli |
 | `UH60` | `BP_UH60_AUS`, `BP_UH60`, `BP_UH60_TLF_PKM` ("UH-60M") | `HelicopterTransportUIStaticData` | `map_transporthelo` | Heli |
 | `RHIB` | `BP_RHIB_AGS17` ("RHIB AGS-17") | `BoatTurretUIStaticData` | `map_boat_openturret` | Boat |
 
-`MTLB_VMK`: the blueprints of the MT-LB name no `StaticUIData` (the default comes from the native class), so the tracked symbol `map_trackedapc` rests on the vehicle type: all `ESQVehicleType::APCTracked` blueprints that name a `StaticUIData` use `APCTrackedUIStaticData`, `APCLOGITrackedUIStaticData` or a variant of it. `Logi_Truck` has no counterpart in the client (logistics trucks are per faction), `Ural375` is `BP_Ural_375_Logi_*` (the catalog id has no underscore, so the prefix rule misses it), `MRAP_M2` ("M-ATV (M2)") matches both `BP_MATV` (`map_jeep`) and `BP_MATV_CROWS` (`map_jeep_turret`), so the catalog class symbol stays and no entry is added.
+`MTLB_VMK`: the blueprints of the MT-LB name no `StaticUIData` (the default comes from the native class), so the tracked symbol `map_trackedapc` rests on the vehicle type: all `ESQVehicleType::APCTracked` blueprints that name a `StaticUIData` use `APCTrackedUIStaticData`, `APCLOGITrackedUIStaticData` or a variant of it. `Logi_Truck` is every blueprint whose display name ends in "Logistics Truck" (the logistics trucks are per faction: `BP_Kamaz_5350_Logi`, `BP_Kraz_6322_Logi`, `BP_US_Util_*_Logi`, ...) except the Ural 375 ones, which are `Ural375` (`BP_Ural_375_Logi_*`, the catalog id has no underscore). `MRAP_M2` ("M-ATV (M2)") is both `BP_MATV*` "M-ATV M2HB" (`map_jeep`) and "M-ATV M2HB CROWS" (`map_jeep_turret`), so the catalog class symbol stays and no per-vehicle entry is added (`BP_MATV_CROWS_M240*` carry the display name "M-ATV M2HB CROWS" but fire the M240: they are not in `MRAP_M2`); `M1126_CROWS_M2` is the "M1126 M2HB APC" (no blueprint says CROWS). `RHIB` is every `BP_RHIB_*` blueprint, which includes `BP_RHIB_Logistics` and `BP_RHIB_Transport`: a boat stays a boat, only its symbol differs (`map_boat_logistics`, `map_boat`, `map_boat_openturret`).
 
 `map_jet_su25` and `map_jet_tornado` have no texture in build `26005399` (the client has `map_jet_a10` only); no catalog class uses them, they are kept unchanged.
 

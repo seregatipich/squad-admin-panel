@@ -71,18 +71,15 @@ cross_counts = collections.Counter(l.split('|')[4].strip() for l in cross)
 # ---- vehicles
 veh = list(csv.DictReader(open(EXPORT + 'vehicles.tsv'), delimiter='\t'))
 CATALOG = {'BTR82A': 'IFV', 'BTR80': 'APC', 'MTLB_VMK': 'APC', 'Tigr_RWS': 'Recon', 'T72B3': 'MBT', 'T62': 'MBT', 'BMP1': 'IFV', 'BMP2': 'IFV', 'M1A2': 'MBT', 'M2A3': 'IFV', 'LAV25': 'IFV', 'M1126_CROWS_M2': 'APC', 'MRAP_M2': 'Recon', 'FV4034': 'MBT', 'FV510': 'IFV', 'FV107': 'Recon', 'Coyote': 'Recon', 'Ural375': 'Logi', 'Logi_Truck': 'Logi', 'Technical_DShK': 'Transport', 'MI8': 'Heli', 'UH60': 'Heli', 'RHIB': 'Boat'}
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from vehicle_blueprints import catalog_id_of  # the table of packages/shared-config/src/vehicle-blueprints.ts
 ev = collections.defaultdict(list)
 for v in veh:
-    k = v['catalog_key']
-    ev[k].append(v)
+    ev[catalog_id_of(v['blueprint_class'], v['display_name'], v['vehicle_type'])].append(v)
 # keep the base variants: exclude blueprints whose display name differs from the most common one (armed variants)
 veh_lines = []
 for cid in CATALOG:
     vs = ev.get(cid, [])
-    if cid == 'M2A3': vs = [v for v in veh if v['blueprint_class'] in ('BP_BFV', 'BP_BFV_Woodland')]
-    if cid == 'Coyote': vs = [v for v in veh if v['blueprint_class'].startswith('BP_LAV2_Coyote')]
-    if cid == 'M1126_CROWS_M2': vs = [v for v in veh if v['blueprint_class'] in ('BP_M1126', 'BP_M1126_Woodland')]
-    if cid == 'Ural375': vs = [v for v in veh if v['blueprint_class'].startswith('BP_Ural_375_Logi')]
     if not vs: veh_lines.append(f"| `{cid}` | none: no blueprint resolves to this id | | | |"); continue
     names = collections.Counter(v['display_name'] for v in vs)
     main = names.most_common(1)[0][0]
@@ -167,13 +164,13 @@ Every engine id of `WEAPON_ALIASES`. A row names the icon and the evidence: the 
 
 ## Vehicle map icons
 
-For each `vehicle_catalog` row the blueprints that `resolveCatalogAssetId` maps to it (and, where the catalog id is not a prefix of the class name, the blueprints that carry the same display name: `BP_BFV*` is "M2A3 IFV", `BP_LAV2_Coyote*` the Coyote, `BP_M1126*` the Stryker) name a `StaticUIData` asset in `UI/UIStaticDataAssets`; its `MapIcon` is the symbol the game draws. The base variant of each family is listed (armed or logistics variants carry another symbol). The full join of every vehicle blueprint to the catalog, with the same columns, is `vehicles.tsv` of the data export described in [game-assets.md](game-assets.md#reproducing-the-client-import).
+For each `vehicle_catalog` row the blueprints that the table `VEHICLE_BLUEPRINT_CATALOG_IDS` (`packages/shared-config/src/vehicle-blueprints.ts`, [rules](game-assets.md#vehicle-ids-and-vehicle_catalog)) maps to it name a `StaticUIData` asset in `UI/UIStaticDataAssets`; its `MapIcon` is the symbol the game draws. The base variant of each family is listed (armed or logistics variants carry another symbol). The full join of every vehicle blueprint to the catalog, with the same columns, is `vehicles.tsv` of the data export described in [game-assets.md](game-assets.md#reproducing-the-client-import).
 
 | Catalog id | Client blueprints | `StaticUIData` | `MapIcon` | Catalog class |
 |---|---|---|---|---|
 """ + '\n'.join(veh_lines) + f"""
 
-`MTLB_VMK`: the blueprints of the MT-LB name no `StaticUIData` (the default comes from the native class), so the tracked symbol `map_trackedapc` rests on the vehicle type: all `ESQVehicleType::APCTracked` blueprints that name a `StaticUIData` use `APCTrackedUIStaticData`, `APCLOGITrackedUIStaticData` or a variant of it. `Logi_Truck` has no counterpart in the client (logistics trucks are per faction), `Ural375` is `BP_Ural_375_Logi_*` (the catalog id has no underscore, so the prefix rule misses it), `MRAP_M2` ("M-ATV (M2)") matches both `BP_MATV` (`map_jeep`) and `BP_MATV_CROWS` (`map_jeep_turret`), so the catalog class symbol stays and no entry is added.
+`MTLB_VMK`: the blueprints of the MT-LB name no `StaticUIData` (the default comes from the native class), so the tracked symbol `map_trackedapc` rests on the vehicle type: all `ESQVehicleType::APCTracked` blueprints that name a `StaticUIData` use `APCTrackedUIStaticData`, `APCLOGITrackedUIStaticData` or a variant of it. `Logi_Truck` is every blueprint whose display name ends in "Logistics Truck" (the logistics trucks are per faction: `BP_Kamaz_5350_Logi`, `BP_Kraz_6322_Logi`, `BP_US_Util_*_Logi`, ...) except the Ural 375 ones, which are `Ural375` (`BP_Ural_375_Logi_*`, the catalog id has no underscore). `MRAP_M2` ("M-ATV (M2)") is both `BP_MATV*` "M-ATV M2HB" (`map_jeep`) and "M-ATV M2HB CROWS" (`map_jeep_turret`), so the catalog class symbol stays and no per-vehicle entry is added (`BP_MATV_CROWS_M240*` carry the display name "M-ATV M2HB CROWS" but fire the M240: they are not in `MRAP_M2`); `M1126_CROWS_M2` is the "M1126 M2HB APC" (no blueprint says CROWS). `RHIB` is every `BP_RHIB_*` blueprint, which includes `BP_RHIB_Logistics` and `BP_RHIB_Transport`: a boat stays a boat, only its symbol differs (`map_boat_logistics`, `map_boat`, `map_boat_openturret`).
 
 `map_jet_su25` and `map_jet_tornado` have no texture in build `26005399` (the client has `map_jet_a10` only); no catalog class uses them, they are kept unchanged.
 
