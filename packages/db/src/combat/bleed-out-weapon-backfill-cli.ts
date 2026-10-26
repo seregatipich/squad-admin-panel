@@ -9,6 +9,7 @@ import {
 
 const USAGE =
   'usage: combat:bleed-out-weapons [--from YYYY-MM] [--to YYYY-MM] [--apply --dump <file.csv>]';
+const DUMP_HEADER = 'id,occurred_at,old_weapon,new_weapon\n';
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /** The parsed flags of `pnpm db:combat-bleed-out-weapons`; `dumpPath` is where `--apply` records the old weapons. */
@@ -22,7 +23,9 @@ export interface BleedOutBackfillArgs
  *
  * @param argv - The arguments after the script name; a leading `--` is skipped.
  * @returns The requested months, whether to apply and the rollback file.
- * @throws Error naming an unknown argument, a month that is not `YYYY-MM`, or `--apply` without `--dump`.
+ * @throws Error naming an unknown argument, a month that is not `YYYY-MM`, `--apply` without
+ *   `--dump`, or `--dump` without `--apply` (a dry run writes no rollback record, and the file
+ *   would block the next `--apply --dump` with the same name).
  */
 export function parseBleedOutBackfillArgs(argv: readonly string[]): BleedOutBackfillArgs {
   const flags = argv[0] === '--' ? argv.slice(1) : argv;
@@ -48,6 +51,9 @@ export function parseBleedOutBackfillArgs(argv: readonly string[]): BleedOutBack
     }
   }
   if (args.apply && !args.dumpPath) throw new Error(`--apply needs --dump <file.csv>; ${USAGE}`);
+  if (args.dumpPath && !args.apply) {
+    throw new Error(`--dump is only written with --apply; a dry run changes nothing; ${USAGE}`);
+  }
   return args;
 }
 
@@ -64,6 +70,19 @@ export function resolveDumpPath(dumpPath: string, env: NodeJS.ProcessEnv = proce
   return resolve(env.INIT_CWD || process.cwd(), dumpPath);
 }
 
+/** Creates the rollback file with its header; exits with a message when the file already exists. */
+async function createDumpFile(dumpPath: string): Promise<void> {
+  try {
+    await writeFile(dumpPath, DUMP_HEADER, { mode: 0o600, flag: 'wx' });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    console.error(
+      `${dumpPath} already exists; use a new dump file for every run and keep them all`,
+    );
+    process.exit(1);
+  }
+}
+
 async function main(): Promise<void> {
   const url = process.env.DATABASE_URL;
   if (!url) {
@@ -74,24 +93,12 @@ async function main(): Promise<void> {
     process.argv.slice(2),
   );
   const dumpPath = requestedDumpPath ? resolveDumpPath(requestedDumpPath) : undefined;
-  if (dumpPath) {
-    try {
-      await writeFile(dumpPath, 'id,occurred_at,old_weapon,new_weapon\n', {
-        mode: 0o600,
-        flag: 'wx',
-      });
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
-        console.error(
-          `${dumpPath} already exists; use a new dump file for every run and keep them all`,
-        );
-        process.exit(1);
-      }
-      throw err;
-    }
-  }
   const sql = postgres(url, { max: 1, onnotice: () => undefined });
   try {
+    // The rollback file is created only once the database answers, so a failed connection leaves
+    // no file behind that would make the next attempt with the same name stop at `already exists`.
+    await sql`SELECT 1`;
+    if (dumpPath) await createDumpFile(dumpPath);
     const report = await backfillBleedOutWeapons(sql, {
       ...options,
       ...(dumpPath

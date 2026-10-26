@@ -29,6 +29,7 @@ describe('isPawnCause', () => {
 describe('classifyDeathCause', () => {
   const human = { eosId: ALICE_EOS, steamId64: ALICE_STEAM, name: 'BP_PlayerController_C_1' };
   const bot = { eosId: null, steamId64: null, name: 'SquidBotAIController_C_2145161476' };
+  const named = (name: string) => ({ eosId: null, steamId64: null, name });
 
   it.each([
     ['a resolved human attacker', human, 'BP_AK74M', true, 'player'],
@@ -36,8 +37,27 @@ describe('classifyDeathCause', () => {
     ['no attacker and the victim pawn as cause', null, 'BP_Soldier_RU_Medic', false, 'bleedout'],
     ['no attacker and a world cause', null, 'CPV_Burning', false, 'world'],
     ['an AI controller', bot, 'BP_Soldier_RU_Medic', false, 'ai'],
+    ['a bare AI controller token', named('AIController_C_7'), 'BP_AK74M', false, 'ai'],
   ] as const)('%s', (_label, attacker, cause, resolved, expected) => {
     expect(classifyDeathCause(attacker, cause, resolved)).toBe(expected);
+  });
+
+  // The rule is the token `AIController_C_<digits>` at the end of the name; step H of the repair
+  // document repeats it in SQL, and cause-kind-repair.test.ts runs both over the same names.
+  it.each([
+    ['a non-numeric id', 'SquidBotAIController_C_abc'],
+    ['no id at all', 'SquidBotAIController_C_'],
+    ['text after the id', 'SquidBotAIController_C_123_x'],
+    ['a digit followed by a letter', 'SquidBotAIController_C_12x'],
+    ['the word inside another token', 'Foo_AIControllerBar_C_5'],
+    ['the word in the middle of the name', 'AIController_C_5_Spectator'],
+    ['a player controller', 'BP_PlayerController_C_2130401015'],
+  ])('keeps an unresolved attacker with %s (%s) unknown', (_label, name) => {
+    expect(classifyDeathCause(named(name), 'BP_Soldier_RU_Medic', false)).toBe('unknown');
+  });
+
+  it('does not let the controller token override a resolved player', () => {
+    expect(classifyDeathCause(bot, 'BP_AK74M', true)).toBe('player');
   });
 });
 

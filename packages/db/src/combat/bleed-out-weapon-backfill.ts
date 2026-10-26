@@ -13,9 +13,9 @@ export interface BleedOutBackfillMonth {
   month: string;
   /** Deaths on a pawn class with an attacker row, before the run. */
   candidates: number;
-  /** Deaths resolved from `combat_events` alone (victim and attacker ids on both rows). */
+  /** Deaths with no `events` row, resolved from `combat_events` by victim and attacker id. */
   resolvedById: number;
-  /** Further deaths resolved through the victim name kept in `events.payload`. */
+  /** Deaths with an `events` row, resolved through the victim name kept in `events.payload`. */
   resolvedByName: number;
   /** Candidates that stay on the pawn class: no qualifying hit was found in the retained rows. */
   unresolved: number;
@@ -68,18 +68,23 @@ class DryRunRollback extends Error {
  * whenever a downed player died. The rule here is the one live ingest applies (`WoundTracker`):
  * the weapon of the last `wound` or `damage` by the same attacker on the same victim within
  * {@link BLEED_OUT_WINDOW_SECONDS} before the death, unless the victim was revived or died in
- * between. A `damage` line dealt after the victim was already downed (a `wound` of the victim
- * within the window before it, no revive or death since) is not the hit that downed the victim and
+ * between, or a round started or the server exited in between (live ingest forgets every wound at
+ * a new world and at a server exit; the stored rows that mark those points are the barriers). A
+ * `damage` line dealt after the victim was already downed (a `wound` of the victim
+ * within the window before it, no revive, death or barrier since) is not the hit that downed the victim and
  * is skipped. Only a death with an attacker row that still carries a pawn class is touched, a
  * self-inflicted one included (the weapon column names the cause; the aggregates keep excluding
  * self hits from kills and teamkills); every other column, `events` and the aggregates are left
  * alone (rebuild the aggregates afterwards with `pnpm db:dossier-reconcile`).
  *
- * Two passes per UTC month, each in the same transaction:
- * 1. by player id inside `combat_events`;
- * 2. by victim name through `events.payload`, for deaths the first pass could not resolve (the
- *    log names the victim by display name only, so a victim missing from the roster has a NULL
- *    `victim_player_id`). A row is changed by this pass only when every matching event agrees.
+ * Two passes per UTC month, each in the same transaction, and each death goes through exactly one:
+ * 1. by victim name through `events.payload` for a death that has an `events` row. The log names
+ *    the victim by display name only, which is the key live ingest uses, and `events` keeps every
+ *    line, also those stored without a victim id (roster lag). The `combat_events` death is linked
+ *    to its `events` row by server, timestamp, attacker, victim id and weapon, and a row is changed
+ *    only when every matching event agrees;
+ * 2. by player id inside `combat_events` for a death with no `events` row (a dropped partition).
+ *    A hit stored without a victim id is invisible to this pass.
  *
  * A dry run never updates `combat_events`: it counts the rows an apply would change from the
  * resolved set, so no row version is written and no lock on a death row is taken.
@@ -208,6 +213,106 @@ async function planAndApplyMonth(
     ) ON COMMIT DROP
   `;
 
+  // The points where live ingest forgets every wound: a new world (`Bringing World`) and a server
+  // exit. Only the exit and the starts of rounds are stored; a world change shows as the start of
+  // the next round, or as the end of a round that was still open (`server_restarted`).
+  await tx`
+    CREATE TEMP TABLE bleed_out_barriers ON COMMIT DROP AS
+    SELECT server_id, started_at AS at FROM matches
+    WHERE started_at >= ${monthStart}::timestamptz - make_interval(secs => ${2 * window})
+      AND started_at < ${nextMonthStart}::timestamptz
+    UNION
+    SELECT server_id, ended_at FROM matches
+    WHERE end_reason IN ('server_crashed', 'server_restarted')
+      AND ended_at >= ${monthStart}::timestamptz - make_interval(secs => ${2 * window})
+      AND ended_at < ${nextMonthStart}::timestamptz
+    UNION
+    SELECT server_id, occurred_at FROM events
+    WHERE kind IN ('match.started', 'server.stopped', 'server.crashed')
+      AND server_id IS NOT NULL
+      AND occurred_at >= ${monthStart}::timestamptz - make_interval(secs => ${2 * window})
+      AND occurred_at < ${nextMonthStart}::timestamptz
+  `;
+  await tx`CREATE INDEX ON bleed_out_barriers (server_id, at)`;
+
+  await tx`
+    CREATE TEMP TABLE bleed_out_lines ON COMMIT DROP AS
+    SELECT e.server_id, e.occurred_at, e.kind,
+           lower(regexp_replace(btrim(coalesce(e.payload->>'victim_name', e.payload->>'revived_name', '')),
+                                '\\s+', ' ', 'g')) AS victim_key,
+           e.payload->>'attacker_player_id' AS attacker_id,
+           e.payload->>'victim_player_id' AS victim_id,
+           e.payload->>'weapon' AS weapon
+    FROM events e
+    WHERE e.kind IN ('combat_wound', 'combat_damage', 'combat_death', 'combat_revive')
+      AND e.occurred_at >= ${monthStart}::timestamptz - make_interval(secs => ${2 * window})
+      AND e.occurred_at < ${nextMonthStart}::timestamptz
+  `;
+  await tx`CREATE INDEX ON bleed_out_lines (server_id, victim_key, occurred_at)`;
+
+  // The `events` row of each candidate death. It names the victim by display name, the key live
+  // ingest uses, and the events beside it include the rows stored without a victim id.
+  await tx`
+    CREATE TEMP TABLE bleed_out_links ON COMMIT DROP AS
+    SELECT c.id, c.occurred_at, c.weapon AS old_weapon,
+           d.server_id, d.victim_key, d.attacker_id
+    FROM bleed_out_candidates c
+    JOIN bleed_out_lines d
+      ON d.kind = 'combat_death'
+     AND d.server_id = c.server_id
+     AND d.occurred_at = c.occurred_at
+     AND d.attacker_id = c.attacker_player_id::text
+     AND d.victim_id IS NOT DISTINCT FROM c.victim_player_id::text
+     AND d.weapon = c.weapon
+    WHERE d.victim_key <> ''
+  `;
+
+  await tx`
+    INSERT INTO bleed_out_plan
+    SELECT d.id, d.occurred_at, d.old_weapon, h.weapon, 'name'
+    FROM bleed_out_links d
+    CROSS JOIN LATERAL (
+      SELECT w.weapon
+      FROM bleed_out_lines w
+      WHERE w.kind IN ('combat_wound', 'combat_damage')
+        AND w.server_id = d.server_id
+        AND w.victim_key = d.victim_key
+        AND w.attacker_id = d.attacker_id
+        AND w.occurred_at <= d.occurred_at
+        AND w.occurred_at >= d.occurred_at - make_interval(secs => ${window})
+        AND w.weapon IS NOT NULL AND w.weapon !~ ${PAWN_CAUSE}
+        AND NOT EXISTS (
+          SELECT 1 FROM bleed_out_lines x
+          WHERE x.server_id = d.server_id
+            AND x.victim_key = d.victim_key
+            AND x.kind IN ('combat_revive', 'combat_death')
+            AND x.occurred_at > w.occurred_at AND x.occurred_at < d.occurred_at)
+        AND NOT EXISTS (
+          SELECT 1 FROM bleed_out_barriers b
+          WHERE b.server_id = d.server_id AND b.at > w.occurred_at AND b.at < d.occurred_at)
+        AND (w.kind = 'combat_wound' OR NOT EXISTS (
+          SELECT 1 FROM bleed_out_lines k
+          WHERE k.kind = 'combat_wound'
+            AND k.server_id = d.server_id
+            AND k.victim_key = d.victim_key
+            AND k.occurred_at < w.occurred_at
+            AND k.occurred_at >= w.occurred_at - make_interval(secs => ${window})
+            AND NOT EXISTS (
+              SELECT 1 FROM bleed_out_lines y
+              WHERE y.server_id = d.server_id
+                AND y.victim_key = d.victim_key
+                AND y.kind IN ('combat_revive', 'combat_death')
+                AND y.occurred_at > k.occurred_at AND y.occurred_at < w.occurred_at)
+            AND NOT EXISTS (
+              SELECT 1 FROM bleed_out_barriers b
+              WHERE b.server_id = d.server_id AND b.at > k.occurred_at AND b.at < w.occurred_at)))
+      ORDER BY w.occurred_at DESC
+      LIMIT 1
+    ) h
+  `;
+
+  // Only a death without an events row is paired by player id: combat_events carries no row for a
+  // hit logged before the victim was in the roster, so this pass can miss the hit that decides.
   await tx`
     INSERT INTO bleed_out_plan
     SELECT d.id, d.occurred_at, d.weapon, h.weapon, 'id'
@@ -230,6 +335,9 @@ async function planAndApplyMonth(
             AND (x.occurred_at, x.id) > (w.occurred_at, w.id)
             AND (x.occurred_at, x.id) < (d.occurred_at, d.id)
             AND x.occurred_at >= w.occurred_at AND x.occurred_at <= d.occurred_at)
+        AND NOT EXISTS (
+          SELECT 1 FROM bleed_out_barriers b
+          WHERE b.server_id = d.server_id AND b.at > w.occurred_at AND b.at < d.occurred_at)
         AND (w.event_type = 'wound' OR NOT EXISTS (
           SELECT 1 FROM combat_events k
           WHERE k.event_type = 'wound'
@@ -244,76 +352,15 @@ async function planAndApplyMonth(
                 AND y.event_type IN ('revive', 'death')
                 AND (y.occurred_at, y.id) > (k.occurred_at, k.id)
                 AND (y.occurred_at, y.id) < (w.occurred_at, w.id)
-                AND y.occurred_at >= k.occurred_at AND y.occurred_at <= w.occurred_at)))
+                AND y.occurred_at >= k.occurred_at AND y.occurred_at <= w.occurred_at)
+            AND NOT EXISTS (
+              SELECT 1 FROM bleed_out_barriers b
+              WHERE b.server_id = d.server_id AND b.at > k.occurred_at AND b.at < w.occurred_at)))
       ORDER BY w.occurred_at DESC, w.id DESC
       LIMIT 1
     ) h
     WHERE d.victim_player_id IS NOT NULL
-  `;
-  const [{ count: resolvedById = 0 } = { count: 0 }] = await tx<{ count: number }[]>`
-    SELECT count(*)::int AS count FROM bleed_out_plan WHERE pass = 'id'
-  `;
-
-  await tx`
-    CREATE TEMP TABLE bleed_out_lines ON COMMIT DROP AS
-    SELECT e.server_id, e.occurred_at, e.kind,
-           lower(regexp_replace(btrim(coalesce(e.payload->>'victim_name', e.payload->>'revived_name', '')),
-                                '\\s+', ' ', 'g')) AS victim_key,
-           e.payload->>'attacker_player_id' AS attacker_id,
-           e.payload->>'victim_player_id' AS victim_id,
-           e.payload->>'weapon' AS weapon
-    FROM events e
-    WHERE e.kind IN ('combat_wound', 'combat_damage', 'combat_death', 'combat_revive')
-      AND e.occurred_at >= ${monthStart}::timestamptz - make_interval(secs => ${2 * window})
-      AND e.occurred_at < ${nextMonthStart}::timestamptz
-  `;
-  await tx`CREATE INDEX ON bleed_out_lines (server_id, victim_key, occurred_at)`;
-
-  await tx`
-    INSERT INTO bleed_out_plan
-    SELECT c.id, c.occurred_at, c.weapon, h.weapon, 'name'
-    FROM bleed_out_candidates c
-    JOIN bleed_out_lines d
-      ON d.kind = 'combat_death'
-     AND d.server_id = c.server_id
-     AND d.occurred_at = c.occurred_at
-     AND d.attacker_id = c.attacker_player_id::text
-     AND d.victim_id IS NOT DISTINCT FROM c.victim_player_id::text
-     AND d.weapon = c.weapon
-    CROSS JOIN LATERAL (
-      SELECT w.weapon
-      FROM bleed_out_lines w
-      WHERE w.kind IN ('combat_wound', 'combat_damage')
-        AND w.server_id = d.server_id
-        AND w.victim_key = d.victim_key
-        AND w.attacker_id = d.attacker_id
-        AND w.occurred_at <= d.occurred_at
-        AND w.occurred_at >= d.occurred_at - make_interval(secs => ${window})
-        AND w.weapon IS NOT NULL AND w.weapon !~ ${PAWN_CAUSE}
-        AND NOT EXISTS (
-          SELECT 1 FROM bleed_out_lines x
-          WHERE x.server_id = d.server_id
-            AND x.victim_key = d.victim_key
-            AND x.kind IN ('combat_revive', 'combat_death')
-            AND x.occurred_at > w.occurred_at AND x.occurred_at < d.occurred_at)
-        AND (w.kind = 'combat_wound' OR NOT EXISTS (
-          SELECT 1 FROM bleed_out_lines k
-          WHERE k.kind = 'combat_wound'
-            AND k.server_id = d.server_id
-            AND k.victim_key = d.victim_key
-            AND k.occurred_at < w.occurred_at
-            AND k.occurred_at >= w.occurred_at - make_interval(secs => ${window})
-            AND NOT EXISTS (
-              SELECT 1 FROM bleed_out_lines y
-              WHERE y.server_id = d.server_id
-                AND y.victim_key = d.victim_key
-                AND y.kind IN ('combat_revive', 'combat_death')
-                AND y.occurred_at > k.occurred_at AND y.occurred_at < w.occurred_at)))
-      ORDER BY w.occurred_at DESC
-      LIMIT 1
-    ) h
-    WHERE d.victim_key <> ''
-      AND NOT EXISTS (SELECT 1 FROM bleed_out_plan p WHERE p.id = c.id AND p.occurred_at = c.occurred_at)
+      AND NOT EXISTS (SELECT 1 FROM bleed_out_links l WHERE l.id = d.id AND l.occurred_at = d.occurred_at)
   `;
 
   await tx`
@@ -323,8 +370,12 @@ async function planAndApplyMonth(
     GROUP BY id, occurred_at, old_weapon
     HAVING count(DISTINCT new_weapon) = 1
   `;
-  const [{ byName = 0 } = { byName: 0 }] = await tx<{ byName: number }[]>`
-    SELECT count(*) FILTER (WHERE pass = 'name')::int AS "byName" FROM bleed_out_resolved
+  const [{ byId = 0, byName = 0 } = { byId: 0, byName: 0 }] = await tx<
+    { byId: number; byName: number }[]
+  >`
+    SELECT count(*) FILTER (WHERE pass = 'id')::int AS "byId",
+           count(*) FILTER (WHERE pass = 'name')::int AS "byName"
+    FROM bleed_out_resolved
   `;
   const dump = await tx<{ line: string }[]>`
     SELECT concat_ws(',', id, to_char(occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
@@ -355,9 +406,9 @@ async function planAndApplyMonth(
       month: {
         month,
         candidates,
-        resolvedById,
+        resolvedById: byId,
         resolvedByName: byName,
-        unresolved: candidates - resolvedById - byName,
+        unresolved: candidates - byId - byName,
       },
       rowsChanged,
       unresolvedAtRetentionEdge: atEdge,
