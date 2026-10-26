@@ -248,6 +248,10 @@
 
   html {
     color-scheme: dark;
+    /* No rubber-band bounce at the top and bottom of the page (macOS, iOS): the panel is a
+       tool, not a document, and the whole interface sliding with a swipe reads as a glitch.
+       Only the vertical axis: `none` on x would also turn off Chrome's swipe-back gesture. */
+    overscroll-behavior-y: none;
     /* Kit icons in public/kits are black glyphs; the panel is dark, so they are inverted to white. */
     --kit-icon-filter: invert(1);
   }
