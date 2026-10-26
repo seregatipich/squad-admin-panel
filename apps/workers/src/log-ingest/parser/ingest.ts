@@ -6,6 +6,7 @@ import {
   type CombatIdentity,
   type CombatRecordCommand,
   identityKey,
+  isVehicleSeatLine,
   type ParsedPossess,
   parseCombat,
   parsePossess,
@@ -16,6 +17,7 @@ import {
   type LineFamilyReport,
   looksLikePossessLine,
   looksLikeVehicleHealthLine,
+  looksLikeVehicleSeatLine,
 } from './line-families.js';
 import { MatchAssembler, type MatchCommand, parseNewGame, parseRoundTickets } from './match.js';
 import {
@@ -64,6 +66,14 @@ export interface SquadFatalReport {
 interface OccupiedSeat {
   vehicle: string;
   seat: string | null;
+  seatInstance: string | null;
+}
+
+/** True when an exit line names the seat of the stay: same hull and seat number, and the same vehicle instance when both lines carry one. */
+function isSameSeat(held: OccupiedSeat, exit: ParsedPossess): boolean {
+  if (held.seat !== exit.seat) return false;
+  if (held.seatInstance === null || exit.seatInstance === null) return true;
+  return held.seatInstance === exit.seatInstance;
 }
 
 /** One instance per Squad server under observation. */
@@ -364,7 +374,10 @@ export class LogIngestor {
 
     const possess = parsePossess(parsed);
     if (this.lineFamilies) {
-      if (looksLikePossessLine(parsed)) this.lineFamilies.record('possess', possess !== null);
+      if (looksLikeVehicleSeatLine(parsed)) {
+        this.lineFamilies.record('vehicle_seat', isVehicleSeatLine(parsed));
+      } else if (looksLikePossessLine(parsed))
+        this.lineFamilies.record('possess', possess !== null);
       else if (looksLikeVehicleHealthLine(parsed)) {
         this.lineFamilies.record('vehicle_health', isVehicleHealthLine(parsed));
       }
@@ -404,13 +417,18 @@ export class LogIngestor {
   private updateOccupiedVehicle(possess: ParsedPossess): void {
     const key = identityKey(possess.identity);
     if (possess.vehicle) {
-      this.occupiedVehicleByPlayer.set(key, { vehicle: possess.vehicle, seat: possess.seat });
+      this.occupiedVehicleByPlayer.set(key, {
+        vehicle: possess.vehicle,
+        seat: possess.seat,
+        seatInstance: possess.seatInstance,
+      });
       return;
     }
     // Squad writes the possess of the next pawn before the unpossess of the previous one, so the
-    // exit of seat A arrives after the entry into seat B and must leave the player in seat B.
+    // exit of seat A arrives after the entry into seat B and must leave the player in seat B. A
+    // second vehicle of the same type at the same seat number differs only by its instance.
     const held = this.occupiedVehicleByPlayer.get(key);
-    if (possess.seat !== null && held?.seat && held.seat !== possess.seat) return;
+    if (possess.seat !== null && held?.seat && !isSameSeat(held, possess)) return;
     this.occupiedVehicleByPlayer.delete(key);
   }
 

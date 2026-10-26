@@ -76,6 +76,12 @@ export interface ParsedPossess {
    * must only end the stay when it names the seat the player holds.
    */
   seat: string | null;
+  /**
+   * The actor instance number at the end of the line's `FullPath` (`2147476046` for
+   * `...PersistentLevel.BP_M60T_Turret_Desert_C_2147476046`), `null` when the line has none. It tells
+   * two vehicles of one type apart, which `seat` cannot.
+   */
+  seatInstance: string | null;
 }
 
 const COMBAT_IDS = /EOS:\s*(?<eos>[0-9a-f]{32})(?:\s+steam:\s*(?<steam>\d{17}))?/i;
@@ -101,9 +107,12 @@ const REVIVE =
 //   LogSquadTrace: [DedicatedServer]OnUnPossess(): PC=<name> (Online IDs: ...) Exited Vehicle Pawn=<name> (Asset Name=<hull>_C) FullPath=... Seat Number=<n>
 // (squad-layer-manager `destruction.models.test.ts`, 2026-09-27; the exit line is a production capture, the
 // enter line is built in the same format; SquadTS `heli-crash-broadcast.test.ts`, 2025-02-13, has an exit
-// line and the soldier possess that follows it). The pawn of a turret seat is the turret actor, the
-// `Asset Name` is always the hull blueprint, which is the name `vehicles.tsv` of the client export and the
-// catalog use, so it is the vehicle id. The SquadJS shapes `[DedicatedServer]ASQPlayerController::OnPossess():
+// line and the soldier possess that follows it). The pawn of a turret seat is the turret actor
+// (`BP_M60T_Turret_Desert_C_<n>`); the hull blueprint (`BP_M60T_Desert`) is what `vehicles.tsv` of the
+// client export and the catalog name. Hypothesis: the `Asset Name` of a turret seat is the hull. No capture
+// shows it (the only real one is a helicopter exit) and squad-layer-manager labels its turret enter line
+// "constructed", so `hullBlueprint` also drops a `_Turret` token, which maps a turret blueprint to its hull
+// by the naming of the two examples (`BP_M60T_Turret_Desert` / `BP_M60T_Desert`). The SquadJS shapes `[DedicatedServer]ASQPlayerController::OnPossess():
 // PC=... Pawn=<pawn>_C_<n>` (player-possess.js) and the bare `LogSquad: OnPossess(): ...` of the repository
 // fixtures stay accepted with the pawn class as the vehicle; no capture of them exists. None of these shapes
 // has been captured from the owner's servers (#224).
@@ -113,6 +122,9 @@ const ENTERED_VEHICLE =
 const EXITED_VEHICLE =
   /^(?:\[DedicatedServer\](?:ASQPlayerController::)?)?OnUnPossess\(\): PC=(?<name>.+?) \(Online IDs:(?<ids>[^)]*)\)\s*Exited Vehicle\s+Pawn=.+? \(Asset Name\s*=\s*(?<asset>[^)\s]+)\)(?:.*? Seat Number=(?<seat>\d+))?/;
 
+// Fallback for a seat line whose `Asset Name` is missing or moved: the vehicle becomes the pawn class (the
+// turret actor on a turret seat), which the catalog does not know. `isVehicleSeatLine` is false for such a
+// line, so the canary counts it as unread.
 const POSSESS =
   /^(?:\[DedicatedServer\](?:ASQPlayerController::)?)?OnPossess\(\): PC=(?<name>.+?) \(Online IDs:(?<ids>[^)]*)\)\s*(?:Entered Vehicle\s+)?Pawn=(?<pawn>[A-Za-z0-9_.-]+?)(?:_C)?(?:_\d+)?(?:\s.*)?$/;
 
@@ -262,6 +274,7 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
       identity: buildIdentity(entered.groups.name ?? '', entered.groups.ids),
       vehicle: hull,
       seat: seatKey(hull, entered.groups.seat),
+      seatInstance: seatInstanceOf(parsed.message),
     };
   }
   const exited = EXITED_VEHICLE.exec(parsed.message);
@@ -270,6 +283,7 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
       identity: buildIdentity(exited.groups.name ?? '', exited.groups.ids),
       vehicle: null,
       seat: seatKey(hullBlueprint(exited.groups.asset ?? ''), exited.groups.seat),
+      seatInstance: seatInstanceOf(parsed.message),
     };
   }
   const enter = POSSESS.exec(parsed.message);
@@ -280,6 +294,7 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
       identity: buildIdentity(enter.groups.name ?? '', enter.groups.ids),
       vehicle: isSoldier || !pawn ? null : pawn,
       seat: null,
+      seatInstance: null,
     };
   }
   const leave = UNPOSSESS.exec(parsed.message);
@@ -288,18 +303,41 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
       identity: buildIdentity(leave.groups.name ?? '', leave.groups.ids),
       vehicle: null,
       seat: null,
+      seatInstance: null,
     };
   }
   return null;
 }
 
-/** `BP_UH60_TLF_PKM_C` -> `BP_UH60_TLF_PKM`: the blueprint name as the client export lists it. */
+/**
+ * True when the `Entered Vehicle` / `Exited Vehicle` rules (the ones that read the `Asset Name`) read
+ * the line. A seat line that only the fallback `POSSESS` rule reads is not counted: it yields the seat
+ * pawn instead of the hull.
+ */
+export function isVehicleSeatLine(parsed: LogLine): boolean {
+  if (parsed.category !== COMBAT_DAMAGE_CATEGORY && parsed.category !== COMBAT_TRACE_CATEGORY) {
+    return false;
+  }
+  return ENTERED_VEHICLE.test(parsed.message) || EXITED_VEHICLE.test(parsed.message);
+}
+
+/**
+ * `BP_UH60_TLF_PKM_C` -> `BP_UH60_TLF_PKM`: the blueprint name as the client export lists it. A `_Turret`
+ * token is dropped too, so a turret blueprint (`BP_M60T_Turret_Desert`) reads as its hull
+ * (`BP_M60T_Desert`) should the game name the turret in the `Asset Name`; a hull name is unchanged.
+ */
 function hullBlueprint(assetName: string): string {
-  return assetName.replace(/_C$/, '');
+  return assetName.replace(/_C$/, '').replace(/_Turret(?=_|$)/g, '');
 }
 
 function seatKey(hull: string, seatNumber: string | undefined): string | null {
   return seatNumber === undefined ? null : `${hull}#${seatNumber}`;
+}
+
+const SEAT_ACTOR_INSTANCE = / FullPath=\S+ \S+?:PersistentLevel\.\S+?_C_(?<instance>\d+)(?:\s|$)/;
+
+function seatInstanceOf(message: string): string | null {
+  return SEAT_ACTOR_INSTANCE.exec(message)?.groups?.instance ?? null;
 }
 
 export function identityKey(identity: CombatIdentity): string {
