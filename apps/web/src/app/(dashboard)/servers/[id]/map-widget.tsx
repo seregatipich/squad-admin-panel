@@ -22,6 +22,7 @@ import {
   describeMapError,
   filterLayers,
   formatMatchElapsed,
+  layerLabel,
 } from './map-widget-helpers';
 
 /** Резервный опрос: изменения карты приходят по live-шине, воркер обновляет статус раз в ~30 с. */
@@ -44,12 +45,11 @@ interface MapResponse {
 
 interface CatalogLayer {
   id: string;
-  /** Название для людей («Kohat Toi RAAS v2»); игра его не понимает. */
+  /** Squad layer id (`Kohat_RAAS_v2`): what the game accepts and the API expects. */
   name: string;
-  /** Идентификатор слоя Squad («Kohat_RAAS_v2»); `null` у старой строки, которой нет в игре. */
-  layer_id: string | null;
   map: string;
   gamemode: string;
+  version: string;
   deprecated: boolean;
 }
 
@@ -99,11 +99,7 @@ export const MapWidget = memo(function MapWidget({
   const catalogResource = useApiResource<{ rows: CatalogLayer[] }>('/api/v1/layers', {
     enabled: canChangeMap && catalogWanted,
   });
-  // Строка без идентификатора не существует в игре: выбрать её нельзя.
-  const catalog = useMemo(
-    () => catalogResource.data?.rows.filter((row) => row.layer_id !== null) ?? NO_LAYERS,
-    [catalogResource.data],
-  );
+  const catalog = catalogResource.data?.rows ?? NO_LAYERS;
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -166,7 +162,7 @@ export const MapWidget = memo(function MapWidget({
         method: 'POST',
         discardBody: true,
         json: {
-          layer: pickerSelected.layer_id,
+          layer: pickerSelected.name,
           confirm_deprecated: confirmDeprecated,
         },
       });
@@ -371,12 +367,7 @@ export const MapWidget = memo(function MapWidget({
                         : 'border-line bg-raised text-ink-2 hover:text-ink'
                     }`}
                   >
-                    <span>
-                      {row.name}
-                      <span className="ml-2 text-xs text-ink-3">
-                        {row.map} · {row.gamemode}
-                      </span>
-                    </span>
+                    <span>{layerLabel(row)}</span>
                     {row.deprecated ? (
                       <Badge tone="warn" size="sm">
                         устаревший
@@ -404,7 +395,7 @@ export const MapWidget = memo(function MapWidget({
         title="Сменить карту сейчас?"
         body={
           <>
-            <p>{`Матч будет сброшен, и сервер загрузит «${pickerSelected?.name ?? ''}».`}</p>
+            <p>{`Матч будет сброшен, и сервер загрузит «${pickerSelected ? layerLabel(pickerSelected) : ''}».`}</p>
             {dialogError}
           </>
         }

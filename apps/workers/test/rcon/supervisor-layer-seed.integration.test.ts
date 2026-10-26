@@ -63,8 +63,10 @@ describeIfDb(
       await expect(lookup.resolveLayerIsSeed('Anvil_RAAS_v1')).resolves.toBe(false);
     });
 
-    it('does not find a layer by its display name', async () => {
-      await expect(lookup.resolveLayerIsSeed('Anvil RAAS v1')).resolves.toBeNull();
+    it('does not find a layer by its id with spaces', async () => {
+      await expect(
+        lookup.resolveLayerIsSeed('Anvil_RAAS_v1'.replaceAll('_', ' ')),
+      ).resolves.toBeNull();
     });
   },
 );

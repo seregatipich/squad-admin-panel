@@ -433,7 +433,7 @@ export class RconCommandQueue {
 
 /**
  * Validates the single `<layer>` argument for `AdminChangeLayer` /
- * `AdminSetNextLayer`. The argument is a Squad layer id (`layers.layer_id`,
+ * `AdminSetNextLayer`. The argument is a Squad layer id (`layers.name`,
  * e.g. "Kohat_RAAS_v2"), never a display name: ids have no whitespace, so the
  * charset is allowlisted to letters, digits, `_` and `-`, and CR/LF/NUL are
  * blocked by `assertSafeSingleLineText` like for the other text-bearing commands.
