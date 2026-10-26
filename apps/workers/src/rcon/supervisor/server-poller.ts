@@ -8,6 +8,7 @@ import {
   accruePlayerKitTime,
   closeServerSessions,
   reconcilePlayerSessions,
+  recordQueueSample,
   upsertPlayers,
 } from '../persist.js';
 import { buildRoster } from '../roster.js';
@@ -503,6 +504,21 @@ export abstract class ServerPoller {
           licensed_server: info?.licensed_server ?? undefined,
           password_protected: info?.password_protected ?? undefined,
         });
+        // Best effort, like the other presence writes: a database failure is logged and is not an
+        // RCON failure (three of those in a row close a healthy client, #981).
+        try {
+          await recordQueueSample(
+            this.opts.db,
+            this.target.serverId,
+            pollAt,
+            info?.public_queue ?? null,
+          );
+        } catch (err) {
+          this.opts.log.warn(
+            { err: (err as Error).message, serverId: this.target.serverId },
+            'queue sample failed (db); rcon connection unaffected',
+          );
+        }
       }
 
       if (typeof info?.tickrate === 'number') {
