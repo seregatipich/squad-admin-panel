@@ -1065,6 +1065,13 @@
       "when": 1792960601741,
       "tag": "0166_rename_clan_priority_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1793031494458,
+      "tag": "0167_matches_one_open_per_server",
+      "breakpoints": true
     }
   ]
 }

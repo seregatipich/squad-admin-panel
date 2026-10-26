@@ -379,16 +379,17 @@ describeIfDb('recomputeServerDailyStats population', () => {
 
 describeIfDb('recomputeServerDailyStats matches', () => {
   beforeEach(async () => {
+    // Every fixture round has ended: a server holds one open round at most (matches_one_open_per_server_key).
     await sql`
-      INSERT INTO matches (server_id, map, layer, game_mode, is_seed, started_at, duration_seconds)
+      INSERT INTO matches (server_id, map, layer, game_mode, is_seed, started_at, duration_seconds, ended_at)
       VALUES
-        (${SERVER_1}, 'Narva',     'Narva_AAS_v1',     'AAS',      false, '2026-07-04T08:00:00Z', 1800),
-        (${SERVER_1}, 'Narva',     'Narva_RAAS_v1',    'RAAS',     false, '2026-07-04T09:00:00Z', 2400),
-        (${SERVER_1}, 'Gorodok',   'Gorodok_AAS_v1',   'AAS',      false, '2026-07-04T10:00:00Z', 1200),
-        (${SERVER_1}, 'Logar',     'Logar_Seed_v1',    'Seed',     true,  '2026-07-04T11:00:00Z', 900),
-        (${SERVER_1}, 'Sumari',    'Sumari_Skirm_v1',  'Skirmish', false, '2026-07-04T12:00:00Z', 600),
-        (${SERVER_2}, 'Yehorivka', 'Yehorivka_AAS_v1', 'AAS',      false, '2026-07-04T13:00:00Z', 900),
-        (${SERVER_1}, 'Narva',     'Narva_AAS_v1',     'AAS',      false, '2026-07-09T08:00:00Z', 1800)
+        (${SERVER_1}, 'Narva',     'Narva_AAS_v1',     'AAS',      false, '2026-07-04T08:00:00Z', 1800, '2026-07-04T08:30:00Z'),
+        (${SERVER_1}, 'Narva',     'Narva_RAAS_v1',    'RAAS',     false, '2026-07-04T09:00:00Z', 2400, '2026-07-04T09:40:00Z'),
+        (${SERVER_1}, 'Gorodok',   'Gorodok_AAS_v1',   'AAS',      false, '2026-07-04T10:00:00Z', 1200, '2026-07-04T10:20:00Z'),
+        (${SERVER_1}, 'Logar',     'Logar_Seed_v1',    'Seed',     true,  '2026-07-04T11:00:00Z', 900, '2026-07-04T11:15:00Z'),
+        (${SERVER_1}, 'Sumari',    'Sumari_Skirm_v1',  'Skirmish', false, '2026-07-04T12:00:00Z', 600, '2026-07-04T12:10:00Z'),
+        (${SERVER_2}, 'Yehorivka', 'Yehorivka_AAS_v1', 'AAS',      false, '2026-07-04T13:00:00Z', 900, '2026-07-04T13:15:00Z'),
+        (${SERVER_1}, 'Narva',     'Narva_AAS_v1',     'AAS',      false, '2026-07-09T08:00:00Z', 1800, '2026-07-09T08:30:00Z')
     `;
   });
 

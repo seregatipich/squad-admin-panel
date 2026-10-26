@@ -937,9 +937,16 @@ describe('GET /api/v1/servers/:id/bans/effective', () => {
     }
 
     async function seedMatchStartsAgo(serverId: string, agoMs: number[]): Promise<void> {
-      await h.db
-        .insert(matches)
-        .values(agoMs.map((ago) => ({ serverId, startedAt: new Date(Date.now() - ago) })));
+      const newestStart = Date.now() - Math.min(...agoMs);
+      // One open round per server: every round but the newest has ended.
+      await h.db.insert(matches).values(
+        agoMs.map((ago) => {
+          const startedAt = new Date(Date.now() - ago);
+          return startedAt.getTime() === newestStart
+            ? { serverId, startedAt }
+            : { serverId, startedAt, endedAt: new Date(startedAt.getTime() + 1000) };
+        }),
+      );
     }
 
     it('flags a fetch missed at the latest match start while a ban lives only in the list', async () => {
