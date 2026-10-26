@@ -104,7 +104,7 @@ const DELIVERY_INFO: Record<Delivery, { label: string; tone: BadgeTone }> = {
 const SKIP_TEXT: Record<SkipReason, string> = {
   no_permissions: 'у роли нет прав Squad',
   unsafe_role_name:
-    'имя роли нельзя записать в Admins.cfg (двоеточие, запятая, слэш, управляющие символы)',
+    'имя роли нельзя записать в Admins.cfg (двоеточие, запятая, слэш, управляющие символы) или оно зарезервировано (ClanPriority)',
   role_not_listed: 'роль игрока не попадает в список',
   no_eos_id: 'у игрока нет EOS ID, а список строится по EOS',
 };

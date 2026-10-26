@@ -288,6 +288,24 @@ describe('EffectiveAdminsSection', () => {
     expect(screen.getByText(/Empty: у роли нет прав Squad/)).toBeInTheDocument();
   });
 
+  it('names the reserved role name as a reason a role is left out', async () => {
+    body = {
+      ...body,
+      groups: [
+        {
+          name: 'ClanPriority',
+          permissions: ['ban'],
+          in_list: false,
+          skip_reason: 'unsafe_role_name',
+        },
+      ],
+    };
+    await renderSection();
+    expect(
+      await screen.findByText(/ClanPriority: имя роли нельзя записать в Admins\.cfg/),
+    ).toHaveTextContent('зарезервировано (ClanPriority)');
+  });
+
   it('marks clan-priority entries as such', async () => {
     body = {
       ...body,
