@@ -87,8 +87,6 @@ export const MapWidget = memo(function MapWidget({
     intervalMs: REFRESH_INTERVAL_MS,
   });
   const data = mapResource.data ?? null;
-  const current = data?.current ? describeMapSide(data.current) : null;
-  const next = data?.next ? describeMapSide(data.next) : null;
   const err = mapResource.errorMessage;
   const load = mapResource.refresh;
   const [now, setNow] = useState<number>(() => Date.now());
@@ -249,10 +247,12 @@ export const MapWidget = memo(function MapWidget({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <MapSlot label="Текущая карта">
-            {current ? (
+            {data?.current ? (
               <>
-                <p className="mt-1 text-[17px] font-semibold text-ink">{current.title}</p>
-                <p className="mt-1 text-xs text-ink-3">{current.detail}</p>
+                <p className="mt-1 text-[17px] font-semibold text-ink">
+                  {describeMapSide(data.current).title}
+                </p>
+                <p className="mt-1 text-xs text-ink-3">{describeMapSide(data.current).detail}</p>
                 <p className="mt-1 text-xs text-ink-2">
                   идёт {formatMatchElapsed(data.match_started_at, now)}
                 </p>
@@ -263,12 +263,14 @@ export const MapWidget = memo(function MapWidget({
           </MapSlot>
 
           <MapSlot label="Следующая карта">
-            {next ? (
+            {data?.next ? (
               <>
-                <p className="mt-1 text-[17px] font-semibold text-ink">{next.title}</p>
+                <p className="mt-1 text-[17px] font-semibold text-ink">
+                  {describeMapSide(data.next).title}
+                </p>
                 <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-3">
-                  <span>{next.detail}</span>
-                  {data?.next?.deprecated ? (
+                  <span>{describeMapSide(data.next).detail}</span>
+                  {data.next.deprecated ? (
                     <Badge tone="warn" size="sm">
                       устаревший
                     </Badge>
