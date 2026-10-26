@@ -1,6 +1,6 @@
-# Log-ingest data repair (ghost matches, open matches, self teamkills, bleed-out weapons, controller names)
+# Log-ingest data repair (ghost matches, open matches, self teamkills, bleed-out weapons, death causes, controller names)
 
-Operator plan for correcting rows that older `worker-log-ingest` releases wrote wrongly. **Nothing in this document has been run against a real database.** Every statement was rehearsed only on synthetic rows in a throwaway Postgres 18 (the rehearsal data is described under each step). Run it on a restored copy of the target database first, compare the counts with the dry run, and only then in a quiet window on the real one. The code fixes that stop new bad rows are already in the release; repairing before that release is deployed would be undone by the next round.
+Operator plan for correcting rows that older `worker-log-ingest` releases wrote wrongly. **Nothing in this document has been run against the stand or production.** Steps C, D, E, F, G and H were run in order on a throwaway Postgres 18 restored from a read-only dump of the development stand database (2026-10-26; the counts of D, G and H are under those steps), and every statement was also rehearsed on synthetic rows. Steps A and B were rehearsed on synthetic rows only. Run it on a restored copy of the target database first, compare the counts with the dry run, and only then in a quiet window on the real one. The code fixes that stop new bad rows are already in the release; repairing before that release is deployed would be undone by the next round.
 
 | Issue | Defect | Fixed in code | Repaired here |
 |---|---|---|---|
@@ -8,10 +8,11 @@ Operator plan for correcting rows that older `worker-log-ingest` releases wrote 
 | #186 | rounds left open forever; combat events attached to them | bounded close of an unknown start; combat lookup no longer falls through to an older open row; one open round per server (index); `log_lost` sweep | step B (rounds: the `matches_one_open_per_server` migration; events: by hand) |
 | #195 (a) | self hits flagged as teamkills | store guard (earlier), every reader | step C |
 | #184 | kills credited to the victim's pawn class | wound-to-death resolution in `LogIngestor` | step D |
+| #195 (b) | deaths with no credited player carried no cause | `payload.cause_kind` on every new death | step H |
 | #267 | players created named `BP_PlayerController_C_<n>` from `Wound()`/`Die()` attackers | `nameForNewPlayer` in `combat/store.ts` | step G |
 | #271 | `server_daily_stats.teamkills` of old days counted wounds and damage rows as well as deaths | one death-only rule on every surface | step F |
 
-Run them in this order, in one maintenance window, so the aggregates are rebuilt once against fully repaired data: A, B, C, D, G (it touches no aggregate, so it may also run on its own), then `pnpm db:dossier-reconcile --repair` ([dossier-repair.md](./dossier-repair.md)), then the `match_players` recompute of the affected matches and `pnpm db:server-daily-teamkills` (step F).
+Run them in this order, in one maintenance window, so the aggregates are rebuilt once against fully repaired data: A, B, C, D, G and H (they touch no aggregate, so they may also run on their own), then `pnpm db:dossier-reconcile --repair` ([dossier-repair.md](./dossier-repair.md)), then the `match_players` recompute of the affected matches and `pnpm db:server-daily-teamkills` (step F).
 
 ## Before you start
 
@@ -125,48 +126,45 @@ The only trigger on `events` is `AFTER INSERT`, so the update notifies nobody. R
 
 ## D. Weapon of bleed-out deaths (#184)
 
-The last wound of the same attacker on the same victim within 300 s, with a real weapon and no revive of the victim in between. Deaths whose victim id is NULL (the victim was not resolved from the roster) are not touched by this id-based statement; the name-based variant through `events.payload->>'victim_name'` resolves about 6 % more and needs its own rehearsal on a restored copy.
+A downed player who dies is written with the victim's own pawn class (`BP_Soldier_*`) as the cause, so the kill sat on a pawn class instead of a weapon. The command credits such a death to the weapon of the **last `wound` or `damage` by the same attacker on the same victim** in the 300 s before it, unless the victim was revived or died in between, or a new round started or the server exited in between (live ingest forgets every wound at a new world and at a server exit). A `damage` line dealt after the victim was already downed (a `wound` of the victim in the 300 s before it, no revive or death since) is not the hit that downed the victim and is skipped, so a pistol shot at a downed player does not replace the rifle wound. It is the rule live ingest applies, and a test pins that both give the same weapons ([flows.md](../components/workers/log-ingest/flows.md)). A bleed-out is **not** credited to the last wounder as a kill: the death stays the victim's death and nobody's kill (decision on #195 b, see step H); only the weapon column changes.
 
-```sql
-BEGIN;
+Run the commands from the repository root. `--dump` goes with `--apply` only (`--dump` alone is refused: a dry run records nothing, and the file would block the next `--apply --dump` of the same name); it takes an absolute path, or a path relative to the directory `pnpm` was started in (`INIT_CWD`); keep the file outside the checkout.
 
-CREATE TEMP TABLE weapon_backfill ON COMMIT DROP AS
-SELECT d.id, d.occurred_at, d.weapon AS old_weapon, w.weapon AS new_weapon
-FROM combat_events d
-JOIN LATERAL (
-  SELECT w.weapon
-    FROM combat_events w
-   WHERE w.event_type = 'wound'
-     AND w.victim_player_id = d.victim_player_id
-     AND w.attacker_player_id = d.attacker_player_id
-     AND w.occurred_at <= d.occurred_at
-     AND w.occurred_at >= d.occurred_at - interval '300 seconds'
-     AND w.weapon IS NOT NULL AND w.weapon !~ '^BP_Soldiers?_'
-     AND NOT EXISTS (
-       SELECT 1 FROM combat_events r
-        WHERE r.event_type = 'revive' AND r.victim_player_id = d.victim_player_id
-          AND r.occurred_at > w.occurred_at AND r.occurred_at <= d.occurred_at)
-   ORDER BY w.occurred_at DESC, w.id DESC
-   LIMIT 1
-) w ON true
-WHERE d.event_type = 'death' AND d.weapon ~ '^BP_Soldiers?_'
-  AND d.attacker_player_id IS NOT NULL AND d.victim_player_id IS NOT NULL
-  AND d.attacker_player_id <> d.victim_player_id;
-
-SELECT old_weapon, new_weapon, count(*) FROM weapon_backfill GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 20;
-SELECT count(*) AS rows_to_update FROM weapon_backfill;    -- stand, id-based: about 10,800 of 12,048 pawn kills
-
-UPDATE combat_events c SET weapon = b.new_weapon
-  FROM weapon_backfill b WHERE c.id = b.id AND c.occurred_at = b.occurred_at;
-
-ROLLBACK;
+```bash
+pnpm db:combat-bleed-out-weapons                                    # dry run: counts per month, writes no row
+pnpm db:combat-bleed-out-weapons --from 2026-09 --to 2026-10        # dry run of a month range
+pnpm db:combat-bleed-out-weapons --apply --dump "$HOME/weapons-before-1.csv"   # commits, one transaction per month
 ```
 
-`events.payload.weapon` of historic deaths keeps the raw pawn class (nothing reads it for weapons). The raw value is also in the CSV dump, which is the rollback: `UPDATE combat_events SET weapon = <csv weapon> WHERE id = <csv id> AND occurred_at = <csv occurred_at>`. Rehearsal: of five pawn-cause deaths only the one with a same-attacker wound inside 300 s and no revive was changed; a different attacker, a revive in between and a wound older than 300 s were left alone.
+- **What it changes:** `combat_events.weapon` of `death` rows that still carry a pawn class and have an attacker row. A self hit is resolved like any other (live ingest does the same): the column names the cause that downed the victim, while the aggregates and readers keep excluding self rows from kills and teamkills. Nothing else: the teamkill flag, `events` (append-only by convention) and the aggregates stay as they are, so run step E afterwards.
+- **Two passes per month, one of them per death.** Every death that has an `events` row is resolved through `events.payload`, which sees every combat line, including those stored without a victim id (roster lag): the victim is keyed by display name, as live ingest keys it (`victim_name` is normalised like the live key: trimmed, whitespace collapsed, lower case), and the attacker by `attacker_player_id`. The `combat_events` death is linked to its `events` row by server, timestamp, attacker, victim id and weapon; the row changes only when every matching event gives the same weapon. Only a death with no `events` row (partition dropped, rows never written) is resolved by player id inside `combat_events`, where a hit stored without a victim id is invisible. A hit is looked up in one source only, never merged from both, so the answer cannot depend on which source happens to hold an older hit.
+- **World changes and server exits.** Live ingest forgets every wound at `Bringing World` and at a server exit. The command ends the wound state at the same points, read from what the pipeline stores: the start of a round (`matches.started_at`, `events` kind `match.started`), a server exit (`events` kinds `server.stopped`, `server.crashed`) and the end of a round that a world change cut off (`matches.ended_at` with `end_reason` `server_crashed` or `server_restarted`). A hit before such a point is not credited to a death after it, and damage after it is not treated as dealt to an already downed victim. `Bringing World` itself leaves no row: in the usual flow (round ended, world changes, next round starts) it is represented by the start of the next round, which is later than the world change and so never credits more than live ingest does. The end of a round (`match.ended`, `end_reason = 'ended'`) is no barrier, as in live ingest.
+- **Dry run first.** Without `--apply` nothing is written to `combat_events`: the month is planned in temporary tables inside a transaction that is rolled back, and `rowsChanged` is the size of the resolved set, the number an apply changes. The report has per month `candidates`, `resolvedById`, `resolvedByName`, `unresolved`, plus `rowsChanged`. The measurements of #184 on the stand (one server, one week, 12,048 kills on a pawn class) predict about 90 % resolved by id and up to 96 % with the name pass; the rest stay on the pawn class because no qualifying hit exists in the 300 s (the wound was never logged, a revive intervened, the wound itself was a pawn class). Compare the first run on the restored copy with those figures.
+- **Rollback record.** `--apply` needs `--dump <file>` (an existing file is never overwritten: **use a new dump file for every attempt, such as `weapons-before-1.csv`, `-2.csv`, and keep all of them** until the rollback window is over; a rerun with a used name stops with `already exists` before any row is read or written; the file is created only after the database has answered, so a failed connection leaves nothing behind and the name stays free). The file gets `id,occurred_at,old_weapon,new_weapon` of every row of a month **before** that month commits, so no committed row is without its record. Restore:
+
+  ```bash
+  psql "$DATABASE_URL" <<SQL
+  CREATE TEMP TABLE weapons_before (id bigint, occurred_at timestamptz, old_weapon text, new_weapon text);
+  \copy weapons_before FROM '$HOME/weapons-before-1.csv' CSV HEADER
+  UPDATE combat_events c SET weapon = b.old_weapon
+    FROM weapons_before b WHERE c.id = b.id AND c.occurred_at = b.occurred_at AND c.weapon = b.new_weapon;
+  SQL
+  ```
+
+  Restore every dump file of the attempts, newest first.
+
+- **Idempotent.** A changed row no longer carries a pawn class, so a second run reports `rowsChanged: 0`. A run that stops half-way (a month failed, a dump could not be written) has committed only whole months; run it again.
+- **Retention.** The months to visit come from the candidates themselves, so dropped partitions are simply not visited. A hit that lived in a dropped `combat_events` partition (`COMBAT_EVENTS_RETENTION_MONTHS`) or `events` partition (`EVENTS_RETENTION_MONTHS`, 24 months by default) cannot be found, and the death stays on the raw cause. The report names `oldestCombatEvent` and `oldestEvent`, and `unresolvedAtRetentionEdge` counts the unresolved deaths within 300 s after the oldest retained `combat_events` row, which are the ones whose hit may have been dropped. The name pass cannot see older than `oldestEvent`; the id pass has no such limit. Aggregates for months whose events are gone cannot be rebuilt either way: use `--retained-only` in step E when partitions were dropped ([dossier-repair.md](./dossier-repair.md)).
+- **Month by month.** `--from` and `--to` (`YYYY-MM`) bound the run, so a large database can be repaired in slices; a hit from the end of the previous month is still found.
+- **Same-millisecond ties.** The name pass orders by `occurred_at` alone (events carry no insertion order); the id pass by `(occurred_at, id)`. A wound logged after the death in the same millisecond is still credited, and a round start or a server exit in the same millisecond as a hit does not separate them. Two deaths of different victims in one millisecond whose events disagree are left alone rather than guessed. The name pass reads `events` from 600 s before the first day of the month, the window plus the window of the downing check.
+- **Where the command still differs from live ingest.** The command credits a death that live ingest left on the pawn class when (1) a `Bringing World` that no round start follows before the death separates wound and death (it leaves no stored row; a test pins this case), or (2) live ingest had dropped the hit: it remembers at most 8 attackers per victim and 2048 victims at once and forgets everything when the ingestor restarts, while the command has none of these limits. The command leaves a death on the pawn class that live ingest credited when (3) the hit came from an attacker the roster did not know (`attacker_player_id` NULL, which the command cannot pair with the killer, where live ingest uses the EOS or Steam id), or (4) the hit was logged between `Bringing World` and the start of that round, because the round start is the barrier. Each is bounded by the 300 s window and one victim; the randomised test of `bleed-out-backfill-equivalence.test.ts` avoids all four and the same-millisecond ties.
+- **Deaths by a non-player.** A death whose attacker has no `players` row (an AI bot, `attacker_player_id` NULL) is resolved by live ingest but is not a candidate here, because the stored row has no attacker to pair a hit with; it keeps the pawn class.
+
+Rehearsal: the db tests (`packages/db/test/bleed-out-weapon-backfill.test.ts`) seed rows directly into a private Postgres 18 and cover each rule above, including the month boundary, the dump written before the commit, the rollback when the dump cannot be written, the dry run and the second run; `apps/workers/test/log-ingest/bleed-out-backfill-equivalence.test.ts` runs raw-log scenarios (a plain bleed-out, damage before and after the downing, the window edges, a revive, a self hit, a victim the panel does not know, ...) through live ingest and through the old release plus this command and compares the weapons. On the restored copy of the development stand database, before the name pass was extended to every death and the round and exit barriers were added (15,772 deaths, 14,116 on a pawn class; 12,088 of the 13,596 kill-eligible deaths, 88.9 %) the dry run planned 12,120 changes (11,269 by player id, 823 by name, 28 of them in October) in 14 s and left every row version untouched; the apply changed the same 12,120 rows and left 439 of the 13,596 kills (3.2 %) on a pawn class, and a second run changed 0. Restoring the dump file put all 14,116 back. The command has not been run against the stand itself or production.
 
 ## E. Rebuild the aggregates
 
-After A to D are committed, follow [dossier-repair.md](./dossier-repair.md): dry run, dump, `pnpm db:dossier-reconcile --repair`. The reconcile reads `combat_events.weapon`, so it carries the new weapons and the cleared teamkill flags into `player_weapon_stats` in one pass. Before that run, `reconcileDossierAggregates` reports drift for every key whose weapon changed; do not run the windowed nightly check in between.
+After A to D and H are committed, follow [dossier-repair.md](./dossier-repair.md): dry run, dump, `pnpm db:dossier-reconcile --repair`. The reconcile reads `combat_events.weapon`, so it carries the new weapons and the cleared teamkill flags into `player_weapon_stats` in one pass. Before that run, `reconcileDossierAggregates` reports drift for every key whose weapon changed; do not run the windowed nightly check in between.
 
 ## F. `match_players` and daily statistics
 
@@ -237,7 +235,36 @@ SELECT (SELECT count(*) FROM players WHERE canonical_name ~ '^BP_.*PlayerControl
 ROLLBACK;
 ```
 
-`eos_normalized` repeats `normalizePlayerName` for a hex id (leading digits are stripped, so `0002aaaa…` normalizes to `aaaa…`). Rollback: the `players` and `player_name_history` rows from the dump taken above. Rehearsal: on synthetic rows in a throwaway Postgres 18, a renamed player with a stale controller history row, a player with only the controller row and a normal player: the stale row was deleted, the second player got its EOS id as name in `players` and in the history, the normal player was untouched, both final counts were 0, and `ROLLBACK` restored the original rows. The counts 49, 189 and 49 are the figures the issue read from the stand database; the statement was not run there.
+`eos_normalized` repeats `normalizePlayerName` for a hex id (leading digits are stripped, so `0002aaaa…` normalizes to `aaaa…`). Rollback: the `players` and `player_name_history` rows from the dump taken above. Rehearsal: on synthetic rows in a throwaway Postgres 18, a renamed player with a stale controller history row, a player with only the controller row and a normal player: the stale row was deleted, the second player got its EOS id as name in `players` and in the history, the normal player was untouched, both final counts were 0, and `ROLLBACK` restored the original rows. The counts 49, 189 and 49 are the figures the issue read from the stand database; on a restored copy of that database the statement printed the same counts and ended with 0 and 0 (it was not run on the stand itself).
+
+## H. Cause of deaths without a credited player (#195 b)
+
+Deaths written before `payload.cause_kind` existed have none. The statement gives them the value live ingest would have written (`classifyDeathCause`, `apps/workers/src/log-ingest/parser/combat.ts`), from what the payload holds: an attacker resolved to a player is `player`; no attacker and the victim's pawn as cause is `bleedout`; no attacker and any other cause is `world`; an unresolved attacker named `...AIController_C_<n>` is `ai`; any other unresolved attacker is `unknown`. Only `events` changes, and nothing reads the key for totals, so it needs no aggregate rebuild. Run it per month; the `NOT payload ? 'cause_kind'` guard makes a second run a no-op. A test (`apps/workers/test/log-ingest/cause-kind-repair.test.ts`) runs the `UPDATE` below, as written in this document, over events written by live ingest and requires the value live ingest wrote.
+
+**Decision (#195 b): a bleed-out is not credited to the last wounder.** A death with no attacker, or whose attacker is a bot, stays the victim's death and nobody's kill. Crediting the last wounder would raise kills by at most 3.4 % of the stand's 12,669, would turn 246 of 430 candidate cases into teamkill credits, and has no reference behaviour (SquadJS drops these deaths). The issue recommends keeping them as deaths with an explicit cause and calls crediting a separate product option; `cause_kind: bleedout` and the wound state of #184 are what such a rule would use later.
+
+```sql
+BEGIN;
+
+UPDATE events
+   SET payload = payload || jsonb_build_object('cause_kind',
+         CASE WHEN payload->>'attacker_player_id' IS NOT NULL THEN 'player'
+              WHEN payload->>'attacker_name' IS NULL
+                   THEN CASE WHEN payload->>'weapon' ~ '^BP_Soldiers?_'
+                             THEN 'bleedout' ELSE 'world' END
+              WHEN payload->>'attacker_name' ~ 'AIController_C_[0-9]+$' THEN 'ai'
+              ELSE 'unknown' END)
+ WHERE kind = 'combat_death' AND NOT payload ? 'cause_kind'
+   AND occurred_at >= '2026-09-01' AND occurred_at < '2026-10-01';   -- one month per run
+
+SELECT payload->>'cause_kind' AS cause_kind, count(*) FROM events
+ WHERE kind = 'combat_death' AND occurred_at >= '2026-09-01' AND occurred_at < '2026-10-01'
+ GROUP BY 1 ORDER BY 2 DESC;   -- stand week of #195: no attacker 1,332 (bleedout or world), ai 120
+
+ROLLBACK;  -- COMMIT after the counts match the figures of the restored copy
+```
+
+Rehearsal: the test above, and on the restored copy of the development stand database: September 14,783 deaths became `player` 13,331, `bleedout` 1,327, `ai` 120 and `world` 5 (the 1,332 attacker-less deaths and the 120 bot deaths of the issue), October 989 deaths `player` 973, `bleedout` 15, `world` 1. Rollback: `UPDATE events SET payload = payload - 'cause_kind' WHERE kind = 'combat_death' AND occurred_at >= ... AND occurred_at < ...` removes the key from rows of the month, including rows written by the fixed release, which is harmless.
 
 ## Verify and roll back
 

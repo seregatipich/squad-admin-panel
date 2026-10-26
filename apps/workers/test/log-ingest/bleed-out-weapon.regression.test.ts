@@ -15,8 +15,13 @@ import postgres from 'postgres';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
+import { CombatBatcher, flushCombatLines } from '../../src/log-ingest/combat/batcher.js';
 import { CombatLookups } from '../../src/log-ingest/combat/lookups.js';
-import { recordCombatBatch } from '../../src/log-ingest/combat/store.js';
+import {
+  type CombatLine,
+  type CombatRedis,
+  recordCombatBatch,
+} from '../../src/log-ingest/combat/store.js';
 import type { CombatRecordCommand } from '../../src/log-ingest/parser/combat.js';
 import { LogIngestor } from '../../src/log-ingest/parser/ingest.js';
 
@@ -98,12 +103,16 @@ function die(second: number, attacker: Member, victim: Member, cause: string) {
   return `${clock(second)}LogSquadTrace: [DedicatedServer]ASQSoldier::Die(): Player:${victim.name} KillingDamage=-300.000000 from ${attackerSegment(attacker)} caused by ${cause}_C_2130417755`;
 }
 
+function damage(second: number, attacker: Member, victim: Member, weapon: string) {
+  return `${clock(second)}LogSquad: Player:${victim.name} ActualDamage=12.500000 from ${attackerSegment(attacker)}caused by ${weapon}_C_2140000001`;
+}
+
 function revive(second: number, medic: Member, revived: Member) {
   return `${clock(second)}LogSquad: ${medic.name} (Online IDs: EOS: ${medic.eos} steam: ${medic.steam}) has revived ${revived.name} (Online IDs: EOS: ${revived.eos} steam: ${revived.steam}).`;
 }
 
-/** Feeds raw lines through one ingestor and records the resulting commands like the worker does. */
-async function ingest(cast: Cast, lines: string[]): Promise<CombatRecordCommand[]> {
+/** Feeds raw lines through one ingestor and returns the commands the worker would queue. */
+function parseThroughIngestor(cast: Cast, lines: string[]): CombatRecordCommand[] {
   const commands: CombatRecordCommand[] = [];
   const ingestor = new LogIngestor({
     serverId: cast.serverId,
@@ -111,9 +120,36 @@ async function ingest(cast: Cast, lines: string[]): Promise<CombatRecordCommand[
     onCombat: (command) => commands.push(command),
   });
   for (const line of lines) ingestor.ingest(line);
+  return commands;
+}
+
+/** A roster that puts every given member on the same team, as `worker-rcon` publishes it. */
+function rosterRedis(cast: Cast, members: Member[]): CombatRedis {
+  const roster = JSON.stringify({
+    server_id: cast.serverId,
+    players: members.map((m) => ({
+      eos_id: m.eos,
+      steam_id64: m.steam,
+      name: m.name,
+      team_id: 1,
+    })),
+  });
+  return {
+    get: async (key: string) => (key === `rcon:roster:${cast.serverId}` ? roster : null),
+    publish: async () => 1,
+  };
+}
+
+/** Feeds raw lines through one ingestor and records the resulting commands like the worker does. */
+async function ingest(
+  cast: Cast,
+  lines: string[],
+  redis: CombatRedis | null = null,
+): Promise<CombatRecordCommand[]> {
+  const commands = parseThroughIngestor(cast, lines);
   await recordCombatBatch(
     db,
-    null,
+    redis,
     commands.map((command) => ({ type: 'combat' as const, command })),
     { lookups: new CombatLookups() },
   );
@@ -275,6 +311,196 @@ describeIfDb('a kill resolved to the weapon that downed the victim (#184)', () =
 
     expect(await deathRows(cast)).toHaveLength(1);
     expect(await killsOf(cast.playerIds[0] as string)).toEqual({ BP_AK74M: 1 });
+  });
+});
+
+describeIfDb('which hit a bleed-out is credited to (#184)', () => {
+  it('credits the killer when someone else wounded the victim in between', async () => {
+    const cast = await seedCast();
+
+    await ingest(cast, [
+      wound(1, cast.alice, cast.victim, 'BP_AK74M'),
+      wound(5, cast.bob, cast.victim, 'BP_M4'),
+      die(11, cast.alice, cast.victim, 'BP_Soldier_RU_Medic'),
+    ]);
+
+    expect((await deathRows(cast))[0]?.weapon).toBe('BP_AK74M');
+  });
+
+  it('credits the wound that downed the victim, not damage dealt to the downed victim', async () => {
+    const cast = await seedCast();
+
+    await ingest(cast, [
+      wound(1, cast.alice, cast.victim, 'BP_AK74M'),
+      damage(8, cast.alice, cast.victim, 'BP_Glock17'),
+      die(11, cast.alice, cast.victim, 'BP_Soldier_RU_Medic'),
+    ]);
+
+    expect((await deathRows(cast))[0]?.weapon).toBe('BP_AK74M');
+    expect(await killsOf(cast.playerIds[0] as string)).toEqual({ BP_AK74M: 1, BP_Glock17: 0 });
+  });
+
+  it('credits the damage of the killer dealt before someone else downed the victim', async () => {
+    const cast = await seedCast();
+
+    await ingest(cast, [
+      damage(1, cast.alice, cast.victim, 'BP_Glock17'),
+      wound(3, cast.bob, cast.victim, 'BP_M4'),
+      damage(8, cast.alice, cast.victim, 'BP_AK74M'),
+      die(11, cast.alice, cast.victim, 'BP_Soldier_RU_Medic'),
+    ]);
+
+    expect((await deathRows(cast))[0]?.weapon).toBe('BP_Glock17');
+  });
+
+  it('keeps the teamkill flag and credits the teamkill to the wound weapon', async () => {
+    const cast = await seedCast();
+    const redis = rosterRedis(cast, [cast.alice, cast.victim]);
+
+    await ingest(
+      cast,
+      [
+        wound(1, cast.alice, cast.victim, 'BP_AK74M'),
+        die(11, cast.alice, cast.victim, 'BP_Soldier_RU_Medic'),
+      ],
+      redis,
+    );
+
+    const [death] = await deathRows(cast);
+    expect(death?.isTeamkill).toBe(true);
+    expect(death?.weapon).toBe('BP_AK74M');
+    const [stats] = await db
+      .select()
+      .from(playerWeaponStats)
+      .where(eq(playerWeaponStats.playerId, cast.playerIds[0] as string));
+    expect(stats).toMatchObject({ weapon: 'BP_AK74M', kills: 0, teamkills: 1 });
+  });
+
+  it('keeps the raw cause and still counts the kill when the ingestor is new after the wound', async () => {
+    const cast = await seedCast();
+
+    await ingest(cast, [wound(1, cast.alice, cast.victim, 'BP_AK74M')]);
+    await ingest(cast, [die(11, cast.alice, cast.victim, 'BP_Soldier_RU_Medic')]);
+
+    expect((await deathRows(cast))[0]?.weapon).toBe('BP_Soldier_RU_Medic');
+    expect(await killsOf(cast.playerIds[0] as string)).toEqual({ BP_Soldier_RU_Medic: 1 });
+  });
+});
+
+describeIfDb('the resolved weapon does not depend on how the batcher cuts the lines (#184)', () => {
+  /** Runs the lines through the ingestor and a real batcher, then returns the stored death weapon. */
+  async function deathWeaponThroughBatcher(
+    cast: Cast,
+    lines: string[],
+    options: { maxBatch: number; maxQueuedDamage: number },
+  ): Promise<{ weapon: string | null | undefined; dropped: number }> {
+    const lookups = new CombatLookups();
+    let dropped = 0;
+    const batcher = new CombatBatcher({
+      ...options,
+      maxWaitMs: 5,
+      flush: (batch) =>
+        flushCombatLines(batch, {
+          db,
+          redis: null,
+          lookups,
+          onLineError: (_line, err) => {
+            throw err;
+          },
+          onPublishError: () => undefined,
+        }),
+      onDrop: () => {
+        dropped++;
+      },
+      onFlushError: (err) => {
+        throw err;
+      },
+    });
+    const added = parseThroughIngestor(cast, lines).map((command) =>
+      batcher.add({ type: 'combat', command } satisfies CombatLine),
+    );
+    await Promise.all(added);
+    return { weapon: (await deathRows(cast))[0]?.weapon, dropped };
+  }
+
+  const lines = (cast: Cast) => [
+    damage(0, cast.bob, cast.victim, 'BP_M4'),
+    wound(1, cast.alice, cast.victim, 'BP_AK74M'),
+    damage(4, cast.alice, cast.victim, 'BP_Glock17'),
+    die(11, cast.bob, cast.victim, 'BP_Soldier_RU_Medic'),
+  ];
+
+  it('gives the same weapon when every line is its own batch', async () => {
+    const cast = await seedCast();
+
+    const result = await deathWeaponThroughBatcher(cast, lines(cast), {
+      maxBatch: 1,
+      maxQueuedDamage: 500,
+    });
+
+    expect(result).toEqual({ weapon: 'BP_M4', dropped: 0 });
+  });
+
+  it('gives the same weapon when the batcher sheds the damage lines before they are stored', async () => {
+    const cast = await seedCast();
+
+    const result = await deathWeaponThroughBatcher(cast, lines(cast), {
+      maxBatch: 100,
+      maxQueuedDamage: 1,
+    });
+
+    expect(result.dropped).toBeGreaterThan(0);
+    expect(result.weapon).toBe('BP_M4');
+  });
+});
+
+describeIfDb('an attacker-less death names its cause (#195 b)', () => {
+  const nullptrDie = (second: number, victim: Member, cause: string) =>
+    `${clock(second)}LogSquadTrace: [DedicatedServer]ASQSoldier::Die(): Player:${victim.name} KillingDamage=-300.000000 from nullptr (Online IDs: INVALID | Contoller ID: None) caused by ${cause}_C_2143572153`;
+  const botDie = (second: number, victim: Member) =>
+    `${clock(second)}LogSquadTrace: [DedicatedServer]ASQSoldier::Die(): Player:${victim.name} KillingDamage=-300.000000 from SquidBotAIController_C_2145161476 (Online IDs: INVALID | Contoller ID: SquidBotAIController_C_2145161476) caused by BP_Soldier_RU_Medic_C_2143572153`;
+
+  async function causeKinds(cast: Cast): Promise<unknown[]> {
+    const rows = await db
+      .select({ payload: events.payload })
+      .from(events)
+      .where(and(eq(events.serverId, cast.serverId), eq(events.kind, 'combat_death')))
+      .orderBy(asc(events.occurredAt));
+    return rows.map((row) => (row.payload as { cause_kind?: string }).cause_kind);
+  }
+
+  it('records a nullptr death caused by the victim pawn as a bleed-out and credits nobody', async () => {
+    const cast = await seedCast();
+
+    await ingest(cast, [nullptrDie(11, cast.victim, 'BP_Soldier_RU_Medic')]);
+
+    expect(await causeKinds(cast)).toEqual(['bleedout']);
+    const [death] = await deathRows(cast);
+    expect(death?.attackerPlayerId).toBeNull();
+  });
+
+  it('records a nullptr death caused by the world as world', async () => {
+    const cast = await seedCast();
+
+    await ingest(cast, [nullptrDie(11, cast.victim, 'CPV_Burning')]);
+
+    expect(await causeKinds(cast)).toEqual(['world']);
+  });
+
+  it('records a death from an AI controller as ai, not as an unresolved player', async () => {
+    const cast = await seedCast();
+
+    await ingest(cast, [botDie(11, cast.victim)]);
+
+    expect(await causeKinds(cast)).toEqual(['ai']);
+  });
+
+  it('records a death by a player as player', async () => {
+    const cast = await seedCast();
+
+    await ingest(cast, [die(11, cast.alice, cast.victim, 'BP_M67Frag')]);
+
+    expect(await causeKinds(cast)).toEqual(['player']);
   });
 });
 
