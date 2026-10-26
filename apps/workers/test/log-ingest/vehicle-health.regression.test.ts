@@ -132,6 +132,22 @@ describe('VehicleDestroyDetector (#193)', () => {
     expect(run([prefixed('Occupant')])).toEqual([]);
   });
 
+  it('reads the SquadTS 2025-02-13 pair, whose TakeDamage line also carries the ASQVehicleSeat:: prefix', () => {
+    const seatPrefixedHit = seatHit(1, HELI, '960.000000').replace(
+      '[DedicatedServer]',
+      '[DedicatedServer]ASQVehicleSeat::',
+    );
+    const seatPrefixedHealth = crewedHit(1, 'Pilot Name', '960.00', '-130.00').replace(
+      '[DedicatedServer]',
+      '[DedicatedServer]ASQVehicleSeat::',
+    );
+
+    const events = run([seatPrefixedHit, seatPrefixedHealth]);
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ victimVehicle: 'BP_UH60_TLF_PKM', damage: 960 });
+  });
+
   it('ignores a crewed hit whose seat hit is missing, stale or has another damage', () => {
     expect(run([crewedHit(1, 'Pilot Name', '960.00', '-130.00')])).toEqual([]);
     expect(

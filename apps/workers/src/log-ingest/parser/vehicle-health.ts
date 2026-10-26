@@ -23,7 +23,7 @@ import {
 import type { LogLine } from './patterns.js';
 
 const SEAT_HIT =
-  /^\[DedicatedServer\]TraceAndMessageClient\(\): SQVehicleSeat::TakeDamage\[[A-Za-z]+\] (?<actor>\S+) for (?<damage>[0-9.]+) damage/;
+  /^\[DedicatedServer\](?:ASQVehicleSeat::)?TraceAndMessageClient\(\): SQVehicleSeat::TakeDamage\[[A-Za-z]+\] (?<actor>\S+) for (?<damage>[0-9.]+) damage/;
 
 const HEALTH_LINE =
   /^\[DedicatedServer\](?:ASQVehicleSeat::)?TraceAndMessageClient\(\): (?<subject>.+?): (?<damage>[0-9.]+) damage taken by causer (?<causer>.+?) instigator \(Online Ids: (?<instigator>.*?)\)(?<ids>\s.*?)? health remaining (?<health>-?[0-9.]+)/;
@@ -72,12 +72,18 @@ function actorClass(actor: string): string {
  *   when a `TakeDamage` line gave the actor. Assumption, no capture of ours: a crewed hit always has
  *   that line within a second, so a crewed hit that does not resolve means a moved line, never a
  *   legitimate case; an empty vehicle is the legitimate no-occupant case and never counts as unread;
- * - a `SQVehicle*::TakeDamage[` line that the seat-hit rule did not read is `vehicle_crewed_hit`, unread
- *   (one that it read is not counted: its health line is);
+ * - a `SQVehicle*::TakeDamage[` line that the seat-hit rule did not read is `vehicle_crewed_hit`, unread;
+ * - a `TakeDamage` line the rule read is `vehicle_crewed_hit` too, read only when a health line the rule
+ *   reads follows within a second, whatever its subject (in a hit that reaches a turret and the hull the
+ *   turret line is not consumed by the hull's health line, but shares its tick). A health line that was
+ *   reworded or re-prefixed so that the rule cannot read it therefore leaves the line unread, which
+ *   is how a crewed hit that destroys nothing stays visible;
  * - a health line the rule could not read at all is `vehicle_health`, unread.
  */
 export class VehicleDestroyDetector {
   private seatHits: SeatHit[] = [];
+  /** Log times of the read `TakeDamage` lines still waiting for a readable health line, oldest first. */
+  private awaitingHealth: number[] = [];
   private readonly vehicles = new Map<string, TrackedVehicle>();
 
   constructor(private readonly onLine: LineFamilyRecorder | null = null) {}
@@ -91,6 +97,7 @@ export class VehicleDestroyDetector {
   observe(parsed: LogLine): ParsedVehicleEvent | null {
     if (parsed.category !== 'LogSquadTrace') return null;
     const atMs = parsed.ts.getTime();
+    this.settleExpiredHits(atMs);
 
     const seat = SEAT_HIT.exec(parsed.message);
     if (seat?.groups) {
@@ -99,6 +106,7 @@ export class VehicleDestroyDetector {
         damage: Number(seat.groups.damage),
         atMs,
       });
+      this.awaitHealth(atMs);
       return null;
     }
     if (looksLikeVehicleSeatHitLine(parsed)) this.onLine?.('vehicle_crewed_hit', false);
@@ -111,6 +119,7 @@ export class VehicleDestroyDetector {
       return null;
     }
 
+    this.confirmAwaitingHits();
     const subject = hit.groups.subject ?? '';
     const actor = this.actorOf(subject, damage, atMs);
     if (ACTOR.test(subject)) this.onLine?.('vehicle_health', true);
@@ -141,6 +150,33 @@ export class VehicleDestroyDetector {
   clear(): void {
     this.vehicles.clear();
     this.seatHits = [];
+    this.awaitingHealth = [];
+  }
+
+  /** Counts a read `TakeDamage` line as seen; it is judged when a health line follows or a second passes. */
+  private awaitHealth(atMs: number): void {
+    this.awaitingHealth.push(atMs);
+    if (this.awaitingHealth.length > MAX_SEAT_HITS) {
+      this.awaitingHealth.shift();
+      this.onLine?.('vehicle_crewed_hit', false);
+    }
+  }
+
+  /** A readable health line followed the waiting `TakeDamage` lines: they were read, whichever hit it was. */
+  private confirmAwaitingHits(): void {
+    const waiting = this.awaitingHealth.length;
+    this.awaitingHealth = [];
+    for (let line = 0; line < waiting; line += 1) this.onLine?.('vehicle_crewed_hit', true);
+  }
+
+  /** `TakeDamage` lines older than a second (or from the future of this line) never got a readable health line. */
+  private settleExpiredHits(atMs: number): void {
+    while (this.awaitingHealth.length > 0) {
+      const waitingSinceMs = this.awaitingHealth[0] ?? atMs;
+      if (atMs >= waitingSinceMs && atMs - waitingSinceMs <= SEAT_HIT_MAX_AGE_MS) return;
+      this.awaitingHealth.shift();
+      this.onLine?.('vehicle_crewed_hit', false);
+    }
   }
 
   private actorOf(subject: string, damage: number, atMs: number): string | null {

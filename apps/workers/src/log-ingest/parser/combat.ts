@@ -83,6 +83,11 @@ export interface ParsedPossess {
    * of one vehicle are different actors, so two actors of different classes cannot be compared.
    */
   seatActor: string | null;
+  /**
+   * True for an `OnUnPossess()` line that names no seat (the unpossess of a soldier pawn or of any pawn
+   * the seat rules do not read); `false` for every possess line and for an `Exited Vehicle` line.
+   */
+  plainUnpossess: boolean;
 }
 
 const COMBAT_IDS = /EOS:\s*(?<eos>[0-9a-f]{32})(?:\s+steam:\s*(?<steam>\d{17}))?/i;
@@ -276,6 +281,7 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
       vehicle: hull,
       seat: seatKey(hull, entered.groups.seat),
       seatActor: seatActorOf(parsed.message),
+      plainUnpossess: false,
     };
   }
   const exited = EXITED_VEHICLE.exec(parsed.message);
@@ -285,6 +291,7 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
       vehicle: null,
       seat: seatKey(hullBlueprint(exited.groups.asset ?? ''), exited.groups.seat),
       seatActor: seatActorOf(parsed.message),
+      plainUnpossess: false,
     };
   }
   const enter = POSSESS.exec(parsed.message);
@@ -296,6 +303,7 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
       vehicle: isSoldier || !pawn ? null : pawn,
       seat: null,
       seatActor: null,
+      plainUnpossess: false,
     };
   }
   const leave = UNPOSSESS.exec(parsed.message);
@@ -305,6 +313,7 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
       vehicle: null,
       seat: null,
       seatActor: null,
+      plainUnpossess: true,
     };
   }
   return null;

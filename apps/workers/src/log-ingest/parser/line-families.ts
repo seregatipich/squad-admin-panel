@@ -12,7 +12,8 @@
  *
  * To keep a healthy server quiet, a window is reported when any line of it was not read, and otherwise
  * at most once per {@link HEALTHY_REPORT_INTERVAL_MS} per family (the first healthy window after a
- * start always is), which is the proof that the canary runs.
+ * start always is), which is the proof that the canary runs. The first healthy window after an unhealthy
+ * one is reported at once and marked as a recovery, so a warning is never left standing for an hour.
  */
 import type { LogLine } from './patterns.js';
 
@@ -46,6 +47,8 @@ export interface LineFamilyReport {
   seen: number;
   /** Of those, the lines a parser rule read. */
   matched: number;
+  /** Set on the first fully read window after a window with an unread line. */
+  recovered?: true;
 }
 
 /** Records one line that looked like `family` and whether a rule read it. */
@@ -67,17 +70,27 @@ export const LINE_FAMILY_WINDOWS: Readonly<Record<LineFamily, number>> = {
 /** Minimum time between two reports of a family whose window was read in full. */
 export const HEALTHY_REPORT_INTERVAL_MS = 60 * 60 * 1000;
 
-const POSSESS_CALLS = ['OnPossess()', 'OnUnPossess()'];
+/**
+ * The call at the start of a possess line: `[DedicatedServer]OnPossess():`, optionally behind a class
+ * prefix (`ASQPlayerController::`), or without `[DedicatedServer]` as in the repository fixtures. Anchored
+ * so that a player name quoting a call in a wound or damage line does not make it a possess line.
+ */
+const POSSESS_CALL = /^(?:\[DedicatedServer\])?(?:\w+::)?On(?:Un)?Possess\(\):/;
+
+/** `Entered Vehicle` right behind the closing parenthesis of the ids, where the game prints it. */
+const ENTERED_VEHICLE_WORDS = /\(Online IDs:[^)]*\)\s*Entered Vehicle\b/;
+
+/** `Exited Vehicle` at the same place. */
+const EXITED_VEHICLE_WORDS = /\(Online IDs:[^)]*\)\s*Exited Vehicle\b/;
 
 function isPossessCall(parsed: LogLine): boolean {
   if (parsed.category !== 'LogSquad' && parsed.category !== 'LogSquadTrace') return false;
-  if (parsed.message.startsWith('ChatMessage')) return false;
-  return POSSESS_CALLS.some((call) => parsed.message.includes(call));
+  return POSSESS_CALL.test(parsed.message);
 }
 
 /**
  * True for an `OnPossess()` / `OnUnPossess()` line of the game log that is not a vehicle seat line,
- * whatever follows the call. Chat is excluded because a player can type the call into a message.
+ * whatever follows the call.
  */
 export function looksLikePossessLine(parsed: LogLine): boolean {
   return (
@@ -85,28 +98,32 @@ export function looksLikePossessLine(parsed: LogLine): boolean {
   );
 }
 
-/** True for an `OnPossess()` / `OnUnPossess()` line that says `Entered Vehicle`. */
+/** True for an `OnPossess()` / `OnUnPossess()` line that says `Entered Vehicle` behind the ids. */
 export function looksLikeVehicleEnterLine(parsed: LogLine): boolean {
-  return isPossessCall(parsed) && parsed.message.includes(' Entered Vehicle');
+  return isPossessCall(parsed) && ENTERED_VEHICLE_WORDS.test(parsed.message);
 }
 
-/** True for an `OnPossess()` / `OnUnPossess()` line that says `Exited Vehicle`. */
+/** True for an `OnPossess()` / `OnUnPossess()` line that says `Exited Vehicle` behind the ids. */
 export function looksLikeVehicleExitLine(parsed: LogLine): boolean {
-  return isPossessCall(parsed) && parsed.message.includes(' Exited Vehicle');
+  return isPossessCall(parsed) && EXITED_VEHICLE_WORDS.test(parsed.message);
 }
+
+/** `[DedicatedServer]` behind which a vehicle class prefix (`ASQVehicleSeat::`, `ASQVehicle::`) is optional. */
+const VEHICLE_HEALTH_LINE =
+  /^\[DedicatedServer\](?:ASQVehicle\w*::)?TraceAndMessageClient\(\):.*damage taken by causer/;
+const VEHICLE_SEAT_HIT_LINE =
+  /^\[DedicatedServer\](?:ASQVehicle\w*::)?TraceAndMessageClient\(\): SQVehicle\w*::TakeDamage\[/;
 
 /**
- * True for a vehicle health line under the prefixes the health rule accepts (`[DedicatedServer]` and
- * `[DedicatedServer]ASQVehicleSeat::`): `TraceAndMessageClient(): ... damage taken by causer ...`. A
- * line under any other prefix is not counted, so the canary does not warn about lines the rule was never
- * meant to read; the price is that a change of the prefix itself goes unnoticed.
+ * True for a vehicle health line behind any vehicle class prefix (`[DedicatedServer]`,
+ * `[DedicatedServer]ASQVehicleSeat::`, `[DedicatedServer]ASQVehicle::`): `TraceAndMessageClient(): ...
+ * damage taken by causer ...`. The health rule reads only the first two, so a re-prefixed line is seen
+ * and unread. A line behind a prefix of another class (`ASQSoldier::`) is not counted, so the canary does
+ * not warn about lines the rule was never meant to read; the price is that a change to a prefix outside
+ * `ASQVehicle*::` goes unnoticed.
  */
 export function looksLikeVehicleHealthLine(parsed: LogLine): boolean {
-  return (
-    parsed.category === 'LogSquadTrace' &&
-    /^\[DedicatedServer\](?:ASQVehicleSeat::)?TraceAndMessageClient\(\):/.test(parsed.message) &&
-    parsed.message.includes('damage taken by causer')
-  );
+  return parsed.category === 'LogSquadTrace' && VEHICLE_HEALTH_LINE.test(parsed.message);
 }
 
 /**
@@ -116,18 +133,14 @@ export function looksLikeVehicleHealthLine(parsed: LogLine): boolean {
  * does not read.
  */
 export function looksLikeVehicleSeatHitLine(parsed: LogLine): boolean {
-  return (
-    parsed.category === 'LogSquadTrace' &&
-    /^\[DedicatedServer\](?:ASQVehicleSeat::)?TraceAndMessageClient\(\): SQVehicle\w*::TakeDamage\[/.test(
-      parsed.message,
-    )
-  );
+  return parsed.category === 'LogSquadTrace' && VEHICLE_SEAT_HIT_LINE.test(parsed.message);
 }
 
 /** Counts lines per family and hands a report to `onWindow` each time a family has seen a full window. */
 export class LineFamilyCanary {
   private readonly counts = new Map<LineFamily, { seen: number; matched: number }>();
   private readonly lastHealthyReportMs = new Map<LineFamily, number>();
+  private readonly unhealthyFamilies = new Set<LineFamily>();
 
   constructor(
     private readonly onWindow: (report: LineFamilyReport) => void,
@@ -145,7 +158,17 @@ export class LineFamilyCanary {
       return;
     }
     this.counts.delete(family);
-    if (count.matched === count.seen && !this.healthyReportDue(family)) return;
+    if (count.matched < count.seen) {
+      this.unhealthyFamilies.add(family);
+      this.onWindow({ family, seen: count.seen, matched: count.matched });
+      return;
+    }
+    if (this.unhealthyFamilies.delete(family)) {
+      this.lastHealthyReportMs.set(family, this.now());
+      this.onWindow({ family, seen: count.seen, matched: count.matched, recovered: true });
+      return;
+    }
+    if (!this.healthyReportDue(family)) return;
     this.onWindow({ family, seen: count.seen, matched: count.matched });
   }
 

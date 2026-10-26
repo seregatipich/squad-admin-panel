@@ -211,8 +211,13 @@ function setup({
           kind: 'parser.line_family',
           severity: report.matched * 2 >= report.seen ? 'info' : 'warn',
           serverId,
-          message: `${report.family}: ${report.matched} of ${report.seen} lines read`,
-          payload: { family: report.family, seen: report.seen, matched: report.matched },
+          message: `${report.family}: ${report.matched} of ${report.seen} lines read${report.recovered ? ' (recovered)' : ''}`,
+          payload: {
+            family: report.family,
+            seen: report.seen,
+            matched: report.matched,
+            ...(report.recovered ? { recovered: true } : {}),
+          },
         });
       },
       onSquadFatal: (report) => {
