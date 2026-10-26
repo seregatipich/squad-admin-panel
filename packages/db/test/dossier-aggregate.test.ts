@@ -538,6 +538,105 @@ describeIfDb('repairing team and self damage rows left in combat_events (#271)',
   });
 });
 
+// `vehicle_destroyed` rows come from the health-line detector (#193). The incremental fold, the full
+// drift check, the windowed drift check and the repair rebuild each carry their own copy of the
+// rule, so they must agree on which rows count and on the totals.
+describeIfDb('vehicle_destroyed in every aggregate path (#193)', () => {
+  const at = (offset: number) => new Date(monthStart.getTime() + offset);
+  const destroyed = (overrides: Partial<DossierCombatEvent> = {}) =>
+    death({
+      eventType: 'vehicle_destroyed',
+      weapon: 'BP_Hydra70_Proj2',
+      victimVehicle: 'BP_UH60_TLF_PKM',
+      ...overrides,
+    });
+
+  async function destroyedRows() {
+    const rows = await sql<
+      { victim_vehicle_asset_id: string; weapon: string; destroyed_count: number }[]
+    >`
+      SELECT victim_vehicle_asset_id, weapon, destroyed_count FROM player_vehicle_kills
+      WHERE player_id = ${ATTACKER} ORDER BY victim_vehicle_asset_id, weapon`;
+    return rows.map((r) => [r.victim_vehicle_asset_id, r.weapon, r.destroyed_count]);
+  }
+
+  async function foldMixedEvents() {
+    await ingest(destroyed({ occurredAt: at(1000) }));
+    await ingest(destroyed({ occurredAt: at(2000) }));
+    await ingest(
+      destroyed({
+        weapon: 'BP_Kinetic_Shell',
+        victimVehicle: 'BP_M60T_Desert',
+        occurredAt: at(3000),
+      }),
+    );
+    // Not creditable to anybody or nothing to attribute: stored, never counted.
+    await ingest(destroyed({ attackerPlayerId: null, occurredAt: at(4000) }));
+    await ingest(destroyed({ weapon: null, occurredAt: at(5000) }));
+    await ingest(destroyed({ victimVehicle: null, occurredAt: at(6000) }));
+  }
+
+  const expected = [
+    ['BP_M60T_Desert', 'BP_Kinetic_Shell', 1],
+    ['BP_UH60_TLF_PKM', 'BP_Hydra70_Proj2', 2],
+  ];
+
+  it('folds the destroyed vehicles per (player, vehicle, weapon) and reports no drift', async () => {
+    await foldMixedEvents();
+
+    expect(await destroyedRows()).toEqual(expected);
+    expect((await reconcileDossierAggregates(sql)).discrepancies.vehicleKills).toBe(0);
+    expect(
+      (await reconcileDossierAggregates(sql, { windowHours: 24 * 62 })).discrepancies.vehicleKills,
+    ).toBe(0);
+  });
+
+  it('flags a missing aggregate in the full and the windowed check and rebuilds the folded rows', async () => {
+    await foldMixedEvents();
+    await sql`DELETE FROM player_vehicle_kills WHERE player_id = ${ATTACKER}`;
+
+    expect((await reconcileDossierAggregates(sql)).discrepancies.vehicleKills).toBe(2);
+    expect(
+      (await reconcileDossierAggregates(sql, { windowHours: 24 * 62 })).discrepancies.vehicleKills,
+    ).toBe(2);
+
+    await reconcileDossierAggregates(sql, { repair: true });
+
+    expect(await destroyedRows()).toEqual(expected);
+    expect((await reconcileDossierAggregates(sql)).discrepancies.total).toBe(0);
+  });
+
+  it('flags a count that fell behind in the full and the windowed check', async () => {
+    await foldMixedEvents();
+    await sql`
+      UPDATE player_vehicle_kills SET destroyed_count = destroyed_count - 1
+      WHERE player_id = ${ATTACKER} AND victim_vehicle_asset_id = 'BP_UH60_TLF_PKM'`;
+
+    expect((await reconcileDossierAggregates(sql)).discrepancies.vehicleKills).toBe(1);
+    expect(
+      (await reconcileDossierAggregates(sql, { windowHours: 24 * 62 })).discrepancies.vehicleKills,
+    ).toBe(1);
+  });
+
+  it('counts a batch fold the same as the single fold', async () => {
+    const batch = [
+      destroyed({ occurredAt: at(1000) }),
+      destroyed({ occurredAt: at(2000) }),
+      destroyed({
+        weapon: 'BP_Kinetic_Shell',
+        victimVehicle: 'BP_M60T_Desert',
+        occurredAt: at(3000),
+      }),
+      destroyed({ attackerPlayerId: null, occurredAt: at(4000) }),
+    ];
+    for (const event of batch) await insertCombatEvent(sql, event);
+    await applyCombatEventsToDossier(sql, batch);
+
+    expect(await destroyedRows()).toEqual(expected);
+    expect((await reconcileDossierAggregates(sql)).discrepancies.total).toBe(0);
+  });
+});
+
 describeIfDb('reconcileDossierAggregates', () => {
   it('reports no drift when incremental aggregates match combat_events', async () => {
     await ingest(death({ occurredAt: new Date(monthStart.getTime() + 1000) }));
