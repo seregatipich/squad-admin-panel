@@ -172,6 +172,26 @@ describeIfDb('handleVipExpiryWarnConnect', () => {
     expect((await pendingRows(playerId))[0]?.queuedAt).toBeNull();
   });
 
+  it.each([
+    ['the game answers without a known rejection', { ok: true, response: 'Warned' }],
+    ['the warn times out on the socket', { ok: false, error: 'rcon exec timeout' }],
+    ['the warn is not answered in time', null],
+  ] as const)(
+    'keeps the rows stamped as sent when %s: the warn may have reached the player',
+    async (_name, result) => {
+      const playerId = await seedPlayerWithPendingWarn(3);
+      const redis = fakeRconRedis(() => result);
+
+      await expect(
+        handleVipExpiryWarnConnect(db, redis, { serverId: SERVER_ID, event: connectEvent() }),
+      ).resolves.toMatchObject({ outcome: 'warned' });
+
+      expect(redis.xadd).toHaveBeenCalledTimes(1);
+      expect((await pendingRows(playerId))[0]?.queuedAt).not.toBeNull();
+    },
+    15_000,
+  );
+
   it('targets eos_id when present, steam_id64 otherwise', async () => {
     await seedPlayerWithPendingWarn(1);
     const redis = fakeRconRedis();

@@ -155,29 +155,18 @@ export const MapWidget = memo(function MapWidget({
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await apiResult<{ outcome?: string }>(
-        `/api/v1/servers/${serverId}/map/${pickerMode}`,
-        {
-          method: 'POST',
-          json: {
-            layer: pickerSelected.name,
-            confirm_deprecated: confirmDeprecated,
-          },
+      const res = await apiResult<unknown>(`/api/v1/servers/${serverId}/map/${pickerMode}`, {
+        method: 'POST',
+        discardBody: true,
+        json: {
+          layer: pickerSelected.name,
+          confirm_deprecated: confirmDeprecated,
         },
-      );
+      });
       if (!res.ok) throw res.error;
-      // Игра ответила без известной ошибки, но подтверждающего текста нет: это не «выполнено».
-      const unconfirmed = res.data?.outcome === 'unconfirmed';
       setFeedback({
         kind: 'ok',
-        text:
-          pickerMode === 'next'
-            ? unconfirmed
-              ? 'Команда следующей карты отправлена, игра не подтвердила'
-              : 'Следующая карта установлена'
-            : unconfirmed
-              ? 'Команда смены карты отправлена, игра не подтвердила'
-              : 'Карта сменена',
+        text: pickerMode === 'next' ? 'Следующая карта установлена' : 'Карта сменена',
       });
       setChangeConfirmOpen(false);
       closePicker();
@@ -194,18 +183,12 @@ export const MapWidget = memo(function MapWidget({
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await apiResult<{ outcome?: string }>(
-        `/api/v1/servers/${serverId}/map/end-match`,
-        { method: 'POST' },
-      );
-      if (!res.ok) throw res.error;
-      setFeedback({
-        kind: 'ok',
-        text:
-          res.data?.outcome === 'unconfirmed'
-            ? 'Команда завершения матча отправлена, игра не подтвердила'
-            : 'Матч завершён',
+      const res = await apiResult<unknown>(`/api/v1/servers/${serverId}/map/end-match`, {
+        method: 'POST',
+        discardBody: true,
       });
+      if (!res.ok) throw res.error;
+      setFeedback({ kind: 'ok', text: 'Матч завершён' });
       setEndMatchConfirmOpen(false);
       void load();
     } catch (e) {

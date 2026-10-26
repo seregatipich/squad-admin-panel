@@ -2,13 +2,18 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { RCON_QUEUE_COMMANDS } from '../src/rcon-commands.js';
 import {
+  assertRconDispatchDelivered,
   awaitRconCommandResult,
   classifyRconReply,
   classifyRconResult,
   dispatchRconCommand,
   isPlayerAbsentReply,
+  isRconDispatchRetryable,
   isRconDispatchUndelivered,
   RCON_COMMAND_REPEAT_POLICY,
+  type RconDispatchOutcome,
+  RconNotDeliveredError,
+  type RconOutcome,
   rconReplyOutcome,
   rconRetryRequestId,
   summarizeRconDispatch,
@@ -404,5 +409,56 @@ describe('isRconDispatchUndelivered', () => {
     ['pending', false],
   ] as const)('reads a %s dispatch as undelivered: %s', (label, expected) => {
     expect(isRconDispatchUndelivered(label)).toBe(expected);
+  });
+});
+
+describe('retryability of an undelivered dispatch', () => {
+  const done = (outcome: RconOutcome): RconDispatchOutcome => ({
+    status: 'done',
+    requestId: 'r',
+    attempts: 1,
+    outcome,
+  });
+
+  it.each([
+    ['a queue fault', { status: 'enqueue_failed', error: 'redis down' } as const, true],
+    ['a stale drop', done({ stage: 'not_sent', reason: 'stale' }), true],
+    ['an expired drop', done({ stage: 'not_sent', reason: 'expired' }), true],
+    ['an RCON client not connected', done({ stage: 'not_sent', reason: 'not_connected' }), true],
+    ['an invalid request', done({ stage: 'not_sent', reason: 'invalid_request' }), false],
+    [
+      'a game rejection',
+      done({
+        stage: 'replied',
+        reply: 'Unable to parse argument',
+        verdict: 'rejected',
+        code: 'bad_arguments',
+      }),
+      false,
+    ],
+  ])('reads %s as retryable: %s', (_name, dispatch, expected) => {
+    expect(isRconDispatchRetryable(dispatch)).toBe(expected);
+  });
+
+  it('throws RconNotDeliveredError with the label and retryability for an undelivered command', () => {
+    const dropped = done({ stage: 'not_sent', reason: 'not_connected' });
+
+    expect(() => assertRconDispatchDelivered(dropped)).toThrow(RconNotDeliveredError);
+    expect(() => assertRconDispatchDelivered(dropped)).toThrow(
+      'rcon command not delivered: not_sent',
+    );
+    try {
+      assertRconDispatchDelivered(done({ stage: 'not_sent', reason: 'invalid_request' }));
+    } catch (err) {
+      expect(err).toMatchObject({ label: 'not_sent', retryable: false });
+    }
+  });
+
+  it.each([
+    ['an unconfirmed reply', done({ stage: 'replied', reply: 'Warned', verdict: 'unknown' })],
+    ['an indeterminate command', done({ stage: 'indeterminate', reason: 'exec_timeout' })],
+    ['a pending command', { status: 'pending', requestId: 'r', attempts: 1 } as const],
+  ])('does not throw for %s', (_name, dispatch) => {
+    expect(() => assertRconDispatchDelivered(dispatch)).not.toThrow();
   });
 });

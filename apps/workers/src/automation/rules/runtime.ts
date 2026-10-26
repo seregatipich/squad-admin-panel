@@ -33,6 +33,16 @@ const DEFAULT_TIME_OF_DAY_COOLDOWN_SECONDS = 3_600;
  */
 const PLAYER_COUNT_LATCH_TTL_SECONDS = 600;
 
+/**
+ * How long a rule stays silent after a firing failed for a reason a later attempt can fix
+ * (worker-rcon not connected, a command dropped as stale, Redis down). Bounded, so a rule whose
+ * RCON is down retries about once a minute instead of on every event or roster poll.
+ */
+const RETRY_BACKOFF_SECONDS = 60;
+
+/** Value of a `player_count` latch that is in its retry backoff: matching polls do not extend it. */
+const LATCH_RETRY_MARKER = 'retry';
+
 export interface AutomationRuntimeDeps {
   loadRules: () => Promise<AutomationRuleInput[]>;
   resolvePlayerFlags: (ref: {
@@ -50,9 +60,11 @@ export interface AutomationRuntimeDeps {
     opts: { dryRun: boolean },
     eventId: string,
   ) => Promise<AutomationRunDraft>;
-  redis: Pick<Redis, 'set' | 'del' | 'expire'>;
+  redis: Pick<Redis, 'set' | 'get' | 'del' | 'expire'>;
   now?: () => Date;
   timeOfDayCooldownSeconds?: number;
+  /** Overrides {@link RETRY_BACKOFF_SECONDS} (tests). */
+  retryBackoffSeconds?: number;
   log?: Pick<Logger, 'error'>;
 }
 
@@ -155,7 +167,10 @@ async function claimPlayerCountEdge(
   const key = playerCountLatchKey(match.ruleId, match.serverId);
   const claimed = await deps.redis.set(key, '1', 'EX', PLAYER_COUNT_LATCH_TTL_SECONDS, 'NX');
   if (claimed === 'OK') return true;
-  await deps.redis.expire(key, PLAYER_COUNT_LATCH_TTL_SECONDS);
+  // A latch in its retry backoff must run out, or a steady matching poll would extend it forever.
+  if ((await deps.redis.get(key)) !== LATCH_RETRY_MARKER) {
+    await deps.redis.expire(key, PLAYER_COUNT_LATCH_TTL_SECONDS);
+  }
   return false;
 }
 
@@ -194,10 +209,40 @@ function needsServer(match: AutomationMatch): boolean {
 }
 
 /**
+ * What a `failed` run does to its claim (the `time_of_day` cooldown, the `player_count` latch):
+ * - a failure that will repeat (`retryable: false`: the game rejected the command, or the
+ *   request is invalid) keeps the claim, so the rule fires once per window instead of recording
+ *   the same failed run on every event or roster poll;
+ * - any other failure (worker-rcon not connected, a stale command, Redis down) shortens the
+ *   claim to {@link RETRY_BACKOFF_SECONDS}, so the rule retries soon but not on every event.
+ */
+async function backOffAfterFailure(
+  deps: AutomationRuntimeDeps,
+  match: AutomationMatch,
+  draft: AutomationRunDraft,
+): Promise<void> {
+  if (draft.actionResult?.retryable === false) return;
+  const backoff = deps.retryBackoffSeconds ?? RETRY_BACKOFF_SECONDS;
+  if (match.conditionType === 'time_of_day') {
+    const cooldown = deps.timeOfDayCooldownSeconds ?? DEFAULT_TIME_OF_DAY_COOLDOWN_SECONDS;
+    await deps.redis.expire(timeOfDayCooldownKey(match), Math.min(backoff, cooldown));
+  }
+  if (match.conditionType === 'player_count') {
+    await deps.redis.set(
+      playerCountLatchKey(match.ruleId, match.serverId),
+      LATCH_RETRY_MARKER,
+      'EX',
+      backoff,
+    );
+  }
+}
+
+/**
  * Fires one match. A `time_of_day` match first claims its per-server
- * cooldown and a `player_count` match its edge latch; when the firing then
- * throws or records `failed`, the claim is released so the next event retries
- * instead of the rule staying silent for the rest of the window. A failure here is logged and swallowed:
+ * cooldown and a `player_count` match its edge latch. When the firing then
+ * records `failed`, {@link backOffAfterFailure} decides how long the claim
+ * lasts; when `runMatch` itself throws (nothing was recorded), the claim is
+ * released so the next event retries. A failure here is logged and swallowed:
  * the other matches of the same envelope still fire.
  */
 async function fireMatch(
@@ -217,8 +262,7 @@ async function fireMatch(
   const latchKey = playerCountLatchKey(match.ruleId, match.serverId);
   try {
     const draft = await deps.runMatch(match, { dryRun: false }, eventId);
-    if (gated && draft.status === 'failed') await deps.redis.del(timeOfDayCooldownKey(match));
-    if (edgeTriggered && draft.status === 'failed') await deps.redis.del(latchKey);
+    if (draft.status === 'failed') await backOffAfterFailure(deps, match, draft);
     return draft;
   } catch (err) {
     deps.log?.error(

@@ -213,36 +213,8 @@ describe('MapWidget', () => {
     TEST_TIMEOUT_MS,
   );
 
-  it.each([
-    ['next', /следующая/i, 'Команда следующей карты отправлена, игра не подтвердила'],
-    ['change', /сменить сейчас/i, 'Команда смены карты отправлена, игра не подтвердила'],
-  ] as const)(
-    'says the game did not confirm /map/%s when the API marks it unconfirmed',
-    async (mode, openButton, text) => {
-      const post = vi.fn(() =>
-        Promise.resolve(
-          new Response(JSON.stringify({ ok: true, outcome: 'unconfirmed' }), { status: 200 }),
-        ),
-      );
-      vi.stubGlobal('fetch', mockFetch({ post }));
-
-      render(<MapWidget serverId="srv-1" canChangeMap={true} />);
-      fireEvent.click(await screen.findByRole('button', { name: openButton }));
-      fireEvent.click(await screen.findByText('Yehorivka RAAS v11'));
-      fireEvent.click(screen.getByRole('button', { name: /применить/i }));
-      if (mode === 'change') {
-        await act(async () => {
-          fireEvent.click(await screen.findByRole('button', { name: 'Сменить карту' }));
-        });
-      }
-
-      expect(await screen.findByText(text)).toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
   it(
-    'says the game did not confirm the end of the match when the API marks it unconfirmed',
+    'shows the plain success text when the game reply is unconfirmed, the UI reports rejections only',
     async () => {
       const post = vi.fn(() =>
         Promise.resolve(
@@ -257,9 +229,8 @@ describe('MapWidget', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Завершить' }));
       });
 
-      expect(
-        await screen.findByText('Команда завершения матча отправлена, игра не подтвердила'),
-      ).toBeInTheDocument();
+      expect(await screen.findByText('Матч завершён')).toBeInTheDocument();
+      expect(screen.queryByText(/не подтвердила/i)).toBeNull();
     },
     TEST_TIMEOUT_MS,
   );

@@ -12,7 +12,7 @@ import {
   Select,
   TextInput,
 } from '@/components/ui';
-import { ApiError, apiFetch } from '@/lib/api';
+import { ApiError, apiSend } from '@/lib/api';
 import { describeApiError } from '@/lib/api-error-text';
 import {
   type MessageTemplate,
@@ -135,18 +135,11 @@ export function DirectMessageModal({
     setBusy(true);
     setFeedback(null);
     try {
-      const body = await apiFetch<{ outcome?: string }>(
-        `/api/v1/servers/${serverId}/players/${target.playerId}/message`,
-        { method: 'POST', json: { message: trimmed, log_to_card: logToCard } },
-      );
-      // Игра ответила без известной ошибки, но подтверждающего текста нет: это не «доставлено».
-      setFeedback({
-        kind: 'ok',
-        text:
-          body?.outcome === 'unconfirmed'
-            ? 'Сообщение отправлено, игра не подтвердила получение'
-            : 'Сообщение отправлено',
+      await apiSend(`/api/v1/servers/${serverId}/players/${target.playerId}/message`, {
+        method: 'POST',
+        json: { message: trimmed, log_to_card: logToCard },
       });
+      setFeedback({ kind: 'ok', text: 'Сообщение отправлено' });
       setMessage('');
     } catch (err) {
       if (err instanceof ApiError) {

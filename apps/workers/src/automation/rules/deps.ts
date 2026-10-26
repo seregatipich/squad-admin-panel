@@ -13,11 +13,7 @@ import type {
   NotifyDispatch,
   RunMatchDeps,
 } from '@squad/shared-types';
-import {
-  dispatchRconCommand,
-  isRconDispatchUndelivered,
-  summarizeRconDispatch,
-} from '@squad/shared-types';
+import { assertRconDispatchDelivered, dispatchRconCommand } from '@squad/shared-types';
 import { eq, type SQL } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
@@ -149,7 +145,7 @@ export function createRunMatchDeps(
 ): RunMatchDeps {
   return {
     enqueueRcon: async (dispatch) => {
-      const dispatched = summarizeRconDispatch(
+      assertRconDispatchDelivered(
         await dispatchRconCommand(
           redis,
           dispatch.serverId,
@@ -160,9 +156,6 @@ export function createRunMatchDeps(
           },
         ),
       );
-      if (isRconDispatchUndelivered(dispatched)) {
-        throw new Error(`rcon command not delivered: ${dispatched}`);
-      }
     },
     notifyAdmin: async (match: AutomationMatch, dispatch: NotifyDispatch) => {
       log.warn(

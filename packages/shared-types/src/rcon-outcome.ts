@@ -343,3 +343,48 @@ export function summarizeRconDispatch(dispatch: RconDispatchOutcome): RconDispat
 export function isRconDispatchUndelivered(label: RconDispatchLabel): boolean {
   return label === 'not_sent' || label === 'rejected' || label === 'enqueue_failed';
 }
+
+/**
+ * Whether sending a command again later can succeed after `dispatch` ended undelivered: a Redis
+ * fault while queueing, or a command worker-rcon dropped before the game (`stale`, `expired`,
+ * `not_connected`). A game rejection (`Unable to parse argument`, a missing player) and an
+ * `invalid_request` repeat identically, so repeating them only produces the same failure.
+ *
+ * @param dispatch - The dispatch to judge; only meaningful when its label is undelivered.
+ */
+export function isRconDispatchRetryable(dispatch: RconDispatchOutcome): boolean {
+  if (dispatch.status === 'enqueue_failed') return true;
+  if (dispatch.status !== 'done') return false;
+  const { outcome } = dispatch;
+  return outcome.stage === 'not_sent' && outcome.reason !== 'invalid_request';
+}
+
+/**
+ * Thrown by {@link assertRconDispatchDelivered} for a command the game did not take. `retryable`
+ * tells a producer whether a later attempt can behave differently ({@link isRconDispatchRetryable}).
+ */
+export class RconNotDeliveredError extends Error {
+  readonly label: RconDispatchLabel;
+  readonly retryable: boolean;
+
+  constructor(label: RconDispatchLabel, retryable: boolean) {
+    super(`rcon command not delivered: ${label}`);
+    this.name = 'RconNotDeliveredError';
+    this.label = label;
+    this.retryable = retryable;
+  }
+}
+
+/**
+ * Throws {@link RconNotDeliveredError} when `dispatch` ended with a command the game did not take
+ * ({@link isRconDispatchUndelivered}); returns for an answered, `indeterminate` or `pending`
+ * command, none of which is a failure.
+ *
+ * @param dispatch - From {@link dispatchRconCommand}.
+ */
+export function assertRconDispatchDelivered(dispatch: RconDispatchOutcome): void {
+  const label = summarizeRconDispatch(dispatch);
+  if (isRconDispatchUndelivered(label)) {
+    throw new RconNotDeliveredError(label, isRconDispatchRetryable(dispatch));
+  }
+}

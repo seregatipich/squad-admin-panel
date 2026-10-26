@@ -1,7 +1,9 @@
 import type { DatabaseClient } from '@squad/db';
 import type { EventEnvelope } from '@squad/shared-types';
 import type Redis from 'ioredis';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import IoRedis from 'ioredis';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describeIfRedis } from '../../../../packages/db/test/helpers/describe-if.js';
 
 const mocks = vi.hoisted(() => ({ persistEventEnvelope: vi.fn(), publish: vi.fn() }));
 vi.mock('../../src/log-ingest/event-store.js', () => ({
@@ -67,6 +69,35 @@ describe('releaseKickCount', () => {
 
       expect(redis.del).toHaveBeenCalledWith('kicks:key');
     }
+  });
+});
+
+describeIfRedis('releaseKickCount (real Redis)', () => {
+  let redis: Redis;
+  const key = `kicks:release-test:${Date.now()}`;
+
+  beforeAll(() => {
+    redis = new IoRedis(process.env.TEST_REDIS_URL ?? (process.env.REDIS_URL as string));
+  });
+
+  afterAll(async () => {
+    await redis.del(key);
+    await redis.quit().catch(() => undefined);
+  });
+
+  it('counts back to zero without a negative counter, keeping the TTL while a count is left', async () => {
+    await countKickAndCheckEscalation(redis, key);
+    await countKickAndCheckEscalation(redis, key);
+
+    await releaseKickCount(redis, key);
+    expect(await redis.get(key)).toBe('1');
+    expect(await redis.ttl(key)).toBeGreaterThan(0);
+
+    await releaseKickCount(redis, key);
+    expect(await redis.exists(key)).toBe(0);
+
+    await releaseKickCount(redis, key);
+    expect(await redis.exists(key)).toBe(0);
   });
 });
 

@@ -101,8 +101,8 @@ export type PlayerFlagCondition = z.infer<typeof playerFlagConditionSchema>;
 /**
  * An operator RCON command. `args` must carry exactly the count worker-rcon
  * requires for `command` ({@link RCON_OPERATOR_COMMAND_ARG_COUNTS}), each
- * non-blank: the worker refuses anything else after the run was already
- * recorded as executed.
+ * non-blank: worker-rcon refuses anything else, and the run is then recorded as `failed`
+ * (`invalid_request`, which a later attempt cannot fix).
  */
 export const rconCommandActionSchema = z
   .strictObject({
