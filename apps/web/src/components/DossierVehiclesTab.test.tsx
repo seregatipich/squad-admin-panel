@@ -12,18 +12,20 @@ import {
 
 afterEach(cleanup);
 
+// Ids and classes are the real ones: a blueprint of Squad build 26005399 and a `vehicle_catalog` row.
 const BRADLEY: DossierVehicle = {
-  vehicle_asset_id: 'BP_Bradley_C',
-  name_en: 'Bradley',
-  name_ru: 'Брэдли',
-  vehicle_class: 'ifv',
+  vehicle_asset_id: 'M2A3',
+  catalog_asset_id: 'M2A3',
+  name_en: 'M2A3 Bradley',
+  name_ru: 'M2A3 «Брэдли»',
+  vehicle_class: 'IFV',
   unlocalized: false,
   kills: 12,
   damage: 3400,
 };
 
 const UNKNOWN_VEHICLE: DossierVehicle = {
-  vehicle_asset_id: 'BP_Mystery_C',
+  vehicle_asset_id: 'BP_M1A1_USMC',
   name_en: null,
   name_ru: null,
   vehicle_class: null,
@@ -33,12 +35,13 @@ const UNKNOWN_VEHICLE: DossierVehicle = {
 };
 
 const KILL: DossierVehicleKill = {
-  victim_vehicle_asset_id: 'BP_BTR80_C',
+  victim_vehicle_asset_id: 'BTR80',
+  catalog_asset_id: 'BTR80',
   name_en: 'BTR-80',
   name_ru: null,
-  vehicle_class: 'apc',
+  vehicle_class: 'APC',
   unlocalized: false,
-  weapon: 'BP_Rocket_C',
+  weapon: 'BP_RPG7',
   destroyed_count: 4,
 };
 
@@ -52,14 +55,14 @@ describe('DossierVehiclesTab', () => {
   it('shows the Russian name of a catalogued vehicle and keeps the asset id in the tooltip', () => {
     render(<DossierVehiclesTab vehicles={[BRADLEY]} vehicleKills={[]} />);
 
-    expect(screen.getByTitle('BP_Bradley_C')).toHaveTextContent('Брэдли');
+    expect(screen.getByTitle('M2A3')).toHaveTextContent('M2A3 «Брэдли»');
     expect(screen.getByText(LIFETIME_ONLY_NOTE)).toBeInTheDocument();
   });
 
   it('shows the raw asset id and a catalogue hint for an uncatalogued vehicle', () => {
     render(<DossierVehiclesTab vehicles={[UNKNOWN_VEHICLE]} vehicleKills={[]} />);
 
-    expect(screen.getByTitle(VEHICLE_UNCATALOGUED_HINT)).toHaveTextContent('BP_Mystery_C');
+    expect(screen.getByTitle(VEHICLE_UNCATALOGUED_HINT)).toHaveTextContent('BP_M1A1_USMC');
   });
 
   it('shows a dash with a hint for damage the source does not carry', () => {
@@ -72,7 +75,7 @@ describe('DossierVehiclesTab', () => {
   it('falls back to the English name when there is no Russian one', () => {
     render(<DossierVehiclesTab vehicles={[]} vehicleKills={[KILL]} />);
 
-    expect(screen.getByTitle('BP_BTR80_C')).toHaveTextContent('BTR-80');
+    expect(screen.getByTitle('BTR80')).toHaveTextContent('BTR-80');
   });
 
   it('shows only the sections that have rows', () => {
@@ -83,7 +86,7 @@ describe('DossierVehiclesTab', () => {
     rerender(<DossierVehiclesTab vehicles={[]} vehicleKills={[KILL]} />);
     expect(screen.queryByRole('heading', { name: 'На технике' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Уничтожено' })).toBeInTheDocument();
-    expect(screen.getByText('BP_Rocket_C')).toBeInTheDocument();
+    expect(screen.getByText('BP_RPG7')).toBeInTheDocument();
     expect(screen.getByText('4')).toBeInTheDocument();
   });
 
@@ -91,6 +94,7 @@ describe('DossierVehiclesTab', () => {
     const wheeledApc: DossierVehicle = {
       ...BRADLEY,
       vehicle_asset_id: 'BTR80',
+      catalog_asset_id: 'BTR80',
       vehicle_class: 'APC',
     };
     const trackedIfv: DossierVehicle = {
@@ -98,7 +102,7 @@ describe('DossierVehiclesTab', () => {
       vehicle_asset_id: 'M2A3',
       vehicle_class: 'IFV',
     };
-    const unknown: DossierVehicle = { ...UNKNOWN_VEHICLE, vehicle_asset_id: 'BP_Mystery_C' };
+    const unknown: DossierVehicle = UNKNOWN_VEHICLE;
     render(<DossierVehiclesTab vehicles={[wheeledApc, trackedIfv, unknown]} vehicleKills={[]} />);
     const rows = screen.getAllByRole('row').slice(1);
 
@@ -106,7 +110,7 @@ describe('DossierVehiclesTab', () => {
     expect(rows[1]?.querySelector('img')).toHaveAttribute('src', '/vehicles/map_trackedifv.webp');
     expect(rows[2]?.querySelector('img')).toBeNull();
     expect(rows[0]?.querySelector('img')).toHaveAttribute('alt', '');
-    expect(within(rows[0] as HTMLElement).getByText('Брэдли')).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByText('M2A3 «Брэдли»')).toBeInTheDocument();
   });
 
   it('picks the per-vehicle icon through the catalog id when the stored id is an engine class name (#171)', () => {
@@ -125,6 +129,48 @@ describe('DossierVehiclesTab', () => {
     const row = screen.getAllByRole('row')[1];
     expect(row?.querySelector('img')).toHaveAttribute('src', '/vehicles/map_trackedifv.webp');
     expect(screen.getByTitle('BP_BMP1_INS')).toHaveTextContent('БМП-1');
+  });
+
+  it.each([
+    ['BP_BFV_Woodland', 'M2A3', 'IFV', 'map_trackedifv'],
+    ['BP_BMP2_Desert', 'BMP2', 'IFV', 'map_trackedifv'],
+    ['BP_BTR82A_RUS_Desert', 'BTR82A', 'IFV', 'map_ifv'],
+    ['BP_M1A2_Woodland', 'M1A2', 'MBT', 'map_tank'],
+    ['BP_LAV2_Coyote_CRF', 'Coyote', 'Recon', 'map_wheeledrecon'],
+    ['BP_FV107_Woodland', 'FV107', 'Recon', 'map_trackedrecon'],
+    ['BP_MATV_CROWS', 'MRAP_M2', 'Recon', 'map_jeep_turret'],
+    ['BP_M1126_Woodland', 'M1126_CROWS_M2', 'APC', 'map_apc'],
+    ['BP_Technical2Seater_Generic', 'Technical_DShK', 'Transport', 'map_jeep'],
+    ['BP_Ural_375_Logi_MIL', 'Ural375', 'Logi', 'map_truck_logistics'],
+    ['BP_Kraz_6322_Logi', 'Logi_Truck', 'Logi', 'map_truck_logistics'],
+    ['BP_UH60_AUS', 'UH60', 'Heli', 'map_transporthelo'],
+    ['BP_RHIB_Logistics', 'RHIB', 'Boat', 'map_boat'],
+  ])(
+    'draws the icon of the catalog vehicle for the class %s',
+    (storedId, catalogId, vehicleClass, icon) => {
+      const row: DossierVehicle = {
+        vehicle_asset_id: storedId,
+        catalog_asset_id: catalogId,
+        name_en: catalogId,
+        name_ru: null,
+        vehicle_class: vehicleClass,
+        unlocalized: false,
+        kills: 1,
+        damage: null,
+      };
+      render(<DossierVehiclesTab vehicles={[row]} vehicleKills={[]} />);
+
+      expect(screen.getAllByRole('row')[1]?.querySelector('img')).toHaveAttribute(
+        'src',
+        `/vehicles/${icon}.webp`,
+      );
+    },
+  );
+
+  it('draws no vehicle icon for a class that is not a catalog vehicle', () => {
+    render(<DossierVehiclesTab vehicles={[UNKNOWN_VEHICLE]} vehicleKills={[]} />);
+
+    expect(screen.getAllByRole('row')[1]?.querySelector('img')).toBeNull();
   });
 
   it('shows icons in the destroyed-vehicles table for both the vehicle and the weapon', () => {

@@ -1,6 +1,6 @@
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   applyCombatEventsToDossier,
   applyCombatEventToDossier,
@@ -882,5 +882,145 @@ describeIfDb('reconcileDossierAggregates — retainedOnly', () => {
 
     expect(result.discrepancies.total).toBe(0);
     expect(await storedKills(ATTACKER)).toBe(3);
+  });
+});
+
+// The ingest parser stores the engine class (`BP_BTR80_RUS_Desert`); the aggregates are keyed by the
+// catalog id the blueprint table names (`BTR80`), so the skins and factions of one vehicle share a row (#171).
+describeIfDb('vehicle classes in the dossier aggregates (#171)', () => {
+  const LONG_AGO = new Date('2000-01-01T00:00:00Z');
+
+  async function vehicleStats(playerId: string) {
+    return sql<{ vehicle_asset_id: string; kills: number; damage: string | null }[]>`
+      SELECT vehicle_asset_id, kills, damage::text AS damage FROM player_vehicle_stats
+      WHERE player_id = ${playerId} ORDER BY vehicle_asset_id`;
+  }
+
+  async function vehicleKills(playerId: string) {
+    return sql<{ victim_vehicle_asset_id: string; weapon: string; destroyed_count: number }[]>`
+      SELECT victim_vehicle_asset_id, weapon, destroyed_count FROM player_vehicle_kills
+      WHERE player_id = ${playerId} ORDER BY victim_vehicle_asset_id, weapon`;
+  }
+
+  /** The events of one firefight, with the class names the log prints, from `start` on. */
+  function vehicleFirefight(start: Date): DossierCombatEvent[] {
+    const events: Partial<DossierCombatEvent>[] = [
+      { eventType: 'death', attackerVehicle: 'BP_BTR80_RUS' },
+      { eventType: 'death', attackerVehicle: 'BP_BTR80_RUS_Desert' },
+      { eventType: 'damage', attackerVehicle: 'BP_BTR80_INS', damage: 25 },
+      { eventType: 'death', attackerVehicle: 'BP_BMP1_INS_ZU23' },
+      { eventType: 'vehicle_destroyed', weapon: 'BP_RPG7', victimVehicle: 'BP_BMP1_INS' },
+      { eventType: 'vehicle_destroyed', weapon: 'BP_RPG7', victimVehicle: 'BP_BMP1_MIL' },
+      { eventType: 'vehicle_destroyed', weapon: 'BP_RPG7', victimVehicle: 'BP_BMP1_INS_ZU23' },
+    ];
+    return events.map((overrides, index) =>
+      death({ ...overrides, occurredAt: new Date(start.getTime() + index) }),
+    );
+  }
+
+  const expectedStats = [
+    { vehicle_asset_id: 'BP_BMP1_INS_ZU23', kills: 1, damage: null },
+    { vehicle_asset_id: 'BTR80', kills: 2, damage: '25' },
+  ];
+  const expectedKills = [
+    { victim_vehicle_asset_id: 'BMP1', weapon: 'BP_RPG7', destroyed_count: 2 },
+    { victim_vehicle_asset_id: 'BP_BMP1_INS_ZU23', weapon: 'BP_RPG7', destroyed_count: 1 },
+  ];
+
+  it('stores one row per catalog vehicle and keeps a class outside the table as it is', async () => {
+    for (const event of vehicleFirefight(monthStart)) await ingest(event);
+
+    expect(await vehicleStats(ATTACKER)).toEqual(expectedStats);
+    expect(await vehicleKills(ATTACKER)).toEqual(expectedKills);
+  });
+
+  it('stores the same rows when the events arrive as one batch', async () => {
+    await applyCombatEventsToDossier(sql, vehicleFirefight(monthStart));
+
+    expect(await vehicleStats(ATTACKER)).toEqual(expectedStats);
+    expect(await vehicleKills(ATTACKER)).toEqual(expectedKills);
+  });
+
+  it('stores the same rows through the drizzle executor', async () => {
+    await drz.transaction((tx) => applyCombatEventsToDossier(tx, vehicleFirefight(monthStart)));
+
+    expect(await vehicleStats(ATTACKER)).toEqual(expectedStats);
+  });
+
+  it('reports no drift and rebuilds the same rows, in the full, retained and windowed paths', async () => {
+    for (const event of vehicleFirefight(new Date(Date.now() - 60_000))) await ingest(event);
+    await sql`UPDATE players SET first_seen_at = now() WHERE id = ${ATTACKER}`;
+
+    for (const options of [{}, { retainedOnly: true }, { windowHours: 48 }]) {
+      expect((await reconcileDossierAggregates(sql, options)).discrepancies.total).toBe(0);
+    }
+
+    await sql`DELETE FROM player_vehicle_stats`;
+    await sql`DELETE FROM player_vehicle_kills`;
+    expect((await reconcileDossierAggregates(sql)).discrepancies.total).toBe(4);
+    await reconcileDossierAggregates(sql, { repair: true });
+
+    expect(await vehicleStats(ATTACKER)).toEqual(expectedStats);
+    expect(await vehicleKills(ATTACKER)).toEqual(expectedKills);
+  });
+
+  describe('backfill of rows stored before the table (retained-only repair)', () => {
+    beforeEach(async () => {
+      await sql`UPDATE players SET first_seen_at = now() WHERE id = ${ATTACKER}`;
+      await sql`UPDATE players SET first_seen_at = ${LONG_AGO} WHERE id = ${EOS_ONLY}`;
+      // What the previous release wrote for ATTACKER: one row per class name.
+      for (const event of vehicleFirefight(monthStart)) await insertCombatEvent(sql, event);
+      await sql`
+        INSERT INTO player_vehicle_stats (player_id, vehicle_asset_id, kills, damage) VALUES
+          (${ATTACKER}, 'BP_BTR80_RUS', 1, NULL),
+          (${ATTACKER}, 'BP_BTR80_RUS_Desert', 1, NULL),
+          (${ATTACKER}, 'BP_BTR80_INS', 0, 25),
+          (${ATTACKER}, 'BP_BMP1_INS_ZU23', 1, NULL)`;
+      await sql`
+        INSERT INTO player_vehicle_kills (player_id, victim_vehicle_asset_id, weapon, destroyed_count) VALUES
+          (${ATTACKER}, 'BP_BMP1_INS', 'BP_RPG7', 1),
+          (${ATTACKER}, 'BP_BMP1_MIL', 'BP_RPG7', 1),
+          (${ATTACKER}, 'BP_BMP1_INS_ZU23', 'BP_RPG7', 1)`;
+      // A player whose events are gone: only the stored rows remember them.
+      await sql`
+        INSERT INTO player_vehicle_stats (player_id, vehicle_asset_id, kills) VALUES
+          (${EOS_ONLY}, 'BP_BTR80_RUS', 40), (${EOS_ONLY}, 'BP_BTR80_RUS_Desert', 2)`;
+      await sql`
+        INSERT INTO player_vehicle_kills (player_id, victim_vehicle_asset_id, weapon, destroyed_count)
+        VALUES (${EOS_ONLY}, 'BP_BMP1_INS', 'BP_RPG7', 9)`;
+    });
+
+    it('reports the legacy rows of the retained player as drift', async () => {
+      const report = await reconcileDossierAggregates(sql, { retainedOnly: true });
+
+      expect(report.discrepancies.vehicleStats).toBeGreaterThan(0);
+      expect(report.discrepancies.vehicleKills).toBeGreaterThan(0);
+      expect(report.repaired).toBe(false);
+    });
+
+    it('re-keys the retained player and leaves the rows of a player without events as they are', async () => {
+      const repair = await reconcileDossierAggregates(sql, { repair: true, retainedOnly: true });
+
+      expect(repair.repaired).toBe(true);
+      expect(await vehicleStats(ATTACKER)).toEqual(expectedStats);
+      expect(await vehicleKills(ATTACKER)).toEqual(expectedKills);
+      expect(await vehicleStats(EOS_ONLY)).toEqual([
+        { vehicle_asset_id: 'BP_BTR80_RUS', kills: 40, damage: null },
+        { vehicle_asset_id: 'BP_BTR80_RUS_Desert', kills: 2, damage: null },
+      ]);
+      expect(await vehicleKills(EOS_ONLY)).toEqual([
+        { victim_vehicle_asset_id: 'BP_BMP1_INS', weapon: 'BP_RPG7', destroyed_count: 9 },
+      ]);
+    });
+
+    it('changes nothing on a second run', async () => {
+      await reconcileDossierAggregates(sql, { repair: true, retainedOnly: true });
+
+      const second = await reconcileDossierAggregates(sql, { repair: true, retainedOnly: true });
+
+      expect(second.discrepancies.total).toBe(0);
+      expect(second.repaired).toBe(false);
+      expect(await vehicleStats(ATTACKER)).toEqual(expectedStats);
+    });
   });
 });

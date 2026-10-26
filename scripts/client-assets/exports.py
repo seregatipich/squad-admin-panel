@@ -37,7 +37,8 @@ write('weapons.tsv', ['class', 'display_name', 'hud_texture', 'hud_texture_sourc
 # ---- vehicles.tsv
 CATALOG = ['BTR82A', 'BTR80', 'MTLB_VMK', 'Tigr_RWS', 'T72B3', 'T62', 'BMP1', 'BMP2', 'M1A2', 'M2A3', 'LAV25', 'M1126_CROWS_M2', 'MRAP_M2', 'FV4034', 'FV510', 'FV107', 'Coyote', 'Ural375', 'Logi_Truck', 'Technical_DShK', 'MI8', 'UH60', 'RHIB']
 def resolve(raw):
-    """resolveCatalogAssetId of packages/shared-config/src/vehicle-catalog.ts"""
+    """The token-prefix rule that resolveCatalogAssetId used before #171 (the columns `catalog_key`, `catalog_match` show what it reached).
+    The panel now uses the table of vehicle_blueprints.py, which reads this file's output."""
     if raw in CATALOG: return raw
     tokens = re.sub(r'_C$', '', re.sub(r'_\d{5,}$', '', re.sub(r'^BP_', '', raw, flags=re.I)), flags=re.I).lower().split('_')
     best, bl, tied = None, 0, False
