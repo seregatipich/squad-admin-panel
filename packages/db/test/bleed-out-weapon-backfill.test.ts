@@ -635,6 +635,25 @@ describeIfDb('backfillBleedOutWeapons: a world or match change ends the wound st
       expect((await deaths(start))[0]?.weapon).toBe('BP_AK74M');
     });
 
+    it.each(barriers)('sees %s from the month before the death', async (barrier) => {
+      const [a, [victim, extra]] = [await newPlayer(), await victimFor(mode)] as const;
+      // The wound and the barrier are in February, the death in March.
+      const start = mode === 'by id' ? '2026-02-28T23:59:00.000Z' : '2026-02-28T23:59:01.000Z';
+      await seed(start, [
+        hit('wound', 10, a, victim, 'BP_AK74M', extra),
+        hit('death', 100, a, victim, PAWN, extra),
+      ]);
+      await seedBarrier(barrier, start, 30);
+
+      await apply();
+
+      const [row] = await sql<{ weapon: string }[]>`
+        SELECT weapon FROM combat_events
+        WHERE event_type = 'death' AND server_id = ${serverId}
+          AND occurred_at = ${new Date(Date.parse(start) + 100_000).toISOString()}`;
+      expect(row?.weapon).toBe(PAWN);
+    });
+
     it('does not take a barrier of another server into account', async () => {
       const [a, [victim, extra]] = [await newPlayer(), await victimFor(mode)] as const;
       const start = scenarioStart();
