@@ -34,7 +34,7 @@ docker compose restart worker-rcon      # an entry with age_ms above 60000 is li
 ## Bridge health
 
 ```bash
-sg panel -c 'bash scripts/verify-bridge.sh'                           # as a panel-group member
+sg panel -c 'bash infrastructure/operations/verify-bridge.sh'                           # as a panel-group member
 curl -sk https://${APP_DOMAIN}/api/v1/host/bridge-status | jq .       # {"connected":true,"version","hostname","round_trip_ms"}
 sudo systemctl status panel-host-bridge.service --no-pager
 sudo journalctl -u panel-host-bridge -n 100
@@ -55,8 +55,8 @@ Probes give up after 1 s and the verdict is cached 2 s with concurrent callers s
 | Consumer | Endpoint | Why |
 |---|---|---|
 | Docker healthcheck of `api` | `/health` (liveness) | A restart cannot repair a down Postgres or Redis and would create a restart storm; the check only gates `depends_on: service_healthy`. |
-| Caddy upstream check (`docker/Caddyfile*`) | `/ready` every 5 s, 3 s timeout, 3 failures to drop, 1 success to restore | Traffic stops reaching an api that cannot reach its database; goes to the upstream directly, so the client-facing 404 does not apply. |
-| `scripts/deploy-stand.sh` | `/ready` through `compose exec api wget`, once the recreated api is healthy | The deploy fails (and keeps the recorded release) when Postgres or Redis is unreachable; a bridge outage does not fail it. |
+| Caddy upstream check (`infrastructure/caddy/Caddyfile*`) | `/ready` every 5 s, 3 s timeout, 3 failures to drop, 1 success to restore | Traffic stops reaching an api that cannot reach its database; goes to the upstream directly, so the client-facing 404 does not apply. |
+| `infrastructure/operations/deploy-stand.sh` | `/ready` through `compose exec api wget`, once the recreated api is healthy | The deploy fails (and keeps the recorded release) when Postgres or Redis is unreachable; a bridge outage does not fail it. |
 
 The dashboard reads the same checks from authenticated `GET /api/v1/health/dependencies` (`host:view`) because the proxy hides `/ready`.
 

@@ -14,7 +14,7 @@
 
 `positiveIntEnv` returns the default for an unset or blank variable and throws `<NAME> must be a positive integer, got "<value>"` otherwise; the `BAN_SYNC_*` values are read at module load, so an invalid value stops the worker at startup.
 
-`docker/compose.yml` and `docker/compose.stand.yml` pass `DATABASE_URL`, `REDIS_URL`, `APP_ENCRYPTION_KEY` and `BAN_SYNC_INTERVAL_MS`; the fetch timeout, byte cap and `LOG_LEVEL` keep their defaults unless added to `environment`. Both build `docker/worker.Dockerfile` with `WORKER: ban-sync`.
+`infrastructure/docker/compose.yml` and `infrastructure/docker/compose.stand.yml` pass `DATABASE_URL`, `REDIS_URL`, `APP_ENCRYPTION_KEY` and `BAN_SYNC_INTERVAL_MS`; the fetch timeout, byte cap and `LOG_LEVEL` keep their defaults unless added to `environment`. Both build `infrastructure/docker/worker.Dockerfile` with `WORKER: ban-sync`.
 
 ## Per-source settings (`external_ban_sources`, set through the API, read every tick)
 
@@ -43,4 +43,4 @@
 
 ## Compose service
 
-`worker-ban-sync`: `restart: unless-stopped`, the shared hardening block (`cap_drop: [ALL]`, `no-new-privileges`, `pids_limit: 256`, `init`, read-only root with `/tmp` tmpfs), `mem_limit: 512m`, `cpus: 1.0`. No bridge socket, so no `user:` override or volumes; it makes outbound HTTP(S) requests to source URLs. In `docker/compose.yml` it waits for healthy `postgres`/`redis` and a completed `migrator`; the stand file waits for `postgres` and `redis` only.
+`worker-ban-sync`: `restart: unless-stopped`, the shared hardening block (`cap_drop: [ALL]`, `no-new-privileges`, `pids_limit: 256`, `init`, read-only root with `/tmp` tmpfs), `mem_limit: 512m`, `cpus: 1.0`. No bridge socket, so no `user:` override or volumes; it makes outbound HTTP(S) requests to source URLs. In `infrastructure/docker/compose.yml` it waits for healthy `postgres`/`redis` and a completed `migrator`; the stand file waits for `postgres` and `redis` only.

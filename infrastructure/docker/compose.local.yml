@@ -8,8 +8,8 @@ services:
   # Windows 9p mount. Config, dependencies and packages/* need a restart.
   web:
     build:
-      context: ..
-      dockerfile: docker/web.Dockerfile
+      context: ../..
+      dockerfile: infrastructure/docker/web.Dockerfile
       target: builder
     image: squad-admin-panel-web-dev
     working_dir: /app/apps/web
@@ -27,8 +27,8 @@ services:
       CHOKIDAR_USEPOLLING: 'true'
     tmpfs: !reset []
     volumes:
-      - ../apps/web/src:/app/apps/web/src
-      - ../apps/web/public:/app/apps/web/public
+      - ../../apps/web/src:/app/apps/web/src
+      - ../../apps/web/public:/app/apps/web/public
     healthcheck:
       test: ['CMD-SHELL', 'node -e "fetch(\"http://127.0.0.1:3000/\").then(()=>process.exit(0),()=>process.exit(1))"']
       interval: 10s

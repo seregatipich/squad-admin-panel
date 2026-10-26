@@ -1,5 +1,5 @@
 # One Caddyfile for both deployments. CADDY_PROFILE picks the sites below:
-# `install` (the default: docker/compose.yml) or `stand` (docker/compose.stand.yml).
+# `install` (the default: infrastructure/docker/compose.yml) or `stand` (infrastructure/docker/compose.stand.yml).
 # Snippets come first because the global options block can only import a
 # snippet that is already defined.
 
@@ -19,7 +19,7 @@
 }
 
 # Stand: certificates through the DuckDNS DNS-01 challenge, which only the
-# stand's Caddy image (docker/caddy-duckdns.Dockerfile) can answer.
+# stand's Caddy image (infrastructure/docker/caddy-duckdns.Dockerfile) can answer.
 (stand-global) {
 }
 

@@ -4,10 +4,10 @@
 # `docker buildx bake --load release` built squad-panel/<image>:<RELEASE_SHA>.
 #
 # Each image is re-tagged by its content (squad-panel/<image>:img-<image id>):
-# an unchanged service keeps the same reference, so scripts/deploy-stand.sh
+# an unchanged service keeps the same reference, so infrastructure/operations/deploy-stand.sh
 # recreates only the containers whose image really changed. The checkout is
 # then synced into the compose project directory (env files, data and the
-# release records stay) and scripts/deploy-stand.sh takes over from there.
+# release records stay) and infrastructure/operations/deploy-stand.sh takes over from there.
 #
 # Environment:
 #   RELEASE_SHA     required: the 40-hex commit being released (the checkout's HEAD)
@@ -30,7 +30,7 @@ head="$(git -C "$src_dir" rev-parse HEAD)"
 declare -A images
 for image in api web workers caddy; do
   id="$(docker image inspect --format '{{.Id}}' "squad-panel/${image}:${sha}" 2>/dev/null)" ||
-    fatal "squad-panel/${image}:${sha} is not on this host; build it with docker/docker-bake.hcl first"
+    fatal "squad-panel/${image}:${sha} is not on this host; build it with infrastructure/docker/docker-bake.hcl first"
   [[ "$id" =~ ^sha256:([0-9a-f]{64})$ ]] || fatal "squad-panel/${image}:${sha} has an unexpected id '${id}'"
   images[$image]="squad-panel/${image}:img-${BASH_REMATCH[1]:0:20}"
   docker tag "$id" "${images[$image]}"
@@ -53,4 +53,4 @@ exec env \
   WEB_IMAGE="${images[web]}" \
   WORKERS_IMAGE="${images[workers]}" \
   CADDY_IMAGE="${images[caddy]}" \
-  bash scripts/deploy-stand.sh
+  bash infrastructure/operations/deploy-stand.sh

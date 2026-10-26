@@ -74,7 +74,7 @@ describe('verify-bridge framed Unix-socket smoke test', () => {
     try {
       const result = await runAsync(
         '/bin/bash',
-        [path.join(REPOSITORY_ROOT, 'scripts/verify-bridge.sh')],
+        [path.join(REPOSITORY_ROOT, 'infrastructure/operations/verify-bridge.sh')],
         { env: { BRIDGE_SOCKET: socketPath } },
       );
       return { result, requests: fixture.requests };
@@ -86,9 +86,13 @@ describe('verify-bridge framed Unix-socket smoke test', () => {
 
   it('fails before Python when the configured socket does not exist', () => {
     const missing = path.join(temporaryRoot('missing-bridge-socket'), 'bridge.sock');
-    const result = run('/bin/bash', [path.join(REPOSITORY_ROOT, 'scripts/verify-bridge.sh')], {
-      env: { BRIDGE_SOCKET: missing },
-    });
+    const result = run(
+      '/bin/bash',
+      [path.join(REPOSITORY_ROOT, 'infrastructure/operations/verify-bridge.sh')],
+      {
+        env: { BRIDGE_SOCKET: missing },
+      },
+    );
     assert.equal(result.status, 1);
     assert.match(result.stderr, /socket .* not found/);
   });

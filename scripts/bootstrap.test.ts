@@ -14,7 +14,7 @@ import {
 
 describe('bootstrap and host-bridge preflight boundaries', () => {
   it('bootstrap rejects non-root execution before creating repository state', () => {
-    const { root, script } = copyScript('scripts/bootstrap.sh');
+    const { root, script } = copyScript('infrastructure/operations/bootstrap.sh');
     const shims = shimDirectory();
     const log = path.join(root, 'commands.log');
     loggingShim(shims, 'id', "printf '1000\\n'; exit 0");
@@ -29,9 +29,9 @@ describe('bootstrap and host-bridge preflight boundaries', () => {
   });
 
   it('bootstrap propagates host-bridge installer failure and stops before data and secrets', () => {
-    const { root, script } = copyScript('scripts/bootstrap.sh');
+    const { root, script } = copyScript('infrastructure/operations/bootstrap.sh');
     executable(
-      path.join(root, 'scripts/install-host-bridge.sh'),
+      path.join(root, 'infrastructure/operations/install-host-bridge.sh'),
       "printf 'installer sentinel\\n'; exit 37",
     );
     const shims = shimDirectory();
@@ -68,7 +68,7 @@ describe('bootstrap and host-bridge preflight boundaries', () => {
   });
 
   it('install-host-bridge rejects unsupported systems before any mutation', () => {
-    const { root, script } = copyScript('scripts/install-host-bridge.sh');
+    const { root, script } = copyScript('infrastructure/operations/install-host-bridge.sh');
     const shims = shimDirectory();
     const log = path.join(root, 'mutations.log');
     executable(path.join(shims, 'grep'), 'exit 1');
@@ -84,7 +84,7 @@ describe('bootstrap and host-bridge preflight boundaries', () => {
   });
 
   it('install-host-bridge provisions every bind-mounted data directory, media included', () => {
-    const { root, script } = copyScript('scripts/install-host-bridge.sh');
+    const { root, script } = copyScript('infrastructure/operations/install-host-bridge.sh');
     const binary = path.join(root, 'apps/bridge/bin/panel-host-bridge');
     mkdirSync(path.dirname(binary), { recursive: true });
     executable(binary, 'exit 0');
@@ -127,18 +127,27 @@ describe('bootstrap and host-bridge preflight boundaries', () => {
     }
   });
 
-  it('every bind-mounted DATA_DIR path in docker/compose.yml is provisioned, checked and rebuilt', () => {
-    const compose = readFileSync(path.join(REPOSITORY_ROOT, 'docker/compose.yml'), 'utf8');
+  it('every bind-mounted DATA_DIR path in infrastructure/docker/compose.yml is provisioned, checked and rebuilt', () => {
+    const compose = readFileSync(
+      path.join(REPOSITORY_ROOT, 'infrastructure/docker/compose.yml'),
+      'utf8',
+    );
     const devices = [...compose.matchAll(/device: '?\$\{DATA_DIR\}\/([a-z0-9-]+)/g)].map(
       (match) => match[1] as string,
     );
     assert.ok(devices.includes('media'), devices.join(','));
     const installer = readFileSync(
-      path.join(REPOSITORY_ROOT, 'scripts/install-host-bridge.sh'),
+      path.join(REPOSITORY_ROOT, 'infrastructure/operations/install-host-bridge.sh'),
       'utf8',
     );
-    const bootstrap = readFileSync(path.join(REPOSITORY_ROOT, 'scripts/bootstrap.sh'), 'utf8');
-    const rebuild = readFileSync(path.join(REPOSITORY_ROOT, 'scripts/rebuild.sh'), 'utf8');
+    const bootstrap = readFileSync(
+      path.join(REPOSITORY_ROOT, 'infrastructure/operations/bootstrap.sh'),
+      'utf8',
+    );
+    const rebuild = readFileSync(
+      path.join(REPOSITORY_ROOT, 'infrastructure/operations/rebuild.sh'),
+      'utf8',
+    );
     const inventory = bootstrap.match(/^for sub in ([^;]+); do$/m)?.[1]?.split(' ') ?? [];
     const rebuilt = rebuild.match(/^for sub in ([^;]+); do$/m)?.[1]?.split(' ') ?? [];
     for (const device of devices) {
@@ -149,7 +158,10 @@ describe('bootstrap and host-bridge preflight boundaries', () => {
   });
 
   it("bootstrap writes the host's systemd-journal GID into a new .env and an existing one (#157)", () => {
-    const bootstrap = readFileSync(path.join(REPOSITORY_ROOT, 'scripts/bootstrap.sh'), 'utf8');
+    const bootstrap = readFileSync(
+      path.join(REPOSITORY_ROOT, 'infrastructure/operations/bootstrap.sh'),
+      'utf8',
+    );
     const lookups = bootstrap.match(
       /^ {2}JOURNAL_GID=\$\(getent group systemd-journal \| cut -d: -f3\)$/gm,
     );
@@ -160,7 +172,10 @@ describe('bootstrap and host-bridge preflight boundaries', () => {
   });
 
   it('bootstrap generates the first-owner setup code for a new .env and an existing one', () => {
-    const bootstrap = readFileSync(path.join(REPOSITORY_ROOT, 'scripts/bootstrap.sh'), 'utf8');
+    const bootstrap = readFileSync(
+      path.join(REPOSITORY_ROOT, 'infrastructure/operations/bootstrap.sh'),
+      'utf8',
+    );
     assert.match(bootstrap, /^ {2}SETUP_TOKEN=\$\(openssl rand -hex 32\)$/m);
     const heredoc = bootstrap.slice(bootstrap.indexOf('cat > "${REPO}/.env" <<EOF'));
     assert.match(
@@ -175,7 +190,10 @@ describe('bootstrap and host-bridge preflight boundaries', () => {
   });
 
   it('bootstrap gives a new .env and an existing one the required least-privilege database login', () => {
-    const bootstrap = readFileSync(path.join(REPOSITORY_ROOT, 'scripts/bootstrap.sh'), 'utf8');
+    const bootstrap = readFileSync(
+      path.join(REPOSITORY_ROOT, 'infrastructure/operations/bootstrap.sh'),
+      'utf8',
+    );
     const heredoc = bootstrap.slice(bootstrap.indexOf('cat > "${REPO}/.env" <<EOF'));
     const written = heredoc.slice(0, heredoc.indexOf('\nEOF\n'));
     assert.match(written, /^PANEL_DB_USER=panel_app$/m);
@@ -193,7 +211,7 @@ describe('bootstrap and host-bridge preflight boundaries', () => {
   });
 
   it('install-host-bridge stops at the first binary install failure', () => {
-    const { root, script } = copyScript('scripts/install-host-bridge.sh');
+    const { root, script } = copyScript('infrastructure/operations/install-host-bridge.sh');
     const binary = path.join(root, 'apps/bridge/bin/panel-host-bridge');
     mkdirSync(path.dirname(binary), { recursive: true });
     executable(binary, 'exit 0');

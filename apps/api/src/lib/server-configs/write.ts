@@ -27,7 +27,7 @@ import { configPath, hex, sha256 } from './common.js';
 /**
  * Mode `Rcon.cfg` is written with: it holds the RCON password in plaintext, and
  * the ServerConfig directory is visible to the host and to other containers, so
- * "other" gets no access. `docker/squad-server-entrypoint.sh` re-owns the group
+ * "other" gets no access. `infrastructure/docker/squad-server-entrypoint.sh` re-owns the group
  * to Squad's gid and keeps 0640 on every container start, which is when Squad
  * reads this file. Every other config keeps the bridge default (0644).
  */
