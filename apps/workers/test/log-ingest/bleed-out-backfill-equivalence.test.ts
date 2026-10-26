@@ -105,6 +105,63 @@ const scenarios: Scenario[] = [
     ],
   },
   {
+    label: 'a damage line of the killer before someone else downed the victim',
+    victimKnown: true,
+    lines: (a, b, v) => [
+      damage(1, a, v, 'BP_Glock17'),
+      wound(3, b, v, 'BP_M4'),
+      damage(5, a, v, 'BP_AK74M'),
+      die(11, a, v, PAWN),
+    ],
+  },
+  {
+    label: 'a damage line of the killer exactly at the end of the downing window',
+    victimKnown: true,
+    lines: (a, b, v) => [
+      wound(1, b, v, 'BP_M4'),
+      damage(1 + BLEED_OUT_WINDOW_SECONDS, a, v, 'BP_Glock17'),
+      die(5 + BLEED_OUT_WINDOW_SECONDS, a, v, PAWN),
+    ],
+  },
+  {
+    label: 'a damage line of the killer after the downing window has passed',
+    victimKnown: true,
+    lines: (a, b, v) => [
+      wound(1, b, v, 'BP_M4'),
+      damage(2 + BLEED_OUT_WINDOW_SECONDS, a, v, 'BP_Glock17'),
+      die(6 + BLEED_OUT_WINDOW_SECONDS, a, v, PAWN),
+    ],
+  },
+  {
+    label: 'a damage line of the killer after a revive',
+    victimKnown: true,
+    lines: (a, b, v) => [
+      wound(1, b, v, 'BP_M4'),
+      revive(5, b, v),
+      damage(8, a, v, 'BP_Glock17'),
+      die(12, a, v, PAWN),
+    ],
+  },
+  {
+    label: 'a damage line after a wound caused by a pawn class',
+    victimKnown: true,
+    lines: (a, _b, v) => [wound(1, a, v, PAWN), damage(5, a, v, 'BP_Glock17'), die(11, a, v, PAWN)],
+  },
+  {
+    label: 'a damage line of the killer after a wound of a victim the panel does not know',
+    victimKnown: false,
+    lines: (a, _b, v) => [
+      wound(1, a, v, 'BP_AK74M'),
+      damage(5, a, v, 'BP_Glock17'),
+      die(11, a, v, PAWN),
+    ],
+  },
+  {
+    label: 'a self-inflicted wound and death',
+    victimKnown: true,
+    lines: (_a, _b, v) => [wound(1, v, v, 'BP_M67Frag'), die(11, v, v, PAWN)],
+  },
+  {
     label: 'a wound of the killer hidden behind a later wound of someone else',
     victimKnown: true,
     lines: (a, b, v) => [wound(1, a, v, 'BP_AK74M'), wound(4, b, v, 'BP_M4'), die(11, a, v, PAWN)],

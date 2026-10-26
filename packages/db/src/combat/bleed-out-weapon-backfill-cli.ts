@@ -1,4 +1,5 @@
 import { appendFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import postgres from 'postgres';
 import {
@@ -50,18 +51,44 @@ export function parseBleedOutBackfillArgs(argv: readonly string[]): BleedOutBack
   return args;
 }
 
+/**
+ * Resolves the `--dump` file against the directory the operator ran `pnpm` in. `pnpm --filter`
+ * starts the script inside `packages/db`, so a relative path would otherwise land there instead of
+ * next to the command; pnpm reports the original directory in `INIT_CWD`.
+ *
+ * @param dumpPath - The path as typed after `--dump`.
+ * @param env - The process environment; `INIT_CWD` wins over the current directory.
+ * @returns An absolute path.
+ */
+export function resolveDumpPath(dumpPath: string, env: NodeJS.ProcessEnv = process.env): string {
+  return resolve(env.INIT_CWD || process.cwd(), dumpPath);
+}
+
 async function main(): Promise<void> {
   const url = process.env.DATABASE_URL;
   if (!url) {
     console.error('DATABASE_URL is required');
     process.exit(1);
   }
-  const { dumpPath, ...options } = parseBleedOutBackfillArgs(process.argv.slice(2));
+  const { dumpPath: requestedDumpPath, ...options } = parseBleedOutBackfillArgs(
+    process.argv.slice(2),
+  );
+  const dumpPath = requestedDumpPath ? resolveDumpPath(requestedDumpPath) : undefined;
   if (dumpPath) {
-    await writeFile(dumpPath, 'id,occurred_at,old_weapon,new_weapon\n', {
-      mode: 0o600,
-      flag: 'wx',
-    });
+    try {
+      await writeFile(dumpPath, 'id,occurred_at,old_weapon,new_weapon\n', {
+        mode: 0o600,
+        flag: 'wx',
+      });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
+        console.error(
+          `${dumpPath} already exists; use a new dump file for every run and keep them all`,
+        );
+        process.exit(1);
+      }
+      throw err;
+    }
   }
   const sql = postgres(url, { max: 1, onnotice: () => undefined });
   try {

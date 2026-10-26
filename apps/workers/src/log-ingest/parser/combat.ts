@@ -113,7 +113,8 @@ export function isPawnCause(cause: string | null | undefined): boolean {
 /** Who or what a death is attributed to; see {@link classifyDeathCause}. */
 export type DeathCauseKind = 'player' | 'bleedout' | 'world' | 'ai' | 'unknown';
 
-const AI_CONTROLLER = /AIController/i;
+/** An AI bot's controller token, e.g. `SquidBotAIController_C_2145161476`. */
+const AI_CONTROLLER = /AIController_C_\d+$/;
 
 /**
  * Names the cause of a death so that a death with no credited player is distinguishable from one
@@ -123,8 +124,12 @@ const AI_CONTROLLER = /AIController/i;
  * - `bleedout`: `from nullptr` with the victim's own pawn as the cause, the way Squad writes a
  *   downed player who bleeds out after the instigator is lost.
  * - `world`: `from nullptr` with any other cause (fall, fire, a deployable).
- * - `ai`: the attacker is an AI bot controller (`SquidBotAIController_C_<n>`), which has no ids.
- * - `unknown`: the line names a human attacker the panel could not resolve to a player.
+ * - `ai`: the attacker is an AI bot controller (`SquidBotAIController_C_<n>`) that is no player.
+ * - `unknown`: the line names an attacker the panel could not resolve to a player.
+ *
+ * The rule reads only what `events.payload` keeps (attacker name, resolved player, cause), so the
+ * SQL of step H in `docs/operations/log-ingest-data-repair.md` gives old rows the same value; a
+ * test runs that statement against the values this function writes.
  *
  * @param attacker - The attacker of the line; `null` for `nullptr`.
  * @param cause - The raw `caused by` token.
@@ -137,8 +142,7 @@ export function classifyDeathCause(
 ): DeathCauseKind {
   if (!attacker) return isPawnCause(cause) ? 'bleedout' : 'world';
   if (attackerResolved) return 'player';
-  const hasIds = attacker.eosId !== null || attacker.steamId64 !== null;
-  return !hasIds && AI_CONTROLLER.test(attacker.name) ? 'ai' : 'unknown';
+  return AI_CONTROLLER.test(attacker.name) ? 'ai' : 'unknown';
 }
 
 export function normalizeName(name: string): string {

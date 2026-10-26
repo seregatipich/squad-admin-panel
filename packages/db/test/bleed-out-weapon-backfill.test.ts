@@ -32,6 +32,8 @@ interface Hit {
   teamkill?: boolean;
   /** Skip the `events` row that the worker writes next to every combat row. */
   withoutEvent?: boolean;
+  /** Server of the row; default: the server of the file. */
+  server?: string;
 }
 
 function hit(
@@ -54,6 +56,12 @@ async function newPlayer(): Promise<string> {
   return id;
 }
 
+async function newServer(label: string): Promise<string> {
+  const id = randomUUID();
+  await sql`INSERT INTO servers (id, display_name, slug) VALUES (${id}, ${label}, ${`${label}-${id}`})`;
+  return id;
+}
+
 /** A scenario owns a day of its own, so no two of them can pair a hit with a foreign death. */
 function scenarioStart(): string {
   const start = new Date(Date.UTC(2026, 6, 1, 12) + ++dayCounter * 86_400_000);
@@ -63,9 +71,10 @@ function scenarioStart(): string {
 async function seed(start: string, hits: Hit[]): Promise<void> {
   for (const row of hits) {
     const at = new Date(Date.parse(start) + row.at * 1000).toISOString();
+    const rowServer = row.server ?? serverId;
     await sql`
       INSERT INTO combat_events (event_type, server_id, attacker_player_id, victim_player_id, weapon, is_teamkill, occurred_at)
-      VALUES (${row.type}, ${serverId}, ${row.attacker}, ${row.victim}, ${row.weapon}, ${row.teamkill ?? false}, ${at})`;
+      VALUES (${row.type}, ${rowServer}, ${row.attacker}, ${row.victim}, ${row.weapon}, ${row.teamkill ?? false}, ${at})`;
     if (row.withoutEvent) continue;
     const payload =
       row.type === 'revive'
@@ -78,7 +87,7 @@ async function seed(start: string, hits: Hit[]): Promise<void> {
           };
     await sql`
       INSERT INTO events (event_id, server_id, occurred_at, kind, payload)
-      VALUES (${randomUUID()}, ${serverId}, ${at}, ${`combat_${row.type}`}, ${sql.json(payload)})`;
+      VALUES (${randomUUID()}, ${rowServer}, ${at}, ${`combat_${row.type}`}, ${sql.json(payload)})`;
   }
 }
 
@@ -134,7 +143,7 @@ describeIfDb('backfillBleedOutWeapons: by player id (#184)', () => {
     const [a, v] = [await newPlayer(), await newPlayer()] as [string, string];
     const start = scenarioStart();
     await seed(start, [
-      hit('wound', 0, a, v, 'BP_AK74M'),
+      hit('damage', 0, a, v, 'BP_AK74M'),
       hit('damage', 5, a, v, 'BP_Glock17'),
       hit('death', 20, a, v, PAWN),
     ]);
@@ -239,7 +248,7 @@ describeIfDb('backfillBleedOutWeapons: by player id (#184)', () => {
     expect((await deaths(start))[0]?.weapon).toBe('BP_AK74M');
   });
 
-  it('counts and changes only deaths with a credited attacker other than the victim', async () => {
+  it('changes only deaths that carry a pawn class and an attacker row, a self hit included', async () => {
     const [a, v, w] = [await newPlayer(), await newPlayer(), await newPlayer()] as [
       string,
       string,
@@ -259,14 +268,28 @@ describeIfDb('backfillBleedOutWeapons: by player id (#184)', () => {
     const report = await apply({ fromMonth: '2026-03', toMonth: '2026-03' });
 
     expect((await deaths(start)).map((row) => row.weapon)).toEqual([
-      PAWN,
+      'BP_M67Frag',
       PAWN,
       'BP_M67Frag',
       'BP_M4',
     ]);
     expect(report.months).toEqual([
-      { month: '2026-03-01', candidates: 1, resolvedById: 1, resolvedByName: 0, unresolved: 0 },
+      { month: '2026-03-01', candidates: 2, resolvedById: 2, resolvedByName: 0, unresolved: 0 },
     ]);
+  });
+
+  it('does not use a hit logged on another server', async () => {
+    const [a, v] = [await newPlayer(), await newPlayer()] as [string, string];
+    const start = scenarioStart();
+    const otherServer = await newServer('hit-elsewhere');
+    await seed(start, [
+      hit('wound', 0, a, v, 'BP_AK74M', { server: otherServer, withoutEvent: true }),
+      hit('death', 20, a, v, PAWN, { withoutEvent: true }),
+    ]);
+
+    await apply();
+
+    expect((await deaths(start))[0]?.weapon).toBe(PAWN);
   });
 
   it('pairs a hit with the death across a month boundary', async () => {
@@ -343,6 +366,34 @@ describeIfDb('backfillBleedOutWeapons: by victim name (#184)', () => {
     expect(row?.weapon).toBe('BP_AK74M');
   });
 
+  it('does not use a hit logged on another server', async () => {
+    const a = await newPlayer();
+    const start = scenarioStart();
+    const otherServer = await newServer('name-hit-elsewhere');
+    await seed(start, [
+      hit('wound', 0, a, null, 'BP_AK74M', { victimName: 'Far Ghost', server: otherServer }),
+      hit('death', 20, a, null, PAWN, { victimName: 'Far Ghost' }),
+    ]);
+
+    await apply();
+
+    expect((await deaths(start))[0]?.weapon).toBe(PAWN);
+  });
+
+  it('does not give a death the weapon found for another victim killed in the same millisecond', async () => {
+    const [a, known] = [await newPlayer(), await newPlayer()] as [string, string];
+    const start = scenarioStart();
+    await seed(start, [
+      hit('death', 20, a, known, PAWN, { victimName: 'Plain Known' }),
+      hit('wound', 0, a, null, 'BP_AK74M', { victimName: 'Ghost Twin' }),
+      hit('death', 20, a, null, PAWN, { victimName: 'Ghost Twin' }),
+    ]);
+
+    await apply();
+
+    expect((await deaths(start)).map((row) => row.weapon)).toEqual([PAWN, 'BP_AK74M']);
+  });
+
   it.each([
     [
       'another victim name',
@@ -393,6 +444,132 @@ describeIfDb('backfillBleedOutWeapons: by victim name (#184)', () => {
   });
 });
 
+describeIfDb('backfillBleedOutWeapons: the wound that downed the victim wins (#184)', () => {
+  type Mode = 'by id' | 'by name';
+  /** The victim of a scenario, as the id pass or the name pass sees it. */
+  async function victimFor(mode: Mode): Promise<{ id: string | null; extra: Partial<Hit> }> {
+    // Without events rows the name pass cannot rescue what the id pass gets wrong.
+    if (mode === 'by id') return { id: await newPlayer(), extra: { withoutEvent: true } };
+    return { id: null, extra: { victimName: `Ghost ${++dayCounter}` } };
+  }
+
+  const modes: Mode[] = ['by id', 'by name'];
+
+  it.each(modes)('ignores damage dealt to the downed victim (%s)', async (mode) => {
+    const [a, { id, extra }] = [await newPlayer(), await victimFor(mode)] as [
+      string,
+      Awaited<ReturnType<typeof victimFor>>,
+    ];
+    const start = scenarioStart();
+    await seed(start, [
+      hit('wound', 0, a, id, 'BP_AK74M', extra),
+      hit('damage', 5, a, id, 'BP_Glock17', extra),
+      hit('death', 20, a, id, PAWN, extra),
+    ]);
+
+    await apply();
+
+    expect((await deaths(start))[0]?.weapon).toBe('BP_AK74M');
+  });
+
+  it.each(modes)(
+    'keeps damage dealt before another player downed the victim (%s)',
+    async (mode) => {
+      const [a, b, { id, extra }] = [
+        await newPlayer(),
+        await newPlayer(),
+        await victimFor(mode),
+      ] as [string, string, Awaited<ReturnType<typeof victimFor>>];
+      const start = scenarioStart();
+      await seed(start, [
+        hit('damage', 0, a, id, 'BP_Glock17', extra),
+        hit('wound', 3, b, id, 'BP_M4', extra),
+        hit('damage', 5, a, id, 'BP_AK74M', extra),
+        hit('death', 20, a, id, PAWN, extra),
+      ]);
+
+      await apply();
+
+      expect((await deaths(start))[0]?.weapon).toBe('BP_Glock17');
+    },
+  );
+
+  it.each(modes)('counts a downing wound caused by a pawn class too (%s)', async (mode) => {
+    const [a, { id, extra }] = [await newPlayer(), await victimFor(mode)] as [
+      string,
+      Awaited<ReturnType<typeof victimFor>>,
+    ];
+    const start = scenarioStart();
+    await seed(start, [
+      hit('wound', 0, null, id, PAWN, extra),
+      hit('damage', 5, a, id, 'BP_Glock17', extra),
+      hit('death', 20, a, id, PAWN, extra),
+    ]);
+
+    await apply();
+
+    expect((await deaths(start))[0]?.weapon).toBe(PAWN);
+  });
+
+  it.each(modes)('ignores damage up to the end of the downing window only (%s)', async (mode) => {
+    const [a, b, { id, extra }] = [await newPlayer(), await newPlayer(), await victimFor(mode)] as [
+      string,
+      string,
+      Awaited<ReturnType<typeof victimFor>>,
+    ];
+    const start = scenarioStart();
+    const second = BLEED_OUT_WINDOW_SECONDS + 10_000;
+    await seed(start, [
+      hit('wound', 0, b, id, 'BP_M4', extra),
+      hit('damage', BLEED_OUT_WINDOW_SECONDS, a, id, 'BP_Glock17', extra),
+      hit('death', BLEED_OUT_WINDOW_SECONDS + 4, a, id, PAWN, extra),
+      hit('revive', second - 1, b, id, null, extra),
+      hit('wound', second, b, id, 'BP_M4', extra),
+      hit('damage', second + BLEED_OUT_WINDOW_SECONDS + 1, a, id, 'BP_Glock17', extra),
+      hit('death', second + BLEED_OUT_WINDOW_SECONDS + 5, a, id, PAWN, extra),
+    ]);
+
+    await apply();
+
+    expect((await deaths(start)).map((row) => row.weapon)).toEqual([PAWN, 'BP_Glock17']);
+  });
+
+  it('sees a downing wound from before the previous month boundary when pairing by name', async () => {
+    const [a, b] = [await newPlayer(), await newPlayer()] as [string, string];
+    const extra = { victimName: 'Ghost Border Down' };
+    await seed('2026-04-30T23:50:10.000Z', [
+      hit('wound', 0, b, null, 'BP_M4', extra),
+      hit('damage', BLEED_OUT_WINDOW_SECONDS, a, null, 'BP_Glock17', extra),
+      hit('death', 595, a, null, PAWN, extra),
+    ]);
+
+    await apply();
+
+    const [row] = await sql<{ weapon: string }[]>`
+      SELECT weapon FROM combat_events WHERE event_type = 'death' AND occurred_at = '2026-05-01T00:00:05Z'`;
+    expect(row?.weapon).toBe(PAWN);
+  });
+
+  it.each(modes)('counts damage dealt after a revive (%s)', async (mode) => {
+    const [a, b, { id, extra }] = [await newPlayer(), await newPlayer(), await victimFor(mode)] as [
+      string,
+      string,
+      Awaited<ReturnType<typeof victimFor>>,
+    ];
+    const start = scenarioStart();
+    await seed(start, [
+      hit('wound', 0, b, id, 'BP_M4', extra),
+      hit('revive', 3, b, id, null, extra),
+      hit('damage', 5, a, id, 'BP_Glock17', extra),
+      hit('death', 20, a, id, PAWN, extra),
+    ]);
+
+    await apply();
+
+    expect((await deaths(start))[0]?.weapon).toBe('BP_Glock17');
+  });
+});
+
 describeIfDb('backfillBleedOutWeapons: operation (#184)', () => {
   async function seedResolvable(): Promise<string> {
     const [a, v] = [await newPlayer(), await newPlayer()] as [string, string];
@@ -412,6 +589,29 @@ describeIfDb('backfillBleedOutWeapons: operation (#184)', () => {
       1,
     );
     expect((await deaths(start))[0]?.weapon).toBe(PAWN);
+    const applied = await apply();
+    expect(applied.rowsChanged).toBe(dry.rowsChanged);
+  });
+
+  it('never updates combat_events in a dry run', async () => {
+    const start = await seedResolvable();
+    await sql.unsafe(`
+      CREATE FUNCTION forbid_combat_update() RETURNS trigger LANGUAGE plpgsql AS
+      $$ BEGIN RAISE EXCEPTION 'combat_events updated'; END $$`);
+    await sql.unsafe(`
+      CREATE TRIGGER forbid_combat_update BEFORE UPDATE ON combat_events
+      FOR EACH ROW EXECUTE FUNCTION forbid_combat_update()`);
+    try {
+      const dry = await backfillBleedOutWeapons(sql);
+
+      expect(dry.rowsChanged).toBeGreaterThanOrEqual(1);
+      await expect(apply()).rejects.toThrow('combat_events updated');
+    } finally {
+      await sql.unsafe('DROP TRIGGER forbid_combat_update ON combat_events');
+      await sql.unsafe('DROP FUNCTION forbid_combat_update()');
+    }
+    expect((await deaths(start))[0]?.weapon).toBe(PAWN);
+    await apply();
   });
 
   it('is idempotent: a second run finds nothing left to change', async () => {
