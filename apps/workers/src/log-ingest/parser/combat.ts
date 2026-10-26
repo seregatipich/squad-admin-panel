@@ -63,7 +63,19 @@ export interface ParsedVehicleEvent {
 
 export interface ParsedPossess {
   identity: CombatIdentity;
+  /**
+   * The vehicle the player now occupies: the hull blueprint of an `Entered Vehicle` line (`BP_M1A2`, the
+   * `Asset Name` without `_C`, the name the game's vehicle blueprints carry) or, on a plain possess
+   * line, the pawn class. `null` for a soldier pawn, an unpossess and an `Exited Vehicle` line.
+   */
   vehicle: string | null;
+  /**
+   * Identifies the seat of an `Entered Vehicle` / `Exited Vehicle` line (`BP_M1A2#1`: hull blueprint and
+   * seat number), `null` on every other line. Squad writes the possess of the next pawn before the
+   * unpossess of the previous one, so a seat change arrives as "enter seat B, exit seat A" and the exit
+   * must only end the stay when it names the seat the player holds.
+   */
+  seat: string | null;
 }
 
 const COMBAT_IDS = /EOS:\s*(?<eos>[0-9a-f]{32})(?:\s+steam:\s*(?<steam>\d{17}))?/i;
@@ -84,11 +96,23 @@ const DEATH =
 const REVIVE =
   /^(?<medic>.+?) \(Online IDs:(?<medicIds>[^)]*)\) has revived (?<revived>.+?) \(Online IDs:(?<revivedIds>[^)]*)\)/;
 
-// Possess lines as the community parsers read them (SquadJS `player-possess.js`, `squad-logs`
-// `playerPossess.ts` and `vehicleSeat.ts`): `LogSquadTrace: [DedicatedServer]ASQPlayerController::OnPossess():
-// PC=<name> (Online IDs: ...) Pawn=<pawn>_C_<n>`, and for a vehicle seat `... (Online IDs: ...) Entered Vehicle
-// Pawn=<pawn> (Asset Name = <asset>) ... Seat Number=<n>`. The bare `LogSquad: OnPossess(): ...` shape of
-// the repository fixtures stays accepted. None of these shapes has been captured from the owner's servers.
+// Possess lines. A vehicle seat is written as
+//   LogSquadTrace: [DedicatedServer]OnPossess(): PC=<name> (Online IDs: EOS: <eos> steam: <steam>) Entered Vehicle Pawn=<pawn>_C_<n> (Asset Name = <hull>_C) FullPath=... Seat Number=<n>
+//   LogSquadTrace: [DedicatedServer]OnUnPossess(): PC=<name> (Online IDs: ...) Exited Vehicle Pawn=<name> (Asset Name=<hull>_C) FullPath=... Seat Number=<n>
+// (squad-layer-manager `destruction.models.test.ts`, 2026-09-27; the exit line is a production capture, the
+// enter line is built in the same format; SquadTS `heli-crash-broadcast.test.ts`, 2025-02-13, has an exit
+// line and the soldier possess that follows it). The pawn of a turret seat is the turret actor, the
+// `Asset Name` is always the hull blueprint, which is the name `vehicles.tsv` of the client export and the
+// catalog use, so it is the vehicle id. The SquadJS shapes `[DedicatedServer]ASQPlayerController::OnPossess():
+// PC=... Pawn=<pawn>_C_<n>` (player-possess.js) and the bare `LogSquad: OnPossess(): ...` of the repository
+// fixtures stay accepted with the pawn class as the vehicle; no capture of them exists. None of these shapes
+// has been captured from the owner's servers (#224).
+const ENTERED_VEHICLE =
+  /^(?:\[DedicatedServer\](?:ASQPlayerController::)?)?OnPossess\(\): PC=(?<name>.+?) \(Online IDs:(?<ids>[^)]*)\)\s*Entered Vehicle\s+Pawn=.+? \(Asset Name\s*=\s*(?<asset>[^)\s]+)\)(?:.*? Seat Number=(?<seat>\d+))?/;
+
+const EXITED_VEHICLE =
+  /^(?:\[DedicatedServer\](?:ASQPlayerController::)?)?OnUnPossess\(\): PC=(?<name>.+?) \(Online IDs:(?<ids>[^)]*)\)\s*Exited Vehicle\s+Pawn=.+? \(Asset Name\s*=\s*(?<asset>[^)\s]+)\)(?:.*? Seat Number=(?<seat>\d+))?/;
+
 const POSSESS =
   /^(?:\[DedicatedServer\](?:ASQPlayerController::)?)?OnPossess\(\): PC=(?<name>.+?) \(Online IDs:(?<ids>[^)]*)\)\s*(?:Entered Vehicle\s+)?Pawn=(?<pawn>[A-Za-z0-9_.-]+?)(?:_C)?(?:_\d+)?(?:\s.*)?$/;
 
@@ -221,15 +245,32 @@ export function parseCombat(parsed: LogLine): ParsedCombat | null {
 
 /**
  * Reads an `OnPossess` / `OnUnPossess` line (in `LogSquadTrace`, or `LogSquad` as in the repository
- * fixtures).
+ * fixtures), including the `Entered Vehicle` / `Exited Vehicle` seat lines.
  *
  * @param parsed - A line split by `parseLine`.
- * @returns The player and the vehicle pawn class they now occupy (`null` for a soldier pawn or an
- *   unpossess), or `null` when the line is not a possess line.
+ * @returns The player, the vehicle they now occupy (`null` for a soldier pawn, an unpossess or an
+ *   exit) and the seat of a seat line, or `null` when the line is not a possess line.
  */
 export function parsePossess(parsed: LogLine): ParsedPossess | null {
   if (parsed.category !== COMBAT_DAMAGE_CATEGORY && parsed.category !== COMBAT_TRACE_CATEGORY) {
     return null;
+  }
+  const entered = ENTERED_VEHICLE.exec(parsed.message);
+  if (entered?.groups) {
+    const hull = hullBlueprint(entered.groups.asset ?? '');
+    return {
+      identity: buildIdentity(entered.groups.name ?? '', entered.groups.ids),
+      vehicle: hull,
+      seat: seatKey(hull, entered.groups.seat),
+    };
+  }
+  const exited = EXITED_VEHICLE.exec(parsed.message);
+  if (exited?.groups) {
+    return {
+      identity: buildIdentity(exited.groups.name ?? '', exited.groups.ids),
+      vehicle: null,
+      seat: seatKey(hullBlueprint(exited.groups.asset ?? ''), exited.groups.seat),
+    };
   }
   const enter = POSSESS.exec(parsed.message);
   if (enter?.groups) {
@@ -238,13 +279,27 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
     return {
       identity: buildIdentity(enter.groups.name ?? '', enter.groups.ids),
       vehicle: isSoldier || !pawn ? null : pawn,
+      seat: null,
     };
   }
   const leave = UNPOSSESS.exec(parsed.message);
   if (leave?.groups) {
-    return { identity: buildIdentity(leave.groups.name ?? '', leave.groups.ids), vehicle: null };
+    return {
+      identity: buildIdentity(leave.groups.name ?? '', leave.groups.ids),
+      vehicle: null,
+      seat: null,
+    };
   }
   return null;
+}
+
+/** `BP_UH60_TLF_PKM_C` -> `BP_UH60_TLF_PKM`: the blueprint name as the client export lists it. */
+function hullBlueprint(assetName: string): string {
+  return assetName.replace(/_C$/, '');
+}
+
+function seatKey(hull: string, seatNumber: string | undefined): string | null {
+  return seatNumber === undefined ? null : `${hull}#${seatNumber}`;
 }
 
 export function identityKey(identity: CombatIdentity): string {

@@ -205,6 +205,16 @@ function setup({
           },
         });
       },
+      onLineFamily: (report) => {
+        void diag.emit({
+          component: 'worker-log-ingest',
+          kind: 'parser.line_family',
+          severity: report.matched * 2 >= report.seen ? 'info' : 'warn',
+          serverId,
+          message: `${report.family}: ${report.matched} of ${report.seen} lines read`,
+          payload: { family: report.family, seen: report.seen, matched: report.matched },
+        });
+      },
       onSquadFatal: (report) => {
         void diag.emit({
           component: 'worker-log-ingest',

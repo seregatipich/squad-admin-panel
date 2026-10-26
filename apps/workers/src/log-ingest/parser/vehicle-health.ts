@@ -35,6 +35,15 @@ const DAMAGE_TOLERANCE = 0.01;
 /** Vehicles tracked at once; the oldest is forgotten first. */
 const MAX_TRACKED_VEHICLES = 2048;
 
+interface SeatHit {
+  actor: string;
+  damage: number;
+  atMs: number;
+}
+
+/** Seat hits kept for matching; one tick holds a handful at most. */
+const MAX_SEAT_HITS = 32;
+
 interface TrackedVehicle {
   health: number;
   lastPlayerAttacker: CombatIdentity | null;
@@ -53,7 +62,7 @@ function actorClass(actor: string): string {
  * `health remaining + damage`, which is also what keeps wrecks from being counted again.
  */
 export class VehicleDestroyDetector {
-  private seatHit: { actor: string; damage: number; atMs: number } | null = null;
+  private seatHits: SeatHit[] = [];
   private readonly vehicles = new Map<string, TrackedVehicle>();
 
   /**
@@ -68,7 +77,11 @@ export class VehicleDestroyDetector {
 
     const seat = SEAT_HIT.exec(parsed.message);
     if (seat?.groups) {
-      this.seatHit = { actor: seat.groups.actor ?? '', damage: Number(seat.groups.damage), atMs };
+      this.rememberSeatHit({
+        actor: seat.groups.actor ?? '',
+        damage: Number(seat.groups.damage),
+        atMs,
+      });
       return null;
     }
 
@@ -104,16 +117,33 @@ export class VehicleDestroyDetector {
   /** Forgets every vehicle; call when a new world starts or the server exits. */
   clear(): void {
     this.vehicles.clear();
-    this.seatHit = null;
+    this.seatHits = [];
   }
 
   private actorOf(subject: string, damage: number, atMs: number): string | null {
     if (ACTOR.test(subject)) return subject;
-    const seat = this.seatHit;
-    if (!seat || !ACTOR.test(seat.actor)) return null;
-    if (atMs - seat.atMs > SEAT_HIT_MAX_AGE_MS || atMs < seat.atMs) return null;
-    if (Math.abs(seat.damage - damage) > DAMAGE_TOLERANCE) return null;
-    return seat.actor;
+    const index = this.seatHits.findLastIndex(
+      (hit) =>
+        ACTOR.test(hit.actor) &&
+        atMs >= hit.atMs &&
+        atMs - hit.atMs <= SEAT_HIT_MAX_AGE_MS &&
+        Math.abs(hit.damage - damage) <= DAMAGE_TOLERANCE,
+    );
+    if (index < 0) return null;
+    return this.seatHits.splice(index, 1)[0]?.actor ?? null;
+  }
+
+  /**
+   * One hit can touch several seats of a vehicle (a turret and the hull, each with its own damage)
+   * before the health line of the hull follows, so every recent seat hit is kept and the health line
+   * picks the one with its damage.
+   */
+  private rememberSeatHit(hit: SeatHit): void {
+    this.seatHits = this.seatHits.filter(
+      (kept) => hit.atMs - kept.atMs <= SEAT_HIT_MAX_AGE_MS && hit.atMs >= kept.atMs,
+    );
+    this.seatHits.push(hit);
+    if (this.seatHits.length > MAX_SEAT_HITS) this.seatHits.shift();
   }
 
   private track(actor: string, state: TrackedVehicle): void {
@@ -124,6 +154,11 @@ export class VehicleDestroyDetector {
       if (oldest !== undefined) this.vehicles.delete(oldest);
     }
   }
+}
+
+/** True when `parsed` is a vehicle health line the detector can read (whether or not it destroys anything). */
+export function isVehicleHealthLine(parsed: LogLine): boolean {
+  return parsed.category === 'LogSquadTrace' && HEALTH_LINE.test(parsed.message);
 }
 
 /** The instigator as a player; `null` for fire, collisions and other hits without a player id. */
