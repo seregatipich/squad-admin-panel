@@ -77,6 +77,31 @@ export function classifyRconReply(reply: string): RconReplyVerdict {
   return { verdict: 'unknown' };
 }
 
+/**
+ * What the panel claims about a command the game answered.
+ * - `confirmed`: the game said it did it in its own, verified wording, or an independent signal
+ *   (the roster, the game log) shows the effect. Only the three squad actions earn it today.
+ * - `unconfirmed`: the game answered without a known rejection and without wording the panel has
+ *   verified. The command may have run, so a caller must not repeat a command that is not
+ *   idempotent on this evidence alone.
+ * - `rejected`: the game refused (a known failure text).
+ */
+export type RconActionOutcome = 'confirmed' | 'unconfirmed' | 'rejected';
+
+/**
+ * Outcome of a reply read on its own. Kick, ban, warn, broadcast and the layer commands have no
+ * verified success wording (game v10.6.2: the failure texts were captured, the success texts of
+ * these commands never were), so a reply that is no known rejection is `unconfirmed`, never
+ * `confirmed` and never a failure. The squad actions add their own verified wording and the roster
+ * on top of this (`apps/api/src/lib/squad-actions.ts`); a ban is confirmed later, by the game's
+ * `ADMIN COMMAND: ... Banned player` log line tied to its ledger row.
+ *
+ * @param reply - From {@link classifyRconReply}.
+ */
+export function rconReplyOutcome(reply: RconReplyVerdict): RconActionOutcome {
+  return reply.verdict === 'rejected' ? 'rejected' : 'unconfirmed';
+}
+
 /** Why a command provably never reached the game. */
 export type RconNotSentReason = 'stale' | 'expired' | 'not_connected' | 'invalid_request';
 

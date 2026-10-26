@@ -8,6 +8,7 @@ import {
   dispatchRconCommand,
   isPlayerAbsentReply,
   RCON_COMMAND_REPEAT_POLICY,
+  rconReplyOutcome,
   rconRetryRequestId,
   summarizeRconDispatch,
 } from '../src/rcon-outcome.js';
@@ -64,6 +65,19 @@ describe('classifyRconReply', () => {
       code: 'player_not_found',
     });
   });
+});
+
+describe('rconReplyOutcome', () => {
+  it('reads a known rejection as rejected', () => {
+    expect(rconReplyOutcome({ verdict: 'rejected', code: 'player_not_found' })).toBe('rejected');
+  });
+
+  it.each(['', 'Kicked player 3', 'Error: something new went wrong'])(
+    'reads the unrecognised reply %j as unconfirmed, not as success and not as failure',
+    (reply) => {
+      expect(rconReplyOutcome(classifyRconReply(reply))).toBe('unconfirmed');
+    },
+  );
 });
 
 describe('classifyRconResult', () => {

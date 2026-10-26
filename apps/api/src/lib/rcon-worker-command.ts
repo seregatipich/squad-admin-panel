@@ -2,6 +2,7 @@ import {
   classifyRconResult,
   RCON_COMMAND_DEADLINE_FIELD,
   RCON_SQUAD_ACTION_COMMANDS,
+  type RconActionOutcome,
   type RconQueueCommandName,
   type RconReplyCode,
   type RconReplyVerdict,
@@ -9,6 +10,7 @@ import {
   rconCommandResultKey,
   rconCommandResultSchema,
   rconCommandStream,
+  rconReplyOutcome,
 } from '@squad/shared-types';
 import type Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
@@ -17,9 +19,10 @@ import { v7 as uuidv7 } from 'uuid';
  * What became of one command handed to worker-rcon.
  * - `attempted: false` — nothing was enqueued.
  * - `ok: true` — the game answered and the text is not a known rejection; `reply.verdict` is
- *   `unknown` (no success wording of the mutating commands was ever observed, so this is not proof
- *   the command took effect). The live squad actions are the exception: they keep a `rejected`
- *   reply here and read it through `classifySquadActionReply`.
+ *   `unknown` and `outcome` is `unconfirmed` (no success wording of the mutating commands was ever
+ *   observed, so this is not proof the command took effect). The live squad actions are the
+ *   exception: they keep a `rejected` reply (`outcome: 'rejected'`) here and read it through
+ *   `classifySquadActionReply`, which adds the game's verified wording and the roster.
  * - `ok: false` — `timeout` and `worker_rejected` carry a `stage` (`not_sent`: provably never
  *   reached the game; `indeterminate`: it may have), `game_rejected` means the game answered with a
  *   known failure text (`code`, the text in `detail`).
@@ -32,6 +35,7 @@ export type WorkerRconCommandOutcome =
       requestId: string;
       response: string;
       reply: RconReplyVerdict;
+      outcome: RconActionOutcome;
       via: 'worker-rcon';
     }
   | {
@@ -189,6 +193,7 @@ export async function sendRconCommandViaWorker(
           requestId: request.request_id,
           response: outcome.reply,
           reply,
+          outcome: rconReplyOutcome(reply),
           via: 'worker-rcon',
         };
       }
