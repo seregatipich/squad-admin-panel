@@ -40,6 +40,7 @@ function okOutcome(): WorkerRconCommandOutcome {
     requestId: 'discord-notify-rcon',
     response: 'ok',
     reply: { verdict: 'unknown' },
+    outcome: 'unconfirmed',
     via: 'worker-rcon',
   } as WorkerRconCommandOutcome;
 }

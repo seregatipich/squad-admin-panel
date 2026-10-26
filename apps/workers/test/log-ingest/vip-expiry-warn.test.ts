@@ -1,9 +1,10 @@
 import { createDatabaseClient, expiryNotifications, players, roleExpirySettings } from '@squad/db';
 import type { EventEnvelope } from '@squad/shared-types';
 import { eq, inArray } from 'drizzle-orm';
-import { afterAll, afterEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { handleVipExpiryWarnConnect } from '../../src/log-ingest/vip-expiry/warn.js';
+import { fakeRconRedis } from '../_shared/fake-rcon-redis.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -13,11 +14,6 @@ const ROLE_ID = '00000000-0000-7000-8000-000000000172';
 const PLAYER_STEAM = '76561198100001701';
 const PLAYER_EOS = 'abcdef0123456789abcdef0123456701';
 const PLAYER_NAME = 'VipExpiryWarnTestPlayer';
-
-function makeRedis() {
-  const redis = { xadd: vi.fn(async () => 'stream-id') };
-  return redis;
-}
 
 function connectEvent(overrides: { eos_id?: string | null } = {}): EventEnvelope {
   return {
@@ -87,7 +83,7 @@ afterAll(async () => {
 describeIfDb('handleVipExpiryWarnConnect', () => {
   it('enqueues AdminWarn once on connect and stamps queued_at', async () => {
     const playerId = await seedPlayerWithPendingWarn(3);
-    const redis = makeRedis();
+    const redis = fakeRconRedis();
 
     const result = await handleVipExpiryWarnConnect(db, redis, {
       serverId: SERVER_ID,
@@ -112,7 +108,7 @@ describeIfDb('handleVipExpiryWarnConnect', () => {
 
   it('second connect does not re-warn', async () => {
     await seedPlayerWithPendingWarn(3);
-    const redis = makeRedis();
+    const redis = fakeRconRedis();
 
     await handleVipExpiryWarnConnect(db, redis, { serverId: SERVER_ID, event: connectEvent() });
     const second = await handleVipExpiryWarnConnect(db, redis, {
@@ -128,7 +124,7 @@ describeIfDb('handleVipExpiryWarnConnect', () => {
   // stamped afterwards, so connects racing for the same rows warned twice.
   it('warns once when two connects of the player race for the same pending rows', async () => {
     const playerId = await seedPlayerWithPendingWarn(3);
-    const redis = makeRedis();
+    const redis = fakeRconRedis();
 
     const results = await Promise.all([
       handleVipExpiryWarnConnect(db, redis, { serverId: SERVER_ID, event: connectEvent() }),
@@ -142,21 +138,63 @@ describeIfDb('handleVipExpiryWarnConnect', () => {
 
   it('leaves the rows pending when the warning could not be queued', async () => {
     const playerId = await seedPlayerWithPendingWarn(3);
-    const redis = { xadd: vi.fn().mockRejectedValue(new Error('redis down')) };
+    const redis = fakeRconRedis();
+    redis.xadd.mockRejectedValue(new Error('redis down'));
 
     await expect(
-      handleVipExpiryWarnConnect(db, redis as never, {
+      handleVipExpiryWarnConnect(db, redis, {
         serverId: SERVER_ID,
         event: connectEvent(),
       }),
-    ).rejects.toThrow('redis down');
+    ).rejects.toThrow('not delivered to the game: enqueue_failed');
 
     expect((await pendingRows(playerId))[0]?.queuedAt).toBeNull();
   });
 
+  // #192: the warn used to be stamped as sent as soon as the XADD succeeded.
+  it.each([
+    ['worker-rcon drops the warn as stale', { ok: false, error: 'stale' }, 'not_sent', 2],
+    [
+      'the game rejects the warn',
+      { ok: true, response: 'ERROR: Unable to find player with name or id (x)' },
+      'rejected',
+      1,
+    ],
+  ] as const)('leaves the rows pending when %s', async (_name, result, label, sends) => {
+    const playerId = await seedPlayerWithPendingWarn(3);
+    const redis = fakeRconRedis(() => result);
+
+    await expect(
+      handleVipExpiryWarnConnect(db, redis, { serverId: SERVER_ID, event: connectEvent() }),
+    ).rejects.toThrow(`not delivered to the game: ${label}`);
+
+    expect(redis.xadd).toHaveBeenCalledTimes(sends);
+    expect((await pendingRows(playerId))[0]?.queuedAt).toBeNull();
+  });
+
+  it.each([
+    ['the game answers without a known rejection', { ok: true, response: 'Warned' }],
+    ['the warn times out on the socket', { ok: false, error: 'rcon exec timeout' }],
+    ['the warn is not answered in time', null],
+  ] as const)(
+    'keeps the rows stamped as sent when %s: the warn may have reached the player',
+    async (_name, result) => {
+      const playerId = await seedPlayerWithPendingWarn(3);
+      const redis = fakeRconRedis(() => result);
+
+      await expect(
+        handleVipExpiryWarnConnect(db, redis, { serverId: SERVER_ID, event: connectEvent() }),
+      ).resolves.toMatchObject({ outcome: 'warned' });
+
+      expect(redis.xadd).toHaveBeenCalledTimes(1);
+      expect((await pendingRows(playerId))[0]?.queuedAt).not.toBeNull();
+    },
+    15_000,
+  );
+
   it('targets eos_id when present, steam_id64 otherwise', async () => {
     await seedPlayerWithPendingWarn(1);
-    const redis = makeRedis();
+    const redis = fakeRconRedis();
     await handleVipExpiryWarnConnect(db, redis, {
       serverId: SERVER_ID,
       event: connectEvent({ eos_id: PLAYER_EOS }),
@@ -176,7 +214,7 @@ describeIfDb('handleVipExpiryWarnConnect', () => {
       .update(expiryNotifications)
       .set({ queuedAt: null })
       .where(eq(expiryNotifications.roleId, ROLE_ID));
-    const redis2 = makeRedis();
+    const redis2 = fakeRconRedis();
     await handleVipExpiryWarnConnect(db, redis2, { serverId: SERVER_ID, event: connectEvent() });
     expect(redis2.xadd).toHaveBeenCalledWith(
       `rcon:commands:${SERVER_ID}`,
@@ -191,7 +229,7 @@ describeIfDb('handleVipExpiryWarnConnect', () => {
 
   it('respects role_expiry_settings.warn_in_game=false (#252)', async () => {
     const playerId = await seedPlayerWithPendingWarn(3);
-    const redis = makeRedis();
+    const redis = fakeRconRedis();
     await db
       .insert(roleExpirySettings)
       .values({ id: 1, warnInGame: false })

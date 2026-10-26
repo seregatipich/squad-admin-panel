@@ -1,3 +1,4 @@
+import type { RconQueueCommandName } from '@squad/shared-types';
 import type Redis from 'ioredis';
 import { describe, expect, it, vi } from 'vitest';
 import { sendRconCommandViaWorker } from '../src/lib/rcon-worker-command.js';
@@ -127,7 +128,7 @@ describe('sendRconCommandViaWorker results', () => {
           ...fields,
         }),
       });
-    const sendCommand = (redis: Redis, command: 'AdminKick' | 'AdminForceTeamChangeById') =>
+    const sendCommand = (redis: Redis, command: RconQueueCommandName) =>
       sendRconCommandViaWorker(redis, {
         serverId: 'srv-1',
         command,
@@ -154,15 +155,37 @@ describe('sendRconCommandViaWorker results', () => {
       });
     });
 
-    it('keeps an unrecognised reply as success but marks the verdict unknown', async () => {
+    it('keeps an unrecognised reply as success but marks the verdict unknown and the outcome unconfirmed', async () => {
       const redis = resultWith({ ok: true, response: 'Kicked player 3' });
 
       expect(await sendCommand(redis, 'AdminKick')).toMatchObject({
         ok: true,
         response: 'Kicked player 3',
         reply: { verdict: 'unknown' },
+        outcome: 'unconfirmed',
       });
     });
+
+    it.each([
+      'AdminBan',
+      'AdminBroadcast',
+      'AdminChangeLayer',
+      'AdminEndMatch',
+      'AdminKick',
+      'AdminReloadServerConfig',
+      'AdminSetNextLayer',
+      'AdminWarn',
+    ] as const)(
+      'never calls the reply to %s confirmed: no success wording of it was observed',
+      async (command) => {
+        const redis = resultWith({ ok: true, response: 'Done.' });
+
+        expect(await sendCommand(redis, command)).toMatchObject({
+          ok: true,
+          outcome: 'unconfirmed',
+        });
+      },
+    );
 
     it('leaves the rejection of a live squad action to its route', async () => {
       const redis = resultWith({ ok: true, response: 'Player Id is incorrect' });
@@ -170,6 +193,7 @@ describe('sendRconCommandViaWorker results', () => {
       expect(await sendCommand(redis, 'AdminForceTeamChangeById')).toMatchObject({
         ok: true,
         reply: { verdict: 'rejected', code: 'player_not_found' },
+        outcome: 'rejected',
       });
     });
 

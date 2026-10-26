@@ -26,6 +26,7 @@ import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/descr
 import { invalidateAutomationChatRules } from '../../src/log-ingest/automation/chat.js';
 import { claimChatLine } from '../../src/log-ingest/chat/dedupe.js';
 import { runRconChatConsumer } from '../../src/log-ingest/chat/rcon-chat.js';
+import { startFakeRconWorker } from '../_shared/fake-rcon-worker.js';
 import { waitFor } from '../_shared/wait-for.js';
 
 /**
@@ -190,6 +191,17 @@ beforeAll(async () => {
   });
 });
 
+/**
+ * Answers the replies the handlers queue, like worker-rcon: they wait for the result before the
+ * chat entry is acknowledged.
+ */
+let rconWorkers: Array<ReturnType<typeof startFakeRconWorker>> = [];
+
+beforeAll(() => {
+  if (!DATABASE_URL || !REDIS_URL) return;
+  rconWorkers = [SERVER_ID, DISABLED_ID].map((serverId) => startFakeRconWorker(redis, serverId));
+});
+
 afterEach(async () => {
   if (!DATABASE_URL || !REDIS_URL) return;
   await db.delete(chatCommandInvocations).where(eq(chatCommandInvocations.serverId, SERVER_ID));
@@ -205,6 +217,7 @@ afterAll(async () => {
   if (!DATABASE_URL || !REDIS_URL) return;
   stopping = true;
   await loop;
+  await Promise.all(rconWorkers.map((worker) => worker.stop()));
   await db.delete(automationRules).where(eq(automationRules.id, ruleId));
   await db.delete(playerStatPeriods).where(eq(playerStatPeriods.playerId, PLAYER_ID));
   await db.delete(players).where(eq(players.id, PLAYER_ID));

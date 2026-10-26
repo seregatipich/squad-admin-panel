@@ -8,9 +8,10 @@ export const CHAT_COMMAND_NAMES = ['stats', 'rules', 'report'] as const;
 export type ChatCommandName = (typeof CHAT_COMMAND_NAMES)[number];
 
 /**
- * How AUTO-4 answered an invocation. `rcon_warn` = an `AdminWarn` was enqueued to the requesting
- * player; `none` = recognized but not answered (e.g. no `rules_text` configured, or the player
- * could not be resolved).
+ * How AUTO-4 answered an invocation. `rcon_warn` = an `AdminWarn` to the requesting player that
+ * the game can have seen (answered, still in flight or of unknown result); `none` = recognized but
+ * not answered (no Redis, a reply worker-rcon dropped before the game, one the game rejected or
+ * one that could not be queued).
  */
 export const CHAT_COMMAND_RESPONSE_SOURCES = ['rcon_warn', 'none'] as const;
 export type ChatCommandResponseSource = (typeof CHAT_COMMAND_RESPONSE_SOURCES)[number];

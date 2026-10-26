@@ -131,6 +131,35 @@ function runStatus(status: string) {
   return RUN_STATUS[status] ?? { tone: 'neutral' as const, label: status };
 }
 
+/**
+ * Condition kinds whose worker really retries a failure a later attempt can fix: the
+ * `time_of_day` cooldown and the `player_count` latch are cut to a short back-off, so the rule
+ * fires again on its own. Any other kind only fires again on its next qualifying event.
+ */
+const SELF_RETRYING_CONDITIONS = ['time_of_day', 'player_count'];
+
+/**
+ * Why a run failed: `action_result.error` plus whether the worker will try again, which depends on
+ * the rule's condition kind. `null` when the run carries no error (an executed or skipped run).
+ * A run of a deleted rule (`conditionType` null) has no kind to judge, so it gets no hint for a
+ * retryable failure.
+ */
+function runFailureNote(
+  actionResult: Record<string, unknown> | null,
+  conditionType: string | null,
+): { error: string; retryHint: string | null } | null {
+  if (typeof actionResult?.error !== 'string') return null;
+  const { retryable } = actionResult;
+  let retryHint: string | null = null;
+  if (retryable === true && conditionType !== null) {
+    retryHint = SELF_RETRYING_CONDITIONS.includes(conditionType)
+      ? 'будет повторено'
+      : 'повтор возможен при следующем событии';
+  }
+  if (retryable === false) retryHint = 'не будет повторено';
+  return { error: actionResult.error, retryHint };
+}
+
 function conditionLabel(type: string): string {
   return CONDITION_OPTIONS.find((o) => o.value === type)?.label ?? type;
 }
@@ -605,6 +634,7 @@ export default function AutomationPage() {
                 <TableBody>
                   {runs.map((run) => {
                     const status = runStatus(run.status);
+                    const failure = runFailureNote(run.action_result, run.condition_type);
                     return (
                       <TableRow key={run.id}>
                         <Td className="whitespace-nowrap text-xs text-ink-2">
@@ -615,6 +645,12 @@ export default function AutomationPage() {
                           <Badge tone={status.tone} size="sm">
                             {status.label}
                           </Badge>
+                          {failure ? (
+                            <p className="mt-1 break-words text-xs text-ink-3">
+                              {failure.error}
+                              {failure.retryHint ? ` (${failure.retryHint})` : ''}
+                            </p>
+                          ) : null}
                         </Td>
                         <Td>
                           <Badge tone={run.dry_run ? 'accent' : 'neutral'} size="sm">

@@ -112,8 +112,9 @@ const RCON_REPLY_CONTEXT_MAX_CHARS = 200;
  * example "player not found") never leaves a ledger row behind — the caller
  * gets `{ ok: false, outcome }` and nothing is persisted. The game's success
  * wording was never observed, so an unrecognised reply is recorded as
- * `reply_verdict: 'unknown'` (with the capped reply text) in the ledger
- * context instead of being claimed as confirmed. Once the command is applied, a failed stream publish is logged
+ * `reply_verdict: 'unknown'` and `reply_outcome: 'unconfirmed'` (with the capped reply text) in
+ * the ledger context instead of being claimed as confirmed. A ban is confirmed later, when
+ * `worker-log-ingest` reads the game's `Banned player` line and ties it to the row. Once the command is applied, a failed stream publish is logged
  * rather than thrown: failing the request would invite the operator to retry
  * and apply the action a second time.
  *
@@ -122,8 +123,10 @@ const RCON_REPLY_CONTEXT_MAX_CHARS = 200;
  * player at its next list fetch, `worker-log-ingest` kicks a reconnecting player until then, and
  * the ledger row records `context.enforced_via = 'remote_list'`. A player who is not on the server
  * makes that kick answer `Unable to find player ...`; the ban still succeeds (the list enforces it
- * at match start and at join), recording `reply_verdict = 'rejected'`, `reply_code =
- * 'player_not_found'`. Every other ban records `enforced_via = 'bans_cfg'`.
+ * at match start and at join). That row has no `reply_verdict` and no `reply_outcome` (the
+ * command that was sent had nothing to do, so neither word describes the ban); the kick's own
+ * answer is recorded as `kick_reply_verdict = 'rejected'`, `kick_reply_code = 'player_not_found'`
+ * and the capped `rcon_reply`. Every other ban records `enforced_via = 'bans_cfg'`.
  *
  * @param app - The Fastify instance (`app.db`, `app.redis`).
  * @param input - The action to enforce. `input.identity` must resolve a
@@ -187,13 +190,14 @@ export async function enforceModerationAction(
   const replyContext = outcome.ok
     ? {
         reply_verdict: outcome.reply.verdict,
+        reply_outcome: outcome.outcome,
         ...(outcome.response
           ? { rcon_reply: outcome.response.slice(0, RCON_REPLY_CONTEXT_MAX_CHARS) }
           : {}),
       }
     : {
-        reply_verdict: 'rejected',
-        reply_code: 'player_not_found',
+        kick_reply_verdict: 'rejected',
+        kick_reply_code: 'player_not_found',
         ...('detail' in outcome
           ? { rcon_reply: outcome.detail.slice(0, RCON_REPLY_CONTEXT_MAX_CHARS) }
           : {}),

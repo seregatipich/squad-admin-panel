@@ -349,6 +349,22 @@ describe('SquadMessageModal', () => {
   );
 
   it(
+    'shows no doubt text when a member reply is unconfirmed, the UI reports rejections only',
+    async () => {
+      answerWith({
+        ok: true,
+        recipients: [{ target: 'a', name: 'Alpha', ok: true, outcome: 'unconfirmed' }],
+      });
+      render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
+      await sendMessage();
+
+      expect(await screen.findByText('Сообщение отправлено')).toBeInTheDocument();
+      expect(screen.queryByText(/не подтвердила/i)).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     'shows Russian text for the machine error code',
     async () => {
       answerWith({ error: 'squad_message_failed', recipients: [] }, 502);

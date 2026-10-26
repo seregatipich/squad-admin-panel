@@ -1,5 +1,9 @@
 import { type DatabaseClient, expiryNotifications, players, roleExpirySettings } from '@squad/db';
-import type { EventEnvelope, PlayerConnectedPayload } from '@squad/shared-types';
+import {
+  type EventEnvelope,
+  isRconDispatchUndelivered,
+  type PlayerConnectedPayload,
+} from '@squad/shared-types';
 import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import { type RconEnqueue, sendRconCommand } from '../chat/commands.js';
 
@@ -42,7 +46,9 @@ async function isWarnInGameEnabled(db: DatabaseClient): Promise<boolean> {
  *
  * The rows are stamped first, atomically (`UPDATE … RETURNING`), and sent
  * after: concurrent connects of one player cannot both warn. When sending
- * fails the stamp is undone so the next connect retries.
+ * fails, or worker-rcon drops the warn before the game or the game rejects it
+ * (the result is read, see `sendRconCommand`), the stamp is undone so the next
+ * connect retries.
  */
 export async function handleVipExpiryWarnConnect(
   db: DatabaseClient,
@@ -74,11 +80,14 @@ export async function handleVipExpiryWarnConnect(
   try {
     enabled = await isWarnInGameEnabled(db);
     if (enabled) {
-      await sendRconCommand(redis, {
+      const dispatched = await sendRconCommand(redis, {
         serverId,
         command: 'AdminWarn',
         args: [payload.eos_id ?? payload.steam_id64, `VIP истекает через ${windowDays} дн.`],
       });
+      if (isRconDispatchUndelivered(dispatched)) {
+        throw new Error(`vip expiry warn was not delivered to the game: ${dispatched}`);
+      }
     }
   } catch (err) {
     // Nothing was sent: give the rows back so the next connect warns.

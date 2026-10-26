@@ -3,15 +3,23 @@ import { eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
+import { auditLogMark } from '../helpers/audit-since.js';
 import { type FakeRconWorker, startFakeRconWorker } from '../helpers/fake-rcon-worker.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
-import { buildIntegrationApp, type IntegrationHarness, loginAsOwner } from './harness.js';
+import {
+  assertAuditRow,
+  buildIntegrationApp,
+  type IntegrationHarness,
+  loginAsOwner,
+} from './harness.js';
 
 /**
  * #182: worker-rcon reports `ok: true` for any reply the socket delivered, so a command the game
  * answered with a failure text used to be recorded and shown as applied. These tests drive the real
  * routes against a fake worker that answers `ok` with the game's rejection text (the pattern of
- * server-squad-actions.test.ts) and assert nothing is written as applied.
+ * server-squad-actions.test.ts) and assert nothing is written as applied. A reply that is no known
+ * rejection is `unconfirmed` (no success wording of these commands was ever observed): the response,
+ * the audit row and the ledger row say so.
  */
 
 const NOT_FOUND = 'ERROR: Unable to find player with name or id (eos-rejection-target)';
@@ -27,13 +35,51 @@ async function startWorker(response: string) {
   return worker;
 }
 
-function kickPlayer(cookie: string) {
+function moderate(cookie: string, action: { action_type: 'kick' | 'ban'; ban_length?: string }) {
   return h.app.inject({
     method: 'POST',
     url: `/api/v1/players/${targetId}/moderation-actions`,
     headers: { cookie },
-    payload: { server_id: serverId, action_type: 'kick', reason: 'rejection test' },
+    payload: { server_id: serverId, reason: 'rejection test', ...action },
   });
+}
+
+function kickPlayer(cookie: string) {
+  return moderate(cookie, { action_type: 'kick' });
+}
+
+function post(cookie: string, path: string, payload?: Record<string, unknown>) {
+  return h.app.inject({
+    method: 'POST',
+    url: `/api/v1/servers/${serverId}${path}`,
+    headers: { cookie },
+    ...(payload ? { payload } : {}),
+  });
+}
+
+async function seedSquad(eosIds: string[]) {
+  await h.redis.set(
+    `rcon:roster:${serverId}`,
+    JSON.stringify({
+      server_id: serverId,
+      polled_at: new Date().toISOString(),
+      players: eosIds.map((eos, index) => ({
+        rcon_id: index,
+        eos_id: eos,
+        steam_id64: null,
+        name: `Member${index}`,
+        team_id: 1,
+        squad_id: 4,
+        is_leader: false,
+        role: null,
+        first_seen_at: '2026-07-09T09:55:00.000Z',
+      })),
+    }),
+  );
+}
+
+async function chatRows() {
+  return h.db.select().from(chatMessages).where(eq(chatMessages.serverId, serverId));
 }
 
 async function ledgerRows() {
@@ -79,7 +125,7 @@ describeIfDb('game-side rejection of operator commands (#182)', () => {
   afterEach(async () => {
     await worker?.stop();
     worker = null;
-    await h.redis.del(`rcon:status:${serverId}`);
+    await h.redis.del(`rcon:status:${serverId}`, `rcon:roster:${serverId}`);
   });
 
   afterAll(async () => {
@@ -111,8 +157,130 @@ describeIfDb('game-side rejection of operator commands (#182)', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.context).toMatchObject({
       reply_verdict: 'unknown',
+      reply_outcome: 'unconfirmed',
       rcon_reply: 'Kicked player 3',
     });
+  });
+
+  it('refuses a ban the game answered with "player not found" and records no ledger row', async () => {
+    const fake = await startWorker(NOT_FOUND);
+
+    const res = await moderate(await loginAsOwner(h), { action_type: 'ban', ban_length: '1d' });
+
+    expect(res.statusCode).toBe(502);
+    expect(res.json()).toMatchObject({ error: 'action_failed', reason: 'game_rejected' });
+    expect(fake.requests.map((request) => request.command)).toEqual(['AdminBan']);
+    expect(await ledgerRows()).toEqual([]);
+  });
+
+  it('records an unrecognised ban reply as unconfirmed until the game log confirms it', async () => {
+    await startWorker('Banned player 3');
+
+    const res = await moderate(await loginAsOwner(h), { action_type: 'ban', ban_length: '1d' });
+
+    expect(res.statusCode).toBe(200);
+    const rows = await ledgerRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.context).toMatchObject({
+      reply_verdict: 'unknown',
+      reply_outcome: 'unconfirmed',
+    });
+    expect(rows[0]?.context).not.toHaveProperty('game_observed_event_id');
+  });
+
+  it('answers 502 for a rejected player message and logs nothing to the card', async () => {
+    await startWorker(NOT_FOUND);
+
+    const res = await post(await loginAsOwner(h), `/players/${targetId}/message`, {
+      message: 'please read the rules',
+      log_to_card: true,
+    });
+
+    expect(res.statusCode).toBe(502);
+    expect(res.json()).toMatchObject({ error: 'message_failed', reason: 'game_rejected' });
+    expect(await chatRows()).toEqual([]);
+  });
+
+  it('marks an unrecognised player-message reply unconfirmed in the response and the audit row', async () => {
+    await startWorker('Warned');
+    const cookie = await loginAsOwner(h);
+    const since = await auditLogMark(h.db);
+
+    const res = await post(cookie, `/players/${targetId}/message`, {
+      message: 'please read the rules',
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ ok: true, response: 'Warned', outcome: 'unconfirmed' });
+    const audit = await assertAuditRow(h, {
+      action: 'server.player_message',
+      resource: 'server',
+      targetId: serverId,
+      since,
+    });
+    expect(audit.afterSnapshot).toMatchObject({
+      reply_verdict: 'unknown',
+      outcome: 'unconfirmed',
+    });
+  });
+
+  it('marks an unrecognised broadcast reply unconfirmed in the response and the audit row', async () => {
+    await startWorker('Broadcast sent');
+    const cookie = await loginAsOwner(h);
+    const since = await auditLogMark(h.db);
+
+    const res = await post(cookie, '/broadcast', { message: 'hello everyone' });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ ok: true, outcome: 'unconfirmed' });
+    const audit = await assertAuditRow(h, {
+      action: 'server.broadcast',
+      resource: 'server',
+      targetId: serverId,
+      since,
+    });
+    expect(audit.afterSnapshot).toMatchObject({ outcome: 'unconfirmed' });
+  });
+
+  it('fails a squad message only when every recipient was rejected, and tells which one was', async () => {
+    await seedSquad([`${'a'.repeat(30)}01`, `${'a'.repeat(30)}02`]);
+    await startWorker(NOT_FOUND);
+
+    const res = await post(await loginAsOwner(h), '/squads/4/message?team_id=1', {
+      message: 'regroup now',
+    });
+
+    expect(res.statusCode).toBe(502);
+    expect(res.json().recipients).toEqual([
+      expect.objectContaining({ ok: false, reason: 'game_rejected', outcome: 'rejected' }),
+      expect.objectContaining({ ok: false, reason: 'game_rejected', outcome: 'rejected' }),
+    ]);
+  });
+
+  it('reports a squad message delivered to one recipient and rejected for the other', async () => {
+    const [first, second] = [`${'b'.repeat(30)}01`, `${'b'.repeat(30)}02`];
+    await seedSquad([first, second]);
+    worker = await startFakeRconWorker(h.redis, serverId, (request) =>
+      request.args[0] === second
+        ? { kind: 'ok', response: NOT_FOUND }
+        : { kind: 'ok', response: 'Warned' },
+    );
+
+    const res = await post(await loginAsOwner(h), '/squads/4/message?team_id=1', {
+      message: 'regroup now',
+    });
+
+    expect(res.statusCode).toBe(200);
+    const { recipients } = res.json();
+    expect(recipients).toEqual([
+      expect.objectContaining({ target: first, ok: true, outcome: 'unconfirmed' }),
+      expect.objectContaining({
+        target: second,
+        ok: false,
+        reason: 'game_rejected',
+        outcome: 'rejected',
+      }),
+    ]);
   });
 
   it('answers 502 for a rejected broadcast and writes no chat_messages row', async () => {
@@ -152,4 +320,58 @@ describeIfDb('game-side rejection of operator commands (#182)', () => {
     const status = JSON.parse((await h.redis.get(`rcon:status:${serverId}`)) ?? '{}');
     expect(status.next_layer).toBe('Anvil_RAAS_v1');
   });
+
+  it('does not announce a layer change the game rejected', async () => {
+    await startWorker('ERROR: Unable to parse argument 1: (LayerName)');
+    const since = await auditLogMark(h.db);
+
+    const res = await post(await loginAsOwner(h), '/map/change', { layer: LAYER });
+
+    expect(res.statusCode).toBe(502);
+    expect(res.json()).toMatchObject({ error: 'rcon_failed', reason: 'game_rejected' });
+    const audit = await assertAuditRow(h, {
+      action: 'server.map.change',
+      resource: 'server',
+      targetId: serverId,
+      since,
+    });
+    expect(audit.afterSnapshot).toBeNull();
+  });
+
+  it('does not announce an end match the game rejected', async () => {
+    await startWorker('ERROR: AdminEndMatch is not a valid admin command');
+
+    const res = await post(await loginAsOwner(h), '/map/end-match');
+
+    expect(res.statusCode).toBe(502);
+    expect(res.json()).toMatchObject({ error: 'rcon_failed', reason: 'game_rejected' });
+  });
+
+  it.each([
+    ['/map/next', { layer: LAYER }, 'server.map.set_next'],
+    ['/map/change', { layer: LAYER }, 'server.map.change'],
+    ['/map/end-match', undefined, 'server.map.end_match'],
+  ] as const)(
+    'marks an unrecognised reply to %s unconfirmed in the response and the audit row',
+    async (path, payload, action) => {
+      await startWorker('OK');
+      const cookie = await loginAsOwner(h);
+      const since = await auditLogMark(h.db);
+
+      const res = await post(cookie, path, payload);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ ok: true, outcome: 'unconfirmed' });
+      const audit = await assertAuditRow(h, {
+        action,
+        resource: 'server',
+        targetId: serverId,
+        since,
+      });
+      expect(audit.afterSnapshot).toMatchObject({
+        reply_verdict: 'unknown',
+        outcome: 'unconfirmed',
+      });
+    },
+  );
 });

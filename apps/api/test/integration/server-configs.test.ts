@@ -126,7 +126,7 @@ function seedFakeConfig(id: string, name: string, content: string) {
 }
 
 /** Minimal Valve-RCON TCP server: accepts AUTH, answers each EXECCOMMAND with an empty response and records the command bodies. */
-async function startFakeRcon(): Promise<{
+async function startFakeRcon(reply = ''): Promise<{
   port: number;
   receivedCommands: string[];
   close: () => void;
@@ -158,10 +158,12 @@ async function startFakeRcon(): Promise<{
           authed = true;
         } else if (authed && type === 2 /* SERVERDATA_EXECCOMMAND */) {
           if (body) received.push(body);
-          const resp = Buffer.alloc(14);
-          resp.writeInt32LE(10, 0);
+          const text = Buffer.from(reply, 'utf-8');
+          const resp = Buffer.alloc(14 + text.byteLength);
+          resp.writeInt32LE(10 + text.byteLength, 0);
           resp.writeInt32LE(id, 4);
           resp.writeInt32LE(0 /* SERVERDATA_RESPONSE_VALUE */, 8);
+          text.copy(resp, 12);
           sock.write(resp);
         }
       }
@@ -383,6 +385,39 @@ describe('PUT /api/v1/servers/:id/configs/:name auto-reloads Squad', () => {
       expect(body.reload.applied).toBe(true);
       expect(body.reload.via).toBe('rcon');
       expect(body.reload.command).toBe('AdminReloadServerConfig');
+      expect(fake.receivedCommands).toContain('AdminReloadServerConfig');
+    } finally {
+      fake.close();
+    }
+  });
+
+  it('does not report a direct-fallback reload as applied when the game rejected it (#182)', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    await h.db
+      .update(servers)
+      .set({ status: 'running', updatedAt: new Date() })
+      .where(eq(servers.id, id));
+    const fake = await startFakeRcon('ERROR: AdminReloadServerConfig is not a valid admin command');
+    try {
+      await h.db
+        .update(serverCredentials)
+        .set({ rconHost: '127.0.0.1', rconPort: fake.port })
+        .where(eq(serverCredentials.serverId, id));
+
+      const resp = await h.app.inject({
+        method: 'PUT',
+        url: `/api/v1/servers/${id}/configs/Admins.cfg`,
+        headers: { cookie },
+        payload: { content: 'ServerName="z"' },
+      });
+
+      expect(resp.statusCode).toBe(200);
+      expect(resp.json<{ reload: Record<string, unknown> }>().reload).toMatchObject({
+        applied: false,
+        reason: 'rcon_failed',
+        detail: 'ERROR: AdminReloadServerConfig is not a valid admin command',
+      });
       expect(fake.receivedCommands).toContain('AdminReloadServerConfig');
     } finally {
       fake.close();

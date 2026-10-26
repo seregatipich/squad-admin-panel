@@ -59,6 +59,7 @@ function okOutcome(overrides: Partial<WorkerRconCommandOutcome> = {}): WorkerRco
     requestId: 'req-bulk-test',
     response: 'ok',
     reply: { verdict: 'unknown' },
+    outcome: 'unconfirmed',
     via: 'worker-rcon',
     ...overrides,
   } as WorkerRconCommandOutcome;
@@ -269,6 +270,12 @@ describeIfDb('POST /api/v1/moderation-actions/bulk', () => {
     const contexts = rows.map((row) => row.context as { ban_length?: string; bulk_size?: number });
     expect(contexts.every((ctx) => ctx.ban_length === '7d')).toBe(true);
     expect(contexts.every((ctx) => ctx.bulk_size === 5)).toBe(true);
+    // The game's reply is no known rejection and no verified success text: every row says so.
+    expect(rows.map((row) => row.context)).toEqual(
+      Array(5).fill(
+        expect.objectContaining({ reply_verdict: 'unknown', reply_outcome: 'unconfirmed' }),
+      ),
+    );
   });
 
   it('sends exactly one AdminBan RCON command per target with the ban length and reason', async () => {

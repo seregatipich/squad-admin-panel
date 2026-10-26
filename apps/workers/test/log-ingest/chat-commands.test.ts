@@ -12,12 +12,14 @@ import { rconCommandStream } from '@squad/shared-types';
 import { and, eq } from 'drizzle-orm';
 import Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
 import { handleChatCommand } from '../../src/log-ingest/chat/commands.js';
 import { parseChatLine } from '../../src/log-ingest/parser/chat.js';
 import { LogIngestor } from '../../src/log-ingest/parser/ingest.js';
 import { handleReport } from '../../src/log-ingest/report/store.js';
+import type { FakeRconAnswer } from '../_shared/fake-rcon-redis.js';
+import { startFakeRconWorker } from '../_shared/fake-rcon-worker.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -125,7 +127,17 @@ beforeAll(async () => {
   });
 });
 
+/** What the stand-in worker-rcon answers each queued reply with; a test overrides it. */
+let rconAnswer: (index: number) => FakeRconAnswer;
+let rconWorker: ReturnType<typeof startFakeRconWorker>;
+
+beforeEach(() => {
+  rconAnswer = () => ({ ok: true, response: '' });
+  rconWorker = startFakeRconWorker(redis, SERVER_ID, (index) => rconAnswer(index));
+});
+
 afterEach(async () => {
+  await rconWorker.stop();
   await db.delete(chatCommandInvocations).where(eq(chatCommandInvocations.serverId, SERVER_ID));
   await db
     .delete(chatCommandInvocations)
@@ -331,6 +343,62 @@ describeIfDbAndRedis('handleChatCommand', () => {
       .from(chatCommandInvocations)
       .where(eq(chatCommandInvocations.serverId, SERVER_ID));
     expect(rows).toHaveLength(1);
+  });
+
+  // #192: `responded` used to be set as soon as the XADD succeeded, whatever became of the reply.
+  it.each([
+    ['dropped as stale by worker-rcon', { ok: false, error: 'stale' } as const, 2],
+    [
+      'rejected by the game',
+      { ok: true, response: 'ERROR: Unable to find player with name or id (x)' } as const,
+      1,
+    ],
+  ])('records the reply as not responded when it was %s', async (_name, answer, sends) => {
+    rconAnswer = () => answer;
+    const chat = parseChatLine(chatLine(ALPHA_SENDER, '!stats'));
+    if (!chat) throw new Error('fixture line failed to parse');
+
+    const outcome = await handleChatCommand(db, redis, { serverId: SERVER_ID, chat });
+
+    expect(outcome).toMatchObject({ responded: false, responseSource: 'none' });
+    expect(await readRconRequests(SERVER_ID)).toHaveLength(sends);
+    const rows = await db
+      .select()
+      .from(chatCommandInvocations)
+      .where(eq(chatCommandInvocations.serverId, SERVER_ID));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ responded: false, responseSource: 'none' });
+  });
+
+  it.each([
+    ['answered without a known rejection', { ok: true, response: 'Warned' } as const],
+    ['timed out on the socket', { ok: false, error: 'rcon exec timeout' } as const],
+    ['met a closed socket', { ok: false, error: 'rcon socket closed' } as const],
+    ['was not answered by worker-rcon in time', null],
+  ])(
+    'records the reply as responded when it %s: it may have reached the game',
+    async (_name, answer) => {
+      rconAnswer = () => answer;
+      const chat = parseChatLine(chatLine(ALPHA_SENDER, '!stats'));
+      if (!chat) throw new Error('fixture line failed to parse');
+
+      const outcome = await handleChatCommand(db, redis, { serverId: SERVER_ID, chat });
+
+      expect(outcome).toMatchObject({ responded: true, responseSource: 'rcon_warn' });
+      expect(await readRconRequests(SERVER_ID)).toHaveLength(1);
+    },
+    15_000,
+  );
+
+  it('re-sends a reply dropped once as stale and records it as responded when the retry is answered', async () => {
+    rconAnswer = (index) => (index === 0 ? { ok: false, error: 'stale' } : { ok: true });
+    const chat = parseChatLine(chatLine(ALPHA_SENDER, '!stats'));
+    if (!chat) throw new Error('fixture line failed to parse');
+
+    const outcome = await handleChatCommand(db, redis, { serverId: SERVER_ID, chat });
+
+    expect(outcome).toMatchObject({ responded: true, responseSource: 'rcon_warn' });
+    expect(await readRconRequests(SERVER_ID)).toHaveLength(2);
   });
 
   it('keeps the cooldown per command, so a different command is still answered (#62)', async () => {
