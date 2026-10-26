@@ -406,6 +406,35 @@ describeIfDb('automation-rules dry-run (never executes the action)', () => {
     expect(runs[0]?.dryRun).toBe(true);
   });
 
+  // A rule stored with a display name before layer ids were required (#260) is skipped by the
+  // engine; the dry run must say "invalid action", not "no match".
+  it('answers a stored action that no longer parses with 400 invalid_action and records no run (#260)', async () => {
+    const { body } = await createRule(editorCookie);
+    const id = body.id as string;
+    await h.db
+      .update(automationRules)
+      .set({
+        actionType: 'rcon_command',
+        action: { command: 'AdminSetNextLayer', args: ['Narva RAAS v1'] },
+      })
+      .where(eq(automationRules.id, id));
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/automation-rules/${id}/dry-run`,
+      headers: { cookie: editorCookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({ sample: { chat_message: 'well hello there' } }),
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({
+      error: 'invalid_action',
+      detail: expect.stringContaining('Squad layer id'),
+    });
+    const runs = await h.db.select().from(automationRuns).where(eq(automationRuns.ruleId, id));
+    expect(runs).toHaveLength(0);
+  });
+
   it('rejects dry-run for a viewer (403)', async () => {
     const { body } = await createRule(editorCookie);
     const id = body.id as string;

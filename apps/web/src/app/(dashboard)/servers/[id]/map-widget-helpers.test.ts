@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { canSubmitLayer, filterLayers, formatMatchElapsed, layerLabel } from './map-widget-helpers';
+import {
+  canSubmitLayer,
+  describeMapSide,
+  filterLayers,
+  formatMatchElapsed,
+  layerLabel,
+} from './map-widget-helpers';
 
 describe('formatMatchElapsed', () => {
   const started = '2026-07-14T10:00:00.000Z';
@@ -57,6 +63,29 @@ describe('layerLabel', () => {
     expect(
       layerLabel({ name: 'Kohat_RAAS_v2', map: 'Kohat', gamemode: 'RAAS', version: 'v2' }),
     ).toBe('Kohat RAAS v2');
+  });
+});
+
+describe('describeMapSide', () => {
+  it('reads a catalog layer like the picker and shows the Squad id underneath', () => {
+    expect(
+      describeMapSide({
+        layer: 'Kohat_RAAS_v2',
+        map: 'Kohat',
+        gamemode: 'RAAS',
+        version: 'v2',
+      }),
+    ).toEqual({ title: 'Kohat RAAS v2', detail: 'Kohat_RAAS_v2' });
+  });
+
+  it('falls back to the raw id with the known map and gamemode for a layer the catalog lacks', () => {
+    expect(
+      describeMapSide({ layer: 'Mystery_RAAS_v1', map: null, gamemode: 'RAAS', version: null }),
+    ).toEqual({ title: 'Mystery_RAAS_v1', detail: '— · RAAS' });
+    expect(describeMapSide({ layer: 'Mystery_RAAS_v1', map: null, gamemode: null })).toEqual({
+      title: 'Mystery_RAAS_v1',
+      detail: '—',
+    });
   });
 });
 

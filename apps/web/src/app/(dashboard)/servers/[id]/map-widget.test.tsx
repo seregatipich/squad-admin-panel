@@ -109,6 +109,7 @@ describe('MapWidget', () => {
                     layer: 'Yehorivka_RAAS_v1',
                     map: 'Yehorivka',
                     gamemode: 'RAAS',
+                    version: 'v1',
                     deprecated: false,
                   },
                   next: null,
@@ -120,8 +121,49 @@ describe('MapWidget', () => {
         }),
       );
       render(<MapWidget serverId="srv-1" canChangeMap={false} />);
-      await screen.findByText('Yehorivka_RAAS_v1');
+      await screen.findByText('Yehorivka RAAS v1');
+      expect(screen.getByText('Yehorivka_RAAS_v1')).toBeInTheDocument();
       await screen.findByText(/идёт \d+ мин/);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'labels the next layer like the picker and falls back to the raw id for a layer outside the catalog',
+    async () => {
+      vi.stubGlobal(
+        'fetch',
+        mockFetch({
+          map: () =>
+            Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  current: {
+                    layer: 'Mystery_RAAS_v1',
+                    map: null,
+                    gamemode: 'RAAS',
+                    version: null,
+                    deprecated: false,
+                  },
+                  next: {
+                    layer: 'Kohat_RAAS_v2',
+                    map: 'Kohat',
+                    gamemode: 'RAAS',
+                    version: 'v2',
+                    deprecated: false,
+                  },
+                  match_started_at: null,
+                }),
+                { status: 200 },
+              ),
+            ),
+        }),
+      );
+      render(<MapWidget serverId="srv-1" canChangeMap={false} />);
+      await screen.findByText('Kohat RAAS v2');
+      expect(screen.getByText('Kohat_RAAS_v2')).toBeInTheDocument();
+      expect(screen.getByText('Mystery_RAAS_v1')).toBeInTheDocument();
+      expect(screen.getByText('— · RAAS')).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );

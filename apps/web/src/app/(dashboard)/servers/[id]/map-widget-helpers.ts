@@ -53,6 +53,37 @@ export function layerLabel(row: LayerLabelParts): string {
   return `${row.map} ${row.gamemode} ${row.version}`;
 }
 
+/** One side (current or next) of `GET /api/v1/servers/:id/map`; the catalog fields are `null` for a layer the catalog does not list. */
+export interface MapSideInfo {
+  layer: string;
+  map: string | null;
+  gamemode: string | null;
+  version?: string | null;
+}
+
+/**
+ * The two lines the widget shows for a layer. A layer the catalog lists reads like the picker
+ * («Kohat RAAS v2») with the Squad id underneath; an unknown one falls back to its raw id with
+ * whatever map and gamemode are known.
+ */
+export function describeMapSide(side: MapSideInfo): { title: string; detail: string } {
+  if (side.map && side.gamemode && side.version) {
+    return {
+      title: layerLabel({
+        name: side.layer,
+        map: side.map,
+        gamemode: side.gamemode,
+        version: side.version,
+      }),
+      detail: side.layer,
+    };
+  }
+  return {
+    title: side.layer,
+    detail: `${side.map ?? '—'}${side.gamemode ? ` · ${side.gamemode}` : ''}`,
+  };
+}
+
 /**
  * Filters the layer picker by a case-insensitive substring of the label or of the layer id,
  * so both «Kohat RAAS» and «Kohat_RAAS_v2» find the layer.

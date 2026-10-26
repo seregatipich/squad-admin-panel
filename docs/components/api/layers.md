@@ -12,13 +12,22 @@ The `layers` table (`packages/db/src/schema/layers.ts`, served by `GET /api/v1/l
 | `version` | Everything after the second underscore of the id. | `v1`, `v3_CL`, `v1_WP` |
 | `is_seed` | `gamemode = 'Seed'`. | |
 
-There is no second column for the id (rejected in #263: two columns for one identity, while every lookup changes anyway). Ids are single tokens of `[A-Za-z0-9_-]` with no space or apostrophe. The worker refuses anything else (`LAYER_NAME_PATTERN` in `apps/workers/src/rcon/commands.ts`), the automation-rule validation refuses it for `AdminChangeLayer` / `AdminSetNextLayer` rules, and `POST /api/v1/servers/:serverId/map/{next,change}` look the posted `layer` up in `layers.name` only (404 `unknown_layer` otherwise). The picker shows `map + gamemode + version` («Kohat RAAS v2») and posts `name`.
+There is no second column for the id (rejected in #263: two columns for one identity, while every lookup changes anyway). Ids are single tokens of `[A-Za-z0-9_-]` with no space or apostrophe. The worker refuses anything else (`RCON_LAYER_ID_PATTERN` in `packages/shared-types/src/rcon-commands.ts`, applied by `apps/workers/src/rcon/commands.ts`), the automation-rule validation refuses it for `AdminChangeLayer` / `AdminSetNextLayer` rules, and `POST /api/v1/servers/:serverId/map/{next,change}` look the posted `layer` up in `layers.name` only (404 `unknown_layer` otherwise). The picker shows `map + gamemode + version` («Kohat RAAS v2») and posts `name`. The current/next-map widget of the server page labels a layer the same way (`GET /api/v1/servers/:id/map` returns `version` next to `map` and `gamemode`) with the id underneath; a layer the catalog does not list shows its raw id.
 
-`map` is the part of the list's `mapName` that the id spells: the shortest run of leading words of `mapName` that equals the id's first token ignoring case, spaces and apostrophes. So `Kohat_RAAS_v1` has map `Kohat` although the list says `Kohat Toi`, `Sumari_AAS_v1` has `Sumari` (list: `Sumari Bala`), and `AlBasrah_*` keeps `Al Basrah`. The short names are the ones the map art and the widget already use.
+`map` is the part of the list's `mapName` that the id spells: the shortest run of leading words of `mapName` that equals the id's first token ignoring case, spaces and apostrophes. So `Kohat_RAAS_v1` has map `Kohat` although the list says `Kohat Toi`, `Sumari_AAS_v1` has `Sumari` (list: `Sumari Bala`), and `AlBasrah_*` keeps `Al Basrah`. The short names are not the keys of the map art: `mapImageSrc` (`apps/web/src/lib/squad-assets.ts`) finds the image of `Kohat`, `Sumari` and `Al Basrah` but not of `Lashkar`, whose image is `Lashkar_Valley` (`mapImageSrc('Lashkar')` is `null`). `layers.map` is not fed to `MapArt` at all: the server cards pass it the A2S `map` string, and the widget shows no map art.
+
+## Automation rules saved with a display name
+
+`AdminChangeLayer` / `AdminSetNextLayer` automation rules stored before this change may carry a display name (`Narva RAAS v1`). The rule schema now refuses such an argument, so the engine skips the rule when its condition matches: it neither fires nor crashes. The skip is visible in two places:
+
+* the automation and log-ingest workers log a warning `automation rule skipped: its action no longer validates, save the rule again` with the rule id, name and the validator message, at most once per hour per rule and process;
+* `POST /api/v1/automation-rules/:id/dry-run` answers 400 `{ "error": "invalid_action", "detail": ... }` instead of recording a `no_match` run.
+
+Re-save such a rule with a layer id (`PUT /api/v1/automation-rules/:id`); nothing rewrites stored rules automatically. See [worker-automation troubleshooting](../workers/automation/troubleshooting.md).
 
 ## What migration 0167 does
 
-`0167_layers_raw_ids.sql` runs `DELETE FROM layers` and inserts the 209 playable layers of Squad 10.6 (`depot_version = 'SquadLayerList 472ece8fa7d9'`, `teams = '{}'`: the list carries faction setups per layer, the panel does not read them yet). Nothing references `layers`.
+`0167_layers_raw_ids.sql` runs `DELETE FROM layers` and inserts the 209 playable layers of Squad 10.6 (`depot_version = 'SquadLayerList 472ece8fa7d9'`, the first 12 hex digits of the pinned commit in the table below, `teams = '{}'`: the list carries faction setups per layer, the panel does not read them yet). Nothing references `layers`.
 
 * The 24 seed rows of migration 0042 are gone. None of their names is a Squad layer id; 7 name no layer of 10.6 at all (`Yehorivka RAAS v11`, `Belaya Pass RAAS v1`, the `Narva`, `Belaya`, `Gorodok` and `Yehorivka` seed layers and `Tallil Outskirts Destruction v1`).
 * A row added to `layers` by hand (the catalog has no write API, so only by SQL) is deleted as well and has to be added again under its id.
