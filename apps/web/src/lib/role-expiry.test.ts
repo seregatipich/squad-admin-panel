@@ -6,7 +6,6 @@ import {
   formatVipExpiry,
   isRoleExpirySoon,
   minRoleExpiryDateValue,
-  toRoleExpiryDateValue,
 } from './role-expiry';
 
 describe('role expiry helpers', () => {
@@ -76,12 +75,6 @@ describe('role expiry helpers', () => {
 
   it('reports an invalid timestamp distinctly', () => {
     expect(formatVipExpiry('not-a-date')).toBe('Некорректный срок');
-  });
-
-  it('round-trips stored expiry through a UTC date value', () => {
-    expect(toRoleExpiryDateValue('2026-08-01T23:59:59.999Z')).toBe('2026-08-01');
-    expect(toRoleExpiryDateValue('not-a-date')).toBe('');
-    expect(toRoleExpiryDateValue(null)).toBe('');
   });
 
   it('formats the selected day as dd/mm/yyyy independently of browser locale', () => {

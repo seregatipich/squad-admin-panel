@@ -30,6 +30,14 @@ async function expectFitsWindow(page: Page): Promise<void> {
   await expect.poll(() => horizontalOverflow(page)).toBe(0);
 }
 
+test('the page does not rubber-band at its top and bottom edges', async ({ panel }) => {
+  const { page } = panel;
+  await page.goto('/servers');
+  await expect
+    .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY))
+    .toBe('none');
+});
+
 test.describe('no page scrolls sideways (mocked API)', () => {
   test('top bar: the user menu stays inside the window at laptop width', async ({ panel }) => {
     const { page } = panel;
