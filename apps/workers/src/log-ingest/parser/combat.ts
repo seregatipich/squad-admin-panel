@@ -152,6 +152,41 @@ export function isPawnCause(cause: string | null | undefined): boolean {
   return cause != null && PAWN_CAUSE.test(cause);
 }
 
+/** Who or what a death is attributed to; see {@link classifyDeathCause}. */
+export type DeathCauseKind = 'player' | 'bleedout' | 'world' | 'ai' | 'unknown';
+
+/** An AI bot's controller token, e.g. `SquidBotAIController_C_2145161476`. */
+const AI_CONTROLLER = /AIController_C_\d+$/;
+
+/**
+ * Names the cause of a death so that a death with no credited player is distinguishable from one
+ * whose attacker could not be looked up (#195 b).
+ *
+ * - `player`: the attacker is a player known to the panel.
+ * - `bleedout`: `from nullptr` with the victim's own pawn as the cause, the way Squad writes a
+ *   downed player who bleeds out after the instigator is lost.
+ * - `world`: `from nullptr` with any other cause (fall, fire, a deployable).
+ * - `ai`: the attacker is an AI bot controller (`SquidBotAIController_C_<n>`) that is no player.
+ * - `unknown`: the line names an attacker the panel could not resolve to a player.
+ *
+ * The rule reads only what `events.payload` keeps (attacker name, resolved player, cause), so the
+ * SQL of step H in `docs/operations/log-ingest-data-repair.md` gives old rows the same value; a
+ * test runs that statement against the values this function writes.
+ *
+ * @param attacker - The attacker of the line; `null` for `nullptr`.
+ * @param cause - The raw `caused by` token.
+ * @param attackerResolved - Whether the attacker was resolved to a `players` row.
+ */
+export function classifyDeathCause(
+  attacker: CombatIdentity | null,
+  cause: string | null,
+  attackerResolved: boolean,
+): DeathCauseKind {
+  if (!attacker) return isPawnCause(cause) ? 'bleedout' : 'world';
+  if (attackerResolved) return 'player';
+  return AI_CONTROLLER.test(attacker.name) ? 'ai' : 'unknown';
+}
+
 export function normalizeName(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
 }
