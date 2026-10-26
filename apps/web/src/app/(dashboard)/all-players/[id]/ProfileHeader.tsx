@@ -381,59 +381,6 @@ export function ProfileHeader({
 
   return (
     <header className={s.top}>
-      {avatarUrl ? (
-        // biome-ignore lint/performance/noImgElement: avatar_url is a stored external Steam URL, not optimizable by next/image
-        <img data-testid="player-avatar" className={s.avatar} src={avatarUrl} alt="Аватар игрока" />
-      ) : (
-        <span data-testid="player-avatar" aria-hidden="true" className={s.avatar}>
-          <AvatarPlaceholder />
-        </span>
-      )}
-      <div className={s.who}>
-        <div className={s.whor}>
-          <h1 className={s.name}>
-            {steamHref ? (
-              <a
-                className={s.steamlk}
-                href={steamHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Профиль в Steam"
-              >
-                {name}
-                <ExternalGlyph />
-                <span className={s.sr}> — профиль в Steam, откроется в новой вкладке</span>
-              </a>
-            ) : (
-              name
-            )}
-          </h1>
-        </div>
-        <div className={s.meta}>
-          <span>
-            Первый визит <b>{stats.firstSeenLabel}</b>
-          </span>
-          <span>
-            Матчей всего <b>{dash(stats.matches === null ? null : String(stats.matches))}</b>
-          </span>
-          <span>
-            На сервере <b>{stats.serverHoursLabel}</b>
-          </span>
-          <span>
-            К/Д <b>{dash(stats.kd === null ? null : stats.kd.toFixed(2))}</b>
-          </span>
-          <span>
-            Винрейт <b>{dash(stats.winratePercent === null ? null : `${stats.winratePercent}%`)}</b>
-          </span>
-        </div>
-        {banLine ? (
-          <output className={s.banline}>
-            <i aria-hidden="true" />
-            <span>{banLine.text}</span>
-          </output>
-        ) : null}
-      </div>
-      <div className={s.spacer} />
       <div className={s.actions} ref={actionsRef}>
         {canBanNick ? (
           <div className={s.pw}>
@@ -605,6 +552,59 @@ export function ProfileHeader({
           <output className={`${s.actionNote}${note.bad ? ` ${s.bad}` : ''}`}>{note.text}</output>
         ) : null}
       </div>
+      <div className={s.spacer} />
+      <div className={s.who}>
+        <div className={s.whor}>
+          <h1 className={s.name}>
+            {steamHref ? (
+              <a
+                className={s.steamlk}
+                href={steamHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Профиль в Steam"
+              >
+                {name}
+                <ExternalGlyph />
+                <span className={s.sr}> — профиль в Steam, откроется в новой вкладке</span>
+              </a>
+            ) : (
+              name
+            )}
+          </h1>
+        </div>
+        <div className={s.meta}>
+          <span>
+            Первый визит <b>{stats.firstSeenLabel}</b>
+          </span>
+          <span>
+            Матчей всего <b>{dash(stats.matches === null ? null : String(stats.matches))}</b>
+          </span>
+          <span>
+            На сервере <b>{stats.serverHoursLabel}</b>
+          </span>
+          <span>
+            К/Д <b>{dash(stats.kd === null ? null : stats.kd.toFixed(2))}</b>
+          </span>
+          <span>
+            Винрейт <b>{dash(stats.winratePercent === null ? null : `${stats.winratePercent}%`)}</b>
+          </span>
+        </div>
+        {banLine ? (
+          <output className={s.banline}>
+            <i aria-hidden="true" />
+            <span>{banLine.text}</span>
+          </output>
+        ) : null}
+      </div>
+      {avatarUrl ? (
+        // biome-ignore lint/performance/noImgElement: avatar_url is a stored external Steam URL, not optimizable by next/image
+        <img data-testid="player-avatar" className={s.avatar} src={avatarUrl} alt="Аватар игрока" />
+      ) : (
+        <span data-testid="player-avatar" aria-hidden="true" className={s.avatar}>
+          <AvatarPlaceholder />
+        </span>
+      )}
       {warnDialog ? (
         <QuickModerationDialog
           serverId={warnDialog.serverId}
