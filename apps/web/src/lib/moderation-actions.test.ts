@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { moderationActionLabel, moderationActionTone } from './moderation-actions';
+import { moderationActionLabel } from './moderation-actions';
 
 describe('moderationActionLabel', () => {
   it('translates the panel-issued action types', () => {
@@ -25,22 +25,5 @@ describe('moderationActionLabel', () => {
 
   it('falls back to the raw action type for an unknown value', () => {
     expect(moderationActionLabel('teleport_abuse')).toBe('teleport_abuse');
-  });
-});
-
-describe('moderationActionTone', () => {
-  it('gives bans the critical tone and kicks the warning tone', () => {
-    expect(moderationActionTone('ban')).toBe('crit');
-    expect(moderationActionTone('name_ban')).toBe('crit');
-    expect(moderationActionTone('ip_ban')).toBe('crit');
-    expect(moderationActionTone('external_ban.local_ban')).toBe('crit');
-    expect(moderationActionTone('kick')).toBe('warn');
-    expect(moderationActionTone('ip_kick')).toBe('warn');
-    expect(moderationActionTone('unban')).toBe('good');
-    expect(moderationActionTone('clan_tag_protection')).toBe('accent');
-  });
-
-  it('falls back to the neutral tone for an unknown action type', () => {
-    expect(moderationActionTone('teleport_abuse')).toBe('neutral');
   });
 });

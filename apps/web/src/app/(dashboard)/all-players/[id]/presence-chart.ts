@@ -1,78 +1,9 @@
-export type DailyRange = 30 | 90 | 365;
-
-export const DAILY_RANGES: DailyRange[] = [30, 90, 365];
-
-export const DAILY_RANGE_LABELS: Record<DailyRange, string> = {
-  30: '30 дней',
-  90: '90 дней',
-  365: '365 дней',
-};
-
 export interface DailyPresencePoint {
   day: string;
   online_seconds: number;
   boost_seconds: number;
   queue_seconds: number;
   seed_seconds: number;
-}
-
-interface DailyPresenceLive {
-  online: boolean;
-  since: string | null;
-}
-
-export interface DailyPresenceResponse {
-  range: DailyRange;
-  from: string;
-  to: string;
-  total_time_played_seconds: number;
-  live: DailyPresenceLive;
-  series: DailyPresencePoint[];
-}
-
-export interface DailyBar {
-  day: string;
-  online_seconds: number;
-  boost_seconds: number;
-  queue_seconds: number;
-  seed_seconds: number;
-  total_seconds: number;
-}
-
-const DAY_MS = 86_400_000;
-
-export function enumerateDays(fromDay: string, toDay: string): string[] {
-  const startMs = Date.parse(`${fromDay}T00:00:00.000Z`);
-  const endMs = Date.parse(`${toDay}T00:00:00.000Z`);
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return [];
-  const days: string[] = [];
-  for (let ms = startMs; ms <= endMs; ms += DAY_MS) {
-    days.push(new Date(ms).toISOString().slice(0, 10));
-  }
-  return days;
-}
-
-export function buildDailyBars(
-  series: DailyPresencePoint[],
-  fromDay: string,
-  toDay: string,
-): DailyBar[] {
-  const byDay = new Map(series.map((point) => [point.day, point]));
-  return enumerateDays(fromDay, toDay).map((day) => {
-    const point = byDay.get(day);
-    const online = point?.online_seconds ?? 0;
-    const boost = point?.boost_seconds ?? 0;
-    const queue = point?.queue_seconds ?? 0;
-    const seed = point?.seed_seconds ?? 0;
-    return {
-      day,
-      online_seconds: online,
-      boost_seconds: boost,
-      queue_seconds: queue,
-      seed_seconds: seed,
-      total_seconds: online + boost + queue + seed,
-    };
-  });
 }
 
 export function niceHourMax(maxSeconds: number): number {
@@ -98,14 +29,4 @@ export function yTickHours(hourMax: number): number[] {
   for (let hour = 0; hour < hourMax; hour += step) ticks.push(hour);
   ticks.push(hourMax);
   return ticks;
-}
-
-export function liveElapsedLabel(sinceMs: number, nowMs: number): string {
-  const elapsed = Math.max(0, nowMs - sinceMs);
-  const totalSeconds = Math.floor(elapsed / 1000);
-  if (totalSeconds < 60) return `уже ${totalSeconds}с`;
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  if (hours > 0) return `уже ${hours}ч ${minutes}м`;
-  return `уже ${minutes}м`;
 }

@@ -1,9 +1,8 @@
 /**
- * Russian labels and badge tones for `moderation_actions.action_type`, shared
- * by the player card and the teamkill browser so a machine code never reaches
- * the Russian-only UI and there is one type→style map.
+ * Russian labels for `moderation_actions.action_type`, shared by the player
+ * card and the teamkill browser so a machine code never reaches the
+ * Russian-only UI.
  */
-import type { BadgeTone } from '@/components/ui';
 
 /**
  * `moderation_actions.action_type` is free text with no CHECK constraint —
@@ -27,28 +26,4 @@ const ACTION_LABELS: Record<string, string> = {
 
 export function moderationActionLabel(actionType: string): string {
   return ACTION_LABELS[actionType] ?? actionType;
-}
-
-/**
- * Тяжесть действия модерации для `<Badge tone>` — единственная карта «тип
- * действия → оформление». Подпись из {@link moderationActionLabel} всё равно
- * называет действие словом, тон лишь помогает найти взглядом бан среди
- * предупреждений. Неизвестный тип получает нейтральный тон.
- */
-const ACTION_TONES: Record<string, BadgeTone> = {
-  warn: 'warn',
-  kick: 'warn',
-  ban: 'crit',
-  unban: 'good',
-  name_ban: 'crit',
-  ip_ban: 'crit',
-  name_kick: 'warn',
-  ip_kick: 'warn',
-  external_ban_kick: 'warn',
-  'external_ban.local_ban': 'crit',
-  clan_tag_protection: 'accent',
-};
-
-export function moderationActionTone(actionType: string): BadgeTone {
-  return ACTION_TONES[actionType] ?? 'neutral';
 }

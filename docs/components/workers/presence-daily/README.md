@@ -28,6 +28,6 @@ Compose service `worker-presence-daily` from `infrastructure/docker/worker.Docke
 
 ## Consumers
 
-`worker-leaderboard-aggregator` (`player_daily_presence`), the player card's seed-time counter (`GET /api/v1/players/:playerId/seed-contribution`, `player_daily_presence.seed_seconds`), the API statistics endpoint (`server_daily_stats`) and co-play views (`player_coplay`).
+`worker-leaderboard-aggregator` (`player_daily_presence`), the seed-time endpoint (`GET /api/v1/players/:playerId/seed-contribution`, `player_daily_presence.seed_seconds`), the API statistics endpoint (`server_daily_stats`) and co-play views (`player_coplay`).
 
 Related: [api.md](./api.md), [data-model.md](./data-model.md), [flows.md](./flows.md), [configuration.md](./configuration.md), [testing.md](./testing.md), [troubleshooting.md](./troubleshooting.md)
