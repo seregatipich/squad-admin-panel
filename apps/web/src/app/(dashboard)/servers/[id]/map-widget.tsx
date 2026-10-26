@@ -44,7 +44,10 @@ interface MapResponse {
 
 interface CatalogLayer {
   id: string;
+  /** Название для людей («Kohat Toi RAAS v2»); игра его не понимает. */
   name: string;
+  /** Идентификатор слоя Squad («Kohat_RAAS_v2»); `null` у старой строки, которой нет в игре. */
+  layer_id: string | null;
   map: string;
   gamemode: string;
   deprecated: boolean;
@@ -96,7 +99,11 @@ export const MapWidget = memo(function MapWidget({
   const catalogResource = useApiResource<{ rows: CatalogLayer[] }>('/api/v1/layers', {
     enabled: canChangeMap && catalogWanted,
   });
-  const catalog = catalogResource.data?.rows ?? NO_LAYERS;
+  // Строка без идентификатора не существует в игре: выбрать её нельзя.
+  const catalog = useMemo(
+    () => catalogResource.data?.rows.filter((row) => row.layer_id !== null) ?? NO_LAYERS,
+    [catalogResource.data],
+  );
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -159,7 +166,7 @@ export const MapWidget = memo(function MapWidget({
         method: 'POST',
         discardBody: true,
         json: {
-          layer: pickerSelected.name,
+          layer: pickerSelected.layer_id,
           confirm_deprecated: confirmDeprecated,
         },
       });

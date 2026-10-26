@@ -8,7 +8,7 @@ export const LAYER_GAMEMODES = [
   'RAAS',
   'AAS',
   'Invasion',
-  'TC',
+  'TerritoryControl',
   'Skirmish',
   'Destruction',
   'Insurgency',
@@ -35,7 +35,14 @@ export interface LayerTeams {
  */
 export const layers = pgTable('layers', {
   id: uuid('id').primaryKey().notNull(),
+  /** Display name for humans, e.g. `Kohat Toi RAAS v2`. Never sent to the game: use `layerId`. */
   name: text('name').notNull().unique(),
+  /**
+   * The Squad layer id the game prints and accepts in `AdminChangeLayer` / `AdminSetNextLayer`
+   * and `LayerRotation.cfg`, e.g. `Kohat_RAAS_v2`. `null` only on legacy catalog rows that name
+   * no layer of the game (they are `deprecated` and cannot be picked).
+   */
+  layerId: text('layer_id').unique(),
   map: text('map').notNull(),
   gamemode: text('gamemode').notNull(),
   version: text('version').notNull(),

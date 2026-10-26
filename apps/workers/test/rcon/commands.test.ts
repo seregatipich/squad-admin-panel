@@ -218,14 +218,24 @@ describe('buildOperatorCommand', () => {
   });
 
   it.each(['AdminChangeLayer', 'AdminSetNextLayer'] as const)(
-    '%s passes a valid layer name through verbatim, including spaces and apostrophes',
+    '%s passes a Squad layer id through verbatim, including digits, underscores and hyphens',
     (command) => {
-      expect(buildOperatorCommand(commandRequest({ command, args: ['Yehorivka RAAS v11'] }))).toBe(
-        `${command} Yehorivka RAAS v11`,
-      );
-      expect(buildOperatorCommand(commandRequest({ command, args: ["Fool's Road AAS v1"] }))).toBe(
-        `${command} Fool's Road AAS v1`,
-      );
+      for (const layerId of ['Kohat_RAAS_v2', 'AlBasrah_AAS_v3_CL', 'JensensRange_ADF-PLAAGF']) {
+        expect(buildOperatorCommand(commandRequest({ command, args: [layerId] }))).toBe(
+          `${command} ${layerId}`,
+        );
+      }
+    },
+  );
+
+  it.each(['AdminChangeLayer', 'AdminSetNextLayer'] as const)(
+    '%s rejects a display name or any character a layer id never contains',
+    (command) => {
+      for (const displayName of ['Yehorivka RAAS v11', "Fool's Road AAS v1", 'Kohat.RAAS']) {
+        expect(() =>
+          buildOperatorCommand(commandRequest({ command, args: [displayName] })),
+        ).toThrow(/unsafe layer name/i);
+      }
     },
   );
 
@@ -236,7 +246,7 @@ describe('buildOperatorCommand', () => {
         /exactly one layer argument/i,
       );
       expect(() =>
-        buildOperatorCommand(commandRequest({ command, args: ['Yehorivka RAAS v11', 'extra'] })),
+        buildOperatorCommand(commandRequest({ command, args: ['Yehorivka_RAAS_v1', 'extra'] })),
       ).toThrow(/exactly one layer argument/i);
     },
   );

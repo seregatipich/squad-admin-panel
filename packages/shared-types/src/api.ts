@@ -186,7 +186,10 @@ export type LayerTeams = z.infer<typeof layerTeams>;
 
 export const layerRow = z.strictObject({
   id: uuidString,
+  /** Display name for humans; the game never sees it. */
   name: z.string(),
+  /** Squad layer id sent to AdminChangeLayer / AdminSetNextLayer; null on a legacy row that names no layer of the game. */
+  layer_id: z.string().nullable(),
   map: z.string(),
   gamemode: z.string(),
   version: z.string(),
