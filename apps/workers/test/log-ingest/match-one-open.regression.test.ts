@@ -349,6 +349,20 @@ describeIfDb('closeLogLostMatches (#186)', () => {
     expect(await closeLogLostMatches(db, { silenceMs: SILENCE_MS, feed, now: NOW })).toEqual([]);
   });
 
+  it('closes the round of a dead feed whose newest line carried a clock far ahead, at the time it was received', async () => {
+    await insertOpenMatch(SERVER_ID, ROUND_1);
+    const receivedAt = NOW.getTime() - 30 * HOUR_MS;
+    const feed = new LogFeedMonitor(() => receivedAt);
+    feed.attach(SERVER_ID);
+    feed.recordLine(SERVER_ID, new Date('2031-01-01T00:00:00.000Z'));
+
+    const closed = await closeLogLostMatches(db, { silenceMs: SILENCE_MS, feed, now: NOW });
+
+    expect(closed.map((row) => row.serverId)).toEqual([SERVER_ID]);
+    const [row] = await rowsOf();
+    expect(row?.endedAt?.toISOString()).toBe(new Date(receivedAt).toISOString());
+  });
+
   it('lets the next round open after the sweep closed the lost one', async () => {
     await insertOpenMatch(SERVER_ID, ROUND_1);
     await closeLogLostMatches(db, { silenceMs: SILENCE_MS, feed: sweepFeed(), now: NOW });
