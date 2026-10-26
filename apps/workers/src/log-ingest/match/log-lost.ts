@@ -78,10 +78,12 @@ export class LogFeedMonitor {
 
   /**
    * Notes the time a delivered log line carries. Only the newest is kept, and the line's own time
-   * is used, so lines re-read from the past never make a dead feed look alive.
+   * is used, so lines re-read from the past never make a dead feed look alive. A time ahead of the
+   * clock (a wrong stamp in the log) is recorded as now: otherwise one such line would stay the
+   * newest for the server and keep its round open until the clock caught up with it.
    */
   recordLine(serverId: string, lineAt: Date): void {
-    const at = lineAt.getTime();
+    const at = Math.min(lineAt.getTime(), this.now());
     if (at > (this.lastLineAt.get(serverId) ?? Number.NEGATIVE_INFINITY)) {
       this.lastLineAt.set(serverId, at);
     }
@@ -111,7 +113,8 @@ export class LogFeedMonitor {
  * `events` row and a `combat_events` row since the round began must be older than `silenceMs`. A
  * server whose log still delivers lines keeps its round, however quiet the game is. The round ends
  * at that newest moment, never at `now()`. A server this process has read for less than
- * {@link LOG_FEED_GRACE_MS} is skipped. Idempotent: closed rounds are not selected, and the update
+ * {@link LOG_FEED_GRACE_MS} is skipped, so the sweep that runs at process start never closes a
+ * round and the first closure after a restart is the next hourly sweep. Idempotent: closed rounds are not selected, and the update
  * re-checks `ended_at IS NULL`.
  *
  * Remaining limit: a feed that comes back while the round is still live does not reopen it; the
@@ -153,10 +156,7 @@ export async function closeLogLostMatches(
     const { observedSince, lastLineAt } = params.feed.observation(candidate.server_id);
     if (now.getTime() - observedSince.getTime() < LOG_FEED_GRACE_MS) continue;
     const lastEvidenceAt = new Date(candidate.at).getTime();
-    const lastSpokeAt = Math.max(
-      lastEvidenceAt,
-      Math.min(lastLineAt?.getTime() ?? 0, now.getTime()),
-    );
+    const lastSpokeAt = Math.max(lastEvidenceAt, lastLineAt?.getTime() ?? 0);
     if (lastSpokeAt >= cutoff) continue;
 
     const endedAt = new Date(lastSpokeAt).toISOString();
@@ -182,7 +182,8 @@ export interface LogLostSweepDeps {
 }
 
 /**
- * Runs `sweep` now and every {@link LOG_LOST_SWEEP_INTERVAL_MS}, one at a time. A failing sweep is
+ * Runs `sweep` now and every {@link LOG_LOST_SWEEP_INTERVAL_MS}, one at a time. The run at start
+ * is a no-op for {@link closeLogLostMatches} (its grace period has not elapsed). A failing sweep is
  * logged and does not stop the schedule.
  *
  * @param deps - the sweep and its reporting
