@@ -16,6 +16,8 @@ import {
   type CombatIdentity,
   type CombatKind,
   type CombatRecordCommand,
+  classifyDeathCause,
+  type DeathCauseKind,
   detectTeamkill,
   isPawnCause,
   type RosterTeamMember,
@@ -266,6 +268,7 @@ function buildPayload(
   victimPlayerId: string | null,
   isTeamkill: boolean,
   matchId: string | null,
+  causeKind: DeathCauseKind | null,
 ): Record<string, unknown> {
   if (command.kind === 'combat_revive') {
     return {
@@ -288,6 +291,7 @@ function buildPayload(
     attacker_vehicle: command.attackerVehicle,
     is_teamkill: isTeamkill,
     is_suicide: command.isSuicide,
+    ...(causeKind ? { cause_kind: causeKind } : {}),
   };
 }
 
@@ -343,6 +347,10 @@ async function prepareCombat(
   const isTeamkill = !isSuicide && !isNonWeaponWound && detectTeamkill(command, teamIndex);
   const matchId = await lookups.matchId(db, command.serverId, occurredAt);
   const weapon = recordedWeapon(command);
+  const causeKind =
+    command.kind === 'combat_death'
+      ? classifyDeathCause(command.attacker, command.weapon, attackerPlayerId !== null)
+      : null;
 
   const eventId = deterministicEventId(command);
   const eventType = COMBAT_KIND_TO_EVENT_TYPE[command.kind];
@@ -363,6 +371,7 @@ async function prepareCombat(
         victimPlayerId,
         isTeamkill,
         matchId,
+        causeKind,
       ),
     },
     combatRow: {

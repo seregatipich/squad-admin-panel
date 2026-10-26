@@ -110,6 +110,37 @@ export function isPawnCause(cause: string | null | undefined): boolean {
   return cause != null && PAWN_CAUSE.test(cause);
 }
 
+/** Who or what a death is attributed to; see {@link classifyDeathCause}. */
+export type DeathCauseKind = 'player' | 'bleedout' | 'world' | 'ai' | 'unknown';
+
+const AI_CONTROLLER = /AIController/i;
+
+/**
+ * Names the cause of a death so that a death with no credited player is distinguishable from one
+ * whose attacker could not be looked up (#195 b).
+ *
+ * - `player`: the attacker is a player known to the panel.
+ * - `bleedout`: `from nullptr` with the victim's own pawn as the cause, the way Squad writes a
+ *   downed player who bleeds out after the instigator is lost.
+ * - `world`: `from nullptr` with any other cause (fall, fire, a deployable).
+ * - `ai`: the attacker is an AI bot controller (`SquidBotAIController_C_<n>`), which has no ids.
+ * - `unknown`: the line names a human attacker the panel could not resolve to a player.
+ *
+ * @param attacker - The attacker of the line; `null` for `nullptr`.
+ * @param cause - The raw `caused by` token.
+ * @param attackerResolved - Whether the attacker was resolved to a `players` row.
+ */
+export function classifyDeathCause(
+  attacker: CombatIdentity | null,
+  cause: string | null,
+  attackerResolved: boolean,
+): DeathCauseKind {
+  if (!attacker) return isPawnCause(cause) ? 'bleedout' : 'world';
+  if (attackerResolved) return 'player';
+  const hasIds = attacker.eosId !== null || attacker.steamId64 !== null;
+  return !hasIds && AI_CONTROLLER.test(attacker.name) ? 'ai' : 'unknown';
+}
+
 export function normalizeName(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
 }
