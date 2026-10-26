@@ -125,6 +125,22 @@ describe('processAutomationEnvelope — mapping & cooldown (mocked deps)', () =>
     expect(fired).toHaveLength(0);
   });
 
+  it('reports a matched rule whose action no longer validates and does not fire it (#260)', async () => {
+    const stale: AutomationRuleInput = {
+      ...playerCountRule(),
+      actionType: 'rcon_command',
+      action: { command: 'AdminSetNextLayer', args: ['Narva RAAS v1'] },
+    };
+    const onInvalidAction = vi.fn();
+    const { deps, fired } = makeDeps({ loadRules: async () => [stale], onInvalidAction });
+    await processAutomationEnvelope(
+      deps,
+      envelope({ type: 'rcon.players_polled', payload: { player_count: 3 } }),
+    );
+    expect(fired).toHaveLength(0);
+    expect(onInvalidAction).toHaveBeenCalledExactlyOnceWith(stale);
+  });
+
   it('resolves player flags for a player.connected event', async () => {
     const resolvePlayerFlags = vi.fn(async () => ['watched']);
     const flagRule: AutomationRuleInput = {

@@ -203,11 +203,17 @@ describeIfDb('GET /api/v1/servers/:serverId/map', () => {
     });
     expect(resp.statusCode).toBe(200);
     const body = resp.json();
-    expect(body.current).toMatchObject({ layer: 'Anvil_RAAS_v1', map: 'Anvil', gamemode: 'RAAS' });
+    expect(body.current).toMatchObject({
+      layer: 'Anvil_RAAS_v1',
+      map: 'Anvil',
+      gamemode: 'RAAS',
+      version: 'v1',
+    });
     expect(body.next).toMatchObject({
       layer: 'Chora_TC_v1',
       map: 'Chora',
       gamemode: 'TerritoryControl',
+      version: 'v1',
     });
   });
 

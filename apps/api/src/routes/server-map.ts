@@ -33,6 +33,7 @@ interface MapSide {
   layer: string;
   map: string | null;
   gamemode: string | null;
+  version: string | null;
   deprecated: boolean;
 }
 
@@ -75,6 +76,7 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
       layer: layerName,
       map: row?.map ?? null,
       gamemode: row?.gamemode ?? gameModeFallback ?? null,
+      version: row?.version ?? null,
       deprecated: row?.deprecated ?? false,
     };
   }
