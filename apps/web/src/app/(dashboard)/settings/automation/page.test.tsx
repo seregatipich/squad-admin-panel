@@ -160,6 +160,70 @@ describe('AutomationPage', () => {
     TEST_TIMEOUT_MS,
   );
 
+  it.each([
+    ['time_of_day', true, 'rcon command not delivered: not_sent (будет повторено)'],
+    ['player_count', true, 'rcon command not delivered: not_sent (будет повторено)'],
+    [
+      'player_flag',
+      true,
+      'rcon command not delivered: not_sent (повтор возможен при следующем событии)',
+    ],
+    [
+      'chat_keyword',
+      true,
+      'rcon command not delivered: not_sent (повтор возможен при следующем событии)',
+    ],
+    [null, true, 'rcon command not delivered: not_sent'],
+    ['time_of_day', false, 'rcon command not delivered: not_sent (не будет повторено)'],
+    ['player_count', false, 'rcon command not delivered: not_sent (не будет повторено)'],
+    ['player_flag', false, 'rcon command not delivered: not_sent (не будет повторено)'],
+  ])(
+    'tells whether a failed %s run is retried, as the worker really does (retryable=%s)',
+    async (conditionType, retryable, note) => {
+      mockFetch({
+        runs: [
+          {
+            ...RUN,
+            condition_type: conditionType,
+            status: 'failed',
+            dry_run: false,
+            action_result: { error: 'rcon command not delivered: not_sent', retryable },
+          },
+        ],
+      });
+      render(<AutomationPage />);
+
+      expect(await screen.findByText(note)).toBeInTheDocument();
+      expect(screen.getByText('Ошибка')).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'shows the error of a failed run without a retry hint when the run has no retryable flag',
+    async () => {
+      mockFetch({
+        runs: [{ ...RUN, status: 'failed', action_result: { error: 'redis unavailable' } }],
+      });
+      render(<AutomationPage />);
+
+      expect(await screen.findByText('redis unavailable')).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'shows no failure note for a run that did not fail',
+    async () => {
+      mockFetch({ runs: [{ ...RUN, action_result: { queued: true } }] });
+      render(<AutomationPage />);
+
+      await screen.findByText('Выполнено');
+      expect(screen.queryByText(/повторено/)).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
   it(
     'hides management controls without the trigger:edit permission',
     async () => {

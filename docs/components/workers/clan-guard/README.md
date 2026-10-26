@@ -13,7 +13,7 @@ Enforces clan tag protection. Every `CLAN_GUARD_INTERVAL_MS` (default 120 s) it 
 
 ## What it does not do
 
-- No bridge or RCON connection: commands are appended to `rcon:commands:<serverId>` and executed by `worker-rcon`; the worker never waits for the result.
+- No bridge or RCON connection: commands are appended to `rcon:commands:<serverId>` and executed by `worker-rcon`. A warn waits for the result (up to 3 s per attempt) before its ledger marker is written; a kick is re-sent on every tick and does not wait ([flows](flows.md)).
 - No bans (strongest action is `AdminKick`) and no kicks of `panel_access` role holders (admin self-lockout protection).
 - Ignores players without `eos_id` or without an open online session.
 - Does not manage clans or tags (API `/api/v1/clans`, `/api/v1/settings/clan-guard`). No HTTP API, no port.

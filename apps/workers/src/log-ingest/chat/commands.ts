@@ -4,7 +4,9 @@
  * Recognizes `!stats`, `!rules`, and `!report` on a {@link ParsedChat} line,
  * answers the requesting player over RCON (an `AdminWarn` enqueued to
  * worker-rcon's command stream), and appends one history row to
- * `chat_command_invocations`.
+ * `chat_command_invocations`. `responded` is true only when the reply can have reached the game:
+ * worker-rcon's result is read (`sendRconCommand`), and a reply dropped before the game,
+ * rejected by it or not queued leaves `responded = false` and `response_source = 'none'`.
  *
  * `!report` is special: REPORT-1 already owns the report record. The ingestor
  * fires `onReport` for the same log line
@@ -28,7 +30,13 @@ import {
   playerStatPeriods,
   serverSettings,
 } from '@squad/db';
-import { enqueueRconCommand, type RconOperatorCommandName } from '@squad/shared-types';
+import {
+  dispatchRconCommand,
+  isRconDispatchUndelivered,
+  type RconDispatchLabel,
+  type RconOperatorCommandName,
+  summarizeRconDispatch,
+} from '@squad/shared-types';
 import { and, eq, isNull, or } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import type { ParsedChat } from '../parser/chat.js';
@@ -49,9 +57,13 @@ function toWarnMessage(text: string): string {
   return single.length > MAX_WARN_CHARS ? single.slice(0, MAX_WARN_CHARS) : single;
 }
 
-/** Minimal redis surface: enqueue an RCON command onto worker-rcon's stream. */
+/**
+ * Minimal redis surface for an RCON command: enqueue it onto worker-rcon's stream (`xadd`) and
+ * read the stored result (`get`).
+ */
 export interface RconEnqueue {
   xadd(key: string, ...args: (string | number)[]): Promise<unknown>;
+  get(key: string): Promise<string | null>;
 }
 
 /**
@@ -83,15 +95,25 @@ export interface ChatCommandOutcome {
 
 const COMMAND_PATTERN = /^!(?<name>stats|rules|report)\b\s*(?<args>.*)$/i;
 
+/** How long a chat-triggered command waits for worker-rcon's result before it counts as pending. */
+const RCON_RESULT_WAIT_MS = 2_500;
+
 /**
- * Enqueues an operator RCON command onto worker-rcon's per-server command
- * stream, fire-and-forget (see `enqueueRconCommand` in `@squad/shared-types`).
+ * Hands an operator RCON command to worker-rcon and reads what became of it
+ * (`dispatchRconCommand` in `@squad/shared-types`): a command dropped before the game is re-sent
+ * once under a derived request id, one that timed out on the socket never is. Never throws.
+ *
+ * @returns what the command ended up as. Use `isRconDispatchUndelivered` to tell a command the
+ *   game did not take (`not_sent`, `rejected`, `enqueue_failed`) from one that was answered, may
+ *   have run (`indeterminate`) or is still in flight (`pending`).
  */
 export async function sendRconCommand(
   redis: RconEnqueue,
   input: { serverId: string; command: RconOperatorCommandName; args: string[] },
-): Promise<void> {
-  await enqueueRconCommand(redis, input.serverId, input);
+): Promise<RconDispatchLabel> {
+  return summarizeRconDispatch(
+    await dispatchRconCommand(redis, input.serverId, input, { waitMs: RCON_RESULT_WAIT_MS }),
+  );
 }
 
 /** The player's EOS id, SteamID64, or in-game name — whatever AdminWarn can target. */
@@ -192,13 +214,16 @@ export async function handleChatCommand(
   let responded = false;
   let responseSource: ChatCommandResponseSource = 'none';
   if (redis) {
-    await sendRconCommand(redis, {
+    const dispatched = await sendRconCommand(redis, {
       serverId,
       command: 'AdminWarn',
       args: [warnTarget(chat), toWarnMessage(message)],
     });
-    responded = true;
-    responseSource = 'rcon_warn';
+    // Only a reply the game can have seen counts as an answer to the player.
+    if (!isRconDispatchUndelivered(dispatched)) {
+      responded = true;
+      responseSource = 'rcon_warn';
+    }
   }
 
   const invocationId = uuidv7();

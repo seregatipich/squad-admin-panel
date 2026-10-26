@@ -286,6 +286,28 @@ describe('MapWidget', () => {
   );
 
   it(
+    'shows the plain success text when the game reply is unconfirmed, the UI reports rejections only',
+    async () => {
+      const post = vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ ok: true, outcome: 'unconfirmed' }), { status: 200 }),
+        ),
+      );
+      vi.stubGlobal('fetch', mockFetch({ post }));
+
+      render(<MapWidget serverId="srv-1" canChangeMap={true} />);
+      fireEvent.click(await screen.findByRole('button', { name: /завершить матч/i }));
+      await act(async () => {
+        fireEvent.click(await screen.findByRole('button', { name: 'Завершить' }));
+      });
+
+      expect(await screen.findByText('Матч завершён')).toBeInTheDocument();
+      expect(screen.queryByText(/не подтвердила/i)).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     'leaves the layer untouched when the mid-match change is declined',
     async () => {
       const post = vi.fn(() =>

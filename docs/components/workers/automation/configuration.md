@@ -18,3 +18,4 @@ Service `worker-automation` in `infrastructure/docker/compose.yml` and `infrastr
 | `RULES_CACHE_TTL_MS` | 15,000 | enabled-rules snapshot reuse |
 | `DEFAULT_TIME_OF_DAY_COOLDOWN_SECONDS` | 3,600 | per-rule `time_of_day` cooldown |
 | `PLAYER_COUNT_LATCH_TTL_SECONDS` | 600 | `player_count` latch; refreshed by each matching poll |
+| `RETRY_BACKOFF_SECONDS` | 60 | how long a `time_of_day` cooldown or `player_count` latch lasts after a retryable `failed` run |

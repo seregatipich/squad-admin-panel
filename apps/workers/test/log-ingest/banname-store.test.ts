@@ -41,6 +41,11 @@ function makeRedis() {
       store.set(key, String(next));
       return next;
     }),
+    decr: vi.fn(async (key: string) => {
+      const next = (Number(store.get(key)) || 0) - 1;
+      store.set(key, String(next));
+      return next;
+    }),
     expire: vi.fn(async () => 1),
     del: vi.fn(async (key: string) => (store.delete(key) ? 1 : 0)),
     /** worker-rcon results; empty unless a test stores one, so a kick stays pending. */
@@ -484,6 +489,34 @@ describeIfDb('handleBannedNameEvent', () => {
         .from(moderationActions)
         .where(eq(moderationActions.playerId, result.playerId as string));
       expect(rows[0]?.context).toMatchObject({ kick_enqueued: false, kick_outcome: 'not_sent' });
+    });
+
+    it('does not count kicks that never ran towards escalation', async () => {
+      const redis = makeRedis();
+      answerKicks(redis, { ok: false, error: 'stale' });
+      const cache = new BannedNameRuleCache(db, 0);
+      const results = [];
+      for (let i = 0; i < 5; i++) {
+        results.push(
+          await handleBannedNameEvent(
+            db,
+            redis,
+            { serverId: SERVER_ID, event: connectEvent() },
+            cache,
+          ),
+        );
+      }
+
+      // Every attempt was dropped before the game: none of them used up the kick budget.
+      expect(results.map((r) => (r.outcome === 'handled' ? r.escalated : null))).toEqual([
+        false,
+        false,
+        false,
+        false,
+        false,
+      ]);
+      expect(redis.decr).toHaveBeenCalledTimes(5);
+      expect(await redis.exists('banname:kicks:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1')).toBe(0);
     });
 
     it('keeps the cooldown and records the kick as replied when the worker ran it', async () => {

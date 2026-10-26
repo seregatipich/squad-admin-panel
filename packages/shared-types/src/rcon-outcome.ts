@@ -77,6 +77,31 @@ export function classifyRconReply(reply: string): RconReplyVerdict {
   return { verdict: 'unknown' };
 }
 
+/**
+ * What the panel claims about a command the game answered.
+ * - `confirmed`: the game said it did it in its own, verified wording, or an independent signal
+ *   (the roster, the game log) shows the effect. Only the three squad actions earn it today.
+ * - `unconfirmed`: the game answered without a known rejection and without wording the panel has
+ *   verified. The command may have run, so a caller must not repeat a command that is not
+ *   idempotent on this evidence alone.
+ * - `rejected`: the game refused (a known failure text).
+ */
+export type RconActionOutcome = 'confirmed' | 'unconfirmed' | 'rejected';
+
+/**
+ * Outcome of a reply read on its own. Kick, ban, warn, broadcast and the layer commands have no
+ * verified success wording (game v10.6.2: the failure texts were captured, the success texts of
+ * these commands never were), so a reply that is no known rejection is `unconfirmed`, never
+ * `confirmed` and never a failure. The squad actions add their own verified wording and the roster
+ * on top of this (`apps/api/src/lib/squad-actions.ts`); a ban is confirmed later, by the game's
+ * `ADMIN COMMAND: ... Banned player` log line tied to its ledger row.
+ *
+ * @param reply - From {@link classifyRconReply}.
+ */
+export function rconReplyOutcome(reply: RconReplyVerdict): RconActionOutcome {
+  return reply.verdict === 'rejected' ? 'rejected' : 'unconfirmed';
+}
+
 /** Why a command provably never reached the game. */
 export type RconNotSentReason = 'stale' | 'expired' | 'not_connected' | 'invalid_request';
 
@@ -305,4 +330,61 @@ export function summarizeRconDispatch(dispatch: RconDispatchOutcome): RconDispat
   const { outcome } = dispatch;
   if (outcome.stage !== 'replied') return outcome.stage;
   return outcome.verdict === 'rejected' ? 'rejected' : 'replied';
+}
+
+/**
+ * Whether a dispatch ended with a command the game did not take: dropped before it (`not_sent`),
+ * refused by it (`rejected`) or never queued (`enqueue_failed`). `pending` and `indeterminate`
+ * are not undelivered: the command may still run or may have run. A producer that records
+ * "done" for a command (a run row, a reply marker) records failure instead when this is true.
+ *
+ * @param label - From {@link summarizeRconDispatch}.
+ */
+export function isRconDispatchUndelivered(label: RconDispatchLabel): boolean {
+  return label === 'not_sent' || label === 'rejected' || label === 'enqueue_failed';
+}
+
+/**
+ * Whether sending a command again later can succeed after `dispatch` ended undelivered: a Redis
+ * fault while queueing, or a command worker-rcon dropped before the game (`stale`, `expired`,
+ * `not_connected`). A game rejection (`Unable to parse argument`, a missing player) and an
+ * `invalid_request` repeat identically, so repeating them only produces the same failure.
+ *
+ * @param dispatch - The dispatch to judge; only meaningful when its label is undelivered.
+ */
+export function isRconDispatchRetryable(dispatch: RconDispatchOutcome): boolean {
+  if (dispatch.status === 'enqueue_failed') return true;
+  if (dispatch.status !== 'done') return false;
+  const { outcome } = dispatch;
+  return outcome.stage === 'not_sent' && outcome.reason !== 'invalid_request';
+}
+
+/**
+ * Thrown by {@link assertRconDispatchDelivered} for a command the game did not take. `retryable`
+ * tells a producer whether a later attempt can behave differently ({@link isRconDispatchRetryable}).
+ */
+export class RconNotDeliveredError extends Error {
+  readonly label: RconDispatchLabel;
+  readonly retryable: boolean;
+
+  constructor(label: RconDispatchLabel, retryable: boolean) {
+    super(`rcon command not delivered: ${label}`);
+    this.name = 'RconNotDeliveredError';
+    this.label = label;
+    this.retryable = retryable;
+  }
+}
+
+/**
+ * Throws {@link RconNotDeliveredError} when `dispatch` ended with a command the game did not take
+ * ({@link isRconDispatchUndelivered}); returns for an answered, `indeterminate` or `pending`
+ * command, none of which is a failure.
+ *
+ * @param dispatch - From {@link dispatchRconCommand}.
+ */
+export function assertRconDispatchDelivered(dispatch: RconDispatchOutcome): void {
+  const label = summarizeRconDispatch(dispatch);
+  if (isRconDispatchUndelivered(label)) {
+    throw new RconNotDeliveredError(label, isRconDispatchRetryable(dispatch));
+  }
 }

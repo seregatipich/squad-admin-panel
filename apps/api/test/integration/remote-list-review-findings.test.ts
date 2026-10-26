@@ -121,6 +121,7 @@ function okOutcome(): WorkerRconCommandOutcome {
     requestId: 'req-review',
     response: 'ok',
     reply: { verdict: 'unknown' },
+    outcome: 'unconfirmed',
     via: 'worker-rcon',
   } as WorkerRconCommandOutcome;
 }
@@ -548,9 +549,13 @@ describe('banning a player who is not on a server that pulls the ban list', () =
     expect(rows).toHaveLength(1);
     expect(rows[0]?.context).toMatchObject({
       enforced_via: 'remote_list',
-      reply_verdict: 'rejected',
-      reply_code: 'player_not_found',
+      kick_reply_verdict: 'rejected',
+      kick_reply_code: 'player_not_found',
     });
+    // The ban stands, so no key may read as a rejected ban: only the kick step carries the word.
+    expect(rows[0]?.context).not.toHaveProperty('reply_verdict');
+    expect(rows[0]?.context).not.toHaveProperty('reply_outcome');
+    expect(rows[0]?.context).not.toHaveProperty('reply_code');
     expect((await fetchList('bans.cfg', token.token)).body).toContain(`${target.eosId}:`);
   });
 

@@ -1,4 +1,4 @@
-import { classifyRconReply, type RconReplyCode } from '@squad/shared-types';
+import { classifyRconReply, type RconActionOutcome, type RconReplyCode } from '@squad/shared-types';
 import type Redis from 'ioredis';
 import {
   parseStoredRoster,
@@ -66,7 +66,7 @@ export type SquadReplyVerdict =
  * change flips the player straight back). `rejected`: the game refused; answered as 409 / 502 and
  * never part of a 200 body.
  */
-export type SquadActionOutcome = 'confirmed' | 'unconfirmed' | 'rejected';
+export type SquadActionOutcome = RconActionOutcome;
 
 /**
  * Success wording captured from game v10.6.2 on Training (2026-10-20 by RCON, 2026-10-21 through

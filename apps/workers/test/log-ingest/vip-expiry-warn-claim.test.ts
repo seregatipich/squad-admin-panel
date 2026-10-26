@@ -109,7 +109,7 @@ describe('handleVipExpiryWarnConnect claim', () => {
         serverId: SERVER_ID,
         event: connectEvent(),
       }),
-    ).rejects.toThrow('redis down');
+    ).rejects.toThrow('not delivered to the game: enqueue_failed');
 
     expect(updates).toEqual([{ queuedAt: expect.any(Date) }, { queuedAt: null }]);
   });

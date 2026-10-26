@@ -13,6 +13,9 @@ vi.mock('../../src/lib/rcon-worker-command.js', async (importOriginal) => ({
   sendRconCommandViaWorker: vi.fn(),
 }));
 
+vi.mock('../../src/lib/rcon-send.js', () => ({ rconSendOnce: vi.fn() }));
+
+import { rconSendOnce } from '../../src/lib/rcon-send.js';
 import { sendRconCommandViaWorker } from '../../src/lib/rcon-worker-command.js';
 
 /**
@@ -36,6 +39,7 @@ function workerOk(requestId: string, response: string): WorkerRconCommandOutcome
     requestId,
     response,
     reply: { verdict: 'unknown' },
+    outcome: 'unconfirmed',
     via: 'worker-rcon',
   };
 }
@@ -109,6 +113,7 @@ describeIfDb('POST /api/v1/servers/:id/stop through worker-rcon', () => {
       captured.push(event);
     };
     vi.mocked(sendRconCommandViaWorker).mockReset();
+    vi.mocked(rconSendOnce).mockReset();
     // Only the 15 s grace period is shortened; every other timer keeps its delay.
     const realSetTimeout = globalThis.setTimeout as unknown as (...args: unknown[]) => unknown;
     vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
@@ -182,6 +187,46 @@ describeIfDb('POST /api/v1/servers/:id/stop through worker-rcon', () => {
       .mock.calls.some(([, delay]) => delay === GRACE_PERIOD_MS);
     expect(waitedOutGrace).toBe(false);
     expect(diagPayload('server.stop.end_match')).toMatchObject({ ok: true, via: 'worker-rcon' });
+  });
+
+  it('reads the reply of the direct fallback and reports a game rejection as failed (#182)', async () => {
+    const id = await seedRunningServer();
+    vi.mocked(sendRconCommandViaWorker).mockResolvedValue({
+      attempted: false,
+      reason: 'worker_not_connected',
+    });
+    vi.mocked(rconSendOnce)
+      .mockResolvedValueOnce('ERROR: AdminBroadcast is not a valid admin command')
+      .mockResolvedValueOnce('ERROR: AdminEndMatch is not a valid admin command');
+
+    const res = await stop(id);
+
+    expect(res.statusCode).toBe(200);
+    expect(diagPayload('server.stop.broadcast')).toMatchObject({
+      ok: false,
+      via: 'direct',
+      raw_response: 'ERROR: AdminBroadcast is not a valid admin command',
+    });
+    expect(diagPayload('server.stop.end_match')).toMatchObject({ ok: false, via: 'direct' });
+    // Nobody was warned, so the stop must not sit out the 15 s grace period.
+    expect(
+      vi.mocked(globalThis.setTimeout).mock.calls.some(([, delay]) => delay === GRACE_PERIOD_MS),
+    ).toBe(false);
+  });
+
+  it('keeps a direct-fallback reply that is no known rejection as sent', async () => {
+    const id = await seedRunningServer();
+    vi.mocked(sendRconCommandViaWorker).mockResolvedValue({
+      attempted: false,
+      reason: 'worker_not_connected',
+    });
+    vi.mocked(rconSendOnce).mockResolvedValue('');
+
+    const res = await stop(id);
+
+    expect(res.statusCode).toBe(200);
+    expect(diagPayload('server.stop.broadcast')).toMatchObject({ ok: true, via: 'direct' });
+    expect(diagPayload('server.stop.end_match')).toMatchObject({ ok: true, via: 'direct' });
   });
 
   it('reports a timed-out end-match as an error with the reason as response', async () => {

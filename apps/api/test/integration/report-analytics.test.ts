@@ -34,6 +34,7 @@ function okOutcome(): WorkerRconCommandOutcome {
     requestId: 'req-test',
     response: 'ok',
     reply: { verdict: 'unknown' },
+    outcome: 'unconfirmed',
     via: 'worker-rcon',
   } as WorkerRconCommandOutcome;
 }
