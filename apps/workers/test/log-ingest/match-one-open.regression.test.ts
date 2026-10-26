@@ -3,7 +3,7 @@ import { asc, eq, isNull } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
-import { closeLogLostMatches } from '../../src/log-ingest/match/log-lost.js';
+import { closeLogLostMatches, LogFeedMonitor } from '../../src/log-ingest/match/log-lost.js';
 import { handleMatchCommand, openMatch } from '../../src/log-ingest/match/store.js';
 import { LogIngestor } from '../../src/log-ingest/parser/ingest.js';
 import type { MatchCommand } from '../../src/log-ingest/parser/match.js';
@@ -191,12 +191,17 @@ describeIfDb('one open round per server (#186)', () => {
 
 describeIfDb('closeLogLostMatches (#186)', () => {
   const NOW = new Date('2026-09-20T12:00:00.000Z');
+  const sweepFeed = () => new LogFeedMonitor(() => NOW.getTime() - HOUR_MS);
 
   it('closes a silent open round as log_lost at the last combat line, never at now()', async () => {
     const id = await insertOpenMatch(SERVER_ID, ROUND_1);
     await insertCombat(SERVER_ID, '2026-09-15T18:25:45.557Z');
 
-    const closed = await closeLogLostMatches(db, { silenceMs: SILENCE_MS, now: NOW });
+    const closed = await closeLogLostMatches(db, {
+      silenceMs: SILENCE_MS,
+      feed: sweepFeed(),
+      now: NOW,
+    });
 
     expect(closed).toEqual([{ matchId: id, serverId: SERVER_ID }]);
     const [row] = await rowsOf();
@@ -214,7 +219,7 @@ describeIfDb('closeLogLostMatches (#186)', () => {
     // An RCON-polled event proves the panel is alive, not that the log feed is.
     await insertEvent(SERVER_ID, 'rcon.players_polled', '2026-09-19T00:00:00.000Z');
 
-    await closeLogLostMatches(db, { silenceMs: SILENCE_MS, now: NOW });
+    await closeLogLostMatches(db, { silenceMs: SILENCE_MS, feed: sweepFeed(), now: NOW });
 
     const [row] = await rowsOf();
     expect(row?.endedAt?.toISOString()).toBe('2026-09-15T19:30:00.000Z');
@@ -224,7 +229,7 @@ describeIfDb('closeLogLostMatches (#186)', () => {
   it('closes a round with no evidence at all at its own start', async () => {
     await insertOpenMatch(SERVER_ID, ROUND_1);
 
-    await closeLogLostMatches(db, { silenceMs: SILENCE_MS, now: NOW });
+    await closeLogLostMatches(db, { silenceMs: SILENCE_MS, feed: sweepFeed(), now: NOW });
 
     const [row] = await rowsOf();
     expect(row?.endedAt?.toISOString()).toBe(ROUND_1);
@@ -236,7 +241,9 @@ describeIfDb('closeLogLostMatches (#186)', () => {
     await insertOpenMatch(SERVER_ID, ROUND_1);
     await insertCombat(SERVER_ID, new Date(NOW.getTime() - SILENCE_MS + HOUR_MS).toISOString());
 
-    expect(await closeLogLostMatches(db, { silenceMs: SILENCE_MS, now: NOW })).toEqual([]);
+    expect(
+      await closeLogLostMatches(db, { silenceMs: SILENCE_MS, feed: sweepFeed(), now: NOW }),
+    ).toEqual([]);
 
     expect((await rowsOf())[0]?.endedAt).toBeNull();
   });
@@ -246,7 +253,9 @@ describeIfDb('closeLogLostMatches (#186)', () => {
     await insertOpenMatch(SERVER_ID, '2026-09-20T00:00:00.000Z');
     await insertCombat(SERVER_ID, '2026-09-20T11:00:00.000Z');
 
-    expect(await closeLogLostMatches(db, { silenceMs: SILENCE_MS, now: NOW })).toEqual([]);
+    expect(
+      await closeLogLostMatches(db, { silenceMs: SILENCE_MS, feed: sweepFeed(), now: NOW }),
+    ).toEqual([]);
   });
 
   it('judges each server by its own log and ignores closed rounds', async () => {
@@ -262,7 +271,11 @@ describeIfDb('closeLogLostMatches (#186)', () => {
       durationSeconds: 3600,
     });
 
-    const closed = await closeLogLostMatches(db, { silenceMs: SILENCE_MS, now: NOW });
+    const closed = await closeLogLostMatches(db, {
+      silenceMs: SILENCE_MS,
+      feed: sweepFeed(),
+      now: NOW,
+    });
 
     expect(closed.map((row) => row.serverId)).toEqual([SERVER_ID]);
     expect((await rowsOf(OTHER_SERVER_ID)).map((row) => row.endReason)).toEqual(['ended', null]);
@@ -271,13 +284,74 @@ describeIfDb('closeLogLostMatches (#186)', () => {
   it('is idempotent: a second sweep closes nothing', async () => {
     await insertOpenMatch(SERVER_ID, ROUND_1);
 
-    expect(await closeLogLostMatches(db, { silenceMs: SILENCE_MS, now: NOW })).toHaveLength(1);
-    expect(await closeLogLostMatches(db, { silenceMs: SILENCE_MS, now: NOW })).toEqual([]);
+    expect(
+      await closeLogLostMatches(db, { silenceMs: SILENCE_MS, feed: sweepFeed(), now: NOW }),
+    ).toHaveLength(1);
+    expect(
+      await closeLogLostMatches(db, { silenceMs: SILENCE_MS, feed: sweepFeed(), now: NOW }),
+    ).toEqual([]);
+  });
+
+  it('keeps the round of a quiet server whose log feed still delivers lines', async () => {
+    // Nothing parsed for the whole silence window (no kills, no match or ban lines), but the tail
+    // keeps delivering engine lines: the server is alive, the round is live.
+    await insertOpenMatch(SERVER_ID, ROUND_1);
+    const feed = sweepFeed();
+    feed.attach(SERVER_ID);
+    feed.recordLine(SERVER_ID, new Date(NOW.getTime() - 30_000));
+
+    expect(await closeLogLostMatches(db, { silenceMs: SILENCE_MS, feed, now: NOW })).toEqual([]);
+
+    expect((await rowsOf())[0]?.endedAt).toBeNull();
+  });
+
+  it('closes the round of a dead feed whose tail only re-reads old lines, at the newest of them', async () => {
+    await insertOpenMatch(SERVER_ID, ROUND_1);
+    await insertCombat(SERVER_ID, '2026-09-15T18:10:00.000Z');
+    const feed = sweepFeed();
+    feed.attach(SERVER_ID);
+    feed.recordLine(SERVER_ID, new Date('2026-09-15T18:20:00.000Z'));
+    feed.recordLine(SERVER_ID, new Date('2026-09-15T18:15:00.000Z'));
+
+    const closed = await closeLogLostMatches(db, { silenceMs: SILENCE_MS, feed, now: NOW });
+
+    expect(closed.map((row) => row.serverId)).toEqual([SERVER_ID]);
+    const [row] = await rowsOf();
+    expect(row?.endedAt?.toISOString()).toBe('2026-09-15T18:20:00.000Z');
+    expect(row?.durationSeconds).toBe(20 * 60);
+  });
+
+  it("judges the feed per server: one live feed does not keep another server's round open", async () => {
+    await insertOpenMatch(SERVER_ID, ROUND_1);
+    await insertOpenMatch(OTHER_SERVER_ID, ROUND_1);
+    const feed = sweepFeed();
+    feed.recordLine(OTHER_SERVER_ID, new Date(NOW.getTime() - 1_000));
+
+    const closed = await closeLogLostMatches(db, { silenceMs: SILENCE_MS, feed, now: NOW });
+
+    expect(closed.map((row) => row.serverId)).toEqual([SERVER_ID]);
+  });
+
+  it("does not close a round before the process has read the server's log for the grace period", async () => {
+    await insertOpenMatch(SERVER_ID, ROUND_1);
+    const justStarted = new LogFeedMonitor(() => NOW.getTime() - 60_000);
+
+    expect(
+      await closeLogLostMatches(db, { silenceMs: SILENCE_MS, feed: justStarted, now: NOW }),
+    ).toEqual([]);
+  });
+
+  it('never ends a round in the future when a line carries a clock ahead of now', async () => {
+    await insertOpenMatch(SERVER_ID, ROUND_1);
+    const feed = sweepFeed();
+    feed.recordLine(SERVER_ID, new Date(NOW.getTime() + 2 * HOUR_MS));
+
+    expect(await closeLogLostMatches(db, { silenceMs: SILENCE_MS, feed, now: NOW })).toEqual([]);
   });
 
   it('lets the next round open after the sweep closed the lost one', async () => {
     await insertOpenMatch(SERVER_ID, ROUND_1);
-    await closeLogLostMatches(db, { silenceMs: SILENCE_MS, now: NOW });
+    await closeLogLostMatches(db, { silenceMs: SILENCE_MS, feed: sweepFeed(), now: NOW });
 
     await applyCommand(open('2026-09-20T13:00:00.000Z'));
 

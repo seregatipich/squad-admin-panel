@@ -25,7 +25,7 @@ Ids are panel UUIDs (`players.id`, `servers.id`), not SteamIDs: resolve a player
 
 ### Presence and seeding (`routes/player-presence.ts`, `routes/player-seed-contribution.ts`, `player:view`)
 
-Presence is time in each `player_sessions.mode` (`online`, `boost`, `queue`, `seed`), rolled up per player, server and UTC day by `worker-presence-daily` into `player_daily_presence`. **`queue_seconds` is always `0`:** queued players are not in `ListPlayers`, so no code opens a `queue` session and per-player queue time cannot be observed over RCON (#273). The server-level queue is measured instead: the full RCON poll tallies `ShowServerInfo` `PublicQueue_I` into `server_queue_daily`, and `server_daily_stats.avg_queue` (the statistics chart "Средняя очередь за день") is the day's mean of those samples. Days before migration 0168 was deployed have no samples and stay `0`.
+Presence is time in each `player_sessions.mode` (`online`, `boost`, `queue`, `seed`), rolled up per player, server and UTC day by `worker-presence-daily` into `player_daily_presence`. **`queue_seconds` is always `0`:** queued players are not in `ListPlayers`, so no code opens a `queue` session and per-player queue time cannot be observed over RCON (#273). The server-level queue is measured instead: the full RCON poll tallies `ShowServerInfo` `PublicQueue_I` into `server_queue_daily`, and `server_daily_stats.avg_queue` (the statistics chart "Средняя очередь за день") is the day's mean of those samples. Days before the `server_queue_daily` migration was deployed have no samples and stay `0`.
 
 | Path | Query | Returns |
 |---|---|---|

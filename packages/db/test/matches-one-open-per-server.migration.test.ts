@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,12 +8,20 @@ import { describeIfDb } from './helpers/describe-if.js';
 import { createIsolatedPackageTestDatabase, migrateThrough } from './helpers/isolated-database.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
-const PREVIOUS_MIGRATION = '0166_rename_clan_priority_roles';
-const MIGRATION = '0167_matches_one_open_per_server';
-const MIGRATION_FILE = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  `../drizzle/${MIGRATION}.sql`,
+const DRIZZLE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../drizzle');
+// The migration is found by its slug and its predecessor by journal order, so renumbering the
+// migration (another branch took its number) needs no edit here.
+const JOURNAL_TAGS = (
+  JSON.parse(readFileSync(path.join(DRIZZLE_DIR, 'meta/_journal.json'), 'utf8')) as {
+    entries: { tag: string }[];
+  }
+).entries.map((entry) => entry.tag);
+const MIGRATION_INDEX = JOURNAL_TAGS.findIndex((tag) =>
+  tag.endsWith('_matches_one_open_per_server'),
 );
+const MIGRATION = JOURNAL_TAGS[MIGRATION_INDEX] as string;
+const PREVIOUS_MIGRATION = JOURNAL_TAGS[MIGRATION_INDEX - 1] as string;
+const MIGRATION_FILE = path.join(DRIZZLE_DIR, `${MIGRATION}.sql`);
 
 type SqlClient = ReturnType<typeof postgres>;
 
@@ -67,11 +76,11 @@ async function stateOf(sql: SqlClient, matchId: string): Promise<MatchState> {
 }
 
 /**
- * Migration 0167 (#186): a server has at most one open round. Rounds whose end was lost and that
+ * Migration `matches_one_open_per_server` (#186): a server has at most one open round. Rounds whose end was lost and that
  * have a successor are closed from the log's own evidence before the partial unique index is
  * built; the newest round of a server (possibly live) is never touched; `log_lost` is accepted.
  */
-describeIfDb('migration 0167 matches_one_open_per_server', () => {
+describeIfDb('migration matches_one_open_per_server', () => {
   it('closes open rounds that have a successor from the log evidence, keeps the newest open and enforces one open round per server', async () => {
     if (!DATABASE_URL) throw new Error('DATABASE_URL is required');
     const isolated = await createIsolatedPackageTestDatabase(DATABASE_URL, 'db_one_open_match', {
