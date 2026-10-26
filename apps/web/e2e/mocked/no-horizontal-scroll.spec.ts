@@ -112,44 +112,48 @@ test.describe('no page scrolls sideways (mocked API)', () => {
     await expectFitsWindow(page);
   });
 
-  test('phone: a table with a minimum width scrolls inside its wrapper', async ({ panel }) => {
-    const { page, api } = panel;
-    await api.respond('GET', '/api/v1/leaderboards', {
-      json: {
-        metric: 'online',
-        period: 'alltime',
-        period_start: '2026-01-01',
-        season: null,
-        server_id: null,
-        available: true,
-        combat_available: true,
-        total_rows: 1,
-        total_pages: 1,
-        rows: [
-          {
-            rank: 1,
-            player_id: '019dc169-5555-7000-a000-000000000999',
-            current_name: LONG_NICK,
-            steam_id64: '76561190000000001',
-            eos_id: null,
-            metric_value: 3600,
-            secondary: {
-              online_seconds: 3600,
-              seeding_seconds: 0,
-              kills: 1,
-              deaths: 1,
-              revives: 0,
-              teamkills: 0,
-              kd: 1,
-              matches_played: 1,
+  for (const width of [PHONE.width, 800]) {
+    test(`${width} px: a table with a minimum width scrolls inside its wrapper`, async ({
+      panel,
+    }) => {
+      const { page, api } = panel;
+      await api.respond('GET', '/api/v1/leaderboards', {
+        json: {
+          metric: 'online',
+          period: 'alltime',
+          period_start: '2026-01-01',
+          season: null,
+          server_id: null,
+          available: true,
+          combat_available: true,
+          total_rows: 1,
+          total_pages: 1,
+          rows: [
+            {
+              rank: 1,
+              player_id: '019dc169-5555-7000-a000-000000000999',
+              current_name: LONG_NICK,
+              steam_id64: '76561190000000001',
+              eos_id: null,
+              metric_value: 3600,
+              secondary: {
+                online_seconds: 3600,
+                seeding_seconds: 0,
+                kills: 1,
+                deaths: 1,
+                revives: 0,
+                teamkills: 0,
+                kd: 1,
+                matches_played: 1,
+              },
             },
-          },
-        ],
-      },
+          ],
+        },
+      });
+      await page.setViewportSize({ width, height: PHONE.height });
+      await page.goto('/leaderboards');
+      await expect(page.getByRole('table', { name: 'Лидерборд' })).toBeVisible();
+      await expectFitsWindow(page);
     });
-    await page.setViewportSize(PHONE);
-    await page.goto('/leaderboards');
-    await expect(page.getByRole('table', { name: 'Лидерборд' })).toBeVisible();
-    await expectFitsWindow(page);
-  });
+  }
 });
