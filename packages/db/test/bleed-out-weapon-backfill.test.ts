@@ -581,19 +581,24 @@ describeIfDb('backfillBleedOutWeapons: a world or match change ends the wound st
   ] as const;
   type Barrier = (typeof barriers)[number];
 
-  async function seedBarrier(barrier: Barrier, start: string, at: number): Promise<void> {
+  async function seedBarrier(
+    barrier: Barrier,
+    start: string,
+    at: number,
+    server = serverId,
+  ): Promise<void> {
     const instant = (seconds: number) => new Date(Date.parse(start) + seconds * 1000).toISOString();
     if (barrier === 'a matches row that starts') {
-      await sql`INSERT INTO matches (server_id, started_at) VALUES (${serverId}, ${instant(at)})`;
+      await sql`INSERT INTO matches (server_id, started_at) VALUES (${server}, ${instant(at)})`;
     } else if (barrier === 'a round closed by a world change') {
       await sql`
         INSERT INTO matches (server_id, started_at, ended_at, end_reason)
-        VALUES (${serverId}, ${instant(at - 3000)}, ${instant(at)}, 'server_restarted')`;
+        VALUES (${server}, ${instant(at - 3000)}, ${instant(at)}, 'server_restarted')`;
     } else {
       const kind = barrier === 'a match.started event' ? 'match.started' : barrier.split(' ')[1];
       await sql`
         INSERT INTO events (event_id, server_id, occurred_at, kind, payload)
-        VALUES (${randomUUID()}, ${serverId}, ${instant(at)}, ${kind ?? ''}, ${sql.json({})})`;
+        VALUES (${randomUUID()}, ${server}, ${instant(at)}, ${kind ?? ''}, ${sql.json({})})`;
     }
   }
 
@@ -636,21 +641,24 @@ describeIfDb('backfillBleedOutWeapons: a world or match change ends the wound st
     });
 
     it.each(barriers)('sees %s from the month before the death', async (barrier) => {
-      const [a, [victim, extra]] = [await newPlayer(), await victimFor(mode)] as const;
+      const [a, [victim, extra], server] = [
+        await newPlayer(),
+        await victimFor(mode),
+        await newServer('month-border'),
+      ] as const;
       // The wound and the barrier are in February, the death in March.
-      const start = mode === 'by id' ? '2026-02-28T23:59:00.000Z' : '2026-02-28T23:59:01.000Z';
+      const start = '2026-02-28T23:59:00.000Z';
       await seed(start, [
-        hit('wound', 10, a, victim, 'BP_AK74M', extra),
-        hit('death', 100, a, victim, PAWN, extra),
+        hit('wound', 10, a, victim, 'BP_AK74M', { ...extra, server }),
+        hit('death', 100, a, victim, PAWN, { ...extra, server }),
       ]);
-      await seedBarrier(barrier, start, 30);
+      await seedBarrier(barrier, start, 30, server);
 
       await apply();
 
       const [row] = await sql<{ weapon: string }[]>`
         SELECT weapon FROM combat_events
-        WHERE event_type = 'death' AND server_id = ${serverId}
-          AND occurred_at = ${new Date(Date.parse(start) + 100_000).toISOString()}`;
+        WHERE event_type = 'death' AND server_id = ${server}`;
       expect(row?.weapon).toBe(PAWN);
     });
 
