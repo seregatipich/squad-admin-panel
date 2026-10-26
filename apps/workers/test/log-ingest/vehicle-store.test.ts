@@ -56,7 +56,7 @@ const VEHICLE_ENV_DAMAGE: ParsedVehicleEvent = {
   ts: '2026-07-05T12:20:10.000Z',
   tick: 410,
   attacker: null,
-  victimVehicle: 'BP_Logi_Truck',
+  victimVehicle: 'BP_Kraz_6322_Logi',
   attackerVehicle: null,
   weapon: 'BP_FireDamage',
   damage: 80,
