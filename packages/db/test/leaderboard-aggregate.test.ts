@@ -56,8 +56,9 @@ async function seedMatch(
   const match = defined(
     (
       await sql<{ id: string }[]>`
-    INSERT INTO matches (server_id, started_at, winner, is_seed)
-    VALUES (${serverId}, ${startedAt}::timestamptz, ${winner}, ${isSeed})
+    INSERT INTO matches (server_id, started_at, ended_at, winner, is_seed)
+    VALUES (${serverId}, ${startedAt}::timestamptz, ${startedAt}::timestamptz + interval '1 minute',
+            ${winner}, ${isSeed})
     RETURNING id
   `
     )[0],

@@ -29,8 +29,9 @@ beforeAll(async () => {
     INSERT INTO servers (id, display_name, slug) VALUES (${SERVER}, 'trgm-index-srv', 'trgm-index-srv')
     ON CONFLICT (id) DO NOTHING`;
   await sql`
-    INSERT INTO matches (server_id, layer, started_at)
-    SELECT ${SERVER}, 'TrgmLayer_' || g, now() - (g || ' minutes')::interval
+    INSERT INTO matches (server_id, layer, started_at, ended_at)
+    SELECT ${SERVER}, 'TrgmLayer_' || g, now() - (g || ' minutes')::interval,
+           now() - (g || ' minutes')::interval + interval '1 second'
     FROM generate_series(1, 4000) g`;
   await sql`ANALYZE external_bans`;
   await sql`ANALYZE matches`;

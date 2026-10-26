@@ -31,6 +31,7 @@ import { persistIsNewEvent } from './event-store.js';
 import { ExternalBanCache } from './external-ban/cache.js';
 import { GeoIpProvider } from './geoip/provider.js';
 import { TailManager, type TailWanted } from './manager.js';
+import { closeLogLostMatches, parseLogSilenceMs, scheduleLogLostSweep } from './match/log-lost.js';
 import { DEFAULT_SEED_ONLINE_THRESHOLD, handleMatchCommand } from './match/store.js';
 import { handleMatchClose } from './match-roster/store.js';
 import { LogIngestor } from './parser/ingest.js';
@@ -130,6 +131,16 @@ function setup({
   // Rosters, player ids and open matches reused across combat lines (and shared
   // with chat for ids), so a damage line does not repeat the same lookups.
   const combatLookups = new CombatLookups({ playerIds });
+  // A round whose log feed died is never closed by a later round (#186): close it as `log_lost`
+  // once the server's log has been silent for MATCH_LOG_SILENCE_HOURS.
+  const logSilenceMs = parseLogSilenceMs(process.env.MATCH_LOG_SILENCE_HOURS);
+  const stopLogLostSweep = scheduleLogLostSweep({
+    sweep: () => closeLogLostMatches(db, { silenceMs: logSilenceMs }),
+    log,
+    onClosed: (closed) => {
+      for (const { serverId } of closed) combatLookups.invalidateMatch(serverId);
+    },
+  });
   const bannedNameCache = new BannedNameRuleCache(
     db,
     undefined,
@@ -586,6 +597,7 @@ function setup({
     ],
     cleanup: async () => {
       stopLogRetentionSweep();
+      stopLogLostSweep();
       clearInterval(geoIpRefreshTimer);
       manager.stopAll();
       if (!(await inFlightWork.drain(SHUTDOWN_DRAIN_MS))) {

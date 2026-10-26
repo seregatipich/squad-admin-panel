@@ -74,48 +74,57 @@ beforeAll(async () => {
   playerA2 = await seedPlayer(830011, 'PublicStatsA2');
   playerB1 = await seedPlayer(830012, 'PublicStatsB1');
 
-  await h.db.insert(matches).values([
-    {
-      serverId: SERVER_A,
-      map: 'Narva',
-      layer: 'Narva_AAS_v1',
-      winner: 'team1',
-      startedAt: new Date('2026-06-01T08:00:00Z'),
-      durationSeconds: 1800,
-    },
-    {
-      serverId: SERVER_A,
-      map: 'Narva',
-      layer: 'Narva_RAAS_v1',
-      winner: 'team2',
-      startedAt: new Date('2026-06-01T09:00:00Z'),
-      durationSeconds: 2400,
-    },
-    {
-      serverId: SERVER_A,
-      map: 'Gorodok',
-      layer: 'Gorodok_AAS_v1',
-      winner: 'team1',
-      startedAt: new Date('2026-06-01T10:00:00Z'),
-      durationSeconds: 1200,
-    },
-    {
-      serverId: SERVER_B,
-      map: 'Yehorivka',
-      layer: 'Yehorivka_AAS_v1',
-      winner: 'draw',
-      startedAt: new Date('2026-06-01T11:00:00Z'),
-      durationSeconds: 3000,
-    },
-    {
-      serverId: SERVER_A,
-      map: 'Narva',
-      layer: 'Narva_AAS_v1',
-      winner: 'team1',
-      startedAt: new Date('2026-06-05T08:00:00Z'),
-      durationSeconds: 1800,
-    },
-  ]);
+  await h.db.insert(matches).values(
+    [
+      {
+        serverId: SERVER_A,
+        map: 'Narva',
+        layer: 'Narva_AAS_v1',
+        winner: 'team1',
+        startedAt: new Date('2026-06-01T08:00:00Z'),
+        durationSeconds: 1800,
+      },
+      {
+        serverId: SERVER_A,
+        map: 'Narva',
+        layer: 'Narva_RAAS_v1',
+        winner: 'team2',
+        startedAt: new Date('2026-06-01T09:00:00Z'),
+        durationSeconds: 2400,
+      },
+      {
+        serverId: SERVER_A,
+        map: 'Gorodok',
+        layer: 'Gorodok_AAS_v1',
+        winner: 'team1',
+        startedAt: new Date('2026-06-01T10:00:00Z'),
+        durationSeconds: 1200,
+      },
+      {
+        serverId: SERVER_B,
+        map: 'Yehorivka',
+        layer: 'Yehorivka_AAS_v1',
+        winner: 'draw',
+        startedAt: new Date('2026-06-01T11:00:00Z'),
+        durationSeconds: 3000,
+      },
+      {
+        serverId: SERVER_A,
+        map: 'Narva',
+        layer: 'Narva_AAS_v1',
+        winner: 'team1',
+        startedAt: new Date('2026-06-05T08:00:00Z'),
+        durationSeconds: 1800,
+      },
+    ].map((round) => ({
+      ...round,
+      // One open round per server: a round with a duration has ended.
+      endedAt:
+        round.durationSeconds == null
+          ? null
+          : new Date(round.startedAt.getTime() + round.durationSeconds * 1000),
+    })),
+  );
 
   await h.db.insert(playerSessions).values([
     {
