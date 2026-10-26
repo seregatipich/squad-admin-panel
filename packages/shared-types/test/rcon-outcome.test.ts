@@ -422,6 +422,11 @@ describe('retryability of an undelivered dispatch', () => {
 
   it.each([
     ['a queue fault', { status: 'enqueue_failed', error: 'redis down' } as const, true],
+    [
+      'a command still waiting for its result',
+      { status: 'pending', requestId: 'r', attempts: 1 } as const,
+      false,
+    ],
     ['a stale drop', done({ stage: 'not_sent', reason: 'stale' }), true],
     ['an expired drop', done({ stage: 'not_sent', reason: 'expired' }), true],
     ['an RCON client not connected', done({ stage: 'not_sent', reason: 'not_connected' }), true],
