@@ -139,7 +139,7 @@ Each worker does `SET worker:heartbeat:<name> "<json>" EX 30` ([`heartbeat.ts`](
 
 ## Heartbeat-watch (worker outage detector)
 
-[`plugins/heartbeat-watch.ts`](../../../apps/api/src/plugins/heartbeat-watch.ts) runs a 30 s ticker over `MONITORED_WORKERS` (`@squad/shared-config`; one per `worker-*` service in `docker/compose.yml`, kept in sync by `test/heartbeat-watch-plugin.test.ts`). Per worker it reads `PTTL worker:heartbeat:<name>`:
+[`plugins/heartbeat-watch.ts`](../../../apps/api/src/plugins/heartbeat-watch.ts) runs a 30 s ticker over `MONITORED_WORKERS` (`@squad/shared-config`; one per `worker-*` service in `infrastructure/docker/compose.yml`, kept in sync by `test/heartbeat-watch-plugin.test.ts`). Per worker it reads `PTTL worker:heartbeat:<name>`:
 
 - Key absent (`ttl < 0`): record `lostSince`; if the worker is not yet in `reported` and absent for more than 30 s, emit `worker.heartbeat_lost` once and add it to `reported`.
 - Key present: if in `reported`, emit `worker.heartbeat_recovered` and remove it; drop `lostSince`.

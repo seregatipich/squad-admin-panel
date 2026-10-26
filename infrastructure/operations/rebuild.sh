@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # rebuild.sh — tear down all containers and data, then bootstrap from scratch.
 #
-# Usage: sudo ./scripts/rebuild.sh
+# Usage: sudo ./infrastructure/operations/rebuild.sh
 #
 # This is a DESTRUCTIVE operation: it drops the database, Redis, Caddy certs,
 # per-server configs/saves, uploaded media, and the ~12 GB SteamCMD depot cache.
@@ -11,7 +11,7 @@
 
 set -Eeuo pipefail
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DATA_DIR="${REPO}/data"
 
 # ── colors ──────────────────────────────────────────────────────────────────
@@ -28,7 +28,7 @@ log() { printf '  %b✓%b %s\n' "${C_GREEN}" "${C_RST}" "$1"; }
 
 # ── guards ──────────────────────────────────────────────────────────────────
 
-[[ "$(id -u)" -eq 0 ]] || die "run as root: sudo ./scripts/rebuild.sh"
+[[ "$(id -u)" -eq 0 ]] || die "run as root: sudo ./infrastructure/operations/rebuild.sh"
 
 cat <<WARN
 
@@ -62,8 +62,8 @@ echo
 
 printf '%b[1/6]%b Stopping containers...\n' "${C_CYAN}${C_BOLD}" "${C_RST}"
 cd "${REPO}"
-# docker/compose.yml; an install whose .env predates COMPOSE_FILE finds it too.
-export COMPOSE_FILE="${COMPOSE_FILE:-docker/compose.yml}"
+# infrastructure/docker/compose.yml; an install whose .env predates COMPOSE_FILE finds it too.
+export COMPOSE_FILE="${COMPOSE_FILE:-infrastructure/docker/compose.yml}"
 docker compose down --remove-orphans 2>/dev/null || true
 log "containers stopped"
 

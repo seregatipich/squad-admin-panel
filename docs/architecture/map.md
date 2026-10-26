@@ -38,8 +38,10 @@ browser ─▶ Caddy ─┬─▶ web (Next.js 16)
 | `apps/workers` | One package (`@squad/workers`): one deployable per `src/<worker>/`, its tests in `test/<worker>/`; `test/_shared` holds the shared contract test |
 | `apps/bridge` | Go host daemon (`cmd/panel-host-bridge`, `internal/{auth,fsx,handlers,metrics,rpc,runner,sysd,validate}`) |
 | `packages/` | `db`, `shared-types`, `shared-config`, `diag`, `bridge-client`, `chat-ingest`, `steam-api` |
-| `docker/` | Dockerfiles (`api`, `web`, `worker`, `restic`, ...), `compose.base.yml` (every service) extended by `compose.yml` (install) and `compose.stand.yml` (dev stand), `compose.local.yml` (local dev overlay), the `Caddyfile` of both, `rnsquadjs/` sidecar overlay ([deployment.md](../operations/deployment.md#compose-files)) |
-| `scripts/` | Operations scripts (install, deploy, restore, verify) and their contract tests |
+| `infrastructure/docker/` | Dockerfiles (`api`, `web`, `worker`, `restic`, ...), `compose.base.yml` (every service) extended by `compose.yml` (install) and `compose.stand.yml` (dev stand), `compose.local.yml` (local dev overlay), `rnsquadjs/` sidecar overlay; the `Caddyfile` of both is in `infrastructure/caddy/` ([deployment.md](../operations/deployment.md#compose-files)) |
+| `infrastructure/caddy/` | The `Caddyfile`: `install` sites for an install, `stand` sites for the dev stand |
+| `infrastructure/operations/` | Host scripts: install (`bootstrap.sh`, `install-host-bridge.sh`, `install-ci-runner.sh`), deploy (`deploy-release.sh`, `deploy-stand.sh`, `rollback-stand.sh`), `rebuild.sh`, `restore.sh`, `uninstall.sh`, `verify-bridge.sh`, `squad-config-push/` |
+| `scripts/` | Development, CI and repository tooling (git guard, pre-push checklist, `verify-done.sh`, test databases) and the contract tests of every script, including those in `infrastructure/` |
 | `docs/` | This documentation tree; table of contents in [docs/README.md](../README.md) |
 
 ## Privilege boundary
@@ -59,7 +61,7 @@ No server-state library: pages use `useState`/`useEffect`, inline `fetch('/api/v
 
 ## Workers (`apps/workers`)
 
-Independent deployables that share types, not code. Each `src/<worker>/index.ts` (in the one `@squad/workers` package) hand-rolls env, Postgres, Redis, `createDiag`, optionally the bridge, `startHeartbeat`, signal handling and a tick loop; copy-paste between workers is deliberate. All build from `docker/worker.Dockerfile` with `ARG WORKER`. Health is Redis-only (`worker:heartbeat:<name>`, TTL 30 s) and no worker opens a port. The heartbeat and SIGTERM contract is tested by `apps/workers/test/_shared/contract.ts`. Directory list: `ls apps/workers/src`.
+Independent deployables that share types, not code. Each `src/<worker>/index.ts` (in the one `@squad/workers` package) hand-rolls env, Postgres, Redis, `createDiag`, optionally the bridge, `startHeartbeat`, signal handling and a tick loop; copy-paste between workers is deliberate. All build from `infrastructure/docker/worker.Dockerfile` with `ARG WORKER`. Health is Redis-only (`worker:heartbeat:<name>`, TTL 30 s) and no worker opens a port. The heartbeat and SIGTERM contract is tested by `apps/workers/test/_shared/contract.ts`. Directory list: `ls apps/workers/src`.
 
 | Group | Workers |
 |---|---|
@@ -74,7 +76,7 @@ Docs: [components/workers](../components/workers/README.md).
 
 ## Messaging
 
-Redis Streams carry domain events in the `EventEnvelope` from `packages/shared-types` (`events:server:{id}`, `events:global`). Consumers are idempotent through a per-group Redis `dedup:<group>:<event_id>` key (checked before the side effect, set after it) and `XACK` only after the side effect commits; consumer groups are named `<service>:v<n>`. Browser updates go through one WebSocket fed by Redis pub/sub. The RNSquadJS sidecar (`docker/rnsquadjs/plugins/panelBridge`) is a second, per-server log pipeline running beside `log-ingest`; its design is in [decisions.md](decisions.md). Flow detail: [data-flow.md](data-flow.md).
+Redis Streams carry domain events in the `EventEnvelope` from `packages/shared-types` (`events:server:{id}`, `events:global`). Consumers are idempotent through a per-group Redis `dedup:<group>:<event_id>` key (checked before the side effect, set after it) and `XACK` only after the side effect commits; consumer groups are named `<service>:v<n>`. Browser updates go through one WebSocket fed by Redis pub/sub. The RNSquadJS sidecar (`infrastructure/docker/rnsquadjs/plugins/panelBridge`) is a second, per-server log pipeline running beside `log-ingest`; its design is in [decisions.md](decisions.md). Flow detail: [data-flow.md](data-flow.md).
 
 ## Database (`packages/db`)
 

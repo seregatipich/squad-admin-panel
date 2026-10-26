@@ -44,7 +44,7 @@ updates:
       gomod-minor-patch:
         update-types: ["minor", "patch"]
 
-  # Base images referenced by docker/*.Dockerfile (node, caddy, postgres,
+  # Base images referenced by infrastructure/docker/*.Dockerfile (node, caddy, postgres,
   # redis, restic, debian).
   - package-ecosystem: "docker"
     directory: "/docker"

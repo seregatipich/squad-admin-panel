@@ -9,7 +9,7 @@
 
 ## `tail dropped → restart` repeating
 
-The Squad container stopped or was removed (the follow ends when it exits), the bridge socket is unavailable (`sg panel -c 'bash scripts/verify-bridge.sh'`), or the bridge restarted (a single restart log followed by resumed tails is normal).
+The Squad container stopped or was removed (the follow ends when it exits), the bridge socket is unavailable (`sg panel -c 'bash infrastructure/operations/verify-bridge.sh'`), or the bridge restarted (a single restart log followed by resumed tails is normal).
 
 ## A log line produces no event
 

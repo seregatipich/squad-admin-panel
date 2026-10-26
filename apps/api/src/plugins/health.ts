@@ -128,7 +128,7 @@ export default fp<HealthPluginOptions>(async (app, opts) => {
       // worker drops off. The heartbeat names are known up front, so one MGET
       // replaces a SCAN of the whole keyspace plus a GET per key. Each
       // server's RNSquadJS sidecar publishes `rnsquadjs:<server id>`
-      // (docker/rnsquadjs/plugins/panelBridge/src/heartbeat.ts).
+      // (infrastructure/docker/rnsquadjs/plugins/panelBridge/src/heartbeat.ts).
       const serverRows = await app.db
         .select({ id: servers.id })
         .from(servers)

@@ -2,10 +2,10 @@ name: deploy
 
 # Deploys every push to `dev` to the development stand, with no test gate in
 # between (ci.yml tests `master`). The job runs on the stand host itself (the
-# self-hosted `squad-deploy` runner, scripts/install-ci-runner.sh): it builds
+# self-hosted `squad-deploy` runner, infrastructure/operations/install-ci-runner.sh): it builds
 # the release images with the host's Docker, so BuildKit's layer cache stays
 # warm between deploys and nothing is pushed to or pulled from a registry,
-# then hands over to scripts/deploy-stand.sh. Redeploy or roll back with
+# then hands over to infrastructure/operations/deploy-stand.sh. Redeploy or roll back with
 # `gh workflow run deploy.yml --ref dev -f sha=<sha>`; docs/operations/deployment.md.
 on:
   push:
@@ -65,18 +65,18 @@ jobs:
           persist-credentials: false
           ref: ${{ steps.release.outputs.sha }}
 
-      # docker/docker-bake.hcl is the image graph; the four release images build
+      # infrastructure/docker/docker-bake.hcl is the image graph; the four release images build
       # in parallel on the host's default builder and are loaded straight into
       # the Docker that runs the stand.
       - name: Build the release images
         env:
           TAG: ${{ steps.release.outputs.sha }}
-        run: docker buildx bake --file docker/docker-bake.hcl --load release
+        run: docker buildx bake --file infrastructure/docker/docker-bake.hcl --load release
 
       - name: Deploy the release
         env:
           RELEASE_SHA: ${{ steps.release.outputs.sha }}
-        run: bash scripts/deploy-release.sh
+        run: bash infrastructure/operations/deploy-release.sh
 
       # deploy-stand.sh already probed /health through Caddy on 127.0.0.1; this
       # proves the public name, DNS and certificate answer with the new version.
