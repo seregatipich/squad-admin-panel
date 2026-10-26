@@ -6,15 +6,26 @@ import {
   type CombatIdentity,
   type CombatRecordCommand,
   identityKey,
+  isEnteredVehicleLine,
+  isExitedVehicleLine,
+  type ParsedPossess,
   parseCombat,
   parsePossess,
   type VehicleRecordCommand,
 } from './combat.js';
+import {
+  LineFamilyCanary,
+  type LineFamilyReport,
+  looksLikePossessLine,
+  looksLikeVehicleEnterLine,
+  looksLikeVehicleExitLine,
+} from './line-families.js';
 import { MatchAssembler, type MatchCommand, parseNewGame, parseRoundTickets } from './match.js';
 import {
   BEACON_BIND,
   detectSquadFatal,
   isBenignNoise,
+  type LogLine,
   MATCH_STATE_CHANGED,
   ORDERLY_EXIT_CODES,
   PLAYER_DISCONNECT,
@@ -53,6 +64,48 @@ export interface SquadFatalReport {
   raw: string;
 }
 
+/** The vehicle a player sits in and, when the possess line named it, the seat (see `ParsedPossess.seat`). */
+interface OccupiedSeat {
+  vehicle: string;
+  seat: string | null;
+  seatActor: string | null;
+  /** Log time of the line that set the stay, in epoch milliseconds. */
+  enteredAtMs: number;
+}
+
+/**
+ * A plain `OnUnPossess()` this close after the entry that set the stay (log time) is taken as the
+ * release of the soldier pawn, not as an exit. Unverified assumption until a Training capture (#224):
+ * a vehicle entry logs `OnPossess(... Entered Vehicle ...)` before the plain `OnUnPossess(PC=...)` of the
+ * soldier pawn, the order the SquadTS capture shows for exits. If it were the other way round, the
+ * unpossess would find no stay and this grace would never be used.
+ */
+const ENTRY_UNPOSSESS_GRACE_MS = 1000;
+
+const ACTOR_NAME = /^(?<actorClass>.+)_C_(?<instance>\d+)$/;
+
+/**
+ * True when an exit line names the seat of the stay: the same hull and seat number and, when both lines
+ * name an actor of the same class, the same instance of it. The turret and the hull of one vehicle are
+ * different actors with different instance numbers, so lines that name different classes cannot tell
+ * two vehicles apart and are not compared: the exit is honoured, the safe side, since a stay that
+ * outlived its exit would credit later kills to the vehicle until the soldier possess that follows an
+ * exit. Unverified: that a seat's enter and exit lines name the same actor class; no capture shows both
+ * lines of one seat.
+ */
+function isSameSeat(held: OccupiedSeat, exit: ParsedPossess): boolean {
+  if (held.seat !== exit.seat) return false;
+  const heldActor = held.seatActor ? ACTOR_NAME.exec(held.seatActor)?.groups : undefined;
+  const exitActor = exit.seatActor ? ACTOR_NAME.exec(exit.seatActor)?.groups : undefined;
+  if (!heldActor || !exitActor || heldActor.actorClass !== exitActor.actorClass) return true;
+  return heldActor.instance === exitActor.instance;
+}
+
+function isWithinEntryGrace(held: OccupiedSeat, unpossessAtMs: number): boolean {
+  const elapsedMs = unpossessAtMs - held.enteredAtMs;
+  return elapsedMs >= 0 && elapsedMs <= ENTRY_UNPOSSESS_GRACE_MS;
+}
+
 /** One instance per Squad server under observation. */
 export class LogIngestor {
   private readonly serverId: string;
@@ -74,9 +127,10 @@ export class LogIngestor {
   private readonly onChat?: ((chat: ParsedChat) => void) | undefined;
   private readonly onCombat?: ((command: CombatRecordCommand) => void) | undefined;
   private readonly onVehicle?: ((command: VehicleRecordCommand) => void) | undefined;
-  private readonly occupiedVehicleByPlayer = new Map<string, string>();
+  private readonly occupiedVehicleByPlayer = new Map<string, OccupiedSeat>();
+  private readonly lineFamilies: LineFamilyCanary | null;
   private readonly wounds = new WoundTracker();
-  private readonly vehicleDestroy = new VehicleDestroyDetector();
+  private readonly vehicleDestroy: VehicleDestroyDetector;
   // Squad prints every `Match State Changed` line twice, under LogGameMode and
   // under LogGameState a few milliseconds apart (squad v10.3.1 capture, see
   // patterns.test.ts), so a transition is applied only when it changes the state.
@@ -100,6 +154,10 @@ export class LogIngestor {
     onChat?: ((chat: ParsedChat) => void) | undefined;
     onCombat?: ((command: CombatRecordCommand) => void) | undefined;
     onVehicle?: ((command: VehicleRecordCommand) => void) | undefined;
+    /** Receives the seen-versus-matched counts of the possess, seat and vehicle health lines, see `LineFamilyCanary`. */
+    onLineFamily?: ((report: LineFamilyReport) => void) | undefined;
+    /** Clock of the canary's once-an-hour report of a healthy window, in epoch milliseconds; `Date.now` by default. */
+    now?: (() => number) | undefined;
   }) {
     this.serverId = params.serverId;
     this.beaconPort = params.beaconPort;
@@ -112,6 +170,13 @@ export class LogIngestor {
     this.onChat = params.onChat;
     this.onCombat = params.onCombat;
     this.onVehicle = params.onVehicle;
+    this.lineFamilies = params.onLineFamily
+      ? new LineFamilyCanary(params.onLineFamily, undefined, params.now)
+      : null;
+    const lineFamilies = this.lineFamilies;
+    this.vehicleDestroy = new VehicleDestroyDetector(
+      lineFamilies ? (family, matched) => lineFamilies.record(family, matched) : null,
+    );
   }
 
   ingest(line: string): EventEnvelope[] {
@@ -353,8 +418,9 @@ export class LogIngestor {
     if (!parsed) return;
 
     const possess = parsePossess(parsed);
+    this.countPossessLine(parsed, possess);
     if (possess) {
-      this.updateOccupiedVehicle(possess.identity, possess.vehicle);
+      this.updateOccupiedVehicle(possess, parsed.ts.getTime());
       return;
     }
 
@@ -385,15 +451,42 @@ export class LogIngestor {
     }
   }
 
-  private updateOccupiedVehicle(identity: CombatIdentity, vehicle: string | null): void {
-    const key = identityKey(identity);
-    if (vehicle) this.occupiedVehicleByPlayer.set(key, vehicle);
-    else this.occupiedVehicleByPlayer.delete(key);
+  /** Feeds the seat and possess families of the canary; the health families are fed by `vehicleDestroy`. */
+  private countPossessLine(parsed: LogLine, possess: ParsedPossess | null): void {
+    if (!this.lineFamilies) return;
+    if (looksLikeVehicleEnterLine(parsed)) {
+      this.lineFamilies.record('vehicle_seat_enter', isEnteredVehicleLine(parsed));
+    } else if (looksLikeVehicleExitLine(parsed)) {
+      this.lineFamilies.record('vehicle_seat_exit', isExitedVehicleLine(parsed));
+    } else if (looksLikePossessLine(parsed)) {
+      this.lineFamilies.record('possess', possess !== null);
+    }
+  }
+
+  private updateOccupiedVehicle(possess: ParsedPossess, atMs: number): void {
+    const key = identityKey(possess.identity);
+    if (possess.vehicle) {
+      this.occupiedVehicleByPlayer.set(key, {
+        vehicle: possess.vehicle,
+        seat: possess.seat,
+        seatActor: possess.seatActor,
+        enteredAtMs: atMs,
+      });
+      return;
+    }
+    // Squad writes the possess of the next pawn before the unpossess of the previous one, so the
+    // exit of seat A arrives after the entry into seat B and must leave the player in seat B. A
+    // second vehicle of the same type at the same seat number differs only by its instance.
+    const held = this.occupiedVehicleByPlayer.get(key);
+    if (possess.seat !== null && held?.seat && !isSameSeat(held, possess)) return;
+    // The same order holds for an entry: the soldier pawn is released right after the entry.
+    if (possess.plainUnpossess && held && isWithinEntryGrace(held, atMs)) return;
+    this.occupiedVehicleByPlayer.delete(key);
   }
 
   private attackerVehicleFor(attacker: CombatIdentity | null): string | null {
     if (!attacker) return null;
-    return this.occupiedVehicleByPlayer.get(identityKey(attacker)) ?? null;
+    return this.occupiedVehicleByPlayer.get(identityKey(attacker))?.vehicle ?? null;
   }
 
   private build(
