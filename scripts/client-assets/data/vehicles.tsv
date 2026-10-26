@@ -1,0 +1,552 @@
+blueprint_class	display_name	vehicle_type
+BP_AAVP7A1	AAVP-7A1 APC	APCTracked
+BP_AAVP7A1_Logi	AAVC-7A1 Logistics Vehicle	APCTracked
+BP_AAVP7A1_Woodland	AAVP-7A1 APC	APCTracked
+BP_AAVP7A1_Woodland_Logi	AAVC-7A1 Logistics Vehicle	APCTracked
+BP_ACV-15	ACV-15 IFV	IFVTracked
+BP_ACV-15_Desert	ACV-15 IFV	IFVTracked
+BP_ACV-15_M2	ACV-15 APC M2	APCTracked
+BP_ACV-15_M2_Desert	ACV-15 APC M2	APCTracked
+BP_ACV-15_MG3	ACV-15 APC MG3	APCTracked
+BP_ACV-15_MG3_Desert	ACV-15 APC MG3	APCTracked
+BP_ASLAV	ASLAV-25	IFV
+BP_AUS_M1A1	M1A1	Tank
+BP_UH60_AUS	UH-60M	
+BP_Aussie_Util_Truck	HX60 Transport Truck	TruckTransport
+BP_Aussie_Util_Truck_Logi	HX60 Logistics Truck	TruckLogistics
+BP_BFV	M2A3 IFV	IFVTracked
+BP_BFV_Woodland	M2A3 IFV	IFVTracked
+BP_M7A3_IFV	M7A3 'BFIST' IFV	IFVTracked
+BP_M7A3_IFV_Woodland	M7A3 'BFIST' IFV	IFVTracked
+BP_TLF_Util_Truck	BMC-185 Transport Truck	TruckTransport
+BP_TLF_Util_Truck_Desert	BMC-185 Transport Truck	TruckTransport
+BP_TLF_Util_Truck_Logi	BMC-185 Logistics Truck	TruckLogistics
+BP_TLF_Util_Truck_Logi_Desert	BMC-185 Logistics Truck	TruckLogistics
+BP_BMD1M	BMD-1M IFV	IFVTracked
+BP_BMD1M_Desert	BMD-1M IFV	IFVTracked
+BP_BMD4M	BMD-4M IFV	IFVTracked
+BP_BMD4M_Desert	BMD-4M IFV	IFVTracked
+BP_BMP1_GFI	BMP-1 IFV	IFVTracked
+BP_BMP1_INS	BMP-1 IFV	IFVTracked
+BP_BMP1_INS_ZU23	BMP-1 ZU-23 Anti Air APC	AntiAirTracked
+BP_BMP1_MIL	BMP-1 IFV	IFVTracked
+BP_BMP1_MIL_ZU23	BMP-1 ZU-23 Anti Air APC	AntiAirTracked
+BP_BMP1AM	BMP-1AM	IFVTracked
+BP_BMP1AM_Desert	BMP-1AM	IFVTracked
+BP_BMP2	BMP-2 IFV	IFVTracked
+BP_BMP2_Desert	BMP-2 IFV	IFVTracked
+BP_BMP2_GFI	BMP-2 IFV	IFVTracked
+BP_BMP2_IMF	BMP-2 IFV	IFVTracked
+BP_BMP2M	BMP-2M IFV	IFVTracked
+BP_BMP2M_Desert	BMP-2M IFV	IFVTracked
+BP_BMP3M	BMP-3M IFV	IFVTracked
+BP_BMP3M_Desert	BMP-3M IFV	IFVTracked
+BP_BMP1TS_AFU	BMP-1TS IFV	IFVTracked
+BP_BMP1_AFU	BMP-1 IFV	IFVTracked
+BP_BMP2_AFU	BMP-2 IFV	IFVTracked
+BP_GenericDeployableMortarVehicle	Mortar	
+BP_BRDM-2	BRDM-2 Scout Car	Jeep
+BP_BRDM-2_GFI	BRDM-2 UB-32	Jeep
+BP_BRDM-2_GFI_Spandrel	BRDM-2 Spandrel	JeepAntiTank
+BP_BRDM-2_Insurgents	BRDM-2 Scout Car	Jeep
+BP_BRDM-2_MIL	BRDM-2 Scout Car	Jeep
+BP_BRDM-2_RUS	BRDM-2 Scout Car	Jeep
+BP_BRDM-2_RUS_Desert	BRDM-2 Scout Car	Jeep
+BP_BRDM-2_Spandrel	BRDM-2 Spandrel	JeepAntiTank
+BP_BRDM-2_Spandrel_RUS	BRDM-2 Spandrel	JeepAntiTank
+BP_BRDM-2_Spandrel_RUS_Desert	BRDM-2 Spandrel	JeepAntiTank
+BP_BRDM-2L1_AFU	BRDM-2L1 Scout Car	Jeep
+BP_BTR-DG_Logistics	BTR-DG Logistics	APCTracked
+BP_BTR-DG_Logistics_Desert	BTR-DG Logistics	APCTracked
+BP_BTR-D_AGS17	BTR-D AGS-17 APC	APCTracked
+BP_BTR-D_AGS17_Desert	BTR-D AGS-17 APC	APCTracked
+BP_BTR-D_Kord	BTR-D Kord APC	APCTracked
+BP_BTR-D_Kord_Desert	BTR-D Kord APC	APCTracked
+BP_BTR-D_PKM	BTR-D PKM APC	APCTracked
+BP_BTR-D_PKM_Desert	BTR-D PKM APC	APCTracked
+BP_BTR-D_Transport	BTR-D Transport	APCTracked
+BP_BTR-D_Transport_Desert	BTR-D Transport	APCTracked
+BP_BTR-ZD	BTR-ZD Anti-Air	AntiAirTracked
+BP_BTR-ZD_Desert	BTR-ZD Anti-Air	AntiAirTracked
+BP_BTRMDM_PKT_RWS	BTR-MDM PKT RWS APC	APCTracked
+BP_BTRMDM_PKT_RWS_Desert	BTR-MDM PKT RWS APC	APCTracked
+BP_BTRMDM_Transport	BTR-MDM APC	APCTracked
+BP_BTR4_AFU	BTR-4 IFV	IFV
+BP_BTR82A_RUS	BTR-82A IFV	APC
+BP_BTR82A_RUS_Desert	BTR-82A IFV	APC
+BP_BTR80_INS	BTR-80 APC	APC
+BP_BTR80_Militia	BTR-80 APC	APC
+BP_BTR80_RUS	BTR-80 APC	APC
+BP_BTR80_RUS_Desert	BTR-80 APC	APC
+BP_Brit_Util_Truck	HX60 Transport Truck	TruckTransport
+BP_Brit_Util_Truck_Logi	HX60 Logistics Truck	TruckLogistics
+BP_Brit_Util_Truck_Logi_Woodland	HX60 Logistics Truck	TruckLogistics
+BP_Brit_Util_Truck_Woodland	HX60 Transport Truck	TruckTransport
+BP_CAF_Util_Desert	MSVS Transport Truck	TruckTransport
+BP_CAF_Util_Desert_Logi	MSVS Logistics Truck	TruckLogistics
+BP_CAF_Util_Woodland	MSVS Transport Truck	TruckTransport
+BP_CAF_Util_Woodland_Logi	MSVS Logistics Truck	TruckLogistics
+BP_CH146	CH-146	
+BP_CH146_CAS	CH-146 CAS	
+BP_CH146_Desert	CH-146	
+BP_CH146_Desert_CAS	CH-146 CAS	
+BP_CH146_Raven	Raven	
+BP_CPV_M134	CPV M134 Minigun	Jeep
+BP_CPV_M134_Blue	CPV M134 Minigun	Jeep
+BP_CPV_M134_Red	CPV M134 Minigun	Jeep
+BP_CPV_Transport	CPV Transport	Jeep
+BP_CPV_Transport_Blue	CPV Transport	Jeep
+BP_CPV_Transport_Red	CPV Transport	Jeep
+BP_CPV_Transport_CRF	CPV Transport	Jeep
+BP_CSK131_HJ-8ATGM	CSK131 HJ8	Jeep
+BP_CSK131_HJ-8ATGM_Naval	CSK131 HJ8	Jeep
+BP_CSK131_HJ8ATGM_Desert	CSK131 HJ8	Jeep
+BP_CSK131_QJY88	CSK-131 QJY-88	Jeep
+BP_CSK131_QJY88_Desert	CSK131 QJY88	Jeep
+BP_CSK131_QJY88_Naval	CSK-131 QJY-88	Jeep
+BP_CSK131_QJZ89	CSK131 QJZ89	Jeep
+BP_CSK131_QJZ89_Desert	CSK131 QJZ89	Jeep
+BP_CSK131_QJZ89_Naval	CSK131 QJZ89	Jeep
+BP_CSK131_QLZ87	CSK131 QLZ87	Jeep
+BP_CSK131_QLZ87_Desert	CSK131 QLZ87	Jeep
+BP_CSK131_RWS	CSK131 QJC88 RWS	Jeep
+BP_CSK131_RWS_Desert	CSK131 QJC88 RWS	Jeep
+BP_CSK131_RWS_Naval	CSK131 QJC88 RWS	Jeep
+BP_CTM131	CTM-131 Armed Transport Truck	TruckTransport
+BP_CTM131_Desert	CTM-131 Armed Transport Truck	TruckTransport
+BP_CTM131_Logistic	CTM-131 Logistics Truck	TruckTransport
+BP_CTM131_Logistic_Desert	CTM-131 Logistics Truck	TruckTransport
+BP_CTM131_Logistic_Naval	CTM-131 Logistics Truck	TruckTransport
+BP_CTM131_Naval	CTM-131 Armed Transport Truck	TruckTransport
+BP_CTM131_QJZ89	CTM-131 Armed Transport Truck	TruckTransport
+BP_CTM131_QJZ89_Desert	CTM-131 Armed Transport Truck	TruckTransport
+BP_CTM131_QJZ89_Naval	CTM-131 Armed Transport Truck	TruckTransport
+BP_Cobra2_M2	Cobra-II M2HB	Jeep
+BP_Cobra2_M2_Desert	Cobra-II M2HB	Jeep
+BP_Cobra2_MG3	Cobra-II MG3	Jeep
+BP_Cobra2_MG3_Desert	Cobra-II MG3	Jeep
+BP_Cobra2_RWS_M2	Cobra-II RWS M2HB	Jeep
+BP_Cobra2_RWS_M2_Desert	Cobra-II RWS M2HB	Jeep
+BP_Cobra2_RWS_MG3	Cobra-II RWS MG3	Jeep
+BP_Cobra2_RWS_MG3_Desert	Cobra-II RWS MG3	Jeep
+BP_LAV2_Coyote	Coyote Reconnaissance Vehicle	IFV
+BP_LAV2_Coyote_Woodland	Coyote Reconnaissance Vehicle	IFV
+BP_LAV2_Coyote_CRF	Coyote Reconnaissance Vehicle	IFV
+BP_EmplacedM2HB_Tripod_Ironsight	M2HB Heavy Machine Gun Ironsight	
+BP_EmplacedM2HB_Tripod_Ironsight_Bunker	M2HB Heavy Machine Gun	
+BP_EmplacedM2HB_Tripod_Shield	M2HB Heavy Machine Gun	
+BP_EmplacedM2_Tripod	M2A1 Heavy Machine Gun	
+BP_EmplacedM2_Tripod_ACOG	M2A1 Heavy Machine Gun	
+BP_EmplacedM2_Tripod_ACOG_Bunker	M2A1 Heavy Machine Gun	
+BP_EmplacedM2_Tripod_Ironsight		
+BP_EmplacedM2_Tripod_Ironsight_Bunker		
+BP_EmplacedM2_Tripod_SUSAT	L11A1 Heavy Machine Gun	
+BP_EmplacedM2_Tripod_SUSAT_Bunker	L11A1 Heavy Machine Gun	
+BP_2b14podnosmortar_Baseplate	2B14 Podnos Mortar	
+BP_81mmMortar_Baseplate	81mm Mortar	
+BP_81mmMortar_Deployable	81mm Mortar	
+BP_AGS17_AFU_Bunker	AGS-17 Plamya Automatic Grenade Launcher Bunker	
+BP_Emplaced_AGS-17_Optic_Tripod	AGS-17 Plamya Automatic Grenade Launcher	
+BP_Emplaced_AGS-17_Tripod	AGS-17 Plamya Automatic Grenade Launcher	
+BP_EmplacedBGM71TOW_Tripod	BGM-71 TOW ATGM	
+BP_EmplacedDshk_Tripod	DShK Heavy Machine Gun	
+BP_EmplacedDshk_Tripod_Shielded	DShK Heavy Machine Gun	
+BP_Emplaced_F2_Milan_Tripod	F2 Milan ATGM	
+BP_F2_MILAN_ATGM_Deployable	F2 MILAN ATGM	
+BP_HJ-8ATGM_Deployable	HJ-8L ATGM	
+BP_HJ-8ATGM_Tripod	HJ-8L ATGM	
+BP_Emplaced_HellCannon_Base	Hell Cannon	
+BP_Emplaced_HellCannon_Deployable	Hell Cannon	
+BP_EmplacedKord_Tripod	NSV Heavy Machine Gun	
+BP_EmplacedKord_Tripod_SPP	NSV Heavy Machine Gun	
+BP_EmplacedKord_Tripod_SPP_Bunker	NSV Heavy Machine Gun	
+BP_EmplacedKornet_Tripod	9M133 Kornet ATGM	
+BP_M1937mortar_Baseplate	M1937 Mortar	
+BP_L16mortar_Baseplate	L16 Mortar	
+BP_M252mortar_Baseplate	M252 Mortar	
+BP_EmplacedC16_Tripod	C16 CASW Automatic Grenade Launcher	
+BP_EmplacedL134A1_Tripod	L134A1 Automatic Grenade Launcher	
+BP_EmplacedMk19_Tripod	Mk19 Automatic Grenade Launcher	
+BP_EmplacedMk19_Tripod_Bunker	Mk19 Automatic Grenade Launcher	
+BP_PP87Mortar_Baseplate	PP-87 Mortar	
+BP_PP87Mortar_Deployable	PP-87 Mortar	
+BP_EmplacedQJZ-89_Scope_Tripod	QJZ-89 Heavy Machine Gun	
+BP_EmplacedQJZ-89_Scope_Tripod_BunkerConstrained	QJZ-89 Heavy Machine Gun	
+BP_EmplacedQJZ-89_Tripod	QJZ-89 Heavy Machine Gun	
+BP_QJZ-89_Deployable	QJZ-89 Heavy Machine Gun	
+BP_EmplacedQLZ87_Tripod	QLZ-87 Automatic Grenade Launcher	
+BP_EmplacedQLZ87_Tripod_Bunker	QLZ-87 Automatic Grenade Launcher	
+BP_QLZ87_Deployable	QLZ-87 Automatic Grenade Launcher	
+BP_EmplacedSPG9_Tripod	SPG-9 Kopye Recoiless Gun	
+BP_EmplacedSPG9_TripodScope	SPG-9 Kopye Recoiless Gun	
+BP_EmplacedStugna_Tripod	Stugna-P ATGM	
+BP_StugnaP_AFU	Stugna-P ATGM	
+BP_StugnaP_Laptop_AFU	Stugna-P PDU-215 Control Unit	
+BP_EmplacedUB32_Deployable	UB-32 Rocket Artillery	
+BP_EmplacedUB32_Tripod	UB-32 Rocket Artillery	
+BP_Emplaced_ZU23-2_Antiaircannon_Base	ZU-23 Anti-Air Artillery	
+BP_Emplaced_ZU23-2_Antiaircannon_Base_INS	ZU-23 Anti-Air Artillery	
+BP_ZiS3_Base	ZiS-3 76mm Field Gun	
+BP_ZiS3_Deployable	ZiS-3 76mm Field Gun	
+BP_FV107	FV107 CVR(T)	IFVTracked
+BP_FV107_Woodland	FV107 CVR(T)	IFVTracked
+BP_FV4034	FV4034 MBT	Tank
+BP_FV4034_Woodland	FV4034 MBT	Tank
+BP_FV432	FV432 L11A1	APCTracked
+BP_FV432_L37A2_RWS	FV432 L37A2 RWS	APCTracked
+BP_FV432_L37A2_RWS_Woodland	FV432 L37A2 RWS	APCTracked
+BP_FV432_M2_RWS	FV432 L11A1 RWS	APCTracked
+BP_FV432_M2_RWS_Woodland	FV432 L37A2 RWS	APCTracked
+BP_FV432_woodland	FV432 L11A1	APCTracked
+BP_FV510	FV510 IFV	IFVTracked
+BP_FV510UA	FV510 UA IFV	IFVTracked
+BP_FV510UA_Woodland	FV510 UA IFV	IFVTracked
+BP_FV510_Woodland	FV510 IFV	IFVTracked
+BP_FV510UA_CTAS40	FV520 CTAS40 IFV	IFVTracked
+BP_FV510UA_CTAS40_Woodland	FV520 CTAS40 IFV	IFVTracked
+BP_Kamaz_5350	5350 Transport Truck	TruckTransport
+BP_Kamaz_5350_Desert	5350 Transport Truck	TruckTransport
+BP_Kamaz_5350_Logi	5350 Logistics Truck	TruckLogistics
+BP_Kamaz_5350_Logi_Desert	5350 Logistics Truck	TruckLogistics
+BP_Kozak_2M1_AGS	Kozak-2M1 AGS Open-Top	Jeep
+BP_Kozak_2M1_Kord	Kozak-2M1 Kord Open-Top	Jeep
+BP_Kraz_6322	KrAZ-6322 Transport Truck	TruckTransport
+BP_Kraz_6322_Logi	KrAZ-6322 Logistics Truck	TruckTransport
+BP_Kraz_6322_BM21Grad	KrAZ-6322 BM21 Grad	TruckTransport
+BP_LAV25	LAV-25A2 Armored Recon Vehicle	IFV
+BP_LAV25_Woodland	LAV-25A2 Armored Recon Vehicle	IFV
+BP_LAV6_Desert	LAV 6.0	APC
+BP_LAV6_Woodland	LAV 6.0	APC
+BP_LAV_RWS_C6	LAV III RWS C6	APC
+BP_LAV_RWS_C6_Desert	LAV III RWS C6	APC
+BP_LAV_RWS_M2	LAV III RWS M2	APC
+BP_LAV_RWS_M2_Desert	LAV III RWS M2	APC
+BP_LPPV	LPPV	Jeep
+BP_LPPV_M2RWS	LPPV	Jeep
+BP_LPPV_M2RWS_Woodland	LPPV	Jeep
+BP_LPPV_Woodland	LPPV	Jeep
+BP_LUVW	LUVW Transport	JeepTransport
+BP_LUVW_C6	LUVW C6	Jeep
+BP_LUVW_C6_Desert	LUVW C6	Jeep
+BP_LUVW_Desert	LUVW Transport	JeepTransport
+BP_LUVW_Logi	LUVW Logistics	JeepLogistics
+BP_LUVW_Logi_Desert	LUVW Logistics	JeepLogistics
+BP_LUVW_M2	LUVW M2	Jeep
+BP_LUVW_M2_Desert	LUVW M2	Jeep
+BP_LUVW_CRF	LUVW Transport	JeepTransport
+BP_2A6_Desert	Leopard 2A6M	Tank
+BP_2A6_Desert_Cage	Leopard 2A6M	Tank
+BP_2A6_Woodland	Leopard 2A6M	Tank
+BP_2A6_Woodland_Cage	Leopard 2A6M	Tank
+BP_Loach_CAS	Loach CAS	
+BP_Loach_CAS_Small	Loach CAS	
+BP_Loach	Loach Scout	
+BP_LynxATV	Lynx CS/VP17 ATV	Jeep
+BP_LynxATV_Logistic	Lynx CS/VP17 Logistics ATV	JeepLogistics
+BP_LynxATV_Rollcage	Lynx CS/VP17 ATV	Jeep
+BP_LynxATV_Rollcage_QJZ89	Lynx CS/VP17 ATV QJY89	Jeep
+BP_LynxATV_Rollcage_QLZ87	Lynx CS/VP17 ATV QLZ87	Jeep
+BP_M-Gator_Logistics	LUV-A1 Logistics	JeepLogistics
+BP_M-Gator_Logistics_ARID	LUV-A1 Logistics	JeepLogistics
+BP_M-Gator_Transport	LUV-A1 Transport	JeepTransport
+BP_M-Gator_Transport_ARID	LUV-A1 Transport	JeepTransport
+BP_M1064_M121_TLF	M113A2T M121 SPA	APCTracked
+BP_M1064_M121_TLF_Desert	M113A2T M121 SPA	APCTracked
+BP_M1064A3_M121	M1064A3 M121 SPA	APCTracked
+BP_M1064A3_M121_Desert	M1064A3 M121 SPA	APCTracked
+BP_M1117	M1117	Jeep
+BP_M1126	M1126 M2HB APC	APC
+BP_M1126_M240	M1126 M240 APC	APC
+BP_M1126_M240_Woodland	M1126 M240 APC	APC
+BP_M1126_Woodland	M1126 M2HB APC	APC
+BP_M1128	M1128 Mobile Gun System	Tank
+BP_M1128_Woodland	M1128 Mobile Gun System	Tank
+BP_M113A2T_Logistics_TLF	M113A2T Logistics	APCTracked
+BP_M113A2T_Logistics_TLF_Desert	M113A2T Logistics	APCTracked
+BP_M113A2T_M2_TLF	M113A2T M2 APC	APCTracked
+BP_M113A2T_M2_TLF_Desert	M113A2T M2 APC	APCTracked
+BP_M113A2T_MK19_TLF	M113A2T MK19 APC	APCTracked
+BP_M113A2T_MK19_TLF_Desert	M113A2T MK19 APC	APCTracked
+BP_M113A3_Logistics	M113A3 Logistics	APCTracked
+BP_M113A3_Logistics_Desert	M113A3 Logistics	APCTracked
+BP_M113A3_M2	M113A3 M2 APC	APCTracked
+BP_M113A3_M2_CRF	M113A3 M2 APC	APCTracked
+BP_M113A3_M2_Desert	M113A3 M2 APC	APCTracked
+BP_M113A3_M2_Desert_Cage	M113A3 M2 APC	APCTracked
+BP_M113A3_MK19	M113A3 MK19 APC	APCTracked
+BP_M113A3_MK19_Desert	M113A3 MK19 APC	APCTracked
+BP_M113A3_MK19_Desert_Cage	M113A3 MK19 APC	APCTracked
+BP_M113A3_MSV_WPMC	M113A3 MSV	APCTracked
+BP_M113A3_WPMC_M2	M113A3 M2 APC	APCTracked
+BP_M1151	M1151 M2HB	Jeep
+BP_M1151_CROWS	M1151 M2HB CROWS	Jeep
+BP_M1151_CROWS_Woodland	M1151 M2HB CROWS	Jeep
+BP_M1151_Light	M1151 M2HB	Jeep
+BP_M1151_Light_M240	M1151 M240	Jeep
+BP_M1151_Light_M240_Woodland	M1151 M240	Jeep
+BP_M1151_Light_Mk19	M1151 Mk19	Jeep
+BP_M1151_Light_Mk19_Woodland	M1151 Mk19	Jeep
+BP_M1151_Light_TOW	M1151 TOW	Jeep
+BP_M1151_Light_TOW_Woodland	M1151 TOW	Jeep
+BP_M1151_Light_Woodland	M1151 M2HB	Jeep
+BP_M1151_M240	M1151 M240	Jeep
+BP_M1151_M240_Woodland	M1151 M240	Jeep
+BP_M1151_Mk19	M1151 Mk19	Jeep
+BP_M1151_Mk19_Woodland	M1151 Mk19	Jeep
+BP_M1151_TOW	M1151 TOW	Jeep
+BP_M1151_Woodland	M1151 M2HB	Jeep
+BP_M1151_Light_TOW_Woodland_CRF	M1151 TOW	Jeep
+BP_M1151_Light_Woodland_CRF	M1151 M2HB	Jeep
+BP_M1151_GFI	M1151 M2HB	Jeep
+BP_M1151_TOW_GFI	M1151 TOW	Jeep
+BP_M1151_Technical	Shitty Technical DShK	Jeep
+BP_M1151_Technical_AGS17	Shitty Technical AGS-17	Jeep
+BP_M1151_M240_WPMC	M1151 M240	Jeep
+BP_M1151_TOW_WPMC	M1151 TOW	Jeep
+BP_M1151_WPMC	M1151 M2HB	Jeep
+BP_M1A1_USMC	M1A1 MBT	Tank
+BP_M1A1_USMC_Woodland	M1A1 MBT	Tank
+BP_M1A2	M1A2 MBT	Tank
+BP_M1A2_Woodland	M1A2 MBT	Tank
+BP_M60T	M60T MBT	Tank
+BP_M60T_Desert	M60T MBT	Tank
+BP_M60T_WPMC	M60T MBT	Tank
+BP_WPMC_Util_Black	M939 Transport Truck	TruckTransport
+BP_WPMC_Util_Black_Logi	M939 Logistics Truck	TruckLogistics
+BP_US_Util_Woodland_Logi_CRF	M939 Logistics Truck	TruckLogistics
+BP_MATV	M-ATV M2HB	Jeep
+BP_MATV_CROWS	M-ATV M2HB CROWS	Jeep
+BP_MATV_CROWS_M240	M-ATV M2HB CROWS	Jeep
+BP_MATV_CROWS_M240_Woodland	M-ATV M2HB CROWS	Jeep
+BP_MATV_CROWS_Woodland	M-ATV M2HB CROWS	Jeep
+BP_MATV_M240	M-ATV M240	Jeep
+BP_MATV_M240_Woodland	M-ATV M240	Jeep
+BP_MATV_Mk19	M-ATV Mk19	Jeep
+BP_MATV_Mk19_Woodland	M-ATV Mk19	Jeep
+BP_MATV_TOW	M-ATV TOW	JeepAntiTank
+BP_MATV_TOW_Woodland	M-ATV TOW	JeepAntiTank
+BP_MATV_Woodland	M-ATV M2HB	Jeep
+BP_MATV_Mk19_USMC	M-ATV Mk19	Jeep
+BP_MATV_Mk19_USMC_Woodland	M-ATV Mk19	Jeep
+BP_MATV_USMC	M-ATV M2HB	Jeep
+BP_MATV_USMC_CROWS	M-ATV M2HB CROWS	Jeep
+BP_MATV_USMC_CROWS_Woodland	M-ATV M2HB CROWS	Jeep
+BP_MATV_USMC_TOW	M-ATV TOW	JeepAntiTank
+BP_MATV_USMC_TOW_Woodland	M-ATV TOW	JeepAntiTank
+BP_MATV_USMC_Woodland	M-ATV M2HB	Jeep
+BP_CH178	CH-178	
+BP_MI8	MI-8MTV-5	
+BP_MI8_VDV	MI-8MTV-5	
+BP_MI8_AFU	MI-8MTV-5	
+BP_MRH90_Mag58	MRH-90	
+BP_MTLBM_6MA_GFI	MT-LBM 6MA UB-32 APC	APCTracked
+BP_MTLBM_6MA_RUS	MT-LBM 6MA APC	APCTracked
+BP_MTLBM_6MA_RUS_Desert	MT-LBM 6MA APC	APCTracked
+BP_MTLBM_6MB_MIL	MT-LBM 6MB IFV	APCTracked
+BP_MTLBM_6MB_RUS	MT-LBM 6MB IFV	APCTracked
+BP_MTLBM_6MB_RUS_Desert	MT-LBM 6MB IFV	APCTracked
+BP_MTLB_INS	MT-LB PKT	APCTracked
+BP_MTLB_LOGI_GFI	MT-LB Logistics Vehicle	APCTracked
+BP_MTLB_LOGI_IMF	MT-LB Logistics Vehicle	APCTracked
+BP_MTLB_LOGI_INS	MT-LB Logistics Vehicle	APCTracked
+BP_MTLB_LOGI_RUS	MT-LB Logistics Vehicle	APCTracked
+BP_MTLB_LOGI_RUS_Desert	MT-LB Logistics Vehicle	APCTracked
+BP_MTLB_RGF	MT-LB PKT	APCTracked
+BP_MTLB_RGF_Desert	MT-LB PKT	APCTracked
+BP_MTLB_VMK_GFI	MT-LB VMK APC	APCTracked
+BP_MTLB_VMK_MIL	MT-LB VMK APC	APCTracked
+BP_MTLB_VMK_RUS	MT-LB VMK APC	APCTracked
+BP_MTLB_VMK_RUS_Desert	MT-LB VMK APC	APCTracked
+BP_MTLB_ZU23_INS	MT-LB ZU-23 Anti Air APC	AntiAirTracked
+BP_MTLB_ZU23_MIL	MT-LB ZU-23 Anti Air APC	AntiAirTracked
+BP_MTLB_AFU	MT-LB PKT	APCTracked
+BP_MTLB_LOGI_AFU	MT-LB Logistics Vehicle	APCTracked
+BP_MTLB_ZU23_AFU	MT-LB ZU-23 Anti Air APC	AntiAirTracked
+BP_Minsk_black	Minsk Motorcycle	Motorcycle
+BP_Minsk_blue	Minsk Motorcycle	Motorcycle
+BP_Minsk_green	Minsk Motorcycle	Motorcycle
+BP_minsk	Minsk Motorcycle	Motorcycle
+BP_PARS3	PARS III IFV	IFV
+BP_PARS3_Desert	PARS III IFV	IFV
+BP_PARS3_M2	PARS III M2 RWS	APC
+BP_PARS3_M2_Desert	PARS III M2 RWS	APC
+BP_PARS3_MG3	PARS III MG3 RWS	APC
+BP_PARS3_MG3_Desert	PARS III MG3 RWS	APC
+BP_PARS3_MK19	PARS III MK19 RWS	APC
+BP_PARS3_MK19_Desert	PARS III MK19 RWS	APC
+BP_PMV_Mag58	PMV Mag58	Jeep
+BP_PMV_Mag58x3	PMV Mag58 x3	Jeep
+BP_PMV_RWS	PMV M2 RWS	Jeep
+BP_Quadbike_Desert	Quad Bike	Motorcycle
+BP_Quadbike_Woodland	Quad Bike	Motorcycle
+BP_RHIB_AGS17	RHIB AGS-17	Boat
+BP_RHIB_DSHK	RHIB DShK	Boat
+BP_RHIB_GFI_MG3	RHIB MG3	Boat
+BP_RHIB_Logistics	RHIB Logistics	Boat
+BP_RHIB_PKM	RHIB PKM	Boat
+BP_RHIB_QJY88	RHIB QJY-88	Boat
+BP_RHIB_QJZ89	RHIB QJZ-89	Boat
+BP_RHIB_RUS_NSV	RHIB NSV	Boat
+BP_RHIB_RUS_PKP	RHIB PKP	Boat
+BP_RHIB_Transport	RHIB Transport	Boat
+BP_RHIB_US_M134	RHIB M134	Boat
+BP_RHIB_US_M2	RHIB M2A1	Boat
+BP_RHIB_US_M240	RHIB M240B	Boat
+BP_RHIB_US_Mk19	RHIB Mk19	Boat
+BP_SA330	SA330	
+BP_Safir	Safir Logistics	Jeep
+BP_Safir_AGS-17	Safir AGS-17	Jeep
+BP_Safir_Kord	Safir Kord	Jeep
+BP_Safir_Kornet	Safir Kornet	Jeep
+BP_Safir_MG3	Safir MG3	Jeep
+BP_Sprut	Sprut-SDM1 MGS	Tank
+BP_Sprut_Desert	Sprut-SDM1 MGS	Tank
+BP_T62	T-62 MBT	Tank
+BP_T62_GFI	T-62 MBT	Tank
+BP_T62_MIL	T-62 MBT	Tank
+BP_T64BM2	T-64BM2 MBT	Tank
+BP_T64BM2_Cage	T-64BM2 MBT	Tank
+BP_T72A_IMF	T-72A MBT	Tank
+BP_T72S_GFI	T-72S MBT	Tank
+BP_T72B3	T-72B3 MBT	Tank
+BP_T72B3_Desert	T-72B3 MBT	Tank
+BP_T90A	T-90A MBT	Tank
+BP_T90A_Desert	T-90A MBT	Tank
+BP_TAPV	TAPV M2	Jeep
+BP_TAPV_C16	TAPV	Jeep
+BP_TAPV_C16_Desert	TAPV	Jeep
+BP_M113A3_CAF_C6	M113A3 C6 APC	APCTracked
+BP_M113A3_CAF_C6_Desert	M113A3 C6 APC	APCTracked
+BP_M113A3_CAF_M2	M113A3 M2 APC	APCTracked
+BP_M113A3_CAF_M2_Desert	M113A3 M2 APC	APCTracked
+BP_M113A3_CAF_TLAV	M113A3 TLAV APC	APCTracked
+BP_M113A3_CAF_TLAV_Desert	M113A3 TLAV APC	APCTracked
+BP_Technical_Dshk_INS	Technical DShK	Jeep
+BP_Armored_Technical2Seater_Camo_DSHK	Armored Technical DSHK	Jeep
+BP_Armored_Technical2Seater_Camo_M2	Armored Technical M2	Jeep
+BP_Armored_Technical2Seater_Camo_SPG9	Armored Technical SPG9	Jeep
+BP_Technical2Seater_AFU_Kornet	Technical Kornet	Jeep
+BP_Technical2Seater_Camo_AGS17	Technical AGS-17	Jeep
+BP_Technical2Seater_Camo_DSHK	Technical DSHK	Jeep
+BP_Technical2Seater_Camo_Kornet	Technical Kornet	Jeep
+BP_Technical2Seater_Camo_M2	Technical M2	Jeep
+BP_Technical2Seater_Camo_SPG9	Technical SPG9	Jeep
+BP_Technical2Seater_Camo_UB32	Technical UB-32	Jeep
+BP_Technical2Seater_Camo_ZU23	Technical ZU-23	Jeep
+BP_Technical2Seater_Generic	Technical DShK	Jeep
+BP_Technical2Seater_White_AGS17	Technical AGS-17	Jeep
+BP_Technical2Seater_White_BMP1	Technical BMP-1	Jeep
+BP_Technical2Seater_White_Dshk	Technical DShK	Jeep
+BP_Technical2Seater_White_Kornet	Technical Kornet	Jeep
+BP_Technical2Seater_White_M2	Technical M2	Jeep
+BP_Technical2Seater_White_Mortar	Technical M1937 Mortar	Jeep
+BP_Technical2Seater_White_SPG9	Technical SPG9	Jeep
+BP_Technical2Seater_White_UB32	Technical UB-32	Jeep
+BP_Technical2Seater_White_ZU23	Technical ZU-23	Jeep
+BP_Technical2Seater_M134_Black	Technical M134 Minigun	Jeep
+BP_Technical2Seater_M134_Grey	Technical M134 Minigun	Jeep
+BP_Technical2Seater_M134_Tan	Technical M134 Minigun	Jeep
+BP_Technical2Seater_M2_Black	Technical M2	Jeep
+BP_Technical2Seater_M2_Grey	Technical M2	Jeep
+BP_Technical2Seater_M2_Tan	Technical M2	Jeep
+BP_Technical2Seater_Mortar_Black	Technical Mortar	Jeep
+BP_Technical2Seater_Mortar_Grey	Technical Mortar	Jeep
+BP_Technical2Seater_Mortar_Tan	Technical Mortar	Jeep
+BP_Armored_Technical4Seater_Logi_Camo	Armored Technical Logistics	Jeep
+BP_Armored_Technical4Seater_Transport_Camo	Armored Technical Transport	Jeep
+BP_Technical4Seater_Generic	Technical Logistics	Jeep
+BP_Technical4Seater_Logi	Technical Logistics	Jeep
+BP_Technical4Seater_Logi_Camo	Technical Logistics	Jeep
+BP_Technical4Seater_Transport	Technical Transport	Jeep
+BP_Technical4Seater_Transport_Camo	Technical Transport	Jeep
+BP_Technical4Seater_Logi_Black	Technical Logistics	Jeep
+BP_Technical4Seater_Logi_Grey	Technical Logistics	Jeep
+BP_Technical4Seater_Logi_Tan	Technical Logistics	Jeep
+BP_Technical4Seater_M134_Black	Technical M134 Minigun	Jeep
+BP_Technical4Seater_M134_Grey	Technical M134 Minigun	Jeep
+BP_Technical4Seater_M134_Tan	Technical M134 Minigun	Jeep
+BP_Technical4Seater_Transport_Black	Pickup Truck	Jeep
+BP_Technical4Seater_Transport_Grey	Pickup Truck	Jeep
+BP_Technical4Seater_Transport_Tan	Pickup Truck	Jeep
+BP_Armored_Technical2Seater_Camo_AGS17	Armored Technical AGS-17	Jeep
+BP_Armored_Technical2Seater_White_AGS17	Armored Technical AGS-17	Jeep
+BP_Technical_Dshk_INS_Armoured	Armored Technical DShK	Jeep
+BP_Technical_SPG9_INS_Armoured	Armored Technical SPG-9	JeepAntiTank
+BP_Technical2Seater_Camo_M2_CRF	Technical M2	Jeep
+BP_Technical4Seater_Logi_Camo_CRF	Technical Logistics	Jeep
+BP_Technical4Seater_Transport_CRF	Technical Transport	Jeep
+BP_Tigr	Tigr-M Kord Open-Top	Jeep
+BP_Tigr_AGS17	Tigr-M AGS17 Open-Top	Jeep
+BP_Tigr_AGS17_Desert	Tigr-M AGS17 Open-Top	Jeep
+BP_Tigr_Desert	Tigr-M Kord Open-Top	Jeep
+BP_Tigr_MIL	Tigr-M Kord Open-Top	Jeep
+BP_Tigr_RWS	Tigr-M Kord RWS	Jeep
+BP_Tigr_RWS_Desert	Tigr-M Kord RWS	Jeep
+BP_UH1H	UH-1H	
+BP_UH1H_GFI	UH-1H	
+BP_UH1Y	UH-1Y	
+BP_UH60	UH-60M	
+BP_UH60_TLF_PKM	UH-60M	
+BP_US_Util_Desert	M939 Transport Truck	TruckTransport
+BP_US_Util_Desert_Logi	M939 Logistics Truck	TruckLogistics
+BP_US_Util_USMC_Desert	M939 Transport Truck	TruckTransport
+BP_US_Util_USMC_Desert_Logi	M939 Logistics Truck	TruckLogistics
+BP_US_Util_USMC_Woodland	M939 Transport Truck	TruckTransport
+BP_US_Util_USMC_Woodland_Logi	M939 Logistics Truck	TruckLogistics
+BP_US_Util_Woodland	M939 Transport Truck	TruckTransport
+BP_US_Util_Woodland_Logi	M939 Logistics Truck	TruckLogistics
+BP_Armored_Ural_375_Logi_MIL	Armored Ural 375 Logistics Truck	TruckLogistics
+BP_Armored_Ural_375_MIL	Armored Ural 375 Transport Truck	TruckTransport
+BP_Ural_375	Ural 375 Transport Truck	TruckTransport
+BP_Ural_375_INS	Ural 375 Transport Truck	TruckTransport
+BP_Ural_375_Logi_INS	Ural 375 Logistics Truck	TruckLogistics
+BP_Ural_375_Logi_MIL	Ural 375 Logistics Truck	TruckLogistics
+BP_Ural_375_MIL	Ural 375 Transport Truck	TruckTransport
+BP_Ural_375_ZU23	ZU-23 Anti-Air Truck	TruckAntiAir
+BP_Ural_375_ZU23_MIL	ZU-23 Anti-Air Truck	TruckAntiAir
+BP_BM21Grad_IMF	BM-21 Grad	TruckTransport
+BP_BM21Grad_MEI	BM-21 Grad	TruckTransport
+BP_Ural_4320	Ural 4320 Transport Truck	TruckTransport
+BP_Ural_4320_GFI	Ural 4320 Transport Truck	TruckTransport
+BP_Ural_4320_logi	Ural 4320 Logistics Truck	TruckLogistics
+BP_Ural_4320_logi_GFI	Ural 4320 Logistics Truck	TruckLogistics
+BP_WZ551A	ZSL-92 IFV	IFV
+BP_WZ551A_Desert	ZSL-92 IFV	IFV
+BP_WZ551B	ZSL-92A APC	APC
+BP_WZ551B_Desert	ZSL-92A APC	APC
+BP_WZ551B_QLZ-87	ZSL-92A APC QLZ87	APC
+BP_WZ551B_QLZ-87_Desert	ZSL-92A APC QLZ87	APC
+BP_Z8G	Z-8G	
+BP_Z8J	Z-8J	
+BP_Z9A	Z-9A	
+BP_ZBD04A	ZBD04A IFV	IFVTracked
+BP_ZBD04A_Desert	ZBD04A IFV	IFVTracked
+BP_ZBD05	ZBD05 IFV	IFVTracked
+BP_ZBD05_HJ73C	ZBD05 HJ73C IFV	IFVTracked
+BP_ZBD05_HJ73C_Woodland	ZBD05 HJ73C IFV	IFVTracked
+BP_ZBD05_Woodland	ZBD05 IFV	IFVTracked
+BP_ZSD05_Logi	ZSD05 Logistics	IFVTracked
+BP_ZSD05_Logi_Woodland	ZSD05 Logistics	IFVTracked
+BP_ZSD05_Parent	ZBD05 IFV	IFVTracked
+BP_ZSD05_QJZ-89	ZSD05 APC	IFVTracked
+BP_ZSD05_QJZ-89_Woodland	ZSD05 APC	IFVTracked
+BP_ZBL08	ZBL08 IFV	IFV
+BP_ZBL08_Desert	ZBL08 IFV	IFV
+BP_ZBL08_HJ73C	ZBL08 IFV HJ73C	IFV
+BP_ZBL08_HJ73C_Desert	ZBL08 IFV HJ73C	IFV
+BP_ZBL08_HJ73C_Naval	ZBL08 HJ73C IFV	IFV
+BP_ZSL10_QJZ-89	ZSL10 APC	APC
+BP_ZSL10_QJZ-89_Desert	ZSL10 APC	APC
+BP_ZSL10_QJZ-89_Naval	ZSL10 APC	APC
+BP_ZSL10_QLZ-87	ZSL10 APC QLZ87	APC
+BP_ZSD89	ZSD-89 AFV	IFVTracked
+BP_ZSD89II	ZSD-89-II IFV	IFVTracked
+BP_ZSD89II_Desert	ZSD-89-II IFV	IFVTracked
+BP_ZSD89_Desert	ZSD-89 AFV	IFVTracked
+BP_ZSD89_QLZ-87	ZSD-89 AFV	IFVTracked
+BP_ZSD89_QLZ-87_Desert	ZSD-89 AFV	IFVTracked
+BP_ZTD05	ZTD05 MGS	IFVTracked
+BP_ZTD05_WoodLand	ZTD05 MGS	IFVTracked
+BP_ZTZ99	ZTZ99A MBT	Tank
+BP_ZTZ99_Desert_wCage	ZTZ99A MBT	Tank
+BP_ZTZ99_wCage	ZTZ99A MBT	Tank

@@ -77,6 +77,21 @@ const CATALOG_VEHICLES: [string, string][] = [
   ['BP_Technical2Seater_Camo_DSHK', 'Technical_DShK'], // Technical DSHK
 ];
 
+// The pawn a gunner sits in: the turret blueprint of a hull of the table, paired by the one rule of
+// vehicle_blueprints.py (the `turret` token removed; the result is a hull of the table).
+const TURRET_PAWNS: [string, string][] = [
+  ['BP_M1A2_Turret', 'M1A2'],
+  ['BP_M1A2_Turret_Woodland', 'M1A2'], // shown in docs/components/workers/log-ingest/flows.md
+  ['BP_M1A2_Turret_Woodland_C_2147403105', 'M1A2'], // as the log prints it
+  ['bp_m1a2_turret_woodland', 'M1A2'],
+  ['BP_BFV_Turret_Woodland', 'M2A3'], // the hull is "M2A3 IFV"
+  ['BP_LAV2_Coyote_Turret', 'Coyote'],
+  ['BP_T72B3_Turret_Desert', 'T72B3'],
+  ['BP_BMP2_GFI_Turret', 'BMP2'], // the token is not in the same place in every name
+  ['BP_BTR80_RUS_turret_Desert', 'BTR80'], // the token is lower case in the client
+  ['BP_RHIB_Turret_PKM', 'RHIB'],
+];
+
 // Blueprints of the same build that are another vehicle than the catalog row their name starts with.
 const OTHER_VEHICLES = [
   'BP_BMP1_INS_ZU23', // BMP-1 ZU-23 Anti Air APC, not the IFV
@@ -97,6 +112,29 @@ const OTHER_VEHICLES = [
   'BP_AAVP7A1',
   'BP_BTR4_AFU',
   'BP_Generic_Helicopter',
+  'BP_MATV_CROWS_M240', // "M-ATV M2HB CROWS" by inheritance, the weapon is the M240
+  'BP_MATV_CROWS_M240_Woodland',
+];
+
+// Turret and seat pawns that must stay unresolved: no hull of the table is left when the token goes,
+// or the name has another shape. A wrong vehicle would be worse than none.
+const UNPAIRED_PAWNS = [
+  'BP_M1A2_Loaders_Turret', // loader's gun: the token is there, the result is no hull
+  'BP_M1A2_Loaders_Turret_Woodland',
+  'BP_M1A2_Driver', // a seat blueprint the table has no rule for
+  'BP_CROWS_Turret', // remote weapon station of the M-ATV: BP_CROWS is no hull
+  'BP_CROWS_Turret_M240',
+  'BP_LAV25_Pintle_Turret_Woodland', // BP_LAV25_Pintle_Woodland is no hull
+  'BP_BTR82A_turret', // the hull is BP_BTR82A_RUS
+  'BP_FV510_CTAS40_Turret', // another weapon fit
+  'BP_BMP1_Turret_Technical', // a technical, not the BMP-1
+  'BP_Technical_Turret', // a hull the catalog has no row for
+  'BP_BMP3M_BowTurret_Left', // BowTurret is another token
+  'BP_ACV15_OpenTurret_M2_Turret',
+  'BP_M1A2_Turret_Turret', // two tokens: not a shape the rule reads
+  'BP_Turret', // nothing left
+  'BP_M1A2Turret',
+  'BP_BMP1_INS_ZU23_Turret', // BP_BMP1_INS_ZU23 is not a hull of the table
 ];
 
 describe('resolveCatalogAssetId', () => {
@@ -105,6 +143,14 @@ describe('resolveCatalogAssetId', () => {
   });
 
   it.each(OTHER_VEHICLES)('%s is not a catalog vehicle', (rawId) => {
+    expect(resolveCatalogAssetId(rawId, CATALOG)).toBeNull();
+  });
+
+  it.each(TURRET_PAWNS)('turret pawn %s -> %s', (rawId, expected) => {
+    expect(resolveCatalogAssetId(rawId, CATALOG)).toBe(expected);
+  });
+
+  it.each(UNPAIRED_PAWNS)('%s stays unresolved', (rawId) => {
     expect(resolveCatalogAssetId(rawId, CATALOG)).toBeNull();
   });
 
@@ -150,7 +196,15 @@ describe('canonicalVehicleAssetId', () => {
     expect(canonicalVehicleAssetId('BP_BFV_Woodland')).toBe('M2A3');
   });
 
+  it('stores a turret pawn under the catalog id of its hull', () => {
+    expect(canonicalVehicleAssetId('BP_M1A2_Turret_Woodland')).toBe('M1A2');
+    expect(canonicalVehicleAssetId('BP_M1A2_Turret_Woodland')).toBe(
+      canonicalVehicleAssetId('BP_M1A2_Woodland'),
+    );
+  });
+
   it('keeps every other id as it is', () => {
+    expect(canonicalVehicleAssetId('BP_M1A2_Loaders_Turret')).toBe('BP_M1A2_Loaders_Turret');
     expect(canonicalVehicleAssetId('BP_BMP1_INS_ZU23')).toBe('BP_BMP1_INS_ZU23');
     expect(canonicalVehicleAssetId('BTR80')).toBe('BTR80');
     expect(canonicalVehicleAssetId('bp_btr80_rus')).toBe('bp_btr80_rus');
@@ -172,6 +226,20 @@ describe('VEHICLE_BLUEPRINT_CATALOG_IDS', () => {
       expect(blueprintClass).toBe(
         blueprintClass.replace(INSTANCE_SUFFIX, '').replace(GENERATED_CLASS_SUFFIX, ''),
       );
+    }
+  });
+
+  it('gives every turret entry the id of the hull that remains when its turret token goes', () => {
+    const turrets = entries.filter(([blueprintClass]) =>
+      blueprintClass.split('_').some((token) => token.toLowerCase() === 'turret'),
+    );
+    expect(turrets.length).toBeGreaterThan(0);
+    for (const [turretClass, catalogId] of turrets) {
+      const hullClass = turretClass
+        .split('_')
+        .filter((token) => token.toLowerCase() !== 'turret')
+        .join('_');
+      expect(VEHICLE_BLUEPRINT_CATALOG_IDS[hullClass], turretClass).toBe(catalogId);
     }
   });
 
