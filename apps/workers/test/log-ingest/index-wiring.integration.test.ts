@@ -338,11 +338,15 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
     );
   });
 
-  describe('parser.line_family canary (#181)', () => {
+  describe('parser.line_family canary (#181, #193)', () => {
     const ids = `(Online IDs: EOS: ${eos} steam: ${steam})`;
     const seatLine = `[2026.09.27-11.16.01:883][252]LogSquadTrace: [DedicatedServer]OnPossess(): PC=Alice ${ids} Entered Vehicle Pawn=BP_MI8_C_2146067116 (Asset Name = BP_MI8_C) FullPath=BP_MI8_C /Game/x:PersistentLevel.BP_MI8_C_2146067116 Seat Number=0`;
+    const exitLine = `[2026.09.27-11.16.04:883][255]LogSquadTrace: [DedicatedServer]OnUnPossess(): PC=Alice ${ids} Exited Vehicle Pawn=Alice (Asset Name=BP_MI8_C) FullPath=BP_MI8_C /Game/x:PersistentLevel.BP_MI8_C_2146067116 Seat Number=0`;
     const movedSeatLine = `[2026.09.27-11.16.02:883][253]LogSquadTrace: [DedicatedServer]OnPossess(): PC=Alice ${ids} Entered Vehicle Pawn=BP_M60T_Turret_Desert_C_1 (Vehicle = BP_M60T_Desert_C) FullPath=BP_M60T_Desert_C /Game/x:PersistentLevel.BP_M60T_Turret_Desert_C_1 Seat Number=1`;
+    const brokenEnterLine = seatLine.replace('(Asset Name = BP_MI8_C)', '(Blueprint = BP_MI8_C)');
     const soldierPossess = `[2026.09.27-11.16.03:883][254]LogSquadTrace: [DedicatedServer]ASQPlayerController::OnPossess(): PC=Alice ${ids} Pawn=BP_Soldier_RU_Rifleman_C_2146068204 FullPath=BP_Soldier_RU_Rifleman_C /Game/x:PersistentLevel.BP_Soldier_RU_Rifleman_C_2146068204`;
+    const crewedHealthLine = `[2026.09.27-11.16.05:883][256]LogSquadTrace: [DedicatedServer]TraceAndMessageClient(): Pilot Name: 960.00 damage taken by causer BP_Hydra70_Proj2_C_2147383921 instigator (Online Ids: Alice) EOS: ${eos} steam: ${steam} health remaining -130.00`;
+    const movedTakeDamageLine = `[2026.09.27-11.16.05:883][256]LogSquadTrace: [DedicatedServer]TraceAndMessageClient(): SQVehicleSeatX::TakeDamage[PointDamage] BP_MI8_C_2146067116 for 960.000000 damage (type=BP_BasicHeatDamageType_C)`;
 
     const lineFamilyEvents = () =>
       harness.diagEmit.mock.calls
@@ -350,48 +354,66 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
         .filter((entry) => entry.kind === 'parser.line_family');
 
     // The ingestor and its canary live for the whole file, so each test counts the events it adds.
-    const nextEvent = async (before: number) => {
+    const nextEvents = async (before: number, count = 1) => {
       const events = await waitFor(
         async () => lineFamilyEvents(),
-        (all) => all.length === before + 1,
+        (all) => all.length === before + count,
       );
-      return events[before];
+      return events.slice(before);
     };
 
     it('reports a window of seat lines, and warns when a moved Asset Name format leaves them unread', async () => {
       const before = lineFamilyEvents().length;
-      for (let i = 0; i < 50; i += 1) feed(movedSeatLine);
+      for (let i = 0; i < 25; i += 1) feed(movedSeatLine);
 
-      expect(await nextEvent(before)).toMatchObject({
-        serverId: liveId,
-        severity: 'warn',
-        payload: { family: 'vehicle_seat', seen: 50, matched: 0 },
-      });
+      expect(await nextEvents(before)).toMatchObject([
+        {
+          serverId: liveId,
+          severity: 'warn',
+          payload: { family: 'vehicle_seat_enter', seen: 25, matched: 0 },
+        },
+      ]);
     });
 
     it('is not blinded by the soldier possess lines around moved seat lines', async () => {
       const before = lineFamilyEvents().length;
-      for (let i = 0; i < 500; i += 1) feed(i % 10 === 0 ? movedSeatLine : soldierPossess);
+      for (let i = 0; i < 250; i += 1) feed(i % 10 === 0 ? movedSeatLine : soldierPossess);
 
-      expect(await nextEvent(before)).toMatchObject({
-        severity: 'warn',
-        payload: { family: 'vehicle_seat', seen: 50, matched: 0 },
-      });
+      expect(await nextEvents(before)).toMatchObject([
+        { severity: 'warn', payload: { family: 'vehicle_seat_enter', seen: 25, matched: 0 } },
+      ]);
+    });
+
+    it('warns about Enter lines that break alone beside healthy Exit lines', async () => {
+      const before = lineFamilyEvents().length;
+      for (let i = 0; i < 50; i += 1) feed(i % 2 === 0 ? brokenEnterLine : exitLine);
+
+      expect(await nextEvents(before, 2)).toMatchObject([
+        { severity: 'warn', payload: { family: 'vehicle_seat_enter', seen: 25, matched: 0 } },
+        { severity: 'info', payload: { family: 'vehicle_seat_exit', seen: 25, matched: 25 } },
+      ]);
+    });
+
+    it('warns when crewed vehicles are hit but their TakeDamage line moved', async () => {
+      const before = lineFamilyEvents().length;
+      for (let i = 0; i < 50; i += 1) feed(i % 2 === 0 ? movedTakeDamageLine : crewedHealthLine);
+
+      expect(await nextEvents(before)).toMatchObject([
+        { severity: 'warn', payload: { family: 'vehicle_crewed_hit', seen: 50, matched: 0 } },
+      ]);
     });
 
     it('reports a partly read window at info and stays silent about a healthy one after the first', async () => {
       const before = lineFamilyEvents().length;
-      for (let i = 0; i < 50; i += 1) feed(i % 5 === 0 ? movedSeatLine : seatLine);
-      expect(await nextEvent(before)).toMatchObject({
-        severity: 'info',
-        payload: { family: 'vehicle_seat', seen: 50, matched: 40 },
-      });
+      for (let i = 0; i < 25; i += 1) feed(i % 5 === 0 ? movedSeatLine : seatLine);
+      expect(await nextEvents(before)).toMatchObject([
+        { severity: 'info', payload: { family: 'vehicle_seat_enter', seen: 25, matched: 20 } },
+      ]);
 
-      for (let i = 0; i < 50; i += 1) feed(seatLine);
-      expect(await nextEvent(before + 1)).toMatchObject({
-        severity: 'info',
-        payload: { family: 'vehicle_seat', seen: 50, matched: 50 },
-      });
+      for (let i = 0; i < 25; i += 1) feed(seatLine);
+      expect(await nextEvents(before + 1)).toMatchObject([
+        { severity: 'info', payload: { family: 'vehicle_seat_enter', seen: 25, matched: 25 } },
+      ]);
 
       for (let i = 0; i < 100; i += 1) feed(seatLine);
       await new Promise((resolve) => setTimeout(resolve, 100));

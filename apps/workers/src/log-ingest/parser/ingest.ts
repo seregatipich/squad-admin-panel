@@ -6,7 +6,8 @@ import {
   type CombatIdentity,
   type CombatRecordCommand,
   identityKey,
-  isVehicleSeatLine,
+  isEnteredVehicleLine,
+  isExitedVehicleLine,
   type ParsedPossess,
   parseCombat,
   parsePossess,
@@ -16,14 +17,15 @@ import {
   LineFamilyCanary,
   type LineFamilyReport,
   looksLikePossessLine,
-  looksLikeVehicleHealthLine,
-  looksLikeVehicleSeatLine,
+  looksLikeVehicleEnterLine,
+  looksLikeVehicleExitLine,
 } from './line-families.js';
 import { MatchAssembler, type MatchCommand, parseNewGame, parseRoundTickets } from './match.js';
 import {
   BEACON_BIND,
   detectSquadFatal,
   isBenignNoise,
+  type LogLine,
   MATCH_STATE_CHANGED,
   ORDERLY_EXIT_CODES,
   PLAYER_DISCONNECT,
@@ -34,7 +36,7 @@ import {
   SERVER_EXIT_CODE,
 } from './patterns.js';
 import { type ParsedReport, parseReportFromLogLine } from './report.js';
-import { isVehicleHealthLine, VehicleDestroyDetector } from './vehicle-health.js';
+import { VehicleDestroyDetector } from './vehicle-health.js';
 import { WoundTracker } from './wounds.js';
 
 const LOG_EVENT_NAMESPACE = '5f4df020-f9ac-5e7d-a813-bec3e6eb3b42';
@@ -66,14 +68,26 @@ export interface SquadFatalReport {
 interface OccupiedSeat {
   vehicle: string;
   seat: string | null;
-  seatInstance: string | null;
+  seatActor: string | null;
 }
 
-/** True when an exit line names the seat of the stay: same hull and seat number, and the same vehicle instance when both lines carry one. */
+const ACTOR_NAME = /^(?<actorClass>.+)_C_(?<instance>\d+)$/;
+
+/**
+ * True when an exit line names the seat of the stay: the same hull and seat number and, when both lines
+ * name an actor of the same class, the same instance of it. The turret and the hull of one vehicle are
+ * different actors with different instance numbers, so lines that name different classes cannot tell
+ * two vehicles apart and are not compared: the exit is honoured, the safe side, since a stay that
+ * outlived its exit would credit later kills to the vehicle until the soldier possess that follows an
+ * exit. Unverified: that a seat's enter and exit lines name the same actor class; no capture shows both
+ * lines of one seat.
+ */
 function isSameSeat(held: OccupiedSeat, exit: ParsedPossess): boolean {
   if (held.seat !== exit.seat) return false;
-  if (held.seatInstance === null || exit.seatInstance === null) return true;
-  return held.seatInstance === exit.seatInstance;
+  const heldActor = held.seatActor ? ACTOR_NAME.exec(held.seatActor)?.groups : undefined;
+  const exitActor = exit.seatActor ? ACTOR_NAME.exec(exit.seatActor)?.groups : undefined;
+  if (!heldActor || !exitActor || heldActor.actorClass !== exitActor.actorClass) return true;
+  return heldActor.instance === exitActor.instance;
 }
 
 /** One instance per Squad server under observation. */
@@ -100,7 +114,7 @@ export class LogIngestor {
   private readonly occupiedVehicleByPlayer = new Map<string, OccupiedSeat>();
   private readonly lineFamilies: LineFamilyCanary | null;
   private readonly wounds = new WoundTracker();
-  private readonly vehicleDestroy = new VehicleDestroyDetector();
+  private readonly vehicleDestroy: VehicleDestroyDetector;
   // Squad prints every `Match State Changed` line twice, under LogGameMode and
   // under LogGameState a few milliseconds apart (squad v10.3.1 capture, see
   // patterns.test.ts), so a transition is applied only when it changes the state.
@@ -118,8 +132,10 @@ export class LogIngestor {
     onChat?: ((chat: ParsedChat) => void) | undefined;
     onCombat?: ((command: CombatRecordCommand) => void) | undefined;
     onVehicle?: ((command: VehicleRecordCommand) => void) | undefined;
-    /** Receives the seen-versus-matched counts of the possess and vehicle health lines, see `LineFamilyCanary`. */
+    /** Receives the seen-versus-matched counts of the possess, seat and vehicle health lines, see `LineFamilyCanary`. */
     onLineFamily?: ((report: LineFamilyReport) => void) | undefined;
+    /** Clock of the canary's once-an-hour report of a healthy window, in epoch milliseconds; `Date.now` by default. */
+    now?: (() => number) | undefined;
   }) {
     this.serverId = params.serverId;
     this.beaconPort = params.beaconPort;
@@ -132,7 +148,13 @@ export class LogIngestor {
     this.onChat = params.onChat;
     this.onCombat = params.onCombat;
     this.onVehicle = params.onVehicle;
-    this.lineFamilies = params.onLineFamily ? new LineFamilyCanary(params.onLineFamily) : null;
+    this.lineFamilies = params.onLineFamily
+      ? new LineFamilyCanary(params.onLineFamily, undefined, params.now)
+      : null;
+    const lineFamilies = this.lineFamilies;
+    this.vehicleDestroy = new VehicleDestroyDetector(
+      lineFamilies ? (family, matched) => lineFamilies.record(family, matched) : null,
+    );
   }
 
   ingest(line: string): EventEnvelope[] {
@@ -373,15 +395,7 @@ export class LogIngestor {
     if (!parsed) return;
 
     const possess = parsePossess(parsed);
-    if (this.lineFamilies) {
-      if (looksLikeVehicleSeatLine(parsed)) {
-        this.lineFamilies.record('vehicle_seat', isVehicleSeatLine(parsed));
-      } else if (looksLikePossessLine(parsed))
-        this.lineFamilies.record('possess', possess !== null);
-      else if (looksLikeVehicleHealthLine(parsed)) {
-        this.lineFamilies.record('vehicle_health', isVehicleHealthLine(parsed));
-      }
-    }
+    this.countPossessLine(parsed, possess);
     if (possess) {
       this.updateOccupiedVehicle(possess);
       return;
@@ -414,13 +428,25 @@ export class LogIngestor {
     }
   }
 
+  /** Feeds the seat and possess families of the canary; the health families are fed by `vehicleDestroy`. */
+  private countPossessLine(parsed: LogLine, possess: ParsedPossess | null): void {
+    if (!this.lineFamilies) return;
+    if (looksLikeVehicleEnterLine(parsed)) {
+      this.lineFamilies.record('vehicle_seat_enter', isEnteredVehicleLine(parsed));
+    } else if (looksLikeVehicleExitLine(parsed)) {
+      this.lineFamilies.record('vehicle_seat_exit', isExitedVehicleLine(parsed));
+    } else if (looksLikePossessLine(parsed)) {
+      this.lineFamilies.record('possess', possess !== null);
+    }
+  }
+
   private updateOccupiedVehicle(possess: ParsedPossess): void {
     const key = identityKey(possess.identity);
     if (possess.vehicle) {
       this.occupiedVehicleByPlayer.set(key, {
         vehicle: possess.vehicle,
         seat: possess.seat,
-        seatInstance: possess.seatInstance,
+        seatActor: possess.seatActor,
       });
       return;
     }

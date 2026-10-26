@@ -77,11 +77,12 @@ export interface ParsedPossess {
    */
   seat: string | null;
   /**
-   * The actor instance number at the end of the line's `FullPath` (`2147476046` for
-   * `...PersistentLevel.BP_M60T_Turret_Desert_C_2147476046`), `null` when the line has none. It tells
-   * two vehicles of one type apart, which `seat` cannot.
+   * The actor at the end of the line's `FullPath` (`BP_M60T_Turret_Desert_C_2147476046` for
+   * `...PersistentLevel.BP_M60T_Turret_Desert_C_2147476046`), `null` when the line has none. Its
+   * instance number tells two vehicles of one type apart, which `seat` cannot; the turret and the hull
+   * of one vehicle are different actors, so two actors of different classes cannot be compared.
    */
-  seatInstance: string | null;
+  seatActor: string | null;
 }
 
 const COMBAT_IDS = /EOS:\s*(?<eos>[0-9a-f]{32})(?:\s+steam:\s*(?<steam>\d{17}))?/i;
@@ -123,8 +124,8 @@ const EXITED_VEHICLE =
   /^(?:\[DedicatedServer\](?:ASQPlayerController::)?)?OnUnPossess\(\): PC=(?<name>.+?) \(Online IDs:(?<ids>[^)]*)\)\s*Exited Vehicle\s+Pawn=.+? \(Asset Name\s*=\s*(?<asset>[^)\s]+)\)(?:.*? Seat Number=(?<seat>\d+))?/;
 
 // Fallback for a seat line whose `Asset Name` is missing or moved: the vehicle becomes the pawn class (the
-// turret actor on a turret seat), which the catalog does not know. `isVehicleSeatLine` is false for such a
-// line, so the canary counts it as unread.
+// turret actor on a turret seat), which the catalog does not know. `isEnteredVehicleLine` is false for such
+// a line, so the canary counts it as unread.
 const POSSESS =
   /^(?:\[DedicatedServer\](?:ASQPlayerController::)?)?OnPossess\(\): PC=(?<name>.+?) \(Online IDs:(?<ids>[^)]*)\)\s*(?:Entered Vehicle\s+)?Pawn=(?<pawn>[A-Za-z0-9_.-]+?)(?:_C)?(?:_\d+)?(?:\s.*)?$/;
 
@@ -274,7 +275,7 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
       identity: buildIdentity(entered.groups.name ?? '', entered.groups.ids),
       vehicle: hull,
       seat: seatKey(hull, entered.groups.seat),
-      seatInstance: seatInstanceOf(parsed.message),
+      seatActor: seatActorOf(parsed.message),
     };
   }
   const exited = EXITED_VEHICLE.exec(parsed.message);
@@ -283,7 +284,7 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
       identity: buildIdentity(exited.groups.name ?? '', exited.groups.ids),
       vehicle: null,
       seat: seatKey(hullBlueprint(exited.groups.asset ?? ''), exited.groups.seat),
-      seatInstance: seatInstanceOf(parsed.message),
+      seatActor: seatActorOf(parsed.message),
     };
   }
   const enter = POSSESS.exec(parsed.message);
@@ -294,7 +295,7 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
       identity: buildIdentity(enter.groups.name ?? '', enter.groups.ids),
       vehicle: isSoldier || !pawn ? null : pawn,
       seat: null,
-      seatInstance: null,
+      seatActor: null,
     };
   }
   const leave = UNPOSSESS.exec(parsed.message);
@@ -303,41 +304,54 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
       identity: buildIdentity(leave.groups.name ?? '', leave.groups.ids),
       vehicle: null,
       seat: null,
-      seatInstance: null,
+      seatActor: null,
     };
   }
   return null;
 }
 
 /**
- * True when the `Entered Vehicle` / `Exited Vehicle` rules (the ones that read the `Asset Name`) read
- * the line. A seat line that only the fallback `POSSESS` rule reads is not counted: it yields the seat
- * pawn instead of the hull.
+ * True when the `Entered Vehicle` rule reads the line completely for the canary: the hull from the
+ * `Asset Name` and the seat from `Seat Number`. A line only the fallback `POSSESS` rule reads yields the
+ * seat pawn instead of the hull, and one without the seat number cannot be told from a seat change
+ * (the vehicle is still stored, the seat is `null`); both count as unread.
  */
-export function isVehicleSeatLine(parsed: LogLine): boolean {
+export function isEnteredVehicleLine(parsed: LogLine): boolean {
+  return readsSeatLine(parsed, ENTERED_VEHICLE);
+}
+
+/** True when the `Exited Vehicle` rule reads the line completely for the canary, see {@link isEnteredVehicleLine}. */
+export function isExitedVehicleLine(parsed: LogLine): boolean {
+  return readsSeatLine(parsed, EXITED_VEHICLE);
+}
+
+function readsSeatLine(parsed: LogLine, rule: RegExp): boolean {
   if (parsed.category !== COMBAT_DAMAGE_CATEGORY && parsed.category !== COMBAT_TRACE_CATEGORY) {
     return false;
   }
-  return ENTERED_VEHICLE.test(parsed.message) || EXITED_VEHICLE.test(parsed.message);
+  return rule.exec(parsed.message)?.groups?.seat !== undefined;
 }
 
 /**
- * `BP_UH60_TLF_PKM_C` -> `BP_UH60_TLF_PKM`: the blueprint name as the client export lists it. A `_Turret`
- * token is dropped too, so a turret blueprint (`BP_M60T_Turret_Desert`) reads as its hull
- * (`BP_M60T_Desert`) should the game name the turret in the `Asset Name`; a hull name is unchanged.
+ * `BP_UH60_TLF_PKM_C` -> `BP_UH60_TLF_PKM`: the blueprint name as the client export lists it. The first
+ * `_Turret` token is dropped too (never the whole name), so a turret blueprint (`BP_M60T_Turret_Desert`)
+ * reads as its hull (`BP_M60T_Desert`) should the game name the turret in the `Asset Name`; a hull name is
+ * unchanged. Hypothesis from two examples, not a table: no capture shows a turret seat's `Asset Name`.
  */
 function hullBlueprint(assetName: string): string {
-  return assetName.replace(/_C$/, '').replace(/_Turret(?=_|$)/g, '');
+  const blueprint = assetName.replace(/_C$/, '');
+  const hull = blueprint.replace(/_Turret(?=_|$)/, '');
+  return hull === '' ? blueprint : hull;
 }
 
 function seatKey(hull: string, seatNumber: string | undefined): string | null {
   return seatNumber === undefined ? null : `${hull}#${seatNumber}`;
 }
 
-const SEAT_ACTOR_INSTANCE = / FullPath=\S+ \S+?:PersistentLevel\.\S+?_C_(?<instance>\d+)(?:\s|$)/;
+const SEAT_ACTOR = / FullPath=\S+ \S+?:PersistentLevel\.(?<actor>\S+?_C_\d+)(?:\s|$)/;
 
-function seatInstanceOf(message: string): string | null {
-  return SEAT_ACTOR_INSTANCE.exec(message)?.groups?.instance ?? null;
+function seatActorOf(message: string): string | null {
+  return SEAT_ACTOR.exec(message)?.groups?.actor ?? null;
 }
 
 export function identityKey(identity: CombatIdentity): string {
