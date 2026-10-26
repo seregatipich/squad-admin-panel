@@ -43,8 +43,8 @@ function classes(...parts: Array<string | false | null | undefined>): string {
 }
 
 /**
- * Оболочка таблицы: горизонтально прокручиваемая область вокруг `<table>` во всю
- * ширину, набранной базовым кеглем 13px.
+ * Оболочка таблицы во всю ширину, набранной базовым кеглем 13px. На телефоне обёртка
+ * прокручивается вбок, чтобы таблица с `min-w-[…]` не делала страницу шире экрана.
  *
  * Это тонкие обёртки над нативными элементами, а не декларативный `<DataTable columns={…} />`: у каждой из десятков
  * таблиц своя отрисовка ячеек, строки-ссылки и массовая выборка, а страницы переводятся на дизайн-систему по одной.
@@ -90,7 +90,9 @@ export function Table({
           '--table-head-top': scrolls ? '0px' : 'var(--chrome-h)',
         } as CSSProperties
       }
-      className={scrolls ? 'overflow-auto' : undefined}
+      // On phones the wrapper scrolls sideways, so a table with a `min-w-[…]` stays readable
+      // without widening the page; wider screens keep the page-level sticky header.
+      className={scrolls ? 'overflow-auto' : 'max-sm:overflow-x-auto'}
     >
       <table
         aria-label={ariaLabel}
