@@ -131,4 +131,51 @@ describeIfDb('step H gives old deaths the cause_kind live ingest writes (#195 b)
     expect(first.count).toBe(6);
     expect(second.count).toBe(0);
   });
+
+  it('draws the line between a bot and an unknown attacker where live ingest does', async () => {
+    const serverId = uuidv7();
+    await db
+      .insert(servers)
+      .values({ id: serverId, displayName: 'Boundary', slug: `boundary-${serverId}` });
+    const attackers: Array<[name: string, expected: string]> = [
+      ['SquidBotAIController_C_2145161476', 'ai'],
+      ['AIController_C_7', 'ai'],
+      ['SquidBotAIController_C_abc', 'unknown'],
+      ['SquidBotAIController_C_', 'unknown'],
+      ['SquidBotAIController_C_123_x', 'unknown'],
+      ['SquidBotAIController_C_12x', 'unknown'],
+      ['Foo_AIControllerBar_C_5', 'unknown'],
+      ['AIController_C_5_Spectator', 'unknown'],
+      ['BP_PlayerController_C_2130401015', 'unknown'],
+    ];
+    const parsed: CombatRecordCommand[] = [];
+    const ingestor = new LogIngestor({
+      serverId,
+      beaconPort: 15000,
+      onCombat: (command) => parsed.push(command),
+    });
+    attackers.forEach(([name], index) => {
+      ingestor.ingest(
+        die(
+          index + 1,
+          `V${index}`,
+          `${name} (Online IDs: INVALID | Contoller ID: ${name})`,
+          'BP_Soldier_RU_Medic',
+        ),
+      );
+    });
+    await recordCombatBatch(
+      db,
+      null,
+      parsed.map((command) => ({ type: 'combat' as const, command })),
+      { lookups: new CombatLookups() },
+    );
+    const live = await causeKinds(serverId);
+    expect(live).toEqual(attackers.map(([, expected]) => expected));
+
+    await sql`UPDATE events SET payload = payload - 'cause_kind' WHERE kind = 'combat_death' AND server_id = ${serverId}`;
+    await sql.unsafe(await stepHStatement());
+
+    expect(await causeKinds(serverId)).toEqual(live);
+  });
 });

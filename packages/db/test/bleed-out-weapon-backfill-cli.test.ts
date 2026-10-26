@@ -39,6 +39,12 @@ describe('parseBleedOutBackfillArgs', () => {
     expect(() => parseBleedOutBackfillArgs(['--apply'])).toThrow(/--apply needs --dump/);
   });
 
+  it('refuses --dump without --apply, which would only leave a file that blocks the next run', () => {
+    expect(() => parseBleedOutBackfillArgs(['--dump', 'weapons.csv'])).toThrow(
+      /--dump is only written with --apply/,
+    );
+  });
+
   it('refuses an unknown argument instead of running a different window', () => {
     expect(() => parseBleedOutBackfillArgs(['--aply'])).toThrow(/unknown argument --aply/);
   });
@@ -66,6 +72,52 @@ describe('resolveDumpPath', () => {
 
   it('falls back to the current directory when pnpm did not set INIT_CWD', () => {
     expect(resolveDumpPath('weapons.csv', {})).toBe(join(process.cwd(), 'weapons.csv'));
+  });
+});
+
+/** Runs the script from `packages/db` the way `pnpm --filter @squad/db` does. */
+function runCli(args: string[], env: NodeJS.ProcessEnv) {
+  return spawnSync(
+    'pnpm',
+    ['exec', 'tsx', 'src/combat/bleed-out-weapon-backfill-cli.ts', ...args],
+    {
+      cwd: PACKAGE_DIR,
+      env: { ...process.env, ...env },
+      encoding: 'utf8',
+    },
+  );
+}
+
+describe('db:combat-bleed-out-weapons leaves no file behind when it does not run', () => {
+  let startedIn: string;
+
+  beforeAll(() => {
+    startedIn = mkdtempSync(join(tmpdir(), 'bleed-out-cli-none-'));
+  });
+
+  afterAll(() => {
+    rmSync(startedIn, { recursive: true, force: true });
+  });
+
+  it('creates no dump file when --dump comes without --apply', () => {
+    const result = runCli(['--dump', 'dry.csv'], {
+      DATABASE_URL: 'postgres://nobody@127.0.0.1:1/none',
+      INIT_CWD: startedIn,
+    });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('--dump is only written with --apply');
+    expect(existsSync(join(startedIn, 'dry.csv'))).toBe(false);
+  });
+
+  it('creates no dump file when the database cannot be reached', () => {
+    const result = runCli(['--apply', '--dump', 'unreachable.csv'], {
+      DATABASE_URL: 'postgres://nobody@127.0.0.1:1/none',
+      INIT_CWD: startedIn,
+    });
+
+    expect(result.status).not.toBe(0);
+    expect(existsSync(join(startedIn, 'unreachable.csv'))).toBe(false);
   });
 });
 
@@ -114,6 +166,23 @@ describeIfDb('db:combat-bleed-out-weapons --dump', () => {
       'id,occurred_at,old_weapon,new_weapon\n',
     );
     expect(existsSync(join(PACKAGE_DIR, 'weapons-before.csv'))).toBe(false);
+  });
+
+  it('can reuse the name of a dump file that an unreachable database never wrote', () => {
+    const failed = runCli(['--apply', '--dump', 'retry.csv'], {
+      DATABASE_URL: 'postgres://nobody@127.0.0.1:1/none',
+      INIT_CWD: startedIn,
+    });
+    const retried = runCli(['--apply', '--dump', 'retry.csv'], {
+      DATABASE_URL: database.url,
+      INIT_CWD: startedIn,
+    });
+
+    expect(failed.status).not.toBe(0);
+    expect(retried.status, retried.stderr).toBe(0);
+    expect(readFileSync(join(startedIn, 'retry.csv'), 'utf8')).toBe(
+      'id,occurred_at,old_weapon,new_weapon\n',
+    );
   });
 
   it('refuses to reuse a dump file and says to use a new one', () => {
