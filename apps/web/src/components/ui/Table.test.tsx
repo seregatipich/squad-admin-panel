@@ -102,9 +102,9 @@ describe('TableHead', () => {
     );
 
     const wrapper = screen.getByRole('table').parentElement as HTMLElement;
-    // Only phones get a sideways scroller (e2e/mocked/no-horizontal-scroll.spec.ts); wider
-    // screens keep the page as the scroller so the sticky header follows the page.
-    expect(wrapper.className).toBe('max-sm:overflow-x-auto');
+    // Only screens below 1024 px get a sideways scroller (e2e/mocked/no-horizontal-scroll.spec.ts);
+    // wider screens keep the page as the scroller so the sticky header follows the page.
+    expect(wrapper.className).toBe('max-lg:overflow-x-auto');
     expect(wrapper.style.getPropertyValue('--table-head-top')).toBe('var(--chrome-h)');
   });
 
