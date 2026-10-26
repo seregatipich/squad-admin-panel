@@ -222,6 +222,69 @@ describe('Entered Vehicle / Exited Vehicle lines (#181)', () => {
 
       expect(attackerVehicles(lines)).toEqual([null]);
     });
+
+    // Unverified assumption until a Training capture (#224): a vehicle entry logs `OnPossess(...Entered
+    // Vehicle...)` before the plain `OnUnPossess(PC=...)` of the soldier pawn, the order the docs
+    // describe for exits. Without the grace, that unpossess would clear the stay at once.
+    describe('plain unpossess of the soldier pawn right after the entry', () => {
+      const plainUnpossess = (second: number) => `${at(second)}OnUnPossess(): PC=Alice ${IDS}`;
+
+      it('keeps the vehicle when the plain unpossess comes within the same second as the entry', () => {
+        const lines = [
+          SOLDIER_POSSESS,
+          enter(5, 'BP_M1A2_Woodland', 'BP_M1A2_Woodland_C_2147476056', 0),
+          KILL_AS_ALICE,
+          plainUnpossess(5),
+          KILL_AS_ALICE,
+        ];
+
+        expect(attackerVehicles(lines)).toEqual(['BP_M1A2_Woodland', 'BP_M1A2_Woodland']);
+      });
+
+      it('keeps the vehicle when the plain unpossess comes first, as it already did', () => {
+        const lines = [
+          SOLDIER_POSSESS,
+          plainUnpossess(5),
+          enter(5, 'BP_M1A2_Woodland', 'BP_M1A2_Woodland_C_2147476056', 0),
+          KILL_AS_ALICE,
+        ];
+
+        expect(attackerVehicles(lines)).toEqual(['BP_M1A2_Woodland']);
+      });
+
+      it('clears the stay on a plain unpossess that comes later than that second', () => {
+        const lines = [
+          enter(5, 'BP_M1A2_Woodland', 'BP_M1A2_Woodland_C_2147476056', 0),
+          `[2026.09.27-11.16.06:884][260]LogSquadTrace: [DedicatedServer]OnUnPossess(): PC=Alice ${IDS}`,
+          KILL_AS_ALICE,
+        ];
+
+        expect(attackerVehicles(lines)).toEqual([null]);
+      });
+
+      it('still clears the stay on a soldier possess in the same second as the entry', () => {
+        const soldierPossessNow = `${at(5)}ASQPlayerController::OnPossess(): PC=Alice ${IDS} Pawn=BP_Soldier_RU_SL_Pilot_C_2146068204 FullPath=BP_Soldier_RU_SL_Pilot_C /Game/x:PersistentLevel.BP_Soldier_RU_SL_Pilot_C_2146068204`;
+        const lines = [
+          enter(5, 'BP_M1A2_Woodland', 'BP_M1A2_Woodland_C_2147476056', 0),
+          soldierPossessNow,
+          KILL_AS_ALICE,
+        ];
+
+        expect(attackerVehicles(lines)).toEqual([null]);
+      });
+
+      it('lets a later plain unpossess clear the stay after the grace one was ignored', () => {
+        const lines = [
+          enter(5, 'BP_M1A2_Woodland', 'BP_M1A2_Woodland_C_2147476056', 0),
+          plainUnpossess(5),
+          KILL_AS_ALICE,
+          plainUnpossess(9),
+          KILL_AS_ALICE,
+        ];
+
+        expect(attackerVehicles(lines)).toEqual(['BP_M1A2_Woodland', null]);
+      });
+    });
   });
 });
 
@@ -421,6 +484,147 @@ describe('LineFamilyCanary (#181, #193)', () => {
 
       expect(feed(repeat(1000, () => rephrased))).toEqual([]);
     });
+
+    it('sees an empty-vehicle health line that moved to another vehicle class prefix', () => {
+      const reprefixed = uncrewedHealth.replace(
+        '[DedicatedServer]',
+        '[DedicatedServer]ASQVehicle::',
+      );
+
+      expect(feed(repeat(500, () => reprefixed))).toEqual([
+        { family: 'vehicle_health', seen: 500, matched: 0 },
+      ]);
+    });
+
+    describe('crewed hits whose health line no rule reads (reviewer probes)', () => {
+      const stamp = (offsetMs: number) => {
+        const date = new Date(Date.UTC(2026, 8, 27, 12, 0, 0, 0) + offsetMs);
+        const two = (value: number) => String(value).padStart(2, '0');
+        const clock = `${two(date.getUTCHours())}.${two(date.getUTCMinutes())}.${two(date.getUTCSeconds())}`;
+        const millis = String(date.getUTCMilliseconds()).padStart(3, '0');
+        return `[2026.09.27-${clock}:${millis}][300]LogSquadTrace: [DedicatedServer]`;
+      };
+      const seatHit = (offsetMs: number, actor: string, damage: number, prefix = '') =>
+        `${stamp(offsetMs)}${prefix}TraceAndMessageClient(): SQVehicleSeat::TakeDamage[PointDamage] ${actor} for ${damage.toFixed(6)} damage (type=BP_BasicHeatDamageType_C)`;
+      const crewedHealth = (
+        offsetMs: number,
+        subject: string,
+        damage: number,
+        options: { prefix?: string; phrase?: string } = {},
+      ) =>
+        `${stamp(offsetMs)}${options.prefix ?? ''}TraceAndMessageClient(): ${subject}: ${damage.toFixed(2)} damage ${options.phrase ?? 'taken by causer'} BP_Hydra70_Proj2_C_2147383921 instigator ${ids} health remaining -130.00`;
+      const actorOf = (index: number) => `BP_UH60_TLF_PKM_C_${2147000000 + index}`;
+      const pairs = (count: number, health: (offsetMs: number) => string) =>
+        Array.from({ length: count }, (_, index) => [
+          seatHit(index * 2000, actorOf(index), 960),
+          health(index * 2000),
+        ]).flat();
+      const warnings = (reports: LineFamilyReport[], family: string) =>
+        reports.filter((report) => report.family === family && report.matched < report.seen);
+
+      it('reports 2000 crewed pairs whose health line was reworded, with no vehicle destroyed', () => {
+        const destroyed: unknown[] = [];
+        const lines = pairs(2000, (offsetMs) =>
+          crewedHealth(offsetMs, 'Pilot Name', 960, { phrase: 'received from' }),
+        );
+
+        const reports = feed(lines, { onVehicle: (command) => destroyed.push(command) });
+
+        expect(destroyed).toEqual([]);
+        // 1999 of the 2000 TakeDamage lines are judged: the last still waits for its health line.
+        expect(warnings(reports, 'vehicle_crewed_hit')).toHaveLength(39);
+        expect(reports.every((report) => report.matched === 0)).toBe(true);
+      });
+
+      it('reports 2000 crewed pairs whose health line carries the ASQVehicle:: prefix', () => {
+        const destroyed: unknown[] = [];
+        const lines = pairs(2000, (offsetMs) =>
+          crewedHealth(offsetMs, 'Pilot Name', 960, { prefix: 'ASQVehicle::' }),
+        );
+
+        const reports = feed(lines, { onVehicle: (command) => destroyed.push(command) });
+
+        expect(destroyed).toEqual([]);
+        // 1999 of the 2000 TakeDamage lines are judged: the last still waits for its health line.
+        expect(warnings(reports, 'vehicle_crewed_hit')).toHaveLength(39);
+        expect(warnings(reports, 'vehicle_health')).toHaveLength(4);
+      });
+
+      it('counts a read TakeDamage line as seen and as matched once a readable health line follows', () => {
+        const lines = pairs(25, (offsetMs) => crewedHealth(offsetMs + 40, 'Pilot Name', 960));
+
+        expect(feed(lines)).toEqual([{ family: 'vehicle_crewed_hit', seen: 50, matched: 50 }]);
+      });
+
+      it('does not count a TakeDamage line as matched when the next health line comes a second late', () => {
+        const lines = pairs(50, (offsetMs) => crewedHealth(offsetMs + 1500, 'Pilot Name', 960));
+
+        const reports = feed(lines);
+
+        expect(warnings(reports, 'vehicle_crewed_hit').length).toBeGreaterThan(0);
+        expect(reports[0]).toMatchObject({ family: 'vehicle_crewed_hit', matched: 0 });
+      });
+
+      it('counts a crewed hit whose health line has another damage than its TakeDamage line as half read', () => {
+        const lines = Array.from({ length: 25 }, (_, index) => [
+          seatHit(index * 2000, actorOf(index), 960),
+          crewedHealth(index * 2000, 'Pilot Name', 100),
+        ]).flat();
+
+        expect(feed(lines)).toEqual([{ family: 'vehicle_crewed_hit', seen: 50, matched: 25 }]);
+      });
+
+      it('gives no warning for a seeded 70/30 mix of single-seat and two-seat hits', () => {
+        let seed = 20261026;
+        const random = () => {
+          seed = (seed * 1664525 + 1013904223) % 4294967296;
+          return seed / 4294967296;
+        };
+        const turret = (index: number) => `BP_M60T_Turret_Desert_C_${2147476000 + index}`;
+        const lines: string[] = [];
+        for (let index = 0; index < 3000; index += 1) {
+          const offsetMs = index * 5000;
+          const hull = actorOf(index);
+          const damage = 100 + (index % 700);
+          const roll = random();
+          if (roll < 0.7) {
+            lines.push(seatHit(offsetMs, hull, damage), crewedHealth(offsetMs, 'Driver', damage));
+          } else {
+            const turretDamage = damage * 10 + 0.5;
+            lines.push(
+              seatHit(offsetMs, turret(index), turretDamage),
+              seatHit(offsetMs, hull, damage),
+              crewedHealth(offsetMs, 'Driver', damage),
+            );
+            if (random() < 0.5) lines.push(crewedHealth(offsetMs, 'Gunner', turretDamage));
+          }
+          if (random() < 0.2) {
+            lines.push(crewedHealth(offsetMs + 10, `BP_Jeep_C_${index}`, 50));
+          }
+        }
+
+        const reports = feed(lines);
+
+        expect(reports.length).toBeGreaterThan(0);
+        expect(reports.filter((report) => report.matched < report.seen)).toEqual([]);
+      });
+
+      it('gives no warning when every pair is the SquadTS 2025-02-13 shape, both lines behind ASQVehicleSeat::', () => {
+        const destroyed: unknown[] = [];
+        const lines = pairs(60, (offsetMs) =>
+          crewedHealth(offsetMs, 'Pilot Name', 960, { prefix: 'ASQVehicleSeat::' }),
+        ).map((raw, index) =>
+          index % 2 === 0
+            ? raw.replace('[DedicatedServer]', '[DedicatedServer]ASQVehicleSeat::')
+            : raw,
+        );
+
+        const reports = feed(lines, { onVehicle: (command) => destroyed.push(command) });
+
+        expect(destroyed).toHaveLength(60);
+        expect(reports).toEqual([{ family: 'vehicle_crewed_hit', seen: 50, matched: 50 }]);
+      });
+    });
   });
 
   it('ignores lines of other families and a chat message that quotes the call', () => {
@@ -428,6 +632,35 @@ describe('LineFamilyCanary (#181, #193)', () => {
     const unrelated = `${at(4)}TraceAndMessageClient(): SQSoldier::TakeDamage[PointDamage] BP_MI8_C_2146067116 for 960.000000 damage (type=BP_BasicHeatDamageType_C)`;
 
     expect(feed(repeat(1000, (index) => (index % 2 ? chat : unrelated)))).toEqual([]);
+  });
+
+  describe('names that quote a call', () => {
+    const hostileWound = `[2026.09.27-11.16.01:883][252]LogSquadTrace: [DedicatedServer]ASQSoldier::Wound(): Player:OnPossess() OnUnPossess() Bob KillingDamage=-100.000000 from BP_PlayerController_C_1 ${IDS_OPEN} | Contoller ID: BP_PlayerController_C_1) caused by BP_PKM_C_2147403106`;
+    const hostileDamage = `[2026.09.27-11.16.01:883][252]LogSquad: Player:OnUnPossess() Bob ActualDamage=10.000000 from OnPossess() Alice ${IDS_OPEN} | Player Controller ID: BP_PlayerController_C_1)caused by BP_PKM_C_2147403106`;
+    const quotingSoldier = SOLDIER_POSSESS.replace(
+      'PC=Alice',
+      'PC=Alice Entered Vehicle Exited Vehicle',
+    );
+
+    it('does not count a wound or damage line as a possess line because of a name', () => {
+      const lines = repeat(1500, (index) => (index % 2 === 0 ? hostileWound : hostileDamage));
+
+      expect(feed(lines)).toEqual([]);
+    });
+
+    it('does not count a soldier possess whose name says "Entered Vehicle" as a seat line', () => {
+      expect(looksLikeVehicleEnterLine(line(quotingSoldier))).toBe(false);
+      expect(looksLikeVehicleExitLine(line(quotingSoldier))).toBe(false);
+      expect(feed(repeat(500, () => quotingSoldier))).toEqual([
+        { family: 'possess', seen: 500, matched: 500 },
+      ]);
+    });
+
+    it('still counts the possess call behind a moved class prefix', () => {
+      const reprefixed = SOLDIER_POSSESS.replace('ASQPlayerController::', 'ASQPlayerControllerX::');
+
+      expect(looksLikePossessLine(line(reprefixed))).toBe(true);
+    });
   });
 
   describe('cadence', () => {
@@ -475,6 +708,56 @@ describe('LineFamilyCanary (#181, #193)', () => {
         { family: 'possess', seen: 3, matched: 3 },
         { family: 'vehicle_seat_enter', seen: 3, matched: 3 },
         { family: 'possess', seen: 3, matched: 3 },
+      ]);
+    });
+
+    it('reports the first healthy window after an unhealthy one at once, as a recovery', () => {
+      const reports: LineFamilyReport[] = [];
+      let nowMs = 1_000;
+      const canary = new LineFamilyCanary(
+        (report) => reports.push(report),
+        windows,
+        () => nowMs,
+      );
+      const window = (matched: boolean) => {
+        for (let i = 0; i < 3; i += 1) canary.record('possess', matched);
+      };
+
+      window(true);
+      nowMs += 1_000;
+      window(false);
+      nowMs += 1_000;
+      window(true);
+      nowMs += 1_000;
+      window(true);
+      nowMs += 1_000;
+      window(false);
+      nowMs += 1_000;
+      window(true);
+
+      expect(reports).toEqual([
+        { family: 'possess', seen: 3, matched: 3 },
+        { family: 'possess', seen: 3, matched: 0 },
+        { family: 'possess', seen: 3, matched: 3, recovered: true },
+        { family: 'possess', seen: 3, matched: 0 },
+        { family: 'possess', seen: 3, matched: 3, recovered: true },
+      ]);
+    });
+
+    it('does not mix up the recovery of one family with another', () => {
+      const reports: LineFamilyReport[] = [];
+      const canary = new LineFamilyCanary(
+        (report) => reports.push(report),
+        windows,
+        () => 1_000,
+      );
+      for (let i = 0; i < 3; i += 1) canary.record('possess', true);
+      for (let i = 0; i < 3; i += 1) canary.record('vehicle_seat_enter', false);
+      for (let i = 0; i < 3; i += 1) canary.record('possess', true);
+
+      expect(reports).toEqual([
+        { family: 'possess', seen: 3, matched: 3 },
+        { family: 'vehicle_seat_enter', seen: 3, matched: 0 },
       ]);
     });
 

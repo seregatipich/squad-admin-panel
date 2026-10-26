@@ -412,13 +412,36 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
 
       for (let i = 0; i < 25; i += 1) feed(seatLine);
       expect(await nextEvents(before + 1)).toMatchObject([
-        { severity: 'info', payload: { family: 'vehicle_seat_enter', seen: 25, matched: 25 } },
+        {
+          severity: 'info',
+          message: 'vehicle_seat_enter: 25 of 25 lines read (recovered)',
+          payload: { family: 'vehicle_seat_enter', seen: 25, matched: 25, recovered: true },
+        },
       ]);
 
       for (let i = 0; i < 100; i += 1) feed(seatLine);
       await new Promise((resolve) => setTimeout(resolve, 100));
 
       expect(lineFamilyEvents()).toHaveLength(before + 2);
+    });
+
+    it('warns when crewed vehicles are hit but their health line was reworded', async () => {
+      const before = lineFamilyEvents().length;
+      const stamp = (second: number) =>
+        `[2026.09.27-11.20.${String(second).padStart(2, '0')}:100][300]LogSquadTrace: [DedicatedServer]`;
+      const rewordedHealth = crewedHealthLine
+        .replace(/^\[[^\]]+\]\[\d+\]LogSquadTrace: \[DedicatedServer\]/, '')
+        .replace('damage taken by causer', 'damage received from');
+      for (let i = 0; i < 52; i += 1) {
+        feed(
+          `${stamp(i)}TraceAndMessageClient(): SQVehicleSeat::TakeDamage[PointDamage] BP_MI8_C_${2146067000 + i} for 960.000000 damage (type=BP_BasicHeatDamageType_C)`,
+        );
+        feed(`${stamp(i)}${rewordedHealth}`);
+      }
+
+      expect(await nextEvents(before)).toMatchObject([
+        { severity: 'warn', payload: { family: 'vehicle_crewed_hit', seen: 50, matched: 0 } },
+      ]);
     });
   });
 

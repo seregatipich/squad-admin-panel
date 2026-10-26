@@ -69,7 +69,18 @@ interface OccupiedSeat {
   vehicle: string;
   seat: string | null;
   seatActor: string | null;
+  /** Log time of the line that set the stay, in epoch milliseconds. */
+  enteredAtMs: number;
 }
+
+/**
+ * A plain `OnUnPossess()` this close after the entry that set the stay (log time) is taken as the
+ * release of the soldier pawn, not as an exit. Unverified assumption until a Training capture (#224):
+ * a vehicle entry logs `OnPossess(... Entered Vehicle ...)` before the plain `OnUnPossess(PC=...)` of the
+ * soldier pawn, the order the SquadTS capture shows for exits. If it were the other way round, the
+ * unpossess would find no stay and this grace would never be used.
+ */
+const ENTRY_UNPOSSESS_GRACE_MS = 1000;
 
 const ACTOR_NAME = /^(?<actorClass>.+)_C_(?<instance>\d+)$/;
 
@@ -88,6 +99,11 @@ function isSameSeat(held: OccupiedSeat, exit: ParsedPossess): boolean {
   const exitActor = exit.seatActor ? ACTOR_NAME.exec(exit.seatActor)?.groups : undefined;
   if (!heldActor || !exitActor || heldActor.actorClass !== exitActor.actorClass) return true;
   return heldActor.instance === exitActor.instance;
+}
+
+function isWithinEntryGrace(held: OccupiedSeat, unpossessAtMs: number): boolean {
+  const elapsedMs = unpossessAtMs - held.enteredAtMs;
+  return elapsedMs >= 0 && elapsedMs <= ENTRY_UNPOSSESS_GRACE_MS;
 }
 
 /** One instance per Squad server under observation. */
@@ -397,7 +413,7 @@ export class LogIngestor {
     const possess = parsePossess(parsed);
     this.countPossessLine(parsed, possess);
     if (possess) {
-      this.updateOccupiedVehicle(possess);
+      this.updateOccupiedVehicle(possess, parsed.ts.getTime());
       return;
     }
 
@@ -440,13 +456,14 @@ export class LogIngestor {
     }
   }
 
-  private updateOccupiedVehicle(possess: ParsedPossess): void {
+  private updateOccupiedVehicle(possess: ParsedPossess, atMs: number): void {
     const key = identityKey(possess.identity);
     if (possess.vehicle) {
       this.occupiedVehicleByPlayer.set(key, {
         vehicle: possess.vehicle,
         seat: possess.seat,
         seatActor: possess.seatActor,
+        enteredAtMs: atMs,
       });
       return;
     }
@@ -455,6 +472,8 @@ export class LogIngestor {
     // second vehicle of the same type at the same seat number differs only by its instance.
     const held = this.occupiedVehicleByPlayer.get(key);
     if (possess.seat !== null && held?.seat && !isSameSeat(held, possess)) return;
+    // The same order holds for an entry: the soldier pawn is released right after the entry.
+    if (possess.plainUnpossess && held && isWithinEntryGrace(held, atMs)) return;
     this.occupiedVehicleByPlayer.delete(key);
   }
 
