@@ -54,9 +54,9 @@ describe('canSubmitLayer', () => {
 
 describe('filterLayers', () => {
   const rows = [
-    { name: 'Yehorivka RAAS v11' },
-    { name: "Fool's Road AAS v1" },
-    { name: 'Narva Skirmish v1' },
+    { name: 'Yehorivka RAAS v1', layer_id: 'Yehorivka_RAAS_v1' },
+    { name: "Fool's Road AAS v1", layer_id: 'FoolsRoad_AAS_v1' },
+    { name: 'Narva Seed v1', layer_id: null },
   ];
 
   it('returns every row for an empty/whitespace query', () => {
@@ -68,6 +68,11 @@ describe('filterLayers', () => {
     expect(filterLayers(rows, 'yehorivka')).toEqual([rows[0]]);
     expect(filterLayers(rows, 'RAAS')).toEqual([rows[0]]);
     expect(filterLayers(rows, "fool's")).toEqual([rows[1]]);
+  });
+
+  it('matches the layer id as well as the display name', () => {
+    expect(filterLayers(rows, 'foolsroad_aas')).toEqual([rows[1]]);
+    expect(filterLayers(rows, 'narva')).toEqual([rows[2]]);
   });
 
   it('returns an empty array when nothing matches', () => {

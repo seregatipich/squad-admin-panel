@@ -9,13 +9,14 @@ import { requestUser } from '../lib/request-user.js';
 
 const serverIdParams = z.object({ serverId: z.guid() });
 const mapActionBody = z.object({
+  /** Squad layer id (`layers.layer_id`), e.g. `Kohat_RAAS_v2`; not the display name. */
   layer: z.string().trim().min(1).max(200),
   confirm_deprecated: z.boolean().optional(),
 });
 
 // The worker-rcon status blob is untrusted input read back out of
 // Redis — validate its shape instead of an unchecked `as RconStatus`, so a
-// malformed value can't reach `eq(layers.name, …)` or patchNextLayer as a
+// malformed value can't reach `eq(layers.layerId, …)` or patchNextLayer as a
 // non-string.
 const rconStatusSchema = z
   .object({
@@ -65,13 +66,13 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
   async function resolveLayerSide(
-    layerName: string | undefined,
+    layerId: string | undefined,
     gameModeFallback: string | undefined,
   ): Promise<MapSide | null> {
-    if (!layerName) return null;
-    const row = await app.db.query.layers.findFirst({ where: eq(layers.name, layerName) });
+    if (!layerId) return null;
+    const row = await app.db.query.layers.findFirst({ where: eq(layers.layerId, layerId) });
     return {
-      layer: layerName,
+      layer: layerId,
       map: row?.map ?? null,
       gamemode: row?.gamemode ?? gameModeFallback ?? null,
       deprecated: row?.deprecated ?? false,
@@ -118,7 +119,7 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
       const { serverId } = req.params;
       const { layer, confirm_deprecated } = req.body;
 
-      const layerRow = await app.db.query.layers.findFirst({ where: eq(layers.name, layer) });
+      const layerRow = await app.db.query.layers.findFirst({ where: eq(layers.layerId, layer) });
       if (!layerRow) return reply.code(404).send({ error: 'unknown_layer' });
       if (layerRow.deprecated && !confirm_deprecated) {
         return reply.code(409).send({ error: 'deprecated_layer_confirmation_required' });
@@ -170,7 +171,7 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
       const { serverId } = req.params;
       const { layer, confirm_deprecated } = req.body;
 
-      const layerRow = await app.db.query.layers.findFirst({ where: eq(layers.name, layer) });
+      const layerRow = await app.db.query.layers.findFirst({ where: eq(layers.layerId, layer) });
       if (!layerRow) return reply.code(404).send({ error: 'unknown_layer' });
       if (layerRow.deprecated && !confirm_deprecated) {
         return reply.code(409).send({ error: 'deprecated_layer_confirmation_required' });

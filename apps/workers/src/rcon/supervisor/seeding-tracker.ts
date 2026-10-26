@@ -47,8 +47,8 @@ export class SeedingTracker {
   }
 
   /**
-   * Resolves whether `layerName` is a seed layer via the layers catalog
-   * (ROT-1, `is_seed`), caching the result per layer name for the lifetime
+   * Resolves whether `layerName`, the layer id the game reports (`Sumari_Seed_v1`), is a seed
+   * layer via the layers catalog (ROT-1, `is_seed`), caching the result per layer id for the lifetime
    * of this supervisor. A lookup failure (or an unknown layer) resolves to
    * `null`, which makes `isSeedLayer()` fall back to the `/seed/i` regex —
    * catalog lookups are best-effort and must never derail polling.
@@ -60,7 +60,7 @@ export class SeedingTracker {
       const rows = await this.opts.db
         .select({ isSeed: layers.isSeed })
         .from(layers)
-        .where(eq(layers.name, layerName))
+        .where(eq(layers.layerId, layerName))
         .limit(1);
       const result = rows[0]?.isSeed ?? null;
       this.layerIsSeedCache.set(layerName, result);

@@ -76,7 +76,8 @@ beforeAll(async () => {
   await h.db.insert(layers).values([
     {
       id: uuidv7(),
-      name: LAYER_ACTIVE,
+      name: `RM3 Test Active ${RUN_TAG}`,
+      layerId: LAYER_ACTIVE,
       map: 'RM3 Test Map',
       gamemode: 'RAAS',
       version: 'v1',
@@ -85,7 +86,8 @@ beforeAll(async () => {
     },
     {
       id: uuidv7(),
-      name: LAYER_NEXT,
+      name: `RM3 Test Next ${RUN_TAG}`,
+      layerId: LAYER_NEXT,
       map: 'RM3 Test Map 2',
       gamemode: 'AAS',
       version: 'v1',
@@ -94,7 +96,8 @@ beforeAll(async () => {
     },
     {
       id: uuidv7(),
-      name: LAYER_DEPRECATED,
+      name: `RM3 Test Deprecated ${RUN_TAG}`,
+      layerId: LAYER_DEPRECATED,
       map: 'RM3 Test Map 3',
       gamemode: 'Invasion',
       version: 'v1',
@@ -188,6 +191,56 @@ describeIfDb('GET /api/v1/servers/:serverId/map', () => {
       deprecated: false,
     });
     expect(body.match_started_at).toBe('2026-07-14T09:45:00.000Z');
+  });
+
+  it('resolves the ids the game reports against the seeded Squad 10.6 catalog', async () => {
+    await h.redis.set(
+      `rcon:status:${serverId}`,
+      rconStatus({ current_map: 'Anvil_RAAS_v1', next_layer: 'Chora_TC_v1', game_mode: undefined }),
+    );
+    const cookie = await asRoleWithSquadPermissions([]);
+    const resp = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/servers/${serverId}/map`,
+      headers: { cookie },
+    });
+    expect(resp.statusCode).toBe(200);
+    const body = resp.json();
+    expect(body.current).toMatchObject({ layer: 'Anvil_RAAS_v1', map: 'Anvil', gamemode: 'RAAS' });
+    expect(body.next).toMatchObject({
+      layer: 'Chora_TC_v1',
+      map: 'Chora',
+      gamemode: 'TerritoryControl',
+    });
+  });
+
+  it('sends the layer id from the seeded catalog to AdminChangeLayer and rejects its display name', async () => {
+    vi.mocked(sendRconCommandViaWorker).mockResolvedValue(okOutcome());
+    const cookie = await asRoleWithSquadPermissions(['changemap']);
+    const url = `/api/v1/servers/${serverId}/map/change`;
+
+    const byId = await h.app.inject({
+      method: 'POST',
+      url,
+      headers: { cookie },
+      payload: { layer: 'Anvil_RAAS_v1' },
+    });
+    expect(byId.statusCode).toBe(200);
+    expect(sendRconCommandViaWorker).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ command: 'AdminChangeLayer', args: ['Anvil_RAAS_v1'] }),
+    );
+
+    vi.mocked(sendRconCommandViaWorker).mockClear();
+    const byDisplayName = await h.app.inject({
+      method: 'POST',
+      url,
+      headers: { cookie },
+      payload: { layer: 'Anvil RAAS v1' },
+    });
+    expect(byDisplayName.statusCode).toBe(404);
+    expect(byDisplayName.json()).toMatchObject({ error: 'unknown_layer' });
+    expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
   });
 
   it('returns next: null when ShowNextMap reports no next layer set ("to be voted")', async () => {

@@ -28,7 +28,8 @@ const TEST_TIMEOUT_MS = 15_000;
 const CATALOG = [
   {
     id: 'l1',
-    name: 'Yehorivka RAAS v11',
+    name: 'Yehorivka RAAS v1',
+    layer_id: 'Yehorivka_RAAS_v1',
     map: 'Yehorivka',
     gamemode: 'RAAS',
     deprecated: false,
@@ -36,8 +37,17 @@ const CATALOG = [
   {
     id: 'l2',
     name: 'Old Layer AAS v1',
+    layer_id: 'OldLayer_AAS_v1',
     map: 'Old Map',
     gamemode: 'AAS',
+    deprecated: true,
+  },
+  {
+    id: 'l3',
+    name: 'Belaya Pass RAAS v1',
+    layer_id: null,
+    map: 'Belaya Pass',
+    gamemode: 'RAAS',
     deprecated: true,
   },
 ];
@@ -104,7 +114,7 @@ describe('MapWidget', () => {
               new Response(
                 JSON.stringify({
                   current: {
-                    layer: 'Yehorivka RAAS v11',
+                    layer: 'Yehorivka_RAAS_v1',
                     map: 'Yehorivka',
                     gamemode: 'RAAS',
                     deprecated: false,
@@ -118,7 +128,7 @@ describe('MapWidget', () => {
         }),
       );
       render(<MapWidget serverId="srv-1" canChangeMap={false} />);
-      await screen.findByText('Yehorivka RAAS v11');
+      await screen.findByText('Yehorivka_RAAS_v1');
       await screen.findByText(/идёт \d+ мин/);
     },
     TEST_TIMEOUT_MS,
@@ -161,7 +171,7 @@ describe('MapWidget', () => {
       render(<MapWidget serverId="srv-1" canChangeMap={true} />);
       fireEvent.click(await screen.findByRole('button', { name: /следующая/i }));
 
-      fireEvent.click(await screen.findByText('Yehorivka RAAS v11'));
+      fireEvent.click(await screen.findByText('Yehorivka RAAS v1'));
       const submit = screen.getByRole('button', { name: /применить/i });
       expect(submit).toBeEnabled();
     },
@@ -178,10 +188,36 @@ describe('MapWidget', () => {
 
       render(<MapWidget serverId="srv-1" canChangeMap={true} />);
       fireEvent.click(await screen.findByRole('button', { name: /следующая/i }));
-      fireEvent.click(await screen.findByText('Yehorivka RAAS v11'));
+      fireEvent.click(await screen.findByText('Yehorivka RAAS v1'));
       fireEvent.click(screen.getByRole('button', { name: /применить/i }));
 
       await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/servers/srv-1/map/next'));
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'posts the Squad layer id, not the display name, and never offers a row without an id',
+    async () => {
+      const fetchMock = mockFetch();
+      vi.stubGlobal('fetch', fetchMock);
+
+      render(<MapWidget serverId="srv-1" canChangeMap={true} />);
+      fireEvent.click(await screen.findByRole('button', { name: /следующая/i }));
+      await screen.findByText('Yehorivka RAAS v1');
+      expect(screen.queryByText('Belaya Pass RAAS v1')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Yehorivka RAAS v1'));
+      fireEvent.click(screen.getByRole('button', { name: /применить/i }));
+
+      await waitFor(() => {
+        const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+        expect(post?.[0]).toBe('/api/v1/servers/srv-1/map/next');
+        expect(JSON.parse(String(post?.[1]?.body))).toEqual({
+          layer: 'Yehorivka_RAAS_v1',
+          confirm_deprecated: false,
+        });
+      });
     },
     TEST_TIMEOUT_MS,
   );
@@ -196,7 +232,7 @@ describe('MapWidget', () => {
 
       render(<MapWidget serverId="srv-1" canChangeMap={true} />);
       fireEvent.click(await screen.findByRole('button', { name: /сменить сейчас/i }));
-      fireEvent.click(await screen.findByText('Yehorivka RAAS v11'));
+      fireEvent.click(await screen.findByText('Yehorivka RAAS v1'));
       fireEvent.click(screen.getByRole('button', { name: /применить/i }));
 
       expect(
@@ -223,7 +259,7 @@ describe('MapWidget', () => {
 
       render(<MapWidget serverId="srv-1" canChangeMap={true} />);
       fireEvent.click(await screen.findByRole('button', { name: /сменить сейчас/i }));
-      fireEvent.click(await screen.findByText('Yehorivka RAAS v11'));
+      fireEvent.click(await screen.findByText('Yehorivka RAAS v1'));
       fireEvent.click(screen.getByRole('button', { name: /применить/i }));
 
       const heading = await screen.findByRole('heading', { name: 'Сменить карту сейчас?' });
@@ -273,7 +309,7 @@ describe('MapWidget', () => {
 
       render(<MapWidget serverId="srv-1" canChangeMap={true} />);
       fireEvent.click(await screen.findByRole('button', { name: /следующая/i }));
-      fireEvent.click(await screen.findByText('Yehorivka RAAS v11'));
+      fireEvent.click(await screen.findByText('Yehorivka RAAS v1'));
       fireEvent.click(screen.getByRole('button', { name: /применить/i }));
 
       const picker = (
@@ -297,7 +333,7 @@ describe('MapWidget', () => {
 
       render(<MapWidget serverId="srv-1" canChangeMap={true} />);
       fireEvent.click(await screen.findByRole('button', { name: /следующая/i }));
-      fireEvent.click(await screen.findByText('Yehorivka RAAS v11'));
+      fireEvent.click(await screen.findByText('Yehorivka RAAS v1'));
       fireEvent.click(screen.getByRole('button', { name: /применить/i }));
 
       expect((await screen.findAllByText('Такого слоя нет в каталоге.')).length).toBeGreaterThan(0);
@@ -319,7 +355,7 @@ describe('MapWidget', () => {
       expect(layerCalls()).toBe(0);
 
       fireEvent.click(screen.getByRole('button', { name: /следующая/i }));
-      await screen.findByText('Yehorivka RAAS v11');
+      await screen.findByText('Yehorivka RAAS v1');
       expect(layerCalls()).toBe(1);
     },
     TEST_TIMEOUT_MS,

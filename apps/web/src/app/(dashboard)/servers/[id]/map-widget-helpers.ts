@@ -37,10 +37,20 @@ export function canSubmitLayer(layer: DeprecationGate | null, confirmChecked: bo
   return true;
 }
 
-export function filterLayers<T extends { name: string }>(rows: T[], query: string): T[] {
+/**
+ * Filters the layer picker by a case-insensitive substring of the display name or of the layer id,
+ * so both «Kohat Toi» and «Kohat_RAAS_v2» find the layer.
+ */
+export function filterLayers<T extends { name: string; layer_id: string | null }>(
+  rows: T[],
+  query: string,
+): T[] {
   const q = query.trim().toLowerCase();
   if (!q) return rows;
-  return rows.filter((row) => row.name.toLowerCase().includes(q));
+  return rows.filter(
+    (row) =>
+      row.name.toLowerCase().includes(q) || (row.layer_id?.toLowerCase().includes(q) ?? false),
+  );
 }
 
 const MAP_ERROR_TEXT: Record<string, string> = {
