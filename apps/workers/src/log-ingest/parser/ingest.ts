@@ -6,10 +6,17 @@ import {
   type CombatIdentity,
   type CombatRecordCommand,
   identityKey,
+  type ParsedPossess,
   parseCombat,
   parsePossess,
   type VehicleRecordCommand,
 } from './combat.js';
+import {
+  LineFamilyCanary,
+  type LineFamilyReport,
+  looksLikePossessLine,
+  looksLikeVehicleHealthLine,
+} from './line-families.js';
 import { MatchAssembler, type MatchCommand, parseNewGame, parseRoundTickets } from './match.js';
 import {
   BEACON_BIND,
@@ -25,7 +32,7 @@ import {
   SERVER_EXIT_CODE,
 } from './patterns.js';
 import { type ParsedReport, parseReportFromLogLine } from './report.js';
-import { VehicleDestroyDetector } from './vehicle-health.js';
+import { isVehicleHealthLine, VehicleDestroyDetector } from './vehicle-health.js';
 import { WoundTracker } from './wounds.js';
 
 const LOG_EVENT_NAMESPACE = '5f4df020-f9ac-5e7d-a813-bec3e6eb3b42';
@@ -53,6 +60,12 @@ export interface SquadFatalReport {
   raw: string;
 }
 
+/** The vehicle a player sits in and, when the possess line named it, the seat (see `ParsedPossess.seat`). */
+interface OccupiedSeat {
+  vehicle: string;
+  seat: string | null;
+}
+
 /** One instance per Squad server under observation. */
 export class LogIngestor {
   private readonly serverId: string;
@@ -74,7 +87,8 @@ export class LogIngestor {
   private readonly onChat?: ((chat: ParsedChat) => void) | undefined;
   private readonly onCombat?: ((command: CombatRecordCommand) => void) | undefined;
   private readonly onVehicle?: ((command: VehicleRecordCommand) => void) | undefined;
-  private readonly occupiedVehicleByPlayer = new Map<string, string>();
+  private readonly occupiedVehicleByPlayer = new Map<string, OccupiedSeat>();
+  private readonly lineFamilies: LineFamilyCanary | null;
   private readonly wounds = new WoundTracker();
   private readonly vehicleDestroy = new VehicleDestroyDetector();
   // Squad prints every `Match State Changed` line twice, under LogGameMode and
@@ -94,6 +108,8 @@ export class LogIngestor {
     onChat?: ((chat: ParsedChat) => void) | undefined;
     onCombat?: ((command: CombatRecordCommand) => void) | undefined;
     onVehicle?: ((command: VehicleRecordCommand) => void) | undefined;
+    /** Receives the seen-versus-matched counts of the possess and vehicle health lines, see `LineFamilyCanary`. */
+    onLineFamily?: ((report: LineFamilyReport) => void) | undefined;
   }) {
     this.serverId = params.serverId;
     this.beaconPort = params.beaconPort;
@@ -106,6 +122,7 @@ export class LogIngestor {
     this.onChat = params.onChat;
     this.onCombat = params.onCombat;
     this.onVehicle = params.onVehicle;
+    this.lineFamilies = params.onLineFamily ? new LineFamilyCanary(params.onLineFamily) : null;
   }
 
   ingest(line: string): EventEnvelope[] {
@@ -346,8 +363,14 @@ export class LogIngestor {
     if (!parsed) return;
 
     const possess = parsePossess(parsed);
+    if (this.lineFamilies) {
+      if (looksLikePossessLine(parsed)) this.lineFamilies.record('possess', possess !== null);
+      else if (looksLikeVehicleHealthLine(parsed)) {
+        this.lineFamilies.record('vehicle_health', isVehicleHealthLine(parsed));
+      }
+    }
     if (possess) {
-      this.updateOccupiedVehicle(possess.identity, possess.vehicle);
+      this.updateOccupiedVehicle(possess);
       return;
     }
 
@@ -378,15 +401,22 @@ export class LogIngestor {
     }
   }
 
-  private updateOccupiedVehicle(identity: CombatIdentity, vehicle: string | null): void {
-    const key = identityKey(identity);
-    if (vehicle) this.occupiedVehicleByPlayer.set(key, vehicle);
-    else this.occupiedVehicleByPlayer.delete(key);
+  private updateOccupiedVehicle(possess: ParsedPossess): void {
+    const key = identityKey(possess.identity);
+    if (possess.vehicle) {
+      this.occupiedVehicleByPlayer.set(key, { vehicle: possess.vehicle, seat: possess.seat });
+      return;
+    }
+    // Squad writes the possess of the next pawn before the unpossess of the previous one, so the
+    // exit of seat A arrives after the entry into seat B and must leave the player in seat B.
+    const held = this.occupiedVehicleByPlayer.get(key);
+    if (possess.seat !== null && held?.seat && held.seat !== possess.seat) return;
+    this.occupiedVehicleByPlayer.delete(key);
   }
 
   private attackerVehicleFor(attacker: CombatIdentity | null): string | null {
     if (!attacker) return null;
-    return this.occupiedVehicleByPlayer.get(identityKey(attacker)) ?? null;
+    return this.occupiedVehicleByPlayer.get(identityKey(attacker))?.vehicle ?? null;
   }
 
   private build(

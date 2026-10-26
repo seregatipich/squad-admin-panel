@@ -338,6 +338,49 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
     );
   });
 
+  it('reports how many possess lines were read as a parser.line_family diag event (#181)', async () => {
+    const ids = `(Online IDs: EOS: ${eos} steam: ${steam})`;
+    const enter = `[2026.09.27-11.16.01:883][252]LogSquadTrace: [DedicatedServer]OnPossess(): PC=Alice ${ids} Entered Vehicle Pawn=BP_MI8_C_2146067116 (Asset Name = BP_MI8_C) FullPath=BP_MI8_C /Game/x Seat Number=0`;
+    const unreadable = `[2026.09.27-11.16.02:883][253]LogSquadTrace: [DedicatedServer]OnPossess(): Player=Alice ${ids} NowSitsIn=BP_MI8`;
+
+    for (let i = 0; i < 500; i += 1) feed(i % 4 === 0 ? unreadable : enter);
+
+    await waitFor(
+      async () =>
+        harness.diagEmit.mock.calls.some(([entry]) => entry.kind === 'parser.line_family'),
+      Boolean,
+    );
+    expect(harness.diagEmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'parser.line_family',
+        serverId: liveId,
+        severity: 'info',
+        payload: { family: 'possess', seen: 500, matched: 375 },
+      }),
+    );
+  });
+
+  it('warns when a window of possess lines was read by no rule, the signature of a moved format (#181)', async () => {
+    const ids = `(Online IDs: EOS: ${eos} steam: ${steam})`;
+    const unreadable = `[2026.09.27-11.16.02:883][253]LogSquadTrace: [DedicatedServer]OnPossess(): Player=Alice ${ids} NowSitsIn=BP_MI8`;
+
+    for (let i = 0; i < 500; i += 1) feed(unreadable);
+
+    await waitFor(
+      async () =>
+        harness.diagEmit.mock.calls.some(([entry]) => entry.kind === 'parser.line_family'),
+      Boolean,
+    );
+    expect(harness.diagEmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'parser.line_family',
+        serverId: liveId,
+        severity: 'warn',
+        payload: { family: 'possess', seen: 500, matched: 0 },
+      }),
+    );
+  });
+
   describe('ban lines of the game log (#196)', () => {
     const logStamp = (at: Date) =>
       at
