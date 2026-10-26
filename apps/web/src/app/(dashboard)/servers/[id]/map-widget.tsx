@@ -20,8 +20,10 @@ import { useApiResource } from '@/lib/use-polled-resource';
 import {
   canSubmitLayer,
   describeMapError,
+  describeMapSide,
   filterLayers,
   formatMatchElapsed,
+  layerLabel,
 } from './map-widget-helpers';
 
 /** Резервный опрос: изменения карты приходят по live-шине, воркер обновляет статус раз в ~30 с. */
@@ -33,6 +35,7 @@ interface MapSide {
   layer: string;
   map: string | null;
   gamemode: string | null;
+  version?: string | null;
   deprecated: boolean;
 }
 
@@ -44,9 +47,11 @@ interface MapResponse {
 
 interface CatalogLayer {
   id: string;
+  /** Squad layer id (`Kohat_RAAS_v2`): what the game accepts and the API expects. */
   name: string;
   map: string;
   gamemode: string;
+  version: string;
   deprecated: boolean;
 }
 
@@ -244,11 +249,10 @@ export const MapWidget = memo(function MapWidget({
           <MapSlot label="Текущая карта">
             {data?.current ? (
               <>
-                <p className="mt-1 text-[17px] font-semibold text-ink">{data.current.layer}</p>
-                <p className="mt-1 text-xs text-ink-3">
-                  {data.current.map ?? '—'}
-                  {data.current.gamemode ? ` · ${data.current.gamemode}` : ''}
+                <p className="mt-1 text-[17px] font-semibold text-ink">
+                  {describeMapSide(data.current).title}
                 </p>
+                <p className="mt-1 text-xs text-ink-3">{describeMapSide(data.current).detail}</p>
                 <p className="mt-1 text-xs text-ink-2">
                   идёт {formatMatchElapsed(data.match_started_at, now)}
                 </p>
@@ -261,12 +265,11 @@ export const MapWidget = memo(function MapWidget({
           <MapSlot label="Следующая карта">
             {data?.next ? (
               <>
-                <p className="mt-1 text-[17px] font-semibold text-ink">{data.next.layer}</p>
+                <p className="mt-1 text-[17px] font-semibold text-ink">
+                  {describeMapSide(data.next).title}
+                </p>
                 <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-3">
-                  <span>
-                    {data.next.map ?? '—'}
-                    {data.next.gamemode ? ` · ${data.next.gamemode}` : ''}
-                  </span>
+                  <span>{describeMapSide(data.next).detail}</span>
                   {data.next.deprecated ? (
                     <Badge tone="warn" size="sm">
                       устаревший
@@ -364,12 +367,7 @@ export const MapWidget = memo(function MapWidget({
                         : 'border-line bg-raised text-ink-2 hover:text-ink'
                     }`}
                   >
-                    <span>
-                      {row.name}
-                      <span className="ml-2 text-xs text-ink-3">
-                        {row.map} · {row.gamemode}
-                      </span>
-                    </span>
+                    <span>{layerLabel(row)}</span>
                     {row.deprecated ? (
                       <Badge tone="warn" size="sm">
                         устаревший
@@ -397,7 +395,7 @@ export const MapWidget = memo(function MapWidget({
         title="Сменить карту сейчас?"
         body={
           <>
-            <p>{`Матч будет сброшен, и сервер загрузит «${pickerSelected?.name ?? ''}».`}</p>
+            <p>{`Матч будет сброшен, и сервер загрузит «${pickerSelected ? layerLabel(pickerSelected) : ''}».`}</p>
             {dialogError}
           </>
         }

@@ -47,9 +47,10 @@ export class SeedingTracker {
   }
 
   /**
-   * Resolves whether `layerName` is a seed layer via the layers catalog
-   * (ROT-1, `is_seed`), caching the result per layer name for the lifetime
-   * of this supervisor. A lookup failure (or an unknown layer) resolves to
+   * Resolves whether `layerName`, the Squad layer id the game reports
+   * (`Sumari_Seed_v1`, the catalog's `layers.name`), is a seed layer via the
+   * layers catalog (ROT-1, `is_seed`), caching the result per layer id for
+   * the lifetime of this supervisor. A lookup failure (or an unknown layer) resolves to
    * `null`, which makes `isSeedLayer()` fall back to the `/seed/i` regex —
    * catalog lookups are best-effort and must never derail polling.
    */

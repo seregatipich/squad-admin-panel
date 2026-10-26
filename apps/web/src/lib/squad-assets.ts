@@ -23,7 +23,8 @@ import {
  * unknown name gets no image instead of the nearest-looking one.
  */
 
-const LAYER_VERSION = /[\s_-]v\d+$/i;
+/** The version of a layer id, with the variant suffix some ids carry (`_v3_CL`, `_v1_WP`). */
+const LAYER_VERSION = /[\s_-]v\d+(?:_[a-z]+)?$/i;
 const LAYER_GAMEMODE =
   /[\s_-](?:raas|aas|invasion|insurgency|tc|skirmish|destruction|seed|training)$/i;
 
@@ -111,7 +112,7 @@ export function vehicleIconSrc(
 /**
  * Preview image of a map.
  *
- * @param layer - a layer or map name (`Mutaha_AAS_v1`, `Al Basrah Invasion v3`, `Fools_Road`); the version and game mode are ignored
+ * @param layer - a layer id (`Mutaha_AAS_v1`), a map name (`Fools_Road`) or a spaced layer name as the match log prints it (`Al Basrah Invasion v3`); the version and game mode are ignored
  * @returns the URL of the image, or `null` when the map has none
  */
 export function mapImageSrc(layer: string | null | undefined): string | null {

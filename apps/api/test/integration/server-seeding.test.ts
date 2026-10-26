@@ -259,7 +259,7 @@ describeIfDb('GET /api/v1/servers includes seeding', () => {
         current_players: 12,
         live_at: 60,
         progress_pct: 20,
-        layer: 'Sumari Seed v1',
+        layer: 'Sumari_Seed_v1',
         updated_at: '2026-07-14T09:05:00.000Z',
       }),
     );

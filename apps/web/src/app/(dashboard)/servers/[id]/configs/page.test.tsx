@@ -130,7 +130,7 @@ const WRITE_PERMISSIONS = ['config:edit', 'config:rollback'];
 const LEGACY_ROTATION_CONTENT = [
   '// operator header',
   '//SQUAD-PANEL BEGIN — не редактировать вручную',
-  'Yehorivka RAAS v11',
+  'Yehorivka_RAAS_v1',
   '//SQUAD-PANEL END',
 ].join('\r\n');
 

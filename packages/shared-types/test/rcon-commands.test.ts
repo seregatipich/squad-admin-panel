@@ -49,14 +49,14 @@ describe('rcon command contract', () => {
       rconCommandRequestSchema.safeParse({
         request_id: 'req-1',
         command: 'AdminChangeLayer',
-        args: ['Yehorivka RAAS v11'],
+        args: ['Yehorivka_RAAS_v1'],
       }).success,
     ).toBe(true);
     expect(
       rconCommandRequestSchema.safeParse({
         request_id: 'req-1',
         command: 'AdminSetNextLayer',
-        args: ['Yehorivka RAAS v11'],
+        args: ['Yehorivka_RAAS_v1'],
       }).success,
     ).toBe(true);
     expect(

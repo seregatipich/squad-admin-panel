@@ -339,7 +339,7 @@ describe('validatePayload dispatcher', () => {
   it('validates server.seeding_started / server.seeding_ended payloads', () => {
     const seedingOk = {
       player_count: 42,
-      layer: 'Sumari Seed v1',
+      layer: 'Sumari_Seed_v1',
       live_at: 60,
       hysteresis: 5,
       progress_pct: 70,
@@ -384,7 +384,7 @@ describe('EVENT_TYPES contains the seeding transition types', () => {
 describe('seedingTransitionPayload', () => {
   const validPayload = {
     player_count: 40,
-    layer: 'Sumari Seed v1',
+    layer: 'Sumari_Seed_v1',
     live_at: 60,
     hysteresis: 5,
     progress_pct: 66,

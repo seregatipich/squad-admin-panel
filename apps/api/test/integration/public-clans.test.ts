@@ -62,7 +62,7 @@ beforeAll(async () => {
     id: MATCH_ID,
     serverId: SERVER_ID,
     map: 'Narva',
-    layer: 'Narva RAAS v1',
+    layer: 'Narva_RAAS_v1',
     winner: 'team1',
     startedAt: new Date('2026-07-10T10:00:00Z'),
     endedAt: new Date('2026-07-10T11:00:00Z'),
@@ -135,7 +135,7 @@ describeIfDb('GET /api/v1/public/clans/:id', () => {
       id: PUBLIC_CLAN_ID,
       name: 'Открытый клан',
       roster: expect.arrayContaining([{ nickname: 'Публичный участник', role: 'member' }]),
-      matches: [{ map: 'Narva', layer: 'Narva RAAS v1', winner: 'team1' }],
+      matches: [{ map: 'Narva', layer: 'Narva_RAAS_v1', winner: 'team1' }],
     });
     expect(body).not.toHaveProperty('members[0].player_id');
     expect(body).not.toHaveProperty('stats.boost_seconds');

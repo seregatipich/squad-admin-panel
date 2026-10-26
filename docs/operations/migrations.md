@@ -120,6 +120,8 @@ ALTER TABLE servers VALIDATE CONSTRAINT servers_deleted_not_live_chk;
 
 **`0168_server_queue_daily`** (#273) creates `server_queue_daily` (one row per server and UTC day: samples, sum and peak of the public queue). The previous release ignores the table and writes a flat `avg_queue = 0`, so rolling back needs no step; rows written meanwhile stay unused. Re-running the file changes nothing.
 
+**`0169_layers_raw_ids`** (#260) deletes every row of `layers` (the 24 seed rows of 0042, whose display names are not Squad layer ids, and any row added by hand) and inserts the 209 playable layers of Squad 10.6 with `name` = the raw layer id ([layer catalog](../components/api/layers.md)). Nothing references `layers` and the columns are unchanged, so rolling back to the release before it needs no step; that release then finds ids where it expected display names. A row added by hand is not restored by a rollback: re-add it under its id.
+
 ## Schema scheduled for removal
 
 `processed_events` (table and `processed_events_processed_at_idx`): nothing writes or prunes it any more; it stays because the previous release still reads and prunes it. Drop it in the release after next.
