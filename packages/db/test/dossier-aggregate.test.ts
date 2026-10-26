@@ -909,6 +909,7 @@ describeIfDb('vehicle classes in the dossier aggregates (#171)', () => {
       { eventType: 'death', attackerVehicle: 'BP_BTR80_RUS_Desert' },
       { eventType: 'damage', attackerVehicle: 'BP_BTR80_INS', damage: 25 },
       { eventType: 'death', attackerVehicle: 'BP_BMP1_INS_ZU23' },
+      { eventType: 'death', attackerVehicle: 'BP_M1A2_Turret_Woodland' },
       { eventType: 'vehicle_destroyed', weapon: 'BP_RPG7', victimVehicle: 'BP_BMP1_INS' },
       { eventType: 'vehicle_destroyed', weapon: 'BP_RPG7', victimVehicle: 'BP_BMP1_MIL' },
       { eventType: 'vehicle_destroyed', weapon: 'BP_RPG7', victimVehicle: 'BP_BMP1_INS_ZU23' },
@@ -921,6 +922,7 @@ describeIfDb('vehicle classes in the dossier aggregates (#171)', () => {
   const expectedStats = [
     { vehicle_asset_id: 'BP_BMP1_INS_ZU23', kills: 1, damage: null },
     { vehicle_asset_id: 'BTR80', kills: 2, damage: '25' },
+    { vehicle_asset_id: 'M1A2', kills: 1, damage: null },
   ];
   const expectedKills = [
     { victim_vehicle_asset_id: 'BMP1', weapon: 'BP_RPG7', destroyed_count: 2 },
@@ -957,7 +959,7 @@ describeIfDb('vehicle classes in the dossier aggregates (#171)', () => {
 
     await sql`DELETE FROM player_vehicle_stats`;
     await sql`DELETE FROM player_vehicle_kills`;
-    expect((await reconcileDossierAggregates(sql)).discrepancies.total).toBe(4);
+    expect((await reconcileDossierAggregates(sql)).discrepancies.total).toBe(5);
     await reconcileDossierAggregates(sql, { repair: true });
 
     expect(await vehicleStats(ATTACKER)).toEqual(expectedStats);
@@ -975,7 +977,8 @@ describeIfDb('vehicle classes in the dossier aggregates (#171)', () => {
           (${ATTACKER}, 'BP_BTR80_RUS', 1, NULL),
           (${ATTACKER}, 'BP_BTR80_RUS_Desert', 1, NULL),
           (${ATTACKER}, 'BP_BTR80_INS', 0, 25),
-          (${ATTACKER}, 'BP_BMP1_INS_ZU23', 1, NULL)`;
+          (${ATTACKER}, 'BP_BMP1_INS_ZU23', 1, NULL),
+          (${ATTACKER}, 'BP_M1A2_Turret_Woodland', 1, NULL)`;
       await sql`
         INSERT INTO player_vehicle_kills (player_id, victim_vehicle_asset_id, weapon, destroyed_count) VALUES
           (${ATTACKER}, 'BP_BMP1_INS', 'BP_RPG7', 1),

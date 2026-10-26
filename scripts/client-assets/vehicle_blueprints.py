@@ -1,15 +1,27 @@
 """Writes packages/shared-config/src/vehicle-blueprints.ts: the table from engine blueprint class to vehicle_catalog id.
 
-usage: python3 -I vehicle_blueprints.py <path to vehicles.tsv of the data export>
+usage: python3 -I vehicle_blueprints.py [vehicles.tsv [turret-classes.txt [output.ts]]]
 
-The input is the `vehicles.tsv` that exports.py writes (every vehicle blueprint of the client build). Each
-blueprint is decided here, once, by the rules below; the TypeScript table is the result, so the runtime never
-guesses a vehicle from a class name (issue #171). A blueprint that no rule names stays out of the table and is
-reported as uncatalogued.
+The inputs default to the copies committed in scripts/client-assets/data/ (what they are and how they are
+regenerated from a client build: docs/components/web/game-assets.md, "Rules of the table"); the output
+defaults to the table in packages/shared-config. scripts/vehicle-blueprints.test.ts runs this script on the committed inputs and
+fails when the committed table differs from its output.
+
+`vehicles.tsv` is the file that exports.py writes (every vehicle blueprint of the client build; only the
+columns blueprint_class, display_name and vehicle_type are read). `turret-classes.txt` lists the turret and
+seat blueprints of the same build, one class per line. Each blueprint is decided here, once, by the rules
+below; the TypeScript table is the result, so the runtime never guesses a vehicle from a class name
+(issue #171). A blueprint that no rule names stays out of the table and is reported as uncatalogued.
 
 A blueprint belongs to a catalog vehicle when it is the same hull with the same weapon or role in another
 skin, faction or camouflage. A different weapon or role (an anti-air or a logistics variant of a combat hull,
 an M240 variant of an M2 vehicle) is another vehicle and gets no entry.
+
+The log-ingest parser stores the class of the pawn a player sits in, and a gunner sits in a turret pawn
+(`BP_M1A2_Turret_Woodland`), which vehicles.tsv does not list. A turret class gets the entry of its hull by
+one rule, applied here and not at run time: remove the one `turret` token (any case) from the class name,
+and when the result is a hull of the table, the turret has the hull's catalog id. A turret whose name has
+another shape (`BP_M1A2_Loaders_Turret`, `BP_CROWS_Turret`) or whose hull is not in the table stays out.
 """
 import csv
 import os
@@ -44,6 +56,16 @@ LOGISTICS_TRUCK = 'logistics truck'
 # Vehicle types that are another kind of vehicle than the combat hull they are built on.
 OTHER_ROLE_TYPES = ('AntiAir',)
 
+# Class-name tokens that name another weapon than the one a display name says. The display name of such
+# a blueprint is inherited from its parent ("M-ATV M2HB CROWS" on BP_MATV_CROWS_M240, whose turret and
+# weapon are BP_CROWS_Turret_M240 and BP_CROWS_M240, "M240B CROWS"), so only the class name tells.
+# It cancels a decision made by display name only: a class that starts with its catalog id is the same
+# hull whatever its weapon (BP_RHIB_US_M240 is a RHIB, a boat stays a boat).
+OTHER_WEAPON_TOKENS = ('m240',)
+
+# The token that marks a turret pawn class.
+TURRET_TOKEN = 'turret'
+
 
 def family(blueprint_class, vehicle_type):
     """The catalog id whose tokens start the class name (BP_BTR80_RUS -> BTR80), or None."""
@@ -67,14 +89,25 @@ def catalog_id_of(blueprint_class, display_name, vehicle_type):
     if name.endswith(LOGISTICS_TRUCK):
         return 'Logi_Truck'
     by_name = DISPLAY_NAMES.get(name)
+    if by_name and any(token in OTHER_WEAPON_TOKENS for token in blueprint_class.lower().split('_')):
+        by_name = None
     by_family = family(blueprint_class, vehicle_type)
     if by_name and by_family and by_name != by_family:
         raise SystemExit(f'{blueprint_class}: display name says {by_name}, class name says {by_family}')
     return by_name or by_family
 
 
-def main(path):
-    rows = list(csv.DictReader(open(path, encoding='utf-8'), delimiter='\t'))
+def hull_of_turret(turret_class):
+    """The class that remains when the one `turret` token is removed (BP_M1A2_Turret_Woodland -> BP_M1A2_Woodland), or None."""
+    tokens = turret_class.split('_')
+    positions = [i for i, token in enumerate(tokens) if token.lower() == TURRET_TOKEN]
+    if len(positions) != 1:
+        return None
+    return '_'.join(tokens[:positions[0]] + tokens[positions[0] + 1:])
+
+
+def main(vehicles_path, turrets_path, output_path):
+    rows = list(csv.DictReader(open(vehicles_path, encoding='utf-8'), delimiter='\t'))
     table = {}
     for row in rows:
         catalog_id = catalog_id_of(row['blueprint_class'], row['display_name'], row['vehicle_type'])
@@ -82,32 +115,52 @@ def main(path):
             table[row['blueprint_class']] = (catalog_id, row['display_name'])
     assert set(v[0] for v in table.values()) == set(CATALOG), set(CATALOG) - set(v[0] for v in table.values())
 
+    turret_classes = [line.strip() for line in open(turrets_path, encoding='utf-8') if line.strip()]
+    turrets = {}
+    for turret_class in turret_classes:
+        hull = hull_of_turret(turret_class)
+        if hull not in table:
+            continue
+        assert turret_class not in table, f'{turret_class} is a vehicle blueprint and a turret'
+        turrets[turret_class] = (table[hull][0], hull)
+
     lines = []
     for catalog_id in CATALOG:
         members = sorted((c, d) for c, (i, d) in table.items() if i == catalog_id)
         lines.append(f'  // {catalog_id}: {CATALOG[catalog_id]}')
         for blueprint_class, display_name in members:
             lines.append(f"  {blueprint_class}: '{catalog_id}', // {display_name}")
+        for turret_class, (_, hull) in sorted((c, v) for c, v in turrets.items() if v[0] == catalog_id):
+            lines.append(f"  {turret_class}: '{catalog_id}', // turret of {hull}")
         lines.append('')
     body = '\n'.join(lines).rstrip('\n')
-    open(OUTPUT, 'w', encoding='utf-8').write(HEADER % (len(rows), len(table)) + body + '\n};\n')
-    print(f'{len(rows)} blueprints, {len(table)} in the table')
+    header = HEADER % (len(rows), len(table), len(turret_classes), len(turrets))
+    open(output_path, 'w', encoding='utf-8').write(header + body + '\n};\n')
+    print(f'{len(rows)} blueprints, {len(table)} in the table; {len(turret_classes)} turret classes, {len(turrets)} in the table')
 
 
 HEADER = """/**
  * Engine blueprint class of a vehicle to the `vehicle_catalog.asset_id` it stands for, for the
  * classes the log-ingest parser stores (`BP_BMP1_INS`, without `_C` and the instance number).
  *
- * Generated by `scripts/client-assets/vehicle_blueprints.py` from `vehicles.tsv` of the data export
- * of Squad build 26005399 (%d vehicle blueprints, %d of them in this table) and checked in as data:
- * the runtime never guesses a vehicle from a class name. The rules are in docs/components/web/game-assets.md
- * ("Vehicle ids and vehicle_catalog"). A class that is not here is not a catalog vehicle (another
- * hull, weapon or role); a class the game adds later is added by running the script again.
+ * Generated by `scripts/client-assets/vehicle_blueprints.py` from the data export of Squad build
+ * 26005399 (%d vehicle blueprints, %d of them in this table; %d turret classes, %d of them in this
+ * table) and checked in as data: the runtime never guesses a vehicle from a class name. The rules are
+ * in docs/components/web/game-assets.md ("Vehicle ids and vehicle_catalog"). A class that is not here
+ * is not a catalog vehicle (another hull, weapon or role); a class the game adds later is added by
+ * running the script again.
  *
- * Each entry is `<stored class>: '<catalog id>'` with the display name of the game as the comment.
+ * Each entry is `<stored class>: '<catalog id>'`. The comment is the display name of the game for a
+ * vehicle blueprint, and `turret of <hull>` for a turret pawn, which has the hull's catalog id.
  */
 export const VEHICLE_BLUEPRINT_CATALOG_IDS: Readonly<Record<string, string>> = {
 """
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
+    arguments = sys.argv[1:]
+    main(
+        arguments[0] if len(arguments) > 0 else os.path.join(DATA, 'vehicles.tsv'),
+        arguments[1] if len(arguments) > 1 else os.path.join(DATA, 'vehicle-turret-classes.txt'),
+        arguments[2] if len(arguments) > 2 else OUTPUT,
+    )

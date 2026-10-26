@@ -92,7 +92,7 @@ Squad prints no "vehicle destroyed" line, and the former `ASQVehicle::Die(): Veh
 
 The assumption that `damage taken` equals the health lost rests on one pair of public lines (`-130.00` then `50.00` damage then `-180.00`); a capture from our own servers should confirm it.
 
-The vehicle kept for a possessed player is the pawn class (for example `BP_M1A2_Turret_Woodland`), not the `Asset Name`; which of the two is the better key for `vehicle_catalog` is open until real lines are captured (#171, #181).
+The vehicle kept for a possessed player is the pawn class (for example `BP_M1A2_Turret_Woodland`), not the `Asset Name`; which of the two is the better key for `vehicle_catalog` is open until real lines are captured (#181). The dossier resolves either form: the blueprint table of [game-assets.md](../../web/game-assets.md#turret-pawns) lists the turret pawn classes whose hull is a catalog vehicle next to the hulls (#171).
 
 ## Ban observations (#196)
 

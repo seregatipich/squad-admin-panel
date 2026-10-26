@@ -68,6 +68,8 @@ describeIfDb('dossier vehicles resolve real engine class names to the catalog (#
       { playerId, vehicleAssetId: 'BP_Ural_375_Logi_MIL', kills: 3, damage: null },
       { playerId, vehicleAssetId: 'BP_BMP1_INS_ZU23', kills: 3, damage: null },
       { playerId, vehicleAssetId: 'BMP2', kills: 2, damage: null },
+      { playerId, vehicleAssetId: 'BP_M1A2_Turret_Woodland', kills: 2, damage: null },
+      { playerId, vehicleAssetId: 'BP_M1A2_Loaders_Turret', kills: 1, damage: null },
     ]);
     await h.db.insert(playerVehicleKills).values([
       { playerId, victimVehicleAssetId: 'BP_BTR80_RUS', weapon: 'BP_RPG7', destroyedCount: 5 },
@@ -120,6 +122,19 @@ describeIfDb('dossier vehicles resolve real engine class names to the catalog (#
       catalog_asset_id: 'Ural375',
       vehicle_class: 'Logi',
       unlocalized: false,
+    });
+  });
+
+  it('credits a gunner of a turret pawn to the hull, and leaves a turret outside the table alone', async () => {
+    const { vehicles } = await dossier();
+
+    expect(vehicles.filter((v) => v.catalog_asset_id === 'M1A2')).toEqual([
+      expect.objectContaining({ vehicle_asset_id: 'M1A2', kills: 2, vehicle_class: 'MBT' }),
+    ]);
+    expect(vehicles.find((v) => v.vehicle_asset_id === 'BP_M1A2_Loaders_Turret')).toMatchObject({
+      catalog_asset_id: null,
+      unlocalized: true,
+      kills: 1,
     });
   });
 
