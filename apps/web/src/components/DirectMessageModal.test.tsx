@@ -403,6 +403,32 @@ describe('DirectMessageModal', () => {
   );
 
   it(
+    'says the game did not confirm a message the API marks unconfirmed',
+    async () => {
+      vi.stubGlobal(
+        'fetch',
+        mockFetch({
+          message: () =>
+            Promise.resolve(
+              new Response(JSON.stringify({ ok: true, outcome: 'unconfirmed' }), { status: 200 }),
+            ),
+        }),
+      );
+      render(<DirectMessageModal target={TARGET} onOpenChange={() => undefined} />);
+      fireEvent.change(await screen.findByPlaceholderText(/текст сообщения/i), {
+        target: { value: 'Stop teamkilling' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+      fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Отправить сообщение' }));
+
+      expect(
+        await screen.findByText('Сообщение отправлено, игра не подтвердила получение'),
+      ).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     'does not send when the confirmation is cancelled',
     async () => {
       render(<DirectMessageModal target={TARGET} onOpenChange={() => undefined} />);

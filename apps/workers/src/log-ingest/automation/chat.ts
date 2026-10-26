@@ -19,6 +19,7 @@ import { appendAuditEntry, automationRules, automationRuns, type DatabaseClient 
 import {
   type AutomationRunDraft,
   evaluate,
+  isRconDispatchUndelivered,
   type RunMatchDeps,
   runMatch,
 } from '@squad/shared-types';
@@ -94,7 +95,10 @@ function createDeps(db: DatabaseClient, redis: RconEnqueue | null): RunMatchDeps
   return {
     enqueueRcon: async (dispatch) => {
       if (!redis) throw new Error('redis unavailable: RCON command not enqueued');
-      await sendRconCommand(redis, dispatch);
+      const dispatched = await sendRconCommand(redis, dispatch);
+      if (isRconDispatchUndelivered(dispatched)) {
+        throw new Error(`rcon command not delivered: ${dispatched}`);
+      }
     },
     notifyAdmin: async () => {
       throw new Error('notify_admin has no delivery transport in worker-log-ingest');

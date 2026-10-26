@@ -7,6 +7,7 @@ import {
   classifyRconResult,
   dispatchRconCommand,
   isPlayerAbsentReply,
+  isRconDispatchUndelivered,
   RCON_COMMAND_REPEAT_POLICY,
   rconReplyOutcome,
   rconRetryRequestId,
@@ -390,5 +391,18 @@ describe('dispatchRconCommand', () => {
 
     expect(dispatch).toMatchObject({ status: 'pending', attempts: 1 });
     expect(summarizeRconDispatch(dispatch)).toBe('pending');
+  });
+});
+
+describe('isRconDispatchUndelivered', () => {
+  it.each([
+    ['not_sent', true],
+    ['rejected', true],
+    ['enqueue_failed', true],
+    ['replied', false],
+    ['indeterminate', false],
+    ['pending', false],
+  ] as const)('reads a %s dispatch as undelivered: %s', (label, expected) => {
+    expect(isRconDispatchUndelivered(label)).toBe(expected);
   });
 });

@@ -9,7 +9,7 @@ import {
   InlineBanner,
   TextInput,
 } from '@/components/ui';
-import { ApiError, apiSend } from '@/lib/api';
+import { ApiError, apiFetch } from '@/lib/api';
 import { describeApiError } from '@/lib/api-error-text';
 import {
   type MessageTemplate,
@@ -72,11 +72,18 @@ export const BroadcastComposer = memo(function BroadcastComposer({
     setBusy(true);
     setFeedback(null);
     try {
-      await apiSend(`/api/v1/servers/${serverId}/broadcast`, {
+      const body = await apiFetch<{ outcome?: string }>(`/api/v1/servers/${serverId}/broadcast`, {
         method: 'POST',
         json: { message: trimmed },
       });
-      setFeedback({ kind: 'ok', text: 'Объявление отправлено' });
+      // Игра ответила без известной ошибки, но подтверждающего текста нет: это не «доставлено».
+      setFeedback({
+        kind: 'ok',
+        text:
+          body?.outcome === 'unconfirmed'
+            ? 'Объявление отправлено, игра не подтвердила получение'
+            : 'Объявление отправлено',
+      });
       setMessage('');
     } catch (err) {
       if (err instanceof ApiError) {

@@ -349,6 +349,22 @@ describe('SquadMessageModal', () => {
   );
 
   it(
+    'adds that the game did not confirm receipt when every answered member is unconfirmed',
+    async () => {
+      answerWith({
+        ok: true,
+        recipients: [{ target: 'a', name: 'Alpha', ok: true, outcome: 'unconfirmed' }],
+      });
+      render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
+      await sendMessage();
+
+      expect(await screen.findByText('Сообщение отправлено')).toBeInTheDocument();
+      expect(screen.getByText('Игра не подтвердила получение.')).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     'shows Russian text for the machine error code',
     async () => {
       answerWith({ error: 'squad_message_failed', recipients: [] }, 502);

@@ -134,6 +134,34 @@ describe('BroadcastComposer', () => {
   );
 
   it(
+    'says the game did not confirm a broadcast the API marks unconfirmed',
+    async () => {
+      vi.stubGlobal(
+        'fetch',
+        mockFetch({
+          broadcast: () =>
+            Promise.resolve(
+              new Response(JSON.stringify({ ok: true, outcome: 'unconfirmed' }), { status: 200 }),
+            ),
+        }),
+      );
+      render(<BroadcastComposer serverId="srv-1" serverName="Alpha" canChat={true} />);
+      fireEvent.change(await screen.findByPlaceholderText(/текст объявления/i), {
+        target: { value: 'Server restarting soon' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+      fireEvent.click(
+        within(confirmDialog()).getByRole('button', { name: 'Отправить объявление' }),
+      );
+
+      expect(
+        await screen.findByText('Объявление отправлено, игра не подтвердила получение'),
+      ).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     'does not send when the confirmation is cancelled',
     async () => {
       render(<BroadcastComposer serverId="srv-1" serverName="Alpha" canChat={true} />);

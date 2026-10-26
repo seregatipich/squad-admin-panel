@@ -9,6 +9,7 @@ import {
   claimEnforcementCooldown,
   countKickAndCheckEscalation,
   enqueueKick,
+  releaseKickCount,
 } from '../kick-enforcement.js';
 import type { BannedIpRuleCache } from './rules-cache.js';
 
@@ -73,14 +74,19 @@ export async function handleBannedIpConnect(
     return { outcome: 'cooldown', ruleId: match.id };
   }
 
-  const escalated = await countKickAndCheckEscalation(redis, `banip:kicks:${identity}`);
+  const kicksKey = `banip:kicks:${identity}`;
+  const escalated = await countKickAndCheckEscalation(redis, kicksKey);
   const kick =
     !escalated && identity
       ? await enqueueKick(redis, serverId, identity, buildBannedIpKickMessage(match.reason))
       : null;
   const kickEnqueued = kick?.enqueued ?? false;
-  // A kick that never ran must not hold the cooldown: the next connect has to retry it.
-  if (kick && !kick.enqueued) await redis.del(cooldownKey);
+  // A kick that never ran must not hold the cooldown or count towards escalation: the next
+  // connect has to retry it as a kick.
+  if (kick && !kick.enqueued) {
+    await redis.del(cooldownKey);
+    await releaseKickCount(redis, kicksKey);
+  }
 
   // Ledger row: the kick record lives in moderation_actions so the player
   // card's history shows why the join was refused. The connect-time identity

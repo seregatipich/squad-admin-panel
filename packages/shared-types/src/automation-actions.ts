@@ -42,6 +42,11 @@ export interface AutomationAuditDraft {
 }
 
 export interface RunMatchDeps {
+  /**
+   * Hands the command to worker-rcon. Resolves once it was answered, may have run or is still in
+   * flight; throws when it provably did not reach the game, was rejected by it or could not be
+   * queued, so `runMatch` records the run as `failed`.
+   */
   enqueueRcon: (dispatch: RconDispatch) => Promise<void>;
   notifyAdmin: (
     match: AutomationMatch,

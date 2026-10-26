@@ -5,7 +5,7 @@
 Schema: `packages/db/src/schema/automation-rules.ts`.
 
 - `automation_rules` (read): enabled rules; `condition`/`action` jsonb validated against `@squad/shared-types`; null `server_id` is a global rule.
-- `automation_runs` (write, append-only): one row per matched evaluation; `dry_run` marks a test; `status` is `matched`/`no_match`/`executed`/`failed`/`skipped`.
+- `automation_runs` (write, append-only): one row per matched evaluation; `dry_run` marks a test; `status` is `matched`/`no_match`/`executed`/`failed`/`skipped`. For an RCON action the worker waits for worker-rcon's result (up to 2.5 s per attempt, one re-send under `<request_id>#1` of a command dropped before the game): `executed` means the command was answered, may have run or was still in flight after the wait; `failed` (with `action_result.error = 'rcon command not delivered: <not_sent|rejected|enqueue_failed>'`) means it was dropped before the game, rejected by it or never queued. The same rule applies to the `chat_keyword` rules evaluated in `worker-log-ingest`.
 - `audit_log` (write): one system-actor entry `automation_rule.fire` per real firing.
 - `players` (read): resolves flags for `player_flag` conditions.
 

@@ -14,6 +14,7 @@ import {
   claimEnforcementCooldown,
   countKickAndCheckEscalation,
   enqueueKick,
+  releaseKickCount,
 } from '../../src/log-ingest/kick-enforcement.js';
 
 const SERVER_ID = '019f7800-0000-7000-8000-000000000001';
@@ -45,6 +46,27 @@ describe('claimEnforcementCooldown', () => {
     const redis = { set: vi.fn().mockResolvedValue(null) };
 
     expect(await claimEnforcementCooldown(redis as unknown as Redis, 'cooldown:key')).toBe(false);
+  });
+});
+
+describe('releaseKickCount', () => {
+  it('takes one count back and keeps a counter that is still positive', async () => {
+    const redis = { decr: vi.fn().mockResolvedValue(2), del: vi.fn() };
+
+    await releaseKickCount(redis as unknown as Redis, 'kicks:key');
+
+    expect(redis.decr).toHaveBeenCalledWith('kicks:key');
+    expect(redis.del).not.toHaveBeenCalled();
+  });
+
+  it('deletes a counter that reaches zero or went negative after its TTL ran out', async () => {
+    for (const left of [0, -1]) {
+      const redis = { decr: vi.fn().mockResolvedValue(left), del: vi.fn() };
+
+      await releaseKickCount(redis as unknown as Redis, 'kicks:key');
+
+      expect(redis.del).toHaveBeenCalledWith('kicks:key');
+    }
   });
 });
 

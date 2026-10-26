@@ -28,6 +28,8 @@ const SEND_ERROR_MESSAGES: Record<string, string> = {
 interface SquadRecipient {
   name: string;
   ok: boolean;
+  /** `unconfirmed`: the game answered without a verified success text; absent from an older API. */
+  outcome?: string;
 }
 
 interface Feedback {
@@ -51,7 +53,13 @@ function describeDelivery(recipients: SquadRecipient[]): Feedback {
   }
   const failed = recipients.filter((recipient) => !recipient.ok);
   if (failed.length === 0) {
-    return { tone: 'good', title: 'Сообщение отправлено' };
+    return recipients.some((recipient) => recipient.outcome === 'unconfirmed')
+      ? {
+          tone: 'good',
+          title: 'Сообщение отправлено',
+          description: 'Игра не подтвердила получение.',
+        }
+      : { tone: 'good', title: 'Сообщение отправлено' };
   }
   return {
     tone: 'warn',
