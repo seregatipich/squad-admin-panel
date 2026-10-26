@@ -124,7 +124,7 @@ export const rconCommandActionSchema = z
     }
     const isLayerCommand =
       value.command === 'AdminChangeLayer' || value.command === 'AdminSetNextLayer';
-    if (isLayerCommand && !RCON_LAYER_ID_PATTERN.test(value.args[0] ?? '')) {
+    if (isLayerCommand && !value.args.every((arg) => RCON_LAYER_ID_PATTERN.test(arg))) {
       ctx.addIssue({
         code: 'custom',
         path: ['args', 0],
