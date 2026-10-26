@@ -38,7 +38,7 @@ export interface IpHistory {
   other_player_id?: string | null;
 }
 
-export interface CountryLocation {
+interface CountryLocation {
   country_code: string;
   country_name: string | null;
   last_seen_at: string;

@@ -2,7 +2,7 @@ name: ci
 
 # The authoritative gate: runs on every push to master (a fast-forward from dev,
 # CLAUDE.md) and by hand. Both jobs run on the self-hosted `squad-ci` runners on
-# the stand host (scripts/install-ci-runner.sh): the pnpm store, the Turbo cache,
+# the stand host (infrastructure/operations/install-ci-runner.sh): the pnpm store, the Turbo cache,
 # the Go caches and Docker's layer cache stay on the machine between runs, so a
 # run only pays for what changed. Containers a job starts get explicit CPU and
 # memory limits so CI cannot starve the stand. docs/development/ci.md.
@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # In the gha-ci user's home (scripts/install-ci-runner.sh): outside the
+  # In the gha-ci user's home (infrastructure/operations/install-ci-runner.sh): outside the
   # checkout, so it survives between runs.
   TURBO_CACHE_DIR: /var/lib/gha-ci/.cache/turbo
   TURBO_TELEMETRY_DISABLED: '1'
@@ -108,7 +108,7 @@ jobs:
         env:
           REPO: squad-ci
           TAG: ${{ github.sha }}
-        run: docker buildx bake --file docker/docker-bake.hcl --load default
+        run: docker buildx bake --file infrastructure/docker/docker-bake.hcl --load default
       - name: Smoke-test the images
         env:
           TAG: ${{ github.sha }}
@@ -184,7 +184,7 @@ jobs:
     env:
       POSTGRES_PASSWORD: test_password
       # Both CI runners share the slice's CPU quota and memory
-      # (scripts/install-ci-runner.sh), and `checks` usually runs next to this
+      # (infrastructure/operations/install-ci-runner.sh), and `checks` usually runs next to this
       # job. One package suite at a time: two at once held the slice at its
       # limits and stalled tests for tens of seconds (#211: runs 39874257842 and
       # 39882591326 spent 71 % and 104 % of the window CPU-throttled, up to 31 %

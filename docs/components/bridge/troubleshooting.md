@@ -9,7 +9,7 @@
    stat -c "host:%i" /run/panel-host-bridge/bridge.sock
    docker compose exec api stat -c "api:%i" /run/panel-host-bridge/bridge.sock
    ```
-   Different numbers mean a stale single-file mount (`/run/panel-host-bridge.sock:...`). `docker/compose.yml` must mount the **directory** `/run/panel-host-bridge`; then `docker compose up -d --force-recreate` the service (guarded by `scripts/infra.test.ts`).
+   Different numbers mean a stale single-file mount (`/run/panel-host-bridge.sock:...`). `infrastructure/docker/compose.yml` must mount the **directory** `/run/panel-host-bridge`; then `docker compose up -d --force-recreate` the service (guarded by `scripts/infra.test.ts`).
 4. Inside the container `id` must show `gid=987(panel)` as the **primary** GID ([why](README.md#group-membership)). The service needs `user: "<uid>:${PANEL_GID:-987}"`, not `group_add`; otherwise the bridge logs `rejected untrusted peer ... uid:0, user:root`, the bridge-client retry is rejected too, and the worker publishes `state: 'unreachable'`.
 5. `sudo systemctl restart panel-host-bridge.socket panel-host-bridge.service`.
 
@@ -44,7 +44,7 @@ sudo ls -ln /run/squad-panel/rnsquadjs /run/squad-panel/rnsquadjs/<uuid>
 # expect: root 0:<panel gid> drwxrwx---, <uuid> 0:<panel gid> drwxrwx---, config.json 0:1001 -rw-r-----, sock 1001 drwxrwx---
 ```
 
-- Root is `root:root 0755` after reboot: old tmpfiles.d snippet; re-run `sudo ./scripts/install-host-bridge.sh`.
+- Root is `root:root 0755` after reboot: old tmpfiles.d snippet; re-run `sudo ./infrastructure/operations/install-host-bridge.sh`.
 - `chown sidecar dir ...` / `chmod sidecar root ...: operation not permitted`: the unit lacks `CAP_CHOWN`/`CAP_FOWNER` ([unit](README.md#systemd-unit)).
 - `forbidden: config.json for <uuid> has 2 links`: something hard-linked it; delete `config.json` and relaunch.
 
@@ -66,7 +66,7 @@ An incident, not a bridge fault; follow [operations/troubleshooting](../../opera
 ## Useful commands
 
 ```bash
-sg panel -c 'bash scripts/verify-bridge.sh'    # smoke
+sg panel -c 'bash infrastructure/operations/verify-bridge.sh'    # smoke
 sudo systemctl status panel-host-bridge
 sudo systemd-analyze security panel-host-bridge
 journalctl -u panel-host-bridge -f

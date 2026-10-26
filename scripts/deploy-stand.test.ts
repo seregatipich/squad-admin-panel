@@ -153,15 +153,16 @@ const OLD_TMPFILES = 'd /run/squad-panel/rnsquadjs 0755 root root -\n';
 
 /** An app directory with the files the deploy hashes, and host tool shims. */
 function deployFixture(): DeployFixture {
-  const { root, script } = copyScript('scripts/deploy-stand.sh');
+  const { root, script } = copyScript('infrastructure/operations/deploy-stand.sh');
   writeFileSync(
     path.join(root, '.env.stand'),
     `SAFE_TEST_VALUE=1\nAPP_DOMAIN=stand.example\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=token-value\n${STAND_SECRETS}`,
   );
-  mkdirSync(path.join(root, 'docker'));
-  writeFileSync(path.join(root, 'docker/compose.stand.yml'), 'services: {}\n');
-  writeFileSync(path.join(root, 'docker/compose.base.yml'), 'services: {}\n');
-  writeFileSync(path.join(root, 'docker/Caddyfile'), '{$APP_DOMAIN} {}\n');
+  mkdirSync(path.join(root, 'infrastructure/docker'), { recursive: true });
+  mkdirSync(path.join(root, 'infrastructure/caddy'), { recursive: true });
+  writeFileSync(path.join(root, 'infrastructure/docker/compose.stand.yml'), 'services: {}\n');
+  writeFileSync(path.join(root, 'infrastructure/docker/compose.base.yml'), 'services: {}\n');
+  writeFileSync(path.join(root, 'infrastructure/caddy/Caddyfile'), '{$APP_DOMAIN} {}\n');
   mkdirSync(path.join(root, 'packages/db/drizzle/meta'), { recursive: true });
   writeFileSync(path.join(root, 'packages/db/drizzle/0000_init.sql'), 'CREATE TABLE t ();\n');
   writeFileSync(path.join(root, 'packages/db/drizzle/meta/_journal.json'), '{"entries":[]}\n');
@@ -215,18 +216,21 @@ function dockerCommands(log: string): string[] {
 }
 
 const COMPOSE =
-  'docker|compose|--env-file|.env.stand|--env-file|.release.next.env|-f|docker/compose.stand.yml';
+  'docker|compose|--env-file|.env.stand|--env-file|.release.next.env|-f|infrastructure/docker/compose.stand.yml';
 
 describe('the stand host release deploy', { concurrency: true }, () => {
   it('fails before Docker when the deployment environment file is absent', async () => {
-    const { root, script } = copyScript('scripts/deploy-stand.sh');
+    const { root, script } = copyScript('infrastructure/operations/deploy-stand.sh');
     const result = await runAsync('/bin/bash', [script], { env: { APP_DIR: root } });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /\.env\.stand is missing/);
   });
 
   it('fails before Docker when a file the stand compose file needs is absent', async () => {
-    for (const missing of ['docker/compose.base.yml', 'docker/Caddyfile']) {
+    for (const missing of [
+      'infrastructure/docker/compose.base.yml',
+      'infrastructure/caddy/Caddyfile',
+    ]) {
       const fixture = deployFixture();
       rmSync(path.join(fixture.root, missing));
       const result = await deploy(fixture);
@@ -841,7 +845,7 @@ describe('the stand host release deploy', { concurrency: true }, () => {
         assert.equal(releaseFile(older).API_UID, '0');
         assert.match(
           result.stderr,
-          /api stays uid 0 until the host runs 'sudo scripts\/install-host-bridge\.sh'/,
+          /api stays uid 0 until the host runs 'sudo infrastructure\/operations\/install-host-bridge\.sh'/,
         );
       }
     });
@@ -1127,9 +1131,9 @@ describe('the stand host release deploy', { concurrency: true }, () => {
 
   it('applies a Caddyfile, compose file or .env.stand edit even when no image changed', async () => {
     for (const edited of [
-      'docker/Caddyfile',
-      'docker/compose.stand.yml',
-      'docker/compose.base.yml',
+      'infrastructure/caddy/Caddyfile',
+      'infrastructure/docker/compose.stand.yml',
+      'infrastructure/docker/compose.base.yml',
       '.env.stand',
     ]) {
       const fixture = deployFixture();
@@ -1146,7 +1150,8 @@ describe('the stand host release deploy', { concurrency: true }, () => {
         false,
       );
       const recorded = releaseFile(fixture);
-      const hash = edited === 'docker/Caddyfile' ? 'CADDYFILE_SHA' : 'COMPOSE_CONFIG_SHA';
+      const hash =
+        edited === 'infrastructure/caddy/Caddyfile' ? 'CADDYFILE_SHA' : 'COMPOSE_CONFIG_SHA';
       assert.notEqual(recorded[hash], first[hash], edited);
     }
   });
@@ -1320,8 +1325,11 @@ describe('the stand host rollback', { concurrency: true }, () => {
   /** A deploy fixture with the real rollback script next to the real deploy script. */
   function rollbackFixture(): DeployFixture & { rollback: string } {
     const fixture = deployFixture();
-    const rollback = path.join(fixture.root, 'scripts/rollback-stand.sh');
-    copyFileSync(path.join(REPOSITORY_ROOT, 'scripts/rollback-stand.sh'), rollback);
+    const rollback = path.join(fixture.root, 'infrastructure/operations/rollback-stand.sh');
+    copyFileSync(
+      path.join(REPOSITORY_ROOT, 'infrastructure/operations/rollback-stand.sh'),
+      rollback,
+    );
     return { ...fixture, rollback };
   }
 

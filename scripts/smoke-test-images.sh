@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Smoke-tests the images ci.yml built: the api can load its database client,
-# every worker docker/compose.stand.yml runs is in the workers image, and the
+# every worker infrastructure/docker/compose.stand.yml runs is in the workers image, and the
 # workers image refuses to start without WORKER (exit 64).
 #
 #   bash scripts/smoke-test-images.sh <repository> <tag>   # e.g. squad-ci <sha>
@@ -14,8 +14,8 @@ cd "$(dirname "$0")/.."
 docker run --rm --entrypoint node "${repo}/api:${tag}" --input-type=module -e "await import('postgres')"
 echo "api: the postgres client loads"
 
-workers=$(sed -n 's/^      WORKER: \([a-z0-9-]*\)$/\1/p' docker/compose.stand.yml)
-[[ -n "$workers" ]] || { echo "no WORKER entries in docker/compose.stand.yml" >&2; exit 1; }
+workers=$(sed -n 's/^      WORKER: \([a-z0-9-]*\)$/\1/p' infrastructure/docker/compose.stand.yml)
+[[ -n "$workers" ]] || { echo "no WORKER entries in infrastructure/docker/compose.stand.yml" >&2; exit 1; }
 docker run --rm --entrypoint sh -e WORKERS="$workers" "${repo}/workers:${tag}" -c '
   for worker in $WORKERS; do
     test -f "/app/apps/workers/dist/${worker}/index.js" || { echo "missing worker ${worker}" >&2; exit 1; }

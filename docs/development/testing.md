@@ -46,7 +46,7 @@ REDIS_URL=<isolated-redis> TEST_REDIS_URL=<isolated-redis>/15 pnpm test:scripts
 
 `scripts/infra.test.ts` (the configuration `docker compose config` renders for both deployments with fake variables: hardening, networks, Docker secrets and the stand-versus-install differences; and the Caddyfile, parsed; the rendered suites are skipped without Docker Compose), `scripts/load-secrets.test.ts` (the `*_FILE` entrypoint of the api and worker images, run for real), `scripts/images.test.ts` (Dockerfiles) and `scripts/toolchain.test.ts` (pnpm policy, CI service images, worker test setup) assert the hardening, pinning and dependency invariants. They need no services and run with `pnpm test:scripts`. `bash scripts/test-repo-contracts.sh` runs the shell suites that need real git or gitleaks (git-guard, verify-done, pre-push checklist, migration lint).
 
-A change under `docker/` is checked here, not by the API suite. No test pins prose in `docs/` beyond `scripts/env-docs.test.ts` (every `process.env` read must be documented in `docs/operations/environment-variables.md` or a component `configuration.md`).
+A change under `infrastructure/` is checked here, not by the API suite. No test pins prose in `docs/` beyond `scripts/env-docs.test.ts` (every `process.env` read must be documented in `docs/operations/environment-variables.md` or a component `configuration.md`).
 
 ### Tier 3: end-to-end
 

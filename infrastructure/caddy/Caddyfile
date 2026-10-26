@@ -1,0 +1,110 @@
+# One Caddyfile for both deployments. CADDY_PROFILE picks the sites below:
+# `install` (the default: infrastructure/docker/compose.yml) or `stand` (infrastructure/docker/compose.stand.yml).
+# Snippets come first because the global options block can only import a
+# snippet that is already defined.
+
+# Install: the panel on APP_DOMAIN and the host's IP, with certificates from
+# TLS_ISSUER (`internal` for a LAN or dev install, `acme` for a public domain).
+(install-global) {
+	default_sni {$APP_DOMAIN:admin.localhost}
+}
+
+(install-sites) {
+	{$APP_DOMAIN:admin.localhost}, https://{$APP_IP:127.0.0.1} {
+		tls {
+			issuer {$TLS_ISSUER:internal}
+		}
+		import panel
+	}
+}
+
+# Stand: certificates through the DuckDNS DNS-01 challenge, which only the
+# stand's Caddy image (infrastructure/docker/caddy-duckdns.Dockerfile) can answer.
+(stand-global) {
+}
+
+(duckdns-tls) {
+	tls {
+		dns duckdns {env.DUCKDNS_TOKEN}
+		resolvers 1.1.1.1 8.8.8.8
+	}
+}
+
+(stand-sites) {
+	{$APP_DOMAIN} {
+		import duckdns-tls
+		import panel
+	}
+
+	# SquadCalc, a separate static site (plus the overlay relay under /relay/*) served by its own
+	# service on the stand host, not by this stack: Caddy only terminates TLS and proxies to it.
+	# DuckDNS resolves every subdomain of APP_DOMAIN to the host and the same token answers the
+	# DNS-01 challenge, so the subdomain needs no DNS or certificate setup of its own.
+	# SQUADCALC_UPSTREAM defaults to port 9910 of the host (host.docker.internal, see compose.stand.yml).
+	calc.{$APP_DOMAIN} {
+		encode zstd gzip
+		import duckdns-tls
+		reverse_proxy {$SQUADCALC_UPSTREAM:host.docker.internal:9910}
+		log {
+			output stdout
+			format json
+		}
+	}
+}
+
+# The panel itself, the same on every site that serves it.
+(panel) {
+	encode zstd gzip
+
+	# Operator-only (#9, #47): Prometheus metrics and the dependency probe,
+	# which runs a Postgres query, a Redis PING and a bridge RPC per request.
+	# Scrape and probe them on the compose network (api:3000), never from here.
+	@internal path /metrics* /ready*
+	handle @internal {
+		respond 404
+	}
+
+	@api path /api/* /health
+	handle @api {
+		reverse_proxy api:3000 {
+			header_up X-Request-Id {http.request.header.X-Request-Id}
+			# Readiness, not liveness: a node whose Postgres or Redis is down
+			# answers /ready with 503 and is taken out of rotation. Three misses
+			# in a row (about 20 s), so one slow probe does not drop traffic.
+			# Active checks hit the upstream directly, not the @internal 404.
+			health_uri /ready
+			health_interval 5s
+			health_timeout 3s
+			health_fails 3
+			health_passes 1
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+
+	# Credentials that travel in the URL must not reach the access log: the
+	# upload token (?token= and /upload/<token>). The API masks the
+	# same values in its own request logs (apps/api/src/lib/logger.ts). One
+	# regexp filter per field: Caddy accepts a single filter per log field, and
+	# the browser sends the page URL as the Referer of its API calls.
+	log {
+		output stdout
+		format filter {
+			wrap json
+			request>uri regexp "(?i)(/upload/|[?&]token=)[^/?&#]+" "$1[REDACTED]"
+			request>headers>Referer regexp "(?i)(/upload/|[?&]token=)[^/?&#]+" "$1[REDACTED]"
+		}
+	}
+}
+
+{
+	email {$ACME_EMAIL:admin@example.com}
+	import {$CADDY_PROFILE:install}-global
+	servers {
+		metrics
+	}
+}
+
+import {$CADDY_PROFILE:install}-sites

@@ -89,7 +89,7 @@ export default {
   },
   // Serves `pnpm dev:app`, where the browser talks to the web server only. In
   // the compose stack Caddy sends `/api/*` and `/health` straight to the api
-  // (docker/Caddyfile), so these rules never see production traffic.
+  // (infrastructure/caddy/Caddyfile), so these rules never see production traffic.
   async rewrites() {
     return [
       { source: '/api/:path*', destination: `${apiUrl}/api/:path*` },

@@ -28,7 +28,7 @@ apps/workers/
   test/clan-guard/         - see testing.md
 ```
 
-Depends on `@squad/worker-kit`, `@squad/db`, `@squad/shared-types` (`rconCommandRequestSchema`), `@squad/diag`. `worker-rcon` consumes the commands it appends; the player card's moderation history shows its `clan_tag_protection` ledger rows.
+Depends on `@squad/worker-kit`, `@squad/db`, `@squad/shared-types` (`rconCommandRequestSchema`), `@squad/diag`. `worker-rcon` consumes the commands it appends; the player page's activity feed («Наказания») shows its `clan_tag_protection` ledger rows.
 
 ## Related docs
 

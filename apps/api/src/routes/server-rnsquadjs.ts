@@ -33,7 +33,7 @@ type SidecarMode = 'production' | 'shadow' | 'legacy';
 
 /**
  * Redis key the sidecar's own `RedisPublisher` writes its RCON heartbeat to
- * (`docker/rnsquadjs/plugins/panelBridge/src/redisPublisher.ts`). Shadow-mode
+ * (`infrastructure/docker/rnsquadjs/plugins/panelBridge/src/redisPublisher.ts`). Shadow-mode
  * sidecars publish under a `:shadow` suffix so they never clobber a
  * production-mode sidecar's key; both must be read to tell a healthy shadow
  * sidecar apart from no sidecar at all.
