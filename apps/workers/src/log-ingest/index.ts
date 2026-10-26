@@ -328,7 +328,7 @@ function setup({
             handleChatCommand(db, redis, { serverId, chat, playerIds }).catch((err) =>
               log.error({ err: (err as Error).message }, 'chat command handling failed'),
             );
-            handleAutomationChat(db, redis, { serverId, chat }).catch((err) =>
+            handleAutomationChat(db, redis, { serverId, chat, log }).catch((err) =>
               log.error({ err: (err as Error).message }, 'automation chat handling failed'),
             );
           })

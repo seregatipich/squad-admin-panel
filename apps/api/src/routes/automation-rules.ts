@@ -370,6 +370,15 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       if (!row) return reply.code(404).send({ error: 'automation_rule_not_found' });
 
+      // The engine skips a rule whose stored action no longer parses (a layer command saved with
+      // a display name before #260); say so instead of answering "no match".
+      const storedAction = parseAutomationAction(row.actionType, row.action);
+      if (!storedAction.success) {
+        return reply
+          .code(400)
+          .send({ error: 'invalid_action', detail: storedAction.error.issues[0]?.message });
+      }
+
       const sample = req.body.sample;
       const player = sample.player
         ? {

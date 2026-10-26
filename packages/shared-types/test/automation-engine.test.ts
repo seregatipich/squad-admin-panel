@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   type AutomationRuleInput,
   type AutomationTriggerInput,
+  createInvalidActionReporter,
   evaluate,
 } from '../src/automation-engine.js';
 
@@ -299,6 +300,30 @@ describe('evaluate — scoping & guards', () => {
     ).toHaveLength(0);
   });
 
+  // A rule saved before layer ids were required (#260) stops parsing; the engine must say so.
+  it('reports a matched rule whose layer argument is a display name instead of dropping it silently', () => {
+    const stale = rule({
+      actionType: 'rcon_command',
+      action: { command: 'AdminSetNextLayer', args: ['Narva RAAS v1'] },
+    });
+    const reported: AutomationRuleInput[] = [];
+    const matches = evaluate(trigger({ chatMessage: 'hello' }), [stale], {
+      onInvalidAction: (skipped) => reported.push(skipped),
+    });
+    expect(matches).toHaveLength(0);
+    expect(reported).toEqual([stale]);
+  });
+
+  it('does not report an invalid action for a rule whose condition did not match', () => {
+    const reported: AutomationRuleInput[] = [];
+    evaluate(
+      trigger({ chatMessage: 'goodbye' }),
+      [rule({ actionType: 'rcon_command', action: { command: 'NotACommand' } })],
+      { onInvalidAction: (skipped) => reported.push(skipped) },
+    );
+    expect(reported).toEqual([]);
+  });
+
   it.each(['chat_keyword', 'player_count', 'time_of_day', 'player_flag'] as const)(
     'drops a %s rule whose condition config is empty',
     (conditionType) => {
@@ -345,5 +370,43 @@ describe('evaluate — scoping & guards', () => {
     const player = { playerId: 'p1', steamId64: '76561190000000001', eosId: null, name: 'Alice' };
     const matches = evaluate(trigger({ chatMessage: 'hello', player }), [rule({})]);
     expect(matches[0]?.player).toEqual(player);
+  });
+});
+
+describe('createInvalidActionReporter', () => {
+  const stale = rule({
+    id: 'stale-rule',
+    name: 'night map',
+    actionType: 'rcon_command',
+    action: { command: 'AdminSetNextLayer', args: ['Narva RAAS v1'] },
+  });
+
+  it('logs the rule and what is wrong with its action', () => {
+    const log = { warn: vi.fn() };
+    createInvalidActionReporter()(log, stale);
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    const [fields, message] = log.warn.mock.calls[0] as [Record<string, unknown>, string];
+    expect(fields).toMatchObject({
+      ruleId: 'stale-rule',
+      ruleName: 'night map',
+      actionType: 'rcon_command',
+      issues: ['AdminSetNextLayer expects a Squad layer id such as Kohat_RAAS_v2'],
+    });
+    expect(message).toContain('save the rule again');
+  });
+
+  it('reports a rule once per interval and each rule on its own clock', () => {
+    const log = { warn: vi.fn() };
+    let clock = 0;
+    const report = createInvalidActionReporter(1_000, () => clock);
+    report(log, stale);
+    clock = 999;
+    report(log, stale);
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    report(log, { ...stale, id: 'other-rule' });
+    expect(log.warn).toHaveBeenCalledTimes(2);
+    clock = 1_000;
+    report(log, stale);
+    expect(log.warn).toHaveBeenCalledTimes(3);
   });
 });
