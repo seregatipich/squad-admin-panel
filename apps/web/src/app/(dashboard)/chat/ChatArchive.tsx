@@ -218,7 +218,7 @@ export function ChatArchive() {
           />
         }
         filters={
-          <Button className="md:hidden" onClick={() => setDrawerOpen(true)}>
+          <Button className="xl:hidden" onClick={() => setDrawerOpen(true)}>
             Фильтры
           </Button>
         }
@@ -227,7 +227,9 @@ export function ChatArchive() {
       />
 
       <div className="flex gap-6">
-        <aside className="hidden w-72 shrink-0 md:block">{filterPanel}</aside>
+        {/* The filter column shows from 1280 px: below that the seven-column table and the
+            288 px column do not fit side by side, and the filters live in the drawer. */}
+        <aside className="hidden w-72 shrink-0 xl:block">{filterPanel}</aside>
 
         <section className="min-w-0 flex-1 space-y-4">
           {error ? (
@@ -265,29 +267,33 @@ export function ChatArchive() {
                 />
               ) : (
                 <>
-                  <Table ariaLabel="Сообщения чата">
-                    <TableHead>
-                      <TableRow>
-                        <Th>Время</Th>
-                        <Th>Сервер</Th>
-                        <Th>Команда</Th>
-                        <Th>Игрок</Th>
-                        <Th>Канал</Th>
-                        <Th>Сообщение</Th>
-                        {canBan ? <Th align="right">Действия</Th> : null}
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {rows.map((row) => (
-                        <ChatTableRow
-                          key={row.key}
-                          row={row}
-                          serverName={serverNames.get(row.serverId)}
-                          canBan={canBan}
-                        />
-                      ))}
-                    </TableBody>
-                  </Table>
+                  {/* Narrower than the table's minimum (tablets, small laptops) it scrolls
+                      sideways inside the card instead of widening the page. */}
+                  <div className="max-xl:overflow-x-auto">
+                    <Table ariaLabel="Сообщения чата">
+                      <TableHead>
+                        <TableRow>
+                          <Th>Время</Th>
+                          <Th>Сервер</Th>
+                          <Th>Команда</Th>
+                          <Th>Игрок</Th>
+                          <Th>Канал</Th>
+                          <Th>Сообщение</Th>
+                          {canBan ? <Th align="right">Действия</Th> : null}
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {rows.map((row) => (
+                          <ChatTableRow
+                            key={row.key}
+                            row={row}
+                            serverName={serverNames.get(row.serverId)}
+                            canBan={canBan}
+                          />
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
 
                   <LoadMoreFooter
                     bordered

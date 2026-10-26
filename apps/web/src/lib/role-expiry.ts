@@ -41,7 +41,7 @@ export function minRoleExpiryDateValue(now: Date = new Date()): string {
   return now.toISOString().slice(0, 10);
 }
 
-export function toRoleExpiryDateValue(expiresAt: string | null | undefined): string {
+function toRoleExpiryDateValue(expiresAt: string | null | undefined): string {
   if (!expiresAt) return '';
   const date = new Date(expiresAt);
   if (Number.isNaN(date.getTime())) return '';
