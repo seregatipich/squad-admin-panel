@@ -158,6 +158,9 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
                 : viaWorker.reason
               : viaWorker.reason,
             ...(viaWorker.attempted && viaWorker.ok ? { outcome: viaWorker.outcome } : {}),
+            ...(viaWorker.attempted && !viaWorker.ok && viaWorker.reason === 'game_rejected'
+              ? { outcome: 'rejected' as const }
+              : {}),
           };
         }),
       );
