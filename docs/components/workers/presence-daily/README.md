@@ -24,7 +24,7 @@ Worker: [`src/index.ts`](../../../../apps/workers/src/presence-daily/index.ts) (
 
 ## Runtime
 
-Compose service `worker-presence-daily` from `docker/worker.Dockerfile` (`WORKER=presence-daily`), shared `hardening` and `worker-limits` blocks (512 MB, 1 CPU), no `user:` override, no port, no bridge socket. Starts after `postgres` is healthy and `migrator` completed.
+Compose service `worker-presence-daily` from `infrastructure/docker/worker.Dockerfile` (`WORKER=presence-daily`), shared `hardening` and `worker-limits` blocks (512 MB, 1 CPU), no `user:` override, no port, no bridge socket. Starts after `postgres` is healthy and `migrator` completed.
 
 ## Consumers
 

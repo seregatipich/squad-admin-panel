@@ -2,7 +2,7 @@
 
 What grows, who bounds it, and which window an operator can change. "Env" means a variable of [environment-variables.md](environment-variables.md); "constant" means the window is fixed in code and changing it takes a code change (and a release of the component that owns it).
 
-Every window of `worker-event-partition` is an environment variable of that worker with the default the code had before the windows became configurable, so an installation that sets nothing prunes exactly as before. A value that is not a whole number inside its bounds (1-36500 days, 1-1200 months; 0-1200 for the opt-in windows) stops the worker at startup. Compose forwards each variable to the service that runs the pruner (`docker/compose.base.yml`).
+Every window of `worker-event-partition` is an environment variable of that worker with the default the code had before the windows became configurable, so an installation that sets nothing prunes exactly as before. A value that is not a whole number inside its bounds (1-36500 days, 1-1200 months; 0-1200 for the opt-in windows) stops the worker at startup. Compose forwards each variable to the service that runs the pruner (`infrastructure/docker/compose.base.yml`).
 
 ## Bounded data
 

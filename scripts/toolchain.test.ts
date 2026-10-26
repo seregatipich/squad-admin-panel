@@ -56,9 +56,9 @@ describe('dependency policy', () => {
   });
 
   it('tests against the Postgres and Redis images the stand deploys', () => {
-    // docker/compose.stand.yml takes both services from the base file it extends.
+    // infrastructure/docker/compose.stand.yml takes both services from the base file it extends.
     const stand = (
-      parse(read('docker/compose.base.yml'), { maxAliasCount: -1 }) as {
+      parse(read('infrastructure/docker/compose.base.yml'), { maxAliasCount: -1 }) as {
         services: Record<string, { image: string }>;
       }
     ).services;

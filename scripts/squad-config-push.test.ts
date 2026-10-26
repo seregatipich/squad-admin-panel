@@ -11,7 +11,10 @@ import {
   temporaryRoot,
 } from './test-helpers/ops.ts';
 
-const SCRIPT = path.join(REPOSITORY_ROOT, 'scripts/host/squad-config-push.sh');
+const SCRIPT = path.join(
+  REPOSITORY_ROOT,
+  'infrastructure/operations/squad-config-push/squad-config-push.sh',
+);
 const TOKEN = 'sqcs_TestTokenTestTokenTestTokenTestTokenTes';
 
 interface Setup {
@@ -233,11 +236,17 @@ describe('squad-config-push host script', () => {
 
   it('ships template units that run the script every two minutes from the instance env file', () => {
     const service = readFileSync(
-      path.join(REPOSITORY_ROOT, 'scripts/host/squad-config-push@.service'),
+      path.join(
+        REPOSITORY_ROOT,
+        'infrastructure/operations/squad-config-push/squad-config-push@.service',
+      ),
       'utf8',
     );
     const timer = readFileSync(
-      path.join(REPOSITORY_ROOT, 'scripts/host/squad-config-push@.timer'),
+      path.join(
+        REPOSITORY_ROOT,
+        'infrastructure/operations/squad-config-push/squad-config-push@.timer',
+      ),
       'utf8',
     );
     assert.match(service, /^Type=oneshot$/m);

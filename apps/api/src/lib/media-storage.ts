@@ -21,7 +21,7 @@ const MAGIC_BYTE_CHECK_LENGTH = 12;
 /**
  * Mode of the `<yyyy>` and `<mm>` directories: group-writable, so every api
  * process in the panel group can write and delete files in them whichever uid
- * created the directory (see `media-permissions` in `docker/compose.base.yml`).
+ * created the directory (see `media-permissions` in `infrastructure/docker/compose.base.yml`).
  */
 const MEDIA_DIRECTORY_MODE = 0o775;
 

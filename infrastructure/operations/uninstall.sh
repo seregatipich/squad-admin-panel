@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DATA_DIR="${REPO_DIR}/data"
 
 log() { printf '\033[32m[uninstall]\033[0m %s\n' "$*"; }
@@ -18,7 +18,7 @@ confirm() {
 }
 
 if [[ "$(id -u)" -ne 0 ]]; then
-  die "Run as root (sudo ./scripts/uninstall.sh)."
+  die "Run as root (sudo ./infrastructure/operations/uninstall.sh)."
 fi
 
 if confirm "Stop + remove panel-host-bridge.service + .socket + binary + drop-in?"; then
@@ -66,7 +66,7 @@ if confirm "Remove data tree ${DATA_DIR}? (stops the stack; WIPES DB, Redis, con
   # them first so nothing writes into, or keeps a mount of, a deleted path.
   (
     cd "${REPO_DIR}"
-    export COMPOSE_FILE="${COMPOSE_FILE:-docker/compose.yml}"
+    export COMPOSE_FILE="${COMPOSE_FILE:-infrastructure/docker/compose.yml}"
     docker compose --profile backup down -v --remove-orphans
   ) || die "could not stop the compose stack; refusing to delete data from under running containers"
   if confirm "ALSO delete the restic backup repository and dump staging (the local backups — cannot be undone)?"; then

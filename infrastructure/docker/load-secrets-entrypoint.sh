@@ -2,7 +2,7 @@
 # Entrypoint of the api and worker images: exports a secret from a file when
 # the matching NAME_FILE variable points at one, then execs the command.
 #
-# The stand (docker/compose.stand.yml) mounts each secret as a Docker secret
+# The stand (infrastructure/docker/compose.stand.yml) mounts each secret as a Docker secret
 # under /run/secrets and sets NAME_FILE instead of NAME, so the value never
 # appears in `docker inspect`, `docker compose config` or the compose
 # environment. A deployment that sets NAME directly (an install, a process run

@@ -3,14 +3,14 @@
 #
 # This is the MANUAL host-side acceptance procedure for the disaster-recovery
 # criterion of #14: after `docker compose --profile backup down -v` (and wiping
-# ${DATA_DIR}/{postgres,redis}), running `scripts/restore.sh --apply` restores
+# ${DATA_DIR}/{postgres,redis}), running `infrastructure/operations/restore.sh --apply` restores
 # the panel's data from the restic repository. It is a deliberate host operation,
 # never run automatically by CI.
 #
 # Usage:
-#   scripts/restore.sh                       # DRY RUN: print the plan + list snapshots, mutate nothing
-#   scripts/restore.sh --apply               # DESTRUCTIVE: overwrite live Postgres + Redis from `latest`
-#   scripts/restore.sh --apply --snapshot ID # DESTRUCTIVE: restore a specific restic snapshot id
+#   infrastructure/operations/restore.sh                       # DRY RUN: print the plan + list snapshots, mutate nothing
+#   infrastructure/operations/restore.sh --apply               # DESTRUCTIVE: overwrite live Postgres + Redis from `latest`
+#   infrastructure/operations/restore.sh --apply --snapshot ID # DESTRUCTIVE: restore a specific restic snapshot id
 #
 # --snapshot selects which restic snapshot to restore (default `latest`). It
 # accepts a restic short/long id (lowercase hex) or the literal `latest`; the
@@ -33,7 +33,7 @@
 #     into the running `postgres` service — a failure rolls the whole restore
 #     back instead of leaving a half-dropped schema.
 #   - Redis: everything happens inside a one-off container of the `redis`
-#     service, so it works for a bind mount (docker/compose.yml) and for a named
+#     service, so it works for a bind mount (infrastructure/docker/compose.yml) and for a named
 #     volume (the stand's `redisdata`) alike. The live dataset is moved aside
 #     inside the volume (/data/pre-restore), not deleted; the RDB is loaded via
 #     a one-off redis-server, then converted to an AOF (the `redis` service runs
@@ -45,14 +45,14 @@
 
 set -Eeuo pipefail
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO"
-# docker/compose.yml; an install whose .env predates COMPOSE_FILE finds it too.
-export COMPOSE_FILE="${COMPOSE_FILE:-docker/compose.yml}"
+# infrastructure/docker/compose.yml; an install whose .env predates COMPOSE_FILE finds it too.
+export COMPOSE_FILE="${COMPOSE_FILE:-infrastructure/docker/compose.yml}"
 
 # The file DATA_DIR is read from. The host bridge sets it, COMPOSE_FILE and
 # COMPOSE_ENV_FILES from its PANEL_COMPOSE_* configuration (the stand:
-# docker/compose.stand.yml with .env.stand,.release.env).
+# infrastructure/docker/compose.stand.yml with .env.stand,.release.env).
 ENV_FILE="${ENV_FILE:-.env}"
 # An ENV_FILE override without COMPOSE_ENV_FILES must reach compose too, or it
 # would read whichever .env sits in the project directory instead of the file

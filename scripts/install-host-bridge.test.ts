@@ -49,7 +49,9 @@ interface InstallerFixture {
  * against the state the previous run left behind.
  */
 function installerFixture(): InstallerFixture {
-  const { root: repository, script } = copyScript('scripts/install-host-bridge.sh');
+  const { root: repository, script } = copyScript(
+    'infrastructure/operations/install-host-bridge.sh',
+  );
   const filesystem = mkdtempSync(path.join(tmpdir(), 'squad-host-fs-'));
   fakeFilesystems.push(filesystem);
 
