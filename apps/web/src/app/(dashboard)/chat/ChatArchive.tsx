@@ -326,7 +326,9 @@ function ChatTableRow({
       <Td className="whitespace-nowrap font-mono text-2xs text-ink-3">
         {formatArchiveTime(row.sentAt)}
       </Td>
-      <Td className="whitespace-nowrap text-xs text-ink-2">
+      {/* Server names and nicknames wrap: kept on one line, a long server name and a long
+          nickname together pushed the table past the window and the page scrolled sideways. */}
+      <Td className="min-w-28 text-xs text-ink-2">
         {serverName ?? `${row.serverId.slice(0, 8)}…`}
       </Td>
       <Td>
@@ -338,7 +340,7 @@ function ChatTableRow({
           <span className="text-ink-4">—</span>
         )}
       </Td>
-      <Td className="whitespace-nowrap">
+      <Td className="min-w-24 wrap-anywhere">
         {href ? (
           <Link href={href} className="font-medium text-accent no-underline hover:brightness-110">
             {row.nickname}
@@ -353,7 +355,9 @@ function ChatTableRow({
           {scope.labelRu}
         </Badge>
       </Td>
-      <Td className="break-words text-ink">
+      {/* `wrap-anywhere`, not `break-words`: only it lowers the cell's minimum width, so one
+          long word or link wraps instead of stretching the table past the window. */}
+      <Td className="min-w-40 wrap-anywhere text-ink">
         {row.isFlagged ? (
           <Badge size="sm" tone="crit" title="Помечено фильтром чата">
             флаг

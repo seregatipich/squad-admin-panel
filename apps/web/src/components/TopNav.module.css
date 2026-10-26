@@ -85,6 +85,11 @@
   gap: 4px;
   margin-right: -10px;
 }
+/* The user menu keeps its full width: when it shrank, its button stuck out past the right
+   edge and every page became a few pixels wider than the window. The search shrinks instead. */
+.tools > :last-child {
+  flex-shrink: 0;
+}
 .search {
   flex: 0 1 240px;
   justify-content: space-between;
