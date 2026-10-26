@@ -9,6 +9,7 @@ import { requestUser } from '../lib/request-user.js';
 
 const serverIdParams = z.object({ serverId: z.guid() });
 const mapActionBody = z.object({
+  /** Squad layer id (`layers.name`), e.g. `Kohat_RAAS_v2`. */
   layer: z.string().trim().min(1).max(200),
   confirm_deprecated: z.boolean().optional(),
 });

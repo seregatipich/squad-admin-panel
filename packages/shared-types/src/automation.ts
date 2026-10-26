@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  RCON_LAYER_ID_PATTERN,
   RCON_OPERATOR_COMMAND_ARG_COUNTS,
   rconOperatorCommandNameSchema,
 } from './rcon-commands.js';
@@ -101,8 +102,9 @@ export type PlayerFlagCondition = z.infer<typeof playerFlagConditionSchema>;
 /**
  * An operator RCON command. `args` must carry exactly the count worker-rcon
  * requires for `command` ({@link RCON_OPERATOR_COMMAND_ARG_COUNTS}), each
- * non-blank: the worker refuses anything else after the run was already
- * recorded as executed.
+ * non-blank, and the layer argument of `AdminChangeLayer` / `AdminSetNextLayer`
+ * must be a Squad layer id ({@link RCON_LAYER_ID_PATTERN}): the worker refuses
+ * anything else after the run was already recorded as executed.
  */
 export const rconCommandActionSchema = z
   .strictObject({
@@ -116,6 +118,16 @@ export const rconCommandActionSchema = z
         code: 'custom',
         path: ['args'],
         message: `${value.command} expects exactly ${expected} argument(s)`,
+      });
+      return;
+    }
+    const isLayerCommand =
+      value.command === 'AdminChangeLayer' || value.command === 'AdminSetNextLayer';
+    if (isLayerCommand && !RCON_LAYER_ID_PATTERN.test(value.args[0] ?? '')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['args', 0],
+        message: `${value.command} expects a Squad layer id such as Kohat_RAAS_v2`,
       });
     }
   });

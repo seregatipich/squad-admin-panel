@@ -23,8 +23,9 @@ function serialize(row: LayerDbRow): LayerRow {
 
 /**
  * Layer catalog powering the current/next-map widget and its set-next / change-map pickers.
- * Read-only for now: rows come from the static fallback dataset applied by migration
- * 0042.
+ * Read-only for now: rows come from the Squad 10.6 layer list applied by migration
+ * 0167, where `name` is the raw Squad layer id (`Kohat_RAAS_v2`) the game accepts; the
+ * picker's text is built from `map`, `gamemode` and `version`.
  */
 const layersRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();

@@ -200,7 +200,7 @@ describe('MapWidget', () => {
       expect(screen.queryByText('Yehorivka_RAAS_v1')).not.toBeInTheDocument();
 
       fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'yehorivka_raas' } });
-      expect(screen.queryByText('Old Map AAS v1')).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByText('Old Map AAS v1')).not.toBeInTheDocument());
       fireEvent.click(screen.getByText('Yehorivka RAAS v1'));
       fireEvent.click(screen.getByRole('button', { name: /применить/i }));
 
