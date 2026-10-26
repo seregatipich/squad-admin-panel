@@ -89,6 +89,33 @@ describe('BroadcastComposer', () => {
   });
 
   it(
+    'shows the plain success text when the game reply is unconfirmed, the UI reports rejections only',
+    async () => {
+      vi.stubGlobal(
+        'fetch',
+        mockFetch({
+          broadcast: () =>
+            Promise.resolve(
+              new Response(JSON.stringify({ ok: true, outcome: 'unconfirmed' }), { status: 200 }),
+            ),
+        }),
+      );
+      render(<BroadcastComposer serverId="srv-1" serverName="Alpha" canChat={true} />);
+      fireEvent.change(await screen.findByPlaceholderText(/текст объявления/i), {
+        target: { value: 'Server restarting soon' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+      fireEvent.click(
+        within(confirmDialog()).getByRole('button', { name: 'Отправить объявление' }),
+      );
+
+      expect(await screen.findByText('Объявление отправлено')).toBeInTheDocument();
+      expect(screen.queryByText(/не подтвердила/i)).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     'disables send while the message is shorter than 2 characters',
     async () => {
       render(<BroadcastComposer serverId="srv-1" serverName="Alpha" canChat={true} />);
@@ -129,34 +156,6 @@ describe('BroadcastComposer', () => {
         );
       });
       await screen.findByText(/отправлено/i);
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'says the game did not confirm a broadcast the API marks unconfirmed',
-    async () => {
-      vi.stubGlobal(
-        'fetch',
-        mockFetch({
-          broadcast: () =>
-            Promise.resolve(
-              new Response(JSON.stringify({ ok: true, outcome: 'unconfirmed' }), { status: 200 }),
-            ),
-        }),
-      );
-      render(<BroadcastComposer serverId="srv-1" serverName="Alpha" canChat={true} />);
-      fireEvent.change(await screen.findByPlaceholderText(/текст объявления/i), {
-        target: { value: 'Server restarting soon' },
-      });
-      fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
-      fireEvent.click(
-        within(confirmDialog()).getByRole('button', { name: 'Отправить объявление' }),
-      );
-
-      expect(
-        await screen.findByText('Объявление отправлено, игра не подтвердила получение'),
-      ).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );

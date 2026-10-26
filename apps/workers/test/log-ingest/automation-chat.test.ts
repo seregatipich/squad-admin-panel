@@ -200,6 +200,47 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
     });
   });
 
+  it.each([
+    ['answered without a known rejection', () => ({ ok: true, response: 'Warned' }) as const, '1'],
+    ['timed out on the socket', () => ({ ok: false, error: 'rcon exec timeout' }) as const, '2'],
+    ['met a closed socket', () => ({ ok: false, error: 'rcon socket closed' }) as const, '3'],
+    ['was not answered by worker-rcon in time', () => null, '4'],
+  ])(
+    'records an executed run, not a failed one, when the command %s',
+    async (_name, answer, suffix) => {
+      rconAnswer = answer;
+      const chat = parseChatLine(chatLine(`7656119801236000${suffix} Unsure`, `${KEYWORD} now`));
+
+      const drafts = await handleAutomationChat(db, redis, {
+        serverId: SERVER_ID,
+        chat: chat as never,
+      });
+
+      expect(drafts.find((d) => d.ruleId === ruleId)?.status).toBe('executed');
+    },
+    15_000,
+  );
+
+  it('records one failed run, not one per repeated keyword, for a command the game rejects', async () => {
+    rconAnswer = () => ({ ok: true, response: 'ERROR: Unable to parse argument' });
+    const sender = '76561198012370001';
+    const chat = parseChatLine(chatLine(`${sender} Repeater`, `${KEYWORD} again`));
+    await redis.del(rconCommandStream(SERVER_ID));
+
+    const statuses: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const drafts = await handleAutomationChat(db, redis, {
+        serverId: SERVER_ID,
+        chat: chat as never,
+      });
+      statuses.push(...drafts.map((d) => d.status));
+    }
+
+    expect(statuses).toEqual(['failed']);
+    const warns = (await readRconRequests(SERVER_ID)).filter((r) => r.args[0] === sender);
+    expect(warns).toHaveLength(1);
+  });
+
   it('records a failed run, not executed, when Redis is unavailable (#904)', async () => {
     const chat = parseChatLine(chatLine('76561198012340002 NoRedis', `${KEYWORD} again`));
     const drafts = await handleAutomationChat(db, null, {

@@ -6,7 +6,7 @@ import {
   createDatabaseClient,
   type DatabaseClient,
 } from '@squad/db';
-import type { AutomationRuleInput, EventEnvelope } from '@squad/shared-types';
+import type { AutomationMatch, AutomationRuleInput, EventEnvelope } from '@squad/shared-types';
 import { rconCommandStream, runMatch } from '@squad/shared-types';
 import { and, eq } from 'drizzle-orm';
 import Redis from 'ioredis';
@@ -27,6 +27,7 @@ import {
   processAutomationEnvelope,
 } from '../../src/automation/rules/runtime.js';
 import { fakeRconRedis } from '../_shared/fake-rcon-redis.js';
+import { startFakeRconWorker } from '../_shared/fake-rcon-worker.js';
 
 function envelope(overrides: Partial<EventEnvelope>): EventEnvelope {
   return {
@@ -221,7 +222,9 @@ describe('processAutomationEnvelope — mapping & cooldown (mocked deps)', () =>
           keys.add(key);
           return 'OK';
         }),
+        get: vi.fn(async () => null),
         del: vi.fn(async (key: string) => (keys.delete(key) ? 1 : 0)),
+        expire: vi.fn(async (key: string) => (keys.has(key) ? 1 : 0)),
       },
     };
   }
@@ -265,7 +268,7 @@ describe('processAutomationEnvelope — mapping & cooldown (mocked deps)', () =>
     expect(fired).toHaveLength(1);
   });
 
-  it('releases the time_of_day cooldown when the firing fails so the next event retries (#842)', async () => {
+  it('releases the time_of_day cooldown when runMatch throws so the next event retries (#842)', async () => {
     const rule = globalTimeOfDayRule();
     const { redis, keys } = cooldownRedis();
     const runMatch = vi
@@ -275,9 +278,9 @@ describe('processAutomationEnvelope — mapping & cooldown (mocked deps)', () =>
         ruleId: match.ruleId,
         serverId: match.serverId,
         matched: {},
-        actionResult: { error: 'rcon offline' },
+        actionResult: {},
         dryRun: false,
-        status: 'failed',
+        status: 'executed',
       }));
     const { deps } = makeDeps({
       loadRules: async () => [rule],
@@ -290,8 +293,49 @@ describe('processAutomationEnvelope — mapping & cooldown (mocked deps)', () =>
     await processAutomationEnvelope(deps, envelope({ type: 'server.ready', server_id: serverId }));
     expect(keys.size).toBe(0);
     await processAutomationEnvelope(deps, envelope({ type: 'server.ready', server_id: serverId }));
-    expect(keys.size).toBe(0);
+    expect(keys.size).toBe(1);
     expect(runMatch).toHaveBeenCalledTimes(2);
+  });
+
+  it('shortens the time_of_day cooldown to the retry backoff after a failure a later attempt can fix', async () => {
+    const rule = globalTimeOfDayRule();
+    const { redis, keys } = cooldownRedis();
+    const runMatch = vi.fn<AutomationRuntimeDeps['runMatch']>(async (match) => ({
+      ruleId: match.ruleId,
+      serverId: match.serverId,
+      matched: {},
+      actionResult: { error: 'rcon command not delivered: not_sent', retryable: true },
+      dryRun: false,
+      status: 'failed',
+    }));
+    const { deps } = makeDeps({ loadRules: async () => [rule], redis: redis as never, runMatch });
+    const serverId = randomUUID();
+
+    await processAutomationEnvelope(deps, envelope({ type: 'server.ready', server_id: serverId }));
+    await processAutomationEnvelope(deps, envelope({ type: 'server.ready', server_id: serverId }));
+
+    expect(runMatch).toHaveBeenCalledTimes(1);
+    expect(keys.size).toBe(1);
+    expect(redis.expire).toHaveBeenCalledWith(expect.stringContaining(rule.id), 60);
+  });
+
+  it('keeps the full time_of_day cooldown after a failure that will repeat', async () => {
+    const rule = globalTimeOfDayRule();
+    const { redis } = cooldownRedis();
+    const runMatch = vi.fn<AutomationRuntimeDeps['runMatch']>(async (match) => ({
+      ruleId: match.ruleId,
+      serverId: match.serverId,
+      matched: {},
+      actionResult: { error: 'rcon command not delivered: rejected', retryable: false },
+      dryRun: false,
+      status: 'failed',
+    }));
+    const { deps } = makeDeps({ loadRules: async () => [rule], redis: redis as never, runMatch });
+
+    await processAutomationEnvelope(deps, envelope({ type: 'server.ready' }));
+
+    expect(redis.expire).not.toHaveBeenCalled();
+    expect(redis.del).not.toHaveBeenCalled();
   });
 
   it('rejects when the rules cannot be loaded so the dispatcher leaves the entry pending (#841)', async () => {
@@ -604,5 +648,266 @@ describe('processAutomationEnvelope — firing identity', () => {
       { dryRun: false },
       env.event_id,
     );
+  });
+});
+
+describeIfDbAndRedis(
+  'processAutomationEnvelope — failed firings and their claim (real DB + Redis)',
+  () => {
+    const log = pino({ level: 'silent' });
+    const ruleIds: string[] = [];
+    const serverIds: string[] = [];
+    let db: DatabaseClient;
+    let redis: Redis;
+
+    beforeAll(() => {
+      db = createDatabaseClient(process.env.DATABASE_URL as string);
+      redis = new Redis(
+        process.env.TEST_REDIS_URL ?? process.env.REDIS_URL ?? 'redis://127.0.0.1:6379/13',
+      );
+    });
+
+    afterAll(async () => {
+      for (const id of ruleIds) await db.delete(automationRules).where(eq(automationRules.id, id));
+      for (const id of serverIds) await redis.del(rconCommandStream(id));
+      await redis?.quit().catch(() => undefined);
+    });
+
+    async function insertRule(
+      conditionType: 'player_count' | 'time_of_day',
+    ): Promise<AutomationRuleInput> {
+      const [row] = await db
+        .insert(automationRules)
+        .values({
+          serverId: null,
+          name: `rt-failed-${conditionType}-${Date.now()}`,
+          conditionType,
+          condition:
+            conditionType === 'player_count'
+              ? { operator: 'gte', threshold: 2 }
+              : { startMinute: 0, endMinute: 1439, timezone: 'UTC' },
+          actionType: 'rcon_command',
+          action: { command: 'AdminBroadcast', args: ['hello'] },
+          enabled: true,
+        })
+        .returning();
+      const rule = row as NonNullable<typeof row>;
+      ruleIds.push(rule.id);
+      return {
+        id: rule.id,
+        serverId: null,
+        name: rule.name,
+        conditionType,
+        condition: rule.condition,
+        actionType: 'rcon_command',
+        action: rule.action,
+        enabled: true,
+      } as AutomationRuleInput;
+    }
+
+    function runtimeDeps(
+      rule: AutomationRuleInput,
+      extra: Partial<AutomationRuntimeDeps> = {},
+    ): AutomationRuntimeDeps {
+      return {
+        loadRules: async () => [rule],
+        resolvePlayerFlags: async () => [],
+        runMatch: (match, opts, eventId) =>
+          runMatch(
+            createRunMatchDeps(db, redis, log, automationRconRequestId(eventId, match.ruleId)),
+            match,
+            opts,
+          ),
+        redis,
+        ...extra,
+      };
+    }
+
+    const runsOf = (ruleId: string) =>
+      db.select().from(automationRuns).where(eq(automationRuns.ruleId, ruleId));
+
+    const poll = (serverId: string, count: number) =>
+      envelope({
+        type: 'rcon.players_polled',
+        server_id: serverId,
+        payload: { players: Array.from({ length: count }, () => ({})) },
+      });
+
+    function newServer(): string {
+      const id = randomUUID();
+      serverIds.push(id);
+      return id;
+    }
+
+    it('records one failed run, not one per roster poll, for a command the game rejects (player_count)', async () => {
+      const rule = await insertRule('player_count');
+      const serverId = newServer();
+      const worker = startFakeRconWorker(redis, serverId, () => ({
+        ok: true,
+        response: 'ERROR: Unable to parse argument',
+      }));
+      const deps = runtimeDeps(rule);
+
+      const statuses: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        const drafts = await processAutomationEnvelope(deps, poll(serverId, 3));
+        statuses.push(...drafts.map((draft) => draft.status));
+      }
+
+      expect(statuses).toEqual(['failed']);
+      expect(await redis.xlen(rconCommandStream(serverId))).toBe(1);
+      expect(await runsOf(rule.id)).toHaveLength(1);
+      expect((await runsOf(rule.id))[0]?.actionResult).toMatchObject({ retryable: false });
+
+      await processAutomationEnvelope(deps, poll(serverId, 1));
+      const refired = await processAutomationEnvelope(deps, poll(serverId, 3));
+      await worker.stop();
+      expect(refired.map((draft) => draft.status)).toEqual(['failed']);
+      await redis.del(`automation:pc:${rule.id}:${serverId}`);
+    }, 30_000);
+
+    it('records one failed run per window, not per event, while RCON is disconnected (time_of_day)', async () => {
+      const rule = await insertRule('time_of_day');
+      const serverId = newServer();
+      const worker = startFakeRconWorker(redis, serverId, () => ({
+        ok: false,
+        error: 'rcon not connected',
+      }));
+      const deps = runtimeDeps(rule);
+
+      const statuses: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        const drafts = await processAutomationEnvelope(
+          deps,
+          envelope({ type: 'server.ready', server_id: serverId }),
+        );
+        statuses.push(...drafts.map((draft) => draft.status));
+      }
+      await worker.stop();
+
+      expect(statuses).toEqual(['failed']);
+      // The one firing is sent twice: the original and the single re-send of a dropped command.
+      expect(await redis.xlen(rconCommandStream(serverId))).toBe(2);
+      expect(await runsOf(rule.id)).toHaveLength(1);
+      expect((await runsOf(rule.id))[0]?.actionResult).toMatchObject({ retryable: true });
+      expect(await redis.ttl(`automation:tod:${rule.id}:${serverId}`)).toBeLessThanOrEqual(60);
+      await redis.del(`automation:tod:${rule.id}:${serverId}`);
+    }, 30_000);
+
+    it('fires again once the retry backoff has run out and RCON is back (time_of_day)', async () => {
+      const rule = await insertRule('time_of_day');
+      const serverId = newServer();
+      let connected = false;
+      const worker = startFakeRconWorker(redis, serverId, () =>
+        connected ? { ok: true, response: '' } : { ok: false, error: 'rcon not connected' },
+      );
+      const deps = runtimeDeps(rule, { retryBackoffSeconds: 1 });
+      const event = () => envelope({ type: 'server.ready', server_id: serverId });
+
+      const first = await processAutomationEnvelope(deps, event());
+      expect(first.map((draft) => draft.status)).toEqual(['failed']);
+      expect(await processAutomationEnvelope(deps, event())).toEqual([]);
+
+      connected = true;
+      await new Promise((resolve) => setTimeout(resolve, 1_200));
+      const retried = await processAutomationEnvelope(deps, event());
+      await worker.stop();
+
+      expect(retried.map((draft) => draft.status)).toEqual(['executed']);
+      expect(await processAutomationEnvelope(deps, event())).toEqual([]);
+      await redis.del(`automation:tod:${rule.id}:${serverId}`);
+    }, 30_000);
+
+    it('retries a player_count rule after the backoff, and a steady matching poll does not extend it', async () => {
+      const rule = await insertRule('player_count');
+      const serverId = newServer();
+      let connected = false;
+      const worker = startFakeRconWorker(redis, serverId, () =>
+        connected ? { ok: true, response: '' } : { ok: false, error: 'rcon not connected' },
+      );
+      const deps = runtimeDeps(rule, { retryBackoffSeconds: 1 });
+
+      expect(
+        (await processAutomationEnvelope(deps, poll(serverId, 3))).map((draft) => draft.status),
+      ).toEqual(['failed']);
+      expect(await processAutomationEnvelope(deps, poll(serverId, 3))).toEqual([]);
+      expect(await redis.ttl(`automation:pc:${rule.id}:${serverId}`)).toBeLessThanOrEqual(1);
+
+      connected = true;
+      await new Promise((resolve) => setTimeout(resolve, 1_200));
+      const retried = await processAutomationEnvelope(deps, poll(serverId, 3));
+      await worker.stop();
+
+      expect(retried.map((draft) => draft.status)).toEqual(['executed']);
+      await redis.del(`automation:pc:${rule.id}:${serverId}`);
+    }, 30_000);
+  },
+);
+
+describe('createRunMatchDeps — an unconfirmed, pending or indeterminate command is never a failed run (#192)', () => {
+  const match: AutomationMatch = {
+    ruleId: randomUUID(),
+    ruleName: 'broadcast',
+    serverId: randomUUID(),
+    conditionType: 'player_count',
+    matched: {},
+    player: null,
+    actionType: 'rcon_command',
+    action: { command: 'AdminBroadcast', args: ['hello'] },
+  };
+
+  async function runWith(redis: ReturnType<typeof fakeRconRedis>) {
+    const rconDeps = createRunMatchDeps(
+      {} as DatabaseClient,
+      redis as unknown as Redis,
+      pino({ level: 'silent' }),
+    );
+    return runMatch(
+      { ...rconDeps, recordRun: async () => undefined, writeAudit: async () => undefined },
+      match,
+      { dryRun: false },
+    );
+  }
+
+  it.each([
+    ['an empty reply', () => ({ ok: true, response: '' }) as const],
+    ['a reply with unknown wording', () => ({ ok: true, response: 'Warned player' }) as const],
+    [
+      'a command that timed out on the socket',
+      () => ({ ok: false, error: 'rcon exec timeout' }) as const,
+    ],
+    [
+      'a command that closed the socket',
+      () => ({ ok: false, error: 'rcon socket closed' }) as const,
+    ],
+    ['a command without a result yet', () => null],
+  ])(
+    'records %s as executed',
+    async (_name, answer) => {
+      const draft = await runWith(fakeRconRedis(answer));
+
+      expect(draft.status).toBe('executed');
+    },
+    15_000,
+  );
+
+  it.each([
+    [
+      'rejected by the game',
+      { ok: true, response: 'ERROR: Unable to parse argument' } as const,
+      false,
+    ],
+    [
+      'invalid for worker-rcon',
+      { ok: false, error: 'AdminBroadcast expects 1 argument' } as const,
+      false,
+    ],
+    ['dropped as stale', { ok: false, error: 'stale' } as const, true],
+    ['sent while RCON is not connected', { ok: false, error: 'rcon not connected' } as const, true],
+  ])('marks a command %s as failed with retryable=%s', async (_name, answer, retryable) => {
+    const draft = await runWith(fakeRconRedis(() => answer));
+
+    expect(draft.status).toBe('failed');
+    expect(draft.actionResult).toMatchObject({ retryable });
   });
 });

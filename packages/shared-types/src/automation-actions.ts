@@ -1,6 +1,7 @@
 import type { AutomationNotifyChannel, AutomationRunStatus } from './automation.js';
 import type { AutomationMatch } from './automation-engine.js';
 import type { RconOperatorCommandName } from './rcon-commands.js';
+import { RconNotDeliveredError } from './rcon-outcome.js';
 
 /**
  * Action execution for automation rules. Turns an {@link AutomationMatch} into a side effect
@@ -45,7 +46,9 @@ export interface RunMatchDeps {
   /**
    * Hands the command to worker-rcon. Resolves once it was answered, may have run or is still in
    * flight; throws when it provably did not reach the game, was rejected by it or could not be
-   * queued, so `runMatch` records the run as `failed`.
+   * queued, so `runMatch` records the run as `failed`. A {@link RconNotDeliveredError} adds
+   * `retryable` to the run's `actionResult`, which the worker's rule runtime reads to decide
+   * whether the rule may fire again soon.
    */
   enqueueRcon: (dispatch: RconDispatch) => Promise<void>;
   notifyAdmin: (
@@ -180,7 +183,12 @@ export async function runMatch(
         actionResult = { executed: true, intent };
       } catch (err) {
         status = 'failed';
-        actionResult = { intent, error: err instanceof Error ? err.message : String(err) };
+        actionResult = {
+          intent,
+          error: err instanceof Error ? err.message : String(err),
+          // Only an undelivered command says whether a later attempt can behave differently.
+          ...(err instanceof RconNotDeliveredError ? { retryable: err.retryable } : {}),
+        };
       }
     }
   }

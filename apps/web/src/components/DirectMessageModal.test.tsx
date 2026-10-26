@@ -330,6 +330,31 @@ describe('DirectMessageModal', () => {
   );
 
   it(
+    'shows the plain success text when the game reply is unconfirmed, the UI reports rejections only',
+    async () => {
+      vi.stubGlobal(
+        'fetch',
+        mockFetch({
+          message: () =>
+            Promise.resolve(
+              new Response(JSON.stringify({ ok: true, outcome: 'unconfirmed' }), { status: 200 }),
+            ),
+        }),
+      );
+      render(<DirectMessageModal target={TARGET} onOpenChange={() => undefined} />);
+      fireEvent.change(await screen.findByPlaceholderText(/текст сообщения/i), {
+        target: { value: 'привет' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+      fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Отправить сообщение' }));
+
+      expect(await screen.findByText('Сообщение отправлено')).toBeInTheDocument();
+      expect(screen.queryByText(/не подтвердила/i)).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     'disables send while the message is shorter than 2 characters',
     async () => {
       render(<DirectMessageModal target={TARGET} onOpenChange={() => undefined} />);
@@ -398,32 +423,6 @@ describe('DirectMessageModal', () => {
         );
       });
       await screen.findByText(/сообщение отправлено/i);
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'says the game did not confirm a message the API marks unconfirmed',
-    async () => {
-      vi.stubGlobal(
-        'fetch',
-        mockFetch({
-          message: () =>
-            Promise.resolve(
-              new Response(JSON.stringify({ ok: true, outcome: 'unconfirmed' }), { status: 200 }),
-            ),
-        }),
-      );
-      render(<DirectMessageModal target={TARGET} onOpenChange={() => undefined} />);
-      fireEvent.change(await screen.findByPlaceholderText(/текст сообщения/i), {
-        target: { value: 'Stop teamkilling' },
-      });
-      fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
-      fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Отправить сообщение' }));
-
-      expect(
-        await screen.findByText('Сообщение отправлено, игра не подтвердила получение'),
-      ).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );

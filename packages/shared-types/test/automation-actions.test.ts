@@ -7,6 +7,7 @@ import {
   runMatch,
 } from '../src/automation-actions.js';
 import type { AutomationMatch } from '../src/automation-engine.js';
+import { RconNotDeliveredError } from '../src/rcon-outcome.js';
 
 const SERVER = '00000000-0000-0000-0000-0000000000aa';
 
@@ -221,6 +222,33 @@ describe('runMatch — real firing', () => {
     });
     expect(draft.status).toBe('failed');
     expect(runs[0]?.actionResult).toMatchObject({ error: 'redis down' });
+  });
+
+  it.each([
+    ['a game rejection', false],
+    ['a command dropped before the game', true],
+  ])('records %s as failed with retryable=%s', async (_name, retryable) => {
+    const { deps, runs } = makeDeps();
+    (deps.enqueueRcon as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new RconNotDeliveredError(retryable ? 'not_sent' : 'rejected', retryable),
+    );
+    const draft = await runMatch(deps, match({ actionType: 'warn', action: { message: 'x' } }), {
+      dryRun: false,
+    });
+    expect(draft.status).toBe('failed');
+    expect(runs[0]?.actionResult).toMatchObject({
+      error: `rcon command not delivered: ${retryable ? 'not_sent' : 'rejected'}`,
+      retryable,
+    });
+  });
+
+  it('leaves retryable out of a failure that is not an undelivered command', async () => {
+    const { deps, runs } = makeDeps();
+    (deps.enqueueRcon as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('redis down'));
+    await runMatch(deps, match({ actionType: 'warn', action: { message: 'x' } }), {
+      dryRun: false,
+    });
+    expect(runs[0]?.actionResult).not.toHaveProperty('retryable');
   });
 
   it('records skipped/unbuildable for an unrecognized action type', async () => {

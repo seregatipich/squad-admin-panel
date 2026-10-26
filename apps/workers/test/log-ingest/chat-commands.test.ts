@@ -370,6 +370,26 @@ describeIfDbAndRedis('handleChatCommand', () => {
     expect(rows[0]).toMatchObject({ responded: false, responseSource: 'none' });
   });
 
+  it.each([
+    ['answered without a known rejection', { ok: true, response: 'Warned' } as const],
+    ['timed out on the socket', { ok: false, error: 'rcon exec timeout' } as const],
+    ['met a closed socket', { ok: false, error: 'rcon socket closed' } as const],
+    ['was not answered by worker-rcon in time', null],
+  ])(
+    'records the reply as responded when it %s: it may have reached the game',
+    async (_name, answer) => {
+      rconAnswer = () => answer;
+      const chat = parseChatLine(chatLine(ALPHA_SENDER, '!stats'));
+      if (!chat) throw new Error('fixture line failed to parse');
+
+      const outcome = await handleChatCommand(db, redis, { serverId: SERVER_ID, chat });
+
+      expect(outcome).toMatchObject({ responded: true, responseSource: 'rcon_warn' });
+      expect(await readRconRequests(SERVER_ID)).toHaveLength(1);
+    },
+    15_000,
+  );
+
   it('re-sends a reply dropped once as stale and records it as responded when the retry is answered', async () => {
     rconAnswer = (index) => (index === 0 ? { ok: false, error: 'stale' } : { ok: true });
     const chat = parseChatLine(chatLine(ALPHA_SENDER, '!stats'));

@@ -349,7 +349,7 @@ describe('SquadMessageModal', () => {
   );
 
   it(
-    'adds that the game did not confirm receipt when every answered member is unconfirmed',
+    'shows no doubt text when a member reply is unconfirmed, the UI reports rejections only',
     async () => {
       answerWith({
         ok: true,
@@ -359,7 +359,7 @@ describe('SquadMessageModal', () => {
       await sendMessage();
 
       expect(await screen.findByText('Сообщение отправлено')).toBeInTheDocument();
-      expect(screen.getByText('Игра не подтвердила получение.')).toBeInTheDocument();
+      expect(screen.queryByText(/не подтвердила/i)).toBeNull();
     },
     TEST_TIMEOUT_MS,
   );
