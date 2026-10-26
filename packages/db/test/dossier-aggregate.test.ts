@@ -576,9 +576,11 @@ describeIfDb('vehicle_destroyed in every aggregate path (#193)', () => {
     await ingest(destroyed({ victimVehicle: null, occurredAt: at(6000) }));
   }
 
+  // The writer stores a hull under its catalog id (#171): BP_UH60_TLF_PKM is the UH60 row. The M60T is
+  // no catalog vehicle and keeps its class name.
   const expected = [
     ['BP_M60T_Desert', 'BP_Kinetic_Shell', 1],
-    ['BP_UH60_TLF_PKM', 'BP_Hydra70_Proj2', 2],
+    ['UH60', 'BP_Hydra70_Proj2', 2],
   ];
 
   it('folds the destroyed vehicles per (player, vehicle, weapon) and reports no drift', async () => {
@@ -610,7 +612,7 @@ describeIfDb('vehicle_destroyed in every aggregate path (#193)', () => {
     await foldMixedEvents();
     await sql`
       UPDATE player_vehicle_kills SET destroyed_count = destroyed_count - 1
-      WHERE player_id = ${ATTACKER} AND victim_vehicle_asset_id = 'BP_UH60_TLF_PKM'`;
+      WHERE player_id = ${ATTACKER} AND victim_vehicle_asset_id = 'UH60'`;
 
     expect((await reconcileDossierAggregates(sql)).discrepancies.vehicleKills).toBe(1);
     expect(
