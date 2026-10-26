@@ -283,7 +283,7 @@ export interface AutomationEvaluateOptions {
    * instance an `AdminChangeLayer` rule saved with a display name before layer ids were
    * required, #260). The rule is skipped either way; this makes the skip visible.
    */
-  onInvalidAction?: (rule: AutomationRuleInput) => void;
+  onInvalidAction?: ((rule: AutomationRuleInput) => void) | undefined;
 }
 
 /**
