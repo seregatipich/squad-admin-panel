@@ -589,7 +589,9 @@ describeIfDb('backfillBleedOutWeapons: a world or match change ends the wound st
   ): Promise<void> {
     const instant = (seconds: number) => new Date(Date.parse(start) + seconds * 1000).toISOString();
     if (barrier === 'a matches row that starts') {
-      await sql`INSERT INTO matches (server_id, started_at) VALUES (${server}, ${instant(at)})`;
+      await sql`
+        INSERT INTO matches (server_id, started_at, ended_at, end_reason)
+        VALUES (${server}, ${instant(at)}, ${instant(at + 60)}, 'ended')`;
     } else if (barrier === 'a round closed by a world change') {
       await sql`
         INSERT INTO matches (server_id, started_at, ended_at, end_reason)
@@ -671,8 +673,9 @@ describeIfDb('backfillBleedOutWeapons: a world or match change ends the wound st
         hit('death', 120, a, victim, PAWN, extra),
       ]);
       await sql`
-        INSERT INTO matches (server_id, started_at)
-        VALUES (${other}, ${new Date(Date.parse(start) + 30_000).toISOString()})`;
+        INSERT INTO matches (server_id, started_at, ended_at, end_reason)
+        VALUES (${other}, ${new Date(Date.parse(start) + 30_000).toISOString()},
+                ${new Date(Date.parse(start) + 90_000).toISOString()}, 'ended')`;
 
       await apply();
 
