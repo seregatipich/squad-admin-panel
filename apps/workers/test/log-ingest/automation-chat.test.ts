@@ -196,6 +196,7 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
     const drafts = await handleAutomationChat(db, redis, {
       serverId: SERVER_ID,
       chat: chat as never,
+      log,
     });
 
     const draft = drafts.find((d) => d.ruleId === ruleId);
@@ -219,6 +220,7 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
       const drafts = await handleAutomationChat(db, redis, {
         serverId: SERVER_ID,
         chat: chat as never,
+        log,
       });
 
       expect(drafts.find((d) => d.ruleId === ruleId)?.status).toBe('executed');
@@ -237,6 +239,7 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
       const drafts = await handleAutomationChat(db, redis, {
         serverId: SERVER_ID,
         chat: chat as never,
+        log,
       });
       statuses.push(...drafts.map((d) => d.status));
     }
