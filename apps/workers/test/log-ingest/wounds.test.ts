@@ -173,13 +173,102 @@ describe('WoundTracker', () => {
     ).toBe('BP_M4');
   });
 
-  it('takes the weapon of the last hit of the same attacker, damage line included', () => {
+  it('takes the weapon of the last hit of the same attacker before the victim was downed', () => {
+    const tracker = new WoundTracker();
+    tracker.observe(combat('combat_damage', 0, 'BP_M4'), null);
+    tracker.observe(combat('combat_damage', 2, 'BP_Glock17'), null);
+
+    expect(tracker.observe(combat('combat_death', 10, 'BP_Soldier_RU_Medic'), null)?.weapon).toBe(
+      'BP_Glock17',
+    );
+  });
+
+  it('prefers the wound that downed the victim over damage dealt to the downed victim', () => {
     const tracker = new WoundTracker();
     tracker.observe(combat('combat_wound', 0, 'BP_AK74M'), null);
     tracker.observe(combat('combat_damage', 4, 'BP_Glock17'), null);
 
     expect(tracker.observe(combat('combat_death', 10, 'BP_Soldier_RU_Medic'), null)?.weapon).toBe(
+      'BP_AK74M',
+    );
+  });
+
+  it('ignores damage from anyone while the victim is downed, even from a new attacker', () => {
+    const tracker = new WoundTracker();
+    tracker.observe(combat('combat_wound', 0, 'BP_AK74M', 'Victim', attacker), null);
+    tracker.observe(combat('combat_damage', 4, 'BP_Glock17', 'Victim', bob), null);
+
+    expect(
+      tracker.observe(combat('combat_death', 10, 'BP_Soldier_RU_Medic', 'Victim', bob), null),
+    ).toBeNull();
+  });
+
+  it('keeps a hit dealt before another player downed the victim', () => {
+    const tracker = new WoundTracker();
+    tracker.observe(combat('combat_damage', 0, 'BP_M4', 'Victim', bob), null);
+    tracker.observe(combat('combat_wound', 2, 'BP_AK74M', 'Victim', attacker), null);
+    tracker.observe(combat('combat_damage', 4, 'BP_Glock17', 'Victim', bob), null);
+
+    expect(
+      tracker.observe(combat('combat_death', 10, 'BP_Soldier_RU_Medic', 'Victim', bob), null)
+        ?.weapon,
+    ).toBe('BP_M4');
+  });
+
+  it('treats a wound caused by a pawn class as downing the victim too', () => {
+    const tracker = new WoundTracker();
+    tracker.observe(combat('combat_wound', 0, 'BP_Soldier_RU_Medic', 'Victim', null), null);
+    tracker.observe(combat('combat_damage', 4, 'BP_Glock17'), null);
+
+    expect(tracker.observe(combat('combat_death', 10, 'BP_Soldier_RU_Medic'), null)).toBeNull();
+  });
+
+  it('counts damage again once the downing wound is older than the window', () => {
+    const tracker = new WoundTracker(60_000);
+    tracker.observe(combat('combat_wound', 0, 'BP_AK74M'), null);
+    tracker.observe(combat('combat_damage', 61, 'BP_Glock17'), null);
+
+    expect(tracker.observe(combat('combat_death', 70, 'BP_Soldier_RU_Medic'), null)?.weapon).toBe(
       'BP_Glock17',
+    );
+  });
+
+  it('ignores damage exactly at the end of the downing window', () => {
+    const tracker = new WoundTracker(60_000);
+    tracker.observe(combat('combat_wound', 0, 'BP_AK74M'), null);
+    tracker.observe(combat('combat_damage', 60, 'BP_Glock17'), null);
+
+    expect(tracker.observe(combat('combat_death', 65, 'BP_Soldier_RU_Medic'), null)).toBeNull();
+  });
+
+  it('does not treat a damage line dated before the wound as dealt to a downed victim', () => {
+    const tracker = new WoundTracker();
+    tracker.observe(combat('combat_wound', 10, 'BP_AK74M'), null);
+    tracker.observe(combat('combat_damage', 5, 'BP_Glock17'), null);
+
+    expect(tracker.observe(combat('combat_death', 20, 'BP_Soldier_RU_Medic'), null)?.weapon).toBe(
+      'BP_Glock17',
+    );
+  });
+
+  it('counts damage dealt after a revive as a new hit', () => {
+    const tracker = new WoundTracker();
+    tracker.observe(combat('combat_wound', 0, 'BP_AK74M'), null);
+    tracker.observe(combat('combat_revive', 5, null), null);
+    tracker.observe(combat('combat_damage', 8, 'BP_Glock17'), null);
+
+    expect(tracker.observe(combat('combat_death', 12, 'BP_Soldier_RU_Medic'), null)?.weapon).toBe(
+      'BP_Glock17',
+    );
+  });
+
+  it('remembers a second wound of the same attacker', () => {
+    const tracker = new WoundTracker();
+    tracker.observe(combat('combat_wound', 0, 'BP_AK74M'), null);
+    tracker.observe(combat('combat_wound', 4, 'BP_M4'), null);
+
+    expect(tracker.observe(combat('combat_death', 10, 'BP_Soldier_RU_Medic'), null)?.weapon).toBe(
+      'BP_M4',
     );
   });
 

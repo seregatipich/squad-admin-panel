@@ -11,7 +11,7 @@ export const BLEED_OUT_WINDOW_SECONDS = 300;
 export interface BleedOutBackfillMonth {
   /** First day of the month, `YYYY-MM-DD`. */
   month: string;
-  /** Deaths on a pawn class with a credited attacker, before the run. */
+  /** Deaths on a pawn class with an attacker row, before the run. */
   candidates: number;
   /** Deaths resolved from `combat_events` alone (victim and attacker ids on both rows). */
   resolvedById: number;
@@ -23,10 +23,10 @@ export interface BleedOutBackfillMonth {
 
 /** Outcome of {@link backfillBleedOutWeapons}. */
 export interface BleedOutBackfillReport {
-  /** `true` when the changes were committed; `false` for a dry run, which changes nothing. */
+  /** `true` when the changes were committed; `false` for a dry run, which writes no row of `combat_events`. */
   applied: boolean;
   months: BleedOutBackfillMonth[];
-  /** Rows changed; in a dry run, the rows an apply would change (the dry run itself rolls back). */
+  /** Rows changed; in a dry run, the rows an apply would change (a dry run updates nothing). */
   rowsChanged: number;
   /** Oldest row still in `combat_events`; a death within the window after it may have lost its hit. */
   oldestCombatEvent: string | null;
@@ -38,7 +38,7 @@ export interface BleedOutBackfillReport {
 
 /** What to rewrite. */
 export interface BleedOutBackfillOptions {
-  /** Commit the changes; the default is a dry run that rolls back. */
+  /** Commit the changes; the default is a dry run that updates nothing. */
   apply?: boolean;
   /** First month to process, `YYYY-MM`; default: the month of the oldest candidate. */
   fromMonth?: string;
@@ -68,15 +68,21 @@ class DryRunRollback extends Error {
  * whenever a downed player died. The rule here is the one live ingest applies (`WoundTracker`):
  * the weapon of the last `wound` or `damage` by the same attacker on the same victim within
  * {@link BLEED_OUT_WINDOW_SECONDS} before the death, unless the victim was revived or died in
- * between. Only a death whose attacker is credited, is not the victim and still carries a pawn
- * class is touched; every other column, `events` and the aggregates are left alone (rebuild the
- * aggregates afterwards with `pnpm db:dossier-reconcile`).
+ * between. A `damage` line dealt after the victim was already downed (a `wound` of the victim
+ * within the window before it, no revive or death since) is not the hit that downed the victim and
+ * is skipped. Only a death with an attacker row that still carries a pawn class is touched, a
+ * self-inflicted one included (the weapon column names the cause; the aggregates keep excluding
+ * self hits from kills and teamkills); every other column, `events` and the aggregates are left
+ * alone (rebuild the aggregates afterwards with `pnpm db:dossier-reconcile`).
  *
  * Two passes per UTC month, each in the same transaction:
  * 1. by player id inside `combat_events`;
  * 2. by victim name through `events.payload`, for deaths the first pass could not resolve (the
  *    log names the victim by display name only, so a victim missing from the roster has a NULL
  *    `victim_player_id`). A row is changed by this pass only when every matching event agrees.
+ *
+ * A dry run never updates `combat_events`: it counts the rows an apply would change from the
+ * resolved set, so no row version is written and no lock on a death row is taken.
  *
  * Idempotent: a changed row no longer carries a pawn class, so a second run finds nothing.
  * Retention-aware: months with no candidate are skipped, a hit in a dropped partition simply is not
@@ -156,7 +162,7 @@ async function backfillMonth(
 ): Promise<MonthOutcome> {
   try {
     return await sql.begin(async (tx) => {
-      const { outcome, dump } = await planAndApplyMonth(tx, month);
+      const { outcome, dump } = await planAndApplyMonth(tx, month, writeDump !== undefined);
       if (!writeDump) throw new DryRunRollback(outcome);
       await writeDump(dump);
       return outcome;
@@ -170,6 +176,7 @@ async function backfillMonth(
 async function planAndApplyMonth(
   tx: postgres.TransactionSql,
   month: string,
+  apply: boolean,
 ): Promise<{ outcome: MonthOutcome; dump: string[] }> {
   const window = BLEED_OUT_WINDOW_SECONDS;
   // Month bounds are UTC instants computed here, so the session time zone cannot move them.
@@ -186,7 +193,6 @@ async function planAndApplyMonth(
       AND occurred_at >= ${monthStart}::timestamptz AND occurred_at < ${nextMonthStart}::timestamptz
       AND weapon ~ ${PAWN_CAUSE}
       AND attacker_player_id IS NOT NULL
-      AND attacker_player_id IS DISTINCT FROM victim_player_id
   `;
   const [{ count: candidates = 0 } = { count: 0 }] = await tx<{ count: number }[]>`
     SELECT count(*)::int AS count FROM bleed_out_candidates
@@ -224,6 +230,21 @@ async function planAndApplyMonth(
             AND (x.occurred_at, x.id) > (w.occurred_at, w.id)
             AND (x.occurred_at, x.id) < (d.occurred_at, d.id)
             AND x.occurred_at >= w.occurred_at AND x.occurred_at <= d.occurred_at)
+        AND (w.event_type = 'wound' OR NOT EXISTS (
+          SELECT 1 FROM combat_events k
+          WHERE k.event_type = 'wound'
+            AND k.server_id = d.server_id
+            AND k.victim_player_id = d.victim_player_id
+            AND (k.occurred_at, k.id) < (w.occurred_at, w.id)
+            AND k.occurred_at >= w.occurred_at - make_interval(secs => ${window})
+            AND NOT EXISTS (
+              SELECT 1 FROM combat_events y
+              WHERE y.server_id = d.server_id
+                AND y.victim_player_id = d.victim_player_id
+                AND y.event_type IN ('revive', 'death')
+                AND (y.occurred_at, y.id) > (k.occurred_at, k.id)
+                AND (y.occurred_at, y.id) < (w.occurred_at, w.id)
+                AND y.occurred_at >= k.occurred_at AND y.occurred_at <= w.occurred_at)))
       ORDER BY w.occurred_at DESC, w.id DESC
       LIMIT 1
     ) h
@@ -243,7 +264,7 @@ async function planAndApplyMonth(
            e.payload->>'weapon' AS weapon
     FROM events e
     WHERE e.kind IN ('combat_wound', 'combat_damage', 'combat_death', 'combat_revive')
-      AND e.occurred_at >= ${monthStart}::timestamptz - make_interval(secs => ${window})
+      AND e.occurred_at >= ${monthStart}::timestamptz - make_interval(secs => ${2 * window})
       AND e.occurred_at < ${nextMonthStart}::timestamptz
   `;
   await tx`CREATE INDEX ON bleed_out_lines (server_id, victim_key, occurred_at)`;
@@ -275,6 +296,19 @@ async function planAndApplyMonth(
             AND x.victim_key = d.victim_key
             AND x.kind IN ('combat_revive', 'combat_death')
             AND x.occurred_at > w.occurred_at AND x.occurred_at < d.occurred_at)
+        AND (w.kind = 'combat_wound' OR NOT EXISTS (
+          SELECT 1 FROM bleed_out_lines k
+          WHERE k.kind = 'combat_wound'
+            AND k.server_id = d.server_id
+            AND k.victim_key = d.victim_key
+            AND k.occurred_at < w.occurred_at
+            AND k.occurred_at >= w.occurred_at - make_interval(secs => ${window})
+            AND NOT EXISTS (
+              SELECT 1 FROM bleed_out_lines y
+              WHERE y.server_id = d.server_id
+                AND y.victim_key = d.victim_key
+                AND y.kind IN ('combat_revive', 'combat_death')
+                AND y.occurred_at > k.occurred_at AND y.occurred_at < w.occurred_at)))
       ORDER BY w.occurred_at DESC
       LIMIT 1
     ) h
@@ -297,12 +331,16 @@ async function planAndApplyMonth(
                      old_weapon, new_weapon) AS line
     FROM bleed_out_resolved ORDER BY occurred_at, id
   `;
-  const changed = await tx`
-    UPDATE combat_events c SET weapon = r.new_weapon
-    FROM bleed_out_resolved r
-    WHERE c.id = r.id AND c.occurred_at = r.occurred_at
-    RETURNING c.id
-  `;
+  const rowsChanged = apply
+    ? (
+        await tx`
+          UPDATE combat_events c SET weapon = r.new_weapon
+          FROM bleed_out_resolved r
+          WHERE c.id = r.id AND c.occurred_at = r.occurred_at
+          RETURNING c.id
+        `
+      ).length
+    : dump.length;
   const [{ count: atEdge = 0 } = { count: 0 }] = await tx<{ count: number }[]>`
     SELECT count(*)::int AS count
     FROM bleed_out_candidates c
@@ -321,7 +359,7 @@ async function planAndApplyMonth(
         resolvedByName: byName,
         unresolved: candidates - resolvedById - byName,
       },
-      rowsChanged: changed.length,
+      rowsChanged,
       unresolvedAtRetentionEdge: atEdge,
     },
     dump: dump.map((row) => row.line),

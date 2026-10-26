@@ -19,6 +19,13 @@ interface WoundRecord {
   atMs: number;
 }
 
+/** What is known about one victim: the last hit of each attacker, and when the victim was downed. */
+interface VictimState {
+  attackers: Map<string, WoundRecord>;
+  /** Time of the last `Wound()` of the victim (any attacker, any cause), or `null` before the first. */
+  downedAtMs: number | null;
+}
+
 /** What a death inherits from the wound that downed the victim. */
 export interface ResolvedDeath {
   weapon: string;
@@ -29,6 +36,11 @@ export interface ResolvedDeath {
  * Remembers, per victim and attacker, the last hit dealt with a real weapon so that the `Die()`
  * line that follows can be credited to that weapon and to the vehicle the attacker occupied at
  * that moment.
+ *
+ * The weapon that downed the victim wins over what hit the victim afterwards: once a `Wound()` of
+ * the victim has been seen, `ActualDamage` lines for that victim within the window after it (a
+ * pistol shot at a downed player) are not remembered. A later `Wound()` is, and a revive or a
+ * death starts over.
  *
  * Squad writes the victim's own soldier pawn class after `caused by` on the `Die()` line of a
  * downed player (see {@link isPawnCause}); the weapon is only on the preceding `Wound()` or
@@ -41,7 +53,7 @@ export interface ResolvedDeath {
  * killer's own weapon.
  */
 export class WoundTracker {
-  private readonly byVictim = new Map<string, Map<string, WoundRecord>>();
+  private readonly byVictim = new Map<string, VictimState>();
 
   constructor(
     private readonly windowMs: number = WOUND_ATTRIBUTION_WINDOW_MS,
@@ -67,11 +79,20 @@ export class WoundTracker {
 
     if (combat.kind === 'combat_death') return this.resolveDeath(combat, victimKey);
 
-    if (combat.attacker && combat.weapon && !isPawnCause(combat.weapon)) {
-      this.remember(victimKey, identityKey(combat.attacker), {
-        weapon: combat.weapon,
+    const { attacker, weapon } = combat;
+    const realWeaponHit = attacker && weapon && !isPawnCause(weapon) ? { attacker, weapon } : null;
+    if (combat.kind !== 'combat_wound' && !realWeaponHit) return null;
+
+    const atMs = Date.parse(combat.ts);
+    const state = this.stateOf(victimKey);
+    if (combat.kind === 'combat_wound') state.downedAtMs = atMs;
+    else if (this.isDowned(state, atMs)) return null;
+
+    if (realWeaponHit) {
+      this.remember(state, identityKey(realWeaponHit.attacker), {
+        weapon: realWeaponHit.weapon,
         attackerVehicle,
-        atMs: Date.parse(combat.ts),
+        atMs,
       });
     }
     return null;
@@ -82,27 +103,40 @@ export class WoundTracker {
     this.byVictim.clear();
   }
 
-  private remember(victimKey: string, attackerKey: string, record: WoundRecord): void {
-    const attackers = this.byVictim.get(victimKey) ?? new Map<string, WoundRecord>();
-    attackers.delete(attackerKey);
-    attackers.set(attackerKey, record);
-    if (attackers.size > this.maxAttackersPerVictim) {
-      const leastRecent = attackers.keys().next().value;
-      if (leastRecent !== undefined) attackers.delete(leastRecent);
-    }
+  /** The state of a victim, moved to the newest position so the oldest victim is the one forgotten. */
+  private stateOf(victimKey: string): VictimState {
+    const state = this.byVictim.get(victimKey) ?? { attackers: new Map(), downedAtMs: null };
     this.byVictim.delete(victimKey);
-    this.byVictim.set(victimKey, attackers);
+    this.byVictim.set(victimKey, state);
     if (this.byVictim.size > this.maxVictims) {
       const oldest = this.byVictim.keys().next().value;
       if (oldest !== undefined) this.byVictim.delete(oldest);
     }
+    return state;
+  }
+
+  private isDowned(state: VictimState, atMs: number): boolean {
+    return (
+      state.downedAtMs !== null &&
+      atMs >= state.downedAtMs &&
+      atMs - state.downedAtMs <= this.windowMs
+    );
+  }
+
+  private remember(state: VictimState, attackerKey: string, record: WoundRecord): void {
+    state.attackers.delete(attackerKey);
+    state.attackers.set(attackerKey, record);
+    if (state.attackers.size > this.maxAttackersPerVictim) {
+      const leastRecent = state.attackers.keys().next().value;
+      if (leastRecent !== undefined) state.attackers.delete(leastRecent);
+    }
   }
 
   private resolveDeath(combat: ParsedCombat, victimKey: string): ResolvedDeath | null {
-    const attackers = this.byVictim.get(victimKey);
+    const state = this.byVictim.get(victimKey);
     this.byVictim.delete(victimKey);
-    if (!attackers || !combat.attacker || !isPawnCause(combat.weapon)) return null;
-    const hit = attackers.get(identityKey(combat.attacker));
+    if (!state || !combat.attacker || !isPawnCause(combat.weapon)) return null;
+    const hit = state.attackers.get(identityKey(combat.attacker));
     if (!hit) return null;
     const atMs = Date.parse(combat.ts);
     if (atMs < hit.atMs || atMs - hit.atMs > this.windowMs) return null;

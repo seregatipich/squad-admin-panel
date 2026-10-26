@@ -327,7 +327,7 @@ describeIfDb('which hit a bleed-out is credited to (#184)', () => {
     expect((await deathRows(cast))[0]?.weapon).toBe('BP_AK74M');
   });
 
-  it('credits the weapon of the last damage line of the killer', async () => {
+  it('credits the wound that downed the victim, not damage dealt to the downed victim', async () => {
     const cast = await seedCast();
 
     await ingest(cast, [
@@ -336,8 +336,21 @@ describeIfDb('which hit a bleed-out is credited to (#184)', () => {
       die(11, cast.alice, cast.victim, 'BP_Soldier_RU_Medic'),
     ]);
 
+    expect((await deathRows(cast))[0]?.weapon).toBe('BP_AK74M');
+    expect(await killsOf(cast.playerIds[0] as string)).toEqual({ BP_AK74M: 1, BP_Glock17: 0 });
+  });
+
+  it('credits the damage of the killer dealt before someone else downed the victim', async () => {
+    const cast = await seedCast();
+
+    await ingest(cast, [
+      damage(1, cast.alice, cast.victim, 'BP_Glock17'),
+      wound(3, cast.bob, cast.victim, 'BP_M4'),
+      damage(8, cast.alice, cast.victim, 'BP_AK74M'),
+      die(11, cast.alice, cast.victim, 'BP_Soldier_RU_Medic'),
+    ]);
+
     expect((await deathRows(cast))[0]?.weapon).toBe('BP_Glock17');
-    expect(await killsOf(cast.playerIds[0] as string)).toEqual({ BP_Glock17: 1 });
   });
 
   it('keeps the teamkill flag and credits the teamkill to the wound weapon', async () => {
@@ -411,10 +424,10 @@ describeIfDb('the resolved weapon does not depend on how the batcher cuts the li
   }
 
   const lines = (cast: Cast) => [
+    damage(0, cast.bob, cast.victim, 'BP_M4'),
     wound(1, cast.alice, cast.victim, 'BP_AK74M'),
     damage(4, cast.alice, cast.victim, 'BP_Glock17'),
-    damage(5, cast.bob, cast.victim, 'BP_M4'),
-    die(11, cast.alice, cast.victim, 'BP_Soldier_RU_Medic'),
+    die(11, cast.bob, cast.victim, 'BP_Soldier_RU_Medic'),
   ];
 
   it('gives the same weapon when every line is its own batch', async () => {
@@ -425,7 +438,7 @@ describeIfDb('the resolved weapon does not depend on how the batcher cuts the li
       maxQueuedDamage: 500,
     });
 
-    expect(result).toEqual({ weapon: 'BP_Glock17', dropped: 0 });
+    expect(result).toEqual({ weapon: 'BP_M4', dropped: 0 });
   });
 
   it('gives the same weapon when the batcher sheds the damage lines before they are stored', async () => {
@@ -437,7 +450,7 @@ describeIfDb('the resolved weapon does not depend on how the batcher cuts the li
     });
 
     expect(result.dropped).toBeGreaterThan(0);
-    expect(result.weapon).toBe('BP_Glock17');
+    expect(result.weapon).toBe('BP_M4');
   });
 });
 
