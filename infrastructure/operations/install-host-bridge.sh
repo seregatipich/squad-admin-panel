@@ -5,7 +5,7 @@
 
 set -euo pipefail
 
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BIN_SRC="${REPO_DIR}/apps/bridge/bin/panel-host-bridge"
 BIN_DST="/usr/local/bin/panel-host-bridge"
 UNIT_DIR="/etc/systemd/system"
@@ -36,7 +36,7 @@ if ! grep -qE 'Ubuntu (22\.04|24\.04)|Debian GNU/Linux 1[2-9]' /etc/os-release; 
 fi
 
 if [[ "$(id -u)" -ne 0 ]]; then
-  die "Run this script as root (via sudo ./scripts/install-host-bridge.sh)."
+  die "Run this script as root (via sudo ./infrastructure/operations/install-host-bridge.sh)."
 fi
 
 # -------- 2. ensure panel group + squad user -------------------------------
@@ -226,9 +226,9 @@ fi
 # default hardening and only gets the extra ReadWritePaths.
 # The backup RPCs run `docker compose` against the deploy's own compose file
 # and env files. A base install uses the defaults; the dev stand installs with
-#   PANEL_COMPOSE_FILE=docker/compose.stand.yml PANEL_COMPOSE_ENV_FILES=.env.stand,.release.env
+#   PANEL_COMPOSE_FILE=infrastructure/docker/compose.stand.yml PANEL_COMPOSE_ENV_FILES=.env.stand,.release.env
 # Both are paths relative to REPO_DIR (the bridge refuses anything else).
-PANEL_COMPOSE_FILE="${PANEL_COMPOSE_FILE:-docker/compose.yml}"
+PANEL_COMPOSE_FILE="${PANEL_COMPOSE_FILE:-infrastructure/docker/compose.yml}"
 PANEL_COMPOSE_ENV_FILES="${PANEL_COMPOSE_ENV_FILES:-.env}"
 
 log "installing systemd drop-in for data-dir access"

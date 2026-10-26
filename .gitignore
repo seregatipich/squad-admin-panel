@@ -24,7 +24,7 @@ apps/bridge/bin/
 apps/bridge/panel-host-bridge
 apps/bridge/dist/
 
-docker/squad-mock-depot/content/
+infrastructure/docker/squad-mock-depot/content/
 
 # Experiment artifacts outside repo path should never appear here, but guard.
 /squad-experiment/
@@ -66,7 +66,7 @@ apps/web/e2e-evidence/
 dump.rdb
 
 # Local dev runtime data (Windows bind mounts) and the locally issued Caddy root CA.
-docker/data/
+infrastructure/docker/data/
 scripts/caddy-root.crt
 
 # `next dev` writes these two agent-rules files into apps/web on every start; they are generated.

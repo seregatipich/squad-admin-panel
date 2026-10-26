@@ -28,7 +28,7 @@
 #      touches none) the service-free half of the suite runs in full
 #      (`pnpm --filter @squad/api test:unit`), and the touched files that need
 #      a database are skipped.
-#   6. pnpm test:scripts, only when scripts/ or .github/ changed (it needs the
+#   6. pnpm test:scripts, only when scripts/, infrastructure/ or .github/ changed (it needs the
 #      database and Redis too).
 #
 # Only a push that updates `dev` is gated. A work-branch push deploys nothing
@@ -245,7 +245,7 @@ run_changed() {
   while IFS= read -r file; do
     case "$file" in
       apps/api/*.test.ts | apps/api/*.test.tsx) api_tests+=("${file#apps/api/}") ;;
-      scripts/* | .github/*) scripts_changed=1 ;;
+      scripts/* | infrastructure/* | .github/*) scripts_changed=1 ;;
     esac
   done <<<"$changed_files"
 
@@ -283,7 +283,7 @@ run_changed() {
   fi
 
   if [ "$scripts_changed" = 0 ]; then
-    skip_step "operations and verification script tests" "scripts/ and .github/ unchanged"
+    skip_step "operations and verification script tests" "scripts/, infrastructure/ and .github/ unchanged"
   elif [ "$db_ready" = 1 ]; then
     run_step "operations and verification script tests" pnpm test:scripts
   else
@@ -319,7 +319,7 @@ git fetch -q origin dev || warn "could not fetch origin dev — comparing agains
 if [ "${FULL:-0}" = "1" ]; then
   run_full
 else
-  run_step "biome" pnpm exec biome check apps packages scripts docker/rnsquadjs --error-on-warnings
+  run_step "biome" pnpm exec biome check apps packages scripts infrastructure/docker/rnsquadjs --error-on-warnings
   scan_secrets
   run_changed
 fi

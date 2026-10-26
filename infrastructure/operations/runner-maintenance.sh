@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Keeps the self-hosted runners (scripts/install-ci-runner.sh) healthy and the
+# Keeps the self-hosted runners (infrastructure/operations/install-ci-runner.sh) healthy and the
 # host's disk bounded. A systemd timer runs it every 10 minutes as root.
 #
 #   * restarts a runner service that is inactive or has a number of

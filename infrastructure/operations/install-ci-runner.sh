@@ -2,8 +2,8 @@
 # Installs (or reinstalls) a GitHub Actions self-hosted runner for this
 # repository on the stand host, as a systemd service with resource limits.
 #
-#   bash scripts/install-ci-runner.sh deploy     # the runner deploy.yml targets
-#   bash scripts/install-ci-runner.sh ci <n>     # CI runner number <n> (1, 2, ...)
+#   bash infrastructure/operations/install-ci-runner.sh deploy     # the runner deploy.yml targets
+#   bash infrastructure/operations/install-ci-runner.sh ci <n>     # CI runner number <n> (1, 2, ...)
 #
 # Run it as the stand owner (the user that owns ~/apps/squad-admin-panel and
 # has sudo). It needs `gh` authenticated with admin rights on the repository
@@ -11,7 +11,7 @@
 #
 # Roles (docs/development/ci.md explains the trust model):
 #   deploy  runs as the stand owner, label `squad-deploy`: it builds the images
-#           with the host's Docker and runs scripts/deploy-stand.sh, which owns
+#           with the host's Docker and runs infrastructure/operations/deploy-stand.sh, which owns
 #           the stand directory and its env file.
 #   ci      runs as the dedicated user `gha-ci`, label `squad-ci`: it never sees
 #           the stand directory. It is in the docker group (the tests start
@@ -19,7 +19,7 @@
 #           equivalent: only commits pushed to this private repository reach
 #           a runner (no workflow has a pull_request trigger).
 #
-# A timer (scripts/runner-maintenance.sh) restarts a runner whose service is
+# A timer (infrastructure/operations/runner-maintenance.sh) restarts a runner whose service is
 # down or duplicated, keeps BuildKit's cache bounded and warns about a full disk.
 #
 # Every runner lives in actions-runners.slice, which caps CPU and memory for
@@ -170,7 +170,7 @@ TimeoutStopSec=5min
 [Install]
 WantedBy=multi-user.target
 EOF
-echo "==> Installing the maintenance timer (scripts/runner-maintenance.sh, every 10 minutes)"
+echo "==> Installing the maintenance timer (infrastructure/operations/runner-maintenance.sh, every 10 minutes)"
 sudo install -m 0755 "$(dirname "$0")/runner-maintenance.sh" /usr/local/sbin/runner-maintenance
 sudo tee /etc/systemd/system/runner-maintenance.service >/dev/null <<EOF
 [Unit]

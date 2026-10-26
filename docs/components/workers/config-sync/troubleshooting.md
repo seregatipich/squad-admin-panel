@@ -14,7 +14,7 @@ Causes:
 ```bash
 docker compose logs worker-config-sync --since 5m   # "admins.cfg read failed" / "atomic write failed"
 ls -ld /var/lib/squad-panel/configs/<server_id>/ServerConfig/
-sudo -u squad bash scripts/verify-bridge.sh
+sudo -u squad bash infrastructure/operations/verify-bridge.sh
 ```
 
 Fix: `sudo systemctl restart panel-host-bridge` or finish the install, then press "Повторить синхронизацию".

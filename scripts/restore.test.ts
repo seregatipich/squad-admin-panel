@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { copyScript, executable, logLines, run, shimDirectory } from './test-helpers/ops.ts';
 
 /**
- * `scripts/restore.sh --apply` against stand-in tools (#48). The `docker` shim
+ * `infrastructure/operations/restore.sh --apply` against stand-in tools (#48). The `docker` shim
  * answers the compose queries, emulates the backup container's staging run by
  * writing the dumps into the fixture's backup-dump volume, and runs the Redis
  * conversion script for real under `sh` with fake `redis-server`/`redis-cli`,
@@ -20,7 +20,7 @@ describe('restore apply: staging, worker pause, transactional pg_restore, Redis 
     dataDir: string;
     env: NodeJS.ProcessEnv;
   } {
-    const { root, script } = copyScript('scripts/restore.sh');
+    const { root, script } = copyScript('infrastructure/operations/restore.sh');
     const dataDir = path.join(root, 'data');
     mkdirSync(path.join(dataDir, 'redis/appendonlydir'), { recursive: true });
     writeFileSync(path.join(dataDir, 'redis/appendonlydir/live.aof'), 'live aof');
