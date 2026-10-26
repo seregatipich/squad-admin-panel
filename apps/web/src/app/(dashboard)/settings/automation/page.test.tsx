@@ -161,26 +161,39 @@ describe('AutomationPage', () => {
   );
 
   it.each([
-    [true, 'будет повторено'],
-    [false, 'не будет повторено'],
+    ['time_of_day', true, 'rcon command not delivered: not_sent (будет повторено)'],
+    ['player_count', true, 'rcon command not delivered: not_sent (будет повторено)'],
+    [
+      'player_flag',
+      true,
+      'rcon command not delivered: not_sent (повтор возможен при следующем событии)',
+    ],
+    [
+      'chat_keyword',
+      true,
+      'rcon command not delivered: not_sent (повтор возможен при следующем событии)',
+    ],
+    [null, true, 'rcon command not delivered: not_sent'],
+    ['time_of_day', false, 'rcon command not delivered: not_sent (не будет повторено)'],
+    ['player_count', false, 'rcon command not delivered: not_sent (не будет повторено)'],
+    ['player_flag', false, 'rcon command not delivered: not_sent (не будет повторено)'],
   ])(
-    'shows why a run failed and whether it will be retried (retryable=%s)',
-    async (retryable, hint) => {
+    'tells whether a failed %s run is retried, as the worker really does (retryable=%s)',
+    async (conditionType, retryable, note) => {
       mockFetch({
         runs: [
           {
             ...RUN,
+            condition_type: conditionType,
             status: 'failed',
             dry_run: false,
-            action_result: { error: 'rcon command not delivered: rejected', retryable },
+            action_result: { error: 'rcon command not delivered: not_sent', retryable },
           },
         ],
       });
       render(<AutomationPage />);
 
-      expect(
-        await screen.findByText(`rcon command not delivered: rejected (${hint})`),
-      ).toBeInTheDocument();
+      expect(await screen.findByText(note)).toBeInTheDocument();
       expect(screen.getByText('Ошибка')).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,

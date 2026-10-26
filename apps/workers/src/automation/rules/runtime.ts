@@ -56,7 +56,9 @@ const CLAIM_RETRY = 'retry';
  * Atomically claims a rule's key. `KEYS[1]` is the claim, `ARGV[1]` its lifetime in seconds,
  * `ARGV[2]` the rule's current fingerprint, `ARGV[3]` is `1` for a `player_count` latch, which
  * matching polls keep alive (a `retry` backoff excepted, it must run out). Returns `1` when the
- * caller may fire: the key was absent, or holds a failure marker of an older rule version.
+ * caller may fire: the key was absent, or holds a failure marker of an older rule version. A bare
+ * `retry`, which the previous release wrote without a fingerprint, is a `retry` back-off of an
+ * unknown version: it holds and runs out like any other, instead of being refreshed as a latch.
  */
 const CLAIM_SCRIPT = `
 local value = redis.call('GET', KEYS[1])
@@ -65,7 +67,10 @@ if not value then
   return 1
 end
 local state, fingerprint = string.match(value, '^(%a+):(.+)$')
-if state and fingerprint ~= ARGV[2] then
+if value == '${CLAIM_RETRY}' then
+  state = '${CLAIM_RETRY}'
+end
+if fingerprint and fingerprint ~= ARGV[2] then
   redis.call('SET', KEYS[1], '1', 'EX', ARGV[1])
   return 1
 end
@@ -295,7 +300,8 @@ async function backOffAfterFailure(
   const backoff = deps.retryBackoffSeconds ?? RETRY_BACKOFF_SECONDS;
   const cooldown = deps.timeOfDayCooldownSeconds ?? DEFAULT_TIME_OF_DAY_COOLDOWN_SECONDS;
   const seconds = match.conditionType === 'time_of_day' ? Math.min(backoff, cooldown) : backoff;
-  await deps.redis.set(key, `${CLAIM_RETRY}:${fingerprint}`, 'EX', seconds);
+  // XX: a latch deleted meanwhile (the condition went false) must not come back as a back-off.
+  await deps.redis.set(key, `${CLAIM_RETRY}:${fingerprint}`, 'EX', seconds, 'XX');
 }
 
 /**
