@@ -1,8 +1,10 @@
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   parseBleedOutBackfillArgs,
@@ -191,5 +193,55 @@ describeIfDb('db:combat-bleed-out-weapons --dump', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('already exists');
     expect(result.stderr).toContain('new dump file');
+  });
+
+  it('records the old and the new weapon of a changed death in the rollback file', async () => {
+    const sql = postgres(database.url, { max: 1, onnotice: () => undefined });
+    try {
+      const serverId = randomUUID();
+      await sql`INSERT INTO servers (id, display_name, slug) VALUES (${serverId}, 'Cli', ${`cli-${serverId}`})`;
+      const newPlayer = async (steamId64: string): Promise<string> => {
+        const id = randomUUID();
+        const hex = id.replaceAll('-', '');
+        await sql`
+          INSERT INTO players (id, eos_id, steam_id64, canonical_name, canonical_name_normalized)
+          VALUES (${id}, ${hex}, ${steamId64}::bigint, ${hex}, ${hex})`;
+        return id;
+      };
+      const attacker = await newPlayer('76561199000000001');
+      const victim = await newPlayer('76561199000000002');
+      const woundAt = '2026-07-02T12:00:00.000Z';
+      const deathAt = '2026-07-02T12:00:10.000Z';
+      for (const [type, at, weapon] of [
+        ['wound', woundAt, 'BP_AK74M'],
+        ['death', deathAt, 'BP_Soldier_RU_Medic'],
+      ] as const) {
+        await sql`
+          INSERT INTO combat_events (event_type, server_id, attacker_player_id, victim_player_id, weapon, is_teamkill, occurred_at)
+          VALUES (${type}, ${serverId}, ${attacker}, ${victim}, ${weapon}, false, ${at})`;
+        await sql`
+          INSERT INTO events (event_id, server_id, occurred_at, kind, payload)
+          VALUES (${randomUUID()}, ${serverId}, ${at}, ${`combat_${type}`}, ${sql.json({
+            attacker_player_id: attacker,
+            victim_player_id: victim,
+            victim_name: 'Victim',
+            weapon,
+          })})`;
+      }
+      const [death] = await sql<{ id: string }[]>`
+        SELECT id FROM combat_events WHERE event_type = 'death' AND server_id = ${serverId}`;
+
+      const result = runCli(['--apply', '--dump', 'with-rows.csv'], {
+        DATABASE_URL: database.url,
+        INIT_CWD: startedIn,
+      });
+
+      expect(result.status, result.stderr).toBe(0);
+      expect(readFileSync(join(startedIn, 'with-rows.csv'), 'utf8')).toBe(
+        `id,occurred_at,old_weapon,new_weapon\n${death?.id},2026-07-02T12:00:10.000000Z,BP_Soldier_RU_Medic,BP_AK74M\n`,
+      );
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
   });
 });
