@@ -16,7 +16,7 @@ Open-source, self-hosted web admin panel for Squad dedicated servers. Install wi
 ```bash
 git clone https://github.com/seregatipich/squad-admin-panel.git
 cd squad-admin-panel
-sudo ./scripts/bootstrap.sh
+sudo ./infrastructure/operations/bootstrap.sh
 ```
 
 The script is idempotent — safe to re-run. What it does:
@@ -42,7 +42,7 @@ Open `https://<APP_DOMAIN>/` — the first Steam login claims the Owner role aut
 Wipes everything — database, Redis, Caddy certs, per-server data, and the ~12 GB SteamCMD depot cache. Only `.env` secrets, the host bridge and the local backups (`data/backup-repo`, the restic repository, and `data/backup-dump`) are preserved; the script asks a second question before it will delete the backups too.
 
 ```bash
-sudo ./scripts/rebuild.sh
+sudo ./infrastructure/operations/rebuild.sh
 ```
 
 ## Architecture
@@ -72,7 +72,7 @@ sudo ./scripts/rebuild.sh
                               └─────────────────┘
 ```
 
-### Services (docker/compose.yml)
+### Services (infrastructure/docker/compose.yml)
 
 | Service | Role |
 |---------|------|
@@ -87,7 +87,7 @@ sudo ./scripts/rebuild.sh
 | **worker-audit-archiver** | Stub: heartbeat only, nothing is archived yet (cold-archiving of audit rows older than 90 days is planned) |
 | **worker-event-partition** | Monthly partition rotation |
 | **worker-config-sync** | Config sync and drift detection |
-| **worker-\*** (the rest) | The other 12 workers in `docker/compose.yml` (scheduler, discord, role-expirer, automation, ban-sync and more). Every worker under `apps/workers/src/` has a `worker-*` service in the file |
+| **worker-\*** (the rest) | The other 12 workers in `infrastructure/docker/compose.yml` (scheduler, discord, role-expirer, automation, ban-sync and more). Every worker under `apps/workers/src/` has a `worker-*` service in the file |
 | **postgres** | PostgreSQL 18 |
 | **redis** | Redis 8 (pub/sub, streams, cache) |
 
@@ -118,8 +118,11 @@ packages/
   db/               Drizzle schema + migrations
   bridge-client/    TypeScript client for the Go bridge
   diag/             Diagnostic event utilities
-scripts/            bootstrap.sh, rebuild.sh, uninstall.sh, verify-bridge.sh
-docker/             Dockerfiles + Caddyfile
+infrastructure/
+  docker/           Dockerfiles, compose files, image entrypoints, RNSquadJS overlay
+  caddy/            Caddyfile
+  operations/       bootstrap.sh, rebuild.sh, restore.sh, uninstall.sh, deploy and host install scripts
+scripts/            development, CI and repository tooling
 docs/               Architecture, component docs, operations, development
 ```
 
@@ -166,7 +169,7 @@ See [`docs/operations/migrations.md`](docs/operations/migrations.md).
 ```bash
 pnpm bridge:build                # build Go binary
 pnpm bridge:test                 # run Go tests
-sg panel -c "bash scripts/verify-bridge.sh"   # smoke test
+sg panel -c "bash infrastructure/operations/verify-bridge.sh"   # smoke test
 ```
 
 ## Operations
@@ -183,7 +186,7 @@ pnpm verify:audit-chain                      # validate audit log integrity
 ### Uninstall
 
 ```bash
-sudo ./scripts/uninstall.sh                  # interactive; confirms every destructive step
+sudo ./infrastructure/operations/uninstall.sh                  # interactive; confirms every destructive step
 ```
 
 `uninstall.sh` asks separately before removing the host bridge and systemd units, the

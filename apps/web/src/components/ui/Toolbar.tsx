@@ -47,7 +47,11 @@ export function Toolbar({ search, filters, summary, actions, onReset, resetLabel
           как список с ним. */}
       <div className="min-w-0 flex-1">{search}</div>
 
-      {filters && <div className="flex flex-wrap items-center gap-2">{filters}</div>}
+      {/* `min-w-0 max-w-full`: a filter row wider than the screen (status tabs on a phone)
+          scrolls inside its own control instead of widening the page. */}
+      {filters && (
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{filters}</div>
+      )}
 
       {onReset && (
         <Button variant="plain" size="sm" onClick={onReset}>

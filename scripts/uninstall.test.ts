@@ -11,7 +11,7 @@ describe('uninstall safety and cleanup boundaries', () => {
     env: NodeJS.ProcessEnv;
     log: string;
   } {
-    const { root, script } = copyScript('scripts/uninstall.sh');
+    const { root, script } = copyScript('infrastructure/operations/uninstall.sh');
     mkdirSync(path.join(root, 'data/postgres'), { recursive: true });
     mkdirSync(path.join(root, 'data/backup-repo'), { recursive: true });
     mkdirSync(path.join(root, 'data/backup-dump'), { recursive: true });

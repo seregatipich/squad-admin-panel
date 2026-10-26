@@ -777,7 +777,7 @@ func TestBackupSnapshotsParsesJSON(t *testing.T) {
 	// Assert the composed docker compose invocation.
 	args := strings.Join(f.Calls[0].Args, " ")
 	for _, must := range []string{
-		"compose -f /opt/squad-admin-panel/docker/compose.yml",
+		"compose -f /opt/squad-admin-panel/infrastructure/docker/compose.yml",
 		"--env-file /opt/squad-admin-panel/.env",
 		"--profile backup",
 		"run --rm --no-TTY --entrypoint /bin/sh backup -c restic snapshots --json",
@@ -845,7 +845,7 @@ func TestBackupSnapshotsComposeDirFromEnv(t *testing.T) {
 		t.Fatalf("unexpected err: %v", err)
 	}
 	args := strings.Join(f.Calls[0].Args, " ")
-	if !strings.Contains(args, "-f /srv/panel/docker/compose.yml --env-file /srv/panel/.env") {
+	if !strings.Contains(args, "-f /srv/panel/infrastructure/docker/compose.yml --env-file /srv/panel/.env") {
 		t.Errorf("expected env compose dir in args, got: %s", args)
 	}
 }
@@ -892,7 +892,7 @@ func TestBackupRunOverridesEntrypointAndPassesNoCommand(t *testing.T) {
 	}
 	want := []string{
 		"compose",
-		"-f", "/opt/squad-admin-panel/docker/compose.yml",
+		"-f", "/opt/squad-admin-panel/infrastructure/docker/compose.yml",
 		"--env-file", "/opt/squad-admin-panel/.env",
 		"--profile", "backup",
 		"run", "--rm",
@@ -929,7 +929,7 @@ func TestBackupRestoreInvokesRestoreScript(t *testing.T) {
 		t.Errorf("expected bash cmd, got %q", call.Cmd)
 	}
 	args := strings.Join(call.Args, " ")
-	if !strings.Contains(args, "/opt/squad-admin-panel/scripts/restore.sh --apply --snapshot a1b2c3d4") {
+	if !strings.Contains(args, "/opt/squad-admin-panel/infrastructure/operations/restore.sh --apply --snapshot a1b2c3d4") {
 		t.Errorf("expected restore.sh invocation with snapshot, got: %s", args)
 	}
 }
@@ -956,12 +956,12 @@ func TestBackupRestoreUnconfiguredComposeDirForbidden(t *testing.T) {
 	}
 }
 
-// #47: the stand runs docker/compose.stand.yml with .env.stand + .release.env,
+// #47: the stand runs infrastructure/docker/compose.stand.yml with .env.stand + .release.env,
 // so the backup RPCs must target the compose file and env files the host
-// configures instead of hardcoding docker/compose.yml + .env.
+// configures instead of hardcoding infrastructure/docker/compose.yml + .env.
 func TestBackupSnapshotsUsesConfiguredComposeFileAndEnvFiles(t *testing.T) {
 	t.Setenv("PANEL_COMPOSE_DIR", "/srv/panel")
-	t.Setenv("PANEL_COMPOSE_FILE", "docker/compose.stand.yml")
+	t.Setenv("PANEL_COMPOSE_FILE", "infrastructure/docker/compose.stand.yml")
 	t.Setenv("PANEL_COMPOSE_ENV_FILES", ".env.stand,.release.env")
 	f := &runnertest.Fake{Stdout: []byte("[]")}
 	d := &DockerRunner{Bin: "docker", R: f}
@@ -969,7 +969,7 @@ func TestBackupSnapshotsUsesConfiguredComposeFileAndEnvFiles(t *testing.T) {
 		t.Fatalf("unexpected err: %v", err)
 	}
 	args := strings.Join(f.Calls[0].Args, " ")
-	want := "compose -f /srv/panel/docker/compose.stand.yml --env-file /srv/panel/.env.stand --env-file /srv/panel/.release.env --profile backup"
+	want := "compose -f /srv/panel/infrastructure/docker/compose.stand.yml --env-file /srv/panel/.env.stand --env-file /srv/panel/.release.env --profile backup"
 	if !strings.HasPrefix(args, want) {
 		t.Errorf("expected args to start with %q, got: %s", want, args)
 	}
@@ -1000,7 +1000,7 @@ func TestBackupComposeFileOrEnvFileOutsideComposeDirForbidden(t *testing.T) {
 }
 
 func TestBackupRestorePassesComposeTargetToRestoreScript(t *testing.T) {
-	t.Setenv("PANEL_COMPOSE_FILE", "docker/compose.stand.yml")
+	t.Setenv("PANEL_COMPOSE_FILE", "infrastructure/docker/compose.stand.yml")
 	t.Setenv("PANEL_COMPOSE_ENV_FILES", ".env.stand,.release.env")
 	f := &runnertest.Fake{}
 	d := &DockerRunner{Bin: "docker", R: f, ComposeDir: "/srv/panel"}
@@ -1009,7 +1009,7 @@ func TestBackupRestorePassesComposeTargetToRestoreScript(t *testing.T) {
 	}
 	env := strings.Join(f.Calls[0].Env, "\n")
 	for _, must := range []string{
-		"COMPOSE_FILE=/srv/panel/docker/compose.stand.yml",
+		"COMPOSE_FILE=/srv/panel/infrastructure/docker/compose.stand.yml",
 		"COMPOSE_ENV_FILES=/srv/panel/.env.stand,/srv/panel/.release.env",
 		"ENV_FILE=/srv/panel/.env.stand",
 	} {

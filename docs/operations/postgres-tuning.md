@@ -1,6 +1,6 @@
 # Postgres tuning
 
-`docker/compose.yml` and `docker/compose.stand.yml` start Postgres with explicit memory and planner flags instead of the stock defaults; both take them from the `postgres` service of `docker/compose.base.yml`. The host has 15.5 GiB RAM and NVMe storage (`lsblk -d -o NAME,ROTA` reports `ROTA 0`); the container is capped at `mem_limit: 4g`.
+`infrastructure/docker/compose.yml` and `infrastructure/docker/compose.stand.yml` start Postgres with explicit memory and planner flags instead of the stock defaults; both take them from the `postgres` service of `infrastructure/docker/compose.base.yml`. The host has 15.5 GiB RAM and NVMe storage (`lsblk -d -o NAME,ROTA` reports `ROTA 0`); the container is capped at `mem_limit: 4g`.
 
 | Flag | Value | Why |
 |---|---|---|

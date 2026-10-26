@@ -12,10 +12,10 @@ import {
 } from './test-helpers/ops.ts';
 
 /**
- * Contract of docker/backup-check.sh, the post-backup integrity check of the
+ * Contract of infrastructure/docker/backup-check.sh, the post-backup integrity check of the
  * restic backup service, run against a stand-in `restic`.
  */
-const SCRIPT = path.join(REPOSITORY_ROOT, 'docker/backup-check.sh');
+const SCRIPT = path.join(REPOSITORY_ROOT, 'infrastructure/docker/backup-check.sh');
 
 interface Harness {
   env: NodeJS.ProcessEnv;
@@ -50,7 +50,7 @@ function otherWeekday(): string {
   return isoWeekdayToday() === '1' ? '2' : '1';
 }
 
-describe('docker/backup-check.sh', { concurrency: true }, () => {
+describe('infrastructure/docker/backup-check.sh', { concurrency: true }, () => {
   it('runs a restic check over a data subset and reports success on its due weekday', () => {
     const h = harness(0, { BACKUP_CHECK_WEEKDAY: isoWeekdayToday() });
     const result = run('/bin/bash', [SCRIPT], { env: h.env });
@@ -121,13 +121,22 @@ describe('docker/backup-check.sh', { concurrency: true }, () => {
 
   it('is wired as the backup services post-success command with the check settings', () => {
     // Both deployments extend this backup service (scripts/infra.test.ts checks the extends).
-    const compose = readFileSync(path.join(REPOSITORY_ROOT, 'docker/compose.base.yml'), 'utf8');
+    const compose = readFileSync(
+      path.join(REPOSITORY_ROOT, 'infrastructure/docker/compose.base.yml'),
+      'utf8',
+    );
     assert.match(
       compose,
       /POST_COMMANDS_SUCCESS: \|\n(?: {8}.*\n)* {8}\/usr\/local\/bin\/backup-check\n/,
     );
     assert.match(compose, /BACKUP_CHECK_WEEKDAY: \$\{BACKUP_CHECK_WEEKDAY:-7\}/);
-    const dockerfile = readFileSync(path.join(REPOSITORY_ROOT, 'docker/restic.Dockerfile'), 'utf8');
-    assert.match(dockerfile, /COPY docker\/backup-check\.sh \/usr\/local\/bin\/backup-check/);
+    const dockerfile = readFileSync(
+      path.join(REPOSITORY_ROOT, 'infrastructure/docker/restic.Dockerfile'),
+      'utf8',
+    );
+    assert.match(
+      dockerfile,
+      /COPY infrastructure\/docker\/backup-check\.sh \/usr\/local\/bin\/backup-check/,
+    );
   });
 });
