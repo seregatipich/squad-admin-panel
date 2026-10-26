@@ -6,7 +6,7 @@
 | `DATABASE_URL` | **yes** | - | Postgres connection string (`automation_rules`, `automation_runs`, `audit_log`); the process exits 1 without it | yes |
 | `LOG_LEVEL` | no | `info` | Pino log level | no |
 
-Service `worker-automation` in `docker/compose.yml` and `docker/compose.stand.yml` (`docker/worker.Dockerfile`, `WORKER: automation`), depends on `postgres`, `redis`, `migrator`.
+Service `worker-automation` in `infrastructure/docker/compose.yml` and `infrastructure/docker/compose.stand.yml` (`infrastructure/docker/worker.Dockerfile`, `WORKER: automation`), depends on `postgres`, `redis`, `migrator`.
 
 ## Constants (not env-configurable)
 

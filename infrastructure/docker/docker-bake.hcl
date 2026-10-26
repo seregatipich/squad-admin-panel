@@ -16,7 +16,7 @@ group "default" {
   targets = ["api", "web", "workers", "caddy", "rnsquadjs"]
 }
 
-# What a stand release runs; docker/compose.stand.yml references these images.
+# What a stand release runs; infrastructure/docker/compose.stand.yml references these images.
 group "release" {
   targets = ["api", "web", "workers", "caddy"]
 }
@@ -32,28 +32,28 @@ target "_release" {
 target "api" {
   inherits   = ["_release"]
   context    = "."
-  dockerfile = "docker/api.Dockerfile"
+  dockerfile = "infrastructure/docker/api.Dockerfile"
   tags       = ["${REPO}/api:${TAG}"]
 }
 
 target "web" {
   inherits   = ["_release"]
   context   = "."
-  dockerfile = "docker/web.Dockerfile"
+  dockerfile = "infrastructure/docker/web.Dockerfile"
   tags       = ["${REPO}/web:${TAG}"]
 }
 
 target "workers" {
   inherits   = ["_release"]
   context   = "."
-  dockerfile = "docker/worker.Dockerfile"
+  dockerfile = "infrastructure/docker/worker.Dockerfile"
   tags       = ["${REPO}/workers:${TAG}"]
 }
 
 target "caddy" {
   inherits   = ["_release"]
   context   = "."
-  dockerfile = "docker/caddy-duckdns.Dockerfile"
+  dockerfile = "infrastructure/docker/caddy-duckdns.Dockerfile"
   tags       = ["${REPO}/caddy:${TAG}"]
 }
 
@@ -62,6 +62,6 @@ target "caddy" {
 target "rnsquadjs" {
   inherits   = ["_release"]
   context   = "."
-  dockerfile = "docker/rnsquadjs.Dockerfile"
+  dockerfile = "infrastructure/docker/rnsquadjs.Dockerfile"
   tags       = ["${REPO}/rnsquadjs:${TAG}"]
 }

@@ -2,8 +2,8 @@
  * Invariants of the deployed stack, read from the configuration Docker Compose renders for each
  * deployment (`docker compose config --format json` with fake variables, so what is asserted is
  * what would run: `extends`, merge keys, `!reset` and interpolation all resolved) and from
- * `docker/Caddyfile`. Both deployments, `docker/compose.yml` (an install) and
- * `docker/compose.stand.yml` (the dev stand), take every service from `docker/compose.base.yml`
+ * `infrastructure/caddy/Caddyfile`. Both deployments, `infrastructure/docker/compose.yml` (an install) and
+ * `infrastructure/docker/compose.stand.yml` (the dev stand), take every service from `infrastructure/docker/compose.base.yml`
  * through `extends` and add only what differs:
  *
  * - container hardening (#47, #1268, #1270, #157): every capability dropped and only the listed
@@ -19,7 +19,7 @@
  * - data safety: AOF persistence without eviction, logical backup dumps written owner-only,
  *   Postgres sized for the connection pools, and long enough stop grace periods;
  * - both deployments extend every base service; the stand runs the release images and matches
- *   docker/compose.yml service by service, apart from the differences listed as intended, and
+ *   infrastructure/docker/compose.yml service by service, apart from the differences listed as intended, and
  *   ignores the checkout-isolation variables of an install;
  * - Caddy never exposes the operator-only endpoints and masks URL credentials in its log, and
  *   CADDY_PROFILE serves each deployment its own sites around the same panel routes.
@@ -35,8 +35,11 @@ import { describe, it } from 'node:test';
 import { parse } from 'yaml';
 
 const REPOSITORY_ROOT = path.resolve(import.meta.dirname, '..');
-const COMPOSE_FILES = ['docker/compose.yml', 'docker/compose.stand.yml'] as const;
-const BASE_FILE = 'docker/compose.base.yml';
+const COMPOSE_FILES = [
+  'infrastructure/docker/compose.yml',
+  'infrastructure/docker/compose.stand.yml',
+] as const;
+const BASE_FILE = 'infrastructure/docker/compose.base.yml';
 const COMPOSE_AVAILABLE = spawnSync('docker', ['compose', 'version']).status === 0;
 
 interface Port {
@@ -217,7 +220,7 @@ function shellWords(statement: string): string[] {
 }
 
 /**
- * The `redis-server` arguments: the exec-form command of docker/compose.yml, or the final
+ * The `redis-server` arguments: the exec-form command of infrastructure/docker/compose.yml, or the final
  * `exec docker-entrypoint.sh redis-server ...` statement of the stand's `sh -c` bootstrap,
  * which first converts an existing RDB into the AOF.
  */
@@ -511,7 +514,7 @@ for (const file of COMPOSE_FILES) {
           (service.ports ?? []).map((port) => `${port.host_ip ?? '*'}:${port.published}`).sort(),
         ]);
       const expected =
-        file === 'docker/compose.yml'
+        file === 'infrastructure/docker/compose.yml'
           ? [
               ['caddy', ['*:443', '*:80']],
               ['postgres', ['127.0.0.1:5432']],
@@ -820,11 +823,11 @@ for (const file of COMPOSE_FILES) {
 }
 
 describe(
-  'docker/compose.yml keeps secrets in the environment',
+  'infrastructure/docker/compose.yml keeps secrets in the environment',
   { skip: !COMPOSE_AVAILABLE },
   () => {
     it('declares no Docker secret and no *_FILE variable: an install is configured by .env alone', () => {
-      const install = stackOf('docker/compose.yml');
+      const install = stackOf('infrastructure/docker/compose.yml');
       assert.equal(install.secrets, undefined);
       for (const [name, service] of Object.entries(install.services)) {
         assert.equal(service.secrets, undefined, name);
@@ -837,119 +840,127 @@ describe(
   },
 );
 
-describe('docker/compose.stand.yml Docker secrets', { skip: !COMPOSE_AVAILABLE }, () => {
-  const stand = stackOf('docker/compose.stand.yml');
-  const entries = Object.entries(stand.services);
-  const dockerSecretDirectory = '/run/secrets/';
-  /** Services that keep an inline secret because a host script reads it from their environment. */
-  const INLINE_SECRET_SERVICES = ['backup'];
-
-  it('carries no secret value in the rendered configuration of any service but backup', () => {
-    for (const [name, service] of entries) {
-      if (INLINE_SECRET_SERVICES.includes(name)) continue;
-      const text = JSON.stringify(service);
-      for (const [variable, value] of Object.entries(SECRET_VALUES)) {
-        assert.ok(!text.includes(value), `${name} renders ${variable}`);
-      }
-    }
-  });
-
-  it('names a mounted secret file for every NAME_FILE variable, from the secrets directory', () => {
-    const declared = stand.secrets ?? {};
-    assert.ok(Object.keys(declared).length > 0);
-    for (const [name, secret] of Object.entries(declared)) {
-      assert.equal(secret.file, `/srv/panel-secrets/${name}`, name);
-    }
-    for (const [name, service] of entries) {
-      const mounted = (service.secrets ?? []).map((secret) => secret.source).sort();
-      for (const secret of service.secrets ?? []) {
-        assert.equal(secret.target, `${dockerSecretDirectory}${secret.source}`, name);
-        assert.ok(declared[secret.source], `${name}: ${secret.source} is not declared`);
-      }
-      const referenced = Object.entries(environmentOf(service))
-        .filter(([key]) => key.endsWith('_FILE'))
-        .map(([, value]) => {
-          assert.ok(value.startsWith(dockerSecretDirectory), `${name}: ${value}`);
-          return value.slice(dockerSecretDirectory.length);
-        });
-      for (const file of referenced)
-        assert.ok(mounted.includes(file), `${name} does not mount ${file}`);
-    }
-  });
-
-  it('uses the secret each service is meant to read', () => {
-    const fileOf = (name: string, variable: string): string | undefined =>
-      environmentOf(stand.services[name])[`${variable}_FILE`];
-    assert.equal(fileOf('api', 'DATABASE_URL'), '/run/secrets/database_url');
-    assert.equal(fileOf('worker-rcon', 'DATABASE_URL'), '/run/secrets/database_url_host');
-    assert.equal(fileOf('worker-rcon', 'REDIS_URL'), '/run/secrets/redis_url_host');
-    assert.equal(
-      fileOf('worker-event-partition', 'DATABASE_URL'),
-      '/run/secrets/database_owner_url',
-    );
-    assert.equal(fileOf('migrator', 'DATABASE_URL'), '/run/secrets/database_owner_url');
-    assert.equal(fileOf('migrator', 'PANEL_DB_PASSWORD'), '/run/secrets/panel_db_password');
-    assert.equal(fileOf('api', 'SIDECAR_REDIS_URL'), '/run/secrets/sidecar_redis_url');
-    assert.equal(fileOf('postgres', 'POSTGRES_PASSWORD'), '/run/secrets/postgres_password');
-    for (const worker of [
-      'worker-log-ingest',
-      'worker-rcon',
-      'worker-ban-sync',
-      'worker-discord',
-    ]) {
-      assert.equal(fileOf(worker, 'APP_ENCRYPTION_KEY'), '/run/secrets/app_encryption_key', worker);
-    }
-    assert.equal(fileOf('worker-clan-guard', 'APP_ENCRYPTION_KEY'), undefined);
-    assert.equal(stand.services.redis?.environment?.REDISCLI_AUTH, undefined);
-  });
-
-  it('is read by the images through the variables their entrypoint loads', () => {
-    const loader = read('docker/load-secrets-entrypoint.sh');
-    const loaded = (/^for name in (.+); do$/m.exec(loader)?.[1] ?? '').split(' ').sort();
-    const used = new Set<string>();
-    for (const [name, service] of entries) {
-      for (const key of Object.keys(environmentOf(service))) {
-        if (!key.endsWith('_FILE')) continue;
-        // The official postgres image reads POSTGRES_PASSWORD_FILE itself.
-        if (name === 'postgres') continue;
-        used.add(key.slice(0, -'_FILE'.length));
-      }
-    }
-    assert.deepEqual([...used].sort(), loaded);
-  });
-
-  it('recreates every service that mounts a secret when a secret changes', () => {
-    for (const [name, service] of entries) {
-      if (!service.secrets?.length || name === 'migrator') continue;
-      assert.equal(service.labels?.['panel.secrets-sha'], 'abc123', name);
-    }
-  });
-
-  it('lets each reader open the files, which are group-readable by the panel group', () => {
-    // The files are bind-mounted as they are (mode 0640, group panel): a reader needs the panel
-    // group as its primary group, or a capability that overrides the file mode.
-    const capabilityReaders: Record<string, string> = {
-      postgres: 'DAC_READ_SEARCH',
-      redis: 'DAC_OVERRIDE',
-    };
-    for (const [name, service] of entries) {
-      if (!service.secrets?.length) continue;
-      const capability = capabilityReaders[name];
-      if (capability) {
-        assert.ok(service.cap_add?.includes(capability), `${name} needs ${capability}`);
-        continue;
-      }
-      assert.match(service.user ?? '', /^\d+:986$/, name);
-    }
-  });
-});
-
 describe(
-  'docker/compose.stand.yml against docker/compose.yml',
+  'infrastructure/docker/compose.stand.yml Docker secrets',
   { skip: !COMPOSE_AVAILABLE },
   () => {
-    const compose = stackOf('docker/compose.yml').services;
-    const stand = stackOf('docker/compose.stand.yml').services;
+    const stand = stackOf('infrastructure/docker/compose.stand.yml');
+    const entries = Object.entries(stand.services);
+    const dockerSecretDirectory = '/run/secrets/';
+    /** Services that keep an inline secret because a host script reads it from their environment. */
+    const INLINE_SECRET_SERVICES = ['backup'];
+
+    it('carries no secret value in the rendered configuration of any service but backup', () => {
+      for (const [name, service] of entries) {
+        if (INLINE_SECRET_SERVICES.includes(name)) continue;
+        const text = JSON.stringify(service);
+        for (const [variable, value] of Object.entries(SECRET_VALUES)) {
+          assert.ok(!text.includes(value), `${name} renders ${variable}`);
+        }
+      }
+    });
+
+    it('names a mounted secret file for every NAME_FILE variable, from the secrets directory', () => {
+      const declared = stand.secrets ?? {};
+      assert.ok(Object.keys(declared).length > 0);
+      for (const [name, secret] of Object.entries(declared)) {
+        assert.equal(secret.file, `/srv/panel-secrets/${name}`, name);
+      }
+      for (const [name, service] of entries) {
+        const mounted = (service.secrets ?? []).map((secret) => secret.source).sort();
+        for (const secret of service.secrets ?? []) {
+          assert.equal(secret.target, `${dockerSecretDirectory}${secret.source}`, name);
+          assert.ok(declared[secret.source], `${name}: ${secret.source} is not declared`);
+        }
+        const referenced = Object.entries(environmentOf(service))
+          .filter(([key]) => key.endsWith('_FILE'))
+          .map(([, value]) => {
+            assert.ok(value.startsWith(dockerSecretDirectory), `${name}: ${value}`);
+            return value.slice(dockerSecretDirectory.length);
+          });
+        for (const file of referenced)
+          assert.ok(mounted.includes(file), `${name} does not mount ${file}`);
+      }
+    });
+
+    it('uses the secret each service is meant to read', () => {
+      const fileOf = (name: string, variable: string): string | undefined =>
+        environmentOf(stand.services[name])[`${variable}_FILE`];
+      assert.equal(fileOf('api', 'DATABASE_URL'), '/run/secrets/database_url');
+      assert.equal(fileOf('worker-rcon', 'DATABASE_URL'), '/run/secrets/database_url_host');
+      assert.equal(fileOf('worker-rcon', 'REDIS_URL'), '/run/secrets/redis_url_host');
+      assert.equal(
+        fileOf('worker-event-partition', 'DATABASE_URL'),
+        '/run/secrets/database_owner_url',
+      );
+      assert.equal(fileOf('migrator', 'DATABASE_URL'), '/run/secrets/database_owner_url');
+      assert.equal(fileOf('migrator', 'PANEL_DB_PASSWORD'), '/run/secrets/panel_db_password');
+      assert.equal(fileOf('api', 'SIDECAR_REDIS_URL'), '/run/secrets/sidecar_redis_url');
+      assert.equal(fileOf('postgres', 'POSTGRES_PASSWORD'), '/run/secrets/postgres_password');
+      for (const worker of [
+        'worker-log-ingest',
+        'worker-rcon',
+        'worker-ban-sync',
+        'worker-discord',
+      ]) {
+        assert.equal(
+          fileOf(worker, 'APP_ENCRYPTION_KEY'),
+          '/run/secrets/app_encryption_key',
+          worker,
+        );
+      }
+      assert.equal(fileOf('worker-clan-guard', 'APP_ENCRYPTION_KEY'), undefined);
+      assert.equal(stand.services.redis?.environment?.REDISCLI_AUTH, undefined);
+    });
+
+    it('is read by the images through the variables their entrypoint loads', () => {
+      const loader = read('infrastructure/docker/load-secrets-entrypoint.sh');
+      const loaded = (/^for name in (.+); do$/m.exec(loader)?.[1] ?? '').split(' ').sort();
+      const used = new Set<string>();
+      for (const [name, service] of entries) {
+        for (const key of Object.keys(environmentOf(service))) {
+          if (!key.endsWith('_FILE')) continue;
+          // The official postgres image reads POSTGRES_PASSWORD_FILE itself.
+          if (name === 'postgres') continue;
+          used.add(key.slice(0, -'_FILE'.length));
+        }
+      }
+      assert.deepEqual([...used].sort(), loaded);
+    });
+
+    it('recreates every service that mounts a secret when a secret changes', () => {
+      for (const [name, service] of entries) {
+        if (!service.secrets?.length || name === 'migrator') continue;
+        assert.equal(service.labels?.['panel.secrets-sha'], 'abc123', name);
+      }
+    });
+
+    it('lets each reader open the files, which are group-readable by the panel group', () => {
+      // The files are bind-mounted as they are (mode 0640, group panel): a reader needs the panel
+      // group as its primary group, or a capability that overrides the file mode.
+      const capabilityReaders: Record<string, string> = {
+        postgres: 'DAC_READ_SEARCH',
+        redis: 'DAC_OVERRIDE',
+      };
+      for (const [name, service] of entries) {
+        if (!service.secrets?.length) continue;
+        const capability = capabilityReaders[name];
+        if (capability) {
+          assert.ok(service.cap_add?.includes(capability), `${name} needs ${capability}`);
+          continue;
+        }
+        assert.match(service.user ?? '', /^\d+:986$/, name);
+      }
+    });
+  },
+);
+
+describe(
+  'infrastructure/docker/compose.stand.yml against infrastructure/docker/compose.yml',
+  { skip: !COMPOSE_AVAILABLE },
+  () => {
+    const compose = stackOf('infrastructure/docker/compose.yml').services;
+    const stand = stackOf('infrastructure/docker/compose.stand.yml').services;
     /** Storage and edge services that differ by design (named volumes, DNS-01 certificates). */
     const INFRASTRUCTURE = new Set(['caddy', 'postgres', 'redis']);
     const SHARED_KEYS = [
@@ -1050,7 +1061,9 @@ describe(
     });
 
     it('lists every worker where scripts/smoke-test-images.sh looks for them', () => {
-      const listed = [...read('docker/compose.stand.yml').matchAll(/^ {6}WORKER: ([a-z0-9-]+)$/gm)]
+      const listed = [
+        ...read('infrastructure/docker/compose.stand.yml').matchAll(/^ {6}WORKER: ([a-z0-9-]+)$/gm),
+      ]
         .map((match) => `worker-${match[1]}`)
         .sort();
       const workers = Object.keys(stand).filter((name) => name.startsWith('worker-'));
@@ -1060,7 +1073,7 @@ describe(
 );
 
 describe(
-  'docker/compose.yml for several checkouts on one machine',
+  'infrastructure/docker/compose.yml for several checkouts on one machine',
   { skip: !COMPOSE_AVAILABLE },
   () => {
     function summary(rendered: Rendered) {
@@ -1078,7 +1091,7 @@ describe(
     }
 
     it('keeps the project name and host ports existing installs run under', () => {
-      assert.deepEqual(summary(stackOf('docker/compose.yml')), {
+      assert.deepEqual(summary(stackOf('infrastructure/docker/compose.yml')), {
         name: 'squad-admin-panel',
         ports: [80, 443, 5432, 6379],
         rconDatabase: 'postgres://panel_app:fake-panel-db-password-0004@127.0.0.1:5432/admin',
@@ -1089,7 +1102,7 @@ describe(
     });
 
     it('moves the project name, ports and loopback URLs with the isolation variables', () => {
-      const rendered = render('docker/compose.yml', {
+      const rendered = render('infrastructure/docker/compose.yml', {
         ...INSTALL_VARIABLES,
         COMPOSE_PROJECT_NAME: 'wt-two',
         CADDY_HTTP_PORT: '8080',
@@ -1110,7 +1123,7 @@ describe(
     });
 
     it('leaves the stand on its own ports and loopback files whatever the isolation variables say', () => {
-      const rendered = render('docker/compose.stand.yml', {
+      const rendered = render('infrastructure/docker/compose.stand.yml', {
         ...STAND_VARIABLES,
         CADDY_HTTP_PORT: '8080',
         CADDY_HTTPS_PORT: '8443',
@@ -1145,7 +1158,7 @@ describe('Caddy', () => {
     return (value) => value.replace(pattern, replacement);
   }
 
-  const source = read('docker/Caddyfile');
+  const source = read('infrastructure/caddy/Caddyfile');
 
   /** The body of the top-level `(NAME) { ... }` snippet. */
   function snippet(name: string): string {
@@ -1188,18 +1201,22 @@ describe('Caddy', () => {
       // The global options block can only import a snippet that is already defined.
       assert.doesNotMatch(source.slice(source.indexOf('\n{\n')), /^\([\w-]+\) \{$/m);
       assert.equal(
-        environmentOf(stackOf('docker/compose.stand.yml').services.caddy).CADDY_PROFILE,
+        environmentOf(stackOf('infrastructure/docker/compose.stand.yml').services.caddy)
+          .CADDY_PROFILE,
         'stand',
       );
       assert.equal(
-        environmentOf(stackOf('docker/compose.yml').services.caddy).CADDY_PROFILE,
+        environmentOf(stackOf('infrastructure/docker/compose.yml').services.caddy).CADDY_PROFILE,
         undefined,
       );
       for (const file of COMPOSE_FILES) {
         const mount = stackOf(file).services.caddy?.volumes?.find(
           (volume) => volume.target === '/etc/caddy/Caddyfile',
         );
-        assert.ok(mount?.read_only && mount.source?.endsWith('/docker/Caddyfile'), file);
+        assert.ok(
+          mount?.read_only && mount.source?.endsWith('/infrastructure/caddy/Caddyfile'),
+          file,
+        );
       }
     },
   );
@@ -1225,7 +1242,7 @@ describe('Caddy', () => {
         calcSite,
         /^\t\treverse_proxy \{\$SQUADCALC_UPSTREAM:host\.docker\.internal:9910\}$/m,
       );
-      const caddy = stackOf('docker/compose.stand.yml').services.caddy as Service;
+      const caddy = stackOf('infrastructure/docker/compose.stand.yml').services.caddy as Service;
       assert.equal(environmentOf(caddy).SQUADCALC_UPSTREAM, 'host.docker.internal:9910');
       assert.deepEqual(caddy.extra_hosts, ['host.docker.internal=host-gateway']);
     },

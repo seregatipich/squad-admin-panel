@@ -9,7 +9,7 @@
 | `CLAN_GUARD_INTERVAL_MS` | no | `120000` | Tick interval in ms, parsed by `positiveIntEnv` in `src/index.ts`. Blank falls back to the default; a non-positive-integer value throws at module load and the worker fails at startup. | no |
 | `LOG_LEVEL` | no | `info` | Pino log level (`createWorkerLog`). Neither compose file passes it to this service. | no |
 
-`docker/compose.yml` and `docker/compose.stand.yml` pass `DATABASE_URL`, `REDIS_URL` and `CLAN_GUARD_INTERVAL_MS`, and build `docker/worker.Dockerfile` with `WORKER: clan-guard`.
+`infrastructure/docker/compose.yml` and `infrastructure/docker/compose.stand.yml` pass `DATABASE_URL`, `REDIS_URL` and `CLAN_GUARD_INTERVAL_MS`, and build `infrastructure/docker/worker.Dockerfile` with `WORKER: clan-guard`.
 
 ## Runtime settings (database)
 

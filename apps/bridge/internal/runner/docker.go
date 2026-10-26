@@ -76,16 +76,16 @@ type DockerRunner struct {
 	// group by name; tests running in a container without that group set it.
 	PanelGID int
 	// ComposeDir is the panel deploy directory that holds the compose file,
-	// its env files and scripts/restore.sh. The backup RPCs run `docker compose`
+	// its env files and infrastructure/operations/restore.sh. The backup RPCs run `docker compose`
 	// (and the restore script) from here so they inherit RESTIC_PASSWORD/
 	// POSTGRES_PASSWORD from the env files instead of the bridge having to hold
 	// those secrets. Empty falls back to the PANEL_COMPOSE_DIR env var; it is
 	// never accepted from RPC params. Tests inject a t.TempDir.
 	//
 	// The compose file and env files inside it come from PANEL_COMPOSE_FILE
-	// (default docker/compose.yml) and PANEL_COMPOSE_ENV_FILES (comma-separated,
+	// (default infrastructure/docker/compose.yml) and PANEL_COMPOSE_ENV_FILES (comma-separated,
 	// default .env), which the install-host-bridge.sh drop-in writes: the stand
-	// runs docker/compose.stand.yml with .env.stand,.release.env.
+	// runs infrastructure/docker/compose.stand.yml with .env.stand,.release.env.
 	ComposeDir string
 }
 
@@ -191,7 +191,7 @@ func (d *DockerRunner) Run(ctx context.Context, spec ContainerRunSpec) (string, 
 	// bind mounts inside it before the container process starts.
 	//
 	// Capabilities are dropped to what the root entrypoint needs before it
-	// drops to uid 1001 (docker/squad-server-entrypoint.sh): CHOWN,
+	// drops to uid 1001 (infrastructure/docker/squad-server-entrypoint.sh): CHOWN,
 	// DAC_OVERRIDE and FOWNER for `chown -R` / `chmod` over the bind mounts,
 	// SETUID/SETGID for runuser, and KILL so tini (root, PID 1) can forward
 	// SIGTERM to the uid-1001 game process on `docker stop`. The game process
@@ -1166,7 +1166,7 @@ func (d *DockerRunner) SystemPrune(
 // Defaults for the compose target when the host sets neither
 // PANEL_COMPOSE_FILE nor PANEL_COMPOSE_ENV_FILES: the base install layout.
 const (
-	defaultComposeFile     = "docker/compose.yml"
+	defaultComposeFile     = "infrastructure/docker/compose.yml"
 	defaultComposeEnvFiles = ".env"
 )
 
@@ -1231,7 +1231,7 @@ func composeBackupArgs(target composeTarget) []string {
 }
 
 // restoreEnv is the bridge environment plus the compose target, in the
-// variables scripts/restore.sh and docker compose read: COMPOSE_FILE,
+// variables infrastructure/operations/restore.sh and docker compose read: COMPOSE_FILE,
 // COMPOSE_ENV_FILES, and ENV_FILE (the first env file, which holds DATA_DIR).
 func restoreEnv(target composeTarget) []string {
 	return append(os.Environ(),
@@ -1315,7 +1315,7 @@ func (d *DockerRunner) BackupRun(
 }
 
 // BackupRestore restores the panel's Postgres + Redis from the given restic
-// snapshot by invoking the proven scripts/restore.sh from the deploy directory
+// snapshot by invoking the proven infrastructure/operations/restore.sh from the deploy directory
 // with --apply. This is DESTRUCTIVE: it overwrites the live database and Redis
 // dataset. The snapshot id is validated to a restic id (or "latest") before it
 // reaches the shell, so it cannot smuggle extra arguments. The script gets the
@@ -1339,7 +1339,7 @@ func (d *DockerRunner) BackupRestore(
 		return 0, err
 	}
 	defer release()
-	script := filepath.Join(target.dir, "scripts", "restore.sh")
+	script := filepath.Join(target.dir, "infrastructure", "operations", "restore.sh")
 	args := []string{script, "--apply", "--snapshot", snapshotID}
 	return d.R.Stream(ctx, "bash", args, restoreEnv(target), onStdout, onStderr)
 }

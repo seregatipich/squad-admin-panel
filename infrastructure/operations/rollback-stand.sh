@@ -74,4 +74,4 @@ exec env \
   WEB_IMAGE="$(release_value "$PREVIOUS_FILE" WEB_IMAGE)" \
   WORKERS_IMAGE="$(release_value "$PREVIOUS_FILE" WORKERS_IMAGE)" \
   CADDY_IMAGE="$(release_value "$PREVIOUS_FILE" CADDY_IMAGE)" \
-  bash scripts/deploy-stand.sh
+  bash infrastructure/operations/deploy-stand.sh

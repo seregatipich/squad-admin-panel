@@ -24,11 +24,11 @@
 
 ## Compose
 
-The service `worker-diag-flush` (see `docker/compose.yml`) needs neither the bridge socket nor `network_mode: host`. For the journald forwarder it runs as `user: '1000:1000'` with `group_add: ['${JOURNAL_GID:-999}']` and mounts `/var/log/journal` and `/etc/machine-id` read-only.
+The service `worker-diag-flush` (see `infrastructure/docker/compose.yml`) needs neither the bridge socket nor `network_mode: host`. For the journald forwarder it runs as `user: '1000:1000'` with `group_add: ['${JOURNAL_GID:-999}']` and mounts `/var/log/journal` and `/etc/machine-id` read-only.
 
-- The journal files are `0640 root:systemd-journal`; `JOURNAL_GID` is the host's `systemd-journal` GID, written to `.env` by `scripts/install-host-bridge.sh` and `scripts/bootstrap.sh` and to `.env.stand` by `scripts/deploy-stand.sh`. A wrong GID does not make `journalctl` fail, it silently reads nothing: check `docker compose exec worker-diag-flush journalctl -u panel-host-bridge -n 1` after changing it.
+- The journal files are `0640 root:systemd-journal`; `JOURNAL_GID` is the host's `systemd-journal` GID, written to `.env` by `infrastructure/operations/install-host-bridge.sh` and `infrastructure/operations/bootstrap.sh` and to `.env.stand` by `infrastructure/operations/deploy-stand.sh`. A wrong GID does not make `journalctl` fail, it silently reads nothing: check `docker compose exec worker-diag-flush journalctl -u panel-host-bridge -n 1` after changing it.
 - A host with only the volatile journal (`/run/log/journal`) must also bind that path, or set `Storage=persistent` in `/etc/systemd/journald.conf` and restart `systemd-journald`.
-- `docker/worker.Dockerfile` installs `systemd` (the `journalctl` binary) only when `WORKER=diag-flush`.
+- `infrastructure/docker/worker.Dockerfile` installs `systemd` (the `journalctl` binary) only when `WORKER=diag-flush`.
 
 ## Tuning
 
