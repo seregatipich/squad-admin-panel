@@ -18,6 +18,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import Redis from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
+import { LogFeedMonitor } from '../../src/log-ingest/match/log-lost.js';
 
 /**
  * Starts the real log-ingest worker (the spec `index.ts` hands to the worker-kit
@@ -129,6 +130,7 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
   let redis: Redis;
   let subscriber: Redis;
   let exitSpy: MockInstance<typeof process.exit>;
+  let attachSpy: MockInstance<LogFeedMonitor['attach']>;
   const hints: string[] = [];
 
   const tailFor = (serverId: string) =>
@@ -184,6 +186,7 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
     delete process.env.APP_ENCRYPTION_KEY;
     delete process.env.GEOIP_DB_PATH;
     exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+    attachSpy = vi.spyOn(LogFeedMonitor.prototype, 'attach');
     redis = new Redis(process.env.REDIS_URL as string, { maxRetriesPerRequest: null });
     subscriber = new Redis(process.env.REDIS_URL as string, { maxRetriesPerRequest: null });
     await subscriber.subscribe(RCON_REFRESH_CHANNEL);
@@ -227,6 +230,7 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
     await redis.quit();
     await db.$client.end();
     exitSpy.mockRestore();
+    attachSpy.mockRestore();
     process.removeAllListeners('SIGTERM');
     process.removeAllListeners('SIGINT');
   }, 30_000);
@@ -235,6 +239,15 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
     expect(tailFor(liveId)).toBeDefined();
     for (const excluded of [stoppedId, externalId, deletedId]) {
       expect(tailFor(excluded)).toBeUndefined();
+    }
+  });
+
+  it('tells the log feed monitor about every tail it attaches, so the grace period counts from the attach (#186)', () => {
+    const attached = attachSpy.mock.calls.map(([serverId]) => serverId);
+
+    expect(attached).toEqual(expect.arrayContaining([liveId, quietId, deadFeedId]));
+    for (const excluded of [stoppedId, externalId, deletedId]) {
+      expect(attached).not.toContain(excluded);
     }
   });
 
