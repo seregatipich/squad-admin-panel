@@ -395,6 +395,14 @@ describe('createInvalidActionReporter', () => {
     expect(message).toContain('save the rule again');
   });
 
+  it('logs no issues for a rule whose action validates again', () => {
+    const log = { warn: vi.fn() };
+    const fixed = { ...stale, action: { command: 'AdminSetNextLayer', args: ['Narva_RAAS_v1'] } };
+    createInvalidActionReporter()(log, fixed);
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(log.warn.mock.calls[0]?.[0]).toMatchObject({ issues: [] });
+  });
+
   it('reports a rule once per interval and each rule on its own clock', () => {
     const log = { warn: vi.fn() };
     let clock = 0;
