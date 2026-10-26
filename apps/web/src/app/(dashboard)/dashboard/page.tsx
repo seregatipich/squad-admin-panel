@@ -170,7 +170,9 @@ export default function DashboardPage() {
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-12">
+      {/* `minmax(0,1fr)` on phones: an implicit track grows to its widest child (the activity
+          table), which made the whole page wider than the screen. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-12">
         <div className="lg:col-span-8">
           <ServerCards
             servers={servers}
@@ -195,7 +197,9 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-12">
+      {/* `minmax(0,1fr)` on phones: an implicit track grows to its widest child (the activity
+          table), which made the whole page wider than the screen. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-12">
         <div className="lg:col-span-8">
           <RecentActivity
             rows={recent}
