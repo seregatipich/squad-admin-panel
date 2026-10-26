@@ -62,4 +62,47 @@ describe('notifyReporter keeps its "never throws" contract (#66)', () => {
     const outcome = await notifyReporter(db, redis, OPTS);
     expect(outcome).toEqual({ attempted: true, notified: false, reason: 'worker_unavailable' });
   });
+
+  it('does not report the reporter as notified when the game rejected the warn (#182)', async () => {
+    const db = dbReturning([{ id: 'player-1', eosId: 'eos-1', steamId64: 76561198000000001n }]);
+    const roster = JSON.stringify({
+      server_id: OPTS.serverId,
+      polled_at: '2026-01-01T00:00:00.000Z',
+      players: [
+        {
+          rcon_id: 1,
+          eos_id: 'eos-1',
+          steam_id64: null,
+          name: 'Reporter',
+          team_id: 1,
+          squad_id: null,
+          is_leader: false,
+          role: null,
+          first_seen_at: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+    });
+    const rejection = JSON.stringify({
+      ok: true,
+      server_id: OPTS.serverId,
+      request_id: 'req-1',
+      command: 'AdminWarn',
+      response: 'ERROR: Unable to find player with name or id (eos-1)',
+      completed_at: '2026-01-01T00:00:01.000Z',
+      duration_ms: 1,
+    });
+    const redis = {
+      get: vi.fn((key: string) => {
+        if (key.startsWith('rcon:roster:')) return Promise.resolve(roster);
+        if (key.startsWith('rcon:status:')) return Promise.resolve('{"state":"connected"}');
+        return Promise.resolve(rejection);
+      }),
+      xadd: vi.fn().mockResolvedValue('1-0'),
+      del: vi.fn().mockResolvedValue(1),
+    } as unknown as Redis;
+
+    const outcome = await notifyReporter(db, redis, OPTS);
+
+    expect(outcome).toEqual({ attempted: true, notified: false, reason: 'game_rejected' });
+  });
 });
