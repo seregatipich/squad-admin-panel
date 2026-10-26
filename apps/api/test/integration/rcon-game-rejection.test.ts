@@ -1,4 +1,11 @@
-import { chatMessages, layers, moderationActions, players, servers } from '@squad/db/schema';
+import {
+  chatMessages,
+  events,
+  layers,
+  moderationActions,
+  players,
+  servers,
+} from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
@@ -82,6 +89,12 @@ async function chatRows() {
   return h.db.select().from(chatMessages).where(eq(chatMessages.serverId, serverId));
 }
 
+/** EVT-1 `moderation.*` events of the test server: the Discord notification reads these. */
+async function moderationEvents() {
+  const rows = await h.db.select().from(events).where(eq(events.serverId, serverId));
+  return rows.filter((row) => row.kind.startsWith('moderation.'));
+}
+
 async function ledgerRows() {
   return h.db.select().from(moderationActions).where(eq(moderationActions.playerId, targetId));
 }
@@ -145,6 +158,7 @@ describeIfDb('game-side rejection of operator commands (#182)', () => {
     });
     expect(fake.requests).toHaveLength(1);
     expect(await ledgerRows()).toEqual([]);
+    expect(await moderationEvents()).toEqual([]);
   });
 
   it('records an unrecognised kick reply as applied but marks its verdict unknown', async () => {
@@ -160,6 +174,7 @@ describeIfDb('game-side rejection of operator commands (#182)', () => {
       reply_outcome: 'unconfirmed',
       rcon_reply: 'Kicked player 3',
     });
+    expect((await moderationEvents()).map((event) => event.kind)).toEqual(['moderation.kick']);
   });
 
   it('refuses a ban the game answered with "player not found" and records no ledger row', async () => {
@@ -171,6 +186,7 @@ describeIfDb('game-side rejection of operator commands (#182)', () => {
     expect(res.json()).toMatchObject({ error: 'action_failed', reason: 'game_rejected' });
     expect(fake.requests.map((request) => request.command)).toEqual(['AdminBan']);
     expect(await ledgerRows()).toEqual([]);
+    expect(await moderationEvents()).toEqual([]);
   });
 
   it('records an unrecognised ban reply as unconfirmed until the game log confirms it', async () => {
