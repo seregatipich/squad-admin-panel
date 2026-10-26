@@ -118,6 +118,8 @@ ALTER TABLE servers VALIDATE CONSTRAINT servers_deleted_not_live_chk;
 
 **`0167_matches_one_open_per_server`** (#186) widens `matches_end_reason_enum` with `log_lost`, closes every open `matches` row that has a successor (end = the first `match.ended` / `server.crashed` / `server.stopped` event between the two starts, else the successor's start as `server_restarted`; the newest round of a server is left open) and builds the partial unique index `matches_one_open_per_server_key (server_id) WHERE ended_at IS NULL`. Re-running the file changes nothing. The previous release runs against it: it closes older open rounds before opening one, so its normal path never violates the index; the one edge that does (a replayed older `open` next to the live round) raises 23505, which `worker-log-ingest` logs as `match assembly failed` without crashing (that replayed round is lost). It never writes `log_lost`. The combat events a closed ghost captured are detached out of band, see step B of [log-ingest-data-repair.md](./log-ingest-data-repair.md). To roll back past it, `DROP INDEX matches_one_open_per_server_key`; the wider CHECK can stay.
 
+**`0168_server_queue_daily`** (#273) creates `server_queue_daily` (one row per server and UTC day: samples, sum and peak of the public queue). The previous release ignores the table and writes a flat `avg_queue = 0`, so rolling back needs no step; rows written meanwhile stay unused. Re-running the file changes nothing.
+
 ## Schema scheduled for removal
 
 `processed_events` (table and `processed_events_processed_at_idx`): nothing writes or prunes it any more; it stays because the previous release still reads and prunes it. Drop it in the release after next.
