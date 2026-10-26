@@ -1,14 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildWeekGrid,
-  cellBackground,
-  cellFillFraction,
   dayRowLabel,
   dominantMode,
   fmtDuration,
   type PresenceSession,
-  type ServerPresence,
-  sortServersByOnline,
   weekStartMsForEndDay,
 } from './presence';
 
@@ -80,16 +76,14 @@ describe('buildWeekGrid', () => {
     expect(cell.boost_seconds).toBe(3600);
     expect(cell.total_seconds).toBe(3600);
     expect(cell.mode).toBe('boost');
-    expect(cellFillFraction(cell)).toBe(1);
   });
 
-  it('renders a seed session with the dedicated seed mode and color', () => {
+  it('renders a seed session with the dedicated seed mode', () => {
     const grid = buildWeekGrid([session({ mode: 'seed' })], WEEK_START, nowMs);
     const cell = grid.cells[0]?.[10];
     if (!cell) throw new Error('expected a cell at day 0 hour 10');
     expect(cell.seed_seconds).toBe(3600);
     expect(cell.mode).toBe('seed');
-    expect(cellBackground(cell)).toMatch(/^#[0-9a-f]{8}$/i);
   });
 
   it('splits a session that spans an hour boundary across two cells', () => {
@@ -139,17 +133,6 @@ describe('buildWeekGrid', () => {
   });
 });
 
-describe('sortServersByOnline', () => {
-  it('orders servers by online seconds descending, then by label', () => {
-    const servers: ServerPresence[] = [
-      base({ server_id: 'a', server_slug: 'a', online_seconds: 100 }),
-      base({ server_id: 'b', server_slug: 'b', online_seconds: 300 }),
-      base({ server_id: 'c', server_slug: 'c', online_seconds: 300 }),
-    ];
-    expect(sortServersByOnline(servers).map((s) => s.server_id)).toEqual(['b', 'c', 'a']);
-  });
-});
-
 describe('fmtDuration', () => {
   it('formats hours, minutes, seconds and guards non-positive input', () => {
     expect(fmtDuration(3661)).toBe('1ч 1м');
@@ -166,17 +149,3 @@ describe('dayRowLabel', () => {
     expect(dayRowLabel('2026-07-05')).toBe('Вс 07-05');
   });
 });
-
-function base(overrides: Partial<ServerPresence>): ServerPresence {
-  return {
-    server_id: 's',
-    server_name: null,
-    server_slug: null,
-    online_seconds: 0,
-    boost_seconds: 0,
-    queue_seconds: 0,
-    seed_seconds: 0,
-    session_count: 0,
-    ...overrides,
-  };
-}

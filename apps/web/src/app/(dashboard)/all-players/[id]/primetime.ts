@@ -1,7 +1,7 @@
 import { isArrayOf, isFiniteNumber, isNullableString, isRecord } from '@/lib/json-guards';
 
 /** The peak range as the section renders it: a label plus its hour bounds. */
-export interface PrimetimeRange {
+interface PrimetimeRange {
   label: string;
   start_hour: number;
   end_hour: number;
