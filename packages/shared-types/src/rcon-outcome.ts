@@ -331,3 +331,15 @@ export function summarizeRconDispatch(dispatch: RconDispatchOutcome): RconDispat
   if (outcome.stage !== 'replied') return outcome.stage;
   return outcome.verdict === 'rejected' ? 'rejected' : 'replied';
 }
+
+/**
+ * Whether a dispatch ended with a command the game did not take: dropped before it (`not_sent`),
+ * refused by it (`rejected`) or never queued (`enqueue_failed`). `pending` and `indeterminate`
+ * are not undelivered: the command may still run or may have run. A producer that records
+ * "done" for a command (a run row, a reply marker) records failure instead when this is true.
+ *
+ * @param label - From {@link summarizeRconDispatch}.
+ */
+export function isRconDispatchUndelivered(label: RconDispatchLabel): boolean {
+  return label === 'not_sent' || label === 'rejected' || label === 'enqueue_failed';
+}

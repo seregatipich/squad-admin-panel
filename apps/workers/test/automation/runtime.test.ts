@@ -26,6 +26,7 @@ import {
   type AutomationRuntimeDeps,
   processAutomationEnvelope,
 } from '../../src/automation/rules/runtime.js';
+import { fakeRconRedis } from '../_shared/fake-rcon-redis.js';
 
 function envelope(overrides: Partial<EventEnvelope>): EventEnvelope {
   return {
@@ -522,6 +523,51 @@ describe('createRunMatchDeps — RCON request id', () => {
       `automation:${eventId}:${ruleId}`,
       `automation:${eventId}:${ruleId}`,
     ]);
+  });
+});
+
+describe('createRunMatchDeps — RCON outcome (#192)', () => {
+  const command = { serverId: randomUUID(), command: 'AdminWarn' as const, args: ['p', 'x'] };
+
+  it('throws when worker-rcon drops the command before the game, after one re-send', async () => {
+    const redis = fakeRconRedis(() => ({ ok: false, error: 'stale' }));
+    const deps = createRunMatchDeps(
+      {} as DatabaseClient,
+      redis as unknown as Redis,
+      pino({ level: 'silent' }),
+      'automation:e:r',
+    );
+
+    await expect(deps.enqueueRcon(command)).rejects.toThrow('rcon command not delivered: not_sent');
+    expect(redis.requests.map((request) => request.request_id)).toEqual([
+      'automation:e:r',
+      'automation:e:r#1',
+    ]);
+  });
+
+  it('throws when the game rejects the command', async () => {
+    const redis = fakeRconRedis(() => ({
+      ok: true,
+      response: 'ERROR: Unable to find player with name or id (p)',
+    }));
+    const deps = createRunMatchDeps(
+      {} as DatabaseClient,
+      redis as unknown as Redis,
+      pino({ level: 'silent' }),
+    );
+
+    await expect(deps.enqueueRcon(command)).rejects.toThrow('rcon command not delivered: rejected');
+  });
+
+  it('resolves when the command was answered', async () => {
+    const redis = fakeRconRedis();
+    const deps = createRunMatchDeps(
+      {} as DatabaseClient,
+      redis as unknown as Redis,
+      pino({ level: 'silent' }),
+    );
+
+    await expect(deps.enqueueRcon(command)).resolves.toBeUndefined();
   });
 });
 

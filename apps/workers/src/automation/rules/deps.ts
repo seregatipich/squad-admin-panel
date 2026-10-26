@@ -13,7 +13,11 @@ import type {
   NotifyDispatch,
   RunMatchDeps,
 } from '@squad/shared-types';
-import { enqueueRconCommand } from '@squad/shared-types';
+import {
+  dispatchRconCommand,
+  isRconDispatchUndelivered,
+  summarizeRconDispatch,
+} from '@squad/shared-types';
 import { eq, type SQL } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
@@ -36,6 +40,9 @@ export async function loadEnabledAutomationRules(
     enabled: row.enabled,
   }));
 }
+
+/** How long an automation action waits for worker-rcon's result before it counts as in flight. */
+const RCON_RESULT_WAIT_MS = 2_500;
 
 /**
  * RCON request id of one rule's action fired by one event. Deterministic, so
@@ -126,23 +133,37 @@ export async function resolvePlayerFlags(
  * email/web-push delivery is intentionally not wired here (see the AUTO-3 sink,
  * which would need extracting into a shared package — out of scope for #72).
  *
+ * `enqueueRcon` waits for worker-rcon's result: a command dropped before the game (re-sent
+ * once under a derived id), rejected by it or never queued throws, so `runMatch` records the run
+ * as `failed` instead of `executed`; a command that was answered, may have run or is still in
+ * flight after the wait is `executed`.
+ *
  * @param rconRequestId request id for the RCON command this firing enqueues
  *   (see {@link automationRconRequestId}); a random one when omitted.
  */
 export function createRunMatchDeps(
   db: DatabaseClient,
-  redis: Pick<Redis, 'xadd'>,
+  redis: Pick<Redis, 'xadd' | 'get'>,
   log: Pick<Logger, 'warn'>,
   rconRequestId?: string,
 ): RunMatchDeps {
   return {
-    enqueueRcon: (dispatch) =>
-      enqueueRconCommand(
-        redis,
-        dispatch.serverId,
-        { command: dispatch.command, args: dispatch.args },
-        rconRequestId,
-      ),
+    enqueueRcon: async (dispatch) => {
+      const dispatched = summarizeRconDispatch(
+        await dispatchRconCommand(
+          redis,
+          dispatch.serverId,
+          { command: dispatch.command, args: dispatch.args },
+          {
+            ...(rconRequestId === undefined ? {} : { requestId: rconRequestId }),
+            waitMs: RCON_RESULT_WAIT_MS,
+          },
+        ),
+      );
+      if (isRconDispatchUndelivered(dispatched)) {
+        throw new Error(`rcon command not delivered: ${dispatched}`);
+      }
+    },
     notifyAdmin: async (match: AutomationMatch, dispatch: NotifyDispatch) => {
       log.warn(
         { ruleId: match.ruleId, ruleName: match.ruleName, channels: dispatch.channels },

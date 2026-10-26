@@ -3,13 +3,15 @@ import { rconCommandStream } from '@squad/shared-types';
 import { and, eq } from 'drizzle-orm';
 import Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
 import {
   handleAutomationChat,
   invalidateAutomationChatRules,
 } from '../../src/log-ingest/automation/chat.js';
 import { parseChatLine } from '../../src/log-ingest/parser/chat.js';
+import type { FakeRconAnswer } from '../_shared/fake-rcon-redis.js';
+import { startFakeRconWorker } from '../_shared/fake-rcon-worker.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -52,6 +54,19 @@ beforeAll(async () => {
     })
     .returning({ id: automationRules.id });
   ruleId = row?.id as string;
+});
+
+/** What the stand-in worker-rcon answers each queued command with; a test overrides it. */
+let rconAnswer: (index: number) => FakeRconAnswer;
+let rconWorker: ReturnType<typeof startFakeRconWorker>;
+
+beforeEach(() => {
+  rconAnswer = () => ({ ok: true, response: '' });
+  rconWorker = startFakeRconWorker(redis, SERVER_ID, (index) => rconAnswer(index));
+});
+
+afterEach(async () => {
+  await rconWorker.stop();
 });
 
 afterAll(async () => {
@@ -158,6 +173,31 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
       }
       invalidateAutomationChatRules();
     }
+  });
+
+  // #192: the run used to be recorded as `executed` as soon as the XADD succeeded.
+  it.each([
+    ['dropped as stale by worker-rcon', { ok: false, error: 'stale' } as const, 'not_sent'],
+    [
+      'rejected by the game',
+      { ok: true, response: 'ERROR: Unable to find player with name or id (x)' } as const,
+      'rejected',
+    ],
+  ])('records a failed run when the command was %s', async (_name, answer, label) => {
+    rconAnswer = () => answer;
+    const steam = `7656119801235${label === 'rejected' ? '1111' : '2222'}`;
+    const chat = parseChatLine(chatLine(`${steam} Dropped`, `${KEYWORD} please`));
+
+    const drafts = await handleAutomationChat(db, redis, {
+      serverId: SERVER_ID,
+      chat: chat as never,
+    });
+
+    const draft = drafts.find((d) => d.ruleId === ruleId);
+    expect(draft?.status).toBe('failed');
+    expect(draft?.actionResult).toMatchObject({
+      error: `rcon command not delivered: ${label}`,
+    });
   });
 
   it('records a failed run, not executed, when Redis is unavailable (#904)', async () => {

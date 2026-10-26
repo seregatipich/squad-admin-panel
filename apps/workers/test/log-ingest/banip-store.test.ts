@@ -43,6 +43,12 @@ function makeRedis() {
       store.set(key, String(next));
       return next;
     }),
+    decr: vi.fn(async (key: string) => {
+      const next = (Number(store.get(key)) || 0) - 1;
+      store.set(key, String(next));
+      return next;
+    }),
+    del: vi.fn(async (key: string) => (store.delete(key) ? 1 : 0)),
     expire: vi.fn(async () => 1),
     multi: vi.fn(() => {
       const queued: Array<() => Promise<number>> = [];
@@ -254,6 +260,44 @@ describeIfDb('handleBannedIpConnect', () => {
     const fourth = await handleBannedIpConnect(db, redis, { serverId: SERVER_ID, event }, cache);
     expect(fourth).toMatchObject({ outcome: 'handled', kickEnqueued: false, escalated: true });
     expect(rconXaddCalls(redis)).toHaveLength(3);
+  });
+
+  it('does not count kicks that never ran towards escalation', async () => {
+    const redis = makeRedis();
+    // worker-rcon answers every queued kick as dropped before the game (stale).
+    const results = new Map<string, string>();
+    Object.assign(redis, { get: vi.fn(async (key: string) => results.get(key) ?? null) });
+    redis.xadd.mockImplementation(async (...args: string[]) => {
+      if (args[0] === `rcon:commands:${SERVER_ID}`) {
+        const request = JSON.parse(args[args.indexOf('request') + 1] ?? '{}');
+        results.set(
+          `rcon:command-result:${request.request_id}`,
+          JSON.stringify({
+            server_id: SERVER_ID,
+            request_id: request.request_id,
+            completed_at: new Date().toISOString(),
+            duration_ms: 1,
+            ok: false,
+            error: 'stale',
+          }),
+        );
+      }
+      return 'stream-id';
+    });
+    const cache = new BannedIpRuleCache(db);
+    const event = connectEvent('203.0.113.7');
+
+    const outcomes = [];
+    for (let i = 0; i < 5; i++) {
+      outcomes.push(await handleBannedIpConnect(db, redis, { serverId: SERVER_ID, event }, cache));
+    }
+
+    // Every attempt was dropped before the game: none of them used up the kick budget.
+    expect(outcomes.map((o) => (o.outcome === 'handled' ? o.escalated : null))).toEqual(
+      Array(5).fill(false),
+    );
+    expect(redis.decr).toHaveBeenCalledTimes(5);
+    expect(await redis.exists(`banip:kicks:${CONNECT_EOS}`)).toBe(0);
   });
 
   it('publishes banip.matched on the live bus', async () => {

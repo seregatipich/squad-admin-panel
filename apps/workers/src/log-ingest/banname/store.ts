@@ -13,6 +13,7 @@ import {
   claimEnforcementCooldown,
   countKickAndCheckEscalation,
   enqueueKick,
+  releaseKickCount,
 } from '../kick-enforcement.js';
 import { createPlayerWithHistory } from '../player-identity/create-player.js';
 import type { BannedNameRuleCache } from './rules-cache.js';
@@ -131,9 +132,8 @@ export async function handleBannedNameEvent(
   });
 
   // A kick past the escalation threshold is downgraded to an alert.
-  const escalated =
-    match.action === 'kick' &&
-    (await countKickAndCheckEscalation(redis, `banname:kicks:${identity}`));
+  const kicksKey = `banname:kicks:${identity}`;
+  const escalated = match.action === 'kick' && (await countKickAndCheckEscalation(redis, kicksKey));
   const effectiveAction: BannedNameAction = escalated ? 'alert' : match.action;
 
   const kick =
@@ -141,8 +141,12 @@ export async function handleBannedNameEvent(
       ? await enqueueKick(redis, serverId, identity, buildBannedNameKickMessage(match.reason))
       : null;
   const kickEnqueued = kick?.enqueued ?? false;
-  // A kick that never ran must not hold the cooldown: the next connect has to retry it.
-  if (kick && !kick.enqueued) await redis.del(cooldownKey);
+  // A kick that never ran must not hold the cooldown or count towards escalation: the next
+  // connect has to retry it as a kick.
+  if (kick && !kick.enqueued) {
+    await redis.del(cooldownKey);
+    await releaseKickCount(redis, kicksKey);
+  }
 
   if (playerId) {
     await db.insert(moderationActions).values({

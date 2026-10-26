@@ -62,6 +62,25 @@ export async function countKickAndCheckEscalation(
   return Number(counted?.[0]?.[1]) > ESCALATION_KICK_THRESHOLD;
 }
 
+/**
+ * Takes back the count {@link countKickAndCheckEscalation} added for a kick that never ran (a
+ * command dropped before the game, a game rejection, a queue fault), so a failing worker-rcon
+ * cannot push a player over the threshold and downgrade the next real kick to an alert.
+ * The escalation decision itself stays where it was: the count is taken before the kick so
+ * concurrent connects still see each other's attempts, and is only compensated afterwards.
+ *
+ * A counter that expired in between would drop below zero and lose its TTL, so a non-positive
+ * result deletes the key.
+ *
+ * @param kicksKey - The identity's kick counter key.
+ */
+export async function releaseKickCount(
+  redis: Pick<Redis, 'decr' | 'del'>,
+  kicksKey: string,
+): Promise<void> {
+  if ((await redis.decr(kicksKey)) <= 0) await redis.del(kicksKey);
+}
+
 /** What became of a connect-time kick; see {@link enqueueKick}. */
 export interface KickResult {
   /**
