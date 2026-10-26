@@ -574,6 +574,14 @@ describe('LineFamilyCanary (#181, #193)', () => {
         expect(feed(lines)).toEqual([{ family: 'vehicle_crewed_hit', seen: 50, matched: 25 }]);
       });
 
+      it('judges the oldest waiting TakeDamage lines as unread once more than 32 wait in one tick', () => {
+        const lines = Array.from({ length: 82 }, (_, index) =>
+          seatHit(0, actorOf(index), 960 + index),
+        );
+
+        expect(feed(lines)).toEqual([{ family: 'vehicle_crewed_hit', seen: 50, matched: 0 }]);
+      });
+
       it('gives no warning for a seeded 70/30 mix of single-seat and two-seat hits', () => {
         let seed = 20261026;
         const random = () => {
@@ -636,7 +644,7 @@ describe('LineFamilyCanary (#181, #193)', () => {
 
   describe('names that quote a call', () => {
     const hostileWound = `[2026.09.27-11.16.01:883][252]LogSquadTrace: [DedicatedServer]ASQSoldier::Wound(): Player:OnPossess() OnUnPossess() Bob KillingDamage=-100.000000 from BP_PlayerController_C_1 ${IDS_OPEN} | Contoller ID: BP_PlayerController_C_1) caused by BP_PKM_C_2147403106`;
-    const hostileDamage = `[2026.09.27-11.16.01:883][252]LogSquad: Player:OnUnPossess() Bob ActualDamage=10.000000 from OnPossess() Alice ${IDS_OPEN} | Player Controller ID: BP_PlayerController_C_1)caused by BP_PKM_C_2147403106`;
+    const hostileDamage = `[2026.09.27-11.16.01:883][252]LogSquad: Player:OnUnPossess(): Bob ActualDamage=10.000000 from OnPossess() Alice ${IDS_OPEN} | Player Controller ID: BP_PlayerController_C_1)caused by BP_PKM_C_2147403106`;
     const quotingSoldier = SOLDIER_POSSESS.replace(
       'PC=Alice',
       'PC=Alice Entered Vehicle Exited Vehicle',
