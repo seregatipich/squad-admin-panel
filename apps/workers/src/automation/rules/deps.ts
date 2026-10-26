@@ -34,6 +34,7 @@ export async function loadEnabledAutomationRules(
     actionType: row.actionType,
     action: row.action,
     enabled: row.enabled,
+    updatedAt: row.updatedAt,
   }));
 }
 

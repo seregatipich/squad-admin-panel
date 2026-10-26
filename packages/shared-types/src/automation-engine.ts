@@ -29,6 +29,12 @@ export interface AutomationRuleInput {
   actionType: AutomationActionType;
   action: unknown;
   enabled: boolean;
+  /**
+   * When the rule row was last edited (`automation_rules.updated_at`). The automation worker
+   * folds it into a fingerprint so an edit re-arms a rule whose last firing failed. Absent for
+   * rules that are not loaded from the database (dry-run samples, tests).
+   */
+  updatedAt?: Date;
 }
 
 export interface AutomationPlayerRef {

@@ -160,6 +160,57 @@ describe('AutomationPage', () => {
     TEST_TIMEOUT_MS,
   );
 
+  it.each([
+    [true, 'будет повторено'],
+    [false, 'не будет повторено'],
+  ])(
+    'shows why a run failed and whether it will be retried (retryable=%s)',
+    async (retryable, hint) => {
+      mockFetch({
+        runs: [
+          {
+            ...RUN,
+            status: 'failed',
+            dry_run: false,
+            action_result: { error: 'rcon command not delivered: rejected', retryable },
+          },
+        ],
+      });
+      render(<AutomationPage />);
+
+      expect(
+        await screen.findByText(`rcon command not delivered: rejected (${hint})`),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Ошибка')).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'shows the error of a failed run without a retry hint when the run has no retryable flag',
+    async () => {
+      mockFetch({
+        runs: [{ ...RUN, status: 'failed', action_result: { error: 'redis unavailable' } }],
+      });
+      render(<AutomationPage />);
+
+      expect(await screen.findByText('redis unavailable')).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'shows no failure note for a run that did not fail',
+    async () => {
+      mockFetch({ runs: [{ ...RUN, action_result: { queued: true } }] });
+      render(<AutomationPage />);
+
+      await screen.findByText('Выполнено');
+      expect(screen.queryByText(/повторено/)).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
   it(
     'hides management controls without the trigger:edit permission',
     async () => {
