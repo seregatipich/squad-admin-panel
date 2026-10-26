@@ -15,6 +15,11 @@
  * below. Wrecks keep taking damage, so a hit on a vehicle that was already at or below zero is ignored.
  */
 import { type CombatIdentity, type ParsedVehicleEvent, resolveAttacker } from './combat.js';
+import {
+  type LineFamilyRecorder,
+  looksLikeVehicleHealthLine,
+  looksLikeVehicleSeatHitLine,
+} from './line-families.js';
 import type { LogLine } from './patterns.js';
 
 const SEAT_HIT =
@@ -60,10 +65,22 @@ function actorClass(actor: string): string {
  * State is per ingestor: health per vehicle actor instance and the last player who hit it. When a
  * vehicle is first seen (a new tail attach loses the state) its health before the hit is taken as
  * `health remaining + damage`, which is also what keeps wrecks from being counted again.
+ *
+ * It reports to `onLine`, the line-family canary, which of the lines it was shown it could read:
+ * - a health line whose subject is a vehicle actor (nobody sits in it) is `vehicle_health`, read;
+ * - a health line whose subject is not an actor is a crewed vehicle (`vehicle_crewed_hit`), read only
+ *   when a `TakeDamage` line gave the actor. Assumption, no capture of ours: a crewed hit always has
+ *   that line within a second, so a crewed hit that does not resolve means a moved line, never a
+ *   legitimate case; an empty vehicle is the legitimate no-occupant case and never counts as unread;
+ * - a `SQVehicle*::TakeDamage[` line that the seat-hit rule did not read is `vehicle_crewed_hit`, unread
+ *   (one that it read is not counted: its health line is);
+ * - a health line the rule could not read at all is `vehicle_health`, unread.
  */
 export class VehicleDestroyDetector {
   private seatHits: SeatHit[] = [];
   private readonly vehicles = new Map<string, TrackedVehicle>();
+
+  constructor(private readonly onLine: LineFamilyRecorder | null = null) {}
 
   /**
    * Feeds one log line, in log order.
@@ -84,14 +101,20 @@ export class VehicleDestroyDetector {
       });
       return null;
     }
+    if (looksLikeVehicleSeatHitLine(parsed)) this.onLine?.('vehicle_crewed_hit', false);
 
     const hit = HEALTH_LINE.exec(parsed.message);
-    if (!hit?.groups) return null;
-    const damage = Number(hit.groups.damage);
-    const remaining = Number(hit.groups.health);
-    if (!Number.isFinite(damage) || !Number.isFinite(remaining)) return null;
+    const damage = Number(hit?.groups?.damage);
+    const remaining = Number(hit?.groups?.health);
+    if (!hit?.groups || !Number.isFinite(damage) || !Number.isFinite(remaining)) {
+      if (looksLikeVehicleHealthLine(parsed)) this.onLine?.('vehicle_health', false);
+      return null;
+    }
 
-    const actor = this.actorOf(hit.groups.subject ?? '', damage, atMs);
+    const subject = hit.groups.subject ?? '';
+    const actor = this.actorOf(subject, damage, atMs);
+    if (ACTOR.test(subject)) this.onLine?.('vehicle_health', true);
+    else this.onLine?.('vehicle_crewed_hit', actor !== null);
     if (!actor) return null;
 
     const attacker = playerInstigator(hit.groups.instigator ?? '', hit.groups.ids);
@@ -154,11 +177,6 @@ export class VehicleDestroyDetector {
       if (oldest !== undefined) this.vehicles.delete(oldest);
     }
   }
-}
-
-/** True when `parsed` is a vehicle health line the detector can read (whether or not it destroys anything). */
-export function isVehicleHealthLine(parsed: LogLine): boolean {
-  return parsed.category === 'LogSquadTrace' && HEALTH_LINE.test(parsed.message);
 }
 
 /** The instigator as a player; `null` for fire, collisions and other hits without a player id. */
