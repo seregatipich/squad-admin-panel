@@ -1,3 +1,3 @@
-# Labels of the self-hosted runners (scripts/install-ci-runner.sh).
+# Labels of the self-hosted runners (infrastructure/operations/install-ci-runner.sh).
 self-hosted-runner:
   labels: [squad-ci, squad-deploy]

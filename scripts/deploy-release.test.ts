@@ -6,7 +6,10 @@ import path from 'node:path';
 import { after, describe, it } from 'node:test';
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(process.argv[1] ?? process.cwd()), '..');
-const SCRIPT = readFileSync(path.join(REPOSITORY_ROOT, 'scripts/deploy-release.sh'), 'utf8');
+const SCRIPT = readFileSync(
+  path.join(REPOSITORY_ROOT, 'infrastructure/operations/deploy-release.sh'),
+  'utf8',
+);
 const roots: string[] = [];
 
 after(() => {
@@ -48,11 +51,11 @@ function setup() {
   const src = path.join(root, 'src');
   const app = path.join(root, 'app');
   const bin = path.join(root, 'bin');
-  for (const directory of [path.join(src, 'scripts'), app, bin])
+  for (const directory of [path.join(src, 'infrastructure/operations'), app, bin])
     mkdirSync(directory, { recursive: true });
-  writeFileSync(path.join(src, 'scripts/deploy-release.sh'), SCRIPT);
+  writeFileSync(path.join(src, 'infrastructure/operations/deploy-release.sh'), SCRIPT);
   writeFileSync(
-    path.join(src, 'scripts/deploy-stand.sh'),
+    path.join(src, 'infrastructure/operations/deploy-stand.sh'),
     'env | grep -E "^(APP_DIR|RELEASE_SHA|[A-Z]+_IMAGE)=" | sort > "$STAND_ENV"\n',
   );
   writeFileSync(path.join(src, 'README.md'), 'release\n');
@@ -84,19 +87,23 @@ const ALL_IDS = `api=${id('a')} web=${id('b')} workers=${id('c')} caddy=${id('d'
 
 function release(env: { sha?: string; ids?: string }) {
   const context = setup();
-  const result = spawnSync('bash', [path.join(context.src, 'scripts/deploy-release.sh')], {
-    cwd: context.src,
-    encoding: 'utf8',
-    env: {
-      PATH: `${context.bin}:/usr/bin:/bin`,
-      HOME: context.root,
-      PANEL_APP_DIR: context.app,
-      RELEASE_SHA: env.sha ?? context.sha,
-      STUB_IDS: env.ids ?? ALL_IDS,
-      DOCKER_LOG: path.join(context.root, 'docker.log'),
-      STAND_ENV: path.join(context.root, 'stand.env'),
+  const result = spawnSync(
+    'bash',
+    [path.join(context.src, 'infrastructure/operations/deploy-release.sh')],
+    {
+      cwd: context.src,
+      encoding: 'utf8',
+      env: {
+        PATH: `${context.bin}:/usr/bin:/bin`,
+        HOME: context.root,
+        PANEL_APP_DIR: context.app,
+        RELEASE_SHA: env.sha ?? context.sha,
+        STUB_IDS: env.ids ?? ALL_IDS,
+        DOCKER_LOG: path.join(context.root, 'docker.log'),
+        STAND_ENV: path.join(context.root, 'stand.env'),
+      },
     },
-  });
+  );
   const read = (file: string) => {
     try {
       return readFileSync(path.join(context.root, file), 'utf8');

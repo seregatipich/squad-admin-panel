@@ -1,5 +1,5 @@
 /**
- * Contract of `docker/load-secrets-entrypoint.sh`, the entrypoint of the api and worker images:
+ * Contract of `infrastructure/docker/load-secrets-entrypoint.sh`, the entrypoint of the api and worker images:
  * it exports NAME from the file NAME_FILE names and execs the command, for a fixed list of
  * variables, and leaves a deployment that sets NAME directly (an install) untouched. It runs
  * here for real under `sh` against files in a temporary directory.
@@ -11,7 +11,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { plainTemporaryRoot, REPOSITORY_ROOT } from './test-helpers/ops.ts';
 
-const LOADER = path.join(REPOSITORY_ROOT, 'docker/load-secrets-entrypoint.sh');
+const LOADER = path.join(REPOSITORY_ROOT, 'infrastructure/docker/load-secrets-entrypoint.sh');
 const LOADED = [
   'DATABASE_URL',
   'REDIS_URL',

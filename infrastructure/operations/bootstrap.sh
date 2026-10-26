@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # bootstrap.sh — installer with live progress.
 #
-# Usage: sudo ./scripts/bootstrap.sh
+# Usage: sudo ./infrastructure/operations/bootstrap.sh
 #
 # Idempotent. Re-running only does the missing steps; never rotates secrets.
 
 set -Eeuo pipefail
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DATA_DIR="${REPO}/data"
 LOG_DIR="${REPO}/.bootstrap-logs"
 STAGE_COUNT=7
@@ -164,7 +164,7 @@ trap 'printf "\n%bCancelled by user.%b\n" "${C_YELLOW}" "${C_RST}"; exit 130' IN
 
 # -------- preflight guards ------------------------------------------------
 
-[[ "$(id -u)" -eq 0 ]] || die "run as root: sudo ./scripts/bootstrap.sh"
+[[ "$(id -u)" -eq 0 ]] || die "run as root: sudo ./infrastructure/operations/bootstrap.sh"
 
 if [[ -z "${SUDO_USER:-}" ]]; then
   OWNER="root"
@@ -212,8 +212,8 @@ stage_end
 
 stage_begin "host bridge (systemd unit + socket + 'panel' group)"
 
-step_info "running scripts/install-host-bridge.sh"
-spin_run "install-host-bridge.sh" bash "${REPO}/scripts/install-host-bridge.sh"
+step_info "running infrastructure/operations/install-host-bridge.sh"
+spin_run "install-host-bridge.sh" bash "${REPO}/infrastructure/operations/install-host-bridge.sh"
 
 stage_end
 
@@ -259,7 +259,7 @@ if [[ -f "${REPO}/.env" ]]; then
   for key in REDIS_PASSWORD REDIS_SIDECAR_PASSWORD PANEL_SETUP_TOKEN; do
     grep -qE "^${key}=.+" "${REPO}/.env" || set_env_key "${key}" "$(openssl rand -hex 32)"
   done
-  # The least-privilege database login is required (docker/compose.base.yml);
+  # The least-privilege database login is required (infrastructure/docker/compose.base.yml);
   # the migrator provisions it on the next `up`, before the services that use it.
   grep -qE '^PANEL_DB_USER=.+' "${REPO}/.env" || set_env_key PANEL_DB_USER panel_app
   grep -qE '^PANEL_DB_PASSWORD=.+' "${REPO}/.env" || set_env_key PANEL_DB_PASSWORD "$(openssl rand -hex 32)"
@@ -341,8 +341,8 @@ stage_end
 stage_begin "docker compose build (first run: ~2 min)"
 
 cd "${REPO}"
-# docker/compose.yml; an install whose .env predates COMPOSE_FILE finds it too.
-export COMPOSE_FILE="${COMPOSE_FILE:-docker/compose.yml}"
+# infrastructure/docker/compose.yml; an install whose .env predates COMPOSE_FILE finds it too.
+export COMPOSE_FILE="${COMPOSE_FILE:-infrastructure/docker/compose.yml}"
 spin_run "building api + web + workers" docker compose build --progress=plain
 
 stage_end
@@ -423,7 +423,7 @@ ${C_BOLD}${C_GREEN}▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀�
     ${C_DIM}docker compose ps${C_RST}                            stack state
     ${C_DIM}docker compose logs -f api${C_RST}                   tail API
     ${C_DIM}docker compose logs -f worker-rcon${C_RST}           tail RCON worker
-    ${C_DIM}sg panel -c "bash scripts/verify-bridge.sh"${C_RST}  bridge smoke test
-    ${C_DIM}sudo ./scripts/uninstall.sh${C_RST}                  tear everything down
+    ${C_DIM}sg panel -c "bash infrastructure/operations/verify-bridge.sh"${C_RST}  bridge smoke test
+    ${C_DIM}sudo ./infrastructure/operations/uninstall.sh${C_RST}                  tear everything down
 
 SUMMARY

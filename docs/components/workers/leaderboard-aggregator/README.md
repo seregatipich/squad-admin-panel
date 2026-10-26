@@ -24,7 +24,7 @@ Depends on `@squad/db`, `@squad/worker-kit` (lifecycle, heartbeat, diag, shutdow
 
 ## Runtime shape
 
-Compose service `worker-leaderboard-aggregator` (`docker/worker.Dockerfile`, `WORKER=leaderboard-aggregator`): shared `hardening` and `worker-limits` blocks (read-only root, 512 MB, 1 CPU), no `user:` override, no port, no bridge socket; starts after `postgres` is healthy and `migrator` completed. The API leaderboard route reads `player_stat_periods`; cached responses live under `leaderboard:*` (60 s TTL) and are cleared by this worker.
+Compose service `worker-leaderboard-aggregator` (`infrastructure/docker/worker.Dockerfile`, `WORKER=leaderboard-aggregator`): shared `hardening` and `worker-limits` blocks (read-only root, 512 MB, 1 CPU), no `user:` override, no port, no bridge socket; starts after `postgres` is healthy and `migrator` completed. The API leaderboard route reads `player_stat_periods`; cached responses live under `leaderboard:*` (60 s TTL) and are cleared by this worker.
 
 ## Related docs
 

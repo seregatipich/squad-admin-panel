@@ -18,5 +18,5 @@ No live-bus-specific environment variables; it shares the API process environmen
 ## Operations
 
 - No sticky sessions needed: the Redis fan-out lets any client use any replica.
-- [`docker/Caddyfile`](../../../docker/Caddyfile) already passes WebSocket upgrades.
+- [`infrastructure/caddy/Caddyfile`](../../../infrastructure/caddy/Caddyfile) already passes WebSocket upgrades.
 - Test mode: if `app.redis` lacks `duplicate()`/`publish()`/`subscribe()` the plugin logs a warning and serves in-process subscribers only (the vitest suite relies on this).

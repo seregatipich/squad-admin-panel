@@ -22,7 +22,7 @@ pnpm dev:app
 ```
 
 1. **Fill `.env`.** `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `REDIS_SIDECAR_PASSWORD`, `RESTIC_PASSWORD`: `openssl rand -hex 32` each (URL-safe, they are embedded in URLs). `SESSION_SECRET`, `APP_ENCRYPTION_KEY`: `openssl rand -base64 32`. Compose refuses to start any service, `postgres` included, while one is blank. Everything else keeps its default for this path.
-2. **Start Postgres and Redis.** `COMPOSE_FILE=docker/compose.yml` in `.env` lets plain `docker compose` find the stack. They publish `127.0.0.1:5432` and `127.0.0.1:6379`.
+2. **Start Postgres and Redis.** `COMPOSE_FILE=infrastructure/docker/compose.yml` in `.env` lets plain `docker compose` find the stack. They publish `127.0.0.1:5432` and `127.0.0.1:6379`.
 3. **Create a migrated test database.** [`scripts/new-test-db.sh`](../../scripts/new-test-db.sh) creates `test_<slug>`, applies migrations and prints three exports for `eval`: `DATABASE_URL` and `TEST_DATABASE_URL` (the same database; the api harness reads the second, workers and `pnpm db:migrate` the first, so they must not differ) and `TEST_REDIS_URL` (Redis password from `.env`, logical database 8-15 from the slug; the api harness throws when unset because it flushes databases). They live in that shell only. The same slug reuses the database; `--drop <slug>` removes it.
 4. **Run tests.** Prefer one file or package over `pnpm test:cov`; `pnpm --filter @squad/api exec vitest run test/test-isolation.regression.test.ts` runs the isolation guard that single-file runs skip. Tiers and Redis databases: [testing.md](testing.md).
 5. **Run the app.** `pnpm dev:app` (alias `pnpm dev`) starts the api (`127.0.0.1:3001`) and the web dev server (<http://localhost:3000>, proxies `/api` and `/health`) with hot reload and no prior build. Environment layers, lowest to highest precedence: `.env`; host-reachable defaults from [`scripts/dev-app.mjs`](../../scripts/dev-app.mjs) (`DATABASE_URL`/`REDIS_URL` at `127.0.0.1` with `POSTGRES_HOST_PORT`/`REDIS_HOST_PORT`, `API_PORT=3001`, `WEB_PORT=3000`, `API_URL`, `PANEL_PUBLIC_URL`; the `.env` values of `DATABASE_URL` and `PANEL_PUBLIC_URL` are compose-internal and ignored); optional gitignored `.env.local` (`${NAME}` references expand; see the block at the end of [`.env.example`](../../.env.example)); variables already exported in the shell, which is why the database from step 3 is the one the api uses (otherwise it uses the empty `admin` database). `node scripts/dev-app.mjs --print` shows the result with passwords masked and starts nothing.
@@ -44,13 +44,13 @@ Hot reload covers the api (`tsx watch --conditions=development`), the web and th
   | `REDIS_HOST_PORT` | `6379` | published Redis port (`127.0.0.1`) |
   | `CADDY_HTTP_PORT`, `CADDY_HTTPS_PORT` | `80`, `443` | Caddy, full stack |
 
-  `new-test-db.sh` and `dev:app` read the database ports from the same file; the host-network `worker-rcon` and sidecars follow them. `COMPOSE_PROJECT_NAME` outranks the literal `name:` in `docker/compose.yml` (kept literal because Compose 2.15 mangles an interpolated one and would rename every volume). `docker/compose.stand.yml` does not read these variables, and `scripts/bootstrap.sh` still probes containers named `squad-admin-panel-*`.
+  `new-test-db.sh` and `dev:app` read the database ports from the same file; the host-network `worker-rcon` and sidecars follow them. `COMPOSE_PROJECT_NAME` outranks the literal `name:` in `infrastructure/docker/compose.yml` (kept literal because Compose 2.15 mangles an interpolated one and would rename every volume). `infrastructure/docker/compose.stand.yml` does not read these variables, and `infrastructure/operations/bootstrap.sh` still probes containers named `squad-admin-panel-*`.
 - **Cleanup:** `bash scripts/prune-test-dbs.sh` lists `test_prepush_*` databases whose worktree is gone, `--older-than <days>` adds old `test_*` databases, `--yes` drops what was listed. It skips databases with open connections and only reads this clone's worktrees, so another clone's databases look orphaned: keep the dry run.
 
 ## Full stack (Linux only)
 
 ```bash
-sudo ./scripts/bootstrap.sh
+sudo ./infrastructure/operations/bootstrap.sh
 ```
 
 Idempotent: installs the host bridge (`install-host-bridge.sh`), creates `data/`, writes `.env` with fresh secrets, maps a dev domain in `/etc/hosts`, builds the images and starts the stack; then browse to `https://<APP_DOMAIN>/`. The manual equivalent is in [setup.md](../operations/setup.md).
@@ -76,7 +76,7 @@ Idempotent: installs the host bridge (`install-host-bridge.sh`), creates `data/`
 **pre-push**: `branch-guard` checks the refspecs, then [`scripts/pre-push-checklist.sh`](../../scripts/pre-push-checklist.sh) runs only for a push that updates `dev` (a manual run or `FULL=1` always runs). A `dev` push deploys the stand without tests, so this is the last check before it; the full suite runs in `ci` on `master`. It checks only what the branch changed since the merge base with `origin/dev` (uncommitted and untracked files included):
 
 1. `git fetch origin dev` (offline: the local ref is used).
-2. `biome check apps packages scripts docker/rnsquadjs`.
+2. `biome check apps packages scripts infrastructure/docker/rnsquadjs`.
 3. gitleaks over `origin/dev..HEAD` (if installed).
 4. `turbo run typecheck` for changed packages and their dependents.
 5. `turbo run test` for the changed packages only; in `apps/api` only touched test files run, and a source-only API change is typechecked and left to `ci`.

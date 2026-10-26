@@ -1,5 +1,5 @@
 /**
- * Invariants of the images built from `docker/*.Dockerfile` that the image build itself would
+ * Invariants of the images built from `infrastructure/docker/*.Dockerfile` that the image build itself would
  * not catch:
  *
  * - supply chain (#48, #1276): every base image is pinned by digest, the Caddy DuckDNS module
@@ -21,10 +21,14 @@ import { describe, it } from 'node:test';
 import ts from 'typescript';
 
 const REPOSITORY_ROOT = path.resolve(import.meta.dirname, '..');
-const DOCKERFILES = readdirSync(path.join(REPOSITORY_ROOT, 'docker'))
+const DOCKERFILES = readdirSync(path.join(REPOSITORY_ROOT, 'infrastructure/docker'))
   .filter((name) => name.endsWith('.Dockerfile'))
-  .map((name) => `docker/${name}`);
-const NODE_IMAGES = ['docker/api.Dockerfile', 'docker/web.Dockerfile', 'docker/worker.Dockerfile'];
+  .map((name) => `infrastructure/docker/${name}`);
+const NODE_IMAGES = [
+  'infrastructure/docker/api.Dockerfile',
+  'infrastructure/docker/web.Dockerfile',
+  'infrastructure/docker/worker.Dockerfile',
+];
 
 function read(relativePath: string): string {
   return readFileSync(path.join(REPOSITORY_ROOT, relativePath), 'utf8');
@@ -73,11 +77,13 @@ describe('Dockerfiles', () => {
   });
 
   it('builds Caddy with a released DuckDNS module and verifies the SteamCMD download', () => {
-    const modules = [...read('docker/caddy-duckdns.Dockerfile').matchAll(/--with\s+(\S+)/g)];
+    const modules = [
+      ...read('infrastructure/docker/caddy-duckdns.Dockerfile').matchAll(/--with\s+(\S+)/g),
+    ];
     assert.ok(modules.length > 0);
     for (const [, module] of modules) assert.match(module ?? '', /@v\d+\.\d+\.\d+$/);
 
-    const depot = read('docker/depot-init.Dockerfile');
+    const depot = read('infrastructure/docker/depot-init.Dockerfile');
     assert.match(depot, /sha256sum -c/);
     assert.doesNotMatch(depot, /curl[^|\n]*\|\s*tar/);
   });
@@ -95,10 +101,12 @@ describe('Dockerfiles', () => {
     for (const file of NODE_IMAGES) {
       const runtime = finalStage(read(file));
       const copied = runtime.some((line) =>
-        line.endsWith('docker/load-secrets-entrypoint.sh /usr/local/bin/load-secrets'),
+        line.endsWith(
+          'infrastructure/docker/load-secrets-entrypoint.sh /usr/local/bin/load-secrets',
+        ),
       );
       const entrypoint = runtime.find((line) => line.startsWith('ENTRYPOINT'));
-      if (file === 'docker/web.Dockerfile') {
+      if (file === 'infrastructure/docker/web.Dockerfile') {
         assert.equal(copied, false, file);
         assert.equal(entrypoint, undefined, file);
         continue;
@@ -113,7 +121,7 @@ describe('Dockerfiles', () => {
   });
 
   it('the rnsquadjs runtime copies only lib/, node_modules/ and package.json of upstream', () => {
-    const copied = finalStage(read('docker/rnsquadjs.Dockerfile'))
+    const copied = finalStage(read('infrastructure/docker/rnsquadjs.Dockerfile'))
       .map((line) => /^COPY --from=upstream (\S+)/.exec(line)?.[1])
       .filter((source): source is string => source?.startsWith('/src') ?? false)
       .sort();

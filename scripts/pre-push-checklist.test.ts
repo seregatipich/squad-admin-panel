@@ -258,7 +258,7 @@ describe('local pre-push checklist and git hooks', () => {
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
     assert.deepEqual(checklistCommands(fixture), [
       'git|fetch|-q|origin|dev',
-      'pnpm|exec|biome|check|apps|packages|scripts|docker/rnsquadjs|--error-on-warnings',
+      'pnpm|exec|biome|check|apps|packages|scripts|infrastructure/docker/rnsquadjs|--error-on-warnings',
       'gitleaks|git|--config|.github/gitleaks.toml|--no-banner|--redact|--exit-code|1|--log-opts|origin/dev..HEAD',
       `pnpm|-s|turbo|ls|--filter=[${MERGE_BASE}]|--output=json`,
       `pnpm|turbo|run|typecheck|--filter=...[${MERGE_BASE}]`,
@@ -505,7 +505,7 @@ describe('local pre-push checklist and git hooks', () => {
     });
   });
 
-  it('runs test:scripts only when scripts/ or .github/ changed', () => {
+  it('runs test:scripts only when scripts/, infrastructure/ or .github/ changed', () => {
     const untouched = checklistFixture(FIXTURE_PACKAGES);
     const packagesOnly = runChecklist(untouched, {
       packages: [PLAIN_PACKAGE],
@@ -515,7 +515,7 @@ describe('local pre-push checklist and git hooks', () => {
     assert.equal(logLines(untouched.log).includes('pnpm|test:scripts'), false);
     assert.match(
       packagesOnly.stdout,
-      /operations and verification script tests — skipped \(scripts\/ and \.github\/ unchanged\)/,
+      /operations and verification script tests — skipped \(scripts\/, infrastructure\/ and \.github\/ unchanged\)/,
     );
 
     const workflowChanged = checklistFixture(FIXTURE_PACKAGES);
@@ -548,7 +548,7 @@ describe('local pre-push checklist and git hooks', () => {
   it('blocks the push when an operation script contract fails', () => {
     const fixture = checklistFixture(FIXTURE_PACKAGES);
     const result = runChecklist(fixture, {
-      changed: ['scripts/deploy-stand.sh'],
+      changed: ['infrastructure/operations/deploy-stand.sh'],
       env: { FAKE_FAIL_ON: 'test:scripts' },
     });
 
@@ -591,7 +591,7 @@ describe('local pre-push checklist and git hooks', () => {
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
     assert.deepEqual(checklistCommands(fixture), [
       'git|fetch|-q|origin|dev',
-      'pnpm|exec|biome|check|apps|packages|scripts|docker/rnsquadjs|--error-on-warnings',
+      'pnpm|exec|biome|check|apps|packages|scripts|infrastructure/docker/rnsquadjs|--error-on-warnings',
       'gitleaks|git|--config|.github/gitleaks.toml|--no-banner|--redact|--exit-code|1|--log-opts|origin/dev..HEAD',
       `pnpm|-s|turbo|ls|--filter=[${MERGE_BASE}]|--output=json`,
     ]);

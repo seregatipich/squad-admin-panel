@@ -15,7 +15,7 @@ import path from 'node:path';
 import { after, describe, it } from 'node:test';
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(process.argv[1] ?? process.cwd()), '..');
-const SCRIPT = path.join(REPOSITORY_ROOT, 'scripts/runner-maintenance.sh');
+const SCRIPT = path.join(REPOSITORY_ROOT, 'infrastructure/operations/runner-maintenance.sh');
 const roots: string[] = [];
 
 after(() => {
