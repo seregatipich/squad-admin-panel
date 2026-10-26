@@ -78,7 +78,11 @@ describe('OnPossess / OnUnPossess on the LogSquadTrace shapes (#181)', () => {
   it.each([
     ['ASQPlayerController::OnPossess', POSSESS_CLASS, 'BP_BTR80_RUS'],
     ['OnPossess without the class prefix', POSSESS_BARE, 'BP_M1A2_Turret_Woodland'],
-    ['Entered Vehicle with the seat suffix', ENTERED, 'BP_M1A2_Turret_Woodland'],
+    [
+      'Entered Vehicle: the hull of the asset name, not the turret pawn',
+      ENTERED,
+      'BP_M1A2_Woodland',
+    ],
   ])('reads the vehicle pawn from %s', (_name, raw, vehicle) => {
     const parsed = parsePossess(line(raw));
     expect(parsed?.vehicle).toBe(vehicle);
@@ -129,7 +133,7 @@ describe('OnPossess / OnUnPossess on the LogSquadTrace shapes (#181)', () => {
 
     it('credits a kill after a seat change and stops after the player leaves', () => {
       expect(attackerVehicles([SEAT_DRIVER, LEAVE_DRIVER, ENTERED, KILL, EXITED, KILL])).toEqual([
-        'BP_M1A2_Turret_Woodland',
+        'BP_M1A2_Woodland',
         null,
       ]);
     });

@@ -1,7 +1,7 @@
 import { layers, players, roles } from '@squad/db/schema';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { describeIfDb } from '../../../packages/db/test/helpers/describe-if.js';
 import { invalidatePermissionCache } from '../src/lib/rbac.js';
 import { createSession } from '../src/lib/sessions.js';
@@ -271,5 +271,42 @@ describeIfDb('layers API (ROT-1)', () => {
     });
     expect(other.statusCode).toBe(200);
     expect(other.headers.etag).not.toBe(etag);
+  });
+
+  describe('Squad 10.6 catalog seeded by the layers_raw_ids migration (#260)', () => {
+    const SEEDED = 'SquadLayerList 472ece8fa7d9';
+
+    it('holds the 209 playable layers named by their raw Squad id', async () => {
+      const rows = await h.db.select().from(layers).where(eq(layers.depotVersion, SEEDED));
+      expect(rows).toHaveLength(209);
+      for (const row of rows) {
+        expect(row.name, row.name).not.toContain(' ');
+        expect(row.name, row.name).toMatch(/^[A-Za-z0-9_-]+$/);
+      }
+      expect(rows.filter((row) => row.isSeed)).toHaveLength(14);
+      expect(rows.some((row) => row.deprecated)).toBe(false);
+    });
+
+    it('takes the map name and the gamemode from the list, not from tokens of the id', async () => {
+      const byName = async (name: string) =>
+        (await h.db.select().from(layers).where(eq(layers.name, name)))[0];
+      expect(await byName('Kohat_RAAS_v1')).toMatchObject({ map: 'Kohat', gamemode: 'RAAS' });
+      expect(await byName('Chora_TC_v1')).toMatchObject({
+        map: 'Chora',
+        gamemode: 'TerritoryControl',
+        version: 'v1',
+      });
+      expect(await byName('Yehorivka_RAAS_v1_WP')).toMatchObject({ version: 'v1_WP' });
+    });
+
+    it('serves the ids as the layer names', async () => {
+      const res = await h.app.inject({
+        method: 'GET',
+        url: '/api/v1/layers?map=Kohat&gamemode=RAAS',
+        headers: { cookie: ownerCookie },
+      });
+      const body = res.json() as { rows: Array<{ name: string }> };
+      expect(body.rows.map((row) => row.name).sort()).toEqual(['Kohat_RAAS_v1', 'Kohat_RAAS_v2']);
+    });
   });
 });

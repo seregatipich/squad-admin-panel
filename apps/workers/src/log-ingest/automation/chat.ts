@@ -18,7 +18,9 @@
 import { appendAuditEntry, automationRules, automationRuns, type DatabaseClient } from '@squad/db';
 import {
   type AutomationRunDraft,
+  createInvalidActionReporter,
   evaluate,
+  type InvalidActionLog,
   isRconDispatchUndelivered,
   type RunMatchDeps,
   runMatch,
@@ -130,17 +132,21 @@ function createDeps(db: DatabaseClient, redis: RconEnqueue | null): RunMatchDeps
   };
 }
 
+/** One throttle for the whole process: a rule with an invalid action is reported once per hour, not per chat line. */
+const reportInvalidAction = createInvalidActionReporter();
+
 /**
  * Evaluates the enabled `chat_keyword` rules against one chat line and fires
  * every match that is not on cooldown for this player
  * (`automation:chat-cooldown:<rule>:<server>:<player>`, claimed with
- * `SET NX EX`). Returns the recorded drafts (for tests). Never throws — a
+ * `SET NX EX`). A matched rule whose action no longer validates is skipped and
+ * reported to `log`. Returns the recorded drafts (for tests). Never throws — a
  * failure is the caller's to log, matching the other `onChat` handlers.
  */
 export async function handleAutomationChat(
   db: DatabaseClient,
   redis: ChatRedis | null,
-  { serverId, chat }: { serverId: string; chat: ParsedChat },
+  { serverId, chat, log }: { serverId: string; chat: ParsedChat; log: InvalidActionLog },
 ): Promise<AutomationRunDraft[]> {
   const rules = await getChatKeywordRules(db);
   if (rules.length === 0) return [];
@@ -157,6 +163,7 @@ export async function handleAutomationChat(
       },
     },
     rules,
+    { onInvalidAction: (rule) => reportInvalidAction(log, rule) },
   );
   if (matches.length === 0) return [];
   const deps = createDeps(db, redis);

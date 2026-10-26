@@ -302,6 +302,9 @@ services:
       # Optional GeoLite2 City database resolving player connect IPs to a
       # country/city; absent file = geo fields stay NULL.
       GEOIP_DB_PATH: /geoip/GeoLite2-City.mmdb
+      # Empty falls back to the worker's own defaults (20 players, 24 hours).
+      MATCH_SEED_ONLINE_THRESHOLD: ${MATCH_SEED_ONLINE_THRESHOLD:-}
+      MATCH_LOG_SILENCE_HOURS: ${MATCH_LOG_SILENCE_HOURS:-}
     volumes:
       - /run/panel-host-bridge:/run/panel-host-bridge
       - ${GEOIP_DB_DIR:-/var/lib/squad-panel/geoip}:/geoip:ro

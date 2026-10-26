@@ -65,6 +65,11 @@ export interface RecomputeServerDailyStatsInput {
  *   into `seed` for the duration of a seeding window, and dropping them would
  *   report an empty server while it is being seeded. Only `queue` is kept apart
  *   (as `avg_queue`).
+ * - **`avg_queue` is the mean of the sampled public queue.** The full RCON poll tallies
+ *   `PublicQueue_I` into `server_queue_daily` (samples, sum, peak per server and UTC day), and the
+ *   day's value is `round(queue_sum / sample_count)`: an unweighted mean of the polls, not a
+ *   time-weighted one. A day without samples falls back to the queue-mode session seconds, which
+ *   nothing writes today, so it stays 0 (#273).
  * - **Admins are players whose role grants a real admin Squad permission.**
  *   `reserve` alone (a priority slot, e.g. the `QueuePriority` system role or a
  *   VIP tier) does not make a player an admin. The role is the player's current
@@ -200,6 +205,14 @@ export async function recomputeServerDailyStats(
         FROM running
         GROUP BY server_id, day_number
       ),
+      queue AS (
+        SELECT
+          q.server_id,
+          (q.day - DATE '1970-01-01')::bigint AS day_number,
+          ROUND(q.queue_sum::numeric / q.sample_count)::int AS avg_queue
+        FROM server_queue_daily q
+        WHERE q.sample_count > 0
+      ),
       window_matches AS (
         SELECT
           m.server_id,
@@ -283,7 +296,7 @@ export async function recomputeServerDailyStats(
         (to_timestamp(g.day_number * ${DAY_SECONDS}) AT TIME ZONE 'UTC')::date,
         ROUND(COALESCE(sec.online_seconds, 0)::numeric / sp.span_seconds)::int,
         COALESCE(pk.peak_online, 0),
-        ROUND(COALESCE(sec.queue_seconds, 0)::numeric / sp.span_seconds)::int,
+        COALESCE(qu.avg_queue, ROUND(COALESCE(sec.queue_seconds, 0)::numeric / sp.span_seconds)::int),
         COALESCE(sec.online_seconds, 0),
         COALESCE(mc.matches, 0),
         COALESCE(md.modes, '{}'::jsonb),
@@ -299,6 +312,7 @@ export async function recomputeServerDailyStats(
       JOIN spans sp ON sp.day_number = g.day_number
       LEFT JOIN seconds sec ON sec.server_id = g.server_id AND sec.day_number = g.day_number
       LEFT JOIN peaks pk ON pk.server_id = g.server_id AND pk.day_number = g.day_number
+      LEFT JOIN queue qu ON qu.server_id = g.server_id AND qu.day_number = g.day_number
       LEFT JOIN match_counts mc ON mc.server_id = g.server_id AND mc.day_number = g.day_number
       LEFT JOIN modes md ON md.server_id = g.server_id AND md.day_number = g.day_number
       LEFT JOIN maps mp ON mp.server_id = g.server_id AND mp.day_number = g.day_number

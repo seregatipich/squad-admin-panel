@@ -243,6 +243,22 @@ describeIfDb('automation-rules validation', () => {
     expect(statusCode).toBe(400);
   });
 
+  // worker-rcon refuses a layer argument that is not a Squad layer id (#260), after the run was
+  // recorded as executed; the rule must not be saved.
+  it.each(['AdminChangeLayer', 'AdminSetNextLayer'])(
+    'rejects %s with a layer argument that is not a Squad layer id (400)',
+    async (command) => {
+      const { statusCode, body } = await createRule(editorCookie, {
+        condition_type: 'player_count',
+        condition: { operator: 'gte', threshold: 60 },
+        action_type: 'rcon_command',
+        action: { command, args: ['Yehorivka_RAAS_v1'.replaceAll('_', ' ')] },
+      });
+      expect(statusCode).toBe(400);
+      expect(JSON.stringify(body)).toContain('Squad layer id');
+    },
+  );
+
   // An unknown zone saved fine and the rule silently never fired.
   it('rejects a time_of_day condition with an unknown timezone (400)', async () => {
     const { statusCode, body } = await createRule(editorCookie, {
@@ -388,6 +404,35 @@ describeIfDb('automation-rules dry-run (never executes the action)', () => {
       .where(and(eq(automationRuns.ruleId, id), eq(automationRuns.status, 'no_match')));
     expect(runs.length).toBe(1);
     expect(runs[0]?.dryRun).toBe(true);
+  });
+
+  // A rule stored with a display name before layer ids were required (#260) is skipped by the
+  // engine; the dry run must say "invalid action", not "no match".
+  it('answers a stored action that no longer parses with 400 invalid_action and records no run (#260)', async () => {
+    const { body } = await createRule(editorCookie);
+    const id = body.id as string;
+    await h.db
+      .update(automationRules)
+      .set({
+        actionType: 'rcon_command',
+        action: { command: 'AdminSetNextLayer', args: ['Narva RAAS v1'] },
+      })
+      .where(eq(automationRules.id, id));
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/automation-rules/${id}/dry-run`,
+      headers: { cookie: editorCookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({ sample: { chat_message: 'well hello there' } }),
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({
+      error: 'invalid_action',
+      detail: expect.stringContaining('Squad layer id'),
+    });
+    const runs = await h.db.select().from(automationRuns).where(eq(automationRuns.ruleId, id));
+    expect(runs).toHaveLength(0);
   });
 
   it('rejects dry-run for a viewer (403)', async () => {

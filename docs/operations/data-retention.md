@@ -43,6 +43,7 @@ These tables grow for the life of the installation. Each is either a record the 
 | `config_versions` | Append-only history of every written config file | every config write, and every changed file in an external server's config snapshot push (an unchanged push stores nothing) |
 | `moderation_actions`, `player_notes`, `player_reports` | Moderation record | moderator activity |
 | `player_name_history`, `player_ip_history`, `player_daily_presence`, `server_daily_stats`, per-player weapon, vehicle and kit statistics | Deduplicated or aggregated per player, bounded by the number of players | distinct players |
+| `server_queue_daily` | One row per server per UTC day (primary key `server_id, day`: a counter updated in place by every RCON poll, never appended); no pruner, removed with the server row. About 365 rows per server per year | calendar days a server is polled |
 | `player_api_tokens` | Revoked tokens are kept for the audit foreign key; the list endpoint returns the 50 newest revoked | token churn |
 | `remote_list_tokens` | Revoked tokens are kept for the audit trail | tokens an operator creates |
 | `config_snapshot_tokens` | Revoked tokens are kept for the audit trail; removed with the server row | tokens an operator creates for an external server |

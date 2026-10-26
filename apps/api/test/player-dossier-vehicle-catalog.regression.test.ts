@@ -14,6 +14,8 @@ import {
 /**
  * Regression for #171: the parser stores the engine class name (`BP_BMP1_INS`), the catalog holds
  * `BMP1`; a plain equality join lost the Russian name, the class and the icon of every real vehicle.
+ * The class names are blueprints of Squad build 26005399. Rows stored before the blueprint table
+ * (one row per class) and rows stored under the catalog id since then are one vehicle in the dossier.
  */
 
 const OWNER_STEAM_ID = 76561198295000000n + BigInt(Date.now() % 1_000_000_000);
@@ -24,6 +26,7 @@ interface VehicleRow {
   name_ru: string | null;
   vehicle_class: string | null;
   unlocalized: boolean;
+  kills: number;
 }
 
 interface VehicleKillRow {
@@ -32,6 +35,7 @@ interface VehicleKillRow {
   name_ru: string | null;
   vehicle_class: string | null;
   unlocalized: boolean;
+  destroyed_count: number;
 }
 
 describeIfDb('dossier vehicles resolve real engine class names to the catalog (#171)', () => {
@@ -57,12 +61,20 @@ describeIfDb('dossier vehicles resolve real engine class names to the catalog (#
     playerId = await seedPlayer(h.db, { name: 'Vehicle Catalog Player' });
     await h.db.insert(playerVehicleStats).values([
       { playerId, vehicleAssetId: 'BP_BMP1_INS', kills: 6, damage: null },
+      { playerId, vehicleAssetId: 'BP_BMP1_MIL', kills: 2, damage: '10' },
+      { playerId, vehicleAssetId: 'BMP1', kills: 1, damage: '5' },
       { playerId, vehicleAssetId: 'BP_MTLB_VMK_MIL', kills: 4, damage: null },
-      { playerId, vehicleAssetId: 'BP_RHIB_Logistics', kills: 3, damage: null },
+      { playerId, vehicleAssetId: 'BP_BFV_Woodland', kills: 3, damage: null },
+      { playerId, vehicleAssetId: 'BP_Ural_375_Logi_MIL', kills: 3, damage: null },
+      { playerId, vehicleAssetId: 'BP_BMP1_INS_ZU23', kills: 3, damage: null },
       { playerId, vehicleAssetId: 'BMP2', kills: 2, damage: null },
+      { playerId, vehicleAssetId: 'BP_M1A2_Turret_Woodland', kills: 2, damage: null },
+      { playerId, vehicleAssetId: 'BP_M1A2_Loaders_Turret', kills: 1, damage: null },
     ]);
     await h.db.insert(playerVehicleKills).values([
       { playerId, victimVehicleAssetId: 'BP_BTR80_RUS', weapon: 'BP_RPG7', destroyedCount: 5 },
+      { playerId, victimVehicleAssetId: 'BP_BTR80_INS', weapon: 'BP_RPG7', destroyedCount: 2 },
+      { playerId, victimVehicleAssetId: 'BTR80', weapon: 'BP_AT4', destroyedCount: 1 },
       { playerId, victimVehicleAssetId: 'BP_M1A1_USMC', weapon: 'BP_AT4', destroyedCount: 1 },
     ]);
   });
@@ -85,27 +97,77 @@ describeIfDb('dossier vehicles resolve real engine class names to the catalog (#
 
   it('gives a class name with a faction suffix its catalog name, class and catalog id', async () => {
     const { vehicles } = await dossier();
-    const bmp1 = vehicles.find((v) => v.vehicle_asset_id === 'BP_BMP1_INS');
 
-    expect(bmp1).toMatchObject({
+    expect(vehicles.find((v) => v.vehicle_asset_id === 'BMP1')).toMatchObject({
       catalog_asset_id: 'BMP1',
       unlocalized: false,
       vehicle_class: 'IFV',
+      name_ru: expect.any(String),
     });
-    expect(bmp1?.name_ru).toEqual(expect.any(String));
-    expect(vehicles.find((v) => v.vehicle_asset_id === 'BP_MTLB_VMK_MIL')).toMatchObject({
+    expect(vehicles.find((v) => v.vehicle_asset_id === 'MTLB_VMK')).toMatchObject({
       catalog_asset_id: 'MTLB_VMK',
       unlocalized: false,
     });
   });
 
-  it('resolves the vehicle a player destroyed', async () => {
-    const { vehicle_kills: kills } = await dossier();
+  it('resolves a vehicle whose class name does not start with its catalog id', async () => {
+    const { vehicles } = await dossier();
 
-    expect(kills.find((v) => v.victim_vehicle_asset_id === 'BP_BTR80_RUS')).toMatchObject({
-      catalog_asset_id: 'BTR80',
+    expect(vehicles.find((v) => v.vehicle_asset_id === 'M2A3')).toMatchObject({
+      catalog_asset_id: 'M2A3',
+      vehicle_class: 'IFV',
       unlocalized: false,
     });
+    expect(vehicles.find((v) => v.vehicle_asset_id === 'Ural375')).toMatchObject({
+      catalog_asset_id: 'Ural375',
+      vehicle_class: 'Logi',
+      unlocalized: false,
+    });
+  });
+
+  it('credits a gunner of a turret pawn to the hull, and leaves a turret outside the table alone', async () => {
+    const { vehicles } = await dossier();
+
+    expect(vehicles.filter((v) => v.catalog_asset_id === 'M1A2')).toEqual([
+      expect.objectContaining({ vehicle_asset_id: 'M1A2', kills: 2, vehicle_class: 'MBT' }),
+    ]);
+    expect(vehicles.find((v) => v.vehicle_asset_id === 'BP_M1A2_Loaders_Turret')).toMatchObject({
+      catalog_asset_id: null,
+      unlocalized: true,
+      kills: 1,
+    });
+  });
+
+  it('shows the skins, factions and legacy rows of one vehicle as one row', async () => {
+    const { vehicles, vehicle_kills: kills } = await dossier();
+
+    expect(vehicles.filter((v) => v.catalog_asset_id === 'BMP1')).toEqual([
+      expect.objectContaining({ vehicle_asset_id: 'BMP1', kills: 9, damage: 15 }),
+    ]);
+    expect(kills.filter((v) => v.catalog_asset_id === 'BTR80')).toEqual([
+      expect.objectContaining({
+        victim_vehicle_asset_id: 'BTR80',
+        weapon: 'BP_RPG7',
+        destroyed_count: 7,
+      }),
+      expect.objectContaining({
+        victim_vehicle_asset_id: 'BTR80',
+        weapon: 'BP_AT4',
+        destroyed_count: 1,
+      }),
+    ]);
+  });
+
+  it('lists the rows by kills, highest first, after merging', async () => {
+    const { vehicles, vehicle_kills: kills } = await dossier();
+
+    expect(vehicles.map((v) => v.kills)).toEqual(
+      [...vehicles.map((v) => v.kills)].sort((a, b) => b - a),
+    );
+    expect(kills.map((v) => v.destroyed_count)).toEqual(
+      [...kills.map((v) => v.destroyed_count)].sort((a, b) => b - a),
+    );
+    expect(vehicles[0]).toMatchObject({ vehicle_asset_id: 'BMP1' });
   });
 
   it('keeps the exact catalog id working as before', async () => {
@@ -117,7 +179,7 @@ describeIfDb('dossier vehicles resolve real engine class names to the catalog (#
     });
   });
 
-  it('leaves a vehicle the catalog does not know, and a logistics variant, uncatalogued', async () => {
+  it('leaves a vehicle the catalog does not know, and another role on the same hull, uncatalogued', async () => {
     const { vehicles, vehicle_kills: kills } = await dossier();
 
     expect(kills.find((v) => v.victim_vehicle_asset_id === 'BP_M1A1_USMC')).toMatchObject({
@@ -126,7 +188,7 @@ describeIfDb('dossier vehicles resolve real engine class names to the catalog (#
       vehicle_class: null,
       unlocalized: true,
     });
-    expect(vehicles.find((v) => v.vehicle_asset_id === 'BP_RHIB_Logistics')).toMatchObject({
+    expect(vehicles.find((v) => v.vehicle_asset_id === 'BP_BMP1_INS_ZU23')).toMatchObject({
       catalog_asset_id: null,
       unlocalized: true,
     });

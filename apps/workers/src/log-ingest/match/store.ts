@@ -1,6 +1,6 @@
 import { type DatabaseClient, matches } from '@squad/db';
 import { parseRconStatusCache, rconStatusKey } from '@squad/shared-types';
-import { and, desc, eq, isNull, lt, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lt, lte, min, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import {
   deriveGameMode,
@@ -24,6 +24,16 @@ export interface OpenMatchParams {
   seedThreshold: number;
 }
 
+/**
+ * Inserts the row of a round that started at `params.startedAt`. A round older than one the server
+ * already has is a replay (every re-attach re-reads the last lines of the log): it is stored
+ * already closed, at the start of the next known round, because the database allows one open round
+ * per server and the live one is the newer. A row with the same start is left alone.
+ *
+ * @param db - panel database
+ * @param params - the round to store
+ * @returns the new row's id and whether a row was inserted (`false` when the start already exists)
+ */
 export async function openMatch(
   db: DatabaseClient,
   params: OpenMatchParams,
@@ -35,6 +45,13 @@ export async function openMatch(
     onlineCount: params.onlineCount,
     seedThreshold: params.seedThreshold,
   });
+  const startedAt = new Date(params.startedAt);
+
+  const [successor] = await db
+    .select({ startedAt: min(matches.startedAt) })
+    .from(matches)
+    .where(and(eq(matches.serverId, params.serverId), gt(matches.startedAt, startedAt)));
+  const endedAt = successor?.startedAt ?? null;
 
   const rows = await db
     .insert(matches)
@@ -45,7 +62,14 @@ export async function openMatch(
       map,
       gameMode,
       isSeed,
-      startedAt: new Date(params.startedAt),
+      startedAt,
+      ...(endedAt
+        ? {
+            endedAt,
+            endReason: 'server_restarted',
+            durationSeconds: Math.floor((endedAt.getTime() - startedAt.getTime()) / 1000),
+          }
+        : {}),
     })
     .onConflictDoNothing({ target: [matches.serverId, matches.startedAt] })
     .returning({ id: matches.id });

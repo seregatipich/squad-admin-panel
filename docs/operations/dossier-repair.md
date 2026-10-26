@@ -77,6 +77,17 @@ docker compose exec -T postgres psql -U admin -d admin -c \
    - spot-check one player: the sum of `kills` over their `player_weapon_stats` rows equals the number of their `death` events that are neither teamkills nor suicides;
    - the next nightly guard run emits no `dossier_reconcile.drift_detected` event.
 
+## Vehicle ids after the blueprint table
+
+Since #171 the vehicle aggregates are keyed by the catalog id when the engine class is in the blueprint table (`BP_BTR80_RUS` and `BP_BTR80_RUS_Desert` are one `BTR80` row); before, every class was its own row. Events folded after the deploy use the new keys, rows folded before keep the class name, and `reconcileDossierAggregates` expects the new keys. Until the rows are re-keyed:
+
+- the dossier shows both kinds of row as one vehicle, because the API resolves and sums them;
+- the nightly guard (48 h window) reports `vehicleStats` and `vehicleKills` drift for players who used a vehicle in the last 48 hours before the deploy. Windowed detection only compares events newer than the window, so the drift disappears two days after the deploy even without a repair.
+
+The backfill is the retained-only repair above: `pnpm db:dossier-reconcile --repair --retained-only`. It re-keys the vehicle rows of the players whose whole history is still in `combat_events` (it rebuilds their rows from the events, which keep the class as logged), leaves the rows of every other player as they are (their events are gone, so only the stored rows remember them, and the API resolves their class names), and is idempotent: a second run reports `"total": 0` and rewrites nothing. The same back-up, dry run and verification steps apply. The full repair re-keys every player but lowers the totals of players whose events are gone, so use it only after the partition check shows nothing was dropped.
+
+If the game adds a vehicle, extend the table with `scripts/client-assets/vehicle_blueprints.py` ([rules](../components/web/game-assets.md#vehicle-ids-and-vehicle_catalog)); rows already stored under the class name are re-keyed by the same repair.
+
 ## Rollback
 
 Restore the dump taken in step 1. The tables are replaced as a whole, so stop log-ingest first (`docker compose stop worker-log-ingest`) and start it again afterwards; events it folds in between the dump and the restore are lost from the aggregates and are recovered by a dry run followed by a `--retained-only` repair:
@@ -89,6 +100,8 @@ docker compose exec -T postgres pg_restore -U admin -d admin --clean --if-exists
 ### After rolling the release back
 
 The rebuilt aggregates follow the rules of the release that ran the repair. If the release is rolled back to one before #271, new `damage` events fold team damage and self-inflicted damage into `shots_events`, `damage` and the vehicle damage again, and the full drift check (`pnpm db:dossier-reconcile`, run by the previous release's code or by this one) reports those players as drift. That is expected, not a failure of the repair: repeat the dry run, and repair again once the release is forward again. Kills and teamkills are not affected, they never counted `damage` rows.
+
+The same holds for a rollback past the blueprint table (#171): rows stored under a catalog id (`BTR80`) are exact catalog ids for the previous release too, so its dossier still shows them, but its reconcile expects the class names and reports them as drift. Repeat the dry run and the repair once the release is forward again.
 
 ## Related
 
