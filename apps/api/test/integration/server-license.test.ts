@@ -3,14 +3,17 @@
 // only ever see a masked copy, the server API exposes license *state* (never
 // the key), and `restart_required` derives from container start time vs
 // license_updated_at (License.cfg is requires_restart — no reload is fired).
+
+import { configFileLockName } from '@squad/db';
 import { configVersions, serverCredentials } from '@squad/db/schema';
 import { PANEL_CONFIGS_ROOT } from '@squad/shared-config';
 import { rconCommandStream } from '@squad/shared-types';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { encrypt, serialize } from '../../src/lib/crypto.js';
 import { syncLicenseCfg } from '../../src/lib/license-cfg.js';
+import { raceAgainstOpenTransaction } from '../helpers/row-lock.js';
 import {
   assertAuditRow,
   buildIntegrationApp,
@@ -272,5 +275,25 @@ describeIfDb('server license (SRV-6 #45)', () => {
 
     await expect(syncLicenseCfg(h.app, serverId, null, null)).rejects.toThrow('control character');
     expect(h.bridge.files.get(licensePath)?.toString('utf-8')).toBe(before);
+  });
+
+  it('syncLicenseCfg waits for the License.cfg file lock before it writes (#217 L6)', async () => {
+    await h.db
+      .update(serverCredentials)
+      .set({ licenseId: null, licenseKeyEncrypted: null })
+      .where(eq(serverCredentials.serverId, serverId));
+    h.bridge.files.delete(licensePath);
+
+    await raceAgainstOpenTransaction(
+      h.url,
+      async (tx) => {
+        await tx.execute(
+          sql`SELECT pg_advisory_xact_lock(hashtextextended(${configFileLockName(serverId, 'License.cfg')}, 0))`,
+        );
+      },
+      () => syncLicenseCfg(h.app, serverId, null, null),
+    );
+
+    expect(h.bridge.files.get(licensePath)).toBeDefined();
   });
 });
