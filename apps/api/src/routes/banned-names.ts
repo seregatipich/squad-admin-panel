@@ -5,16 +5,16 @@ import {
   BANNED_NAME_NICK_MAX,
   isBannedNameAction,
   isBannedNameMatchType,
+  isUniqueViolation,
   validateBannedNamePattern,
 } from '@squad/shared-config';
+import { findBannedNameRuleMatchBounded } from '@squad/shared-config/bounded-regex';
 import { and, asc, desc, eq, ilike, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
-import { findBannedNameRuleMatchBounded } from '../lib/banned-name-check.js';
 import { idParam } from '../lib/id-param.js';
-import { isUniqueViolation } from '../lib/pg-errors.js';
 import { requestUser } from '../lib/request-user.js';
 import { containsPattern } from '../lib/sql-like.js';
 

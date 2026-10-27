@@ -12,7 +12,7 @@ Value lists (method names, permission keys, colors, ports, paths) live in the so
 
 ## `bounded-regex.ts`
 
-Subpath `@squad/shared-config/bounded-regex` (Node-only: it imports `node:vm`; also re-exported by the barrel). The one runner for operator-supplied banned-name regexes, used by the API preview (`apps/api/src/lib/banned-name-check.ts`) and by the log-ingest matcher that enforces the rules on connect (`apps/workers/src/log-ingest/banname/matcher.ts`).
+Subpath `@squad/shared-config/bounded-regex` (Node-only: it imports `node:vm`; also re-exported by the barrel). The one runner for operator-supplied banned-name regexes, used by the API preview (`apps/api/src/routes/banned-names.ts`) and by the log-ingest matcher that enforces the rules on connect (`apps/workers/src/log-ingest/banname/matcher.ts`). Both call the one `findBannedNameRuleMatchBounded(rules, nickname, options)` here (exact, then substring, then regex, first match wins; regex rules under the budgets below), so the preview and the enforcement cannot drift. Every rule pattern goes through `normalizeBannedNamePattern` (`banned-names.ts`): trimmed, and a pattern left empty or longer than `BANNED_NAME_PATTERN_MAX` never matches.
 
 - `REGEX_MATCH_TIMEOUT_MS` (50) and `REGEX_TOTAL_BUDGET_MS` (150): the per-rule and the all-rules budget, **in CPU time of the calling thread** (`threadCpuMs()`, from `process.threadCpuUsage()`). A paused or descheduled process does not spend them.
 - `runRegexInSandbox(regex, nickname, timeoutMs)`: `regex.test` in a shared `vm` context whose `timeout` interrupts V8's backtracking; the deadline is wall-clock, and it throws `RegexMatchTimeoutError` when it fires.

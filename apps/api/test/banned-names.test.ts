@@ -12,8 +12,8 @@ import { invalidatePermissionCache } from '../src/lib/rbac.js';
  */
 const ALWAYS_SLOW_PATTERN = '^(always-over-budget)+$';
 
-vi.mock('../src/lib/banned-name-check.js', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../src/lib/banned-name-check.js')>();
+vi.mock('@squad/shared-config/bounded-regex', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@squad/shared-config/bounded-regex')>();
   type Rules = Parameters<typeof original.findBannedNameRuleMatchBounded>[0];
   return {
     ...original,
