@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { playerDiscordLinks } from '@squad/db/schema';
+import { isUniqueViolation } from '@squad/shared-config';
 import { eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -13,7 +14,6 @@ import {
   exchangeCode,
   fetchDiscordUser,
 } from '../lib/discord-oauth.js';
-import { isUniqueViolation } from '../lib/pg-errors.js';
 import { requestUser } from '../lib/request-user.js';
 import { HOST_COOKIE_ATTRIBUTES } from '../plugins/auth.js';
 

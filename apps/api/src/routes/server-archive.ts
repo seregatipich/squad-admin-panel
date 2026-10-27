@@ -6,7 +6,7 @@ import {
   serverSettings,
   servers,
 } from '@squad/db/schema';
-import { PANEL_CONFIGS_ROOT } from '@squad/shared-config';
+import { PANEL_CONFIGS_ROOT, uniqueViolationConstraint } from '@squad/shared-config';
 import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -15,7 +15,6 @@ import { z } from 'zod';
 import { maskConfigSecrets } from '../lib/config-secrets.js';
 import { encrypt, serialize } from '../lib/crypto.js';
 import { idParam } from '../lib/id-param.js';
-import { uniqueViolationConstraint } from '../lib/pg-errors.js';
 import { requestUser } from '../lib/request-user.js';
 import { hasContainerPortConflict } from '../lib/server-ports.js';
 import { deletionBackupRows, restoreConfigsFromArchive } from '../lib/server-restore.js';

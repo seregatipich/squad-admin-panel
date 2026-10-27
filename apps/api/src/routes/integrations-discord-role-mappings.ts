@@ -1,4 +1,5 @@
 import { type DiscordRoleMappingRow, discordRoleMappings, roles } from '@squad/db/schema';
+import { hasPgErrorCode, PG_UNIQUE_VIOLATION } from '@squad/shared-config';
 import { asc, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -6,7 +7,6 @@ import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { publishDiscordRoleSync, readDiscordRoleSyncStatus } from '../lib/discord-role-sync.js';
 import { idParam } from '../lib/id-param.js';
-import { hasPgErrorCode, PG_UNIQUE_VIOLATION } from '../lib/pg-errors.js';
 
 const INTEGRATION_PERMISSION = 'integration:manage' as const;
 
