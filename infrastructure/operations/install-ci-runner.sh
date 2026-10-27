@@ -37,13 +37,16 @@
 # give them their own --cpus/--memory limits.
 #
 # The stand owner's own sessions (agent sessions and the tests they run in
-# worktrees) are the other large memory user and had no limit: the script caps
-# the owner's user-<uid>.slice at OWNER_MEMORY_MAX (default 8G, reclaim from
-# OWNER_MEMORY_HIGH, default 7G) with at most OWNER_SWAP_MAX (default 2G)
-# of swap, so a runaway session is OOM-killed inside its own slice instead of
-# pushing the host into swap thrash. 5500M/6G/1G (2026-10-25) kept parallel
-# agent sessions stalled on reclaim a quarter of the time while the host still
-# had 3 GB available (2026-10-27).
+# worktrees) are the other large resource user. The script bounds the T3 agent
+# slice of the owner's systemd user manager (app-t3code-agents.slice, a drop-in
+# below ~/.config/systemd/user) at OWNER_CPU_QUOTA (default 400%), OWNER_MEMORY_MAX
+# (default 8G, reclaim from OWNER_MEMORY_HIGH, default 7G) and at most
+# OWNER_SWAP_MAX (default 2G) of swap, so a runaway session is OOM-killed inside
+# its own slice instead of pushing the host into swap thrash. The cap must not sit
+# on user-<uid>.slice: the T3 server (t3code.service) lives there too and was
+# throttled together with the sessions (2026-10-27); a drop-in of that kind from an
+# earlier release is removed. 5500M/6G/1G (2026-10-25) kept parallel agent sessions
+# stalled on reclaim a quarter of the time while the host still had 3 GB available.
 set -euo pipefail
 
 REPO="${RUNNER_REPO:-seregatipich/squad-admin-panel}"
@@ -54,6 +57,7 @@ CPU_QUOTA="${RUNNER_CPU_QUOTA:-500%}"
 MEMORY_HIGH="${RUNNER_MEMORY_HIGH:-5G}"
 MEMORY_MAX="${RUNNER_MEMORY_MAX:-7G}"
 MEMORY_LOW="${RUNNER_MEMORY_LOW:-1G}"
+OWNER_CPU_QUOTA="${OWNER_CPU_QUOTA:-400%}"
 OWNER_MEMORY_HIGH="${OWNER_MEMORY_HIGH:-7G}"
 OWNER_MEMORY_MAX="${OWNER_MEMORY_MAX:-8G}"
 OWNER_SWAP_MAX="${OWNER_SWAP_MAX:-2G}"
@@ -133,17 +137,25 @@ MemoryLow=$MEMORY_LOW
 MemoryHigh=$MEMORY_HIGH
 MemoryMax=$MEMORY_MAX
 EOF
-owner_slice="user-$(id -u).slice"
-echo "==> Capping the stand owner's $owner_slice (MemoryHigh=$OWNER_MEMORY_HIGH, MemoryMax=$OWNER_MEMORY_MAX, MemorySwapMax=$OWNER_SWAP_MAX)"
-sudo mkdir -p "/etc/systemd/system/$owner_slice.d"
-sudo tee "/etc/systemd/system/$owner_slice.d/50-memory-cap.conf" >/dev/null <<EOF
-# Agent sessions and their local test runs: cap them so they are OOM-killed
-# inside this slice instead of pushing the whole host into swap thrash (#244).
+agents_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/app-t3code-agents.slice.d"
+echo "==> Bounding the stand owner's T3 agent slice (CPUQuota=$OWNER_CPU_QUOTA, MemoryHigh=$OWNER_MEMORY_HIGH, MemoryMax=$OWNER_MEMORY_MAX, MemorySwapMax=$OWNER_SWAP_MAX)"
+mkdir -p "$agents_dir"
+cat >"$agents_dir/50-cpu.conf" <<EOF
+# Every t3code agent session and the tests, builds and tools it starts share this CPU budget,
+# so a wave of sessions leaves cores for ssh, the CI runners and docker (#244).
+[Slice]
+CPUQuota=$OWNER_CPU_QUOTA
+EOF
+cat >"$agents_dir/60-memory.conf" <<EOF
+# Cap memory here, not on user-<uid>.slice, so the T3 server is never reclaimed or throttled
+# together with a wave of tsc/vitest runs (#244).
 [Slice]
 MemoryHigh=$OWNER_MEMORY_HIGH
 MemoryMax=$OWNER_MEMORY_MAX
 MemorySwapMax=$OWNER_SWAP_MAX
 EOF
+sudo rm -f "/etc/systemd/system/user-$(id -u).slice.d/50-memory-cap.conf"
+systemctl --user daemon-reload || true
 sudo tee "/etc/systemd/system/$unit" >/dev/null <<EOF
 [Unit]
 Description=GitHub Actions runner $name ($REPO)
