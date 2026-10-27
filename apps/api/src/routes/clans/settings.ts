@@ -1,6 +1,10 @@
 import type { ClanRow } from '@squad/db/schema';
 import { clanMembers, clans } from '@squad/db/schema';
-import { isAdminsCfgSingleLineText } from '@squad/shared-config';
+import {
+  isAdminsCfgSingleLineText,
+  PG_CHECK_VIOLATION,
+  pgErrorDetails,
+} from '@squad/shared-config';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -8,7 +12,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../../lib/admins-cfg-sync.js';
 import { clanAccess } from '../../lib/clans/access.js';
-import { clanIdParams, clanSnapshot, pgError, toClanDto } from '../../lib/clans/common.js';
+import { clanIdParams, clanSnapshot, toClanDto } from '../../lib/clans/common.js';
 import { auditRequestInTransaction } from '../../lib/request-audit.js';
 import { requestUser } from '../../lib/request-user.js';
 
@@ -108,7 +112,7 @@ const clanSettingsRoutes: FastifyPluginAsync = async (app) => {
           return row;
         });
       } catch (err) {
-        const { code, constraint } = pgError(err);
+        const { code, constraint } = pgErrorDetails(err);
         if (code === '23505') {
           reply.code(409);
           return {
@@ -166,14 +170,15 @@ const clanSettingsRoutes: FastifyPluginAsync = async (app) => {
           return row;
         });
       } catch (err) {
-        const { code, constraint } = pgError(err);
+        const { code, constraint } = pgErrorDetails(err);
         if (code === '23505') {
           reply.code(409);
           return {
             error: constraint === 'clans_name_active_key' ? 'clan_name_taken' : 'clan_tag_taken',
           };
         }
-        if (code === '23514') return reply.code(409).send({ error: 'priority_capacity_exceeded' });
+        if (code === PG_CHECK_VIOLATION)
+          return reply.code(409).send({ error: 'priority_capacity_exceeded' });
         if (code === '23503') return reply.code(400).send({ error: 'invalid_primary_server' });
         throw err;
       }

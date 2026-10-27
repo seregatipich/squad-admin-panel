@@ -1,5 +1,10 @@
 import { type DiscordWebhookRow, discordMessageTemplates, discordWebhooks } from '@squad/db/schema';
-import { defaultDiscordTemplate, renderDiscordTemplate } from '@squad/shared-config';
+import {
+  defaultDiscordTemplate,
+  hasPgErrorCode,
+  PG_FOREIGN_KEY_VIOLATION,
+  renderDiscordTemplate,
+} from '@squad/shared-config';
 import { asc, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -10,7 +15,6 @@ import { isDiscordWebhookUrl, maskWebhookUrl } from '../../lib/discord.js';
 import { idParam } from '../../lib/id-param.js';
 import { eventTypeSchema, INTEGRATION_PERMISSION } from '../../lib/integrations-discord/common.js';
 import { storedTemplate } from '../../lib/integrations-discord/templates.js';
-import { hasPgErrorCode, PG_FOREIGN_KEY_VIOLATION } from '../../lib/pg-errors.js';
 
 const channelLabelSchema = z.string().trim().max(100);
 

@@ -1,5 +1,10 @@
 import { type AutomationRuleRow, automationRules, automationRuns, servers } from '@squad/db/schema';
-import type { PermissionKey, SquadPermissionKey } from '@squad/shared-config';
+import {
+  hasPgErrorCode,
+  type PermissionKey,
+  PG_FOREIGN_KEY_VIOLATION,
+  type SquadPermissionKey,
+} from '@squad/shared-config';
 import {
   AUTOMATION_ACTION_TYPES,
   AUTOMATION_CONDITION_TYPES,
@@ -186,9 +191,7 @@ function missingActionRights(
 
 /** True for a Postgres foreign-key violation (SQLSTATE 23503), bare or drizzle-wrapped. */
 function isForeignKeyViolation(err: unknown): boolean {
-  const code =
-    (err as { code?: string }).code ?? (err as { cause?: { code?: string } }).cause?.code;
-  return code === '23503';
+  return hasPgErrorCode(err, PG_FOREIGN_KEY_VIOLATION);
 }
 
 const automationRulesRoutes: FastifyPluginAsync = async (app) => {

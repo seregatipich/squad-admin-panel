@@ -9,7 +9,7 @@ import {
   playerNameHistory,
   players,
 } from '@squad/db';
-import { normalizePlayerName } from '@squad/shared-config';
+import { isUniqueViolation, normalizePlayerName } from '@squad/shared-config';
 import { eq } from 'drizzle-orm';
 import { v5 as uuidv5 } from 'uuid';
 import {
@@ -24,7 +24,7 @@ import {
   type VehicleEventKind,
   type VehicleRecordCommand,
 } from '../parser/combat.js';
-import { createPlayerWithHistory, isUniqueViolation } from '../player-identity/create-player.js';
+import { createPlayerWithHistory } from '../player-identity/create-player.js';
 import { type IdentityMatch, resolveByIdentity } from '../player-identity/resolve.js';
 import { CombatLookups } from './lookups.js';
 

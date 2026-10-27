@@ -1,12 +1,15 @@
 import type { DatabaseClient } from '@squad/db';
 import { players, rolePermissions, roleSquadPermissions, roles } from '@squad/db/schema';
 import {
+  hasPgErrorCode,
   isAdminsCfgSafeRoleName,
   isPermissionKey,
   isRoleColor,
   isSquadPermissionKey,
   PERMISSION_KEYS,
+  PG_FOREIGN_KEY_VIOLATION,
   SQUAD_PERMISSIONS,
+  uniqueViolationConstraint,
 } from '@squad/shared-config';
 import { eq, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
@@ -15,7 +18,6 @@ import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
 import { idParam } from '../lib/id-param.js';
-import { uniqueViolationConstraint } from '../lib/pg-errors.js';
 import {
   buildRolePermissionContext,
   invalidateAllPermissionCaches,
@@ -667,10 +669,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         // A role still referenced through an ON DELETE RESTRICT foreign key
         // (a retired VIP tier row until #254 drops that table) maps to a clean
         // 409, never a 500; the transaction rolls the holders' clear back.
-        if (
-          (err as { code?: string }).code === '23503' ||
-          (err as { cause?: { code?: string } }).cause?.code === '23503'
-        ) {
+        if (hasPgErrorCode(err, PG_FOREIGN_KEY_VIOLATION)) {
           return reply.code(409).send({ error: 'role_in_use' });
         }
         throw err;
