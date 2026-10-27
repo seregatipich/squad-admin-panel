@@ -4,6 +4,7 @@ import {
   RCON_COMMAND_DEADLINE_FIELD,
   RCON_COMMAND_EXPIRED_ERROR,
   RCON_COMMAND_GROUP,
+  RCON_COMMAND_SOURCE_FIELD,
   RCON_LAYER_ID_PATTERN,
   RCON_STALE_ERROR,
   type RconCommandRequest,
@@ -19,6 +20,8 @@ import {
 } from '@squad/shared-types';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
+import type { ExecMeta } from './client.js';
+import type { JournalSink } from './journal.js';
 
 const RESULT_TTL_SECONDS = 120;
 const DEFAULT_BLOCK_MS = 500;
@@ -49,7 +52,14 @@ export interface RconCommandQueueOptions {
   redis: Redis;
   log: Logger;
   serverId: string;
-  execute: (command: string) => Promise<string>;
+  /** Runs the built command line; `meta` names the request, source and actor for the journal. */
+  execute: (command: string, meta: ExecMeta) => Promise<string>;
+  /**
+   * The RCON command journal (#185). The queue reports what only it knows: a command it declines
+   * before the wire (`stale`, `expired`, `duplicate`, `invalid_request`) as one `refused` event.
+   * What happens on the wire is reported by the client behind `execute`.
+   */
+  journal?: JournalSink | undefined;
   blockMs?: number;
   count?: number;
   consumerName?: string;
@@ -275,7 +285,12 @@ export class RconCommandQueue {
     // the API as soon as it reads it, so it only protects the seconds before a
     // caller stops polling; the long-TTL done marker also catches an
     // XAUTOCLAIM redelivery or a retry reusing the request id long afterwards.
+    const source = getField(kv, RCON_COMMAND_SOURCE_FIELD) ?? 'legacy';
+    const actorPlayerId = actorPlayerIdOf(request);
+    const refuse = (reason: string, command: string | null = null): void =>
+      this.journalRefusal({ reason, command, requestId, source, actorPlayerId, commandName });
     if (requestId && ((await this.resultExists(requestId)) || (await this.doneExists(requestId)))) {
+      refuse('duplicate');
       await this.opts.redis.xack(streamName, RCON_COMMAND_GROUP, streamId);
       return;
     }
@@ -297,6 +312,7 @@ export class RconCommandQueue {
         });
         this.reportNotSent(requestId, commandName, 'stale');
       }
+      refuse('stale');
       await this.opts.redis.xack(streamName, RCON_COMMAND_GROUP, streamId);
       return;
     }
@@ -321,6 +337,7 @@ export class RconCommandQueue {
         });
         this.reportNotSent(requestId, commandName, 'expired');
       }
+      refuse('expired');
       await this.opts.redis.xack(streamName, RCON_COMMAND_GROUP, streamId);
       return;
     }
@@ -330,13 +347,15 @@ export class RconCommandQueue {
     // result write then cannot replay a ban/kick/map change on XAUTOCLAIM
     // redelivery; the producer has already timed out and reported that.
     if (requestId && !(await this.claimRequest(requestId))) {
+      refuse('duplicate');
       await this.opts.redis.xack(streamName, RCON_COMMAND_GROUP, streamId);
       return;
     }
     let result: RconCommandResult;
+    let command: string | null = null;
     try {
-      const command = buildOperatorCommand(request);
-      const response = await this.opts.execute(command);
+      command = buildOperatorCommand(request);
+      const response = await this.opts.execute(command, { requestId, source, actorPlayerId });
       result = {
         ok: true,
         server_id: this.opts.serverId,
@@ -347,6 +366,7 @@ export class RconCommandQueue {
         duration_ms: this.now() - startedAt,
       };
     } catch (err) {
+      if (command === null) refuse('invalid_request');
       result = {
         ok: false,
         server_id: this.opts.serverId,
@@ -393,6 +413,27 @@ export class RconCommandQueue {
     if (Number.isFinite(enqueuedAtMs)) return this.now() - enqueuedAtMs;
     const idMs = Number(streamId.split('-')[0]);
     return Number.isFinite(idMs) ? this.now() - idMs : 0;
+  }
+
+  private journalRefusal(info: {
+    reason: string;
+    command: string | null;
+    requestId: string | null;
+    source: string;
+    actorPlayerId: string | null;
+    commandName: RconQueueCommandName | null;
+  }): void {
+    void this.opts
+      .journal?.({
+        phase: 'refused',
+        command: info.command,
+        verb: info.commandName,
+        requestId: info.requestId,
+        source: info.source,
+        actorPlayerId: info.actorPlayerId,
+        reason: info.reason,
+      })
+      .catch(() => undefined);
   }
 
   private reportNotSent(
@@ -603,6 +644,11 @@ function requestIdOf(value: unknown): string | null {
   if (!isRecord(value)) return null;
   const requestId = value.request_id;
   return typeof requestId === 'string' && requestId.length > 0 ? requestId : null;
+}
+
+function actorPlayerIdOf(value: unknown): string | null {
+  if (!isRecord(value)) return null;
+  return typeof value.actor_player_id === 'string' ? value.actor_player_id : null;
 }
 
 function commandNameOf(value: unknown): RconQueueCommandName | null {

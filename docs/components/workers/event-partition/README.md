@@ -8,6 +8,7 @@ Keeps time-partitioned Postgres tables supplied with partitions ahead of incomin
 |---|---|---|---|
 | `events` | monthly, `events_YYYY_MM`, `events_default` | current month + 3 ahead (`MONTHS_AHEAD`) | 24 months (`EVENTS_RETENTION_MONTHS`) |
 | `diagnostic_events` | daily, `diagnostic_events_YYYYMMDD`, no DEFAULT | `[-1, 0, +1, +2]` days from today | 1 day = 24 h (`DIAGNOSTIC_EVENTS_RETENTION_DAYS`; anything sorting before the cutoff day is dropped) |
+| `rcon_command_journal` | daily, `rcon_command_journal_YYYYMMDD`, no DEFAULT | `[-1, 0, +1, +2]` days from today | 90 days (`RCON_COMMAND_JOURNAL_RETENTION_DAYS`); append-only table, so retention is a partition drop |
 | `player_sessions` | monthly, `player_sessions_default` | current month + 3 ahead | opt-in, `PLAYER_SESSIONS_RETENTION_MONTHS` (default: none) |
 | `chat_messages`, `combat_events` | monthly, each with `<name>_default` | current month + 3 ahead | opt-in, `CHAT_MESSAGES_RETENTION_MONTHS` / `COMBAT_EVENTS_RETENTION_MONTHS` (default: none) |
 

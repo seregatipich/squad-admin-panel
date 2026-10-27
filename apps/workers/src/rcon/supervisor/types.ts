@@ -1,9 +1,10 @@
 import type { ChatFlagDetector, PlayerIdCache } from '@squad/chat-ingest';
 import type { DatabaseClient } from '@squad/db';
 import type { Diag } from '@squad/diag';
-import type { HostCidr } from '@squad/shared-types';
+import type { HostCidr, RconPause } from '@squad/shared-types';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
+import type { RedisJournalWriter } from '../journal.js';
 
 export interface Target {
   serverId: string;
@@ -21,6 +22,11 @@ export interface Target {
   refuseRestrictedAddresses?: boolean;
   /** Private LAN ranges an external host may be in; see `RconClientOptions`. */
   privateHostAllowlist?: readonly HostCidr[] | null;
+  /**
+   * The operator pause in force (#194); the supervisor holds no connection while it lasts. Not part
+   * of the dial parameters: a pause set or lifted never replaces the supervisor.
+   */
+  pause?: RconPause | null;
 }
 
 export interface SupervisorOptions {
@@ -28,6 +34,11 @@ export interface SupervisorOptions {
   redis: Redis;
   log: Logger;
   diag?: Diag;
+  /**
+   * Writer of the RCON command journal (#185); absent when `RCON_COMMAND_JOURNAL=off`, in which
+   * case commands go out unrecorded.
+   */
+  journal?: RedisJournalWriter | undefined;
   pollIntervalMs?: number;
   /**
    * Cadence of the light roster refresh (`ListPlayers` + `ListSquads` only).

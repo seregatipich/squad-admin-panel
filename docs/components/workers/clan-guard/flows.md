@@ -22,13 +22,13 @@
    - **No warn yet:** send `AdminWarn` `[eos_id, message]` and read worker-rcon's result (`dispatchRconCommand`; a warn dropped as stale or while disconnected is re-sent once under `<request_id>#1`). Only when the warn `replied` or may have reached the game (`indeterminate`) insert the `warn` ledger row and the `clan.tag_protection.warn` audit row and count `warned += 1`. A warn that is `not_sent`, `rejected`, still `pending` or failed to enqueue leaves no marker, emits `clan_guard.warn_undelivered` and is sent again next tick.
    - **Warn younger than the grace period:** nothing.
    - **Grace elapsed and role has `panel_access`:** enqueue another `AdminWarn`, `warned += 1`; no ledger or audit row for the repeat.
-   - **Grace elapsed otherwise:** enqueue `AdminKick`. If a `kick` ledger row exists for this session, `kicked += 1` and stop; else insert the `kick` ledger row and `clan.tag_protection.kick` audit row, then `kicked += 1`.
+   - **Grace elapsed otherwise:** send `AdminKick` and read the result the same way. A kick that is `not_sent`, `rejected`, still `pending` or failed to enqueue emits `clan_guard.kick_undelivered`, writes nothing and is sent again next tick. Otherwise, if a `kick` ledger row exists for this session, `kicked += 1` and stop; else insert the `kick` ledger row and `clan.tag_protection.kick` audit row, then `kicked += 1`.
    - Any exception increments `errors`, emits `clan_guard.player_failed`, and the loop continues.
 4. Return `{ skipped, warned, kicked, errors }` (logged at `info` as `clan-guard tick`).
 
 Consequences:
 
-- The first warn is read back; the kick is still fire-and-forget (appended to `rcon:commands:<serverId>`, not read). While the player stays connected `AdminKick` is re-enqueued every tick (and `kicked` incremented), but only the first is recorded.
+- The first warn and every kick are read back (`dispatchRconCommand`). While the player stays connected `AdminKick` is sent every tick (and `kicked` incremented once a kick is delivered), but only the first delivered one is recorded.
 - A panel-access holder is re-warned every tick after the grace period.
 - The first warn's ledger row is the "already warned" marker and starts the grace period, so it is written after the warn is known to have been delivered: a player is never kicked at the end of a grace period for a warning that was dropped. If the ledger insert fails after a delivered warn (counted as an error), the next tick warns again. The audit insert comes last and is not transactional.
 

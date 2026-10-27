@@ -1,4 +1,5 @@
 import { createConnection } from 'node:net';
+import type { RconJournalEvent } from '@squad/shared-types';
 
 const SERVERDATA_AUTH = 3;
 const SERVERDATA_AUTH_RESPONSE = 2;
@@ -52,11 +53,20 @@ function* decodePackets(source: Buffer): Generator<RconPacket, Buffer, undefined
   return b;
 }
 
+/** Longest the write-ahead journal record may hold up the command; see `RconClientOptions.journal`. */
+const JOURNAL_SENT_TIMEOUT_MS = 250;
+
 /**
  * Fire-and-forget RCON command. Opens a fresh TCP socket, sends AUTH,
  * executes one command, closes. Rejects when the socket closes before the reply to the command
  * has been read in full, so a partial or missing reply is never reported as success. Used by the panel API as a direct fallback
  * when worker-rcon is not connected yet.
+ *
+ * This is a second implementation of the protocol that bypasses worker-rcon, so it reports to the
+ * RCON command journal itself (#185) when `journal` is given: a `sent` event right before the
+ * command is written (awaited for at most 250 ms), then `replied`, `timeout` or `socket_closed`,
+ * or a single `refused` event (`connect_failed`, `auth_failed`) when the command was never
+ * written. The caller names `source` (`api:direct:<route>`).
  */
 export async function rconSendOnce(opts: {
   host: string;
@@ -65,7 +75,26 @@ export async function rconSendOnce(opts: {
   command: string;
   connectTimeoutMs?: number;
   commandTimeoutMs?: number;
+  journal?: ((event: RconJournalEvent) => Promise<void>) | undefined;
+  source?: string | undefined;
 }): Promise<string> {
+  // A failing journal is a gap, never a failed command, and never an unhandled rejection.
+  const record = (
+    event: Partial<RconJournalEvent> & Pick<RconJournalEvent, 'phase'>,
+  ): Promise<void> | undefined =>
+    Promise.resolve()
+      .then(() =>
+        opts.journal?.({
+          command: opts.command,
+          requestId: null,
+          source: opts.source ?? 'api:direct',
+          actorPlayerId: null,
+          ...event,
+        }),
+      )
+      .catch(() => undefined);
+  let commandWrittenAt: number | null = null;
+
   const connectTimeout = opts.connectTimeoutMs ?? 3000;
   const commandTimeout = opts.commandTimeoutMs ?? 5000;
 
@@ -79,22 +108,62 @@ export async function rconSendOnce(opts: {
     let done = false;
     const chunks: string[] = [];
 
-    const bail = (err: Error) => {
+    const bail = (err: Error, reason?: string) => {
       if (done) return;
       done = true;
       clearTimeout(connectTimer);
       clearTimeout(cmdTimer);
       sock.destroy();
+      if (commandWrittenAt === null) {
+        void record({
+          phase: 'refused',
+          reason: reason ?? (authed ? 'not_written' : 'connect_failed'),
+        });
+      } else {
+        void record({
+          phase: err.message === 'rcon command timeout' ? 'timeout' : 'socket_closed',
+          durationMs: Date.now() - commandWrittenAt,
+        });
+      }
       reject(err);
     };
 
-    const finish = () => {
+    const finish = (answered = true) => {
       if (done) return;
       done = true;
       clearTimeout(connectTimer);
       clearTimeout(cmdTimer);
       sock.end();
-      resolve(chunks.join(''));
+      const reply = chunks.join('');
+      if (commandWrittenAt === null) {
+        void record({ phase: 'refused', reason: 'not_written' });
+      } else {
+        void record(
+          answered
+            ? { phase: 'replied', reply, durationMs: Date.now() - commandWrittenAt }
+            : { phase: 'socket_closed', durationMs: Date.now() - commandWrittenAt },
+        );
+      }
+      resolve(reply);
+    };
+
+    /** Writes the command after the write-ahead journal record, which never holds it up for long. */
+    const writeCommand = async () => {
+      const sent = opts.journal ? record({ phase: 'sent' }) : undefined;
+      if (sent) {
+        let timer: NodeJS.Timeout | undefined;
+        await Promise.race([
+          sent,
+          new Promise<void>((resolveTimer) => {
+            timer = setTimeout(resolveTimer, JOURNAL_SENT_TIMEOUT_MS);
+          }),
+        ]);
+        clearTimeout(timer);
+      }
+      if (done) return;
+      commandWrittenAt = Date.now();
+      sock.write(encodePacket(cmdId, SERVERDATA_EXECCOMMAND, opts.command));
+      sock.write(encodePacket(probeId, SERVERDATA_EXECCOMMAND, ''));
     };
 
     const connectTimer = setTimeout(() => bail(new Error('rcon connect timeout')), connectTimeout);
@@ -123,10 +192,9 @@ export async function rconSendOnce(opts: {
         if (!authed) {
           if (pkt.type === SERVERDATA_AUTH_RESPONSE && pkt.id === authId) {
             authed = true;
-            sock.write(encodePacket(cmdId, SERVERDATA_EXECCOMMAND, opts.command));
-            sock.write(encodePacket(probeId, SERVERDATA_EXECCOMMAND, ''));
+            void writeCommand();
           } else if (pkt.type === SERVERDATA_AUTH_RESPONSE && pkt.id === -1) {
-            bail(new Error('rcon auth failed'));
+            bail(new Error('rcon auth failed'), 'auth_failed');
             return;
           }
         } else {

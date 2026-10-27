@@ -21,7 +21,7 @@ Check in this order:
 
 - The player's role has `panel_access = true`: re-warned every tick, never kicked, by design.
 - The grace period (`grace_period_seconds`) has not elapsed since the first warn of this session: `SELECT created_at FROM moderation_actions WHERE player_id = '<id>' AND action_type = 'clan_tag_protection' ORDER BY created_at DESC;`.
-- A kick is fire-and-forget (a warn is not, see `clan_guard.warn_undelivered`): check `worker-rcon` is consuming `rcon:commands:<serverId>` (`redis-cli XLEN`); a kick that is appended but not executed shows as `kicked` in the tick log with no effect in game.
+- A kick the game never received or rejected writes no `kick` row and emits `clan_guard.kick_undelivered` each tick (a warn that did not arrive: `clan_guard.warn_undelivered`): check `worker-rcon` is connected and consuming `rcon:commands:<serverId>` (`redis-cli XLEN`). A kick whose result stayed `pending` for the wait is the same; one that may have reached the game (`indeterminate`) is recorded.
 
 ## Warned or kicked repeatedly
 

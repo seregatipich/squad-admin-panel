@@ -54,10 +54,11 @@ export class AdminCommandQueue {
           })
           .catch(() => undefined);
       },
-      execute: async (command) => {
+      journal: this.opts.journal?.sinkFor(this.target.serverId, this.target.password),
+      execute: async (command, meta) => {
         const client = this.getClient();
         if (!client) throw new Error('rcon not connected');
-        return await client.exec(command);
+        return await client.exec(command, meta);
       },
     });
     try {

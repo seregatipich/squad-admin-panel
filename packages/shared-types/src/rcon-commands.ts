@@ -18,6 +18,23 @@ export const RCON_COMMAND_DONE_PREFIX = 'rcon:command-done:';
  * so older workers still parse the request.
  */
 export const RCON_COMMAND_DEADLINE_FIELD = 'deadline_at';
+/**
+ * Optional stream-entry field (next to `request`) naming who sent the command, for the RCON command
+ * journal (#185): `api:<route>` or `worker:<component>`. It lives outside the strict `request` JSON
+ * for the same reason as {@link RCON_COMMAND_DEADLINE_FIELD}: a worker of the previous release
+ * ignores a field it does not read, but rejects an unknown key inside the request. An entry without
+ * it is journalled as `legacy`.
+ */
+export const RCON_COMMAND_SOURCE_FIELD = 'source';
+/** Longest source the journal keeps; a longer one is cut. */
+export const RCON_COMMAND_SOURCE_MAX_LENGTH = 100;
+/**
+ * Redis stream the RCON command journal rows travel on, from `worker-rcon`'s client to the flusher
+ * that inserts them into `rcon_command_journal`. Capped at {@link RCON_JOURNAL_STREAM_MAXLEN}.
+ */
+export const RCON_JOURNAL_STREAM = 'rcon:journal';
+/** Approximate cap (`MAXLEN ~`) on {@link RCON_JOURNAL_STREAM}: the backlog a database outage may build. */
+export const RCON_JOURNAL_STREAM_MAXLEN = 100_000;
 export const RCON_COMMAND_EXPIRED_ERROR = 'expired';
 
 export const RCON_OPERATOR_COMMANDS = [
@@ -142,6 +159,8 @@ export interface EnqueuedRconCommand {
   args: readonly string[];
   /** Panel player the command is attributed to; `null`/omitted for automated callers. */
   actorPlayerId?: string | null;
+  /** Who sends it (`worker:<component>`), written to {@link RCON_COMMAND_SOURCE_FIELD} for the journal. */
+  source?: string;
 }
 
 /**
@@ -180,5 +199,8 @@ export async function enqueueRconCommand(
     '*',
     'request',
     JSON.stringify(request),
+    ...(input.source
+      ? [RCON_COMMAND_SOURCE_FIELD, input.source.slice(0, RCON_COMMAND_SOURCE_MAX_LENGTH)]
+      : []),
   );
 }

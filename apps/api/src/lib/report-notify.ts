@@ -74,6 +74,7 @@ export async function notifyReporter(
   if (!online) return { attempted: false, notified: false, reason: 'reporter_offline' };
 
   const outcome = await sendRconCommandViaWorker(redis, {
+    source: 'api:report-notify',
     serverId: opts.serverId,
     command: 'AdminWarn',
     args: [target, REPORTER_NOTIFY_TEMPLATES[opts.template]],

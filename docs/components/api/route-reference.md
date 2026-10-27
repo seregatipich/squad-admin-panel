@@ -665,6 +665,13 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | GET | `/api/v1/servers/:id/metrics` | `server:view` | — |
 
+## server-rcon-pause
+
+| Method | Path | Access | Audit |
+|---|---|---|---|
+| PUT | `/api/v1/servers/:id/rcon-pause` | `server:rcon_pause`; squad permission `manageserver` | `server.rcon_pause` on `server` |
+| DELETE | `/api/v1/servers/:id/rcon-pause` | `server:rcon_pause`; squad permission `manageserver` | `server.rcon_resume` on `server` |
+
 ## server-rnsquadjs
 
 | Method | Path | Access | Audit |

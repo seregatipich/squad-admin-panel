@@ -24,6 +24,48 @@ export function utcDayBound(date: Date): string {
 }
 
 /**
+ * Creates the day partitions of `table` for yesterday through two days ahead, so writes never land
+ * without a partition, and drops the ones older than the retention window. The partitions are
+ * named `<table>_YYYYMMDD`; `table` is a trusted constant, interpolated into DDL.
+ */
+async function ensureDailyPartitions(
+  sql: postgres.Sql,
+  table: string,
+  retentionDays: number,
+): Promise<void> {
+  // Bounds are explicit UTC timestamps (see utcDayBound), so the session TimeZone does not matter.
+  for (const offset of [-1, 0, 1, 2]) {
+    const date = new Date(Date.now() + offset * 86_400_000);
+    const yyyymmdd = date.toISOString().slice(0, 10).replace(/-/g, '');
+    const partname = `${table}_${yyyymmdd}`;
+    const from = utcDayBound(date);
+    const to = utcDayBound(new Date(date.getTime() + 86_400_000));
+    await sql.unsafe(
+      `CREATE TABLE IF NOT EXISTS ${partname} PARTITION OF ${table} FOR VALUES FROM ('${from}') TO ('${to}');`,
+    );
+    log.info({ partname }, `ensured ${table} partition`);
+  }
+
+  const cutoff = new Date(Date.now() - retentionDays * 86_400_000)
+    .toISOString()
+    .slice(0, 10)
+    .replace(/-/g, '');
+  const cutoffName = `${table}_${cutoff}`;
+  const stale = await sql<{ partname: string }[]>`
+    SELECT p.relname AS partname
+    FROM pg_inherits
+    JOIN pg_class p  ON p.oid = inhrelid
+    JOIN pg_class pp ON pp.oid = inhparent
+    WHERE pp.relname = ${table}
+      AND p.relname < ${cutoffName}
+  `;
+  for (const { partname } of stale) {
+    await sql.unsafe(`DROP TABLE IF EXISTS ${partname};`);
+    log.info({ partname }, `dropped stale ${table} partition`);
+  }
+}
+
+/**
  * Hourly cron replacement for pg_partman's run_maintenance on the
  * `diagnostic_events` table. Creates day partitions for yesterday through
  * two days ahead so writes never land without a partition, and drops
@@ -36,36 +78,21 @@ export async function ensureDiagPartitions(
   sql: postgres.Sql,
   retentionDays: number = DEFAULT_RETENTION.diagnosticEventsDays,
 ): Promise<void> {
-  // Bounds are explicit UTC timestamps (see utcDayBound), so the session TimeZone does not matter.
-  for (const offset of [-1, 0, 1, 2]) {
-    const date = new Date(Date.now() + offset * 86_400_000);
-    const yyyymmdd = date.toISOString().slice(0, 10).replace(/-/g, '');
-    const partname = `diagnostic_events_${yyyymmdd}`;
-    const from = utcDayBound(date);
-    const to = utcDayBound(new Date(date.getTime() + 86_400_000));
-    await sql.unsafe(
-      `CREATE TABLE IF NOT EXISTS ${partname} PARTITION OF diagnostic_events FOR VALUES FROM ('${from}') TO ('${to}');`,
-    );
-    log.info({ partname }, 'ensured diag partition');
-  }
+  await ensureDailyPartitions(sql, 'diagnostic_events', retentionDays);
+}
 
-  const cutoff = new Date(Date.now() - retentionDays * 86_400_000)
-    .toISOString()
-    .slice(0, 10)
-    .replace(/-/g, '');
-  const cutoffName = `diagnostic_events_${cutoff}`;
-  const stale = await sql<{ partname: string }[]>`
-    SELECT p.relname AS partname
-    FROM pg_inherits
-    JOIN pg_class p  ON p.oid = inhrelid
-    JOIN pg_class pp ON pp.oid = inhparent
-    WHERE pp.relname = 'diagnostic_events'
-      AND p.relname < ${cutoffName}
-  `;
-  for (const { partname } of stale) {
-    await sql.unsafe(`DROP TABLE IF EXISTS ${partname};`);
-    log.info({ partname }, 'dropped stale diag partition');
-  }
+/**
+ * The same rotation for `rcon_command_journal` (#185). Retention is a partition drop, which the
+ * table's append-only trigger does not see.
+ *
+ * @param sql - Connection to the panel database.
+ * @param retentionDays - Days of history kept; the default is 90.
+ */
+export async function ensureRconJournalPartitions(
+  sql: postgres.Sql,
+  retentionDays: number = DEFAULT_RETENTION.rconCommandJournalDays,
+): Promise<void> {
+  await ensureDailyPartitions(sql, 'rcon_command_journal', retentionDays);
 }
 
 /**
@@ -289,6 +316,7 @@ export async function runPartitionTick(deps: PartitionTickDeps): Promise<void> {
   const results = await Promise.allSettled([
     ensureMonthlyPartitions(sql, retention.eventsMonths),
     ensureDiagPartitions(sql, retention.diagnosticEventsDays),
+    ensureRconJournalPartitions(sql, retention.rconCommandJournalDays),
     ensurePlayerSessionPartitions(sql),
     ...DEFAULT_BACKED_MONTHLY_TABLES.map((table) =>
       ensureDefaultBackedMonthlyPartitions(sql, table),

@@ -18,9 +18,10 @@ const harness = vi.hoisted(() => {
     isPolling: ReturnType<typeof vi.fn>;
     size: ReturnType<typeof vi.fn>;
     stalledServers: ReturnType<typeof vi.fn>;
+    setPause: ReturnType<typeof vi.fn>;
   }> = [];
   const log = { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() };
-  return { supervisors, log, rows: [] as unknown[] };
+  return { supervisors, log, rows: [] as unknown[], pauses: new Map<string, string>() };
 });
 
 vi.mock('@squad/worker-kit', async (importOriginal) => ({
@@ -40,6 +41,7 @@ vi.mock('../../src/rcon/supervisor.js', () => ({
       reconcile: vi.fn().mockResolvedValue(undefined),
       stop: vi.fn().mockResolvedValue(undefined),
       hint: vi.fn(),
+      setPause: vi.fn(),
       isPolling: vi.fn(() => true),
       size: vi.fn(() => 2),
       stalledServers: vi.fn(() => 1),
@@ -80,7 +82,10 @@ async function buildPlan(): Promise<{ plan: WorkerPlan; spec: WorkerSpec }> {
     log: harness.log,
     db: {},
     diag: { emit: vi.fn() },
-    redis: { duplicate: vi.fn(() => hints) },
+    redis: {
+      duplicate: vi.fn(() => hints),
+      mget: vi.fn(async (keys: string[]) => keys.map((key) => harness.pauses.get(key) ?? null)),
+    },
   } as unknown as WorkerContext;
   return { plan: spec.setup(ctx), spec };
 }
@@ -105,6 +110,7 @@ describe('rcon worker entry', () => {
     vi.resetModules();
     harness.supervisors.length = 0;
     harness.rows = [];
+    harness.pauses.clear();
     vi.clearAllMocks();
     hints = {
       on: vi.fn(),
@@ -223,6 +229,61 @@ describe('rcon worker entry', () => {
     const supervisor = harness.supervisors.at(-1);
     expect(supervisor?.hint).toHaveBeenCalledTimes(1);
     expect(supervisor?.hint).toHaveBeenCalledWith('srv-a', ['roster'], 'player.joined');
+  });
+
+  it('hands the pause stored for a server to its target (#194)', async () => {
+    const until = Date.now() + 60_000;
+    harness.pauses.set(
+      'rcon:pause:srv-a',
+      JSON.stringify({
+        until,
+        set_at: Date.now(),
+        by_player_id: 'p1',
+        by_name: 'Operator',
+        reason: null,
+      }),
+    );
+    harness.rows = [
+      credentialRow('srv-a', serialize(encrypt(KEY, 'one'))),
+      credentialRow('srv-b', serialize(encrypt(KEY, 'two'))),
+    ];
+    const { plan } = await buildPlan();
+
+    const { targets } = await reconcileTargets(plan);
+
+    expect(targets.find((t) => t.serverId === 'srv-a')).toMatchObject({ pause: { until } });
+    expect(targets.find((t) => t.serverId === 'srv-b')).toMatchObject({ pause: null });
+  });
+
+  it('applies a pause announced on the pause channel from the stored key, not from the message', async () => {
+    harness.pauses.set(
+      'rcon:pause:srv-a',
+      JSON.stringify({
+        until: Date.now() + 60_000,
+        set_at: Date.now(),
+        by_player_id: null,
+        by_name: null,
+        reason: null,
+      }),
+    );
+    const { plan } = await buildPlan();
+    await plan.beforeFirstTick?.();
+    const onMessage = hints.on.mock.calls.find(([event]) => event === 'message')?.[1] as (
+      channel: string,
+      raw: string,
+    ) => void;
+    const supervisor = harness.supervisors.at(-1);
+
+    onMessage('rcon:pause:changed', 'srv-a');
+    onMessage('rcon:pause:changed', 'srv-b');
+
+    expect(hints.subscribe).toHaveBeenCalledWith('rcon:pause:changed');
+    await vi.waitFor(() => expect(supervisor?.setPause).toHaveBeenCalledTimes(2));
+    expect(supervisor?.setPause).toHaveBeenCalledWith(
+      'srv-a',
+      expect.objectContaining({ by_player_id: null }),
+    );
+    expect(supervisor?.setPause).toHaveBeenCalledWith('srv-b', null);
   });
 
   it('carries on without hints when the subscription fails', async () => {

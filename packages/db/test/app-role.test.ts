@@ -124,8 +124,17 @@ describeIfDb('provisionAppRole against the migrated schema', () => {
     expect(read?.action_type).toBe('app_role.test');
   });
 
+  it('appends to and reads the RCON command journal, which worker-rcon writes as this role (#185)', async () => {
+    const id = crypto.randomUUID();
+    await app`
+      INSERT INTO rcon_command_journal (id, ts, server_id, source, phase, verb)
+      VALUES (${id}, now(), ${crypto.randomUUID()}, 'app-role-test', 'sent', 'AdminEndMatch')`;
+    const [row] = await app`SELECT source FROM rcon_command_journal WHERE id = ${id}`;
+    expect(row?.source).toBe('app-role-test');
+  });
+
   it('is denied UPDATE, DELETE and TRUNCATE on the append-only tables by privilege, not only by trigger', async () => {
-    for (const table of ['audit_log', 'config_versions']) {
+    for (const table of ['audit_log', 'config_versions', 'rcon_command_journal']) {
       expect(await sqlState(() => app.unsafe(`UPDATE ${table} SET id = id WHERE false`))).toBe(
         '42501',
       );

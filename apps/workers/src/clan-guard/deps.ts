@@ -189,6 +189,7 @@ export function createClanGuardDeps(
         await dispatchRconCommand(redis, input.serverId, {
           command: input.command,
           args: input.args,
+          source: 'worker:clan-guard',
         }),
       ),
     recordModerationAction: (input) => recordModerationAction(db, input),

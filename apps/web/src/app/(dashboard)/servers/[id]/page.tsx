@@ -1,12 +1,13 @@
 'use client';
 import type { LogSourceSummary } from '@squad/shared-types';
-import { use, useCallback, useMemo } from 'react';
+import { use, useCallback, useMemo, useState } from 'react';
 import { AdminsCfgDriftBanner } from '@/components/AdminsCfgDriftBanner';
 import { BroadcastComposer } from '@/components/BroadcastComposer';
 import { LogSourceBadge } from '@/components/LogSourceNotice';
 import {
   Button,
   Card,
+  formatClock,
   GroupedList,
   GroupedRow,
   InlineBanner,
@@ -17,6 +18,7 @@ import {
   type StatusState,
   WidgetSection,
 } from '@/components/ui';
+import { apiSend, describeHttpError } from '@/lib/api';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
@@ -52,8 +54,12 @@ interface ServerSettings {
 }
 
 interface RconStatus {
-  state: 'connected' | 'disconnected' | 'connecting' | 'not_polled';
+  state: 'connected' | 'disconnected' | 'connecting' | 'paused' | 'not_polled';
   ts?: string;
+  /** `paused`: ISO deadline of the operator pause, the operator's name and the reason they gave. */
+  until?: string;
+  by_name?: string | null;
+  reason?: string | null;
   player_count?: number;
   last_poll_at?: string;
   backoffMs?: number;
@@ -122,6 +128,10 @@ function rconView(status: RconStatus): { state: StatusState; label: string } {
     const backoff = status.backoffMs ? ` (пауза ${Math.round(status.backoffMs / 1000)} с)` : '';
     return { state: 'warn', label: `переподключение${backoff}` };
   }
+  if (status.state === 'paused') {
+    const until = status.until ? formatClock(status.until) : null;
+    return { state: 'warn', label: `приостановлен оператором${until ? ` до ${until}` : ''}` };
+  }
   if (status.state === 'not_polled') return { state: 'idle', label: 'сервер не запущен' };
   return { state: 'crit', label: 'нет связи' };
 }
@@ -164,6 +174,17 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
   const canViewChat = hasPermission(me, 'events:view');
   const canDownloadLogs = hasPermission(me, 'server:download_logs');
   const canSyncAdminsCfg = hasPermission(me, 'admin_group:edit');
+  const canResumeRcon = hasPermission(me, 'server:rcon_pause');
+  const [resumeError, setResumeError] = useState<string | null>(null);
+  const resumeRcon = useCallback(async () => {
+    setResumeError(null);
+    try {
+      await apiSend(`/api/v1/servers/${id}/rcon-pause`, { method: 'DELETE' });
+      await refresh();
+    } catch (error) {
+      setResumeError(describeHttpError(error));
+    }
+  }, [id, refresh]);
   const modPermissions = useMemo(
     () => panelPermissions.filter((key) => key.startsWith('mod:')),
     [panelPermissions],
@@ -250,6 +271,24 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
       ) : null}
 
       <AdminsCfgDriftBanner serverId={server.id} canSync={canSyncAdminsCfg} />
+
+      {rcon_status.state === 'paused' ? (
+        <InlineBanner
+          tone="warn"
+          title={`RCON приостановлен${rcon_status.until ? ` до ${formatClock(rcon_status.until) ?? '—'}` : ''}${rcon_status.by_name ? ` (${rcon_status.by_name})` : ''}`}
+          description={
+            resumeError ??
+            'Панель не подключается к серверу: чат не архивируется, список игроков пуст, команды из панели не отправляются.'
+          }
+          action={
+            canResumeRcon ? (
+              <Button size="sm" onClick={() => void resumeRcon()}>
+                Возобновить
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : null}
 
       {data.crash_loop ? (
         <InlineBanner

@@ -61,7 +61,11 @@ export async function requestAdminsCfgReload(
     const status = parseRconStatusCache(await redis.get(rconStatusKey(serverId)));
     if (status?.state !== 'connected') return 'skipped_rcon_disconnected';
 
-    await enqueueRconCommand(redis, serverId, { command: 'AdminReloadServerConfig', args: [] });
+    await enqueueRconCommand(redis, serverId, {
+      command: 'AdminReloadServerConfig',
+      args: [],
+      source: 'worker:config-sync',
+    });
     return 'enqueued';
   } catch (err) {
     log.warn(
@@ -114,7 +118,7 @@ export async function confirmAdminsCfgReload(
     await enqueueRconCommand(
       redis,
       serverId,
-      { command: 'AdminReloadServerConfig', args: [] },
+      { command: 'AdminReloadServerConfig', args: [], source: 'worker:config-sync' },
       requestId,
     );
 
