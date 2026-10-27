@@ -5,6 +5,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { decryptString, deserialize } from '../../lib/crypto.js';
+import { directRconJournal } from '../../lib/rcon-journal.js';
 import { rconSendOnce } from '../../lib/rcon-send.js';
 import { sendRconCommandViaWorker } from '../../lib/rcon-worker-command.js';
 import { requestUser } from '../../lib/request-user.js';
@@ -89,6 +90,8 @@ const serverStopRoutes: FastifyPluginAsync = async (app) => {
             let broadcastRequestId: string | undefined;
             try {
               const viaWorker = await sendRconCommandViaWorker(app.redis, {
+                source: 'api:server.stop.broadcast',
+                linkTo: req,
                 serverId: s.id,
                 command: 'AdminBroadcast',
                 args: ['Server is shutting down in 15 seconds'],
@@ -123,6 +126,8 @@ const serverStopRoutes: FastifyPluginAsync = async (app) => {
                   command: 'AdminBroadcast Server is shutting down in 15 seconds',
                   connectTimeoutMs: 2000,
                   commandTimeoutMs: 3000,
+                  journal: directRconJournal(app.db, s.id, target.password),
+                  source: 'api:direct:server.stop.broadcast',
                 });
                 broadcastResponse = typeof r === 'string' ? r : undefined;
                 if (classifyRconReply(broadcastResponse ?? '').verdict === 'rejected') {
@@ -158,6 +163,8 @@ const serverStopRoutes: FastifyPluginAsync = async (app) => {
             let endMatchResponse: string | undefined;
             try {
               const viaWorker = await sendRconCommandViaWorker(app.redis, {
+                source: 'api:server.stop.end-match',
+                linkTo: req,
                 serverId: s.id,
                 command: 'AdminEndMatch',
                 actorPlayerId,
@@ -189,6 +196,8 @@ const serverStopRoutes: FastifyPluginAsync = async (app) => {
                   command: 'AdminEndMatch',
                   connectTimeoutMs: 2000,
                   commandTimeoutMs: 3000,
+                  journal: directRconJournal(app.db, s.id, target.password),
+                  source: 'api:direct:server.stop.end-match',
                 });
                 endMatchResponse = typeof r === 'string' ? r : undefined;
                 if (classifyRconReply(endMatchResponse ?? '').verdict === 'rejected') {

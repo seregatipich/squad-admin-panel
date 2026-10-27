@@ -10,6 +10,7 @@ Every window of `worker-event-partition` is an environment variable of that work
 |---|---|---|---|
 | `events` (partitioned monthly) | 24 months | `worker-event-partition` | `EVENTS_RETENTION_MONTHS` |
 | `diagnostic_events` (partitioned daily) | 1 day (24 h) | `worker-event-partition` | `DIAGNOSTIC_EVENTS_RETENTION_DAYS` |
+| `rcon_command_journal` (partitioned daily, append-only) | 90 days | `worker-event-partition` | `RCON_COMMAND_JOURNAL_RETENTION_DAYS` |
 | `scheduled_task_runs` | 90 days and the newest 1 000 rows per task; `worker-scheduler` additionally sweeps it hourly at 30 days, so the effective window is the shorter of the two | `worker-event-partition`, `worker-scheduler` | `SCHEDULED_TASK_RUNS_RETENTION_DAYS`, `SCHEDULER_RUN_RETENTION_DAYS` |
 | `alert_events` | delivered 90 days, any 365 days | `worker-event-partition` | `ALERT_EVENTS_DELIVERED_RETENTION_DAYS`, `ALERT_EVENTS_RETENTION_DAYS` |
 | `admins_cfg_sync_outbox` | 30 days after relay | `worker-event-partition` | `ADMINS_CFG_SYNC_OUTBOX_RETENTION_DAYS` |
@@ -22,6 +23,8 @@ Every window of `worker-event-partition` is an environment variable of that work
 | `sessions` | deleted once `expires_at` has passed, swept hourly | api (`session-prune`) | the session lifetime: `SESSION_TTL_SECONDS`, `SESSION_ABSOLUTE_TTL_SECONDS` |
 | Redis event streams (`events:server:*`, `events:global`) | about 10 000 entries each (`MAXLEN ~`) | `@squad/worker-kit` | constant |
 | Redis panel log and diagnostic streams | about 100 000 entries each | `@squad/shared-config` | constant |
+| Redis `rcon:journal` (journal rows on their way to the database) | about 100 000 entries; delivered entries are deleted at once, so the cap only matters during a database outage | `worker-rcon` | constant |
+| Redis `rcon:commands:{serverId}` (queued RCON requests, kept after the `XACK`) | about 500 entries per server (`MAXLEN ~`, roughly two weeks at today's volume); each holds the request id, command, arguments (player ids, reason and message text), actor and enqueue time | the producers (`enqueueRconCommand`, `sendRconCommandViaWorker`) | constant |
 | Redis host and container metrics streams | 5 760 and 2 880 entries | `@squad/shared-config` | constant |
 | Squad `SquadGame*.log` files on the host | 10 days, archived into the restic staging first | bridge (`squad_log_retention_sweep`) | constant (`squadLogRetentionDays` in `apps/bridge/internal/handlers/retention.go`; the bridge is a host systemd service that reads no compose environment, so it needs a bridge release to change) |
 | restic snapshots | 7 daily, 4 weekly, 6 monthly | `backup` service | see [deployment.md](deployment.md) |

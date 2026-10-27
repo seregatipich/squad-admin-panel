@@ -113,7 +113,7 @@ export async function enqueueKick(
   const dispatch = await dispatchRconCommand(
     redis,
     serverId,
-    { command: 'AdminKick', args: [target, message] },
+    { command: 'AdminKick', args: [target, message], source: 'worker:log-ingest:kick-enforcement' },
     { waitMs },
   );
   const outcome = summarizeRconDispatch(dispatch);

@@ -20,6 +20,7 @@ import {
   unmaskRconPassword,
 } from '../config-secrets.js';
 import { decryptString, deserialize } from '../crypto.js';
+import { directRconJournal } from '../rcon-journal.js';
 import { rconSendOnce } from '../rcon-send.js';
 import { sendRconCommandViaWorker } from '../rcon-worker-command.js';
 import { configPath, hex, sha256 } from './common.js';
@@ -347,6 +348,7 @@ async function reloadServerConfig(app: FastifyInstance, serverId: string): Promi
   }
   const command = 'AdminReloadServerConfig';
   const viaWorker = await sendRconCommandViaWorker(app.redis, {
+    source: 'api:config-reload',
     serverId,
     command,
     timeoutMs: 4000,
@@ -387,6 +389,8 @@ async function reloadServerConfig(app: FastifyInstance, serverId: string): Promi
       command,
       connectTimeoutMs: 2_000,
       commandTimeoutMs: 4_000,
+      journal: directRconJournal(app.db, serverId, password),
+      source: 'api:direct:config-reload',
     });
     const verdict = classifyRconReply(response);
     if (verdict.verdict === 'rejected') {

@@ -97,7 +97,10 @@ function createDeps(db: DatabaseClient, redis: RconEnqueue | null): RunMatchDeps
   return {
     enqueueRcon: async (dispatch) => {
       if (!redis) throw new Error('redis unavailable: RCON command not enqueued');
-      const dispatched = await sendRconCommand(redis, dispatch);
+      const dispatched = await sendRconCommand(redis, {
+        ...dispatch,
+        source: 'worker:log-ingest:automation',
+      });
       if (isRconDispatchUndelivered(dispatched)) {
         throw new Error(`rcon command not delivered: ${dispatched}`);
       }

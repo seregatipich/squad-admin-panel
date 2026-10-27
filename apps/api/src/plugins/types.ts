@@ -104,5 +104,11 @@ declare module 'fastify' {
      * transaction; the `onResponse` hook then skips the request.
      */
     auditWritten?: boolean;
+    /**
+     * Request ids of the RCON commands this request handed to worker-rcon (collected by
+     * `sendRconCommandViaWorker` when the route passes `linkTo: req`). The audit row stores them as
+     * `context.rcon_request_ids`, the join key to `rcon_command_journal.request_id` (#185).
+     */
+    rconRequestIds?: string[];
   }
 }

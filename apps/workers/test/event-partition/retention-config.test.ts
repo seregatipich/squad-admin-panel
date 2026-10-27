@@ -10,6 +10,7 @@ describe('loadRetentionConfig', () => {
     expect(DEFAULT_RETENTION).toEqual({
       eventsMonths: 24,
       diagnosticEventsDays: 1,
+      rconCommandJournalDays: 90,
       scheduledTaskRunsDays: 90,
       alertEventsDeliveredDays: 90,
       alertEventsDays: 365,
@@ -34,6 +35,7 @@ describe('loadRetentionConfig', () => {
       loadRetentionConfig({
         EVENTS_RETENTION_MONTHS: '12',
         DIAGNOSTIC_EVENTS_RETENTION_DAYS: '3',
+        RCON_COMMAND_JOURNAL_RETENTION_DAYS: '120',
         SCHEDULED_TASK_RUNS_RETENTION_DAYS: '60',
         ALERT_EVENTS_DELIVERED_RETENTION_DAYS: '14',
         ALERT_EVENTS_RETENTION_DAYS: '180',
@@ -48,6 +50,7 @@ describe('loadRetentionConfig', () => {
     ).toEqual({
       eventsMonths: 12,
       diagnosticEventsDays: 3,
+      rconCommandJournalDays: 120,
       scheduledTaskRunsDays: 60,
       alertEventsDeliveredDays: 14,
       alertEventsDays: 180,

@@ -109,7 +109,7 @@ const RCON_RESULT_WAIT_MS = 2_500;
  */
 export async function sendRconCommand(
   redis: RconEnqueue,
-  input: { serverId: string; command: RconOperatorCommandName; args: string[] },
+  input: { serverId: string; command: RconOperatorCommandName; args: string[]; source: string },
 ): Promise<RconDispatchLabel> {
   return summarizeRconDispatch(
     await dispatchRconCommand(redis, input.serverId, input, { waitMs: RCON_RESULT_WAIT_MS }),
@@ -218,6 +218,7 @@ export async function handleChatCommand(
       serverId,
       command: 'AdminWarn',
       args: [warnTarget(chat), toWarnMessage(message)],
+      source: 'worker:log-ingest:chat-command',
     });
     // Only a reply the game can have seen counts as an answer to the player.
     if (!isRconDispatchUndelivered(dispatched)) {

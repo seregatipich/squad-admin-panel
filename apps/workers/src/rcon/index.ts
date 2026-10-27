@@ -14,6 +14,8 @@ import {
   type RconPause,
 } from '@squad/shared-types';
 import { integerEnv, requiredEnv, runWorker } from '@squad/worker-kit';
+import { RedisJournalWriter } from './journal.js';
+import { runJournalFlush } from './journal-flush.js';
 import { listLiveRconServers } from './live-servers.js';
 import { readRconPauses } from './pauses.js';
 import { RconSupervisor, type Target } from './supervisor.js';
@@ -56,11 +58,21 @@ runWorker({
       process.exit(1);
     }
 
+    // RCON_COMMAND_JOURNAL=off is the kill switch of the command journal (#185): no writer, no flusher.
+    const journalEnabled = process.env.RCON_COMMAND_JOURNAL?.trim().toLowerCase() !== 'off';
+    const journal = journalEnabled ? new RedisJournalWriter(redis, log) : undefined;
+    // The flusher's XREADGROUP blocks, so it gets a connection of its own.
+    const journalRedis = journalEnabled ? redis.duplicate() : null;
+    journalRedis?.on('error', (err: Error) =>
+      log.warn({ err: err.message }, 'journal flush redis error'),
+    );
+
     const supervisor = new RconSupervisor({
       db,
       redis,
       log,
       diag,
+      journal,
       chatFlagDetector: new ChatFlagDetector(db, undefined, (ruleId, reason) =>
         log.warn({ ruleId, reason }, 'chat flag rule skipped: invalid row'),
       ),
@@ -151,6 +163,25 @@ runWorker({
       ticks: [
         { intervalMs: RECONCILE_INTERVAL_MS, run: reconcile, failureMessage: 'reconcile failed' },
       ],
+      loops: journalRedis
+        ? [
+            {
+              name: 'journal-flush',
+              run: ({ shouldStop }) =>
+                runJournalFlush({
+                  redis: journalRedis,
+                  db,
+                  log,
+                  consumer: `worker-rcon-${process.pid}`,
+                  shouldStop,
+                }),
+              // Closing the connection ends the blocked read at once.
+              stop: () => {
+                journalRedis.disconnect();
+              },
+            },
+          ]
+        : [],
       cleanup: async () => {
         await supervisor.stop().catch(() => undefined);
         await hints.quit().catch(() => undefined);

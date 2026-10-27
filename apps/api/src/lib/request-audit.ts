@@ -46,6 +46,7 @@ export async function writeRequestAudit(
     after: req.auditSnapshots?.after,
     context: {
       ...req.auditSnapshots?.context,
+      ...(req.rconRequestIds?.length ? { rcon_request_ids: req.rconRequestIds } : {}),
       requestId: req.id,
       method: req.method,
       url: req.url.split('?', 1)[0]?.slice(0, CONTEXT_FIELD_MAX_LENGTH),

@@ -391,6 +391,7 @@ export class PerServerSupervisor extends ServerPoller {
           password: this.target.password,
           refuseRestrictedAddresses: this.target.refuseRestrictedAddresses,
           privateHostAllowlist: this.target.privateHostAllowlist,
+          journal: this.opts.journal?.sinkFor(this.target.serverId, this.target.password),
           log: this.opts.log.child({ serverId: this.target.serverId }),
           onDisconnect: (reason) => {
             // A displaced server is redialled every few seconds; one warning per cycle is noise.
