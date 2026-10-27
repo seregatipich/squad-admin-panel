@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -133,6 +134,8 @@ interface DeployFixture {
   secrets: string;
   /** The stand-in for the host bridge's tmpfiles.d snippet (BRIDGE_TMPFILES). */
   tmpfiles: string;
+  /** The stand-in for `systemctl show panel-host-bridge -p Environment` (BRIDGE_UNIT_ENV). */
+  unitEnvironment: string;
   env: NodeJS.ProcessEnv;
 }
 
@@ -150,6 +153,11 @@ SESSION_SECRET=session-secret-value
 const CURRENT_TMPFILES = 'd /run/squad-panel/rnsquadjs 0770 root panel -\n';
 /** The snippet of a bridge from before: root-only. */
 const OLD_TMPFILES = 'd /run/squad-panel/rnsquadjs 0755 root root -\n';
+
+/** What `systemctl show -p Environment` prints for a bridge unit installed for this stand. */
+function standUnitEnvironment(root: string): string {
+  return `Environment=PANEL_DEPOT_HOST_PATH=/data/depot "PANEL_COMPOSE_DIR=${root}" PANEL_COMPOSE_FILE=infrastructure/docker/compose.stand.yml PANEL_COMPOSE_ENV_FILES=.env.stand,.release.env\n`;
+}
 
 /** An app directory with the files the deploy hashes, and host tool shims. */
 function deployFixture(): DeployFixture {
@@ -171,6 +179,8 @@ function deployFixture(): DeployFixture {
   const secrets = path.join(plainTemporaryRoot('squad-stand-secrets'), 'secrets');
   const tmpfiles = path.join(root, 'panel-host-bridge.conf');
   writeFileSync(tmpfiles, CURRENT_TMPFILES);
+  const unitEnvironment = path.join(root, 'bridge-unit-environment');
+  writeFileSync(unitEnvironment, standUnitEnvironment(realpathSync(root)));
   return {
     root,
     script,
@@ -178,12 +188,14 @@ function deployFixture(): DeployFixture {
     backups,
     secrets,
     tmpfiles,
+    unitEnvironment,
     env: {
       OPS_LOG: log,
       APP_DIR: root,
       BACKUP_DIR: backups,
       SECRETS_DIR: secrets,
       BRIDGE_TMPFILES: tmpfiles,
+      BRIDGE_UNIT_ENV: unitEnvironment,
       HEALTH_TIMEOUT: '3',
       PATH: `${hostShims()}:/usr/bin:/bin`,
       RELEASE_SHA,
@@ -862,6 +874,51 @@ describe('the stand host release deploy', { concurrency: true }, () => {
       assert.doesNotMatch(result.stdout, /nothing to do/);
       assert.ok(dockerCommands(fixture.log).includes(`${COMPOSE}|up|-d|--remove-orphans`));
       assert.equal(releaseFile(fixture).API_UID, '1000');
+    });
+  });
+
+  describe('the bridge unit that serves the backup RPCs (#152)', () => {
+    it('refuses a unit that still points at the base install files, naming both sets', async () => {
+      const fixture = deployFixture();
+      writeFileSync(
+        fixture.unitEnvironment,
+        `Environment="PANEL_COMPOSE_DIR=${realpathSync(fixture.root)}" PANEL_COMPOSE_FILE=infrastructure/docker/compose.yml PANEL_COMPOSE_ENV_FILES=.env\n`,
+      );
+      const result = await deploy(fixture);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /PANEL_COMPOSE_FILE='infrastructure\/docker\/compose\.yml'/);
+      assert.match(result.stderr, /PANEL_COMPOSE_ENV_FILES='\.env'/);
+      assert.match(result.stderr, /uses .*compose\.stand\.yml' '\.env\.stand,\.release\.env'/);
+      assert.deepEqual(dockerCommands(fixture.log), []);
+    });
+
+    it('refuses a unit that names another deploy directory or none at all', async () => {
+      for (const directory of ['PANEL_COMPOSE_DIR=/somewhere/else ', '']) {
+        const fixture = deployFixture();
+        writeFileSync(
+          fixture.unitEnvironment,
+          `Environment=${directory}PANEL_COMPOSE_FILE=infrastructure/docker/compose.stand.yml PANEL_COMPOSE_ENV_FILES=.env.stand,.release.env\n`,
+        );
+        const result = await deploy(fixture);
+        assert.equal(result.status, 1, directory);
+        assert.match(result.stderr, /backup RPCs/);
+        assert.deepEqual(dockerCommands(fixture.log), [], directory);
+      }
+    });
+
+    it('accepts the stand files and does not warn', async () => {
+      const fixture = deployFixture();
+      const result = await deploy(fixture);
+      assert.equal(result.status, 0, result.stderr);
+      assert.doesNotMatch(result.stderr, /backup RPCs|panel-host-bridge\.service/);
+    });
+
+    it('warns instead of failing when the unit cannot be read', async () => {
+      const fixture = deployFixture();
+      rmSync(fixture.unitEnvironment);
+      const result = await deploy(fixture);
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stderr, /cannot read the environment of panel-host-bridge\.service/);
     });
   });
 
