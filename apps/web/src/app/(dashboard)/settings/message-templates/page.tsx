@@ -218,7 +218,8 @@ export default function MessageTemplatesPage() {
             Заготовленные фразы для модерации. Токены{' '}
             <code className="rounded-ctl bg-raised px-1 font-mono">{'{player}'}</code> и{' '}
             <code className="rounded-ctl bg-raised px-1 font-mono">{'{server}'}</code> подставляются
-            при отправке. Отключённые шаблоны не показываются в композере.
+            при выборе шаблона в окне отправки; шаблон с подстановкой, которой в окне нет (например,
+            {'{player}'} в объявлении), там не предлагается. Отключённые шаблоны не показываются.
           </>
         }
       />

@@ -43,6 +43,16 @@ const steamRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/auth/steam/login',
     { config: { audit: false, public: true, rateLimit: { max: 30, timeWindow: '1 minute' } } },
     async (req, reply) => {
+      // The `__Host-` nonce cookie is scoped to the host that served this route,
+      // while the callback always returns to PANEL_PUBLIC_URL: a login started
+      // under another name would end in `nonce_mismatch`. `req.host` follows
+      // TRUST_PROXY, so behind the Next.js rewrite it is the browser's host.
+      const panelUrl = new URL(app.config.PANEL_PUBLIC_URL);
+      if (req.host !== panelUrl.host) {
+        const query = req.raw.url?.split('?', 2)[1];
+        const canonicalLogin = `${app.config.PANEL_PUBLIC_URL.replace(/\/+$/, '')}/api/v1/auth/steam/login`;
+        return reply.redirect(query ? `${canonicalLogin}?${query}` : canonicalLogin, 302);
+      }
       const nonce = randomBytes(16).toString('base64url');
       await app.redis.set(
         `${NONCE_REDIS_PREFIX}${nonce}`,

@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { chmodSync, copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  cpSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -864,6 +872,12 @@ describe('local pre-push checklist and git hooks', () => {
         path.join(REPOSITORY_ROOT, 'lefthook.yml'),
         path.join(repository, 'lefthook.yml'),
       );
+      copyFileSync(path.join(REPOSITORY_ROOT, 'biome.json'), path.join(repository, 'biome.json'));
+      // biome.json sets vcs.useIgnoreFile, so Biome needs an ignore file to start.
+      writeFileSync(path.join(repository, '.gitignore'), 'node_modules\n');
+      cpSync(path.join(REPOSITORY_ROOT, 'scripts/hooks'), path.join(repository, 'scripts/hooks'), {
+        recursive: true,
+      });
       for (const [file, content] of Object.entries(files)) {
         mkdirSync(path.dirname(path.join(repository, file)), { recursive: true });
         writeFileSync(path.join(repository, file), content);
@@ -911,6 +925,25 @@ describe('local pre-push checklist and git hooks', () => {
       const lookup = run('/bin/sh', ['-c', `PATH=/usr/bin:/bin command -v ${tool}`]);
       return lookup.status === 0 && `${tool} is installed in /usr/bin or /bin`;
     }
+
+    /** A `pnpm` shim that logs its arguments and runs the repository's real Biome for `pnpm exec biome ...`. */
+    function biomeShim(shims: string): void {
+      loggingShim(
+        shims,
+        'pnpm',
+        `shift 2\nexec '${process.execPath}' '${path.join(REPOSITORY_ROOT, 'node_modules/@biomejs/biome/bin/biome')}' "$@"`,
+      );
+    }
+
+    it('keeps every hook command to one line and off {staged_files} so Windows sh -c can run it (#151)', () => {
+      const hooks = readFileSync(path.join(REPOSITORY_ROOT, 'lefthook.yml'), 'utf8').replace(
+        /^\s*#.*$/gm,
+        '',
+      );
+
+      assert.doesNotMatch(hooks, /run:\s*[|>]/);
+      assert.doesNotMatch(hooks, /\{staged_files\}/);
+    });
 
     it('blocks a commit whose Go files gofmt -s would change', () => {
       const repository = hookRepository(BRIDGE_SOURCE);
@@ -967,32 +1000,46 @@ describe('local pre-push checklist and git hooks', () => {
       assert.match(result.stdout, /skipping gofmt and go vet: go is not on PATH/);
     });
 
-    it('does not run Biome on the snapshots drizzle-kit generates', () => {
-      const repository = hookRepository({
-        'packages/db/drizzle/meta/0126_snapshot.json': '{"a":\n[1]}\n',
-      });
+    it('hands the staged files to Biome as arguments of a single-line hook', () => {
+      const repository = hookRepository({ 'packages/db/package.json': '{}\n' });
       const shims = shimDirectory();
-      loggingShim(shims, 'pnpm', 'exit 1');
+      biomeShim(shims);
 
       const result = runPreCommit(repository, 'biome-check', shims);
 
-      // `--command` exits non-zero when its only job is skipped; the full hook does not.
-      assert.match(result.stdout, /biome-check \(skip\) no files for inspection/);
-      assert.deepEqual(logLines(path.join(repository, '..', 'commands.log')), []);
+      assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+      const calls = logLines(path.join(repository, '..', 'commands.log'));
+      assert.ok(calls.length >= 1, 'the hook must have run Biome');
+      assert.match(
+        calls.join('\n'),
+        /^pnpm\|exec\|biome\|check\|--error-on-warnings\|--no-errors-on-unmatched\|--files-ignore-unknown=true\|.*packages\/db\/package\.json/m,
+      );
     });
 
-    it('still runs Biome on other staged JSON', () => {
-      const repository = hookRepository({ 'packages/db/package.json': '{}\n' });
+    it('does not run Biome on the snapshots drizzle-kit generates', () => {
+      const repository = hookRepository({
+        'packages/db/package.json': '{}\n',
+        'packages/db/drizzle/meta/0126_snapshot.json': '{"a":\n[1]}\n',
+      });
       const shims = shimDirectory();
-      loggingShim(shims, 'pnpm', 'exit 1');
+      biomeShim(shims);
+
+      const result = runPreCommit(repository, 'biome-check', shims);
+
+      assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+      const calls = logLines(path.join(repository, '..', 'commands.log')).join('\n');
+      assert.match(calls, /packages\/db\/package\.json/, 'Biome must have run on the other file');
+      assert.doesNotMatch(calls, /drizzle/);
+    });
+
+    it('still fails on other staged JSON that Biome would reformat', () => {
+      const repository = hookRepository({ 'packages/db/package.json': '{"a":\n[1]}\n' });
+      const shims = shimDirectory();
+      biomeShim(shims);
 
       const result = runPreCommit(repository, 'biome-check', shims);
 
       assert.notEqual(result.status, 0, `${result.stdout}\n${result.stderr}`);
-      assert.match(
-        logLines(path.join(repository, '..', 'commands.log'))[0] ?? '',
-        /^pnpm\|exec\|biome\|check\b.*packages\/db\/package\.json/,
-      );
     });
 
     it('blocks a commit when gitleaks finds a staged secret', () => {

@@ -14,12 +14,7 @@ import {
 } from '@/components/ui';
 import { ApiError, apiSend } from '@/lib/api';
 import { describeApiError } from '@/lib/api-error-text';
-import {
-  type MessageTemplate,
-  pickableTemplates,
-  resolvableTemplates,
-  toSingleLine,
-} from '@/lib/messageTemplates';
+import { type MessageTemplate, pickableTemplates, toSingleLine } from '@/lib/messageTemplates';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { TemplatePicker } from './TemplatePicker';
 
@@ -112,7 +107,6 @@ export function DirectMessageModal({
     player: target.playerName,
     ...(serverName ? { server: serverName } : {}),
   };
-  const offeredTemplates = resolvableTemplates(templates, tokenContext);
 
   // `{server}` was substituted when the template was picked, so a different server makes the
   // text wrong; drop it rather than send the name of the previous one.
@@ -198,9 +192,9 @@ export function DirectMessageModal({
             </FieldRow>
           ) : null}
 
-          {pickableTemplates(offeredTemplates).length > 0 ? (
+          {pickableTemplates(templates).length > 0 ? (
             <TemplatePicker
-              templates={offeredTemplates}
+              templates={templates}
               context={tokenContext}
               onSelect={(text) => {
                 setMessage(toSingleLine(text).slice(0, MESSAGE_MAX));

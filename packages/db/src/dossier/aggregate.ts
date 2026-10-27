@@ -17,8 +17,9 @@ import type { CombatEventType } from '../schema/combat-events.js';
  *    aggregate row) UPSERT the aggregates for `combat_events` rows. A log-ingest
  *    writer calls them in the SAME transaction as the `combat_events` insert so
  *    a kill is reflected in the dossier within seconds. Because the aggregates live in their own tables,
- *    dropping a 24-month-old `combat_events` partition never touches them — this
- *    is how the dossier keeps multi-year history.
+ *    dropping an expired `combat_events` partition (retention is opt-in and keeps
+ *    everything by default) never touches them — this is how the dossier keeps
+ *    multi-year history.
  * 2. **Reconcile** — {@link reconcileDossierAggregates} recomputes the expected
  *    aggregates from the currently-retained `combat_events` and reports (or, when
  *    `repair` is set, restores) any drift, guarding against events missed while a
@@ -512,10 +513,10 @@ async function countVehicleKillsDrift(sql: DossierSql, retainedOnly: boolean): P
  * that recent activity (row missing, or a counter below the windowed recompute).
  *
  * The comparison is deliberately expected-driven and "at least" rather than the
- * full-table equality: the stored aggregates are cumulative (they outlive the
- * 24-month `combat_events` retention), so a windowed recompute is always a lower
- * bound. This never false-positives on aged-out partitions or normal cumulative
- * history, while still catching the catastrophic gap the reconcile guards against
+ * full-table equality: the stored aggregates are cumulative (they outlive any
+ * `combat_events` retention window that is configured), so a windowed recompute
+ * is always a lower bound. This never false-positives on aged-out partitions or
+ * normal cumulative history, while still catching the catastrophic gap the reconcile guards against
  * (an aggregate that never received a recent event). Over-counts relative to the
  * window are expected and ignored; `damage`/`last_used_at` are omitted because a
  * lower-bound check is only meaningful for the monotonically-growing counters.
