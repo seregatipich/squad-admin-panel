@@ -103,8 +103,11 @@ describe('Entered Vehicle / Exited Vehicle lines (#181)', () => {
   });
 
   it('drops only a `_Turret` token of the asset name, once, and never down to nothing', () => {
-    const hullOf = (asset: string) =>
-      parsePossess(line(enter(1, asset, 'BP_X_C_1', 1)))?.vehicle ?? null;
+    // The names here are not vehicles of the client export, so the hull comes back as the raw pawn.
+    const hullOf = (asset: string) => {
+      const possess = parsePossess(line(enter(1, asset, 'BP_X_C_1', 1)));
+      return possess?.vehicle ?? possess?.pawn ?? null;
+    };
 
     expect(hullOf('BP_M60T_Turret_Desert')).toBe('BP_M60T_Desert');
     expect(hullOf('BP_Foo_Turret')).toBe('BP_Foo');

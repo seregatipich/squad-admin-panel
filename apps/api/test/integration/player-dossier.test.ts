@@ -424,6 +424,35 @@ describeIfDb('GET /api/v1/players/:playerId/dossier', () => {
     expect(body.vehicle_kills).toHaveLength(DOSSIER_VEHICLE_ROWS_LIMIT);
   });
 
+  it('names a vehicle that migration 0170 added to the catalog and merges its class names (#289)', async () => {
+    const [driver] = await h.db
+      .insert(players)
+      .values({
+        steamId64: testSteamId(192011),
+        canonicalName: 'DossierTigr',
+        canonicalNameNormalized: 'dossiertigr',
+      })
+      .returning({ id: players.id });
+    if (!driver) throw new Error('player insert failed');
+    await h.db.insert(playerVehicleStats).values([
+      { playerId: driver.id, vehicleAssetId: 'BP_Tigr_MIL', kills: 3 },
+      { playerId: driver.id, vehicleAssetId: 'BP_Tigr_Desert', kills: 2 },
+    ]);
+
+    const res = await fetchDossier(driver.id);
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as DossierBody;
+    expect(body.vehicles).toHaveLength(1);
+    expect(body.vehicles[0]).toMatchObject({
+      vehicle_asset_id: 'Tigr',
+      name_en: 'Tigr-M Kord Open-Top',
+      name_ru: 'Tigr-M Kord Open-Top',
+      vehicle_class: 'Recon',
+      unlocalized: false,
+      kills: 5,
+    });
+  });
+
   it('serializes damage as null, not 0', async () => {
     const res = await fetchDossier();
     expect(res.statusCode).toBe(200);
