@@ -21,8 +21,10 @@ function originOf(url: string): string | null {
  * Decides whether a cookie-authenticated request came from the panel itself.
  *
  * - An `Origin` header must be the panel's public origin, or name the same
- *   host the request was sent to (`Host`, which Caddy forwards unchanged), so
- *   a deployment reached under another name keeps working; `null` and every
+ *   host the request was sent to (`req.host`: `Host`, or `X-Forwarded-Host` when
+ *   the peer passes `TRUST_PROXY`, as for the Next.js rewrite that reaches the
+ *   API as `localhost:3001` or `api:3000`), so a deployment reached under
+ *   another name keeps working; `null` and every
  *   other origin — a sibling subdomain included — is refused.
  * - Without `Origin`, a browser's `Sec-Fetch-Site` must be `same-origin`
  *   (or `none`, a user-typed navigation).
@@ -34,7 +36,7 @@ function isSameOriginRequest(req: FastifyRequest, panelOrigin: string | null): b
   if (origin !== undefined) {
     if (panelOrigin !== null && origin === panelOrigin) return true;
     try {
-      return new URL(origin).host === req.headers.host;
+      return new URL(origin).host === req.host;
     } catch {
       return false;
     }

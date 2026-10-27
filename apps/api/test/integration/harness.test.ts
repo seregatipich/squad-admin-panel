@@ -23,7 +23,11 @@ describe('integration harness', () => {
 
   it('GET /api/v1/auth/steam/login resolves through the shared registerRoutes() (regression, #207)', async () => {
     current = await buildIntegrationApp();
-    const steam = await current.app.inject({ method: 'GET', url: '/api/v1/auth/steam/login' });
+    const steam = await current.app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/steam/login',
+      headers: { host: 'panel.test' },
+    });
     const removedBss = await current.app.inject({ method: 'GET', url: '/api/v1/auth/bss/login' });
 
     expect(steam.statusCode).toBe(302);

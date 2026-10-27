@@ -185,7 +185,11 @@ describeIfDb('fail-closed auth default (#246)', () => {
     });
 
     it('GET /api/v1/auth/steam/login stays reachable without a session', async () => {
-      const res = await bareApp.inject({ method: 'GET', url: '/api/v1/auth/steam/login' });
+      const res = await bareApp.inject({
+        method: 'GET',
+        url: '/api/v1/auth/steam/login',
+        headers: { host: 'panel.test' },
+      });
       expect(res.statusCode).toBe(302);
     });
   });
