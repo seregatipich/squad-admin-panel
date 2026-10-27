@@ -119,14 +119,22 @@ if [ -f package.json ] && ! node_error="$(node -e '
 fi
 
 # PREPUSH_LOCK_HELD marks a checklist started from inside another one (test:scripts runs
-# this script's own tests), which must not wait for the lock its parent holds.
+# this script's own tests), which must not wait for the lock its parent holds. The lock file is
+# created world-writable and opened read-only: /tmp is sticky and fs.protected_regular refuses a
+# create-open of a file another user (a CI runner, say) made, which flock does not need. A lock
+# that cannot be opened is skipped with a warning instead of blocking the push.
 if [ -z "${PREPUSH_LOCK_HELD:-}" ] && command -v flock >/dev/null 2>&1; then
-  exec 9>"${PREPUSH_LOCK:-/tmp/squad-prepush.lock}"
-  if ! flock -n 9; then
-    echo "[checklist] another checklist is running on this host; waiting for it (up to 30 min)"
-    flock -w 1800 9 || { echo "[checklist] gave up waiting for the other checklist" >&2; exit 1; }
+  prepush_lock="${PREPUSH_LOCK:-/tmp/squad-prepush.lock}"
+  (umask 0 && : >>"$prepush_lock") 2>/dev/null
+  if { exec 9<"$prepush_lock"; } 2>/dev/null; then
+    if ! flock -n 9; then
+      echo "[checklist] another checklist is running on this host; waiting for it (up to 30 min)"
+      flock -w 1800 9 || { echo "[checklist] gave up waiting for the other checklist" >&2; exit 1; }
+    fi
+    export PREPUSH_LOCK_HELD=1
+  else
+    echo "[checklist] could not open $prepush_lock; running without the per-host lock" >&2
   fi
-  export PREPUSH_LOCK_HELD=1
 fi
 
 fail=0
