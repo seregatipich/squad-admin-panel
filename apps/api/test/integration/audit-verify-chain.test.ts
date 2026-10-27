@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm';
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AUDIT_VERIFY_LOCK_KEY } from '../../src/routes/audit.js';
+import { raceAgainstOpenTransaction } from '../helpers/row-lock.js';
 import { buildIntegrationApp, type IntegrationHarness, loginAsOwner } from './harness.js';
 
 let h: IntegrationHarness;
@@ -274,6 +275,34 @@ describe('GET /api/v1/audit/verify-chain', () => {
     });
     expect(again.statusCode).toBe(200);
     expect(await h.redis.get(AUDIT_VERIFY_LOCK_KEY)).toBeNull();
+  });
+
+  it('leaves a lock another run took over untouched when it finishes (#217 L10)', async () => {
+    await raceAgainstOpenTransaction(
+      h.url,
+      async (tx) => {
+        await tx.execute(sql`LOCK TABLE audit_log IN ACCESS EXCLUSIVE MODE`);
+      },
+      async () => {
+        const pending = h.app.inject({
+          method: 'GET',
+          url: '/api/v1/audit/verify-chain',
+          headers: { cookie },
+        });
+        await vi.waitFor(async () =>
+          expect(await h.redis.get(AUDIT_VERIFY_LOCK_KEY)).not.toBeNull(),
+        );
+        // The lock expired mid-run and another verification now holds it.
+        await h.redis.set(AUDIT_VERIFY_LOCK_KEY, 'other-run', 'PX', 60_000);
+        return pending;
+      },
+    );
+
+    try {
+      expect(await h.redis.get(AUDIT_VERIFY_LOCK_KEY)).toBe('other-run');
+    } finally {
+      await h.redis.del(AUDIT_VERIFY_LOCK_KEY);
+    }
   });
 
   it('detects a rewritten actor label on a stored row', async () => {
