@@ -291,6 +291,65 @@ describe('tailSshLog', () => {
     expect(lines).toEqual([]);
   });
 
+  it('reports a persistent authentication failure as the error state and keeps the reason (#175)', async () => {
+    const host = await startFakeHost(() => ['nope'], { closeAfterLines: false });
+    hosts.push(host);
+    const statuses: Array<{ state: string; error: string | null }> = [];
+    stops.push(
+      tailSshLog({
+        serverId: 'srv-ext',
+        host: '127.0.0.1',
+        port: host.port,
+        username: 'squad',
+        privateKey: OTHER_CLIENT_KEY,
+        logPath: LOG_PATH,
+        expectedHostKeyFingerprint: null,
+        log: makeLogger(),
+        onLine: () => undefined,
+        onStatus: (s) => statuses.push({ state: s.state, error: s.error }),
+        initialBackoffMs: 20,
+        maxBackoffMs: 40,
+      }),
+    );
+    await waitFor(() => statuses.filter((s) => s.state === 'error').length >= 2, 8000);
+
+    const firstError = statuses.findIndex((s) => s.state === 'error');
+    // The first failures are blips; from the third on the failure is an error ...
+    expect(statuses.slice(0, firstError).every((s) => s.state === 'connecting')).toBe(true);
+    // ... and no later report clears the reason or falls back to a plain "connecting".
+    for (const status of statuses.slice(firstError)) {
+      expect(status.state).toBe('error');
+      expect(status.error).toMatch(/authentication|All configured authentication methods failed/i);
+    }
+  });
+
+  it('keeps the reason of the previous failure while the next attempt is in flight (#175)', async () => {
+    const host = await startFakeHost(() => ['nope'], { closeAfterLines: false });
+    hosts.push(host);
+    const statuses: Array<{ state: string; error: string | null }> = [];
+    stops.push(
+      tailSshLog({
+        serverId: 'srv-ext',
+        host: '127.0.0.1',
+        port: host.port,
+        username: 'squad',
+        privateKey: OTHER_CLIENT_KEY,
+        logPath: LOG_PATH,
+        expectedHostKeyFingerprint: null,
+        log: makeLogger(),
+        onLine: () => undefined,
+        onStatus: (s) => statuses.push({ state: s.state, error: s.error }),
+        initialBackoffMs: 20,
+        maxBackoffMs: 40,
+      }),
+    );
+    await waitFor(() => statuses.length >= 4, 8000);
+
+    // Only the very first attempt starts without a reason.
+    expect(statuses[0]).toEqual({ state: 'connecting', error: null });
+    expect(statuses.slice(1).every((s) => s.error !== null)).toBe(true);
+  });
+
   it('stop() ends the session and suppresses further callbacks', async () => {
     const host = await startFakeHost(() => ['alpha'], { closeAfterLines: false });
     hosts.push(host);

@@ -1,8 +1,14 @@
 'use client';
 
+import type { LogSourceSummary } from '@squad/shared-types';
 import dynamic from 'next/dynamic';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DownloadLink } from '@/components/DownloadLink';
+import {
+  LogSourceEmptyState,
+  scopeLogSources,
+  toLogSourceServers,
+} from '@/components/LogSourceNotice';
 import {
   Button,
   Card,
@@ -61,7 +67,7 @@ interface ServerOption {
 }
 
 interface ServersResponse {
-  items: Array<{ id: string; display_name: string }>;
+  items: Array<{ id: string; display_name: string; log_source?: LogSourceSummary | null }>;
 }
 
 export function StatisticsBrowser() {
@@ -76,6 +82,10 @@ export function StatisticsBrowser() {
   );
   const [selected, setSelected] = useState<string[]>([]);
   const [committed, setCommitted] = useState<string[]>([]);
+  const logSourceServers = useMemo(
+    () => scopeLogSources(toLogSourceServers(serversResource.data?.items), committed),
+    [serversResource.data, committed],
+  );
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [preset, setPreset] = useState<RangePreset>('30days');
   const [customFrom, setCustomFrom] = useState('');
@@ -300,9 +310,14 @@ export function StatisticsBrowser() {
           </Card>
         ) : (
           <Card>
-            <EmptyState
-              title="Нет данных."
-              description="За выбранный период панель ничего не записала."
+            <LogSourceEmptyState
+              servers={logSourceServers}
+              fallback={
+                <EmptyState
+                  title="Нет данных."
+                  description="За выбранный период панель ничего не записала."
+                />
+              }
             />
           </Card>
         )

@@ -58,6 +58,8 @@
 #                     ${XDG_CONFIG_HOME:-~/.config}/squad-admin-panel/secrets)
 #   BRIDGE_TMPFILES   the host bridge's tmpfiles.d snippet that decides API_UID
 #                     (default /etc/tmpfiles.d/panel-host-bridge.conf)
+#   BRIDGE_UNIT_ENV   a file holding the output of `systemctl show panel-host-bridge
+#                     -p Environment`, read instead of the live unit (tests)
 #   HEALTH_TIMEOUT    seconds to wait for recreated services (default 180)
 #   MIGRATE_LOCK_TIMEOUT_MS
 #                     lock_timeout of the migrator in milliseconds (default 10000, 0
@@ -69,6 +71,7 @@ APP_DIR="${APP_DIR:-$HOME/apps/squad-admin-panel}"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/backups}"
 SECRETS_DIR="${SECRETS_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/squad-admin-panel/secrets}"
 BRIDGE_TMPFILES="${BRIDGE_TMPFILES:-/etc/tmpfiles.d/panel-host-bridge.conf}"
+BRIDGE_UNIT_ENV="${BRIDGE_UNIT_ENV:-}"
 # How many pre-migration dumps to keep.
 KEPT_BACKUPS=5
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
@@ -218,7 +221,7 @@ env_value() {
 
 panel_gid="$(env_value PANEL_GID)"
 [[ "$panel_gid" =~ ^[0-9]+$ ]] ||
-  fatal "PANEL_GID in $APP_DIR/$ENV_FILE must be the numeric gid of the host's panel group (got '${panel_gid}'); infrastructure/operations/install-host-bridge.sh writes it to .env"
+  fatal "PANEL_GID in $APP_DIR/$ENV_FILE must be the numeric gid of the host's panel group (got '${panel_gid}'); infrastructure/operations/install-host-bridge.sh writes it to .env.stand on a stand checkout"
 [[ "$SECRETS_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] ||
   fatal "SECRETS_DIR must be an absolute path of plain characters (got '${SECRETS_DIR}')"
 
@@ -287,6 +290,41 @@ api_uid=1000
 if ! grep -qE '^d /run/squad-panel/rnsquadjs 0770 root panel( |$)' "$BRIDGE_TMPFILES" 2>/dev/null; then
   api_uid=0
   echo "warning: $BRIDGE_TMPFILES does not keep /run/squad-panel/rnsquadjs at root:panel 0770: the api stays uid 0 until the host runs 'sudo infrastructure/operations/install-host-bridge.sh' from this checkout" >&2
+fi
+
+# The backup RPCs of the host bridge run `docker compose` against the files its
+# unit names (PANEL_COMPOSE_*, written by install-host-bridge.sh). If the unit
+# points anywhere else than this deploy, a manual backup fails at the moment it
+# is needed, so the deploy refuses to go on. A unit that cannot be read (no
+# systemd here, bridge not installed) only warns.
+bridge_unit_environment() {
+  if [[ -n "$BRIDGE_UNIT_ENV" ]]; then
+    cat "$BRIDGE_UNIT_ENV" 2>/dev/null || true
+    return 0
+  fi
+  systemctl show panel-host-bridge -p Environment 2>/dev/null || true
+}
+
+# Prints the last value the unit environment gives KEY, or nothing. systemd
+# quotes an assignment that contains a space ("KEY=a b"), so that form is read first.
+bridge_unit_value() {
+  printf '%s\n' "$unit_environment" | sed -nE "s/.*\"$1=([^\"]*)\".*/\1/p; t; s/.*[ =]$1=([^ ]*).*/\1/p" | tail -n 1
+}
+
+unit_environment="$(bridge_unit_environment)"
+if [[ -z "$unit_environment" ]]; then
+  echo "warning: cannot read the environment of panel-host-bridge.service: not checking where its backup RPCs point" >&2
+else
+  expected_dir="$(pwd -P)"
+  unit_dir="$(bridge_unit_value PANEL_COMPOSE_DIR)"
+  unit_dir_physical=""
+  [[ -z "$unit_dir" ]] || unit_dir_physical="$(cd "$unit_dir" 2>/dev/null && pwd -P || true)"
+  unit_file="$(bridge_unit_value PANEL_COMPOSE_FILE)"
+  unit_env_files="$(bridge_unit_value PANEL_COMPOSE_ENV_FILES)"
+  expected_env_files="$ENV_FILE,$RELEASE_FILE"
+  if [[ "$unit_dir_physical" != "$expected_dir" || "$unit_file" != "$COMPOSE_FILE" || "$unit_env_files" != "$expected_env_files" ]]; then
+    fatal "panel-host-bridge.service points its backup RPCs at PANEL_COMPOSE_DIR='${unit_dir}' PANEL_COMPOSE_FILE='${unit_file}' PANEL_COMPOSE_ENV_FILES='${unit_env_files}', but this deploy uses '${expected_dir}' '${COMPOSE_FILE}' '${expected_env_files}'; run 'sudo infrastructure/operations/install-host-bridge.sh' from this checkout (it picks the stand files when .env is absent)"
+  fi
 fi
 
 # Prints KEY's value from a release file, or nothing. The files are data this

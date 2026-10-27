@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { LogSourceSummary } from '@squad/shared-types';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,6 +18,7 @@ function makeServer(overrides: {
   display_name: string;
   tags: string[];
   runtime?: string;
+  log_source?: LogSourceSummary | null;
 }) {
   return {
     slug: overrides.display_name.toLowerCase().replace(/\s+/g, '-'),
@@ -400,5 +402,50 @@ describe('ServersPage — сводка и состояние на карточк
     const stopped = cardOf('NA Main');
     expect(running?.className).toContain('--color-good');
     expect(stopped?.className ?? '').not.toContain('inset_4px');
+  });
+});
+
+describe('ServersPage — состояние источника логов', () => {
+  const BADGES = [
+    ['not_configured', 'логи не подключены'],
+    ['disabled', 'логи отключены'],
+    ['no_report', 'нет отчёта'],
+    ['connecting', 'подключение'],
+    ['connected', 'читается'],
+    ['error', 'ошибка'],
+    ['stale', 'нет новых строк'],
+  ] as const;
+
+  it.each(BADGES)('показывает бейдж состояния %s', async (state, text) => {
+    mockServersFetch([
+      makeServer({
+        id: 'srv-ext',
+        display_name: 'RAAS/AAS #1',
+        tags: [],
+        runtime: 'external',
+        log_source: { state, last_line_at: null, error: null },
+      }),
+    ]);
+    await renderPage();
+    await screen.findByRole('link', { name: 'RAAS/AAS #1' });
+
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it('не показывает бейдж серверу, размещённому панелью', async () => {
+    mockServersFetch([
+      makeServer({
+        id: 'srv-loc',
+        display_name: 'Local Box',
+        tags: [],
+        runtime: 'container',
+        log_source: null,
+      }),
+    ]);
+    await renderPage();
+    await screen.findByRole('link', { name: 'Local Box' });
+
+    expect(screen.queryByText('читается')).not.toBeInTheDocument();
+    expect(screen.queryByText('логи не подключены')).not.toBeInTheDocument();
   });
 });

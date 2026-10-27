@@ -52,6 +52,7 @@ function renderTable() {
       onReset={() => {}}
       showServer={false}
       serverNames={new Map()}
+      logSourceServers={[]}
       damageVisible={true}
       damageSort="desc"
       onToggleDamageSort={() => {}}
@@ -106,6 +107,7 @@ describe('CombatTable layout', () => {
           onReset={() => {}}
           showServer={false}
           serverNames={new Map()}
+          logSourceServers={[]}
           damageVisible={true}
           damageSort="desc"
           onToggleDamageSort={() => {}}

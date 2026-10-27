@@ -502,3 +502,49 @@ describe('LeaderboardsBrowser — ошибка не выглядит как пу
     TEST_TIMEOUT_MS,
   );
 });
+
+describe('LeaderboardsBrowser — источник логов внешнего сервера', () => {
+  function stubWithServer(logSource: unknown) {
+    currentParams = new URLSearchParams('');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith('/api/v1/seasons')) {
+          return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+        }
+        if (url.startsWith('/api/v1/servers')) {
+          const items = [
+            { id: 'srv-ext', display_name: 'Alpha', slug: 'alpha', log_source: logSource },
+          ];
+          return Promise.resolve(new Response(JSON.stringify({ items }), { status: 200 }));
+        }
+        return Promise.resolve(new Response(JSON.stringify(emptyLeaderboard()), { status: 200 }));
+      }),
+    );
+  }
+
+  it(
+    'объясняет пустой лидерборд, когда источник логов сервера не настроен',
+    async () => {
+      stubWithServer({ state: 'not_configured', last_line_at: null, error: null });
+      render(<LeaderboardsBrowser />);
+
+      expect(await screen.findByText('Нет данных из SquadGame.log')).toBeInTheDocument();
+      expect(screen.queryByText('Нет данных за выбранный период.')).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'оставляет прежний текст, когда источник логов читается',
+    async () => {
+      stubWithServer({ state: 'connected', last_line_at: null, error: null });
+      render(<LeaderboardsBrowser />);
+
+      expect(await screen.findByText('Нет данных за выбранный период.')).toBeInTheDocument();
+      expect(screen.queryByText('Нет данных из SquadGame.log')).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
