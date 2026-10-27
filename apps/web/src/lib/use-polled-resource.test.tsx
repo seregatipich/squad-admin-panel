@@ -529,6 +529,35 @@ describe('usePolledResource: setData', () => {
     expect(result.current.loading).toBe(false);
   });
 
+  it('is not overwritten by a response that was already in flight when it was called', async () => {
+    const { fetcher, calls } = controlledFetcher<{ n: number }>();
+    const { result } = renderHook(() => usePolledResource('k', fetcher));
+    calls[0]?.settle.resolve({ n: 1 });
+    await flush();
+
+    let refreshing: Promise<void> = Promise.resolve();
+    act(() => {
+      refreshing = result.current.refresh();
+    });
+    act(() => result.current.setData({ n: 99 }));
+    calls[1]?.settle.resolve({ n: 2 });
+    await act(() => refreshing);
+
+    expect(result.current.data).toEqual({ n: 99 });
+  });
+
+  it('settles a load that setData answered before the first response', async () => {
+    const { fetcher, calls } = controlledFetcher<string>();
+    const { result } = renderHook(() => usePolledResource('k', fetcher));
+
+    act(() => result.current.setData('pushed'));
+    calls[0]?.settle.resolve('fetched');
+    await flush();
+
+    expect(result.current.data).toBe('pushed');
+    expect(result.current.loading).toBe(false);
+  });
+
   it('hands the updater undefined before the first answer', () => {
     const { fetcher } = controlledFetcher<string>();
     const { result } = renderHook(() => usePolledResource('k', fetcher));
