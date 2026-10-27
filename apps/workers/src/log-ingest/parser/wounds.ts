@@ -16,6 +16,7 @@ const DEFAULT_MAX_ATTACKERS_PER_VICTIM = 8;
 interface WoundRecord {
   weapon: string;
   attackerVehicle: string | null;
+  attackerPawn: string | null;
   atMs: number;
 }
 
@@ -30,6 +31,7 @@ interface VictimState {
 export interface ResolvedDeath {
   weapon: string;
   attackerVehicle: string | null;
+  attackerPawn: string | null;
 }
 
 /**
@@ -66,10 +68,15 @@ export class WoundTracker {
    *
    * @param combat - A damage, wound, death or revive line.
    * @param attackerVehicle - The vehicle the attacker occupies right now, remembered with a hit.
+   * @param attackerPawn - The non-vehicle pawn the attacker occupies right now, remembered with a hit.
    * @returns For a death caused by the victim's pawn: the weapon and vehicle of the last hit by
    *   the same attacker within the window; otherwise `null`.
    */
-  observe(combat: ParsedCombat, attackerVehicle: string | null): ResolvedDeath | null {
+  observe(
+    combat: ParsedCombat,
+    attackerVehicle: string | null,
+    attackerPawn: string | null = null,
+  ): ResolvedDeath | null {
     const victimKey = normalizeName(combat.victim.name);
 
     if (combat.kind === 'combat_revive') {
@@ -92,6 +99,7 @@ export class WoundTracker {
       this.remember(state, identityKey(realWeaponHit.attacker), {
         weapon: realWeaponHit.weapon,
         attackerVehicle,
+        attackerPawn,
         atMs,
       });
     }
@@ -140,6 +148,10 @@ export class WoundTracker {
     if (!hit) return null;
     const atMs = Date.parse(combat.ts);
     if (atMs < hit.atMs || atMs - hit.atMs > this.windowMs) return null;
-    return { weapon: hit.weapon, attackerVehicle: hit.attackerVehicle };
+    return {
+      weapon: hit.weapon,
+      attackerVehicle: hit.attackerVehicle,
+      attackerPawn: hit.attackerPawn,
+    };
   }
 }
