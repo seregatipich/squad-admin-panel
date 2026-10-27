@@ -172,11 +172,12 @@ export function buildClanGuardMessage(tag: string, clanName: string): string {
 const COMPONENT = 'worker-clan-guard';
 
 /**
- * Dispatch results after which the grace period may start: the game answered, or the command may
- * have reached it. `pending` is not among them: the worker has not answered within the wait, so
- * the warn is repeated next tick (a repeated warn is harmless).
+ * Dispatch results after which a warn starts the grace period and a kick is recorded: the game
+ * answered, or the command may have reached it. `pending` is not among them: the worker has not
+ * answered within the wait, so the command is repeated next tick (a repeated warn or kick is
+ * harmless).
  */
-const WARN_DELIVERED: ReadonlySet<RconDispatchLabel> = new Set(['replied', 'indeterminate']);
+const COMMAND_DELIVERED: ReadonlySet<RconDispatchLabel> = new Set(['replied', 'indeterminate']);
 
 export async function runClanGuardTick(deps: ClanGuardTickDeps): Promise<ClanGuardTickResult> {
   const now = deps.now ?? new Date();
@@ -229,7 +230,7 @@ export async function runClanGuardTick(deps: ClanGuardTickDeps): Promise<ClanGua
           command: 'AdminWarn',
           args: [player.eosId, message],
         });
-        if (!WARN_DELIVERED.has(delivery)) {
+        if (!COMMAND_DELIVERED.has(delivery)) {
           await deps.diag.emit({
             component: COMPONENT,
             kind: 'clan_guard.warn_undelivered',
@@ -275,13 +276,24 @@ export async function runClanGuardTick(deps: ClanGuardTickDeps): Promise<ClanGua
         continue;
       }
 
-      await deps.sendRconCommand({
+      const kickDelivery = await deps.sendRconCommand({
         serverId: player.serverId,
         command: 'AdminKick',
         args: [player.eosId, message],
       });
-      // The kick is re-sent while the session stays open (the command is fire-and-forget),
-      // but the ledger and audit log record one kick per session.
+      // The kick is re-sent every tick while the session stays open, but the ledger and audit log
+      // record one kick per session, and only once a kick reached the game or may have: a kick that
+      // was dropped or rejected leaves no row and is sent again next tick.
+      if (!COMMAND_DELIVERED.has(kickDelivery)) {
+        await deps.diag.emit({
+          component: COMPONENT,
+          kind: 'clan_guard.kick_undelivered',
+          severity: 'warn',
+          message: `clan guard kick was not delivered (${kickDelivery}); retrying next tick`,
+          payload: { playerId: player.playerId, serverId: player.serverId, delivery: kickDelivery },
+        });
+        continue;
+      }
       if (await deps.hasRecordedKick(player.playerId, player.serverId, player.connectedAt)) {
         kicked += 1;
         continue;
