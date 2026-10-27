@@ -95,15 +95,15 @@ describe('install-ci-runner.sh memory isolation (#244)', () => {
     assert.equal(result.status, 0, result.stderr);
     const cap = result.read(`user-${OWNER_UID}.slice.d/50-memory-cap.conf`);
     assert.match(cap, /^\[Slice\]$/m);
-    assert.match(cap, /^MemoryHigh=5500M$/m);
-    assert.match(cap, /^MemoryMax=6G$/m);
-    assert.match(cap, /^MemorySwapMax=1G$/m);
+    assert.match(cap, /^MemoryHigh=7G$/m);
+    assert.match(cap, /^MemoryMax=8G$/m);
+    assert.match(cap, /^MemorySwapMax=2G$/m);
   });
 
   it('writes the same owner cap for the deploy runner', () => {
     const result = install(['deploy']);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.read(`user-${OWNER_UID}.slice.d/50-memory-cap.conf`), /^MemoryMax=6G$/m);
+    assert.match(result.read(`user-${OWNER_UID}.slice.d/50-memory-cap.conf`), /^MemoryMax=8G$/m);
   });
 
   it('takes every limit from the environment', () => {
