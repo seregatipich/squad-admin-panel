@@ -63,6 +63,33 @@ func TestPanelSocketPath(t *testing.T) {
 	}
 }
 
+// A sibling that merely shares the root's name as a string prefix is outside
+// the root: "/var/lib/squad-panel-evil" must not pass for "/var/lib/squad-panel".
+func TestPathRejectsSiblingSharingRootPrefix(t *testing.T) {
+	root := "/var/lib/squad-panel"
+	for _, p := range []string{
+		root + "-evil",
+		root + "-evil/configs/x.cfg",
+		root + "2/configs",
+		"/var/lib",
+	} {
+		if _, err := Path(p, root); !errors.Is(err, ErrForbidden) {
+			t.Errorf("Path(%q) = %v, want ErrForbidden", p, err)
+		}
+	}
+	for _, p := range []string{root, root + "/configs", root + "/"} {
+		if _, err := Path(p, root); err != nil {
+			t.Errorf("Path(%q) rejected: %v", p, err)
+		}
+	}
+}
+
+func TestPanelSocketPathRejectsSiblingSharingRootPrefix(t *testing.T) {
+	if _, err := PanelSocketPath(PanelSocketRoot + "-evil/sock"); !errors.Is(err, ErrForbidden) {
+		t.Errorf("expected sibling of the socket root rejected, got %v", err)
+	}
+}
+
 func TestPathAcceptsUnderRoot(t *testing.T) {
 	good := "/var/lib/squad-panel/configs/abcdef01-0000-1111-2222-333344445555/ServerConfig/Rcon.cfg"
 	got, err := Path(good, PanelDataRoot)
