@@ -63,28 +63,28 @@ export async function enforceOnNewEvent(
   }
   if (event.type !== 'player.connected') return;
 
-  track(handleAltBanConnect(db, redis, event).catch(failed('alt-ban handling failed')));
-  track(
+  void track(handleAltBanConnect(db, redis, event).catch(failed('alt-ban handling failed')));
+  void track(
     handleBannedNameEvent(db, redis, { serverId, event }, bannedNameCache).catch(
       failed('banname handling failed'),
     ),
   );
-  track(
+  void track(
     handleBannedIpConnect(db, redis, { serverId, event }, bannedIpCache).catch(
       failed('banip handling failed'),
     ),
   );
-  track(
+  void track(
     handleExternalBanConnect(db, redis, externalBanCache, { serverId, event }).catch(
       failed('external-ban handling failed'),
     ),
   );
-  track(
+  void track(
     handleLedgerBanConnect(db, redis, { serverId, event }).catch(
       failed('ledger-ban handling failed'),
     ),
   );
-  track(
+  void track(
     handleVipExpiryWarnConnect(db, redis, { serverId, event }).catch(
       failed('vip-expiry warn handling failed'),
     ),
