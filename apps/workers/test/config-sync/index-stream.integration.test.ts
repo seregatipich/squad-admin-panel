@@ -18,7 +18,8 @@ const GROUP = 'config-sync';
 const poisonServer = randomUUID();
 const failingServer = randomUUID();
 const unreachableServer = randomUUID();
-const serverIds = [poisonServer, failingServer, unreachableServer];
+const batchServer = randomUUID();
+const serverIds = [poisonServer, failingServer, unreachableServer, batchServer];
 
 const harness = vi.hoisted(() => ({
   log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
@@ -194,6 +195,33 @@ describeIfRedis('config-sync stream consumer against Redis', () => {
       expect.objectContaining({ serverId: failingServer, claimed: 1 }),
       'reclaimed pending admins-cfg-sync messages',
     );
+  });
+
+  it('stops working through a batch once an entry has put the server into backoff', async () => {
+    harness.sync.mockImplementation(async (serverId: string) => {
+      if (serverId === batchServer && syncCallsFor(batchServer).length === 1) {
+        throw new Error('bridge exploded');
+      }
+      return inSync;
+    });
+    const key = stream(batchServer);
+
+    // One transaction, so the consumer reads the three entries as a single batch.
+    await redis
+      .multi()
+      .xadd(key, '*', 'event', JSON.stringify({ reason: 'role_changed' }))
+      .xadd(key, '*', 'event', JSON.stringify({ reason: 'role_changed' }))
+      .xadd(key, '*', 'event', JSON.stringify({ reason: 'role_changed' }))
+      .exec();
+
+    await waitUntil(() => syncCallsFor(batchServer).length >= 1);
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    expect(syncCallsFor(batchServer)).toHaveLength(1);
+    expect(await pending(batchServer)).toBe(3);
+
+    vi.setSystemTime(Date.now() + 60_000);
+    await waitUntil(() => settled(batchServer));
+    expect(syncCallsFor(batchServer)).toHaveLength(4);
   });
 
   it('leaves an unreachable delivery pending for retry and acknowledges it after the server answers', async () => {
