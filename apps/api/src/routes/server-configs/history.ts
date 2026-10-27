@@ -15,7 +15,7 @@ import {
   nameParams,
   restoreBody,
 } from '../../lib/server-configs/common.js';
-import { gameWrittenFileError } from '../../lib/server-configs/drift.js';
+import { gameWrittenFileError, MANAGED_SEGMENT_FILES } from '../../lib/server-configs/drift.js';
 import { writeVersion } from '../../lib/server-configs/write.js';
 
 const versionParams = z.object({
@@ -248,6 +248,7 @@ const serverConfigHistoryRoutes: FastifyPluginAsync = async (app) => {
         message,
         requestUser(req).playerId,
         req.ip,
+        { preserveManagedSegment: MANAGED_SEGMENT_FILES.includes(req.params.name) },
       );
     },
   );
