@@ -2,9 +2,10 @@ import { type DatabaseClient, events, playerNameHistory, playerReports, players 
 import { normalizePlayerName } from '@squad/shared-config';
 import { type EventEnvelope, playerReportPayload } from '@squad/shared-types';
 import { publishEnvelope } from '@squad/worker-kit';
-import { and, desc, eq, gte, isNull, or, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, sql } from 'drizzle-orm';
 import { v5 as uuidv5, v7 as uuidv7 } from 'uuid';
 import type { ParsedReport } from '../parser/report.js';
+import { resolveByIdentity } from '../player-identity/resolve.js';
 
 /**
  * How far back a pending report by the same reporter against the same target
@@ -57,22 +58,6 @@ export interface HandleReportResult {
   targetPlayerId: string | null;
 }
 
-async function resolveByIdentity(
-  db: DatabaseClient,
-  identity: { eosId: string | null; steamId64: string | null },
-): Promise<string | null> {
-  const filters: SQL[] = [];
-  if (identity.eosId) filters.push(eq(players.eosId, identity.eosId));
-  if (identity.steamId64) filters.push(eq(players.steamId64, BigInt(identity.steamId64)));
-  if (filters.length === 0) return null;
-  const rows = await db
-    .select({ id: players.id })
-    .from(players)
-    .where(filters.length === 1 ? filters[0] : or(...filters))
-    .limit(1);
-  return rows[0]?.id ?? null;
-}
-
 async function resolveByName(db: DatabaseClient, rawName: string): Promise<string | null> {
   const normalized = normalizePlayerName(rawName);
   if (!normalized) return null;
@@ -97,18 +82,18 @@ async function resolveReporter(db: DatabaseClient, report: ParsedReport): Promis
     eosId: report.reporterEos,
     steamId64: report.reporterSteam,
   });
-  if (byId) return byId;
+  if (byId) return byId.id;
   return resolveByName(db, report.reporterName);
 }
 
 async function resolveTarget(db: DatabaseClient, targetRaw: string): Promise<string | null> {
   if (EOS_FORM.test(targetRaw)) {
     const byEos = await resolveByIdentity(db, { eosId: targetRaw.toLowerCase(), steamId64: null });
-    if (byEos) return byEos;
+    if (byEos) return byEos.id;
   }
   if (STEAM_FORM.test(targetRaw)) {
     const bySteam = await resolveByIdentity(db, { eosId: null, steamId64: targetRaw });
-    if (bySteam) return bySteam;
+    if (bySteam) return bySteam.id;
   }
   return resolveByName(db, targetRaw);
 }
