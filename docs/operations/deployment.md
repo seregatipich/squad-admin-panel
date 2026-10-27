@@ -552,12 +552,12 @@ infrastructure/operations/restore.sh --apply --snapshot ID  # destructive — re
 
 Operators with the `host:manage` permission get a **Настройки → Бэкапы** (Settings → Backups) page (`/settings/backup`) that lists the restic snapshots, triggers a manual backup, and restores a chosen snapshot behind a strong typed confirmation (the operator must type the snapshot's short id). The API container has no docker socket, so these operations go through the Go host bridge — new RPCs `backup_snapshots` (`restic snapshots --json`), `backup_run` (`docker compose --profile backup run --rm --entrypoint /usr/local/bin/backup backup`, the image's backup script: dumps, snapshot, retention and the integrity check, the same flow as the nightly cron) and `backup_restore` (wraps `infrastructure/operations/restore.sh --apply --snapshot <id>`) — behind the routes `GET/POST /api/v1/host/backups` and `POST /api/v1/host/backups/:id/restore` (audited `backup.run` / `backup.restore`).
 
-Because the bridge shells out to `docker compose` and `infrastructure/operations/restore.sh` from the panel's deploy directory, its systemd unit must name that directory, the compose file and the env files, so the RPCs inherit `RESTIC_PASSWORD` and `POSTGRES_PASSWORD` from the deploy's own env files. `infrastructure/operations/install-host-bridge.sh` writes all three into its drop-in (`panel-host-bridge.service.d/install.conf`); the compose file and env files default to the base install and are overridable for the stand:
+Because the bridge shells out to `docker compose` and `infrastructure/operations/restore.sh` from the panel's deploy directory, its systemd unit must name that directory, the compose file and the env files, so the RPCs inherit `RESTIC_PASSWORD` and `POSTGRES_PASSWORD` from the deploy's own env files. `infrastructure/operations/install-host-bridge.sh` writes all three into its drop-in (`panel-host-bridge.service.d/install.conf`); the compose file and env files default to the base install (`infrastructure/docker/compose.yml`, `.env`), and to the stand files when the checkout is a stand (no `.env`, but `.env.stand` and `infrastructure/docker/compose.stand.yml` present; the installer logs it). Both branches of the drop-in (`DATA_DIR` under or outside `/home`) write all three variables. On a stand the host facts `DATA_DIR`, `PANEL_GID` and `JOURNAL_GID` are synchronized into `.env.stand` instead of `.env`. `PANEL_COMPOSE_FILE` and `PANEL_COMPOSE_ENV_FILES` in the environment override the detection:
 
 ```bash
 # base install (defaults)
 sudo ./infrastructure/operations/install-host-bridge.sh
-# the stand
+# the stand, explicitly (the same result as the detection)
 sudo PANEL_COMPOSE_FILE=infrastructure/docker/compose.stand.yml PANEL_COMPOSE_ENV_FILES=.env.stand,.release.env \
   ./infrastructure/operations/install-host-bridge.sh
 ```
@@ -572,7 +572,7 @@ Environment=PANEL_COMPOSE_ENV_FILES=.env                  # comma-separated, rel
 
 Unset or non-absolute `PANEL_COMPOSE_DIR`, or a compose/env file that is absolute or escapes it, makes the backup RPCs fail closed (`forbidden`), so the UI degrades to a clear error rather than running from an unexpected directory. `backup_restore` hands the same target to `infrastructure/operations/restore.sh` through `COMPOSE_FILE`, `COMPOSE_ENV_FILES` and `ENV_FILE`.
 
-A bridge installed with the defaults looks for `infrastructure/docker/compose.yml` and `.env`, which a stand checkout does not have (it deploys `infrastructure/docker/compose.stand.yml` with `.env.stand` and `.release.env`), so `backup_run` fails there with a missing env file. Point the running unit at the stand files without reinstalling:
+`infrastructure/operations/deploy-stand.sh` reads the unit's effective environment (`systemctl show panel-host-bridge -p Environment`) and stops the deploy, before any Docker call, when `PANEL_COMPOSE_DIR`, `PANEL_COMPOSE_FILE` or `PANEL_COMPOSE_ENV_FILES` differ from the checkout it deploys (`infrastructure/docker/compose.stand.yml`, `.env.stand,.release.env`); the message names both sets. A unit it cannot read only produces a warning. Without the check a bridge installed with the base files would fail `backup_run` on a stand with a missing env file, at the moment the backup is needed. Re-running `sudo ./infrastructure/operations/install-host-bridge.sh` from the stand checkout fixes the unit. A hand-written drop-in works too and is no longer needed once the installer has run from the stand checkout (a drop-in that sorts after `install.conf`, such as `stand.conf`, wins over it):
 
 ```bash
 sudo mkdir -p /etc/systemd/system/panel-host-bridge.service.d

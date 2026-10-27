@@ -48,7 +48,7 @@ interface InstallerFixture {
  * that root. Reusing one fixture across `install()` calls models a re-run
  * against the state the previous run left behind.
  */
-function installerFixture(): InstallerFixture {
+function installerFixture({ dataUnderHome = false } = {}): InstallerFixture {
   const { root: repository, script } = copyScript(
     'infrastructure/operations/install-host-bridge.sh',
   );
@@ -63,7 +63,11 @@ function installerFixture(): InstallerFixture {
     )
     .replaceAll('/var/lib/squad-panel', `${filesystem}/var/lib/squad-panel`)
     .replaceAll('/run/panel-host-bridge.sock', `${filesystem}/run/panel-host-bridge.sock`);
-  writeFileSync(script, rewritten, { mode: 0o755 });
+  // The fixture lives under /tmp; this makes the /home branch of the drop-in apply to it.
+  const installer = dataUnderHome
+    ? rewritten.replace('/home/* | /root/*) DATA_UNDER_HOME=1', '/*) DATA_UNDER_HOME=1')
+    : rewritten;
+  writeFileSync(script, installer, { mode: 0o755 });
   mkdirSync(path.join(filesystem, 'var/lib'), { recursive: true });
 
   const deploy = path.join(repository, 'apps/bridge/deploy');
@@ -79,7 +83,7 @@ function installerFixture(): InstallerFixture {
   const shims = shimDirectory();
   executable(
     path.join(shims, 'grep'),
-    `if [[ "\${1:-}" == '-qE' ]]; then exit 0; fi; exec /usr/bin/grep "$@"`,
+    `if [[ "\${1:-}" == '-qE' && "\${3:-}" == /etc/os-release ]]; then exit 0; fi; exec /usr/bin/grep "$@"`,
   );
   // The host's groups: panel is 1234, systemd-journal is 999 unless
   // NO_JOURNAL_GROUP makes it missing.
@@ -254,6 +258,91 @@ describe('install-host-bridge unprivileged media and journal access (#157)', () 
       !commands.some((line) => line.startsWith('install|') || line.startsWith('useradd|')),
       commands.join('\n'),
     );
+  });
+});
+
+describe('install-host-bridge compose target of the backup RPCs (#152)', () => {
+  const BASE = [
+    'Environment=PANEL_COMPOSE_FILE=infrastructure/docker/compose.yml',
+    'Environment=PANEL_COMPOSE_ENV_FILES=.env',
+  ];
+  const STAND = [
+    'Environment=PANEL_COMPOSE_FILE=infrastructure/docker/compose.stand.yml',
+    'Environment=PANEL_COMPOSE_ENV_FILES=.env.stand,.release.env',
+  ];
+
+  function standCheckout(fixture: InstallerFixture): string {
+    mkdirSync(path.join(fixture.repository, 'infrastructure/docker'), { recursive: true });
+    writeFileSync(path.join(fixture.repository, 'infrastructure/docker/compose.stand.yml'), '');
+    const envFile = path.join(fixture.repository, '.env.stand');
+    writeFileSync(envFile, 'PANEL_GID=987\nJOURNAL_GID=4\nDATA_DIR=./data\n');
+    return envFile;
+  }
+
+  for (const [branch, dataUnderHome] of [
+    ['DATA_DIR outside /home', false],
+    ['DATA_DIR under /home', true],
+  ] as const) {
+    it(`writes the compose target of a base install when DATA_DIR is ${branch}`, () => {
+      const fixture = installerFixture({ dataUnderHome });
+      writeFileSync(path.join(fixture.repository, '.env'), 'PANEL_GID=987\n');
+      const { status, stderr } = fixture.install();
+      assert.equal(status, 0, stderr);
+      const dropIn = readFileSync(fixture.installedDropIn, 'utf8').split('\n');
+      assert.ok(
+        dropIn.includes(`Environment=PANEL_COMPOSE_DIR=${fixture.repository}`),
+        dropIn.join('\n'),
+      );
+      for (const line of BASE) assert.ok(dropIn.includes(line), dropIn.join('\n'));
+    });
+
+    it(`picks the stand files on a stand checkout when DATA_DIR is ${branch}`, () => {
+      const fixture = installerFixture({ dataUnderHome });
+      standCheckout(fixture);
+      const { status, stderr } = fixture.install();
+      assert.equal(status, 0, stderr);
+      const dropIn = readFileSync(fixture.installedDropIn, 'utf8').split('\n');
+      assert.ok(
+        dropIn.includes(`Environment=PANEL_COMPOSE_DIR=${fixture.repository}`),
+        dropIn.join('\n'),
+      );
+      for (const line of STAND) assert.ok(dropIn.includes(line), dropIn.join('\n'));
+    });
+  }
+
+  it('syncs DATA_DIR, PANEL_GID and JOURNAL_GID into .env.stand on a stand checkout', () => {
+    const fixture = installerFixture();
+    const envFile = standCheckout(fixture);
+    const { status, stderr } = fixture.install();
+    assert.equal(status, 0, stderr);
+    const env = readFileSync(envFile, 'utf8');
+    assert.match(env, /^PANEL_GID=1234$/m);
+    assert.match(env, /^JOURNAL_GID=999$/m);
+    assert.match(env, new RegExp(`^DATA_DIR=${path.join(fixture.repository, 'data')}$`, 'm'));
+  });
+
+  it('lets PANEL_COMPOSE_FILE and PANEL_COMPOSE_ENV_FILES override the detected layout', () => {
+    const fixture = installerFixture();
+    standCheckout(fixture);
+    const { status, stderr } = fixture.install({
+      env: {
+        PANEL_COMPOSE_FILE: 'infrastructure/docker/compose.yml',
+        PANEL_COMPOSE_ENV_FILES: '.env',
+      },
+    });
+    assert.equal(status, 0, stderr);
+    const dropIn = readFileSync(fixture.installedDropIn, 'utf8').split('\n');
+    for (const line of BASE) assert.ok(dropIn.includes(line), dropIn.join('\n'));
+  });
+
+  it('keeps the base layout when .env exists next to .env.stand', () => {
+    const fixture = installerFixture();
+    standCheckout(fixture);
+    writeFileSync(path.join(fixture.repository, '.env'), 'PANEL_GID=987\n');
+    const { status, stderr } = fixture.install();
+    assert.equal(status, 0, stderr);
+    const dropIn = readFileSync(fixture.installedDropIn, 'utf8').split('\n');
+    for (const line of BASE) assert.ok(dropIn.includes(line), dropIn.join('\n'));
   });
 });
 
