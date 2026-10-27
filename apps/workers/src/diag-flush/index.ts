@@ -283,7 +283,9 @@ export async function reclaimPendingEntries(opts: ReclaimPendingOpts): Promise<n
     }
     cursor = next;
   } while (cursor !== '0-0');
-  if (firstFailure !== undefined) throw firstFailure;
+  if (firstFailure !== undefined) {
+    throw firstFailure instanceof Error ? firstFailure : new Error(String(firstFailure));
+  }
   return flushed;
 }
 
