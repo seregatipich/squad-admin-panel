@@ -268,7 +268,9 @@ async function teardownAndSoftDelete(ctx: DeleteContext, serverId: string): Prom
       ];
       for (const r of rules) {
         let removed = true;
-        for (const from of r.proto === 'tcp' ? rconRuleSources(ctx.rconSource) : [undefined]) {
+        for (const from of r.proto === 'tcp'
+          ? rconRuleSources(ctx.rconSource, settings.rconFirewallSource)
+          : [undefined]) {
           try {
             await ctx.bridge.ufwRule({
               action: 'remove',

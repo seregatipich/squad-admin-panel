@@ -1,7 +1,9 @@
 'use client';
+import type { LogSourceSummary } from '@squad/shared-types';
 import { use, useCallback, useMemo } from 'react';
 import { AdminsCfgDriftBanner } from '@/components/AdminsCfgDriftBanner';
 import { BroadcastComposer } from '@/components/BroadcastComposer';
+import { LogSourceBadge } from '@/components/LogSourceNotice';
 import {
   Button,
   Card,
@@ -29,7 +31,7 @@ interface ServerRow {
   display_name: string;
   slug: string;
   status: string;
-  /** `external` — размещён вне панели: нет контейнера, логов и конфигов, только RCON/A2S. */
+  /** `external` — размещён вне панели: нет контейнера и конфигов, только RCON/A2S; боевые логи идут из SquadGame.log через источник логов (`log_source`). */
   runtime?: string;
   created_at: string;
   updated_at: string;
@@ -86,6 +88,8 @@ interface ServerResponse {
   rcon_status: RconStatus;
   container: ContainerRuntime | null;
   host: HostInfo | null;
+  /** Состояние источника SquadGame.log; `null` у серверов, размещённых панелью. */
+  log_source?: LogSourceSummary | null;
   connection?: { rcon_host: string | null; rcon_port: number | null } | null;
   a2s_status?: A2sStatus | null;
   crash_loop?: boolean;
@@ -266,6 +270,7 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
               <span className="shrink-0 rounded-sm border border-line bg-bg px-1.5 py-px text-xs text-ink-2">
                 {statusView.label}
               </span>
+              <LogSourceBadge logSource={data.log_source} />
             </div>
             <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-2">
               {currentMap ? <span className="truncate font-mono">{currentMap}</span> : null}

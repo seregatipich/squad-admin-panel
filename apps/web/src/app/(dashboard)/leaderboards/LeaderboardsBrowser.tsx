@@ -1,7 +1,14 @@
 'use client';
 
+import type { LogSourceSummary } from '@squad/shared-types';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  LogSourceEmptyState,
+  type LogSourceServer,
+  scopeLogSources,
+  toLogSourceServers,
+} from '@/components/LogSourceNotice';
 import {
   Badge,
   type BadgeTone,
@@ -67,7 +74,12 @@ import {
 } from './helpers';
 
 interface ServersResponse {
-  items: Array<{ id: string; display_name: string | null; slug: string | null }>;
+  items: Array<{
+    id: string;
+    display_name: string | null;
+    slug: string | null;
+    log_source?: LogSourceSummary | null;
+  }>;
 }
 
 interface SeasonsResponse {
@@ -145,6 +157,14 @@ export function LeaderboardsBrowser() {
   const totalRows = data?.total_rows ?? 0;
   const totalPages = Math.max(1, data?.total_pages ?? 1);
   const filtersApplied = filters.search !== '' || filters.serverId !== 'all';
+  const logSourceServers = useMemo(
+    () =>
+      scopeLogSources(
+        toLogSourceServers(serversResource.data?.items),
+        filters.serverId === 'all' ? [] : [filters.serverId],
+      ),
+    [serversResource.data, filters.serverId],
+  );
 
   const paginationLabels: PaginationLabels = {
     previous: 'Назад',
@@ -196,6 +216,7 @@ export function LeaderboardsBrowser() {
               rows={rows}
               filters={filters}
               filtersApplied={filtersApplied}
+              logSourceServers={logSourceServers}
               loading={loading}
               failed={error !== null}
               onSort={(column) => {
@@ -380,6 +401,7 @@ function LeaderboardTable({
   rows,
   filters,
   filtersApplied,
+  logSourceServers,
   loading,
   failed,
   onSort,
@@ -388,6 +410,8 @@ function LeaderboardTable({
   rows: LeaderboardRow[];
   filters: LeaderboardFilters;
   filtersApplied: boolean;
+  /** External servers the leaderboard covers; one whose SquadGame.log feed is down explains an empty board. */
+  logSourceServers: readonly LogSourceServer[];
   loading: boolean;
   /** The last request failed: an empty table then means «unknown», not «no data». */
   failed: boolean;
@@ -406,7 +430,7 @@ function LeaderboardTable({
     );
   }
   if (!loading && rows.length === 0) {
-    return (
+    const noPlayers = (
       <EmptyState
         variant={filtersApplied ? 'filtered' : 'initial'}
         title={filtersApplied ? 'Нет совпадений.' : 'Нет данных за выбранный период.'}
@@ -416,6 +440,12 @@ function LeaderboardTable({
             : 'За этот период панель не записала ни одного игрока.'
         }
       />
+    );
+    // A name search that finds nobody says nothing about the log feed; a server filter does.
+    return filters.search === '' ? (
+      <LogSourceEmptyState servers={logSourceServers} fallback={noPlayers} />
+    ) : (
+      noPlayers
     );
   }
 

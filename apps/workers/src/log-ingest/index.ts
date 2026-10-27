@@ -9,7 +9,6 @@ import {
   resolveBridgeSocket,
   tickStaleAfterMs,
 } from '@squad/shared-config';
-import { logSourceStatusKey } from '@squad/shared-types';
 import { runWorker, type WorkerContext, type WorkerPlan } from '@squad/worker-kit';
 import { and, eq, isNull } from 'drizzle-orm';
 import type Redis from 'ioredis';
@@ -30,6 +29,7 @@ import { dropCutoverServers } from './cutover.js';
 import { persistIsNewEvent } from './event-store.js';
 import { ExternalBanCache } from './external-ban/cache.js';
 import { GeoIpProvider } from './geoip/provider.js';
+import { startLogSourceStatus } from './log-source-status.js';
 import { TailManager, type TailWanted } from './manager.js';
 import {
   closeLogLostMatches,
@@ -393,35 +393,7 @@ function setup({
     };
     if (wanted.source.kind === 'ssh') {
       const src = wanted.source;
-      const statusKey = logSourceStatusKey(serverId);
-      let lines = 0;
-      let lastLineAt: string | null = null;
-      let lastStatus: { state: string; error: string | null; hostKeyFingerprint: string | null } = {
-        state: 'connecting',
-        error: null,
-        hostKeyFingerprint: src.hostKeyFingerprint,
-      };
-      let lastWriteAt = 0;
-      const writeStatus = () => {
-        lastWriteAt = Date.now();
-        redis
-          .set(
-            statusKey,
-            JSON.stringify({
-              state: lastStatus.state,
-              ts: new Date().toISOString(),
-              error: lastStatus.error,
-              host_key_fingerprint: lastStatus.hostKeyFingerprint,
-              lines,
-              last_line_at: lastLineAt,
-            }),
-            'EX',
-            600,
-          )
-          .catch((err) =>
-            log.warn({ err: (err as Error).message }, 'log-source status write failed'),
-          );
-      };
+      const status = startLogSourceStatus(redis, serverId, src.hostKeyFingerprint, log);
       const abort = tailSshLog({
         serverId,
         host: src.host,
@@ -432,25 +404,22 @@ function setup({
         expectedHostKeyFingerprint: src.hostKeyFingerprint,
         log,
         onLine: (line) => {
-          lines += 1;
-          lastLineAt = new Date().toISOString();
           onLine(line);
-          if (Date.now() - lastWriteAt > 30_000) writeStatus();
+          status.recordLine();
         },
-        onStatus: (status) => {
-          lastStatus = status;
-          writeStatus();
+        onStatus: (tailStatus) => {
+          status.report(tailStatus);
           void diag.emit({
             component: 'worker-log-ingest',
-            kind: status.state === 'connected' ? 'tail.started' : 'tail.stopped',
-            severity: status.state === 'error' ? 'warn' : 'info',
+            kind: tailStatus.state === 'connected' ? 'tail.started' : 'tail.stopped',
+            severity: tailStatus.state === 'error' ? 'warn' : 'info',
             serverId,
-            message: `ssh tail ${status.state} for ${src.username}@${src.host}:${src.port}${status.error ? ` (${status.error})` : ''}`,
+            message: `ssh tail ${tailStatus.state} for ${src.username}@${src.host}:${src.port}${tailStatus.error ? ` (${tailStatus.error})` : ''}`,
             payload: {
               source: 'ssh',
               host: src.host,
               port: src.port,
-              ...(status.error ? { error: status.error } : {}),
+              ...(tailStatus.error ? { error: tailStatus.error } : {}),
             },
           });
         },
@@ -476,7 +445,7 @@ function setup({
       return {
         abort: () => {
           abort();
-          redis.del(statusKey).catch(() => undefined);
+          status.stop();
         },
       };
     }

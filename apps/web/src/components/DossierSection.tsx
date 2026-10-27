@@ -1,6 +1,7 @@
 'use client';
 
-import { useId, useState } from 'react';
+import type { LogSourceSummary } from '@squad/shared-types';
+import { useId, useMemo, useState } from 'react';
 import {
   Button,
   Card,
@@ -25,10 +26,12 @@ import {
   fillTrendMonths,
   LIFETIME_ONLY_NOTE,
 } from './dossier';
+import { scopeLogSources, toLogSourceServers } from './LogSourceNotice';
 
 interface ServerOption {
   id: string;
   display_name: string;
+  log_source?: LogSourceSummary | null;
 }
 
 const TABS: readonly { key: DossierTab; label: string }[] = [
@@ -70,9 +73,13 @@ export function DossierSection({
   const { data, hidden, error, refresh } = useSectionResource<DossierResponse>(
     `/api/v1/players/${playerId}/dossier${query}`,
   );
-  const servers =
-    useCachedResource<{ items?: ServerOption[] }>(serverFilter ? '/api/v1/servers' : null).data
-      ?.items ?? [];
+  const servers = useCachedResource<{ items?: ServerOption[] }>(
+    serverFilter ? '/api/v1/servers' : null,
+  ).data?.items;
+  const logSourceServers = useMemo(
+    () => scopeLogSources(toLogSourceServers(servers), serverId === 'all' ? [] : [serverId]),
+    [servers, serverId],
+  );
 
   if (hidden) return null;
 
@@ -85,7 +92,7 @@ export function DossierSection({
         actions={
           !serverFilter ? null : lifetimeOnly ? (
             <span className="text-xs text-ink-3">{LIFETIME_ONLY_NOTE}</span>
-          ) : servers.length > 0 ? (
+          ) : servers && servers.length > 0 ? (
             <span className="flex items-center gap-2">
               <label className="text-xs text-ink-3" htmlFor={serverSelectId}>
                 Сервер
@@ -137,11 +144,21 @@ export function DossierSection({
             onMonthsBackChange={setMonthsBack}
           />
         ) : tab === 'weapons' ? (
-          <DossierWeaponsTab weapons={data.weapons} weaponsTotal={data.weapons_total} />
+          <DossierWeaponsTab
+            weapons={data.weapons}
+            weaponsTotal={data.weapons_total}
+            logSourceServers={logSourceServers}
+            logSourceShared={serverId === 'all'}
+          />
         ) : tab === 'vehicles' ? (
-          <DossierVehiclesTab vehicles={data.vehicles} vehicleKills={data.vehicle_kills} />
+          <DossierVehiclesTab
+            vehicles={data.vehicles}
+            vehicleKills={data.vehicle_kills}
+            logSourceServers={logSourceServers}
+            logSourceShared={serverId === 'all'}
+          />
         ) : (
-          <DossierKitsTab kits={data.kits} />
+          <DossierKitsTab kits={data.kits} logSourceServers={logSourceServers} />
         )}
       </CardBody>
     </Card>

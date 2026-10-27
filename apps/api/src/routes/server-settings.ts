@@ -84,7 +84,10 @@ function ufwRuleChanges(
     .filter((rule) => !newKeys.has(key(rule)))
     .flatMap((rule): UfwRuleSpec[] => {
       if (rule.proto === 'udp') return [rule];
-      return rconRuleSources(rconSource).map((from) => ({ ...rule, ...(from && { from }) }));
+      return rconRuleSources(rconSource, current.rconFirewallSource).map((from) => ({
+        ...rule,
+        ...(from && { from }),
+      }));
     });
   return { toAdd, toRemove };
 }
@@ -272,6 +275,11 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
       );
       const { toAdd, toRemove } = ufwRuleChanges(currentSettings, portChange, rconSource);
       const added: UfwRuleSpec[] = [];
+      // The new RCON rule exists only when a source was worked out; the row records which one,
+      // so a later delete or port change removes it under that source (#282).
+      if (portChange.rcon_port !== undefined) {
+        updateSet.rconFirewallSource = toAdd.find((rule) => rule.proto === 'tcp')?.from ?? null;
+      }
       try {
         for (const rule of toAdd) {
           // A restricted add also removes the unrestricted rule and fails when that removal

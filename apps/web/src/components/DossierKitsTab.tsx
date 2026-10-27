@@ -3,6 +3,7 @@
 import { EmptyState, Table, TableBody, TableHead, TableRow, Td, Th } from '@/components/ui';
 import { formatDateTimeRu } from '@/lib/format';
 import { type DossierKit, formatPlayTime, sortKits } from './dossier';
+import { LogSourceEmptyState, type LogSourceServer } from './LogSourceNotice';
 
 /** `—` for a never-played kit, otherwise the shared date-time format. */
 function formatKitDate(iso: string | null): string {
@@ -14,12 +15,23 @@ function formatKitDate(iso: string | null): string {
  *
  * @param kits Kit rows for the selected server, summed across servers for «Все серверы».
  */
-export function DossierKitsTab({ kits }: { kits: readonly DossierKit[] }) {
+export function DossierKitsTab({
+  kits,
+  logSourceServers = [],
+}: {
+  kits: readonly DossierKit[];
+  logSourceServers?: readonly LogSourceServer[];
+}) {
   if (kits.length === 0) {
     return (
-      <EmptyState
-        title="Нет данных по китам."
-        description="Панель не получила ни одной записи о выбранных китах."
+      <LogSourceEmptyState
+        servers={logSourceServers}
+        fallback={
+          <EmptyState
+            title="Нет данных по китам."
+            description="Панель не получила ни одной записи о выбранных китах."
+          />
+        }
       />
     );
   }

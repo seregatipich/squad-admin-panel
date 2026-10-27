@@ -14,10 +14,27 @@ log()  { printf '\033[32m[install-host-bridge]\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m[install-host-bridge]\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[31m[install-host-bridge]\033[0m %s\n' "$*" >&2; exit 1; }
 
+# The env file that holds the host facts (DATA_DIR, PANEL_GID, JOURNAL_GID) and
+# the compose target of the backup RPCs. A base install keeps them in .env; the
+# dev stand has no .env, only .env.stand and the stand compose file, and is
+# recognised by exactly that.
+COMPOSE_STAND_FILE="infrastructure/docker/compose.stand.yml"
+if [[ ! -f "${REPO_DIR}/.env" && -f "${REPO_DIR}/.env.stand" && -f "${REPO_DIR}/${COMPOSE_STAND_FILE}" ]]; then
+  STAND_LAYOUT=1
+  HOST_ENV_FILE="${REPO_DIR}/.env.stand"
+  DEFAULT_COMPOSE_FILE="$COMPOSE_STAND_FILE"
+  DEFAULT_COMPOSE_ENV_FILES=".env.stand,.release.env"
+else
+  STAND_LAYOUT=0
+  HOST_ENV_FILE="${REPO_DIR}/.env"
+  DEFAULT_COMPOSE_FILE="infrastructure/docker/compose.yml"
+  DEFAULT_COMPOSE_ENV_FILES=".env"
+fi
+
 set_env_key() {
   local key="$1"
   local value="$2"
-  local file="${REPO_DIR}/.env"
+  local file="$HOST_ENV_FILE"
   local escaped
 
   [[ -f "$file" ]] || return 0
@@ -198,8 +215,8 @@ fi
 set_env_key DATA_DIR "${DATA_DIR}"
 set_env_key PANEL_GID "${PANEL_GID}"
 set_env_key JOURNAL_GID "${JOURNAL_GID}"
-if [[ -f "${REPO_DIR}/.env" ]]; then
-  log "synchronized .env DATA_DIR, PANEL_GID and JOURNAL_GID"
+if [[ -f "$HOST_ENV_FILE" ]]; then
+  log "synchronized $(basename "$HOST_ENV_FILE") DATA_DIR, PANEL_GID and JOURNAL_GID"
 fi
 
 # squad-depot is a Docker named volume backed by ${DATA_DIR}/depot so SteamCMD's
@@ -225,11 +242,16 @@ fi
 # (the common case: REPO_DIR/data under /opt, /srv, ...) keeps the unit's
 # default hardening and only gets the extra ReadWritePaths.
 # The backup RPCs run `docker compose` against the deploy's own compose file
-# and env files. A base install uses the defaults; the dev stand installs with
-#   PANEL_COMPOSE_FILE=infrastructure/docker/compose.stand.yml PANEL_COMPOSE_ENV_FILES=.env.stand,.release.env
-# Both are paths relative to REPO_DIR (the bridge refuses anything else).
-PANEL_COMPOSE_FILE="${PANEL_COMPOSE_FILE:-infrastructure/docker/compose.yml}"
-PANEL_COMPOSE_ENV_FILES="${PANEL_COMPOSE_ENV_FILES:-.env}"
+# and env files. A base install defaults to compose.yml and .env, a stand
+# checkout (see STAND_LAYOUT) to compose.stand.yml and .env.stand,.release.env;
+# PANEL_COMPOSE_FILE and PANEL_COMPOSE_ENV_FILES override either. Both are
+# paths relative to REPO_DIR (the bridge refuses anything else). They go into
+# the drop-in on every run, whichever DATA_DIR branch applies below.
+PANEL_COMPOSE_FILE="${PANEL_COMPOSE_FILE:-$DEFAULT_COMPOSE_FILE}"
+PANEL_COMPOSE_ENV_FILES="${PANEL_COMPOSE_ENV_FILES:-$DEFAULT_COMPOSE_ENV_FILES}"
+if [[ "$STAND_LAYOUT" -eq 1 ]]; then
+  log "stand checkout (no .env, .env.stand present): backup RPCs target ${PANEL_COMPOSE_FILE} with ${PANEL_COMPOSE_ENV_FILES}"
+fi
 
 log "installing systemd drop-in for data-dir access"
 mkdir -p "${UNIT_DIR}/panel-host-bridge.service.d"
@@ -282,9 +304,15 @@ else
 #     (RESTIC_BACKUP_SOURCES=/data → backup_dump volume). The bridge copies a
 #     flagged server's expiring rotated log under log-archive/ here before the
 #     retention sweep deletes it, so the next snapshot archives it.
+#   - PANEL_COMPOSE_DIR / PANEL_COMPOSE_FILE / PANEL_COMPOSE_ENV_FILES: the
+#     deploy directory, compose file and env files the backup RPCs (snapshots,
+#     run, restore) target. Without PANEL_COMPOSE_DIR they fail closed.
 [Service]
 Environment=PANEL_DEPOT_HOST_PATH=${DATA_DIR}/depot
 Environment=PANEL_BACKUP_DUMP_ROOT=${DATA_DIR}/backup-dump
+Environment=PANEL_COMPOSE_DIR=${REPO_DIR}
+Environment=PANEL_COMPOSE_FILE=${PANEL_COMPOSE_FILE}
+Environment=PANEL_COMPOSE_ENV_FILES=${PANEL_COMPOSE_ENV_FILES}
 ReadWritePaths=${DATA_DIR}/servers
 ReadWritePaths=${DATA_DIR}/depot
 ReadWritePaths=${DATA_DIR}/backup-dump

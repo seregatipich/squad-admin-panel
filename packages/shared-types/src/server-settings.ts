@@ -202,6 +202,31 @@ export const serverLicenseState = z.object({
 });
 export type ServerLicenseState = z.infer<typeof serverLicenseState>;
 
+/**
+ * Where the SquadGame.log feed of an external server stands, as `log_source` on
+ * `GET /api/v1/servers` and `GET /api/v1/servers/:id` (#175). `null` on those responses means the
+ * server is panel-hosted and needs no remote log source. `no_report`: the source is enabled but
+ * `worker-log-ingest` has written no status. Carries no host, user, path or key.
+ */
+export const logSourceState = z.enum([
+  'not_configured',
+  'disabled',
+  'no_report',
+  'connecting',
+  'connected',
+  'error',
+  'stale',
+]);
+export type LogSourceState = z.infer<typeof logSourceState>;
+
+export const logSourceSummary = z.object({
+  state: logSourceState,
+  last_line_at: z.string().nullable(),
+  /** Plain text, at most 200 characters; set for `error`. */
+  error: z.string().nullable(),
+});
+export type LogSourceSummary = z.infer<typeof logSourceSummary>;
+
 export const serverDetailResponse = z.object({
   server: z.object({
     status: z.string(),
@@ -211,6 +236,7 @@ export const serverDetailResponse = z.object({
     license: serverLicenseState.nullish(),
   }),
   settings: serverSettingsView.nullable(),
+  log_source: logSourceSummary.nullish(),
   connection: z
     .object({ rcon_host: z.string().nullable(), rcon_port: z.number().nullable() })
     .nullish(),

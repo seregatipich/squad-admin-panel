@@ -5,6 +5,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type Redis from 'ioredis';
 import { isExternalRuntime } from '../../lib/server-runtime.js';
 import { containerName, serverIdParams } from '../../lib/servers/common.js';
+import { readLogSourceSummaries } from '../../lib/servers/log-source-summary.js';
 import {
   normalizeA2sStatus,
   parseSeedingSummary,
@@ -202,7 +203,19 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
           seeding,
         };
       });
-      return { items, total: items.length };
+      const logSources = await readLogSourceSummaries(
+        app.db,
+        app.redis,
+        items.map((item) => ({
+          id: item.id,
+          runtime: item.runtime,
+          playerCount: item.player_count,
+        })),
+      );
+      return {
+        items: items.map((item) => ({ ...item, log_source: logSources.get(item.id) ?? null })),
+        total: items.length,
+      };
     },
   );
 
@@ -306,6 +319,12 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
         .map((c: string) => safeJsonParse(c, app.log, { serverId: row.id, key: 'crashes' }))
         .filter((entry): entry is unknown => entry !== null);
       const crash_loop = row.status === 'failed';
+      const log_source =
+        (
+          await readLogSourceSummaries(app.db, app.redis, [
+            { id: row.id, runtime: row.runtime, playerCount: rcon_status.player_count ?? null },
+          ])
+        ).get(row.id) ?? null;
 
       // License *state* only — the key itself never leaves the
       // API. License.cfg is requires_restart, so the license is live only if
@@ -369,6 +388,7 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
         crash_history,
         crash_loop,
         seeding,
+        log_source,
       };
     },
   );
