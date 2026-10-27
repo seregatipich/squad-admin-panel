@@ -16,6 +16,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { removeBanLines } from '../lib/bans-cfg.js';
 import { isFileNotFoundError } from '../lib/bridge-file-errors.js';
+import { canViewIps } from '../lib/ip-visibility.js';
 import { loadModerationBanStates } from '../lib/moderation-ban-state.js';
 import {
   enforceModerationAction,
@@ -101,12 +102,30 @@ function bansCfgPath(serverId: string): string {
   return `${PANEL_CONFIGS_ROOT}/${serverId}/ServerConfig/Bans.cfg`;
 }
 
-function serializeActionRow(row: ModerationActionApiRow, evidence: EvidenceItem[] = []) {
+/** Ledger action types whose `context` carries a player IP (`pattern`, `ip`). */
+const IP_ACTION_TYPES = ['ip_ban', 'ip_kick'];
+
+/** The context as the caller may see it: IP fields are nulled without `player:view_ips`. */
+function visibleContext(row: ModerationActionApiRow, showIps: boolean): Record<string, unknown> {
+  const context = (row.context ?? {}) as Record<string, unknown>;
+  if (showIps || !IP_ACTION_TYPES.includes(row.actionType)) return context;
+  const redacted = { ...context };
+  for (const key of ['pattern', 'ip']) {
+    if (key in redacted) redacted[key] = null;
+  }
+  return redacted;
+}
+
+function serializeActionRow(
+  row: ModerationActionApiRow,
+  showIps: boolean,
+  evidence: EvidenceItem[] = [],
+) {
   return {
     id: row.id,
     action_type: row.actionType,
     reason: row.reason,
-    context: row.context ?? {},
+    context: visibleContext(row, showIps),
     report_id: row.reportId,
     created_at: row.createdAt.toISOString(),
     reverted_at: row.revertedAt?.toISOString() ?? null,
@@ -629,7 +648,9 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
       );
 
       return {
-        actions: rows.map((row) => serializeActionRow(row, evidenceByAction.get(row.id) ?? [])),
+        actions: rows.map((row) =>
+          serializeActionRow(row, canViewIps(req), evidenceByAction.get(row.id) ?? []),
+        ),
       };
     },
   );
@@ -818,7 +839,9 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
       if (!row) throw new Error('moderation action row missing immediately after insert');
       const evidenceByAction = await loadEvidenceForActions(app, [row.id]);
 
-      return { action: serializeActionRow(row, evidenceByAction.get(row.id) ?? []) };
+      return {
+        action: serializeActionRow(row, canViewIps(req), evidenceByAction.get(row.id) ?? []),
+      };
     },
   );
 
@@ -935,7 +958,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         const row = rows[0];
         if (!row) throw new Error('unban moderation action row missing immediately after insert');
         return {
-          action: serializeActionRow(row),
+          action: serializeActionRow(row, canViewIps(req)),
           removed_lines: 0,
           reload: { applied: false, reason: 'not_hot_reload' },
           unbanned_in_game: null,
@@ -977,7 +1000,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
       // A just-inserted `unban` row cannot have evidence attached yet, so the
       // serializer's empty default is exact — no evidence query is issued.
       return {
-        action: serializeActionRow(row),
+        action: serializeActionRow(row, canViewIps(req)),
         removed_lines: result.removedLines.length,
         reload: result.reload,
         unbanned_in_game: result.unbannedInGame,
