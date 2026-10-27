@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -785,6 +786,27 @@ func TestBackupSnapshotsParsesJSON(t *testing.T) {
 		if !strings.Contains(args, must) {
 			t.Errorf("expected args to contain %q, got: %s", must, args)
 		}
+	}
+}
+
+// restic omits `tags` for an untagged snapshot (and may emit null); the panel
+// contract is string[], so the bridge must serialise [] rather than null.
+func TestBackupSnapshotsSerialiseMissingTagsAndPathsAsEmptyArrays(t *testing.T) {
+	f := &runnertest.Fake{Stdout: []byte(`[
+	  {"id":"a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90","short_id":"a1b2c3d4","time":"2026-07-24T03:00:00Z","hostname":"h"},
+	  {"id":"b1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90","short_id":"b1b2c3d4","time":"2026-07-24T04:00:00Z","hostname":"h","paths":null,"tags":null}
+	]`)}
+	d := &DockerRunner{Bin: "docker", R: f, ComposeDir: "/opt/squad-admin-panel"}
+	snaps, err := d.BackupSnapshots(context.Background())
+	if err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	encoded, err := json.Marshal(snaps)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if strings.Contains(string(encoded), "null") {
+		t.Errorf("snapshots serialised a null array: %s", encoded)
 	}
 }
 
