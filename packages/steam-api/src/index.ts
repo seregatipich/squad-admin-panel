@@ -39,6 +39,13 @@ export interface SteamApiDeps {
    * explicit user refresh. Background refreshes keep the cache to spare the API key's quota.
    */
   bypassCache?: boolean;
+  /**
+   * Make the batch lookups ({@link fetchSteamProfiles}, {@link fetchSteamBans}) return `null`
+   * when any Steam request failed, instead of the partial map of the ids that were answered or
+   * cached. For a caller that treats an id missing from the map as "Steam has no such account":
+   * a failed request must not look like that.
+   */
+  requireComplete?: boolean;
 }
 
 export const STEAM_BATCH_SIZE = 100;
@@ -227,8 +234,9 @@ export async function fetchSteamProfiles(
       hadFailure = true;
     }
   }
-  // Report total failure only when nothing at all was recovered; partial successes are returned.
-  if (hadFailure && result.size === 0) return null;
+  // Report total failure only when nothing at all was recovered (or the caller needs every id
+  // answered); partial successes are returned otherwise.
+  if (hadFailure && (result.size === 0 || deps.requireComplete)) return null;
   return result;
 }
 
@@ -310,7 +318,7 @@ export async function fetchSteamBans(
       hadFailure = true;
     }
   }
-  if (hadFailure && result.size === 0) return null;
+  if (hadFailure && (result.size === 0 || deps.requireComplete)) return null;
   return result;
 }
 

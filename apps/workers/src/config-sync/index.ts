@@ -236,6 +236,9 @@ function setup({
     for (const [streamName, entries] of result) {
       const serverId = streamName.slice(ADMINS_CFG_SYNC_STREAM_PREFIX.length);
       for (const [streamId, kv] of entries) {
+        // An earlier entry of this batch may have put the server into backoff; the rest stay
+        // pending and are replayed by the reclaim sweep once it has passed.
+        if (shouldSkip(serverId)) break;
         try {
           await handleEntry(serverId, streamName, streamId, kv);
         } catch (err) {
@@ -287,6 +290,7 @@ function setup({
           'reclaimed pending admins-cfg-sync messages',
         );
         for (const [streamId, kv] of claimed) {
+          if (shouldSkip(serverId)) break;
           try {
             await handleEntry(serverId, stream, streamId, kv);
           } catch (err) {

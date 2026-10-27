@@ -1093,6 +1093,13 @@
       "when": 1793058873698,
       "tag": "0170_vehicle_catalog_client_vehicles",
       "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1793115189499,
+      "tag": "0171_clan_trigger_row_lock",
+      "breakpoints": true
     }
   ]
 }

@@ -75,11 +75,13 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
   /**
    * Chat rows of the player(s) `query` names: an exact SteamID64 or EOS id,
    * or a (normalised) nickname substring over current and past names. Kept
-   * as subqueries so no id list is materialised.
+   * as subqueries so no id list is materialised. The id alternatives are added
+   * only when `matchIds` is set: without `player:view` an id would confirm
+   * that an account exists, so the query is matched as a nickname only.
    */
-  function playerQueryClause(query: string): SQL | undefined {
+  function playerQueryClause(query: string, matchIds: boolean): SQL | undefined {
     const alternatives: SQL[] = [];
-    if (STEAM_ID_RE.test(query)) {
+    if (matchIds && STEAM_ID_RE.test(query)) {
       alternatives.push(
         inArray(
           chatMessages.playerId,
@@ -90,22 +92,25 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
         ),
       );
     }
-    alternatives.push(
-      inArray(
-        chatMessages.playerId,
-        app.db.select({ id: players.id }).from(players).where(eq(players.eosId, query)),
-      ),
-    );
+    if (matchIds) {
+      alternatives.push(
+        inArray(
+          chatMessages.playerId,
+          app.db.select({ id: players.id }).from(players).where(eq(players.eosId, query)),
+        ),
+      );
+    }
     const byName = playerNameMatch(chatMessages.playerId, query);
     if (byName) alternatives.push(byName);
     return or(...alternatives);
   }
 
   /**
-   * @param includeDirect - whether the caller may read `direct` rows; an
-   *   unscoped query without it excludes them.
+   * @param canViewIds - whether the caller holds `player:view`: it may read
+   *   `direct` rows (an unscoped query without it excludes them) and look
+   *   players up by Steam/EOS id in `playerQuery`.
    */
-  function buildFilters(query: CountQuery, includeDirect: boolean): SQL | undefined {
+  function buildFilters(query: CountQuery, canViewIds: boolean): SQL | undefined {
     const clauses: SQL[] = [];
 
     if (query.playerId) clauses.push(eq(chatMessages.playerId, query.playerId));
@@ -115,7 +120,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
 
     const scopes = asArray(query.scope);
     if (scopes.length > 0) clauses.push(inArray(chatMessages.scope, scopes));
-    else if (!includeDirect) clauses.push(ne(chatMessages.scope, 'direct'));
+    else if (!canViewIds) clauses.push(ne(chatMessages.scope, 'direct'));
 
     if (query.source) clauses.push(eq(chatMessages.source, query.source));
     if (query.flaggedOnly === 'true') clauses.push(eq(chatMessages.isFlagged, true));
@@ -128,7 +133,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
     }
 
     if (query.playerQuery) {
-      const byPlayer = playerQueryClause(query.playerQuery);
+      const byPlayer = playerQueryClause(query.playerQuery, canViewIds);
       if (byPlayer) clauses.push(byPlayer);
     }
 

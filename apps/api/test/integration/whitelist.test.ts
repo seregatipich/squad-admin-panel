@@ -322,6 +322,20 @@ describeIfDb('POST /api/v1/whitelist/import', () => {
     expect(row?.roleComment).toBe('imported via csv');
   });
 
+  it('accepts a CSV body above the 1 MiB default body limit', async () => {
+    const csv = `${IMPORT_KNOWN_STEAM},${'x'.repeat(1_300_000)}`;
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/api/v1/whitelist/import',
+      headers: { cookie: ownerCookie },
+      payload: { csv },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json<{ total_rows: number }>().total_rows).toBe(1);
+  });
+
   it('rejects import for a user without panel access', async () => {
     const res = await h.app.inject({
       method: 'POST',

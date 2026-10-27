@@ -191,8 +191,15 @@ describe('files the game writes to (#200)', () => {
     expect(confirmationText({ kind: 'overwrite-disk-version' }).body).toContain(
       'сохранит их в историю',
     );
-    expect(confirmationText({ kind: 'restore', versionId: 'v1' }).body).not.toContain(
-      'восстановить будет нечем',
-    );
+    expect(
+      confirmationText({ kind: 'restore', versionId: 'v1', name: 'Server.cfg' }).body,
+    ).not.toContain('восстановить будет нечем');
+  });
+
+  it('says the managed block of Admins.cfg is kept on restore, and only for that file', () => {
+    const admins = confirmationText({ kind: 'restore', versionId: 'v1', name: 'Admins.cfg' });
+    expect(admins.body).toContain('Блок панели');
+    const other = confirmationText({ kind: 'restore', versionId: 'v1', name: 'Server.cfg' });
+    expect(other.body).not.toContain('Блок панели');
   });
 });

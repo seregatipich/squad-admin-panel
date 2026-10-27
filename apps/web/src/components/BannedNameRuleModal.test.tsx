@@ -147,6 +147,40 @@ describe('BannedNameRuleModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('cannot be closed by any exit while the save request is running', async () => {
+    let finish: (response: Response) => void = () => {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            finish = resolve;
+          }),
+      ),
+    );
+    const onClose = vi.fn();
+    const onSaved = vi.fn();
+    const { container } = render(
+      <BannedNameRuleModal
+        open
+        initial={{ pattern: 'BadNick' }}
+        onClose={onClose}
+        onSaved={onSaved}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /добавить/i }));
+    await waitFor(() => expect(finish).not.toBeUndefined());
+
+    const dialog = container.querySelector('dialog');
+    if (!dialog) throw new Error('Окно не отрисовало <dialog>');
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть окно' }));
+
+    expect(onClose).not.toHaveBeenCalled();
+    finish(new Response(JSON.stringify({ id: 'r', pattern: 'BadNick' }), { status: 201 }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  });
+
   it('closes through the dialog close control', () => {
     const onClose = vi.fn();
     render(

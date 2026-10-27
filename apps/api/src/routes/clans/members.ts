@@ -1,11 +1,12 @@
 import { clanMembers, clans, players } from '@squad/db/schema';
+import { PG_CHECK_VIOLATION, pgErrorDetails } from '@squad/shared-config';
 import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../../lib/admins-cfg-sync.js';
 import { clanAccess } from '../../lib/clans/access.js';
-import { clanIdParams, memberParams, pgError } from '../../lib/clans/common.js';
+import { clanIdParams, memberParams } from '../../lib/clans/common.js';
 import { auditRequestInTransaction } from '../../lib/request-audit.js';
 import { requestUser } from '../../lib/request-user.js';
 
@@ -86,13 +87,13 @@ const clanMembersRoutes: FastifyPluginAsync = async (app) => {
           await auditRequestInTransaction(tx, req, reply);
         });
       } catch (err) {
-        const { code } = pgError(err);
+        const { code } = pgErrorDetails(err);
         if (code === '23505') return reply.code(409).send({ error: 'player_already_in_clan' });
         // The deferred clan_members_single_leader trigger (check_violation) can
         // fire when a full-permission caller explicitly requests
         // member_role:'leader' for a clan that already has one — surface it as
         // a 409 instead of an unhandled 500.
-        if (code === '23514') return reply.code(409).send({ error: 'leader_conflict' });
+        if (code === PG_CHECK_VIOLATION) return reply.code(409).send({ error: 'leader_conflict' });
         throw err;
       }
       if (!clanStillActive) return reply.code(404).send({ error: 'clan_not_found' });
@@ -258,7 +259,7 @@ const clanMembersRoutes: FastifyPluginAsync = async (app) => {
           return { ok: true, previousLeaderId } as const;
         });
       } catch (err) {
-        if (pgError(err).code === '23514') {
+        if (pgErrorDetails(err).code === PG_CHECK_VIOLATION) {
           return reply.code(409).send({ error: 'leadership_conflict' });
         }
         throw err;

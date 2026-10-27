@@ -1,11 +1,12 @@
 import { clanMembers, clans, players, roleSquadPermissions } from '@squad/db/schema';
+import { PG_CHECK_VIOLATION, pgErrorDetails } from '@squad/shared-config';
 import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../../lib/admins-cfg-sync.js';
 import { clanAccess } from '../../lib/clans/access.js';
-import { memberParams, pgError, RESERVE_SQUAD_PERMISSION_KEY } from '../../lib/clans/common.js';
+import { memberParams, RESERVE_SQUAD_PERMISSION_KEY } from '../../lib/clans/common.js';
 import { auditRequestInTransaction } from '../../lib/request-audit.js';
 import { requestUser } from '../../lib/request-user.js';
 
@@ -148,7 +149,7 @@ const clanPriorityRoutes: FastifyPluginAsync = async (app) => {
         }
         // The deferred clan_members_priority_limit trigger is the last line
         // of defence against a limit change that slipped past the lock.
-        if (pgError(err).code === '23514') {
+        if (pgErrorDetails(err).code === PG_CHECK_VIOLATION) {
           return reply.code(409).send({ error: 'priority_pool_limit' });
         }
         throw err;

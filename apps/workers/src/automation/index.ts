@@ -36,6 +36,12 @@ runWorker({
       rulesCache = { at: Date.now(), rules };
       return rules;
     };
+    // `XREADGROUP ... BLOCK` holds its connection; on the shared client the heartbeat, the diag
+    // emits and the rule engine's Redis calls would queue behind every blocking read.
+    const consumerRedis = redis.duplicate();
+    consumerRedis.on('error', (err: Error) =>
+      log.warn({ err: err.message }, 'stream consumer redis error (will retry)'),
+    );
     const reportInvalidAction = createInvalidActionReporter();
     const runtimeDeps = {
       loadRules,
@@ -58,12 +64,15 @@ runWorker({
 
     return {
       ticks: [],
+      cleanup: async () => {
+        await consumerRedis.quit().catch(() => undefined);
+      },
       loops: [
         {
           name: 'dispatch',
           run: ({ shouldStop, markProgress }) =>
             runDispatchLoop({
-              redis,
+              redis: consumerRedis,
               log,
               shouldStop,
               onIteration: markProgress,

@@ -963,32 +963,32 @@ describe('LivePlayers — устойчивость к ответам API', () =>
   );
 
   it(
-    'applies the newest roster when an older request resolves last',
+    'does not abort a roster request that is still in flight when another roster event arrives',
     async () => {
       // Только ответы ростера откладываем — параллельная сводка меток
       // отвечает сразу и в гонке не участвует.
-      const replies: Array<(response: Response) => void> = [];
+      const rosterCalls: Array<{ signal: AbortSignal | undefined; reply: (r: Response) => void }> =
+        [];
       vi.stubGlobal(
         'fetch',
-        vi.fn((url: string) => {
+        vi.fn((url: string, init?: RequestInit) => {
           if (!String(url).endsWith('/roster')) {
             return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
           }
           return new Promise<Response>((resolve) => {
-            replies.push(resolve);
+            rosterCalls.push({ signal: init?.signal ?? undefined, reply: resolve });
           });
         }),
       );
       render(<LivePlayers serverId="srv-1" />);
-      await waitFor(() => expect(replies).toHaveLength(1));
+      await waitFor(() => expect(rosterCalls).toHaveLength(1));
       act(() => rosterEventHandler?.({ data: { server_id: 'srv-1' } }));
-      await waitFor(() => expect(replies).toHaveLength(2));
+      act(() => rosterEventHandler?.({ data: { server_id: 'srv-1' } }));
 
+      expect(rosterCalls).toHaveLength(1);
+      expect(rosterCalls[0]?.signal?.aborted).toBe(false);
       await act(async () => {
-        replies[1]?.(new Response(JSON.stringify(ROSTER)));
-      });
-      await act(async () => {
-        replies[0]?.(new Response(JSON.stringify({ ...ROSTER, players: [] })));
+        rosterCalls[0]?.reply(new Response(JSON.stringify(ROSTER)));
       });
 
       expect(await screen.findByText('Leader')).toBeInTheDocument();

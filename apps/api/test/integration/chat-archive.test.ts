@@ -631,6 +631,44 @@ describeIfDb('GET /api/v1/chat/messages — direct scope needs player:view', () 
     }
   });
 
+  it('treats an id in playerQuery as plain text without player:view (#201)', async () => {
+    const authorization = await tokenHeader(['events:view']);
+    for (const id of [P1_STEAM, P2_EOS]) {
+      const query = `playerQuery=${encodeURIComponent(String(id))}`;
+      const listRes = await h.app.inject({
+        method: 'GET',
+        url: `/api/v1/chat/messages?${query}&limit=300`,
+        headers: { authorization },
+      });
+      expect(listRes.statusCode).toBe(200);
+      expect((listRes.json() as ListBody).items, String(id)).toHaveLength(0);
+      const countRes = await h.app.inject({
+        method: 'GET',
+        url: `/api/v1/chat/messages/count?${query}`,
+        headers: { authorization },
+      });
+      expect((countRes.json() as { count: number }).count, String(id)).toBe(0);
+    }
+  });
+
+  it('still resolves a nickname and an id in playerQuery with player:view (#201)', async () => {
+    const withoutIds = await tokenHeader(['events:view']);
+    const nickname = await h.app.inject({
+      method: 'GET',
+      url: '/api/v1/chat/messages?playerQuery=alphasniper&limit=300',
+      headers: { authorization: withoutIds },
+    });
+    expect((nickname.json() as ListBody).items.length).toBeGreaterThan(0);
+
+    const withIds = await tokenHeader(['events:view', 'player:view']);
+    const byId = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/chat/messages?playerQuery=${P1_STEAM}&limit=300`,
+      headers: { authorization: withIds },
+    });
+    expect((byId.json() as ListBody).items.length).toBeGreaterThan(0);
+  });
+
   it('serves direct rows to a caller who also holds player:view', async () => {
     const authorization = await tokenHeader(['events:view', 'player:view']);
     const res = await h.app.inject({

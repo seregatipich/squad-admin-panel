@@ -135,28 +135,25 @@ export default fp(async (app) => {
 
     // Fail-closed default: a route requires authentication unless it opts out with `config.public: true`;
     // `config.permissions` narrows it further to specific permission holders.
+    // An unrouted request carries no route config: leave it to the not-found handler instead of
+    // sending a 401 that the handler then fails to overwrite (FST_ERR_REP_ALREADY_SENT).
+    if (req.is404) return;
     if (req.routeOptions.config.public === true) return;
-    if (!req.user) {
-      reply.code(401).send({ error: 'unauthenticated' });
-      return;
-    }
+    if (!req.user) return reply.code(401).send({ error: 'unauthenticated' });
     const required = req.routeOptions.config.permissions ?? [];
     for (const perm of required) {
       if (!req.user.permissions.permissions.has(perm)) {
-        reply.code(403).send({ error: 'forbidden', required });
-        return;
+        return reply.code(403).send({ error: 'forbidden', required });
       }
     }
     for (const flag of req.routeOptions.config.roleFlags ?? []) {
       if (!req.user.permissions[flag]) {
-        reply.code(403).send({ error: 'forbidden', required: toSnakeCase(flag) });
-        return;
+        return reply.code(403).send({ error: 'forbidden', required: toSnakeCase(flag) });
       }
     }
     for (const permission of req.routeOptions.config.squadPermissions ?? []) {
       if (!req.user.permissions.squadPermissions.has(permission)) {
-        reply.code(403).send({ error: 'forbidden', required: permission });
-        return;
+        return reply.code(403).send({ error: 'forbidden', required: permission });
       }
     }
   });

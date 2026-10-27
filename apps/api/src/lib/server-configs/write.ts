@@ -9,7 +9,13 @@ import {
   withConfigFileLock,
 } from '@squad/db';
 import { configVersions, serverCredentials, servers } from '@squad/db/schema';
-import { type AllowedConfigFile, configFileClass, resolveRconHost } from '@squad/shared-config';
+import {
+  type AllowedConfigFile,
+  configFileClass,
+  findManagedSegment,
+  resolveRconHost,
+  spliceManagedSegment,
+} from '@squad/shared-config';
 import { classifyRconReply } from '@squad/shared-types';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -53,7 +59,7 @@ export function diskWrite(
  * soft-deleted: the bridge would recreate its config directory and the history row would land
  * on an archived server.
  */
-class ConfigServerNotFoundError extends Error {
+export class ConfigServerNotFoundError extends Error {
   readonly statusCode = 404;
 
   constructor() {
@@ -92,6 +98,41 @@ export class ConfigDiskUnreadableError extends Error {
   }
 }
 
+/** Options of {@link writeVersion}. */
+export interface ConfigWriteOptions {
+  /** Re-apply the content to the disk even when it equals the tip. */
+  force?: boolean;
+  /** Digest of the on-disk bytes the caller's content derives from (`null`: no file); see {@link writeVersion}. */
+  baseSha256?: string | null;
+  /**
+   * The content comes from history: keep the panel-managed `//SQUAD-PANEL` segment that is on disk
+   * (see {@link keepDiskManagedSegment}) instead of the stale one inside `content`.
+   */
+  preserveManagedSegment?: boolean;
+}
+
+/**
+ * Takes `restored` (a historical file body) and swaps its panel-managed segment for the one on
+ * `disk`, the only copy that is current: config-sync writes the segment straight to disk without a
+ * history row. A disk without a segment (or without the file, `disk === null`) strips the restored
+ * segment, because the panel never made it live; the next sync adds the current one.
+ *
+ * @returns the content to write and whether a segment of the disk was kept.
+ */
+export function keepDiskManagedSegment(
+  restored: string,
+  disk: string | null,
+): { content: string; preserved: boolean } {
+  const diskSegment = disk === null ? null : findManagedSegment(disk);
+  if (diskSegment) {
+    return { content: spliceManagedSegment(restored, diskSegment.segment), preserved: true };
+  }
+  const stale = findManagedSegment(restored);
+  if (!stale) return { content: restored, preserved: false };
+  const after = restored.slice(stale.end).replace(/^\r?\n/, '');
+  return { content: restored.slice(0, stale.start) + after, preserved: false };
+}
+
 /**
  * Writes a new config version: dedups against the current tip by sha256, otherwise inserts a
  * `config_versions` row and persists the bytes via `bridge.fileAtomicWrite`, then best-effort
@@ -106,6 +147,10 @@ export class ConfigDiskUnreadableError extends Error {
  * `opts.force`) is re-applied and the server reloaded, so a revert-to-tip repairs drift. Such a
  * response carries `unchanged: true` alongside `disk_repaired` and, when a write happened, the
  * `reload` outcome.
+ *
+ * `opts.preserveManagedSegment` (history restore of `Admins.cfg`) reads the disk inside the lock and
+ * keeps its managed segment, see {@link keepDiskManagedSegment}; the response then carries
+ * `managed_segment_preserved`. An unreadable disk refuses the write like the other pre-write reads.
  *
  * `opts.baseSha256` is the lost-update guard: the digest of the on-disk bytes the caller's content
  * was derived from, or `null` when the caller saw no file; it is compared inside the lock and the
@@ -138,7 +183,7 @@ export async function writeVersion(
   message: string | null,
   authorPlayerId: string | null,
   authorIp: string | null,
-  opts?: { force?: boolean; baseSha256?: string | null },
+  opts?: ConfigWriteOptions,
 ) {
   // `content` may carry the masked RCON password (editor round-trip or masked history row). The
   // disk gets the real bytes and the sha describes them; the history row keeps the masked
@@ -236,11 +281,11 @@ async function persistVersion(
   db: Pick<DatabaseClient, 'select' | 'insert'>,
   serverId: string,
   name: AllowedConfigFile,
-  diskContent: string,
+  incomingContent: string,
   message: string | null,
   authorPlayerId: string | null,
   authorIp: string | null,
-  opts?: { force?: boolean; baseSha256?: string | null },
+  opts?: ConfigWriteOptions,
 ) {
   const live = await db
     .select({ id: servers.id })
@@ -248,6 +293,7 @@ async function persistVersion(
     .where(and(eq(servers.id, serverId), isNull(servers.deletedAt)))
     .limit(1);
   if (live.length === 0) throw new ConfigServerNotFoundError();
+  let diskContent = incomingContent;
 
   if (opts?.baseSha256 !== undefined) {
     let diskSha256: string | null = null;
@@ -259,6 +305,23 @@ async function persistVersion(
     }
     if (diskSha256 !== opts.baseSha256) throw new ConfigStaleBaseError(diskSha256);
   }
+
+  let managedSegmentPreserved: boolean | undefined;
+  if (opts?.preserveManagedSegment) {
+    let onDisk: string | null = null;
+    try {
+      onDisk = (await app.bridge.fileRead({ path: configPath(serverId, name) })).content;
+    } catch (err) {
+      if (!isFileNotFoundError(err)) throw new ConfigDiskUnreadableError(err);
+    }
+    const kept = keepDiskManagedSegment(diskContent, onDisk);
+    diskContent = kept.content;
+    managedSegmentPreserved = kept.preserved;
+  }
+  const preservedField =
+    managedSegmentPreserved === undefined
+      ? {}
+      : { managed_segment_preserved: managedSegmentPreserved };
 
   const newSha = sha256(diskContent);
   await snapshotUnrecordedDisk(app.bridge, db, {
@@ -302,6 +365,7 @@ async function persistVersion(
         previous_sha256: hex(appended.previousSha256),
         sha256: hex(newSha),
         behavior: configFileClass(name),
+        ...preservedField,
       },
     };
   }
@@ -316,6 +380,7 @@ async function persistVersion(
       sha256: hex(newSha),
       created_at: appended.createdAt,
       behavior: configFileClass(name),
+      ...preservedField,
     },
   };
 }

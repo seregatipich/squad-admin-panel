@@ -1265,6 +1265,129 @@ describe('POST /api/v1/servers/:id/configs/:name/restore/:vid', () => {
   });
 });
 
+// #203: the managed `//SQUAD-PANEL` segment of Admins.cfg is written to disk by config-sync without
+// a history row, so a restore must keep the one on disk and restore only what the operator owns.
+describe('POST …/configs/Admins.cfg/restore/:vid keeps the managed segment', () => {
+  const segment = (admin: string) =>
+    `//SQUAD-PANEL BEGIN\r\nGroup=Moderator:kick,ban\r\nAdmin=${admin}:Moderator\r\n//SQUAD-PANEL END`;
+
+  async function putAdmins(cookie: string, id: string, content: string): Promise<string> {
+    const res = await h.app.inject({
+      method: 'PUT',
+      url: `/api/v1/servers/${id}/configs/Admins.cfg`,
+      headers: { cookie },
+      payload: { content },
+    });
+    expect(res.statusCode).toBe(200);
+    return res.json<{ version_id: string }>().version_id;
+  }
+
+  function restore(cookie: string, id: string, vid: string) {
+    return h.app.inject({
+      method: 'POST',
+      url: `/api/v1/servers/${id}/configs/Admins.cfg/restore/${vid}`,
+      headers: { cookie },
+      payload: {},
+    });
+  }
+
+  function diskPath(id: string): string {
+    return `${PANEL_CONFIGS_ROOT}/${id}/ServerConfig/Admins.cfg`;
+  }
+
+  it('restores the text outside the segment and keeps the segment on disk', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    const v1 = await putAdmins(
+      cookie,
+      id,
+      `${segment('76561198000000001')}\r\n// operator note v1\r\n`,
+    );
+    await putAdmins(cookie, id, `${segment('76561198000000001')}\r\n// operator note v2\r\n`);
+    h.bridge.files.set(
+      diskPath(id),
+      Buffer.from(`${segment('76561198000000002')}\r\n// operator note v2\r\n`),
+    );
+
+    const res = await restore(cookie, id, v1);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ managed_segment_preserved: true });
+    expect(h.bridge.files.get(diskPath(id))?.toString()).toBe(
+      `${segment('76561198000000002')}\r\n// operator note v1\r\n`,
+    );
+  });
+
+  it('strips the restored segment when the disk holds none', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    const v1 = await putAdmins(cookie, id, `${segment('76561198000000001')}\r\n// note v1\r\n`);
+    await putAdmins(cookie, id, '// note v2\r\n');
+
+    const res = await restore(cookie, id, v1);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ managed_segment_preserved: false });
+    expect(h.bridge.files.get(diskPath(id))?.toString()).toBe('// note v1\r\n');
+  });
+
+  it('reads the disk segment under the lock, after the version lookup', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    const v1 = await putAdmins(cookie, id, `${segment('76561198000000001')}\r\n// note\r\n`);
+    await putAdmins(cookie, id, `${segment('76561198000000001')}\r\n// note v2\r\n`);
+    const fresh = `${segment('76561198000000003')}\r\n// note v2\r\n`;
+    const original = h.bridge.fileRead;
+    let injected = false;
+    h.bridge.fileRead = async (p) => {
+      if (!injected && p.path === diskPath(id)) {
+        injected = true;
+        h.bridge.files.set(diskPath(id), Buffer.from(fresh));
+      }
+      return original(p);
+    };
+    try {
+      const res = await restore(cookie, id, v1);
+      expect(res.statusCode).toBe(200);
+    } finally {
+      h.bridge.fileRead = original;
+    }
+
+    expect(h.bridge.files.get(diskPath(id))?.toString()).toContain('76561198000000003');
+    expect(h.bridge.files.get(diskPath(id))?.toString()).not.toContain('76561198000000001');
+  });
+
+  it('writes nothing and adds no version when the disk cannot be read', async () => {
+    const cookie = await login();
+    const id = await createServer(cookie);
+    const v1 = await putAdmins(cookie, id, `${segment('76561198000000001')}\r\n// note v1\r\n`);
+    await putAdmins(cookie, id, `${segment('76561198000000002')}\r\n// note v2\r\n`);
+    const before = h.bridge.files.get(diskPath(id))?.toString();
+    const countVersions = async () =>
+      (
+        await h.db
+          .select({ id: configVersions.id })
+          .from(configVersions)
+          .where(and(eq(configVersions.serverId, id), eq(configVersions.filename, 'Admins.cfg')))
+      ).length;
+    const versionsBefore = await countVersions();
+    const original = h.bridge.fileRead;
+    h.bridge.fileRead = async (p) => {
+      if (p.path === diskPath(id)) throw new Error('bridge: connection refused');
+      return original(p);
+    };
+    try {
+      const res = await restore(cookie, id, v1);
+      expect(res.statusCode).toBe(503);
+    } finally {
+      h.bridge.fileRead = original;
+    }
+
+    expect(h.bridge.files.get(diskPath(id))?.toString()).toBe(before);
+    expect(await countVersions()).toBe(versionsBefore);
+  });
+});
+
 describe('schema guardrails for config editor', () => {
   it('server_settings row created alongside server', async () => {
     const cookie = await login();

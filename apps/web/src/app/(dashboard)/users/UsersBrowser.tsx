@@ -32,6 +32,7 @@ import {
 } from '@/components/ui';
 import { ApiError, apiFetch, apiResult } from '@/lib/api';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { hasPermission, useMe } from '@/lib/me-context';
 import { buildRoleAssignPayload, formatRoleExpiryLabel } from '@/lib/role-expiry';
 
 interface UserRow {
@@ -50,9 +51,6 @@ interface RoleOption {
   name: string;
   color: RoleColor;
   is_system_role: boolean;
-}
-interface Me {
-  permissions: string[];
 }
 interface PlayerHit {
   id: string;
@@ -100,7 +98,7 @@ export function UsersBrowser() {
   const [users, setUsers] = useState<UserRow[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [me, setMe] = useState<Me | null>(null);
+  const { me } = useMe();
   const [roleOptions, setRoleOptions] = useState<RoleOption[] | null>(null);
   const [showAssign, setShowAssign] = useState(false);
   const [q, setQ] = useState('');
@@ -165,17 +163,10 @@ export function UsersBrowser() {
     void load();
   }, [load]);
 
-  // The caller's permissions and the role list do not depend on the filters.
+  // The role list does not depend on the filters.
   useEffect(() => {
-    void Promise.all([apiResult<Me>('/api/v1/me'), apiResult<RoleOption[]>('/api/v1/roles')])
-      .then(([meResult, rolesResult]) => {
-        if (meResult.ok) {
-          setMe(meResult.data);
-        } else {
-          setLoadError(
-            `Не удалось загрузить права пользователя. ${describeHttpStatus(meResult.error.status)}`,
-          );
-        }
+    void apiResult<RoleOption[]>('/api/v1/roles')
+      .then((rolesResult) => {
         if (rolesResult.ok) {
           setRoleOptions(rolesResult.data);
         } else {
@@ -191,7 +182,7 @@ export function UsersBrowser() {
       );
   }, []);
 
-  const canManage = me?.permissions.includes('user:manage_roles') ?? false;
+  const canManage = hasPermission(me, 'user:manage_roles');
 
   async function unassign({ id }: PendingUnassign) {
     if (!canManage) return;
@@ -214,6 +205,8 @@ export function UsersBrowser() {
         return;
       }
       await load();
+    } catch (e) {
+      setActionError(describeLoadError(e));
     } finally {
       // Диалог закрывается и после отказа: сообщение об ошибке живёт на
       // странице, а под открытым модальным окном его никто не увидит.

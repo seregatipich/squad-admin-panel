@@ -60,7 +60,7 @@ async function createServer(): Promise<string> {
       display_name: `Guard Server ${serverCounter}`,
       slug: `guard-server-${serverCounter}`,
       game_port: 9100 + serverCounter * 2,
-      query_port: 29100 + serverCounter,
+      query_port: 29100 + serverCounter * 2,
       beacon_port: 16100 + serverCounter,
       rcon_port: 22100 + serverCounter,
       max_players: 80,

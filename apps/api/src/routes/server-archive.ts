@@ -6,7 +6,7 @@ import {
   serverSettings,
   servers,
 } from '@squad/db/schema';
-import { PANEL_CONFIGS_ROOT } from '@squad/shared-config';
+import { PANEL_CONFIGS_ROOT, uniqueViolationConstraint } from '@squad/shared-config';
 import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -15,7 +15,6 @@ import { z } from 'zod';
 import { maskConfigSecrets } from '../lib/config-secrets.js';
 import { encrypt, serialize } from '../lib/crypto.js';
 import { idParam } from '../lib/id-param.js';
-import { uniqueViolationConstraint } from '../lib/pg-errors.js';
 import { requestUser } from '../lib/request-user.js';
 import { hasContainerPortConflict } from '../lib/server-ports.js';
 import { deletionBackupRows, restoreConfigsFromArchive } from '../lib/server-restore.js';
@@ -261,7 +260,14 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
       // The archived server's ports may have been reused since it was deleted
       // (archived rows are excluded from this very check), so re-check them
       // exactly like POST /api/v1/servers does.
-      if (await hasContainerPortConflict(app.db, restoredPorts)) {
+      if (
+        await hasContainerPortConflict(app.db, {
+          game_port: gamePort,
+          query_port: queryPort,
+          beacon_port: beaconPort,
+          rcon_port: rconPort,
+        })
+      ) {
         reply.code(409);
         return {
           error: 'port_conflict',

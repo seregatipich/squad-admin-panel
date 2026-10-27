@@ -4,6 +4,8 @@ import {
   externalBans,
   moderationActions,
   players,
+  rolePermissions,
+  roleSquadPermissions,
   roles,
   servers,
 } from '@squad/db/schema';
@@ -673,6 +675,53 @@ describeIfDb('POST /api/v1/players/:playerId/external-bans/:externalBanId/local-
 
     expect(res.statusCode).toBe(400);
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
+  });
+
+  // A role in explicit-permissions mode can hold `ban_temp` without `ban_perm`;
+  // the omitted ban_length defaults to permanent, so it must not slip through.
+  it('refuses a permanent local ban to a caller without mod:ban_perm and allows a temporary one', async () => {
+    vi.mocked(sendRconCommandViaWorker).mockReset();
+    vi.mocked(sendRconCommandViaWorker).mockResolvedValue(okOutcome());
+    const roleId = uuidv7();
+    await h.db.insert(roles).values({
+      id: roleId,
+      name: `TempBanOnly-${roleId}`,
+      color: '#3366AA',
+      panelAccess: true,
+      explicitPermissions: true,
+    });
+    await h.db.insert(rolePermissions).values({ roleId, permissionKey: 'mod:ban_temp' });
+    await h.db.insert(roleSquadPermissions).values({ roleId, squadPermissionKey: 'ban' });
+    const tempBanSteam = testSteamId(942095);
+    await h.db.insert(players).values({
+      steamId64: tempBanSteam,
+      canonicalName: 'TempBanOnly',
+      canonicalNameNormalized: 'tempbanonly',
+      roleId,
+    });
+    const tempBanCookie = await loginAsSteam(tempBanSteam, 'external-bans-temp-ban-only');
+    const playerId = await getPlayerId(BigInt(STEAM_TWO_SOURCES));
+    const externalBanId = await createBanRow({
+      sourceId: sourceTrustedId,
+      steamId64: STEAM_TWO_SOURCES,
+      issuedAt: new Date(Date.now() + 2),
+    });
+    const localBan = (payload: Record<string, string>) =>
+      h.app.inject({
+        method: 'POST',
+        url: `/api/v1/players/${playerId}/external-bans/${externalBanId}/local-ban`,
+        headers: { cookie: tempBanCookie, 'content-type': 'application/json' },
+        payload: JSON.stringify({ server_id: serverId, reason: 'no perm ban', ...payload }),
+      });
+
+    const defaulted = await localBan({});
+    expect(defaulted.statusCode).toBe(403);
+    expect(defaulted.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
+    expect((await localBan({ ban_length: '0' })).statusCode).toBe(403);
+    expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
+
+    expect((await localBan({ ban_length: '7d' })).statusCode).toBe(200);
+    expect(sendRconCommandViaWorker).toHaveBeenCalledTimes(1);
   });
 
   it('sends AdminBan and records moderation, audit, and event history', async () => {

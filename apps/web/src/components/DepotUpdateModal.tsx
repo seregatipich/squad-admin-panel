@@ -62,10 +62,15 @@ export function DepotUpdateModal({ open, onOpenChange, servers, onStart }: Props
     }
   }
 
+  function handleClose() {
+    if (busy) return;
+    onOpenChange(false);
+  }
+
   return (
     <Modal
       open={open}
-      onClose={() => onOpenChange(false)}
+      onClose={handleClose}
       title="Обновить Squad"
       description={
         runnableServers.length > 0
@@ -76,7 +81,7 @@ export function DepotUpdateModal({ open, onOpenChange, servers, onStart }: Props
       dismissible={!busy}
       footer={
         <>
-          <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button variant="secondary" onClick={handleClose} disabled={busy}>
             Отмена
           </Button>
           <Button variant="primary" onClick={() => void handleStart()} loading={busy}>

@@ -1,4 +1,5 @@
 import { type MarkTypeRow, markTypes } from '@squad/db/schema';
+import { isUniqueViolation } from '@squad/shared-config';
 import { asc, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -12,7 +13,6 @@ import {
   MARK_TYPE_SEVERITY_MIN,
   MARK_TYPE_SLUG_CONSTRAINT,
 } from '../lib/mark-types.js';
-import { isUniqueViolation } from '../lib/pg-errors.js';
 
 const LABEL_MAX = 64;
 const SLUG_MAX = 40;

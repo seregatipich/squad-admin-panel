@@ -1,3 +1,4 @@
+import { isConstraintViolation, PG_CHECK_VIOLATION } from '@squad/shared-config';
 import type { FastifyError, FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
 import { redactSensitiveUrl } from '../lib/logger.js';
@@ -6,25 +7,6 @@ const STACK_TRUNCATE_LIMIT = 2000;
 const REASON_TRUNCATE_LIMIT = 2000;
 const MESSAGE_TRUNCATE_LIMIT = 200;
 const FATAL_DIAG_TIMEOUT_MS = 2_000;
-
-const MAX_CAUSE_CHAIN_DEPTH = 5;
-
-/**
- * drizzle-orm wraps the driver error, so the postgres `23514` raised by the
- * `players_last_owner_guard` trigger can land on `err.cause`: walk the chain (same pattern as
- * isUniqueViolation in integrations-discord-role-mappings.ts).
- */
-function isConstraintViolation(err: unknown, constraintName: string): boolean {
-  let current: unknown = err;
-  for (let depth = 0; current != null && depth < MAX_CAUSE_CHAIN_DEPTH; depth++) {
-    if (typeof current === 'object') {
-      const candidate = current as { code?: unknown; constraint_name?: unknown };
-      if (candidate.code === '23514' && candidate.constraint_name === constraintName) return true;
-    }
-    current = (current as { cause?: unknown } | null)?.cause;
-  }
-  return false;
-}
 
 const SNAKE_CASE_CODE = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
 
@@ -91,7 +73,7 @@ const errorDiagPlugin = fp<ErrorDiagOptions>(
     const exitOnUnhandledRejection = opts.exitOnUnhandledRejection ?? true;
 
     app.setErrorHandler((err: FastifyError, req, reply) => {
-      if (isConstraintViolation(err, 'players_last_owner_guard')) {
+      if (isConstraintViolation(err, PG_CHECK_VIOLATION, 'players_last_owner_guard')) {
         reply.code(409).send({ error: 'cannot_remove_last_owner' });
         return;
       }

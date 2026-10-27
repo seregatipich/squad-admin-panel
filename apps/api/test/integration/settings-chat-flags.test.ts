@@ -533,3 +533,196 @@ describe('reindex concurrency guard (#345)', () => {
     for (const row of rows) expect(row.isFlagged).toBe(row.message.includes(token));
   });
 });
+
+describe('GET /api/v1/settings/chat-flag-rules — access, search and size (#217)', () => {
+  it('refuses a panel role that lacks events:view', async () => {
+    const roleId = uuidv7();
+    await h.db.insert(roles).values({
+      id: roleId,
+      name: `NoEventsView-${roleId}`,
+      color: 'neutral',
+      isSystemRole: false,
+      panelAccess: true,
+      explicitPermissions: true,
+    });
+    await h.db
+      .update(players)
+      .set({ roleId })
+      .where(eq(players.steamId64, h.seed.ownerSteamId64 as bigint));
+    invalidatePermissionCache(h.seed.ownerPlayerId as string);
+    const cookie = await loginAsOwner(h);
+
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/api/v1/settings/chat-flag-rules',
+      headers: { cookie },
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['events:view'] });
+  });
+
+  it('treats % and _ in the search as literal characters', async () => {
+    const cookie = await loginAsOwner(h);
+    const token = `lk${uuidv7().replace(/-/g, '').slice(0, 8)}`;
+    await h.db.insert(chatFlagRules).values([
+      { pattern: `${token}_under`, patternType: 'word', locale: 'all', enabled: true },
+      { pattern: `${token}xunder`, patternType: 'word', locale: 'all', enabled: true },
+    ]);
+
+    const res = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/settings/chat-flag-rules?search=${token}_`,
+      headers: { cookie },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const patterns = (res.json() as { items: Array<{ pattern: string }> }).items.map(
+      (item) => item.pattern,
+    );
+    expect(patterns).toEqual([`${token}_under`]);
+  });
+
+  it('caps the list at 500 rules', async () => {
+    const cookie = await loginAsOwner(h);
+    const batch = uuidv7().replace(/-/g, '');
+    await h.db.insert(chatFlagRules).values(
+      Array.from({ length: 510 }, (_, index) => ({
+        pattern: `cap${batch}${index}`,
+        patternType: 'word',
+        locale: 'all',
+        enabled: true,
+      })),
+    );
+
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/api/v1/settings/chat-flag-rules',
+      headers: { cookie },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as { items: unknown[] }).items).toHaveLength(500);
+    await h.db.delete(chatFlagRules).where(sql`${chatFlagRules.pattern} LIKE ${`cap${batch}%`}`);
+  });
+});
+
+describe('chat-flag reindex racing a rule change (#217)', () => {
+  async function seedRaceMessage(message: string): Promise<string> {
+    const serverId = uuidv7();
+    const playerId = uuidv7();
+    await h.db.insert(servers).values({
+      id: serverId,
+      displayName: 'Race Server',
+      slug: `race-${serverId}`,
+    });
+    await h.db.insert(players).values({
+      id: playerId,
+      canonicalName: 'Race Player',
+      canonicalNameNormalized: 'race player',
+    });
+    await h.db.insert(chatMessages).values({
+      playerId,
+      serverId,
+      sentAt: new Date(),
+      scope: 'all',
+      message,
+      source: 'log',
+      isFlagged: false,
+    });
+    return playerId;
+  }
+
+  async function seedRule(): Promise<{ id: string; token: string }> {
+    const token = `race${uuidv7().replace(/-/g, '')}`;
+    const [rule] = await h.db
+      .insert(chatFlagRules)
+      .values({ pattern: token, patternType: 'word', locale: 'all', enabled: true })
+      .returning({ id: chatFlagRules.id });
+    return { id: rule?.id as string, token };
+  }
+
+  async function flagState(playerId: string) {
+    const [row] = await h.db
+      .select({ isFlagged: chatMessages.isFlagged, ruleId: chatMessages.matchedRuleId })
+      .from(chatMessages)
+      .where(eq(chatMessages.playerId, playerId));
+    return row;
+  }
+
+  /** Runs `change` after the reindex loaded its rules and before its first batch write. */
+  function reindexAfterRuleLoad(change: () => Promise<void>) {
+    let changed = false;
+    const racing = new Proxy(h.db, {
+      get(target, prop, receiver) {
+        if (prop !== 'transaction') return Reflect.get(target, prop, receiver);
+        return async (...args: Parameters<typeof target.transaction>) => {
+          if (!changed) {
+            changed = true;
+            await change();
+          }
+          return target.transaction(...args);
+        };
+      },
+    });
+    return reindexChatFlags(racing, { days: 1 });
+  }
+
+  it('does not flag with a rule deleted after the reindex loaded it', async () => {
+    const rule = await seedRule();
+    const playerId = await seedRaceMessage(`say ${rule.token} now`);
+
+    await reindexAfterRuleLoad(async () => {
+      await h.db.delete(chatFlagRules).where(eq(chatFlagRules.id, rule.id));
+    });
+
+    expect(await flagState(playerId)).toEqual({ isFlagged: false, ruleId: null });
+  });
+
+  it('does not flag with a rule disabled after the reindex loaded it', async () => {
+    const rule = await seedRule();
+    const playerId = await seedRaceMessage(`say ${rule.token} now`);
+
+    await reindexAfterRuleLoad(async () => {
+      await h.db.update(chatFlagRules).set({ enabled: false }).where(eq(chatFlagRules.id, rule.id));
+    });
+
+    expect(await flagState(playerId)).toEqual({ isFlagged: false, ruleId: null });
+  });
+
+  it('DELETE waits for a reindex batch that already holds the rule and unflags its result', async () => {
+    const cookie = await loginAsOwner(h);
+    const rule = await seedRule();
+    const playerId = await seedRaceMessage(`say ${rule.token} now`);
+
+    let signalLocked!: () => void;
+    const locked = new Promise<void>((resolve) => {
+      signalLocked = resolve;
+    });
+    let releaseBatch!: () => void;
+    const released = new Promise<void>((resolve) => {
+      releaseBatch = resolve;
+    });
+    const batch = h.db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM chat_flag_rules WHERE id = ${rule.id} FOR SHARE`);
+      signalLocked();
+      await released;
+      await tx
+        .update(chatMessages)
+        .set({ isFlagged: true, matchedRuleId: rule.id })
+        .where(eq(chatMessages.playerId, playerId));
+    });
+    await locked;
+    const deletion = h.app.inject({
+      method: 'DELETE',
+      url: `/api/v1/settings/chat-flag-rules/${rule.id}`,
+      headers: { cookie },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    releaseBatch();
+    await batch;
+
+    expect((await deletion).statusCode).toBe(200);
+    expect(await flagState(playerId)).toEqual({ isFlagged: false, ruleId: null });
+  });
+});
