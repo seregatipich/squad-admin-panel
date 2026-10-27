@@ -40,7 +40,7 @@ DATABASE_URL=<isolated-postgres> TEST_DATABASE_URL=<isolated-postgres> \
 REDIS_URL=<isolated-redis> TEST_REDIS_URL=<isolated-redis>/15 pnpm test:scripts
 ```
 
-`scripts/pre-push-checklist.sh` runs it last, only when the branch changes `scripts/` or `.github/` against `origin/dev` (skipped with a warning without a database; `FULL=1` always runs it and fails without one; see [Git hooks](local-development.md#git-hooks)). TypeScript under `scripts/` has its own `scripts/tsconfig.json`: run `pnpm typecheck:scripts` after editing (turbo's `typecheck` does not cover it).
+`scripts/pre-push-checklist.sh` runs it last, only when the branch changes `scripts/` or `.github/` against `origin/dev` (a push is blocked when no database can be provisioned; `FULL=1` always runs it; see [Git hooks](local-development.md#git-hooks)). TypeScript under `scripts/` has its own `scripts/tsconfig.json`: run `pnpm typecheck:scripts` after editing (turbo's `typecheck` does not cover it).
 
 ### Repository contract tests
 
