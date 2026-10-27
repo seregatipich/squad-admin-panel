@@ -129,6 +129,7 @@ export default function GroupsPage() {
   const [presetRoleId, setPresetRoleId] = useState('');
   const [pendingDelete, setPendingDelete] = useState<RoleRow | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [creating, setCreating] = useState(false);
   // Последний известный etag каждой роли: из списка и из ответа на PUT.
   const etagByRole = useRef<Record<string, string>>({});
   // Сохранения одной роли идут строго по очереди: каждое ждёт etag,
@@ -260,7 +261,19 @@ export default function GroupsPage() {
   }
 
   async function createRole() {
+    if (creating) return;
+    setCreating(true);
     setGlobalErr(null);
+    try {
+      await postNewRole();
+    } catch (err) {
+      setGlobalErr(`Ошибка сети: ${describeLoadError(err)}`);
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function postNewRole() {
     const preset = presetRoleId ? rows?.find((r) => r.id === presetRoleId) : undefined;
     const body = {
       name: 'Новая роль',
@@ -351,7 +364,7 @@ export default function GroupsPage() {
                   </option>
                 ))}
               </Select>
-              <Button variant="primary" onClick={() => void createRole()}>
+              <Button variant="primary" loading={creating} onClick={() => void createRole()}>
                 Создать роль
               </Button>
             </>
