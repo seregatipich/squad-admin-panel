@@ -87,13 +87,13 @@ Merge only when the dispatched `ci` is green. A major bump of the runtime or a d
 
 ## Local pre-check
 
-The lefthook `pre-push` hook runs [`scripts/pre-push-checklist.sh`](../../scripts/pre-push-checklist.sh) before every push **that updates `dev`**; work-branch pushes and the `dev`→`master` promotion skip it. It is deliberately light — about a minute — because it guards pushes that deploy the stand straight away. Any failed item blocks the push (bypass in an emergency with `git push --no-verify`). In order:
+The lefthook `pre-push` hook runs [`scripts/pre-push-checklist.sh`](../../scripts/pre-push-checklist.sh) before every push **that updates `dev`**; work-branch pushes and the `dev`→`master` promotion skip it. It checks only what the branch changed, but it never skips a step that applies to the diff: a step it cannot run (no database, no gitleaks) blocks the push instead of passing with a warning, because a push that ran only Biome and gitleaks let a build change reach the stand untested on 2026-10-27. It starts by putting the Node that `engines.node` declares first on `PATH` (`$HOME/.local/node<major>/bin`, then nvm; agent sessions and git hooks run non-login shells that never read the profile), and only one checklist runs per host at a time (a `flock` on `/tmp/squad-prepush.lock`, `PREPUSH_LOCK` overrides; a checklist started from inside another, as `test:scripts` does, does not wait for its parent), so parallel agent pushes queue instead of overloading the 8 cores. Any failed item blocks the push (bypass in an emergency with `git push --no-verify`). In order:
 
 1. `git fetch origin dev` (offline, the local `origin/dev` ref is used as is). "Changed" below is measured from the merge base with `origin/dev`.
 2. `biome check --error-on-warnings` over the source tree; fix with `pnpm exec biome check --write <file>`.
-3. gitleaks over `origin/dev..HEAD` (only if `gitleaks` is installed).
-4. `turbo run typecheck` for the changed packages and their dependents.
-5. Tests of the changed packages only. Suites that need `DATABASE_URL`/`REDIS_URL` run against `DATABASE_URL` or a database provisioned for the worktree, and are skipped with a warning when neither is available. For `apps/api`, the touched test files run when a database is available; otherwise, and when no api test file is touched, the service-free half runs in full (`pnpm --filter @squad/api test:unit`, see [testing.md](testing.md#tier-1-unit)).
-6. `pnpm test:scripts`, only when `scripts/` or `.github/` changed.
+3. gitleaks over `origin/dev..HEAD` (the push fails when `gitleaks` is not installed).
+4. `turbo run typecheck` and `turbo run lint:types` (type-aware ESLint) for the changed packages and their dependents.
+5. Tests of the changed packages only. Suites that need `DATABASE_URL`/`REDIS_URL` run against `DATABASE_URL` or a database provisioned for the worktree (see [local-test-setup.md](local-test-setup.md)); when none can be provisioned the push fails. For `apps/api`, the touched test files run against the database, and any change under `apps/api` also runs the service-free half in full (`pnpm --filter @squad/api test:unit`, see [testing.md](testing.md#tier-1-unit)).
+6. `pnpm test:scripts`, only when `scripts/`, `infrastructure/` or `.github/` changed.
 
 At most two affected-package suites run at a time (`PREPUSH_TURBO_CONCURRENCY`, default `2`). `FULL=1 bash scripts/pre-push-checklist.sh` runs the full gate (full typecheck, build, `test:scripts`, `test:cov`, mutation tests). Not run locally: the Go bridge (Linux only: `go vet ./... && go test -race ./...`) and image builds. The branch model is enforced independently by the git-guard hooks ([agent-harness.md](agent-harness.md)).

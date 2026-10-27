@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -85,6 +86,8 @@ describe('local pre-push checklist and git hooks', () => {
       ].join('\n'),
     );
     loggingShim(shims, 'gitleaks');
+    // No Docker daemon unless a test installs its own shim: provisioning must never touch the host's.
+    loggingShim(shims, 'docker', 'exit 1');
     executable(path.join(shims, 'node'), `exec ${JSON.stringify(process.execPath)} "$@"`);
     return {
       root,
@@ -114,6 +117,9 @@ describe('local pre-push checklist and git hooks', () => {
         OPS_LOG: fixture.log,
         DB_ENV_LOG: fixture.dbEnvLog,
         FIXTURE_ROOT: fixture.root,
+        // A real lock of its own: the suite may itself run inside a checklist that holds the host's.
+        PREPUSH_LOCK: path.join(fixture.root, 'prepush.lock'),
+        PREPUSH_LOCK_HELD: '',
         PATH: `${fixture.shims}:/usr/bin:/bin`,
         FAKE_FETCH_STATUS: '0',
         FAKE_MERGE_BASE: MERGE_BASE,
@@ -262,6 +268,7 @@ describe('local pre-push checklist and git hooks', () => {
       'gitleaks|git|--config|.github/gitleaks.toml|--no-banner|--redact|--exit-code|1|--log-opts|origin/dev..HEAD',
       `pnpm|-s|turbo|ls|--filter=[${MERGE_BASE}]|--output=json`,
       `pnpm|turbo|run|typecheck|--filter=...[${MERGE_BASE}]`,
+      `pnpm|turbo|run|lint:types|--filter=...[${MERGE_BASE}]`,
       'pnpm|turbo|run|test|--concurrency=2|--filter=@fixture/plain|--filter=@fixture/db-worker',
       'pnpm|--filter|@squad/api|exec|vitest|run|--passWithNoTests|test/players.test.ts|test/e2e/install-lifecycle.e2e.test.ts|test/integration/new-route.test.ts',
       'pnpm|test:scripts',
@@ -288,7 +295,7 @@ describe('local pre-push checklist and git hooks', () => {
   it('treats a worker whose tests run the shared contract as DB-backed', () => {
     // The shared worker contract starts the worker against Redis and Postgres but the package's
     // own test files never name the variables, so the variable scan alone would run it without
-    // a database and fail instead of skipping.
+    // a database and fail instead of being held back.
     const fixture = checklistFixture({
       ...FIXTURE_PACKAGES,
       'apps/contract-worker': {
@@ -301,19 +308,16 @@ describe('local pre-push checklist and git hooks', () => {
       env: { DATABASE_URL: '', TEST_DATABASE_URL: '' },
     });
 
-    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
     assert.equal(
       checklistCommands(fixture).some((line) => line.includes('--filter=@fixture/contract-worker')),
       false,
       'the contract worker must not be tested without a database',
     );
-    assert.match(
-      result.stdout,
-      /DB-backed package tests — skipped \(no database: @fixture\/contract-worker\)/,
-    );
+    assert.match(result.stdout, /DB-backed package tests — no database: @fixture\/contract-worker/);
   });
 
-  it('skips DB-backed suites with a warning instead of failing when no database is available', () => {
+  it('blocks the push, naming every suite it could not run, when no database is available', () => {
     const fixture = checklistFixture(FIXTURE_PACKAGES);
     const result = runChecklist(fixture, {
       packages: [API_PACKAGE, PLAIN_PACKAGE, DB_PACKAGE, REDIS_PACKAGE],
@@ -321,7 +325,7 @@ describe('local pre-push checklist and git hooks', () => {
       env: { DATABASE_URL: '', TEST_DATABASE_URL: '' },
     });
 
-    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
     const commands = checklistCommands(fixture);
     assert.ok(commands.includes('pnpm|turbo|run|test|--concurrency=2|--filter=@fixture/plain'));
     assert.equal(
@@ -330,19 +334,14 @@ describe('local pre-push checklist and git hooks', () => {
     );
     assert.match(
       result.stdout,
-      /DB-backed package tests — skipped \(no database: @fixture\/db-worker @fixture\/redis-src\)/,
+      /DB-backed package tests — no database: @fixture\/db-worker @fixture\/redis-src/,
     );
     assert.ok(commands.includes('pnpm|--filter|@squad/api|test:unit'));
-    assert.match(
-      result.stdout,
-      /api DB-backed tests — skipped \(no database: test\/players\.test\.ts\)/,
-    );
-    assert.match(
-      result.stdout,
-      /operations and verification script tests — skipped \(no database\)/,
-    );
+    assert.match(result.stdout, /api DB-backed tests — no database: test\/players\.test\.ts/);
+    assert.match(result.stdout, /operations and verification script tests — no database/);
     assert.match(result.stdout, /No database for the DB-backed suites/);
-    assert.match(result.stdout, /pre-push checklist passed/);
+    assert.match(result.stdout, /pre-push checklist FAILED/);
+    assert.doesNotMatch(result.stdout, /pre-push checklist passed/);
   });
 
   it("provisions the worktree's own database when Docker and .env are available", () => {
@@ -389,7 +388,7 @@ describe('local pre-push checklist and git hooks', () => {
     ]);
   });
 
-  it('skips the DB-backed suites instead of hanging when the exported database does not answer', async () => {
+  it('fails fast, without hanging, when the exported database does not answer', async () => {
     const closed = net.createServer();
     closed.listen(0, '127.0.0.1');
     await once(closed, 'listening');
@@ -407,13 +406,187 @@ describe('local pre-push checklist and git hooks', () => {
       },
     });
 
-    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
     assert.match(result.stdout, /exported DATABASE_URL does not answer/);
-    assert.match(
-      result.stdout,
-      /DB-backed package tests — skipped \(no database: @fixture\/db-worker\)/,
-    );
+    assert.match(result.stdout, /DB-backed package tests — no database: @fixture\/db-worker/);
     assert.deepEqual(logLines(fixture.dbEnvLog), ['|']);
+  });
+
+  describe('strict gate', () => {
+    const noDatabase = { DATABASE_URL: '', TEST_DATABASE_URL: '' };
+
+    /** A `docker` stand-in: `start` of an unknown container fails unless `started`, `port` answers per image. */
+    function dockerShim(fixture: ChecklistFixture, started: boolean) {
+      loggingShim(
+        fixture.shims,
+        'docker',
+        [
+          'case "$1" in',
+          `  start) exit ${started ? 0 : 1} ;;`,
+          '  port) case "$2" in pg-*) echo 127.0.0.1:55432 ;; *) echo 127.0.0.1:56379 ;; esac ;;',
+          'esac',
+          'exit 0',
+        ].join('\n'),
+      );
+    }
+
+    it('starts a capped throwaway Postgres and Redis when there is no .env, and tests against them', () => {
+      const fixture = checklistFixture(FIXTURE_PACKAGES);
+      dockerShim(fixture, false);
+      const result = runChecklist(fixture, {
+        packages: [DB_PACKAGE],
+        changed: ['apps/workers/db-worker/src/tick.ts'],
+        env: noDatabase,
+      });
+
+      assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+      const slug = path
+        .basename(fixture.root)
+        .replace(/[^A-Za-z0-9_.-]/g, '-')
+        .slice(0, 40);
+      const commands = checklistCommands(fixture);
+      const runs = commands.filter((line) => line.startsWith('docker|run|'));
+      assert.equal(runs.length, 2);
+      assert.match(
+        runs[0] ?? '',
+        new RegExp(`\\|--name\\|pg-prepush-${slug}\\|--memory\\|3g\\|--memory-swap\\|3g\\|`),
+      );
+      assert.match(runs[0] ?? '', /\|--tmpfs\|\/var\/lib\/postgresql:rw,size=2g\|postgres:18\|/);
+      assert.match(
+        runs[1] ?? '',
+        new RegExp(`\\|--name\\|rd-prepush-${slug}\\|--memory\\|256m\\|`),
+      );
+      assert.ok(commands.includes('pnpm|--filter|@squad/db|migrate'), 'the schema is migrated');
+      const url = 'postgres://admin:test@127.0.0.1:55432/admin';
+      assert.deepEqual(logLines(fixture.dbEnvLog), [`${url}|${url}`]);
+    });
+
+    it('reuses the throwaway containers of an earlier push instead of starting new ones', () => {
+      const fixture = checklistFixture(FIXTURE_PACKAGES);
+      dockerShim(fixture, true);
+      const result = runChecklist(fixture, {
+        packages: [DB_PACKAGE],
+        changed: ['apps/workers/db-worker/src/tick.ts'],
+        env: noDatabase,
+      });
+
+      assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+      assert.equal(
+        checklistCommands(fixture).some((line) => line.startsWith('docker|run|')),
+        false,
+      );
+      assert.ok(checklistCommands(fixture).includes('pnpm|--filter|@squad/db|migrate'));
+    });
+
+    it('blocks the push when the throwaway database cannot be migrated', () => {
+      const fixture = checklistFixture(FIXTURE_PACKAGES);
+      dockerShim(fixture, true);
+      const result = runChecklist(fixture, {
+        packages: [DB_PACKAGE],
+        changed: ['apps/workers/db-worker/src/tick.ts'],
+        env: { ...noDatabase, FAKE_FAIL_ON: '--filter @squad/db migrate' },
+      });
+
+      assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
+      assert.match(result.stdout, /test-db migration — pnpm --filter @squad\/db migrate failed/);
+      assert.equal(logLines(fixture.dbEnvLog).length, 0);
+    });
+
+    it('blocks the push when type-aware lint fails', () => {
+      const fixture = checklistFixture(FIXTURE_PACKAGES);
+      const result = runChecklist(fixture, {
+        packages: [PLAIN_PACKAGE],
+        changed: ['packages/plain/src/index.ts'],
+        env: { FAKE_FAIL_ON: 'turbo run lint:types' },
+      });
+
+      assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
+      assert.match(
+        result.stdout,
+        /✗ lint:types \(changed since origin\/dev, with dependents\) FAILED/,
+      );
+    });
+
+    it('blocks the push when gitleaks is not installed', () => {
+      const fixture = checklistFixture(FIXTURE_PACKAGES);
+      rmSync(path.join(fixture.shims, 'gitleaks'));
+      const result = runChecklist(fixture, {
+        env: { PATH: `${fixture.shims}:/nonexistent` },
+      });
+
+      assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
+      assert.match(result.stdout, /gitleaks — not installed/);
+    });
+
+    it('puts the declared Node first on PATH when the default one is older', () => {
+      const major = process.versions.node.split('.')[0];
+      const fixture = checklistFixture();
+      writeFileSync(
+        path.join(fixture.root, 'package.json'),
+        JSON.stringify({ name: 'fixture', engines: { node: `>=${major}.0.0` } }),
+      );
+      // The default `node` answers like an older major; the declared one is installed under $HOME.
+      executable(
+        path.join(fixture.shims, 'node'),
+        [
+          'printf "old-node|%s\\n" "$1" >> "$OPS_LOG"',
+          'if [ "$1" = -p ]; then echo 20; exit 0; fi',
+          `exec ${JSON.stringify(process.execPath)} "$@"`,
+        ].join('\n'),
+      );
+      const home = path.join(fixture.root, 'home');
+      mkdirSync(path.join(home, `.local/node${major}/bin`), { recursive: true });
+      executable(
+        path.join(home, `.local/node${major}/bin/node`),
+        [
+          'printf "declared-node\\n" >> "$OPS_LOG"',
+          `exec ${JSON.stringify(process.execPath)} "$@"`,
+        ].join('\n'),
+      );
+      const result = runChecklist(fixture, { env: { HOME: home } });
+
+      assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+      assert.doesNotMatch(result.stderr, /engines\.node/);
+      assert.ok(logLines(fixture.log).includes('declared-node'));
+    });
+
+    describe('one checklist at a time per host', () => {
+      /** Holds `lock` for `seconds` in a child process and returns once it owns it. */
+      async function holdLock(lock: string, seconds: number) {
+        const holder = spawn('bash', [
+          '-c',
+          `exec 9>"$1"; flock 9; echo held; sleep ${seconds}`,
+          '_',
+          lock,
+        ]);
+        await once(holder.stdout, 'data');
+        return holder;
+      }
+
+      it('waits for the checklist that holds the lock', async () => {
+        const fixture = checklistFixture();
+        const lock = path.join(fixture.root, 'prepush.lock');
+        const holder = await holdLock(lock, 2);
+        const started = Date.now();
+        const result = runChecklist(fixture);
+        holder.kill();
+
+        assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+        assert.match(result.stdout, /another checklist is running on this host; waiting/);
+        assert.ok(Date.now() - started >= 1000, 'the run must have waited for the holder');
+      });
+
+      it('does not wait when it was started by the checklist that holds the lock', async () => {
+        const fixture = checklistFixture();
+        const lock = path.join(fixture.root, 'prepush.lock');
+        const holder = await holdLock(lock, 30);
+        const result = runChecklist(fixture, { env: { PREPUSH_LOCK_HELD: '1' } });
+        holder.kill();
+
+        assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+        assert.doesNotMatch(result.stdout, /waiting/);
+      });
+    });
   });
 
   describe('apps/api tests', () => {
@@ -422,7 +595,7 @@ describe('local pre-push checklist and git hooks', () => {
     const runsVitest = (commands: string[]) =>
       commands.some((line) => line.startsWith('pnpm|turbo|run|test') || line.includes('vitest'));
 
-    it('runs the service-free set, not a skip, when api changed and no database is available', () => {
+    it('runs the service-free set and still blocks the push when api changed and no database is available', () => {
       const fixture = checklistFixture(FIXTURE_PACKAGES);
       const result = runChecklist(fixture, {
         packages: [API_PACKAGE],
@@ -430,18 +603,15 @@ describe('local pre-push checklist and git hooks', () => {
         env: noDatabase,
       });
 
-      assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+      assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
       const commands = checklistCommands(fixture);
       assert.ok(commands.includes(UNIT_SET), 'the service-free set must run');
       assert.equal(runsVitest(commands), false, 'no touched file may run without a database');
       assert.match(result.stdout, /✓ api tests \(service-free set\)/);
-      assert.match(
-        result.stdout,
-        /api DB-backed tests — skipped \(no database: test\/players\.test\.ts\)/,
-      );
+      assert.match(result.stdout, /api DB-backed tests — no database: test\/players\.test\.ts/);
     });
 
-    it('runs the service-free set for an api source change with no test file touched', () => {
+    it('runs the service-free set and blocks the push for an api source change with no test file touched and no database', () => {
       const fixture = checklistFixture(FIXTURE_PACKAGES);
       const result = runChecklist(fixture, {
         packages: [API_PACKAGE],
@@ -449,12 +619,12 @@ describe('local pre-push checklist and git hooks', () => {
         env: noDatabase,
       });
 
-      assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+      assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`);
       const commands = checklistCommands(fixture);
       assert.ok(commands.includes(`pnpm|turbo|run|typecheck|--filter=...[${MERGE_BASE}]`));
       assert.ok(commands.includes(UNIT_SET));
       assert.equal(runsVitest(commands), false);
-      assert.doesNotMatch(result.stdout, /api DB-backed tests — skipped/);
+      assert.match(result.stdout, /api DB-backed tests — no database(?!:)/);
     });
 
     it('runs only the touched files, not the service-free set, when a database is available', () => {

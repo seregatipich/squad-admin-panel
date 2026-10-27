@@ -6,28 +6,38 @@
 # therefore narrow — about a minute with a warm turbo cache. Any failed item
 # blocks the push; bypass in a genuine emergency with `git push --no-verify`.
 #
+# Nothing that applies to the diff is skipped silently: a step that needs a
+# database fails the push when none can be provisioned, instead of passing with
+# a warning (a "passed" push that ran only biome and gitleaks let a build change
+# reach the stand untested on 2026-10-27). Only steps that do not apply to the
+# diff (no package changed, no scripts changed) are reported as skipped.
+#
 # Wired in via lefthook (`pre-push` → command `checklist`), which starts it on
 # every push; the script itself returns at once for a push that does not update
 # `dev` (see "Only a push that updates `dev` is gated" below), so the dev→master
 # promotion is not gated. With nothing changed since origin/dev it only fetches,
 # lints and scans.
 #
-# Before anything else it refuses to run on a Node older than package.json
-# `engines.node` (see the check below the argument handling).
+# Before anything else it puts a Node that satisfies package.json `engines.node`
+# first on PATH (`$HOME/.local/node<major>/bin`, then nvm) and refuses to run on a
+# Node older than that (see the checks below the argument handling). Only one
+# checklist runs at a time on a host: parallel agent pushes queue on a lock
+# (PREPUSH_LOCK, default /tmp/squad-prepush.lock) instead of overloading the CPUs.
 #
 # Default run, in order:
 #   1. git fetch origin dev; offline, the local origin/dev ref is used as is.
 #   2. biome check of the source directories.
 #   3. gitleaks secret scan of origin/dev..HEAD (only if gitleaks is installed).
-#   4. typecheck of the packages changed since origin/dev and their dependents.
+#   4. typecheck and type-aware lint (`lint:types`) of the packages changed since
+#      origin/dev and their dependents.
 #   5. tests of the changed packages only, not their dependents. Suites whose
-#      tests read DATABASE_URL or REDIS_URL run only when a database is
-#      available — DATABASE_URL, or one provisioned for this worktree — and are
-#      skipped with a warning otherwise. In apps/api, the test files the diff
-#      touches run when a database is available; otherwise (and when the diff
-#      touches none) the service-free half of the suite runs in full
-#      (`pnpm --filter @squad/api test:unit`), and the touched files that need
-#      a database are skipped.
+#      tests read DATABASE_URL or REDIS_URL need a database: DATABASE_URL, or one
+#      provisioned for this worktree (the stack's own via scripts/new-test-db.sh
+#      when `.env` exists, else a memory-capped throwaway Postgres and Redis
+#      container pair). When none can be provisioned the push fails. In apps/api,
+#      the test files the diff touches run against the database, and a change
+#      anywhere in apps/api also runs the service-free half of the suite in full
+#      (`pnpm --filter @squad/api test:unit`).
 #   6. pnpm test:scripts, only when scripts/, infrastructure/ or .github/ changed (it needs the
 #      database and Redis too).
 #
@@ -74,6 +84,23 @@ if [ "${FULL:-0}" != "1" ] && [ ! -t 0 ]; then
   fi
 fi
 
+# The Node the repository declares may be installed but not first on PATH (agent
+# sessions and git hooks start non-login shells that never read the profile), so
+# look for it in the places the stand host and nvm install it before the guard
+# below gives up on the default `node`.
+declared_node_major() {
+  node -e 'const r = (require("./package.json").engines || {}).node || ""; console.log((r.match(/\d+/) || [0])[0])' 2>/dev/null
+}
+if [ -f package.json ]; then
+  wanted_major="$(declared_node_major)"
+  actual_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+  if [ -n "$wanted_major" ] && [ "$actual_major" -lt "$wanted_major" ]; then
+    for candidate in "$HOME/.local/node$wanted_major/bin" "$HOME"/.nvm/versions/node/v"$wanted_major".*/bin; do
+      if [ -x "$candidate/node" ]; then PATH="$candidate:$PATH"; export PATH; break; fi
+    done
+  fi
+fi
+
 # The repository declares its Node range in package.json `engines`. A suite run
 # on another major gives results that mean nothing (a passing run hides what
 # breaks on the declared Node, a failing one blames the wrong thing), so the
@@ -89,6 +116,17 @@ if [ -f package.json ] && ! node_error="$(node -e '
 ' 2>&1)"; then
   printf '\033[31m✗ [checklist] %s — put the declared Node first on PATH (nvm/fnm read .nvmrc) and push again\033[0m\n' "${node_error:-node is not available}" >&2
   exit 1
+fi
+
+# PREPUSH_LOCK_HELD marks a checklist started from inside another one (test:scripts runs
+# this script's own tests), which must not wait for the lock its parent holds.
+if [ -z "${PREPUSH_LOCK_HELD:-}" ] && command -v flock >/dev/null 2>&1; then
+  exec 9>"${PREPUSH_LOCK:-/tmp/squad-prepush.lock}"
+  if ! flock -n 9; then
+    echo "[checklist] another checklist is running on this host; waiting for it (up to 30 min)"
+    flock -w 1800 9 || { echo "[checklist] gave up waiting for the other checklist" >&2; exit 1; }
+  fi
+  export PREPUSH_LOCK_HELD=1
 fi
 
 fail=0
@@ -111,7 +149,7 @@ scan_secrets() {
   if command -v gitleaks >/dev/null 2>&1; then
     run_step "gitleaks" gitleaks git --config .github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts "origin/dev..HEAD"
   else
-    skip_step "gitleaks" "not installed"
+    fail_step "gitleaks" "not installed — install it (https://github.com/gitleaks/gitleaks) or bypass with --no-verify"
   fi
 }
 
@@ -141,6 +179,50 @@ db_reachable() {
   ' "$1" >/dev/null 2>&1
 }
 
+# Without a `.env` (every agent worktree and the stand host's checkouts) there is
+# no stack to borrow a database from, so start a throwaway Postgres and Redis for
+# this worktree, capped in memory like docs/development/local-test-setup.md
+# prescribes (runner-maintenance stops them after 2 idle hours and caps any that
+# lack a limit). They are named after the worktree and reused between pushes; a
+# stopped one is started again, and since the data lives in tmpfs the migration
+# runs on every provisioning.
+provision_container_db() {
+  docker ps >/dev/null 2>&1 || return 0
+  local slug pg rd pg_port rd_port tries=0
+  slug="$(basename "$PWD" | tr -c 'a-zA-Z0-9_.\n-' '-' | cut -c1-40)"
+  pg="pg-prepush-$slug"
+  rd="rd-prepush-$slug"
+  echo "… provisioning throwaway $pg and $rd"
+  if ! docker start "$pg" >/dev/null 2>&1; then
+    docker rm -f "$pg" >/dev/null 2>&1
+    docker run -d --name "$pg" --memory 3g --memory-swap 3g -e POSTGRES_PASSWORD=test -e POSTGRES_USER=admin \
+      -e POSTGRES_DB=admin -p 127.0.0.1::5432 --tmpfs /var/lib/postgresql:rw,size=2g postgres:18 \
+      -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=400 >/dev/null ||
+      { warn "could not start $pg"; return 0; }
+  fi
+  if ! docker start "$rd" >/dev/null 2>&1; then
+    docker rm -f "$rd" >/dev/null 2>&1
+    docker run -d --name "$rd" --memory 256m -p 127.0.0.1::6379 redis:8-alpine >/dev/null ||
+      { warn "could not start $rd"; return 0; }
+  fi
+  until docker exec "$pg" pg_isready -U admin -d admin >/dev/null 2>&1; do
+    tries=$((tries + 1))
+    [ "$tries" -le 60 ] || { warn "$pg did not become ready in 60 s"; return 0; }
+    sleep 1
+  done
+  pg_port="$(docker port "$pg" 5432/tcp | head -n1 | sed 's/.*://')"
+  rd_port="$(docker port "$rd" 6379/tcp | head -n1 | sed 's/.*://')"
+  export DATABASE_URL="postgres://admin:test@127.0.0.1:${pg_port}/admin"
+  export TEST_DATABASE_URL="$DATABASE_URL"
+  export TEST_REDIS_URL="redis://127.0.0.1:${rd_port}/8"
+  export REDIS_URL="$TEST_REDIS_URL"
+  export APP_ENCRYPTION_KEY="${APP_ENCRYPTION_KEY:-$(openssl rand -base64 32)}"
+  if ! pnpm --filter @squad/db migrate >/dev/null 2>&1; then
+    fail_step "test-db migration" "pnpm --filter @squad/db migrate failed against $pg — run it by hand to see the error"
+    unset DATABASE_URL TEST_DATABASE_URL TEST_REDIS_URL REDIS_URL
+  fi
+}
+
 provision_db() {
   if [ -n "${DATABASE_URL:-}" ]; then
     if ! db_reachable "$DATABASE_URL"; then
@@ -153,7 +235,10 @@ provision_db() {
     export TEST_DATABASE_URL="${TEST_DATABASE_URL:-$DATABASE_URL}"
     return
   fi
-  [ -f .env ] || return 0
+  if [ ! -f .env ]; then
+    provision_container_db
+    return
+  fi
 
   if docker ps >/dev/null 2>&1; then
     # One database per worktree, kept between pushes: a push applies only the
@@ -162,8 +247,8 @@ provision_db() {
     local slug
     slug="prepush_$(basename "$PWD" | cut -c1-40)"
     echo "… provisioning this worktree's test DB via scripts/new-test-db.sh $slug"
-    eval "$(bash scripts/new-test-db.sh "$slug" 2>/dev/null)" ||
-      warn "scripts/new-test-db.sh $slug failed — run it by hand to see why"
+    eval "$(bash scripts/new-test-db.sh "$slug")" ||
+      warn "scripts/new-test-db.sh $slug failed — its error is printed above"
   fi
 
   # scripts/new-test-db.sh drives `docker exec`, so the block above only fires
@@ -193,7 +278,7 @@ provision_db() {
 no_db_hint() {
   warn "No database for the DB-backed suites. Start the local stack (docker compose up -d postgres redis)"
   warn "or export DATABASE_URL/TEST_DATABASE_URL (eval \"\$(bash scripts/new-test-db.sh <slug>)\"),"
-  warn "then push again to run them; ci runs them after promotion either way."
+  warn "then push again. The push is blocked because these suites apply to this diff (bypass: --no-verify)."
 }
 
 # A package counts as DB-backed when its tests, test helpers or vitest config
@@ -229,6 +314,8 @@ run_changed() {
   else
     run_step "typecheck (changed since origin/dev, with dependents)" \
       pnpm turbo run typecheck --filter="...[$base]"
+    run_step "lint:types (changed since origin/dev, with dependents)" \
+      pnpm turbo run lint:types --filter="...[$base]"
 
     while IFS=$'\t' read -r name dir; do
       [ -n "$name" ] || continue
@@ -249,7 +336,7 @@ run_changed() {
     esac
   done <<<"$changed_files"
 
-  if [ ${#db_backed[@]} -gt 0 ] || [ ${#api_tests[@]} -gt 0 ] || [ "$scripts_changed" = 1 ]; then
+  if [ ${#db_backed[@]} -gt 0 ] || [ "$api_changed" = 1 ] || [ ${#api_tests[@]} -gt 0 ] || [ "$scripts_changed" = 1 ]; then
     if ensure_db; then db_ready=1; else no_db_hint; fi
   fi
 
@@ -258,7 +345,7 @@ run_changed() {
     if [ "$db_ready" = 1 ]; then
       for name in "${db_backed[@]}"; do filters+=("--filter=$name"); done
     else
-      skip_step "DB-backed package tests" "no database: ${db_backed[*]}"
+      fail_step "DB-backed package tests" "no database: ${db_backed[*]}"
     fi
   fi
   if [ ${#filters[@]} -gt 0 ]; then
@@ -277,9 +364,7 @@ run_changed() {
     # apps/api can break it (the source-reading guards in particular), and it is
     # cheap enough for that.
     run_step "api tests (service-free set)" pnpm --filter @squad/api test:unit
-    if [ ${#api_tests[@]} -gt 0 ]; then
-      skip_step "api DB-backed tests" "no database: ${api_tests[*]}"
-    fi
+    fail_step "api DB-backed tests" "no database${api_tests[*]:+: ${api_tests[*]}}"
   fi
 
   if [ "$scripts_changed" = 0 ]; then
@@ -287,7 +372,7 @@ run_changed() {
   elif [ "$db_ready" = 1 ]; then
     run_step "operations and verification script tests" pnpm test:scripts
   else
-    skip_step "operations and verification script tests" "no database"
+    fail_step "operations and verification script tests" "no database"
   fi
 }
 
