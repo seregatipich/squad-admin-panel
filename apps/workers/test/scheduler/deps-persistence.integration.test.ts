@@ -34,6 +34,9 @@ import {
 
 describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
   const tag = randomUUID().slice(0, 8);
+  // Runs are written with this timestamp, so it must stay inside the age window of the
+  // scheduled_task_runs retention prune that other suites run on the same database.
+  const dueAt = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
   const serverIds: string[] = [];
   const seasonIds: string[] = [];
   const redisKeys: string[] = [];
@@ -160,7 +163,7 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
           name: `task ${tag}`,
           taskType: 'restart',
           params: {},
-          scheduledAt: new Date('2026-06-01T10:00:00Z'),
+          scheduledAt: dueAt,
           ...values,
         })
         .returning({ id: scheduledTasks.id });
@@ -196,7 +199,7 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
       const { wrapper } = depotRedis();
       const { bridge } = fakeBridge();
       const deps = tickDeps(wrapper, bridge, [serverId]);
-      const now = new Date('2026-06-01T10:00:30Z');
+      const now = new Date(dueAt.getTime() + 30_000);
 
       expect(await runScheduledTaskTick({ ...deps, now })).toEqual({
         executed: 1,
@@ -208,18 +211,14 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
       expect(bridge.containerStart).toHaveBeenCalledTimes(1);
       expect(bridge.containerStart).toHaveBeenCalledWith({ name: `squad-${serverId}` });
       expect(
-        await redis.exists(
-          scheduledRestartClaimKey(
-            scheduledTaskRequestId(taskId, new Date('2026-06-01T10:00:00Z')),
-          ),
-        ),
+        await redis.exists(scheduledRestartClaimKey(scheduledTaskRequestId(taskId, dueAt))),
       ).toBe(1);
       const [server] = await db
         .select({ status: servers.status })
         .from(servers)
         .where(eq(servers.id, serverId));
       expect(server?.status).toBe('starting');
-      expect((await taskRow(taskId)).lastExecutedAt).toEqual(new Date('2026-06-01T10:00:00Z'));
+      expect((await taskRow(taskId)).lastExecutedAt).toEqual(dueAt);
       const runs = await runsOf(taskId);
       expect(runs).toHaveLength(1);
       expect(runs[0]).toMatchObject({
@@ -238,7 +237,7 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
       const deps = tickDeps(wrapper, bridge, [serverId]);
       const retries = new Map();
       const withRetries = { ...deps, retries };
-      const first = new Date('2026-06-01T10:00:30Z');
+      const first = new Date(dueAt.getTime() + 30_000);
 
       control.failStart = true;
       expect(await runScheduledTaskTick({ ...withRetries, now: first })).toMatchObject({
@@ -264,7 +263,7 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
         attempts: 1,
       });
       expect(bridge.containerStart).toHaveBeenCalledTimes(2);
-      expect((await taskRow(taskId)).lastExecutedAt).toEqual(new Date('2026-06-01T10:00:00Z'));
+      expect((await taskRow(taskId)).lastExecutedAt).toEqual(dueAt);
     });
 
     it('advances the cursor past a permanent failure so an external server is not retried forever', async () => {
@@ -273,7 +272,7 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
       const { wrapper } = depotRedis();
       const { bridge } = fakeBridge();
       const deps = tickDeps(wrapper, bridge, [serverId]);
-      const now = new Date('2026-06-01T10:00:30Z');
+      const now = new Date(dueAt.getTime() + 30_000);
 
       expect(await runScheduledTaskTick({ ...deps, now })).toMatchObject({ failed: 1 });
       expect(await runScheduledTaskTick({ ...deps, now })).toMatchObject({
@@ -284,7 +283,7 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
       const runs = await runsOf(taskId);
       expect(runs).toHaveLength(1);
       expect(runs[0]?.detail).toMatchObject({ permanent: true });
-      expect((await taskRow(taskId)).lastExecutedAt).toEqual(new Date('2026-06-01T10:00:00Z'));
+      expect((await taskRow(taskId)).lastExecutedAt).toEqual(dueAt);
       expect(bridge.containerStop).not.toHaveBeenCalled();
     });
 
@@ -294,7 +293,7 @@ describeIfDbAndRedis('scheduler deps against Postgres and Redis', () => {
       const { control, wrapper } = depotRedis();
       const { bridge } = fakeBridge();
       const deps = tickDeps(wrapper, bridge, [serverId]);
-      const now = new Date('2026-06-01T10:00:30Z');
+      const now = new Date(dueAt.getTime() + 30_000);
 
       control.depotUpdating = true;
       expect(await runScheduledTaskTick({ ...deps, now })).toMatchObject({
