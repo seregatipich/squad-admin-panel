@@ -1282,6 +1282,15 @@ func (d *DockerRunner) BackupSnapshots(ctx context.Context) ([]BackupSnapshot, e
 	if err := json.Unmarshal([]byte(trimmed), &snaps); err != nil {
 		return nil, fmt.Errorf("parse restic snapshots json: %w", err)
 	}
+	// restic omits `tags` on an untagged snapshot; the wire type is string[].
+	for i := range snaps {
+		if snaps[i].Paths == nil {
+			snaps[i].Paths = []string{}
+		}
+		if snaps[i].Tags == nil {
+			snaps[i].Tags = []string{}
+		}
+	}
 	return snaps, nil
 }
 

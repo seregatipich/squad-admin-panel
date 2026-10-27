@@ -251,3 +251,76 @@ describeIfDb('0118 releases members stranded in disbanded clans (regression #14)
     await expect(addMember(active, PLAYER_IDS[0] as string, 'member')).resolves.toBeUndefined();
   });
 });
+
+describeIfDb('clan triggers under concurrent transactions (#217 B4)', () => {
+  let txA: ReturnType<typeof postgres>;
+  let txB: ReturnType<typeof postgres>;
+
+  /** Lets transaction B's statement reach the server (and block on a row lock) before A commits. */
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 500));
+
+  beforeAll(() => {
+    txA = postgres(DATABASE_URL ?? '', { max: 1, onnotice: () => undefined });
+    txB = postgres(DATABASE_URL ?? '', { max: 1, onnotice: () => undefined });
+  });
+
+  afterAll(async () => {
+    await txA?.end({ timeout: 5 });
+    await txB?.end({ timeout: 5 });
+  });
+
+  it('does not let two concurrent inserts both take the last priority slot', async () => {
+    const clan = await newClan({ name: 'Slots', maxPrioritySlots: 2 });
+    await addMember(clan, PLAYER_IDS[0], 'leader', true);
+
+    await txA`BEGIN`;
+    await txB`BEGIN`;
+    try {
+      await txA`INSERT INTO clan_members (clan_id, player_id, member_role, has_priority)
+        VALUES (${clan}, ${PLAYER_IDS[1]}, 'member', true)`;
+      const second = txB`INSERT INTO clan_members (clan_id, player_id, member_role, has_priority)
+        VALUES (${clan}, ${PLAYER_IDS[2]}, 'member', true)`.then(
+        () => 'inserted',
+        (err: Error) => err.message,
+      );
+      await settle();
+      await txA`COMMIT`;
+      expect(await second).toMatch(/priority slots exhausted/);
+    } finally {
+      await txA`ROLLBACK`.catch(() => undefined);
+      await txB`ROLLBACK`.catch(() => undefined);
+    }
+
+    const [row] = await sql`
+      SELECT count(*)::int AS n FROM clan_members WHERE clan_id = ${clan} AND has_priority`;
+    expect(row?.n).toBe(2);
+  });
+
+  it('does not let two concurrent transactions each add a leader to an empty clan', async () => {
+    const clan = await newClan({ name: 'Leaders' });
+
+    await txA`BEGIN`;
+    await txB`BEGIN`;
+    try {
+      await txA`INSERT INTO clan_members (clan_id, player_id, member_role)
+        VALUES (${clan}, ${PLAYER_IDS[0]}, 'leader')`;
+      await txA`SET CONSTRAINTS clan_members_single_leader IMMEDIATE`;
+      const second = (async () => {
+        await txB`INSERT INTO clan_members (clan_id, player_id, member_role)
+          VALUES (${clan}, ${PLAYER_IDS[1]}, 'leader')`;
+        await txB`SET CONSTRAINTS clan_members_single_leader IMMEDIATE`;
+        return 'checked';
+      })().catch((err: Error) => err.message);
+      await settle();
+      await txA`COMMIT`;
+      expect(await second).toMatch(/must have exactly one leader, found 2/);
+    } finally {
+      await txA`ROLLBACK`.catch(() => undefined);
+      await txB`ROLLBACK`.catch(() => undefined);
+    }
+
+    const [row] = await sql`
+      SELECT count(*)::int AS n FROM clan_members WHERE clan_id = ${clan} AND member_role = 'leader'`;
+    expect(row?.n).toBe(1);
+  });
+});

@@ -102,6 +102,10 @@ export async function provisionAppRole(sql: Sql, options: AppRoleOptions): Promi
     for (const table of APPEND_ONLY_TABLES) {
       await tx.unsafe(`REVOKE UPDATE, DELETE, TRUNCATE ON ${table} FROM ${ident}`);
     }
+    // setval needs UPDATE on a sequence; without it the role could rewind the
+    // audit_log id sequence and make later appends collide with existing rows.
+    // USAGE stays, since the append trigger draws the id with nextval.
+    await tx.unsafe(`REVOKE UPDATE ON SEQUENCE audit_log_id_seq FROM ${ident}`);
     await tx.unsafe(
       `ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${ident}`,
     );
