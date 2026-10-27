@@ -70,11 +70,12 @@ describe('TemplatePicker', () => {
   });
 
   it('offers only templates whose tokens the context can fill in', () => {
-    const serverOnly = { ...TEMPLATES[0], id: 't3', title: 'Правила', body: 'Правила {server}' };
-    const plain = { ...TEMPLATES[0], id: 't4', title: 'Простой', body: 'Без подстановок' };
+    const base = TEMPLATES[0] as MessageTemplate;
+    const serverOnly = { ...base, id: 't3', title: 'Правила', body: 'Правила {server}' };
+    const plain = { ...base, id: 't4', title: 'Простой', body: 'Без подстановок' };
     render(
       <TemplatePicker
-        templates={[...(TEMPLATES as [MessageTemplate, MessageTemplate]), serverOnly, plain]}
+        templates={[...TEMPLATES, serverOnly, plain]}
         context={{ server: 'Alpha' }}
         onSelect={vi.fn()}
       />,
