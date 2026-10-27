@@ -926,10 +926,10 @@ describe('RconCommandQueue', () => {
     ]);
     redis.set.mockRejectedValueOnce(new Error('redis blip'));
     const execute = vi.fn().mockResolvedValue('Broadcast sent');
-    const log = makeLogger();
+    const log = makeLogger() as unknown as { error: ReturnType<typeof vi.fn> };
     const queue = new RconCommandQueue({
       redis,
-      log,
+      log: log as never,
       serverId: 'srv-1',
       execute,
       blockMs: 1,
