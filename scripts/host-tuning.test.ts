@@ -31,6 +31,20 @@ describe('infrastructure/host (stand host tuning, docs/development/ci.md#host-tu
     const unit = read('cpu-epp-performance.service');
     assert.match(unit, /ExecStart=.*echo performance > /);
     assert.match(unit, /ExecStop=.*echo balance_performance > /);
+  });
+
+  it('allows turbo but caps it, and restores the firmware default on stop', () => {
+    const unit = read('cpu-epp-performance.service');
+    assert.match(unit, /ExecStart=.*echo 0 > \/sys\/devices\/system\/cpu\/intel_pstate\/no_turbo/);
+    assert.match(
+      unit,
+      /ExecStart=.*echo 75 > \/sys\/devices\/system\/cpu\/intel_pstate\/max_perf_pct/,
+    );
+    assert.match(
+      unit,
+      /ExecStop=.*echo 100 > \/sys\/devices\/system\/cpu\/intel_pstate\/max_perf_pct/,
+    );
+    assert.match(unit, /ExecStop=.*echo 1 > \/sys\/devices\/system\/cpu\/intel_pstate\/no_turbo/);
     assert.match(unit, /^WantedBy=multi-user.target$/m);
   });
 
