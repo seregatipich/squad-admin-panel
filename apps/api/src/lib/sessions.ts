@@ -181,6 +181,19 @@ export async function resolveSession(
     scope: normalizeScope(row.scope),
   };
   await cachePut(redis, record);
+  // A revocation between the read above and the cache write has already deleted the row and run its
+  // cache `DEL`; the write would resurrect the session for the cache TTL. Re-checking the row after
+  // the write closes the window: either the revocation's `DEL` comes later, or this check sees the
+  // row gone.
+  const stillLive = await db
+    .select({ id: sessions.id })
+    .from(sessions)
+    .where(eq(sessions.id, tokenId))
+    .limit(1);
+  if (stillLive.length === 0) {
+    await invalidateSessionCache(redis, tokenId);
+    return null;
+  }
   return record;
 }
 
