@@ -16,6 +16,8 @@ describeIfRedis('worker-rcon reports commands that never reached the game (#192)
   const TARGET_ID = '76561198000000123';
   let redis: Redis;
   let serverId: string;
+  /** Request ids outlive a test (the done marker lasts 24 h), so a rerun must not reuse them. */
+  let runId: string;
   let queue: AdminCommandQueue | undefined;
   const emit = vi.fn().mockResolvedValue(undefined);
 
@@ -24,6 +26,7 @@ describeIfRedis('worker-rcon reports commands that never reached the game (#192)
   });
 
   beforeEach(() => {
+    runId = crypto.randomUUID().slice(0, 8);
     serverId = `not-sent-diag-${crypto.randomUUID()}`;
     emit.mockClear();
   });
@@ -44,7 +47,7 @@ describeIfRedis('worker-rcon reports commands that never reached the game (#192)
     extra: { ageMs?: number; deadlineAt?: Date } = {},
   ) {
     const request = JSON.stringify({
-      request_id: requestId,
+      request_id: `${requestId}-${runId}`,
       command: 'AdminKick',
       args: [TARGET_ID, 'Cheating'],
       actor_player_id: null,
@@ -93,9 +96,9 @@ describeIfRedis('worker-rcon reports commands that never reached the game (#192)
       'rcon.command_not_sent:stale',
     ]);
     expect(emit.mock.calls.map(([event]) => event.payload.request_id).sort()).toEqual([
-      'diag-expired',
-      'diag-not-connected',
-      'diag-stale',
+      `diag-expired-${runId}`,
+      `diag-not-connected-${runId}`,
+      `diag-stale-${runId}`,
     ]);
     expect(emit.mock.calls[0]?.[0]).toMatchObject({
       component: 'worker-rcon',
