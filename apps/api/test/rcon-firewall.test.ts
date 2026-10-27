@@ -1,7 +1,11 @@
 import { EventEmitter } from 'node:events';
 import { createServer } from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
-import { logRconFirewallPlan, planRconFirewall } from '../src/lib/rcon-firewall.js';
+import {
+  logRconFirewallPlan,
+  planRconFirewall,
+  rconRuleSources,
+} from '../src/lib/rcon-firewall.js';
 import { detectApiRoute, probeTcpPort } from '../src/lib/rcon-reachability.js';
 
 // #262: the api reaches RCON through the docker host gateway, so the host firewall sees the
@@ -221,5 +225,19 @@ describe('probeTcpPort', () => {
     };
 
     expect(await probeTcpPort('192.0.2.1', 21114, 1000, failing as never)).toBe('unreachable');
+  });
+});
+
+// #282: the source recorded when the rule was opened decides where it is removed.
+describe('rconRuleSources', () => {
+  it('removes under the recorded source and once unrestricted, whatever is computed now', () => {
+    expect(rconRuleSources('10.231.0.0/16', '172.18.0.0/16')).toEqual(['172.18.0.0/16', undefined]);
+    expect(rconRuleSources(undefined, '172.18.0.0/16')).toEqual(['172.18.0.0/16', undefined]);
+  });
+
+  it('falls back to the computed source for a row without a recorded one', () => {
+    expect(rconRuleSources('10.231.0.0/16', null)).toEqual(['10.231.0.0/16', undefined]);
+    expect(rconRuleSources('10.231.0.0/16')).toEqual(['10.231.0.0/16', undefined]);
+    expect(rconRuleSources(undefined, null)).toEqual([undefined]);
   });
 });

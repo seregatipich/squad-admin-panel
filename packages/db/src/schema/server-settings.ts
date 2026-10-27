@@ -14,6 +14,12 @@ export const serverSettings = pgTable(
     queryPort: integer('query_port').notNull(),
     beaconPort: integer('beacon_port').notNull(),
     rconPort: integer('rcon_port').notNull(),
+    /**
+     * The `from` source the server's RCON TCP rule was opened for in ufw (#282); null when the rule
+     * was opened before this column existed or no restricted rule was opened. Delete and an RCON
+     * port change remove the rule under this source instead of recomputing it.
+     */
+    rconFirewallSource: text('rcon_firewall_source'),
     maxPlayers: integer('max_players').notNull().default(100),
     tickrate: integer('tickrate').notNull().default(50),
     multihome: inet('multihome'),

@@ -19,15 +19,23 @@ export function isRconSourceCidr(value: string): boolean {
 }
 
 /**
- * The `from` values under which a panel-created RCON rule may exist on a host:
- * the configured source, and no source at all, which is what installs before
- * #262 opened. Removing both leaves nothing of the server's RCON rule behind
- * (`ufw_rule` remove is idempotent for a rule that is not there).
+ * The `from` values under which a panel-created RCON rule may exist on a host.
+ * The source recorded when the rule was opened (`server_settings.rcon_firewall_source`)
+ * is authoritative, so the rule is found after `PANEL_RCON_SOURCE_CIDR` was edited or
+ * the `egress` subnet changed; a row without one (installs before #282) falls back
+ * to the source computed now. The unrestricted form is always included: it is what
+ * installs before #262 opened. Removing these leaves nothing of the server's RCON
+ * rule behind (`ufw_rule` remove is idempotent for a rule that is not there).
  *
- * @param source - The configured `PANEL_RCON_SOURCE_CIDR`, if any.
+ * @param source - The source computed now: `PANEL_RCON_SOURCE_CIDR` or the detected subnet, if any.
+ * @param recorded - The source the rule was opened for, if the panel recorded it.
  */
-export function rconRuleSources(source: string | undefined): Array<string | undefined> {
-  return source === undefined ? [undefined] : [source, undefined];
+export function rconRuleSources(
+  source: string | undefined,
+  recorded?: string | null,
+): Array<string | undefined> {
+  const restricted = recorded ?? source;
+  return restricted === undefined ? [undefined] : [restricted, undefined];
 }
 
 /**
