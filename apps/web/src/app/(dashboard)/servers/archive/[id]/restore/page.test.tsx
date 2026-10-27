@@ -362,8 +362,19 @@ describe('#664 retry, open server and permission pre-check', () => {
     expect(screen.getByText(/Не хватает: config:edit/)).toBeInTheDocument();
   });
 
-  it('keeps the wizard enabled when both rights are present', async () => {
+  it('names server:restart as missing because the final step restarts the server', async () => {
     stubApi({ permissions: ['server:install', 'config:edit'] });
+    await renderPage();
+
+    await screen.findByLabelText(/^Идентификатор нового сервера/);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Создать новый сервер из бэкапа' })).toBeDisabled(),
+    );
+    expect(screen.getByText(/Не хватает: server:restart/)).toBeInTheDocument();
+  });
+
+  it('keeps the wizard enabled when all three rights are present', async () => {
+    stubApi({ permissions: ['server:install', 'config:edit', 'server:restart'] });
     await renderPage();
 
     await screen.findByLabelText(/^Идентификатор нового сервера/);
@@ -374,7 +385,7 @@ describe('#664 retry, open server and permission pre-check', () => {
   it('retries restore-configs from the error stage and offers to open the server', async () => {
     vi.stubGlobal('WebSocket', MockWebSocket as unknown as typeof WebSocket);
     const calls = stubApi({
-      permissions: ['server:install', 'config:edit'],
+      permissions: ['server:install', 'config:edit', 'server:restart'],
       configsStatuses: [403, 200],
     });
     await renderPage();
@@ -398,7 +409,7 @@ describe('#664 retry, open server and permission pre-check', () => {
 
   it('opens the created server from the error stage', async () => {
     vi.stubGlobal('WebSocket', MockWebSocket as unknown as typeof WebSocket);
-    stubApi({ permissions: ['server:install', 'config:edit'] });
+    stubApi({ permissions: ['server:install', 'config:edit', 'server:restart'] });
     await renderPage();
     const user = userEvent.setup();
     await screen.findByLabelText(/^Идентификатор нового сервера/);

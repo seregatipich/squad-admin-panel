@@ -311,6 +311,31 @@ describe('DiscordTemplatesSection', () => {
     expect(screen.getByLabelText('Локаль')).toHaveValue('ru');
   });
 
+  it('keeps the selected event when a save for the previous event resolves after the switch', async () => {
+    let release: (response: Response) => void = () => {};
+    install({
+      put: () =>
+        new Promise<Response>((resolve) => {
+          release = resolve;
+        }),
+    });
+    const user = userEvent.setup();
+    render(<DiscordTemplatesSection />);
+
+    await screen.findByLabelText('Заголовок');
+    await user.click(screen.getByRole('button', { name: 'Сохранить шаблон' }));
+    await user.selectOptions(screen.getByLabelText('Событие'), 'kick');
+    release(new Response(JSON.stringify({ ...BAN_ROW, is_default: false }), { status: 200 }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Сохранить шаблон' })).not.toHaveAttribute(
+        'aria-busy',
+      ),
+    );
+    expect(screen.getByLabelText('Событие')).toHaveValue('kick');
+    expect(screen.getByLabelText('Заголовок')).toHaveValue('Игрок кикнут');
+  });
+
   it('colorToHex pads a colour to six hex digits', () => {
     expect(colorToHex(0x5865f2)).toBe('#5865f2');
     expect(colorToHex(0)).toBe('#000000');

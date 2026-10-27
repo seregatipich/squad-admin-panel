@@ -209,7 +209,8 @@ export default function DiscordTemplatesSection() {
     setRows((current) =>
       current.map((candidate) => (candidate.event_type === row.event_type ? row : candidate)),
     );
-    setForm(toForm(row));
+    // A save or reset can resolve after the operator switched to another event; that form must stay.
+    setForm((current) => (current && current.eventType !== row.event_type ? current : toForm(row)));
     setPreview(null);
   }, []);
 

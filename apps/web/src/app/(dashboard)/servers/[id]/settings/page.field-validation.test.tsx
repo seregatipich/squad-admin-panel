@@ -39,7 +39,7 @@ type Call = { url: string; init?: RequestInit };
 
 function stubFetch(
   runtime: 'external' | 'container',
-  panelPermissions: string[] = ['server:seeding_settings'],
+  panelPermissions: string[] = ['server:edit_settings', 'server:seeding_settings'],
 ) {
   const calls: Call[] = [];
   vi.stubGlobal(

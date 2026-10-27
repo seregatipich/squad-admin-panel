@@ -73,8 +73,8 @@ interface InstallProgressLine {
 /** Шаг после создания сервера, который можно повторить из стадии ошибки. */
 type RetryStep = 'install' | 'restore-configs' | 'restart';
 
-/** Права, без которых мастер не дойдёт до конца: создание и установка, затем наложение конфигов. */
-const REQUIRED_PERMISSIONS = ['server:install', 'config:edit'] as const;
+/** Права, без которых мастер не дойдёт до конца: создание и установка, наложение конфигов, перезапуск. */
+const REQUIRED_PERMISSIONS = ['server:install', 'config:edit', 'server:restart'] as const;
 
 type WizardStage =
   | 'form'
