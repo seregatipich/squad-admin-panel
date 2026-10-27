@@ -207,14 +207,26 @@ describe('deploy workflow', () => {
     ].join('\n');
     const sleep = 'printf "%s\\n" "$1" >> "$SLEEP_LOG"';
 
-    function check(responses: string) {
+    // The api version deploy-stand.sh records in the app dir's .release.env; `null` writes no file.
+    function check(responses: string, recordedVersion: string | null = 'abc123') {
       const root = mkdtempSync(path.join(tmpdir(), 'deploy-sleep-'));
       temporaryRoots.push(root);
       const sleepLog = path.join(root, 'sleep.log');
       writeFileSync(sleepLog, '');
+      if (recordedVersion !== null) {
+        writeFileSync(
+          path.join(root, '.release.env'),
+          `RELEASE_SHA=ffff\nAPP_VERSION=${recordedVersion}\n`,
+        );
+      }
       const run = runStep(
         script,
-        { CURL_RESPONSES: responses, SLEEP_LOG: sleepLog, STAND_URL: 'https://stand.example' },
+        {
+          CURL_RESPONSES: responses,
+          PANEL_APP_DIR: root,
+          SLEEP_LOG: sleepLog,
+          STAND_URL: 'https://stand.example',
+        },
         { curl, sleep },
       );
       return { run, sleeps: readFileSync(sleepLog, 'utf8').trim().split('\n').filter(Boolean) };
@@ -222,7 +234,7 @@ describe('deploy workflow', () => {
 
     it('passes once /health answers 200 with status ok', () => {
       const { run, sleeps } = check(
-        '000:|502:bad gateway|200:{"status":"starting"}|200:{"status":"ok","version":"x"}',
+        '000:|502:bad gateway|200:{"status":"starting"}|200:{"status":"ok","version":"abc123"}',
       );
       assert.equal(run.status, 0, run.output);
       assert.equal(stubLog(run).length, 4);
@@ -235,7 +247,28 @@ describe('deploy workflow', () => {
       assert.notEqual(run.status, 0);
       assert.equal(stubLog(run).length, 30);
       assert.ok(sleeps.length === 30 && sleeps.every((seconds) => seconds === '2'));
-      assert.match(run.output, /did not report status ok within ~60 s/u);
+      assert.match(run.output, /did not report status ok and version .* within ~60 s/u);
+    });
+
+    it('does not accept status ok from a different version than the one just deployed', () => {
+      const { run } = check('200:{"status":"ok","version":"previous"}');
+      assert.notEqual(run.status, 0);
+      assert.equal(stubLog(run).length, 30);
+      assert.match(run.output, /abc123/u);
+    });
+
+    it('keeps polling until the deployed version answers', () => {
+      const { run } = check(
+        '200:{"status":"ok","version":"previous"}|200:{"status":"ok","version":"abc123"}',
+      );
+      assert.equal(run.status, 0, run.output);
+      assert.equal(stubLog(run).length, 2);
+    });
+
+    it('fails when no version was recorded for the release', () => {
+      const { run } = check('200:{"status":"ok","version":"abc123"}', null);
+      assert.notEqual(run.status, 0);
+      assert.equal(stubLog(run).length, 0);
     });
 
     it('does not accept a 200 without status ok', () => {
