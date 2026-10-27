@@ -41,6 +41,7 @@ import {
 } from './helpers';
 import { LicenseSection } from './LicenseSection';
 import { LogSourceSection } from './LogSourceSection';
+import { RconPauseSection } from './RconPauseSection';
 import { RemoteListsSection } from './RemoteListsSection';
 import { ResourcesSection } from './ResourcesSection';
 import { SeedingSection } from './SeedingSection';
@@ -495,6 +496,8 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
         seedHysteresis={settings.seed_hysteresis}
         onSaved={applySeeding}
       />
+
+      <RconPauseSection serverId={id} />
 
       {external ? null : (
         <LicenseSection

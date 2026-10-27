@@ -112,6 +112,11 @@ const serverStopRoutes: FastifyPluginAsync = async (app) => {
                     'AdminBroadcast worker-rcon failed; not retrying directly',
                   );
                 }
+              } else if (viaWorker.reason === 'rcon_paused') {
+                // A paused panel holds no RCON connection on purpose; a direct one would displace
+                // the tool the operator paused it for.
+                broadcastOk = false;
+                broadcastResponse = `rcon paused until ${viaWorker.detail ?? 'further notice'}`;
               } else {
                 const r = await rconSendOnce({
                   ...target,
@@ -175,6 +180,9 @@ const serverStopRoutes: FastifyPluginAsync = async (app) => {
                     'AdminEndMatch worker-rcon failed; not retrying directly',
                   );
                 }
+              } else if (viaWorker.reason === 'rcon_paused') {
+                endMatchOk = false;
+                endMatchResponse = `rcon paused until ${viaWorker.detail ?? 'further notice'}`;
               } else {
                 const r = await rconSendOnce({
                   ...target,

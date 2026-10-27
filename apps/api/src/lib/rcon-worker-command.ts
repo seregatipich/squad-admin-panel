@@ -1,5 +1,6 @@
 import {
   classifyRconResult,
+  parseRconStatusCache,
   RCON_COMMAND_DEADLINE_FIELD,
   RCON_SQUAD_ACTION_COMMANDS,
   type RconActionOutcome,
@@ -11,13 +12,17 @@ import {
   rconCommandResultSchema,
   rconCommandStream,
   rconReplyOutcome,
+  rconStatusKey,
 } from '@squad/shared-types';
 import type Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
 
 /**
  * What became of one command handed to worker-rcon.
- * - `attempted: false` — nothing was enqueued.
+ * - `attempted: false` — nothing was enqueued. `rcon_paused` means an operator paused the panel's
+ *   RCON connection to the server (#194); `detail` is the ISO deadline. Commands are refused, never
+ *   held, so none replays after the pause, and the direct fallbacks must not open a connection of
+ *   their own either.
  * - `ok: true` — the game answered and the text is not a known rejection; `reply.verdict` is
  *   `unknown` and `outcome` is `unconfirmed` (no success wording of the mutating commands was ever
  *   observed, so this is not proof the command took effect). The live squad actions are the
@@ -28,7 +33,11 @@ import { v7 as uuidv7 } from 'uuid';
  *   known failure text (`code`, the text in `detail`).
  */
 export type WorkerRconCommandOutcome =
-  | { attempted: false; reason: 'worker_not_connected' | 'worker_unavailable'; detail?: string }
+  | {
+      attempted: false;
+      reason: 'worker_not_connected' | 'worker_unavailable' | 'rcon_paused';
+      detail?: string;
+    }
   | {
       attempted: true;
       ok: true;
@@ -87,13 +96,20 @@ export async function sendRconCommandViaWorker(
   redis: Redis,
   opts: SendRconCommandViaWorkerOptions,
 ): Promise<WorkerRconCommandOutcome> {
-  let connected: boolean;
+  let status: WorkerRconStatus;
   try {
-    connected = await isWorkerRconConnected(redis, opts.serverId);
+    status = await readWorkerRconStatus(redis, opts.serverId);
   } catch (err) {
     return { attempted: false, reason: 'worker_unavailable', detail: (err as Error).message };
   }
-  if (!connected) return { attempted: false, reason: 'worker_not_connected' };
+  if (status.state === 'paused') {
+    return {
+      attempted: false,
+      reason: 'rcon_paused',
+      ...(status.until ? { detail: status.until } : {}),
+    };
+  }
+  if (status.state !== 'connected') return { attempted: false, reason: 'worker_not_connected' };
 
   const enqueuedAt = Date.now();
   const timeoutMs = opts.timeoutMs ?? 4000;
@@ -226,13 +242,17 @@ export async function sendRconCommandViaWorker(
   };
 }
 
-async function isWorkerRconConnected(redis: Redis, serverId: string): Promise<boolean> {
-  const raw = await redis.get(`rcon:status:${serverId}`);
-  if (!raw) return false;
-  try {
-    const status = JSON.parse(raw) as { state?: unknown };
-    return status.state === 'connected';
-  } catch {
-    return false;
-  }
+/** What `rcon:status:<id>` says about the worker's connection: its state and, while paused, the deadline. */
+interface WorkerRconStatus {
+  state: string | null;
+  until?: string | undefined;
+}
+
+async function readWorkerRconStatus(redis: Redis, serverId: string): Promise<WorkerRconStatus> {
+  const status = parseRconStatusCache(await redis.get(rconStatusKey(serverId)));
+  if (!status) return { state: null };
+  return {
+    state: status.state ?? null,
+    until: status.until,
+  };
 }

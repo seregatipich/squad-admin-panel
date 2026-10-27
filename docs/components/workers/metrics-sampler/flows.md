@@ -11,7 +11,7 @@
 
 ## Container metrics (every 2nd tick, about 30 s)
 
-For servers whose RCON supervisor is connected or connecting (`rcon:status:<id>`):
+For servers whose RCON supervisor is connected, connecting or paused by an operator (`rcon:status:<id>`):
 
 1. `getRunningServerIds` lists them from Redis.
 2. `bridge.containerStatsBatch({ names })` samples all of them with one `docker stats --no-stream` fork (at most 64 names per call). One fork per server would overrun the 30 s cadence from about 15 servers on.

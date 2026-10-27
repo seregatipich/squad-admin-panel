@@ -27,13 +27,21 @@ export function rconSquadsKey(serverId: string): string {
  * The part of the `rcon:status:<server id>` blob the readers rely on. The
  * writer adds more fields (`ts`, `squad_count`, `next_layer`, `tickrate_rt`, ...),
  * which stay untouched here. Every field is optional: a connecting or
- * disconnected server carries only `state` and a reason.
+ * disconnected server carries only `state` and a reason. `state` is `connected`, `connecting`,
+ * `disconnected` or, while an operator pause is in force (#194), `paused`; a reader that branches on
+ * `connected` treats any other value as "no connection", which is right for a paused server too.
  */
 export const rconStatusCache = z.looseObject({
   state: z.string().optional(),
   current_map: z.string().optional(),
   player_count: z.number().nullable().optional(),
   public_queue: z.number().nullable().optional(),
+  /** `paused` only: ISO deadline of the operator pause (#194). */
+  until: z.string().optional(),
+  /** `paused` only: display name of the operator who paused. */
+  by_name: z.string().nullable().optional(),
+  /** `paused` only: the reason the operator gave. */
+  reason: z.string().nullable().optional(),
 });
 export type RconStatusCache = z.infer<typeof rconStatusCache>;
 

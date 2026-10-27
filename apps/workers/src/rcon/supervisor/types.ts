@@ -1,7 +1,7 @@
 import type { ChatFlagDetector, PlayerIdCache } from '@squad/chat-ingest';
 import type { DatabaseClient } from '@squad/db';
 import type { Diag } from '@squad/diag';
-import type { HostCidr } from '@squad/shared-types';
+import type { HostCidr, RconPause } from '@squad/shared-types';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
 
@@ -21,6 +21,11 @@ export interface Target {
   refuseRestrictedAddresses?: boolean;
   /** Private LAN ranges an external host may be in; see `RconClientOptions`. */
   privateHostAllowlist?: readonly HostCidr[] | null;
+  /**
+   * The operator pause in force (#194); the supervisor holds no connection while it lasts. Not part
+   * of the dial parameters: a pause set or lifted never replaces the supervisor.
+   */
+  pause?: RconPause | null;
 }
 
 export interface SupervisorOptions {

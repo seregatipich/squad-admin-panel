@@ -78,6 +78,7 @@ import serverLogsRoutes from './server-logs.js';
 import serverMapRoutes from './server-map.js';
 import serverMessagingRoutes from './server-messaging.js';
 import serverMetricsRoutes from './server-metrics.js';
+import serverRconPauseRoutes from './server-rcon-pause.js';
 import serverRnsquadjsRoutes from './server-rnsquadjs.js';
 import serverRosterRoutes from './server-roster.js';
 import serverScheduledTasksRoutes from './server-scheduled-tasks.js';
@@ -109,6 +110,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(hostBackupRoutes);
   await app.register(serverRoutes);
   await app.register(serverRosterRoutes);
+  await app.register(serverRconPauseRoutes);
   await app.register(serverSeedingRoutes);
   await app.register(serverScheduledTasksRoutes);
   await app.register(serverSettingsRoutes);

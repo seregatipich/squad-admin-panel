@@ -1,5 +1,10 @@
 import { type ChatInput, handleChat } from '@squad/chat-ingest';
-import { RCON_CHAT_STREAM_MAXLEN, type RconChatEntry, rconChatStream } from '@squad/shared-types';
+import {
+  RCON_CHAT_STREAM_MAXLEN,
+  type RconChatEntry,
+  type RconPause,
+  rconChatStream,
+} from '@squad/shared-types';
 import { BoundedChain } from '@squad/worker-kit';
 import { parseRconChatLine } from '../chat.js';
 import { RconClient } from '../client.js';
@@ -23,6 +28,12 @@ const DEFAULT_STABLE_CONNECTION_MS = 60_000;
  * redial kicks it in turn.
  */
 const DISPLACED_AFTER_YOUNG_CONNECTIONS = 3;
+
+/**
+ * Longest a paused supervisor goes without rewriting `rcon:status:<id>`, which expires after 300 s:
+ * the `paused` state would otherwise decay to `not_polled` during a long pause.
+ */
+const PAUSED_STATUS_REFRESH_MS = 120_000;
 
 /**
  * The connection lifecycle of one server: dials RCON, hands the live
@@ -49,6 +60,15 @@ export class PerServerSupervisor extends ServerPoller {
    */
   private readonly stopSignal: Promise<void>;
   private resolveStopSignal!: () => void;
+  /** The operator pause (#194) as last handed over by {@link setPause}; `null` when there is none. */
+  private pause: RconPause | null;
+  /**
+   * Settles on the next {@link setPause} call and is replaced by a fresh one right then, so a loop
+   * that waits on it can be woken any number of times (unlike {@link stopSignal}, which is one-shot).
+   */
+  private pauseWake = newWake();
+  /** `set_at` of the pause the `rcon.paused` diagnostic was last raised for. */
+  private announcedPauseSetAt: number | null = null;
   /** Serialises chat ingestion for this server and caps its backlog; see {@link ingestBroadcast}. */
   private readonly chatQueue = new BoundedChain(CHAT_QUEUE_MAX_DEPTH, (queued) =>
     this.opts.log.warn(
@@ -61,6 +81,7 @@ export class PerServerSupervisor extends ServerPoller {
     super(target, opts);
     this.backoffMs = opts.initialBackoffMs ?? 1000;
     this.stableConnectionMs = opts.stableConnectionMs ?? DEFAULT_STABLE_CONNECTION_MS;
+    this.pause = target.pause ?? null;
     this.stopSignal = new Promise((resolve) => {
       this.resolveStopSignal = resolve;
     });
@@ -107,6 +128,75 @@ export class PerServerSupervisor extends ServerPoller {
     // teardown; closing here, after `stopped` has blocked further reconciles, leaves a removed
     // server with nothing open and nothing left to poll it shut.
     if (options.closeSessions) await this.closeOpenSessions('target removed');
+  }
+
+  /**
+   * Applies the operator pause read by the reconcile pass (#194). A pause that starts while a
+   * connection is up ends that connection through the ordinary disconnect path (sessions stay open
+   * and the outage cap decides, as for any other drop); one that ends, by lifting or by the
+   * deadline, makes the loop dial again from the initial backoff. Setting the pause already in
+   * force is a no-op, and it never goes through {@link stop}, which is one-shot.
+   *
+   * @param next - The pause now in force, or `null` for none.
+   */
+  setPause(next: RconPause | null): void {
+    if (next?.until === this.pause?.until && next?.set_at === this.pause?.set_at) return;
+    this.pause = next;
+    const wake = this.pauseWake;
+    this.pauseWake = newWake();
+    wake.resolve();
+    if (this.activePause()) this.onDisconnect?.();
+  }
+
+  /** The pause that has not reached its deadline yet. */
+  private activePause(now: number = Date.now()): RconPause | null {
+    return this.pause && this.pause.until > now ? this.pause : null;
+  }
+
+  /**
+   * Holds the supervisor still, with no connection and no timers, until the pause is lifted, its
+   * deadline passes or `stop()` is called, then readies the next dial: the backoff and the run of
+   * young connections start over, because the connection that follows is a deliberate return and
+   * not a retry. Publishes `paused` (instead of `connecting`, so the panel does not flicker to a
+   * reconnect on a deploy during a pause) and refreshes it before its Redis key expires.
+   */
+  private async holdForPause(first: RconPause): Promise<void> {
+    if (this.announcedPauseSetAt !== first.set_at) {
+      this.announcedPauseSetAt = first.set_at;
+      await this.events.emitDiag({
+        kind: 'rcon.paused',
+        severity: 'info',
+        message: `rcon paused until ${new Date(first.until).toISOString()}`,
+        payload: {
+          until: new Date(first.until).toISOString(),
+          by_player_id: first.by_player_id,
+          reason: first.reason,
+        },
+      });
+    }
+    for (let pause = this.activePause(); pause && !this.stopped; pause = this.activePause()) {
+      const woken = this.pauseWake.promise;
+      await this.publisher.writeStatus('paused', {
+        until: new Date(pause.until).toISOString(),
+        by_player_id: pause.by_player_id,
+        by_name: pause.by_name,
+        reason: pause.reason,
+      });
+      await this.sleepOrWake(Math.min(pause.until - Date.now(), PAUSED_STATUS_REFRESH_MS), woken);
+    }
+    if (this.stopped) {
+      await this.publisher.writeStatus('disconnected', { reason: 'supervisor-stopped' });
+      return;
+    }
+    this.backoffMs = this.opts.initialBackoffMs ?? 1000;
+    this.endYoungConnectionRun('pause ended');
+    this.announcedPauseSetAt = null;
+    await this.events.emitDiag({
+      kind: 'rcon.resumed',
+      severity: 'info',
+      message: 'rcon pause ended; dialling again',
+      payload: {},
+    });
   }
 
   /**
@@ -263,8 +353,29 @@ export class PerServerSupervisor extends ServerPoller {
     }
   }
 
+  /** Sleeps `ms`, or returns once `stop()` fires or `woken` settles; the timer never outlives the call. */
+  private async sleepOrWake(ms: number, woken: Promise<void>): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, Math.max(ms, 0));
+        }),
+        this.stopSignal,
+        woken,
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   private async connectLoop(): Promise<void> {
     while (!this.stopped) {
+      const paused = this.activePause();
+      if (paused) {
+        await this.holdForPause(paused);
+        continue;
+      }
       let lastDisconnectReason: string | undefined;
       let connectedAt: number | null = null;
       let stableTimer: NodeJS.Timeout | undefined;
@@ -361,6 +472,7 @@ export class PerServerSupervisor extends ServerPoller {
         }
         lastDisconnectReason = msg;
       } finally {
+        lastDisconnectReason ??= this.activePause() ? 'paused by operator' : undefined;
         clearTimeout(stableTimer);
         this.clearTimers();
         await this.adminQueue.stop();
@@ -385,6 +497,7 @@ export class PerServerSupervisor extends ServerPoller {
           },
         });
       }
+      if (!this.stopped && this.activePause()) continue;
       if (!this.stopped) {
         // Authenticating proves nothing about a session: a server that accepts
         // auth and then drops us (failing polls, restart loop) would reset the
@@ -424,4 +537,13 @@ export class PerServerSupervisor extends ServerPoller {
       }
     }
   }
+}
+
+/** A promise with its resolver, for a signal that is re-armed after each use. */
+function newWake(): { promise: Promise<void>; resolve: () => void } {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
 }

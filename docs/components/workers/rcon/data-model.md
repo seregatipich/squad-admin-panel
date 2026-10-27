@@ -42,7 +42,8 @@ Presence is poll-granular: a session shorter than one poll interval (30 s) can b
 
 | Key | TTL | Description |
 |---|---|---|
-| `rcon:status:{serverId}` | 300 s | Connection state and poll results |
+| `rcon:status:{serverId}` | 300 s | Connection state (`connected`, `connecting`, `disconnected`, `paused`) and poll results |
+| `rcon:pause:{serverId}` | the pause itself (at most 240 min) | Operator pause written by the API; read-only for the worker ([api.md](api.md)) |
 | `rcon:roster:{serverId}`, `rcon:squads:{serverId}` | 90 s | Latest roster / `ListSquads` snapshot |
 | `rcon:squad-crowns:{serverId}` | 6 h, refreshed on write | Hash: creator EOS id to `SquadCrown` JSON for the current match; deleted on match reset |
 | `a2s:status:{serverId}` | 90 s | A2S probe result |

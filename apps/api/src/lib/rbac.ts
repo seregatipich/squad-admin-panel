@@ -155,7 +155,10 @@ const PANEL_PERMS_GATED_BY_SQUAD_KICK = gatedKeys('mod:kick', 'mod:warn');
 const PANEL_PERMS_GATED_BY_SQUAD_BAN = gatedKeys('mod:ban_temp', 'mod:ban_perm', 'mod:unban');
 const PANEL_PERMS_GATED_BY_SQUAD_CHAT = gatedKeys('server:message');
 const PANEL_PERMS_GATED_BY_SQUAD_CHANGEMAP = gatedKeys('server:change_map');
-const PANEL_PERMS_GATED_BY_SQUAD_MANAGESERVER = gatedKeys('server:seeding_settings');
+const PANEL_PERMS_GATED_BY_SQUAD_MANAGESERVER = gatedKeys(
+  'server:seeding_settings',
+  'server:rcon_pause',
+);
 const PANEL_PERMS_GATED_BY_SQUAD_FORCETEAMCHANGE = gatedKeys('server:squad_actions');
 /**
  * Keys that change the host or the servers' files rather than moderate players.
@@ -236,7 +239,7 @@ type RoleFlagGates = Pick<
  * The live-Squad gate: `mod:kick`/`mod:warn`/`mod:ban_temp`/`mod:ban_perm`/
  * `mod:unban` additionally require the role's live-Squad `kick`/`ban` permission
  * (`role_squad_permissions`), mirroring `localBanGuard` in `external-bans.ts`, and
- * `server:message`, `server:change_map`, `server:seeding_settings` and `server:squad_actions`
+ * `server:message`, `server:change_map`, `server:seeding_settings`, `server:rcon_pause` and `server:squad_actions`
  * require the live-Squad `chat`, `changemap`, `manageserver` and `forceteamchange` permission
  * their routes also check.
  */
