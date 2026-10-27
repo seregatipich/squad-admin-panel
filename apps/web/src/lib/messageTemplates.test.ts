@@ -85,6 +85,24 @@ describe('substituteTokens replacement patterns', () => {
   it('inserts the server name literally', () => {
     expect(substituteTokens('{server}', { server: "a$'b" })).toBe("a$'b");
   });
+
+  it.each([
+    [
+      'a nickname spelling the server token',
+      '{player}, rules of {server}',
+      { player: 'x{server}x', server: 'S' },
+      'x{server}x, rules of S',
+    ],
+    [
+      'a server name spelling the player token',
+      '{server}: {player}',
+      { player: 'P', server: '{player}' },
+      '{player}: P',
+    ],
+    ['a nickname spelling its own token', '{player}', { player: '{player}' }, '{player}'],
+  ])('does not expand a token written inside a value: %s', (_case, body, context, expected) => {
+    expect(substituteTokens(body, context)).toBe(expected);
+  });
 });
 
 describe('pickableTemplates (acceptance #3)', () => {

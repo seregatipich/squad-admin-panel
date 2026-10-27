@@ -1,7 +1,7 @@
 name: ci
 
 # The authoritative gate: runs on every push to master (a fast-forward from dev,
-# CLAUDE.md) and by hand. Both jobs run on the self-hosted `squad-ci` runners on
+# CLAUDE.md) and by hand. Every job runs on the self-hosted `squad-ci` runners on
 # the stand host (infrastructure/operations/install-ci-runner.sh): the pnpm store, the Turbo cache,
 # the Go caches and Docker's layer cache stay on the machine between runs, so a
 # run only pays for what changed. Containers a job starts get explicit CPU and
@@ -154,6 +154,24 @@ jobs:
       - name: Mutation tests of shared-config (Stryker)
         if: steps.shared-config.outputs.run == 'true'
         run: pnpm turbo run test:mutation --filter=@squad/shared-config -- --concurrency 4
+
+  # The browser specs of apps/web/e2e/mocked against a stub API: no Postgres, Redis or
+  # build, so it runs beside `test`. Chromium is downloaded once into the runner user's
+  # Playwright cache and reused; the shared libraries come with the host. The first
+  # visit to each page compiles it under `next dev`, hence the long per-test timeout in
+  # playwright.mocked.config.ts. docs/development/ci.md.
+  web-e2e-mocked:
+    runs-on: [self-hosted, squad-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: Install Chromium
+        run: pnpm --filter @squad/web exec playwright install chromium
+      - name: Run the mocked browser specs
+        run: pnpm --filter @squad/web test:e2e:mocked
 
   # Every JS test suite with its coverage thresholds, and the operations-script
   # contracts, against one throwaway Postgres and Redis.

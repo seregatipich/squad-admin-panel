@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, SERVER_ID, serverDetail, test } from './fixtures';
+import { expect, type PanelApi, SERVER_ID, serverDetail, test } from './fixtures';
 
 const PLAYER_ID = '019dc169-7777-7000-a000-000000000777';
 const PLAYER_NAME = 'Mocked Trooper';
@@ -41,18 +41,22 @@ async function openPlayerCard(page: Page) {
   await expect(page.getByRole('button', { name: 'Кикнуть', exact: true })).toBeVisible();
 }
 
+/** Mocks the server page's reads and opens it; leaves the roster with the one player. */
+async function openRoster({ page, api }: { page: Page; api: PanelApi }) {
+  await api.respond('GET', `/api/v1/servers/${SERVER_ID}`, { json: serverDetail('running', 1) });
+  await api.respond('GET', `/api/v1/servers/${SERVER_ID}/roster`, { json: ROSTER });
+  await api.respond('GET', '/api/v1/marks/active-summary', { json: { items: [] } });
+  await api.respond('GET', '/api/v1/message-templates', { json: [] });
+  await api.respond('GET', `/api/v1/players/${PLAYER_ID}/moderation-actions`, {
+    json: { actions: [] },
+  });
+  await page.goto(`/servers/${SERVER_ID}`);
+}
+
 test.describe('kick and ban from the player card (mocked API)', () => {
   test.beforeEach(async ({ panel }) => {
-    const { page, api } = panel;
-    await api.respond('GET', `/api/v1/servers/${SERVER_ID}`, { json: serverDetail('running', 1) });
-    await api.respond('GET', `/api/v1/servers/${SERVER_ID}/roster`, { json: ROSTER });
-    await api.respond('GET', '/api/v1/marks/active-summary', { json: { items: [] } });
-    await api.respond('GET', '/api/v1/message-templates', { json: [] });
-    await api.respond('GET', `/api/v1/players/${PLAYER_ID}/moderation-actions`, {
-      json: { actions: [] },
-    });
-    await page.goto(`/servers/${SERVER_ID}`);
-    await openPlayerCard(page);
+    await openRoster(panel);
+    await openPlayerCard(panel.page);
   });
 
   test('кик: карточка → окно с причиной → POST /moderation-actions/bulk → окно закрывается и ростер перечитывается', async ({
@@ -150,5 +154,65 @@ test.describe('kick and ban from the player card (mocked API)', () => {
     await expect(dialog.getByText('Недостаточно прав для этого действия')).toBeVisible();
     await expect(dialog).toBeVisible();
     expect(api.callsTo('POST', BULK_PATH)).toHaveLength(1);
+  });
+});
+
+test.describe('roster nickname menu (mocked API)', () => {
+  test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
+
+  test('с клавиатуры: Enter открывает меню из трёх пунктов, Enter на первом копирует EOS ID и возвращает фокус', async ({
+    panel,
+  }) => {
+    const { page } = panel;
+    await openRoster(panel);
+
+    const nickname = page.getByRole('button', { name: PLAYER_NAME, exact: true });
+    await nickname.focus();
+    await page.keyboard.press('Enter');
+
+    const menu = page.getByRole('menu', { name: PLAYER_NAME });
+    await expect(menu.getByRole('menuitem')).toHaveText([
+      'Скопировать EOS ID',
+      'Скопировать Steam ID',
+      'Открыть карточку',
+    ]);
+    await expect(menu.getByRole('menuitem', { name: 'Скопировать EOS ID' })).toBeFocused();
+
+    await page.keyboard.press('Enter');
+
+    await expect(menu).toBeHidden();
+    await expect(page.getByRole('status').filter({ hasText: 'EOS ID скопирован' })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      ROSTER.players[0]?.eos_id,
+    );
+    await expect(nickname).toBeFocused();
+  });
+
+  test('Steam ID копируется вторым пунктом меню', async ({ panel }) => {
+    const { page } = panel;
+    await openRoster(panel);
+
+    await page.getByRole('button', { name: PLAYER_NAME, exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Скопировать Steam ID' }).click();
+
+    await expect(page.getByRole('status').filter({ hasText: 'Steam ID скопирован' })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      ROSTER.players[0]?.steam_id64,
+    );
+  });
+});
+
+test.describe('roster nickname without a clipboard (mocked API)', () => {
+  test('ник открывает карточку сразу, без меню', async ({ panel }) => {
+    const { page } = panel;
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    });
+    await openRoster(panel);
+
+    await page.getByRole('button', { name: PLAYER_NAME, exact: true }).click();
+
+    await expect(page.getByRole('button', { name: 'Кикнуть', exact: true })).toBeVisible();
+    await expect(page.getByRole('menu')).toHaveCount(0);
   });
 });

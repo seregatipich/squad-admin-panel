@@ -1,6 +1,6 @@
 # Testing
 
-Unit and integration tiers gate every change (pre-push checklist, then `ci` on `master`). The live-stack e2e tier is a manual post-deploy check that no workflow runs. Test database and Redis provisioning: [local-test-setup.md](local-test-setup.md).
+Unit and integration tiers gate every change (pre-push checklist, then `ci` on `master`). The live-stack e2e tier is a manual post-deploy check that no workflow runs; the mocked browser tier runs in the `web-e2e-mocked` job of `ci`. Test database and Redis provisioning: [local-test-setup.md](local-test-setup.md).
 
 ## Tiers
 
@@ -60,7 +60,7 @@ pnpm --filter @squad/api test:e2e
 
 [`install-lifecycle.e2e.test.ts`](../../apps/api/test/e2e/install-lifecycle.e2e.test.ts) covers create, install (real `depot_update`), start, RCON connect, config save, stop, delete (2-3 min); [`bridge-rpc.e2e.test.ts`](../../apps/api/test/e2e/bridge-rpc.e2e.test.ts) covers success and forbidden paths of every allowlisted method. `vitest.e2e.config.ts` is serial with a 15 min timeout.
 
-Browser flows that need no live stack have Playwright specs against a mocked API in `apps/web/e2e/mocked/`: `pnpm --filter @squad/web test:e2e:mocked` (once: `pnpm --filter @squad/web exec playwright install chromium`). See [web](../components/web/README.md#testing).
+Browser flows that need no live stack have Playwright specs against a mocked API in `apps/web/e2e/mocked/`; the `web-e2e-mocked` job of `ci` runs them on every `master` push: `pnpm --filter @squad/web test:e2e:mocked` (once: `pnpm --filter @squad/web exec playwright install chromium`). See [web](../components/web/README.md#testing).
 
 ## Coverage
 
