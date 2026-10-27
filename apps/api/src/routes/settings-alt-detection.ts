@@ -5,6 +5,7 @@ import {
   altIgnoredIps,
   players,
 } from '@squad/db/schema';
+import { isUniqueViolation } from '@squad/shared-config';
 import { desc, eq, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -12,7 +13,6 @@ import { z } from 'zod';
 import type { AuditTransaction } from '../lib/audit.js';
 import { idParam } from '../lib/id-param.js';
 import { isNarrowEnoughToIgnore, isValidIpOrCidr } from '../lib/ip-cidr.js';
-import { isUniqueViolation } from '../lib/pg-errors.js';
 import { auditRequestInTransaction } from '../lib/request-audit.js';
 import { requestUser } from '../lib/request-user.js';
 

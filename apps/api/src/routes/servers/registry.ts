@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { serverCredentials, serverSettings, servers } from '@squad/db/schema';
-import { PANEL_CONFIGS_ROOT, resolveRconHost } from '@squad/shared-config';
+import { isUniqueViolation, PANEL_CONFIGS_ROOT, resolveRconHost } from '@squad/shared-config';
 import {
   externalServerConnectionUpdate,
   externalServerCreateInput,
@@ -14,10 +14,9 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { fireAutoPrune } from '../../lib/auto-prune.js';
 import { encrypt, serialize } from '../../lib/crypto.js';
-import { isUniqueViolation } from '../../lib/pg-errors.js';
 import { planRconFirewall } from '../../lib/rcon-firewall.js';
 import { requestUser } from '../../lib/request-user.js';
-import { softDeleteServer } from '../../lib/server-delete.js';
+import { ServerDeleteConflictError, softDeleteServer } from '../../lib/server-delete.js';
 import { hasContainerPortConflict } from '../../lib/server-ports.js';
 import { isExternalRuntime } from '../../lib/server-runtime.js';
 import { serverIdParams } from '../../lib/servers/common.js';
@@ -58,8 +57,6 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
       const id = uuidv7();
       const body = req.body;
 
-      const requestedPorts = [body.game_port, body.query_port, body.beacon_port, body.rcon_port];
-
       try {
         const portConflict = await app.db.transaction(async (tx) => {
           // Port uniqueness is not a DB constraint, so the check and the insert
@@ -68,7 +65,15 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
           await tx.execute(
             sql`SELECT pg_advisory_xact_lock(hashtext(${SERVER_PORT_ALLOCATION_LOCK}))`,
           );
-          if (await hasContainerPortConflict(tx, requestedPorts)) return true;
+          if (
+            await hasContainerPortConflict(tx, {
+              game_port: body.game_port,
+              query_port: body.query_port,
+              beacon_port: body.beacon_port,
+              rcon_port: body.rcon_port,
+            })
+          )
+            return true;
           await tx.insert(servers).values({
             id,
             displayName: body.display_name,
@@ -351,6 +356,9 @@ const serverRegistryRoutes: FastifyPluginAsync = async (app) => {
         fireAutoPrune(app, `server.delete:${row.id}`, requestUser(req).playerId, req.ip);
         return { ok: true, ...result };
       } catch (err) {
+        if (err instanceof ServerDeleteConflictError) {
+          return reply.code(409).send({ error: 'delete_in_progress', message: err.message });
+        }
         const errorMessage = (err as Error).message;
         await req.diag.emit({
           component: 'api',

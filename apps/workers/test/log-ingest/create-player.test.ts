@@ -1,11 +1,9 @@
 import { createDatabaseClient, playerNameHistory, players } from '@squad/db';
+import { isUniqueViolation } from '@squad/shared-config';
 import { eq } from 'drizzle-orm';
 import { afterAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
-import {
-  createPlayerWithHistory,
-  isUniqueViolation,
-} from '../../src/log-ingest/player-identity/create-player.js';
+import { createPlayerWithHistory } from '../../src/log-ingest/player-identity/create-player.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -38,7 +36,7 @@ describeIfDb('createPlayerWithHistory (#908, #919)', () => {
   });
 
   it('recognises a unique violation wrapped as a cause', () => {
-    expect(isUniqueViolation({ cause: { code: '23505' } })).toBe(true);
+    expect(isUniqueViolation({ cause: { cause: { code: '23505' } } })).toBe(true);
     expect(isUniqueViolation(new Error('boom'))).toBe(false);
   });
 });

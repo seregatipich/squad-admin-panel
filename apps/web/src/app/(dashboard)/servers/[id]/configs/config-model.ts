@@ -169,7 +169,7 @@ export type Confirmation =
   | { kind: 'leave-page'; href: string }
   | { kind: 'load-disk-version' }
   | { kind: 'overwrite-disk-version' }
-  | { kind: 'restore'; versionId: string }
+  | { kind: 'restore'; versionId: string; name: string }
   | { kind: 'restart' }
   | { kind: 'drift'; name: string; action: 'accept' | 'revert' }
   | { kind: 'reset'; name: string };
@@ -218,7 +218,11 @@ export function confirmationText(c: Confirmation): {
     case 'restore':
       return {
         title: 'Восстановить эту версию?',
-        body: 'Содержимое версии станет новой версией файла. История сохранится целиком, ничего не удаляется; если на диске есть правки, которых нет в истории, они сохранятся отдельной версией.',
+        body: `Содержимое версии станет новой версией файла. История сохранится целиком, ничего не удаляется; если на диске есть правки, которых нет в истории, они сохранятся отдельной версией.${
+          c.name === 'Admins.cfg'
+            ? ' Блок панели между //SQUAD-PANEL BEGIN и END останется таким, как на диске: восстанавливается только текст вне блока.'
+            : ''
+        }`,
         confirmLabel: 'Восстановить как новую версию',
         tone: 'default',
       };

@@ -130,6 +130,16 @@ const depotRoutes: FastifyPluginAsync = async (app) => {
 
       (async () => {
         const dedicated = app.makeBridgeClient();
+        // Another run owns the depot once the lock is lost; closing the client ends the streaming
+        // call, so the bridge stops this SteamCMD run instead of letting two rewrite the volume.
+        lock.lost.addEventListener(
+          'abort',
+          () => {
+            app.log.error('depot update lock lost; aborting the running update');
+            void dedicated.close();
+          },
+          { once: true },
+        );
         const stoppedIds: string[] = [];
 
         /**

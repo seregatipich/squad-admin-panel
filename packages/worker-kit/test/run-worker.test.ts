@@ -1182,6 +1182,34 @@ describe('startWorker loops, health gate, cleanup and watchdog', () => {
     expect(h.exit).toHaveBeenCalledWith(0);
   });
 
+  it('stops waiting for a loop that ignores the stop request after shutdownTickWaitMs and still closes the resources', async () => {
+    const events: string[] = [];
+    const h = makeHarness(events);
+    const loop = controlledLoop();
+    const cleanup = vi.fn(async () => void events.push('cleanup'));
+    await startWorker(
+      makeSpec(
+        h,
+        { ticks: [], loops: [loop.job], cleanup },
+        { postgres: {}, shutdownTickWaitMs: 8 * SECOND },
+      ),
+      h.runtime,
+    );
+    await settle();
+
+    h.signals.emit('SIGTERM');
+    await vi.advanceTimersByTimeAsync(7 * SECOND);
+    expect(cleanup).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2 * SECOND);
+
+    expect(h.log.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ waitedMs: 8 * SECOND, loops: ['consumer'] }),
+      expect.stringContaining('loops'),
+    );
+    expect(events).toEqual(expect.arrayContaining(['cleanup', 'sql.end', 'redis.quit']));
+    expect(h.exit).toHaveBeenCalledWith(0);
+  });
+
   it('stops publishing the heartbeat while a loop makes no progress, and resumes when it does', async () => {
     const h = makeHarness();
     const loop = controlledLoop({ staleAfterMs: 12 * SECOND });

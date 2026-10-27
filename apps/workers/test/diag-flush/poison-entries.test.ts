@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { flushBatch, parseEntry, reclaimPendingEntries } from '../../src/diag-flush/index.js';
+import {
+  flushBatch,
+  parseEntry,
+  reclaimPendingEntries,
+  runFlushLoop,
+} from '../../src/diag-flush/index.js';
 
 function fields(overrides: Record<string, string> = {}): string[] {
   const base: Record<string, string> = {
@@ -157,4 +162,67 @@ describe('reclaimPendingEntries (#872)', () => {
     );
     expect(xack).toHaveBeenCalledTimes(2);
   });
+
+  it('still flushes the later pages when one page fails, then reports the failure', async () => {
+    const unsafe = vi
+      .fn()
+      .mockRejectedValueOnce(Object.assign(new Error('connection terminated'), { code: '08006' }))
+      .mockResolvedValue([]);
+    const xack = vi.fn().mockResolvedValue(1);
+    const xautoclaim = vi
+      .fn()
+      .mockResolvedValueOnce(['2-0', [['1-0', fields()]], []])
+      .mockResolvedValueOnce([
+        '0-0',
+        [['2-0', fields({ id: '019dbaa5-0000-7000-8000-000000000009' })]],
+        [],
+      ]);
+
+    await expect(
+      reclaimPendingEntries({
+        sql: { unsafe } as never,
+        redis: { xack, xdel: vi.fn().mockResolvedValue(1), xautoclaim } as never,
+        group: 'g',
+        stream: 'diag:queue',
+        consumer: 'c',
+        minIdleMs: 60_000,
+        batchSize: 100,
+      }),
+    ).rejects.toThrow('connection terminated');
+
+    expect(xautoclaim).toHaveBeenCalledTimes(2);
+    expect(xack).toHaveBeenCalledTimes(1);
+    expect(xack).toHaveBeenCalledWith('diag:queue', 'g', '2-0');
+  });
+});
+
+describe('runFlushLoop', () => {
+  it('re-creates the consumer group when a read answers NOGROUP', async () => {
+    let stop = false;
+    const xgroup = vi.fn().mockResolvedValue('OK');
+    const xreadgroup = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('NOGROUP No such key or consumer group'))
+      .mockImplementation(async () => {
+        stop = true;
+        return null;
+      });
+
+    await runFlushLoop({
+      sql: { unsafe: vi.fn() } as never,
+      redis: {
+        xgroup,
+        xreadgroup,
+        xautoclaim: vi.fn().mockResolvedValue(['0-0', [], []]),
+        xack: vi.fn(),
+        xdel: vi.fn(),
+      } as never,
+      shouldStop: () => stop,
+      markProgress: vi.fn(),
+      trackInflight: vi.fn(),
+    });
+
+    expect(xgroup).toHaveBeenCalledWith('CREATE', 'diag:queue', 'diag-flush', '$', 'MKSTREAM');
+    expect(xreadgroup).toHaveBeenCalledTimes(2);
+  }, 10_000);
 });

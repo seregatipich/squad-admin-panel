@@ -84,20 +84,27 @@ jobs:
         run: bash infrastructure/operations/deploy-release.sh
 
       # deploy-stand.sh already probed /health through Caddy on 127.0.0.1; this
-      # proves the public name, DNS and certificate answer with the new version.
+      # proves the public name, DNS and certificate answer with the version it
+      # recorded for this release (a release that keeps the api image keeps its
+      # version, so that is not always the release SHA).
       - name: Public health check
         env:
           STAND_URL: ${{ vars.STAND_URL }}
-          RELEASE_SHA: ${{ steps.release.outputs.sha }}
         run: |
+          release_file="${PANEL_APP_DIR:-${HOME}/apps/squad-admin-panel}/.release.env"
+          expected_version="$(sed -n 's/^APP_VERSION=//p' "${release_file}" 2>/dev/null | tail -n 1)"
+          if [[ -z "${expected_version}" ]]; then
+            echo "::error::${release_file} records no APP_VERSION for this release."
+            exit 1
+          fi
           body="${RUNNER_TEMP}/stand-health.json"
           for _ in $(seq 1 30); do
             if curl --silent --fail --output "${body}" --max-time 5 "${STAND_URL}/health" &&
-               jq -e '.status == "ok"' "${body}" >/dev/null; then
+               jq -e --arg version "${expected_version}" '.status == "ok" and .version == $version' "${body}" >/dev/null; then
               echo "${STAND_URL}/health -> $(jq -c '{status, version}' "${body}")"
               exit 0
             fi
             sleep 2
           done
-          echo "::error::${STAND_URL}/health did not report status ok within ~60 s."
+          echo "::error::${STAND_URL}/health did not report status ok and version ${expected_version} within ~60 s."
           exit 1

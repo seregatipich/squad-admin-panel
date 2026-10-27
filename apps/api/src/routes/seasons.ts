@@ -1,11 +1,11 @@
 import { SEASON_STATUSES, type SeasonRow, seasons } from '@squad/db/schema';
+import { uniqueViolationConstraint } from '@squad/shared-config';
 import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { idParam } from '../lib/id-param.js';
-import { uniqueViolationConstraint } from '../lib/pg-errors.js';
 
 const NAME_MAX = 120;
 

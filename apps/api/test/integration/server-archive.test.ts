@@ -5,6 +5,7 @@ import { and, eq, isNull, like } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { softDeleteServer } from '../../src/lib/server-delete.js';
+import { restoreConfigsFromArchive } from '../../src/lib/server-restore.js';
 import { raceAgainstOpenTransaction } from '../helpers/row-lock.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
@@ -486,6 +487,52 @@ describe('POST /api/v1/servers/:newId/restore-configs', () => {
         .orderBy(configVersions.createdAt);
     }
 
+    it('records no duplicate history row when the restored bytes are already the file tip (#217 L5)', async () => {
+      const archived = await seedAndSoftDelete(
+        h,
+        'archived-chain',
+        new Map([['Server.cfg', 'ServerName="archived"\n']]),
+      );
+      const newId = await seedOverlayTarget('chain-target', new Map());
+
+      await restoreInto(newId, archived.id);
+      await restoreInto(newId, archived.id);
+
+      expect(await versionsOf(newId, 'Server.cfg')).toHaveLength(1);
+    });
+
+    it('refuses to overlay a server that was deleted after the route checked it (#217 L5)', async () => {
+      const archived = await seedAndSoftDelete(
+        h,
+        'archived-gone-target',
+        new Map([['Server.cfg', 'ServerName="archived"\n']]),
+      );
+      const newId = await seedOverlayTarget('gone-target', new Map());
+      await h.db
+        .update(servers)
+        .set({ status: 'stopped', deletedAt: new Date() })
+        .where(eq(servers.id, newId));
+
+      const result = await restoreConfigsFromArchive(
+        {
+          db: h.db,
+          bridge: h.bridge as unknown as FakeBridge,
+          log: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
+          actorPlayerId: h.seed.ownerPlayerId ?? null,
+          actorIp: '127.0.0.1',
+          actorLabel: 'system',
+        },
+        newId,
+        archived.id,
+      );
+
+      expect(result.files_restored).toBe(0);
+      expect(result.errors.length).toBeGreaterThan(0);
+      expect(
+        h.bridge.files.has(`/var/lib/squad-panel/configs/${newId}/ServerConfig/Server.cfg`),
+      ).toBe(false);
+    });
+
     it.each(['Bans.cfg', 'Admins.cfg'])(
       'snapshots the %s the game or a hand edit left on the destination, then overlays the archive',
       async (file) => {
@@ -522,12 +569,12 @@ describe('POST /api/v1/servers/:newId/restore-configs', () => {
       const newId = await seedOverlayTarget('clean-dest-target', new Map());
 
       await restoreInto(newId, archived.id);
-      // The second restore finds the first one's bytes on disk, already recorded.
+      // The second restore finds the first one's bytes on disk, already recorded, and the file tip
+      // already holds them, so no second history row is appended.
       await restoreInto(newId, archived.id);
 
       const versions = await versionsOf(newId, 'Bans.cfg');
       expect(versions.map((v) => v.message)).toEqual([
-        expect.stringMatching(/^restored from server /),
         expect.stringMatching(/^restored from server /),
       ]);
     });

@@ -54,7 +54,7 @@ On SIGTERM/SIGINT the bridge notifies systemd `STOPPING=1`, closes its listener 
 | Write (`file_atomic_write`) | `…/configs/{uuid}/ServerConfig/<allowed>.cfg`; `.first-owner-claimed` (exact). The depot is read-only. |
 | Delete (`directory_delete`) | Exactly `/var/lib/squad-panel/configs/{uuid}`, `/var/lib/squad-panel/saved/{uuid}` or `/run/squad-panel/rnsquadjs/{uuid}`; no children, trailing slash or traversal |
 
-Allowed cfg names are `ALLOWED_CONFIG_FILES` in `shared-config` (19 files, `Admins.cfg` … `VoteConfig.cfg`). Images: `squad-server:latest`, `squad-panel/depot-init:latest`. Container names: `^squad-<uuid>$` (`SERVER_CONTAINER_REGEX`) and `^squad-depot-init-[0-9]{14}(-[a-f0-9]{8})?$`. The `.first-owner-claimed` sentinel: see [decisions](../../architecture/decisions.md#steam-only-login-identity-anchor-is-playerssteam_id64).
+Allowed cfg names are `ALLOWED_CONFIG_FILES` in `shared-config` (19 files, `Admins.cfg` … `VoteConfig.cfg`). `container_run` image: `squad-server:latest` only (`depot_update` hardcodes `squad-panel/depot-init:latest`). Container names: `^squad-<uuid>$` (`SERVER_CONTAINER_REGEX`) and `^squad-depot-init-[0-9]{14}(-[a-f0-9]{8})?$`. The `.first-owner-claimed` sentinel: see [decisions](../../architecture/decisions.md#steam-only-login-identity-anchor-is-playerssteam_id64).
 
 ## Methods
 

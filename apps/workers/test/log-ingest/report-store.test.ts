@@ -100,6 +100,40 @@ describeIfDb('handleReport', () => {
     expect(row!.status).toBe('pending');
   });
 
+  it('resolves a reporter split over an EOS-only and a Steam-only row to the EOS row', async () => {
+    const steamOnlyId = uuidv7();
+    const eosOnlyId = uuidv7();
+    const splitEos = 'cccccccccccccccccccccccccccccccc';
+    const splitSteam = '76561198000000917';
+    // The Steam-only row is inserted first, so an unordered `LIMIT 1` returns it.
+    await db.insert(players).values({
+      id: steamOnlyId,
+      eosId: null,
+      steamId64: BigInt(splitSteam),
+      canonicalName: 'Split Steam',
+      canonicalNameNormalized: 'split steam',
+    });
+    await db.insert(players).values({
+      id: eosOnlyId,
+      eosId: splitEos,
+      steamId64: null,
+      canonicalName: 'Split Eos',
+      canonicalNameNormalized: 'split eos',
+    });
+    try {
+      const result = await handleReport(db, makePublisher(), {
+        serverId: SERVER_ID,
+        report: makeReport({ reporterEos: splitEos, reporterSteam: splitSteam }),
+      });
+      expect(result.reporterPlayerId).toBe(eosOnlyId);
+    } finally {
+      await db.delete(playerReports).where(eq(playerReports.serverId, SERVER_ID));
+      await db.delete(events).where(eq(events.serverId, SERVER_ID));
+      await db.delete(players).where(eq(players.id, steamOnlyId));
+      await db.delete(players).where(eq(players.id, eosOnlyId));
+    }
+  });
+
   it('writes an events row of kind player_report correlated to the report', async () => {
     const result = await handleReport(db, makePublisher(), {
       serverId: SERVER_ID,

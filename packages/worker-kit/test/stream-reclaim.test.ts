@@ -5,6 +5,7 @@ import { describeIfRedis } from '../../db/test/helpers/describe-if.js';
 import {
   DEAD_LETTER_MAX_LEN,
   deadLetterEntry,
+  OUTAGE_GRACE_MS,
   reclaimPendingEntries,
 } from '../src/stream-reclaim.js';
 
@@ -82,6 +83,87 @@ describeIfRedis('reclaimPendingEntries against Redis', () => {
       reason: 'boom',
     });
     expect(JSON.parse(record.fields as string)).toEqual(['name', 'e0']);
+  });
+
+  it('keeps every entry pending while all of them fail together (an outage), however many deliveries pass', async () => {
+    const { stream, deadLetterStream } = freshKeys();
+    await addAndDeliver(stream, 3);
+    const handle = vi.fn().mockRejectedValue(new Error('connection terminated'));
+    const opts = {
+      stream,
+      group,
+      consumer,
+      minIdleMs: 0,
+      batchSize: 50,
+      maxDeliveries: 3,
+      deadLetterStream,
+    };
+
+    for (let sweep = 0; sweep < 6; sweep += 1) {
+      await reclaimPendingEntries(redis, log, opts, handle);
+    }
+
+    expect(await pendingCount(stream)).toBe(3);
+    expect(await redis.xlen(deadLetterStream)).toBe(0);
+  });
+
+  it('dead-letters a poison entry once other entries of the sweep succeed, and the outage entries after recovery', async () => {
+    const { stream, deadLetterStream } = freshKeys();
+    const [poisonId] = await addAndDeliver(stream, 1, 'poison');
+    const healthyIds = await addAndDeliver(stream, 2, 'healthy');
+    const handle = async (id: string): Promise<void> => {
+      if (id === poisonId) throw new Error('poison');
+      await redis.xack(stream, group, id);
+    };
+    const opts = {
+      stream,
+      group,
+      consumer,
+      minIdleMs: 0,
+      batchSize: 50,
+      maxDeliveries: 3,
+      deadLetterStream,
+    };
+
+    for (let sweep = 0; sweep < 4; sweep += 1) {
+      await reclaimPendingEntries(redis, log, opts, handle);
+    }
+
+    expect(healthyIds).toHaveLength(2);
+    expect(await pendingCount(stream)).toBe(0);
+    const dead = await redis.xrange(deadLetterStream, '-', '+');
+    expect(dead).toHaveLength(1);
+    expect(dead[0]?.[1]).toContain(poisonId);
+  });
+
+  it('dead-letters entries older than the outage grace even when they all fail together', async () => {
+    const { stream, deadLetterStream } = freshKeys();
+    await redis.xgroup('CREATE', stream, group, '0', 'MKSTREAM');
+    const old = Date.now() - OUTAGE_GRACE_MS - 60_000;
+    await redis.xadd(stream, `${old}-0`, 'name', 'old0');
+    await redis.xadd(stream, `${old}-1`, 'name', 'old1');
+    await redis.xreadgroup('GROUP', group, consumer, 'COUNT', 2, 'STREAMS', stream, '>');
+    const handle = vi.fn().mockRejectedValue(new Error('still down'));
+
+    for (let sweep = 0; sweep < 3; sweep += 1) {
+      await reclaimPendingEntries(
+        redis,
+        log,
+        {
+          stream,
+          group,
+          consumer,
+          minIdleMs: 0,
+          batchSize: 50,
+          maxDeliveries: 2,
+          deadLetterStream,
+        },
+        handle,
+      );
+    }
+
+    expect(await pendingCount(stream)).toBe(0);
+    expect(await redis.xlen(deadLetterStream)).toBe(2);
   });
 
   it('still retries and processes a flaky entry behind a window of poison entries', async () => {

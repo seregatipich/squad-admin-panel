@@ -24,7 +24,16 @@ const IMPORT_COMMENT_MAX_LEN = 512;
 const putSettingsBody = z.object({ whitelist_role_id: z.guid().nullable() });
 const memberBody = z.object({ player_id: z.guid() });
 const memberParam = z.object({ playerId: z.guid() });
-const importBody = z.object({ csv: z.string().trim().min(1).max(2_000_000) });
+const IMPORT_CSV_MAX_CHARS = 2_000_000;
+/**
+ * Raw request-body cap of the import route. Fastify's 1 MiB default answered a
+ * file well inside {@link IMPORT_MAX_ROWS} rows (5000 rows with a 512-character
+ * comment is ~2.6 MB) with a bare 413 before the schema ran; this fits
+ * {@link IMPORT_CSV_MAX_CHARS} characters of 3-byte UTF-8 plus JSON escaping,
+ * so the row and character limits decide.
+ */
+const IMPORT_BODY_LIMIT_BYTES = 6 * 1024 * 1024;
+const importBody = z.object({ csv: z.string().trim().min(1).max(IMPORT_CSV_MAX_CHARS) });
 
 interface WhitelistSettingsView {
   whitelist_role_id: string | null;
@@ -275,6 +284,7 @@ const whitelistRoutes: FastifyPluginAsync = async (app) => {
   fast.post(
     '/api/v1/whitelist/import',
     {
+      bodyLimit: IMPORT_BODY_LIMIT_BYTES,
       schema: { body: importBody },
       config: {
         permissions: ['whitelist:edit'],

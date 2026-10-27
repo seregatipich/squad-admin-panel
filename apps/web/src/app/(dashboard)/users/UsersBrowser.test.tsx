@@ -207,6 +207,28 @@ describe('UsersBrowser role removal', () => {
   });
 });
 
+describe('UsersBrowser role removal over a dead network (#217)', () => {
+  it('shows a Russian banner and closes the dialog instead of an unhandled rejection', async () => {
+    stubFetch([userRow()], ['user:manage_roles']);
+    const working = vi.mocked(fetch);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: unknown, init?: RequestInit) =>
+        String(input).startsWith('/api/v1/players/') && init?.method === 'DELETE'
+          ? Promise.reject(new TypeError('Failed to fetch'))
+          : working(input as RequestInfo, init),
+      ),
+    );
+    render(<UsersBrowser />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Снять' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Снять роль' }));
+
+    expect(await screen.findByText('Не удалось снять роль')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
 describe('UsersBrowser filters', () => {
   it('loads /me and /roles once, not on every filter change', async () => {
     stubFetch([userRow()], ['user:manage_roles']);

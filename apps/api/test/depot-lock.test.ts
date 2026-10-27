@@ -54,6 +54,16 @@ describe('acquireDepotLock', () => {
     expect(await redis.get(DEPOT_LOCK_KEY)).toBe('other-holder');
   });
 
+  it('signals the holder when another run took the lock over, so the update can stop (#217 L8)', async () => {
+    const lock = await acquireDepotLock(redis, { ttlSeconds: 60, renewIntervalMs: 50 });
+    expect(lock?.lost.aborted).toBe(false);
+
+    await redis.set(DEPOT_LOCK_KEY, 'other-holder', 'EX', 5);
+
+    await vi.waitFor(() => expect(lock?.lost.aborted).toBe(true), { timeout: 5_000 });
+    await lock?.release();
+  });
+
   it('stores the start time as the readable prefix of the lock value', async () => {
     const lock = await acquireDepotLock(redis);
     const stored = await redis.get(DEPOT_LOCK_KEY);

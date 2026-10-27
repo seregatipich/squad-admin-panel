@@ -248,21 +248,23 @@ else
   printf '%s\n' "$doctor_out" | sed 's/^/       /'
 fi
 
+# run_for_sha <branch> <workflow> <sha> [event]
 # Prints "<status> <conclusion> <run id>" for the newest run of a workflow on
-# a branch at exactly the given SHA, or nothing when there is none.
+# a branch at exactly the given SHA, or nothing when there is none. With an
+# event (e.g. push), only runs started by that event count.
 run_for_sha() {
   gh run list --branch "$1" --workflow "$2" --limit 30 \
-    --json headSha,status,conclusion,databaseId 2>/dev/null |
-    jq -r --arg sha "$3" '[.[] | select(.headSha == $sha)][0] // empty | "\(.status) \(.conclusion) \(.databaseId)"'
+    --json headSha,status,conclusion,databaseId,event 2>/dev/null |
+    jq -r --arg sha "$3" --arg event "${4:-}" '[.[] | select(.headSha == $sha and ($event == "" or .event == $event))][0] // empty | "\(.status) \(.conclusion) \(.databaseId)"'
 }
 
-# await_run <branch> <workflow> <sha> <absent-grace-seconds>
+# await_run <branch> <workflow> <sha> <absent-grace-seconds> [event]
 # Like run_for_sha, but with --wait it polls until the run is completed. A run
 # that does not exist yet (the push was seconds ago) is waited for at most
 # <absent-grace-seconds>. Prints the last "<status> <conclusion> <run id>" seen.
 await_run() {
   local run waited=0 grace=$4
-  run=$(run_for_sha "$1" "$2" "$3")
+  run=$(run_for_sha "$1" "$2" "$3" "${5:-}")
   while [ "$waited" -lt "$WAIT_SECS" ]; do
     if [ -n "$run" ]; then
       [ "${run%% *}" = completed ] && break
@@ -271,7 +273,7 @@ await_run() {
     fi
     sleep "$POLL_SECS"
     waited=$((waited + POLL_SECS))
-    run=$(run_for_sha "$1" "$2" "$3")
+    run=$(run_for_sha "$1" "$2" "$3" "${5:-}")
   done
   printf '%s' "$run"
 }
@@ -295,14 +297,16 @@ check_run() {
 # --- 4. the dev stand runs this tip -------------------------------------------
 # deploy.yml ignores pushes that only touch Markdown or docs/, so such a
 # tip has no deploy run of its own; the newest green deploy of an ancestor
-# then already serves everything the tip changes.
-deploy_run=$(await_run dev deploy.yml "$dev_sha" 30)
+# then already serves everything the tip changes. Only the push-triggered run
+# counts: a manual `workflow_dispatch` redeploy (a rollback with -f sha=<old>)
+# also carries the dev tip as its head SHA while it deploys another commit.
+deploy_run=$(await_run dev deploy.yml "$dev_sha" 30 push)
 if [ -n "$deploy_run" ]; then
   check_run "dev stand deploy" "$deploy_run" "$dev_sha" "fix forward and push dev again"
 else
   deployed_sha=$(gh run list --branch dev --workflow deploy.yml --limit 30 \
-    --json headSha,status,conclusion 2>/dev/null |
-    jq -r '.[] | select(.status == "completed" and .conclusion == "success") | .headSha' |
+    --json headSha,status,conclusion,event 2>/dev/null |
+    jq -r '.[] | select(.event == "push" and .status == "completed" and .conclusion == "success") | .headSha' |
     while read -r sha; do
       if git merge-base --is-ancestor "$sha" "$dev_sha" 2>/dev/null; then
         echo "$sha"

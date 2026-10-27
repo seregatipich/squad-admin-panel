@@ -44,16 +44,3 @@ export function toClanDto(row: ClanRow) {
     updated_at: row.updatedAt.toISOString(),
   };
 }
-
-/** SQLSTATE code and constraint name of a driver error, read from the error or its direct cause. */
-export function pgError(err: unknown): { code?: string; constraint?: string } {
-  const wrapped = err as {
-    code?: string;
-    constraint_name?: string;
-    cause?: { code?: string; constraint_name?: string };
-  };
-  return {
-    code: wrapped.code ?? wrapped.cause?.code,
-    constraint: wrapped.constraint_name ?? wrapped.cause?.constraint_name,
-  };
-}

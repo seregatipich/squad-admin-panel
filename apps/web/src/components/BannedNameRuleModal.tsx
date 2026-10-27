@@ -173,15 +173,21 @@ export function BannedNameRuleModal({
       ? describePatternError(patternValidation.error)
       : undefined;
 
+  function handleClose() {
+    if (submitting) return;
+    onClose();
+  }
+
   return (
     <Modal
       open
-      onClose={onClose}
+      onClose={handleClose}
+      dismissible={!submitting}
       title={editingId ? 'Изменить правило' : 'Новое правило'}
       closeLabel="Закрыть окно"
       footer={
         <>
-          <Button onClick={onClose} disabled={submitting}>
+          <Button onClick={handleClose} disabled={submitting}>
             Отмена
           </Button>
           <Button

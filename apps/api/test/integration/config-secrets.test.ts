@@ -85,7 +85,7 @@ async function createServer(): Promise<string> {
       display_name: `Secrets Server ${serverCounter}`,
       slug: `secrets-server-${serverCounter}`,
       game_port: 7800 + serverCounter * 2,
-      query_port: 27200 + serverCounter,
+      query_port: 27200 + serverCounter * 2,
       beacon_port: 15100 + serverCounter,
       rcon_port: 21200 + serverCounter,
       max_players: 80,

@@ -184,7 +184,7 @@ The rules replaced the `AddClientConnection … RemoteAddr` and `LogRedpointEOS:
 
 ## Graceful shutdown (SIGTERM / SIGINT)
 
-Stop heartbeat, retention interval and reconcile interval; abort all tails; wait up to 10 s for queued match, vote, report and combat work (`WorkTracker`, a warning names what was left); `redis.quit()`; `bridge.close()`; exit 0.
+Stop heartbeat, retention interval and reconcile interval; abort all tails; wait up to 10 s for queued match, vote, report and combat work and for the moderation handlers of a connect or ban event (`WorkTracker`, a warning names what was left); `redis.quit()`; `bridge.close()`; exit 0.
 
 ## Error handling
 

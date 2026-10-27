@@ -117,6 +117,30 @@ describe('DepotUpdateModal', () => {
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
+  it('cannot be closed by any exit while the update request is running', async () => {
+    let finish: () => void = () => {};
+    const onStart = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const onOpenChange = vi.fn();
+    render(
+      <DepotUpdateModal open onOpenChange={onOpenChange} servers={SERVERS} onStart={onStart} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Начать обновление' }));
+    await waitFor(() => expect(onStart).toHaveBeenCalled());
+
+    const dialog = screen.getByRole('dialog');
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+
+    expect(onOpenChange).not.toHaveBeenCalled();
+    finish();
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
   it('clears a previous start failure when reopened', async () => {
     const onStart = vi.fn(async () => {
       throw new Error('update_in_progress');

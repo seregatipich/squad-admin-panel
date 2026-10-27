@@ -103,6 +103,17 @@ describe('response envelope validation', () => {
     await client.close();
   });
 
+  it('keeps the bridge not_found code so callers can tell an absent file from a failure', async () => {
+    respondWith((id) => [
+      { id, ok: false, error: { code: 'not_found', message: 'open /x: no such file' } },
+    ]);
+    const client = new BridgeClient({ socketPath, defaultTimeoutMs: 5_000 });
+    const err = await client.hostInfo().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BridgeError);
+    expect((err as BridgeError).code).toBe('not_found');
+    await client.close();
+  });
+
   it('delivers stream frames through the validated envelope', async () => {
     respondWith((id) => [
       { id, stream: 'bogus', data: 'dropped' },

@@ -14,7 +14,7 @@ import { isAllowed } from './common.js';
  * Managed-segment files: their drift story is owned by dedicated machinery, not the generic sweep.
  * Only `Admins.cfg` carries one; `LayerRotation.cfg` is a plain file edited in the config editor.
  */
-const MANAGED_SEGMENT_FILES: readonly string[] = ['Admins.cfg'];
+export const MANAGED_SEGMENT_FILES: readonly string[] = ['Admins.cfg'];
 
 /** The generic drift sweep set: every allowlisted file except managed-segment files and the panel-managed `License.cfg`. */
 export const DRIFT_SWEEP_FILES: readonly AllowedConfigFile[] = ALLOWED_CONFIG_FILES.filter(

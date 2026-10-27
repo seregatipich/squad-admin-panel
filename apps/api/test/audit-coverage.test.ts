@@ -10,6 +10,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { routeHandlerSource } from './helpers/route-handler-source.js';
 import {
   collectRoutes,
   type RouteRecord,
@@ -30,6 +31,11 @@ const routeKey = (r: { method: string; url: string }): string => `${r.method} ${
  * module as a whole rather than for one of its files.
  */
 function routeModuleSource(file: string): string {
+  return routeModuleFileSources(file).join('\n');
+}
+
+/** The same files as {@link routeModuleSource}, one entry per file. */
+function routeModuleFileSources(file: string): string[] {
   const entry = path.join(routesDir, file);
   const parts = [readFileSync(entry, 'utf8')];
   const subPluginDir = entry.replace(/\.ts$/, '');
@@ -38,7 +44,7 @@ function routeModuleSource(file: string): string {
       if (name.endsWith('.ts')) parts.push(readFileSync(path.join(subPluginDir, name), 'utf8'));
     }
   }
-  return parts.join('\n');
+  return parts;
 }
 
 const routesPromise = collectRoutes();
@@ -112,7 +118,7 @@ describe('audit coverage (TZ §17.12 CI guard)', () => {
     expect(silent, "modules declaring audit: 'manual' without a writeAuditEntry call").toEqual([]);
   });
 
-  it('every status-flipping route emits a server.* diag event in its handler source', async () => {
+  it('every status-flipping route emits a server.* diag event in its own handler source', async () => {
     const STATUS_FLIPPING_ROUTES = new Map<string, string>([
       ['POST /api/v1/servers/:id/start', 'servers.ts'],
       ['POST /api/v1/servers/:id/stop', 'servers.ts'],
@@ -142,10 +148,12 @@ describe('audit coverage (TZ §17.12 CI guard)', () => {
     const DIAG_EMIT_SERVER_RE = /diag\.emit\(\s*\{[\s\S]*?kind:\s*['"]server\.[a-z_.]+['"]/m;
 
     for (const [key, file] of STATUS_FLIPPING_ROUTES) {
-      const source = routeModuleSource(file);
-      if (!DIAG_EMIT_SERVER_RE.test(source)) {
+      const [method, url] = key.split(' ') as [string, string];
+      const handler = routeHandlerSource(routeModuleFileSources(file), method, url);
+      expect(handler, `no handler for ${key} found in the ${file} module`).not.toBeNull();
+      if (!DIAG_EMIT_SERVER_RE.test(handler as string)) {
         throw new Error(
-          `route ${key} flips server.status but does not emit a server.* diag event in ${path.join(routesDir, file)}`,
+          `route ${key} flips server.status but its handler does not emit a server.* diag event (module ${path.join(routesDir, file)})`,
         );
       }
     }

@@ -1,11 +1,12 @@
 import { bannedIpRules, players } from '@squad/db/schema';
+import { isUniqueViolation } from '@squad/shared-config';
 import { BANNED_IP_PATTERN_MAX, parseIpPattern } from '@squad/shared-config/banned-ips';
 import { and, desc, eq, ilike, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
-import { isUniqueViolation } from '../lib/pg-errors.js';
+import { canViewIps } from '../lib/ip-visibility.js';
 import { requestUser } from '../lib/request-user.js';
 import { containsPattern } from '../lib/sql-like.js';
 
@@ -42,10 +43,14 @@ interface RuleRow {
   last_hit_at: Date | null;
 }
 
-function serializeRule(row: RuleRow) {
+/**
+ * A rule pattern is a player IP or range, so it is `null` unless the caller
+ * holds `player:view_ips` (`showPattern`).
+ */
+function serializeRule(row: RuleRow, showPattern: boolean) {
   return {
     id: row.id,
-    pattern: row.pattern,
+    pattern: showPattern ? row.pattern : null,
     reason: row.reason,
     is_active: row.is_active,
     created_by: row.created_by,
@@ -102,7 +107,8 @@ const RULE_COLUMNS = {
  * AdminBan cannot take an IP, so these rules are enforced by
  * worker-log-ingest kicking matching `player.connected` payloads; this API
  * only maintains the rule set. Mutations need the squad `ban` permission —
- * the same gate `banned-names` uses.
+ * the same gate `banned-names` uses. Patterns are player IPs, so every response
+ * carries `pattern: null` unless the caller holds `player:view_ips`.
  */
 const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
@@ -112,8 +118,11 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
     { schema: { querystring: listQuery }, config: { audit: false } },
     async (req) => {
       const { search, is_active, page, page_size } = req.query;
+      const showPattern = canViewIps(req);
       const conditions: SQL[] = [];
-      if (search) conditions.push(ilike(bannedIpRules.pattern, containsPattern(search)));
+      // Searching the pattern would let a caller without view_ips probe for an IP.
+      if (search && showPattern)
+        conditions.push(ilike(bannedIpRules.pattern, containsPattern(search)));
       if (is_active !== undefined)
         conditions.push(eq(bannedIpRules.isActive, is_active === 'true'));
       const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -133,7 +142,7 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
         .where(whereClause);
 
       return {
-        items: rows.map(serializeRule),
+        items: rows.map((row) => serializeRule(row, showPattern)),
         total: totalRows[0]?.c ?? 0,
         page,
         page_size,
@@ -180,7 +189,7 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
       if (!inserted) return reply.code(500).send({ error: 'insert_failed' });
       reply.code(201);
       req.auditSnapshots = { targetId: inserted.id, before: null, after: snapshot(inserted) };
-      return serializeRule(toRuleRow(inserted, user.canonicalName));
+      return serializeRule(toRuleRow(inserted, user.canonicalName), canViewIps(req));
     },
   );
 
@@ -235,7 +244,7 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
             .where(eq(players.id, updated.createdBy))
             .limit(1)
         : [];
-      return serializeRule(toRuleRow(updated, authorRows[0]?.name ?? null));
+      return serializeRule(toRuleRow(updated, authorRows[0]?.name ?? null), canViewIps(req));
     },
   );
 

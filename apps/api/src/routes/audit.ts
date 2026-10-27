@@ -16,6 +16,11 @@ export const AUDIT_VERIFY_LOCK_KEY = 'audit:verify-chain:lock';
 /** Upper bound on one verification; the lock expires even if the process dies mid-run. */
 const AUDIT_VERIFY_LOCK_TTL_MS = 10 * 60_000;
 const AUDIT_VERIFY_BATCH_SIZE = 5_000;
+/**
+ * Compare-and-delete: a run whose lock expired mid-verification must not delete the lock of the
+ * run that took it over.
+ */
+const AUDIT_VERIFY_UNLOCK_SCRIPT = `if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end`;
 
 /**
  * Up to this many rows `GET /api/v1/audit` counts exactly; past it `total`
@@ -290,7 +295,7 @@ const auditRoutes: FastifyPluginAsync = async (app) => {
           head: verifier.head && { id: verifier.head.id, row_hash: verifier.head.rowHashHex },
         };
       } finally {
-        await app.redis.del(AUDIT_VERIFY_LOCK_KEY);
+        await app.redis.eval(AUDIT_VERIFY_UNLOCK_SCRIPT, 1, AUDIT_VERIFY_LOCK_KEY, req.id);
       }
     },
   );

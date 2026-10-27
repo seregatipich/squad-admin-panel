@@ -1,12 +1,12 @@
 import { validateBannedNamePattern } from '@squad/shared-config';
-import { describe, expect, it, vi } from 'vitest';
 import {
   findBannedNameRuleMatchBounded,
   REGEX_MATCH_TIMEOUT_MS,
   REGEX_TOTAL_BUDGET_MS,
   RegexMatchTimeoutError,
   type RegexRunner,
-} from '../src/lib/banned-name-check.js';
+} from '@squad/shared-config/bounded-regex';
+import { describe, expect, it, vi } from 'vitest';
 
 // Accepted by validateBannedNamePattern (15 optional atoms stay inside the
 // backtracking score) yet the most backtracking an accepted pattern does
@@ -185,5 +185,22 @@ describe('findBannedNameRuleMatchBounded', () => {
   it('keeps the production budgets in line with the log-ingest matcher', () => {
     expect(REGEX_MATCH_TIMEOUT_MS).toBe(50);
     expect(REGEX_TOTAL_BUDGET_MS).toBe(150);
+  });
+});
+
+describe('findBannedNameRuleMatchBounded rule normalisation (parity with the log-ingest worker)', () => {
+  it('trims a stored pattern before matching, like the worker', () => {
+    expect(findBannedNameRuleMatchBounded([rule('ex', ' badname ', 'exact')], 'BadName')?.id).toBe(
+      'ex',
+    );
+    expect(findBannedNameRuleMatchBounded([rule('re', ' ^bad ', 'regex')], 'badname')?.id).toBe(
+      're',
+    );
+  });
+
+  it('ignores a whitespace-only pattern and one longer than the pattern limit', () => {
+    expect(findBannedNameRuleMatchBounded([rule('ws', '   ', 'substring')], 'a b')).toBeNull();
+    const tooLong = 'a'.repeat(257);
+    expect(findBannedNameRuleMatchBounded([rule('long', tooLong, 'exact')], tooLong)).toBeNull();
   });
 });

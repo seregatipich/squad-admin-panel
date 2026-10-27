@@ -12,7 +12,7 @@ Value lists (method names, permission keys, colors, ports, paths) live in the so
 
 ## `bounded-regex.ts`
 
-Subpath `@squad/shared-config/bounded-regex` (Node-only: it imports `node:vm`; also re-exported by the barrel). The one runner for operator-supplied banned-name regexes, used by the API preview (`apps/api/src/lib/banned-name-check.ts`) and by the log-ingest matcher that enforces the rules on connect (`apps/workers/src/log-ingest/banname/matcher.ts`).
+Subpath `@squad/shared-config/bounded-regex` (Node-only: it imports `node:vm`; also re-exported by the barrel). The one runner for operator-supplied banned-name regexes, used by the API preview (`apps/api/src/routes/banned-names.ts`) and by the log-ingest matcher that enforces the rules on connect (`apps/workers/src/log-ingest/banname/matcher.ts`). Both call the one `findBannedNameRuleMatchBounded(rules, nickname, options)` here (exact, then substring, then regex, first match wins; regex rules under the budgets below), so the preview and the enforcement cannot drift. Every rule pattern goes through `normalizeBannedNamePattern` (`banned-names.ts`): trimmed, and a pattern left empty or longer than `BANNED_NAME_PATTERN_MAX` never matches.
 
 - `REGEX_MATCH_TIMEOUT_MS` (50) and `REGEX_TOTAL_BUDGET_MS` (150): the per-rule and the all-rules budget, **in CPU time of the calling thread** (`threadCpuMs()`, from `process.threadCpuUsage()`). A paused or descheduled process does not spend them.
 - `runRegexInSandbox(regex, nickname, timeoutMs)`: `regex.test` in a shared `vm` context whose `timeout` interrupts V8's backtracking; the deadline is wall-clock, and it throws `RegexMatchTimeoutError` when it fires.
@@ -55,6 +55,15 @@ Policy for URLs fetched unattended (external ban sources). Pure string logic, us
 
 - `PERMISSIONS` entries are `{ key, category, label, dangerous?, unimplemented? }`. `dangerous` means the UI requires explicit confirmation and the role editor flags it; `unimplemented` means the key exists in the registry and DB but has no active code path. `PERMISSION_KEYS`, `PERMISSION_CATEGORIES`, `PermissionKey` are derived; `isPermissionKey(x)` is the type guard.
 - `ROLE_COLORS` is the 16-color palette (Tailwind names) equal to the `roles_color_palette` SQL CHECK; `isRoleColor(x)` is the guard.
+
+## `pg-errors.ts`
+
+The one Postgres error classifier for the API and the workers. drizzle-orm wraps the postgres-js error, so the SQLSTATE can sit several `cause` links down; every helper walks the chain (at most 5 links) through one private walker, and a route or worker must not hand-roll its own.
+
+- `hasPgErrorCode(err, code)`, `isUniqueViolation(err, constraint?)`, `uniqueViolationConstraint(err)`: look for SQLSTATE `code`, a `23505` (optionally of a named constraint), and the name of the constraint a `23505` broke.
+- `isConstraintViolation(err, code, constraint)`: a given SQLSTATE of a named constraint or trigger check (`players_last_owner_guard` is a `23514`).
+- `pgErrorDetails(err)`: `{ code?, constraint? }` of the first error in the chain that carries a `code`.
+- `PG_UNIQUE_VIOLATION`, `PG_FOREIGN_KEY_VIOLATION`, `PG_CHECK_VIOLATION`: the SQLSTATEs.
 
 ## `rcon-host.ts`
 
