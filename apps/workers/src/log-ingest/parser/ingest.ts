@@ -136,6 +136,10 @@ export class LogIngestor {
   // patterns.test.ts), so a transition is applied only when it changes the state.
   // Reset on a new world and on a server exit, where the sequence starts over.
   private matchState: string | null = null;
+  // True from a RequestExit line until the next beacon bind line. Squad also writes that bind
+  // line on every map load, so only a bind that follows an exit this ingestor saw is a server
+  // start (#270).
+  private exitSeen = false;
   /**
    * The timestamp the newest well-formed line carried, whatever the line said (noise included).
    * It is the line's own time, not the time it was read, so a re-read of old lines after a
@@ -262,7 +266,8 @@ export class LogIngestor {
       const bind = BEACON_BIND.exec(message);
       if (bind) {
         const port = Number(bind[1]);
-        if (port === this.beaconPort) {
+        if (port === this.beaconPort && this.exitSeen) {
+          this.exitSeen = false;
           events.push(this.build('server.ready', ts, { port }));
         }
         return events;
@@ -371,6 +376,7 @@ export class LogIngestor {
         const code = Number(exit[2]);
         const type = ORDERLY_EXIT_CODES.has(code) ? 'server.stopped' : 'server.crashed';
         events.push(this.build(type, ts, { exit_code: code }));
+        this.exitSeen = true;
         // Either exit path can leave a match assembled in memory (e.g. a
         // clean stop mid-round); close it out for both, not only a crash,
         // so a clean restart never leaves an open match record (#63 finding

@@ -16,7 +16,7 @@ Field `envelope` holds a JSON `EventEnvelope`; published with MAXLEN ~10 000.
 
 | Type | Trigger | Payload |
 |---|---|---|
-| `server.ready` | `LogNet: Created socket for bind address: 0.0.0.0:{beaconPort}` | `{ port }` |
+| `server.ready` | `LogNet: Created socket for bind address: 0.0.0.0:{beaconPort}`, only when the same ingestor saw a `RequestExit` line before it (Squad writes the bind line at every map load too, #270); a start whose exit line this ingestor never saw (a re-attached container tail) emits none, `rcon.connected` still marks it | `{ port }` |
 | `server.stopped` | `LogCore: RequestExit(... ReturnCode=<n>)` with `n` in `ORDERLY_EXIT_CODES`: 0, or 128 plus the signal: 129 (SIGHUP, the nightly restart), 130 (SIGINT), 143 (SIGTERM) | `{ exit_code }` |
 | `server.crashed` | `LogCore: RequestExit(... ReturnCode=<n>)` with any `n` outside `ORDERLY_EXIT_CODES` (for example 134, 137, 139) | `{ exit_code }` |
 | `player.connected` | `LogNet: Join succeeded: <name>` paired with the `LogSquad: PostLogin … (IP: <ip> \| Online IDs: EOS: <eos> steam: <steam>)` line of the same log chain id within 2500 ms ([flows.md](./flows.md#player-connect-correlation)); a `PostLogin` without a `steam:` id emits nothing | `{ name, eos_id, steam_id64, ip }` |
