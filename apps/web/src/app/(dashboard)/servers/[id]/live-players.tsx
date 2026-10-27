@@ -131,7 +131,7 @@ export const LivePlayers = memo(function LivePlayers({
   // обновления состава). Остаётся перечитать список после обрыва шины и при возврате на
   // вкладку, которую браузер усыпил вместе с сокетом.
   //
-  // Загрузки могут завершиться не по порядку: хук применяет только ответ самого свежего запроса.
+  // Хук применяет только ответ самого свежего запроса; событие шины запрос в полёте не прерывает.
   const rosterPath = `/api/v1/servers/${serverId}/roster`;
   const {
     data: roster = null,
@@ -193,7 +193,8 @@ export const LivePlayers = memo(function LivePlayers({
 
   const onRoster = useCallback(
     (event: { data: { server_id: string } }) => {
-      if (event.data.server_id === serverId) void load();
+      // Событий больше, чем успевает отвечать API: повторный запрос прерывал бы предыдущий, и список не обновлялся бы никогда.
+      if (event.data.server_id === serverId) void load({ skipIfInFlight: true });
     },
     [serverId, load],
   );

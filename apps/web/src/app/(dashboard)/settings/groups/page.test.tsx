@@ -247,6 +247,57 @@ describe('preset dropdown — copy permissions from another role (ROLE-6)', () =
   });
 });
 
+describe('role creation — double submit and network failures (#217)', () => {
+  function interceptPost(handler: () => Promise<Response>) {
+    const inner = stubFetch({
+      roles: [makeRole({ id: 'r-admin', name: 'Admin', squad_permissions: [] })],
+    });
+    const posts: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith('/api/v1/roles') && init?.method === 'POST') {
+          posts.push(String(init.body));
+          return handler();
+        }
+        return inner(input, init);
+      }),
+    );
+    return posts;
+  }
+
+  it('sends one POST when «Создать роль» is clicked twice while the first is in flight', async () => {
+    let release: (response: Response) => void = () => {};
+    const posts = interceptPost(
+      () =>
+        new Promise<Response>((resolve) => {
+          release = resolve;
+        }),
+    );
+    render(<GroupsPage />);
+    await screen.findByLabelText('Скопировать права из роли');
+    const button = screen.getByRole('button', { name: /создать роль/i });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await act(async () => {
+      release(new Response('{}', { status: 200 }));
+    });
+
+    expect(posts).toHaveLength(1);
+  });
+
+  it('shows a Russian banner instead of an unhandled rejection when the POST fails on the network', async () => {
+    const posts = interceptPost(() => Promise.reject(new TypeError('Failed to fetch')));
+    render(<GroupsPage />);
+    await screen.findByLabelText('Скопировать права из роли');
+    fireEvent.click(screen.getByRole('button', { name: /создать роль/i }));
+
+    expect(await screen.findByText(/Ошибка сети/)).toBeInTheDocument();
+    expect(posts).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /создать роль/i })).toBeEnabled();
+  });
+});
+
 describe('realtime permission filter (ROLE-6)', () => {
   it('narrows the permission checkboxes to those matching the filter text', async () => {
     stubFetch({ roles: [makeRole({ id: 'r-admin', name: 'Admin', squad_permissions: ['kick'] })] });

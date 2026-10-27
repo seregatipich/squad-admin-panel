@@ -26,6 +26,7 @@ import {
   TextInput,
 } from '@/components/ui';
 import { apiSend, describeHttpError } from '@/lib/api';
+import { useMe } from '@/lib/me-context';
 import { parseWholeNumber } from '../../form-numbers';
 import { ConfigSnapshotSection } from './ConfigSnapshotSection';
 import { ConnectionSection } from './ConnectionSection';
@@ -100,6 +101,11 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [saved, flashSaved, clearSaved] = useSavedFlag();
+  // Read-only only when the permission list is known and lacks the right: an unreadable `/me`
+  // leaves the fields editable and the API decides.
+  const { me } = useMe();
+  const readOnly =
+    Array.isArray(me?.permissions) && !me.permissions.includes('server:edit_settings');
 
   const [draft, setDraft] = useState<Partial<Settings>>({});
   // Raw text of the number inputs: `Number('')` is 0, so an emptied field would
@@ -288,32 +294,47 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
     <PageContainer width="reading">
       {err ? <InlineBanner tone="crit" title={err} /> : null}
       {saved ? <InlineBanner tone="good" title="Сохранено" /> : null}
+      {readOnly ? (
+        <InlineBanner
+          tone="info"
+          title="Настройки доступны только для чтения. Не хватает права server:edit_settings."
+        />
+      ) : null}
 
       <ServerControls serverId={id} />
 
       <GroupedList title="Теги" footnote="Теги помогают фильтровать серверы в списке.">
         <div className="px-4 py-3">
-          <TagInput
-            tags={tags}
-            onChange={async (newTags) => {
-              const seq = ++tagSaveSeq.current;
-              setTags(newTags);
-              try {
-                await apiSend(`/api/v1/servers/${id}`, {
-                  method: 'PATCH',
-                  json: { tags: newTags },
-                });
-                if (seq > confirmedTagsRef.current.seq) {
-                  confirmedTagsRef.current = { tags: newTags, seq };
+          {readOnly ? (
+            <div className="flex flex-wrap gap-1">
+              {tags.length === 0 ? <span className="text-[13px] text-ink-3">Тегов нет</span> : null}
+              {tags.map((tag) => (
+                <Badge key={tag}>{tag}</Badge>
+              ))}
+            </div>
+          ) : (
+            <TagInput
+              tags={tags}
+              onChange={async (newTags) => {
+                const seq = ++tagSaveSeq.current;
+                setTags(newTags);
+                try {
+                  await apiSend(`/api/v1/servers/${id}`, {
+                    method: 'PATCH',
+                    json: { tags: newTags },
+                  });
+                  if (seq > confirmedTagsRef.current.seq) {
+                    confirmedTagsRef.current = { tags: newTags, seq };
+                  }
+                } catch (e) {
+                  // A newer edit is already on screen and in flight, and carries
+                  // the full tag list: its outcome decides what stays.
+                  if (seq === tagSaveSeq.current) setTags(confirmedTagsRef.current.tags);
+                  setErr(`Не удалось сохранить теги: ${describeSettingsError(e)}`);
                 }
-              } catch (e) {
-                // A newer edit is already on screen and in flight, and carries
-                // the full tag list: its outcome decides what stays.
-                if (seq === tagSaveSeq.current) setTags(confirmedTagsRef.current.tags);
-                setErr(`Не удалось сохранить теги: ${describeSettingsError(e)}`);
-              }
-            }}
-          />
+              }}
+            />
+          )}
         </div>
       </GroupedList>
 
@@ -350,7 +371,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
                     aria-label={label}
                     value={numberValue(key)}
                     onChange={(e) => setNumberField(key, e.target.value)}
-                    disabled={!!isRunning}
+                    disabled={!!isRunning || readOnly}
                     min={1024}
                     max={65535}
                   />
@@ -371,6 +392,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
                 aria-label="Максимум игроков"
                 value={numberValue('max_players')}
                 onChange={(e) => setNumberField('max_players', e.target.value)}
+                disabled={readOnly}
                 min={1}
                 max={100}
               />
@@ -386,6 +408,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
                 aria-label="Тикрейт"
                 value={numberValue('tickrate')}
                 onChange={(e) => setNumberField('tickrate', e.target.value)}
+                disabled={readOnly}
                 min={10}
                 max={60}
               />
@@ -409,6 +432,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
             <Switch
               checked={val('chat_commands_enabled')}
               onChange={(next) => setField('chat_commands_enabled', next)}
+              disabled={readOnly}
               label="Включить игровые чат-команды"
             />
           }
@@ -420,6 +444,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
               onChange={(e) =>
                 setField('rules_text', e.target.value === '' ? null : e.target.value)
               }
+              disabled={readOnly}
               maxLength={RULES_TEXT_MAX}
               rows={3}
               placeholder="Правила не заданы"
@@ -478,6 +503,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
               <Switch
                 checked={val('archive_logs_to_backup')}
                 onChange={(next) => setField('archive_logs_to_backup', next)}
+                disabled={readOnly}
                 label="Архивировать в backup перед удалением"
               />
             }
@@ -506,7 +532,12 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
       )}
 
       <div className="flex justify-end">
-        <Button variant="primary" disabled={!dirty} loading={busy} onClick={saveSettings}>
+        <Button
+          variant="primary"
+          disabled={!dirty || readOnly}
+          loading={busy}
+          onClick={saveSettings}
+        >
           Сохранить
         </Button>
       </div>

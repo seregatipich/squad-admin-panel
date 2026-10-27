@@ -95,6 +95,67 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('ApplicationsSection decisions (#217)', () => {
+  function stubDecisions(patch: (id: string) => Promise<Response>) {
+    const { fn } = mockFetch({
+      items: [pendingItem({ id: 'app-1' }), pendingItem({ id: 'app-2', steam_id64: '2' })],
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const target = /\/applications\/([^/?]+)$/.exec(url)?.[1];
+        if (init?.method === 'PATCH' && target) return patch(target);
+        return fn(input, init);
+      }),
+    );
+  }
+
+  it(
+    'explains an already-decided application in Russian instead of a bare status code',
+    async () => {
+      stubDecisions(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ error: 'application_not_pending' }), { status: 409 }),
+        ),
+      );
+      render(<ApplicationsSection canEdit={true} canManageRoles={true} />);
+      await screen.findByText('76561198000000001');
+
+      fireEvent.click(screen.getAllByRole('button', { name: /одобрить/i })[0] as HTMLElement);
+
+      expect(await screen.findByText(/уже обработана/)).toBeInTheDocument();
+      expect(screen.queryByText(/код 409/)).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'keeps a row busy until its own request settles, even when another row finishes first',
+    async () => {
+      const releases: Record<string, (response: Response) => void> = {};
+      stubDecisions(
+        (id) =>
+          new Promise<Response>((resolve) => {
+            releases[id] = resolve;
+          }),
+      );
+      render(<ApplicationsSection canEdit={true} canManageRoles={true} />);
+      await screen.findByText('76561198000000001');
+
+      const [firstApprove, secondApprove] = screen.getAllByRole('button', { name: /одобрить/i });
+      fireEvent.click(firstApprove as HTMLElement);
+      fireEvent.click(secondApprove as HTMLElement);
+      await waitFor(() => expect(Object.keys(releases)).toHaveLength(2));
+      releases['app-2']?.(new Response(JSON.stringify({ id: 'app-2' }), { status: 200 }));
+
+      await waitFor(() => expect(screen.getByText(/заявка одобрена/i)).toBeInTheDocument());
+      expect(screen.getAllByRole('button', { name: /одобрить/i })[0]).toBeDisabled();
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
 describe('ApplicationsSection', () => {
   it(
     'lists pending applications',

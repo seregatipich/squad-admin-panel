@@ -56,7 +56,10 @@ export interface PolledResource<T> {
    * land in `error`. Resolves once the request settled or was superseded.
    */
   refresh: (options?: { skipIfInFlight?: boolean }) => Promise<void>;
-  /** Replaces `data` locally, e.g. to apply a live-bus push; the next fetch overwrites it. */
+  /**
+   * Replaces `data` locally, e.g. to apply a live-bus push; the next fetch overwrites it.
+   * A request already in flight is aborted, so its older answer cannot overwrite the write.
+   */
   setData: (next: SetStateAction<T | undefined>) => void;
 }
 
@@ -226,6 +229,9 @@ export function usePolledResource<T>(
   });
   const setData = useCallback((next: SetStateAction<T | undefined>) => {
     const targetKey = latestKey.current;
+    // A request started before this write describes an older state and would overwrite it.
+    inFlight.current?.abort();
+    inFlight.current = null;
     setState((prev) => {
       const base: State<T> =
         prev.key === targetKey
@@ -235,7 +241,7 @@ export function usePolledResource<T>(
         typeof next === 'function'
           ? (next as (previous: T | undefined) => T | undefined)(base.data)
           : next;
-      return { ...base, data };
+      return { ...base, data, settled: true };
     });
   }, []);
 
