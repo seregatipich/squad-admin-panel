@@ -305,6 +305,13 @@ services:
       # Empty falls back to the worker's own defaults (20 players, 24 hours).
       MATCH_SEED_ONLINE_THRESHOLD: ${MATCH_SEED_ONLINE_THRESHOLD:-}
       MATCH_LOG_SILENCE_HOURS: ${MATCH_LOG_SILENCE_HOURS:-}
+      # Email and web-push channels of the alert rules. Empty keeps a channel
+      # unconfigured; the worker has no SMTP / web-push transport yet (#283).
+      ALERT_SMTP_URL: ${ALERT_SMTP_URL:-}
+      ALERT_EMAIL_FROM: ${ALERT_EMAIL_FROM:-}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      ALERT_VAPID_PUBLIC_KEY: ${ALERT_VAPID_PUBLIC_KEY:-}
+      ALERT_VAPID_PRIVATE_KEY: ${ALERT_VAPID_PRIVATE_KEY:-}
     volumes:
       - /run/panel-host-bridge:/run/panel-host-bridge
       - ${GEOIP_DB_DIR:-/var/lib/squad-panel/geoip}:/geoip:ro
