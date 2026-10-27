@@ -21,7 +21,8 @@ An all-malformed batch skips the INSERT but is still acked.
 
 - **Postgres rejects a row** (SQLSTATE class 22 or 23, e.g. a `ts` with no partition after a long outage, or a deleted `server_id`): `flushBatch` retries the rows one by one, logs and drops the rejected ones (`diag entry rejected by Postgres; ACKing without insert`), inserts the rest, and acks the whole batch.
 - **Postgres or Redis unavailable** (anything not a row rejection): the exception leaves `flushBatch`, the loop logs `flush iteration failed` and sleeps 1 s. Nothing is acked, and the reclaim sweep re-flushes the batch; `ON CONFLICT` makes a partial earlier insert harmless.
-- **Reclaim sweep**: at startup and every 30 s, `reclaimPendingEntries` runs `XAUTOCLAIM diag:queue diag-flush <consumer> 60000` until the cursor returns to `0-0` and flushes the claimed entries like a fresh batch. It covers failed flushes and entries read by a dead consumer (a restart changes the consumer name), including the last read before a shutdown.
+- **Reclaim sweep**: at startup and every 30 s, `reclaimPendingEntries` runs `XAUTOCLAIM diag:queue diag-flush <consumer> 60000` until the cursor returns to `0-0` and flushes the claimed entries like a fresh batch. It covers failed flushes and entries read by a dead consumer (a restart changes the consumer name), including the last read before a shutdown. A page whose flush fails stays pending and the sweep carries on with the pages behind it, then reports the first failure.
+- **`NOGROUP`** (the stream was deleted, taking its group along): the loop logs `flush iteration failed`, re-creates the group with `XGROUP CREATE ... MKSTREAM` and resumes; without that every read would reject until a restart.
 
 ## Journald forwarder
 

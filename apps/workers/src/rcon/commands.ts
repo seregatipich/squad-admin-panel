@@ -173,8 +173,7 @@ export class RconCommandQueue {
     let processed = 0;
     for (const [streamName, entries] of result) {
       for (const [streamId, kv] of entries) {
-        await this.processEntry(streamName, streamId, kv);
-        processed++;
+        if (await this.processEntrySafely(streamName, streamId, kv)) processed++;
       }
     }
     return processed;
@@ -193,8 +192,7 @@ export class RconCommandQueue {
     const entries = result?.[1] ?? [];
     let processed = 0;
     for (const [streamId, kv] of entries) {
-      await this.processEntry(this.stream, streamId, kv);
-      processed++;
+      if (await this.processEntrySafely(this.stream, streamId, kv)) processed++;
     }
     return processed;
   }
@@ -209,12 +207,45 @@ export class RconCommandQueue {
         }
         if (processed === 0) await sleep(25);
       } catch (err) {
+        const message = (err as Error).message;
         this.opts.log.warn(
-          { err: (err as Error).message, serverId: this.opts.serverId },
+          { err: message, serverId: this.opts.serverId },
           'rcon command queue read failed',
         );
+        // The stream was deleted and its group went with it: without it every read rejects.
+        if (message.includes('NOGROUP')) {
+          await this.ensureGroup().catch((groupErr: Error) =>
+            this.opts.log.warn(
+              { err: groupErr.message, serverId: this.opts.serverId },
+              'rcon command group re-create failed',
+            ),
+          );
+        }
         await sleep(1000);
       }
+    }
+  }
+
+  /**
+   * Processes one entry; a failure is logged and leaves the entry pending, so it cannot keep the
+   * other entries of the batch (already delivered to this consumer) from running.
+   *
+   * @returns whether the entry was processed
+   */
+  private async processEntrySafely(
+    streamName: string,
+    streamId: string,
+    kv: string[],
+  ): Promise<boolean> {
+    try {
+      await this.processEntry(streamName, streamId, kv);
+      return true;
+    } catch (err) {
+      this.opts.log.error(
+        { err: (err as Error).message, streamId, serverId: this.opts.serverId },
+        'rcon command entry failed; left pending for the reclaim sweep',
+      );
+      return false;
     }
   }
 

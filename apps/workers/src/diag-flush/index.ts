@@ -263,6 +263,7 @@ export interface ReclaimPendingOpts extends Omit<FlushBatchOpts, 'entries' | 're
 export async function reclaimPendingEntries(opts: ReclaimPendingOpts): Promise<number> {
   let cursor = '0-0';
   let flushed = 0;
+  let firstFailure: unknown;
   do {
     const [next, entries] = (await opts.redis.xautoclaim(
       opts.stream,
@@ -273,11 +274,98 @@ export async function reclaimPendingEntries(opts: ReclaimPendingOpts): Promise<n
       'COUNT',
       opts.batchSize,
     )) as [string, [string, string[]][], string[]];
-    await flushBatch({ ...opts, entries });
-    flushed += entries.length;
+    try {
+      await flushBatch({ ...opts, entries });
+      flushed += entries.length;
+    } catch (err) {
+      // The page stays pending for the next sweep; the pages behind it are still reached.
+      firstFailure ??= err;
+    }
     cursor = next;
   } while (cursor !== '0-0');
+  if (firstFailure !== undefined) throw firstFailure;
   return flushed;
+}
+
+/** Creates the consumer group (and the stream when it is gone); an existing group is left alone. */
+export async function ensureGroup(redis: Pick<Redis, 'xgroup'>): Promise<void> {
+  await redis.xgroup('CREATE', DIAG_STREAM_KEY, GROUP, '$', 'MKSTREAM').catch((err: Error) => {
+    if (!String(err.message).includes('BUSYGROUP')) throw err;
+  });
+}
+
+export interface FlushLoopOpts {
+  sql: postgres.Sql;
+  redis: Pick<Redis, 'xack' | 'xdel' | 'xautoclaim' | 'xreadgroup' | 'xgroup'>;
+  /** Polled once per iteration; the loop returns once it is true. */
+  shouldStop: () => boolean;
+  /** Called at the start of every iteration, for the heartbeat progress gate. */
+  markProgress: () => void;
+  /** Receives the batch being flushed, and `null` once it settled, so shutdown can await it. */
+  trackInflight: (flush: Promise<void> | null) => void;
+}
+
+/**
+ * Reads `diag:queue` as `CONSUMER` and flushes it to Postgres until `shouldStop`: a reclaim sweep
+ * on the first iteration and every {@link RECLAIM_INTERVAL_MS} after, then one blocking read.
+ * Nothing inside an iteration rejects: a failure is logged and the loop pauses for a second. A
+ * `NOGROUP` reply (the stream was deleted, taking its group along) re-creates the group, since
+ * every read would reject until then.
+ */
+export async function runFlushLoop(opts: FlushLoopOpts): Promise<void> {
+  const { sql, redis } = opts;
+  let nextReclaimAt = 0;
+  while (!opts.shouldStop()) {
+    opts.markProgress();
+    try {
+      if (Date.now() >= nextReclaimAt) {
+        nextReclaimAt = Date.now() + RECLAIM_INTERVAL_MS;
+        const reclaimed = await reclaimPendingEntries({
+          sql,
+          redis,
+          group: GROUP,
+          stream: DIAG_STREAM_KEY,
+          consumer: CONSUMER,
+          minIdleMs: RECLAIM_MIN_IDLE_MS,
+          batchSize: BATCH_SIZE,
+        });
+        if (reclaimed > 0) log.info({ reclaimed }, 'flushed reclaimed diag entries');
+      }
+      const res = (await redis.xreadgroup(
+        'GROUP',
+        GROUP,
+        CONSUMER,
+        'COUNT',
+        BATCH_SIZE,
+        'BLOCK',
+        BLOCK_MS,
+        'STREAMS',
+        DIAG_STREAM_KEY,
+        '>',
+      )) as [string, [string, string[]][]][] | null;
+      if (!res) continue;
+      const flush = (async () => {
+        for (const [, entries] of res) {
+          await flushBatch({ sql, redis, group: GROUP, stream: DIAG_STREAM_KEY, entries });
+        }
+      })();
+      opts.trackInflight(flush);
+      try {
+        await flush;
+      } finally {
+        opts.trackInflight(null);
+      }
+    } catch (err) {
+      const message = (err as Error).message;
+      log.error({ err: message }, 'flush iteration failed');
+      if (message.includes('NOGROUP')) {
+        await ensureGroup(redis).catch((groupErr: Error) =>
+          log.error({ err: groupErr.message }, 'consumer group re-create failed'),
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  }
 }
 
 async function main(): Promise<void> {
@@ -351,9 +439,7 @@ async function main(): Promise<void> {
     onError: (err) => log.error({ err: err.message }, 'shutdown failed'),
   });
 
-  await redis.xgroup('CREATE', DIAG_STREAM_KEY, GROUP, '$', 'MKSTREAM').catch((err: Error) => {
-    if (!String(err.message).includes('BUSYGROUP')) throw err;
-  });
+  await ensureGroup(redis);
   await emitStarted(diag);
 
   if (process.env.DIAG_JOURNALD_FORWARD !== 'false') {
@@ -369,51 +455,15 @@ async function main(): Promise<void> {
 
   log.info({ group: GROUP, consumer: CONSUMER, batchSize: BATCH_SIZE }, 'worker-diag-flush ready');
 
-  let nextReclaimAt = 0;
-  while (!stopped) {
-    loopProgress.markProgress();
-    try {
-      if (Date.now() >= nextReclaimAt) {
-        nextReclaimAt = Date.now() + RECLAIM_INTERVAL_MS;
-        const reclaimed = await reclaimPendingEntries({
-          sql,
-          redis,
-          group: GROUP,
-          stream: DIAG_STREAM_KEY,
-          consumer: CONSUMER,
-          minIdleMs: RECLAIM_MIN_IDLE_MS,
-          batchSize: BATCH_SIZE,
-        });
-        if (reclaimed > 0) log.info({ reclaimed }, 'flushed reclaimed diag entries');
-      }
-      const res = (await redis.xreadgroup(
-        'GROUP',
-        GROUP,
-        CONSUMER,
-        'COUNT',
-        BATCH_SIZE,
-        'BLOCK',
-        BLOCK_MS,
-        'STREAMS',
-        DIAG_STREAM_KEY,
-        '>',
-      )) as [string, [string, string[]][]][] | null;
-      if (!res) continue;
-      inflight = (async () => {
-        for (const [, entries] of res) {
-          await flushBatch({ sql, redis, group: GROUP, stream: DIAG_STREAM_KEY, entries });
-        }
-      })();
-      try {
-        await inflight;
-      } finally {
-        inflight = null;
-      }
-    } catch (err) {
-      log.error({ err: (err as Error).message }, 'flush iteration failed');
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-    }
-  }
+  await runFlushLoop({
+    sql,
+    redis,
+    shouldStop: () => stopped,
+    markProgress: loopProgress.markProgress,
+    trackInflight: (flush) => {
+      inflight = flush;
+    },
+  });
 }
 
 function isMainEntrypoint(): boolean {
