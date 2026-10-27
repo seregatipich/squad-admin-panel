@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -548,6 +548,31 @@ describe('local pre-push checklist and git hooks', () => {
       assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
       assert.doesNotMatch(result.stderr, /engines\.node/);
       assert.ok(logLines(fixture.log).includes('declared-node'));
+    });
+
+    describe('the per-host lock file', () => {
+      it('works when the lock file belongs to someone else and is read-only to this user', () => {
+        const fixture = checklistFixture();
+        const lock = path.join(fixture.root, 'foreign.lock');
+        writeFileSync(lock, '');
+        chmodSync(lock, 0o444);
+        const result = runChecklist(fixture, { env: { PREPUSH_LOCK: lock } });
+
+        assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+        assert.doesNotMatch(result.stdout + result.stderr, /Permission denied|Bad file descriptor/);
+      });
+
+      it('runs without the lock, with a warning, when it cannot be opened at all', () => {
+        const fixture = checklistFixture();
+        const lock = path.join(fixture.root, 'no-such-directory/prepush.lock');
+        const result = runChecklist(fixture, { env: { PREPUSH_LOCK: lock } });
+
+        assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+        assert.match(
+          result.stderr,
+          /could not open .*prepush\.lock; running without the per-host lock/,
+        );
+      });
     });
 
     describe('one checklist at a time per host', () => {
