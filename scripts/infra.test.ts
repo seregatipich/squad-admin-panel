@@ -404,6 +404,25 @@ for (const file of COMPOSE_FILES) {
       assert.equal(unset.MATCH_SEED_ONLINE_THRESHOLD, '');
     });
 
+    it('forwards the alert channel settings of worker-log-ingest from the operator environment (#283)', () => {
+      const alertVariables = {
+        ALERT_SMTP_URL: 'smtp://mail.example:587',
+        ALERT_EMAIL_FROM: 'alerts@mail.example',
+        ALERT_EMAIL_TO: 'ops@mail.example',
+        ALERT_VAPID_PUBLIC_KEY: 'fake-vapid-public-0009',
+        ALERT_VAPID_PRIVATE_KEY: 'fake-vapid-private-0010',
+      };
+      const variables = file.includes('stand') ? STAND_VARIABLES : INSTALL_VARIABLES;
+      const forwarded = environmentOf(
+        render(file, { ...variables, ...alertVariables }).services['worker-log-ingest'],
+      );
+      const unset = environmentOf(stackOf(file).services['worker-log-ingest']);
+      for (const [name, value] of Object.entries(alertVariables)) {
+        assert.equal(forwarded[name], value, name);
+        assert.equal(unset[name], '', name);
+      }
+    });
+
     it('reads the host journal through the journal group as a supplementary group only', () => {
       const diagFlush = stackOf(file).services['worker-diag-flush'];
       assert.deepEqual(diagFlush?.group_add, ['998']);
