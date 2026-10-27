@@ -77,12 +77,14 @@ Idempotent: installs the host bridge (`install-host-bridge.sh`), creates `data/`
 
 1. `git fetch origin dev` (offline: the local ref is used).
 2. `biome check apps packages scripts infrastructure/docker/rnsquadjs`.
-3. gitleaks over `origin/dev..HEAD` (if installed).
-4. `turbo run typecheck` for changed packages and their dependents.
-5. `turbo run test` for the changed packages only; in `apps/api` only touched test files run, and a source-only API change is typechecked and left to `ci`.
-6. `pnpm test:scripts`, only when `scripts/` or `.github/` changed.
+3. gitleaks over `origin/dev..HEAD` (the push fails when it is not installed).
+4. `turbo run typecheck` and `turbo run lint:types` for changed packages and their dependents.
+5. `turbo run test` for the changed packages only; in `apps/api` the touched test files run and the service-free half runs in full for any change under `apps/api`.
+6. `pnpm test:scripts`, only when `scripts/`, `infrastructure/` or `.github/` changed.
 
-Suites that need Postgres or Redis (`@squad/api`, `@squad/db`, most workers, `test:scripts`) run against, in order: an exported `DATABASE_URL`; otherwise, with `.env` and the local stack running, `test_prepush_<worktree directory>` created and migrated by `new-test-db.sh` and kept between pushes; otherwise a throwaway database on a native Postgres at `127.0.0.1:5432` accepting the `.env` password. With none, those suites are skipped with a warning. `FULL=1 bash scripts/pre-push-checklist.sh` runs the full gate (full typecheck, `biome check .`, production build unless `SKIP_BUILD=1`, gitleaks, `test:scripts`, `test:cov`, mutation suite) and fails without a database. `PREPUSH_TURBO_CONCURRENCY` (default 2) limits parallel package tests, `VITEST_MAX_FORKS` Vitest workers. Turbo shares one cache between all worktrees of a clone (`TURBO_CACHE_DIR` overrides); `@squad/web` tests never wait for `next build` (the root `test` task in [`turbo.json`](../../turbo.json) depends on `^build` only).
+Before step 1 the checklist puts the Node that `engines.node` declares first on `PATH` and takes a per-host lock (`/tmp/squad-prepush.lock`), so only one checklist runs at a time.
+
+Suites that need Postgres or Redis (`@squad/api`, `@squad/db`, most workers, `test:scripts`) run against, in order: an exported `DATABASE_URL`; otherwise, with `.env` and the local stack running, `test_prepush_<worktree directory>` created and migrated by `new-test-db.sh` and kept between pushes; otherwise a throwaway database on a native Postgres at `127.0.0.1:5432` accepting the `.env` password; without a `.env`, a capped throwaway `pg-prepush-<worktree>` / `rd-prepush-<worktree>` container pair. With none, the push is blocked. `FULL=1 bash scripts/pre-push-checklist.sh` runs the full gate (full typecheck, `biome check .`, production build unless `SKIP_BUILD=1`, gitleaks, `test:scripts`, `test:cov`, mutation suite) and fails without a database. `PREPUSH_TURBO_CONCURRENCY` (default 2) limits parallel package tests, `VITEST_MAX_FORKS` Vitest workers. Turbo shares one cache between all worktrees of a clone (`TURBO_CACHE_DIR` overrides); `@squad/web` tests never wait for `next build` (the root `test` task in [`turbo.json`](../../turbo.json) depends on `^build` only).
 
 ## pnpm overrides and install scripts
 
