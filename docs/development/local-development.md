@@ -80,7 +80,7 @@ Idempotent: installs the host bridge (`install-host-bridge.sh`), creates `data/`
 3. gitleaks over `origin/dev..HEAD` (the push fails when it is not installed).
 4. `turbo run typecheck` and `turbo run lint:types` for changed packages and their dependents.
 5. `turbo run test` for the changed packages only; in `apps/api` the touched test files run and the service-free half runs in full for any change under `apps/api`.
-6. `pnpm test:scripts`, only when `scripts/`, `infrastructure/` or `.github/` changed.
+6. `pnpm test:scripts` when `scripts/`, `infrastructure/` or `.github/` changed; for any other change only the database-free guards `env-docs`, `images` and `toolchain` (about 18 s).
 
 Before step 1 the checklist puts the Node that `engines.node` declares first on `PATH` and takes a per-host lock (`/tmp/squad-prepush.lock`), so only one checklist runs at a time.
 

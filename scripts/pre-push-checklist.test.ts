@@ -25,6 +25,13 @@ import {
   temporaryRoot,
 } from './test-helpers/ops.ts';
 
+/** The database-free suites the checklist runs for a diff that does not touch scripts/, infrastructure/ or .github/. */
+const TREE_WIDE_GUARDS = [
+  'scripts/env-docs.test.ts',
+  'scripts/images.test.ts',
+  'scripts/toolchain.test.ts',
+];
+
 describe('local pre-push checklist and git hooks', () => {
   // The checklist probes an exported DATABASE_URL before trusting it, so the
   // URLs handed to it must name something that accepts connections.
@@ -378,6 +385,7 @@ describe('local pre-push checklist and git hooks', () => {
       'docker|ps',
       `new-test-db|${slug}`,
       'pnpm|turbo|run|test|--concurrency=2|--filter=@fixture/db-worker',
+      `pnpm|exec|tsx|--test|${TREE_WIDE_GUARDS.join('|')}`,
     ]);
     assert.deepEqual(logLines(fixture.dbEnvLog), ['postgres://worktree-db|postgres://worktree-db']);
   });
@@ -708,7 +716,7 @@ describe('local pre-push checklist and git hooks', () => {
     });
   });
 
-  it('runs test:scripts only when scripts/, infrastructure/ or .github/ changed', () => {
+  it('runs test:scripts only when scripts/, infrastructure/ or .github/ changed, and the tree-wide guards otherwise', () => {
     const untouched = checklistFixture(FIXTURE_PACKAGES);
     const packagesOnly = runChecklist(untouched, {
       packages: [PLAIN_PACKAGE],
@@ -716,10 +724,12 @@ describe('local pre-push checklist and git hooks', () => {
     });
     assert.equal(packagesOnly.status, 0, `${packagesOnly.stdout}\n${packagesOnly.stderr}`);
     assert.equal(logLines(untouched.log).includes('pnpm|test:scripts'), false);
-    assert.match(
-      packagesOnly.stdout,
-      /operations and verification script tests — skipped \(scripts\/, infrastructure\/ and \.github\/ unchanged\)/,
+    assert.ok(
+      logLines(untouched.log).includes(`pnpm|exec|tsx|--test|${TREE_WIDE_GUARDS.join('|')}`),
+      'an app-code-only diff must run the three tree-wide guard suites',
     );
+    assert.match(packagesOnly.stdout, /✓ tree-wide script guards/);
+    assert.doesNotMatch(packagesOnly.stdout, /operations and verification script tests/);
 
     const workflowChanged = checklistFixture(FIXTURE_PACKAGES);
     const workflowOnly = runChecklist(workflowChanged, {
@@ -734,6 +744,49 @@ describe('local pre-push checklist and git hooks', () => {
       workflowOnly.stdout,
       /typecheck — skipped \(no package changed since origin\/dev\)/,
     );
+    assert.doesNotMatch(workflowOnly.stdout, /tree-wide script guards/);
+  });
+
+  it('runs the tree-wide guards for an app-only diff with no database, and blocks the push when one fails', () => {
+    const passing = checklistFixture(FIXTURE_PACKAGES);
+    const passed = runChecklist(passing, {
+      changed: ['apps/web/src/lib/api.ts'],
+      env: { DATABASE_URL: '', TEST_DATABASE_URL: '' },
+    });
+    assert.equal(passed.status, 0, `${passed.stdout}\n${passed.stderr}`);
+    assert.ok(
+      checklistCommands(passing).includes(`pnpm|exec|tsx|--test|${TREE_WIDE_GUARDS.join('|')}`),
+    );
+
+    const failing = checklistFixture(FIXTURE_PACKAGES);
+    const failed = runChecklist(failing, {
+      changed: ['apps/web/src/lib/api.ts'],
+      env: { FAKE_FAIL_ON: 'exec tsx --test' },
+    });
+    assert.equal(failed.status, 1, `${failed.stdout}\n${failed.stderr}`);
+    assert.match(failed.stdout, /tree-wide script guards FAILED/);
+  });
+
+  it('only fetches, lints and scans, without the guards, when nothing changed', () => {
+    const fixture = checklistFixture(FIXTURE_PACKAGES);
+    const result = runChecklist(fixture, { changed: [] });
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    assert.doesNotMatch(result.stdout, /tree-wide script guards/);
+    assert.equal(
+      checklistCommands(fixture).some((line) => line.includes('env-docs.test.ts')),
+      false,
+    );
+  });
+
+  it('names, in the tree-wide guard step, suites that exist', () => {
+    const script = readFileSync(
+      path.join(REPOSITORY_ROOT, 'scripts/pre-push-checklist.sh'),
+      'utf8',
+    );
+    for (const suite of TREE_WIDE_GUARDS) {
+      assert.ok(script.includes(suite), `${suite} must be listed in pre-push-checklist.sh`);
+      assert.doesNotThrow(() => readFileSync(path.join(REPOSITORY_ROOT, suite)), suite);
+    }
   });
 
   it('blocks the push when a changed package fails its tests', () => {
