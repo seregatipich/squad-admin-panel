@@ -28,6 +28,7 @@
     "db:migrate": "pnpm --filter @squad/db migrate",
     "db:dossier-reconcile": "pnpm --filter @squad/db dossier:reconcile",
     "db:combat-bleed-out-weapons": "pnpm --filter @squad/db combat:bleed-out-weapons",
+    "db:combat-non-vehicle-pawns": "pnpm --filter @squad/db combat:non-vehicle-pawns",
     "db:server-daily-teamkills": "pnpm --filter @squad/db server-daily:teamkills",
     "db:seed-demo": "pnpm --filter @squad/db seed:demo",
     "db:studio": "pnpm --filter @squad/db studio",
