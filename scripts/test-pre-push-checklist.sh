@@ -186,7 +186,11 @@ DB_LISTENER=$!
 for _ in $(seq 1 50); do [ -s "$PORT_FILE" ] && break; sleep 0.1; done
 DB_URL="postgres://admin@127.0.0.1:$(cat "$PORT_FILE")/merge-base-test"
 
+# A lock of its own: the host-wide default is held by the checklist of the push
+# that runs this test (a deadlock until its 30-min wait gives up), and in CI it
+# can be a file another user created.
 out=$(PATH="$SHIMS:$PATH" PNPM_LOG="$PNPM_LOG" FULL='' \
+  PREPUSH_LOCK="$TMP/prepush.lock" PREPUSH_LOCK_HELD='' \
   DATABASE_URL="$DB_URL" TEST_DATABASE_URL="$DB_URL" \
   bash scripts/pre-push-checklist.sh 2>&1)
 rc=$?
