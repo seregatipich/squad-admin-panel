@@ -283,18 +283,19 @@ describe('GET /api/v1/audit/verify-chain', () => {
       async (tx) => {
         await tx.execute(sql`LOCK TABLE audit_log IN ACCESS EXCLUSIVE MODE`);
       },
-      async () => {
-        const pending = h.app.inject({
+      () =>
+        h.app.inject({
           method: 'GET',
           url: '/api/v1/audit/verify-chain',
           headers: { cookie },
-        });
+        }),
+      1,
+      async () => {
+        // The lock expired mid-run and another verification now holds it.
         await vi.waitFor(async () =>
           expect(await h.redis.get(AUDIT_VERIFY_LOCK_KEY)).not.toBeNull(),
         );
-        // The lock expired mid-run and another verification now holds it.
         await h.redis.set(AUDIT_VERIFY_LOCK_KEY, 'other-run', 'PX', 60_000);
-        return pending;
       },
     );
 

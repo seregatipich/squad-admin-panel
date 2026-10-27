@@ -56,7 +56,7 @@ export async function enforceOnNewEvent(
   const failed = (what: string) => (err: Error) => log.error({ err: err.message }, what);
 
   if (event.type === 'ban.observed') {
-    track(
+    void track(
       handleBanObserved(db, { serverId, event }).catch(failed('ban observation handling failed')),
     );
     return;

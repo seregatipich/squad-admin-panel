@@ -77,11 +77,12 @@ export async function raceAgainstOpenTransaction<T>(
   mutate: (tx: Transaction) => Promise<void>,
   request: () => Promise<T>,
   minBlocked = 1,
+  beforeRelease: () => Promise<void> = async () => {},
 ): Promise<T> {
   const client = postgres(databaseUrl, { max: 2, onnotice: () => undefined });
   const db = drizzle(client, { schema }) as unknown as DatabaseClient;
   try {
-    return await raceWith(db, mutate, request, minBlocked);
+    return await raceWith(db, mutate, request, minBlocked, beforeRelease);
   } finally {
     await client.end();
   }
@@ -92,6 +93,7 @@ async function raceWith<T>(
   mutate: (tx: Transaction) => Promise<void>,
   request: () => Promise<T>,
   minBlocked: number,
+  beforeRelease: () => Promise<void> = async () => {},
 ): Promise<T> {
   let release: () => void = () => {};
   const released = new Promise<void>((resolve) => {
@@ -114,6 +116,11 @@ async function raceWith<T>(
     await waitForBlockedBackend(db, 3000, minBlocked);
   } catch (err) {
     blockError = err;
+  }
+  try {
+    await beforeRelease();
+  } catch (err) {
+    blockError ??= err;
   }
   release();
   await transaction;
