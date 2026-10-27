@@ -5,36 +5,15 @@ pre-commit:
       run: bash scripts/git-guard.sh check-commit
     biome-check:
       glob: "*.{ts,tsx,js,jsx,json,css}"
-      # drizzle-kit writes the snapshots in its own JSON layout, and biome.json
-      # ignores the directory for `biome check .`; staged paths bypass that.
-      exclude: "packages/db/drizzle/**"
-      run: pnpm exec biome check --error-on-warnings --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+      # Hook bodies live in scripts/hooks/: lefthook 2.x passes a multi-line
+      # run: to sh -c as one argument, and a {staged_files} expansion can exceed
+      # the command-line limit; both break on Windows (#151).
+      run: bash scripts/hooks/biome-staged.sh
     go-fmt:
-      # `gofmt -l` lists unformatted files but exits 0 either way, so the list
-      # itself must fail the hook. The bridge only builds for Linux, so vet
-      # targets linux/amd64 like its build script; a plain `go vet` fails on
-      # macOS for the Linux-only syscalls.
       glob: "apps/bridge/**/*.go"
-      run: |
-        if ! command -v go >/dev/null 2>&1; then
-          echo "[go-fmt] skipping gofmt and go vet: go is not on PATH (the ci go job still runs them)"
-          exit 0
-        fi
-        cd apps/bridge || exit 1
-        unformatted="$(gofmt -l -s .)"
-        if [ -n "$unformatted" ]; then
-          echo "[go-fmt] not gofmt -s formatted (fix with: gofmt -w -s apps/bridge):"
-          echo "$unformatted"
-          exit 1
-        fi
-        GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go vet ./...
+      run: bash scripts/hooks/go-fmt.sh
     gitleaks:
-      run: |
-        if ! command -v gitleaks >/dev/null 2>&1; then
-          echo "[gitleaks] skipping the staged secret scan: gitleaks is not installed"
-          exit 0
-        fi
-        gitleaks protect --staged --config .github/gitleaks.toml --no-banner --redact
+      run: bash scripts/hooks/gitleaks-staged.sh
 
 pre-push:
   parallel: false

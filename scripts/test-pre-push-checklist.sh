@@ -208,11 +208,7 @@ else
 fi
 
 # --- Test D: pre-commit blocks a staged secret ---------------------------
-protect_cmd=$(grep -o 'gitleaks protect .*' "$REPO_ROOT/lefthook.yml")
-if [ -z "$protect_cmd" ]; then
-  echo "test-pre-push-checklist: could not extract a 'gitleaks protect ...' invocation from lefthook.yml" >&2
-  exit 1
-fi
+protect_cmd="bash $REPO_ROOT/scripts/hooks/gitleaks-staged.sh"
 PC_REPO="$TMP/pre-commit"
 git init -q "$PC_REPO"
 cd "$PC_REPO" || exit 1
