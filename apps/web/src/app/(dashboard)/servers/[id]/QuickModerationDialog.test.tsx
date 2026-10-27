@@ -316,11 +316,12 @@ describe('QuickModerationDialog layout and templates', () => {
     );
   });
 
-  it('leaves {server} as written when the server name is unknown', async () => {
+  it('does not offer a {server} template when the server name is unknown', async () => {
     stubTemplates();
     renderWithServerName(undefined);
-    fireEvent.click(await screen.findByRole('button', { name: /правила/i }));
-    expect((screen.getByLabelText(/причина/i) as HTMLTextAreaElement).value).toContain('{server}');
+    await screen.findByLabelText(/причина/i);
+    expect(await screen.findByText(/ни один из шаблонов не подходит/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /правила/i })).not.toBeInTheDocument();
   });
 
   it('opens the ban form wide and keeps warn and kick compact', async () => {

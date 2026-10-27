@@ -5,6 +5,7 @@ import {
   CATEGORY_LABELS,
   type MessageTemplate,
   pickableTemplates,
+  resolvableTemplates,
   substituteTokens,
   type TokenContext,
 } from '@/lib/messageTemplates';
@@ -16,7 +17,12 @@ import {
  * Нажатие на шаблон подставляет его текст в поле сообщения и ничего не отправляет — это
  * сказано подписью над списком.
  *
- * @param context Значения подстановок (`{player}` и прочие) для предпросмотра.
+ * Предлагаются только шаблоны, подстановки которых `context` может заполнить: иначе `{player}`
+ * или `{server}` ушёл бы в отправляемый текст как есть. Если включённые шаблоны есть, но ни
+ * один не подходит, список объясняет причину вместо общего «нет шаблонов».
+ *
+ * @param templates Все шаблоны; отбор по `is_enabled` и по `context` делает сам список.
+ * @param context Значения подстановок (`{player}` и прочие) для предпросмотра и отправки.
  * @param onSelect Получает текст шаблона с уже выполненными подстановками.
  * @param emptyLabel Что показать, когда включённых шаблонов нет.
  */
@@ -31,7 +37,8 @@ export function TemplatePicker({
   onSelect: (text: string) => void;
   emptyLabel?: string;
 }) {
-  const pickable = useMemo(() => pickableTemplates(templates), [templates]);
+  const enabled = useMemo(() => pickableTemplates(templates), [templates]);
+  const pickable = useMemo(() => resolvableTemplates(enabled, context), [enabled, context]);
   const [query, setQuery] = useState('');
   const hintId = useId();
 
@@ -46,8 +53,16 @@ export function TemplatePicker({
     );
   }, [pickable, query]);
 
-  if (pickable.length === 0) {
+  if (enabled.length === 0) {
     return <p className="text-xs text-ink-3">{emptyLabel}</p>;
+  }
+  if (pickable.length === 0) {
+    return (
+      <p className="text-xs text-ink-3">
+        Ни один из шаблонов не подходит: в них есть подстановки, которых здесь нет ({'{player}'} —
+        имя игрока, {'{server}'} — название сервера).
+      </p>
+    );
   }
 
   return (

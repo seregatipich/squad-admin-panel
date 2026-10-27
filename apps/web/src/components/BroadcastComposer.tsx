@@ -11,12 +11,7 @@ import {
 } from '@/components/ui';
 import { ApiError, apiSend } from '@/lib/api';
 import { describeApiError } from '@/lib/api-error-text';
-import {
-  type MessageTemplate,
-  pickableTemplates,
-  resolvableTemplates,
-  toSingleLine,
-} from '@/lib/messageTemplates';
+import { type MessageTemplate, pickableTemplates, toSingleLine } from '@/lib/messageTemplates';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { TemplatePicker } from './TemplatePicker';
 
@@ -40,7 +35,8 @@ const SEND_ERROR_MESSAGES: Record<string, string> = {
  * Composer for the server-wide in-game announcement.
  *
  * `serverName` fills the `{server}` template token; templates addressed to a single
- * player (`{player}`) are not offered because a broadcast has no recipient to name.
+ * player (`{player}`) are not offered because a broadcast has no recipient to name. When
+ * every enabled template is addressed to a player, the template list says so.
  */
 export const BroadcastComposer = memo(function BroadcastComposer({
   serverId,
@@ -65,7 +61,6 @@ export const BroadcastComposer = memo(function BroadcastComposer({
 
   const trimmed = message.trim();
   const tooShort = trimmed.length < BROADCAST_MIN;
-  const broadcastTemplates = resolvableTemplates(templates, { server: serverName });
 
   async function handleSend() {
     if (tooShort || busy) return;
@@ -98,7 +93,7 @@ export const BroadcastComposer = memo(function BroadcastComposer({
       <CardHeader
         title="Объявление всем игрокам"
         actions={
-          pickableTemplates(broadcastTemplates).length > 0 ? (
+          pickableTemplates(templates).length > 0 ? (
             <Button variant="plain" size="sm" onClick={() => setShowTemplates((v) => !v)}>
               {showTemplates ? 'Скрыть шаблоны' : 'Шаблоны'}
             </Button>
@@ -108,7 +103,7 @@ export const BroadcastComposer = memo(function BroadcastComposer({
       <CardBody className="space-y-3">
         {showTemplates ? (
           <TemplatePicker
-            templates={broadcastTemplates}
+            templates={templates}
             context={{ server: serverName }}
             onSelect={(text) => {
               setMessage(toSingleLine(text).slice(0, BROADCAST_MAX));

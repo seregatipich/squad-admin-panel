@@ -211,9 +211,22 @@ describe('BroadcastComposer', () => {
   );
 
   it(
-    'hides the templates button when every template is player-addressed',
+    'explains why no template fits when every template is player-addressed',
     async () => {
       vi.stubGlobal('fetch', mockFetch({ templates: PLAYER_ONLY_TEMPLATES }));
+      render(<BroadcastComposer serverId="srv-1" serverName="Alpha" canChat={true} />);
+      fireEvent.click(await screen.findByRole('button', { name: /шаблоны/i }));
+
+      expect(await screen.findByText(/ни один из шаблонов не подходит/i)).toBeInTheDocument();
+      expect(screen.queryByText('Нет доступных шаблонов.')).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'shows no templates button when no template is enabled',
+    async () => {
+      vi.stubGlobal('fetch', mockFetch({ templates: [] }));
       render(<BroadcastComposer serverId="srv-1" serverName="Alpha" canChat={true} />);
       await screen.findByPlaceholderText(/текст объявления/i);
       expect(screen.queryByRole('button', { name: /шаблоны/i })).not.toBeInTheDocument();
