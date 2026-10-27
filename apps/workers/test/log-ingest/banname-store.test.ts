@@ -230,7 +230,7 @@ describeIfDb('handleBannedNameEvent', () => {
     const rconCalls = rconXaddCalls(redis);
     expect(rconCalls).toHaveLength(1);
     const xaddCall = rconCalls[0];
-    const requestJson = xaddCall![xaddCall!.length - 1] as string;
+    const requestJson = xaddCall![xaddCall!.indexOf('request') + 1] as string;
     const parsed = rconCommandRequestSchema.parse(JSON.parse(requestJson));
     expect(parsed.command).toBe('AdminKick');
     expect(parsed.args[0]).toBe('a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1');
@@ -251,7 +251,7 @@ describeIfDb('handleBannedNameEvent', () => {
     );
 
     const xaddCall = rconXaddCalls(redis)[0];
-    const requestJson = xaddCall![xaddCall!.length - 1] as string;
+    const requestJson = xaddCall![xaddCall!.indexOf('request') + 1] as string;
     const parsed = rconCommandRequestSchema.parse(JSON.parse(requestJson));
     expect(parsed.args[0]).toBe('76561198990000002');
   });

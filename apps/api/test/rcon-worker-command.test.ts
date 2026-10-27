@@ -72,6 +72,8 @@ describe('sendRconCommandViaWorker', () => {
       expect.stringContaining('"command":"AdminReloadServerConfig"'),
       'deadline_at',
       expect.any(String),
+      'source',
+      'api',
     );
     expect(result).toMatchObject({
       attempted: true,

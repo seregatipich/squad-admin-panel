@@ -100,6 +100,8 @@ describeIfDb('handleVipExpiryWarnConnect', () => {
       expect.anything(),
       expect.anything(),
       expect.stringContaining('VIP истекает через 3 дн.'),
+      'source',
+      expect.any(String),
     );
     const rows = await pendingRows(playerId);
     expect(rows).toHaveLength(1);
@@ -207,6 +209,8 @@ describeIfDb('handleVipExpiryWarnConnect', () => {
       expect.anything(),
       expect.anything(),
       expect.stringContaining(PLAYER_EOS),
+      'source',
+      expect.any(String),
     );
 
     // Reset the queue and warn again without an EOS id: falls back to SteamID64.
@@ -224,6 +228,8 @@ describeIfDb('handleVipExpiryWarnConnect', () => {
       expect.anything(),
       expect.anything(),
       expect.stringContaining(PLAYER_STEAM),
+      'source',
+      expect.any(String),
     );
   });
 
