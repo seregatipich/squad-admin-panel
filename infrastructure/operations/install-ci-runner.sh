@@ -38,10 +38,12 @@
 #
 # The stand owner's own sessions (agent sessions and the tests they run in
 # worktrees) are the other large memory user and had no limit: the script caps
-# the owner's user-<uid>.slice at OWNER_MEMORY_MAX (default 6G, reclaim from
-# OWNER_MEMORY_HIGH, default 5500M) with at most OWNER_SWAP_MAX (default 1G)
+# the owner's user-<uid>.slice at OWNER_MEMORY_MAX (default 8G, reclaim from
+# OWNER_MEMORY_HIGH, default 7G) with at most OWNER_SWAP_MAX (default 2G)
 # of swap, so a runaway session is OOM-killed inside its own slice instead of
-# pushing the host into swap thrash.
+# pushing the host into swap thrash. 5500M/6G/1G (2026-10-25) kept parallel
+# agent sessions stalled on reclaim a quarter of the time while the host still
+# had 3 GB available (2026-10-27).
 set -euo pipefail
 
 REPO="${RUNNER_REPO:-seregatipich/squad-admin-panel}"
@@ -52,9 +54,9 @@ CPU_QUOTA="${RUNNER_CPU_QUOTA:-500%}"
 MEMORY_HIGH="${RUNNER_MEMORY_HIGH:-5G}"
 MEMORY_MAX="${RUNNER_MEMORY_MAX:-7G}"
 MEMORY_LOW="${RUNNER_MEMORY_LOW:-1G}"
-OWNER_MEMORY_HIGH="${OWNER_MEMORY_HIGH:-5500M}"
-OWNER_MEMORY_MAX="${OWNER_MEMORY_MAX:-6G}"
-OWNER_SWAP_MAX="${OWNER_SWAP_MAX:-1G}"
+OWNER_MEMORY_HIGH="${OWNER_MEMORY_HIGH:-7G}"
+OWNER_MEMORY_MAX="${OWNER_MEMORY_MAX:-8G}"
+OWNER_SWAP_MAX="${OWNER_SWAP_MAX:-2G}"
 CI_USER=gha-ci
 
 fatal() {
