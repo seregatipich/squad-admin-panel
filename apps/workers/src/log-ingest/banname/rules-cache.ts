@@ -18,7 +18,7 @@ const DEFAULT_TTL_MS = 30_000;
  * never polls the database.
  */
 export class BannedNameRuleCache {
-  private compiled: CompiledBannedNameRuleSet = { exact: [], substring: [], regex: [] };
+  private compiled: CompiledBannedNameRuleSet = [];
   private loadedAt = 0;
   private loading: Promise<void> | null = null;
 

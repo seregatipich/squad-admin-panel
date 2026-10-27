@@ -1,11 +1,11 @@
-import { bannedNameRules, type DatabaseClient, moderationActions, players } from '@squad/db';
+import { bannedNameRules, type DatabaseClient, moderationActions } from '@squad/db';
 import {
   type BannedNameAction,
   type BannedNameMatchType,
   buildBannedNameKickMessage,
 } from '@squad/shared-config/banned-names';
 import type { EventEnvelope } from '@squad/shared-types';
-import { eq, or, type SQL, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { v7 as uuidv7 } from 'uuid';
 import {
@@ -16,6 +16,7 @@ import {
   releaseKickCount,
 } from '../kick-enforcement.js';
 import { createPlayerWithHistory } from '../player-identity/create-player.js';
+import { resolveByIdentity } from '../player-identity/resolve.js';
 import type { BannedNameRuleCache } from './rules-cache.js';
 
 export { buildBannedNameKickMessage };
@@ -48,22 +49,6 @@ interface BannedNameEventPayload {
   steam_id64: string;
   eos_id: string | null;
   name: string;
-}
-
-async function resolveByIdentity(
-  db: DatabaseClient,
-  identity: { eosId: string | null; steamId64: string | null },
-): Promise<{ id: string } | null> {
-  const filters: SQL[] = [];
-  if (identity.eosId) filters.push(eq(players.eosId, identity.eosId));
-  if (identity.steamId64) filters.push(eq(players.steamId64, BigInt(identity.steamId64)));
-  if (filters.length === 0) return null;
-  const rows = await db
-    .select({ id: players.id })
-    .from(players)
-    .where(filters.length === 1 ? filters[0] : or(...filters))
-    .limit(1);
-  return rows[0] ?? null;
 }
 
 async function createPlayer(

@@ -374,7 +374,11 @@ const REGEX_CACHE_LIMIT = 512;
  */
 const compiledRegexCache = new Map<string, RegExp | null>();
 
-function compileBannedNameRegex(pattern: string): RegExp | null {
+/**
+ * {@link createBannedNameRegex} memoised by pattern, so matching a nickname against a rule does
+ * not re-run the safety check on every call.
+ */
+export function compileBannedNameRegex(pattern: string): RegExp | null {
   const cached = compiledRegexCache.get(pattern);
   if (cached !== undefined) return cached;
   const compiled = createBannedNameRegex(pattern);
@@ -384,16 +388,29 @@ function compileBannedNameRegex(pattern: string): RegExp | null {
 }
 
 /**
+ * The pattern a stored rule is matched with: trimmed, and `null` when that leaves it empty or
+ * longer than {@link BANNED_NAME_PATTERN_MAX}. The API refuses such patterns on write; a row
+ * written around it must not match differently in the API check and in log-ingest enforcement.
+ */
+export function normalizeBannedNamePattern(pattern: string): string | null {
+  const trimmed = pattern.trim();
+  if (trimmed.length === 0 || trimmed.length > BANNED_NAME_PATTERN_MAX) return null;
+  return trimmed;
+}
+
+/**
  * Whether one rule matches `nickname`: `exact` and `substring` compare {@link foldBannedNameText}
- * keys, `regex` runs {@link createBannedNameRegex} against the raw nickname. An empty, unsafe or
- * invalid pattern never matches.
+ * keys, `regex` runs {@link createBannedNameRegex} against the raw nickname. The pattern is first
+ * normalised by {@link normalizeBannedNamePattern}; an empty, over-long, unsafe or invalid pattern
+ * never matches.
  */
 export function matchBannedName(
-  pattern: string,
+  rawPattern: string,
   matchType: BannedNameMatchType,
   nickname: string,
 ): boolean {
-  if (pattern.length === 0) return false;
+  const pattern = normalizeBannedNamePattern(rawPattern);
+  if (pattern === null) return false;
   if (matchType === 'exact') {
     return foldBannedNameText(nickname) === foldBannedNameText(pattern);
   }

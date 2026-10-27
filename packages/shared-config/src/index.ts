@@ -21,6 +21,7 @@ export * from './message-tokens.js';
 export * from './metrics-pack.js';
 export * from './outbound-url.js';
 export * from './permissions.js';
+export * from './pg-errors.js';
 export * from './player-name.js';
 export * from './rcon-host.js';
 export * from './rnsquadjs.js';
