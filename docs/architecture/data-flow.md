@@ -130,7 +130,7 @@ Producers (status reconciler on edge transitions every 4 s, bridge heartbeat on 
 
 ## Depot progress
 
-`POST /api/v1/depot/update` runs `bridge.depot_update` on a dedicated bridge connection and `XADD`s each stdout/stderr frame to `depot:progress`; `WS /api/v1/depot/progress/ws` replays the last 500 and tails. The lock `depot:updating` ([`depot-lock.ts`](../../apps/api/src/lib/depot-lock.ts)) holds a per-run token, is renewed every minute and is released by compare-and-delete. Of the `server_ids` in a fleet update only `running`/`starting` servers are stopped and restarted; the rest return as `servers_skipped`.
+`POST /api/v1/depot/update` runs `bridge.depot_update` on a dedicated bridge connection and `XADD`s each stdout/stderr frame to `depot:progress`; `WS /api/v1/depot/progress/ws` replays the last 500 and tails. The lock `depot:updating` ([`depot-lock.ts`](../../apps/api/src/lib/depot-lock.ts)) holds a per-run token, is renewed every minute and is released by compare-and-delete. A renewal that finds the key gone or held by another run aborts the lock's `lost` signal, and the update route closes its dedicated bridge client, which stops the running SteamCMD call. Of the `server_ids` in a fleet update only `running`/`starting` servers are stopped and restarted; the rest return as `servers_skipped`.
 
 ## RCON polling
 

@@ -261,7 +261,14 @@ const archiveRoutes: FastifyPluginAsync = async (app) => {
       // The archived server's ports may have been reused since it was deleted
       // (archived rows are excluded from this very check), so re-check them
       // exactly like POST /api/v1/servers does.
-      if (await hasContainerPortConflict(app.db, restoredPorts)) {
+      if (
+        await hasContainerPortConflict(app.db, {
+          game_port: gamePort,
+          query_port: queryPort,
+          beacon_port: beaconPort,
+          rcon_port: rconPort,
+        })
+      ) {
         reply.code(409);
         return {
           error: 'port_conflict',
