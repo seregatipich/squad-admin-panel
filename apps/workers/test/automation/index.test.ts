@@ -30,11 +30,18 @@ vi.mock('../../src/automation/rules/runtime.js', () => ({
 const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), fatal: vi.fn(), debug: vi.fn() };
 
 /** Imports the entry, runs `setup` with fake resources and returns the plan it built. */
-async function buildPlan(): Promise<{ plan: WorkerPlan; spec: WorkerSpec }> {
+async function buildPlan(): Promise<{
+  plan: WorkerPlan;
+  spec: WorkerSpec;
+  redis: { marker: string; duplicate: ReturnType<typeof vi.fn> };
+  consumerRedis: { marker: string; on: ReturnType<typeof vi.fn>; quit: ReturnType<typeof vi.fn> };
+}> {
   await import('../../src/automation/index.js');
   const spec = vi.mocked(runWorker).mock.calls.at(-1)?.[0] as WorkerSpec;
-  const ctx = { log, db: {}, redis: { marker: 'redis' } } as unknown as WorkerContext;
-  return { plan: spec.setup(ctx), spec };
+  const consumerRedis = { marker: 'consumer', on: vi.fn(), quit: vi.fn().mockResolvedValue('OK') };
+  const redis = { marker: 'redis', duplicate: vi.fn(() => consumerRedis) };
+  const ctx = { log, db: {}, redis } as unknown as WorkerContext;
+  return { plan: spec.setup(ctx), spec, redis, consumerRedis };
 }
 
 /** Starts the dispatch loop and returns the options it was started with. */
@@ -80,6 +87,18 @@ describe('automation index', () => {
     expect(opts.onIteration).toBe(markProgress);
   });
 
+  it('reads the stream on a connection of its own and closes it at shutdown', async () => {
+    const { plan, redis, consumerRedis } = await buildPlan();
+
+    const { opts } = startLoop(plan);
+
+    expect(opts.redis).toBe(consumerRedis);
+    expect(opts.redis).not.toBe(redis);
+    expect(consumerRedis.quit).not.toHaveBeenCalled();
+    await plan.cleanup?.();
+    expect(consumerRedis.quit).toHaveBeenCalledTimes(1);
+  });
+
   it('hands each envelope to the rule engine', async () => {
     const { plan } = await buildPlan();
     const { opts } = startLoop(plan);
@@ -88,7 +107,7 @@ describe('automation index', () => {
     await expect(opts.onEnvelope(envelope)).resolves.toBeUndefined();
 
     expect(processAutomationEnvelope).toHaveBeenCalledWith(
-      expect.objectContaining({ redis: { marker: 'redis' } }),
+      expect.objectContaining({ redis: expect.objectContaining({ marker: 'redis' }) }),
       envelope,
     );
   });
