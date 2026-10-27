@@ -74,6 +74,14 @@ describe('ensure-builder.sh', () => {
     assert.match(create ?? '', /memory=3g,memory-swap=3g,cpu-period=100000,cpu-quota=200000/u);
   });
 
+  it('keeps a layer cache of gigabytes: gckeepstorage carries a unit, a bare number is bytes', () => {
+    const config = readFileSync(
+      path.join(REPOSITORY_ROOT, 'infrastructure/docker/buildkitd.toml'),
+      'utf8',
+    );
+    assert.match(config, /^\s*gckeepstorage = "\d+GB"$/mu);
+  });
+
   it('fails when the builder cannot be created', () => {
     const { root, script } = copyScript('infrastructure/operations/ensure-builder.sh');
     mkdirSync(path.join(root, 'infrastructure/docker'), { recursive: true });

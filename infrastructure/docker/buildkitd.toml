@@ -5,5 +5,7 @@
 [worker.oci]
   max-parallelism = 3
   gc = true
-  # MiB; runner-maintenance.sh only trims the default builder's cache.
-  gckeepstorage = 30000
+  # A bare number is bytes: 30000 reserved 29 KiB, so every build wiped the cache
+  # and each deploy ran cold. runner-maintenance.sh only trims the default
+  # builder's cache.
+  gckeepstorage = "30GB"
