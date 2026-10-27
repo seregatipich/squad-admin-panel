@@ -22,7 +22,7 @@ function harness() {
   return { ingestor, combat, vehicle };
 }
 
-const POSSESS_VEHICLE = `[2026.07.05-12.19.00:000][390]LogSquad: OnPossess(): PC=AttackerAlice (Online IDs: EOS: ${ALICE_EOS} steam: ${ALICE_STEAM}) Pawn=BP_BRDM2_Woodland_C_2147481000`;
+const POSSESS_VEHICLE = `[2026.07.05-12.19.00:000][390]LogSquad: OnPossess(): PC=AttackerAlice (Online IDs: EOS: ${ALICE_EOS} steam: ${ALICE_STEAM}) Pawn=BP_BTR80_RUS_C_2147481000`;
 const UNPOSSESS = `[2026.07.05-12.19.20:000][392]LogSquad: OnUnPossess(): PC=AttackerAlice (Online IDs: EOS: ${ALICE_EOS} steam: ${ALICE_STEAM})`;
 const TURRET_KILL = `[2026.07.05-12.20.00:000][400]LogSquadTrace: [DedicatedServer]ASQSoldier::Die(): Player:VictimBob KillingDamage=-100.000000 from AttackerAlice (Online IDs: EOS: ${ALICE_EOS} steam: ${ALICE_STEAM}) caused by BP_BRDM2_Coax_C`;
 const VEHICLE_KILL = `[2026.07.05-12.20.05:000][405]LogSquadTrace: [DedicatedServer]TraceAndMessageClient(): BP_T72B3_C_2147480000: 2500.00 damage taken by causer BP_Projectile_HEAT_C_2147480001 instigator (Online Ids: AttackerAlice) EOS: ${ALICE_EOS} steam: ${ALICE_STEAM} health remaining -50.00`;
@@ -35,7 +35,7 @@ describe('LogIngestor vehicle wiring', () => {
     ingestor.ingest(TURRET_KILL);
     expect(combat).toHaveLength(1);
     expect(combat[0]!.kind).toBe('combat_death');
-    expect(combat[0]!.attackerVehicle).toBe('BP_BRDM2_Woodland');
+    expect(combat[0]!.attackerVehicle).toBe('BP_BTR80_RUS');
   });
 
   it('clears attacker_vehicle once the attacker dismounts (unpossess)', () => {
@@ -76,7 +76,7 @@ describe('LogIngestor vehicle wiring', () => {
     expect(vehicle[0]!.serverId).toBe(SERVER_ID);
     expect(vehicle[0]!.victimVehicle).toBe('BP_T72B3');
     expect(vehicle[0]!.attacker?.eosId).toBe(ALICE_EOS);
-    expect(vehicle[0]!.attackerVehicle).toBe('BP_BRDM2_Woodland');
+    expect(vehicle[0]!.attackerVehicle).toBe('BP_BTR80_RUS');
   });
 
   it('emits a destroyed vehicle with no attacker when fire or a collision finished it', () => {

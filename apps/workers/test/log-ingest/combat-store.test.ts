@@ -435,6 +435,33 @@ describeIfDb('handleCombat dossier aggregation (DOSSIER-2)', () => {
     expect(death?.attackerVehicle).toBe('BP_BTR80_RUS_Desert');
   });
 
+  it('keeps a pawn that is not a vehicle in the payload, never as the attacker vehicle (#288)', async () => {
+    const cmd: CombatRecordCommand = {
+      ...command(DEATH_LINE),
+      attackerVehicle: null,
+      attackerPawn: 'BP_PP87Mortar_Baseplate',
+    };
+    await handleCombat(db, makeRedis(), cmd);
+
+    const [death] = await combatEventsOfType('death');
+    expect(death?.attackerVehicle).toBeNull();
+    const [event] = await eventsOfKind('combat_death');
+    expect(event?.payload).toMatchObject({
+      attacker_vehicle: null,
+      attacker_pawn: 'BP_PP87Mortar_Baseplate',
+    });
+    expect(
+      await db.select().from(playerVehicleStats).where(eq(playerVehicleStats.playerId, ALICE_ID)),
+    ).toEqual([]);
+  });
+
+  it('writes no attacker_pawn key when the attacker holds no such pawn', async () => {
+    await handleCombat(db, makeRedis(), command(DEATH_LINE));
+
+    const [event] = await eventsOfKind('combat_death');
+    expect(event?.payload).not.toHaveProperty('attacker_pawn');
+  });
+
   it('records a wound line in combat_events without moving any weapon aggregate', async () => {
     await handleCombat(db, makeRedis(), command(WOUND_LINE));
     const ce = await combatEventsOfType('wound');

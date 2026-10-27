@@ -47,6 +47,7 @@ const VEHICLE_KILL: ParsedVehicleEvent = {
   attacker: { eosId: ALICE_EOS, steamId64: ALICE_STEAM, name: 'AttackerAlice' },
   victimVehicle: 'BP_MBT_ArbitraryUnknownAsset',
   attackerVehicle: null,
+  attackerPawn: null,
   weapon: 'BP_Projectile_HEAT',
   damage: 2500,
 };
@@ -58,6 +59,7 @@ const VEHICLE_ENV_DAMAGE: ParsedVehicleEvent = {
   attacker: null,
   victimVehicle: 'BP_Kraz_6322_Logi',
   attackerVehicle: null,
+  attackerPawn: null,
   weapon: 'BP_FireDamage',
   damage: 80,
 };
@@ -120,6 +122,21 @@ describeIfDb('handleVehicle', () => {
     expect(payload.attacker_vehicle).toBe('BP_BRDM2_Woodland');
     expect(payload.weapon).toBe('BP_Projectile_HEAT');
     expect(rows[0]!.actorId).toBe(ALICE_ID);
+  });
+
+  it('keeps a pawn that is not a vehicle in the payload, never as the attacker vehicle (#288)', async () => {
+    await handleVehicle(db, makeRedis(), {
+      ...command(VEHICLE_KILL),
+      attackerPawn: 'BP_EmplacedDshk_Tripod',
+    });
+
+    const [row] = await eventsOfKind('vehicle_destroyed');
+    expect(row?.payload).toMatchObject({
+      attacker_vehicle: null,
+      attacker_pawn: 'BP_EmplacedDshk_Tripod',
+    });
+    const [combat] = await combatEventsOfType('vehicle_destroyed');
+    expect(combat?.attackerVehicle).toBeNull();
   });
 
   it('writes an unknown asset id without a matching catalog row', async () => {

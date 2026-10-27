@@ -11,14 +11,14 @@ function line(raw: string): ReturnType<typeof parseLine> {
   return parsed;
 }
 
-const POSSESS_VEHICLE_LINE = `[2026.07.05-12.19.00:000][390]LogSquad: OnPossess(): PC=AttackerAlice (Online IDs: EOS: ${ALICE_EOS} steam: ${ALICE_STEAM}) Pawn=BP_BRDM2_Woodland_C_2147481000`;
+const POSSESS_VEHICLE_LINE = `[2026.07.05-12.19.00:000][390]LogSquad: OnPossess(): PC=AttackerAlice (Online IDs: EOS: ${ALICE_EOS} steam: ${ALICE_STEAM}) Pawn=BP_BTR80_RUS_C_2147481000`;
 const POSSESS_SOLDIER_LINE = `[2026.07.05-12.19.10:000][391]LogSquad: OnPossess(): PC=AttackerAlice (Online IDs: EOS: ${ALICE_EOS} steam: ${ALICE_STEAM}) Pawn=BP_Soldier_RU_Rifleman_C_2147481002`;
 const UNPOSSESS_LINE = `[2026.07.05-12.19.20:000][392]LogSquad: OnUnPossess(): PC=AttackerAlice (Online IDs: EOS: ${ALICE_EOS} steam: ${ALICE_STEAM})`;
 
 describe('parsePossess', () => {
   it('records the vehicle asset when a player possesses a vehicle pawn', () => {
     const parsed = parsePossess(line(POSSESS_VEHICLE_LINE)!);
-    expect(parsed?.vehicle).toBe('BP_BRDM2_Woodland');
+    expect(parsed?.vehicle).toBe('BP_BTR80_RUS');
     expect(parsed?.identity.eosId).toBe(ALICE_EOS);
   });
 

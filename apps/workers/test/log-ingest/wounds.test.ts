@@ -87,6 +87,7 @@ describe('WoundTracker', () => {
       damage: 42,
       isSuicide: false,
       attackerVehicle: null,
+      attackerPawn: null,
     } as const;
   }
 
@@ -97,6 +98,18 @@ describe('WoundTracker', () => {
     expect(tracker.observe(combat('combat_death', 10, 'BP_Soldier_RU_Medic'), null)).toEqual({
       weapon: 'BP_AK74M',
       attackerVehicle: 'BP_BTR80',
+      attackerPawn: null,
+    });
+  });
+
+  it('hands a death the non-vehicle pawn the attacker held at the wound (#288)', () => {
+    const tracker = new WoundTracker();
+    tracker.observe(combat('combat_wound', 0, 'BP_AK74M'), null, 'BP_PP87Mortar_Baseplate');
+
+    expect(tracker.observe(combat('combat_death', 10, 'BP_Soldier_RU_Medic'), null)).toEqual({
+      weapon: 'BP_AK74M',
+      attackerVehicle: null,
+      attackerPawn: 'BP_PP87Mortar_Baseplate',
     });
   });
 
@@ -107,6 +120,7 @@ describe('WoundTracker', () => {
     expect(tracker.observe(combat('combat_death', 10, 'BP_Soldier_RU_Medic'), 'BP_BTR80')).toEqual({
       weapon: 'BP_AK74M',
       attackerVehicle: null,
+      attackerPawn: null,
     });
   });
 
@@ -179,6 +193,7 @@ describe('WoundTracker', () => {
     expect(tracker.observe(combat('combat_death', 10, 'BP_Soldier_RU_Medic'), null)).toEqual({
       weapon: 'BP_AK74M',
       attackerVehicle: 'BP_BTR80',
+      attackerPawn: null,
     });
   });
 
