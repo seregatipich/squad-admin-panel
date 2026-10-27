@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Mutations are gated on can_edit_roles, which GET /api/v1/me does not expose, so the page self-hides its controls on a 403.
+// Mutations need role:edit (the route's can_edit_roles flag): the controls follow the operator's permissions and still self-hide on a 403.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 
@@ -49,6 +49,7 @@ interface StubOpts {
   listStatus?: number;
   mutationStatus?: number;
   mutationError?: string;
+  permissions?: string[];
 }
 
 function stubFetch(opts: StubOpts = {}): {
@@ -62,6 +63,13 @@ function stubFetch(opts: StubOpts = {}): {
   const fn = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push({ url, init });
+    if (url === '/api/v1/me') {
+      return Promise.resolve(
+        new Response(JSON.stringify({ permissions: opts.permissions ?? ['role:edit'] }), {
+          status: 200,
+        }),
+      );
+    }
     if (init?.method === 'POST' || init?.method === 'PATCH') {
       const body =
         mutationStatus < 300
@@ -355,6 +363,22 @@ describe('seasons settings page', () => {
       ).toBeInTheDocument();
       expect(screen.queryByText('Failed to fetch')).not.toBeInTheDocument();
       await waitFor(() => expect(screen.getByRole('button', { name: 'Закрыть' })).toBeEnabled());
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'shows no edit controls to an operator without role:edit',
+    async () => {
+      await renderPage({ items: [ACTIVE, UPCOMING], permissions: ['events:view'] });
+      await screen.findByText('Лето 2026');
+
+      expect(screen.queryByRole('button', { name: 'Изменить' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Закрыть' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Создать' })).not.toBeInTheDocument();
+      expect(
+        await screen.findByText('Управление сезонами требует права на редактирование ролей.'),
+      ).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
