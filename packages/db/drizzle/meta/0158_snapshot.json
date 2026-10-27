@@ -10559,6 +10559,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "rcon_firewall_source": {
+          "name": "rcon_firewall_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},

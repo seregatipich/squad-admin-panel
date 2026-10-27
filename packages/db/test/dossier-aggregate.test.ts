@@ -566,7 +566,7 @@ describeIfDb('vehicle_destroyed in every aggregate path (#193)', () => {
     await ingest(
       destroyed({
         weapon: 'BP_Kinetic_Shell',
-        victimVehicle: 'BP_M60T_Desert',
+        victimVehicle: 'BP_FakeTank_Desert',
         occurredAt: at(3000),
       }),
     );
@@ -576,10 +576,10 @@ describeIfDb('vehicle_destroyed in every aggregate path (#193)', () => {
     await ingest(destroyed({ victimVehicle: null, occurredAt: at(6000) }));
   }
 
-  // The writer stores a hull under its catalog id (#171): BP_UH60_TLF_PKM is the UH60 row. The M60T is
+  // The writer stores a hull under its catalog id (#171): BP_UH60_TLF_PKM is the UH60 row. The fake tank is
   // no catalog vehicle and keeps its class name.
   const expected = [
-    ['BP_M60T_Desert', 'BP_Kinetic_Shell', 1],
+    ['BP_FakeTank_Desert', 'BP_Kinetic_Shell', 1],
     ['UH60', 'BP_Hydra70_Proj2', 2],
   ];
 
@@ -626,7 +626,7 @@ describeIfDb('vehicle_destroyed in every aggregate path (#193)', () => {
       destroyed({ occurredAt: at(2000) }),
       destroyed({
         weapon: 'BP_Kinetic_Shell',
-        victimVehicle: 'BP_M60T_Desert',
+        victimVehicle: 'BP_FakeTank_Desert',
         occurredAt: at(3000),
       }),
       destroyed({ attackerPlayerId: null, occurredAt: at(4000) }),
@@ -1009,11 +1009,11 @@ describeIfDb('vehicle classes in the dossier aggregates (#171)', () => {
       { eventType: 'death', attackerVehicle: 'BP_BTR80_RUS' },
       { eventType: 'death', attackerVehicle: 'BP_BTR80_RUS_Desert' },
       { eventType: 'damage', attackerVehicle: 'BP_BTR80_INS', damage: 25 },
-      { eventType: 'death', attackerVehicle: 'BP_BMP1_INS_ZU23' },
+      { eventType: 'death', attackerVehicle: 'BP_FakeHull_Test' },
       { eventType: 'death', attackerVehicle: 'BP_M1A2_Turret_Woodland' },
       { eventType: 'vehicle_destroyed', weapon: 'BP_RPG7', victimVehicle: 'BP_BMP1_INS' },
       { eventType: 'vehicle_destroyed', weapon: 'BP_RPG7', victimVehicle: 'BP_BMP1_MIL' },
-      { eventType: 'vehicle_destroyed', weapon: 'BP_RPG7', victimVehicle: 'BP_BMP1_INS_ZU23' },
+      { eventType: 'vehicle_destroyed', weapon: 'BP_RPG7', victimVehicle: 'BP_FakeHull_Test' },
     ];
     return events.map((overrides, index) =>
       death({ ...overrides, occurredAt: new Date(start.getTime() + index) }),
@@ -1021,13 +1021,13 @@ describeIfDb('vehicle classes in the dossier aggregates (#171)', () => {
   }
 
   const expectedStats = [
-    { vehicle_asset_id: 'BP_BMP1_INS_ZU23', kills: 1, damage: null },
+    { vehicle_asset_id: 'BP_FakeHull_Test', kills: 1, damage: null },
     { vehicle_asset_id: 'BTR80', kills: 2, damage: '25' },
     { vehicle_asset_id: 'M1A2', kills: 1, damage: null },
   ];
   const expectedKills = [
     { victim_vehicle_asset_id: 'BMP1', weapon: 'BP_RPG7', destroyed_count: 2 },
-    { victim_vehicle_asset_id: 'BP_BMP1_INS_ZU23', weapon: 'BP_RPG7', destroyed_count: 1 },
+    { victim_vehicle_asset_id: 'BP_FakeHull_Test', weapon: 'BP_RPG7', destroyed_count: 1 },
   ];
 
   it('stores one row per catalog vehicle and keeps a class outside the table as it is', async () => {
@@ -1078,13 +1078,13 @@ describeIfDb('vehicle classes in the dossier aggregates (#171)', () => {
           (${ATTACKER}, 'BP_BTR80_RUS', 1, NULL),
           (${ATTACKER}, 'BP_BTR80_RUS_Desert', 1, NULL),
           (${ATTACKER}, 'BP_BTR80_INS', 0, 25),
-          (${ATTACKER}, 'BP_BMP1_INS_ZU23', 1, NULL),
+          (${ATTACKER}, 'BP_FakeHull_Test', 1, NULL),
           (${ATTACKER}, 'BP_M1A2_Turret_Woodland', 1, NULL)`;
       await sql`
         INSERT INTO player_vehicle_kills (player_id, victim_vehicle_asset_id, weapon, destroyed_count) VALUES
           (${ATTACKER}, 'BP_BMP1_INS', 'BP_RPG7', 1),
           (${ATTACKER}, 'BP_BMP1_MIL', 'BP_RPG7', 1),
-          (${ATTACKER}, 'BP_BMP1_INS_ZU23', 'BP_RPG7', 1)`;
+          (${ATTACKER}, 'BP_FakeHull_Test', 'BP_RPG7', 1)`;
       // A player whose events are gone: only the stored rows remember them.
       await sql`
         INSERT INTO player_vehicle_stats (player_id, vehicle_asset_id, kills) VALUES
