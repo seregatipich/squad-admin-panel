@@ -750,7 +750,7 @@ audit hook writes after a mutating request.
 
 | Method | Path | Access | Audit |
 |---|---|---|---|
-| GET | `/api/v1/settings/chat-flag-rules` | signed in | — |
+| GET | `/api/v1/settings/chat-flag-rules` | `events:view` | — |
 | POST | `/api/v1/settings/chat-flag-rules` | role flag `canEditRoles` | `chat_flag_rule.create` on `chat_flag_rule` |
 | PATCH | `/api/v1/settings/chat-flag-rules/:id` | role flag `canEditRoles` | `chat_flag_rule.update` on `chat_flag_rule` |
 | DELETE | `/api/v1/settings/chat-flag-rules/:id` | role flag `canEditRoles` | `chat_flag_rule.delete` on `chat_flag_rule` |
