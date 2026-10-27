@@ -35,6 +35,11 @@ export interface DepotLock {
   /** ISO timestamp the lock was taken at — what `already_in_progress` reports as `since`. */
   readonly startedAt: string;
   /**
+   * Aborted when a renewal finds the key expired or held by another run: this holder no longer
+   * owns the depot, so the update it is running must stop instead of racing the new holder.
+   */
+  readonly lost: AbortSignal;
+  /**
    * Stops renewing and deletes the key if it still holds this lock's token.
    *
    * @returns Whether the key was deleted (false when the lock had already
@@ -57,7 +62,8 @@ export function depotLockStartedAt(value: string): string {
  * The key carries a random per-holder token and is renewed every
  * `renewIntervalMs` for as long as the holder runs, so a depot update that
  * outlives one TTL (slow server stops plus an hour-long SteamCMD run) keeps
- * the lock. The renewal timer is `unref`'d and never keeps the process alive.
+ * the lock. The renewal timer is `unref`'d and never keeps the process alive. If a renewal finds
+ * the key gone or taken over, the lock's `lost` signal is aborted.
  *
  * @param redis - Connection the lock is taken and renewed on.
  * @param options - TTL, renewal period and renewal-error hook overrides.
@@ -73,11 +79,14 @@ export async function acquireDepotLock(
   const acquired = await redis.set(DEPOT_LOCK_KEY, value, 'PX', ttlMs, 'NX');
   if (!acquired) return null;
 
+  const lostController = new AbortController();
   const renewer = setInterval(() => {
     redis
       .eval(RENEW_SCRIPT, 1, DEPOT_LOCK_KEY, value, String(ttlMs))
       .then((renewed) => {
-        if (Number(renewed) === 0) clearInterval(renewer);
+        if (Number(renewed) !== 0) return;
+        clearInterval(renewer);
+        lostController.abort();
       })
       .catch((error: unknown) => options.onRenewError?.(error));
   }, options.renewIntervalMs ?? DEPOT_LOCK_RENEW_INTERVAL_MS);
@@ -85,6 +94,7 @@ export async function acquireDepotLock(
 
   return {
     startedAt,
+    lost: lostController.signal,
     async release() {
       clearInterval(renewer);
       const deleted = await redis.eval(RELEASE_SCRIPT, 1, DEPOT_LOCK_KEY, value);
