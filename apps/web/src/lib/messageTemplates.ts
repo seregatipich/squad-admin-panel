@@ -24,10 +24,16 @@ export interface TokenContext {
   server?: string;
 }
 
+/**
+ * Fills `{player}` and `{server}` in one pass, so a token spelled inside a value (a nickname
+ * of `{server}`) stays as written instead of being expanded again. A token without a value
+ * is left in the text.
+ */
 export function substituteTokens(body: string, context: TokenContext): string {
-  return body
-    .replace(/\{player\}/g, () => context.player ?? '{player}')
-    .replace(/\{server\}/g, () => context.server ?? '{server}');
+  return body.replace(
+    /\{(player|server)\}/g,
+    (token, name: keyof TokenContext) => context[name] ?? token,
+  );
 }
 
 /**

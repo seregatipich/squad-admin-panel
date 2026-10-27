@@ -54,6 +54,13 @@ describe('ClanSettingsPanel', () => {
     // Видимость названа словом, а не только положением тумблера.
     expect(screen.getByRole('switch', { name: 'Публичный клан' })).toBeChecked();
     expect(screen.getByText('Публичный')).toBeInTheDocument();
+    // The flag gates the open clans page only; the panel's own directory lists every clan.
+    expect(
+      screen.getByText(
+        'Публичный клан показывается на открытой странице кланов без входа в панель. Скрытый клан остаётся виден сотрудникам панели.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/в директории/)).not.toBeInTheDocument();
   });
 
   it('keeps unsaved edits when the parent re-renders with an equal but new initial object', () => {
