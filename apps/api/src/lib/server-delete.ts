@@ -3,7 +3,7 @@ import { type BridgeClient, BridgeError } from '@squad/bridge-client';
 import type { DatabaseClient } from '@squad/db';
 import { adminsCfgSyncOutbox, configVersions, serverSettings, servers } from '@squad/db/schema';
 import { ALLOWED_CONFIG_FILES, PANEL_CONFIGS_ROOT, PANEL_SAVED_ROOT } from '@squad/shared-config';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNull, like, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import type Redis from 'ioredis';
 import { ADMINS_CFG_SYNC_GROUP, ADMINS_CFG_SYNC_STREAM_PREFIX } from './admins-cfg-sync.js';
@@ -72,10 +72,44 @@ function isFileNotFound(err: unknown): boolean {
   return err.code === 'runtime_error' && /no such file or directory/i.test(err.message);
 }
 
+/**
+ * Thrown by {@link softDeleteServer} when another delete of the same server is running or has
+ * already finished, so the caller must not start a second teardown.
+ */
+export class ServerDeleteConflictError extends Error {
+  readonly statusCode = 409;
+
+  constructor(serverId: string) {
+    super(`server ${serverId} is already being deleted or has been deleted`);
+    this.name = 'ServerDeleteConflictError';
+  }
+}
+
+/**
+ * Backs a server's configs up and tears it down, then soft-deletes the row.
+ *
+ * One delete per server at a time: the whole run holds a transaction-scoped advisory lock, and a
+ * concurrent call (or a call for a server that is already deleted) fails with
+ * {@link ServerDeleteConflictError} before it touches anything. A retry after a run that died
+ * midway reuses that run's deletion backup when the configs are already gone, so the archive
+ * keeps pointing at the only copy.
+ *
+ * @throws {ServerDeleteConflictError} when another delete holds the server or it is already deleted.
+ */
 export async function softDeleteServer(
   ctx: DeleteContext,
   serverId: string,
 ): Promise<DeleteResult> {
+  return ctx.db.transaction(async (lockTx) => {
+    const [lock] = await lockTx.execute<{ locked: boolean }>(
+      sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${`server-delete:${serverId}`}, 0)) AS locked`,
+    );
+    if (!lock?.locked) throw new ServerDeleteConflictError(serverId);
+    return teardownAndSoftDelete(ctx, serverId);
+  });
+}
+
+async function teardownAndSoftDelete(ctx: DeleteContext, serverId: string): Promise<DeleteResult> {
   const result: DeleteResult = {
     backup_marker_id: null,
     files_backed_up: 0,
@@ -95,8 +129,9 @@ export async function softDeleteServer(
   // the row, its outbox and its Redis sync queue are torn down.
   const target = await ctx.db.query.servers.findFirst({
     where: eq(servers.id, serverId),
-    columns: { runtime: true },
+    columns: { runtime: true, deletedAt: true },
   });
+  if (target?.deletedAt) throw new ServerDeleteConflictError(serverId);
   const external = target?.runtime === 'external';
   if (external) result.files_attempted = 0;
 
@@ -128,9 +163,23 @@ export async function softDeleteServer(
       );
     }
     if (backed.length === 0) {
+      // A run that died after its backup committed and before the row was soft-deleted leaves the
+      // configs removed; its backup is then the only copy, so the retry keeps pointing at it.
+      const [earlierBackup] = await ctx.db
+        .select({ id: configVersions.id })
+        .from(configVersions)
+        .where(
+          and(
+            eq(configVersions.serverId, serverId),
+            like(configVersions.message, `${DELETION_BACKUP_MARKER}%`),
+          ),
+        )
+        .orderBy(desc(configVersions.createdAt))
+        .limit(1);
+      backupMarkerId = earlierBackup?.id ?? null;
       ctx.log.info(
-        { serverId },
-        'server-delete: configs dir missing — never-installed server, skipping backup',
+        { serverId, earlierBackupId: backupMarkerId },
+        'server-delete: configs dir missing — skipping backup',
       );
     }
 

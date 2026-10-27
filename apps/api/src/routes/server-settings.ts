@@ -217,8 +217,7 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
         }
 
         // cross-server conflict: any port that changed must not exist on another server
-        const changedPortValues = Object.values(portChange);
-        if (await hasContainerPortConflict(app.db, changedPortValues, id)) {
+        if (await hasContainerPortConflict(app.db, portChange, id)) {
           reply.code(409);
           return {
             error: 'port_conflict',

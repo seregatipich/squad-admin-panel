@@ -85,6 +85,7 @@ function isTransportFailure(err: unknown): boolean {
 const BRIDGE_ERROR_CODES = [
   'forbidden',
   'invalid_args',
+  'not_found',
   'runtime_error',
   'timeout',
   'internal',

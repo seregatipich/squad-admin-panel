@@ -54,7 +54,8 @@ function* decodePackets(source: Buffer): Generator<RconPacket, Buffer, undefined
 
 /**
  * Fire-and-forget RCON command. Opens a fresh TCP socket, sends AUTH,
- * executes one command, closes. Used by the panel API as a direct fallback
+ * executes one command, closes. Rejects when the socket closes before the reply to the command
+ * has been read in full, so a partial or missing reply is never reported as success. Used by the panel API as a direct fallback
  * when worker-rcon is not connected yet.
  */
 export async function rconSendOnce(opts: {
@@ -148,8 +149,12 @@ export async function rconSendOnce(opts: {
 
     sock.on('error', (err) => bail(err));
     sock.on('close', () => {
-      if (!done && authed) finish();
-      else if (!done) bail(new Error('rcon socket closed unexpectedly'));
+      if (done) return;
+      bail(
+        new Error(
+          authed ? 'rcon socket closed before the reply' : 'rcon socket closed unexpectedly',
+        ),
+      );
     });
   });
 }
