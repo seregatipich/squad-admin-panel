@@ -106,6 +106,32 @@ describe('rconSendOnce', () => {
     ).rejects.toThrow(/rcon auth failed|socket closed/);
   });
 
+  it('rejects when the socket closes after auth but before the command reply (#217 L7)', async () => {
+    const srv = createServer((sock) => {
+      sock.on('data', (chunk: Buffer) => {
+        const type = chunk.readInt32LE(8);
+        if (type === 3) {
+          sock.write(Buffer.concat([encode(1, 0, ''), encode(1, 2, '')]));
+          return;
+        }
+        sock.destroy();
+      });
+    });
+    await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
+    servers.push({ close: () => new Promise<void>((ok) => srv.close(() => ok())) });
+
+    await expect(
+      rconSendOnce({
+        host: '127.0.0.1',
+        port: (srv.address() as AddressInfo).port,
+        password: 'secret',
+        command: 'AdminKick 1 reason',
+        connectTimeoutMs: 1000,
+        commandTimeoutMs: 2000,
+      }),
+    ).rejects.toThrow(/closed before the reply/);
+  });
+
   it('rejects on connect timeout to a dropped port', async () => {
     // Port 1 is reserved; connection should fail fast.
     await expect(

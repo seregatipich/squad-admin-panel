@@ -24,9 +24,9 @@ The pipeline runs detached from the request; the WS uses `app.makeBridgeClient()
 
 ## Server soft-delete + backup
 
-Orchestrator [`lib/server-delete.ts`](../../../apps/api/src/lib/server-delete.ts) (`softDeleteServer`); route `DELETE /api/v1/servers/:id` in [`routes/servers/registry.ts`](../../../apps/api/src/routes/servers/registry.ts). 404 if `deleted_at` is already set.
+Orchestrator [`lib/server-delete.ts`](../../../apps/api/src/lib/server-delete.ts) (`softDeleteServer`); route `DELETE /api/v1/servers/:id` in [`routes/servers/registry.ts`](../../../apps/api/src/routes/servers/registry.ts). 404 if `deleted_at` is already set. The run holds a transaction-scoped advisory lock (`server-delete:<id>`): a concurrent delete, or one that finds `deleted_at` set after the route check, fails with `ServerDeleteConflictError` (409 `delete_in_progress`) before touching anything.
 
-1. **Backup (throws on total failure).** `bridge.fileRead` every `ALLOWED_CONFIG_FILES` entry under `${PANEL_CONFIGS_ROOT}/${id}/ServerConfig/`. A file the bridge reports `not_found` is skipped; any other failure aborts the whole delete. Zero files backed up → throw (500 `delete_failed`, server stays alive). Otherwise one transaction inserts a `config_versions` row per file (`message = 'deletion-backup-marker <iso>'`, author = actor or `system`); `backup_marker_id` is the first row id.
+1. **Backup (throws on total failure).** `bridge.fileRead` every `ALLOWED_CONFIG_FILES` entry under `${PANEL_CONFIGS_ROOT}/${id}/ServerConfig/`. A file the bridge reports `not_found` is skipped; any other failure aborts the whole delete. Zero files found (never installed, or a retry of a run that died after its backup) skips the insert and keeps the newest earlier `deletion-backup-marker` row as `backup_marker_id`, so the archive still points at the only copy. Otherwise one transaction inserts a `config_versions` row per file (`message = 'deletion-backup-marker <iso>'`, author = actor or `system`); `backup_marker_id` is the first row id.
 2. **Container (best-effort).** `container_stop` (30 s, `not_found` ignored) then `container_rm` (`not_found` counts as success).
 3. **Disk (best-effort).** `directory_delete` on `${PANEL_CONFIGS_ROOT}/${id}` and `${PANEL_SAVED_ROOT}/${id}` (exact root, no children).
 4. **Firewall (best-effort, per port).** `ufw_rule remove` for game/query/beacon (udp) and rcon (tcp) from `server_settings`; the rcon rule is removed under `PANEL_RCON_SOURCE_CIDR` (the detected api subnet when blank) and once unrestricted, so rules older installs opened to everyone go too. `ufw_rules_removed` counts ports, not calls.
@@ -43,7 +43,7 @@ Three steps driven by the UI wizard ([`routes/server-archive.ts`](../../../apps/
 
 1. `POST /servers/archive/:archiveId/restore`: 404 if the archive row is not soft-deleted; 409 `slug_in_use` if an active row owns the slug; INSERT a new `servers` row (`uuidv7`, `status='pending'`, `runtime='container'`, `tags` and `timezone` copied) plus settings and credentials; `server.restored` live event.
 2. `POST /servers/:newId/install`: the normal pipeline (19 default cfgs, baseline `config_versions`).
-3. `POST /servers/:newId/restore-configs`: take the archive's `deletion-backup-marker%` rows (first per filename in ascending order), skip `Rcon.cfg` and `License.cfg`, `fileAtomicWrite` the rest, insert a `config_versions` row per file. Each file is written under the per-file config lock after `snapshotUnrecordedDisk` has kept any unrecorded on-disk bytes (a `Bans.cfg` the game appended to) as a `system` version (#200). If that on-disk read fails for any reason other than "file not found", the file is not written and is reported in `errors` (`config_disk_unreadable`). Then `POST …/start`.
+3. `POST /servers/:newId/restore-configs`: take the archive's `deletion-backup-marker%` rows (first per filename in ascending order), skip `Rcon.cfg` and `License.cfg`, `fileAtomicWrite` the rest, append a `config_versions` row per file (`appendConfigVersion`: linked to the file's tip, none when the tip already holds the bytes). Each file is written under the per-file config lock, only while the target server is live (else `not_found` in `errors`), after `snapshotUnrecordedDisk` has kept any unrecorded on-disk bytes (a `Bans.cfg` the game appended to) as a `system` version (#200). If that on-disk read fails for any reason other than "file not found", the file is not written and is reported in `errors` (`config_disk_unreadable`). Then `POST …/start`.
 
 `Rcon.cfg` is skipped on purpose: copying the old password would defeat the rotation done at install.
 
@@ -51,7 +51,7 @@ Three steps driven by the UI wizard ([`routes/server-archive.ts`](../../../apps/
 
 Single source of truth: [`lib/server-configs/write.ts`](../../../apps/api/src/lib/server-configs/write.ts) (`writeVersion`). Each edit pairs a host-filesystem write with a `config_versions` row, never one without the other.
 
-**`License.cfg` is panel-managed.** `PUT` and `POST …/restore/:vid` return `400 {error:'panel_managed_file'}`, and `GET` re-renders a masked copy (`LicenseKey=********`) from `server_credentials`. The file is written only by the server-settings license flow ([`lib/license-cfg.ts`](../../../apps/api/src/lib/license-cfg.ts) `syncLicenseCfg`, from `PATCH /api/v1/servers/:id`): it bypasses `writeVersion`, writes the plaintext id+key with `fileAtomicWrite`, inserts a **masked** `config_versions` row and never fires a reload; the license applies on next container start (`server.license.restart_required` on `GET /servers/:id`).
+**`License.cfg` is panel-managed.** `PUT` and `POST …/restore/:vid` return `400 {error:'panel_managed_file'}`, and `GET` re-renders a masked copy (`LicenseKey=********`) from `server_credentials`. The file is written only by the server-settings license flow ([`lib/license-cfg.ts`](../../../apps/api/src/lib/license-cfg.ts) `syncLicenseCfg`, from `PATCH /api/v1/servers/:id`): it bypasses `writeVersion` but takes the same per-file config lock (credentials read, disk write and history insert are one critical section), writes the plaintext id+key with `fileAtomicWrite`, inserts a **masked** `config_versions` row and never fires a reload; the license applies on next container start (`server.license.restart_required` on `GET /servers/:id`).
 
 ```
 PUT …/configs/:name  body={content, message?, base_sha256?}
@@ -83,7 +83,7 @@ audit: config.write with before/after sha256 (content never recorded; Rcon.cfg h
 
 **Atomicity.** The cfg directory is bind-mounted RW into the container (`-v ${PANEL_CONFIGS_ROOT}/${id}/ServerConfig:/squad/SquadGame/ServerConfig:rw`, [`runner/docker.go`](../../../apps/bridge/internal/runner/docker.go)), so host and container share the inode: the container sees the new file the instant `rename(2)` returns (no copy, no restart), and never a half-written one.
 
-**Step 5, reload.** Only `hot_reload` files send RCON `AdminReloadServerConfig`; the others return `reload:{applied:false, reason:'not_hot_reload'}`. For hot-reload files: status not `running`/`starting` → `not_running`; use worker-rcon when `rcon:status:{id}.state == 'connected'` (success → `{applied:true, via:'worker-rcon'}`; accepted but failed/timed out → `rcon_failed`); no decryptable credentials → `no_credentials`; otherwise direct `rconSendOnce` (`via:'rcon'`, or `rcon_failed`).
+**Step 5, reload.** Only `hot_reload` files send RCON `AdminReloadServerConfig`; the others return `reload:{applied:false, reason:'not_hot_reload'}`. For hot-reload files: status not `running`/`starting` → `not_running`; use worker-rcon when `rcon:status:{id}.state == 'connected'` (success → `{applied:true, via:'worker-rcon'}`; accepted but failed/timed out → `rcon_failed`); no decryptable credentials → `no_credentials`; otherwise direct `rconSendOnce` (`via:'rcon'`, or `rcon_failed`; a socket that closes before the reply is read in full rejects instead of resolving, so it is `rcon_failed`).
 
 **Behavior classes** (`configFileClass` in `@squad/shared-config`):
 
@@ -175,7 +175,7 @@ GETs the web client polls (`QUIET_POLLING_ROUTES` in `src/lib/logger.ts`: dashbo
 - `createSession`: token `s_{uuidv7}_{24 random bytes base64url}`; `id = sha256(token)` is stored in `sessions` and Redis `session:{id}` (`EX 600`); the token only lives client-side. `steamId64` is a string in Redis JSON, `BigInt(...)` on read.
 - `resolveSession`: Redis hit (expired → `revokeSession`, null) else DB row with `expires_at > now`, warming the cache.
 - `touchSession` (sliding TTL, throttled): skipped when `now - lastActivityAt < throttleSeconds` (no Redis round trip), else `SET session-touch:{id} 1 EX throttleSeconds NX`; on success the caller-supplied `updateDb` writes the new deadline (`now + ttlSeconds`). The auth hook passes the session's `lastActivityAt`, and `updateDb` writes through to `session:{id}` via `refreshSessionCache` (`SET … XX`: rewrites a live entry, never recreates one a revocation just deleted).
-- `revokeSession` / `revokeAllForPlayer`: delete DB rows and Redis `session:{id}`.
+- `revokeSession` / `revokeAllForPlayer`: delete DB rows and Redis `session:{id}`. `resolveSession` re-reads the row after a cache-miss `SET` and drops the entry when a revocation deleted the row in between.
 
 ## Audit log
 

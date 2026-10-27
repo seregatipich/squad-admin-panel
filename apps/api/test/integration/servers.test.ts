@@ -310,14 +310,44 @@ describe('POST /api/v1/servers', () => {
       payload: {
         ...createBody,
         slug: 'no-collision-b',
-        game_port: 7788,
-        query_port: 27166,
+        game_port: 7789,
+        query_port: 27167,
         beacon_port: 15001,
         rcon_port: 21115,
       },
     });
     expect(second.statusCode).toBe(201);
   });
+
+  it.each([
+    ['game_port', { game_port: 7788, query_port: 27200, beacon_port: 15002, rcon_port: 21116 }],
+    ['query_port', { game_port: 7800, query_port: 27166, beacon_port: 15002, rcon_port: 21116 }],
+    [
+      'game_port below',
+      { game_port: 7786, query_port: 27200, beacon_port: 15002, rcon_port: 21116 },
+    ],
+  ])(
+    'rejects a server whose %s sits next to the implicit port Squad opens on another server (#217 L4)',
+    async (_name, ports) => {
+      const cookie = await login();
+      const first = await h.app.inject({
+        method: 'POST',
+        url: '/api/v1/servers',
+        headers: { cookie },
+        payload: { ...createBody, slug: 'implicit-port-a' },
+      });
+      expect(first.statusCode).toBe(201);
+
+      const second = await h.app.inject({
+        method: 'POST',
+        url: '/api/v1/servers',
+        headers: { cookie },
+        payload: { ...createBody, slug: 'implicit-port-b', ...ports },
+      });
+      expect(second.statusCode).toBe(409);
+      expect(second.json()).toMatchObject({ error: 'port_conflict' });
+    },
+  );
 });
 
 describe('GET /api/v1/servers/:id', () => {

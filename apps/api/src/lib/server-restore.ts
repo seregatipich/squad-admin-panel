@@ -2,15 +2,16 @@ import { createHash } from 'node:crypto';
 import type { BridgeClient } from '@squad/bridge-client';
 import {
   type AdminsCfgSyncTransaction,
+  appendConfigVersion,
   type DatabaseClient,
   withAdminsCfgServerLock,
   withConfigFileLock,
 } from '@squad/db';
 import { configVersions, servers } from '@squad/db/schema';
 import { ALLOWED_CONFIG_FILES, PANEL_CONFIGS_ROOT } from '@squad/shared-config';
-import { and, asc, eq, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, type SQL, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
-import { snapshotUnrecordedDisk } from './server-configs/write.js';
+import { ConfigServerNotFoundError, snapshotUnrecordedDisk } from './server-configs/write.js';
 
 /**
  * Files never overlaid from an archive: `Rcon.cfg` is rebuilt from the new server's own credentials
@@ -118,6 +119,12 @@ export async function restoreConfigsFromArchive(
     const path = `${destDir}/${filename}`;
     try {
       const restoreFile = async (tx: AdminsCfgSyncTransaction) => {
+        const live = await tx
+          .select({ id: servers.id })
+          .from(servers)
+          .where(and(eq(servers.id, newServerId), isNull(servers.deletedAt)))
+          .limit(1);
+        if (live.length === 0) throw new ConfigServerNotFoundError();
         const sha256 = createHash('sha256').update(backup.content, 'utf8').digest();
         await snapshotUnrecordedDisk(ctx.bridge, tx, {
           serverId: newServerId,
@@ -126,31 +133,25 @@ export async function restoreConfigsFromArchive(
           authorPlayerId: ctx.actorPlayerId,
           authorIp: ctx.actorIp,
         });
+        const appended = await appendConfigVersion(tx, {
+          serverId: newServerId,
+          name: filename,
+          content: backup.content,
+          sha256,
+          authorPlayerId: ctx.actorPlayerId,
+          authorLabel: ctx.actorLabel,
+          authorIp: ctx.actorIp,
+          message,
+        });
         await ctx.bridge.fileAtomicWrite({ path, content: backup.content });
-        return tx
-          .insert(configVersions)
-          .values({
-            serverId: newServerId,
-            filename,
-            content: backup.content,
-            sha256,
-            authorPlayerId: ctx.actorPlayerId,
-            authorLabel: ctx.actorLabel,
-            authorIp: ctx.actorIp,
-            message,
-            // The snapshot above is appended in this transaction; `now()` would tie with it.
-            createdAt: sql`clock_timestamp()`,
-          })
-          .returning({ id: configVersions.id });
+        return appended;
       };
       const inserted =
         filename === 'Admins.cfg'
           ? await withAdminsCfgServerLock(ctx.db, newServerId, restoreFile)
           : await withConfigFileLock(ctx.db, newServerId, filename, restoreFile);
-      if (inserted[0]) {
-        result.config_version_ids.push(inserted[0].id);
-        result.files_restored++;
-      }
+      if (!inserted.unchanged) result.config_version_ids.push(inserted.versionId);
+      result.files_restored++;
     } catch (err) {
       result.errors.push({ file: filename, error: (err as Error).message });
     }

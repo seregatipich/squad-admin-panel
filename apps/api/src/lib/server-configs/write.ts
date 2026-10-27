@@ -59,7 +59,7 @@ export function diskWrite(
  * soft-deleted: the bridge would recreate its config directory and the history row would land
  * on an archived server.
  */
-class ConfigServerNotFoundError extends Error {
+export class ConfigServerNotFoundError extends Error {
   readonly statusCode = 404;
 
   constructor() {

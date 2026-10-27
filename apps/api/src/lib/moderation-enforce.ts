@@ -113,7 +113,9 @@ const RCON_REPLY_CONTEXT_MAX_CHARS = 200;
  * gets `{ ok: false, outcome }` and nothing is persisted. The game's success
  * wording was never observed, so an unrecognised reply is recorded as
  * `reply_verdict: 'unknown'` and `reply_outcome: 'unconfirmed'` (with the capped reply text) in
- * the ledger context instead of being claimed as confirmed. A ban is confirmed later, when
+ * the ledger context instead of being claimed as confirmed. The ledger write is retried on a
+ * database fault (the game cannot take the action back); if every attempt fails it logs the
+ * unrecorded action and throws. A ban is confirmed later, when
  * `worker-log-ingest` reads the game's `Banned player` line and ties it to the row. Once the command is applied, a failed stream publish is logged
  * rather than thrown: failing the request would invite the operator to retry
  * and apply the action a second time.
@@ -216,40 +218,87 @@ export async function enforceModerationAction(
     ...input.extraContext,
   };
 
-  const { actionId, envelope } = await app.db.transaction(async (tx) => {
-    const [action] = await tx
-      .insert(moderationActions)
-      .values({
-        playerId: input.playerId,
-        serverId: input.serverId,
-        actionType: input.actionType,
-        authorPlayerId: input.actorPlayerId,
-        reason: input.reason,
-        context,
-        reportId: input.reportId ?? null,
-      })
-      .returning({ id: moderationActions.id });
-    if (!action) throw new Error('moderation action insert returned no row');
+  const recordLedger = () =>
+    app.db.transaction(async (tx) => {
+      const [action] = await tx
+        .insert(moderationActions)
+        .values({
+          playerId: input.playerId,
+          serverId: input.serverId,
+          actionType: input.actionType,
+          authorPlayerId: input.actorPlayerId,
+          reason: input.reason,
+          context,
+          reportId: input.reportId ?? null,
+        })
+        .returning({ id: moderationActions.id });
+      if (!action) throw new Error('moderation action insert returned no row');
 
-    const built = buildModerationEnvelope({
-      actionId: action.id,
-      actionType: input.actionType,
-      actorPlayerId: input.actorPlayerId,
-      actorName: input.actorName,
-      playerId: input.playerId,
-      player: input.identity,
-      serverId: input.serverId,
-      reportId: input.reportId ?? null,
-      correlationId: input.correlationId,
-      reason: input.reason,
-      duration: input.actionType === 'ban' ? input.banLength : null,
+      const built = buildModerationEnvelope({
+        actionId: action.id,
+        actionType: input.actionType,
+        actorPlayerId: input.actorPlayerId,
+        actorName: input.actorName,
+        playerId: input.playerId,
+        player: input.identity,
+        serverId: input.serverId,
+        reportId: input.reportId ?? null,
+        correlationId: input.correlationId,
+        reason: input.reason,
+        duration: input.actionType === 'ban' ? input.banLength : null,
+      });
+      await insertModerationEvent(tx, built);
+      return { actionId: action.id, envelope: built };
     });
-    await insertModerationEvent(tx, built);
-    return { actionId: action.id, envelope: built };
-  });
+  const { actionId, envelope } = await recordLedgerAfterRcon(
+    app,
+    input,
+    outcome.requestId,
+    recordLedger,
+  );
   await streamModerationEvent(app, input.serverId, envelope);
 
   return { ok: true, actionId, requestId: outcome.requestId, envelope, context };
+}
+
+/** Attempts at writing the ledger rows of an action the game has already applied. */
+const LEDGER_WRITE_ATTEMPTS = 3;
+const LEDGER_WRITE_RETRY_DELAY_MS = 200;
+
+/**
+ * Runs the ledger write that follows an applied RCON command. The game cannot be told to undo the
+ * action, so a transient database fault is retried instead of surfacing as a failed request that
+ * leaves a ban in the game with no `moderation_actions` row. When every attempt fails, the action
+ * that now exists only in the game is logged with the identifiers needed to record it by hand,
+ * and the last error is rethrown.
+ */
+async function recordLedgerAfterRcon<T>(
+  app: FastifyInstance,
+  input: EnforceModerationActionInput,
+  rconRequestId: string,
+  write: () => Promise<T>,
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await write();
+    } catch (err) {
+      if (attempt < LEDGER_WRITE_ATTEMPTS) {
+        await new Promise((resolve) => setTimeout(resolve, LEDGER_WRITE_RETRY_DELAY_MS * attempt));
+        continue;
+      }
+      app.log.error(
+        {
+          err: (err as Error).message,
+          server_id: input.serverId,
+          player_id: input.playerId,
+          action_type: input.actionType,
+          rcon_request_id: rconRequestId,
+        },
+        'moderation action applied in game but its ledger row could not be written',
+      );
+      throw err;
+    }
+  }
 }
 
 /**
