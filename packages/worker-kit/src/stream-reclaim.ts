@@ -9,6 +9,11 @@ import type { Logger } from 'pino';
 
 /** Deliveries after which an entry that keeps failing is moved to the dead-letter stream. */
 export const DEFAULT_MAX_DELIVERIES = 10;
+/**
+ * Age (from the millisecond timestamp in its id) after which an entry is dead-lettered even though
+ * every entry of its sweep failed: past it, an outage is no longer a plausible explanation.
+ */
+export const OUTAGE_GRACE_MS = 60 * 60 * 1000;
 /** Approximate cap on the dead-letter stream (`XADD ... MAXLEN ~`). */
 export const DEAD_LETTER_MAX_LEN = 10_000;
 /** `XAUTOCLAIM` pages one sweep walks at most, so a huge backlog cannot stall the consumer loop. */
@@ -95,6 +100,11 @@ export async function deadLetterEntry(
   );
 }
 
+/** Creation time of a stream entry, from the millisecond part of its id. */
+function entryTimestampMs(id: string): number {
+  return Number(id.split('-')[0]);
+}
+
 /** Delivery count of one pending entry, or `0` when it is no longer pending. */
 async function deliveryCount(
   redis: Pick<Redis, 'xpending'>,
@@ -122,6 +132,12 @@ async function deliveryCount(
  * limit when it is claimed (the process died while handling it, so no error was seen) is
  * dead-lettered without a further attempt.
  *
+ * A sweep in which at least two entries were attempted and every one failed is taken for an
+ * outage of what the handler depends on (Postgres, the bridge), not for poison entries: the entry
+ * is not dead-lettered and its delivery count is held where it was (`XCLAIM ... RETRYCOUNT`), so
+ * minutes of downtime do not lose every pending event. An entry older than {@link OUTAGE_GRACE_MS}
+ * is dead-lettered regardless.
+ *
  * A failed `XAUTOCLAIM` (for instance `NOGROUP`) rejects, so the caller decides how to recover;
  * a failing `handle` never rejects.
  *
@@ -129,7 +145,7 @@ async function deliveryCount(
  * @returns How many claimed entries were handed to `handle` or dead-lettered.
  */
 export async function reclaimPendingEntries(
-  redis: Pick<Redis, 'xautoclaim' | 'xpending' | 'xadd' | 'xack'>,
+  redis: Pick<Redis, 'xautoclaim' | 'xpending' | 'xadd' | 'xack' | 'xclaim'>,
   log: Pick<Logger, 'warn' | 'error'>,
   opts: ReclaimOptions,
   handle: (id: string, fields: string[]) => Promise<void>,
@@ -146,6 +162,9 @@ export async function reclaimPendingEntries(
   } = opts;
   let cursor = '0-0';
   let claimed = 0;
+  let attempted = 0;
+  let succeeded = 0;
+  const failedAtLimit: { entry: DeadLetterEntry; message: string }[] = [];
   for (let page = 0; page < maxPages; page += 1) {
     const [next, entries] = (await redis.xautoclaim(
       stream,
@@ -170,7 +189,9 @@ export async function reclaimPendingEntries(
           );
           continue;
         }
+        attempted += 1;
         await handle(id, fields);
+        succeeded += 1;
       } catch (err) {
         const message = (err as Error).message;
         log.error(
@@ -178,18 +199,38 @@ export async function reclaimPendingEntries(
           'reclaimed entry processing failed; left pending for the next reclaim sweep',
         );
         if (deliveries >= maxDeliveries) {
-          await deadLetterEntry(redis, log, { ...entry, reason: message }, deadLetterStream).catch(
-            (dlqErr: Error) =>
-              log.error(
-                { err: dlqErr.message, stream, group, id },
-                'dead-lettering failed; entry stays pending',
-              ),
-          );
+          failedAtLimit.push({ entry: { ...entry, reason: message }, message });
         }
       }
     }
     if (next === '0-0') break;
     cursor = next;
+  }
+
+  const systemic = attempted >= 2 && succeeded === 0;
+  for (const { entry } of failedAtLimit) {
+    if (systemic && Date.now() - entryTimestampMs(entry.id) < OUTAGE_GRACE_MS) {
+      log.warn(
+        { stream, group, id: entry.id, deliveries: entry.deliveries },
+        'every entry of the sweep failed; not dead-lettering, assuming an outage',
+      );
+      // Takes back this sweep's delivery, so the outage does not push the entry past the limit.
+      await redis
+        .xclaim(stream, group, consumer, 0, entry.id, 'JUSTID', 'RETRYCOUNT', entry.deliveries - 1)
+        .catch((claimErr: Error) =>
+          log.error(
+            { err: claimErr.message, stream, group, id: entry.id },
+            'holding the delivery count failed',
+          ),
+        );
+      continue;
+    }
+    await deadLetterEntry(redis, log, entry, deadLetterStream).catch((dlqErr: Error) =>
+      log.error(
+        { err: dlqErr.message, stream, group, id: entry.id },
+        'dead-lettering failed; entry stays pending',
+      ),
+    );
   }
   return claimed;
 }

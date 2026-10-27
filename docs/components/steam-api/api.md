@@ -10,7 +10,7 @@ import {
 
 ## Types
 
-- `SteamApiDeps`: `apiKey` (empty makes every fetcher return `null` with no Redis or network call), `redis` (`get` and `set(key, value, 'EX', seconds)`), optional `fetch` (injectable), `timeoutMs` (default `STEAM_REQUEST_TIMEOUT_MS`), `bypassCache` (skip the Redis read, still write the fresh result; no caller uses it yet).
+- `SteamApiDeps`: `apiKey` (empty makes every fetcher return `null` with no Redis or network call), `redis` (`get` and `set(key, value, 'EX', seconds)`), optional `fetch` (injectable), `timeoutMs` (default `STEAM_REQUEST_TIMEOUT_MS`), `bypassCache` (skip the Redis read, still write the fresh result; no caller uses it yet), `requireComplete` (profiles and bans return `null` when any request failed, instead of a partial map; the steam-refresh worker sets it).
 - `SteamProfile`: `persona` (`personaname`, default `''`), `avatarUrl` (`avatarfull`, `''`), `visibility` (`communityvisibilitystate`, `null` if not finite), `createdAt` (`timecreated` Unix seconds, `null` if not finite).
 - `SteamBanInfo`: `steamId64`, `communityBanned`/`vacBanned` (true only when exactly `true`), `vacBanCount`, `gameBanCount` (default 0), `daysSinceLastBan` (`null`), `economyBan` (`null` if not a string). An entry without `SteamId` is skipped.
 - `SteamOwnedGames`: `ownsSquad` (`true`/`false` when Steam returned a `games` array, `null` for a private list) and `playtimeMinutes` (`playtime_forever` of the Squad entry, else `null`).
@@ -26,7 +26,7 @@ import {
 - `fetchSteamBans(steamIds, deps)`: same shape as `fetchSteamProfiles`.
 - `fetchSteamOwnedGames(steamId64, deps): Promise<SteamOwnedGames | null>`: one id per call.
 
-A partial result is indistinguishable from a complete one in the return value, so callers needing every id compare `result.size` (the worker marks a candidate failed when its id is missing). 250 cold ids cost 3 sequential requests; a failing batch does not discard earlier batches or cached entries.
+A partial result is indistinguishable from a complete one in the return value, so callers needing every id compare `result.size` (without `requireComplete`; the worker sets it, so a failed request rejects its batch and a missing id means Steam has no such account). 250 cold ids cost 3 sequential requests; a failing batch does not discard earlier batches or cached entries.
 
 ## Error contract
 
@@ -34,7 +34,7 @@ A partial result is indistinguishable from a complete one in the return value, s
 |---|---|---|
 | `apiKey` empty | `null`, no Redis/network call | same |
 | Non-2xx, network error, timeout, non-JSON or wrongly shaped body (JSON `null`, `players`/`games` not a list) | that batch is skipped and flagged failed, nothing cached | `null` |
-| Some batches fail, others or the cache yield entries | partial map returned | n/a |
+| Some batches fail, others or the cache yield entries | partial map returned; `null` with `requireComplete` | n/a |
 | Failures and nothing recovered | `null` | n/a |
 | Everything served from cache | map returned, no request | cached value, no request |
 | `redis.get` rejects | propagates | propagates |

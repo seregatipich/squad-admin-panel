@@ -169,10 +169,18 @@ function setup({
       log.warn({ ruleId, reason }, 'alert rule skipped: invalid config'),
   });
   const alertSink = sinkDepsFromEnv();
-  const enforcement = { db, redis, log, bannedNameCache, bannedIpCache, externalBanCache };
   // Match/report/combat work runs behind each tail's queues; shutdown
   // waits for it so it does not meet a closed Redis connection.
   const inFlightWork = new WorkTracker();
+  const enforcement = {
+    db,
+    redis,
+    log,
+    bannedNameCache,
+    bannedIpCache,
+    externalBanCache,
+    track: <T>(work: Promise<T>) => inFlightWork.track(work),
+  };
 
   const manager = new TailManager((wanted, onDead) => {
     const { serverId, beaconPort } = wanted;
@@ -367,15 +375,19 @@ function setup({
           // #22) so the player row exists before the ban handlers below read
           // it — otherwise a first-time connector is invisible to
           // alt/external-ban enforcement until the next RCON poll.
-          alerts
-            .then(async () => handlePlayerConnected(db, e, (await geoIp.getLookup()) ?? geoLookup))
-            .catch((err) =>
-              log.error({ err: (err as Error).message }, 'player identity handling failed'),
-            )
-            .finally(() => enforceOnNewEvent(enforcement, serverId, e, isNew));
+          void inFlightWork.track(
+            alerts
+              .then(async () =>
+                handlePlayerConnected(db, e, (await geoIp.getLookup()) ?? geoLookup),
+              )
+              .catch((err) =>
+                log.error({ err: (err as Error).message }, 'player identity handling failed'),
+              )
+              .finally(() => enforceOnNewEvent(enforcement, serverId, e, isNew)),
+          );
         } else if (e.type === 'ban.observed') {
           // #196: tie a ban the game logged to the panel's own ledger row.
-          void enforceOnNewEvent(enforcement, serverId, e, isNew);
+          void inFlightWork.track(enforceOnNewEvent(enforcement, serverId, e, isNew));
         }
       }
     };

@@ -195,6 +195,28 @@ describe('fetchSteamBans', () => {
     expect(res).toBeNull();
   });
 
+  it('returns the cached part when a request failed, and null when every id must be answered', async () => {
+    const redis = fakeRedis();
+    redis._store.set(
+      'steam-bans:76561198000000001',
+      JSON.stringify({
+        steamId64: '76561198000000001',
+        communityBanned: false,
+        vacBanned: false,
+        vacBanCount: 0,
+        gameBanCount: 0,
+        daysSinceLastBan: null,
+        economyBan: null,
+      }),
+    );
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 429 });
+    const ids = [76561198000000001n, 76561198000000002n];
+    const deps = { apiKey: 'KEY', redis, fetch: fetchMock as unknown as typeof fetch };
+
+    expect((await fetchSteamBans(ids, deps))?.size).toBe(1);
+    expect(await fetchSteamBans(ids, { ...deps, requireComplete: true })).toBeNull();
+  });
+
   it('omits ids Steam did not answer for instead of inventing rows', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
     const res = await fetchSteamBans([76561198000000001n], {
