@@ -21,6 +21,16 @@ Reconcile:
 
 Every 90 s `RconClient.keepalive()` sends `ShowServerInfo` so the socket does not die silently from inactivity.
 
+## Operator pause (#194)
+
+A host that allows one RCON connection lets a maintenance tool or a manual console in only if the panel stays away. An operator with `server:rcon_pause` (and the `manageserver` squad permission) pauses the server for 1 to 240 minutes (default 30): `PUT /api/v1/servers/:id/rcon-pause` writes `rcon:pause:{id}` and publishes the server id on `rcon:pause:changed`; `DELETE` lifts it. The reconcile pass hands the pause to the server's `PerServerSupervisor` (`Target.pause`, which `connectionChanged` ignores, so a pause never replaces the supervisor), and the 15 s pass is the fallback when the message is missed and the only path for an expiring pause.
+
+- **Taking effect.** A live connection ends through the ordinary disconnect path (diag `rcon.disconnected`, reason `paused by operator`): timers stop, the command-queue consumer stops and the client closes. `player_sessions` follow the outage rule above: they stay open and are closed at the last poll if the pause outlasts `sessionOutageCapMs` (120 s). It does not go through `stop()`, which is one-shot.
+- **While paused.** The loop dials nothing and publishes `rcon:status:{id}` = `{ state: "paused", until, by_name, ... }` instead of `connecting`, so a deploy during a pause does not flicker to "переподключение"; the status is rewritten every 120 s because its key expires after 300 s. A worker restart or a credentials edit builds a new supervisor that starts paused from the same key. Diag `rcon.paused` is raised once per pause. Chat sent during the pause is not archived, the live roster is blank and session, kit-time and seeding accounting have a gap.
+- **Ending.** At the deadline, on `DELETE` or when the key is gone the loop starts over from the initial backoff (diag `rcon.resumed`).
+- **Commands.** `sendRconCommandViaWorker` answers `{ attempted: false, reason: 'rcon_paused', detail: <until> }` and enqueues nothing; the API's direct `rconSendOnce` fallbacks (server stop, config reload) are skipped as well, because a connection of their own would displace the tool the pause is for. Background producers keep enqueueing; their entries are dropped as `stale` (45 s) once a queue runs again, never replayed.
+- **Readers.** Discord shows a paused server as offline; `metrics-sampler` keeps sampling its container; config-sync skips the `Admins.cfg` reload; the server page shows a warning banner with the operator, the deadline and a "Возобновить" button.
+
 ## Live refresh (roster 2 s, server info 5 s, hints at once)
 
 Two light, RCON-only refreshes feed the panel's live views and never touch the database:

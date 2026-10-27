@@ -15,6 +15,7 @@ export * from './rcon-cache.js';
 export * from './rcon-chat.js';
 export * from './rcon-commands.js';
 export * from './rcon-outcome.js';
+export * from './rcon-pause.js';
 export * from './report-analytics.js';
 export * from './role-expiry.js';
 export * from './squad-crowns.js';

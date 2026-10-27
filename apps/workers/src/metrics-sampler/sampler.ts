@@ -35,7 +35,8 @@ function parseRconStatus(raw: string | null): Record<string, unknown> | null {
 }
 
 /**
- * Lists the servers whose RCON supervisor is connected or connecting. Each SCAN
+ * Lists the servers whose RCON supervisor is connected, connecting or paused by an operator (a
+ * pause stops only the RCON connection; the container keeps running and is still sampled). Each SCAN
  * page is read with a single MGET instead of one GET per key.
  */
 export async function getRunningServerIds(redis: Pick<Redis, 'scan' | 'mget'>): Promise<string[]> {
@@ -54,7 +55,7 @@ export async function getRunningServerIds(redis: Pick<Redis, 'scan' | 'mget'>): 
     const values = await redis.mget(...keys);
     keys.forEach((key, index) => {
       const state = parseRconStatus(values[index] ?? null)?.state;
-      if (state === 'connected' || state === 'connecting') {
+      if (state === 'connected' || state === 'connecting' || state === 'paused') {
         ids.push(key.slice(RCON_STATUS_PREFIX.length));
       }
     });

@@ -89,7 +89,7 @@ export class StatusPublisher {
    * panel renders actually changed.
    */
   async writeStatus(
-    state: 'connected' | 'disconnected' | 'connecting',
+    state: 'connected' | 'disconnected' | 'connecting' | 'paused',
     extra: Record<string, unknown> = {},
   ): Promise<void> {
     let body: Record<string, unknown> = extra;

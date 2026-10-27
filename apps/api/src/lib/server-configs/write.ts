@@ -367,6 +367,10 @@ async function reloadServerConfig(app: FastifyInstance, serverId: string): Promi
       detail: viaWorker.detail ?? viaWorker.reason,
     };
   }
+  if (viaWorker.reason === 'rcon_paused') {
+    // No direct connection either: it would displace the tool the operator paused the panel for.
+    return { applied: false, reason: 'rcon_failed', detail: viaWorker.reason };
+  }
   const creds = await app.db.query.serverCredentials.findFirst({
     where: eq(serverCredentials.serverId, serverId),
   });

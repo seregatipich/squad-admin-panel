@@ -8,7 +8,7 @@ Written by `StatusPublisher.writeStatus()` after every state transition and succ
 
 ```json
 {
-  "state": "connected" | "connecting" | "disconnected",
+  "state": "connected" | "connecting" | "disconnected" | "paused",
   "ts": "<ISO-8601>",
   "player_count": 42,
   "last_poll_at": "<ISO-8601>",
@@ -25,7 +25,17 @@ Written by `StatusPublisher.writeStatus()` after every state transition and succ
 }
 ```
 
-`player_count` through `roster_parse_error` are present only when `state = "connected"`; `backoffMs` and `reason` only when `state = "connecting"`.
+`player_count` through `roster_parse_error` are present only when `state = "connected"`; `backoffMs` and `reason` only when `state = "connecting"`. While an operator pause is in force the state is `paused` and the blob carries `until` (ISO deadline), `by_player_id`, `by_name` and `reason` (what the operator gave, or `null`); every reader that branches on `connected` treats it as "no connection", and the web renders it as a warning, never as an outage.
+
+## Redis key: `rcon:pause:{serverId}` (#194)
+
+Written by the API (`PUT /api/v1/servers/:id/rcon-pause`), read by `worker-rcon` on every reconcile pass (one `MGET` for all live servers) and on a message of the channel `rcon:pause:changed` (payload: the server id; the worker re-reads the key, so a message cannot pause anything by itself). The key's TTL is the deadline, capped at 240 minutes, and the worker clamps a hand-edited `until` to `now + 240 min`.
+
+```json
+{ "until": 1793000000000, "set_at": 1792998200000, "by_player_id": "<uuid>", "by_name": "Operator", "reason": "maintenance" }
+```
+
+`until` and `set_at` are epoch milliseconds. A missing, malformed or expired value means "no pause" (`parseRconPause` in `@squad/shared-types`). The key is additive: the previous release ignores it and reconnects.
 
 - `licensed_server` / `password_protected` come from `LICENSEDSERVER_b` / `Password_b` of `ShowServerInfo` and are omitted while the reply lacks them. Squad 10.x lists servers through EOS sessions and its game process never logs on to Steam, so it does not answer A2S on the query port; a licensed server is what the in-game browser lists, and the server page uses these flags instead of the A2S answer for the "Порт запросов" row.
 - `roster_parse_error` is `null` normally, or `["players"]` / `["squads"]` / both when the `ListPlayers` / `ListSquads` reply listed rows the parser did not read (none or only some), or, for `players`, when the list is shorter than the `ShowServerInfo` player count by more than `max(3, 10 %)` (the count is ignored once 15 s old). The matching `player_count` / `squad_count` are then `null` (unknown, not 0), `rcon:roster` / `rcon:squads` keep their last good value, and the poll skips everything derived from the list (player upserts, kit time, sessions, `rcon.players_polled`, seeding, squad history). The worker logs a warning with a redacted sample (field names and numbers only, never ids or names) and emits diag `rcon.roster_distrusted`, each at most once a minute per distinct problem. A `ShowServerInfo` reply with no map name and a `ShowNextMap` reply in an unknown format are logged the same way (`problem: server_info`, `problem: next_map`); the sentence `Next map is not defined` is a normal "no next layer" reply and parses to null level and layer.

@@ -102,6 +102,7 @@ const STATUS_STATE: Record<string, StatusState> = {
 const RCON_LABEL: Record<string, string> = {
   connected: 'подключён',
   disconnected: 'отключён',
+  paused: 'приостановлен оператором',
 };
 
 type LifecycleAction = 'start' | 'stop' | 'restart';
