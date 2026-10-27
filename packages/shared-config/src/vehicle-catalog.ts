@@ -1,6 +1,6 @@
-import { VEHICLE_BLUEPRINT_CATALOG_IDS } from './vehicle-blueprints.js';
+import { UNPAIRED_TURRET_CLASSES, VEHICLE_BLUEPRINT_CATALOG_IDS } from './vehicle-blueprints.js';
 
-export { VEHICLE_BLUEPRINT_CATALOG_IDS };
+export { UNPAIRED_TURRET_CLASSES, VEHICLE_BLUEPRINT_CATALOG_IDS };
 
 /**
  * Resolution of the vehicle ids the log-ingest parser stores (the engine class name as the server
@@ -23,6 +23,13 @@ const CATALOG_ID_BY_CLASS: ReadonlyMap<string, string> = new Map(
     blueprintClass.toLowerCase(),
     catalogId,
   ]),
+);
+
+/** Every pawn class the client build names as a vehicle or a vehicle's turret, lower-cased. */
+const VEHICLE_PAWN_CLASSES: ReadonlySet<string> = new Set(
+  [...Object.keys(VEHICLE_BLUEPRINT_CATALOG_IDS), ...UNPAIRED_TURRET_CLASSES].map(
+    (blueprintClass) => blueprintClass.toLowerCase(),
+  ),
 );
 
 const CATALOG_ID_BY_STORED_CLASS: ReadonlyMap<string, string> = new Map(
@@ -62,4 +69,20 @@ export function resolveCatalogAssetId(rawId: string, catalogIds: readonly string
   const bareClass = `BP_${rawId.replace(BLUEPRINT_PREFIX, '').replace(INSTANCE_SUFFIX, '').replace(GENERATED_CLASS_SUFFIX, '')}`;
   const catalogId = CATALOG_ID_BY_CLASS.get(bareClass.toLowerCase());
   return catalogId !== undefined && catalogIds.includes(catalogId) ? catalogId : null;
+}
+
+/**
+ * Whether a possessed pawn is a vehicle (or a seat of one) of the client build: a vehicle blueprint
+ * of {@link VEHICLE_BLUEPRINT_CATALOG_IDS} or a turret pawn of {@link UNPAIRED_TURRET_CLASSES}. A
+ * deployable (`SQDeployableChildActor_GEN_VARIABLE_BP_PP87Mortar_Baseplate_C_CAT`), an emplacement
+ * (`BP_EmplacedDshk_Tripod`), a soldier and any class the client export does not name are not.
+ * The instance number and the `_C` suffix are ignored, and so is case, as in
+ * {@link resolveCatalogAssetId}.
+ *
+ * @param pawn - the pawn class as the log prints it (`BP_M1A2_Turret_Woodland_C_2147480000`)
+ * @returns `true` when the pawn is a vehicle the log-ingest parser may store as the occupied vehicle
+ */
+export function isVehiclePawnClass(pawn: string): boolean {
+  const bareClass = pawn.replace(INSTANCE_SUFFIX, '').replace(GENERATED_CLASS_SUFFIX, '');
+  return VEHICLE_PAWN_CLASSES.has(bareClass.toLowerCase());
 }
