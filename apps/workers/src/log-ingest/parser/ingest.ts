@@ -64,9 +64,14 @@ export interface SquadFatalReport {
   raw: string;
 }
 
-/** The vehicle a player sits in and, when the possess line named it, the seat (see `ParsedPossess.seat`). */
+/**
+ * The pawn a player holds other than a soldier and, when the possess line named it, the seat (see
+ * `ParsedPossess.seat`): a vehicle of the client export, or another pawn (`pawn`) that is kept raw but
+ * never counts as a vehicle.
+ */
 interface OccupiedSeat {
-  vehicle: string;
+  vehicle: string | null;
+  pawn: string | null;
   seat: string | null;
   seatActor: string | null;
   /** Log time of the line that set the stay, in epoch milliseconds. */
@@ -127,7 +132,7 @@ export class LogIngestor {
   private readonly onChat?: ((chat: ParsedChat) => void) | undefined;
   private readonly onCombat?: ((command: CombatRecordCommand) => void) | undefined;
   private readonly onVehicle?: ((command: VehicleRecordCommand) => void) | undefined;
-  private readonly occupiedVehicleByPlayer = new Map<string, OccupiedSeat>();
+  private readonly occupiedSeatByPlayer = new Map<string, OccupiedSeat>();
   private readonly lineFamilies: LineFamilyCanary | null;
   private readonly wounds = new WoundTracker();
   private readonly vehicleDestroy: VehicleDestroyDetector;
@@ -244,7 +249,7 @@ export class LogIngestor {
       const newGame = parseNewGame(message);
       if (newGame) {
         this.feedMatch(this.matchAssembler.onNewGame(newGame.layer, ts));
-        this.occupiedVehicleByPlayer.clear();
+        this.occupiedSeatByPlayer.clear();
         this.wounds.clear();
         this.vehicleDestroy.clear();
         this.matchState = null;
@@ -287,7 +292,7 @@ export class LogIngestor {
       const disc = PLAYER_DISCONNECT.exec(message);
       if (disc) {
         const eosId = (disc[1] as string).toLowerCase();
-        this.occupiedVehicleByPlayer.delete(`eos:${eosId}`);
+        this.occupiedSeatByPlayer.delete(`eos:${eosId}`);
         events.push(
           this.build('player.disconnected', ts, {
             eos_id: eosId,
@@ -381,7 +386,7 @@ export class LogIngestor {
             ts,
           ),
         );
-        this.occupiedVehicleByPlayer.clear();
+        this.occupiedSeatByPlayer.clear();
         this.wounds.clear();
         this.vehicleDestroy.clear();
         this.matchState = null;
@@ -430,6 +435,7 @@ export class LogIngestor {
         this.onVehicle({
           ...vehicle,
           attackerVehicle: this.attackerVehicleFor(vehicle.attacker),
+          attackerPawn: this.attackerPawnFor(vehicle.attacker),
           serverId: this.serverId,
         });
         return;
@@ -440,10 +446,12 @@ export class LogIngestor {
       const combat = parseCombat(parsed);
       if (combat) {
         const attackerVehicle = this.attackerVehicleFor(combat.attacker);
-        const resolved = this.wounds.observe(combat, attackerVehicle);
+        const attackerPawn = this.attackerPawnFor(combat.attacker);
+        const resolved = this.wounds.observe(combat, attackerVehicle, attackerPawn);
         this.onCombat({
           ...combat,
           attackerVehicle: resolved ? resolved.attackerVehicle : attackerVehicle,
+          attackerPawn: resolved ? resolved.attackerPawn : attackerPawn,
           ...(resolved ? { resolvedWeapon: resolved.weapon } : {}),
           serverId: this.serverId,
         });
@@ -465,9 +473,10 @@ export class LogIngestor {
 
   private updateOccupiedVehicle(possess: ParsedPossess, atMs: number): void {
     const key = identityKey(possess.identity);
-    if (possess.vehicle) {
-      this.occupiedVehicleByPlayer.set(key, {
+    if (possess.vehicle || possess.pawn) {
+      this.occupiedSeatByPlayer.set(key, {
         vehicle: possess.vehicle,
+        pawn: possess.pawn,
         seat: possess.seat,
         seatActor: possess.seatActor,
         enteredAtMs: atMs,
@@ -477,16 +486,21 @@ export class LogIngestor {
     // Squad writes the possess of the next pawn before the unpossess of the previous one, so the
     // exit of seat A arrives after the entry into seat B and must leave the player in seat B. A
     // second vehicle of the same type at the same seat number differs only by its instance.
-    const held = this.occupiedVehicleByPlayer.get(key);
+    const held = this.occupiedSeatByPlayer.get(key);
     if (possess.seat !== null && held?.seat && !isSameSeat(held, possess)) return;
     // The same order holds for an entry: the soldier pawn is released right after the entry.
     if (possess.plainUnpossess && held && isWithinEntryGrace(held, atMs)) return;
-    this.occupiedVehicleByPlayer.delete(key);
+    this.occupiedSeatByPlayer.delete(key);
   }
 
   private attackerVehicleFor(attacker: CombatIdentity | null): string | null {
     if (!attacker) return null;
-    return this.occupiedVehicleByPlayer.get(identityKey(attacker))?.vehicle ?? null;
+    return this.occupiedSeatByPlayer.get(identityKey(attacker))?.vehicle ?? null;
+  }
+
+  private attackerPawnFor(attacker: CombatIdentity | null): string | null {
+    if (!attacker) return null;
+    return this.occupiedSeatByPlayer.get(identityKey(attacker))?.pawn ?? null;
   }
 
   private build(

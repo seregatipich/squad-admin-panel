@@ -141,6 +141,7 @@ export class VehicleDestroyDetector {
       attacker: lastPlayerAttacker,
       victimVehicle: actorClass(actor),
       attackerVehicle: null,
+      attackerPawn: null,
       weapon: ACTOR.test(causer) ? actorClass(causer) : null,
       damage,
     };
