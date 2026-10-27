@@ -75,17 +75,33 @@ describe('benign-noise filter against player-controlled text (regression #930)',
 });
 
 describe('LogIngestor event extraction', () => {
-  it('emits server.ready only on the configured beacon port', () => {
+  const BIND_LINE =
+    '[2026.04.23-11.30.37:617][742]LogNet: Created socket for bind address: 0.0.0.0:15000';
+  const EXIT_LINE =
+    '[2026.04.23-11.30.30:000][  0]LogCore: FUnixPlatformMisc::RequestExit(bForce=false, ReturnCode=129)';
+
+  it('emits server.ready for a beacon bind line that follows an exit line, once', () => {
     const ing = new LogIngestor({ serverId: SERVER_ID, beaconPort: 15000 });
+    ing.ingest(EXIT_LINE);
+    const right = ing.ingest(BIND_LINE);
+    expect(right).toHaveLength(1);
+    expect(right[0]?.type).toBe('server.ready');
+    expect(ing.ingest(BIND_LINE)).toHaveLength(0);
+  });
+
+  it('emits nothing for a beacon bind line written at a map load (no exit line before it)', () => {
+    const ing = new LogIngestor({ serverId: SERVER_ID, beaconPort: 15000 });
+    expect(ing.ingest(BIND_LINE)).toHaveLength(0);
+  });
+
+  it('ignores bind lines of other ports after an exit line', () => {
+    const ing = new LogIngestor({ serverId: SERVER_ID, beaconPort: 15000 });
+    ing.ingest(EXIT_LINE);
     const wrong = ing.ingest(
       '[2026.04.23-11.30.37:617][742]LogNet: Created socket for bind address: 0.0.0.0:15001',
     );
     expect(wrong).toHaveLength(0);
-    const right = ing.ingest(
-      '[2026.04.23-11.30.37:617][742]LogNet: Created socket for bind address: 0.0.0.0:15000',
-    );
-    expect(right).toHaveLength(1);
-    expect(right[0]?.type).toBe('server.ready');
+    expect(ing.ingest(BIND_LINE)).toHaveLength(1);
   });
 
   it('emits match.started only on WaitingToStart -> InProgress', () => {
