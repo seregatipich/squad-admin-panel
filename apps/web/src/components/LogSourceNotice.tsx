@@ -130,6 +130,14 @@ function copyFor(state: LogSourceState): StateCopy | null {
 /** Anchor of the log source section on the server settings page. */
 const settingsHref = (serverId: string) => `/servers/${serverId}/settings#log-source`;
 
+/** The fields of a `GET /api/v1/servers` row that the log source notices read. */
+interface ServerListItem {
+  id: string;
+  display_name?: string | null;
+  slug?: string | null;
+  log_source?: LogSourceSummary | null;
+}
+
 /**
  * Turns the `items` of `GET /api/v1/servers` into {@link LogSourceServer}s, dropping the
  * servers without a log source (container servers, or a response that predates the field).
@@ -137,17 +145,10 @@ const settingsHref = (serverId: string) => `/servers/${serverId}/settings#log-so
  * @param items Server rows as the page fetched them; anything but an array yields no servers.
  */
 export function toLogSourceServers(
-  items:
-    | ReadonlyArray<{
-        id: string;
-        display_name?: string | null;
-        slug?: string | null;
-        log_source?: LogSourceSummary | null;
-      }>
-    | undefined,
+  items: ReadonlyArray<ServerListItem> | undefined,
 ): LogSourceServer[] {
   if (!Array.isArray(items)) return [];
-  return items.flatMap((item) =>
+  return items.flatMap((item: ServerListItem) =>
     item.log_source
       ? [
           {
