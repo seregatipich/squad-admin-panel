@@ -2,6 +2,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
+import { parseTrustProxy } from '../../src/lib/trust-proxy.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import { buildIntegrationApp, type IntegrationHarness, loginAsOwner } from './harness.js';
 
@@ -106,5 +107,80 @@ describeIfDb('cross-site request guard (#66)', () => {
 
     expect(await handshake('https://evil.example')).toBe(403);
     expect(await handshake(PANEL_ORIGIN)).toBe('open');
+  });
+});
+
+// Behind the Next.js rewrite (`pnpm dev:app`, compose web) the API sees the rewrite target as
+// `Host` and the browser's host as `X-Forwarded-Host`; only a peer allowed by TRUST_PROXY may
+// supply it (#150).
+describeIfDb('cross-site request guard behind the Next.js rewrite (#150)', () => {
+  const REWRITE_HEADERS = {
+    host: 'localhost:3001',
+    'x-forwarded-host': '127.0.0.1:3000',
+    origin: 'http://127.0.0.1:3000',
+  };
+  const INTERNET_PEER = '203.0.113.5';
+  let trusting: IntegrationHarness;
+  let trustingCookie: string;
+  let distrusting: IntegrationHarness;
+  let distrustingCookie: string;
+
+  const createTemplateOn = (
+    harness: IntegrationHarness,
+    sessionCookie: string,
+    request: { remoteAddress?: string },
+  ) =>
+    harness.app.inject({
+      method: 'POST',
+      url: '/api/v1/message-templates',
+      remoteAddress: request.remoteAddress,
+      headers: { cookie: sessionCookie, 'content-type': 'application/json', ...REWRITE_HEADERS },
+      payload: JSON.stringify(TEMPLATE),
+    });
+
+  beforeAll(async () => {
+    trusting = await buildIntegrationApp({
+      seedOwner: { steamId64: testSteamId(941) },
+      trustProxy: parseTrustProxy(undefined),
+    });
+    trustingCookie = await loginAsOwner(trusting);
+    distrusting = await buildIntegrationApp({
+      seedOwner: { steamId64: testSteamId(942) },
+      trustProxy: parseTrustProxy('none'),
+    });
+    distrustingCookie = await loginAsOwner(distrusting);
+  });
+
+  afterAll(async () => {
+    await trusting?.cleanup();
+    await distrusting?.cleanup();
+  });
+
+  it('allows a same-origin write whose Origin matches the forwarded host of a trusted peer', async () => {
+    expect((await createTemplateOn(trusting, trustingCookie, {})).statusCode).toBe(201);
+  });
+
+  it('refuses the same headers from a peer outside TRUST_PROXY', async () => {
+    const res = await createTemplateOn(trusting, trustingCookie, { remoteAddress: INTERNET_PEER });
+    expect(res.statusCode).toBe(403);
+  });
+
+  it('refuses the same headers when TRUST_PROXY is none', async () => {
+    expect((await createTemplateOn(distrusting, distrustingCookie, {})).statusCode).toBe(403);
+  });
+
+  it('still refuses a cross-site origin through a trusted peer', async () => {
+    const res = await trusting.app.inject({
+      method: 'POST',
+      url: '/api/v1/message-templates',
+      headers: {
+        cookie: trustingCookie,
+        'content-type': 'application/json',
+        ...REWRITE_HEADERS,
+        origin: 'https://evil.example',
+      },
+      payload: JSON.stringify(TEMPLATE),
+    });
+    expect(res.statusCode).toBe(403);
   });
 });

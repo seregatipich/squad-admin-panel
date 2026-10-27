@@ -15,8 +15,8 @@ import steamRoutes from '../src/routes/auth-steam.js';
 import { createIsolatedSchema, makeFakeBridge, runMigrations } from './integration/harness.js';
 import { hostRedisUrl } from './integration/isolated-db.js';
 
-async function buildApp(opts: { dbUrl: string; steamApiKey?: string }) {
-  const app = Fastify({ logger: false });
+async function buildApp(opts: { dbUrl: string; steamApiKey?: string; trustProxy?: boolean }) {
+  const app = Fastify({ logger: false, trustProxy: opts.trustProxy ?? false });
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   const sql = postgres(opts.dbUrl, { max: 2, onnotice: () => undefined });
@@ -64,7 +64,11 @@ describe('GET /api/v1/auth/steam/login', () => {
   });
 
   it('redirects to steam with nonce in cookie + query', async () => {
-    const res = await h.app.inject({ method: 'GET', url: '/api/v1/auth/steam/login' });
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/steam/login',
+      headers: { host: 'panel.test' },
+    });
     expect(res.statusCode).toBe(302);
     const location = res.headers.location as string;
     expect(location).toContain('steamcommunity.com/openid/login');
@@ -88,11 +92,67 @@ describe('GET /api/v1/auth/steam/login', () => {
       const res = await h.app.inject({
         method: 'GET',
         url: `/api/v1/auth/steam/login?return_to=${encodeURIComponent(returnTo)}`,
+        headers: { host: 'panel.test' },
       });
       expect(res.statusCode).toBe(302);
       expect((await storedNonce(res)).returnTo).toBeUndefined();
     },
   );
+
+  describe('on a host other than PANEL_PUBLIC_URL (#150)', () => {
+    let proxied: Awaited<ReturnType<typeof buildApp>>;
+
+    beforeEach(async () => {
+      proxied = await buildApp({ dbUrl: schemaInfo.url, trustProxy: true });
+    });
+    afterEach(async () => {
+      await proxied.app.close();
+    });
+
+    it('redirects to the canonical host with the query kept, without setting the nonce cookie', async () => {
+      const res = await h.app.inject({
+        method: 'GET',
+        url: '/api/v1/auth/steam/login?return_to=/appeal',
+        headers: { host: '127.0.0.1:3000' },
+      });
+      expect(res.statusCode).toBe(302);
+      expect(res.headers.location).toBe(
+        'https://panel.test/api/v1/auth/steam/login?return_to=/appeal',
+      );
+      expect(res.headers['set-cookie']).toBeUndefined();
+    });
+
+    it('follows X-Forwarded-Host from a trusted peer, as the Next.js rewrite sends it', async () => {
+      const res = await proxied.app.inject({
+        method: 'GET',
+        url: '/api/v1/auth/steam/login',
+        headers: { host: 'localhost:3001', 'x-forwarded-host': '127.0.0.1:3000' },
+      });
+      expect(res.statusCode).toBe(302);
+      expect(res.headers.location).toBe('https://panel.test/api/v1/auth/steam/login');
+    });
+
+    it('does not bounce again once the canonical host arrives through the proxy', async () => {
+      const res = await proxied.app.inject({
+        method: 'GET',
+        url: '/api/v1/auth/steam/login',
+        headers: { host: 'localhost:3001', 'x-forwarded-host': 'panel.test' },
+      });
+      expect(res.statusCode).toBe(302);
+      expect(res.headers.location).toContain('steamcommunity.com/openid/login');
+      expect(String(res.headers['set-cookie'])).toMatch(/__Host-steam-nonce=/);
+    });
+
+    it('ignores X-Forwarded-Host when the proxy is not trusted', async () => {
+      const res = await h.app.inject({
+        method: 'GET',
+        url: '/api/v1/auth/steam/login',
+        headers: { host: 'localhost:3001', 'x-forwarded-host': 'panel.test' },
+      });
+      expect(res.headers.location).toBe('https://panel.test/api/v1/auth/steam/login');
+      expect(res.headers['set-cookie']).toBeUndefined();
+    });
+  });
 });
 
 describe('GET /api/v1/auth/steam/callback', () => {
