@@ -38,7 +38,7 @@ describe('infrastructure/host (stand host tuning, docs/development/ci.md#host-tu
     assert.match(unit, /ExecStart=.*echo 0 > \/sys\/devices\/system\/cpu\/intel_pstate\/no_turbo/);
     assert.match(
       unit,
-      /ExecStart=.*echo 75 > \/sys\/devices\/system\/cpu\/intel_pstate\/max_perf_pct/,
+      /ExecStart=.*echo 78 > \/sys\/devices\/system\/cpu\/intel_pstate\/max_perf_pct/,
     );
     assert.match(
       unit,
