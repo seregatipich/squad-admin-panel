@@ -140,6 +140,69 @@ describe('useConfigHistory', () => {
     expect(result.current.diffFrom).toBeNull();
   });
 
+  describe('answers for a file that is no longer open (#217)', () => {
+    const OTHER_BASE = '/api/v1/servers/srv-1/configs/Server.cfg';
+    const OTHER_VERSION = { ...VERSION, id: 'v-other' };
+
+    /** Fetch whose every answer stays pending until the test settles it by path. */
+    function stubPending() {
+      const pending: Record<string, (response: Response) => void> = {};
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          (input: RequestInfo | URL) =>
+            new Promise<Response>((resolve) => {
+              pending[String(input)] = resolve;
+            }),
+        ),
+      );
+      return pending;
+    }
+
+    it('keeps the history of the open file when the previous file answers last', async () => {
+      const pending = stubPending();
+      const { result, rerender } = renderHook(
+        ({ file }: { file: string }) => useConfigHistory('srv-1', file, 'history', noop),
+        { initialProps: { file: 'Admins.cfg' } },
+      );
+      await waitFor(() => expect(pending[`${BASE}/history?limit=100`]).toBeDefined());
+      rerender({ file: 'Server.cfg' });
+      await waitFor(() => expect(pending[`${OTHER_BASE}/history?limit=100`]).toBeDefined());
+
+      await act(async () => {
+        pending[`${OTHER_BASE}/history?limit=100`]?.(json({ items: [OTHER_VERSION] }));
+      });
+      await act(async () => {
+        pending[`${BASE}/history?limit=100`]?.(json({ items: [VERSION] }));
+      });
+
+      expect(result.current.versions).toEqual([OTHER_VERSION]);
+      expect(result.current.versionsLoading).toBe(false);
+    });
+
+    it('does not open a diff of the previous file once another file is selected', async () => {
+      const pending = stubPending();
+      const { result, rerender } = renderHook(
+        ({ file }: { file: string }) => useConfigHistory('srv-1', file, 'editor', noop),
+        { initialProps: { file: 'Admins.cfg' } },
+      );
+      let opening: Promise<void> = Promise.resolve();
+      act(() => {
+        opening = result.current.openDiff('v1');
+      });
+      await waitFor(() => expect(pending[`${BASE}/versions/v1`]).toBeDefined());
+      rerender({ file: 'Server.cfg' });
+
+      await act(async () => {
+        pending[`${BASE}/versions/v1`]?.(json({ content: 'old text' }));
+        await opening;
+      });
+
+      expect(result.current.diffFrom).toBeNull();
+      expect(result.current.diffFromContent).toBe('');
+    });
+  });
+
   it('drops everything that belongs to the previous file on reset', async () => {
     stubApi({
       [`${BASE}/history?limit=100`]: () => json({ items: [VERSION] }),
