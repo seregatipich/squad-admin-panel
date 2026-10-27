@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
@@ -71,12 +71,19 @@ function install(args: string[], env: NodeJS.ProcessEnv = {}) {
     env: {
       PATH: `${shims}:${process.env.PATH}`,
       OPS_LOG: path.join(filesystem, 'ops.log'),
+      HOME: path.join(filesystem, 'home/owner'),
+      XDG_CONFIG_HOME: '',
       RUNNER_ROOT: path.join(filesystem, 'opt/actions-runner'),
       ...env,
     },
   });
   const read = (relative: string) => readFileSync(path.join(systemd, relative), 'utf8');
-  return { ...result, read };
+  const agents = (file: string) =>
+    readFileSync(
+      path.join(filesystem, 'home/owner/.config/systemd/user/app-t3code-agents.slice.d', file),
+      'utf8',
+    );
+  return { ...result, read, agents, filesystem };
 }
 
 describe('install-ci-runner.sh memory isolation (#244)', () => {
@@ -90,32 +97,39 @@ describe('install-ci-runner.sh memory isolation (#244)', () => {
     assert.match(slice, /^CPUQuota=500%$/m);
   });
 
-  it("caps the invoking stand owner's user slice, not the ci user's", () => {
+  it("bounds the owner's T3 agent slice, not user-<uid>.slice (which holds the T3 server)", () => {
     const result = install(['ci', '2']);
     assert.equal(result.status, 0, result.stderr);
-    const cap = result.read(`user-${OWNER_UID}.slice.d/50-memory-cap.conf`);
-    assert.match(cap, /^\[Slice\]$/m);
-    assert.match(cap, /^MemoryHigh=7G$/m);
-    assert.match(cap, /^MemoryMax=8G$/m);
-    assert.match(cap, /^MemorySwapMax=2G$/m);
+    assert.match(result.agents('50-cpu.conf'), /^CPUQuota=400%$/m);
+    const memory = result.agents('60-memory.conf');
+    assert.match(memory, /^\[Slice\]$/m);
+    assert.match(memory, /^MemoryHigh=7G$/m);
+    assert.match(memory, /^MemoryMax=8G$/m);
+    assert.match(memory, /^MemorySwapMax=2G$/m);
+    assert.equal(
+      existsSync(path.join(result.filesystem, `etc/systemd/system/user-${OWNER_UID}.slice.d`)),
+      false,
+    );
   });
 
-  it('writes the same owner cap for the deploy runner', () => {
+  it('writes the same owner limits for the deploy runner', () => {
     const result = install(['deploy']);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.read(`user-${OWNER_UID}.slice.d/50-memory-cap.conf`), /^MemoryMax=8G$/m);
+    assert.match(result.agents('60-memory.conf'), /^MemoryMax=8G$/m);
   });
 
   it('takes every limit from the environment', () => {
     const result = install(['ci', '1'], {
       RUNNER_MEMORY_LOW: '512M',
+      OWNER_CPU_QUOTA: '200%',
       OWNER_MEMORY_HIGH: '3G',
       OWNER_MEMORY_MAX: '4G',
       OWNER_SWAP_MAX: '0',
     });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.read('actions-runners.slice'), /^MemoryLow=512M$/m);
-    const cap = result.read(`user-${OWNER_UID}.slice.d/50-memory-cap.conf`);
+    assert.match(result.agents('50-cpu.conf'), /^CPUQuota=200%$/m);
+    const cap = result.agents('60-memory.conf');
     assert.match(cap, /^MemoryHigh=3G$/m);
     assert.match(cap, /^MemoryMax=4G$/m);
     assert.match(cap, /^MemorySwapMax=0$/m);
