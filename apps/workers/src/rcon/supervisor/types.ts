@@ -4,6 +4,7 @@ import type { Diag } from '@squad/diag';
 import type { HostCidr, RconPause } from '@squad/shared-types';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
+import type { RedisJournalWriter } from '../journal.js';
 
 export interface Target {
   serverId: string;
@@ -33,6 +34,11 @@ export interface SupervisorOptions {
   redis: Redis;
   log: Logger;
   diag?: Diag;
+  /**
+   * Writer of the RCON command journal (#185); absent when `RCON_COMMAND_JOURNAL=off`, in which
+   * case commands go out unrecorded.
+   */
+  journal?: RedisJournalWriter | undefined;
   pollIntervalMs?: number;
   /**
    * Cadence of the light roster refresh (`ListPlayers` + `ListSquads` only).

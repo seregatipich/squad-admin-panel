@@ -10,6 +10,7 @@
 | `EXTERNAL_HOST_PRIVATE_ALLOWLIST` | no | blank | Private LAN ranges an external server may be dialled in: blank = all, `none` = none, else comma-separated addresses/CIDRs. Applied to the literal host and every resolved address; a malformed value exits at startup |
 | `RCON_ROSTER_INTERVAL_MS` | no | `2000` | Roster refresh cadence. Positive integer; unset or blank keeps the default, any other value stops the worker at startup |
 | `RCON_INFO_INTERVAL_MS` | no | `5000` | Server-info refresh cadence; same validation |
+| `RCON_COMMAND_JOURNAL` | no | `on` | `off` (any case) is the kill switch of the command journal: no rows are recorded and the flusher does not run |
 
 ## Hard-coded constants
 

@@ -16,7 +16,7 @@
 import type { Sql } from 'postgres';
 
 /** Tables whose rows may never change once written; the app role gets SELECT and INSERT only. */
-const APPEND_ONLY_TABLES = ['audit_log', 'config_versions'] as const;
+const APPEND_ONLY_TABLES = ['audit_log', 'config_versions', 'rcon_command_journal'] as const;
 
 /** Name and password of the application login role. */
 export interface AppRoleOptions {

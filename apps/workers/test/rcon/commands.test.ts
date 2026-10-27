@@ -356,7 +356,10 @@ describe('RconCommandQueue', () => {
       rconCommandStream('srv-1'),
       '>',
     );
-    expect(execute).toHaveBeenCalledWith('AdminBroadcast Server restart in 15 seconds');
+    expect(execute).toHaveBeenCalledWith(
+      'AdminBroadcast Server restart in 15 seconds',
+      expect.objectContaining({ requestId: 'req-1' }),
+    );
     expect(redis.set).toHaveBeenCalledWith(
       rconCommandResultKey('req-1'),
       expect.stringContaining('"ok":true'),
@@ -600,7 +603,10 @@ describe('RconCommandQueue', () => {
       'COUNT',
       '10',
     );
-    expect(execute).toHaveBeenCalledWith('AdminBroadcast Reclaimed');
+    expect(execute).toHaveBeenCalledWith(
+      'AdminBroadcast Reclaimed',
+      expect.objectContaining({ requestId: 'req-claim' }),
+    );
     expect(redis.set).toHaveBeenCalledWith(
       rconCommandResultKey('req-claim'),
       expect.stringContaining('"ok":true'),
@@ -802,7 +808,10 @@ describe('RconCommandQueue', () => {
 
     await expect(queue.processOnce()).resolves.toBe(1);
 
-    expect(execute).toHaveBeenCalledWith('AdminBroadcast Server restart in 15 seconds');
+    expect(execute).toHaveBeenCalledWith(
+      'AdminBroadcast Server restart in 15 seconds',
+      expect.objectContaining({ requestId: 'req-1' }),
+    );
   });
 
   it('writes a long-TTL done marker alongside the result, and reuses it to dedup a redelivery after the ephemeral result key is gone', async () => {

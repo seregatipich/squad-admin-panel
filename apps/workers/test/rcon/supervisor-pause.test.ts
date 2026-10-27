@@ -120,7 +120,7 @@ function build(redis: ReturnType<typeof makeRedis>, diag?: { emit: ReturnType<ty
     db: {} as never,
     redis: redis as never,
     log: makeLogger(),
-    ...(diag ? { diag } : {}),
+    ...(diag ? { diag: diag as never } : {}),
     initialBackoffMs: 20,
     maxBackoffMs: 40,
     stableConnectionMs: 60_000,

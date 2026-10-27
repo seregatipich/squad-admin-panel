@@ -5,6 +5,7 @@ import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.j
 import {
   ensureDiagPartitions,
   ensureMonthlyPartitions,
+  ensureRconJournalPartitions,
   pruneScheduledTaskRuns,
 } from '../../src/event-partition/index.js';
 import { pruneJournalTables } from '../../src/event-partition/retention.js';
@@ -21,9 +22,9 @@ const DAY_MS = 86_400_000;
 let sql: ReturnType<typeof postgres>;
 let serverId: string;
 
-function utcDayName(daysAgo: number): string {
+function utcDayName(daysAgo: number, table = 'diagnostic_events'): string {
   const day = new Date(Date.now() - daysAgo * DAY_MS).toISOString().slice(0, 10);
-  return `diagnostic_events_${day.replace(/-/g, '')}`;
+  return `${table}_${day.replace(/-/g, '')}`;
 }
 
 async function relationExists(name: string): Promise<boolean> {
@@ -77,6 +78,30 @@ describeIfDb('configurable retention windows against a real database', () => {
 
     await ensureDiagPartitions(sql);
     expect(await relationExists(name)).toBe(false);
+  });
+
+  it('keeps an rcon_command_journal partition for 90 days by default and drops it beyond', async () => {
+    const inside = utcDayName(40, 'rcon_command_journal');
+    const beyond = utcDayName(95, 'rcon_command_journal');
+    for (const [name, daysAgo] of [
+      [inside, 40],
+      [beyond, 95],
+    ] as const) {
+      const from = new Date(Date.now() - daysAgo * DAY_MS).toISOString().slice(0, 10);
+      const to = new Date(Date.now() - (daysAgo - 1) * DAY_MS).toISOString().slice(0, 10);
+      await sql.unsafe(
+        `CREATE TABLE IF NOT EXISTS ${name} PARTITION OF rcon_command_journal
+         FOR VALUES FROM ('${from}T00:00:00Z') TO ('${to}T00:00:00Z')`,
+      );
+    }
+
+    await ensureRconJournalPartitions(sql);
+
+    expect(await relationExists(inside)).toBe(true);
+    expect(await relationExists(beyond)).toBe(false);
+
+    await ensureRconJournalPartitions(sql, 30);
+    expect(await relationExists(inside)).toBe(false);
   });
 
   it('prunes scheduled_task_runs by the configured age', async () => {

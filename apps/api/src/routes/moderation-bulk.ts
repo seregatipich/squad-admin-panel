@@ -276,6 +276,7 @@ async function applyRuleBan(
   let kickOutcome: 'not_sent' | 'indeterminate' | 'rejected' | 'replied' | null = null;
   if (kickTarget) {
     const kick = await sendRconCommandViaWorker(app.redis, {
+      source: 'api:moderation-bulk',
       serverId: params.serverId,
       command: 'AdminKick',
       args: [

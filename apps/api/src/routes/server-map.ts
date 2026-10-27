@@ -128,6 +128,8 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const outcome = await sendRconCommandViaWorker(app.redis, {
+        source: 'api:server.map.next',
+        linkTo: req,
         serverId,
         command: 'AdminSetNextLayer',
         args: [layer],
@@ -182,6 +184,8 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
       }
 
       const outcome = await sendRconCommandViaWorker(app.redis, {
+        source: 'api:server.map.change',
+        linkTo: req,
         serverId,
         command: 'AdminChangeLayer',
         args: [layer],
@@ -228,6 +232,8 @@ const serverMapRoutes: FastifyPluginAsync = async (app) => {
       const status = await readRconStatus(app.redis, serverId);
 
       const outcome = await sendRconCommandViaWorker(app.redis, {
+        source: 'api:server.map.end-match',
+        linkTo: req,
         serverId,
         command: 'AdminEndMatch',
         args: [],

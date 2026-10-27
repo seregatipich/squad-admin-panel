@@ -170,6 +170,7 @@ export async function enforceModerationAction(
       : [target, input.reason];
 
   const outcome = await sendRconCommandViaWorker(app.redis, {
+    source: 'api:moderation',
     serverId: input.serverId,
     command,
     args,

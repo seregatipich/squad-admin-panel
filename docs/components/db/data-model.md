@@ -13,6 +13,7 @@ All tables live in the `public` schema of Postgres 18+. The Drizzle schema in [`
 | `events` | `events.ts` | Monthly-partitioned Squad event feed |
 | `processed_events` | `events.ts` | Legacy consumer-idempotency table (unused) |
 | `diagnostic_events` | `diagnostic-events.ts` | Day-partitioned panel diagnostic feed (24 h retention) |
+| `rcon_command_journal` | `rcon-command-journal.ts` | Day-partitioned, append-only journal of the RCON commands the panel sends (90 days) |
 | `panel_meta` | `panel-meta.ts` | Singleton bootstrap state |
 | `players` | `players.ts` | One row per SteamID64; identity anchor |
 | `player_name_history`, `player_ip_history` | `player-*-history.ts` | Deduplicated name / IP observation logs |
@@ -56,6 +57,10 @@ Legacy idempotency table. Nothing writes or prunes it (consumers dedup through a
 ## `diagnostic_events`
 
 Range-partitioned by `ts`, one partition per UTC day (`diagnostic_events_YYYYMMDD`), primary key `(id, ts)` (the partition key must be part of every unique constraint). Emitted through `packages/diag` by the API, workers and bridge. Unlike `audit_log` it is mutable: `worker-event-partition` drops partitions older than 24 h and keeps 25 (yesterday, today, 23 future days). Partition bounds and names are computed in UTC (`Date.toISOString()`), so Postgres must run with `TimeZone = 'UTC'`. `server_id` is `ON DELETE SET NULL` (history survives server deletion); `actor_steam_id64` has no foreign key; `severity` is CHECK-limited to `debug|info|warn|error|fatal`; `payload` is redacted before bundle export.
+
+## `rcon_command_journal`
+
+Added by migration `0170_rcon_command_journal.sql` (#185). Range-partitioned by `ts`, one partition per UTC day (`rcon_command_journal_YYYYMMDD`, 25 created by the migration, rotated by `worker-event-partition`), primary key `(id, ts)`. One command leaves a write-ahead `sent` row and one terminal row (`replied`, `timeout`, `socket_closed`, `client_closed`); a command declined before the wire leaves one `refused` row whose `reason` is `stale`, `expired`, `duplicate`, `invalid_request`, `not_connected`, `client_closed` (the worker) or `connect_failed`, `auth_failed`, `not_written` (the API's direct connection). `request_id` joins the rows of one command and is the `rcon_request_id` of `moderation_actions.context`. `source` says who sent it: `api:<route>`, `api:direct:<route>`, `worker:<component>`, `legacy` (a stream entry written by a release before the field existed) or `unknown`. `args_redacted` keeps the verb's target (and ban length) and replaces the free text of `AdminBroadcast`, `AdminWarn`, `AdminKick`, `AdminBan` by its length; `reply_redacted` holds at most 512 bytes, none for a `List*` / `Show*` reply (only `reply_bytes`), and `reply_verdict` is `rejected` for a known game rejection text and `unknown` otherwise. The connection's RCON password never appears in a column. A trigger refuses UPDATE and DELETE (and the application role has no such privilege); retention drops a whole partition. `server_id` has no foreign key: the journal outlives a deleted server. Reading it needs the database; no API or UI reads it yet.
 
 ## `panel_meta`
 

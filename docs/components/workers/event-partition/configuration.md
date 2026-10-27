@@ -16,6 +16,7 @@ Read once at startup by `loadRetentionConfig` (`src/retention-config.ts`); an un
 |---|---|---|---|
 | `EVENTS_RETENTION_MONTHS` | `24` | 1-1200 | `events` monthly partitions older than the window are dropped |
 | `DIAGNOSTIC_EVENTS_RETENTION_DAYS` | `1` | 1-36500 | `diagnostic_events` daily partitions older than the window are dropped |
+| `RCON_COMMAND_JOURNAL_RETENTION_DAYS` | `90` | 1-36500 | `rcon_command_journal` daily partitions older than the window are dropped |
 | `SCHEDULED_TASK_RUNS_RETENTION_DAYS` | `90` | 1-36500 | `scheduled_task_runs`, from `executed_at` (and at most `SCHEDULED_TASK_RUNS_MAX_PER_TASK` = 1 000 newest rows per task) |
 | `ALERT_EVENTS_DELIVERED_RETENTION_DAYS` | `90` | 1-36500 | `alert_events` with `delivered = true`, from `triggered_at` |
 | `ALERT_EVENTS_RETENTION_DAYS` | `365` | 1-36500 | `alert_events` regardless of delivery, from `triggered_at` |

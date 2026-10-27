@@ -71,6 +71,8 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
       const message = req.body.message;
 
       const viaWorker = await sendRconCommandViaWorker(app.redis, {
+        source: 'api:server.broadcast',
+        linkTo: req,
         serverId,
         command: 'AdminBroadcast',
         args: [message],
@@ -151,6 +153,8 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
         members.map(async (member) => {
           const target = member.eos_id || member.steam_id64 || member.name;
           const viaWorker = await sendRconCommandViaWorker(app.redis, {
+            source: 'api:server.squad-message',
+            linkTo: req,
             serverId,
             command: 'AdminWarn',
             args: [target, message],
@@ -225,6 +229,8 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
       if (!target) return reply.code(404).send({ error: 'player_not_addressable' });
 
       const viaWorker = await sendRconCommandViaWorker(app.redis, {
+        source: 'api:server.player-message',
+        linkTo: req,
         serverId,
         command: 'AdminWarn',
         args: [target, message],

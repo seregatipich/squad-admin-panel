@@ -1,6 +1,12 @@
 import { lookup } from 'node:dns';
 import { createConnection, isIP, type LookupFunction, type Socket } from 'node:net';
-import { type HostCidr, isPrivateHostAllowed, isRestrictedNetworkHost } from '@squad/shared-types';
+import {
+  type HostCidr,
+  isPrivateHostAllowed,
+  isRconPollTraffic,
+  isRestrictedNetworkHost,
+  type RconJournalEvent,
+} from '@squad/shared-types';
 import type { Logger } from 'pino';
 import { refuseResolvedAddresses } from './address-guard.js';
 import {
@@ -12,6 +18,21 @@ import {
   SERVERDATA_EXECCOMMAND,
   SERVERDATA_RESPONSE_VALUE,
 } from './protocol.js';
+
+/** Who a command is sent for, handed to {@link RconClient.exec} so the journal can attribute it. */
+export interface ExecMeta {
+  /** The queue request this command executes; `null`/omitted for traffic outside the queue. */
+  requestId?: string | null;
+  /** `poll`, `keepalive` or the stream entry's source; `unknown` when a caller names none. */
+  source?: string;
+  actorPlayerId?: string | null;
+}
+
+/** Source of the idle keepalive, which the journal leaves out like the pollers' own commands. */
+const KEEPALIVE_SOURCE = 'keepalive';
+
+/** Longest the write-ahead record may hold up a command before it goes out without one. */
+const JOURNAL_SENT_TIMEOUT_MS = 250;
 
 export interface RconClientOptions {
   host: string;
@@ -47,6 +68,16 @@ export interface RconClientOptions {
    * swallowed rather than tearing down the socket.
    */
   onBroadcast?: (body: string) => void;
+  /**
+   * Receives one event per command that goes out over this connection, except the panel's own
+   * polls (see `isRconPollTraffic`): a `sent` event immediately before the first socket write (the
+   * write-ahead record that answers "what was in flight"), then a terminal one (`replied`,
+   * `timeout`, `socket_closed`, `client_closed`), or a single `refused` event when the command
+   * cannot be written. The `sent` event is awaited for at most 250 ms and a failing sink never
+   * blocks or fails a command; the terminal events are fire-and-forget. The client imports
+   * neither a database nor Redis: the sink owns that.
+   */
+  journal?: ((event: RconJournalEvent) => Promise<void>) | undefined;
 }
 
 /** The resolver `net.connect` consults; `dns.lookup` unless a test substitutes a stub. */
@@ -177,8 +208,14 @@ export class RconClient {
     this.socket = undefined;
   }
 
-  async exec(command: string): Promise<string> {
-    const run = this.execQueue.then(() => this.execNow(command));
+  /**
+   * Runs one command and resolves with the game's reply.
+   *
+   * @param command - The command line.
+   * @param meta - Who the command is sent for; only used by the journal.
+   */
+  async exec(command: string, meta: ExecMeta = {}): Promise<string> {
+    const run = this.execQueue.then(() => this.execNow(command, meta));
     this.execQueue = run.then(
       () => undefined,
       () => undefined,
@@ -186,14 +223,32 @@ export class RconClient {
     return await run;
   }
 
-  private async execNow(command: string): Promise<string> {
-    if (this.closed) throw new Error('rcon client closed');
-    if (!this.socket) throw new Error('rcon not connected');
+  private async execNow(command: string, meta: ExecMeta): Promise<string> {
+    const source = meta.source ?? 'unknown';
+    const journaled = this.opts.journal !== undefined && !isRconPollTraffic(command, source);
+    const event = (phase: RconJournalEvent['phase']): RconJournalEvent => ({
+      phase,
+      command,
+      requestId: meta.requestId ?? null,
+      source,
+      actorPlayerId: meta.actorPlayerId ?? null,
+    });
+    if (this.closed || !this.socket) {
+      if (journaled) {
+        this.record({
+          ...event('refused'),
+          reason: this.closed ? 'client_closed' : 'not_connected',
+        });
+      }
+      throw new Error(this.closed ? 'rcon client closed' : 'rcon not connected');
+    }
     this.lastCommandAt = Date.now();
     const id = ++this.nextId;
     const probeId = ++this.nextId;
+    if (journaled) await this.recordBeforeWrite(event('sent'));
+    const startedAt = Date.now();
 
-    return await new Promise<string>((resolve, reject) => {
+    const run = new Promise<string>((resolve, reject) => {
       const pending: PendingCommand = { id, probeId, chunks: [], resolve, reject };
       pending.timer = setTimeout(() => {
         this.pending.delete(probeId);
@@ -206,6 +261,41 @@ export class RconClient {
       this.socket?.write(encodePacket({ id, type: SERVERDATA_EXECCOMMAND, body: command }));
       this.socket?.write(encodePacket({ id: probeId, type: SERVERDATA_EXECCOMMAND, body: '' }));
     });
+    if (!journaled) return await run;
+    try {
+      const reply = await run;
+      this.record({ ...event('replied'), reply, durationMs: Date.now() - startedAt });
+      return reply;
+    } catch (err) {
+      this.record({ ...event(terminalPhaseOf(err)), durationMs: Date.now() - startedAt });
+      throw err;
+    }
+  }
+
+  /**
+   * Hands the write-ahead event to the journal and waits for it for at most
+   * {@link JOURNAL_SENT_TIMEOUT_MS}: a journal outage must never hold up a kick. A sink that
+   * fails or is slow only leaves a gap.
+   */
+  private async recordBeforeWrite(event: RconJournalEvent): Promise<void> {
+    const write = this.opts.journal?.(event).catch(() => undefined);
+    if (!write) return;
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([
+        write,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, JOURNAL_SENT_TIMEOUT_MS);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  /** Fire-and-forget journal write for the events that follow the socket write. */
+  private record(event: RconJournalEvent): void {
+    void this.opts.journal?.(event).catch(() => undefined);
   }
 
   private attach(sock: Socket): void {
@@ -302,9 +392,21 @@ export class RconClient {
       if (!this.socket) return;
       // Any command already keeps the connection alive; only an idle one needs the ping.
       if (Date.now() - this.lastCommandAt < interval) return;
-      this.exec('ShowServerInfo').catch((err) =>
+      this.exec('ShowServerInfo', { source: KEEPALIVE_SOURCE }).catch((err) =>
         this.opts.log.warn({ err: (err as Error).message }, 'keepalive failed'),
       );
     }, interval);
   }
+}
+
+/**
+ * The terminal journal phase of a command that failed after it was written. `rcon closed` (thrown
+ * by `close()`) and `rcon socket closed` leave it unknown whether the game ran the command; the
+ * pre-write failures never get here.
+ */
+function terminalPhaseOf(err: unknown): RconJournalEvent['phase'] {
+  const message = err instanceof Error ? err.message : '';
+  if (message.startsWith('rcon exec timeout')) return 'timeout';
+  if (message === 'rcon closed') return 'client_closed';
+  return 'socket_closed';
 }

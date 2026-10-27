@@ -2,6 +2,8 @@ import {
   classifyRconResult,
   parseRconStatusCache,
   RCON_COMMAND_DEADLINE_FIELD,
+  RCON_COMMAND_SOURCE_FIELD,
+  RCON_COMMAND_SOURCE_MAX_LENGTH,
   RCON_SQUAD_ACTION_COMMANDS,
   type RconActionOutcome,
   type RconQueueCommandName,
@@ -78,6 +80,16 @@ export interface SendRconCommandViaWorkerOptions {
   args?: string[];
   actorPlayerId?: string | null;
   requestId?: string;
+  /**
+   * Who sends the command (`api:<route>`), recorded in the RCON command journal (#185) through the
+   * stream entry's `source` field; `api` when a caller names none.
+   */
+  source?: string;
+  /**
+   * The request to link the command to: its id is appended to `rconRequestIds`, which the audit
+   * row of the request stores as `context.rcon_request_ids` (the join key to the command journal).
+   */
+  linkTo?: { rconRequestIds?: string[] };
   timeoutMs?: number;
   /** First delay between result polls (default 100 ms); later polls back off to 2.5x it. */
   pollIntervalMs?: number;
@@ -125,6 +137,8 @@ export async function sendRconCommandViaWorker(
   // entry, nor run twice when the operator retries.
   const deadline = enqueuedAt + timeoutMs;
   try {
+    if (opts.linkTo)
+      opts.linkTo.rconRequestIds = [...(opts.linkTo.rconRequestIds ?? []), request.request_id];
     await redis.xadd(
       rconCommandStream(opts.serverId),
       'MAXLEN',
@@ -135,6 +149,8 @@ export async function sendRconCommandViaWorker(
       JSON.stringify(request),
       RCON_COMMAND_DEADLINE_FIELD,
       new Date(deadline).toISOString(),
+      RCON_COMMAND_SOURCE_FIELD,
+      (opts.source ?? 'api').slice(0, RCON_COMMAND_SOURCE_MAX_LENGTH),
     );
   } catch (err) {
     return {
