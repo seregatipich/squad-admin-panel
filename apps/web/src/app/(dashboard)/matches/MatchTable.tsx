@@ -3,6 +3,12 @@
 import Link from 'next/link';
 import { memo } from 'react';
 import {
+  LogSourceBanner,
+  LogSourceEmptyState,
+  type LogSourceServer,
+  latestByServer,
+} from '@/components/LogSourceNotice';
+import {
   Badge,
   type BadgeTone,
   EmptyState,
@@ -74,6 +80,7 @@ export function MatchTable({
   failed,
   filters,
   filtersApplied,
+  logSourceServers,
   now,
   onSort,
   onOpen,
@@ -84,6 +91,8 @@ export function MatchTable({
   failed: boolean;
   filters: MatchFilters;
   filtersApplied: boolean;
+  /** External servers the list covers; one whose SquadGame.log feed is down explains an empty or frozen list. */
+  logSourceServers: readonly LogSourceServer[];
   now: Date;
   onSort: (column: SortField) => void;
   onOpen: (id: string) => void;
@@ -101,7 +110,7 @@ export function MatchTable({
   }
   if (!loading && items.length === 0 && failed) return null;
   if (!loading && items.length === 0) {
-    return (
+    const noMatchesYet = (
       <EmptyState
         variant={filtersApplied ? 'filtered' : 'initial'}
         title={filtersApplied ? 'Нет совпадений.' : 'Матчей ещё не было'}
@@ -112,50 +121,67 @@ export function MatchTable({
         }
       />
     );
+    return filtersApplied ? (
+      noMatchesYet
+    ) : (
+      <LogSourceEmptyState servers={logSourceServers} fallback={noMatchesYet} />
+    );
   }
 
+  // An open match may be a ghost the log never closed (#186), so it never dates the data.
+  const lastDataAt = latestByServer(
+    items.filter((match) => !isOpenMatch(match)),
+    (match) => match.server_id,
+    (match) => match.started_at,
+  );
+
   return (
-    <Table ariaLabel="Матчи" className="min-w-[820px]">
-      <TableHead>
-        <tr>
-          <Th>Сервер</Th>
-          <SortableTh
-            sortKey="layer"
-            activeKey={filters.sort}
-            direction={filters.order}
-            onSort={(key) => onSort(key as SortField)}
-            label={columnLabel('layer')}
-            directionText={SORT_DIRECTION_TEXT}
-          />
-          <SortableTh
-            sortKey="started_at"
-            activeKey={filters.sort}
-            direction={filters.order}
-            onSort={(key) => onSort(key as SortField)}
-            label={columnLabel('started_at')}
-            directionText={SORT_DIRECTION_TEXT}
-          />
-          <Th>Конец</Th>
-          <Th>Команда 1</Th>
-          <Th>Команда 2</Th>
-          <SortableTh
-            sortKey="duration_seconds"
-            activeKey={filters.sort}
-            direction={filters.order}
-            onSort={(key) => onSort(key as SortField)}
-            label={columnLabel('duration_seconds')}
-            directionText={SORT_DIRECTION_TEXT}
-            align="right"
-          />
-          <Th>Победитель</Th>
-        </tr>
-      </TableHead>
-      <TableBody>
-        {items.map((match) => (
-          <MatchRow key={match.id} match={match} now={now} onOpen={onOpen} listHref={listHref} />
-        ))}
-      </TableBody>
-    </Table>
+    <>
+      <div className="space-y-3 p-3 pb-0 empty:hidden">
+        <LogSourceBanner servers={logSourceServers} lastDataAt={lastDataAt} />
+      </div>
+      <Table ariaLabel="Матчи" className="min-w-[820px]">
+        <TableHead>
+          <tr>
+            <Th>Сервер</Th>
+            <SortableTh
+              sortKey="layer"
+              activeKey={filters.sort}
+              direction={filters.order}
+              onSort={(key) => onSort(key as SortField)}
+              label={columnLabel('layer')}
+              directionText={SORT_DIRECTION_TEXT}
+            />
+            <SortableTh
+              sortKey="started_at"
+              activeKey={filters.sort}
+              direction={filters.order}
+              onSort={(key) => onSort(key as SortField)}
+              label={columnLabel('started_at')}
+              directionText={SORT_DIRECTION_TEXT}
+            />
+            <Th>Конец</Th>
+            <Th>Команда 1</Th>
+            <Th>Команда 2</Th>
+            <SortableTh
+              sortKey="duration_seconds"
+              activeKey={filters.sort}
+              direction={filters.order}
+              onSort={(key) => onSort(key as SortField)}
+              label={columnLabel('duration_seconds')}
+              directionText={SORT_DIRECTION_TEXT}
+              align="right"
+            />
+            <Th>Победитель</Th>
+          </tr>
+        </TableHead>
+        <TableBody>
+          {items.map((match) => (
+            <MatchRow key={match.id} match={match} now={now} onOpen={onOpen} listHref={listHref} />
+          ))}
+        </TableBody>
+      </Table>
+    </>
   );
 }
 

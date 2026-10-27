@@ -2,6 +2,12 @@
 import Link from 'next/link';
 import { GameAssetIcon } from '@/components/GameAssetIcon';
 import {
+  LogSourceBanner,
+  LogSourceEmptyState,
+  type LogSourceServer,
+  latestByServer,
+} from '@/components/LogSourceNotice';
+import {
   Badge,
   type BadgeTone,
   Button,
@@ -94,6 +100,7 @@ export function CombatTable({
   onReset,
   showServer,
   serverNames,
+  logSourceServers,
   damageVisible,
   damageSort,
   onToggleDamageSort,
@@ -106,6 +113,8 @@ export function CombatTable({
   onReset: () => void;
   showServer: boolean;
   serverNames: Map<string, string>;
+  /** External servers the log covers; one whose SquadGame.log feed is down explains an empty or frozen table. */
+  logSourceServers: readonly LogSourceServer[];
   damageVisible: boolean;
   damageSort: SortDir;
   onToggleDamageSort: () => void;
@@ -120,30 +129,37 @@ export function CombatTable({
   }
   if (!loading && rows.length === 0 && failed) return null;
   if (!loading && rows.length === 0) {
+    const noEventsYet = (
+      <EmptyState
+        variant={filtersApplied ? 'filtered' : 'initial'}
+        title={filtersApplied ? 'Нет совпадений.' : 'Боевых событий пока нет'}
+        description={
+          filtersApplied
+            ? 'Ни одно событие не подходит под включённые фильтры.'
+            : 'Панель ещё не записала ни одного боевого события.'
+        }
+        action={
+          filtersApplied ? (
+            <Button size="sm" onClick={onReset}>
+              Сбросить фильтры
+            </Button>
+          ) : undefined
+        }
+      />
+    );
     return (
       <Card padding="none">
-        <EmptyState
-          variant={filtersApplied ? 'filtered' : 'initial'}
-          title={filtersApplied ? 'Нет совпадений.' : 'Боевых событий пока нет'}
-          description={
-            filtersApplied
-              ? 'Ни одно событие не подходит под включённые фильтры.'
-              : 'Панель ещё не записала ни одного боевого события.'
-          }
-          action={
-            filtersApplied ? (
-              <Button size="sm" onClick={onReset}>
-                Сбросить фильтры
-              </Button>
-            ) : undefined
-          }
-        />
+        {filtersApplied ? (
+          noEventsYet
+        ) : (
+          <LogSourceEmptyState servers={logSourceServers} fallback={noEventsYet} />
+        )}
       </Card>
     );
   }
 
   // One layout, not both hidden by CSS: the table holds up to hundreds of rows and a live feed prepends to it.
-  return isDesktop ? (
+  const events = isDesktop ? (
     <Card padding="none" className="overflow-hidden">
       <Table ariaLabel="Боевые события" className="min-w-[720px]">
         <TableHead>
@@ -231,5 +247,19 @@ export function CombatTable({
         </li>
       ))}
     </ul>
+  );
+
+  return (
+    <>
+      <LogSourceBanner
+        servers={logSourceServers}
+        lastDataAt={latestByServer(
+          rows,
+          (row) => row.serverId,
+          (row) => row.occurredAt,
+        )}
+      />
+      {events}
+    </>
   );
 }

@@ -1,7 +1,9 @@
 'use client';
+import type { LogSourceSummary } from '@squad/shared-types';
 import Link from 'next/link';
 import { useCallback, useMemo, useState } from 'react';
 import { FactionFlag } from '@/components/FactionFlag';
+import { LogSourceBadge } from '@/components/LogSourceNotice';
 import { layerGamemode, MapArt, mapBaseName } from '@/components/MapArt';
 import {
   AlertDialog,
@@ -61,6 +63,8 @@ interface Server {
   seeding: SeedingSummary | null;
   /** `external` — размещён вне панели, управляется только по RCON. */
   runtime?: string;
+  /** Состояние источника SquadGame.log; `null` у серверов, размещённых панелью. */
+  log_source?: LogSourceSummary | null;
   a2s_status?: A2SStatus | null;
   /** Фракции открытого матча — «кто против кого» на карточке. */
   team_factions?: ServerFaction[];
@@ -557,6 +561,7 @@ function ServerListCard({
                   внешний
                 </Badge>
               ) : null}
+              <LogSourceBadge logSource={server.log_source} />
             </p>
           </div>
           <span className="inline-flex shrink-0 items-center gap-1.5 text-base font-semibold tabular-nums text-ink">

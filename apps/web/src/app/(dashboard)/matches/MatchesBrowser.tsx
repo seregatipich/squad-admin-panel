@@ -4,6 +4,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DownloadLink } from '@/components/DownloadLink';
 import { FilterDrawer, LoadMoreFooter } from '@/components/ListControls';
+import { scopeLogSources, useLogSourceServers } from '@/components/LogSourceNotice';
 import { Button, Card, InlineBanner, PageContainer, PageHeader } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
 import { mergeServerOptions, type ServerOption } from '@/lib/list-filters';
@@ -117,6 +118,12 @@ export function MatchesBrowser() {
     usePolledResource<ServerOption[]>('servers', (signal) =>
       apiFetch<unknown>('/api/v1/servers', { signal }).then(parseServerOptions),
     ).data ?? NO_SERVERS;
+
+  const logSourceServers = useLogSourceServers();
+  const scopedLogSourceServers = useMemo(
+    () => scopeLogSources(logSourceServers, filters.servers),
+    [logSourceServers, filters.servers],
+  );
 
   const hasOpenMatch = useMemo(() => items.some(isOpenMatch), [items]);
   useEffect(() => {
@@ -255,6 +262,7 @@ export function MatchesBrowser() {
               failed={error !== null || forbidden}
               filters={filters}
               filtersApplied={filtersApplied}
+              logSourceServers={scopedLogSourceServers}
               now={now}
               onSort={(column) => navigate(nextSort(filters, column))}
               onOpen={rememberScroll}

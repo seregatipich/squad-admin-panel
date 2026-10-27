@@ -311,6 +311,45 @@ describe('ServerDetailPage — внешний сервер', () => {
   });
 });
 
+describe('ServerDetailPage — состояние источника логов', () => {
+  const BADGES = [
+    ['not_configured', 'логи не подключены'],
+    ['disabled', 'логи отключены'],
+    ['no_report', 'нет отчёта'],
+    ['connecting', 'подключение'],
+    ['connected', 'читается'],
+    ['error', 'ошибка'],
+    ['stale', 'нет новых строк'],
+  ] as const;
+
+  async function renderWith(logSource: unknown) {
+    stubServerFetch('running', {
+      server: { ...serverResponseFixture('running').server, runtime: 'external' },
+      log_source: logSource,
+    });
+    await act(async () => {
+      render(
+        <Suspense fallback={null}>
+          <ServerDetailPage params={Promise.resolve({ id: SERVER_ID })} />
+        </Suspense>,
+      );
+    });
+    await screen.findByText('Test Server');
+  }
+
+  it.each(BADGES)('показывает бейдж состояния %s', async (state, text) => {
+    await renderWith({ state, last_line_at: null, error: null });
+
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it('не показывает бейдж серверу без источника логов', async () => {
+    await renderWith(null);
+
+    expect(screen.queryByText('читается')).not.toBeInTheDocument();
+  });
+});
+
 describe('ServerDetailPage — карта в шапке', () => {
   const A2S_ANSWER = {
     visible: true,
