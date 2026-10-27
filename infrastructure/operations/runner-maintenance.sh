@@ -26,10 +26,24 @@
 #   * trims BuildKit's layer cache to RUNNER_BUILD_CACHE_KEEP (default 30GB),
 #     removes dangling images older than a day, clears the runners' temp
 #     directories, old diagnostic logs and Turbo entries unused for a week;
+#   * removes the containers and network of a GitHub Actions job that the
+#     runner left behind (a job lost with its runner, e.g. to a host OOM):
+#     every container on a github_network_* network that started more than
+#     RUNNER_ORPHAN_JOB_HOURS (default 2; the longest job timeout is 45 min) ago;
+#   * bounds the throwaway Postgres/Redis containers agent sessions start by
+#     hand for local tests (no Compose project, not on a job network, a
+#     postgres or redis image): caps one without a memory limit at
+#     RUNNER_TEST_DB_MEMORY (default 4g, swap included), and stops one that has
+#     had no established TCP connection for RUNNER_TEST_DB_IDLE_HOURS (default
+#     2). Their tmpfs data directories run outside every slice limit, and
+#     forgotten ones pushed the host into a global OOM on 2026-10-27. The last
+#     time a connection was seen is the mtime of a marker in
+#     RUNNER_STATE_DIR (default /var/lib/runner-maintenance). Stopped, not
+#     removed: `docker start <name>` brings one back;
 #   * warns in the journal (tag runner-maintenance, priority warning) when
 #     the root filesystem is more than RUNNER_DISK_WARN_PERCENT (default 85)
 #     full.
-# Volumes and containers are never touched: the stand's data lives there.
+# Volumes and Compose containers are never touched: the stand's data lives there.
 set -uo pipefail
 
 RUNNERS_DIR="${RUNNER_ROOT:-/opt/actions-runner}"
@@ -38,6 +52,10 @@ DISK_WARN_PERCENT="${RUNNER_DISK_WARN_PERCENT:-85}"
 REPO="${RUNNER_REPO:-seregatipich/squad-admin-panel}"
 STALL_MINUTES="${RUNNER_STALL_MINUTES:-5}"
 TURBO_CACHE_DIR="${TURBO_CACHE_DIR:-/var/lib/gha-ci/.cache/turbo}"
+ORPHAN_JOB_HOURS="${RUNNER_ORPHAN_JOB_HOURS:-2}"
+TEST_DB_IDLE_HOURS="${RUNNER_TEST_DB_IDLE_HOURS:-2}"
+TEST_DB_MEMORY="${RUNNER_TEST_DB_MEMORY:-4g}"
+STATE_DIR="${RUNNER_STATE_DIR:-/var/lib/runner-maintenance}"
 
 log() {
   logger -t runner-maintenance -p "${2:-user.info}" -- "$1"
@@ -129,6 +147,64 @@ restart_stalled_runners() {
 if [[ -n "${GH_TOKEN:-}" ]]; then
   restart_stalled_runners
 fi
+
+# Prints how many established TCP connections the network namespace of
+# container $1 holds, or nothing when it cannot be read (then it counts as busy).
+established_connections() {
+  docker exec "$1" cat /proc/net/tcp /proc/net/tcp6 2>/dev/null |
+    awk '$4 == "01" { n++ } END { if (NR > 0) print n + 0 }'
+}
+
+# See the header: removes orphaned job containers and caps or stops idle
+# throwaway test databases. Every decision uses the container's start time, so
+# a container restarted by its owner starts a fresh idle window.
+sweep_containers() {
+  local now id name image project networks started started_at marker connections
+  local -a names
+  local -A job_networks=() seen=()
+  now="$(date +%s)"
+  mkdir -p "$STATE_DIR"
+  # '|' and not a tab: read collapses consecutive tabs, so an empty label would shift the fields.
+  while IFS='|' read -r id name image project networks; do
+    [[ -n "$id" ]] || continue
+    started="$(docker inspect -f '{{.State.StartedAt}}' "$id" 2>/dev/null)" || continue
+    started_at="$(date -d "$started" +%s 2>/dev/null)" || continue
+    if [[ ",$networks," == *",github_network_"* ]]; then
+      ((now - started_at >= ORPHAN_JOB_HOURS * 3600)) || continue
+      log "removing $name: a GitHub Actions job container started $(((now - started_at) / 3600)) h ago that no runner cleaned up" user.warning
+      docker rm -f "$id" >/dev/null
+      job_networks[$networks]=1
+      continue
+    fi
+    [[ -z "$project" && "$image" =~ ^(postgres|redis)(:|@|$) ]] || continue
+    seen[$id]=1
+    if [[ "$(docker inspect -f '{{.HostConfig.Memory}}' "$id")" == 0 ]]; then
+      log "capping $name at $TEST_DB_MEMORY: a hand-started test database without a memory limit"
+      docker update --memory "$TEST_DB_MEMORY" --memory-swap "$TEST_DB_MEMORY" "$id" >/dev/null ||
+        log "capping $name failed" user.warning
+    fi
+    marker="$STATE_DIR/test-db-$id"
+    connections="$(established_connections "$id")"
+    if [[ "$connections" != 0 ]]; then
+      touch "$marker"
+      continue
+    fi
+    [[ -e "$marker" ]] || touch -d "@$started_at" "$marker"
+    ((now - $(stat -c %Y "$marker") >= TEST_DB_IDLE_HOURS * 3600)) || continue
+    log "stopping $name: a hand-started test database with no connection for ${TEST_DB_IDLE_HOURS} h (docker start $name brings it back)"
+    docker stop "$id" >/dev/null
+    rm -f "$marker"
+  done < <(docker ps --format '{{.ID}}|{{.Names}}|{{.Image}}|{{.Label "com.docker.compose.project"}}|{{.Networks}}')
+  for networks in "${!job_networks[@]}"; do
+    IFS=, read -ra names <<<"$networks"
+    docker network rm "${names[@]}" >/dev/null 2>&1 || true
+  done
+  for marker in "$STATE_DIR"/test-db-*; do
+    [[ -e "$marker" && -z "${seen[${marker##*/test-db-}]:-}" ]] && rm -f "$marker"
+  done
+}
+
+sweep_containers
 
 docker builder prune --force --keep-storage "$BUILD_CACHE_KEEP" >/dev/null 2>&1 ||
   log "docker builder prune failed" user.warning

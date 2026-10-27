@@ -55,6 +55,25 @@ interface Host {
   runnersWithoutUnit?: string[];
   /** Value of RUNNER_STALL_MINUTES (default: unset). */
   stallMinutes?: string;
+  /** Running containers as `docker ps` reports them (default: none). */
+  containers?: Container[];
+  /** Idle markers already in RUNNER_STATE_DIR: container id -> hours since a connection was last seen. */
+  markers?: Record<string, number>;
+}
+
+interface Container {
+  id: string;
+  name: string;
+  image: string;
+  /** Compose project label (default: none). */
+  project?: string;
+  /** Comma-separated network names (default: bridge). */
+  networks?: string;
+  startedHoursAgo: number;
+  /** HostConfig.Memory in bytes (default: 0, no limit). */
+  memory?: number;
+  /** Established TCP connections inside; null makes `docker exec` fail (default: 0). */
+  connections?: number | null;
 }
 
 const isoSecondsAgo = (seconds: number) =>
@@ -118,7 +137,56 @@ function run(host: Host) {
       'echo 0; exit 1',
     ].join('\n'),
   );
-  stub('docker', 'echo "docker $*" >> "$CALLS"');
+  const containers = path.join(root, 'containers.tsv');
+  writeFileSync(
+    containers,
+    (host.containers ?? [])
+      .map((c) =>
+        [
+          c.id,
+          c.name,
+          c.image,
+          c.project ?? '',
+          c.networks ?? 'bridge',
+          isoSecondsAgo(c.startedHoursAgo * 3600),
+          c.memory ?? 0,
+          c.connections === null ? 'fail' : (c.connections ?? 0),
+        ].join('\t'),
+      )
+      .map((line) => `${line}\n`)
+      .join(''),
+  );
+  const stateDir = path.join(root, 'state');
+  mkdirSync(stateDir);
+  for (const [id, hoursAgo] of Object.entries(host.markers ?? {})) {
+    const marker = path.join(stateDir, `test-db-${id}`);
+    writeFileSync(marker, '');
+    const seen = new Date(Date.now() - hoursAgo * 3600 * 1000);
+    utimesSync(marker, seen, seen);
+  }
+  stub(
+    'docker',
+    [
+      'field() { awk -F"\t" -v id="$1" -v f="$2" \'$1 == id { print $f }\' "$CONTAINERS"; }',
+      'case "$1 $2" in',
+      '  "ps --format") cut -f1-5 "$CONTAINERS" | tr "\\t" "|"; exit ;;',
+      '  "inspect -f")',
+      '    case "$3" in',
+      '      *StartedAt*) field "$4" 6 ;;',
+      '      *Memory*) field "$4" 7 ;;',
+      '    esac',
+      '    exit ;;',
+      'esac',
+      'if [ "$1" = exec ]; then',
+      '  n="$(field "$2" 8)"; [ "$n" = fail ] && exit 1',
+      '  echo "  sl  local_address rem_address   st"',
+      '  for _ in $(seq 1 "$n"); do echo "   0: 0100007F:1538 0100007F:9C40 01"; done',
+      '  echo "   9: 00000000:1538 00000000:0000 0A"',
+      '  exit',
+      'fi',
+      'echo "docker $*" >> "$CALLS"',
+    ].join('\n'),
+  );
   stub('logger', 'echo "logger $*" >> "$CALLS"');
   const api = path.join(root, 'api');
   mkdirSync(api);
@@ -187,6 +255,8 @@ function run(host: Host) {
       RUNNER_ROOT: runners,
       TURBO_CACHE_DIR: path.join(root, 'no-turbo'),
       CALLS: log,
+      CONTAINERS: containers,
+      RUNNER_STATE_DIR: stateDir,
       STATE: state,
       API: api,
       STARTED_AT: isoSecondsAgo((host.startedMinutesAgo ?? 7 * 24 * 60) * 60),
@@ -200,6 +270,7 @@ function run(host: Host) {
     output: `${result.stdout}${result.stderr}`,
     calls: readFileSync(log, 'utf8').split('\n').filter(Boolean),
     staleTempRemoved: !existsSync(staleTemp),
+    markerExists: (id: string) => existsSync(path.join(stateDir, `test-db-${id}`)),
   };
 }
 
@@ -626,6 +697,145 @@ describe('runner-maintenance.sh', () => {
         diskPercent: 40,
       });
       assert.ok(!result.calls.some((call) => call.startsWith('gh ')));
+    });
+  });
+  describe('container sweep', () => {
+    const sweep = (containers: Container[], markers?: Record<string, number>) =>
+      run({ runners: {}, diskPercent: 40, containers, markers });
+    const dockerCalls = (calls: string[]) =>
+      calls.filter((call) => /^docker (rm|stop|update|network)/.test(call));
+    const testDb = (overrides: Partial<Container> = {}): Container => ({
+      id: 'aaa111',
+      name: 'pg281',
+      image: 'postgres:18',
+      startedHoursAgo: 5,
+      memory: 3 * 1024 ** 3,
+      ...overrides,
+    });
+
+    it('removes the containers and network of a job no runner cleaned up', () => {
+      const network = 'github_network_444f2d41ee304cb8abcf5958c2a4d80c';
+      const result = sweep([
+        {
+          id: 'job1',
+          name: 'b33f_postgres',
+          image: 'postgres:18-alpine',
+          networks: network,
+          startedHoursAgo: 13,
+        },
+        {
+          id: 'job2',
+          name: '7e5c_redis',
+          image: 'redis:8-alpine',
+          networks: network,
+          startedHoursAgo: 13,
+        },
+      ]);
+      assert.equal(result.status, 0, result.output);
+      assert.deepEqual(dockerCalls(result.calls), [
+        'docker rm -f job1',
+        'docker rm -f job2',
+        `docker network rm ${network}`,
+      ]);
+      assert.ok(
+        result.calls.some(
+          (call) => call.includes('user.warning') && call.includes('b33f_postgres'),
+        ),
+      );
+    });
+
+    it('leaves the containers of a job that is still running', () => {
+      const result = sweep([
+        {
+          id: 'job1',
+          name: 'live_postgres',
+          image: 'postgres:18-alpine',
+          networks: 'github_network_7b32',
+          startedHoursAgo: 0.5,
+        },
+      ]);
+      assert.deepEqual(dockerCalls(result.calls), []);
+    });
+
+    it('stops a hand-started test database with no connection for two hours and drops its marker', () => {
+      const result = sweep([testDb()], { aaa111: 3 });
+      assert.deepEqual(dockerCalls(result.calls), ['docker stop aaa111']);
+      assert.ok(!result.markerExists('aaa111'));
+    });
+
+    it('counts the idle time from the start when it has never seen a connection', () => {
+      const result = sweep([testDb({ startedHoursAgo: 14 })]);
+      assert.deepEqual(dockerCalls(result.calls), ['docker stop aaa111']);
+    });
+
+    it('keeps a test database that had a connection less than two hours ago', () => {
+      const result = sweep([testDb({ startedHoursAgo: 14 })], { aaa111: 1 });
+      assert.deepEqual(dockerCalls(result.calls), []);
+    });
+
+    it('keeps a young test database that never had a connection', () => {
+      const result = sweep([testDb({ startedHoursAgo: 0.5 })]);
+      assert.deepEqual(dockerCalls(result.calls), []);
+      assert.ok(result.markerExists('aaa111'));
+    });
+
+    it('refreshes the marker of a test database that has a connection', () => {
+      const result = sweep([testDb({ startedHoursAgo: 14, connections: 3 })], { aaa111: 5 });
+      assert.deepEqual(dockerCalls(result.calls), []);
+      const second = sweep([testDb({ startedHoursAgo: 14, connections: 3 })]);
+      assert.deepEqual(dockerCalls(second.calls), []);
+      assert.ok(second.markerExists('aaa111'));
+    });
+
+    it('treats a container whose connections cannot be read as busy', () => {
+      const result = sweep([testDb({ startedHoursAgo: 14, connections: null })], { aaa111: 5 });
+      assert.deepEqual(dockerCalls(result.calls), []);
+    });
+
+    it('caps a test database that has no memory limit', () => {
+      const result = sweep([testDb({ memory: 0, connections: 1 })]);
+      assert.deepEqual(dockerCalls(result.calls), [
+        'docker update --memory 4g --memory-swap 4g aaa111',
+      ]);
+    });
+
+    it('never touches Compose containers or other images', () => {
+      const result = sweep([
+        testDb({
+          id: 'stand',
+          name: 'squad-admin-panel-postgres-1',
+          project: 'squad-admin-panel',
+          memory: 0,
+          startedHoursAgo: 300,
+        }),
+        testDb({
+          id: 'bots',
+          name: 'bots-postgres',
+          project: 'bots-infra',
+          memory: 0,
+          startedHoursAgo: 3000,
+        }),
+        testDb({
+          id: 'vpn',
+          name: 'amnezia-xray',
+          image: 'amnezia-xray',
+          memory: 0,
+          startedHoursAgo: 3000,
+        }),
+        testDb({
+          id: 'pgx',
+          name: 'postgres-exporter',
+          image: 'prometheuscommunity/postgres-exporter',
+          startedHoursAgo: 300,
+        }),
+      ]);
+      assert.equal(result.status, 0, result.output);
+      assert.deepEqual(dockerCalls(result.calls), []);
+    });
+
+    it('drops the markers of containers that are gone', () => {
+      const result = sweep([], { gone222: 1 });
+      assert.ok(!result.markerExists('gone222'));
     });
   });
 });
