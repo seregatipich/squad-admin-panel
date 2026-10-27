@@ -194,6 +194,9 @@ const authRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'user.session.revoke', resource: 'session' } },
     },
     async (req, reply) => {
+      // An API-token caller is authenticated but has no session: revoking
+      // sessions is a browser action, not something a token may do.
+      if (!req.session) return reply.code(401).send({ error: 'unauthenticated' });
       const user = requestUser(req);
       const target = await app.db
         .select()
@@ -217,6 +220,7 @@ const authRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'user.session.revoke_all', resource: 'session' } },
     },
     async (req, reply) => {
+      if (!req.session) return reply.code(401).send({ error: 'unauthenticated' });
       await revokeAllForPlayer(app.db, app.redis, requestUser(req).playerId, app.liveBus);
       reply.clearCookie(SESSION_COOKIE, HOST_COOKIE_ATTRIBUTES);
       return { ok: true };
