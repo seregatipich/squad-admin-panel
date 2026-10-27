@@ -912,10 +912,87 @@ describe('RconCommandQueue', () => {
       now: () => Date.parse('2026-07-07T12:00:05.000Z'),
     });
 
-    await expect(queue.processOnce()).rejects.toThrow('redis down');
+    await expect(queue.processOnce()).resolves.toBe(0);
 
     expect(execute).not.toHaveBeenCalled();
     expect(redis.xack).not.toHaveBeenCalled();
+  });
+
+  it('keeps working through a batch when one entry fails, leaving only that entry pending', async () => {
+    const stream = rconCommandStream('srv-1');
+    const redis = makeRedis([
+      ['1700-30', ['request', JSON.stringify(commandRequest({ request_id: 'req-bad' }))]],
+      ['1700-31', ['request', JSON.stringify(commandRequest({ request_id: 'req-good' }))]],
+    ]);
+    redis.set.mockRejectedValueOnce(new Error('redis blip'));
+    const execute = vi.fn().mockResolvedValue('Broadcast sent');
+    const log = makeLogger() as unknown as { error: ReturnType<typeof vi.fn> };
+    const queue = new RconCommandQueue({
+      redis,
+      log: log as never,
+      serverId: 'srv-1',
+      execute,
+      blockMs: 1,
+      now: () => Date.parse('2026-07-07T12:00:05.000Z'),
+    });
+
+    await expect(queue.processOnce()).resolves.toBe(1);
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(redis.xack).toHaveBeenCalledTimes(1);
+    expect(redis.xack).toHaveBeenCalledWith(stream, RCON_COMMAND_GROUP, '1700-31');
+    expect(log.error).toHaveBeenCalledWith(
+      expect.objectContaining({ streamId: '1700-30', err: 'redis blip' }),
+      expect.stringContaining('left pending'),
+    );
+  });
+
+  it('keeps working through a reclaimed batch when one entry fails', async () => {
+    const redis = makeRedis(null, [
+      ['1700-40', ['request', JSON.stringify(commandRequest({ request_id: 'req-bad' }))]],
+      ['1700-41', ['request', JSON.stringify(commandRequest({ request_id: 'req-good' }))]],
+    ]);
+    redis.set.mockRejectedValueOnce(new Error('redis blip'));
+    const execute = vi.fn().mockResolvedValue('Broadcast sent');
+    const queue = new RconCommandQueue({
+      redis,
+      log: makeLogger(),
+      serverId: 'srv-1',
+      execute,
+      now: () => Date.parse('2026-07-07T12:00:05.000Z'),
+    });
+
+    await expect(queue.reclaimPendingOnce()).resolves.toBe(1);
+
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-creates the consumer group when Redis answers NOGROUP (the stream was deleted)', async () => {
+    const redis = makeRedis(null);
+    redis.xreadgroup
+      .mockReset()
+      .mockRejectedValueOnce(new Error('NOGROUP No such key or consumer group'))
+      .mockResolvedValue(null);
+    const log = makeLogger();
+    const queue = new RconCommandQueue({
+      redis,
+      log,
+      serverId: 'srv-1',
+      execute: vi.fn(),
+      blockMs: 1,
+    });
+
+    await queue.start();
+    await vi.waitFor(() => expect(redis.xgroup).toHaveBeenCalledTimes(2));
+    await queue.stop();
+
+    expect(redis.xgroup).toHaveBeenLastCalledWith(
+      'CREATE',
+      rconCommandStream('srv-1'),
+      RCON_COMMAND_GROUP,
+      '0',
+      'MKSTREAM',
+    );
   });
 });
 

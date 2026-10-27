@@ -245,7 +245,8 @@ export interface WorkerSpec<
   staleAfterIntervals?: number;
   /**
    * Upper bound, in milliseconds, on how long shutdown waits for in-flight
-   * passes before aborting their signals and closing Postgres and Redis anyway.
+   * passes and for the loops to return (both waits run side by side) before
+   * aborting the passes' signals and closing Postgres and Redis anyway.
    * Defaults to 20 s; keep it below the container's `stop_grace_period`.
    */
   shutdownTickWaitMs?: number;
@@ -420,8 +421,7 @@ export async function startWorker<
       stopping = true;
       for (const timer of timers) clearInterval(timer);
       for (const { job } of loops) await job.stop?.();
-      await drainInFlightPasses();
-      await Promise.all(loops.map(({ finished }) => finished));
+      await Promise.all([drainInFlightPasses(), waitForLoops()]);
       await plan.cleanup?.();
       if (lifecycleDiag) {
         await diag.emit({
@@ -591,6 +591,26 @@ export async function startWorker<
         payload: { timeoutMs, overruns, intervalMs: job.intervalMs },
       })
       .catch((err) => log.warn({ err: (err as Error).message }, 'tick_timeout diag failed'));
+  }
+
+  /**
+   * Waits for the loops to return after their stop request, at most `shutdownTickWaitMs`. A loop
+   * stuck in a handler or a Redis call would otherwise hold the shutdown until Docker's SIGKILL,
+   * skipping the cleanup, the stopped event and the closing of Postgres and Redis.
+   */
+  async function waitForLoops(): Promise<void> {
+    let capTimer: NodeJS.Timeout | undefined;
+    const capped = new Promise<'capped'>((resolve) => {
+      capTimer = setTimeout(() => resolve('capped'), shutdownTickWaitMs);
+    });
+    const returned = Promise.all(loops.map(({ finished }) => finished)).then(() => 'returned');
+    const outcome = await Promise.race([returned, capped]);
+    clearTimeout(capTimer);
+    if (outcome === 'returned') return;
+    log.warn(
+      { waitedMs: shutdownTickWaitMs, loops: loops.map(({ job }) => job.name) },
+      'shutdown gave up waiting for loops',
+    );
   }
 
   /** Waits for in-flight passes, at most `shutdownTickWaitMs`, then aborts the rest so the process exits before Docker's SIGKILL. */

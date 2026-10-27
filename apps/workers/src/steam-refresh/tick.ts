@@ -268,7 +268,9 @@ export function createSteamRefreshDeps(
   redis: Pick<Redis, 'get' | 'set'>,
   apiKey: string,
 ): Omit<SteamRefreshTickDeps, 'now' | 'diag'> {
-  const apiDeps = { apiKey, redis };
+  // A player Steam silently omits is stamped unresolvable for a week, so a batch request that
+  // failed must reject the batch rather than hand back the ids that happened to be cached.
+  const apiDeps = { apiKey, redis, requireComplete: true };
   return {
     apiKey,
     findCandidates: async (staleBefore, limit) =>

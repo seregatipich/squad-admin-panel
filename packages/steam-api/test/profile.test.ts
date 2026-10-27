@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fetchSteamProfile } from '../src/index.js';
+import { fetchSteamProfile, fetchSteamProfiles } from '../src/index.js';
 
 const fakeRedis = () => {
   const store = new Map<string, string>();
@@ -154,5 +154,21 @@ describe('fetchSteamProfile', () => {
     });
     expect(res?.persona).toBe('Recovered');
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+});
+
+describe('fetchSteamProfiles with a failed request', () => {
+  it('returns the cached part by default and null when every id must be answered', async () => {
+    const redis = fakeRedis();
+    redis._store.set(
+      'steam-profile:76561198000000001',
+      JSON.stringify({ persona: 'cached', avatarUrl: '', visibility: 3, createdAt: null }),
+    );
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 429 });
+    const ids = [76561198000000001n, 76561198000000002n];
+    const deps = { apiKey: 'KEY', redis, fetch: fetchMock as unknown as typeof fetch };
+
+    expect((await fetchSteamProfiles(ids, deps))?.size).toBe(1);
+    expect(await fetchSteamProfiles(ids, { ...deps, requireComplete: true })).toBeNull();
   });
 });

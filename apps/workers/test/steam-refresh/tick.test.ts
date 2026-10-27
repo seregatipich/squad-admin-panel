@@ -1,6 +1,8 @@
+import type { DatabaseClient } from '@squad/db';
 import type { SteamBanInfo, SteamOwnedGames, SteamProfile } from '@squad/steam-api';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  createSteamRefreshDeps,
   runSteamRefreshTick,
   STEAM_REFRESH_BATCH_SIZE,
   STEAM_REFRESH_MAX_BATCHES_PER_TICK,
@@ -356,5 +358,45 @@ describe('runSteamRefreshTick', () => {
         }),
       );
     });
+  });
+});
+
+describe('createSteamRefreshDeps batch requests', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('reports a failed Steam batch as a failure even when one player is cached', async () => {
+    // One of two ids is served from Redis and Steam answers 429 for the other. A partial map
+    // would let the tick stamp the missing player as unresolvable for the whole stale window.
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 429 }));
+    const cachedProfile = JSON.stringify({
+      persona: 'cached',
+      avatarUrl: '',
+      visibility: 3,
+      createdAt: null,
+    });
+    const cachedBan = JSON.stringify({
+      steamId64: String(candidateA.steamId64),
+      communityBanned: false,
+      vacBanned: false,
+      vacBanCount: 0,
+      gameBanCount: 0,
+      daysSinceLastBan: null,
+      economyBan: null,
+    });
+    const redis = {
+      get: vi.fn(async (key: string) => {
+        if (key === `steam-profile:${candidateA.steamId64}`) return cachedProfile;
+        if (key === `steam-bans:${candidateA.steamId64}`) return cachedBan;
+        return null;
+      }),
+      set: vi.fn(async () => 'OK' as const),
+    };
+    const deps = createSteamRefreshDeps({} as DatabaseClient, redis, 'test-key');
+    const ids = [candidateA.steamId64, candidateB.steamId64];
+
+    expect(await deps.fetchProfiles(ids)).toBeNull();
+    expect(await deps.fetchBans(ids)).toBeNull();
   });
 });
