@@ -3,6 +3,7 @@ import {
   CHAT_FLAG_LOCALES,
   CHAT_FLAG_PATTERN_TYPES,
   type ChatFlagPatternType,
+  isUniqueViolation,
   validateChatFlagPattern,
 } from '@squad/shared-config';
 import { and, desc, eq, ilike, type SQL, sql } from 'drizzle-orm';
@@ -15,7 +16,6 @@ import {
   withChatFlagReindexLock,
 } from '../lib/chat-flags.js';
 import { idParam } from '../lib/id-param.js';
-import { isUniqueViolation } from '../lib/pg-errors.js';
 import { requestUser } from '../lib/request-user.js';
 import { containsPattern } from '../lib/sql-like.js';
 

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { serverCredentials, serverSettings, servers } from '@squad/db/schema';
-import { PANEL_CONFIGS_ROOT, resolveRconHost } from '@squad/shared-config';
+import { isUniqueViolation, PANEL_CONFIGS_ROOT, resolveRconHost } from '@squad/shared-config';
 import {
   externalServerConnectionUpdate,
   externalServerCreateInput,
@@ -14,7 +14,6 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { fireAutoPrune } from '../../lib/auto-prune.js';
 import { encrypt, serialize } from '../../lib/crypto.js';
-import { isUniqueViolation } from '../../lib/pg-errors.js';
 import { planRconFirewall } from '../../lib/rcon-firewall.js';
 import { requestUser } from '../../lib/request-user.js';
 import { ServerDeleteConflictError, softDeleteServer } from '../../lib/server-delete.js';

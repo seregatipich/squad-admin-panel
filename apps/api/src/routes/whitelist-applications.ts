@@ -1,4 +1,5 @@
 import { panelMeta, players, roles, whitelistApplications } from '@squad/db/schema';
+import { isUniqueViolation } from '@squad/shared-config';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyPluginAsync } from 'fastify';
@@ -6,7 +7,6 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
 import { idParam } from '../lib/id-param.js';
-import { isUniqueViolation } from '../lib/pg-errors.js';
 import { invalidatePermissionCache } from '../lib/rbac.js';
 import { requestUser } from '../lib/request-user.js';
 import { revokeAllForPlayer } from '../lib/sessions.js';

@@ -1,5 +1,5 @@
 import { appendAuditEntry, type DatabaseClient, playerNameHistory, players } from '@squad/db';
-import { normalizePlayerName } from '@squad/shared-config';
+import { isUniqueViolation, normalizePlayerName } from '@squad/shared-config';
 import { v7 as uuidv7 } from 'uuid';
 
 /** Identity a new `players` row is created from; either identifier may be absent. */
@@ -7,12 +7,6 @@ export interface NewPlayerIdentity {
   steamId64: string | null;
   eosId: string | null;
   name: string;
-}
-
-/** True for a Postgres unique-violation (SQLSTATE 23505), also when wrapped as `cause`. */
-export function isUniqueViolation(err: unknown): boolean {
-  const candidate = err as { code?: string; cause?: { code?: string } };
-  return candidate.code === '23505' || candidate.cause?.code === '23505';
 }
 
 /**

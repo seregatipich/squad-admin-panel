@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isUniqueViolation } from '../src/lib/pg-errors.js';
+import { isUniqueViolation } from '../src/pg-errors.js';
 
 describe('isUniqueViolation', () => {
   it('matches a bare 23505 error', () => {

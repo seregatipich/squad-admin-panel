@@ -1,4 +1,5 @@
 import { markTypes, type PlayerMarkRow, playerMarks, players } from '@squad/db/schema';
+import { isUniqueViolation } from '@squad/shared-config';
 import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyPluginAsync } from 'fastify';
@@ -6,7 +7,6 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { ensureMarkTypes } from '../lib/mark-types.js';
-import { isUniqueViolation } from '../lib/pg-errors.js';
 import { requestUser } from '../lib/request-user.js';
 
 const COMMENT_MAX = 512;

@@ -1,5 +1,6 @@
 import type { DatabaseClient } from '@squad/db';
 import { matches, mediaFiles, mediaLinks, moderationActions, players } from '@squad/db/schema';
+import { isUniqueViolation } from '@squad/shared-config';
 import {
   type MediaLinkEntityType,
   type MediaLinkResponse,
@@ -11,7 +12,6 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { loadTimecodesByMedia } from '../lib/media-timecodes.js';
-import { isUniqueViolation } from '../lib/pg-errors.js';
 import { requestUser } from '../lib/request-user.js';
 import { loadActiveMediaFile, serializeMediaFile } from './media.js';
 
