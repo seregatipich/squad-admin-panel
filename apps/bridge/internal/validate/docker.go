@@ -42,10 +42,10 @@ var (
 	// the image and applies sidecar-specific hardening (read-only rootfs,
 	// uid 1001, isolated socket subdir). Allowing it here would let a
 	// compromised API container launch the sidecar image with squad-server
-	// mounts and bypass that hardening.
+	// mounts and bypass that hardening. DepotInitImage is absent for the same
+	// reason: only depot_update launches it, with the image hardcoded.
 	allowedImages = map[string]struct{}{
-		ServerImage:    {},
-		DepotInitImage: {},
+		ServerImage: {},
 	}
 	allowedCfgFiles = map[string]struct{}{
 		"Admins.cfg":                {},

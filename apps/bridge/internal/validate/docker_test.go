@@ -41,6 +41,15 @@ func TestContainerImage(t *testing.T) {
 	}
 }
 
+// The depot-init image is launched only by depot_update, which hardcodes it.
+// container_run runs the image with squad-server mounts and arguments, so
+// accepting it there would hand a caller the steamcmd job image.
+func TestContainerImageRejectsDepotInit(t *testing.T) {
+	if err := ContainerImage(DepotInitImage); err == nil || !errors.Is(err, ErrForbidden) {
+		t.Errorf("expected forbidden for %s, got %v", DepotInitImage, err)
+	}
+}
+
 func TestResticSnapshotID(t *testing.T) {
 	ok := []string{
 		"latest",
