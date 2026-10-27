@@ -164,6 +164,30 @@ describe('isRconPollTraffic', () => {
   });
 });
 
+describe('journal edge shapes', () => {
+  it('keeps a kept-argument verb without free text as its arguments only', () => {
+    const record = build({ command: 'AdminWarn 76561198000000001' });
+
+    expect(record.args_redacted).toBe('76561198000000001');
+  });
+
+  it('names the verb unknown when a refusal carries neither a command nor a verb', () => {
+    const record = build({ command: null, phase: 'refused' });
+
+    expect(record.verb).toBe('unknown');
+    expect(record.args_redacted).toBeNull();
+  });
+
+  it('reads the numeric reply size and duration back from the stream entry', () => {
+    const record = build({ reply: 'ok', durationMs: 12, phase: 'replied' });
+
+    expect(journalRecordFromFields(journalRecordToFields(record))).toMatchObject({
+      reply_bytes: 2,
+      duration_ms: 12,
+    });
+  });
+});
+
 describe('journal stream fields', () => {
   it('round-trips a record, leaving null fields out of the entry', () => {
     const record = build({ command: 'AdminEndMatch' });
