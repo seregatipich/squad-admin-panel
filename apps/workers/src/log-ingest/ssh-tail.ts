@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
+import { LOG_SOURCE_ERROR_AFTER_ATTEMPTS } from '@squad/shared-config';
 import type { Logger } from 'pino';
 import ssh2, { type ClientChannel, type Client as SshClient } from 'ssh2';
 import { createLineSplitter } from './line-splitter.js';
@@ -83,6 +84,9 @@ export function tailSshLog(params: SshTailParams): () => void {
   let retryTimer: NodeJS.Timeout | null = null;
   let expectedFingerprint = params.expectedHostKeyFingerprint;
   let lastFingerprint: string | null = null;
+  // Why the previous attempt failed; kept across the next attempt so a persistent failure
+  // (a rejected key, a wrong path) stays visible instead of flashing back to "connecting".
+  let lastFailure: string | null = null;
 
   const report = (state: SshTailState, error: string | null) => {
     if (aborted) return;
@@ -93,15 +97,21 @@ export function tailSshLog(params: SshTailParams): () => void {
     if (aborted) return;
     const delay = Math.min(maxBackoff, initialBackoff * 2 ** Math.min(attempt, 10));
     attempt += 1;
+    lastFailure = reason;
     log.warn({ serverId, host, port, delay, reason }, 'ssh tail dropped → reconnect');
-    report('connecting', reason);
+    report(retryState(), reason);
     retryTimer = setTimeout(connect, delay);
   };
+
+  // `error` once the attempts since the last successful attach reach the threshold, so a blip
+  // stays `connecting` and a persistent failure (#98: the key stopped being accepted) is an error.
+  const retryState = (): SshTailState =>
+    attempt >= LOG_SOURCE_ERROR_AFTER_ATTEMPTS ? 'error' : 'connecting';
 
   function connect(): void {
     if (aborted) return;
     retryTimer = null;
-    report('connecting', null);
+    report(attempt === 0 ? 'connecting' : retryState(), attempt === 0 ? null : lastFailure);
     const client = new Client();
     conn = client;
     let settled = false;
@@ -125,6 +135,7 @@ export function tailSshLog(params: SshTailParams): () => void {
           return;
         }
         attempt = 0;
+        lastFailure = null;
         log.info({ serverId, host, port, logPath }, 'ssh tail attached');
         report('connected', null);
         // A multi-byte character can straddle two network chunks; the decoder
