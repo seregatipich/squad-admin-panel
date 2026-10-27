@@ -634,20 +634,20 @@ describeIfDb('GET /api/v1/chat/messages — direct scope needs player:view', () 
   it('treats an id in playerQuery as plain text without player:view (#201)', async () => {
     const authorization = await tokenHeader(['events:view']);
     for (const id of [P1_STEAM, P2_EOS]) {
-      const query = `playerQuery=${encodeURIComponent(id)}`;
+      const query = `playerQuery=${encodeURIComponent(String(id))}`;
       const listRes = await h.app.inject({
         method: 'GET',
         url: `/api/v1/chat/messages?${query}&limit=300`,
         headers: { authorization },
       });
       expect(listRes.statusCode).toBe(200);
-      expect((listRes.json() as ListBody).items, id).toHaveLength(0);
+      expect((listRes.json() as ListBody).items, String(id)).toHaveLength(0);
       const countRes = await h.app.inject({
         method: 'GET',
         url: `/api/v1/chat/messages/count?${query}`,
         headers: { authorization },
       });
-      expect((countRes.json() as { count: number }).count, id).toBe(0);
+      expect((countRes.json() as { count: number }).count, String(id)).toBe(0);
     }
   });
 

@@ -860,7 +860,9 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
                   currentContent={serverContent}
                   onOpenDiff={history.openDiff}
                   onCloseDiff={history.closeDiff}
-                  onRestore={(vid) => setConfirmation({ kind: 'restore', versionId: vid })}
+                  onRestore={(vid) =>
+                    setConfirmation({ kind: 'restore', versionId: vid, name: selected })
+                  }
                   restoring={restoring}
                   canRestore={
                     !readOnly && selected !== PANEL_MANAGED_FILE && rollbackBlockedReason === null
