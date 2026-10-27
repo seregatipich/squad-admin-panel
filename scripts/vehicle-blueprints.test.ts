@@ -154,9 +154,12 @@ describe('vehicle blueprint table', () => {
     const table = generate(VEHICLES, turrets, path.join(scratch, 'table.ts'));
 
     assert.match(table, /BP_M1A2_Turret_Woodland: 'M1A2', \/\/ turret of BP_M1A2_Woodland\n/);
-    assert.doesNotMatch(table, /BP_M1A2_Loaders_Turret/);
-    assert.doesNotMatch(table, /BP_M1A2_Turret_Turret/);
-    assert.doesNotMatch(table, /BP_NoSuchHull_Turret/);
+    const [byCatalogId, unpaired] = table.split('UNPAIRED_TURRET_CLASSES');
+    assert.doesNotMatch(byCatalogId, /BP_M1A2_Loaders_Turret/);
+    assert.doesNotMatch(byCatalogId, /BP_M1A2_Turret_Turret/);
+    assert.doesNotMatch(byCatalogId, /BP_NoSuchHull_Turret/);
+    assert.match(unpaired, /'BP_M1A2_Loaders_Turret',/);
+    assert.match(unpaired, /'BP_NoSuchHull_Turret',/);
   });
 
   it('adds one catalog vehicle per display name with the class of the client vehicle type', () => {
@@ -185,7 +188,7 @@ describe('vehicle blueprint table', () => {
     assert.match(migration, /'Technical Transport', 'Technical Transport', 'Transport'\)/);
     assert.match(migration, /\('Minsk_black', 'Minsk Motorcycle', 'Minsk Motorcycle', 'Other'\)/);
     assert.doesNotMatch(migration, /Dshk|PP87|BTR82A|T72B3/);
-    assert.match(table, /BP_M7A3_IFV_Woodland: 'M7A3_IFV', \/\/ M7A3 'BFIST' IFV\n/);
+    assert.match(table, /BP_M7A3_IFV_Woodland: 'M7A3_IFV', \/\/ m7a3 'bfist' ifv\n/);
     assert.match(table, /BP_M7A3_IFV_Turret: 'M7A3_IFV', \/\/ turret of BP_M7A3_IFV\n/);
     assert.doesNotMatch(table, /BP_EmplacedDshk_Tripod/);
     assert.match(

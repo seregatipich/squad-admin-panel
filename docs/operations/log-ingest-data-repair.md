@@ -1,4 +1,4 @@
-# Log-ingest data repair (ghost matches, open matches, self teamkills, bleed-out weapons, death causes, controller names)
+# Log-ingest data repair (ghost matches, open matches, self teamkills, bleed-out weapons, death causes, controller names, non-vehicle pawns)
 
 Operator plan for correcting rows that older `worker-log-ingest` releases wrote wrongly. **No statement of this document has been run by hand against the stand or production** (the `matches_one_open_per_server` migration of step B ran on the stand with its deploy). Steps C, D, E, F, G and H were run in order on a throwaway Postgres 18 restored from a read-only dump of the development stand database (2026-10-26; the counts of D, G and H are under those steps), and every statement was also rehearsed on synthetic rows. Step A was rehearsed on synthetic rows only. Step B was also run on a restored copy of the pre-migration stand dump (2026-10-27): the migration closed the five ghost rounds exactly as the dry run predicts, the combat block counted and detached 2289 events, a second run changed 0 rows, and `negative_duration` stayed 0. Run it on a restored copy of the target database first, compare the counts with the dry run, and only then in a quiet window on the real one. The code fixes that stop new bad rows are already in the release; repairing before that release is deployed would be undone by the next round.
 
@@ -10,9 +10,10 @@ Operator plan for correcting rows that older `worker-log-ingest` releases wrote 
 | #184 | kills credited to the victim's pawn class | wound-to-death resolution in `LogIngestor` | step D |
 | #195 (b) | deaths with no credited player carried no cause | `payload.cause_kind` on every new death | step H |
 | #267 | players created named `BP_PlayerController_C_<n>` from `Wound()`/`Die()` attackers | `nameForNewPlayer` in `combat/store.ts` | step G |
+| #288 | deployable, emplacement and unlisted pawns stored as `attacker_vehicle` | `isVehiclePawnClass` in `parsePossess`; the pawn is kept as `attacker_pawn` | step I |
 | #271 | `server_daily_stats.teamkills` of old days counted wounds and damage rows as well as deaths | one death-only rule on every surface | step F |
 
-Run them in this order, in one maintenance window, so the aggregates are rebuilt once against fully repaired data: A, B, C, D, G and H (they touch no aggregate, so they may also run on their own), then `pnpm db:dossier-reconcile --repair` ([dossier-repair.md](./dossier-repair.md)), then the `match_players` recompute of the affected matches and `pnpm db:server-daily-teamkills` (step F).
+Run them in this order, in one maintenance window, so the aggregates are rebuilt once against fully repaired data: A, B, C, D, G, H and I (they touch no aggregate, so they may also run on their own), then `pnpm db:dossier-reconcile --repair` ([dossier-repair.md](./dossier-repair.md)), then the `match_players` recompute of the affected matches and `pnpm db:server-daily-teamkills` (step F).
 
 ## Before you start
 
@@ -265,6 +266,17 @@ ROLLBACK;  -- COMMIT after the counts match the figures of the restored copy
 ```
 
 Rehearsal: the test above, and on the restored copy of the development stand database: September 14,783 deaths became `player` 13,331, `bleedout` 1,327, `ai` 120 and `world` 5 (the 1,332 attacker-less deaths and the 120 bot deaths of the issue), October 3,147 deaths `player` 3,096, `bleedout` 50, `world` 1 (the statement updated 3,127: 20 deaths written by the fixed release already carried the key). A second run updated 0. Rollback: `UPDATE events SET payload = payload - 'cause_kind' WHERE kind = 'combat_death' AND occurred_at >= ... AND occurred_at < ...` removes the key from rows of the month, including rows written by the fixed release, which is harmless.
+
+## I. Deployables and other non-vehicle pawns as vehicles (#288)
+
+Before the fix, every pawn that is not a soldier was stored as the vehicle the player sat in: mortar base plates, tripod machine guns and other deployables (`SQDeployableChildActor_*`), emplacements (`BP_EmplacedDshk_Tripod`) and pawns the client export does not list as a vehicle. Live ingest now keeps `attacker_vehicle` only for a hull of the blueprint table or a turret pawn of `UNPAIRED_TURRET_CLASSES` (`isVehiclePawnClass`, [rule](../components/web/game-assets.md#turret-pawns)) and writes any other pawn raw as `attacker_pawn` in the event payload. The command repairs the old rows:
+
+```bash
+pnpm db:combat-non-vehicle-pawns                                   # dry run: counts per month, writes nothing
+pnpm db:combat-non-vehicle-pawns --apply --dump non-vehicle-pawns.csv   # one transaction per month
+```
+
+`--from` and `--to` (`YYYY-MM`) bound the months. For every `attacker_vehicle` value of `combat_events` and every `events` payload (`combat_damage`, `combat_wound`, `combat_death`, `vehicle_destroyed`, `vehicle_damage`) that is not a vehicle pawn it sets the column or key to NULL and moves the value to `events.payload.attacker_pawn`. The dump (`table,id,occurred_at,old_attacker_vehicle`) is written and flushed before each month commits; the run is idempotent (a second run plans and changes 0 rows). Afterwards run step E (`pnpm db:dossier-reconcile --repair`) so `player_vehicle_stats` and `player_vehicle_kills` drop the deployable ids. Rollback: restore the old values from the dump by `id`; the payload key stays and is harmless. The test `packages/db/test/non-vehicle-pawn-repair.test.ts` runs the command on synthetic rows. It has not been run on a restore of the stand data (the issue expects 275 planned rows there).
 
 ## Verify and roll back
 
