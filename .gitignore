@@ -75,3 +75,6 @@ apps/web/CLAUDE.md
 
 # Python bytecode (scripts/client-assets runs under python3).
 __pycache__/
+
+# Tool state that lands in the checkout when XDG_STATE_HOME points here (gh device-id).
+/.local/
