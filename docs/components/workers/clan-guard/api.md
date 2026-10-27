@@ -42,6 +42,8 @@ Validated with `rconCommandRequestSchema` (strict, `args` at most 8 items of 102
 | `clan_guard.started` | `info` | After startup wiring, before the first pass | `{ pid }` |
 | `clan_guard.stopped` | `info` | SIGTERM/SIGINT handler | `{ sig }` |
 | `clan_guard.skipped_disabled` | `info` | Every tick that finds `enabled = false` | `{}` |
+| `clan_guard.warn_undelivered` | `warn` | The first warn of a session was `not_sent`, `rejected`, still `pending` or failed to enqueue: no marker was written, it is sent again next tick | `{ playerId, serverId, delivery }` |
+| `clan_guard.kick_undelivered` | `warn` | A kick after the grace period ended the same way: no `kick` ledger row was written, it is sent again next tick | `{ playerId, serverId, delivery }` |
 | `clan_guard.player_failed` | `error` | Enforcement for one player threw (RCON enqueue, ledger or audit write) | `{ playerId, serverId, err }` |
 
 ## Related HTTP routes (API)

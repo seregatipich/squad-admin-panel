@@ -212,6 +212,44 @@ describe('runClanGuardTick', () => {
     );
   });
 
+  it.each(['not_sent', 'pending', 'rejected', 'enqueue_failed'] as const)(
+    'leaves no kick row when the kick ends %s, so the next tick sends it again (#192)',
+    async (delivery) => {
+      const lastWarnAt = new Date('2026-07-14T11:54:00.000Z');
+      const deps = makeDeps({
+        findLastWarn: vi.fn().mockResolvedValue({ createdAt: lastWarnAt }),
+        sendRconCommand: vi.fn().mockResolvedValue(delivery),
+      });
+
+      const result = await runClanGuardTick(deps);
+
+      expect(result).toEqual({ skipped: false, warned: 0, kicked: 0, errors: 0 });
+      expect(deps.recordModerationAction).not.toHaveBeenCalled();
+      expect(deps.writeAuditEntry).not.toHaveBeenCalled();
+      expect(deps.diag.emit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: 'clan_guard.kick_undelivered',
+          payload: expect.objectContaining({ delivery }),
+        }),
+      );
+    },
+  );
+
+  it('records the kick whose delivery is ambiguous after it may have reached the game (#192)', async () => {
+    const lastWarnAt = new Date('2026-07-14T11:54:00.000Z');
+    const deps = makeDeps({
+      findLastWarn: vi.fn().mockResolvedValue({ createdAt: lastWarnAt }),
+      sendRconCommand: vi.fn().mockResolvedValue('indeterminate'),
+    });
+
+    const result = await runClanGuardTick(deps);
+
+    expect(result.kicked).toBe(1);
+    expect(deps.recordModerationAction).toHaveBeenCalledWith(
+      expect.objectContaining({ phase: 'kick' }),
+    );
+  });
+
   it('warn younger than grace: no kick, no duplicate warn', async () => {
     const lastWarnAt = new Date('2026-07-14T11:58:00.000Z'); // 2 min before NOW, grace=300s
     const deps = makeDeps({ findLastWarn: vi.fn().mockResolvedValue({ createdAt: lastWarnAt }) });
