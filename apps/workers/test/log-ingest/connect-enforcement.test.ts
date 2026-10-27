@@ -34,6 +34,7 @@ vi.mock('../../src/log-ingest/vip-expiry/warn.js', () => ({
 
 import { enforceOnNewEvent } from '../../src/log-ingest/connect-enforcement.js';
 import { persistIsNewEvent } from '../../src/log-ingest/event-store.js';
+import { WorkTracker } from '../../src/log-ingest/work-tracker.js';
 
 const SERVER_ID = '00000000-0000-7000-8000-000000000301';
 
@@ -110,6 +111,40 @@ describe('enforceOnNewEvent', () => {
     );
 
     for (const handler of Object.values(handlers)) expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it('registers every handler it starts with the work tracker, so shutdown can wait for them', async () => {
+    const tracker = new WorkTracker();
+    let finish: () => void = () => undefined;
+    const slow = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    for (const handler of Object.values(handlers)) handler.mockReturnValue(slow);
+
+    await enforceOnNewEvent(
+      { ...makeDeps(), track: (work) => tracker.track(work) },
+      SERVER_ID,
+      envelope('player.connected'),
+      Promise.resolve(true),
+    );
+
+    expect(tracker.size).toBe(Object.keys(handlers).length);
+    finish();
+    await expect(tracker.drain(1_000)).resolves.toBe(true);
+  });
+
+  it('registers a ban observation with the work tracker', async () => {
+    const tracker = new WorkTracker();
+    banObserved.mockReturnValue(new Promise(() => undefined));
+
+    await enforceOnNewEvent(
+      { ...makeDeps(), track: (work) => tracker.track(work) },
+      SERVER_ID,
+      envelope('ban.observed'),
+      Promise.resolve(true),
+    );
+
+    expect(tracker.size).toBe(1);
   });
 
   it('runs no handler for a replayed player.connected (kick, ledger row and counters stay untouched)', async () => {
