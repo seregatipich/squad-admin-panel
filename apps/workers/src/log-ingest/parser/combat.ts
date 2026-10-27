@@ -17,6 +17,7 @@
  * fixtures, including suicide (attacker == victim), environmental/no-attacker
  * damage and bot/nil actors.
  */
+import { isVehiclePawnClass } from '@squad/shared-config';
 import type { LogLine } from './patterns.js';
 
 const COMBAT_DAMAGE_CATEGORY = 'LogSquad';
@@ -41,6 +42,12 @@ export interface ParsedCombat {
   isSuicide: boolean;
   attackerVehicle: string | null;
   /**
+   * The non-soldier pawn the attacker occupies when it is not a vehicle of the client export (a
+   * deployable, an emplacement, a class the export does not name), as the possess line printed it
+   * without `_C` and the instance number; `null` otherwise. Kept in the stored payload only (#288).
+   */
+  attackerPawn: string | null;
+  /**
    * The weapon a death is credited to when `weapon` is the victim's own pawn class: the weapon of the
    * wound that downed the victim (#184). `weapon` keeps the raw `caused by` token so event ids and
    * replays do not change.
@@ -57,6 +64,8 @@ export interface ParsedVehicleEvent {
   attacker: CombatIdentity | null;
   victimVehicle: string;
   attackerVehicle: string | null;
+  /** See {@link ParsedCombat.attackerPawn}. */
+  attackerPawn: string | null;
   weapon: string | null;
   damage: number | null;
 }
@@ -66,9 +75,18 @@ export interface ParsedPossess {
   /**
    * The vehicle the player now occupies: the hull blueprint of an `Entered Vehicle` line (`BP_M1A2`, the
    * `Asset Name` without `_C`, the name the game's vehicle blueprints carry) or, on a plain possess
-   * line, the pawn class. `null` for a soldier pawn, an unpossess and an `Exited Vehicle` line.
+   * line, the pawn class, in both cases only when the client export names it as a vehicle or a turret
+   * pawn (`isVehiclePawnClass`). `null` for a soldier pawn, a pawn that is not a vehicle, an unpossess
+   * and an `Exited Vehicle` line.
    */
   vehicle: string | null;
+  /**
+   * The pawn class (or `Entered Vehicle` hull) of a possess line whose pawn is neither a soldier nor a
+   * vehicle of the client export (`SQDeployableChildActor_GEN_VARIABLE_BP_PP87Mortar_Baseplate_C_CAT`,
+   * `BP_EmplacedDshk_Tripod`), without `_C` and the instance number; `null` for a vehicle, a soldier and
+   * every other line (#288).
+   */
+  pawn: string | null;
   /**
    * Identifies the seat of an `Entered Vehicle` / `Exited Vehicle` line (`BP_M1A2#1`: hull blueprint and
    * seat number), `null` on every other line. Squad writes the possess of the next pawn before the
@@ -249,6 +267,7 @@ function parseDamageLike(kind: CombatKind, regex: RegExp, parsed: LogLine): Pars
     damage: Number.isFinite(damageValue) ? damageValue : null,
     isSuicide: isSuicide(attacker, victim),
     attackerVehicle: null,
+    attackerPawn: null,
   };
 }
 
@@ -283,6 +302,7 @@ export function parseCombatRevive(parsed: LogLine): ParsedCombat | null {
     damage: null,
     isSuicide: false,
     attackerVehicle: null,
+    attackerPawn: null,
   };
 }
 
@@ -301,8 +321,9 @@ export function parseCombat(parsed: LogLine): ParsedCombat | null {
  * fixtures), including the `Entered Vehicle` / `Exited Vehicle` seat lines.
  *
  * @param parsed - A line split by `parseLine`.
- * @returns The player, the vehicle they now occupy (`null` for a soldier pawn, an unpossess or an
- *   exit) and the seat of a seat line, or `null` when the line is not a possess line.
+ * @returns The player, the vehicle they now occupy (`null` for a soldier pawn, a pawn that is not a
+ *   vehicle of the client export, an unpossess or an exit), that other pawn, and the seat of a seat
+ *   line, or `null` when the line is not a possess line.
  */
 export function parsePossess(parsed: LogLine): ParsedPossess | null {
   if (parsed.category !== COMBAT_DAMAGE_CATEGORY && parsed.category !== COMBAT_TRACE_CATEGORY) {
@@ -311,9 +332,11 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
   const entered = ENTERED_VEHICLE.exec(parsed.message);
   if (entered?.groups) {
     const hull = hullBlueprint(entered.groups.asset ?? '');
+    const isVehicle = isVehiclePawnClass(hull);
     return {
       identity: buildIdentity(entered.groups.name ?? '', entered.groups.ids),
-      vehicle: hull,
+      vehicle: isVehicle ? hull : null,
+      pawn: isVehicle ? null : hull,
       seat: seatKey(hull, entered.groups.seat),
       seatActor: seatActorOf(parsed.message),
       plainUnpossess: false,
@@ -324,6 +347,7 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
     return {
       identity: buildIdentity(exited.groups.name ?? '', exited.groups.ids),
       vehicle: null,
+      pawn: null,
       seat: seatKey(hullBlueprint(exited.groups.asset ?? ''), exited.groups.seat),
       seatActor: seatActorOf(parsed.message),
       plainUnpossess: false,
@@ -333,9 +357,11 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
   if (enter?.groups) {
     const pawn = enter.groups.pawn ?? '';
     const isSoldier = SOLDIER_PAWN.test(pawn);
+    const isVehicle = !isSoldier && isVehiclePawnClass(pawn);
     return {
       identity: buildIdentity(enter.groups.name ?? '', enter.groups.ids),
-      vehicle: isSoldier || !pawn ? null : pawn,
+      vehicle: isVehicle ? pawn : null,
+      pawn: isSoldier || isVehicle || !pawn ? null : pawn,
       seat: null,
       seatActor: null,
       plainUnpossess: false,
@@ -346,6 +372,7 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
     return {
       identity: buildIdentity(leave.groups.name ?? '', leave.groups.ids),
       vehicle: null,
+      pawn: null,
       seat: null,
       seatActor: null,
       plainUnpossess: true,
