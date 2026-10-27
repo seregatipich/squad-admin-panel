@@ -134,6 +134,16 @@ describeIfDb('provisionAppRole against the migrated schema', () => {
     }
   });
 
+  it('cannot rewind the audit_log id sequence, which would collide with existing rows', async () => {
+    expect(await sqlState(() => app`SELECT setval('audit_log_id_seq', 1)`)).toBe('42501');
+    expect(await sqlState(() => app`SELECT setval('audit_log_id_seq', 1, false)`)).toBe('42501');
+    const [row] = await app`
+      INSERT INTO audit_log (actor_kind, actor_system_label, action_type)
+      VALUES ('system', 'app-role-test', 'app_role.sequence')
+      RETURNING id`;
+    expect(row?.id).toBeDefined();
+  });
+
   it('cannot disable the append-only triggers, change the schema, or run server programs', async () => {
     expect(await sqlState(() => app.unsafe('ALTER TABLE audit_log DISABLE TRIGGER USER'))).toBe(
       '42501',
