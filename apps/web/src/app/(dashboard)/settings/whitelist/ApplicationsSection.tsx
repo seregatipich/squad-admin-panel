@@ -83,6 +83,13 @@ const DECISION_ERROR_TEXT: Record<string, string> = {
   owner_role_protected: 'заявитель — владелец панели, его роль не меняется через заявку',
   role_assignment_forbidden:
     'выдать другую роль или заменить текущую роль заявителя может только пользователь с правом управления ролями',
+  application_not_pending: 'заявка уже обработана',
+  application_not_found: 'заявка не найдена',
+  self_approval_forbidden: 'нельзя одобрить собственную заявку',
+  whitelist_role_not_configured: 'в заявке нет роли, а роль whitelist не настроена',
+  role_not_found: 'выбранной роли больше нет',
+  player_not_found: 'заявитель не найден среди игроков',
+  role_expiry_must_be_future: 'срок действия роли должен быть в будущем',
 };
 
 /**
@@ -119,7 +126,8 @@ export function ApplicationsSection({
   const [roleOptions, setRoleOptions] = useState<RoleOption[]>([]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('pending');
   const [savingSettings, setSavingSettings] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  // Decisions on different rows can overlap; each row stays busy until its own request settles.
+  const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -230,7 +238,7 @@ export function ApplicationsSection({
 
   async function decide(id: string, status: 'approved' | 'rejected') {
     if (!canEdit) return;
-    setBusyId(id);
+    setBusyIds((current) => new Set(current).add(id));
     setError(null);
     setNotice(null);
     try {
@@ -259,14 +267,19 @@ export function ApplicationsSection({
         const reason =
           (e?.error && DECISION_ERROR_TEXT[e.error]) || describeHttpStatus(res.error.status);
         setError(`Не удалось обработать заявку: ${reason}`);
+        if (e?.error === 'application_not_pending') await loadList(statusFilter, page);
         return;
       }
       setNotice(status === 'approved' ? 'Заявка одобрена.' : 'Заявка отклонена.');
       await loadList(statusFilter, page);
-    } catch {
-      setError(`Ошибка сети: ${describeLoadError(null)}`);
+    } catch (e) {
+      setError(`Ошибка сети: ${describeLoadError(e)}`);
     } finally {
-      setBusyId(null);
+      setBusyIds((current) => {
+        const next = new Set(current);
+        next.delete(id);
+        return next;
+      });
     }
   }
 
@@ -429,14 +442,14 @@ export function ApplicationsSection({
                     <Button
                       size="sm"
                       variant="primary"
-                      disabled={busyId === app.id}
+                      disabled={busyIds.has(app.id)}
                       onClick={() => void decide(app.id, 'approved')}
                     >
                       Одобрить
                     </Button>
                     <Button
                       size="sm"
-                      disabled={busyId === app.id}
+                      disabled={busyIds.has(app.id)}
                       onClick={() => void decide(app.id, 'rejected')}
                     >
                       Отклонить
