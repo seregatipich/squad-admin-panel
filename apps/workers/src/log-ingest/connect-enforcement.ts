@@ -20,6 +20,11 @@ export interface EnforcementDeps {
   bannedNameCache: BannedNameRuleCache;
   bannedIpCache: BannedIpRuleCache;
   externalBanCache: ExternalBanCache;
+  /**
+   * Registers each handler's promise (the worker's `WorkTracker.track`) so shutdown can wait for
+   * work that kicks players and writes ledger rows before it closes the connections.
+   */
+  track?: <T>(work: Promise<T>) => Promise<T>;
 }
 
 /**
@@ -47,28 +52,41 @@ export async function enforceOnNewEvent(
 ): Promise<void> {
   if (!(await isNew)) return;
   const { db, redis, log, bannedNameCache, bannedIpCache, externalBanCache } = deps;
+  const track = deps.track ?? (<T>(work: Promise<T>) => work);
   const failed = (what: string) => (err: Error) => log.error({ err: err.message }, what);
 
   if (event.type === 'ban.observed') {
-    handleBanObserved(db, { serverId, event }).catch(failed('ban observation handling failed'));
+    track(
+      handleBanObserved(db, { serverId, event }).catch(failed('ban observation handling failed')),
+    );
     return;
   }
   if (event.type !== 'player.connected') return;
 
-  handleAltBanConnect(db, redis, event).catch(failed('alt-ban handling failed'));
-  handleBannedNameEvent(db, redis, { serverId, event }, bannedNameCache).catch(
-    failed('banname handling failed'),
+  track(handleAltBanConnect(db, redis, event).catch(failed('alt-ban handling failed')));
+  track(
+    handleBannedNameEvent(db, redis, { serverId, event }, bannedNameCache).catch(
+      failed('banname handling failed'),
+    ),
   );
-  handleBannedIpConnect(db, redis, { serverId, event }, bannedIpCache).catch(
-    failed('banip handling failed'),
+  track(
+    handleBannedIpConnect(db, redis, { serverId, event }, bannedIpCache).catch(
+      failed('banip handling failed'),
+    ),
   );
-  handleExternalBanConnect(db, redis, externalBanCache, { serverId, event }).catch(
-    failed('external-ban handling failed'),
+  track(
+    handleExternalBanConnect(db, redis, externalBanCache, { serverId, event }).catch(
+      failed('external-ban handling failed'),
+    ),
   );
-  handleLedgerBanConnect(db, redis, { serverId, event }).catch(
-    failed('ledger-ban handling failed'),
+  track(
+    handleLedgerBanConnect(db, redis, { serverId, event }).catch(
+      failed('ledger-ban handling failed'),
+    ),
   );
-  handleVipExpiryWarnConnect(db, redis, { serverId, event }).catch(
-    failed('vip-expiry warn handling failed'),
+  track(
+    handleVipExpiryWarnConnect(db, redis, { serverId, event }).catch(
+      failed('vip-expiry warn handling failed'),
+    ),
   );
 }
