@@ -24,6 +24,7 @@ import {
   Th,
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
+import { useCan } from '@/lib/me-context';
 import { useSectionResource } from '@/lib/use-section-resource';
 
 /** Mirrors the `Season` payload of `GET /api/v1/seasons`. */
@@ -99,8 +100,8 @@ function formatRange(season: Season): string {
 }
 
 /**
- * Season management. Mutations are gated on `can_edit_roles`, which `GET /api/v1/me` does not expose, so the controls render
- * optimistically and disappear for good the first time the API answers 403 (as in `reports/ReportsAnalytics.tsx`).
+ * Season management. Mutations need `role:edit` (the `can_edit_roles` flag the routes check), so the controls render
+ * only for an operator holding it and still disappear for good the first time the API answers 401/403.
  */
 const NO_SEASONS: Season[] = [];
 
@@ -108,7 +109,9 @@ export default function SeasonsSettingsPage() {
   const seasonsRead = useSectionResource<{ items: Season[] }>('/api/v1/seasons');
   const { hidden, loading, refresh: load } = seasonsRead;
   const seasons = seasonsRead.data?.items ?? NO_SEASONS;
-  const [canManage, setCanManage] = useState(true);
+  const canEditRoles = useCan('role:edit');
+  const [rejected, setRejected] = useState(false);
+  const canManage = canEditRoles && !rejected;
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -160,7 +163,7 @@ export default function SeasonsSettingsPage() {
       );
       if (!res.ok) {
         if (res.error.status === 401 || res.error.status === 403) {
-          setCanManage(false);
+          setRejected(true);
           return;
         }
         const body = res.error.jsonBody<{ error?: unknown }>();
@@ -189,7 +192,7 @@ export default function SeasonsSettingsPage() {
       });
       if (!res.ok) {
         if (res.error.status === 401 || res.error.status === 403) {
-          setCanManage(false);
+          setRejected(true);
           return;
         }
         const body = res.error.jsonBody<{ error?: unknown }>();
