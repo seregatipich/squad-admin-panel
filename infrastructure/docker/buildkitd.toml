@@ -1,0 +1,9 @@
+# BuildKit settings for the bounded `stand-build` builder that
+# infrastructure/operations/ensure-builder.sh creates. CPU and memory come from the
+# builder container's limits; this file only limits how many build steps run at
+# once and bounds the layer cache.
+[worker.oci]
+  max-parallelism = 3
+  gc = true
+  # MiB; runner-maintenance.sh only trims the default builder's cache.
+  gckeepstorage = 30000
