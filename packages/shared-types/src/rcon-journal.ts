@@ -101,7 +101,7 @@ export function isRconPollTraffic(command: string, source: string): boolean {
 }
 
 function verbOf(command: string): string {
-  return command.trim().split(/\s+/, 1)[0] ?? '';
+  return command.trim().split(/\s+/, 1)[0] as string;
 }
 
 function scrubSecret(text: string, secret: string | undefined): string {
