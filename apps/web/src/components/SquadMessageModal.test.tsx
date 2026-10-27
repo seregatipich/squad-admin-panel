@@ -380,6 +380,21 @@ describe('SquadMessageModal', () => {
   );
 
   it(
+    'tells the operator to retry when the roster snapshot is stale (409 roster_stale)',
+    async () => {
+      answerWith({ error: 'roster_stale' }, 409);
+      render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
+      await sendMessage();
+
+      expect(
+        await screen.findByText('Данные ростера устарели — подождите пару секунд и повторите.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('roster_stale')).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     'ignores the close button while the request is in flight',
     async () => {
       const onOpenChange = vi.fn();
