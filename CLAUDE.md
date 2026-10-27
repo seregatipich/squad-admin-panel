@@ -68,7 +68,7 @@ If any check cannot be satisfied, the task stays in progress and the blocker mus
 
 When an orchestrator integrates many parallel work branches serially, a task agent's terminal state is a *pushed feature branch*, not a dev merge: done = implemented + tested + committed + pushed, verified with `bash scripts/verify-done.sh --feature` (the default mode does not apply). The judgment checks above still apply in full, the agent posts a `Feature-branch handoff evidence — not yet 100% complete` issue comment, and the orchestrator later merges, promotes, and posts the final completion evidence; a handoff comment never substitutes for it. Required comment contents: [completion-evidence.md](docs/development/completion-evidence.md).
 
-Task agents of a wave share the stand host with CI. Each agent works only in its own worktree, never in the shared checkout. Benchmarks, load or stress loops and full suites wait while `gh run list --status in_progress` shows a run, and any measurement records the load average next to it.
+Task agents of a wave share the stand host with CI. Each agent works only in its own worktree, never in the shared checkout. Benchmarks, load or stress loops and full suites wait while `gh run list --status in_progress` shows a run, and any measurement records the load average next to it. Heavy local runs (`tsc`, `vitest`, `biome`, builds) go through `bash scripts/heavy-slot.sh <command>`, which lets at most two of them run on the host at once, whichever session starts them ([local-test-setup.md](docs/development/local-test-setup.md#heavy-runs)).
 
 ## CI gate
 
