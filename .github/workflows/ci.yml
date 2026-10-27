@@ -101,11 +101,14 @@ jobs:
             exit 1
           fi
 
-      # Shares Docker's layer cache with the stand deploy, which already built
-      # this commit on dev: the release images are normally a cache hit. They
+      # Shares the stand-build builder (and its layer cache) with the stand deploy, which
+      # already built this commit on dev: the release images are normally a cache hit. They
       # are tagged under squad-ci/ so the deploy's image pruning never sees them.
+      - name: Ensure the bounded image builder
+        run: bash infrastructure/operations/ensure-builder.sh
       - name: Build the images
         env:
+          BUILDX_BUILDER: stand-build
           REPO: squad-ci
           TAG: ${{ github.sha }}
         run: docker buildx bake --file infrastructure/docker/docker-bake.hcl --load default
