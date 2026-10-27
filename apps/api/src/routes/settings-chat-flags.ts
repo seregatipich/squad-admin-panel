@@ -5,7 +5,7 @@ import {
   type ChatFlagPatternType,
   validateChatFlagPattern,
 } from '@squad/shared-config';
-import { and, desc, eq, ilike, type SQL } from 'drizzle-orm';
+import { and, desc, eq, ilike, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -17,10 +17,13 @@ import {
 import { idParam } from '../lib/id-param.js';
 import { isUniqueViolation } from '../lib/pg-errors.js';
 import { requestUser } from '../lib/request-user.js';
+import { containsPattern } from '../lib/sql-like.js';
 
 const patternTypeSchema = z.enum(CHAT_FLAG_PATTERN_TYPES);
 const localeSchema = z.enum(CHAT_FLAG_LOCALES);
 const REINDEX_DAYS_MAX = 365;
+/** Most rules one list response carries; the rule set is operator-curated, far below this. */
+const RULE_LIST_MAX = 500;
 
 /**
  * Largest raw `pattern` the body schema accepts. Above this the request is a
@@ -119,11 +122,11 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
 
   fast.get(
     '/api/v1/settings/chat-flag-rules',
-    { schema: { querystring: listQuery }, config: { audit: false } },
+    { schema: { querystring: listQuery }, config: { permissions: ['events:view'], audit: false } },
     async (req) => {
       const { search, pattern_type, enabled } = req.query;
       const conditions: SQL[] = [];
-      if (search) conditions.push(ilike(chatFlagRules.pattern, `%${search}%`));
+      if (search) conditions.push(ilike(chatFlagRules.pattern, containsPattern(search)));
       if (pattern_type) conditions.push(eq(chatFlagRules.patternType, pattern_type));
       if (enabled !== undefined) conditions.push(eq(chatFlagRules.enabled, enabled === 'true'));
       const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -142,7 +145,8 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
         .from(chatFlagRules)
         .leftJoin(players, eq(players.id, chatFlagRules.createdBy))
         .where(whereClause)
-        .orderBy(desc(chatFlagRules.createdAt));
+        .orderBy(desc(chatFlagRules.createdAt))
+        .limit(RULE_LIST_MAX);
 
       return {
         items: rows.map(serializeRule),
@@ -278,7 +282,12 @@ const settingsChatFlagsRoutes: FastifyPluginAsync = async (app) => {
       if (!existing) return reply.code(404).send({ error: 'rule_not_found' });
       // The FK's ON DELETE SET NULL alone would leave is_flagged = true on
       // every message the rule matched.
+      // Lock the rule first: a reindex batch holds it FOR SHARE while it writes
+      // flags, so the clear below runs after that batch committed.
       await app.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`SELECT id FROM chat_flag_rules WHERE id = ${req.params.id} FOR UPDATE`,
+        );
         await clearChatFlagsForRule(tx, req.params.id);
         await tx.delete(chatFlagRules).where(eq(chatFlagRules.id, req.params.id));
       });
