@@ -17,6 +17,7 @@ const SEND_ERROR_MESSAGES: Record<string, string> = {
   unauthenticated: 'Сессия истекла: войдите в панель заново',
   forbidden: 'Недостаточно прав для отправки сообщений',
   squad_message_failed: 'Сообщение не доставлено ни одному игроку отряда',
+  roster_stale: 'Данные ростера устарели — подождите пару секунд и повторите.',
 };
 
 /** Per-member delivery outcome in the `recipients` array of the API answer. */

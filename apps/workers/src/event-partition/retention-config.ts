@@ -10,6 +10,8 @@ export interface RetentionConfig {
   eventsMonths: number;
   /** Days of `diagnostic_events` kept before a daily partition is dropped. */
   diagnosticEventsDays: number;
+  /** Days of `rcon_command_journal` kept before a daily partition is dropped (#185). */
+  rconCommandJournalDays: number;
   scheduledTaskRunsDays: number;
   alertEventsDeliveredDays: number;
   alertEventsDays: number;
@@ -29,6 +31,7 @@ export interface RetentionConfig {
 export const DEFAULT_RETENTION: RetentionConfig = {
   eventsMonths: 24,
   diagnosticEventsDays: 1,
+  rconCommandJournalDays: 90,
   scheduledTaskRunsDays: 90,
   alertEventsDeliveredDays: 90,
   alertEventsDays: 365,
@@ -67,6 +70,7 @@ export function loadRetentionConfig(env: NodeJS.ProcessEnv = process.env): Reten
   return {
     eventsMonths: months('EVENTS_RETENTION_MONTHS', d.eventsMonths),
     diagnosticEventsDays: days('DIAGNOSTIC_EVENTS_RETENTION_DAYS', d.diagnosticEventsDays),
+    rconCommandJournalDays: days('RCON_COMMAND_JOURNAL_RETENTION_DAYS', d.rconCommandJournalDays),
     scheduledTaskRunsDays: days('SCHEDULED_TASK_RUNS_RETENTION_DAYS', d.scheduledTaskRunsDays),
     alertEventsDeliveredDays: days(
       'ALERT_EVENTS_DELIVERED_RETENTION_DAYS',

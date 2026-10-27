@@ -84,6 +84,7 @@ export async function handleVipExpiryWarnConnect(
         serverId,
         command: 'AdminWarn',
         args: [payload.eos_id ?? payload.steam_id64, `VIP истекает через ${windowDays} дн.`],
+        source: 'worker:log-ingest:vip-expiry-warn',
       });
       if (isRconDispatchUndelivered(dispatched)) {
         throw new Error(`vip expiry warn was not delivered to the game: ${dispatched}`);

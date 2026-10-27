@@ -185,6 +185,8 @@ const serverSquadActionRoutes: FastifyPluginAsync = async (app) => {
       }
       const sentAtMs = Date.now();
       const viaWorker = await sendRconCommandViaWorker(app.redis, {
+        source: 'api:server.team-change',
+        linkTo: req,
         serverId,
         command: 'AdminForceTeamChangeById',
         args: [String(player.rcon_id)],
@@ -248,6 +250,8 @@ const serverSquadActionRoutes: FastifyPluginAsync = async (app) => {
 
       const sentAtMs = Date.now();
       const viaWorker = await sendRconCommandViaWorker(app.redis, {
+        source: 'api:server.remove-from-squad',
+        linkTo: req,
         serverId,
         command: 'AdminRemovePlayerFromSquadById',
         args: [String(player.rcon_id)],
@@ -316,6 +320,8 @@ const serverSquadActionRoutes: FastifyPluginAsync = async (app) => {
       );
       const sentAtMs = Date.now();
       const viaWorker = await sendRconCommandViaWorker(app.redis, {
+        source: 'api:server.disband-squad',
+        linkTo: req,
         serverId,
         command: 'AdminDisbandSquad',
         args: [String(team), String(squadId)],

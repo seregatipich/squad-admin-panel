@@ -150,7 +150,7 @@ export function createRunMatchDeps(
         await dispatchRconCommand(
           redis,
           dispatch.serverId,
-          { command: dispatch.command, args: dispatch.args },
+          { command: dispatch.command, args: dispatch.args, source: 'worker:automation' },
           {
             ...(rconRequestId === undefined ? {} : { requestId: rconRequestId }),
             waitMs: RCON_RESULT_WAIT_MS,

@@ -21,6 +21,9 @@ import { SquadHistory } from './squad-history.js';
 import { StatusPublisher } from './status-publisher.js';
 import type { SupervisorOptions, Target } from './types.js';
 
+/** Marks the pollers' commands as the panel's own poll traffic, which the command journal leaves out. */
+const POLL_META = { source: 'poll' } as const;
+
 /** Default cadence of the light roster refresh; see {@link SupervisorOptions.rosterIntervalMs}. */
 const DEFAULT_ROSTER_INTERVAL_MS = 2_000;
 /** Default cadence of the server-info refresh; see {@link SupervisorOptions.infoIntervalMs}. */
@@ -278,8 +281,8 @@ export abstract class ServerPoller {
     if (!this.client || this.pollInFlight) return;
     this.pollInFlight = true;
     try {
-      const rawPlayers = await this.client.exec('ListPlayers');
-      const rawSquads = await this.client.exec('ListSquads');
+      const rawPlayers = await this.client.exec('ListPlayers', POLL_META);
+      const rawSquads = await this.client.exec('ListSquads', POLL_META);
       const { players, squads, playersOk, squadsOk, problems } = this.readRoster(
         rawPlayers,
         rawSquads,
@@ -334,8 +337,8 @@ export abstract class ServerPoller {
     if (!this.client || this.pollInFlight) return;
     this.pollInFlight = true;
     try {
-      const rawInfo = await this.client.exec('ShowServerInfo');
-      const rawNextMap = await this.client.exec('ShowNextMap').catch(() => '');
+      const rawInfo = await this.client.exec('ShowServerInfo', POLL_META);
+      const rawNextMap = await this.client.exec('ShowNextMap', POLL_META).catch(() => '');
       const info = rawInfo ? parseServerInfo(rawInfo) : null;
       const nextMap = rawNextMap ? parseShowNextMap(rawNextMap) : null;
       this.parseGuard.inspectServerInfo(rawInfo, info);
@@ -393,10 +396,10 @@ export abstract class ServerPoller {
     const client = this.client;
     try {
       const start = Date.now();
-      const rawPlayers = await client.exec('ListPlayers');
-      const rawSquads = await client.exec('ListSquads');
-      const rawInfo = await client.exec('ShowServerInfo').catch(() => '');
-      const rawNextMap = await client.exec('ShowNextMap').catch(() => '');
+      const rawPlayers = await client.exec('ListPlayers', POLL_META);
+      const rawSquads = await client.exec('ListSquads', POLL_META);
+      const rawInfo = await client.exec('ShowServerInfo', POLL_META).catch(() => '');
+      const rawNextMap = await client.exec('ShowNextMap', POLL_META).catch(() => '');
       const info = rawInfo ? parseServerInfo(rawInfo) : null;
       const nextMap = rawNextMap ? parseShowNextMap(rawNextMap) : null;
       this.parseGuard.inspectServerInfo(rawInfo, info);

@@ -1,4 +1,5 @@
 import type { RconRefreshScope } from '@squad/shared-config';
+import type { RconPause } from '@squad/shared-types';
 import { PerServerSupervisor } from './supervisor/per-server.js';
 import type { SupervisorOptions, Target } from './supervisor/types.js';
 
@@ -48,6 +49,7 @@ export class RconSupervisor {
         void sup.start();
       } else {
         this.targets.set(id, t);
+        this.supervisors.get(id)?.setPause(t.pause ?? null);
       }
     }
     for (const id of Array.from(this.supervisors.keys())) {
@@ -69,6 +71,19 @@ export class RconSupervisor {
         payload: { added, removed, redialed, total },
       });
     }
+  }
+
+  /**
+   * Applies a pause change to one server at once (#194), without waiting for the next reconcile
+   * pass, which stays the authority. Returns false when this worker does not manage the server.
+   */
+  setPause(serverId: string, pause: RconPause | null): boolean {
+    const sup = this.supervisors.get(serverId);
+    const target = this.targets.get(serverId);
+    if (!sup || !target) return false;
+    this.targets.set(serverId, { ...target, pause });
+    sup.setPause(pause);
+    return true;
   }
 
   async stop(): Promise<void> {

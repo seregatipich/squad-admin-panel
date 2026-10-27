@@ -8,6 +8,7 @@ import { hasNoUnresolvedTokens, UNRESOLVED_TOKEN_ERROR } from '../lib/message-to
 import { sendRconCommandViaWorker } from '../lib/rcon-worker-command.js';
 import { requestUser } from '../lib/request-user.js';
 import { parseStoredRoster } from '../lib/roster.js';
+import { isSnapshotFresh } from '../lib/squad-actions.js';
 
 const MESSAGE_MIN = 2;
 const MESSAGE_MAX = 300;
@@ -70,6 +71,8 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
       const message = req.body.message;
 
       const viaWorker = await sendRconCommandViaWorker(app.redis, {
+        source: 'api:server.broadcast',
+        linkTo: req,
         serverId,
         command: 'AdminBroadcast',
         args: [message],
@@ -114,7 +117,11 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
    * is identified by (`team_id`, `squadId`) since Squad numbers squads
    * per-team. The member set is read fresh on every call — nothing is
    * cached across requests — so repeated calls always reflect the current
-   * roster. Requires the 'chat' squad permission and the `server:message` panel permission.
+   * roster. A missing roster snapshot, or one older than
+   * `SQUAD_ACTION_SNAPSHOT_MAX_AGE_MS`, answers 409 `roster_stale` with no RCON
+   * call (like the squad actions), because warning from a stale roster reaches
+   * players who left and misses those who joined.
+   * Requires the 'chat' squad permission and the `server:message` panel permission.
    */
   fast.post(
     '/api/v1/servers/:serverId/squads/:squadId/message',
@@ -132,7 +139,10 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
       const message = req.body.message;
 
       const stored = parseStoredRoster(await app.redis.get(`rcon:roster:${serverId}`));
-      const members = (stored?.players ?? []).filter(
+      if (!stored || !isSnapshotFresh(stored.polled_at)) {
+        return reply.code(409).send({ error: 'roster_stale' });
+      }
+      const members = stored.players.filter(
         (entry) => entry.squad_id === squadId && entry.team_id === team_id,
       );
 
@@ -143,6 +153,8 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
         members.map(async (member) => {
           const target = member.eos_id || member.steam_id64 || member.name;
           const viaWorker = await sendRconCommandViaWorker(app.redis, {
+            source: 'api:server.squad-message',
+            linkTo: req,
             serverId,
             command: 'AdminWarn',
             args: [target, message],
@@ -217,6 +229,8 @@ const serverMessagingRoutes: FastifyPluginAsync = async (app) => {
       if (!target) return reply.code(404).send({ error: 'player_not_addressable' });
 
       const viaWorker = await sendRconCommandViaWorker(app.redis, {
+        source: 'api:server.player-message',
+        linkTo: req,
         serverId,
         command: 'AdminWarn',
         args: [target, message],

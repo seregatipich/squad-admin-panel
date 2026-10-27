@@ -3,6 +3,8 @@ import {
   enqueueRconCommand,
   RCON_COMMAND_GROUP,
   RCON_COMMAND_RESULT_PREFIX,
+  RCON_COMMAND_SOURCE_FIELD,
+  RCON_COMMAND_SOURCE_MAX_LENGTH,
   RCON_COMMAND_STREAM_MAXLEN,
   RCON_COMMAND_STREAM_PREFIX,
   RCON_OPERATOR_COMMANDS,
@@ -145,6 +147,36 @@ describe('enqueueRconCommand', () => {
       enqueued_at: expect.any(String),
     });
     expect(rconCommandRequestSchema.safeParse(JSON.parse(payload)).success).toBe(true);
+  });
+
+  it('writes the source next to the request, outside the strict request JSON (#185)', async () => {
+    xadd.mockClear();
+
+    await enqueueRconCommand(
+      { xadd },
+      'srv-1',
+      { command: 'AdminEndMatch', args: [], source: 'worker:clan-guard' },
+      'req-fixed',
+    );
+
+    const args = xadd.mock.calls[0] ?? [];
+    expect(args.slice(-2)).toEqual([RCON_COMMAND_SOURCE_FIELD, 'worker:clan-guard']);
+    expect(JSON.parse(args[6])).not.toHaveProperty('source');
+  });
+
+  it('cuts an overlong source and leaves the field out when none is named', async () => {
+    xadd.mockClear();
+
+    await enqueueRconCommand(
+      { xadd },
+      'srv-1',
+      { command: 'AdminEndMatch', args: [], source: 'x'.repeat(500) },
+      'req-a',
+    );
+    await enqueueRconCommand({ xadd }, 'srv-1', { command: 'AdminEndMatch', args: [] }, 'req-b');
+
+    expect((xadd.mock.calls[0] ?? []).at(-1)).toHaveLength(RCON_COMMAND_SOURCE_MAX_LENGTH);
+    expect(xadd.mock.calls[1]).not.toContain(RCON_COMMAND_SOURCE_FIELD);
   });
 
   it('attributes an automated command to nobody and generates a request id', async () => {

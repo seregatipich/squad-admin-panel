@@ -7,9 +7,17 @@ import {
   resolveRconHost,
   tickStaleAfterMs,
 } from '@squad/shared-config';
-import { type HostCidr, parsePrivateHostAllowlist } from '@squad/shared-types';
+import {
+  type HostCidr,
+  parsePrivateHostAllowlist,
+  RCON_PAUSE_CHANNEL,
+  type RconPause,
+} from '@squad/shared-types';
 import { integerEnv, requiredEnv, runWorker } from '@squad/worker-kit';
+import { RedisJournalWriter } from './journal.js';
+import { runJournalFlush } from './journal-flush.js';
 import { listLiveRconServers } from './live-servers.js';
+import { readRconPauses } from './pauses.js';
 import { RconSupervisor, type Target } from './supervisor.js';
 
 /** Cadence of the target reconcile pass. */
@@ -50,11 +58,21 @@ runWorker({
       process.exit(1);
     }
 
+    // RCON_COMMAND_JOURNAL=off is the kill switch of the command journal (#185): no writer, no flusher.
+    const journalEnabled = process.env.RCON_COMMAND_JOURNAL?.trim().toLowerCase() !== 'off';
+    const journal = journalEnabled ? new RedisJournalWriter(redis, log) : undefined;
+    // The flusher's XREADGROUP blocks, so it gets a connection of its own.
+    const journalRedis = journalEnabled ? redis.duplicate() : null;
+    journalRedis?.on('error', (err: Error) =>
+      log.warn({ err: err.message }, 'journal flush redis error'),
+    );
+
     const supervisor = new RconSupervisor({
       db,
       redis,
       log,
       diag,
+      journal,
       chatFlagDetector: new ChatFlagDetector(db, undefined, (ruleId, reason) =>
         log.warn({ ruleId, reason }, 'chat flag rule skipped: invalid row'),
       ),
@@ -68,15 +86,36 @@ runWorker({
     const hints = redis.duplicate();
     hints.on('error', (err: Error) => log.warn({ err: err.message }, 'hint subscriber error'));
     hints.on('message', (channel: string, raw: string) => {
+      if (channel === RCON_PAUSE_CHANNEL) {
+        // The raw message is a server id; the key stays the authority, so a forged or stale message
+        // cannot pause anything.
+        void readPauses([raw]).then((pauses) => supervisor.setPause(raw, pauses.get(raw) ?? null));
+        return;
+      }
       if (channel !== RCON_REFRESH_CHANNEL) return;
       const hint = parseRconRefreshHint(raw);
       if (!hint) return;
       supervisor.hint(hint.server_id, hint.scopes, hint.reason);
     });
 
+    /**
+     * Reads the operator pauses (#194) of the given servers in one round trip. A Redis fault reads
+     * as "no pause" for this pass: monitoring resumes rather than staying off on a guess, and the
+     * next pass (15 s) reads again.
+     */
+    async function readPauses(serverIds: string[]): Promise<Map<string, RconPause>> {
+      try {
+        return await readRconPauses(redis, serverIds);
+      } catch (err) {
+        log.warn({ err: (err as Error).message }, 'reading the pause keys failed');
+        return new Map();
+      }
+    }
+
     /** Rebuilds the supervisors' targets from the live servers and their decrypted RCON passwords. */
     async function reconcile(): Promise<void> {
       const rows = await listLiveRconServers(db);
+      const pauses = await readPauses(rows.map((row) => row.serverId));
       const targets: Target[] = [];
       for (const row of rows) {
         try {
@@ -91,6 +130,7 @@ runWorker({
             password: decryptString(key, deserializeBlob(Buffer.from(row.blob))),
             refuseRestrictedAddresses: row.runtime === 'external',
             privateHostAllowlist,
+            pause: pauses.get(row.serverId) ?? null,
           });
         } catch (err) {
           log.error(
@@ -106,17 +146,42 @@ runWorker({
       heartbeatStatus: () =>
         `targets=${supervisor.size()} stalled=${supervisor.stalledServers(POLL_STALE_AFTER_MS)}`,
       healthy: () => supervisor.isPolling(POLL_STALE_AFTER_MS),
-      beforeFirstTick: () =>
-        hints.subscribe(RCON_REFRESH_CHANNEL).then(
+      beforeFirstTick: async () => {
+        await hints.subscribe(RCON_REFRESH_CHANNEL).then(
           () => undefined,
           // Hints only speed things up; the poll timers still keep the panel fresh.
           (err: Error) => log.warn({ err: err.message }, 'rcon refresh hint subscribe failed'),
-        ),
+        );
+        await hints.subscribe(RCON_PAUSE_CHANNEL).then(
+          () => undefined,
+          // Without it a pause or resume applies at the next reconcile pass, within 15 s.
+          (err: Error) => log.warn({ err: err.message }, 'rcon pause subscribe failed'),
+        );
+      },
       // Passes never overlap: supervisors are stopped and replaced during a pass, so a second one
       // must not start while the first is still waiting on that.
       ticks: [
         { intervalMs: RECONCILE_INTERVAL_MS, run: reconcile, failureMessage: 'reconcile failed' },
       ],
+      loops: journalRedis
+        ? [
+            {
+              name: 'journal-flush',
+              run: ({ shouldStop }) =>
+                runJournalFlush({
+                  redis: journalRedis,
+                  db,
+                  log,
+                  consumer: `worker-rcon-${process.pid}`,
+                  shouldStop,
+                }),
+              // Closing the connection ends the blocked read at once.
+              stop: () => {
+                journalRedis.disconnect();
+              },
+            },
+          ]
+        : [],
       cleanup: async () => {
         await supervisor.stop().catch(() => undefined);
         await hints.quit().catch(() => undefined);

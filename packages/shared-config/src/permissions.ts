@@ -66,6 +66,11 @@ export const PERMISSIONS = [
   },
   { key: 'server:seeding_settings', category: 'servers', label: 'Пороги сидинга' },
   {
+    key: 'server:rcon_pause',
+    category: 'servers',
+    label: 'Приостановить RCON-подключение панели к серверу на время',
+  },
+  {
     key: 'server:squad_actions',
     category: 'servers',
     label: 'Перекинуть игрока, убрать из отряда, распустить отряд',
@@ -256,6 +261,7 @@ export const PERMISSION_REQUIREMENTS: Partial<
   'server:message': NEEDS_CHAT,
   'server:change_map': NEEDS_CHANGEMAP,
   'server:seeding_settings': NEEDS_MANAGESERVER,
+  'server:rcon_pause': NEEDS_MANAGESERVER,
   'server:squad_actions': NEEDS_FORCETEAMCHANGE,
   'host:manage': NEEDS_INFRASTRUCTURE,
   'server:install': NEEDS_INFRASTRUCTURE,

@@ -138,6 +138,8 @@ describeIfDb('handleExternalBanConnect', () => {
       expect.anything(),
       expect.anything(),
       expect.stringContaining('AdminKick'),
+      'source',
+      expect.any(String),
     );
     const actions = await db
       .select()
