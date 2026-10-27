@@ -86,7 +86,7 @@ describe('compileBannedNameRules + matchBannedNickname', () => {
     const compiled = compileBannedNameRules([
       rule({ id: 'redos', pattern: '(a+)+$', matchType: 'regex' }),
     ]);
-    expect(compiled.regex).toHaveLength(0);
+    expect(compiled).toHaveLength(0);
     expect(matchBannedNickname(`${'a'.repeat(24)}!`, compiled)).toBeNull();
   });
 
@@ -104,7 +104,7 @@ describe('compileBannedNameRules + matchBannedNickname', () => {
     const compiled = compileBannedNameRules([
       rule({ id: 'redos', pattern: '(a|aa)+$', matchType: 'regex' }),
     ]);
-    expect(compiled.regex).toHaveLength(0);
+    expect(compiled).toHaveLength(0);
     expect(matchBannedNickname('aaaa', compiled)).toBeNull();
   });
 
@@ -169,7 +169,7 @@ describe('catastrophic-backtracking regex rules (#62)', () => {
       rule({ id: 'evil', pattern: '^(a|a)*$', matchType: 'regex' }),
     ]);
 
-    expect(compiled.regex).toHaveLength(0);
+    expect(compiled).toHaveLength(0);
   });
 
   it('drops a flat chain of overlapping repeats at compile time', () => {
@@ -177,7 +177,7 @@ describe('catastrophic-backtracking regex rules (#62)', () => {
       rule({ id: 'evil', pattern: `${'a*'.repeat(40)}b`, matchType: 'regex' }),
     ]);
 
-    expect(compiled.regex).toHaveLength(0);
+    expect(compiled).toHaveLength(0);
   });
 
   it('interrupts a runaway regex rule in the real vm sandbox on the production budgets', () => {
@@ -367,5 +367,18 @@ describe('regex budgets with an injected clock and runner', () => {
     };
 
     expect(() => matchBannedNickname('abc', compiled, { runRegex })).toThrow(TypeError);
+  });
+});
+
+describe('rule normalisation shared with the API check', () => {
+  it('trims a stored pattern and drops whitespace-only or over-long ones', () => {
+    const compiled = compileBannedNameRules([
+      rule({ id: 'ws', pattern: '   ', matchType: 'substring' }),
+      rule({ id: 'long', pattern: 'a'.repeat(257), matchType: 'exact' }),
+      rule({ id: 'trimmed', pattern: ' badname ', matchType: 'exact' }),
+    ]);
+    expect(matchBannedNickname('a b', compiled)).toBeNull();
+    expect(matchBannedNickname('a'.repeat(257), compiled)).toBeNull();
+    expect(matchBannedNickname('BadName', compiled)).toMatchObject({ ruleId: 'trimmed' });
   });
 });
