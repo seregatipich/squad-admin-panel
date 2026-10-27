@@ -101,10 +101,14 @@ async function asRoleWithSquadPermissions(keys: string[]): Promise<string> {
   return loginAsOwner(h);
 }
 
-function storedRoster(serverId: string, playerEntries: Array<Record<string, unknown>>) {
+function storedRoster(
+  serverId: string,
+  playerEntries: Array<Record<string, unknown>>,
+  polledAt: Date = new Date(),
+) {
   return JSON.stringify({
     server_id: serverId,
-    polled_at: '2026-07-09T10:00:00.000Z',
+    polled_at: polledAt.toISOString(),
     players: playerEntries,
   });
 }
@@ -361,6 +365,45 @@ describeIfDb('POST /api/v1/servers/:serverId/squads/:squadId/message', () => {
     expect(
       second.json<{ recipients: Array<{ name: string }> }>().recipients.map((r) => r.name),
     ).toEqual(['Second']);
+  });
+
+  it('refuses with 409 roster_stale and sends nothing when the roster snapshot is too old (#192)', async () => {
+    const cookie = await asRoleWithSquadPermissions(['chat']);
+    await h.redis.set(
+      `rcon:roster:${serverId}`,
+      storedRoster(
+        serverId,
+        [rosterEntry({ eos_id: 'eos-a1', name: 'Alpha', team_id: 1, squad_id: 2 })],
+        new Date(Date.now() - 60_000),
+      ),
+    );
+
+    const resp = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/servers/${serverId}/squads/2/message?team_id=1`,
+      headers: { cookie },
+      payload: { message: 'move up' },
+    });
+
+    expect(resp.statusCode).toBe(409);
+    expect(resp.json()).toEqual({ error: 'roster_stale' });
+    expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
+  });
+
+  it('refuses with 409 roster_stale when there is no roster snapshot at all (#192)', async () => {
+    const cookie = await asRoleWithSquadPermissions(['chat']);
+    await h.redis.del(`rcon:roster:${serverId}`);
+
+    const resp = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/servers/${serverId}/squads/2/message?team_id=1`,
+      headers: { cookie },
+      payload: { message: 'move up' },
+    });
+
+    expect(resp.statusCode).toBe(409);
+    expect(resp.json()).toEqual({ error: 'roster_stale' });
+    expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
   });
 
   it('returns an empty recipient list and still audits when the squad is empty', async () => {
