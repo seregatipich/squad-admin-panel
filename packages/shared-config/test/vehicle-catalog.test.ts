@@ -5,7 +5,9 @@ import {
   canonicalVehicleAssetId,
   GENERATED_CLASS_SUFFIX,
   INSTANCE_SUFFIX,
+  isVehiclePawnClass,
   resolveCatalogAssetId,
+  UNPAIRED_TURRET_CLASSES,
 } from '../src/vehicle-catalog.js';
 
 /** The `vehicle_catalog` ids of the stand (seed migration 0032), the real input of the resolver. */
@@ -168,6 +170,12 @@ describe('resolveCatalogAssetId', () => {
     expect(resolveCatalogAssetId('BP_BMP1_INS', [...CATALOG, 'BP_BMP1_INS'])).toBe('BP_BMP1_INS');
   });
 
+  it('resolves a vehicle of the extended table once the catalog has its row (#289)', () => {
+    expect(resolveCatalogAssetId('BP_Tigr_MIL', [...CATALOG, 'Tigr'])).toBe('Tigr');
+    expect(resolveCatalogAssetId('BP_Tigr_MIL_C_2147480000', [...CATALOG, 'Tigr'])).toBe('Tigr');
+    expect(resolveCatalogAssetId('BP_Tigr_MIL', CATALOG)).toBeNull();
+  });
+
   it('does not guess a vehicle from a class name that is not in the table', () => {
     expect(resolveCatalogAssetId('BP_MBT_T72B3', CATALOG)).toBeNull();
     expect(resolveCatalogAssetId('BP_BMP1_NewSkin', CATALOG)).toBeNull();
@@ -205,7 +213,8 @@ describe('canonicalVehicleAssetId', () => {
 
   it('keeps every other id as it is', () => {
     expect(canonicalVehicleAssetId('BP_M1A2_Loaders_Turret')).toBe('BP_M1A2_Loaders_Turret');
-    expect(canonicalVehicleAssetId('BP_BMP1_INS_ZU23')).toBe('BP_BMP1_INS_ZU23');
+    expect(canonicalVehicleAssetId('BP_NoSuchVehicle')).toBe('BP_NoSuchVehicle');
+    expect(canonicalVehicleAssetId('BP_Tigr_Kord_Turret')).toBe('BP_Tigr_Kord_Turret');
     expect(canonicalVehicleAssetId('BTR80')).toBe('BTR80');
     expect(canonicalVehicleAssetId('bp_btr80_rus')).toBe('bp_btr80_rus');
     expect(canonicalVehicleAssetId('constructor')).toBe('constructor');
@@ -216,8 +225,10 @@ describe('canonicalVehicleAssetId', () => {
 describe('VEHICLE_BLUEPRINT_CATALOG_IDS', () => {
   const entries = Object.entries(VEHICLE_BLUEPRINT_CATALOG_IDS);
 
-  it('points only at seeded catalog ids, and reaches every one of them', () => {
-    expect(new Set(entries.map(([, id]) => id))).toEqual(new Set(CATALOG));
+  it('reaches every id seeded by migration 0032 and the 180 that migration 0170 adds', () => {
+    const ids = new Set(entries.map(([, id]) => id));
+    expect(CATALOG.filter((id) => !ids.has(id))).toEqual([]);
+    expect(ids.size).toBe(CATALOG.length + 180);
   });
 
   it('holds classes in the stored form: BP_ prefix, no _C, no instance number', () => {
@@ -247,6 +258,43 @@ describe('VEHICLE_BLUEPRINT_CATALOG_IDS', () => {
     expect(new Set(entries.map(([blueprintClass]) => blueprintClass.toLowerCase())).size).toBe(
       entries.length,
     );
+  });
+});
+
+describe('isVehiclePawnClass', () => {
+  it.each([
+    'BP_BTR80_RUS',
+    'BP_BTR80_RUS_C_2147481000',
+    'bp_btr80_rus',
+    'BP_M1A2_Turret_Woodland',
+    'BP_Tigr_Kord_Turret',
+    'BP_Tigr_Kord_Turret_C_2147403106',
+    'BP_Tigr_MIL',
+    'BP_ACV-15',
+  ])('%s is a vehicle of the client export', (pawn) => {
+    expect(isVehiclePawnClass(pawn)).toBe(true);
+  });
+
+  it.each([
+    'SQDeployableChildActor_GEN_VARIABLE_BP_PP87Mortar_Baseplate_C_CAT',
+    'SQDeployableChildActor_GEN_VARIABLE_BP_PP87Mortar_Baseplate_C_CAT_C_2147481000',
+    'BP_EmplacedDshk_Tripod',
+    'BP_PP87Mortar_Baseplate',
+    'BP_ZU23Vehicle_Base',
+    'BP_Soldier_RU_Rifleman_C_2147481003',
+    'BTR80',
+    'constructor',
+    '',
+  ])('%s is not', (pawn) => {
+    expect(isVehiclePawnClass(pawn)).toBe(false);
+  });
+
+  it('knows every unpaired turret pawn and none of them resolves to a catalog id', () => {
+    expect(UNPAIRED_TURRET_CLASSES).toHaveLength(244);
+    for (const turretClass of UNPAIRED_TURRET_CLASSES) {
+      expect(isVehiclePawnClass(turretClass), turretClass).toBe(true);
+      expect(VEHICLE_BLUEPRINT_CATALOG_IDS[turretClass], turretClass).toBeUndefined();
+    }
   });
 });
 
