@@ -66,10 +66,15 @@ jobs:
           ref: ${{ steps.release.outputs.sha }}
 
       # infrastructure/docker/docker-bake.hcl is the image graph; the four release images build
-      # in parallel on the host's default builder and are loaded straight into
-      # the Docker that runs the stand.
+      # in parallel on the bounded stand-build builder (ensure-builder.sh caps its CPU and
+      # memory so a deploy cannot starve the host) and are loaded straight into the Docker
+      # that runs the stand.
+      - name: Ensure the bounded image builder
+        run: bash infrastructure/operations/ensure-builder.sh
+
       - name: Build the release images
         env:
+          BUILDX_BUILDER: stand-build
           TAG: ${{ steps.release.outputs.sha }}
         run: docker buildx bake --file infrastructure/docker/docker-bake.hcl --load release
 
