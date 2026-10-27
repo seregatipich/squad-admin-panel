@@ -100,19 +100,20 @@ deploy.yml) mode=${GH_DEPLOY_MODE:-green} ;;
 *) mode=${GH_CI_MODE:-green} ;;
 esac
 case "$mode" in
-green)   printf '[{"headSha":"%s","status":"completed","conclusion":"success","databaseId":111}]\n' "$GH_STUB_SHA" ;;
-red)     printf '[{"headSha":"%s","status":"completed","conclusion":"failure","databaseId":222}]\n' "$GH_STUB_SHA" ;;
+green)   printf '[{"event":"push","headSha":"%s","status":"completed","conclusion":"success","databaseId":111}]\n' "$GH_STUB_SHA" ;;
+red)     printf '[{"event":"push","headSha":"%s","status":"completed","conclusion":"failure","databaseId":222}]\n' "$GH_STUB_SHA" ;;
 flip)    # in progress on the first poll of this workflow, green afterwards
   n=$(cat "$GH_FLIP_DIR/$workflow" 2>/dev/null || echo 0)
   echo $((n + 1)) >"$GH_FLIP_DIR/$workflow"
   if [ "$n" -eq 0 ]; then
-    printf '[{"headSha":"%s","status":"in_progress","conclusion":null,"databaseId":666}]\n' "$GH_STUB_SHA"
+    printf '[{"event":"push","headSha":"%s","status":"in_progress","conclusion":null,"databaseId":666}]\n' "$GH_STUB_SHA"
   else
-    printf '[{"headSha":"%s","status":"completed","conclusion":"success","databaseId":666}]\n' "$GH_STUB_SHA"
+    printf '[{"event":"push","headSha":"%s","status":"completed","conclusion":"success","databaseId":666}]\n' "$GH_STUB_SHA"
   fi ;;
-running) printf '[{"headSha":"%s","status":"in_progress","conclusion":null,"databaseId":333}]\n' "$GH_STUB_SHA" ;;
-stale)   printf '[{"headSha":"0000000000000000000000000000000000000000","status":"completed","conclusion":"success","databaseId":444}]\n' ;;
-docs)    printf '[{"headSha":"%s","status":"completed","conclusion":"success","databaseId":555}]\n' "$GH_STUB_OLD_SHA" ;;
+running) printf '[{"event":"push","headSha":"%s","status":"in_progress","conclusion":null,"databaseId":333}]\n' "$GH_STUB_SHA" ;;
+stale)   printf '[{"event":"push","headSha":"0000000000000000000000000000000000000000","status":"completed","conclusion":"success","databaseId":444}]\n' ;;
+docs)    printf '[{"event":"push","headSha":"%s","status":"completed","conclusion":"success","databaseId":555}]\n' "$GH_STUB_OLD_SHA" ;;
+dispatch) printf '[{"event":"workflow_dispatch","headSha":"%s","status":"completed","conclusion":"success","databaseId":777}]\n' "$GH_STUB_SHA" ;;
 empty)   printf '[]\n' ;;
 esac
 EOF
@@ -144,6 +145,7 @@ GH_DEPLOY_MODE=red assert fail "dev stand deploy concluded failure"
 GH_DEPLOY_MODE=running assert fail "dev stand deploy still in progress"
 GH_DEPLOY_MODE=empty assert fail "no deploy run for the current tip or any ancestor"
 GH_DEPLOY_MODE=stale assert fail "green deploy exists only for an unrelated SHA"
+GH_DEPLOY_MODE=dispatch assert fail "a manual redeploy run at the tip is not the tip's push deploy"
 
 GH_CI_MODE=red assert fail "master CI run concluded failure"
 GH_CI_MODE=running assert fail "master CI run still in progress"
