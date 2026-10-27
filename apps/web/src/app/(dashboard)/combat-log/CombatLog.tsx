@@ -1,8 +1,10 @@
 'use client';
 
+import type { LogSourceSummary } from '@squad/shared-types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DownloadLink } from '@/components/DownloadLink';
 import { FilterDrawer, LoadMoreFooter } from '@/components/ListControls';
+import { scopeLogSources, toLogSourceServers } from '@/components/LogSourceNotice';
 import { Button, Card, Checkbox, InlineBanner, SegmentedControl, Toolbar } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import type { ServerOption } from '@/lib/list-filters';
@@ -36,7 +38,7 @@ import {
 } from './helpers';
 
 interface ServersResponse {
-  items: ServerOption[];
+  items: Array<ServerOption & { log_source?: LogSourceSummary | null }>;
 }
 
 const NO_SERVERS: ServerOption[] = [];
@@ -67,10 +69,16 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
    */
   const [liveRows, setLiveRows] = useState<CombatApiRow[]>([]);
   const [approxTotal, setApproxTotal] = useState<number | null>(null);
-  const serversResource = useApiResource<ServersResponse>('/api/v1/servers', {
-    enabled: !lockedServerId,
-  });
+  const serversResource = useApiResource<ServersResponse>('/api/v1/servers');
   const servers = serversResource.data?.items ?? NO_SERVERS;
+  const logSourceServers = useMemo(
+    () =>
+      scopeLogSources(
+        toLogSourceServers(servers),
+        lockedServerId ? [lockedServerId] : filters.serverIds,
+      ),
+    [servers, lockedServerId, filters.serverIds],
+  );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [damageSort, setDamageSort] = useState<SortDir>('desc');
   const [liveEnabled, setLiveEnabled] = useState(false);
@@ -244,6 +252,7 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
             onReset={resetFilters}
             showServer={!lockedServerId}
             serverNames={serverNames}
+            logSourceServers={logSourceServers}
             damageVisible={damageVisible}
             damageSort={damageSort}
             onToggleDamageSort={() => setDamageSort((prev) => (prev === 'desc' ? 'asc' : 'desc'))}

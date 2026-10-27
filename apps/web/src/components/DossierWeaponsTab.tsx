@@ -24,6 +24,7 @@ import {
   weaponsCountLabel,
 } from './dossier';
 import { GameAssetIcon } from './GameAssetIcon';
+import { LogSourceEmptyState, type LogSourceServer } from './LogSourceNotice';
 
 /** Порядок всегда «сначала больше»: `sortWeapons` умеет только убывание. */
 const SORT_DIRECTION_TEXT: Record<SortDirection, string> = {
@@ -42,21 +43,34 @@ const SORT_DIRECTION_TEXT: Record<SortDirection, string> = {
  *
  * @param weapons Top rows as returned by the dossier route.
  * @param weaponsTotal Full distinct weapon count behind that top-N slice.
+ * @param logSourceServers External servers in the viewed scope; one whose SquadGame.log feed is
+ *   down replaces the empty text with the log source explanation.
+ * @param logSourceShared The aggregate spans all servers, so the notice must not attribute them to the player.
  */
 export function DossierWeaponsTab({
   weapons,
   weaponsTotal,
+  logSourceServers = [],
+  logSourceShared = false,
 }: {
   weapons: readonly DossierWeapon[];
   weaponsTotal: number;
+  logSourceServers?: readonly LogSourceServer[];
+  logSourceShared?: boolean;
 }) {
   const [sortKey, setSortKey] = useState<WeaponSortKey>('kills');
 
   if (weapons.length === 0) {
     return (
-      <EmptyState
-        title="Нет данных по оружию."
-        description="Панель не получила ни одного события убийства из оружия."
+      <LogSourceEmptyState
+        servers={logSourceServers}
+        shared={logSourceShared}
+        fallback={
+          <EmptyState
+            title="Нет данных по оружию."
+            description="Панель не получила ни одного события убийства из оружия."
+          />
+        }
       />
     );
   }

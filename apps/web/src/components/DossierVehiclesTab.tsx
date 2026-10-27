@@ -11,6 +11,7 @@ import {
   vehicleTitle,
 } from './dossier';
 import { GameAssetIcon } from './GameAssetIcon';
+import { LogSourceEmptyState, type LogSourceServer } from './LogSourceNotice';
 
 /**
  * «Техника» tab: «На технике» from `vehicles` and
@@ -23,19 +24,32 @@ import { GameAssetIcon } from './GameAssetIcon';
  *
  * @param vehicles Rows the player drove/crewed.
  * @param vehicleKills Rows the player destroyed.
+ * @param logSourceServers External servers in the viewed scope; one whose SquadGame.log feed is
+ *   down replaces the empty text with the log source explanation.
+ * @param logSourceShared The aggregate spans all servers, so the notice must not attribute them to the player.
  */
 export function DossierVehiclesTab({
   vehicles,
   vehicleKills,
+  logSourceServers = [],
+  logSourceShared = false,
 }: {
   vehicles: readonly DossierVehicle[];
   vehicleKills: readonly DossierVehicleKill[];
+  logSourceServers?: readonly LogSourceServer[];
+  logSourceShared?: boolean;
 }) {
   if (vehicles.length === 0 && vehicleKills.length === 0) {
     return (
-      <EmptyState
-        title="Нет данных по технике."
-        description="Панель не получила ни одного события с техникой."
+      <LogSourceEmptyState
+        servers={logSourceServers}
+        shared={logSourceShared}
+        fallback={
+          <EmptyState
+            title="Нет данных по технике."
+            description="Панель не получила ни одного события с техникой."
+          />
+        }
       />
     );
   }

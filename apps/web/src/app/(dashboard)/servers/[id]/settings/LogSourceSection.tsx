@@ -140,7 +140,8 @@ export function LogSourceSection({ serverId }: { serverId: string }) {
   }
 
   return (
-    <div className="space-y-3">
+    // biome-ignore lint/correctness/useUniqueElementIds: fixed anchor target for the log source notices' deep links; rendered once per page
+    <div id="log-source" className="space-y-3">
       {logSourceErr ? <InlineBanner tone="crit" title={logSourceErr} /> : null}
       {logSourceSaved ? <InlineBanner tone="good" title="Источник логов сохранён" /> : null}
       <GroupedList
