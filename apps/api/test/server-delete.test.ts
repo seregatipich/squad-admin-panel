@@ -851,3 +851,70 @@ describe('softDeleteServer — Redis sync-queue cleanup (SYNC-5)', () => {
     );
   });
 });
+
+describe('softDeleteServer retries and concurrency (#217 L2)', () => {
+  function teardownBridge() {
+    return {
+      ...h.bridge,
+      directoryDelete: vi.fn(async () => ({ removed: true })),
+      ufwRule: vi.fn(async () => ({ output: '', status: 'ok' })),
+      containerStop: vi.fn(async () => ({ status: 'ok' })),
+      containerRm: vi.fn(async () => ({ status: 'ok' })),
+    } as unknown as FakeBridge;
+  }
+
+  function deleteContext() {
+    return {
+      db: h.db,
+      bridge: teardownBridge(),
+      log: silentLogger,
+      actorPlayerId: h.seed.ownerPlayerId as string,
+      actorIp: null,
+      actorLabel: `player:${h.seed.ownerPlayerId}`,
+    };
+  }
+
+  it('keeps pointing at the earlier backup when a retry finds the configs already gone', async () => {
+    const seeded = await seedServer(h, { slug: 'retry-keeps-marker' });
+    await seedConfigs(h, seeded.id);
+    const first = await softDeleteServer(deleteContext(), seeded.id);
+    expect(first.backup_marker_id).not.toBeNull();
+
+    // The first run died before its final transaction: the row is live again, the files are gone.
+    await h.db
+      .update(servers)
+      .set({ deletedAt: null, deletionBackupMarkerId: null })
+      .where(eq(servers.id, seeded.id));
+    for (const file of ALLOWED_CONFIG_FILES) {
+      h.bridge.files.delete(`/var/lib/squad-panel/configs/${seeded.id}/ServerConfig/${file}`);
+    }
+
+    const retry = await softDeleteServer(deleteContext(), seeded.id);
+
+    expect(retry.backup_marker_id).not.toBeNull();
+    const row = await h.db.query.servers.findFirst({ where: eq(servers.id, seeded.id) });
+    expect(row?.deletionBackupMarkerId).toBe(retry.backup_marker_id);
+  });
+
+  it('lets exactly one of two concurrent deletes proceed', async () => {
+    const seeded = await seedServer(h, { slug: 'concurrent-delete' });
+    await seedConfigs(h, seeded.id);
+
+    const outcomes = await Promise.allSettled([
+      softDeleteServer(deleteContext(), seeded.id),
+      softDeleteServer(deleteContext(), seeded.id),
+    ]);
+
+    expect(outcomes.map((outcome) => outcome.status).sort()).toEqual(['fulfilled', 'rejected']);
+    const backups = await h.db
+      .select({ id: configVersions.id })
+      .from(configVersions)
+      .where(
+        and(
+          eq(configVersions.serverId, seeded.id),
+          like(configVersions.message, 'deletion-backup-marker%'),
+        ),
+      );
+    expect(backups).toHaveLength(ALLOWED_CONFIG_FILES.length);
+  });
+});
