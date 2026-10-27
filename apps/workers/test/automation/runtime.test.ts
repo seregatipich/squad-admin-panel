@@ -980,7 +980,7 @@ describe('createRunMatchDeps — RCON request id', () => {
     await deps.enqueueRcon({ serverId: randomUUID(), command: 'AdminWarn', args: ['p', 'x'] });
 
     const requestIds = xadd.mock.calls.map(
-      (call) => JSON.parse(String(call.at(-1))).request_id as string,
+      (call) => JSON.parse(String(call[call.indexOf('request') + 1])).request_id as string,
     );
     expect(requestIds).toEqual([
       `automation:${eventId}:${ruleId}`,
