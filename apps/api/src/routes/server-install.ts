@@ -340,6 +340,12 @@ async function runInstall(
         ...(from && { from }),
       });
       emit('ufw', `${proto}/${port} ${r.status}`, 'stdout');
+      if (from) {
+        await app.db
+          .update(serverSettings)
+          .set({ rconFirewallSource: from })
+          .where(eq(serverSettings.serverId, serverId));
+      }
       await emitCtx.diag.emit({
         component: 'api',
         kind: 'server.install.ufw_rule',
