@@ -18,10 +18,14 @@ import { RedisJournalWriter } from './journal.js';
 import { runJournalFlush } from './journal-flush.js';
 import { listLiveRconServers } from './live-servers.js';
 import { readRconPauses } from './pauses.js';
+import { JournalReconciler, parseAllowedSummaries } from './reconcile.js';
 import { RconSupervisor, type Target } from './supervisor.js';
 
 /** Cadence of the target reconcile pass. */
 const RECONCILE_INTERVAL_MS = 15_000;
+
+/** Cadence of the check of the game's admin-command log against the command journal. */
+const JOURNAL_RECONCILE_INTERVAL_MS = 60_000;
 
 /**
  * Longest silence of a connected server's polling loop before it counts as
@@ -66,6 +70,17 @@ runWorker({
     journalRedis?.on('error', (err: Error) =>
       log.warn({ err: err.message }, 'journal flush redis error'),
     );
+
+    let allowedSummaries: RegExp[];
+    try {
+      allowedSummaries = parseAllowedSummaries(process.env.RCON_RECONCILE_ALLOWED_SUMMARIES);
+    } catch (err) {
+      log.fatal({ err: (err as Error).message }, 'RCON_RECONCILE_ALLOWED_SUMMARIES is invalid');
+      process.exit(1);
+    }
+    const journalReconciler = journalEnabled
+      ? new JournalReconciler({ db, diag, allowedSummaries })
+      : null;
 
     const supervisor = new RconSupervisor({
       db,
@@ -162,6 +177,17 @@ runWorker({
       // must not start while the first is still waiting on that.
       ticks: [
         { intervalMs: RECONCILE_INTERVAL_MS, run: reconcile, failureMessage: 'reconcile failed' },
+        ...(journalReconciler
+          ? [
+              {
+                intervalMs: JOURNAL_RECONCILE_INTERVAL_MS,
+                run: async () => {
+                  await journalReconciler.run();
+                },
+                failureMessage: 'journal reconciliation failed',
+              },
+            ]
+          : []),
       ],
       loops: journalRedis
         ? [
