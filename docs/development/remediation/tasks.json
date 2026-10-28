@@ -1911,14 +1911,138 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "in_review",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
-        "review": null,
+        "verify": {
+          "taskId": "H09.7",
+          "base": "96c3e8ee8c2878af967632416d780dacddea8a14",
+          "head": "6cdfc3c993907e38809ed7d98c599ac6ccd57146",
+          "passed": true,
+          "durationMs": 6289,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "scripts/remediation/gates/diff-coverage.ts",
+                  "scripts/remediation-verify-task.test.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "scripts/remediation/gates/diff-coverage.ts",
+                  "scripts/remediation-verify-task.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 25,
+                "moved": 0,
+                "productionFiles": ["scripts/remediation/gates/diff-coverage.ts"],
+                "excluded": {
+                  "scripts/remediation-verify-task.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm run typecheck:scripts\npnpm exec biome check --no-errors-on-unmatched scripts/remediation-verify-task.test.ts scripts/remediation/gates/diff-coverage.ts",
+              "output": "$ pnpm run typecheck:scripts\n[exit 0]\n\n> squad-admin-panel@0.1.0-p0 typecheck:scripts /home/seregatipich/wt/H09.7\n> tsc -p scripts/tsconfig.json\n\n\n$ pnpm exec biome check --no-errors-on-unmatched scripts/remediation-verify-task.test.ts scripts/remediation/gates/diff-coverage.ts\n[exit 0]\nChecked 2 files in 24ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no measured source file or package.json changed"
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no production source file under src/ or apps/bridge changed"
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 96c3e8ee8c2878af967632416d780dacddea8a14..6cdfc3c993907e38809ed7d98c599ac6ccd57146",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 96c3e8ee8c2878af967632416d780dacddea8a14..6cdfc3c993907e38809ed7d98c599ac6ccd57146\n[exit 0]\n\u001b[90m11:06PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m1 commits scanned.\u001b[0m\n\u001b[90m11:06PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~3604 bytes (3.60 KB) in 219ms\u001b[0m\n\u001b[90m11:06PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -1942,12 +2066,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 1,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "99541be46",
+        "ci_run": "40782646972",
         "verify": {
           "taskId": "H09.8",
           "base": "96c3e8ee8c2878af967632416d780dacddea8a14",
@@ -7169,12 +7293,12 @@
         "files": 3
       },
       "sources": ["A-API-5c"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "659489d58",
+        "ci_run": "40782646972",
         "verify": {
           "taskId": "T06.1",
           "base": "96c3e8ee8c2878af967632416d780dacddea8a14",
@@ -11174,9 +11298,9 @@
       "id": "D-014",
       "severity": "medium",
       "where": "scripts/quality/compare.ts",
-      "text": "complexity entries are keyed by the text of the function line Biome points at, so changing a function signature (T06.1 added a parameter) reported an existing 60-complexity function as \"new function above 15\"; every Stage G refactor that edits a signature would hit it",
+      "text": "complexity entries are keyed by the text of the function line Biome points at, so changing a function signature (T06.1 added a parameter) reported an existing 60-complexity function as \"new function above 15\"; every Stage G refactor that edits a signature would hit it — closed: fixed by H09.8, ci 40782646972 green on 962e1cb3e",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-015",
