@@ -78,7 +78,7 @@ describe('startWorker default runtime', () => {
 
     await startWorker(
       {
-        name: 'clan-guard',
+        name: 'role-expirer',
         log: log as unknown as Logger,
         entrypoint: 'file:///unused.js',
         postgres: { drizzle: true },
@@ -159,7 +159,7 @@ describe('startWorker default runtime', () => {
     const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), fatal: vi.fn(), debug: vi.fn() };
     await startWorker(
       {
-        name: 'clan-guard',
+        name: 'role-expirer',
         log: log as unknown as Logger,
         entrypoint: 'file:///unused.js',
         setup: () => ({ ticks: [] }),
@@ -189,7 +189,7 @@ describe('startWorker default runtime', () => {
     const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), fatal: vi.fn(), debug: vi.fn() };
     await startWorker(
       {
-        name: 'clan-guard',
+        name: 'role-expirer',
         log: log as unknown as Logger,
         entrypoint: 'file:///unused.js',
         setup: () => ({ ticks: [] }),
