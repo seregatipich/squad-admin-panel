@@ -941,14 +941,173 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "8c398b3f7",
+        "ci_run": "40725603488",
+        "verify": {
+          "taskId": "T01.1",
+          "base": "ddf013d06cb08bf5c4b8de9fe1c9a73d3a030124",
+          "head": "e3773f2bbdd5b6062ca69e1700a48ae0ade95eb3",
+          "passed": true,
+          "durationMs": 50875,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/workers/src/clan-guard/**",
+                  "apps/workers/test/clan-guard/**",
+                  "apps/workers/vitest.config.ts",
+                  "apps/workers/test/_shared/global-setup.ts",
+                  "infrastructure/docker/compose.base.yml",
+                  "infrastructure/docker/compose.yml",
+                  "infrastructure/docker/compose.stand.yml",
+                  "packages/shared-config/src/heartbeat.ts",
+                  "scripts/infra.test.ts",
+                  "apps/workers/src/rcon/commands.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "apps/workers/test/clan-guard/**",
+                  "apps/workers/test/_shared/global-setup.ts",
+                  "scripts/infra.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [
+                  "apps/workers/test/clan-guard/bare-tag.integration.test.ts",
+                  "apps/workers/test/clan-guard/contract.test.ts",
+                  "apps/workers/test/clan-guard/tick.integration.test.ts",
+                  "apps/workers/test/clan-guard/tick.test.ts",
+                  "apps/workers/test/clan-guard/undelivered-warn.integration.test.ts",
+                  "scripts/infra.test.ts"
+                ],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 1,
+                "productionFiles": ["apps/workers/src/rcon/commands.ts"],
+                "excluded": {
+                  "apps/workers/test/_shared/global-setup.ts": "test code",
+                  "apps/workers/test/clan-guard/bare-tag.integration.test.ts": "test code",
+                  "apps/workers/test/clan-guard/contract.test.ts": "test code",
+                  "apps/workers/test/clan-guard/tick.integration.test.ts": "test code",
+                  "apps/workers/test/clan-guard/tick.test.ts": "test code",
+                  "apps/workers/test/clan-guard/undelivered-warn.integration.test.ts": "test code",
+                  "scripts/infra.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/shared-config --filter=@squad/workers\npnpm run typecheck:scripts\npnpm exec biome check --no-errors-on-unmatched apps/workers/src/rcon/commands.ts apps/workers/test/_shared/global-setup.ts apps/workers/vitest.config.ts packages/shared-config/src/heartbeat.ts scripts/infra.test.ts",
+              "output": "…d: cache hit, replaying logs 67728f05c73e61d6\n@squad/steam-api:build: \n@squad/steam-api:build: > @squad/steam-api@0.1.0 build /home/seregatipich/wt/merge-queue/packages/steam-api\n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt/T01.1/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/steam-api:build: > tsc -p tsconfig.build.json\n@squad/steam-api:build: \n@squad/chat-ingest:build: cache hit, replaying logs 02c85bf41e484da9\n@squad/worker-kit:build: cache hit, replaying logs b7e13281da8e1b97\n@squad/chat-ingest:build: \n@squad/chat-ingest:build: > @squad/chat-ingest@0.0.0 build /home/seregatipich/wt/T01.1/packages/chat-ingest\n@squad/chat-ingest:build: > tsc -p tsconfig.build.json\n@squad/chat-ingest:build: \n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/T01.1/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/workers:typecheck: cache miss, executing 92fdaf2d3a6cc91a\n@squad/shared-config:typecheck: \n@squad/shared-config:typecheck: > @squad/shared-config@0.1.0 typecheck /home/seregatipich/wt/T01.1/packages/shared-config\n@squad/shared-config:typecheck: > tsc -p tsconfig.json\n@squad/shared-config:typecheck: \n@squad/workers:typecheck: \n@squad/workers:typecheck: > @squad/workers@0.1.0 typecheck /home/seregatipich/wt/T01.1/apps/workers\n@squad/workers:typecheck: > tsc -p tsconfig.json\n@squad/workers:typecheck: \n\n Tasks:    10 successful, 10 total\nCached:    8 cached, 10 total\n  Time:    10.061s \n\n\n$ pnpm run typecheck:scripts\n[exit 0]\n\n> squad-admin-panel@0.1.0-p0 typecheck:scripts /home/seregatipich/wt/T01.1\n> tsc -p scripts/tsconfig.json\n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/workers/src/rcon/commands.ts apps/workers/test/_shared/global-setup.ts apps/workers/vitest.config.ts packages/shared-config/src/heartbeat.ts scripts/infra.test.ts\n[exit 0]\nChecked 5 files in 43ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/T01.1/node_modules/.bin/tsx /home/seregatipich/wt/T01.1/scripts/quality/ratchet.ts --changed ddf013d06cb08bf5c4b8de9fe1c9a73d3a030124",
+              "output": "$ /home/seregatipich/wt/T01.1/node_modules/.bin/tsx /home/seregatipich/wt/T01.1/scripts/quality/ratchet.ts --changed ddf013d06cb08bf5c4b8de9fe1c9a73d3a030124\n[exit 0]\nbase ddf013d06cb0 (ddf013d06cb08bf5c4b8de9fe1c9a73d3a030124), 5 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "apps/workers/src/clan-guard/deps.ts",
+                  "apps/workers/src/clan-guard/index.ts",
+                  "apps/workers/src/clan-guard/tick.ts",
+                  "apps/workers/src/rcon/commands.ts",
+                  "packages/shared-config/src/heartbeat.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/workers && /home/seregatipich/wt/T01.1/apps/workers/node_modules/.bin/vitest related --run src/rcon/commands.ts --coverage.enabled --coverage.include=src/rcon/commands.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-X6SpqC --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/shared-config && /home/seregatipich/wt/T01.1/packages/shared-config/node_modules/.bin/vitest related --run src/heartbeat.ts --coverage.enabled --coverage.include=src/heartbeat.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-OjXPmy --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd apps/workers && /home/seregatipich/wt/T01.1/apps/workers/node_modules/.bin/vitest related --run src/rcon/commands.ts --coverage.enabled --coverage.include=src/rcon/commands.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-X6SpqC --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T01.1/apps/workers\n      Coverage enabled with v8\n\n\n Test Files  13 passed | 11 skipped (24)\n      Tests  151 passed | 69 skipped (220)\n   Start at  16:07:56\n   Duration  11.71s (import 59%, tests 35%, transform 2%, setup 2%, worker 2%)\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/T01.1/packages/shared-config/node_modules/.bin/vitest related --run src/heartbeat.ts --coverage.enabled --coverage.include=src/heartbeat.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-OjXPmy --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v4.1.11 /home/seregatipich/wt/T01.1/packages/shared-config\n      Coverage enabled with v8\n\n\n Test Files  2 passed (2)\n      Tests  19 passed (19)\n   Start at  16:08:09\n   Duration  437ms (transform 42ms, setup 0ms, import 236ms, tests 37ms, environment 0ms)",
+              "details": {
+                "files": [
+                  "apps/workers/src/rcon/commands.ts",
+                  "packages/shared-config/src/heartbeat.ts"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/T01.1/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts ddf013d06cb08bf5c4b8de9fe1c9a73d3a030124..e3773f2bbdd5b6062ca69e1700a48ae0ade95eb3",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/T01.1/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts ddf013d06cb08bf5c4b8de9fe1c9a73d3a030124..e3773f2bbdd5b6062ca69e1700a48ae0ade95eb3\n[exit 0]\n\u001b[90m4:08PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m2 commits scanned.\u001b[0m\n\u001b[90m4:08PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~148 bytes (148 bytes) in 255ms\u001b[0m\n\u001b[90m4:08PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -971,16 +1130,19 @@
         "effort": "low"
       },
       "allowed_paths": [
-        "apps/api/src/**",
-        "apps/api/test/**",
-        "packages/db/src/schema/**",
-        "packages/db/drizzle/**"
+        "apps/api/src/routes/settings-clan-guard.ts",
+        "apps/api/src/routes/index.ts",
+        "apps/api/test/integration/settings-clan-guard.test.ts",
+        "apps/api/test/integration/audit-declarative-routes.test.ts",
+        "apps/api/test/integration/players-plugins-depot.test.ts",
+        "apps/api/src/routes/settings-banlist-publication.ts",
+        "docs/components/api/route-reference.md",
+        "docs/components/api/api.md"
       ],
       "protected_exceptions": [
-        "apps/**/test/**",
-        "apps/**/*.test.ts",
-        "apps/**/*.test.tsx",
-        "packages/**/test/**"
+        "apps/api/test/integration/settings-clan-guard.test.ts",
+        "apps/api/test/integration/audit-declarative-routes.test.ts",
+        "apps/api/test/integration/players-plugins-depot.test.ts"
       ],
       "diff_budget": {
         "lines": 50,
@@ -1011,12 +1173,20 @@
         "model": "sonnet-5.5",
         "effort": "low"
       },
-      "allowed_paths": ["apps/web/src/**"],
+      "allowed_paths": [
+        "apps/web/src/app/(dashboard)/settings/clan-guard/**",
+        "apps/web/src/lib/nav.ts",
+        "apps/web/src/components/ui/nav-icons.tsx",
+        "apps/web/src/i18n/dictionaries/ru.ts",
+        "apps/web/src/**/*.test.ts",
+        "apps/web/src/**/*.test.tsx",
+        "apps/web/*.tsv"
+      ],
       "protected_exceptions": [
-        "apps/**/test/**",
-        "apps/**/*.test.ts",
-        "apps/**/*.test.tsx",
-        "packages/**/test/**"
+        "apps/web/src/app/(dashboard)/settings/clan-guard/page.test.tsx",
+        "apps/web/src/**/*.test.ts",
+        "apps/web/src/**/*.test.tsx",
+        "apps/web/*.tsv"
       ],
       "diff_budget": {
         "lines": 50,
@@ -1118,7 +1288,7 @@
       "title": "VIP-expiry warning and admin reminder (push 1)",
       "stage": "B",
       "parent": null,
-      "depends_on": ["H08", "T02.1", "T02.2", "T02.3", "T02.4"],
+      "depends_on": ["H08", "T02.1", "T02.2", "T02.3", "T02.4", "T02.5"],
       "risk": "low",
       "executor": {
         "model": "sonnet-5.5",
@@ -1172,12 +1342,17 @@
         "model": "sonnet-5.5",
         "effort": "low"
       },
-      "allowed_paths": ["apps/workers/src/log-ingest/**", "apps/workers/test/log-ingest/**"],
+      "allowed_paths": [
+        "apps/workers/src/log-ingest/vip-expiry/**",
+        "apps/workers/src/log-ingest/connect-enforcement.ts",
+        "apps/workers/test/log-ingest/vip-expiry-warn.test.ts",
+        "apps/workers/test/log-ingest/vip-expiry-warn-claim.test.ts",
+        "apps/workers/test/log-ingest/connect-enforcement.test.ts"
+      ],
       "protected_exceptions": [
-        "apps/**/test/**",
-        "apps/**/*.test.ts",
-        "apps/**/*.test.tsx",
-        "packages/**/test/**"
+        "apps/workers/test/log-ingest/vip-expiry-warn.test.ts",
+        "apps/workers/test/log-ingest/vip-expiry-warn-claim.test.ts",
+        "apps/workers/test/log-ingest/connect-enforcement.test.ts"
       ],
       "diff_budget": {
         "lines": 50,
@@ -1208,12 +1383,20 @@
         "model": "sonnet-5.5",
         "effort": "low"
       },
-      "allowed_paths": ["apps/workers/src/role-expirer/**", "apps/workers/test/role-expirer/**"],
+      "allowed_paths": [
+        "apps/workers/src/role-expirer/**",
+        "apps/workers/test/role-expirer/reminders*.test.ts",
+        "apps/workers/test/role-expirer/reminders-*.integration.test.ts",
+        "apps/api/test/integration/role-expiry-reminders.test.ts",
+        "infrastructure/docker/compose.base.yml",
+        ".env.example",
+        "docs/operations/environment-variables.md",
+        "docs/components/workers/role-expirer/**"
+      ],
       "protected_exceptions": [
-        "apps/**/test/**",
-        "apps/**/*.test.ts",
-        "apps/**/*.test.tsx",
-        "packages/**/test/**"
+        "apps/api/test/integration/role-expiry-reminders.test.ts",
+        "apps/workers/test/role-expirer/reminders*.test.ts",
+        "apps/workers/test/role-expirer/reminders-*.integration.test.ts"
       ],
       "diff_budget": {
         "lines": 50,
@@ -1231,7 +1414,9 @@
         "commands": [],
         "outputs": []
       },
-      "notes": []
+      "notes": [
+        "brief defect: reminders-and-expiry.integration.test.ts had only a reminder case; deletion allowed by the orchestrator"
+      ]
     },
     {
       "id": "T02.3",
@@ -1309,6 +1494,47 @@
         "outputs": []
       },
       "notes": []
+    },
+    {
+      "id": "T02.5",
+      "title": "Remove role_expiring consumers that do not need the seeded rule row",
+      "stage": "B",
+      "parent": "T02",
+      "depends_on": ["T02.2"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "apps/web/src/components/RoleExpiryToast*.tsx",
+        "apps/web/src/**/layout.tsx",
+        "apps/workers/src/log-ingest/alerts/**",
+        "apps/workers/test/log-ingest/alerts*",
+        "apps/api/src/lib/live-event-access.ts",
+        "apps/api/test/**/live-event-access*",
+        "docs/components/live-bus/api.md",
+        "docs/components/workers/log-ingest/api.md",
+        "docs/components/workers/role-expirer/**"
+      ],
+      "protected_exceptions": ["apps/web/src/components/RoleExpiryToast.test.tsx"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["K-WRK-2"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["added 2026-10-28 from the T02.2 review"]
     },
     {
       "id": "T03",
@@ -1679,14 +1905,139 @@
         "files": 3
       },
       "sources": ["#308", "K-PKG-1"],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "8c398b3f7",
+        "ci_run": "40725603488",
+        "verify": {
+          "taskId": "T04",
+          "base": "ddf013d06cb08bf5c4b8de9fe1c9a73d3a030124",
+          "head": "2d403fefa0de22c47bbec44b6c5aa2f0dd844043",
+          "passed": true,
+          "durationMs": 49534,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "packages/shared-types/src/cron5.ts",
+                  "packages/shared-types/test/cron5.test.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": ["packages/shared-types/test/cron5.test.ts"],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": ["packages/shared-types/test/cron5.test.ts"],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 6,
+                "productionFiles": ["packages/shared-types/src/cron5.ts"],
+                "excluded": {
+                  "packages/shared-types/test/cron5.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/shared-types\npnpm exec biome check --no-errors-on-unmatched packages/shared-types/src/cron5.ts packages/shared-types/test/cron5.test.ts",
+              "output": "$ pnpm turbo run typecheck --filter=@squad/shared-types\n[exit 0]\n\n   • turbo 2.11.7\n   • Packages in scope: @squad/shared-types\n   • Running typecheck in 1 package\n   • Remote caching disabled, using shared worktree cache\n\n@squad/shared-types:typecheck: cache miss, executing 05bde6179883eda3\n@squad/shared-types:typecheck: \n@squad/shared-types:typecheck: > @squad/shared-types@0.1.0 typecheck /home/seregatipich/wt/T04/packages/shared-types\n@squad/shared-types:typecheck: > tsc -p tsconfig.json\n@squad/shared-types:typecheck: \n\n Tasks:    1 successful, 1 total\nCached:    0 cached, 1 total\n  Time:    4.532s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched packages/shared-types/src/cron5.ts packages/shared-types/test/cron5.test.ts\n[exit 0]\nChecked 2 files in 22ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/T04/node_modules/.bin/tsx /home/seregatipich/wt/T04/scripts/quality/ratchet.ts --changed ddf013d06cb08bf5c4b8de9fe1c9a73d3a030124",
+              "output": "$ /home/seregatipich/wt/T04/node_modules/.bin/tsx /home/seregatipich/wt/T04/scripts/quality/ratchet.ts --changed ddf013d06cb08bf5c4b8de9fe1c9a73d3a030124\n[exit 0]\nbase ddf013d06cb0 (ddf013d06cb08bf5c4b8de9fe1c9a73d3a030124), 1 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": ["packages/shared-types/src/cron5.ts"]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd packages/shared-types && /home/seregatipich/wt/T04/packages/shared-types/node_modules/.bin/vitest related --run src/cron5.ts --coverage.enabled --coverage.include=src/cron5.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-VkuVmv --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd packages/shared-types && /home/seregatipich/wt/T04/packages/shared-types/node_modules/.bin/vitest related --run src/cron5.ts --coverage.enabled --coverage.include=src/cron5.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-VkuVmv --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T04/packages/shared-types\n      Coverage enabled with v8\n\n\n Test Files  3 passed (3)\n      Tests  29 passed (29)\n   Start at  16:06:40\n   Duration  482ms (import 65%, transform 14%, worker 14%, tests 7%)",
+              "details": {
+                "files": ["packages/shared-types/src/cron5.ts"],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/T04/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts ddf013d06cb08bf5c4b8de9fe1c9a73d3a030124..2d403fefa0de22c47bbec44b6c5aa2f0dd844043",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/T04/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts ddf013d06cb08bf5c4b8de9fe1c9a73d3a030124..2d403fefa0de22c47bbec44b6c5aa2f0dd844043\n[exit 0]\n\u001b[90m4:06PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m1 commits scanned.\u001b[0m\n\u001b[90m4:06PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~1642 bytes (1.64 KB) in 273ms\u001b[0m\n\u001b[90m4:06PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -2498,14 +2849,134 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "8c398b3f7",
+        "ci_run": "40725603488",
+        "verify": {
+          "taskId": "T14.1",
+          "base": "ddf013d06cb08bf5c4b8de9fe1c9a73d3a030124",
+          "head": "a3e481c6eae4303209eed104fd31a9ff477249df",
+          "passed": true,
+          "durationMs": 225006,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": ["apps/api/src/lib/audit.ts", "packages/db/src/audit-append.ts"],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 12,
+                "productionFiles": ["apps/api/src/lib/audit.ts"],
+                "excluded": {}
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/api\npnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/audit.ts",
+              "output": "…egatipich/wt/merge-queue/packages/shared-types\n@squad/shared-types:build: > tsc -p tsconfig.build.json\n@squad/shared-types:build: \n@squad/steam-api:build: cache hit, replaying logs 67728f05c73e61d6\n@squad/steam-api:build: \n@squad/steam-api:build: > @squad/steam-api@0.1.0 build /home/seregatipich/wt/merge-queue/packages/steam-api\n@squad/steam-api:build: > tsc -p tsconfig.build.json\n@squad/steam-api:build: \n@squad/shared-config:build: cache hit, replaying logs 5908957d45f113d9\n@squad/shared-config:build: \n@squad/shared-config:build: > @squad/shared-config@0.1.0 build /home/seregatipich/wt/merge-queue/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/bridge-client:build: cache hit, replaying logs 2ae0e26ee22e1f81\n@squad/bridge-client:build: \n@squad/bridge-client:build: > @squad/bridge-client@0.1.0 build /home/seregatipich/wt/merge-queue/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/db:build: cache hit, replaying logs 75085afb4190e4cb\n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt/merge-queue/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/worker-kit:build: cache hit, replaying logs bf4baf1fbb3e8b38\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/merge-queue/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/api:typecheck: cache hit, replaying logs fa5ad30ea847beae\n@squad/api:typecheck: \n@squad/api:typecheck: > @squad/api@0.1.0 typecheck /home/seregatipich/wt/T14.1/apps/api\n@squad/api:typecheck: > tsc -p tsconfig.json\n@squad/api:typecheck: \n\n Tasks:    8 successful, 8 total\nCached:    8 cached, 8 total\n  Time:    47ms >>> FULL TURBO\n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/audit.ts\n[exit 0]\nChecked 1 file in 7ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/T14.1/node_modules/.bin/tsx /home/seregatipich/wt/T14.1/scripts/quality/ratchet.ts --changed ddf013d06cb08bf5c4b8de9fe1c9a73d3a030124",
+              "output": "$ /home/seregatipich/wt/T14.1/node_modules/.bin/tsx /home/seregatipich/wt/T14.1/scripts/quality/ratchet.ts --changed ddf013d06cb08bf5c4b8de9fe1c9a73d3a030124\n[exit 0]\nbase ddf013d06cb0 (ddf013d06cb08bf5c4b8de9fe1c9a73d3a030124), 1 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": ["apps/api/src/lib/audit.ts"]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/T14.1/apps/api/node_modules/.bin/vitest related --run src/lib/audit.ts --coverage.enabled --coverage.include=src/lib/audit.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-5ljbLv --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd apps/api && /home/seregatipich/wt/T14.1/apps/api/node_modules/.bin/vitest related --run src/lib/audit.ts --coverage.enabled --coverage.include=src/lib/audit.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-5ljbLv --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T14.1/apps/api\n      Coverage enabled with v8\n\n\n Test Files  240 passed (240)\n      Tests  6380 passed (6380)\n   Start at  16:09:36\n   Duration  203.68s (import 50%, tests 44%, setup 4%, worker 1%, transform 1%)\n\n(node:3161874) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.\n(Use `node --trace-warnings ...` to show where the warning was created)",
+              "details": {
+                "files": ["apps/api/src/lib/audit.ts"],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/T14.1/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts ddf013d06cb08bf5c4b8de9fe1c9a73d3a030124..a3e481c6eae4303209eed104fd31a9ff477249df",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/T14.1/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts ddf013d06cb08bf5c4b8de9fe1c9a73d3a030124..a3e481c6eae4303209eed104fd31a9ff477249df\n[exit 0]\n\u001b[90m4:13PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m1 commits scanned.\u001b[0m\n\u001b[90m4:13PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~388 bytes (388 bytes) in 270ms\u001b[0m\n\u001b[90m4:13PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -4975,6 +5446,14 @@
       "severity": "medium",
       "where": "scripts/remediation/gates/diff-coverage.ts",
       "text": "D-004: verify-task gate 9 runs DB-backed api/workers tests without provisioning a database (the pre-push checklist provisions one); it must provision a capped throwaway Postgres/Redis like scripts/pre-push-checklist.sh provision_db, so gate 9 works for every package",
+      "date": "2026-10-28",
+      "status": "open"
+    },
+    {
+      "id": "D-002",
+      "severity": "medium",
+      "where": "scripts/install-ci-runner.test.ts",
+      "text": "D-005: flaky ci test 'install-ci-runner.sh memory isolation (#244) / bounds the owner's T3 agent slice' failed on master run 40725603488 attempt 1 with 'runner tarball checksum mismatch' and passed on rerun; passes 3/3 locally",
       "date": "2026-10-28",
       "status": "open"
     }
