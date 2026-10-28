@@ -31,7 +31,6 @@ interface RosterApiEntry {
    * `rcon:squad-crowns:{id}` hash; `null` for a player without one.
    */
   squad_crown: SquadCrown | null;
-  report_count?: number;
   /** Нарушения по журналу модерации (не отменённые warn/kick/ban) — >3 красит строку в жёлтый. */
   violation_count?: number;
   played_seconds: number | null;
@@ -231,7 +230,7 @@ export function buildRosterResponse(
   storedSquads: StoredSquads | null = null,
   crowns: ReadonlyMap<string, SquadCrown> = new Map(),
   teamFactions: RosterApiTeamFaction[] = [],
-  activity: ReadonlyMap<string, { reports: number; violations: number }> = new Map(),
+  activity: ReadonlyMap<string, { violations: number }> = new Map(),
 ): RosterApiResponse {
   const meta = { ...buildSquadMeta(storedSquads), team_factions: teamFactions };
   if (!stored) return { polled_at: null, players: [], ...meta };
@@ -272,7 +271,6 @@ export function buildRosterResponse(
         ...(panelRole ? { panel_role: panelRole } : {}),
         ...(playerId && activity.has(playerId)
           ? {
-              report_count: activity.get(playerId)?.reports ?? 0,
               violation_count: activity.get(playerId)?.violations ?? 0,
             }
           : {}),

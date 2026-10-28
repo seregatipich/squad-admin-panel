@@ -1,4 +1,4 @@
-import { discordWebhooks, playerReports, players, servers } from '@squad/db/schema';
+import { discordWebhooks, players, servers } from '@squad/db/schema';
 import { STREAM_NAME } from '@squad/shared-types';
 import pino from 'pino';
 import { v7 as uuidv7 } from 'uuid';
@@ -25,13 +25,12 @@ import { sendRconCommandViaWorker } from '../../src/lib/rcon-worker-command.js';
 
 const TEST_KEY = Buffer.alloc(32, 0x42);
 const OWNER_STEAM = testSteamId(956000);
-const REPORTER_STEAM = testSteamId(956001);
 const TARGET_STEAM = testSteamId(956002);
 const silentLog = pino({ enabled: false });
 
 let h: IntegrationHarness;
 let serverId: string;
-let reportId: string;
+let targetPlayerId: string;
 
 function okOutcome(): WorkerRconCommandOutcome {
   return {
@@ -77,39 +76,17 @@ beforeAll(async () => {
     displayName: 'Discord Notify Test',
     slug: `discord-notify-${serverId}`,
   });
-  const [reporter, target] = await h.db
+  const [target] = await h.db
     .insert(players)
-    .values([
-      {
-        steamId64: REPORTER_STEAM,
-        canonicalName: 'Репортёр',
-        canonicalNameNormalized: 'репортёр',
-        eosId: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-      },
-      {
-        steamId64: TARGET_STEAM,
-        canonicalName: 'Нарушитель',
-        canonicalNameNormalized: 'нарушитель',
-        eosId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
-      },
-    ])
-    .returning({ id: players.id });
-  if (!reporter || !target) throw new Error('failed to seed Discord moderation players');
-
-  const [report] = await h.db
-    .insert(playerReports)
     .values({
-      serverId,
-      reporterPlayerId: reporter.id,
-      targetPlayerId: target.id,
-      targetRaw: 'Нарушитель',
-      body: 'Нарушение правил',
-      source: 'ui',
-      status: 'pending',
+      steamId64: TARGET_STEAM,
+      canonicalName: 'Нарушитель',
+      canonicalNameNormalized: 'нарушитель',
+      eosId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
     })
-    .returning({ id: playerReports.id });
-  if (!report) throw new Error('failed to seed Discord moderation report');
-  reportId = report.id;
+    .returning({ id: players.id });
+  if (!target) throw new Error('failed to seed Discord moderation player');
+  targetPlayerId = target.id;
 });
 
 afterAll(async () => {
@@ -148,7 +125,7 @@ describeIfDb('UI moderation action → Discord notification', () => {
 
     const response = await h.app.inject({
       method: 'POST',
-      url: `/api/v1/reports/${reportId}/actions`,
+      url: `/api/v1/players/${targetPlayerId}/moderation-actions`,
       headers: {
         cookie: await loginAsOwner(h),
         'content-type': 'application/json',
@@ -157,6 +134,7 @@ describeIfDb('UI moderation action → Discord notification', () => {
         action_type: 'ban',
         reason: 'Читы',
         ban_length: '7d',
+        server_id: serverId,
       }),
     });
     expect(response.statusCode).toBe(200);
