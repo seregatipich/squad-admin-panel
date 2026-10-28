@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  findBannedNameRuleMatchBounded,
   REGEX_MATCH_TIMEOUT_MS,
   REGEX_TOTAL_BUDGET_MS,
   RegexMatchTimeoutError,
@@ -170,5 +171,97 @@ describe('testRegexWithinBudget', () => {
     ).toThrow(RegexMatchTimeoutError);
     // One 50 ms attempt, not two: a regex that burns its budget is not repeated.
     expect(performance.now() - started).toBeLessThan(2_000);
+  });
+});
+
+describe('findBannedNameRuleMatchBounded', () => {
+  const rule = (id: string, pattern: string, match_type: 'exact' | 'substring' | 'regex') => ({
+    id,
+    pattern,
+    match_type,
+    action: 'kick' as const,
+    reason: null,
+  });
+
+  it('answers a plain rule before it reaches any regex rule', () => {
+    const runRegex = runnerTimingOut(0, true);
+    const rules = [rule('regex', 'bad.*', 'regex'), rule('plain', 'bad', 'substring')];
+
+    expect(findBannedNameRuleMatchBounded(rules, 'badguy', { runRegex })?.id).toBe('plain');
+  });
+
+  it('steps over a plain rule that did not match on its way to the regex rules', () => {
+    const rules = [rule('plain', 'zzz', 'exact'), rule('regex', '^bad', 'regex')];
+
+    expect(findBannedNameRuleMatchBounded(rules, 'badguy')?.id).toBe('regex');
+  });
+
+  it('returns the first regex rule that matches', () => {
+    const rules = [rule('first', '^zzz', 'regex'), rule('second', '^bad', 'regex')];
+
+    expect(findBannedNameRuleMatchBounded(rules, 'badguy')?.id).toBe('second');
+  });
+
+  it('skips an empty, an unsafe and an invalid regex rule and reports no match', () => {
+    const rules = [
+      rule('empty', '   ', 'regex'),
+      rule('unsafe', '(a+)+$', 'regex'),
+      rule('invalid', '(', 'regex'),
+    ];
+
+    expect(findBannedNameRuleMatchBounded(rules, 'aaaa')).toBeNull();
+  });
+
+  it('reports a rule that timed out and still reaches the rules behind it', () => {
+    const timedOut: string[] = [];
+    const rules = [rule('slow', '^slow', 'regex'), rule('next', '^bad', 'regex')];
+    let calls = 0;
+    let clock = 0;
+    const runRegex: RegexRunner = () => {
+      calls += 1;
+      if (calls === 1) throw new RegexMatchTimeoutError();
+      return true;
+    };
+
+    const match = findBannedNameRuleMatchBounded(rules, 'badguy', {
+      runRegex,
+      regexTotalBudgetMs: 10_000,
+      now: () => {
+        clock += 60;
+        return clock;
+      },
+      onRegexTimeout: (id) => timedOut.push(id),
+    });
+
+    expect(match?.id).toBe('next');
+    expect(timedOut).toEqual(['slow']);
+  });
+
+  it('skips the remaining regex rules once the total budget is spent', () => {
+    const timedOut: string[] = [];
+    let clock = 0;
+    const rules = [rule('late', '^bad', 'regex')];
+
+    const match = findBannedNameRuleMatchBounded(rules, 'badguy', {
+      regexTotalBudgetMs: 10,
+      now: () => {
+        clock += 10;
+        return clock;
+      },
+      onRegexTimeout: (id) => timedOut.push(id),
+    });
+
+    expect(match).toBeNull();
+    expect(timedOut).toEqual(['late']);
+  });
+
+  it('passes an error other than a timeout on to the caller', () => {
+    const runRegex: RegexRunner = () => {
+      throw new TypeError('boom');
+    };
+
+    expect(() =>
+      findBannedNameRuleMatchBounded([rule('r', '^bad', 'regex')], 'badguy', { runRegex }),
+    ).toThrow('boom');
   });
 });
