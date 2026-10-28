@@ -747,6 +747,24 @@ describe('local pre-push checklist and git hooks', () => {
     assert.doesNotMatch(workflowOnly.stdout, /tree-wide script guards/);
   });
 
+  it('runs typecheck:scripts only when scripts TypeScript changed (#296)', () => {
+    const scriptChanged = checklistFixture(FIXTURE_PACKAGES);
+    const scriptOnly = runChecklist(scriptChanged, { changed: ['scripts/x.ts'] });
+    assert.equal(scriptOnly.status, 0, `${scriptOnly.stdout}\n${scriptOnly.stderr}`);
+    assert.ok(
+      logLines(scriptChanged.log).includes('pnpm|typecheck:scripts'),
+      'a diff touching scripts/*.ts must typecheck the scripts program',
+    );
+
+    const packageChanged = checklistFixture(FIXTURE_PACKAGES);
+    const packageOnly = runChecklist(packageChanged, {
+      packages: [PLAIN_PACKAGE],
+      changed: ['packages/plain/src/index.ts'],
+    });
+    assert.equal(packageOnly.status, 0, `${packageOnly.stdout}\n${packageOnly.stderr}`);
+    assert.equal(logLines(packageChanged.log).includes('pnpm|typecheck:scripts'), false);
+  });
+
   it('runs the tree-wide guards for an app-only diff with no database, and blocks the push when one fails', () => {
     const passing = checklistFixture(FIXTURE_PACKAGES);
     const passed = runChecklist(passing, {
@@ -861,6 +879,7 @@ describe('local pre-push checklist and git hooks', () => {
     assert.deepEqual(checklistCommands(fixture), [
       'git|fetch|-q|origin|dev',
       'pnpm|turbo|run|typecheck',
+      'pnpm|typecheck:scripts',
       'pnpm|exec|biome|check|.|--error-on-warnings',
       'pnpm|turbo|run|build',
       'gitleaks|git|--config|.github/gitleaks.toml|--no-banner|--redact|--exit-code|1|--log-opts|origin/dev..HEAD',
