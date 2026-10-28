@@ -26,9 +26,9 @@ export interface Cron5Expression {
   /** 0 = Sunday, per JS `Date#getUTCDay()`. */
   dayOfWeek: readonly number[] | null;
   /** True when the day-of-month field started with `*` (bare or stepped). */
-  dayOfMonthStar?: boolean;
+  dayOfMonthStar: boolean;
   /** True when the day-of-week field started with `*` (bare or stepped). */
-  dayOfWeekStar?: boolean;
+  dayOfWeekStar: boolean;
 }
 
 function parseField(raw: string, min: number, max: number): number[] | null {
@@ -94,63 +94,9 @@ export function isValidCron5(expression: string): boolean {
   }
 }
 
-export function cron5Matches(expr: Cron5Expression, date: Date): boolean {
-  const minute = date.getUTCMinutes();
-  const hour = date.getUTCHours();
-  const dayOfMonth = date.getUTCDate();
-  const month = date.getUTCMonth() + 1;
-  const dayOfWeek = date.getUTCDay();
-
-  if (expr.minute && !expr.minute.includes(minute)) return false;
-  if (expr.hour && !expr.hour.includes(hour)) return false;
-  if (expr.month && !expr.month.includes(month)) return false;
-
-  const domRestricted = expr.dayOfMonth !== null;
-  const dowRestricted = expr.dayOfWeek !== null;
-  if (domRestricted && dowRestricted && !expr.dayOfMonthStar && !expr.dayOfWeekStar) {
-    const domMatch = expr.dayOfMonth?.includes(dayOfMonth) ?? false;
-    const dowMatch = expr.dayOfWeek?.includes(dayOfWeek) ?? false;
-    if (!domMatch && !dowMatch) return false;
-  } else if (domRestricted && !expr.dayOfMonth?.includes(dayOfMonth)) {
-    return false;
-  } else if (dowRestricted && !expr.dayOfWeek?.includes(dayOfWeek)) {
-    return false;
-  }
-  return true;
-}
-
-const MAX_EXPANSION_MINUTES = 60 * 24 * 40; // ~40 days safety cap
-
-/**
- * Expands every matching minute-granularity occurrence of `expression` in
- * `[from, to]` inclusive (both UTC instants). Seconds/ms of `from` are
- * truncated down to the minute boundary. Capped at ~40 days of iteration to
- * bound worst-case cost for a pathological range.
- */
-export function expandCron5Occurrences(
-  expression: string,
-  from: Date,
-  to: Date,
-  maxIterations = MAX_EXPANSION_MINUTES,
-): Date[] {
-  const parsed = parseCron5(expression);
-  const occurrences: Date[] = [];
-  const cursor = new Date(from.getTime());
-  cursor.setUTCSeconds(0, 0);
-
-  let iterations = 0;
-  while (cursor.getTime() <= to.getTime() && iterations < maxIterations) {
-    if (cron5Matches(parsed, cursor)) occurrences.push(new Date(cursor.getTime()));
-    cursor.setUTCMinutes(cursor.getUTCMinutes() + 1);
-    iterations++;
-  }
-  return occurrences;
-}
-
 /**
  * Day-level cap for {@link findLastCron5Occurrence}: how many calendar days, scanning backward
- * from `to`, it inspects before giving up. Unlike the minute-by-minute forward scan of
- * {@link expandCron5Occurrences} (capped at ~40 days), a day-level scan is cheap enough
+ * from `to`, it inspects before giving up. A day-level scan is cheap enough
  * to cover a multi-year gap, so quarterly/annual expressions are still found.
  */
 const MAX_LOOKBACK_DAYS = 366 * 5;
@@ -162,8 +108,9 @@ function cron5DayMatches(expr: Cron5Expression, date: Date): boolean {
   const { dayOfMonth: allowedDaysOfMonth, dayOfWeek: allowedDaysOfWeek } = expr;
   const dayOfMonthMatches = allowedDaysOfMonth?.includes(date.getUTCDate()) ?? true;
   const dayOfWeekMatches = allowedDaysOfWeek?.includes(date.getUTCDay()) ?? true;
-  // Standard cron: when both day fields are restricted, either one matching is enough.
-  if (allowedDaysOfMonth && allowedDaysOfWeek) return dayOfMonthMatches || dayOfWeekMatches;
+  // Vixie cron: two restricted day fields match on either; a star-prefixed field forces AND.
+  if (allowedDaysOfMonth && allowedDaysOfWeek && !expr.dayOfMonthStar && !expr.dayOfWeekStar)
+    return dayOfMonthMatches || dayOfWeekMatches;
   return dayOfMonthMatches && dayOfWeekMatches;
 }
 
