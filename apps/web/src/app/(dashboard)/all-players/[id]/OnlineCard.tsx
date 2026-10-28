@@ -35,7 +35,7 @@ function AxisLabels({ labels, total }: { labels: Array<[number, string]>; total:
               ? { right: 0 }
               : { left: `${((index + 0.5) / total) * 100}%`, transform: 'translateX(-50%)' };
         return (
-          <span key={text} style={style}>
+          <span key={index} style={style}>
             {text}
           </span>
         );
@@ -61,12 +61,15 @@ export function OnlineCard({ playerId }: { playerId: string }) {
   const ticks = Array.from({ length: axisMax / 2 + 1 }, (_, index) => index * 2);
   const totalHours = days.reduce((sum, day) => sum + day.hours, 0);
   const gap = range > 60 ? 1 : 3;
+  // A series shorter than X_LABELS maps several slots to one day; each day is labelled once.
+  const labelIndices = new Set(
+    Array.from({ length: X_LABELS }, (_, position) =>
+      Math.round((position * (days.length - 1)) / (X_LABELS - 1)),
+    ),
+  );
   const xLabels: Array<[number, string]> =
     days.length > 1
-      ? Array.from({ length: X_LABELS }, (_, position) => {
-          const index = Math.round((position * (days.length - 1)) / (X_LABELS - 1));
-          return [index, fmtDayShort(days[index]?.day ?? '')];
-        })
+      ? [...labelIndices].map((index) => [index, fmtDayShort(days[index]?.day ?? '')])
       : [];
   const selectedDay = selected >= 0 ? days[selected] : undefined;
   const selectedDayText = selectedDay
