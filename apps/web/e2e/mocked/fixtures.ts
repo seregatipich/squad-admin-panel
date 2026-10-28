@@ -105,9 +105,8 @@ export class PanelApi {
       });
     });
     await this.respond('GET', '/api/v1/me', { json: ME });
-    // Calls the dashboard shell makes on every page: the server chips and the pending-reports badge.
+    // Calls the dashboard shell makes on every page: the server chips.
     await this.respond('GET', '/api/v1/servers', { json: { items: [] } });
-    await this.respond('GET', '/api/v1/reports', { json: { items: [], total: 0 } });
     await this.page.routeWebSocket(/\/api\/v1\/ws\/live(\?.*)?$/, (socket) => {
       this.liveBusSocket = socket;
     });

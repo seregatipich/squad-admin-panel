@@ -394,16 +394,14 @@ function RosterRow({
     .join('\n');
 
   // Рамка строки — чтение рисков с первого взгляда: синяя — уже стоит метка,
-  // жёлтая — накопилось больше трёх нарушений, красная — на игрока висят
-  // открытые репорты. При совпадении побеждает более весомый сигнал.
+  // жёлтая — накопилось больше трёх нарушений. При совпадении побеждает
+  // более весомый сигнал.
   const rowTint =
     marks.length > 0
       ? 'border-2 border-sky-400/80'
       : (player.violation_count ?? 0) > 3
         ? 'border-2 border-warn/80'
-        : (player.report_count ?? 0) > 0
-          ? 'border-2 border-crit/80'
-          : '';
+        : '';
 
   return (
     <TableRow interactive selected={checked} className={`h-12 ${rowTint}`}>
@@ -472,14 +470,6 @@ function RosterRow({
           ) : kit ? (
             <span className="shrink-0 text-[13px] text-ink-3" title={player.role ?? undefined}>
               {kit}
-            </span>
-          ) : null}
-          {player.report_count ? (
-            <span
-              className="shrink-0 rounded-sm bg-crit/15 px-1 py-0.5 text-[11px] font-semibold text-crit"
-              title={`Открытых репортов: ${player.report_count}`}
-            >
-              {player.report_count}р
             </span>
           ) : null}
         </span>

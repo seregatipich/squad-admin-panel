@@ -15,7 +15,6 @@ import {
   DiscordIcon,
   EyeIcon,
   FilterIcon,
-  FlagIcon,
   GlobeIcon,
   HeartIcon,
   type IconProps,
@@ -78,7 +77,6 @@ const BY_HREF: Record<string, Entry> = {
   '/matches': [SwordsIcon, 'amber'],
   '/combat-log': [CrosshairIcon, 'amber'],
   '/moderation/teamkills': [SkullIcon, 'amber'],
-  '/reports': [FlagIcon, 'amber'],
 
   '/clans': [ShieldIcon, 'pink'],
   '/events': [CalendarIcon, 'pink'],
