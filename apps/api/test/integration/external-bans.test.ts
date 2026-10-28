@@ -797,7 +797,6 @@ describeIfDb('POST /api/v1/players/:playerId/external-bans/:externalBanId/local-
       moderation_action_id: ledger?.id,
       player_id: playerId,
       duration: '30d',
-      report_id: null,
     });
     await assertAuditRow(h, {
       action: 'external_ban.local_ban',

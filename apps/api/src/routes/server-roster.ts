@@ -1,4 +1,4 @@
-import { matches, moderationActions, playerReports, players, roles } from '@squad/db/schema';
+import { matches, moderationActions, players, roles } from '@squad/db/schema';
 import { squadCrownsKey } from '@squad/shared-types';
 import { and, desc, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
@@ -73,58 +73,35 @@ const serverRosterRoutes: FastifyPluginAsync = async (app) => {
         role: roleName && roleColor ? { name: roleName, color: roleColor } : null,
       }));
 
-      // Открытые репорты и не отменённые действия модерации по игроку — веб
-      // красит строку: красный — есть репорты, жёлтый — больше трёх нарушений.
+      // Не отменённые действия модерации по игроку — веб красит строку в жёлтый,
+      // когда нарушений больше трёх.
       const playerIds = identities.map((identity) => identity.id);
-      const activity = new Map<string, { reports: number; violations: number }>();
+      const activity = new Map<string, { violations: number }>();
       if (playerIds.length > 0) {
-        const [reportRows, violationRows] = await Promise.all([
-          app.db
-            .select({
-              playerId: playerReports.targetPlayerId,
-              count: sql<number>`count(*)::int`,
-            })
-            .from(playerReports)
-            .where(
-              and(
-                inArray(playerReports.targetPlayerId, playerIds),
-                inArray(playerReports.status, ['pending', 'in_review']),
-              ),
-            )
-            .groupBy(playerReports.targetPlayerId),
-          app.db
-            .select({
-              playerId: moderationActions.playerId,
-              count: sql<number>`count(*)::int`,
-            })
-            .from(moderationActions)
-            .where(
-              and(
-                inArray(moderationActions.playerId, playerIds),
-                isNull(moderationActions.revertedAt),
-                inArray(moderationActions.actionType, [
-                  'warn',
-                  'kick',
-                  'ban',
-                  'name_ban',
-                  'ip_ban',
-                  'name_kick',
-                  'ip_kick',
-                ]),
-              ),
-            )
-            .groupBy(moderationActions.playerId),
-        ]);
-        for (const row of reportRows) {
-          if (!row.playerId) continue;
-          const entry = activity.get(row.playerId) ?? { reports: 0, violations: 0 };
-          entry.reports = row.count;
-          activity.set(row.playerId, entry);
-        }
+        const violationRows = await app.db
+          .select({
+            playerId: moderationActions.playerId,
+            count: sql<number>`count(*)::int`,
+          })
+          .from(moderationActions)
+          .where(
+            and(
+              inArray(moderationActions.playerId, playerIds),
+              isNull(moderationActions.revertedAt),
+              inArray(moderationActions.actionType, [
+                'warn',
+                'kick',
+                'ban',
+                'name_ban',
+                'ip_ban',
+                'name_kick',
+                'ip_kick',
+              ]),
+            ),
+          )
+          .groupBy(moderationActions.playerId);
         for (const row of violationRows) {
-          const entry = activity.get(row.playerId) ?? { reports: 0, violations: 0 };
-          entry.violations = row.count;
-          activity.set(row.playerId, entry);
+          activity.set(row.playerId, { violations: row.count });
         }
       }
 

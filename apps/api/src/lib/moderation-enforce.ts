@@ -16,7 +16,7 @@ import { requestUser } from './request-user.js';
 
 /**
  * Shared RCON -> ledger -> EVT-1 enforcement pipeline for the panel's
- * moderation surfaces (player card, live players, reports).
+ * moderation surfaces (player card, live players).
  */
 
 export type EnforceActionType = 'warn' | 'kick' | 'ban';
@@ -70,11 +70,10 @@ export interface EnforceModerationActionInput {
   banEnforcement?: BanEnforcement;
   actorPlayerId: string;
   actorName: string;
-  reportId?: string | null;
   source?: ModerationActionSource;
   /** Extra `context` jsonb keys the caller wants recorded (e.g. `external_ban_id`). */
   extraContext?: Record<string, unknown>;
-  /** The EVT-1 envelope's `correlation_id`; defaults to `reportId`. */
+  /** The EVT-1 envelope's `correlation_id`; is `null` when omitted. */
   correlationId?: string | null;
 }
 
@@ -230,7 +229,6 @@ export async function enforceModerationAction(
           authorPlayerId: input.actorPlayerId,
           reason: input.reason,
           context,
-          reportId: input.reportId ?? null,
         })
         .returning({ id: moderationActions.id });
       if (!action) throw new Error('moderation action insert returned no row');
@@ -243,7 +241,6 @@ export async function enforceModerationAction(
         playerId: input.playerId,
         player: input.identity,
         serverId: input.serverId,
-        reportId: input.reportId ?? null,
         correlationId: input.correlationId,
         reason: input.reason,
         duration: input.actionType === 'ban' ? input.banLength : null,
@@ -341,8 +338,7 @@ export interface ModerationEventParams {
   playerId: string;
   player: PlayerIdentity;
   serverId: string;
-  reportId: string | null;
-  /** Envelope `correlation_id`; defaults to `reportId`. */
+  /** Envelope `correlation_id`; `null` when omitted. */
   correlationId?: string | null;
   reason: string;
   duration: string | null;
@@ -359,7 +355,7 @@ function buildModerationEnvelope(params: ModerationEventParams): EventEnvelope {
     reason: params.reason,
     duration: params.duration,
     actor_name: params.actorName,
-    report_id: params.reportId,
+    report_id: null,
   });
   return {
     event_id: uuidv7(),
@@ -368,7 +364,7 @@ function buildModerationEnvelope(params: ModerationEventParams): EventEnvelope {
     server_id: params.serverId,
     ts: new Date().toISOString(),
     actor: { kind: 'user', id: params.actorPlayerId },
-    correlation_id: params.correlationId ?? params.reportId,
+    correlation_id: params.correlationId ?? null,
     payload,
   };
 }
