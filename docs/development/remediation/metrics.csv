@@ -16,3 +16,7 @@ date,task,attempt,model,effort,tokens,cost_usd,wall_min,verify_cycles,review_sev
 2026-10-28,T03.4,2,sonnet-5.5,medium,92580,,12,2,1,2,0,approved
 2026-10-28,T03.5,2,sonnet-5.5,low,82495,,5,3,0,0,0,approved
 2026-10-28,H09.4,1,opus-5.5,orchestrator,,,10,2,0,0,0,in_review
+2026-10-28,T03.3,2,sonnet-5.5,low,69427,,17,3,0,1,0,approved
+2026-10-28,T03.6,1,sonnet-5.5,medium,116841,,10,2,1,1,0,approved
+2026-10-28,T03.8,1,sonnet-5.5,medium,75382,,10,2,0,2,0,approved
+2026-10-28,T01.6,1,opus-5.5,orchestrator,,,15,1,0,2,0,approved
