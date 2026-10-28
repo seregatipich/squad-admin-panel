@@ -30,7 +30,7 @@ export type BanSubject = (typeof BAN_SUBJECTS)[number];
  * @param banSubject - What the ban binds to; a `nick` or `ip` rule ban is always permanent.
  * @returns `mod:warn`, `mod:kick`, `mod:ban_temp` or `mod:ban_perm`.
  */
-export function requiredModerationPermission(
+function requiredModerationPermission(
   actionType: EnforceActionType,
   banLength: string,
   banSubject: BanSubject,
