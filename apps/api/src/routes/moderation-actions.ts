@@ -23,8 +23,8 @@ import {
   markBansReverted,
   type PlayerIdentity,
   publishModerationEvent,
-  requireSquadPermissionFor,
 } from '../lib/moderation-enforce.js';
+import { requireModerationPermission } from '../lib/moderation-permission.js';
 import { requestUser } from '../lib/request-user.js';
 import { hex, sha256 } from '../lib/server-configs/common.js';
 import { ConfigDiskUnreadableError, ConfigStaleBaseError } from '../lib/server-configs/write.js';
@@ -735,7 +735,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'moderation.action', resource: 'player' } },
     },
     async (req, reply) => {
-      const denied = requireSquadPermissionFor(req, reply, req.body.action_type);
+      const denied = requireModerationPermission(req, reply, req.body);
       if (denied) return denied;
 
       const [player] = await app.db

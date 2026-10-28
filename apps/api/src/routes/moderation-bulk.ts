@@ -6,7 +6,7 @@ import {
   players,
   servers,
 } from '@squad/db/schema';
-import { isValidBanLength, type PermissionKey } from '@squad/shared-config';
+import { isValidBanLength } from '@squad/shared-config';
 import { buildBannedIpKickMessage } from '@squad/shared-config/banned-ips';
 import {
   BANNED_NAME_PATTERN_MAX,
@@ -18,13 +18,13 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { writeAuditEntry } from '../lib/audit.js';
-import { parseBanLengthToExpiry } from '../lib/banlist-publish.js';
 import { hasNoUnresolvedTokens, UNRESOLVED_TOKEN_ERROR } from '../lib/message-tokens.js';
 import {
   type EnforceActionType,
   enforceModerationAction,
   type PlayerIdentity,
 } from '../lib/moderation-enforce.js';
+import { BAN_SUBJECTS, type BanSubject, moderationRefusal } from '../lib/moderation-permission.js';
 import { sendRconCommandViaWorker } from '../lib/rcon-worker-command.js';
 import { requestAuditActor } from '../lib/request-audit.js';
 import { requestUser } from '../lib/request-user.js';
@@ -45,16 +45,6 @@ const REASON_MAX = 300;
 const BULK_DEADLINE_MS = 25_000;
 /** Targets processed at once; see the lanes in the handler. */
 const BULK_CONCURRENCY = 4;
-
-/**
- * What a `ban` binds to. `account`/`eos`/`steam` go through
- * `AdminBan`; `nick` and `ip` cannot be written to `Bans.cfg` at all, so they
- * are enforced as a `banned_name_rules`/`banned_ip_rules` row plus an
- * immediate AdminKick — the "до смены ника" / "до смены IP" bans. Ignored for
- * warn/kick.
- */
-const BAN_SUBJECTS = ['account', 'eos', 'steam', 'nick', 'ip'] as const;
-type BanSubject = (typeof BAN_SUBJECTS)[number];
 
 const bulkBody = z.object({
   server_id: z.guid(),
@@ -94,31 +84,6 @@ interface BulkTargetResult {
   moderation_action_id?: string;
   error?: BulkTargetError;
   detail?: string;
-}
-
-/**
- * The catalog key a bulk action requires. These four keys are themselves
- * gated on the role's live-Squad `kick`/`ban` permission by
- * `derivePanelPermissions` (`lib/rbac.ts`), so checking them here
- * enforces exactly that model — one permission model, read at the catalog
- * level so the 403 can name the specific key the caller is missing.
- *
- * A ban's key depends on its duration, which lives in the request body;
- * `config.permissions` is evaluated in an `onRequest` hook before the body is
- * parsed (`plugins/auth.ts`), so the check has to happen in the handler.
- */
-function requiredKeyFor(
-  actionType: EnforceActionType,
-  banLength: string,
-  banSubject: BanSubject,
-): PermissionKey {
-  if (actionType === 'warn') return 'mod:warn';
-  if (actionType === 'kick') return 'mod:kick';
-  // Rule bans (nick/ip) only ever kick — the weakest enforcement — so the
-  // temp-ban key gates them even though the rule itself has no expiry.
-  if (banSubject === 'nick' || banSubject === 'ip') return 'mod:ban_temp';
-  const permanent = parseBanLengthToExpiry(banLength, new Date()) === null;
-  return permanent ? 'mod:ban_perm' : 'mod:ban_temp';
 }
 
 /**
@@ -340,11 +305,9 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
         ban_subject: banSubject,
       } = req.body;
 
-      const required = requiredKeyFor(actionType, banLength, banSubject);
       const actor = requestUser(req);
-      if (!actor.permissions.permissions.has(required)) {
-        return reply.code(403).send({ error: 'forbidden', required });
-      }
+      const refusal = moderationRefusal(actor.permissions, req.body, 'key-first');
+      if (refusal) return reply.code(403).send(refusal);
 
       const [server] = await app.db
         .select({ id: servers.id })
