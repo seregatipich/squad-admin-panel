@@ -3591,7 +3591,8 @@
         "outputs": []
       },
       "notes": [
-        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time",
+        "folded into T03.2: the helpers move with the removal"
       ]
     },
     {
@@ -3603,20 +3604,14 @@
       "risk": "medium",
       "executor": {
         "model": "sonnet-5.5",
-        "effort": "low"
+        "effort": "medium"
       },
       "allowed_paths": [
         "apps/workers/src/log-ingest/**",
-        "apps/workers/test/log-ingest/**",
-        "apps/workers/src/rcon/**",
-        "apps/workers/test/rcon/**"
+        "apps/workers/src/rcon/supervisor/per-server.ts",
+        "apps/workers/test/log-ingest/**"
       ],
-      "protected_exceptions": [
-        "apps/**/test/**",
-        "apps/**/*.test.ts",
-        "apps/**/*.test.tsx",
-        "packages/**/test/**"
-      ],
+      "protected_exceptions": ["apps/workers/test/log-ingest/**"],
       "diff_budget": {
         "lines": 50,
         "files": 3
@@ -3634,7 +3629,8 @@
         "outputs": []
       },
       "notes": [
-        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time",
+        "folds T03.1 (helper relocation)"
       ]
     },
     {
@@ -3691,15 +3687,15 @@
       "risk": "medium",
       "executor": {
         "model": "sonnet-5.5",
-        "effort": "low"
+        "effort": "medium"
       },
-      "allowed_paths": ["apps/api/src/**", "apps/api/test/**"],
-      "protected_exceptions": [
-        "apps/**/test/**",
-        "apps/**/*.test.ts",
-        "apps/**/*.test.tsx",
-        "packages/**/test/**"
+      "allowed_paths": [
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "docs/components/api/route-reference.md",
+        "docs/components/api/api.md"
       ],
+      "protected_exceptions": ["apps/api/test/**", "apps/api/src/lib/reporter-stats.test.ts"],
       "diff_budget": {
         "lines": 50,
         "files": 3
