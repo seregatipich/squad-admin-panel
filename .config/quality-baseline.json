@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-10-28T20:08:48.895Z",
-  "base": "aec1d615db1bf201b92f2197d3bd35255d9866c8",
+  "generatedAt": "2026-10-28T20:56:22.409Z",
+  "base": "c8e91622a0516d464216122b317bebedc76914aa",
   "generatedFiles": {
     "apps/web/src/lib/asset-manifest.ts": "icon lists written by scripts/client-assets/gen-manifest.py from the asset plan",
     "packages/shared-config/src/vehicle-blueprints.ts": "table written by scripts/client-assets/vehicle_blueprints.py from the game data export"
