@@ -126,6 +126,8 @@ ALTER TABLE servers VALIDATE CONSTRAINT servers_deleted_not_live_chk;
 
 **`0171_clan_trigger_row_lock`** (#217) rewrites the bodies of `clan_members_enforce_priority_limit` and `clan_members_enforce_single_leader` so each locks the clan row (`FOR NO KEY UPDATE`) before counting; two concurrent roster changes in one clan no longer both pass the priority-slot and single-leader checks. Only function bodies change, so rolling back needs no step.
 
+**`0175_retire_clan_tag_protection`** (T01.4) takes `clans.is_tag_protected` and the `clan_guard_settings` table out of the Drizzle schema and contains no DDL (`SELECT 1;`). The previous release still selects the column and reads the table, so they stay in the database until T05 drops them. Rolling back needs no step.
+
 ## Schema scheduled for removal
 
 `processed_events` (table and `processed_events_processed_at_idx`): nothing writes or prunes it any more; it stays because the previous release still reads and prunes it. Drop it in the release after next.
