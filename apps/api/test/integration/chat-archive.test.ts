@@ -653,11 +653,11 @@ describeIfDb('GET /api/v1/chat/messages — direct scope needs player:view', () 
 
   it('matches a 17-digit nickname by name, not by id, without player:view (#201)', async () => {
     const digitNickname = '98765432109876543';
-    const digitSteamId = testSteamId(180050);
+    const steamId = testSteamId(180050);
     const [digitPlayer] = await h.db
       .insert(players)
       .values({
-        steamId64: digitSteamId,
+        steamId64: steamId,
         canonicalName: digitNickname,
         canonicalNameNormalized: digitNickname,
       })
@@ -695,7 +695,7 @@ describeIfDb('GET /api/v1/chat/messages — direct scope needs player:view', () 
     } finally {
       await h.db.delete(chatMessages).where(eq(chatMessages.playerId, digitPlayer.id));
       await h.db.delete(playerNameHistory).where(eq(playerNameHistory.playerId, digitPlayer.id));
-      await h.db.delete(players).where(eq(players.steamId64, digitSteamId));
+      await h.db.delete(players).where(eq(players.steamId64, steamId));
     }
   });
 
