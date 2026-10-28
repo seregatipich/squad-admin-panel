@@ -93,10 +93,14 @@ export function complexityRegressions(
   changedFiles: ReadonlySet<string>,
 ): string[] {
   const baseScores = new Map(base.map((entry) => [entry.key, entry.score]));
+  const baseByName = uniqueByName(base);
   const messages: string[] = [];
   for (const entry of head) {
     if (!changedFiles.has(entry.file) || entry.score <= COMPLEXITY_LIMIT) continue;
-    const before = baseScores.get(entry.key);
+    const name = functionName(entry.key);
+    const before =
+      baseScores.get(entry.key) ??
+      (name === undefined ? undefined : baseByName.get(`${entry.file}::${name}`));
     if (before === undefined) {
       messages.push(`new function above ${COMPLEXITY_LIMIT}: ${entry.key} (${entry.score})`);
     } else if (entry.score > before) {
@@ -104,6 +108,47 @@ export function complexityRegressions(
     }
   }
   return messages;
+}
+
+/**
+ * The identifier a complexity key's source line declares (`function f(`, `const f =`, `f(` of a
+ * method), or `undefined` for an anonymous function. Lets an edit to a function's signature line
+ * keep its base score instead of reading as a new function.
+ */
+function functionName(key: string): string | undefined {
+  const text = key.slice(key.indexOf('::') + 2).replace(/#\d+$/, '');
+  const name =
+    /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\s*\*?\s*|(?:const|let|var)\s+)?([A-Za-z_$][\w$]*)\s*(?:=|\(|<)/.exec(
+      text,
+    )?.[1];
+  // `async (req) => {` matches with `async` as the name: an arrow function has none.
+  return name === undefined || KEYWORDS.has(name) ? undefined : name;
+}
+
+const KEYWORDS: ReadonlySet<string> = new Set([
+  'async',
+  'function',
+  'return',
+  'if',
+  'for',
+  'while',
+  'switch',
+  'catch',
+]);
+
+/** Base scores by `<file>::<name>` for names that occur once in their file (repeats stay ambiguous). */
+function uniqueByName(base: ComplexityEntry[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  const scores = new Map<string, number>();
+  for (const entry of base) {
+    const name = functionName(entry.key);
+    if (name === undefined) continue;
+    const id = `${entry.file}::${name}`;
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+    scores.set(id, entry.score);
+  }
+  for (const [id, count] of counts) if (count > 1) scores.delete(id);
+  return scores;
 }
 
 /** Duplicated blocks that involve a changed file and did not exist at base. */
