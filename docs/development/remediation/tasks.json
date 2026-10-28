@@ -6917,6 +6917,46 @@
       "notes": []
     },
     {
+      "id": "T06.1",
+      "title": "Server delete claims the row instead of holding a transaction across bridge IO",
+      "stage": "C",
+      "parent": "T06",
+      "depends_on": [],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/api/src/lib/server-delete.ts",
+        "packages/db/src/schema/servers.ts",
+        "packages/db/drizzle/**",
+        "apps/api/test/server-delete-claim.test.ts",
+        "packages/db/test/server-deleting-at.migration.test.ts",
+        "docs/operations/migrations.md",
+        "docs/components/db/data-model.md",
+        "docs/architecture/data-flow.md"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-API-5c"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
       "id": "T06.4",
       "title": "Server config write without a transaction or advisory lock across bridge IO",
       "stage": "C",
