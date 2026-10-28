@@ -324,6 +324,33 @@ describe('reclaimPendingEntries edge cases', () => {
     );
   });
 
+  it('logs and moves on when taking back the delivery count during an outage fails', async () => {
+    const now = Date.now();
+    const ids = [`${now}-0`, `${now}-1`];
+    const redis = fakeRedis({
+      xautoclaim: vi.fn().mockResolvedValue(['0-0', ids.map((id) => [id, ['k', 'v']]), []]),
+      xpending: vi.fn().mockResolvedValue(ids.map((id) => [id, 'c', 10, 10])),
+      xclaim: vi.fn().mockRejectedValue(new Error('redis down')),
+    });
+    const errorLog = { warn: vi.fn(), error: vi.fn() };
+
+    await reclaimPendingEntries(
+      redis as never,
+      errorLog,
+      opts,
+      vi.fn().mockRejectedValue(new Error('connection terminated')),
+    );
+
+    expect(redis.xadd).not.toHaveBeenCalled();
+    expect(redis.xack).not.toHaveBeenCalled();
+    for (const id of ids) {
+      expect(errorLog.error).toHaveBeenCalledWith(
+        expect.objectContaining({ err: 'redis down', id }),
+        'holding the delivery count failed',
+      );
+    }
+  });
+
   it('keeps retrying while the delivery count is below the limit', async () => {
     const redis = fakeRedis();
     await reclaimPendingEntries(
