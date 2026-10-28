@@ -131,6 +131,18 @@ cd apps/bridge && GOOS=linux GOARCH=amd64 go vet ./...
 
 Every package's `typecheck` is one incremental `tsc -p tsconfig.json` over `src`, `test` and `*.config.ts` (`@squad/web`: `next typegen && tsc --noEmit` over `src`, `test`, `e2e` and its configs); `build` emits `src` alone through `tsconfig.build.json` (`dist/<worker>/` for `@squad/workers`). Build info goes to the git-ignored `.cache/typecheck.tsbuildinfo`, the default Turbo output of `typecheck` (the Go bridge writes none, so Turbo warns about it). The pair is described in [conventions.md](conventions.md#config-files).
 
+### Quality ratchet
+
+`scripts/quality/ratchet.ts` measures the structure of `apps/api/src`, `apps/workers/src`, `apps/web/src` and `packages/*/src` (tests, `packages/db/drizzle` and the generated files listed in the baseline excluded): runtime import cycles, unused exports, files and dependencies (knip, [`.config/knip.json`](../../.config/knip.json)), functions above Biome cognitive complexity 15, duplicated blocks of 10 lines or more (jscpd, [`.config/jscpd.json`](../../.config/jscpd.json)), files above 400 lines and explicit `any`. Existing debt does not fail it; a change that adds to it does.
+
+```bash
+bash scripts/heavy-slot.sh pnpm quality --changed origin/dev   # exit 1 lists each regression
+bash scripts/heavy-slot.sh pnpm quality --report               # totals per metric
+bash scripts/heavy-slot.sh pnpm quality --report --write       # refresh .config/quality-baseline.json
+```
+
+`--changed <ref>` measures the working tree and the merge base of `<ref>` and `HEAD` (extracted with `git archive`, installed offline from the pnpm store) and fails on: a new cycle; a new unused export, file or dependency; in changed files, a new function above 15 or a higher score of one already above it (functions are keyed by file and the text of their first line, so edits above them do not count), a new duplicated block, a file that crossed 400 lines or grew while above it, and more `any` than at base. [`.config/quality-baseline.json`](../../.config/quality-baseline.json) records the totals the remediation programme drives down; refresh it with `--write` when they change. The rules are pinned by `scripts/quality-ratchet.test.ts`, which runs `--changed` on a fixture repository. Biome's `noImportCycles` is not used: over this scope it held about 9 GB for more than 25 minutes; knip finds the same cycles in seconds.
+
 ### Turbo caching
 
 - `build` hashes the package except test files and test-only configs; the same list leaves out `@squad/db`'s `drizzle/` and `drizzle.config.ts` and `@squad/web`'s test setup, so a test-only edit or a new migration does not rebuild dependents.

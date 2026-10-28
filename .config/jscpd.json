@@ -1,0 +1,9 @@
+{
+  "minLines": 10,
+  "minTokens": 50,
+  "mode": "mild",
+  "format": ["typescript", "tsx", "javascript", "jsx"],
+  "reporters": ["json"],
+  "silent": true,
+  "gitignore": false
+}
