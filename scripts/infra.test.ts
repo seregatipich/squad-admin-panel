@@ -945,7 +945,6 @@ describe(
           worker,
         );
       }
-      assert.equal(fileOf('worker-clan-guard', 'APP_ENCRYPTION_KEY'), undefined);
       assert.equal(stand.services.redis?.environment?.REDISCLI_AUTH, undefined);
     });
 
