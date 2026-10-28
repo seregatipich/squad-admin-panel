@@ -170,6 +170,15 @@ describe('gate 2: protected paths', () => {
     const added = fixture(base, { 'pkg/test/b.test.ts': "it('b', () => expect(2).toBe(2));\n" });
     assert.equal(check(protectedPathsGate, added).status, 'pass');
   });
+
+  it('tells a new test file from an existing one under a Next.js [id] route (D-017)', () => {
+    const route = 'app/(dashboard)/servers/[id]';
+    const existing = { [`${route}/a.test.tsx`]: "it('a', () => expect(1).toBe(1));\n" };
+    const added = fixture(existing, { [`${route}/b.test.tsx`]: "it('b', () => {});\n" });
+    assert.equal(check(protectedPathsGate, added).status, 'pass');
+    const edited = fixture(existing, { [`${route}/a.test.tsx`]: "it('a', () => {});\n" });
+    assert.deepEqual(check(protectedPathsGate, edited).details?.touched, [`${route}/a.test.tsx`]);
+  });
 });
 
 describe('gate 3: test integrity', () => {
