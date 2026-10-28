@@ -49,6 +49,10 @@ export async function insertJournalRecord(
       replyBytes: record.reply_bytes,
       replyVerdict: record.reply_verdict,
       durationMs: record.duration_ms,
+      connectionId: record.connection_id,
+      pollCount: record.poll_count,
+      pollErrors: record.poll_errors,
+      durationMaxMs: record.duration_max_ms,
     })
     .onConflictDoNothing();
 }

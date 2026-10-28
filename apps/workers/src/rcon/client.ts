@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns';
 import { createConnection, isIP, type LookupFunction, type Socket } from 'node:net';
 import {
@@ -9,6 +10,7 @@ import {
 } from '@squad/shared-types';
 import type { Logger } from 'pino';
 import { refuseResolvedAddresses } from './address-guard.js';
+import { type PollRollupRow, PollRollups } from './poll-rollup.js';
 import {
   encodePacket,
   type RconPacket,
@@ -27,6 +29,21 @@ export interface ExecMeta {
   source?: string;
   actorPlayerId?: string | null;
 }
+
+/** One command of {@link RconClient.recentCommands}: what went out on this connection and how it ended. */
+export interface RecentCommand {
+  /** ISO timestamp of the write. */
+  at: string;
+  /** The command name only, never its arguments. */
+  verb: string;
+  source: string;
+  requestId: string | null;
+  /** `sent` while it is in flight, then the terminal phase. */
+  phase: RconJournalEvent['phase'];
+}
+
+/** How many commands {@link RconClient.recentCommands} keeps. */
+const RECENT_COMMANDS_KEPT = 10;
 
 /** Source of the idle keepalive, which the journal leaves out like the pollers' own commands. */
 const KEEPALIVE_SOURCE = 'keepalive';
@@ -69,8 +86,10 @@ export interface RconClientOptions {
    */
   onBroadcast?: (body: string) => void;
   /**
-   * Receives one event per command that goes out over this connection, except the panel's own
-   * polls (see `isRconPollTraffic`): a `sent` event immediately before the first socket write (the
+   * Receives the events of the commands that go out over this connection. The panel's own polls
+   * (see `isRconPollTraffic`) are counted instead: one `rollup` event per verb and minute, plus a
+   * full terminal event for every failed poll and for the first poll of the connection. For any
+   * other command: a `sent` event immediately before the first socket write (the
    * write-ahead record that answers "what was in flight"), then a terminal one (`replied`,
    * `timeout`, `socket_closed`, `client_closed`), or a single `refused` event when the command
    * cannot be written. The `sent` event is awaited for at most 250 ms and a failing sink never
@@ -138,6 +157,11 @@ export class RconClient {
   private keepaliveTimer?: NodeJS.Timeout | undefined;
   private closed = false;
   private lastCommandAt = 0;
+  private readonly pollRollups = new PollRollups();
+  private firstPollRecorded = false;
+  private readonly recent: RecentCommand[] = [];
+  /** Names this socket in every journal row and in the `rcon.disconnected` diagnostic. */
+  readonly connectionId = randomUUID();
   private execQueue: Promise<void> = Promise.resolve();
 
   constructor(private readonly opts: RconClientOptions) {}
@@ -198,6 +222,7 @@ export class RconClient {
 
   async close(): Promise<void> {
     this.closed = true;
+    this.flushPollRollups();
     if (this.keepaliveTimer) clearInterval(this.keepaliveTimer);
     for (const [, p] of this.pending) {
       if (p.timer) clearTimeout(p.timer);
@@ -225,13 +250,15 @@ export class RconClient {
 
   private async execNow(command: string, meta: ExecMeta): Promise<string> {
     const source = meta.source ?? 'unknown';
-    const journaled = this.opts.journal !== undefined && !isRconPollTraffic(command, source);
+    const poll = this.opts.journal !== undefined && isRconPollTraffic(command, source);
+    const journaled = this.opts.journal !== undefined && !poll;
     const event = (phase: RconJournalEvent['phase']): RconJournalEvent => ({
       phase,
       command,
       requestId: meta.requestId ?? null,
       source,
       actorPlayerId: meta.actorPlayerId ?? null,
+      connectionId: this.connectionId,
     });
     if (this.closed || !this.socket) {
       if (journaled) {
@@ -239,12 +266,16 @@ export class RconClient {
           ...event('refused'),
           reason: this.closed ? 'client_closed' : 'not_connected',
         });
+        this.remember(command, source, meta.requestId ?? null, 'refused');
       }
       throw new Error(this.closed ? 'rcon client closed' : 'rcon not connected');
     }
     this.lastCommandAt = Date.now();
     const id = ++this.nextId;
     const probeId = ++this.nextId;
+    const recent = journaled
+      ? this.remember(command, source, meta.requestId ?? null, 'sent')
+      : undefined;
     if (journaled) await this.recordBeforeWrite(event('sent'));
     const startedAt = Date.now();
 
@@ -261,15 +292,104 @@ export class RconClient {
       this.socket?.write(encodePacket({ id, type: SERVERDATA_EXECCOMMAND, body: command }));
       this.socket?.write(encodePacket({ id: probeId, type: SERVERDATA_EXECCOMMAND, body: '' }));
     });
+    if (poll) return await this.finishPoll(run, command, source, event, startedAt);
     if (!journaled) return await run;
     try {
       const reply = await run;
       this.record({ ...event('replied'), reply, durationMs: Date.now() - startedAt });
+      if (recent) recent.phase = 'replied';
       return reply;
     } catch (err) {
-      this.record({ ...event(terminalPhaseOf(err)), durationMs: Date.now() - startedAt });
+      const phase = terminalPhaseOf(err);
+      this.record({ ...event(phase), durationMs: Date.now() - startedAt });
+      if (recent) recent.phase = phase;
       throw err;
     }
+  }
+
+  /**
+   * Waits for one of the panel's own polls and counts it. A poll gets a row of its own only when it
+   * fails and for the first one of the connection; every other poll is only counted, see
+   * {@link PollRollups}.
+   */
+  private async finishPoll(
+    run: Promise<string>,
+    command: string,
+    source: string,
+    event: (phase: RconJournalEvent['phase']) => RconJournalEvent,
+    startedAt: number,
+  ): Promise<string> {
+    const verb = verbOf(command);
+    try {
+      const reply = await run;
+      const durationMs = Date.now() - startedAt;
+      if (!this.firstPollRecorded) {
+        this.firstPollRecorded = true;
+        this.record({ ...event('replied'), reply, durationMs });
+      }
+      this.countPoll(verb, source, durationMs, false);
+      return reply;
+    } catch (err) {
+      const phase = terminalPhaseOf(err);
+      const durationMs = Date.now() - startedAt;
+      this.record({ ...event(phase), durationMs });
+      this.remember(command, source, null, phase);
+      this.countPoll(verb, source, durationMs, true);
+      throw err;
+    }
+  }
+
+  private countPoll(verb: string, source: string, durationMs: number, failed: boolean): void {
+    this.writeRollups(this.pollRollups.add(verb, source, durationMs, failed));
+    // A poll that ends because the connection did is counted after close() flushed its buckets.
+    if (this.closed || !this.socket) this.flushPollRollups();
+  }
+
+  private flushPollRollups(): void {
+    this.writeRollups(this.pollRollups.drain());
+  }
+
+  private writeRollups(rows: PollRollupRow[]): void {
+    for (const row of rows) {
+      this.record({
+        phase: 'rollup',
+        command: row.verb,
+        requestId: null,
+        source: row.source,
+        actorPlayerId: null,
+        connectionId: this.connectionId,
+        at: row.minuteStart,
+        durationMs: row.p95DurationMs,
+        rollup: { count: row.count, errors: row.errors, maxDurationMs: row.maxDurationMs },
+      });
+    }
+  }
+
+  /**
+   * The last commands this connection sent that the journal also holds as rows of their own (not
+   * the panel's successful polls), oldest first. The supervisor puts them in the
+   * `rcon.disconnected` diagnostic, so a dropped connection says what was in flight when it dropped.
+   */
+  recentCommands(): RecentCommand[] {
+    return this.recent.map((entry) => ({ ...entry }));
+  }
+
+  private remember(
+    command: string,
+    source: string,
+    requestId: string | null,
+    phase: RconJournalEvent['phase'],
+  ): RecentCommand {
+    const entry: RecentCommand = {
+      at: new Date().toISOString(),
+      verb: verbOf(command),
+      source,
+      requestId,
+      phase,
+    };
+    this.recent.push(entry);
+    if (this.recent.length > RECENT_COMMANDS_KEPT) this.recent.shift();
+    return entry;
   }
 
   /**
@@ -313,6 +433,7 @@ export class RconClient {
       if (!wasClosed) {
         this.opts.log.warn('rcon socket closed');
       }
+      this.flushPollRollups();
       for (const [, p] of this.pending) {
         if (p.timer) clearTimeout(p.timer);
         p.reject(new Error('rcon socket closed'));
@@ -397,6 +518,10 @@ export class RconClient {
       );
     }, interval);
   }
+}
+
+function verbOf(command: string): string {
+  return command.trim().split(/\s+/, 1)[0] as string;
 }
 
 /**
