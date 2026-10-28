@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   type CommandLog,
+  type CommandResult,
   type GateContext,
   git,
   isTestFile,
@@ -60,7 +61,7 @@ export function testCommand(
     };
   }
   const packageDir = packageDirOf(context.root, file);
-  if (!packageDir || !isTestFile(file)) return undefined;
+  if (!packageDir) return undefined;
   return {
     argv: [
       path.join(treeRoot, packageDir, 'node_modules/.bin/vitest'),
@@ -77,7 +78,7 @@ export function runTestFile(
   log: CommandLog[],
   treeRoot: string,
   command: TestCommand,
-) {
+): CommandResult {
   return runLogged(context, log, command.argv, path.join(treeRoot, command.cwd));
 }
 
