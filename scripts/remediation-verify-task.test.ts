@@ -485,6 +485,55 @@ it('signs', () => {
     assert.equal(result.status, 'pass', result.output ?? '');
   });
 
+  it('ignores a per-glob coverage threshold the diff does not decide', () => {
+    const root = fixture(
+      {
+        ...base,
+        'packages/demo/vitest.config.ts': `import { defineConfig } from 'vitest/config';
+export default defineConfig({
+  test: { coverage: { provider: 'v8', thresholds: { 'src/**': { functions: 100 } } } },
+});
+`,
+      },
+      helper(
+        "export const parity = (value: number): string => (value % 2 === 0 ? 'even' : 'odd');\n" +
+          'export function unused(): number {\n  return 1;\n}\n',
+        "expect(calc.parity(2)).toBe('even');\n  expect(calc.parity(3)).toBe('odd');",
+      ),
+      linkVitest,
+    );
+    const result = check(diffCoverageGate, root);
+    assert.equal(result.status, 'fail', result.output ?? '');
+    assert.deepEqual(result.details?.uncovered, [
+      { file: 'packages/demo/src/calc.ts', lines: [9, 10], branches: [] },
+    ]);
+  });
+
+  it('still fails a failing test or an unhandled error that also trips a per-glob threshold', () => {
+    const thresholdConfig = `import { defineConfig } from 'vitest/config';
+export default defineConfig({
+  test: { coverage: { provider: 'v8', reportOnFailure: true, thresholds: { 'src/**': { functions: 100 } } } },
+});
+`;
+    for (const testBody of [
+      "expect(calc.parity(2)).toBe('odd');",
+      "expect(calc.parity(2)).toBe('even');\n  void Promise.reject(new Error('stray'));",
+    ]) {
+      const root = fixture(
+        { ...base, 'packages/demo/vitest.config.ts': thresholdConfig },
+        helper(
+          "export const parity = (value: number): string => (value % 2 === 0 ? 'even' : 'odd');\n" +
+            'export function unused(): number {\n  return 1;\n}\n',
+          testBody,
+        ),
+        linkVitest,
+      );
+      const result = check(diffCoverageGate, root);
+      assert.equal(result.status, 'fail', result.output ?? '');
+      assert.match(String(JSON.stringify(result.details?.uncovered)), /vitest exited 1/, testBody);
+    }
+  });
+
   it('maps a Go cover profile onto the changed lines of the bridge', () => {
     const goBase = {
       'apps/bridge/go.mod': 'module example.com/bridge\n\ngo 1.22\n',
