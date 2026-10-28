@@ -7094,7 +7094,10 @@
         "commands": [],
         "outputs": []
       },
-      "notes": ["bridge deploy by hand; P3a: no production action"]
+      "notes": [
+        "bridge deploy by hand; P3a: no production action",
+        "the stand bridge binary (/usr/local/bin/panel-host-bridge, built 2026-10-26) and the stand checkout /home/seregatipich/apps/squad-admin-panel (git c048ddcd) are not refreshed by the deploy; a bridge change needs a manual install from an up-to-date checkout (backup the binary and drop-ins first)"
+      ]
     },
     {
       "id": "T08",
@@ -7131,7 +7134,9 @@
         "commands": [],
         "outputs": []
       },
-      "notes": []
+      "notes": [
+        "the stand bridge binary (/usr/local/bin/panel-host-bridge, built 2026-10-26) and the stand checkout /home/seregatipich/apps/squad-admin-panel (git c048ddcd) are not refreshed by the deploy; a bridge change needs a manual install from an up-to-date checkout (backup the binary and drop-ins first)"
+      ]
     },
     {
       "id": "T08.1",
@@ -7293,7 +7298,9 @@
         "commands": [],
         "outputs": []
       },
-      "notes": []
+      "notes": [
+        "the stand bridge binary (/usr/local/bin/panel-host-bridge, built 2026-10-26) and the stand checkout /home/seregatipich/apps/squad-admin-panel (git c048ddcd) are not refreshed by the deploy; a bridge change needs a manual install from an up-to-date checkout (backup the binary and drop-ins first)"
+      ]
     },
     {
       "id": "T11",
@@ -7324,7 +7331,9 @@
         "commands": [],
         "outputs": []
       },
-      "notes": []
+      "notes": [
+        "#152 code fix already on master (607d9b2b6, another session); only its live stand check was open — run 2026-10-28"
+      ]
     },
     {
       "id": "T11.5",
