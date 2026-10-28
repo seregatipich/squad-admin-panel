@@ -350,20 +350,23 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
       );
       if (beyond.length > 0) return reply.code(403).send(roleCeilingError(beyond));
       const id = uuidv7();
+      const flagColumns = {
+        panelAccess: req.body.panel_access,
+        canViewIps: req.body.can_view_ips,
+        canAssignRoles: req.body.can_assign_roles,
+        canEditRoles: req.body.can_edit_roles,
+        canManageBanSources: req.body.can_manage_ban_sources,
+        canManageIntegrations: req.body.can_manage_integrations,
+        canManageClans: req.body.can_manage_clans,
+        canManageMedia: req.body.can_manage_media,
+        canManageInfrastructure: req.body.can_manage_infrastructure,
+      };
       const proposed = buildRolePermissionContext(
         id,
         {
           name: req.body.name,
           isSystemRole: false,
-          panelAccess: req.body.panel_access,
-          canViewIps: req.body.can_view_ips,
-          canAssignRoles: req.body.can_assign_roles,
-          canEditRoles: req.body.can_edit_roles,
-          canManageBanSources: req.body.can_manage_ban_sources,
-          canManageIntegrations: req.body.can_manage_integrations,
-          canManageClans: req.body.can_manage_clans,
-          canManageMedia: req.body.can_manage_media,
-          canManageInfrastructure: req.body.can_manage_infrastructure,
+          ...flagColumns,
           // Column default for a new role (`roles.combat_view`).
           combatView: true,
           explicitPermissions: req.body.explicit_permissions,
@@ -381,15 +384,7 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
             color: req.body.color,
             description: req.body.description ?? null,
             isSystemRole: false,
-            panelAccess: req.body.panel_access,
-            canViewIps: req.body.can_view_ips,
-            canAssignRoles: req.body.can_assign_roles,
-            canEditRoles: req.body.can_edit_roles,
-            canManageBanSources: req.body.can_manage_ban_sources,
-            canManageIntegrations: req.body.can_manage_integrations,
-            canManageClans: req.body.can_manage_clans,
-            canManageMedia: req.body.can_manage_media,
-            canManageInfrastructure: req.body.can_manage_infrastructure,
+            ...flagColumns,
             explicitPermissions: req.body.explicit_permissions,
           });
           if (req.body.panel_permissions.length > 0) {
