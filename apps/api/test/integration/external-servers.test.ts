@@ -368,15 +368,14 @@ describe('container-only operations on an external server', () => {
       method: 'PUT',
       url: `/api/v1/servers/${id}/settings`,
       headers: { cookie },
-      payload: { chat_commands_enabled: false, rules_text: 'no teamkilling' },
+      payload: { archive_logs_to_backup: true },
     });
     expect(rules.statusCode).toBe(200);
     const [settings] = await h.db
       .select()
       .from(serverSettings)
       .where(eq(serverSettings.serverId, id));
-    expect(settings?.chatCommandsEnabled).toBe(false);
-    expect(settings?.rulesText).toBe('no teamkilling');
+    expect(settings?.archiveLogsToBackup).toBe(true);
   });
 });
 

@@ -113,8 +113,6 @@ function serializeSettings(row: typeof serverSettings.$inferSelect) {
     io_weight: row.ioWeight,
     seed_live_at: row.seedLiveAt,
     seed_hysteresis: row.seedHysteresis,
-    chat_commands_enabled: row.chatCommandsEnabled,
-    rules_text: row.rulesText,
     archive_logs_to_backup: row.archiveLogsToBackup,
   };
 }
@@ -260,9 +258,6 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
       if (body.memory_high_mb !== undefined) updateSet.memoryHighMb = body.memory_high_mb;
       if (body.memory_max_mb !== undefined) updateSet.memoryMaxMb = body.memory_max_mb;
       if (body.pids_limit !== undefined) updateSet.pidsLimit = body.pids_limit;
-      if (body.chat_commands_enabled !== undefined)
-        updateSet.chatCommandsEnabled = body.chat_commands_enabled;
-      if ('rules_text' in body) updateSet.rulesText = body.rules_text ?? null;
       if (body.archive_logs_to_backup !== undefined)
         updateSet.archiveLogsToBackup = body.archive_logs_to_backup;
 
@@ -302,7 +297,10 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
         };
       }
 
-      await app.db.update(serverSettings).set(updateSet).where(eq(serverSettings.serverId, id));
+      // A body with nothing left to store (`{}`, or only keys accepted for old clients) is a no-op.
+      if (Object.keys(updateSet).length > 0) {
+        await app.db.update(serverSettings).set(updateSet).where(eq(serverSettings.serverId, id));
+      }
 
       for (const rule of toRemove) {
         await app.bridge.ufwRule({ action: 'remove', ...rule }).catch((err) => {

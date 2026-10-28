@@ -15,14 +15,12 @@ import {
   Badge,
   type BadgeTone,
   Button,
-  FieldRow,
   GroupedList,
   GroupedRow,
   InlineBanner,
   PageContainer,
   Skeleton,
   Switch,
-  Textarea,
   TextInput,
 } from '@/components/ui';
 import { apiSend, describeHttpError } from '@/lib/api';
@@ -50,8 +48,6 @@ import { ServerControls } from './ServerControls';
 import { useSavedFlag } from './useSavedFlag';
 
 type Settings = ServerSettingsView;
-
-const RULES_TEXT_MAX = 300;
 
 /** Тон пилюли состояния сайдкара; слово в самой пилюле несёт тот же смысл (§5). */
 const SIDECAR_PILL_TONE: Record<'green' | 'amber' | 'neutral', BadgeTone> = {
@@ -421,38 +417,6 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
       {external ? null : (
         <ResourcesSection serverId={id} limits={settings} onSaved={applyResources} />
       )}
-
-      <GroupedList
-        title="Чат-команды"
-        footnote="Игровые команды !stats, !rules, !report выполняются через RCON. Отключите, если сайдкар SquadJS обрабатывает чат-команды сам."
-      >
-        <GroupedRow
-          label="Включить игровые чат-команды"
-          description="Панель отвечает на команды игроков в игровом чате"
-          control={
-            <Switch
-              checked={val('chat_commands_enabled')}
-              onChange={(next) => setField('chat_commands_enabled', next)}
-              disabled={readOnly}
-              label="Включить игровые чат-команды"
-            />
-          }
-        />
-        <div className="px-4 py-3">
-          <FieldRow label="Текст для !rules" hint={`Не длиннее ${RULES_TEXT_MAX} символов.`}>
-            <Textarea
-              value={val('rules_text') ?? ''}
-              onChange={(e) =>
-                setField('rules_text', e.target.value === '' ? null : e.target.value)
-              }
-              disabled={readOnly}
-              maxLength={RULES_TEXT_MAX}
-              rows={3}
-              placeholder="Правила не заданы"
-            />
-          </FieldRow>
-        </div>
-      </GroupedList>
 
       {sidecar ? (
         <GroupedList

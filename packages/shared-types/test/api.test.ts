@@ -359,8 +359,6 @@ describe('server settings page response schemas (#86 finding 656)', () => {
     multihome: null,
     seed_live_at: 60,
     seed_hysteresis: 5,
-    chat_commands_enabled: true,
-    rules_text: null,
   };
 
   it('parses a server detail, strips unknown fields and defaults archive_logs_to_backup', () => {
