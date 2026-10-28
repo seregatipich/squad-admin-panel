@@ -2215,28 +2215,159 @@
         "scripts/remediation/**",
         "scripts/remediation-verify-task.test.ts",
         "scripts/throwaway-test-db.sh",
-        "scripts/throwaway-test-db.test.ts"
+        "scripts/throwaway-test-db.test.ts",
+        "docs/development/local-test-setup.md"
       ],
       "protected_exceptions": ["scripts/remediation/**", "scripts/remediation-verify-task.test.ts"],
       "diff_budget": {
-        "lines": 70,
+        "lines": 100,
         "files": 6
       },
       "sources": [],
-      "status": "verifying",
-      "attempts": 0,
+      "status": "in_review",
+      "attempts": 1,
       "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
+        "verify": {
+          "taskId": "H09.9",
+          "base": "abce826407eccd204d6606f62a3248cb955b6eef",
+          "head": "17e74f24555f78d2619bd203fd366b151e22d3fa",
+          "passed": true,
+          "durationMs": 7844,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "scripts/remediation/**",
+                  "scripts/remediation-verify-task.test.ts",
+                  "scripts/throwaway-test-db.sh",
+                  "scripts/throwaway-test-db.test.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "scripts/remediation/**",
+                  "scripts/remediation-verify-task.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 70,
+                  "files": 6
+                },
+                "lines": 69,
+                "moved": 1,
+                "productionFiles": [
+                  "scripts/remediation/gates/diff-coverage.ts",
+                  "scripts/remediation/gates/fail-before-pass-after.ts",
+                  "scripts/remediation/gates/flake.ts",
+                  "scripts/remediation/gates/test-commands.ts",
+                  "scripts/remediation/verify-task.ts",
+                  "scripts/throwaway-test-db.sh"
+                ],
+                "excluded": {
+                  "scripts/remediation-verify-task.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm run typecheck:scripts\npnpm exec biome check --no-errors-on-unmatched scripts/remediation-verify-task.test.ts scripts/remediation/gates/diff-coverage.ts scripts/remediation/gates/fail-before-pass-after.ts scripts/remediation/gates/flake.ts scripts/remediation/gates/test-commands.ts scripts/remediation/verify-task.ts",
+              "output": "$ pnpm run typecheck:scripts\n[exit 0]\n\n> squad-admin-panel@0.1.0-p0 typecheck:scripts /home/seregatipich/wt/H09.9\n> tsc -p scripts/tsconfig.json\n\n\n$ pnpm exec biome check --no-errors-on-unmatched scripts/remediation-verify-task.test.ts scripts/remediation/gates/diff-coverage.ts scripts/remediation/gates/fail-before-pass-after.ts scripts/remediation/gates/flake.ts scripts/remediation/gates/test-commands.ts scripts/remediation/verify-task.ts\n[exit 0]\nChecked 6 files in 33ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no measured source file or package.json changed"
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no production source file under src/ or apps/bridge changed"
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts abce826407eccd204d6606f62a3248cb955b6eef..17e74f24555f78d2619bd203fd366b151e22d3fa",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts abce826407eccd204d6606f62a3248cb955b6eef..17e74f24555f78d2619bd203fd366b151e22d3fa\n[exit 0]\n\u001b[90m11:19PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m2 commits scanned.\u001b[0m\n\u001b[90m11:19PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~7888 bytes (7.89 KB) in 242ms\u001b[0m\n\u001b[90m11:19PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
         "review": null,
         "commands": [],
         "outputs": []
       },
       "notes": [
         "plan reason: fixes discoveries D-015 and D-016 (section 7.1)",
-        "budget: one shared unfinished-run check used by gates 4, 5 and 9, plus verify-task owning its container pair and the DB script comment: six small harness files"
+        "budget: one shared unfinished-run check used by gates 4, 5 and 9, plus verify-task owning its container pair and the DB script comment: six small harness files",
+        "review round 1: removal of pairs left by killed runs, a salted prefix and the doc; budget raised to 100/6 for it"
       ]
     },
     {
@@ -7566,7 +7697,7 @@
         "outputs": []
       },
       "notes": [
-        "T10.2 scope from the T10.1 review: routes/banned-ips.ts POST/PATCH/DELETE and routes/banned-names.ts POST/PATCH/DELETE check only Squad ban; an explicit-mode role with Squad ban but no mod:ban_temp can create kick-enforced rule bans — require mod:ban_temp (via requiredModerationPermission with banSubject nick/ip) together with the one-upsertRule unification"
+        "T10.2 scope from the T10.1 review: routes/banned-ips.ts POST/PATCH/DELETE and routes/banned-names.ts POST/PATCH/DELETE check only Squad ban; their rules never expire, so they require mod:ban_perm (requiredModerationPermission with banSubject nick/ip, decided in T10.1 review round 1) together with the one-upsertRule unification"
       ]
     },
     {
@@ -7588,15 +7719,18 @@
         "apps/api/test/integration/moderation-permission-matrix.test.ts",
         "docs/components/api/api.md",
         "apps/api/src/lib/moderation-permission.ts",
-        "apps/api/test/integration/moderation-bulk.test.ts"
+        "apps/api/test/integration/moderation-bulk.test.ts",
+        "apps/web/src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx",
+        "apps/web/src/app/(dashboard)/servers/[id]/QuickModerationDialog.tsx",
+        "apps/web/src/app/(dashboard)/servers/[id]/*.test.tsx"
       ],
       "protected_exceptions": ["apps/api/test/integration/moderation-bulk.test.ts"],
       "diff_budget": {
-        "lines": 75,
-        "files": 5
+        "lines": 95,
+        "files": 7
       },
       "sources": ["#292"],
-      "status": "in_progress",
+      "status": "verifying",
       "attempts": 1,
       "sessions": 1,
       "evidence": {
@@ -7775,7 +7909,8 @@
       "notes": [
         "budget: one rule moved into a new lib module and called from three routes (single, bulk, local-ban) per the T10 plan item; the ratchet required the helper module",
         "budget: 70 measured lines (23 moved, counted once) for one permission rule shared by the single, bulk and local-ban routes; raised from 60 by the orchestrator after verify 2026-10-28",
-        "review round 1: nick/ip rule bans need mod:ban_perm; the bulk route keeps its mod:* check (rbac derives the keys from the role Squad permissions), so every existing 403 body is unchanged; the existing bulk test that named the old nick/ip rule is renamed"
+        "review round 1: nick/ip rule bans need mod:ban_perm; the bulk route keeps its mod:* check (rbac derives the keys from the role Squad permissions), so every existing 403 body is unchanged; the existing bulk test that named the old nick/ip rule is renamed",
+        "review round 2: the web nick/IP ban controls require mod:ban_perm like the server; bulk checks the Squad permission after the mod:* key (token scopes); budget raised to 95/7 for the two web files"
       ]
     },
     {
