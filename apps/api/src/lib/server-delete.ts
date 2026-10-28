@@ -3,7 +3,7 @@ import { type BridgeClient, BridgeError } from '@squad/bridge-client';
 import type { DatabaseClient } from '@squad/db';
 import { adminsCfgSyncOutbox, configVersions, serverSettings, servers } from '@squad/db/schema';
 import { ALLOWED_CONFIG_FILES, PANEL_CONFIGS_ROOT, PANEL_SAVED_ROOT } from '@squad/shared-config';
-import { and, desc, eq, isNull, like, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, like, lt, or, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import type Redis from 'ioredis';
 import { ADMINS_CFG_SYNC_GROUP, ADMINS_CFG_SYNC_STREAM_PREFIX } from './admins-cfg-sync.js';
@@ -72,6 +72,9 @@ function isFileNotFound(err: unknown): boolean {
   return err.code === 'runtime_error' && /no such file or directory/i.test(err.message);
 }
 
+/** How long a delete claim stays valid before another call may take it over (a crashed run). */
+const DELETE_CLAIM_LEASE_MINUTES = 10;
+
 /**
  * Thrown by {@link softDeleteServer} when another delete of the same server is running or has
  * already finished, so the caller must not start a second teardown.
@@ -88,11 +91,13 @@ export class ServerDeleteConflictError extends Error {
 /**
  * Backs a server's configs up and tears it down, then soft-deletes the row.
  *
- * One delete per server at a time: the whole run holds a transaction-scoped advisory lock, and a
- * concurrent call (or a call for a server that is already deleted) fails with
- * {@link ServerDeleteConflictError} before it touches anything. A retry after a run that died
- * midway reuses that run's deletion backup when the configs are already gone, so the archive
- * keeps pointing at the only copy.
+ * One delete per server at a time: the call first claims the row by setting `servers.deleting_at`
+ * with a conditional UPDATE, then runs the teardown with no transaction open. A concurrent call (or
+ * a call for a server that is already deleted) fails with {@link ServerDeleteConflictError} before
+ * it touches anything. A failed teardown releases the claim; a claim older than
+ * {@link DELETE_CLAIM_LEASE_MINUTES} belongs to a crashed run and is taken over. A retry after a run
+ * that died midway reuses that run's deletion backup when the configs are already gone, so the
+ * archive keeps pointing at the only copy.
  *
  * @throws {ServerDeleteConflictError} when another delete holds the server or it is already deleted.
  */
@@ -100,13 +105,31 @@ export async function softDeleteServer(
   ctx: DeleteContext,
   serverId: string,
 ): Promise<DeleteResult> {
-  return ctx.db.transaction(async (lockTx) => {
-    const [lock] = await lockTx.execute<{ locked: boolean }>(
-      sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${`server-delete:${serverId}`}, 0)) AS locked`,
-    );
-    if (!lock?.locked) throw new ServerDeleteConflictError(serverId);
-    return teardownAndSoftDelete(ctx, serverId);
-  });
+  const claimed = await ctx.db
+    .update(servers)
+    .set({ deletingAt: sql`now()` })
+    .where(
+      and(
+        eq(servers.id, serverId),
+        isNull(servers.deletedAt),
+        or(
+          isNull(servers.deletingAt),
+          lt(servers.deletingAt, sql`now() - make_interval(mins => ${DELETE_CLAIM_LEASE_MINUTES})`),
+        ),
+      ),
+    )
+    .returning({ id: servers.id });
+  if (claimed.length === 0) throw new ServerDeleteConflictError(serverId);
+
+  try {
+    return await teardownAndSoftDelete(ctx, serverId);
+  } catch (err) {
+    await ctx.db
+      .update(servers)
+      .set({ deletingAt: null })
+      .where(and(eq(servers.id, serverId), isNull(servers.deletedAt)));
+    throw err;
+  }
 }
 
 async function teardownAndSoftDelete(ctx: DeleteContext, serverId: string): Promise<DeleteResult> {
@@ -298,6 +321,7 @@ async function teardownAndSoftDelete(ctx: DeleteContext, serverId: string): Prom
       .update(servers)
       .set({
         deletedAt: removedAt,
+        deletingAt: null,
         // The container is already stopped and removed above; a deleted row must
         // not keep a live status or any consumer that forgets the `deleted_at`
         // filter would keep polling a server that no longer exists.
