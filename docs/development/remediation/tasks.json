@@ -1218,16 +1218,27 @@
         "effort": "low"
       },
       "allowed_paths": [
-        "apps/api/src/**",
-        "apps/api/test/**",
-        "apps/web/src/**",
-        "packages/shared-types/src/**"
+        "apps/api/src/routes/clans/settings.ts",
+        "apps/api/src/routes/clans/directory.ts",
+        "apps/api/src/lib/clans/common.ts",
+        "apps/api/test/integration/clans-management.test.ts",
+        "apps/web/src/app/(dashboard)/clans/**",
+        "apps/web/src/lib/moderation-actions.ts",
+        "apps/web/src/lib/moderation-actions.test.ts",
+        "packages/db/src/schema/clans.ts",
+        "packages/db/src/schema/clan-guard-settings.ts",
+        "packages/db/src/schema/index.ts",
+        "packages/db/drizzle/**",
+        "packages/db/test/retire-clan-tag-protection.migration.test.ts",
+        "docs/operations/migrations.md"
       ],
       "protected_exceptions": [
-        "apps/**/test/**",
-        "apps/**/*.test.ts",
-        "apps/**/*.test.tsx",
-        "packages/**/test/**"
+        "apps/api/test/integration/clans-management.test.ts",
+        "apps/web/src/app/(dashboard)/clans/[id]/page.test.tsx",
+        "apps/web/src/app/(dashboard)/clans/[id]/page.session-clock.test.tsx",
+        "apps/web/src/app/(dashboard)/clans/page.test.tsx",
+        "apps/web/src/app/(dashboard)/clans/[id]/TagProtectionCard.test.tsx",
+        "apps/web/src/lib/moderation-actions.test.ts"
       ],
       "diff_budget": {
         "lines": 50,
@@ -1430,16 +1441,36 @@
         "effort": "low"
       },
       "allowed_paths": [
-        "apps/api/src/**",
-        "apps/api/test/**",
-        "packages/shared-types/src/**",
-        "apps/web/src/**"
+        "apps/api/src/routes/settings-role-expiry.ts",
+        "apps/api/src/routes/index.ts",
+        "apps/api/src/routes/role-assignments.ts",
+        "apps/api/test/integration/role-expiry-reminders.test.ts",
+        "apps/api/test/integration/settings-audit-atomicity.test.ts",
+        "packages/shared-types/src/role-expiry.ts",
+        "packages/shared-types/src/index.ts",
+        "packages/shared-types/test/role-expiry.test.ts",
+        "apps/web/src/app/(dashboard)/settings/role-expiry/**",
+        "apps/web/src/app/(dashboard)/vips/page.tsx",
+        "apps/web/src/app/(dashboard)/vips/page.test.tsx",
+        "apps/web/src/lib/role-expiry.ts",
+        "apps/web/src/lib/role-expiry.test.ts",
+        "apps/web/src/lib/nav.ts",
+        "apps/web/src/lib/nav.test.ts",
+        "apps/web/src/components/ui/nav-icons.tsx",
+        "apps/web/e2e/wave7.spec.ts",
+        "docs/components/api/api.md",
+        "docs/components/api/route-reference.md",
+        "docs/components/shared-types/README.md"
       ],
       "protected_exceptions": [
-        "apps/**/test/**",
-        "apps/**/*.test.ts",
-        "apps/**/*.test.tsx",
-        "packages/**/test/**"
+        "apps/api/test/integration/role-expiry-reminders.test.ts",
+        "apps/api/test/integration/settings-audit-atomicity.test.ts",
+        "packages/shared-types/test/role-expiry.test.ts",
+        "apps/web/src/app/(dashboard)/settings/role-expiry/page.test.tsx",
+        "apps/web/src/app/(dashboard)/vips/page.test.tsx",
+        "apps/web/src/lib/role-expiry.test.ts",
+        "apps/web/src/lib/nav.test.ts",
+        "apps/web/e2e/wave7.spec.ts"
       ],
       "diff_budget": {
         "lines": 50,
@@ -1507,17 +1538,23 @@
         "effort": "low"
       },
       "allowed_paths": [
-        "apps/web/src/components/RoleExpiryToast*.tsx",
-        "apps/web/src/**/layout.tsx",
-        "apps/workers/src/log-ingest/alerts/**",
-        "apps/workers/test/log-ingest/alerts*",
+        "apps/web/src/components/RoleExpiryToast.tsx",
+        "apps/web/src/components/RoleExpiryToast.test.tsx",
+        "apps/web/src/app/(dashboard)/layout.tsx",
+        "apps/web/src/app/(dashboard)/layout.skip-link.test.tsx",
+        "apps/workers/src/log-ingest/alerts/engine.ts",
+        "apps/workers/src/log-ingest/alerts/store.ts",
         "apps/api/src/lib/live-event-access.ts",
-        "apps/api/test/**/live-event-access*",
+        "apps/api/src/routes/live.ts",
+        "apps/api/test/lib/live-event-access.test.ts",
         "docs/components/live-bus/api.md",
-        "docs/components/workers/log-ingest/api.md",
-        "docs/components/workers/role-expirer/**"
+        "docs/components/workers/log-ingest/api.md"
       ],
-      "protected_exceptions": ["apps/web/src/components/RoleExpiryToast.test.tsx"],
+      "protected_exceptions": [
+        "apps/web/src/components/RoleExpiryToast.test.tsx",
+        "apps/web/src/app/(dashboard)/layout.skip-link.test.tsx",
+        "apps/api/test/lib/live-event-access.test.ts"
+      ],
       "diff_budget": {
         "lines": 50,
         "files": 3
