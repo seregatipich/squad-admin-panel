@@ -304,6 +304,20 @@ deploy_run=$(await_run dev deploy.yml "$dev_sha" 30 push)
 if [ -n "$deploy_run" ]; then
   check_run "dev stand deploy" "$deploy_run" "$dev_sha" "fix forward and push dev again"
 else
+  # With --wait, a push deploy of an ancestor that is still running is awaited
+  # first, so the tip is judged against it rather than an older green deploy.
+  ancestor_run=$(gh run list --branch dev --workflow deploy.yml --limit 30 \
+    --json headSha,status,event 2>/dev/null |
+    jq -r '.[] | select(.event == "push") | "\(.headSha) \(.status)"' |
+    while read -r sha status; do
+      if git merge-base --is-ancestor "$sha" "$dev_sha" 2>/dev/null; then
+        echo "$sha $status"
+        break
+      fi
+    done)
+  if [ -n "$ancestor_run" ] && [ "${ancestor_run#* }" != completed ]; then
+    await_run dev deploy.yml "${ancestor_run%% *}" 0 push >/dev/null
+  fi
   deployed_sha=$(gh run list --branch dev --workflow deploy.yml --limit 30 \
     --json headSha,status,conclusion,event 2>/dev/null |
     jq -r '.[] | select(.event == "push" and .status == "completed" and .conclusion == "success") | .headSha' |
