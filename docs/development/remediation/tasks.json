@@ -1589,12 +1589,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "e5a9dd148",
+        "ci_run": "40771983043",
         "verify": {
           "taskId": "H09.5",
           "base": "10d7a170fd36db0c7f3389d752ed719354ef7ea5",
@@ -1750,12 +1750,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "ccc0b03d0",
+        "ci_run": "40771983043",
         "verify": {
           "taskId": "H09.6",
           "base": "3ab477b7cc4145c99ef30c05b8be223499d3d40d",
@@ -1886,6 +1886,195 @@
         "outputs": []
       },
       "notes": ["plan reason: fixes discovery D-012 (section 7.1); red ci 40767768811 on 3ab477b7c"]
+    },
+    {
+      "id": "H09.7",
+      "title": "Gate 9 keeps its coverage report on large related sets (D-013)",
+      "stage": "H",
+      "parent": "H09",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "scripts/remediation/gates/diff-coverage.ts",
+        "scripts/remediation-verify-task.test.ts"
+      ],
+      "protected_exceptions": [
+        "scripts/remediation/gates/diff-coverage.ts",
+        "scripts/remediation-verify-task.test.ts"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: fixes discovery D-013 (section 7.1)"]
+    },
+    {
+      "id": "H09.8",
+      "title": "Ratchet matches a named function to its base score when its signature changes (D-014)",
+      "stage": "H",
+      "parent": "H09",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": ["scripts/quality/compare.ts", "scripts/quality-ratchet.test.ts"],
+      "protected_exceptions": ["scripts/quality/compare.ts", "scripts/quality-ratchet.test.ts"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "in_review",
+      "attempts": 1,
+      "sessions": 1,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": {
+          "taskId": "H09.8",
+          "base": "96c3e8ee8c2878af967632416d780dacddea8a14",
+          "head": "b0e47216e46bcf103ee7b792d720a6c49f2ebaf7",
+          "passed": true,
+          "durationMs": 8907,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": ["scripts/quality/compare.ts", "scripts/quality-ratchet.test.ts"],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "scripts/quality/compare.ts",
+                  "scripts/quality-ratchet.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 49,
+                "moved": 0,
+                "productionFiles": ["scripts/quality/compare.ts"],
+                "excluded": {
+                  "scripts/quality-ratchet.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm run typecheck:scripts\npnpm exec biome check --no-errors-on-unmatched scripts/quality-ratchet.test.ts scripts/quality/compare.ts",
+              "output": "$ pnpm run typecheck:scripts\n[exit 0]\n\n> squad-admin-panel@0.1.0-p0 typecheck:scripts /home/seregatipich/wt/H09.8\n> tsc -p scripts/tsconfig.json\n\n\n$ pnpm exec biome check --no-errors-on-unmatched scripts/quality-ratchet.test.ts scripts/quality/compare.ts\n[exit 0]\nChecked 2 files in 13ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no measured source file or package.json changed"
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no production source file under src/ or apps/bridge changed"
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 96c3e8ee8c2878af967632416d780dacddea8a14..b0e47216e46bcf103ee7b792d720a6c49f2ebaf7",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 96c3e8ee8c2878af967632416d780dacddea8a14..b0e47216e46bcf103ee7b792d720a6c49f2ebaf7\n[exit 0]\n\u001b[90m10:41PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m2 commits scanned.\u001b[0m\n\u001b[90m10:41PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~5133 bytes (5.13 KB) in 214ms\u001b[0m\n\u001b[90m10:41PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: fixes discovery D-014 (section 7.1)"]
     },
     {
       "id": "T01",
@@ -5903,12 +6092,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "7f8e04b1e",
+        "ci_run": "40771983043",
         "verify": {
           "taskId": "T03.9",
           "base": "10d7a170fd36db0c7f3389d752ed719354ef7ea5",
@@ -6136,12 +6325,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "0f9ceb542",
+        "ci_run": "40771983043",
         "verify": {
           "taskId": "T03.10",
           "base": "10d7a170fd36db0c7f3389d752ed719354ef7ea5",
@@ -6321,12 +6510,12 @@
         "files": 3
       },
       "sources": ["#314"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "61bf508ae",
+        "ci_run": "40771983043",
         "verify": {
           "taskId": "T03.11",
           "base": "10d7a170fd36db0c7f3389d752ed719354ef7ea5",
@@ -6917,6 +7106,235 @@
       "notes": []
     },
     {
+      "id": "T06.1",
+      "title": "Server delete claims the row instead of holding a transaction across bridge IO",
+      "stage": "C",
+      "parent": "T06",
+      "depends_on": [],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/api/src/lib/server-delete.ts",
+        "packages/db/src/schema/servers.ts",
+        "packages/db/drizzle/**",
+        "apps/api/test/server-delete-claim.test.ts",
+        "packages/db/test/server-deleting-at.migration.test.ts",
+        "docs/operations/migrations.md",
+        "docs/components/db/data-model.md",
+        "docs/architecture/data-flow.md",
+        "apps/api/src/lib/server-delete-claim.ts"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 110,
+        "files": 3
+      },
+      "sources": ["A-API-5c"],
+      "status": "in_review",
+      "attempts": 0,
+      "sessions": 1,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": {
+          "taskId": "T06.1",
+          "base": "96c3e8ee8c2878af967632416d780dacddea8a14",
+          "head": "d81e3a0329490f83880c9fdd72bd77e6776affa4",
+          "passed": true,
+          "durationMs": 388708,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/api/src/lib/server-delete.ts",
+                  "packages/db/src/schema/servers.ts",
+                  "packages/db/drizzle/**",
+                  "apps/api/test/server-delete-claim.test.ts",
+                  "packages/db/test/server-deleting-at.migration.test.ts",
+                  "docs/operations/migrations.md",
+                  "docs/components/db/data-model.md",
+                  "docs/architecture/data-flow.md",
+                  "apps/api/src/lib/server-delete-claim.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 6
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-PWylJQ/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-PWylJQ/tree/apps/api && /tmp/verify-task-base-PWylJQ/tree/apps/api/node_modules/.bin/vitest run test/server-delete-claim.test.ts)\n(cd apps/api && /home/seregatipich/wt/T06.1/apps/api/node_modules/.bin/vitest run test/server-delete-claim.test.ts)\n(cd /tmp/verify-task-base-PWylJQ/tree/packages/db && /tmp/verify-task-base-PWylJQ/tree/packages/db/node_modules/.bin/vitest run test/server-deleting-at.migration.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.1/packages/db/node_modules/.bin/vitest run test/server-deleting-at.migration.test.ts)",
+              "output": "…tart at  22:32:16\n   Duration  8.71s (transform 39%, tests 38%, import 21%, setup 2%)\n\n  Transform  transforming modules took 2.61s · 39% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns\n\n\n$ (cd /tmp/verify-task-base-PWylJQ/tree/packages/db && /tmp/verify-task-base-PWylJQ/tree/packages/db/node_modules/.bin/vitest run test/server-deleting-at.migration.test.ts)\n[exit 1]\n\n RUN  v5.0.3 /tmp/verify-task-base-PWylJQ/tree/packages/db\n\n ❯ test/server-deleting-at.migration.test.ts (1 test | 1 failed) 2707ms\n   ❯ migration 0178 server_deleting_at (1)\n     × adds a nullable column without a default and leaves existing rows unclaimed 2704ms\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  22:32:25\n   Duration  5.42s (tests 92%, setup 6%, transform 1%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/server-deleting-at.migration.test.ts > migration 0178 server_deleting_at > adds a nullable column without a default and leaves existing rows unclaimed\nError: migration 0178_server_deleting_at is not in the journal\n ❯ truncatedMigrationsFolder test/helpers/isolated-database.ts:108:11\n    106|   if (lastIndex === -1) {\n    107|     await rm(folder, { recursive: true, force: true });\n    108|     throw new Error(`migration ${lastTag} is not in the journal`);\n       |           ^\n    109|   }\n    110|   journal.entries = journal.entries.slice(0, lastIndex + 1);\n ❯ migrateThrough test/helpers/isolated-database.ts:130:21\n ❯ test/server-deleting-at.migration.test.ts:26:7\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.1/packages/db/node_modules/.bin/vitest run test/server-deleting-at.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.1/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  22:32:31\n   Duration  5.57s (tests 93%, setup 5%, transform 1%)",
+              "details": {
+                "tests": [
+                  {
+                    "file": "apps/api/test/server-delete-claim.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "…{\n+         \"error\": \"bridge call file_read timed out after 30000ms\",\n+         \"filename\": \"LayerVoting.cfg\",\n+       },\n+       {\n+         \"error\": \"bridge call file_read timed out after 30000ms\",\n+         \"filename\": \"LayerVotingLowPlayers.cfg\",\n+       },\n+       {\n+         \"error\": \"bridge call file_read timed out after 30000ms\",\n+         \"filename\": \"LayerVotingNight.cfg\",\n+       },\n+       {\n+         \"error\": \"bridge call file_read timed out after 30000ms\",\n+         \"filename\": \"LevelRotation.cfg\",\n+       },\n+       {\n+         \"error\": \"bridge call file_read timed out after 30000ms\",\n+         \"filename\": \"License.cfg\",\n+       },\n+       {\n+         \"error\": \"bridge call file_read timed out after 30000ms\",\n+         \"filename\": \"MOTD.cfg\",\n+       },\n+       {\n+         \"error\": \"bridge call file_read timed out after 30000ms\",\n+         \"filename\": \"Rcon.cfg\",\n+       },\n+       {\n+         \"error\": \"bridge call file_read timed out after 30000ms\",\n+         \"filename\": \"RemoteAdminListHosts.cfg\",\n+       },\n+       {\n+         \"error\": \"bridge call file_read timed out after 30000ms\",\n+         \"filename\": \"RemoteBanListHosts.cfg\",\n+       },\n+       {\n+         \"error\": \"bridge call file_read timed out after 30000ms\",\n+         \"filename\": \"Server.cfg\",\n+       },\n+       {\n+         \"error\": \"bridge call file_read timed out after 30000ms\",\n+         \"filename\": \"ServerMessages.cfg\",\n+       },\n+       {\n+         \"error\": \"bridge call file_read timed out after 30000ms\",\n+         \"filename\": \"VoteConfig.cfg\",\n+       },\n+     ],\n+   },\n+   \"server-delete: config backup failed; aborting\",\n  ]\n\n\nNumber of calls: 1\n\n ❯ test/server-delete-claim.test.ts:204:18\n    202|       ),\n    203|     ).rejects.toThrow(/could not back up/);\n    204|     expect(warn).toHaveBeenCalledWith(\n       |                  ^\n    205|       expect.objectContaining({ serverId: id }),\n    206|       'server-delete: could not release the claim',\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T06.1/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  5 passed (5)\n   Start at  22:32:16\n   Duration  8.71s (transform 39%, tests 38%, import 21%, setup 2%)\n\n  Transform  transforming modules took 2.61s · 39% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns"
+                    }
+                  },
+                  {
+                    "file": "packages/db/test/server-deleting-at.migration.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-PWylJQ/tree/packages/db\n\n ❯ test/server-deleting-at.migration.test.ts (1 test | 1 failed) 2707ms\n   ❯ migration 0178 server_deleting_at (1)\n     × adds a nullable column without a default and leaves existing rows unclaimed 2704ms\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  22:32:25\n   Duration  5.42s (tests 92%, setup 6%, transform 1%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/server-deleting-at.migration.test.ts > migration 0178 server_deleting_at > adds a nullable column without a default and leaves existing rows unclaimed\nError: migration 0178_server_deleting_at is not in the journal\n ❯ truncatedMigrationsFolder test/helpers/isolated-database.ts:108:11\n    106|   if (lastIndex === -1) {\n    107|     await rm(folder, { recursive: true, force: true });\n    108|     throw new Error(`migration ${lastTag} is not in the journal`);\n       |           ^\n    109|   }\n    110|   journal.entries = journal.entries.slice(0, lastIndex + 1);\n ❯ migrateThrough test/helpers/isolated-database.ts:130:21\n ❯ test/server-deleting-at.migration.test.ts:26:7\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T06.1/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  22:32:31\n   Duration  5.57s (tests 93%, setup 5%, transform 1%)"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/T06.1/apps/api/node_modules/.bin/vitest run test/server-delete-claim.test.ts)\n(cd apps/api && /home/seregatipich/wt/T06.1/apps/api/node_modules/.bin/vitest run test/server-delete-claim.test.ts)\n(cd apps/api && /home/seregatipich/wt/T06.1/apps/api/node_modules/.bin/vitest run test/server-delete-claim.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.1/packages/db/node_modules/.bin/vitest run test/server-deleting-at.migration.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.1/packages/db/node_modules/.bin/vitest run test/server-deleting-at.migration.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.1/packages/db/node_modules/.bin/vitest run test/server-deleting-at.migration.test.ts)",
+              "output": "…/home/seregatipich/wt/T06.1/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  5 passed (5)\n   Start at  22:32:47\n   Duration  8.49s (tests 39%, transform 39%, import 20%, setup 2%)\n\n  Transform  transforming modules took 2.48s · 39% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns\n\n\n$ (cd apps/api && /home/seregatipich/wt/T06.1/apps/api/node_modules/.bin/vitest run test/server-delete-claim.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.1/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  5 passed (5)\n   Start at  22:32:56\n   Duration  9.09s (transform 41%, tests 37%, import 21%, setup 1%)\n\n  Transform  transforming modules took 2.91s · 41% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.1/packages/db/node_modules/.bin/vitest run test/server-deleting-at.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.1/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  22:33:06\n   Duration  5.77s (tests 93%, setup 6%, transform 1%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.1/packages/db/node_modules/.bin/vitest run test/server-deleting-at.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.1/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  22:33:12\n   Duration  4.66s (tests 91%, setup 7%, transform 1%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.1/packages/db/node_modules/.bin/vitest run test/server-deleting-at.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.1/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  22:33:17\n   Duration  5.17s (tests 92%, setup 6%, transform 1%)",
+              "details": {
+                "runs": 3,
+                "files": [
+                  "apps/api/test/server-delete-claim.test.ts",
+                  "packages/db/test/server-deleting-at.migration.test.ts"
+                ],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 110,
+                  "files": 3
+                },
+                "lines": 104,
+                "moved": 6,
+                "productionFiles": [
+                  "apps/api/src/lib/server-delete-claim.ts",
+                  "apps/api/src/lib/server-delete.ts",
+                  "packages/db/src/schema/servers.ts"
+                ],
+                "excluded": {
+                  "apps/api/test/server-delete-claim.test.ts": "test code",
+                  "docs/architecture/data-flow.md": "documentation or migration",
+                  "docs/components/db/data-model.md": "documentation or migration",
+                  "docs/operations/migrations.md": "documentation or migration",
+                  "packages/db/drizzle/0178_server_deleting_at.sql": "documentation or migration",
+                  "packages/db/drizzle/meta/0163_snapshot.json": "documentation or migration",
+                  "packages/db/drizzle/meta/_journal.json": "documentation or migration",
+                  "packages/db/test/server-deleting-at.migration.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/api --filter=@squad/db\npnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/server-delete-claim.ts apps/api/src/lib/server-delete.ts apps/api/test/server-delete-claim.test.ts packages/db/drizzle/meta/0163_snapshot.json packages/db/drizzle/meta/_journal.json packages/db/src/schema/servers.ts packages/db/test/server-deleting-at.migration.test.ts",
+              "output": "…2d83e7a3b3b96\n@squad/shared-config:build: \n@squad/shared-config:build: > @squad/shared-config@0.1.0 build /home/seregatipich/wt/T03.10/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/db:typecheck: cache hit, replaying logs 9c016a5cb73f3f4c\n@squad/db:typecheck: \n@squad/db:typecheck: > @squad/db@0.1.0 typecheck /home/seregatipich/wt/T06.1/packages/db\n@squad/db:typecheck: > tsc -p tsconfig.json\n@squad/db:typecheck: \n@squad/bridge-client:build: cache hit, replaying logs 639220ee28517cca\n@squad/bridge-client:build: \n@squad/bridge-client:build: > @squad/bridge-client@0.1.0 build /home/seregatipich/wt/T03.10/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/db:build: cache hit, replaying logs b5ca91b7fd8aadab\n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt/T06.1/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/worker-kit:build: cache hit, replaying logs 3b7b496788c82ba6\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/T06.1/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/api:typecheck: cache miss, executing 0a42348d0a69ae23\n@squad/api:typecheck: \n@squad/api:typecheck: > @squad/api@0.1.0 typecheck /home/seregatipich/wt/T06.1/apps/api\n@squad/api:typecheck: > tsc -p tsconfig.json\n@squad/api:typecheck: \n\n Tasks:    9 successful, 9 total\nCached:    8 cached, 9 total\n  Time:    6.372s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/server-delete-claim.ts apps/api/src/lib/server-delete.ts apps/api/test/server-delete-claim.test.ts packages/db/drizzle/meta/0163_snapshot.json packages/db/drizzle/meta/_journal.json packages/db/src/schema/servers.ts packages/db/test/server-deleting-at.migration.test.ts\n[exit 0]\nChecked 7 files in 57ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 96c3e8ee8c2878af967632416d780dacddea8a14",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 96c3e8ee8c2878af967632416d780dacddea8a14\n[exit 0]\nbase 96c3e8ee8c28 (96c3e8ee8c2878af967632416d780dacddea8a14), 3 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "apps/api/src/lib/server-delete-claim.ts",
+                  "apps/api/src/lib/server-delete.ts",
+                  "packages/db/src/schema/servers.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/T06.1/apps/api/node_modules/.bin/vitest related --run src/lib/server-delete-claim.ts src/lib/server-delete.ts --coverage.enabled --coverage.include=src/lib/server-delete-claim.ts --coverage.include=src/lib/server-delete.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-WgbUmk --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/db && /home/seregatipich/wt/T06.1/packages/db/node_modules/.bin/vitest related --run src/schema/servers.ts --coverage.enabled --coverage.include=src/schema/servers.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-bVlqxg --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd apps/api && /home/seregatipich/wt/T06.1/apps/api/node_modules/.bin/vitest related --run src/lib/server-delete-claim.ts src/lib/server-delete.ts --coverage.enabled --coverage.include=src/lib/server-delete-claim.ts --coverage.include=src/lib/server-delete.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-WgbUmk --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.1/apps/api\n      Coverage enabled with v8\n\n\n Test Files  234 passed (234)\n      Tests  6234 passed (6234)\n   Start at  22:33:53\n   Duration  249.80s (import 52%, tests 42%, setup 4%, worker 1%, transform 1%)\n\n(node:1917182) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.\n(Use `node --trace-warnings ...` to show where the warning was created)\n\n$ (cd packages/db && /home/seregatipich/wt/T06.1/packages/db/node_modules/.bin/vitest related --run src/schema/servers.ts --coverage.enabled --coverage.include=src/schema/servers.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-bVlqxg --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.1/packages/db\n      Coverage enabled with v8\n\n\n Test Files  28 passed (28)\n      Tests  247 passed | 2 skipped (249)\n   Start at  22:38:04\n   Duration  26.19s (tests 52%, import 42%, setup 4%, worker 1%, transform 1%)",
+              "details": {
+                "files": [
+                  "apps/api/src/lib/server-delete-claim.ts",
+                  "apps/api/src/lib/server-delete.ts",
+                  "packages/db/src/schema/servers.ts"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 96c3e8ee8c2878af967632416d780dacddea8a14..d81e3a0329490f83880c9fdd72bd77e6776affa4",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 96c3e8ee8c2878af967632416d780dacddea8a14..d81e3a0329490f83880c9fdd72bd77e6776affa4\n[exit 0]\n\u001b[90m10:38PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m5 commits scanned.\u001b[0m\n\u001b[90m10:38PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~311195 bytes (311.20 KB) in 698ms\u001b[0m\n\u001b[90m10:38PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "budget: 104 counted lines = the claim module (lease, claim, ownership predicate, release with its own error handling, docstrings) added after review findings, plus the schema column and the two call sites; splitting would ship a claim without ownership or release safety"
+      ]
+    },
+    {
       "id": "T06.4",
       "title": "Server config write without a transaction or advisory lock across bridge IO",
       "stage": "C",
@@ -6976,6 +7394,46 @@
         "commands": [],
         "outputs": []
       },
+      "notes": [
+        "T10.2 scope from the T10.1 review: routes/banned-ips.ts POST/PATCH/DELETE and routes/banned-names.ts POST/PATCH/DELETE check only Squad ban; an explicit-mode role with Squad ban but no mod:ban_temp can create kick-enforced rule bans — require mod:ban_temp (via requiredModerationPermission with banSubject nick/ip) together with the one-upsertRule unification"
+      ]
+    },
+    {
+      "id": "T10.1",
+      "title": "One requiredModerationPermission for single, bulk and local-ban routes (#292)",
+      "stage": "C",
+      "parent": "T10",
+      "depends_on": [],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/api/src/lib/moderation-enforce.ts",
+        "apps/api/src/routes/moderation-actions.ts",
+        "apps/api/src/routes/moderation-bulk.ts",
+        "apps/api/src/routes/external-bans.ts",
+        "apps/api/test/integration/moderation-permission-matrix.test.ts",
+        "docs/components/api/api.md"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["#292"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
       "notes": []
     },
     {
@@ -7016,7 +7474,10 @@
         "commands": [],
         "outputs": []
       },
-      "notes": ["bridge deploy by hand; P3a: no production action"]
+      "notes": [
+        "bridge deploy by hand; P3a: no production action",
+        "the stand bridge binary (/usr/local/bin/panel-host-bridge, built 2026-10-26) and the stand checkout /home/seregatipich/apps/squad-admin-panel (git c048ddcd) are not refreshed by the deploy; a bridge change needs a manual install from an up-to-date checkout (backup the binary and drop-ins first)"
+      ]
     },
     {
       "id": "T08",
@@ -7053,7 +7514,9 @@
         "commands": [],
         "outputs": []
       },
-      "notes": []
+      "notes": [
+        "the stand bridge binary (/usr/local/bin/panel-host-bridge, built 2026-10-26) and the stand checkout /home/seregatipich/apps/squad-admin-panel (git c048ddcd) are not refreshed by the deploy; a bridge change needs a manual install from an up-to-date checkout (backup the binary and drop-ins first)"
+      ]
     },
     {
       "id": "T08.1",
@@ -7215,7 +7678,9 @@
         "commands": [],
         "outputs": []
       },
-      "notes": []
+      "notes": [
+        "the stand bridge binary (/usr/local/bin/panel-host-bridge, built 2026-10-26) and the stand checkout /home/seregatipich/apps/squad-admin-panel (git c048ddcd) are not refreshed by the deploy; a bridge change needs a manual install from an up-to-date checkout (backup the binary and drop-ins first)"
+      ]
     },
     {
       "id": "T11",
@@ -7246,7 +7711,9 @@
         "commands": [],
         "outputs": []
       },
-      "notes": []
+      "notes": [
+        "#152 code fix already on master (607d9b2b6, another session); only its live stand check was open — run 2026-10-28"
+      ]
     },
     {
       "id": "T11.5",
@@ -9915,12 +10382,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "8dc2536c3",
+        "ci_run": "40771983043",
         "verify": {
           "taskId": "Y1.1",
           "base": "3ab477b7cc4145c99ef30c05b8be223499d3d40d",
@@ -10231,12 +10698,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "ecc3c542d",
+        "ci_run": "40771983043",
         "verify": {
           "taskId": "Y5.1",
           "base": "3ab477b7cc4145c99ef30c05b8be223499d3d40d",
@@ -10620,39 +11087,55 @@
       "id": "D-008",
       "severity": "medium",
       "where": "apps/api/src/routes/media*.ts, apps/web",
-      "text": "after the reports removal no web page renders stored media or issues upload links (the evidence video card and the request-upload flow lived in the reports UI); the media API (upload tokens, links to player/moderation_action/match, stream, timecodes) and the public upload page remain. Needs a decision: expose media on the player/match pages or retire the media module — filed as #314; fix T03.11",
+      "text": "after the reports removal no web page renders stored media or issues upload links (the evidence video card and the request-upload flow lived in the reports UI); the media API (upload tokens, links to player/moderation_action/match, stream, timecodes) and the public upload page remain. Needs a decision: expose media on the player/match pages or retire the media module — filed as #314; fix T03.11 — closed: fixed by T03.11 (#314), ci 40771983043 green on 96c3e8ee8",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-009",
       "severity": "medium",
       "where": "scripts/remediation/gates/diff-coverage.ts",
-      "text": "gate 9 lifts only the global coverage thresholds; a package per-glob threshold (apps/workers src/log-ingest/**) still exits Vitest 1 although every related test passed, so any change in log-ingest failed gate 9 with \"vitest exited 1\" (T03.10)",
+      "text": "gate 9 lifts only the global coverage thresholds; a package per-glob threshold (apps/workers src/log-ingest/**) still exits Vitest 1 although every related test passed, so any change in log-ingest failed gate 9 with \"vitest exited 1\" (T03.10) — closed: fixed by H09.5, ci 40771983043 green on 96c3e8ee8",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-010",
       "severity": "low",
       "where": "apps/web/src/app/(dashboard)/all-players/[id]",
-      "text": "the player page test logs a React duplicate-key warning (keys 01.10, 02.10, 03.10) from an existing component (seen by the T03.11 executor)",
+      "text": "the player page test logs a React duplicate-key warning (keys 01.10, 02.10, 03.10) from an existing component (seen by the T03.11 executor) — closed: fixed by Y1.1, ci 40771983043 green on 96c3e8ee8",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-011",
       "severity": "low",
       "where": "apps/api/src/tools/mint-owner-session.ts",
-      "text": "the tool queued an Admins.cfg sync for every live server including external ones (the shared enqueueAdminsCfgSyncForAllServers keeps runtime=container), leaving rows config-sync never applies (2 on the stand after the #314 check)",
+      "text": "the tool queued an Admins.cfg sync for every live server including external ones (the shared enqueueAdminsCfgSyncForAllServers keeps runtime=container), leaving rows config-sync never applies (2 on the stand after the #314 check) — closed: fixed by Y5.1, ci 40771983043 green on 96c3e8ee8",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-012",
       "severity": "high",
       "where": "scripts/remediation/gates/diff-coverage.ts",
-      "text": "H09.5 matched the Vitest summary as plain text, but the CI runners get a coloured summary (Vitest drops colour only in detected agent sessions, AI_AGENT/CLAUDECODE), so the new test failed on master ci 40767768811 (3ab477b7c) while passing in the agent shell",
+      "text": "H09.5 matched the Vitest summary as plain text, but the CI runners get a coloured summary (Vitest drops colour only in detected agent sessions, AI_AGENT/CLAUDECODE), so the new test failed on master ci 40767768811 (3ab477b7c) while passing in the agent shell — closed: fixed by H09.6, ci 40771983043 green on 96c3e8ee8",
+      "date": "2026-10-28",
+      "status": "closed"
+    },
+    {
+      "id": "D-013",
+      "severity": "medium",
+      "where": "scripts/remediation/gates/diff-coverage.ts",
+      "text": "gate 9 runs `vitest related` with coverage; for a change in a core API module the related set is the whole API suite (228 files, ~6 min) and with four --coverage.include files Vitest exits 0 but writes no coverage-final.json (the same flags on a small set write it; one include on the full set wrote it), so the gate reports \"vitest exited 0 without a coverage report\" (T10.1). Suspected: the coverage report step running out of memory silently",
+      "date": "2026-10-28",
+      "status": "open"
+    },
+    {
+      "id": "D-014",
+      "severity": "medium",
+      "where": "scripts/quality/compare.ts",
+      "text": "complexity entries are keyed by the text of the function line Biome points at, so changing a function signature (T06.1 added a parameter) reported an existing 60-complexity function as \"new function above 15\"; every Stage G refactor that edits a signature would hit it",
       "date": "2026-10-28",
       "status": "open"
     }
