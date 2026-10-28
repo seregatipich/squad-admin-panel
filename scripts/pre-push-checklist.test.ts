@@ -864,12 +864,12 @@ describe('local pre-push checklist and git hooks', () => {
   describe('pre-commit hook', () => {
     const LEFTHOOK_CLI = path.join(REPOSITORY_ROOT, 'node_modules/lefthook/bin/index.js');
 
-    /** A git repo with the real lefthook.yml and `files` staged. */
+    /** A git repo with the real .config/lefthook.yml and `files` staged. */
     function hookRepository(files: Record<string, string>): string {
       const repository = path.join(temporaryRoot('squad-lefthook'), 'repo');
       mkdirSync(repository, { recursive: true });
       copyFileSync(
-        path.join(REPOSITORY_ROOT, 'lefthook.yml'),
+        path.join(REPOSITORY_ROOT, '.config', 'lefthook.yml'),
         path.join(repository, 'lefthook.yml'),
       );
       copyFileSync(path.join(REPOSITORY_ROOT, 'biome.json'), path.join(repository, 'biome.json'));
@@ -936,10 +936,10 @@ describe('local pre-push checklist and git hooks', () => {
     }
 
     it('keeps every hook command to one line and off {staged_files} so Windows sh -c can run it (#151)', () => {
-      const hooks = readFileSync(path.join(REPOSITORY_ROOT, 'lefthook.yml'), 'utf8').replace(
-        /^\s*#.*$/gm,
-        '',
-      );
+      const hooks = readFileSync(
+        path.join(REPOSITORY_ROOT, '.config', 'lefthook.yml'),
+        'utf8',
+      ).replace(/^\s*#.*$/gm, '');
 
       assert.doesNotMatch(hooks, /run:\s*[|>]/);
       assert.doesNotMatch(hooks, /\{staged_files\}/);

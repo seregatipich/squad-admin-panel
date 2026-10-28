@@ -1,4 +1,4 @@
-import { packageTestConfig } from '../../vitest.shared.js';
+import { packageTestConfig } from '../../.config/vitest.shared.js';
 
 // Every worker slot holds its own database clone and connection pools, so the slot count is what a
 // run costs the Postgres connection budget; CI lowers it through VITEST_MAX_FORKS when several
