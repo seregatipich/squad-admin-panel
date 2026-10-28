@@ -631,6 +631,32 @@ describe('verify-task.ts CLI', () => {
     assert.equal(recordVerify(state, 'T99', result).tasks[0]?.status, 'in_review');
   });
 
+  it('provisions a throwaway database when DATABASE_URL is unset', () => {
+    ensureGitleaks();
+    const root = fixture({}, { 'docs/note.md': '# note\n' });
+    const out = path.join(temporaryDirectory(), 'result.json');
+    const shims = path.join(temporaryDirectory(), 'bin');
+    const log = path.join(temporaryDirectory(), 'commands.log');
+    mkdirSync(shims, { recursive: true });
+    const shim = (name: string, body: string) =>
+      writeFileSync(
+        path.join(shims, name),
+        `#!/usr/bin/env bash\nprintf '${name}' >> "${log}"\nfor a in "$@"; do printf '|%s' "$a" >> "${log}"; done\nprintf '\\n' >> "${log}"\n${body}\n`,
+        { mode: 0o755 },
+      );
+    shim('docker', 'case "$1" in start) exit 1 ;; port) echo 127.0.0.1:55432 ;; esac\nexit 0');
+    shim('pnpm', 'exit 0');
+    const env = { ...cleanEnv, PATH: `${shims}${path.delimiter}${process.env.PATH}` };
+    delete env.DATABASE_URL;
+    const run = spawnSync(
+      TSX,
+      [VERIFY_TASK, 'T99', '--base', 'base', '--out', out, '--tasks', tasksFile({})],
+      { cwd: root, encoding: 'utf8', env, timeout: 120_000 },
+    );
+    assert.ok(existsSync(out), run.stdout + run.stderr);
+    assert.match(readFileSync(log, 'utf8'), /docker\|run\|.*pg-verify-/);
+  });
+
   it('exits 1 when a gate fails and 2 on an unknown task or a dirty tree', () => {
     const root = fixture({}, { 'other/x.ts': 'export const x = 1;\n' });
     const out = path.join(temporaryDirectory(), 'result.json');

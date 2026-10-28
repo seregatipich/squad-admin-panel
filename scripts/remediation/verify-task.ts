@@ -17,6 +17,8 @@
  *
  * Exit status: 0 every gate passed or is not applicable, 1 a gate failed, 2 usage error.
  */
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -159,6 +161,32 @@ const USAGE =
   'usage: verify-task.ts <taskId> [--base <ref>] [--head <ref>] [--out <file>] [--tasks <tasks.json>]';
 
 /** CLI entry; returns the exit status. */
+/**
+ * Gates 4, 5 and 9 run DB-backed tests, so a run without `DATABASE_URL` gets the capped throwaway
+ * Postgres and Redis of `scripts/throwaway-test-db.sh` (containers `pg-verify-<dir>` and
+ * `rd-verify-<dir>`). Returns false, after printing the script's stderr, when they cannot be set up.
+ */
+function provisionTestDatabase(cwd: string): boolean {
+  const script = spawnSync(
+    'bash',
+    [path.join(TOOL_ROOT, 'scripts/throwaway-test-db.sh'), 'verify'],
+    {
+      cwd,
+      encoding: 'utf8',
+    },
+  );
+  if (script.status !== 0) {
+    console.error(script.stderr);
+    return false;
+  }
+  for (const [, name, value] of script.stdout.matchAll(/^export (\w+)=(.*)$/gm)) {
+    process.env[name as string] = value;
+  }
+  process.env.APP_ENCRYPTION_KEY ||= randomBytes(32).toString('base64');
+  console.error(`verify-task: using throwaway ${script.stderr.match(/pg-\S+ and rd-\S+/)?.[0]}`);
+  return true;
+}
+
 function main(argv: string[], cwd = process.cwd()): number {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -172,6 +200,7 @@ function main(argv: string[], cwd = process.cwd()): number {
   });
   const [taskId] = positionals;
   if (!taskId || positionals.length > 1) throw new UsageError(USAGE);
+  if (!process.env.DATABASE_URL && !provisionTestDatabase(cwd)) return 1;
   const result = verifyTask({
     root: cwd,
     task: loadTask(values.tasks, taskId),
