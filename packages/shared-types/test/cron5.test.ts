@@ -185,6 +185,28 @@ describe('findLastCron5Occurrence day-field rule', () => {
     ).toBeNull();
   });
 
+  it('ANDs a restricted day-of-month with a stepped day-of-week', () => {
+    // 2026-10-06 is a Tuesday (day 6): an even weekday, not day 1.
+    expect(
+      findLastCron5Occurrence(
+        '0 12 1 * */2',
+        new Date('2026-10-06T11:00:00.000Z'),
+        new Date('2026-10-06T12:00:30.000Z'),
+      ),
+    ).toBeNull();
+  });
+
+  it('still fires an OR-ed day-of-week on its own day', () => {
+    // 2026-07-11 is a Saturday that is not day 1 of the month.
+    expect(
+      findLastCron5Occurrence(
+        '0 0 1 * 6',
+        new Date('2026-07-11T00:00:00.000Z'),
+        new Date('2026-07-11T00:00:30.000Z'),
+      )?.toISOString(),
+    ).toBe('2026-07-11T00:00:00.000Z');
+  });
+
   it('ORs day-of-month and day-of-week when both are restricted', () => {
     expect(occursOn('0 0 1 * 6', '2026-07-01')).toBe(true);
     expect(occursOn('0 0 1 * 6', '2026-07-11')).toBe(true);
