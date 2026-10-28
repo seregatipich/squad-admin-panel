@@ -41,8 +41,6 @@ const REVIEWED_SITES: Readonly<Record<string, string>> = {
     'verb and attributes are literals; role and password are validated by appRoleFromEnv against [a-z0-9_] and [A-Za-z0-9_-]',
   "packages/db/src/schema/admins-cfg-sync-outbox.ts::ADMINS_CFG_RELOAD_OUTCOMES.map((outcome) => `'${outcome}'`).join(',')":
     'CHECK constraint built from a constant tuple',
-  "packages/db/src/schema/chat-commands.ts::CHAT_COMMAND_RESPONSE_SOURCES.map((source) => `'${source}'`).join(',')":
-    'CHECK constraint built from a constant tuple',
   "packages/db/src/schema/message-templates.ts::MESSAGE_TEMPLATE_CATEGORIES.map((category) => `'${category}'`).join(',')":
     'CHECK constraint built from a constant tuple',
   "packages/db/src/schema/message-templates.ts::MESSAGE_TEMPLATE_LOCALES.map((locale) => `'${locale}'`).join(',')":
