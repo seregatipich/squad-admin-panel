@@ -1566,6 +1566,43 @@
       "notes": ["plan reason: fixes discovery D-005 (section 7.1)"]
     },
     {
+      "id": "H09.5",
+      "title": "Gate 9 ignores threshold-only Vitest failures (D-009)",
+      "stage": "H",
+      "parent": "H09",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "scripts/remediation/gates/diff-coverage.ts",
+        "scripts/remediation-verify-task.test.ts"
+      ],
+      "protected_exceptions": [
+        "scripts/remediation/gates/diff-coverage.ts",
+        "scripts/remediation-verify-task.test.ts"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: fixes discovery D-009 (section 7.1)"]
+    },
+    {
       "id": "T01",
       "title": "Clan guard and clan tag protection (push 1)",
       "stage": "B",
@@ -9337,6 +9374,22 @@
       "severity": "medium",
       "where": "apps/api/src/routes/media*.ts, apps/web",
       "text": "after the reports removal no web page renders stored media or issues upload links (the evidence video card and the request-upload flow lived in the reports UI); the media API (upload tokens, links to player/moderation_action/match, stream, timecodes) and the public upload page remain. Needs a decision: expose media on the player/match pages or retire the media module — filed as #314; fix T03.11",
+      "date": "2026-10-28",
+      "status": "open"
+    },
+    {
+      "id": "D-009",
+      "severity": "medium",
+      "where": "scripts/remediation/gates/diff-coverage.ts",
+      "text": "gate 9 lifts only the global coverage thresholds; a package per-glob threshold (apps/workers src/log-ingest/**) still exits Vitest 1 although every related test passed, so any change in log-ingest failed gate 9 with \"vitest exited 1\" (T03.10)",
+      "date": "2026-10-28",
+      "status": "open"
+    },
+    {
+      "id": "D-010",
+      "severity": "low",
+      "where": "apps/web/src/app/(dashboard)/all-players/[id]",
+      "text": "the player page test logs a React duplicate-key warning (keys 01.10, 02.10, 03.10) from an existing component (seen by the T03.11 executor)",
       "date": "2026-10-28",
       "status": "open"
     }
