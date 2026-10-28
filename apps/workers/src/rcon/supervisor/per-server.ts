@@ -477,6 +477,9 @@ export class PerServerSupervisor extends ServerPoller {
         clearTimeout(stableTimer);
         this.clearTimers();
         await this.adminQueue.stop();
+        const dropped = this.client
+          ? { connection_id: this.client.connectionId, last_commands: this.client.recentCommands() }
+          : {};
         await this.client?.close().catch(() => undefined);
         this.client = undefined;
         // Losing the socket is no proof that anyone left the game: the sessions stay open and the
@@ -495,6 +498,7 @@ export class PerServerSupervisor extends ServerPoller {
             host: this.target.host,
             port: this.target.port,
             reason: lastDisconnectReason ?? 'unknown',
+            ...dropped,
           },
         });
       }

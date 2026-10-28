@@ -188,6 +188,58 @@ describe('journal edge shapes', () => {
   });
 });
 
+describe('journal rollup and connection fields', () => {
+  const CONNECTION_ID = '019dbac8-ceb0-77ab-859b-bfa9a282ee2e';
+  const MINUTE_START = Date.UTC(2026, 9, 27, 11, 59, 0);
+
+  it('stores a poll rollup dated by its minute, with the counts of that minute', () => {
+    const record = build({
+      phase: 'rollup',
+      command: 'ListPlayers',
+      requestId: null,
+      source: 'poll',
+      connectionId: CONNECTION_ID,
+      at: MINUTE_START,
+      durationMs: 41,
+      rollup: { count: 12, errors: 1, maxDurationMs: 88 },
+    });
+
+    expect(record).toMatchObject({
+      phase: 'rollup',
+      verb: 'ListPlayers',
+      ts: new Date(MINUTE_START).toISOString(),
+      connection_id: CONNECTION_ID,
+      poll_count: 12,
+      poll_errors: 1,
+      duration_ms: 41,
+      duration_max_ms: 88,
+      reply_redacted: null,
+    });
+  });
+
+  it('leaves the rollup columns empty on an ordinary command', () => {
+    const record = build();
+
+    expect(record).toMatchObject({
+      connection_id: null,
+      poll_count: null,
+      poll_errors: null,
+      duration_max_ms: null,
+    });
+  });
+
+  it('reads the rollup counts back from the stream entry as numbers', () => {
+    const record = build({
+      phase: 'rollup',
+      command: 'ListSquads',
+      connectionId: CONNECTION_ID,
+      rollup: { count: 3, errors: 0, maxDurationMs: 9 },
+    });
+
+    expect(journalRecordFromFields(journalRecordToFields(record))).toEqual(record);
+  });
+});
+
 describe('journal stream fields', () => {
   it('round-trips a record, leaving null fields out of the entry', () => {
     const record = build({ command: 'AdminEndMatch' });

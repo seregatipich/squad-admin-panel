@@ -1114,6 +1114,13 @@
       "when": 1793116446201,
       "tag": "0173_rcon_command_journal",
       "breakpoints": true
+    },
+    {
+      "idx": 159,
+      "version": "7",
+      "when": 1793153515559,
+      "tag": "0174_rcon_journal_rollup_connection",
+      "breakpoints": true
     }
   ]
 }

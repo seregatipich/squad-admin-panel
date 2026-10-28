@@ -16,7 +16,7 @@ import {
   journalRecordToFields,
   RCON_JOURNAL_STREAM,
 } from '@squad/shared-types';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import Redis from 'ioredis';
 import postgres from 'postgres';
@@ -53,7 +53,8 @@ interface FakeGame {
   received: string[];
 }
 
-function startGame(drop = false): Promise<FakeGame> {
+/** `drop` closes every connection on its first command; `dropOnNth` closes it on that command only. */
+function startGame(drop = false, dropOnNth = 0): Promise<FakeGame> {
   return new Promise((resolve) => {
     const received: string[] = [];
     const server = createServer((sock: Socket) => {
@@ -66,7 +67,7 @@ function startGame(drop = false): Promise<FakeGame> {
             sock.write(encodePacket({ id: packet.id, type: SERVERDATA_AUTH_RESPONSE, body: '' }));
           } else if (packet.type === SERVERDATA_EXECCOMMAND && packet.body !== '') {
             received.push(packet.body);
-            if (drop) {
+            if (drop || received.length === dropOnNth) {
               sock.destroy();
               return;
             }
@@ -312,6 +313,85 @@ describeIfDbAndRedis('RCON command journal pipeline', () => {
 
     expect(everything).not.toContain(PASSWORD);
     expect(game.received).toHaveLength(1);
+  });
+
+  it('writes the polls as per-minute rollups whose counts equal what the game received', async () => {
+    const game = await startGame();
+    const client = await startPipeline(game);
+
+    for (let i = 0; i < 4; i += 1) await client.exec('ListPlayers', { source: 'poll' });
+    for (let i = 0; i < 2; i += 1) await client.exec('ListSquads', { source: 'poll' });
+    await client.exec('ShowServerInfo', { source: 'keepalive' });
+    await client.close();
+
+    const rows = () =>
+      db.select().from(rconCommandJournal).where(eq(rconCommandJournal.serverId, serverId));
+    await vi.waitFor(
+      async () => expect((await rows()).some((r) => r.phase === 'rollup')).toBe(true),
+      {
+        timeout: 8_000,
+      },
+    );
+    const all = await rows();
+    const rollups = all.filter((row) => row.phase === 'rollup');
+
+    expect(game.received).toHaveLength(7);
+    expect(rollups.reduce((sum, row) => sum + (row.pollCount ?? 0), 0)).toBe(game.received.length);
+    expect(Object.fromEntries(rollups.map((row) => [row.verb, row.pollCount]))).toEqual({
+      ListPlayers: 4,
+      ListSquads: 2,
+      ShowServerInfo: 1,
+    });
+    for (const row of rollups) {
+      expect(row).toMatchObject({ pollErrors: 0, connectionId: client.connectionId });
+      expect(row.durationMaxMs).toBeGreaterThanOrEqual(row.durationMs ?? 0);
+      expect(row.ts.getTime() % 60_000).toBe(0);
+    }
+    // One full row for the first poll of the connection, none for the other six.
+    expect(all.filter((row) => row.phase === 'replied')).toHaveLength(1);
+    expect(JSON.stringify(all)).not.toContain('done: ListPlayers');
+  });
+
+  it('answers which commands were in flight at a connection drop with one query (the #176 replay)', async () => {
+    const game = await startGame(false, 15);
+    const client = await startPipeline(game);
+    const requestIds = Array.from({ length: 15 }, () => randomUUID());
+
+    for (const [index, requestId] of requestIds.entries()) {
+      const outcome = client.exec(`AdminBroadcast batch ${index}`, {
+        requestId,
+        source: 'tool:probe',
+      });
+      if (index === 14) await expect(outcome).rejects.toThrow();
+      else await outcome;
+    }
+
+    const inFlightAtDrop = () =>
+      db
+        .select({
+          requestId: rconCommandJournal.requestId,
+          connectionId: rconCommandJournal.connectionId,
+        })
+        .from(rconCommandJournal)
+        .where(
+          and(
+            eq(rconCommandJournal.serverId, serverId),
+            eq(rconCommandJournal.phase, 'socket_closed'),
+          ),
+        );
+    await vi.waitFor(async () => expect(await inFlightAtDrop()).toHaveLength(1), {
+      timeout: 8_000,
+    });
+
+    expect(await inFlightAtDrop()).toEqual([
+      { requestId: requestIds[14], connectionId: client.connectionId },
+    ]);
+    expect(game.received).toHaveLength(15);
+    expect(client.recentCommands().at(-1)).toMatchObject({
+      verb: 'AdminBroadcast',
+      phase: 'socket_closed',
+      requestId: requestIds[14],
+    });
   });
 
   it('does not store a row twice when the same entry is delivered again', async () => {
