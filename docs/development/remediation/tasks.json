@@ -50,7 +50,7 @@
       "answer": "default",
       "source": "owner message 2026-10-28 \"Полностью в рабочем состоянии безотлагательно\""
     },
-    "production_steps_confirmation": "P2, P3b–P3e, P8 confirmed with the owner when reached"
+    "production_steps_confirmation": "approved by the owner on 2026-10-28 ('Да все все разрешаю делай неинтрузивно'); each production step runs only in its non-intrusive window (plan section 2)"
   },
   "tasks": [
     {
@@ -2305,7 +2305,8 @@
         "outputs": []
       },
       "notes": [
-        "id taken from findings.md (A-DB-10); plan section 6 names only the lock-wait measurement under T14"
+        "id taken from findings.md (A-DB-10); plan section 6 names only the lock-wait measurement under T14",
+        "defined in plan section 6, T14"
       ]
     },
     {
@@ -4341,7 +4342,7 @@
       "title": "Backlog: data correctness",
       "stage": "Y",
       "parent": null,
-      "depends_on": ["T49", "T23"],
+      "depends_on": ["H08", "T23"],
       "risk": "medium",
       "executor": {
         "model": "sonnet-5.5",
@@ -4387,7 +4388,7 @@
       "title": "Backlog: live captures on Training",
       "stage": "Y",
       "parent": null,
-      "depends_on": ["T49"],
+      "depends_on": ["H08"],
       "risk": "medium",
       "executor": {
         "model": "sonnet-5.5",
@@ -4433,7 +4434,7 @@
       "title": "Backlog: stand data repairs",
       "stage": "Y",
       "parent": null,
-      "depends_on": ["T49"],
+      "depends_on": ["H08"],
       "risk": "medium",
       "executor": {
         "model": "sonnet-5.5",
@@ -4467,7 +4468,7 @@
       "title": "Backlog: production read-only and host actions (P8)",
       "stage": "Y",
       "parent": null,
-      "depends_on": ["T49"],
+      "depends_on": ["H08"],
       "risk": "high",
       "executor": {
         "model": "orchestrator",
@@ -4501,7 +4502,7 @@
       "title": "Backlog: tooling and CI",
       "stage": "Y",
       "parent": null,
-      "depends_on": ["T49"],
+      "depends_on": ["H08"],
       "risk": "medium",
       "executor": {
         "model": "sonnet-5.5",

@@ -288,6 +288,7 @@ Each milestone lists: **Result** (what is true after it), **Subtasks** (each bec
 - Subtask T14.1 (the helper fold) is executed early as a pilot in H08; T14 continues from T14.2.
 - Result: `lib/audit.ts` replaced by `@squad/db` audit append; destructive and permission-changing routes audit inside their transaction; audit-coverage test requires it for `destructive` routes; lock-wait measurement before/after recorded.
 - Acceptance: failing audit rolls back the change (test); one `toAuditRow`.
+- T14.4 (A-DB-10): the chain-wide advisory lock of `audit_log_append()` measured under a stand load of 50 concurrent audited writes (p50/p95 lock wait from `pg_stat_activity` wait events, load average recorded); if p95 exceeds 50 ms, audit rows of one transaction are appended in one statement and the chain head is read once per transaction; the hash-chain verification test (`scripts/verify-audit-chain.ts`) stays green.
 
 **T15. Stream observability and DLQ replay.** Risk low.
 - Result: consumer lag, pending count and DLQ length sampled with alert rules; DLQ replay script with dry run; Discord exhaustion goes to the DLQ.
@@ -416,7 +417,7 @@ Each milestone lists: **Result** (what is true after it), **Subtasks** (each bec
 
 ### Stage Y — backlog closure (every issue open at baseline that no earlier task closes)
 
-Rule: each issue becomes one or more subtasks briefed from its own text and executor brief, with the same gates. Training captures and checks are pre-approved; production actions only under P8. Order: data-correctness bugs first, then live captures, then tooling.
+Dependencies: Stage Y starts after H08 and runs alongside the other stages within the memory budget and with disjoint paths (Y1 waits for T23 because it builds on the reference-data loader); it never waits for Stage S or Stage P. Rule: each issue becomes one or more subtasks briefed from its own text and executor brief, with the same gates. Training captures and checks are pre-approved; production actions only under P8. Order: data-correctness bugs first, then live captures, then tooling.
 
 - **Y1 data correctness:** #171 (vehicle class join), #181 (OnPossess shape), #184 (weapon attribution), #193 (vehicle damage rules), #195 (combat anomalies), #186 and #224 (ghost matches, match-state dedupe), #203 (config restore overwrites the managed segment), #189 (message templates), #260/#289 if not closed by T23, #241 and #297 (weapon icons, client-asset export).
 - **Y2 live captures on Training:** #223, #230, #234, #240, #245, #279, #284, #285, #287, #290, #231 (container-server unban check on «привет»), #274 (observe a nightly restart in stand data). Each capture lands as a golden fixture or recorded fact in the repo and drives a test.
@@ -429,7 +430,7 @@ Rule: each issue becomes one or more subtasks briefed from its own text and exec
 
 **Z0.** Traceability: `state.ts trace` shows every row of `findings.md` closed by a `done` task with evidence; every baseline issue closed (R16).
 
-**Z1.** Ratchet `--report` meets R10; `pnpm test:cov` meets R17. **Z2.** Discovery queue empty and every issue opened during the run closed (7.2). **Z3.** Independent final review: a fresh reviewer reads `git diff 33d6699c6..origin/master` per stage against this plan and Section 4; every finding fixed. **Z4.** `report.md` written with the Section 0 table filled from evidence. **Z5.** Final promotion green, `verify-done.sh --wait` exit 0, `scripts/verify-prod.sh` result recorded.
+**Z1.** Ratchet `--report` meets R10; `pnpm test:cov` meets R17. **Z2.** Discovery queue empty and every issue opened during the run closed (7.2). **Z3.** Independent final review: a fresh reviewer reads `git diff 33d6699c6..origin/master` per stage against this plan and Section 4; every finding fixed. **Z4.** `report.md` written with the Section 0 table filled from evidence; then, per the `docs/README.md` rule that plans leave `docs/` once the work ships, the outcome is recorded in `docs/architecture/decisions.md` (one entry with the R-table results) and `docs/development/remediation/` is removed in the final commit (the history keeps it). **Z5.** Final promotion green, `verify-done.sh --wait` exit 0, `scripts/verify-prod.sh` result recorded.
 
 ---
 
