@@ -23,6 +23,7 @@ import {
   markBansReverted,
   type PlayerIdentity,
   publishModerationEvent,
+  requiredModerationPermission,
   requireSquadPermissionFor,
 } from '../lib/moderation-enforce.js';
 import { requestUser } from '../lib/request-user.js';
@@ -737,6 +738,15 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
     async (req, reply) => {
       const denied = requireSquadPermissionFor(req, reply, req.body.action_type);
       if (denied) return denied;
+
+      const required = requiredModerationPermission(
+        req.body.action_type,
+        req.body.ban_length,
+        'account',
+      );
+      if (!requestUser(req).permissions.permissions.has(required)) {
+        return reply.code(403).send({ error: 'forbidden', required });
+      }
 
       const [player] = await app.db
         .select({
