@@ -926,7 +926,10 @@
         "infrastructure/docker/compose.stand.yml",
         "packages/shared-config/src/heartbeat.ts",
         "scripts/infra.test.ts",
-        "apps/workers/src/rcon/commands.ts"
+        "apps/workers/src/rcon/commands.ts",
+        "docs/components/workers/clan-guard/**",
+        "docs/components/workers/README.md",
+        "docs/operations/environment-variables.md"
       ],
       "protected_exceptions": [
         "apps/workers/test/clan-guard/**",
@@ -952,7 +955,8 @@
       "notes": [
         "pilot subtask of H08 (removal class)",
         "allowed_paths and protected_exceptions refined by the orchestrator from the pilot brief, 2026-10-28",
-        "brief defect fixed by the orchestrator: a stale comment in rcon/commands.ts listed clan-guard; comment-only change added to allowed_paths"
+        "brief defect fixed by the orchestrator: a stale comment in rcon/commands.ts listed clan-guard; comment-only change added to allowed_paths",
+        "fix forward by the orchestrator: the env-docs test requires removing the worker docs with the worker (part of T01.5 moved here)"
       ]
     },
     {
