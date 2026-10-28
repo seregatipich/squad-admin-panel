@@ -44,8 +44,6 @@ export const LIVE_EVENT_AUDIENCE = {
   'chat.message': 'server',
   'combat.event': 'combat',
   'combat.vehicle': 'combat',
-  'report.created': 'server',
-  'report.updated': 'server',
   'server.map.changed': 'server',
   'externalban.matched': 'server',
   'media.uploaded': 'server',

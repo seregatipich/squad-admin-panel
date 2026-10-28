@@ -68,8 +68,6 @@ const EVENT_DELIVERY: Record<LiveEvent['type'], 'broadcast' | 'opt_in'> = {
   'note.updated': 'broadcast',
   'rcon.roster': 'opt_in',
   'rcon.status': 'broadcast',
-  'report.created': 'broadcast',
-  'report.updated': 'broadcast',
   'server.deleted': 'broadcast',
   'server.events.appended': 'broadcast',
   'server.map.changed': 'broadcast',

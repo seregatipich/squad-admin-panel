@@ -36,9 +36,6 @@ export const LIVE_EVENT_REQUIRED_PERMISSION = {
   'note.updated': 'player:view',
   'rcon.roster': null,
   'rcon.status': null,
-  // GET /api/v1/reports, GET /api/v1/reports/:id
-  'report.created': 'player:view',
-  'report.updated': 'player:view',
   'server.deleted': null,
   // Carries only the server id and event kinds, no row data: open lists
   // refetch through their own permission-checked routes.
