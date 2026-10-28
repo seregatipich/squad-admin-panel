@@ -9,7 +9,6 @@ export type JournalPruneResult = Record<
   | 'alert_events'
   | 'admins_cfg_sync_outbox'
   | 'scheduled_task_runs'
-  | 'chat_command_invocations'
   | 'automation_runs'
   | 'media_upload_tokens',
   number
@@ -36,7 +35,7 @@ async function inBatches(statement: () => Promise<{ count: number }>): Promise<n
 /**
  * Applies the journal-table windows of `retention` to the journal tables that nothing else
  * prunes: delivered alerts, relayed Admins.cfg outbox rows, cron-task runs,
- * chat-command and automation logs, and spent media upload tokens.
+ * automation logs, and spent media upload tokens.
  *
  * Rows still referenced elsewhere are kept: an alert an expiry notification
  * points at, and an upload token a stored media file points at (both foreign
@@ -77,13 +76,6 @@ export async function pruneJournalTables(
         DELETE FROM scheduled_task_runs WHERE id IN (
           SELECT id FROM scheduled_task_runs
           WHERE executed_at < now() - make_interval(days => ${r.scheduledTaskRunsDays})
-          LIMIT ${RETENTION_BATCH_SIZE})`,
-    ),
-    chat_command_invocations: await inBatches(
-      () => sql`
-        DELETE FROM chat_command_invocations WHERE id IN (
-          SELECT id FROM chat_command_invocations
-          WHERE created_at < now() - make_interval(days => ${r.chatCommandInvocationsDays})
           LIMIT ${RETENTION_BATCH_SIZE})`,
     ),
     automation_runs: await inBatches(

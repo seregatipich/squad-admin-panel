@@ -1,0 +1,11 @@
+-- Retire the reports and chat-command schema from Drizzle (T03.9): the
+-- player_reports, report_evidence, reporter_stats and chat_command_invocations
+-- tables, and the moderation_actions.report_id, server_settings.chat_commands_enabled,
+-- server_settings.rules_text and roles.can_handle_reports columns, left behind by
+-- the removed player-report and in-game chat-command features.
+--
+-- No DDL on purpose. The previous release still names them, so dropping them here
+-- would break a rollback to it; rollback needs no step. They stay in the database
+-- until the next migration drops them (T05), after a dump, as the two-release
+-- removal in docs/operations/migrations.md requires.
+SELECT 1;

@@ -49,13 +49,6 @@ export const serverSettings = pgTable(
     /** Hysteresis band (players) around seedLiveAt to avoid flapping at the boundary. See SEED-1. */
     seedHysteresis: integer('seed_hysteresis').notNull().default(5),
     /**
-     * Whether AUTO-4 in-game chat commands (`!stats`/`!rules`/`!report`) are answered for this
-     * server.
-     */
-    chatCommandsEnabled: boolean('chat_commands_enabled').notNull().default(true),
-    /** Text returned in-game for the `!rules` command; null = not configured. See AUTO-4. */
-    rulesText: text('rules_text'),
-    /**
      * When true, a rotated `SquadGame*.log` about to be deleted by the LOG-1 10-day retention sweep
      * is first copied into the restic backup staging tree so the next snapshot archives it under
      * the existing 7d/4w/6m retention.

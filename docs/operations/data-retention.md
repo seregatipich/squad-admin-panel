@@ -14,7 +14,6 @@ Every window of `worker-event-partition` is an environment variable of that work
 | `scheduled_task_runs` | 90 days and the newest 1 000 rows per task; `worker-scheduler` additionally sweeps it hourly at 30 days, so the effective window is the shorter of the two | `worker-event-partition`, `worker-scheduler` | `SCHEDULED_TASK_RUNS_RETENTION_DAYS`, `SCHEDULER_RUN_RETENTION_DAYS` |
 | `alert_events` | delivered 90 days, any 365 days | `worker-event-partition` | `ALERT_EVENTS_DELIVERED_RETENTION_DAYS`, `ALERT_EVENTS_RETENTION_DAYS` |
 | `admins_cfg_sync_outbox` | 30 days after relay | `worker-event-partition` | `ADMINS_CFG_SYNC_OUTBOX_RETENTION_DAYS` |
-| `chat_command_invocations` | 90 days | `worker-event-partition` | `CHAT_COMMAND_INVOCATIONS_RETENTION_DAYS` |
 | `automation_runs` | 90 days | `worker-event-partition` | `AUTOMATION_RUNS_RETENTION_DAYS` |
 | `media_upload_tokens` | 7 days after expiry or use | `worker-event-partition` | `MEDIA_UPLOAD_TOKENS_RETENTION_DAYS` |
 | `chat_messages` (partitioned monthly) | keep everything | `worker-event-partition` | `CHAT_MESSAGES_RETENTION_MONTHS` (0 or blank keeps everything) |
@@ -44,7 +43,7 @@ These tables grow for the life of the installation. Each is either a record the 
 |---|---|---|
 | `audit_log` | Append-only SHA-256 hash chain; `worker-audit-archiver` is a stub, so nothing archives or trims it | every audited request |
 | `config_versions` | Append-only history of every written config file | every config write, and every changed file in an external server's config snapshot push (an unchanged push stores nothing) |
-| `moderation_actions`, `player_notes`, `player_reports` | Moderation record | moderator activity |
+| `moderation_actions`, `player_notes` | Moderation record | moderator activity |
 | `player_name_history`, `player_ip_history`, `player_daily_presence`, `server_daily_stats`, per-player weapon, vehicle and kit statistics | Deduplicated or aggregated per player, bounded by the number of players | distinct players |
 | `server_queue_daily` | One row per server per UTC day (primary key `server_id, day`: a counter updated in place by every RCON poll, never appended); no pruner, removed with the server row. About 365 rows per server per year | calendar days a server is polled |
 | `player_api_tokens` | Revoked tokens are kept for the audit foreign key; the list endpoint returns the 50 newest revoked | token churn |
