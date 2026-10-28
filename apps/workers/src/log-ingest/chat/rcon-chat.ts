@@ -1,4 +1,3 @@
-import type { PlayerIdCache } from '@squad/chat-ingest';
 import type { DatabaseClient } from '@squad/db';
 import {
   RCON_CHAT_GROUP,
@@ -17,7 +16,6 @@ export interface RconChatDeps {
   db: DatabaseClient;
   /** The worker's shared connection; handlers and claims run on it. */
   redis: Redis;
-  playerIds: PlayerIdCache;
   log: Pick<Logger, 'warn' | 'error'>;
 }
 
@@ -70,7 +68,7 @@ function readChatEntry(stream: string, fields: string[]): RconChatEntry | null {
  * like the log path: a database error must not replay a rule whose cooldown
  * is already claimed.
  *
- * @param deps - database, Redis, the sender cache and a logger
+ * @param deps - database, Redis and a logger
  * @param entry - the chat line and the server it came from
  * @throws when Redis is unreachable, so the entry stays pending and is retried
  */

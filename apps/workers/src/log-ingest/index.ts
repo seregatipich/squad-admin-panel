@@ -567,12 +567,7 @@ function setup({
         name: 'rcon-chat',
         staleAfterMs: tickStaleAfterMs(CONSUMER_ITERATION_MS),
         run: ({ shouldStop, markProgress }) =>
-          runRconChatConsumer(
-            { db, redis, playerIds, log },
-            consumerConnection(),
-            shouldStop,
-            markProgress,
-          ),
+          runRconChatConsumer({ db, redis, log }, consumerConnection(), shouldStop, markProgress),
       },
     ],
     cleanup: async () => {

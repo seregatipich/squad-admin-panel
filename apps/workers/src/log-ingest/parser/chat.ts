@@ -35,10 +35,10 @@ export interface ParsedChat {
 }
 
 /** Log categories a chat line can appear under. */
-export const CHAT_CATEGORIES = new Set(['LogSquad', 'LogChat']);
+const CHAT_CATEGORIES = new Set(['LogSquad', 'LogChat']);
 
 /** Grammar of a `ChatMessage:` log line. */
-export const CHAT_MESSAGE =
+const CHAT_MESSAGE =
   /^ChatMessage:\s*(?<sender>.+?)\s*:\s*(?<channel>ChatAll|ChatTeam|ChatSquad|ChatAdmin)\s*:\s*(?<text>.*)$/;
 
 const SENDER_IDS =
