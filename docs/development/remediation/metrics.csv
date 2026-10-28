@@ -1,1 +1,6 @@
 date,task,attempt,model,effort,tokens,cost_usd,wall_min,verify_cycles,review_severe,review_minor,escalated,result
+2026-10-28,H01+H02,1,opus-5.5,max,196760,,39,1,0,0,0,done
+2026-10-28,H04,1,opus-5.5,max,181266,,44,1,0,0,0,done
+2026-10-28,H05,2,sonnet-5.5,medium,55444,,4,2,0,0,0,done
+2026-10-28,H06,2,opus-5.5,max,141306,,35,1,0,0,0,done
+2026-10-28,H07,2,sonnet-5.5,medium,56350,,6,1,0,0,0,done
