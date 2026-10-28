@@ -14,7 +14,6 @@ describe('moderationActionLabel', () => {
     expect(moderationActionLabel('name_kick')).toBe('Кик за ник');
     expect(moderationActionLabel('external_ban_kick')).toBe('Кик по внешнему бану');
     expect(moderationActionLabel('external_ban.local_ban')).toBe('Локальный бан по внешнему');
-    expect(moderationActionLabel('clan_tag_protection')).toBe('Защита клан-тега');
   });
 
   it('translates the rule-ban types (BANIP-1)', () => {

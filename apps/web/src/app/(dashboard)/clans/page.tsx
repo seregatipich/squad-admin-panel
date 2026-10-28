@@ -49,7 +49,6 @@ interface Clan {
   priority_count: number;
   max_priority_slots: number;
   priority_expires_at: string | null;
-  is_tag_protected: boolean;
   is_public: boolean;
   primary_server_id: string | null;
 }
@@ -257,11 +256,6 @@ export default function ClansPage() {
                             {tag}
                           </Badge>
                         ))}
-                        {clan.is_tag_protected ? (
-                          <Badge size="sm" tone="good">
-                            Тег защищён
-                          </Badge>
-                        ) : null}
                       </div>
                     </Td>
                     <Td numeric>{clan.member_count}</Td>
@@ -316,7 +310,6 @@ interface CreateClanForm {
   max_priority_slots: string;
   primary_server_id: string;
   is_public: boolean;
-  is_tag_protected: boolean;
 }
 
 const EMPTY_CREATE_FORM: CreateClanForm = {
@@ -326,7 +319,6 @@ const EMPTY_CREATE_FORM: CreateClanForm = {
   max_priority_slots: '10',
   primary_server_id: '',
   is_public: false,
-  is_tag_protected: false,
 };
 
 function CreateClanModal({
@@ -377,7 +369,6 @@ function CreateClanModal({
           max_priority_slots: Number.isFinite(slots) ? slots : undefined,
           primary_server_id: form.primary_server_id || null,
           is_public: form.is_public,
-          is_tag_protected: form.is_tag_protected,
         },
       });
       if (!result.ok) {
@@ -482,11 +473,6 @@ function CreateClanModal({
             label="Публичный клан"
             checked={form.is_public}
             onChange={(e) => setForm((f) => ({ ...f, is_public: e.target.checked }))}
-          />
-          <Checkbox
-            label="Защита тега"
-            checked={form.is_tag_protected}
-            onChange={(e) => setForm((f) => ({ ...f, is_tag_protected: e.target.checked }))}
           />
         </div>
       </form>

@@ -29,7 +29,6 @@ export const clans = pgTable(
      * published for it.
      */
     priorityExpiryProcessed: boolean('priority_expiry_processed').notNull().default(false),
-    isTagProtected: boolean('is_tag_protected').notNull().default(false),
     isPublic: boolean('is_public').notNull().default(false),
     primaryServerId: uuid('primary_server_id').references(() => servers.id, {
       onDelete: 'set null',

@@ -23,7 +23,6 @@ const CLANS_RESPONSE = {
       priority_count: 1,
       max_priority_slots: 5,
       priority_expires_at: null,
-      is_tag_protected: false,
       is_public: true,
       primary_server_id: null,
     },
