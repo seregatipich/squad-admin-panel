@@ -651,8 +651,8 @@ describe('verify-task.ts CLI', () => {
       );
     shim('docker', 'case "$1" in start) exit 1 ;; port) echo 127.0.0.1:55432 ;; esac\nexit 0');
     shim('pnpm', 'exit 0');
-    const env = { ...cleanEnv, PATH: `${shims}${path.delimiter}${process.env.PATH}` };
-    delete env.DATABASE_URL;
+    const { DATABASE_URL: _unset, ...rest } = cleanEnv;
+    const env = { ...rest, PATH: `${shims}${path.delimiter}${process.env.PATH}` };
     const run = spawnSync(
       TSX,
       [VERIFY_TASK, 'T99', '--base', 'base', '--out', out, '--tasks', tasksFile({})],
