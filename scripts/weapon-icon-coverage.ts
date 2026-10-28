@@ -23,6 +23,12 @@
  *   M6  (resolved rows + rows of unresolved classes with a family glyph) / non-pawn rows:
  *       what the user sees something for. The family glyph (`weaponFamily`) is a generic
  *       fallback, not an icon of the weapon, so it never moves M1.
+ *   M7  M6 over every row, pawn rows included: the share of rows that show an icon, a
+ *       family glyph or a cause glyph (bleed-out, bullet, wreck). The 100 % target.
+ *
+ * A class resolves when the web app shows an image for it: its weapon icon
+ * (`weaponIconSrc`) or, for a vehicle of the client build that is itself the
+ * cause, the vehicle's map symbol (`vehicleCauseIconSrc`).
  *
  * The data comes from one read-only SELECT. `--csv <file>` replaces the
  * database with a snapshot of the same SELECT (`weapon,total,wounds,deaths`),
@@ -36,7 +42,7 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import postgres from 'postgres';
-import { weaponIconSrc } from '../apps/web/src/lib/squad-assets.ts';
+import { vehicleCauseIconSrc, weaponIconSrc } from '../apps/web/src/lib/squad-assets.ts';
 import { type WeaponFamily, weaponFamily } from '../apps/web/src/lib/weapon-families.ts';
 
 /** Combat rows that carry one weapon class, split by event type. */
@@ -69,8 +75,13 @@ export interface ClassifiedRow extends WeaponClassRow {
 export interface CoverageReport {
   classes: ClassifiedRow[];
   totals: Record<ClassKind, { classes: number; rows: number }>;
-  /** The `gap` classes that get a family glyph, in total and per family. */
-  glyph: { classes: number; rows: number; byFamily: Partial<Record<WeaponFamily, number>> };
+  /** The unresolved classes that get a family or cause glyph, in total, of them pawn rows, and per family. */
+  glyph: {
+    classes: number;
+    rows: number;
+    pawnRows: number;
+    byFamily: Partial<Record<WeaponFamily, number>>;
+  };
   /** Metrics as fractions; `null` when the denominator is zero. */
   metrics: {
     m1: number | null;
@@ -81,6 +92,7 @@ export interface CoverageReport {
     m4: number | null;
     m5: number | null;
     m6: number | null;
+    m7: number | null;
   };
   /** Unresolved, non-pawn, not intentionally iconless classes, most frequent first. */
   topGaps: ClassifiedRow[];
@@ -189,10 +201,12 @@ export function buildCoverageReport(
 ): CoverageReport {
   const classes = rows.map((row): ClassifiedRow => {
     if (iconFor(row.weapon)) return { ...row, kind: 'resolved' };
-    const documented = patterns.find(({ pattern }) => pattern.test(row.weapon));
-    if (documented) return { ...row, kind: documented.kind, matchedPattern: documented.source };
     const family = familyFor(row.weapon);
-    return family ? { ...row, kind: 'gap', family } : { ...row, kind: 'gap' };
+    const withFamily = family ? { ...row, family } : row;
+    const documented = patterns.find(({ pattern }) => pattern.test(row.weapon));
+    if (documented)
+      return { ...withFamily, kind: documented.kind, matchedPattern: documented.source };
+    return { ...withFamily, kind: 'gap' };
   });
 
   const totals: CoverageReport['totals'] = {
@@ -201,7 +215,7 @@ export function buildCoverageReport(
     'no-icon': { classes: 0, rows: 0 },
     gap: { classes: 0, rows: 0 },
   };
-  const glyph: CoverageReport['glyph'] = { classes: 0, rows: 0, byFamily: {} };
+  const glyph: CoverageReport['glyph'] = { classes: 0, rows: 0, pawnRows: 0, byFamily: {} };
   let resolvedWounds = 0;
   let nonPawnWounds = 0;
   for (const row of classes) {
@@ -211,6 +225,7 @@ export function buildCoverageReport(
       glyph.classes += 1;
       glyph.rows += row.total;
       glyph.byFamily[row.family] = (glyph.byFamily[row.family] ?? 0) + row.total;
+      if (row.kind === 'pawn') glyph.pawnRows += row.total;
     }
     if (row.kind === 'pawn') continue;
     nonPawnWounds += row.wounds;
@@ -234,7 +249,8 @@ export function buildCoverageReport(
       m3: ratio(totals.resolved.rows, allRows),
       m4: ratio(totals.resolved.rows, addressableRows),
       m5: ratio(addressableRows, nonPawnRows),
-      m6: ratio(totals.resolved.rows + glyph.rows, nonPawnRows),
+      m6: ratio(totals.resolved.rows + glyph.rows - glyph.pawnRows, nonPawnRows),
+      m7: ratio(totals.resolved.rows + glyph.rows, allRows),
     },
     topGaps: classes
       .filter((row) => row.kind === 'gap')
@@ -271,7 +287,8 @@ export function formatCoverageReport(report: CoverageReport): string {
     `M3  rows, pawn classes included      ${percent(metrics.m3)}  (legacy, do not quote)`,
     `M4  M1 without intentional no-icon   ${percent(metrics.m4)}`,
     `M5  ceiling of M1                    ${percent(metrics.m5)}`,
-    `M6  icon or family glyph             ${percent(metrics.m6)}  (${count(totals.resolved.rows + report.glyph.rows)} / ${count(nonPawnRows)})`,
+    `M6  icon or family glyph             ${percent(metrics.m6)}  (${count(totals.resolved.rows + report.glyph.rows - report.glyph.pawnRows)} / ${count(nonPawnRows)})`,
+    `M7  every row, icon or any glyph     ${percent(metrics.m7)}  (${count(totals.resolved.rows + report.glyph.rows)} / ${count(nonPawnRows + totals.pawn.rows)})`,
     '',
     'Bucket                         classes      rows',
   ];
@@ -349,6 +366,17 @@ function parseArguments(argv: readonly string[]): CliOptions {
   return options;
 }
 
+/**
+ * The image the web app shows for a class (`GameAssetIcon`): its weapon icon, or the symbol of a
+ * vehicle that is itself the cause.
+ *
+ * @param weapon - the engine class of a combat log row
+ * @returns the URL of the image, or `null` when the web app shows none
+ */
+export function gameIconSrc(weapon: string): string | null {
+  return weaponIconSrc(weapon) ?? vehicleCauseIconSrc(weapon);
+}
+
 async function main(): Promise<void> {
   const options = parseArguments(process.argv.slice(2));
   const patterns = parseNoIconPatterns(readFileSync(DOCUMENT_PATH, 'utf8'));
@@ -363,7 +391,7 @@ async function main(): Promise<void> {
   }
   console.log(
     formatCoverageReport(
-      buildCoverageReport(rows, patterns, weaponIconSrc, options.top, weaponFamily),
+      buildCoverageReport(rows, patterns, gameIconSrc, options.top, weaponFamily),
     ),
   );
 }

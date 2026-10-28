@@ -222,7 +222,15 @@ def main(vehicles_path, turrets_path, output_path, migration_path):
     body = '\n'.join(lines).rstrip('\n')
     header = HEADER % (len(rows), len(table), len(turret_classes), len(turrets))
     unpaired_lines = ''.join(f"  '{c}',\n" for c in sorted(unpaired))
-    open(output_path, 'w', encoding='utf-8').write(header + body + '\n};\n' + UNPAIRED_HEADER + unpaired_lines + '];\n')
+    ui_data = {r['blueprint_class']: r['static_ui_data'] for r in rows if r['static_ui_data'] and r['blueprint_class'] in table}
+    for turret_class, (_, hull) in turrets.items():
+        if hull in ui_data:
+            ui_data[turret_class] = ui_data[hull]
+    ui_data_lines = ''.join(f"  {ts_key(c)}: '{d}',\n" for c, d in sorted(ui_data.items()))
+    open(output_path, 'w', encoding='utf-8').write(
+        header + body + '\n};\n' + UNPAIRED_HEADER + unpaired_lines + '];\n'
+        + UI_DATA_HEADER % len(ui_data) + ui_data_lines + '};\n'
+    )
 
     values = ',\n'.join(
         f'  ({sql_text(i)}, {sql_text(n)}, {sql_text(n)}, {sql_text(c)})'
@@ -249,6 +257,16 @@ HEADER = """/**
  * `0170_vehicle_catalog_client_vehicles`, which the same script writes.
  */
 export const VEHICLE_BLUEPRINT_CATALOG_IDS: Readonly<Record<string, string>> = {
+"""
+
+UI_DATA_HEADER = """
+/**
+ * Vehicle blueprint class of {@link VEHICLE_BLUEPRINT_CATALOG_IDS} (and turret pawn class, through its
+ * hull) to the `StaticUIData` asset the blueprint names in the client build (%d classes): the data asset whose `MapIcon` is the symbol the game
+ * draws for that vehicle on the map. The web UI shows that symbol when a vehicle itself is the cause of a
+ * kill (a roadkill, a crash); docs/components/web/game-assets.md ("Matching rules", `vehicleCauseIconSrc`).
+ */
+export const VEHICLE_BLUEPRINT_UI_DATA: Readonly<Record<string, string>> = {
 """
 
 UNPAIRED_HEADER = """

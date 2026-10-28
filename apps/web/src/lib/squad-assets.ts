@@ -2,12 +2,14 @@ import {
   BLUEPRINT_PREFIX,
   GENERATED_CLASS_SUFFIX,
   INSTANCE_SUFFIX,
+  VEHICLE_BLUEPRINT_UI_DATA,
 } from '@squad/shared-config/vehicle-catalog';
 import {
   MAP_ALIASES,
   MAP_IMAGES,
   VEHICLE_ASSET_ICONS,
   VEHICLE_CLASS_ICONS,
+  VEHICLE_UI_DATA_ICONS,
   WEAPON_ALIASES,
   WEAPON_ICONS,
 } from './asset-manifest';
@@ -77,6 +79,12 @@ const VEHICLE_ASSET_INDEX = new Map(
   Object.entries(VEHICLE_ASSET_ICONS).map(([assetId, icon]) => [assetKey(assetId), icon]),
 );
 const VEHICLE_CLASS_INDEX = new Map(Object.entries(VEHICLE_CLASS_ICONS));
+const VEHICLE_BLUEPRINT_INDEX = new Map(
+  Object.entries(VEHICLE_BLUEPRINT_UI_DATA).flatMap(([blueprint, uiData]) => {
+    const icon = VEHICLE_UI_DATA_ICONS[uiData];
+    return icon ? [[assetKey(blueprint), icon] as const] : [];
+  }),
+);
 
 /**
  * Icon of a weapon, projectile, grenade or deployable.
@@ -88,6 +96,21 @@ export function weaponIconSrc(weapon: string | null | undefined): string | null 
   if (!weapon) return null;
   const slug = WEAPON_INDEX.get(assetKey(weapon));
   return slug ? `/weapons/${slug}.webp` : null;
+}
+
+/**
+ * Map symbol of a vehicle blueprint that is itself the cause of a kill (a roadkill, a crash,
+ * the body of a helicopter): the `MapIcon` of the `StaticUIData` the blueprint names in the
+ * client build. Only an exact blueprint (or turret) class of the build matches, so a weapon
+ * class never gets a vehicle symbol.
+ *
+ * @param cause - the engine class of a combat log row (`BP_BTR82A_RUS`, `BP_MI8_AFU_C_2147480000`)
+ * @returns the URL of the symbol, or `null` when the class is not a vehicle of the build
+ */
+export function vehicleCauseIconSrc(cause: string | null | undefined): string | null {
+  if (!cause) return null;
+  const slug = VEHICLE_BLUEPRINT_INDEX.get(assetKey(cause));
+  return slug ? `/vehicles/${slug}.webp` : null;
 }
 
 /**

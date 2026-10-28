@@ -14,12 +14,19 @@ const FAMILY_LABEL_RU: Record<WeaponFamily, string> = {
   grenade: 'Общий значок: граната',
   artillery: 'Общий значок: миномёт или артиллерия',
   'vehicle-gun': 'Общий значок: оружие техники',
+  melee: 'Общий значок: нож или штык',
+  bullet: 'Пуля: из какого оружия, по логу не определить',
+  bleedout: 'Кровотечение: ранение в логе не найдено',
+  wreck: 'Взрыв или пожар техники',
+  obstacle: 'Заграждение',
+  fire: 'Огонь',
 };
 
 /**
  * Original silhouettes on a 64x32 canvas (the 2:1 shape of the weapon icons),
  * drawn for this project as flat shapes: no part of them is taken from the game
- * or from the icon archive.
+ * or from the icon archive. The cause glyphs (bleed-out, bullet, wreck, obstacle,
+ * fire) stand for what the log names instead of a weapon.
  */
 const FAMILY_SHAPES: Record<WeaponFamily, ReactNode> = {
   rifle: (
@@ -104,6 +111,37 @@ const FAMILY_SHAPES: Record<WeaponFamily, ReactNode> = {
       <circle cx="29" cy="12" r="3" />
     </>
   ),
+  melee: (
+    <>
+      <rect x="4" y="13" width="14" height="6" rx="2" />
+      <rect x="18" y="9" width="3" height="14" rx="1" />
+      <path d="M21 12.5h31c6 0 9 2 10 3.5-1 1.5-4 3.5-10 3.5H21z" />
+    </>
+  ),
+  bullet: (
+    <>
+      <rect x="12" y="10" width="3" height="12" />
+      <rect x="15" y="11" width="25" height="10" />
+      <path d="M40 11h8c8 0 12 3 13 5-1 2-5 5-13 5h-8z" />
+    </>
+  ),
+  bleedout: <path d="M32 2c-4 6-11 13-11 19a11 11 0 0 0 22 0c0-6-7-13-11-19z" />,
+  wreck: (
+    <path d="M32 1l4 9 9-5-3 9 10 1-8 6 8 7-10-1 1 9-7-6-4 9-4-9-7 6 1-9-10 1 8-7-8-6 10-1-3-9 9 5z" />
+  ),
+  obstacle: (
+    <>
+      <rect x="6" y="6" width="3" height="24" />
+      <rect x="55" y="6" width="3" height="24" />
+      <path
+        d="M9 11l6 4 6-4 6 4 6-4 6 4 6-4 6 4 4-3M9 22l6 4 6-4 6 4 6-4 6 4 6-4 6 4 4-3"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+      />
+    </>
+  ),
+  fire: <path d="M32 2c2 7 11 11 11 20a11 9 0 0 1-22 0c0-5 3-8 5-10 0 4 2 6 4 6-1-6 0-11 2-16z" />,
 };
 
 /**
