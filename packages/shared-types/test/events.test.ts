@@ -14,7 +14,6 @@ import {
   type PlayerConnectedPayload,
   playerConnectedPayload,
   playerDisconnectedPayload,
-  playerReportPayload,
   rconPlayersPolledPayload,
   seedingTransitionPayload,
   serverLifecyclePayload,
@@ -222,6 +221,14 @@ describe('moderation action payload schema', () => {
     );
   });
 
+  it('moderation payload validates without report_id and still accepts a legacy null', () => {
+    const { report_id: _removed, ...withoutKey } = payload;
+    expect(moderationActionPayload.safeParse(withoutKey).success).toBe(true);
+    expect(moderationActionPayload.safeParse({ ...withoutKey, report_id: null }).success).toBe(
+      true,
+    );
+  });
+
   it('allows EOS-only targets and action-specific nullable fields', () => {
     expect(
       moderationActionPayload.safeParse({
@@ -231,23 +238,6 @@ describe('moderation action payload schema', () => {
         eos_id: 'eos-player-one',
         duration: null,
         report_id: null,
-      }).success,
-    ).toBe(true);
-  });
-});
-
-describe('player report payload schema', () => {
-  it('accepts the event written by the in-game report pipeline', () => {
-    expect(
-      playerReportPayload.safeParse({
-        report_id: '01903f7d-6a15-7c81-aa91-1e4fa9f9b7c6',
-        reporter_player_id: null,
-        reporter_name: 'Reporter',
-        target_player_id: null,
-        target_raw: 'UnknownPlayer',
-        body: 'Team killing',
-        channel: 'ChatAll',
-        source: 'ingame',
       }).success,
     ).toBe(true);
   });

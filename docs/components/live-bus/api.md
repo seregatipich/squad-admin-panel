@@ -39,7 +39,7 @@ Every frame, live or replayed, first passes `canReceiveLiveEvent` (`lib/live-eve
 
 | Event types | Required permission |
 |---|---|
-| `note.*`, `report.*`, `mark.changed`, `mark_type.changed` | `player:view` |
+| `note.*`, `mark.changed`, `mark_type.changed` | `player:view` |
 | `chat.message` | `events:view` |
 | `externalban.matched` | `ban_source:view` |
 | `alert.triggered` | `trigger:view` |

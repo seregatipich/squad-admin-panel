@@ -36,8 +36,6 @@ const EXPECTED_GATES: Array<[LiveEvent['type'], PermissionKey]> = [
   ['note.created', 'player:view'],
   ['note.updated', 'player:view'],
   ['note.deleted', 'player:view'],
-  ['report.created', 'player:view'],
-  ['report.updated', 'player:view'],
   ['mark.changed', 'player:view'],
   ['mark_type.changed', 'player:view'],
   ['chat.message', 'events:view'],
@@ -176,7 +174,7 @@ describe('redactLiveEventForViewer', () => {
   });
 
   it('leaves every other event type untouched', () => {
-    const report = frame('report.created', { steam_id64: STEAM });
-    expect(redactLiveEventForViewer(report, viewer(['events:view']))).toBe(report);
+    const note = frame('note.created', { steam_id64: STEAM });
+    expect(redactLiveEventForViewer(note, viewer(['events:view']))).toBe(note);
   });
 });

@@ -10,7 +10,7 @@ import liveRoutes from '../src/routes/live.js';
 /**
  * `/api/v1/ws/live` forwards a frame only to a socket holding the permission
  * the REST route serving the same data requires: `server:view` alone (the
- * route's own requirement) no longer receives notes, reports, marks,
+ * route's own requirement) no longer receives notes, marks,
  * chat or rule alerts, live or replayed.
  */
 let app: ReturnType<typeof Fastify>;
@@ -28,22 +28,6 @@ const note = {
   created_at: TS,
   updated_at: null,
   edited: false,
-};
-
-const report = {
-  id: '019dbac8-ceb0-77ab-859b-bfa9a2826604',
-  server_id: SERVER_ID,
-  reporter_player_id: null,
-  target_player_id: PLAYER_ID,
-  target_raw: null,
-  body: 'report body',
-  source: 'ui' as const,
-  status: 'pending' as const,
-  handler_player_id: null,
-  resolution_note: null,
-  created_at: TS,
-  claimed_at: null,
-  resolved_at: null,
 };
 
 function chat(id: string): LiveEvent {
@@ -79,8 +63,6 @@ const PRIVILEGED: Array<{ permission: string; event: LiveEvent }> = [
     permission: 'player:view',
     event: { type: 'note.deleted', ts: TS, data: { player_id: PLAYER_ID, note_id: note.id } },
   },
-  { permission: 'player:view', event: { type: 'report.created', ts: TS, data: { report } } },
-  { permission: 'player:view', event: { type: 'report.updated', ts: TS, data: { report } } },
   {
     permission: 'player:view',
     event: {
@@ -178,7 +160,7 @@ async function waitFor(pred: () => boolean, timeoutMs = 2000): Promise<void> {
 const typesOf = (sock: Socket) => sock.frames.map((f) => f.type);
 
 describe('/api/v1/ws/live per-event permission gate', () => {
-  it('sends no note, report, mark or alert frame to a server:view-only socket', async () => {
+  it('sends no note, mark or alert frame to a server:view-only socket', async () => {
     const viewOnly = await connect([]);
     const privileged = await connect([...new Set(PRIVILEGED.map((p) => p.permission))]);
 
