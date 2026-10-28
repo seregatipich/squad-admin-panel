@@ -66,11 +66,6 @@ const PLAYER_READS: Probe[] = [
     url: (id) => `/api/v1/players/${id}/compare-online?other=${randomUUID()}`,
   },
   { name: 'coplay', method: 'GET', url: (id) => `/api/v1/players/${id}/coplay` },
-  {
-    name: 'ban-alt-warning',
-    method: 'GET',
-    url: (id) => `/api/v1/players/${id}/ban-alt-warning`,
-  },
 ];
 
 const COMBAT_READS: Probe[] = [

@@ -1,4 +1,4 @@
-import { matches, players, servers } from '@squad/db/schema';
+import { matches, moderationActions, players, servers } from '@squad/db/schema';
 import { squadCrownsKey } from '@squad/shared-types';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -231,6 +231,55 @@ describeIfDb('GET /api/v1/servers/:id/roster', () => {
 
     const stranger = body.players[2];
     expect(stranger?.player_id).toBeNull();
+  });
+
+  it('counts the unreverted moderation actions of a rostered player as violation_count', async () => {
+    const cookie = await loginAsOwner(h);
+    const eosId = 'dddd0123456789abcdef0123456789ab';
+    const [offender] = await h.db
+      .insert(players)
+      .values({
+        steamId64: null,
+        eosId,
+        canonicalName: 'Offender',
+        canonicalNameNormalized: 'offender',
+      })
+      .returning({ id: players.id });
+    await h.db.insert(moderationActions).values({
+      playerId: offender?.id as string,
+      actionType: 'warn',
+      authorSystemLabel: 'server-roster-test',
+    });
+    const serverId = uuidv7();
+    await h.redis.set(
+      `rcon:roster:${serverId}`,
+      JSON.stringify({
+        server_id: serverId,
+        polled_at: '2026-07-05T10:00:00.000Z',
+        players: [
+          {
+            rcon_id: 0,
+            eos_id: eosId,
+            steam_id64: null,
+            name: 'Offender',
+            team_id: 1,
+            squad_id: null,
+            is_leader: false,
+            role: 'USA_Rifleman_01',
+            first_seen_at: '2026-07-05T09:45:00.000Z',
+          },
+        ],
+      }),
+    );
+
+    const resp = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/servers/${serverId}/roster`,
+      headers: { cookie },
+    });
+    expect(resp.statusCode).toBe(200);
+    const body = resp.json<{ players: Array<{ violation_count?: number }> }>();
+    expect(body.players[0]?.violation_count).toBe(1);
   });
 
   it('attaches the creator crown from rcon:squad-crowns to the matching player', async () => {

@@ -15,10 +15,9 @@ import { loadModerationBanStates } from './moderation-ban-state.js';
 import { uuidArrayParam } from './sql-params.js';
 
 /**
- * Candidate scoring shared by `GET /api/v1/players/:playerId/alt-candidates` and
- * the pre-ban warning (`ban-alt-warning.ts`), so both read the same signals and
- * settings without an in-process HTTP round-trip. The route's JSDoc documents
- * the signals, the ban convention and the `link` annotation.
+ * Candidate scoring for `GET /api/v1/players/:playerId/alt-candidates`, read
+ * in-process without an HTTP round-trip. The route's JSDoc documents the
+ * signals, the ban convention and the `link` annotation.
  */
 
 /** Caps `matches[]` per candidate (smallest time-delta first) to bound response size for CGNAT-heavy targets. */
