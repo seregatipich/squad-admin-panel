@@ -29,7 +29,6 @@ const BARE_ROLE: RoleGrantDefinition = {
   canManageIntegrations: false,
   canManageClans: false,
   canManageMedia: false,
-  canHandleReports: false,
   combatView: false,
   canManageInfrastructure: false,
   squadPermissions: [],

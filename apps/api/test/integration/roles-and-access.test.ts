@@ -313,7 +313,6 @@ describeIfDb('flag dependency — panel_access=false ⇒ flags off', () => {
     'can_manage_ban_sources',
     'can_manage_integrations',
     'can_manage_clans',
-    'can_handle_reports',
     'can_manage_infrastructure',
   ])('rejects creating a role with panel_access=false but %s=true', async (flag) => {
     const name = `dep-${flag}-${Date.now()}`;
