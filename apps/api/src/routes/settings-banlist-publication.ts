@@ -43,8 +43,8 @@ function serialize(row: BanlistPublicationSettingsRow | null): BanlistPublicatio
  * whether `GET /api/v1/public/banlist` serves anything at all, and whether it
  * includes temporary bans (`all_active`) or only permanent ones
  * (`permanent_only`). Both read and write require `can_manage_ban_sources`,
- * since knowing whether federation is enabled is itself sensitive. Mirrors
- * `settings-clan-guard.ts`'s singleton-row pattern.
+ * since knowing whether federation is enabled is itself sensitive. Stores a
+ * singleton row (id 1) with insert-or-update on write.
  */
 const settingsBanlistPublicationRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();

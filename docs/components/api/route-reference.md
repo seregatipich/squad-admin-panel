@@ -763,13 +763,6 @@ audit hook writes after a mutating request.
 | DELETE | `/api/v1/settings/chat-flag-rules/:id` | role flag `canEditRoles` | `chat_flag_rule.delete` on `chat_flag_rule` |
 | POST | `/api/v1/settings/chat-flag-rules/reindex` | role flag `canEditRoles` | `chat_flag_rule.reindex` on `chat_flag_rule` |
 
-## settings-clan-guard
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/settings/clan-guard` | role flag `panelAccess` | — |
-| PATCH | `/api/v1/settings/clan-guard` | role flag `canManageClans` | `clan_guard.settings.update` on `clan_guard_settings` |
-
 ## settings-role-expiry
 
 | Method | Path | Access | Audit |

@@ -316,7 +316,6 @@ describe('audit plugin', () => {
     await h.app.inject({ method: 'GET', url: '/api/v1/me', headers: { cookie } });
     await h.app.inject({ method: 'GET', url: '/api/v1/host/info', headers: { cookie } });
     await h.app.inject({ method: 'GET', url: '/api/v1/host/metrics', headers: { cookie } });
-    await h.app.inject({ method: 'GET', url: '/api/v1/settings/clan-guard', headers: { cookie } });
     await flushAuditHook(cookie);
     const after = withoutSentinel(await h.db.select().from(auditLog));
     expect(after.length).toBe(before.length);
