@@ -7016,7 +7016,9 @@
         "commands": [],
         "outputs": []
       },
-      "notes": []
+      "notes": [
+        "T10.2 scope from the T10.1 review: routes/banned-ips.ts POST/PATCH/DELETE and routes/banned-names.ts POST/PATCH/DELETE check only Squad ban; an explicit-mode role with Squad ban but no mod:ban_temp can create kick-enforced rule bans — require mod:ban_temp (via requiredModerationPermission with banSubject nick/ip) together with the one-upsertRule unification"
+      ]
     },
     {
       "id": "T10.1",
