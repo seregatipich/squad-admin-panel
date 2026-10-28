@@ -262,7 +262,7 @@ function PlayerCard({
   const activeBan = pickActiveBan(activeBanRead.data?.actions, serverId);
   const activeMarks = marks.filter((m) => m.active);
   const showUnban = canUnban && activeBan !== null;
-  const canBanNick = panelPermissions.includes('mod:ban_temp');
+  const canBanNick = panelPermissions.includes('mod:ban_perm');
   // Действие уходит с командой и отрядом, показанными на карточке; API откажет, если ростер уже другой.
   const teamId = player.team_id;
   const squadId = player.squad_id;

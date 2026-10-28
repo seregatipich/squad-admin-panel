@@ -314,6 +314,11 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
       if (!actor.permissions.permissions.has(required)) {
         return reply.code(403).send({ error: 'forbidden', required });
       }
+      // An API token keeps its `mod:*` key but loses the Squad permission it is derived from.
+      const requiredSquad = actionType === 'ban' ? 'ban' : 'kick';
+      if (!actor.permissions.squadPermissions.has(requiredSquad)) {
+        return reply.code(403).send({ error: 'forbidden', required: requiredSquad });
+      }
 
       const [server] = await app.db
         .select({ id: servers.id })

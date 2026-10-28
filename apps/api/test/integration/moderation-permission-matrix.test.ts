@@ -414,4 +414,54 @@ describeIfDb('moderation routes require the mod:* key of the action', () => {
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
     expect(await ledgerCount()).toBe(before);
   });
+
+  it('refuses a bulk temporary ban to a mod:ban_temp token because the token carries no Squad ban', async () => {
+    const roleId = uuidv7();
+    await h.db.insert(roles).values({
+      id: roleId,
+      name: `PermMatrixBulkToken-${roleId}`,
+      color: '#3366AA',
+      panelAccess: true,
+    });
+    await h.db.insert(roleSquadPermissions).values({ roleId, squadPermissionKey: 'ban' });
+    const [actor] = await h.db
+      .insert(players)
+      .values({
+        steamId64: nextActorSteam++,
+        canonicalName: `PermMatrixBulkTokenActor${roleId.slice(-6)}`,
+        canonicalNameNormalized: `permmatrixbulktokenactor${roleId.slice(-6)}`,
+        roleId,
+      })
+      .returning({ id: players.id });
+    if (!actor) throw new Error('actor missing');
+    const minted = mintApiToken();
+    await h.db.insert(playerApiTokens).values({
+      id: minted.id,
+      playerId: actor.id,
+      name: `perm-matrix-bulk-${minted.id}`,
+      tokenHash: minted.tokenHash,
+      scopes: ['mod:ban_temp'],
+    });
+    invalidateAllPermissionCaches();
+    const before = await ledgerCount();
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/api/v1/moderation-actions/bulk',
+      headers: { authorization: `Bearer ${minted.plaintext}`, 'content-type': 'application/json' },
+      payload: JSON.stringify({
+        server_id: serverId,
+        action_type: 'ban',
+        player_ids: [targetId],
+        reason: 'x',
+        ban_length: '1d',
+        confirm_bulk: true,
+      }),
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: 'forbidden', required: 'ban' });
+    expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
+    expect(await ledgerCount()).toBe(before);
+  });
 });
