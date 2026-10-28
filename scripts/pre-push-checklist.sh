@@ -38,8 +38,9 @@
 #      the test files the diff touches run against the database, and a change
 #      anywhere in apps/api also runs the service-free half of the suite in full
 #      (`pnpm --filter @squad/api test:unit`).
-#   6. pnpm test:scripts, only when scripts/, infrastructure/ or .github/ changed (it needs the
-#      database and Redis too).
+#   6. pnpm test:scripts when scripts/, infrastructure/ or .github/ changed (it needs the
+#      database and Redis too); for any other non-empty diff only the three suites
+#      that guard the whole tree (env-docs, images, toolchain), which need no database.
 #
 # Only a push that updates `dev` is gated. A work-branch push deploys nothing
 # and the same diff is checked in full when it reaches dev; a master push is the
@@ -376,7 +377,15 @@ run_changed() {
   fi
 
   if [ "$scripts_changed" = 0 ]; then
-    skip_step "operations and verification script tests" "scripts/, infrastructure/ and .github/ unchanged"
+    # The full suite is not worth a database for a diff outside scripts/,
+    # infrastructure/ and .github/, but three of its suites read the whole tree
+    # (undocumented process.env reads, undeclared runtime imports, workspace
+    # policy), and the stand deploy runs no tests: without them such a change
+    # first fails in master ci. They need no database.
+    if [ -n "$changed_files" ]; then
+      run_step "tree-wide script guards" pnpm exec tsx --test \
+        scripts/env-docs.test.ts scripts/images.test.ts scripts/toolchain.test.ts
+    fi
   elif [ "$db_ready" = 1 ]; then
     run_step "operations and verification script tests" pnpm test:scripts
   else
