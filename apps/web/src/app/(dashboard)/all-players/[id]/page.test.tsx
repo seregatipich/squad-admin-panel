@@ -310,6 +310,21 @@ describe('player profile page', () => {
     expect(screen.getByRole('button', { name: 'Получить ссылку для загрузки' })).toBeTruthy();
   });
 
+  // Three days for five axis slots used to place the same day under several slots.
+  it('labels each day of a short presence series once', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    stubFetch();
+    await renderPage();
+    expect(await screen.findAllByText('01.10')).toHaveLength(1);
+    expect(screen.getAllByText('02.10')).toHaveLength(1);
+    expect(screen.getAllByText('03.10')).toHaveLength(1);
+    const keyWarnings = consoleError.mock.calls.filter((call) =>
+      String(call[0]).includes('same key'),
+    );
+    consoleError.mockRestore();
+    expect(keyWarnings).toEqual([]);
+  });
+
   it('refuses a route id that is not a UUID without calling the API', async () => {
     const fetchMock = stubFetch();
     await renderPage('not-a-uuid');
