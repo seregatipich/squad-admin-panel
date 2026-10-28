@@ -861,8 +861,8 @@ describe('verify-task.ts CLI', () => {
         `#!/usr/bin/env bash\nprintf '${name}' >> "${log}"\nfor a in "$@"; do printf '|%s' "$a" >> "${log}"; done\nprintf '\\n' >> "${log}"\n${body}\n`,
         { mode: 0o755 },
       );
-    // pid 2147483646 is above any pid_max, so its pair belongs to a run that no longer exists.
-    const orphans = ['pg-verify-2147483646-0a1b2c-wt', 'rd-verify-2147483646-0a1b2c-wt'];
+    // pid 9999999 is above Linux's PID_MAX_LIMIT (4194304), so its pair belongs to a run that is gone.
+    const orphans = ['pg-verify-9999999-0a1b2c-wt', 'rd-verify-9999999-0a1b2c-wt'];
     const live = `pg-verify-${process.pid}-0a1b2c-wt`;
     const listing = [...orphans, live, 'pg-prepush-wt'].join('\\n');
     shim(
