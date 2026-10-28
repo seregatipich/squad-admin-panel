@@ -165,12 +165,37 @@ function removeContainers(names: readonly string[]): void {
   if (names.length > 0) spawnSync('docker', ['rm', '-f', ...names], { stdio: 'ignore' });
 }
 
+/** Whether a process with this pid exists (`EPERM`: it exists but belongs to another user). */
+function processExists(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/**
+ * Removes the pairs of verify runs that were killed before their `finally` (signal, wrapper
+ * timeout): the gates run in `spawnSync`, so no signal handler could clean up, and their names
+ * carry the pid of a process that no longer exists.
+ */
+function removeOrphanedPairs(): void {
+  const listed = spawnSync('docker', ['ps', '-a', '--format', '{{.Names}}'], { encoding: 'utf8' });
+  const orphans = (listed.stdout ?? '').split('\n').filter((name) => {
+    const pid = /^(?:pg|rd)-verify-(\d+)-[0-9a-f]{6}-/.exec(name)?.[1];
+    return pid !== undefined && !processExists(Number(pid));
+  });
+  removeContainers(orphans);
+}
+
 /**
  * CLI entry; returns the exit status. Gates 4, 5 and 9 run DB-backed tests, so a run without
  * `DATABASE_URL` first gets the capped throwaway Postgres and Redis of
- * `scripts/throwaway-test-db.sh` under the prefix `verify-<pid>`, removed when the gates are done;
- * the pid keeps two runs on one worktree apart (D-016). Exit 1, with the script's stderr, when
- * they cannot be set up.
+ * `scripts/throwaway-test-db.sh` under the prefix `verify-<pid>-<6 hex>`, removed when the gates
+ * are done; the prefix keeps two runs on one worktree apart (D-016), even across PID namespaces,
+ * and a pair whose pid is gone is removed first. Exit 1, with the script's stderr, when they
+ * cannot be set up.
  */
 function main(argv: string[], cwd = process.cwd()): number {
   const { values, positionals } = parseArgs({
@@ -188,9 +213,11 @@ function main(argv: string[], cwd = process.cwd()): number {
   const task = loadTask(values.tasks, taskId);
   let containers: string[] = [];
   if (!process.env.DATABASE_URL) {
+    removeOrphanedPairs();
+    const prefix = `verify-${process.pid}-${randomBytes(3).toString('hex')}`;
     const script = spawnSync(
       'bash',
-      [path.join(TOOL_ROOT, 'scripts/throwaway-test-db.sh'), `verify-${process.pid}`],
+      [path.join(TOOL_ROOT, 'scripts/throwaway-test-db.sh'), prefix],
       { cwd, encoding: 'utf8' },
     );
     containers = (/provisioning throwaway (\S+) and (\S+)/.exec(script.stderr) ?? []).slice(1);

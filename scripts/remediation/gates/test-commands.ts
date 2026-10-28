@@ -77,11 +77,11 @@ export function testCommand(
 const VITEST_SUMMARY = /\bTest Files\s+\d+/;
 
 /**
- * Whether a Vitest run ended unfinished: exit 0 without the summary. When something Vitest's main
- * process awaits never settles and nothing else keeps the event loop alive, Node exits 0 before
- * the summary is printed (D-013), so the run measured nothing and must not count as a pass. The
- * output is matched without colour codes; other runners (`tsx --test`, `go test`) are never
- * unfinished in this sense.
+ * Whether a Vitest run exited 0 without its summary, so it measured nothing and must not count as
+ * a pass: either something its main process awaits never settled and Node exited before the
+ * summary (D-013), or, under `passWithNoTests` (apps/web), the file was not collected ("No test
+ * files found"). The output is matched without colour codes; other runners (`tsx --test`,
+ * `go test`) never match.
  */
 export function vitestRunUnfinished(argv: readonly string[], result: CommandResult): boolean {
   return (

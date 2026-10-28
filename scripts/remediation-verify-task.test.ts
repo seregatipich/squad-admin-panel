@@ -288,7 +288,10 @@ describe('gate 4: fail before, pass after', () => {
     assert.equal(result.status, 'fail', JSON.stringify(result.details));
     const [verdict] = result.details?.tests as Array<{ reason: string; head: { status: number } }>;
     assert.equal(verdict?.head.status, 0);
-    assert.equal(verdict?.reason, 'a run exited 0 without a Vitest summary (unfinished)');
+    assert.equal(
+      verdict?.reason,
+      'a run exited 0 without a Vitest summary (unfinished, or the file was not collected)',
+    );
   });
 });
 
@@ -331,7 +334,11 @@ test('counted', () => {
     );
     assert.equal(stalled.status, 'fail');
     assert.deepEqual(stalled.details?.failures, [
-      { file: 'packages/demo/test/stall.test.ts', run: 1, reason: 'did not finish on run 1 of 3' },
+      {
+        file: 'packages/demo/test/stall.test.ts',
+        run: 1,
+        reason: 'exited 0 without a Vitest summary on run 1 of 3',
+      },
     ]);
     const finished = check(flakeGate, fixture({}, demo, linkVitest));
     assert.equal(finished.status, 'pass', JSON.stringify(finished.details));
@@ -842,7 +849,7 @@ describe('verify-task.ts CLI', () => {
     assert.match(readFileSync(log, 'utf8'), /docker\|run\|.*pg-verify-/);
   });
 
-  it('names the throwaway pair after its own pid and removes it after the gates (D-016)', () => {
+  it('removes pairs of killed runs, names its own pair after its pid and removes it after the gates (D-016)', () => {
     ensureGitleaks();
     const root = fixture({}, { 'docs/note.md': '# note\n' });
     const shims = path.join(temporaryDirectory(), 'bin');
@@ -854,7 +861,14 @@ describe('verify-task.ts CLI', () => {
         `#!/usr/bin/env bash\nprintf '${name}' >> "${log}"\nfor a in "$@"; do printf '|%s' "$a" >> "${log}"; done\nprintf '\\n' >> "${log}"\n${body}\n`,
         { mode: 0o755 },
       );
-    shim('docker', 'case "$1" in start) exit 1 ;; port) echo 127.0.0.1:55432 ;; esac\nexit 0');
+    // pid 2147483646 is above any pid_max, so its pair belongs to a run that no longer exists.
+    const orphans = ['pg-verify-2147483646-0a1b2c-wt', 'rd-verify-2147483646-0a1b2c-wt'];
+    const live = `pg-verify-${process.pid}-0a1b2c-wt`;
+    const listing = [...orphans, live, 'pg-prepush-wt'].join('\\n');
+    shim(
+      'docker',
+      `case "$1" in start) exit 1 ;; port) echo 127.0.0.1:55432 ;; ps) [ "$2" = -a ] && printf '${listing}\\n' ;; esac\nexit 0`,
+    );
     shim('pnpm', 'exit 0');
     const { DATABASE_URL: _unset, ...rest } = cleanEnv;
     const env = { ...rest, PATH: `${shims}${path.delimiter}${process.env.PATH}` };
@@ -866,10 +880,17 @@ describe('verify-task.ts CLI', () => {
       timeout: 120_000,
     });
     const commands = readFileSync(log, 'utf8').trim().split('\n');
-    const pg = /^docker\|run\|-d\|--name\|(pg-verify-\d+-[^|]+)\|/m.exec(commands.join('\n'))?.[1];
+    const pg = /^docker\|run\|-d\|--name\|(pg-verify-\d+-[0-9a-f]{6}-[^|]+)\|/m.exec(
+      commands.join('\n'),
+    )?.[1];
     assert.ok(pg, commands.join('\n'));
     const rd = pg.replace(/^pg-/, 'rd-');
     assert.equal(commands.at(-1), `docker|rm|-f|${pg}|${rd}`);
+    const removals = commands.filter((command) => command.startsWith('docker|rm|-f|'));
+    assert.equal(removals[0], `docker|rm|-f|${orphans.join('|')}`);
+    assert.ok(
+      !commands.some((command) => command.includes(live) && command.startsWith('docker|rm')),
+    );
   });
 
   it('exits 1 when a gate fails and 2 on an unknown task or a dirty tree', () => {
