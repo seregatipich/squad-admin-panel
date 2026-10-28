@@ -193,6 +193,26 @@ describe('PlayerActionCard — шапка и вкладки', () => {
     expect(tile).not.toHaveTextContent('12.00');
   });
 
+  it('показывает счётчик нарушений, когда они есть', async () => {
+    stubCardApi();
+    await renderCard(ALL_PERMISSIONS, false, {
+      canSquadActions: false,
+      onSquadAction: () => {},
+      player: { ...PLAYER, violation_count: 2 },
+    });
+    expect(screen.getByText('Нарушений: 2')).toBeInTheDocument();
+  });
+
+  it('не показывает «Нарушений», когда их нет', async () => {
+    stubCardApi();
+    await renderCard(ALL_PERMISSIONS, false, {
+      canSquadActions: false,
+      onSquadAction: () => {},
+      player: { ...PLAYER, violation_count: 0 },
+    });
+    expect(screen.queryByText(/Нарушений/)).not.toBeInTheDocument();
+  });
+
   it('пустой EOS показывает прочерком', async () => {
     stubCardApi();
     render(
