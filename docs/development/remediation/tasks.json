@@ -1911,11 +1911,11 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "merged",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
+        "merge_sha": "35d161e64",
         "ci_run": null,
         "verify": {
           "taskId": "H09.7",
@@ -7771,6 +7771,49 @@
       "notes": [
         "budget: one rule moved into a new lib module and called from three routes (single, bulk, local-ban) per the T10 plan item; the ratchet required the helper module",
         "budget: 70 measured lines (23 moved, counted once) for one permission rule shared by the single, bulk and local-ban routes; raised from 60 by the orchestrator after verify 2026-10-28"
+      ]
+    },
+    {
+      "id": "T10.2",
+      "title": "Banned-ips and banned-names routes require mod:ban_perm; one rule upsert; a maximum temporary ban length (#292)",
+      "stage": "C",
+      "parent": "T10",
+      "depends_on": ["T10.1"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/api/src/routes/banned-ips.ts",
+        "apps/api/src/routes/banned-names.ts",
+        "apps/api/src/routes/moderation-bulk.ts",
+        "apps/api/src/lib/moderation-permission.ts",
+        "apps/api/src/lib/banned-rules.ts",
+        "packages/shared-config/src/ban-length.ts",
+        "packages/shared-config/test/**",
+        "apps/api/test/**",
+        "docs/components/api/api.md"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 60,
+        "files": 4
+      },
+      "sources": ["#292"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "T10.1 review 2026-10-28: banned-ips.ts and banned-names.ts write never-expiring rules gated only by Squad ban; a ban_length such as 99999y counts as temporary and passes with mod:ban_temp"
       ]
     },
     {
