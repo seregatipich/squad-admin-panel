@@ -7813,7 +7813,8 @@
         "outputs": []
       },
       "notes": [
-        "T10.1 review 2026-10-28: banned-ips.ts and banned-names.ts write never-expiring rules gated only by Squad ban; a ban_length such as 99999y counts as temporary and passes with mod:ban_temp"
+        "T10.1 review 2026-10-28: banned-ips.ts and banned-names.ts write never-expiring rules gated only by Squad ban; a ban_length such as 99999y counts as temporary and passes with mod:ban_temp",
+        "budget: two routes, the shared rule upsert and the ban-length cap in shared-config: four production files"
       ]
     },
     {
