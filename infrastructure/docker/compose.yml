@@ -109,11 +109,6 @@ services:
     extends: { file: compose.base.yml, service: worker-metrics-sampler }
     build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile, args: { WORKER: metrics-sampler } }
 
-  worker-clan-guard:
-    extends: { file: compose.base.yml, service: worker-clan-guard }
-    build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile, args: { WORKER: clan-guard } }
-    depends_on: *migrated
-
   worker-automation:
     extends: { file: compose.base.yml, service: worker-automation }
     build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile, args: { WORKER: automation } }

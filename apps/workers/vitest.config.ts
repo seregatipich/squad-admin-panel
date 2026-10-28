@@ -102,7 +102,6 @@ export default defineConfig({
         maxWorkers,
         setupFiles: [LOAD_ENV, REDIS_PER_WORKER],
       }),
-      cloneDbWorker('clan-guard'),
       // The integration files share one database: a tick enqueues a sync for
       // every active server, which races another file deleting its server.
       plainWorker('clan-priority-expirer', { fileParallelism: false }),
