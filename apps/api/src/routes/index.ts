@@ -90,7 +90,6 @@ import serverRoutes from './servers.js';
 import settingsAltDetectionRoutes from './settings-alt-detection.js';
 import settingsBanlistPublicationRoutes from './settings-banlist-publication.js';
 import settingsChatFlagsRoutes from './settings-chat-flags.js';
-import settingsRoleExpiryRoutes from './settings-role-expiry.js';
 import setupRoutes from './setup.js';
 import statisticsRoutes from './statistics.js';
 import suspectsRoutes from './suspects.js';
@@ -156,7 +155,6 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(mediaTimecodesRoutes);
   await app.register(mediaUploadTokensRoutes);
   await app.register(settingsChatFlagsRoutes);
-  await app.register(settingsRoleExpiryRoutes);
   await app.register(settingsAltDetectionRoutes);
   await app.register(settingsBanlistPublicationRoutes);
   await app.register(clansRoutes);
