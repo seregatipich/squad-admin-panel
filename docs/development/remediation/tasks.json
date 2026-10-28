@@ -5613,13 +5613,10 @@
         "docs/components/workers/log-ingest/README.md",
         "docs/components/workers/log-ingest/testing.md",
         "docs/components/workers/log-ingest/api.md",
-        "docs/components/web/flows.md",
         "apps/workers/src/log-ingest/index.ts",
-        "packages/shared-types/src/rcon-commands.ts",
-        "apps/web/src/components/VideoWithTimecodes.tsx",
-        "apps/web/src/components/VideoWithTimecodes.test.tsx"
+        "packages/shared-types/src/rcon-commands.ts"
       ],
-      "protected_exceptions": ["apps/web/src/components/VideoWithTimecodes.test.tsx"],
+      "protected_exceptions": [],
       "diff_budget": {
         "lines": 50,
         "files": 3
@@ -5637,6 +5634,44 @@
         "outputs": []
       },
       "notes": ["plan reason: T03.7 review found remaining mentions (section 7.1)"]
+    },
+    {
+      "id": "T03.11",
+      "title": "Restore the player evidence card so stored media stays reachable (#314, D-008)",
+      "stage": "B",
+      "parent": "T03",
+      "depends_on": [],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "apps/web/src/app/(dashboard)/all-players/[id]/EvidenceSection.tsx",
+        "apps/web/src/app/(dashboard)/all-players/[id]/EvidenceSection.test.tsx",
+        "apps/web/src/app/(dashboard)/all-players/[id]/page.tsx",
+        "apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx",
+        "docs/components/web/flows.md",
+        "docs/components/api-tokens/README.md"
+      ],
+      "protected_exceptions": ["apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["#314"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: fixes discovery D-008 via #314"]
     },
     {
       "id": "T03.7",
@@ -9301,7 +9336,7 @@
       "id": "D-008",
       "severity": "medium",
       "where": "apps/api/src/routes/media*.ts, apps/web",
-      "text": "after the reports removal no web page renders stored media or issues upload links (the evidence video card and the request-upload flow lived in the reports UI); the media API (upload tokens, links to player/moderation_action/match, stream, timecodes) and the public upload page remain. Needs a decision: expose media on the player/match pages or retire the media module",
+      "text": "after the reports removal no web page renders stored media or issues upload links (the evidence video card and the request-upload flow lived in the reports UI); the media API (upload tokens, links to player/moderation_action/match, stream, timecodes) and the public upload page remain. Needs a decision: expose media on the player/match pages or retire the media module — filed as #314; fix T03.11",
       "date": "2026-10-28",
       "status": "open"
     }
