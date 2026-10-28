@@ -1,4 +1,4 @@
-import { packageTestConfig } from '../../vitest.shared.js';
+import { packageTestConfig } from '../../.config/vitest.shared.js';
 
 // Bounded worker count keeps parallel database clones within the Postgres
 // connection budget; overridable via VITEST_MAX_FORKS so a memory-constrained

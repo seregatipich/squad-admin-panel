@@ -63,6 +63,6 @@ Design specs and plans do not live in `docs/`: they are removed once the work sh
 
 ## Maintenance rules
 
-`docs/` is part of the source of truth. Every change to code, schema, configuration, or workflow must land with the matching documentation update in the same task. The policy is the "Documentation" rule in [CLAUDE.md](../CLAUDE.md#documentation); new docs are linked from the table of contents above.
+`docs/` is part of the source of truth. Every change to code, schema, configuration, or workflow must land with the matching documentation update in the same task. The policy is the "Documentation" rule in [CLAUDE.md](../.claude/CLAUDE.md#documentation); new docs are linked from the table of contents above.
 
 When code and docs disagree, **the code wins** — but the doc must be updated to match in the same change. Never document behavior that does not exist.

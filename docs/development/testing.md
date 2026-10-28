@@ -64,7 +64,7 @@ Browser flows that need no live stack have Playwright specs against a mocked API
 
 ## Coverage
 
-Every TS package with a `vitest.config.ts` has a `coverage.thresholds` block (floors, not targets; ratchet upward). Except `@squad/web` and `@squad/workers`, they build it with `packageTestConfig(thresholds, overrides)` from the root [`vitest.shared.ts`](../../vitest.shared.ts), which holds the shared defaults (`clearMocks: false`, `exclude`, 10 s timeout, the v8 coverage block); `FULL_COVERAGE` is the 100 % floor of `@squad/shared-config`, `@squad/shared-types`, `@squad/bridge-client` and `@squad/worker-kit`. The Go bridge uses `go test -race`.
+Every TS package with a `vitest.config.ts` has a `coverage.thresholds` block (floors, not targets; ratchet upward). Except `@squad/web` and `@squad/workers`, they build it with `packageTestConfig(thresholds, overrides)` from the shared [`.config/vitest.shared.ts`](../../.config/vitest.shared.ts), which holds the shared defaults (`clearMocks: false`, `exclude`, 10 s timeout, the v8 coverage block); `FULL_COVERAGE` is the 100 % floor of `@squad/shared-config`, `@squad/shared-types`, `@squad/bridge-client` and `@squad/worker-kit`. The Go bridge uses `go test -race`.
 
 ```bash
 DATABASE_URL=<...> pnpm test:cov                                        # all packages
@@ -134,7 +134,7 @@ Every package's `typecheck` is one incremental `tsc -p tsconfig.json` over `src`
 ### Turbo caching
 
 - `build` hashes the package except test files and test-only configs; the same list leaves out `@squad/db`'s `drizzle/` and `drizzle.config.ts` and `@squad/web`'s test setup, so a test-only edit or a new migration does not rebuild dependents.
-- `test`, `test:unit` and `test:integration` hash the package plus the root `vitest.shared.ts`, `packages/db/test/helpers`, `apps/workers/test/_shared` and `packages/db/drizzle`, and depend on `^build`. Only `@squad/workers` also depends on its own `build` (contract tests start `dist/<worker>/index.js`), through its root `"@squad/workers#test"` entry; other suites resolve `@squad/*` to source through the `development` export condition. A package whose tests execute `dist/` needs such an entry too.
+- `test`, `test:unit` and `test:integration` hash the package plus `.config/vitest.shared.ts`, `packages/db/test/helpers`, `apps/workers/test/_shared` and `packages/db/drizzle`, and depend on `^build`. Only `@squad/workers` also depends on its own `build` (contract tests start `dist/<worker>/index.js`), through its root `"@squad/workers#test"` entry; other suites resolve `@squad/*` to source through the `development` export condition. A package whose tests execute `dist/` needs such an entry too.
 - The other package-specific entries in the root `turbo.json`: `@squad/api#typecheck` (also waits for `@squad/worker-kit#build`) and `@squad/web#build` (hashes `API_URL`). There is no per-package `turbo.json` ([conventions.md](conventions.md#config-files)).
 
 ## Definition of "fixed"
