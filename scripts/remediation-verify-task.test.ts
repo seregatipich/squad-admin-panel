@@ -592,8 +592,13 @@ describe('verifyTask', () => {
 
 describe('verify-task.ts CLI', () => {
   function runCli(root: string, args: string[]) {
-    // ensureGitleaks may have extended PATH after cleanEnv was taken.
-    const env = { ...cleanEnv, PATH: process.env.PATH };
+    // ensureGitleaks may have extended PATH after cleanEnv was taken. A set DATABASE_URL keeps the
+    // CLI from provisioning real throwaway containers for these fixtures.
+    const env = {
+      ...cleanEnv,
+      PATH: process.env.PATH,
+      DATABASE_URL: 'postgres://unused@127.0.0.1:9/unused',
+    };
     return spawnSync(TSX, [VERIFY_TASK, ...args], {
       cwd: root,
       encoding: 'utf8',
