@@ -57,6 +57,8 @@ const REVIEWED_SITES: Readonly<Record<string, string>> = {
     'ident is the validated role',
   'packages/db/src/app-role.ts::`REVOKE UPDATE, DELETE, TRUNCATE ON ${table} FROM ${ident}`':
     'table comes from the constant APPEND_ONLY_TABLES; ident is the validated role',
+  'packages/db/src/app-role.ts::`REVOKE UPDATE ON SEQUENCE audit_log_id_seq FROM ${ident}`':
+    'the sequence name is a literal; ident is the validated role',
   'packages/db/src/app-role.ts::`ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${ident}`':
     'ident is the validated role',
   'packages/db/src/app-role.ts::`ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO ${ident}`':
