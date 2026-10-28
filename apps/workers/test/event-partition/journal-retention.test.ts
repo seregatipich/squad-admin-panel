@@ -123,4 +123,23 @@ describeIfDb('journal retention in the hourly tick', () => {
     expect(await ids('automation_runs')).toEqual([automationRun.recent]);
     expect(await ids('media_upload_tokens')).toEqual([token.referenced, token.live].sort());
   });
+
+  it('works off a backlog larger than one batch in a single tick', async () => {
+    const ruleId = randomUUID();
+    await sql`
+      INSERT INTO automation_rules (id, name, condition_type, action_type)
+      VALUES (${ruleId}, 'retention backlog', 'chat_keyword', 'notify_admin')`;
+    await sql.unsafe(`
+      INSERT INTO automation_runs (rule_id, fired_at, matched, status)
+      SELECT '${ruleId}', ${OLD}, '{}', 'executed' FROM generate_series(1, 5001)`);
+    await sql.unsafe(`
+      INSERT INTO automation_runs (rule_id, fired_at, matched, status)
+      VALUES ('${ruleId}', ${RECENT}, '{}', 'executed')`);
+
+    await runPartitionTick({ sql, diag: { emit: vi.fn(async () => undefined) } });
+
+    const [remaining] = await sql<{ left: number }[]>`
+      SELECT count(*)::int AS left FROM automation_runs WHERE rule_id = ${ruleId}`;
+    expect(remaining?.left).toBe(1);
+  });
 });

@@ -35,7 +35,7 @@ async function inBatches(statement: () => Promise<{ count: number }>): Promise<n
 /**
  * Applies the journal-table windows of `retention` to the journal tables that nothing else
  * prunes: delivered alerts, relayed Admins.cfg outbox rows, cron-task runs,
- * chat-command and automation logs, and spent media upload tokens.
+ * automation logs, and spent media upload tokens.
  *
  * Rows still referenced elsewhere are kept: an alert an expiry notification
  * points at, and an upload token a stored media file points at (both foreign
