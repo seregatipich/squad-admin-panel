@@ -3,8 +3,10 @@
 # straight away, without tests, so this is the only check a change gets before
 # it reaches the stand; the full suite runs in `ci` once the tip is promoted to
 # `master`, and that run stays the authoritative gate. The default run is
-# therefore narrow — about a minute with a warm turbo cache. Any failed item
-# blocks the push; bypass in a genuine emergency with `git push --no-verify`.
+# therefore narrow — about a minute when warm and alone on the host, much
+# longer behind the per-host lock (git holds the SSH session open meanwhile, so
+# the push needs ssh keepalives, #298). Any failed item blocks the push;
+# bypass in a genuine emergency with `git push --no-verify`.
 #
 # Nothing that applies to the diff is skipped silently: a step that needs a
 # database fails the push when none can be provisioned, instead of passing with
