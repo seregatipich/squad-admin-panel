@@ -59,7 +59,6 @@ Compose reads `.env` (`.env.stand` plus `.release.env` on the stand host) to int
 | `GEOIP_DB_DIR` | no | — | worker-log-ingest | Host directory holding `GeoLite2-City.mmdb`, mounted read-only; resolves player connect IPs to country and city. | no |
 | `MEDIA_STORAGE_DIR` | no | `./media` | api | Base directory for uploaded media (`<dir>/<yyyy>/<mm>/<uuid>.<ext>`). Both compose files pin the api to the `media_data` volume at `/var/lib/squad-panel/media`; it is not in the database dump; the `backup` service snapshots it separately (`/media`, see "What is backed up" in [deployment.md](./deployment.md)). | no |
 | `ROLE_EXPIRER_INTERVAL_MS` | no | `60000` | worker-role-expirer | Tick that clears expired role grants. | no |
-| `ROLE_EXPIRY_REMINDER_INTERVAL_MS` | no | `86400000` | worker-role-expirer | Daily VIP expiry reminder pass. | no |
 | `ADMINS_CFG_RELAY_INTERVAL_MS` / `ADMINS_CFG_RELAY_XADD_TIMEOUT_MS` | no | `1000` / `5000` | worker-config-sync | Cadence of the Admins.cfg post-commit outbox relay and the upper bound of one `XADD`; a timed-out row stays pending for the next pass. | no |
 | `LEADERBOARD_AGGREGATOR_INTERVAL_MS` | no | `900000` | worker-leaderboard-aggregator | Leaderboard recompute tick. | no |
 | `LEADERBOARD_BACKFILL_MONTHS` | no | `0` | worker-leaderboard-aggregator | Calendar months of `player_stat_periods` month rows to recompute once at startup (`0` disables). | no |

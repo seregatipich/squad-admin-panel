@@ -10,10 +10,6 @@ import { and, desc, eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
-import {
-  createRoleExpiryReminderDeps,
-  runRoleExpiryReminderTick,
-} from '../../../workers/src/role-expirer/reminders.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
@@ -69,22 +65,6 @@ async function seedRoleWithPlayer(opts: {
     canonicalNameNormalized: stub.toLowerCase(),
     roleId,
   });
-}
-
-async function runReminderTick(now: Date): Promise<{ notified: number }> {
-  const deps = createRoleExpiryReminderDeps(h.db, h.redis);
-  return runRoleExpiryReminderTick({
-    ...deps,
-    now,
-    diag: { emit: async () => undefined },
-  });
-}
-
-async function roleExpiringEvents() {
-  return h.db
-    .select({ id: alertEvents.id, payload: alertEvents.payload })
-    .from(alertEvents)
-    .where(eq(alertEvents.ruleId, ROLE_EXPIRY_ALERT_RULE_ID));
 }
 
 beforeAll(async () => {
@@ -169,34 +149,12 @@ describeIfDb('role expiry reminders (VIPSUB-4, #170; settings #252)', () => {
     expect(audit?.before).toMatchObject({ windows_days: [7, 3, 1], warn_in_game: true });
     expect(audit?.after).toMatchObject({ windows_days: [14, 5, 2], warn_in_game: false });
 
-    // Restore the defaults so the tick tests below use [7,3,1].
+    // Restore the defaults for the cases below.
     const restore = await putRoleExpiry(ownerCookie, {
       windows_days: [7, 3, 1],
       warn_in_game: true,
     });
     expect(restore.statusCode).toBe(200);
-  });
-
-  it('reminder tick reads its windows from role_expiry_settings', async () => {
-    expect((await putRoleExpiry(ownerCookie, { windows_days: [5] })).statusCode).toBe(200);
-    const expiresAt = new Date(Date.now() + 90 * DAY_MS);
-    await h.db
-      .update(players)
-      .set({ roleExpiresAt: expiresAt })
-      .where(eq(players.steamId64, VIP_STEAM));
-    try {
-      // 4.5 days left: the default windows would pick 7, the configured [5] picks 5.
-      const result = await runReminderTick(new Date(expiresAt.getTime() - 4.5 * DAY_MS));
-      expect(result.notified).toBe(1);
-      const windows = (await roleExpiringEvents()).map(
-        (event) => (event.payload as { window_days: number }).window_days,
-      );
-      expect(windows).toEqual([5]);
-    } finally {
-      await h.db.delete(alertEvents).where(eq(alertEvents.ruleId, ROLE_EXPIRY_ALERT_RULE_ID));
-      const restore = await putRoleExpiry(ownerCookie, { windows_days: [7, 3, 1] });
-      expect(restore.statusCode).toBe(200);
-    }
   });
 
   it('rejects out-of-range windows and an empty update', async () => {
@@ -223,53 +181,21 @@ describeIfDb('role expiry reminders (VIPSUB-4, #170; settings #252)', () => {
     expect((await putRoleExpiry(assignerCookie, { warn_in_game: true })).statusCode).toBe(200);
   });
 
-  it('reminder tick against the harness db creates one alert_events row per window', async () => {
-    const expiresAt = new Date(Date.now() + 60 * DAY_MS);
-    await h.db
-      .update(players)
-      .set({ roleExpiresAt: expiresAt })
-      .where(eq(players.steamId64, VIP_STEAM));
-
-    // 5 days before expiry — crosses only the 7d window.
-    const first = await runReminderTick(new Date(expiresAt.getTime() - 5 * DAY_MS));
-    expect(first.notified).toBe(1);
-    // Re-run at the same distance: dedup makes it a no-op (AC idempotency).
-    const rerun = await runReminderTick(new Date(expiresAt.getTime() - 5 * DAY_MS));
-    expect(rerun.notified).toBe(0);
-    // 2.5 days before expiry — crosses the 3d window.
-    const second = await runReminderTick(new Date(expiresAt.getTime() - 2.5 * DAY_MS));
-    expect(second.notified).toBe(1);
-    // 12 hours before expiry — crosses the 1d window.
-    const third = await runReminderTick(new Date(expiresAt.getTime() - 0.5 * DAY_MS));
-    expect(third.notified).toBe(1);
-
-    const events = await roleExpiringEvents();
-    expect(events).toHaveLength(3);
-    const windows = events
-      .map((event) => (event.payload as { window_days: number }).window_days)
-      .sort((a, b) => a - b);
-    expect(windows).toEqual([1, 3, 7]);
-
-    // Renewal: a new expires_at re-arms the already-fired windows.
-    const renewedExpiresAt = new Date(expiresAt.getTime() + 30 * DAY_MS);
-    await h.db
-      .update(players)
-      .set({ roleExpiresAt: renewedExpiresAt })
-      .where(eq(players.steamId64, VIP_STEAM));
-    const renewed = await runReminderTick(new Date(renewedExpiresAt.getTime() - 2.5 * DAY_MS));
-    expect(renewed.notified).toBe(1);
-    expect(await roleExpiringEvents()).toHaveLength(4);
-  });
-
   it('role_expiring alert events hidden from users without can_assign_roles and visible to those with it', async () => {
-    // Ensure at least one role_expiring event exists (from the tick test or here).
-    if ((await roleExpiringEvents()).length === 0) {
-      await h.db.insert(alertEvents).values({
-        ruleId: ROLE_EXPIRY_ALERT_RULE_ID,
-        severity: 'info',
-        payload: { event_kind: 'role_expiring' },
-      });
-    }
+    const expiresAt = new Date(Date.now() + 5 * DAY_MS);
+    await h.db.insert(alertEvents).values({
+      ruleId: ROLE_EXPIRY_ALERT_RULE_ID,
+      severity: 'info',
+      payload: {
+        event_kind: 'role_expiring',
+        player_id: uuidv7(),
+        player_name: 'ExpiryVipPlayer',
+        role_id: vipRoleId,
+        role_name: 'ExpiryVip',
+        expires_at: expiresAt.toISOString(),
+        window_days: 7,
+      },
+    });
 
     const forAssigner = await h.app.inject({
       method: 'GET',
