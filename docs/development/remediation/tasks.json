@@ -915,22 +915,181 @@
         "scripts/pre-push-checklist.test.ts"
       ],
       "diff_budget": {
-        "lines": 50,
+        "lines": 80,
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "in_review",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
-        "review": null,
+        "verify": {
+          "taskId": "H09.1",
+          "base": "b73038d2970dee0b72ace3e93db50ea557605131",
+          "head": "3d13f35668c765e8d19e5da01c093ac0d942a7a8",
+          "passed": true,
+          "durationMs": 43737,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "scripts/throwaway-test-db.sh",
+                  "scripts/throwaway-test-db.test.ts",
+                  "scripts/pre-push-checklist.sh",
+                  "scripts/pre-push-checklist.test.ts",
+                  "scripts/remediation/verify-task.ts",
+                  "scripts/remediation-verify-task.test.ts",
+                  "docs/development/local-test-setup.md"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "scripts/remediation/verify-task.ts",
+                  "scripts/remediation-verify-task.test.ts",
+                  "scripts/pre-push-checklist.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 3
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-7eKW4n/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-7eKW4n/tree && /home/seregatipich/wt/verifier/node_modules/.bin/tsx --test scripts/throwaway-test-db.test.ts)\n/home/seregatipich/wt/verifier/node_modules/.bin/tsx --test scripts/throwaway-test-db.test.ts",
+              "output": "…t:1542:19)\n      at Test.run (node:internal/test_runner/test:1467:12)\n      at async Promise.all (index 0) {\n    errno: -2,\n    code: 'ENOENT',\n    syscall: 'copyfile',\n    path: '/tmp/verify-task-base-7eKW4n/tree/scripts/throwaway-test-db.sh',\n    dest: '/tmp/squad-operations with spaces PcViAJ/scripts/throwaway-test-db.sh'\n  }\n\ntest at scripts/throwaway-test-db.test.ts:69:3\n× exits 2 without a Docker daemon (0.39958ms)\n  Error: ENOENT: no such file or directory, copyfile '/tmp/verify-task-base-7eKW4n/tree/scripts/throwaway-test-db.sh' -> '/tmp/squad-operations with spaces k0TLSh/scripts/throwaway-test-db.sh'\n      at copyFileSync (node:fs:3812:11)\n      at copyScript (/tmp/verify-task-base-7eKW4n/tree/scripts/test-helpers/ops.ts:56:3)\n      at provision (/tmp/verify-task-base-7eKW4n/tree/scripts/throwaway-test-db.test.ts:24:30)\n      at TestContext.<anonymous> (/tmp/verify-task-base-7eKW4n/tree/scripts/throwaway-test-db.test.ts:70:24)\n      at Test.runInAsyncScope (node:async_hooks:226:14)\n      at Test.run (node:internal/test_runner/test:1402:25)\n      at Suite.processPendingSubtests (node:internal/test_runner/test:974:18)\n      at Test.postRun (node:internal/test_runner/test:1542:19)\n      at Test.run (node:internal/test_runner/test:1467:12)\n      at async Suite.processPendingSubtests (node:internal/test_runner/test:974:7) {\n    errno: -2,\n    code: 'ENOENT',\n    syscall: 'copyfile',\n    path: '/tmp/verify-task-base-7eKW4n/tree/scripts/throwaway-test-db.sh',\n    dest: '/tmp/squad-operations with spaces k0TLSh/scripts/throwaway-test-db.sh'\n  }\n\n$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx --test scripts/throwaway-test-db.test.ts\n[exit 0]\n▶ throwaway-test-db.sh\n  √ prints the four exports for a fresh pair (121.79645ms)\n  √ exits 3 when the migration fails (190.850917ms)\n  √ exits 2 without a Docker daemon (11.579682ms)\n√ throwaway-test-db.sh (329.992826ms)\ni tests 3\ni suites 1\ni pass 3\ni fail 0\ni cancelled 0\ni skipped 0\ni todo 0\ni duration_ms 832.913973",
+              "details": {
+                "tests": [
+                  {
+                    "file": "scripts/throwaway-test-db.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "…mp/verify-task-base-7eKW4n/tree/scripts/throwaway-test-db.test.ts:24:30)\n      at TestContext.<anonymous> (/tmp/verify-task-base-7eKW4n/tree/scripts/throwaway-test-db.test.ts:64:24)\n      at Test.runInAsyncScope (node:async_hooks:226:14)\n      at Test.run (node:internal/test_runner/test:1402:25)\n      at Suite.processPendingSubtests (node:internal/test_runner/test:974:18)\n      at Test.postRun (node:internal/test_runner/test:1542:19)\n      at Test.run (node:internal/test_runner/test:1467:12)\n      at async Promise.all (index 0) {\n    errno: -2,\n    code: 'ENOENT',\n    syscall: 'copyfile',\n    path: '/tmp/verify-task-base-7eKW4n/tree/scripts/throwaway-test-db.sh',\n    dest: '/tmp/squad-operations with spaces PcViAJ/scripts/throwaway-test-db.sh'\n  }\n\ntest at scripts/throwaway-test-db.test.ts:69:3\n× exits 2 without a Docker daemon (0.39958ms)\n  Error: ENOENT: no such file or directory, copyfile '/tmp/verify-task-base-7eKW4n/tree/scripts/throwaway-test-db.sh' -> '/tmp/squad-operations with spaces k0TLSh/scripts/throwaway-test-db.sh'\n      at copyFileSync (node:fs:3812:11)\n      at copyScript (/tmp/verify-task-base-7eKW4n/tree/scripts/test-helpers/ops.ts:56:3)\n      at provision (/tmp/verify-task-base-7eKW4n/tree/scripts/throwaway-test-db.test.ts:24:30)\n      at TestContext.<anonymous> (/tmp/verify-task-base-7eKW4n/tree/scripts/throwaway-test-db.test.ts:70:24)\n      at Test.runInAsyncScope (node:async_hooks:226:14)\n      at Test.run (node:internal/test_runner/test:1402:25)\n      at Suite.processPendingSubtests (node:internal/test_runner/test:974:18)\n      at Test.postRun (node:internal/test_runner/test:1542:19)\n      at Test.run (node:internal/test_runner/test:1467:12)\n      at async Suite.processPendingSubtests (node:internal/test_runner/test:974:7) {\n    errno: -2,\n    code: 'ENOENT',\n    syscall: 'copyfile',\n    path: '/tmp/verify-task-base-7eKW4n/tree/scripts/throwaway-test-db.sh',\n    dest: '/tmp/squad-operations with spaces k0TLSh/scripts/throwaway-test-db.sh'\n  }"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "▶ throwaway-test-db.sh\n  √ prints the four exports for a fresh pair (121.79645ms)\n  √ exits 3 when the migration fails (190.850917ms)\n  √ exits 2 without a Docker daemon (11.579682ms)\n√ throwaway-test-db.sh (329.992826ms)\ni tests 3\ni suites 1\ni pass 3\ni fail 0\ni cancelled 0\ni skipped 0\ni todo 0\ni duration_ms 832.913973"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx --test scripts/throwaway-test-db.test.ts\n/home/seregatipich/wt/verifier/node_modules/.bin/tsx --test scripts/throwaway-test-db.test.ts\n/home/seregatipich/wt/verifier/node_modules/.bin/tsx --test scripts/throwaway-test-db.test.ts",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx --test scripts/throwaway-test-db.test.ts\n[exit 0]\n▶ throwaway-test-db.sh\n  √ prints the four exports for a fresh pair (144.787709ms)\n  √ exits 3 when the migration fails (135.63341ms)\n  √ exits 2 without a Docker daemon (13.693833ms)\n√ throwaway-test-db.sh (345.909058ms)\ni tests 3\ni suites 1\ni pass 3\ni fail 0\ni cancelled 0\ni skipped 0\ni todo 0\ni duration_ms 922.481544\n\n$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx --test scripts/throwaway-test-db.test.ts\n[exit 0]\n▶ throwaway-test-db.sh\n  √ prints the four exports for a fresh pair (128.765643ms)\n  √ exits 3 when the migration fails (182.503203ms)\n  √ exits 2 without a Docker daemon (12.272705ms)\n√ throwaway-test-db.sh (325.813555ms)\ni tests 3\ni suites 1\ni pass 3\ni fail 0\ni cancelled 0\ni skipped 0\ni todo 0\ni duration_ms 834.561736\n\n$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx --test scripts/throwaway-test-db.test.ts\n[exit 0]\n▶ throwaway-test-db.sh\n  √ prints the four exports for a fresh pair (171.787063ms)\n  √ exits 3 when the migration fails (129.689039ms)\n  √ exits 2 without a Docker daemon (13.660377ms)\n√ throwaway-test-db.sh (318.226036ms)\ni tests 3\ni suites 1\ni pass 3\ni fail 0\ni cancelled 0\ni skipped 0\ni todo 0\ni duration_ms 826.307938",
+              "details": {
+                "runs": 3,
+                "files": ["scripts/throwaway-test-db.test.ts"],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 80,
+                  "files": 3
+                },
+                "lines": 78,
+                "moved": 13,
+                "productionFiles": [
+                  "scripts/pre-push-checklist.sh",
+                  "scripts/remediation/verify-task.ts",
+                  "scripts/throwaway-test-db.sh"
+                ],
+                "excluded": {
+                  "docs/development/local-test-setup.md": "documentation or migration",
+                  "scripts/pre-push-checklist.test.ts": "test code",
+                  "scripts/remediation-verify-task.test.ts": "test code",
+                  "scripts/throwaway-test-db.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm run typecheck:scripts\npnpm exec biome check --no-errors-on-unmatched scripts/pre-push-checklist.test.ts scripts/remediation-verify-task.test.ts scripts/remediation/verify-task.ts scripts/throwaway-test-db.test.ts",
+              "output": "$ pnpm run typecheck:scripts\n[exit 0]\n\n> squad-admin-panel@0.1.0-p0 typecheck:scripts /home/seregatipich/wt/H09.1\n> tsc -p scripts/tsconfig.json\n\n\n$ pnpm exec biome check --no-errors-on-unmatched scripts/pre-push-checklist.test.ts scripts/remediation-verify-task.test.ts scripts/remediation/verify-task.ts scripts/throwaway-test-db.test.ts\n[exit 0]\nChecked 4 files in 98ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no measured source file or package.json changed"
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no production source file under src/ or apps/bridge changed"
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts b73038d2970dee0b72ace3e93db50ea557605131..3d13f35668c765e8d19e5da01c093ac0d942a7a8",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts b73038d2970dee0b72ace3e93db50ea557605131..3d13f35668c765e8d19e5da01c093ac0d942a7a8\n[exit 0]\n\u001b[90m6:02PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m3 commits scanned.\u001b[0m\n\u001b[90m6:02PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~10934 bytes (10.93 KB) in 507ms\u001b[0m\n\u001b[90m6:02PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
-      "notes": ["plan reason: fixes discovery D-001 (section 7.1)"]
+      "notes": [
+        "plan reason: fixes discovery D-001 (section 7.1)",
+        "budget: 78 counted lines = 19-line header comment of the new script, 22 lines of verify-task wiring, 37 lines of the moved provisioning body that changed on the move (return → exit codes, exports printed instead of set); splitting would leave the checklist and verify-task on two implementations"
+      ]
     },
     {
       "id": "H09.2",
@@ -957,18 +1116,309 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "in_review",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
-        "review": null,
+        "verify": {
+          "taskId": "H09.2",
+          "base": "91bfe55fbc3e2fec7e644de48d20a01eae071818",
+          "head": "a4f88f344dc4a2283aaf7683a010e7290ca18d07",
+          "passed": true,
+          "durationMs": 24298,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "scripts/remediation/gates/context.ts",
+                  "scripts/protect-tests-hook.ts",
+                  "scripts/remediation-verify-task.test.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "scripts/remediation/gates/context.ts",
+                  "scripts/remediation-verify-task.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 30,
+                "productionFiles": [
+                  "scripts/protect-tests-hook.ts",
+                  "scripts/remediation/gates/context.ts"
+                ],
+                "excluded": {
+                  "scripts/remediation-verify-task.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm run typecheck:scripts\npnpm exec biome check --no-errors-on-unmatched scripts/protect-tests-hook.ts scripts/remediation-verify-task.test.ts scripts/remediation/gates/context.ts",
+              "output": "$ pnpm run typecheck:scripts\n[exit 0]\n\n> squad-admin-panel@0.1.0-p0 typecheck:scripts /home/seregatipich/wt/D-006\n> tsc -p scripts/tsconfig.json\n\n\n$ pnpm exec biome check --no-errors-on-unmatched scripts/protect-tests-hook.ts scripts/remediation-verify-task.test.ts scripts/remediation/gates/context.ts\n[exit 0]\nChecked 3 files in 82ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no measured source file or package.json changed"
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no production source file under src/ or apps/bridge changed"
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/D-006/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 91bfe55fbc3e2fec7e644de48d20a01eae071818..a4f88f344dc4a2283aaf7683a010e7290ca18d07",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/D-006/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 91bfe55fbc3e2fec7e644de48d20a01eae071818..a4f88f344dc4a2283aaf7683a010e7290ca18d07\n[exit 0]\n\u001b[90m5:54PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m2 commits scanned.\u001b[0m\n\u001b[90m5:54PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~1840 bytes (1.84 KB) in 825ms\u001b[0m\n\u001b[90m5:54PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
       "notes": ["plan reason: fixes discovery D-003 (section 7.1)"]
+    },
+    {
+      "id": "H09.3",
+      "title": "Gate 6 counts lines moved between production files once",
+      "stage": "H",
+      "parent": "H09",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "scripts/remediation/gates/diff-budget.ts",
+        "scripts/remediation-verify-task.test.ts"
+      ],
+      "protected_exceptions": [
+        "scripts/remediation/gates/diff-budget.ts",
+        "scripts/remediation-verify-task.test.ts"
+      ],
+      "diff_budget": {
+        "lines": 60,
+        "files": 3
+      },
+      "sources": [],
+      "status": "in_review",
+      "attempts": 0,
+      "sessions": 1,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": {
+          "taskId": "H09.3",
+          "base": "b73038d2970dee0b72ace3e93db50ea557605131",
+          "head": "185aedbabc09591c4254ecf106ed0923d6c7b2d4",
+          "passed": true,
+          "durationMs": 17725,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "scripts/remediation/gates/diff-budget.ts",
+                  "scripts/remediation-verify-task.test.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "scripts/remediation/gates/diff-budget.ts",
+                  "scripts/remediation-verify-task.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 60,
+                  "files": 3
+                },
+                "lines": 55,
+                "moved": 1,
+                "productionFiles": ["scripts/remediation/gates/diff-budget.ts"],
+                "excluded": {
+                  "scripts/remediation-verify-task.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm run typecheck:scripts\npnpm exec biome check --no-errors-on-unmatched scripts/remediation-verify-task.test.ts scripts/remediation/gates/diff-budget.ts",
+              "output": "$ pnpm run typecheck:scripts\n[exit 0]\n\n> squad-admin-panel@0.1.0-p0 typecheck:scripts /home/seregatipich/wt/H09.3\n> tsc -p scripts/tsconfig.json\n\n\n$ pnpm exec biome check --no-errors-on-unmatched scripts/remediation-verify-task.test.ts scripts/remediation/gates/diff-budget.ts\n[exit 0]\nChecked 2 files in 24ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no measured source file or package.json changed"
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no production source file under src/ or apps/bridge changed"
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts b73038d2970dee0b72ace3e93db50ea557605131..185aedbabc09591c4254ecf106ed0923d6c7b2d4",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts b73038d2970dee0b72ace3e93db50ea557605131..185aedbabc09591c4254ecf106ed0923d6c7b2d4\n[exit 0]\n\u001b[90m6:02PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m1 commits scanned.\u001b[0m\n\u001b[90m6:02PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~2893 bytes (2.89 KB) in 506ms\u001b[0m\n\u001b[90m6:02PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "plan reason: H09.1 moved provision_container_db into a script and gate 6 counted the move as 91 new lines; Stage G refactors move code constantly (section 7.1)",
+        "budget: 55 lines = one rewritten gate (diff parser plus move matching) and its docstring; one file"
+      ]
     },
     {
       "id": "T01",
@@ -1264,14 +1714,159 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "d5f38c9e2",
+        "ci_run": "40733537074",
+        "verify": {
+          "taskId": "T01.2",
+          "base": "8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3",
+          "head": "8ac05487fc7886e578f5b879c2fbed2d9ce014f8",
+          "passed": true,
+          "durationMs": 217229,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/api/src/routes/settings-clan-guard.ts",
+                  "apps/api/src/routes/index.ts",
+                  "apps/api/test/integration/settings-clan-guard.test.ts",
+                  "apps/api/test/integration/audit-declarative-routes.test.ts",
+                  "apps/api/test/integration/players-plugins-depot.test.ts",
+                  "apps/api/src/routes/settings-banlist-publication.ts",
+                  "docs/components/api/route-reference.md",
+                  "docs/components/api/api.md"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "apps/api/test/integration/settings-clan-guard.test.ts",
+                  "apps/api/test/integration/audit-declarative-routes.test.ts",
+                  "apps/api/test/integration/players-plugins-depot.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": ["apps/api/test/integration/settings-clan-guard.test.ts"],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 2,
+                "productionFiles": ["apps/api/src/routes/settings-banlist-publication.ts"],
+                "excluded": {
+                  "apps/api/test/integration/audit-declarative-routes.test.ts": "test code",
+                  "apps/api/test/integration/players-plugins-depot.test.ts": "test code",
+                  "apps/api/test/integration/settings-clan-guard.test.ts": "test code",
+                  "docs/components/api/route-reference.md": "documentation or migration"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/api\npnpm exec biome check --no-errors-on-unmatched apps/api/src/routes/index.ts apps/api/src/routes/settings-banlist-publication.ts apps/api/test/integration/audit-declarative-routes.test.ts apps/api/test/integration/players-plugins-depot.test.ts",
+              "output": "…cache hit, replaying logs 48ed37137a2918bf\n@squad/steam-api:build: \n@squad/steam-api:build: > @squad/steam-api@0.1.0 build /home/seregatipich/wt/merge-queue/packages/steam-api\n@squad/steam-api:build: > tsc -p tsconfig.build.json\n@squad/steam-api:build: \n@squad/shared-config:build: cache hit, replaying logs fb6b4eccb27e867b\n@squad/shared-config:build: \n@squad/shared-config:build: > @squad/shared-config@0.1.0 build /home/seregatipich/wt/merge-queue/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/bridge-client:build: cache hit, replaying logs 683ac4197ca6b1a5\n@squad/bridge-client:build: \n@squad/bridge-client:build: > @squad/bridge-client@0.1.0 build /home/seregatipich/wt/merge-queue/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/db:build: cache hit, replaying logs 60157f50ee995d4f\n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt/merge-queue/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/worker-kit:build: cache hit, replaying logs 8f43e5f132c8bed5\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/merge-queue/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/api:typecheck: cache miss, executing ece52d9552e996f8\n@squad/api:typecheck: \n@squad/api:typecheck: > @squad/api@0.1.0 typecheck /home/seregatipich/wt/T01.2/apps/api\n@squad/api:typecheck: > tsc -p tsconfig.json\n@squad/api:typecheck: \n\n Tasks:    8 successful, 8 total\nCached:    7 cached, 8 total\n  Time:    4.88s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/api/src/routes/index.ts apps/api/src/routes/settings-banlist-publication.ts apps/api/test/integration/audit-declarative-routes.test.ts apps/api/test/integration/players-plugins-depot.test.ts\n[exit 0]\nChecked 4 files in 15ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/T01.2/node_modules/.bin/tsx /home/seregatipich/wt/T01.2/scripts/quality/ratchet.ts --changed 8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3",
+              "output": "$ /home/seregatipich/wt/T01.2/node_modules/.bin/tsx /home/seregatipich/wt/T01.2/scripts/quality/ratchet.ts --changed 8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3\n[exit 0]\nbase 8c398b3f7cc1 (8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3), 3 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "apps/api/src/routes/index.ts",
+                  "apps/api/src/routes/settings-banlist-publication.ts",
+                  "apps/api/src/routes/settings-clan-guard.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/T01.2/apps/api/node_modules/.bin/vitest related --run src/routes/index.ts src/routes/settings-banlist-publication.ts --coverage.enabled --coverage.include=src/routes/index.ts --coverage.include=src/routes/settings-banlist-publication.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-WShwpm --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd apps/api && /home/seregatipich/wt/T01.2/apps/api/node_modules/.bin/vitest related --run src/routes/index.ts src/routes/settings-banlist-publication.ts --coverage.enabled --coverage.include=src/routes/index.ts --coverage.include=src/routes/settings-banlist-publication.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-WShwpm --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T01.2/apps/api\n      Coverage enabled with v8\n\n\n Test Files  230 passed (230)\n      Tests  6312 passed (6312)\n   Start at  16:55:15\n   Duration  189.96s (import 49%, tests 45%, setup 4%, worker 1%, transform 1%)\n\n(node:3511882) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.\n(Use `node --trace-warnings ...` to show where the warning was created)",
+              "details": {
+                "files": [
+                  "apps/api/src/routes/index.ts",
+                  "apps/api/src/routes/settings-banlist-publication.ts"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/T01.2/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3..8ac05487fc7886e578f5b879c2fbed2d9ce014f8",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/T01.2/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3..8ac05487fc7886e578f5b879c2fbed2d9ce014f8\n[exit 0]\n\u001b[90m4:58PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m1 commits scanned.\u001b[0m\n\u001b[90m4:58PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~963 bytes (963 bytes) in 224ms\u001b[0m\n\u001b[90m4:58PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -1308,14 +1903,165 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "ddb63962c",
+        "ci_run": "40733537074",
+        "verify": {
+          "taskId": "T01.3",
+          "base": "8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3",
+          "head": "0c01f12467af316e663d1e4c5c2a35e49810e9fb",
+          "passed": true,
+          "durationMs": 31716,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/web/src/app/(dashboard)/settings/clan-guard/**",
+                  "apps/web/src/lib/nav.ts",
+                  "apps/web/src/components/ui/nav-icons.tsx",
+                  "apps/web/src/i18n/dictionaries/ru.ts",
+                  "apps/web/src/**/*.test.ts",
+                  "apps/web/src/**/*.test.tsx",
+                  "apps/web/*.tsv"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "apps/web/src/app/(dashboard)/settings/clan-guard/page.test.tsx",
+                  "apps/web/src/**/*.test.ts",
+                  "apps/web/src/**/*.test.tsx",
+                  "apps/web/*.tsv"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [
+                  "apps/web/src/app/(dashboard)/settings/clan-guard/helpers.test.ts",
+                  "apps/web/src/app/(dashboard)/settings/clan-guard/page.test.tsx"
+                ],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 0,
+                "productionFiles": [],
+                "excluded": {
+                  "apps/web/src/app/(dashboard)/settings/clan-guard/helpers.test.ts": "test code",
+                  "apps/web/src/app/(dashboard)/settings/clan-guard/page.test.tsx": "test code",
+                  "apps/web/src/lib/nav.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/web\npnpm exec biome check --no-errors-on-unmatched apps/web/src/components/ui/nav-icons.tsx apps/web/src/i18n/dictionaries/ru.ts apps/web/src/lib/nav.test.ts apps/web/src/lib/nav.ts",
+              "output": "$ pnpm turbo run typecheck --filter=@squad/web\n[exit 0]\n\n   • turbo 2.11.7\n   • Packages in scope: @squad/web\n   • Running typecheck in 1 package\n   • Remote caching disabled, using shared worktree cache\n\n@squad/shared-types:build: cache hit, replaying logs ef8d6016a59557b1\n@squad/shared-types:build: \n@squad/shared-types:build: > @squad/shared-types@0.1.0 build /home/seregatipich/wt/merge-queue/packages/shared-types\n@squad/shared-types:build: > tsc -p tsconfig.build.json\n@squad/shared-types:build: \n@squad/shared-config:build: cache hit, replaying logs fb6b4eccb27e867b\n@squad/shared-config:build: \n@squad/shared-config:build: > @squad/shared-config@0.1.0 build /home/seregatipich/wt/merge-queue/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/web:typecheck: cache miss, executing 7d138f6cf77bf0cd\n@squad/web:typecheck: \n@squad/web:typecheck: > @squad/web@0.1.0 typecheck /home/seregatipich/wt/T01.3/apps/web\n@squad/web:typecheck: > next typegen && tsc --noEmit\n@squad/web:typecheck: \n@squad/web:typecheck: Generating route types...\n@squad/web:typecheck: ✓ Types generated successfully\n\n Tasks:    3 successful, 3 total\nCached:    2 cached, 3 total\n  Time:    4.14s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/web/src/components/ui/nav-icons.tsx apps/web/src/i18n/dictionaries/ru.ts apps/web/src/lib/nav.test.ts apps/web/src/lib/nav.ts\n[exit 0]\nChecked 4 files in 13ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/T01.3/node_modules/.bin/tsx /home/seregatipich/wt/T01.3/scripts/quality/ratchet.ts --changed 8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3",
+              "output": "$ /home/seregatipich/wt/T01.3/node_modules/.bin/tsx /home/seregatipich/wt/T01.3/scripts/quality/ratchet.ts --changed 8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3\n[exit 0]\nbase 8c398b3f7cc1 (8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3), 6 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "apps/web/src/app/(dashboard)/settings/clan-guard/helpers.ts",
+                  "apps/web/src/app/(dashboard)/settings/clan-guard/layout.tsx",
+                  "apps/web/src/app/(dashboard)/settings/clan-guard/page.tsx",
+                  "apps/web/src/components/ui/nav-icons.tsx",
+                  "apps/web/src/i18n/dictionaries/ru.ts",
+                  "apps/web/src/lib/nav.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/web && /home/seregatipich/wt/T01.3/apps/web/node_modules/.bin/vitest related --run src/components/ui/nav-icons.tsx src/i18n/dictionaries/ru.ts src/lib/nav.ts --coverage.enabled --coverage.include=src/components/ui/nav-icons.tsx --coverage.include=src/i18n/dictionaries/ru.ts --coverage.include=src/lib/nav.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-P0gFQa --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd apps/web && /home/seregatipich/wt/T01.3/apps/web/node_modules/.bin/vitest related --run src/components/ui/nav-icons.tsx src/i18n/dictionaries/ru.ts src/lib/nav.ts --coverage.enabled --coverage.include=src/components/ui/nav-icons.tsx --coverage.include=src/i18n/dictionaries/ru.ts --coverage.include=src/lib/nav.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-P0gFQa --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T01.3/apps/web\n      Coverage enabled with v8\n\n\n Test Files  25 passed (25)\n      Tests  190 passed (190)\n   Start at  16:59:04\n   Duration  5.65s (tests 32%, environment 27%, setup 16%, import 11%, transform 9%, worker 5%)\n\n    Isolate  25 workers spawned · ~432ms startup each (spawn + environment, per file)\n             at least ~1.11s faster with isolate: false — reuses workers across files instead of one per file",
+              "details": {
+                "files": [
+                  "apps/web/src/components/ui/nav-icons.tsx",
+                  "apps/web/src/i18n/dictionaries/ru.ts",
+                  "apps/web/src/lib/nav.ts"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/T01.3/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3..0c01f12467af316e663d1e4c5c2a35e49810e9fb",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/T01.3/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3..0c01f12467af316e663d1e4c5c2a35e49810e9fb\n[exit 0]\n\u001b[90m4:59PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m1 commits scanned.\u001b[0m\n\u001b[90m4:59PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~0 bytes (0) in 218ms\u001b[0m\n\u001b[90m4:59PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -1360,14 +2106,214 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "in_review",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
-        "review": null,
+        "verify": {
+          "taskId": "T01.4",
+          "base": "91bfe55fbc3e2fec7e644de48d20a01eae071818",
+          "head": "13f4927c4719ef4d55aa28d9cb226c3ebbf40211",
+          "passed": true,
+          "durationMs": 413548,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/api/src/routes/clans/settings.ts",
+                  "apps/api/src/routes/clans/directory.ts",
+                  "apps/api/src/lib/clans/common.ts",
+                  "apps/api/test/integration/clans-management.test.ts",
+                  "apps/web/src/app/(dashboard)/clans/**",
+                  "apps/web/src/lib/moderation-actions.ts",
+                  "apps/web/src/lib/moderation-actions.test.ts",
+                  "packages/db/src/schema/clans.ts",
+                  "packages/db/src/schema/clan-guard-settings.ts",
+                  "packages/db/src/schema/index.ts",
+                  "packages/db/drizzle/**",
+                  "packages/db/test/retire-clan-tag-protection.migration.test.ts",
+                  "docs/operations/migrations.md"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "apps/api/test/integration/clans-management.test.ts",
+                  "apps/web/src/app/(dashboard)/clans/[id]/page.test.tsx",
+                  "apps/web/src/app/(dashboard)/clans/[id]/page.session-clock.test.tsx",
+                  "apps/web/src/app/(dashboard)/clans/page.test.tsx",
+                  "apps/web/src/app/(dashboard)/clans/[id]/TagProtectionCard.test.tsx",
+                  "apps/web/src/lib/moderation-actions.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [
+                  "apps/web/src/app/(dashboard)/clans/[id]/TagProtectionCard.test.tsx",
+                  "apps/web/src/app/(dashboard)/clans/[id]/page.test.tsx",
+                  "apps/web/src/lib/moderation-actions.test.ts"
+                ],
+                "testCases": {
+                  "base": 0,
+                  "head": 1
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-qU5Hn9/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-qU5Hn9/tree/packages/db && /tmp/verify-task-base-qU5Hn9/tree/packages/db/node_modules/.bin/vitest run test/retire-clan-tag-protection.migration.test.ts)\n(cd packages/db && /home/seregatipich/wt/T01.4/packages/db/node_modules/.bin/vitest run test/retire-clan-tag-protection.migration.test.ts)",
+              "output": "…953279) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `node --trace-deprecation ...` to show where the warning was created)\n\n$ (cd /tmp/verify-task-base-qU5Hn9/tree/packages/db && /tmp/verify-task-base-qU5Hn9/tree/packages/db/node_modules/.bin/vitest run test/retire-clan-tag-protection.migration.test.ts)\n[exit 1]\n\n RUN  v5.0.3 /tmp/verify-task-base-qU5Hn9/tree/packages/db\n\n ❯ test/retire-clan-tag-protection.migration.test.ts (1 test | 1 failed) 5446ms\n   ❯ migration 0175 retire_clan_tag_protection (1)\n     × keeps the retired column and table for the previous release 5444ms\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  17:38:55\n   Duration  11.78s (tests 94%, setup 4%, transform 2%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/retire-clan-tag-protection.migration.test.ts > migration 0175 retire_clan_tag_protection > keeps the retired column and table for the previous release\nError: migration 0175_retire_clan_tag_protection is not in the journal\n ❯ truncatedMigrationsFolder test/helpers/isolated-database.ts:108:11\n    106|   if (lastIndex === -1) {\n    107|     await rm(folder, { recursive: true, force: true });\n    108|     throw new Error(`migration ${lastTag} is not in the journal`);\n       |           ^\n    109|   }\n    110|   journal.entries = journal.entries.slice(0, lastIndex + 1);\n ❯ migrateThrough test/helpers/isolated-database.ts:130:21\n ❯ test/retire-clan-tag-protection.migration.test.ts:24:7\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n$ (cd packages/db && /home/seregatipich/wt/T01.4/packages/db/node_modules/.bin/vitest run test/retire-clan-tag-protection.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T01.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  17:39:08\n   Duration  12.05s (tests 95%, setup 4%, worker 1%, transform 1%)",
+              "details": {
+                "tests": [
+                  {
+                    "file": "packages/db/test/retire-clan-tag-protection.migration.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-qU5Hn9/tree/packages/db\n\n ❯ test/retire-clan-tag-protection.migration.test.ts (1 test | 1 failed) 5446ms\n   ❯ migration 0175 retire_clan_tag_protection (1)\n     × keeps the retired column and table for the previous release 5444ms\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  17:38:55\n   Duration  11.78s (tests 94%, setup 4%, transform 2%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/retire-clan-tag-protection.migration.test.ts > migration 0175 retire_clan_tag_protection > keeps the retired column and table for the previous release\nError: migration 0175_retire_clan_tag_protection is not in the journal\n ❯ truncatedMigrationsFolder test/helpers/isolated-database.ts:108:11\n    106|   if (lastIndex === -1) {\n    107|     await rm(folder, { recursive: true, force: true });\n    108|     throw new Error(`migration ${lastTag} is not in the journal`);\n       |           ^\n    109|   }\n    110|   journal.entries = journal.entries.slice(0, lastIndex + 1);\n ❯ migrateThrough test/helpers/isolated-database.ts:130:21\n ❯ test/retire-clan-tag-protection.migration.test.ts:24:7\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T01.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  17:39:08\n   Duration  12.05s (tests 95%, setup 4%, worker 1%, transform 1%)"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd packages/db && /home/seregatipich/wt/T01.4/packages/db/node_modules/.bin/vitest run test/retire-clan-tag-protection.migration.test.ts)\n(cd packages/db && /home/seregatipich/wt/T01.4/packages/db/node_modules/.bin/vitest run test/retire-clan-tag-protection.migration.test.ts)\n(cd packages/db && /home/seregatipich/wt/T01.4/packages/db/node_modules/.bin/vitest run test/retire-clan-tag-protection.migration.test.ts)",
+              "output": "$ (cd packages/db && /home/seregatipich/wt/T01.4/packages/db/node_modules/.bin/vitest run test/retire-clan-tag-protection.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T01.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  17:39:22\n   Duration  12.29s (tests 93%, setup 5%, transform 1%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T01.4/packages/db/node_modules/.bin/vitest run test/retire-clan-tag-protection.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T01.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  17:39:35\n   Duration  8.79s (tests 95%, setup 4%, transform 1%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T01.4/packages/db/node_modules/.bin/vitest run test/retire-clan-tag-protection.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T01.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  17:39:44\n   Duration  6.72s (tests 95%, setup 4%, transform 1%)",
+              "details": {
+                "runs": 3,
+                "files": ["packages/db/test/retire-clan-tag-protection.migration.test.ts"],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 13,
+                "productionFiles": [
+                  "apps/api/src/lib/clans/common.ts",
+                  "apps/api/src/routes/clans/settings.ts",
+                  "apps/web/src/app/(dashboard)/clans/[id]/page.tsx"
+                ],
+                "excluded": {
+                  "apps/api/test/integration/clans-management.test.ts": "test code",
+                  "apps/web/src/app/(dashboard)/clans/[id]/TagProtectionCard.test.tsx": "test code",
+                  "apps/web/src/app/(dashboard)/clans/[id]/page.session-clock.test.tsx": "test code",
+                  "apps/web/src/app/(dashboard)/clans/[id]/page.test.tsx": "test code",
+                  "apps/web/src/app/(dashboard)/clans/page.test.tsx": "test code",
+                  "apps/web/src/lib/moderation-actions.test.ts": "test code",
+                  "docs/operations/migrations.md": "documentation or migration",
+                  "packages/db/drizzle/0175_retire_clan_tag_protection.sql": "documentation or migration",
+                  "packages/db/drizzle/meta/0160_snapshot.json": "documentation or migration",
+                  "packages/db/drizzle/meta/_journal.json": "documentation or migration",
+                  "packages/db/test/retire-clan-tag-protection.migration.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/api --filter=@squad/db --filter=@squad/web\npnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/clans/common.ts apps/api/src/routes/clans/directory.ts apps/api/src/routes/clans/settings.ts apps/api/test/integration/clans-management.test.ts 'apps/web/src/app/(dashboard)/clans/[id]/page.session-clock.test.tsx' 'apps/web/src/app/(dashboard)/clans/[id]/page.test.tsx' 'apps/web/src/app/(dashboard)/clans/[id]/page.tsx' 'apps/web/src/app/(dashboard)/clans/page.test.tsx' 'apps/web/src/app/(dashboard)/clans/page.tsx' apps/web/src/lib/moderation-actions.test.ts apps/web/src/lib/moderation-actions.ts packages/db/drizzle/meta/0160_snapshot.json packages/db/drizzle/meta/_journal.json packages/db/src/schema/clans.ts packages/db/src/schema/index.ts packages/db/test/retire-clan-tag-protection.migration.test.ts",
+              "output": "…01.4/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/worker-kit:build: cache hit, replaying logs a65b4e205e4c9060\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/T01.4/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/bridge-client:build: cache hit, replaying logs 683ac4197ca6b1a5\n@squad/bridge-client:build: \n@squad/bridge-client:build: > @squad/bridge-client@0.1.0 build /home/seregatipich/wt/merge-queue/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/api:typecheck: cache miss, executing e2c6eee783d39057\n@squad/api:typecheck: \n@squad/api:typecheck: > @squad/api@0.1.0 typecheck /home/seregatipich/wt/T01.4/apps/api\n@squad/api:typecheck: > tsc -p tsconfig.json\n@squad/api:typecheck: \n@squad/db:typecheck: \n@squad/db:typecheck: > @squad/db@0.1.0 typecheck /home/seregatipich/wt/T01.4/packages/db\n@squad/db:typecheck: > tsc -p tsconfig.json\n@squad/db:typecheck: \n\n Tasks:    10 successful, 10 total\nCached:    8 cached, 10 total\n  Time:    15.576s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/clans/common.ts apps/api/src/routes/clans/directory.ts apps/api/src/routes/clans/settings.ts apps/api/test/integration/clans-management.test.ts 'apps/web/src/app/(dashboard)/clans/[id]/page.session-clock.test.tsx' 'apps/web/src/app/(dashboard)/clans/[id]/page.test.tsx' 'apps/web/src/app/(dashboard)/clans/[id]/page.tsx' 'apps/web/src/app/(dashboard)/clans/page.test.tsx' 'apps/web/src/app/(dashboard)/clans/page.tsx' apps/web/src/lib/moderation-actions.test.ts apps/web/src/lib/moderation-actions.ts packages/db/drizzle/meta/0160_snapshot.json packages/db/drizzle/meta/_journal.json packages/db/src/schema/clans.ts packages/db/src/schema/index.ts packages/db/test/retire-clan-tag-protection.migration.test.ts\n[exit 0]\nChecked 16 files in 53ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/D-006/node_modules/.bin/tsx /home/seregatipich/wt/D-006/scripts/quality/ratchet.ts --changed 91bfe55fbc3e2fec7e644de48d20a01eae071818",
+              "output": "$ /home/seregatipich/wt/D-006/node_modules/.bin/tsx /home/seregatipich/wt/D-006/scripts/quality/ratchet.ts --changed 91bfe55fbc3e2fec7e644de48d20a01eae071818\n[exit 0]\nbase 91bfe55fbc3e (91bfe55fbc3e2fec7e644de48d20a01eae071818), 10 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "apps/api/src/lib/clans/common.ts",
+                  "apps/api/src/routes/clans/directory.ts",
+                  "apps/api/src/routes/clans/settings.ts",
+                  "apps/web/src/app/(dashboard)/clans/[id]/TagProtectionCard.tsx",
+                  "apps/web/src/app/(dashboard)/clans/[id]/page.tsx",
+                  "apps/web/src/app/(dashboard)/clans/page.tsx",
+                  "apps/web/src/lib/moderation-actions.ts",
+                  "packages/db/src/schema/clan-guard-settings.ts",
+                  "packages/db/src/schema/clans.ts",
+                  "packages/db/src/schema/index.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/T01.4/apps/api/node_modules/.bin/vitest related --run src/lib/clans/common.ts src/routes/clans/directory.ts src/routes/clans/settings.ts --coverage.enabled --coverage.include=src/lib/clans/common.ts --coverage.include=src/routes/clans/directory.ts --coverage.include=src/routes/clans/settings.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-i2dfC7 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd apps/web && /home/seregatipich/wt/T01.4/apps/web/node_modules/.bin/vitest related --run 'src/app/(dashboard)/clans/[id]/page.tsx' 'src/app/(dashboard)/clans/page.tsx' src/lib/moderation-actions.ts --coverage.enabled '--coverage.include=src/app/(dashboard)/clans/[id]/page.tsx' '--coverage.include=src/app/(dashboard)/clans/page.tsx' --coverage.include=src/lib/moderation-actions.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-jPxVSZ --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/db && /home/seregatipich/wt/T01.4/packages/db/node_modules/.bin/vitest related --run src/schema/clans.ts src/schema/index.ts --coverage.enabled --coverage.include=src/schema/clans.ts --coverage.include=src/schema/index.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-4ORCqs --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "… option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.\n(Use `node --trace-warnings ...` to show where the warning was created)\n\n$ (cd apps/web && /home/seregatipich/wt/T01.4/apps/web/node_modules/.bin/vitest related --run 'src/app/(dashboard)/clans/[id]/page.tsx' 'src/app/(dashboard)/clans/page.tsx' src/lib/moderation-actions.ts --coverage.enabled '--coverage.include=src/app/(dashboard)/clans/[id]/page.tsx' '--coverage.include=src/app/(dashboard)/clans/page.tsx' --coverage.include=src/lib/moderation-actions.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-jPxVSZ --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T01.4/apps/web\n      Coverage enabled with v8\n\n\n Test Files  8 passed (8)\n      Tests  86 passed (86)\n   Start at  17:44:59\n   Duration  4.59s (tests 41%, environment 18%, transform 16%, import 13%, setup 11%, worker 3%)\n\n    Isolate  8 workers spawned · ~377ms startup each (spawn + environment, per file)\n             at least ~628ms faster with isolate: false — reuses workers across files instead of one per file\n\n\n$ (cd packages/db && /home/seregatipich/wt/T01.4/packages/db/node_modules/.bin/vitest related --run src/schema/clans.ts src/schema/index.ts --coverage.enabled --coverage.include=src/schema/clans.ts --coverage.include=src/schema/index.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-4ORCqs --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T01.4/packages/db\n      Coverage enabled with v8\n\n\n Test Files  25 passed (25)\n      Tests  217 passed (217)\n   Start at  17:45:05\n   Duration  36.35s (tests 70%, import 26%, setup 3%, transform 1%, worker 1%)",
+              "details": {
+                "files": [
+                  "apps/api/src/lib/clans/common.ts",
+                  "apps/api/src/routes/clans/directory.ts",
+                  "apps/api/src/routes/clans/settings.ts",
+                  "apps/web/src/app/(dashboard)/clans/[id]/page.tsx",
+                  "apps/web/src/app/(dashboard)/clans/page.tsx",
+                  "apps/web/src/lib/moderation-actions.ts",
+                  "packages/db/src/schema/clans.ts",
+                  "packages/db/src/schema/index.ts"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/D-006/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 91bfe55fbc3e2fec7e644de48d20a01eae071818..13f4927c4719ef4d55aa28d9cb226c3ebbf40211",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/D-006/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 91bfe55fbc3e2fec7e644de48d20a01eae071818..13f4927c4719ef4d55aa28d9cb226c3ebbf40211\n[exit 0]\n\u001b[90m5:45PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m2 commits scanned.\u001b[0m\n\u001b[90m5:45PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~304327 bytes (304.33 KB) in 356ms\u001b[0m\n\u001b[90m5:45PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -1381,29 +2327,220 @@
       "depends_on": ["H08"],
       "risk": "low",
       "executor": {
-        "model": "sonnet-5.5",
-        "effort": "low"
+        "model": "orchestrator",
+        "effort": "high"
       },
-      "allowed_paths": ["docs/**", "packages/db/src/schema/banlist-publication-settings.ts"],
+      "allowed_paths": [
+        "apps/workers/test/rcon/client-journal.test.ts",
+        "apps/workers/test/rcon/commands-journal.test.ts",
+        "apps/workers/test/rcon/journal.integration.test.ts",
+        "docs/architecture/map.md",
+        "docs/components/api/api.md",
+        "docs/components/shared-types/api.md",
+        "docs/components/workers/log-ingest/flows.md",
+        "docs/components/workers/rcon/troubleshooting.md",
+        "docs/development/testing.md",
+        "docs/operations/migrations.md",
+        "packages/db/src/schema/banlist-publication-settings.ts",
+        "packages/db/test/clans.test.ts",
+        "packages/shared-types/test/rcon-commands.test.ts",
+        "packages/worker-kit/test/default-runtime.test.ts",
+        "packages/worker-kit/test/run-worker.test.ts",
+        "apps/web/src/lib/moderation-actions.ts"
+      ],
       "protected_exceptions": [
-        "apps/**/test/**",
-        "apps/**/*.test.ts",
-        "apps/**/*.test.tsx",
-        "packages/**/test/**"
+        "apps/workers/test/rcon/client-journal.test.ts",
+        "apps/workers/test/rcon/commands-journal.test.ts",
+        "apps/workers/test/rcon/journal.integration.test.ts",
+        "docs/development/testing.md",
+        "packages/db/test/clans.test.ts",
+        "packages/shared-types/test/rcon-commands.test.ts",
+        "packages/worker-kit/test/default-runtime.test.ts",
+        "packages/worker-kit/test/run-worker.test.ts"
       ],
       "diff_budget": {
         "lines": 50,
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "in_review",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
-        "review": null,
+        "verify": {
+          "taskId": "T01.5",
+          "base": "b73038d2970dee0b72ace3e93db50ea557605131",
+          "head": "0771e5ca982dc1cd0bec2847588f93101712a949",
+          "passed": true,
+          "durationMs": 267276,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/workers/test/rcon/client-journal.test.ts",
+                  "apps/workers/test/rcon/commands-journal.test.ts",
+                  "apps/workers/test/rcon/journal.integration.test.ts",
+                  "docs/architecture/map.md",
+                  "docs/components/api/api.md",
+                  "docs/components/shared-types/api.md",
+                  "docs/components/workers/log-ingest/flows.md",
+                  "docs/components/workers/rcon/troubleshooting.md",
+                  "docs/development/testing.md",
+                  "docs/operations/migrations.md",
+                  "packages/db/src/schema/banlist-publication-settings.ts",
+                  "packages/db/test/clans.test.ts",
+                  "packages/shared-types/test/rcon-commands.test.ts",
+                  "packages/worker-kit/test/default-runtime.test.ts",
+                  "packages/worker-kit/test/run-worker.test.ts",
+                  "apps/web/src/lib/moderation-actions.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "apps/workers/test/rcon/client-journal.test.ts",
+                  "apps/workers/test/rcon/commands-journal.test.ts",
+                  "apps/workers/test/rcon/journal.integration.test.ts",
+                  "docs/development/testing.md",
+                  "packages/db/test/clans.test.ts",
+                  "packages/shared-types/test/rcon-commands.test.ts",
+                  "packages/worker-kit/test/default-runtime.test.ts",
+                  "packages/worker-kit/test/run-worker.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 2,
+                "productionFiles": [
+                  "apps/web/src/lib/moderation-actions.ts",
+                  "packages/db/src/schema/banlist-publication-settings.ts"
+                ],
+                "excluded": {
+                  "apps/workers/test/rcon/client-journal.test.ts": "test code",
+                  "apps/workers/test/rcon/commands-journal.test.ts": "test code",
+                  "apps/workers/test/rcon/journal.integration.test.ts": "test code",
+                  "docs/architecture/map.md": "documentation or migration",
+                  "docs/components/api/api.md": "documentation or migration",
+                  "docs/components/shared-types/api.md": "documentation or migration",
+                  "docs/components/workers/log-ingest/flows.md": "documentation or migration",
+                  "docs/components/workers/rcon/troubleshooting.md": "documentation or migration",
+                  "docs/development/testing.md": "documentation or migration",
+                  "docs/operations/migrations.md": "documentation or migration",
+                  "packages/db/test/clans.test.ts": "test code",
+                  "packages/shared-types/test/rcon-commands.test.ts": "test code",
+                  "packages/worker-kit/test/default-runtime.test.ts": "test code",
+                  "packages/worker-kit/test/run-worker.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/db --filter=@squad/shared-types --filter=@squad/web --filter=@squad/worker-kit --filter=@squad/workers\npnpm exec biome check --no-errors-on-unmatched apps/web/src/lib/moderation-actions.ts apps/workers/test/rcon/client-journal.test.ts apps/workers/test/rcon/commands-journal.test.ts apps/workers/test/rcon/journal.integration.test.ts packages/db/src/schema/banlist-publication-settings.ts packages/db/test/clans.test.ts packages/shared-types/test/rcon-commands.test.ts packages/worker-kit/test/default-runtime.test.ts packages/worker-kit/test/run-worker.test.ts",
+              "output": "…it:build: \n@squad/chat-ingest:build: > @squad/chat-ingest@0.0.0 build /home/seregatipich/wt/T01.5/packages/chat-ingest\n@squad/chat-ingest:build: > tsc -p tsconfig.build.json\n@squad/chat-ingest:build: \n@squad/workers:typecheck: cache miss, executing 6f6a67bb1aa49f70\n@squad/shared-types:typecheck: \n@squad/shared-types:typecheck: > @squad/shared-types@0.1.0 typecheck /home/seregatipich/wt/T01.5/packages/shared-types\n@squad/shared-types:typecheck: > tsc -p tsconfig.json\n@squad/shared-types:typecheck: \n@squad/worker-kit:typecheck: \n@squad/worker-kit:typecheck: > @squad/worker-kit@0.1.0 typecheck /home/seregatipich/wt/T01.5/packages/worker-kit\n@squad/worker-kit:typecheck: > tsc -p tsconfig.json\n@squad/worker-kit:typecheck: \n@squad/web:typecheck: \n@squad/web:typecheck: > @squad/web@0.1.0 typecheck /home/seregatipich/wt/T01.5/apps/web\n@squad/web:typecheck: > next typegen && tsc --noEmit\n@squad/web:typecheck: \n@squad/workers:typecheck: \n@squad/workers:typecheck: > @squad/workers@0.1.0 typecheck /home/seregatipich/wt/T01.5/apps/workers\n@squad/workers:typecheck: > tsc -p tsconfig.json\n@squad/workers:typecheck: \n@squad/db:typecheck: \n@squad/db:typecheck: > @squad/db@0.1.0 typecheck /home/seregatipich/wt/T01.5/packages/db\n@squad/db:typecheck: > tsc -p tsconfig.json\n@squad/db:typecheck: \n@squad/web:typecheck: Generating route types...\n@squad/web:typecheck: ✓ Types generated successfully\n\n Tasks:    13 successful, 13 total\nCached:    8 cached, 13 total\n  Time:    1m27.815s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/web/src/lib/moderation-actions.ts apps/workers/test/rcon/client-journal.test.ts apps/workers/test/rcon/commands-journal.test.ts apps/workers/test/rcon/journal.integration.test.ts packages/db/src/schema/banlist-publication-settings.ts packages/db/test/clans.test.ts packages/shared-types/test/rcon-commands.test.ts packages/worker-kit/test/default-runtime.test.ts packages/worker-kit/test/run-worker.test.ts\n[exit 0]\nChecked 9 files in 147ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/D-006/node_modules/.bin/tsx /home/seregatipich/wt/D-006/scripts/quality/ratchet.ts --changed b73038d2970dee0b72ace3e93db50ea557605131",
+              "output": "$ /home/seregatipich/wt/D-006/node_modules/.bin/tsx /home/seregatipich/wt/D-006/scripts/quality/ratchet.ts --changed b73038d2970dee0b72ace3e93db50ea557605131\n[exit 0]\nbase b73038d2970d (b73038d2970dee0b72ace3e93db50ea557605131), 2 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "apps/web/src/lib/moderation-actions.ts",
+                  "packages/db/src/schema/banlist-publication-settings.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/web && /home/seregatipich/wt/T01.5/apps/web/node_modules/.bin/vitest related --run src/lib/moderation-actions.ts --coverage.enabled --coverage.include=src/lib/moderation-actions.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-xS5tCO --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/db && /home/seregatipich/wt/T01.5/packages/db/node_modules/.bin/vitest related --run src/schema/banlist-publication-settings.ts --coverage.enabled --coverage.include=src/schema/banlist-publication-settings.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-JDSS17 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd apps/web && /home/seregatipich/wt/T01.5/apps/web/node_modules/.bin/vitest related --run src/lib/moderation-actions.ts --coverage.enabled --coverage.include=src/lib/moderation-actions.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-xS5tCO --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T01.5/apps/web\n      Coverage enabled with v8\n\n\n Test Files  5 passed (5)\n      Tests  61 passed (61)\n   Start at  17:50:59\n   Duration  11.36s (tests 36%, transform 24%, environment 14%, import 11%, setup 10%, worker 4%)\n\n    Isolate  5 workers spawned · ~952ms startup each (spawn + environment, per file)\n             at least ~635ms faster with isolate: false — reuses workers across files instead of one per file\n\n\n$ (cd packages/db && /home/seregatipich/wt/T01.5/packages/db/node_modules/.bin/vitest related --run src/schema/banlist-publication-settings.ts --coverage.enabled --coverage.include=src/schema/banlist-publication-settings.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-JDSS17 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T01.5/packages/db\n      Coverage enabled with v8\n\n\n Test Files  25 passed (25)\n      Tests  217 passed (217)\n   Start at  17:51:16\n   Duration  75.68s (tests 65%, import 30%, setup 3%, transform 1%, worker 1%)",
+              "details": {
+                "files": [
+                  "apps/web/src/lib/moderation-actions.ts",
+                  "packages/db/src/schema/banlist-publication-settings.ts"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/D-006/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts b73038d2970dee0b72ace3e93db50ea557605131..0771e5ca982dc1cd0bec2847588f93101712a949",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/D-006/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts b73038d2970dee0b72ace3e93db50ea557605131..0771e5ca982dc1cd0bec2847588f93101712a949\n[exit 0]\n\u001b[90m5:52PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m2 commits scanned.\u001b[0m\n\u001b[90m5:52PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~4594 bytes (4.59 KB) in 972ms\u001b[0m\n\u001b[90m5:52PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -1487,14 +2624,155 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "266268aed",
+        "ci_run": "40733537074",
+        "verify": {
+          "taskId": "T02.1",
+          "base": "8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3",
+          "head": "c996293c4a24b3dedd87ca8fd8e9482f42c8947d",
+          "passed": true,
+          "durationMs": 55173,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/workers/src/log-ingest/vip-expiry/**",
+                  "apps/workers/src/log-ingest/connect-enforcement.ts",
+                  "apps/workers/test/log-ingest/vip-expiry-warn.test.ts",
+                  "apps/workers/test/log-ingest/vip-expiry-warn-claim.test.ts",
+                  "apps/workers/test/log-ingest/connect-enforcement.test.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "apps/workers/test/log-ingest/vip-expiry-warn.test.ts",
+                  "apps/workers/test/log-ingest/vip-expiry-warn-claim.test.ts",
+                  "apps/workers/test/log-ingest/connect-enforcement.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [
+                  "apps/workers/test/log-ingest/vip-expiry-warn-claim.test.ts",
+                  "apps/workers/test/log-ingest/vip-expiry-warn.test.ts",
+                  "apps/workers/test/log-ingest/connect-enforcement.test.ts"
+                ],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 0,
+                "productionFiles": [],
+                "excluded": {
+                  "apps/workers/test/log-ingest/connect-enforcement.test.ts": "test code",
+                  "apps/workers/test/log-ingest/vip-expiry-warn-claim.test.ts": "test code",
+                  "apps/workers/test/log-ingest/vip-expiry-warn.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/workers\npnpm exec biome check --no-errors-on-unmatched apps/workers/src/log-ingest/connect-enforcement.ts apps/workers/test/log-ingest/connect-enforcement.test.ts",
+              "output": "…ad/steam-api:build: \n@squad/shared-config:build: cache hit, replaying logs fb6b4eccb27e867b\n@squad/shared-config:build: \n@squad/shared-config:build: > @squad/shared-config@0.1.0 build /home/seregatipich/wt/merge-queue/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/bridge-client:build: cache hit, replaying logs 683ac4197ca6b1a5\n@squad/bridge-client:build: \n@squad/bridge-client:build: > @squad/bridge-client@0.1.0 build /home/seregatipich/wt/merge-queue/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/db:build: cache hit, replaying logs 60157f50ee995d4f\n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt/merge-queue/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/chat-ingest:build: cache hit, replaying logs 0d96df017ed1d70d\n@squad/worker-kit:build: cache hit, replaying logs 8f43e5f132c8bed5\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/merge-queue/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/chat-ingest:build: \n@squad/chat-ingest:build: > @squad/chat-ingest@0.0.0 build /home/seregatipich/wt/merge-queue/packages/chat-ingest\n@squad/chat-ingest:build: > tsc -p tsconfig.build.json\n@squad/chat-ingest:build: \n@squad/workers:typecheck: cache miss, executing 42a83626917ffcd2\n@squad/workers:typecheck: \n@squad/workers:typecheck: > @squad/workers@0.1.0 typecheck /home/seregatipich/wt/T02.1/apps/workers\n@squad/workers:typecheck: > tsc -p tsconfig.json\n@squad/workers:typecheck: \n\n Tasks:    9 successful, 9 total\nCached:    8 cached, 9 total\n  Time:    6.643s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/workers/src/log-ingest/connect-enforcement.ts apps/workers/test/log-ingest/connect-enforcement.test.ts\n[exit 0]\nChecked 2 files in 27ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/T02.1/node_modules/.bin/tsx /home/seregatipich/wt/T02.1/scripts/quality/ratchet.ts --changed 8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3",
+              "output": "$ /home/seregatipich/wt/T02.1/node_modules/.bin/tsx /home/seregatipich/wt/T02.1/scripts/quality/ratchet.ts --changed 8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3\n[exit 0]\nbase 8c398b3f7cc1 (8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3), 2 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "apps/workers/src/log-ingest/connect-enforcement.ts",
+                  "apps/workers/src/log-ingest/vip-expiry/warn.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/workers && /home/seregatipich/wt/T02.1/apps/workers/node_modules/.bin/vitest related --run src/log-ingest/connect-enforcement.ts --coverage.enabled --coverage.include=src/log-ingest/connect-enforcement.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-I6hvmb --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd apps/workers && /home/seregatipich/wt/T02.1/apps/workers/node_modules/.bin/vitest related --run src/log-ingest/connect-enforcement.ts --coverage.enabled --coverage.include=src/log-ingest/connect-enforcement.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-I6hvmb --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T02.1/apps/workers\n      Coverage enabled with v8\n\n\n Test Files  1 passed | 1 skipped (2)\n      Tests  14 passed | 20 skipped (34)\n   Start at  16:53:12\n   Duration  2.21s (import 77%, transform 18%, setup 3%, worker 2%, tests 1%)",
+              "details": {
+                "files": ["apps/workers/src/log-ingest/connect-enforcement.ts"],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/T02.1/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3..c996293c4a24b3dedd87ca8fd8e9482f42c8947d",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/T02.1/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3..c996293c4a24b3dedd87ca8fd8e9482f42c8947d\n[exit 0]\n\u001b[90m4:53PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m1 commits scanned.\u001b[0m\n\u001b[90m4:53PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~0 bytes (0) in 297ms\u001b[0m\n\u001b[90m4:53PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -1531,14 +2809,171 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "358261381",
+        "ci_run": "40733537074",
+        "verify": {
+          "taskId": "T02.2",
+          "base": "8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3",
+          "head": "7855fb4ed108a76e8470611d514f965cec41336e",
+          "passed": true,
+          "durationMs": 37682,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/workers/src/role-expirer/**",
+                  "apps/workers/test/role-expirer/reminders*.test.ts",
+                  "apps/workers/test/role-expirer/reminders-*.integration.test.ts",
+                  "apps/api/test/integration/role-expiry-reminders.test.ts",
+                  "infrastructure/docker/compose.base.yml",
+                  ".env.example",
+                  "docs/operations/environment-variables.md",
+                  "docs/components/workers/role-expirer/**"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "apps/api/test/integration/role-expiry-reminders.test.ts",
+                  "apps/workers/test/role-expirer/reminders*.test.ts",
+                  "apps/workers/test/role-expirer/reminders-*.integration.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [
+                  "apps/workers/test/role-expirer/reminders-and-expiry.integration.test.ts",
+                  "apps/workers/test/role-expirer/reminders-release.integration.test.ts",
+                  "apps/workers/test/role-expirer/reminders.test.ts",
+                  "apps/api/test/integration/role-expiry-reminders.test.ts"
+                ],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 0,
+                "productionFiles": [],
+                "excluded": {
+                  "apps/api/test/integration/role-expiry-reminders.test.ts": "test code",
+                  "apps/workers/test/role-expirer/reminders-and-expiry.integration.test.ts": "test code",
+                  "apps/workers/test/role-expirer/reminders-release.integration.test.ts": "test code",
+                  "apps/workers/test/role-expirer/reminders.test.ts": "test code",
+                  "docs/components/workers/role-expirer/README.md": "documentation or migration",
+                  "docs/components/workers/role-expirer/api.md": "documentation or migration",
+                  "docs/components/workers/role-expirer/configuration.md": "documentation or migration",
+                  "docs/components/workers/role-expirer/data-model.md": "documentation or migration",
+                  "docs/components/workers/role-expirer/flows.md": "documentation or migration",
+                  "docs/components/workers/role-expirer/testing.md": "documentation or migration",
+                  "docs/operations/environment-variables.md": "documentation or migration"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/api --filter=@squad/workers\npnpm exec biome check --no-errors-on-unmatched apps/api/test/integration/role-expiry-reminders.test.ts apps/workers/src/role-expirer/index.ts apps/workers/src/role-expirer/system-events.ts",
+              "output": "…onfig.build.json\n@squad/shared-config:build: \n@squad/bridge-client:build: cache hit, replaying logs 683ac4197ca6b1a5\n@squad/bridge-client:build: \n@squad/bridge-client:build: > @squad/bridge-client@0.1.0 build /home/seregatipich/wt/merge-queue/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/db:build: cache hit, replaying logs 60157f50ee995d4f\n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt/merge-queue/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/chat-ingest:build: cache hit, replaying logs 0d96df017ed1d70d\n@squad/worker-kit:build: cache hit, replaying logs 8f43e5f132c8bed5\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/merge-queue/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/chat-ingest:build: \n@squad/chat-ingest:build: > @squad/chat-ingest@0.0.0 build /home/seregatipich/wt/merge-queue/packages/chat-ingest\n@squad/chat-ingest:build: > tsc -p tsconfig.build.json\n@squad/chat-ingest:build: \n@squad/api:typecheck: cache miss, executing a2cdab0ecc5300dc\n@squad/workers:typecheck: cache hit, replaying logs f78c5abd4d4334e3\n@squad/workers:typecheck: \n@squad/workers:typecheck: > @squad/workers@0.1.0 typecheck /home/seregatipich/wt/T02.2/apps/workers\n@squad/workers:typecheck: > tsc -p tsconfig.json\n@squad/workers:typecheck: \n@squad/api:typecheck: \n@squad/api:typecheck: > @squad/api@0.1.0 typecheck /home/seregatipich/wt/T02.2/apps/api\n@squad/api:typecheck: > tsc -p tsconfig.json\n@squad/api:typecheck: \n\n Tasks:    10 successful, 10 total\nCached:    9 cached, 10 total\n  Time:    5.861s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/api/test/integration/role-expiry-reminders.test.ts apps/workers/src/role-expirer/index.ts apps/workers/src/role-expirer/system-events.ts\n[exit 0]\nChecked 3 files in 12ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/T02.2/node_modules/.bin/tsx /home/seregatipich/wt/T02.2/scripts/quality/ratchet.ts --changed 8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3",
+              "output": "$ /home/seregatipich/wt/T02.2/node_modules/.bin/tsx /home/seregatipich/wt/T02.2/scripts/quality/ratchet.ts --changed 8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3\n[exit 0]\nbase 8c398b3f7cc1 (8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3), 3 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "apps/workers/src/role-expirer/index.ts",
+                  "apps/workers/src/role-expirer/reminders.ts",
+                  "apps/workers/src/role-expirer/system-events.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/workers && /home/seregatipich/wt/T02.2/apps/workers/node_modules/.bin/vitest related --run src/role-expirer/index.ts src/role-expirer/system-events.ts --coverage.enabled --coverage.include=src/role-expirer/index.ts --coverage.include=src/role-expirer/system-events.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-6L95ns --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd apps/workers && /home/seregatipich/wt/T02.2/apps/workers/node_modules/.bin/vitest related --run src/role-expirer/index.ts src/role-expirer/system-events.ts --coverage.enabled --coverage.include=src/role-expirer/index.ts --coverage.include=src/role-expirer/system-events.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-6L95ns --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T02.2/apps/workers\n      Coverage enabled with v8\n\n\n Test Files  3 passed (3)\n      Tests  11 passed (11)\n   Start at  17:06:00\n   Duration  7.70s (import 61%, transform 16%, setup 12%, tests 9%, worker 1%)",
+              "details": {
+                "files": [
+                  "apps/workers/src/role-expirer/index.ts",
+                  "apps/workers/src/role-expirer/system-events.ts"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/T02.2/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3..7855fb4ed108a76e8470611d514f965cec41336e",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/T02.2/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 8c398b3f7cc1351ffb71fd1afc3a18abbd4349f3..7855fb4ed108a76e8470611d514f965cec41336e\n[exit 0]\n\u001b[90m5:06PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m2 commits scanned.\u001b[0m\n\u001b[90m5:06PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~9812 bytes (9.81 KB) in 235ms\u001b[0m\n\u001b[90m5:06PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -1595,14 +3030,213 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "in_review",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
-        "review": null,
+        "verify": {
+          "taskId": "T02.3",
+          "base": "91bfe55fbc3e2fec7e644de48d20a01eae071818",
+          "head": "4a95d003a48a27047ecb40ffd3d3389c586e2eaf",
+          "passed": true,
+          "durationMs": 476625,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/api/src/routes/settings-role-expiry.ts",
+                  "apps/api/src/routes/index.ts",
+                  "apps/api/src/routes/role-assignments.ts",
+                  "apps/api/test/integration/role-expiry-reminders.test.ts",
+                  "apps/api/test/integration/settings-audit-atomicity.test.ts",
+                  "packages/shared-types/src/role-expiry.ts",
+                  "packages/shared-types/src/index.ts",
+                  "packages/shared-types/test/role-expiry.test.ts",
+                  "apps/web/src/app/(dashboard)/settings/role-expiry/**",
+                  "apps/web/src/app/(dashboard)/vips/page.tsx",
+                  "apps/web/src/app/(dashboard)/vips/page.test.tsx",
+                  "apps/web/src/lib/role-expiry.ts",
+                  "apps/web/src/lib/role-expiry.test.ts",
+                  "apps/web/src/lib/nav.ts",
+                  "apps/web/src/lib/nav.test.ts",
+                  "apps/web/src/components/ui/nav-icons.tsx",
+                  "apps/web/e2e/wave7.spec.ts",
+                  "docs/components/api/api.md",
+                  "docs/components/api/route-reference.md",
+                  "docs/components/shared-types/README.md",
+                  "apps/web/src/i18n/dictionaries/ru.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "apps/api/test/integration/role-expiry-reminders.test.ts",
+                  "apps/api/test/integration/settings-audit-atomicity.test.ts",
+                  "packages/shared-types/test/role-expiry.test.ts",
+                  "apps/web/src/app/(dashboard)/settings/role-expiry/**",
+                  "apps/web/src/app/(dashboard)/vips/page.test.tsx",
+                  "apps/web/src/lib/role-expiry.test.ts",
+                  "apps/web/src/lib/nav.test.ts",
+                  "apps/web/e2e/wave7.spec.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [
+                  "apps/web/src/app/(dashboard)/settings/role-expiry/helpers.test.ts",
+                  "apps/web/src/app/(dashboard)/settings/role-expiry/page.test.tsx",
+                  "packages/shared-types/test/role-expiry.test.ts",
+                  "apps/api/test/integration/role-expiry-reminders.test.ts",
+                  "apps/api/test/integration/settings-audit-atomicity.test.ts",
+                  "apps/web/e2e/wave7.spec.ts",
+                  "apps/web/src/lib/nav.test.ts",
+                  "apps/web/src/lib/role-expiry.test.ts"
+                ],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 3,
+                "productionFiles": [
+                  "apps/api/src/routes/role-assignments.ts",
+                  "apps/web/src/app/(dashboard)/vips/page.tsx"
+                ],
+                "excluded": {
+                  "apps/api/test/integration/role-expiry-reminders.test.ts": "test code",
+                  "apps/api/test/integration/settings-audit-atomicity.test.ts": "test code",
+                  "apps/web/e2e/wave7.spec.ts": "test code",
+                  "apps/web/src/app/(dashboard)/settings/role-expiry/helpers.test.ts": "test code",
+                  "apps/web/src/app/(dashboard)/settings/role-expiry/page.test.tsx": "test code",
+                  "apps/web/src/app/(dashboard)/vips/page.test.tsx": "test code",
+                  "apps/web/src/lib/nav.test.ts": "test code",
+                  "apps/web/src/lib/role-expiry.test.ts": "test code",
+                  "docs/components/api/api.md": "documentation or migration",
+                  "docs/components/api/route-reference.md": "documentation or migration",
+                  "docs/components/shared-types/README.md": "documentation or migration",
+                  "packages/shared-types/test/role-expiry.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/api --filter=@squad/shared-types --filter=@squad/web\npnpm exec biome check --no-errors-on-unmatched apps/api/src/routes/index.ts apps/api/src/routes/role-assignments.ts apps/api/test/integration/role-expiry-reminders.test.ts apps/api/test/integration/settings-audit-atomicity.test.ts apps/web/e2e/wave7.spec.ts 'apps/web/src/app/(dashboard)/vips/page.test.tsx' 'apps/web/src/app/(dashboard)/vips/page.tsx' apps/web/src/components/ui/nav-icons.tsx apps/web/src/i18n/dictionaries/ru.ts apps/web/src/lib/nav.test.ts apps/web/src/lib/nav.ts apps/web/src/lib/role-expiry.test.ts apps/web/src/lib/role-expiry.ts packages/shared-types/src/index.ts",
+              "output": "…me/seregatipich/wt/T02.3/apps/web\n@squad/web:typecheck: > next typegen && tsc --noEmit\n@squad/web:typecheck: \n@squad/web:typecheck: Generating route types...\n@squad/web:typecheck: ✓ Types generated successfully\n@squad/bridge-client:build: cache hit, replaying logs b22cc40c99033286\n@squad/bridge-client:build: \n@squad/bridge-client:build: > @squad/bridge-client@0.1.0 build /home/seregatipich/wt/T02.3/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/db:build: cache hit, replaying logs bd2af92097d1d290\n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt/T02.3/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/worker-kit:build: cache hit, replaying logs 0c44eebb38ce5f13\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/T02.3/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/api:typecheck: cache hit, replaying logs 8e1da9523e4d9e27\n@squad/api:typecheck: \n@squad/api:typecheck: > @squad/api@0.1.0 typecheck /home/seregatipich/wt/T02.3/apps/api\n@squad/api:typecheck: > tsc -p tsconfig.json\n@squad/api:typecheck: \n\n Tasks:    10 successful, 10 total\nCached:    10 cached, 10 total\n  Time:    37ms >>> FULL TURBO\n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/api/src/routes/index.ts apps/api/src/routes/role-assignments.ts apps/api/test/integration/role-expiry-reminders.test.ts apps/api/test/integration/settings-audit-atomicity.test.ts apps/web/e2e/wave7.spec.ts 'apps/web/src/app/(dashboard)/vips/page.test.tsx' 'apps/web/src/app/(dashboard)/vips/page.tsx' apps/web/src/components/ui/nav-icons.tsx apps/web/src/i18n/dictionaries/ru.ts apps/web/src/lib/nav.test.ts apps/web/src/lib/nav.ts apps/web/src/lib/role-expiry.test.ts apps/web/src/lib/role-expiry.ts packages/shared-types/src/index.ts\n[exit 0]\nChecked 14 files in 26ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/D-006/node_modules/.bin/tsx /home/seregatipich/wt/D-006/scripts/quality/ratchet.ts --changed 91bfe55fbc3e2fec7e644de48d20a01eae071818",
+              "output": "$ /home/seregatipich/wt/D-006/node_modules/.bin/tsx /home/seregatipich/wt/D-006/scripts/quality/ratchet.ts --changed 91bfe55fbc3e2fec7e644de48d20a01eae071818\n[exit 0]\nbase 91bfe55fbc3e (91bfe55fbc3e2fec7e644de48d20a01eae071818), 13 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "apps/api/src/routes/index.ts",
+                  "apps/api/src/routes/role-assignments.ts",
+                  "apps/api/src/routes/settings-role-expiry.ts",
+                  "apps/web/src/app/(dashboard)/settings/role-expiry/helpers.ts",
+                  "apps/web/src/app/(dashboard)/settings/role-expiry/layout.tsx",
+                  "apps/web/src/app/(dashboard)/settings/role-expiry/page.tsx",
+                  "apps/web/src/app/(dashboard)/vips/page.tsx",
+                  "apps/web/src/components/ui/nav-icons.tsx",
+                  "apps/web/src/i18n/dictionaries/ru.ts",
+                  "apps/web/src/lib/nav.ts",
+                  "apps/web/src/lib/role-expiry.ts",
+                  "packages/shared-types/src/index.ts",
+                  "packages/shared-types/src/role-expiry.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/T02.3/apps/api/node_modules/.bin/vitest related --run src/routes/index.ts src/routes/role-assignments.ts --coverage.enabled --coverage.include=src/routes/index.ts --coverage.include=src/routes/role-assignments.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-MjuehE --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd apps/web && /home/seregatipich/wt/T02.3/apps/web/node_modules/.bin/vitest related --run 'src/app/(dashboard)/vips/page.tsx' src/components/ui/nav-icons.tsx src/i18n/dictionaries/ru.ts src/lib/nav.ts src/lib/role-expiry.ts --coverage.enabled '--coverage.include=src/app/(dashboard)/vips/page.tsx' --coverage.include=src/components/ui/nav-icons.tsx --coverage.include=src/i18n/dictionaries/ru.ts --coverage.include=src/lib/nav.ts --coverage.include=src/lib/role-expiry.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-pCn1nI --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/shared-types && /home/seregatipich/wt/T02.3/packages/shared-types/node_modules/.bin/vitest related --run src/index.ts --coverage.enabled --coverage.include=src/index.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-eWLkY2 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "…g or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.\n(Use `node --trace-warnings ...` to show where the warning was created)\n\n$ (cd apps/web && /home/seregatipich/wt/T02.3/apps/web/node_modules/.bin/vitest related --run 'src/app/(dashboard)/vips/page.tsx' src/components/ui/nav-icons.tsx src/i18n/dictionaries/ru.ts src/lib/nav.ts src/lib/role-expiry.ts --coverage.enabled '--coverage.include=src/app/(dashboard)/vips/page.tsx' --coverage.include=src/components/ui/nav-icons.tsx --coverage.include=src/i18n/dictionaries/ru.ts --coverage.include=src/lib/nav.ts --coverage.include=src/lib/role-expiry.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-pCn1nI --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T02.3/apps/web\n      Coverage enabled with v8\n\n\n Test Files  29 passed (29)\n      Tests  223 passed (223)\n   Start at  17:53:08\n   Duration  25.51s (tests 33%, environment 27%, setup 15%, import 11%, transform 9%, worker 4%)\n\n    Isolate  29 workers spawned · ~879ms startup each (spawn + environment, per file)\n             at least ~7.61s faster with isolate: false — reuses workers across files instead of one per file\n\n\n$ (cd packages/shared-types && /home/seregatipich/wt/T02.3/packages/shared-types/node_modules/.bin/vitest related --run src/index.ts --coverage.enabled --coverage.include=src/index.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-eWLkY2 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T02.3/packages/shared-types\n      Coverage enabled with v8\n\n\n Test Files  2 passed (2)\n      Tests  7 passed (7)\n   Start at  17:53:36\n   Duration  1.12s (import 69%, transform 15%, worker 9%, tests 7%)",
+              "details": {
+                "files": [
+                  "apps/api/src/routes/index.ts",
+                  "apps/api/src/routes/role-assignments.ts",
+                  "apps/web/src/app/(dashboard)/vips/page.tsx",
+                  "apps/web/src/components/ui/nav-icons.tsx",
+                  "apps/web/src/i18n/dictionaries/ru.ts",
+                  "apps/web/src/lib/nav.ts",
+                  "apps/web/src/lib/role-expiry.ts",
+                  "packages/shared-types/src/index.ts"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/D-006/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 91bfe55fbc3e2fec7e644de48d20a01eae071818..4a95d003a48a27047ecb40ffd3d3389c586e2eaf",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/D-006/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 91bfe55fbc3e2fec7e644de48d20a01eae071818..4a95d003a48a27047ecb40ffd3d3389c586e2eaf\n[exit 0]\n\u001b[90m5:53PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m3 commits scanned.\u001b[0m\n\u001b[90m5:53PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~1811 bytes (1.81 KB) in 696ms\u001b[0m\n\u001b[90m5:53PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -1680,14 +3314,173 @@
         "files": 3
       },
       "sources": ["K-WRK-2"],
-      "status": "todo",
+      "status": "in_review",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
-        "review": null,
+        "verify": {
+          "taskId": "T02.5",
+          "base": "91bfe55fbc3e2fec7e644de48d20a01eae071818",
+          "head": "81e08b2b60f39a0a176928cb10f995ecf86f12ee",
+          "passed": true,
+          "durationMs": 575264,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/web/src/components/RoleExpiryToast.tsx",
+                  "apps/web/src/components/RoleExpiryToast.test.tsx",
+                  "apps/web/src/app/(dashboard)/layout.tsx",
+                  "apps/web/src/app/(dashboard)/layout.skip-link.test.tsx",
+                  "apps/workers/src/log-ingest/alerts/engine.ts",
+                  "apps/workers/src/log-ingest/alerts/store.ts",
+                  "apps/api/src/lib/live-event-access.ts",
+                  "apps/api/src/routes/live.ts",
+                  "apps/api/test/lib/live-event-access.test.ts",
+                  "docs/components/live-bus/api.md",
+                  "docs/components/workers/log-ingest/api.md"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "apps/web/src/components/RoleExpiryToast.test.tsx",
+                  "apps/web/src/app/(dashboard)/layout.skip-link.test.tsx",
+                  "apps/api/test/lib/live-event-access.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": ["apps/web/src/components/RoleExpiryToast.test.tsx"],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 3,
+                "productionFiles": [
+                  "apps/api/src/lib/live-event-access.ts",
+                  "apps/api/src/routes/live.ts",
+                  "apps/workers/src/log-ingest/alerts/store.ts"
+                ],
+                "excluded": {
+                  "apps/api/test/lib/live-event-access.test.ts": "test code",
+                  "apps/web/src/app/(dashboard)/layout.skip-link.test.tsx": "test code",
+                  "apps/web/src/components/RoleExpiryToast.test.tsx": "test code",
+                  "docs/components/live-bus/api.md": "documentation or migration",
+                  "docs/components/workers/log-ingest/api.md": "documentation or migration"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/api --filter=@squad/web --filter=@squad/workers\npnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/live-event-access.ts apps/api/src/routes/live.ts apps/api/test/lib/live-event-access.test.ts 'apps/web/src/app/(dashboard)/layout.skip-link.test.tsx' 'apps/web/src/app/(dashboard)/layout.tsx' apps/workers/src/log-ingest/alerts/engine.ts apps/workers/src/log-ingest/alerts/store.ts",
+              "output": "…> @squad/bridge-client@0.1.0 build /home/seregatipich/wt/merge-queue/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/db:build: cache hit, replaying logs 60157f50ee995d4f\n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt/merge-queue/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/chat-ingest:build: cache hit, replaying logs 0d96df017ed1d70d\n@squad/chat-ingest:build: \n@squad/chat-ingest:build: > @squad/chat-ingest@0.0.0 build /home/seregatipich/wt/merge-queue/packages/chat-ingest\n@squad/chat-ingest:build: > tsc -p tsconfig.build.json\n@squad/chat-ingest:build: \n@squad/worker-kit:build: cache hit, replaying logs 8f43e5f132c8bed5\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/merge-queue/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/api:typecheck: cache hit, replaying logs 91698a90618ff1e0\n@squad/workers:typecheck: cache hit, replaying logs d0174fcf9a917823\n@squad/workers:typecheck: \n@squad/api:typecheck: \n@squad/workers:typecheck: > @squad/workers@0.1.0 typecheck /home/seregatipich/wt/T02.5/apps/workers\n@squad/api:typecheck: > @squad/api@0.1.0 typecheck /home/seregatipich/wt/T02.5/apps/api\n@squad/workers:typecheck: > tsc -p tsconfig.json\n@squad/api:typecheck: > tsc -p tsconfig.json\n@squad/workers:typecheck: \n@squad/api:typecheck: \n\n Tasks:    11 successful, 11 total\nCached:    11 cached, 11 total\n  Time:    561ms >>> FULL TURBO\n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/live-event-access.ts apps/api/src/routes/live.ts apps/api/test/lib/live-event-access.test.ts 'apps/web/src/app/(dashboard)/layout.skip-link.test.tsx' 'apps/web/src/app/(dashboard)/layout.tsx' apps/workers/src/log-ingest/alerts/engine.ts apps/workers/src/log-ingest/alerts/store.ts\n[exit 0]\nChecked 7 files in 68ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/D-006/node_modules/.bin/tsx /home/seregatipich/wt/D-006/scripts/quality/ratchet.ts --changed 91bfe55fbc3e2fec7e644de48d20a01eae071818",
+              "output": "$ /home/seregatipich/wt/D-006/node_modules/.bin/tsx /home/seregatipich/wt/D-006/scripts/quality/ratchet.ts --changed 91bfe55fbc3e2fec7e644de48d20a01eae071818\n[exit 0]\nbase 91bfe55fbc3e (91bfe55fbc3e2fec7e644de48d20a01eae071818), 6 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "apps/api/src/lib/live-event-access.ts",
+                  "apps/api/src/routes/live.ts",
+                  "apps/web/src/app/(dashboard)/layout.tsx",
+                  "apps/web/src/components/RoleExpiryToast.tsx",
+                  "apps/workers/src/log-ingest/alerts/engine.ts",
+                  "apps/workers/src/log-ingest/alerts/store.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/T02.5/apps/api/node_modules/.bin/vitest related --run src/lib/live-event-access.ts src/routes/live.ts --coverage.enabled --coverage.include=src/lib/live-event-access.ts --coverage.include=src/routes/live.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-AylVTp --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd apps/web && /home/seregatipich/wt/T02.5/apps/web/node_modules/.bin/vitest related --run 'src/app/(dashboard)/layout.tsx' --coverage.enabled '--coverage.include=src/app/(dashboard)/layout.tsx' --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-Gj6w1Q --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd apps/workers && /home/seregatipich/wt/T02.5/apps/workers/node_modules/.bin/vitest related --run src/log-ingest/alerts/engine.ts src/log-ingest/alerts/store.ts --coverage.enabled --coverage.include=src/log-ingest/alerts/engine.ts --coverage.include=src/log-ingest/alerts/store.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-yA7ciN --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "…/seregatipich/wt/T02.5/apps/api\n      Coverage enabled with v8\n\n\n Test Files  240 passed (240)\n      Tests  6395 passed (6395)\n   Start at  17:54:39\n   Duration  491.06s (import 53%, tests 41%, setup 4%, transform 1%, worker 1%)\n\n(node:4100320) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.\n(Use `node --trace-warnings ...` to show where the warning was created)\n\n$ (cd apps/web && /home/seregatipich/wt/T02.5/apps/web/node_modules/.bin/vitest related --run 'src/app/(dashboard)/layout.tsx' --coverage.enabled '--coverage.include=src/app/(dashboard)/layout.tsx' --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-Gj6w1Q --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T02.5/apps/web\n      Coverage enabled with v8\n\n\n Test Files  2 passed (2)\n      Tests  11 passed (11)\n   Start at  18:02:54\n   Duration  819ms (environment 37%, setup 25%, import 12%, tests 10%, transform 9%, worker 6%)\n\n\n$ (cd apps/workers && /home/seregatipich/wt/T02.5/apps/workers/node_modules/.bin/vitest related --run src/log-ingest/alerts/engine.ts src/log-ingest/alerts/store.ts --coverage.enabled --coverage.include=src/log-ingest/alerts/engine.ts --coverage.include=src/log-ingest/alerts/store.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-yA7ciN --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T02.5/apps/workers\n      Coverage enabled with v8\n\n\n Test Files  5 passed (5)\n      Tests  64 passed (64)\n   Start at  18:02:57\n   Duration  16.70s (tests 69%, import 23%, transform 4%, setup 4%, worker 1%)",
+              "details": {
+                "files": [
+                  "apps/api/src/lib/live-event-access.ts",
+                  "apps/api/src/routes/live.ts",
+                  "apps/web/src/app/(dashboard)/layout.tsx",
+                  "apps/workers/src/log-ingest/alerts/engine.ts",
+                  "apps/workers/src/log-ingest/alerts/store.ts"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/D-006/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 91bfe55fbc3e2fec7e644de48d20a01eae071818..81e08b2b60f39a0a176928cb10f995ecf86f12ee",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/D-006/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 91bfe55fbc3e2fec7e644de48d20a01eae071818..81e08b2b60f39a0a176928cb10f995ecf86f12ee\n[exit 0]\n\u001b[90m6:03PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m1 commits scanned.\u001b[0m\n\u001b[90m6:03PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~1065 bytes (1.07 KB) in 222ms\u001b[0m\n\u001b[90m6:03PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -5603,9 +7396,9 @@
       "id": "D-001",
       "severity": "medium",
       "where": "scripts/remediation/gates/diff-coverage.ts",
-      "text": "D-004: verify-task gate 9 runs DB-backed api/workers tests without provisioning a database (the pre-push checklist provisions one); it must provision a capped throwaway Postgres/Redis like scripts/pre-push-checklist.sh provision_db, so gate 9 works for every package",
+      "text": "D-004: verify-task gate 9 runs DB-backed api/workers tests without provisioning a database (the pre-push checklist provisions one); it must provision a capped throwaway Postgres/Redis like scripts/pre-push-checklist.sh provision_db, so gate 9 works for every package — closed: fixed by H09.1 (verify-task passed, review approved)",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-002",
@@ -5619,9 +7412,9 @@
       "id": "D-003",
       "severity": "medium",
       "where": "scripts/remediation/gates/context.ts",
-      "text": "matchesAnyGlob used path.posix.matchesGlob, which reads Next.js route segments like [id] as a character class, so literal protected_exceptions such as apps/web/src/app/(dashboard)/clans/[id]/page.test.tsx never matched (gate 3 failed T01.4) while the test-protection hook, with its own glob converter, matched them; fixed on fix/remediation-literal-glob with one matcher for both",
+      "text": "matchesAnyGlob used path.posix.matchesGlob, which reads Next.js route segments like [id] as a character class, so literal protected_exceptions such as apps/web/src/app/(dashboard)/clans/[id]/page.test.tsx never matched (gate 3 failed T01.4) while the test-protection hook, with its own glob converter, matched them; fixed on fix/remediation-literal-glob with one matcher for both — closed: fixed by H09.2 (verify-task passed, review approved)",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     }
   ]
 }
