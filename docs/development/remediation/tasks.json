@@ -919,12 +919,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "8bd71136d",
+        "ci_run": "40743373493",
         "verify": {
           "taskId": "H09.1",
           "base": "b73038d2970dee0b72ace3e93db50ea557605131",
@@ -1116,12 +1116,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "c02197885",
+        "ci_run": "40743373493",
         "verify": {
           "taskId": "H09.2",
           "base": "91bfe55fbc3e2fec7e644de48d20a01eae071818",
@@ -1280,12 +1280,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "4f47922b7",
+        "ci_run": "40743373493",
         "verify": {
           "taskId": "H09.3",
           "base": "b73038d2970dee0b72ace3e93db50ea557605131",
@@ -1419,6 +1419,37 @@
         "plan reason: H09.1 moved provision_container_db into a script and gate 6 counted the move as 91 new lines; Stage G refactors move code constantly (section 7.1)",
         "budget: 55 lines = one rewritten gate (diff parser plus move matching) and its docstring; one file"
       ]
+    },
+    {
+      "id": "H09.4",
+      "title": "verify-done --wait awaits a running ancestor deploy (D-005)",
+      "stage": "H",
+      "parent": "H09",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": ["scripts/verify-done.sh", "scripts/test-verify-done.sh"],
+      "protected_exceptions": ["scripts/verify-done.sh"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: fixes discovery D-005 (section 7.1)"]
     },
     {
       "id": "T01",
@@ -2106,12 +2137,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "4be64b9d6",
+        "ci_run": "40743373493",
         "verify": {
           "taskId": "T01.4",
           "base": "91bfe55fbc3e2fec7e644de48d20a01eae071818",
@@ -2363,12 +2394,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "114091204",
+        "ci_run": "40743373493",
         "verify": {
           "taskId": "T01.5",
           "base": "b73038d2970dee0b72ace3e93db50ea557605131",
@@ -3030,12 +3061,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "61fff7ead",
+        "ci_run": "40743373493",
         "verify": {
           "taskId": "T02.3",
           "base": "91bfe55fbc3e2fec7e644de48d20a01eae071818",
@@ -3321,12 +3352,12 @@
         "files": 3
       },
       "sources": ["K-WRK-2"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "434e0b78b",
+        "ci_run": "40743373493",
         "verify": {
           "taskId": "T02.5",
           "base": "91bfe55fbc3e2fec7e644de48d20a01eae071818",
@@ -3613,8 +3644,8 @@
       ],
       "protected_exceptions": ["apps/workers/test/log-ingest/**"],
       "diff_budget": {
-        "lines": 50,
-        "files": 3
+        "lines": 60,
+        "files": 9
       },
       "sources": [],
       "status": "todo",
@@ -3630,7 +3661,8 @@
       },
       "notes": [
         "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time",
-        "folds T03.1 (helper relocation)"
+        "folds T03.1 (helper relocation)",
+        "budget: a removal that edits comments and wiring in 9 log-ingest files; 53 counted lines include relocated interfaces and the inlined dispatch"
       ]
     },
     {
@@ -3697,8 +3729,8 @@
       ],
       "protected_exceptions": ["apps/api/test/**", "apps/api/src/lib/reporter-stats.test.ts"],
       "diff_budget": {
-        "lines": 50,
-        "files": 3
+        "lines": 60,
+        "files": 7
       },
       "sources": [],
       "status": "todo",
@@ -3713,7 +3745,8 @@
         "outputs": []
       },
       "notes": [
-        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time",
+        "budget: a removal touching 7 API files (roster, moderation, enforcement, alt-candidates comment, audit, live-bus re-export, routes index)"
       ]
     },
     {
@@ -3743,7 +3776,11 @@
         "apps/web/src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx",
         "apps/web/src/app/(dashboard)/servers/[id]/roster-format.ts",
         "apps/web/e2e/mocked/fixtures.ts",
-        "apps/web/e2e/mocked/no-horizontal-scroll.spec.ts"
+        "apps/web/e2e/mocked/no-horizontal-scroll.spec.ts",
+        "apps/web/src/app/(dashboard)/servers/[id]/RosterTeams.tsx",
+        "apps/web/src/lib/live-bus.ts",
+        "apps/web/src/lib/use-url-filters.ts",
+        "apps/web/src/app/(dashboard)/servers/[id]/PlayerActionCard.test.tsx"
       ],
       "protected_exceptions": [
         "apps/web/src/app/(dashboard)/reports/**",
@@ -3752,11 +3789,12 @@
         "apps/web/src/lib/page-title.test.ts",
         "apps/web/src/components/TopNav.test.tsx",
         "apps/web/e2e/mocked/fixtures.ts",
-        "apps/web/e2e/mocked/no-horizontal-scroll.spec.ts"
+        "apps/web/e2e/mocked/no-horizontal-scroll.spec.ts",
+        "apps/web/src/app/(dashboard)/servers/[id]/PlayerActionCard.test.tsx"
       ],
       "diff_budget": {
         "lines": 50,
-        "files": 3
+        "files": 4
       },
       "sources": [],
       "status": "todo",
@@ -3771,7 +3809,8 @@
         "outputs": []
       },
       "notes": [
-        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time",
+        "budget: a removal touching 4 web files with small additions (card, roster, TopNav, live-bus)"
       ]
     },
     {
@@ -3816,7 +3855,8 @@
         "outputs": []
       },
       "notes": [
-        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time",
+        "T03.4: live-event-access.ts comment naming GET /api/v1/reports goes with the report.* entries"
       ]
     },
     {
@@ -3854,7 +3894,8 @@
         "outputs": []
       },
       "notes": [
-        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time",
+        "T02.4 review: docs/components/workers/log-ingest/flows.md lines about the in-game VIP expiry warning and expiry_notifications rows (around 40, 41, 149) go with the T03.7 rewrite"
       ]
     },
     {
@@ -7438,6 +7479,22 @@
       "text": "matchesAnyGlob used path.posix.matchesGlob, which reads Next.js route segments like [id] as a character class, so literal protected_exceptions such as apps/web/src/app/(dashboard)/clans/[id]/page.test.tsx never matched (gate 3 failed T01.4) while the test-protection hook, with its own glob converter, matched them; fixed on fix/remediation-literal-glob with one matcher for both — closed: fixed by H09.2 (verify-task passed, review approved)",
       "date": "2026-10-28",
       "status": "closed"
+    },
+    {
+      "id": "D-004",
+      "severity": "low",
+      "where": "apps/api/test/audit-coverage.test.ts",
+      "text": "first case \"collects the full registerRoutes() table\" exceeds its default 10 s timeout at host load ~15 (T03.4 executor run); load-dependent flake of the #211 family",
+      "date": "2026-10-28",
+      "status": "open"
+    },
+    {
+      "id": "D-005",
+      "severity": "low",
+      "where": "scripts/verify-done.sh",
+      "text": "--wait does not wait for an in-progress push deploy of an ancestor when the dev tip itself has no deploy run (docs-only tip): it falls back to an older green deploy and fails with \"changes deployable files\" (seen at 4d482278b while the cfcc557de deploy was running); it should await that ancestor run",
+      "date": "2026-10-28",
+      "status": "open"
     }
   ]
 }
