@@ -27,7 +27,7 @@ export type BanSubject = (typeof BAN_SUBJECTS)[number];
  *
  * @param actionType - The requested action.
  * @param banLength - The raw `ban_length` of the request; `'0'` is permanent.
- * @param banSubject - What the ban binds to; `account` for a single player.
+ * @param banSubject - What the ban binds to; a `nick` or `ip` rule ban is always permanent.
  * @returns `mod:warn`, `mod:kick`, `mod:ban_temp` or `mod:ban_perm`.
  */
 export function requiredModerationPermission(
@@ -37,9 +37,9 @@ export function requiredModerationPermission(
 ): PermissionKey {
   if (actionType === 'warn') return 'mod:warn';
   if (actionType === 'kick') return 'mod:kick';
-  // Rule bans (nick/ip) only ever kick — the weakest enforcement — so the
-  // temp-ban key gates them even though the rule itself has no expiry.
-  if (banSubject === 'nick' || banSubject === 'ip') return 'mod:ban_temp';
+  // A nick/IP ban creates a `banned_name_rules`/`banned_ip_rules` row that never expires and
+  // ignores `ban_length`, so it is permanent whatever length the request carries.
+  if (banSubject === 'nick' || banSubject === 'ip') return 'mod:ban_perm';
   if (parseBanLengthToExpiry(banLength, new Date()) === null) return 'mod:ban_perm';
   return 'mod:ban_temp';
 }
