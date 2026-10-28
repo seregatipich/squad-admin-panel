@@ -1727,6 +1727,167 @@
       "notes": ["plan reason: fixes discovery D-009 (section 7.1)"]
     },
     {
+      "id": "H09.6",
+      "title": "Gate 9 matches Vitest output without colour codes (D-012)",
+      "stage": "H",
+      "parent": "H09",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "scripts/remediation/gates/diff-coverage.ts",
+        "scripts/remediation-verify-task.test.ts"
+      ],
+      "protected_exceptions": [
+        "scripts/remediation/gates/diff-coverage.ts",
+        "scripts/remediation-verify-task.test.ts"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "in_review",
+      "attempts": 0,
+      "sessions": 1,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": {
+          "taskId": "H09.6",
+          "base": "3ab477b7cc4145c99ef30c05b8be223499d3d40d",
+          "head": "92f1dde78f13a31b8adc57f98fe3b7a8f8983563",
+          "passed": true,
+          "durationMs": 6864,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "scripts/remediation/gates/diff-coverage.ts",
+                  "scripts/remediation-verify-task.test.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "scripts/remediation/gates/diff-coverage.ts",
+                  "scripts/remediation-verify-task.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 7,
+                "moved": 0,
+                "productionFiles": ["scripts/remediation/gates/diff-coverage.ts"],
+                "excluded": {
+                  "scripts/remediation-verify-task.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm run typecheck:scripts\npnpm exec biome check --no-errors-on-unmatched scripts/remediation-verify-task.test.ts scripts/remediation/gates/diff-coverage.ts",
+              "output": "$ pnpm run typecheck:scripts\n[exit 0]\n\n> squad-admin-panel@0.1.0-p0 typecheck:scripts /home/seregatipich/wt/H09.6\n> tsc -p scripts/tsconfig.json\n\n\n$ pnpm exec biome check --no-errors-on-unmatched scripts/remediation-verify-task.test.ts scripts/remediation/gates/diff-coverage.ts\n[exit 0]\nChecked 2 files in 24ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no measured source file or package.json changed"
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no production source file under src/ or apps/bridge changed"
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3ab477b7cc4145c99ef30c05b8be223499d3d40d..92f1dde78f13a31b8adc57f98fe3b7a8f8983563",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3ab477b7cc4145c99ef30c05b8be223499d3d40d..92f1dde78f13a31b8adc57f98fe3b7a8f8983563\n[exit 0]\n\u001b[90m9:20PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m1 commits scanned.\u001b[0m\n\u001b[90m9:20PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~1024 bytes (1.02 KB) in 214ms\u001b[0m\n\u001b[90m9:20PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: fixes discovery D-012 (section 7.1); red ci 40767768811 on 3ab477b7c"]
+    },
+    {
       "id": "T01",
       "title": "Clan guard and clan tag protection (push 1)",
       "stage": "B",
@@ -9734,6 +9895,168 @@
       ]
     },
     {
+      "id": "Y1.1",
+      "title": "Presence chart labels a day once on short series (D-010)",
+      "stage": "Y",
+      "parent": "Y1",
+      "depends_on": [],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "apps/web/src/app/(dashboard)/all-players/[id]/OnlineCard.tsx",
+        "apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx"
+      ],
+      "protected_exceptions": ["apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "in_review",
+      "attempts": 0,
+      "sessions": 1,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": {
+          "taskId": "Y1.1",
+          "base": "3ab477b7cc4145c99ef30c05b8be223499d3d40d",
+          "head": "d7727680cf993b1ef443463b707e94d639891534",
+          "passed": true,
+          "durationMs": 38962,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/web/src/app/(dashboard)/all-players/[id]/OnlineCard.tsx",
+                  "apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 11,
+                "moved": 0,
+                "productionFiles": ["apps/web/src/app/(dashboard)/all-players/[id]/OnlineCard.tsx"],
+                "excluded": {
+                  "apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/web\npnpm exec biome check --no-errors-on-unmatched 'apps/web/src/app/(dashboard)/all-players/[id]/OnlineCard.tsx' 'apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx'",
+              "output": "$ pnpm turbo run typecheck --filter=@squad/web\n[exit 0]\n\n   • turbo 2.11.7\n   • Packages in scope: @squad/web\n   • Running typecheck in 1 package\n   • Remote caching disabled, using shared worktree cache\n\n@squad/shared-types:build: cache hit, replaying logs 52a7a635b44ebabc\n@squad/shared-types:build: \n@squad/shared-types:build: > @squad/shared-types@0.1.0 build /home/seregatipich/wt/T03.10/packages/shared-types\n@squad/shared-types:build: > tsc -p tsconfig.build.json\n@squad/shared-types:build: \n@squad/shared-config:build: cache hit, replaying logs 14a2d83e7a3b3b96\n@squad/shared-config:build: \n@squad/shared-config:build: > @squad/shared-config@0.1.0 build /home/seregatipich/wt/T03.10/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/web:typecheck: cache miss, executing 10a1302240bb56c9\n@squad/web:typecheck: \n@squad/web:typecheck: > @squad/web@0.1.0 typecheck /home/seregatipich/wt/D-010/apps/web\n@squad/web:typecheck: > next typegen && tsc --noEmit\n@squad/web:typecheck: \n@squad/web:typecheck: Generating route types...\n@squad/web:typecheck: ✓ Types generated successfully\n\n Tasks:    3 successful, 3 total\nCached:    2 cached, 3 total\n  Time:    5.542s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched 'apps/web/src/app/(dashboard)/all-players/[id]/OnlineCard.tsx' 'apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx'\n[exit 0]\nChecked 2 files in 35ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3ab477b7cc4145c99ef30c05b8be223499d3d40d",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3ab477b7cc4145c99ef30c05b8be223499d3d40d\n[exit 0]\nbase 3ab477b7cc41 (3ab477b7cc4145c99ef30c05b8be223499d3d40d), 1 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": ["apps/web/src/app/(dashboard)/all-players/[id]/OnlineCard.tsx"]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/web && /home/seregatipich/wt/D-010/apps/web/node_modules/.bin/vitest related --run 'src/app/(dashboard)/all-players/[id]/OnlineCard.tsx' --coverage.enabled '--coverage.include=src/app/(dashboard)/all-players/[id]/OnlineCard.tsx' --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-VhqIKY --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd apps/web && /home/seregatipich/wt/D-010/apps/web/node_modules/.bin/vitest related --run 'src/app/(dashboard)/all-players/[id]/OnlineCard.tsx' --coverage.enabled '--coverage.include=src/app/(dashboard)/all-players/[id]/OnlineCard.tsx' --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-VhqIKY --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/D-010/apps/web\n      Coverage enabled with v8\n\n\n Test Files  1 passed (1)\n      Tests  22 passed (22)\n   Start at  21:04:30\n   Duration  4.47s (tests 48%, transform 26%, environment 10%, import 10%, setup 6%, worker 1%)",
+              "details": {
+                "files": ["apps/web/src/app/(dashboard)/all-players/[id]/OnlineCard.tsx"],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3ab477b7cc4145c99ef30c05b8be223499d3d40d..d7727680cf993b1ef443463b707e94d639891534",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3ab477b7cc4145c99ef30c05b8be223499d3d40d..d7727680cf993b1ef443463b707e94d639891534\n[exit 0]\n\u001b[90m9:04PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m3 commits scanned.\u001b[0m\n\u001b[90m9:04PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~1817 bytes (1.82 KB) in 306ms\u001b[0m\n\u001b[90m9:04PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: fixes discovery D-010 (section 7.1)"]
+    },
+    {
       "id": "Y2",
       "title": "Backlog: live captures on Training",
       "stage": "Y",
@@ -9885,6 +10208,168 @@
       },
       "notes": [
         "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief"
+      ]
+    },
+    {
+      "id": "Y5.1",
+      "title": "mint-owner-session queues Admins.cfg syncs only for panel-hosted servers (D-011)",
+      "stage": "Y",
+      "parent": "Y5",
+      "depends_on": [],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "apps/api/src/tools/mint-owner-session.ts",
+        "apps/api/test/mint-owner-session.test.ts"
+      ],
+      "protected_exceptions": ["apps/api/test/mint-owner-session.test.ts"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "in_review",
+      "attempts": 0,
+      "sessions": 1,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": {
+          "taskId": "Y5.1",
+          "base": "3ab477b7cc4145c99ef30c05b8be223499d3d40d",
+          "head": "2a7cc3730199cbe8fcc327c64122c2983821a57b",
+          "passed": true,
+          "durationMs": 64738,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/api/src/tools/mint-owner-session.ts",
+                  "apps/api/test/mint-owner-session.test.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": ["apps/api/test/mint-owner-session.test.ts"],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 3,
+                "moved": 0,
+                "productionFiles": ["apps/api/src/tools/mint-owner-session.ts"],
+                "excluded": {
+                  "apps/api/test/mint-owner-session.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/api\npnpm exec biome check --no-errors-on-unmatched apps/api/src/tools/mint-owner-session.ts apps/api/test/mint-owner-session.test.ts",
+              "output": "…kages/shared-types\n@squad/shared-types:build: > tsc -p tsconfig.build.json\n@squad/shared-types:build: \n@squad/steam-api:build: cache hit, replaying logs bd5e2a2c82251ee2\n@squad/shared-config:build: cache hit, replaying logs 14a2d83e7a3b3b96\n@squad/steam-api:build: \n@squad/shared-config:build: \n@squad/shared-config:build: > @squad/shared-config@0.1.0 build /home/seregatipich/wt/T03.10/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/steam-api:build: > @squad/steam-api@0.1.0 build /home/seregatipich/wt/T03.10/packages/steam-api\n@squad/steam-api:build: > tsc -p tsconfig.build.json\n@squad/steam-api:build: \n@squad/bridge-client:build: cache hit, replaying logs 639220ee28517cca\n@squad/bridge-client:build: \n@squad/bridge-client:build: > @squad/bridge-client@0.1.0 build /home/seregatipich/wt/T03.10/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/db:build: cache hit, replaying logs 78da4ad0d08edb8e\n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt/merge-queue/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/worker-kit:build: cache hit, replaying logs 66fdd11ec158ecef\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/merge-queue/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/api:typecheck: cache miss, executing 5d49da17e1e8b8af\n@squad/api:typecheck: \n@squad/api:typecheck: > @squad/api@0.1.0 typecheck /home/seregatipich/wt/D-011/apps/api\n@squad/api:typecheck: > tsc -p tsconfig.json\n@squad/api:typecheck: \n\n Tasks:    8 successful, 8 total\nCached:    7 cached, 8 total\n  Time:    10.047s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/api/src/tools/mint-owner-session.ts apps/api/test/mint-owner-session.test.ts\n[exit 0]\nChecked 2 files in 55ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3ab477b7cc4145c99ef30c05b8be223499d3d40d",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3ab477b7cc4145c99ef30c05b8be223499d3d40d\n[exit 0]\nbase 3ab477b7cc41 (3ab477b7cc4145c99ef30c05b8be223499d3d40d), 1 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": ["apps/api/src/tools/mint-owner-session.ts"]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/D-011/apps/api/node_modules/.bin/vitest related --run src/tools/mint-owner-session.ts --coverage.enabled --coverage.include=src/tools/mint-owner-session.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-r96NMV --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd apps/api && /home/seregatipich/wt/D-011/apps/api/node_modules/.bin/vitest related --run src/tools/mint-owner-session.ts --coverage.enabled --coverage.include=src/tools/mint-owner-session.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-r96NMV --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/D-011/apps/api\n      Coverage enabled with v8\n\n\n Test Files  1 passed (1)\n      Tests  8 passed (8)\n   Start at  21:08:11\n   Duration  8.47s (tests 59%, import 28%, setup 8%, transform 5%, worker 1%)",
+              "details": {
+                "files": ["apps/api/src/tools/mint-owner-session.ts"],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3ab477b7cc4145c99ef30c05b8be223499d3d40d..2a7cc3730199cbe8fcc327c64122c2983821a57b",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3ab477b7cc4145c99ef30c05b8be223499d3d40d..2a7cc3730199cbe8fcc327c64122c2983821a57b\n[exit 0]\n\u001b[90m9:08PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m1 commits scanned.\u001b[0m\n\u001b[90m9:08PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~770 bytes (770 bytes) in 472ms\u001b[0m\n\u001b[90m9:08PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "plan reason: fixes discovery D-011 (section 7.1); stand cleanup: 2 pending rows deleted, backup ~/stand-backups/admins_cfg_sync_outbox-external-2026-10-28.csv"
       ]
     },
     {
@@ -10152,6 +10637,22 @@
       "severity": "low",
       "where": "apps/web/src/app/(dashboard)/all-players/[id]",
       "text": "the player page test logs a React duplicate-key warning (keys 01.10, 02.10, 03.10) from an existing component (seen by the T03.11 executor)",
+      "date": "2026-10-28",
+      "status": "open"
+    },
+    {
+      "id": "D-011",
+      "severity": "low",
+      "where": "apps/api/src/tools/mint-owner-session.ts",
+      "text": "the tool queued an Admins.cfg sync for every live server including external ones (the shared enqueueAdminsCfgSyncForAllServers keeps runtime=container), leaving rows config-sync never applies (2 on the stand after the #314 check)",
+      "date": "2026-10-28",
+      "status": "open"
+    },
+    {
+      "id": "D-012",
+      "severity": "high",
+      "where": "scripts/remediation/gates/diff-coverage.ts",
+      "text": "H09.5 matched the Vitest summary as plain text, but the CI runners get a coloured summary (Vitest drops colour only in detected agent sessions, AI_AGENT/CLAUDECODE), so the new test failed on master ci 40767768811 (3ab477b7c) while passing in the agent shell",
       "date": "2026-10-28",
       "status": "open"
     }
