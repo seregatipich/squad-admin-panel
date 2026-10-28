@@ -2694,6 +2694,39 @@
       ]
     },
     {
+      "id": "T01.6",
+      "title": "Audit snapshot case races a shared settings singleton (D-007)",
+      "stage": "B",
+      "parent": "T01",
+      "depends_on": [],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": ["apps/api/test/integration/audit-declarative-routes.test.ts"],
+      "protected_exceptions": ["apps/api/test/integration/audit-declarative-routes.test.ts"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "plan reason: fixes discovery D-007 (section 7.1); introduced by the T01.2 retarget"
+      ]
+    },
+    {
       "id": "T02",
       "title": "VIP-expiry warning and admin reminder (push 1)",
       "stage": "B",
@@ -8527,6 +8560,14 @@
       "text": "PUT /api/v1/servers/:id/settings with a body that leaves nothing to store ({} or, after T03.3, only the retired chat keys an old web bundle sends) reached .set({}) and answered 500 — closed: fixed on the T03.3 branch (20cb6756a) with a regression test that failed with 500 before",
       "date": "2026-10-28",
       "status": "closed"
+    },
+    {
+      "id": "D-007",
+      "severity": "medium",
+      "where": "apps/api/test/integration/audit-declarative-routes.test.ts",
+      "text": "the snapshot case (retargeted to PUT /settings/banlist-publication in T01.2) reads audit rows by action only, while banlist-publish.test.ts writes the same action and the same singleton in parallel on the shared API test DB; under vitest related it failed on T03.3 verify (own row not first). Fix: the case uses a mark type it creates and filters rows by target id",
+      "date": "2026-10-28",
+      "status": "open"
     }
   ]
 }
