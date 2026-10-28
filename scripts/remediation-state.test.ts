@@ -106,6 +106,7 @@ function runCli(args: string[]) {
 function scratchTasksFile() {
   const file = path.join(scratchDirectory(), 'tasks.json');
   const pristine = readJson<StateFile>(TASKS_FILE);
+  pristine.discoveries = [];
   for (const entry of pristine.tasks) {
     entry.status = 'todo';
     entry.attempts = 0;
