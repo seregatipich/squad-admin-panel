@@ -355,7 +355,6 @@ function buildModerationEnvelope(params: ModerationEventParams): EventEnvelope {
     reason: params.reason,
     duration: params.duration,
     actor_name: params.actorName,
-    report_id: null,
   });
   return {
     event_id: uuidv7(),

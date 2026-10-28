@@ -16,7 +16,6 @@ const EVENT_LABELS: Record<DiscordEventType, string> = {
   kick: 'Кик',
   warn: 'Предупреждение',
   admin_login: 'Вход администратора',
-  player_report: 'Жалоба на игрока',
   match_ended: 'Матч завершён',
   map_changed: 'Смена карты',
   marked_player_joined: 'Зашёл отмеченный игрок',

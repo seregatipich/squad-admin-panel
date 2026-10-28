@@ -29,7 +29,6 @@ export const DISCORD_TEMPLATE_EVENT_TYPES = [
   'kick',
   'warn',
   'admin_login',
-  'player_report',
   'match_ended',
   'map_changed',
   'marked_player_joined',
@@ -344,21 +343,6 @@ export const DEFAULT_DISCORD_TEMPLATES: readonly DefaultTemplate[] = [
       description: '{actor_name} joined `{server_name}` as admin.',
       color: COLOR_BLURPLE,
       fields: [{ name: 'Admin', value: '{actor_name}', inline: true }],
-    },
-  },
-  {
-    eventType: 'player_report',
-    locale: 'en',
-    template: {
-      title: 'Player reported',
-      url: '{player_url}',
-      description: '{player_name} was reported on `{server_name}`.',
-      color: COLOR_ORANGE,
-      fields: [
-        ...PLAYER_FIELDS,
-        { name: 'Reason', value: '{reason}', inline: false },
-        { name: 'Reporter', value: '{actor_name}', inline: true },
-      ],
     },
   },
   {
