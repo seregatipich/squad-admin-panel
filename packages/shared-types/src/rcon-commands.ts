@@ -53,8 +53,8 @@ export type RconOperatorCommandName = z.infer<typeof rconOperatorCommandNameSche
 
 /**
  * Live-roster commands that only a panel operator's own click may send. They are queued like the
- * operator commands but are not in {@link RCON_OPERATOR_COMMANDS}, so automation rules, scheduled
- * tasks and chat commands (which are typed over that list) can never plan them.
+ * operator commands but are not in {@link RCON_OPERATOR_COMMANDS}, so automation rules and
+ * scheduled tasks (which are typed over that list) can never plan them.
  *
  * Syntax as `ShowCommandInfo` reports it on game v10.6.2; the success replies of all three were
  * observed on Training, by RCON and through the panel (docs/operations/remote-lists.md) and are
