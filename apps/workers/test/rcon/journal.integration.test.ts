@@ -326,22 +326,26 @@ describeIfDbAndRedis('RCON command journal pipeline', () => {
 
     const rows = () =>
       db.select().from(rconCommandJournal).where(eq(rconCommandJournal.serverId, serverId));
+    const polled = (all: Awaited<ReturnType<typeof rows>>) =>
+      all.filter((r) => r.phase === 'rollup').reduce((sum, r) => sum + (r.pollCount ?? 0), 0);
+    // The rows reach the table through the stream and the flusher, in no fixed order.
     await vi.waitFor(
-      async () => expect((await rows()).some((r) => r.phase === 'rollup')).toBe(true),
-      {
-        timeout: 8_000,
+      async () => {
+        const all = await rows();
+        expect(polled(all)).toBe(7);
+        expect(all.filter((r) => r.phase === 'replied')).toHaveLength(1);
       },
+      { timeout: 8_000 },
     );
     const all = await rows();
     const rollups = all.filter((row) => row.phase === 'rollup');
 
     expect(game.received).toHaveLength(7);
     expect(rollups.reduce((sum, row) => sum + (row.pollCount ?? 0), 0)).toBe(game.received.length);
-    expect(Object.fromEntries(rollups.map((row) => [row.verb, row.pollCount]))).toEqual({
-      ListPlayers: 4,
-      ListSquads: 2,
-      ShowServerInfo: 1,
-    });
+    // A minute boundary inside the test splits a verb over two rows: add them up per verb.
+    const perVerb: Record<string, number> = {};
+    for (const row of rollups) perVerb[row.verb] = (perVerb[row.verb] ?? 0) + (row.pollCount ?? 0);
+    expect(perVerb).toEqual({ ListPlayers: 4, ListSquads: 2, ShowServerInfo: 1 });
     for (const row of rollups) {
       expect(row).toMatchObject({ pollErrors: 0, connectionId: client.connectionId });
       expect(row.durationMaxMs).toBeGreaterThanOrEqual(row.durationMs ?? 0);
