@@ -247,6 +247,8 @@ function stubFetch(scenario: Scenario = {}) {
           })),
           next_cursor: null,
         });
+      case `/api/v1/players/${PLAYER_ID}/media`:
+        return json({ items: [] });
       default:
         return json({ error: 'not_found' }, 404);
     }
@@ -301,6 +303,13 @@ const UNBAN = {
 };
 
 describe('player profile page', () => {
+  it('shows the evidence card with the upload-link button', async () => {
+    stubFetch();
+    await renderPage();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Доказательства' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Получить ссылку для загрузки' })).toBeTruthy();
+  });
+
   it('refuses a route id that is not a UUID without calling the API', async () => {
     const fetchMock = stubFetch();
     await renderPage('not-a-uuid');
