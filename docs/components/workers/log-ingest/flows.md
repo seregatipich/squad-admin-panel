@@ -146,7 +146,7 @@ A server that pulls its ban list from a URL ([remote-lists.md](../../../operatio
 
 The `LogOnlineGame: Banning player` / `Kicking player` lines of the same ban and the `LogNet: PreLogin failure` twin of the refusal carry nothing new and stay unread. `N/A` (admin label) and `RCON` (source) are what an RCON ban prints; the shape of a ban typed by an in-game admin was not captured, so both fields accept any text. `interval` is the ban length as logged (`4m`, `1d`, `0`); `expires_at` is the line time plus `interval` with the panel's `ban_length` grammar (`@squad/shared-config`), `null` for a permanent ban or an interval outside the grammar.
 
-Both events are stored in `events` and published like any other, so they appear in the events journal with the player ids redacted for readers without `player:view`. A `ban.join_refused` runs no join-time handler: the refused player never produces `player.connected`, so alt-ban, banned-name, banned-IP, external-ban and the VIP warning (and the `enqueueKick` they use) behave as before, and the join correlation of a neighbouring player is untouched.
+Both events are stored in `events` and published like any other, so they appear in the events journal with the player ids redacted for readers without `player:view`. A `ban.join_refused` runs no join-time handler: the refused player never produces `player.connected`, so alt-ban, banned-name, banned-IP, and external-ban (and the `enqueueKick` they use) behave as before, and the join correlation of a neighbouring player is untouched.
 
 For a new `ban.observed`, `handleBanObserved` (`src/ban-observation/store.ts`, run by `enforceOnNewEvent`) decides who caused the ban:
 
@@ -184,7 +184,7 @@ The rules replaced the `AddClientConnection … RemoteAddr` and `LogRedpointEOS:
 
 ## Graceful shutdown (SIGTERM / SIGINT)
 
-Stop heartbeat, retention interval and reconcile interval; abort all tails; wait up to 10 s for queued match, vote, report and combat work and for the moderation handlers of a connect or ban event (`WorkTracker`, a warning names what was left); `redis.quit()`; `bridge.close()`; exit 0.
+Stop heartbeat, retention interval and reconcile interval; abort all tails; wait up to 10 s for queued match and combat work and for the moderation handlers of a connect or ban event (`WorkTracker`, a warning names what was left); `redis.quit()`; `bridge.close()`; exit 0.
 
 ## Error handling
 

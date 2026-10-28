@@ -57,7 +57,7 @@ const RECONCILE_INTERVAL_MS = 15_000;
 /** Pause between iterations of a stream consumer loop: the longest blocking read (`DEFAULT_BLOCK_MS`). */
 const CONSUMER_ITERATION_MS = 1_000;
 
-/** Longest shutdown waits for queued match/report/combat work; the container grace period is 30 s. */
+/** Longest shutdown waits for queued match/combat work; the container grace period is 30 s. */
 const SHUTDOWN_DRAIN_MS = 10_000;
 
 function setup({
@@ -129,7 +129,7 @@ function setup({
   const chatFlagDetector = new ChatFlagDetector(db, undefined, (ruleId, reason) =>
     log.warn({ ruleId, reason }, 'chat flag rule skipped: invalid row'),
   );
-  // Shared by chat archiving and chat commands so a sender is resolved once.
+  // Shared by chat archiving and the combat lookups so a player id is resolved once.
   const playerIds = new PlayerIdCache();
   // Rosters, player ids and open matches reused across combat lines (and shared
   // with chat for ids), so a damage line does not repeat the same lookups.
@@ -167,7 +167,7 @@ function setup({
       log.warn({ ruleId, reason }, 'alert rule skipped: invalid config'),
   });
   const alertSink = sinkDepsFromEnv();
-  // Match/report/combat work runs behind each tail's queues; shutdown
+  // Match/combat work runs behind each tail's queues; shutdown
   // waits for it so it does not meet a closed Redis connection.
   const inFlightWork = new WorkTracker();
   const enforcement = {
