@@ -12,7 +12,8 @@
  * Run it from the checkout of the change: `--head` (default `HEAD`) must be that checkout's
  * `HEAD` and its tracked files must be clean, because gates 4, 5, 7, 8 and 9 run commands in the
  * working tree. The base is the merge base of `--base` (default `origin/dev`) and the head.
- * Every gate runs even after an earlier one failed, so the result shows everything at once.
+ * Every gate runs even after an earlier one failed, so the result shows everything at once; a
+ * gate that throws (a base tree that cannot be installed, an unreadable report) counts as failed.
  *
  * Exit status: 0 every gate passed or is not applicable, 1 a gate failed, 2 usage error.
  */
@@ -24,12 +25,14 @@ import { parseArgs } from 'node:util';
 import {
   type CommandRunner,
   type Gate,
+  type GateContext,
   type GateResult,
   git,
   listChanges,
   runCommand,
   type TaskSpec,
   TOOL_ROOT,
+  trimOutput,
 } from './gates/context.ts';
 import { diffBudgetGate } from './gates/diff-budget.ts';
 import { diffCoverageGate } from './gates/diff-coverage.ts';
@@ -84,6 +87,20 @@ function loadTask(tasksFile: string, taskId: string): TaskSpec {
   return task;
 }
 
+/** Runs one gate; an exception becomes a failed result carrying its message. */
+function runGate(gate: Gate, context: GateContext): GateResult {
+  try {
+    return gate.run(context);
+  } catch (error) {
+    return {
+      id: gate.id,
+      name: gate.name,
+      status: 'fail',
+      output: trimOutput(error instanceof Error ? (error.stack ?? error.message) : String(error)),
+    };
+  }
+}
+
 function resolveSha(root: string, ref: string): string {
   try {
     return git(root, ['rev-parse', '--verify', `${ref}^{commit}`]);
@@ -118,7 +135,7 @@ export function verifyTask(options: {
     throw new UsageError(`${root} has uncommitted changes to tracked files`);
   }
   const base = git(root, ['merge-base', resolveSha(root, options.baseRef), head]);
-  const context = {
+  const context: GateContext = {
     root,
     toolRoot: TOOL_ROOT,
     task: options.task,
@@ -127,7 +144,7 @@ export function verifyTask(options: {
     changes: listChanges(root, base, head),
     run: options.runner ?? runCommand,
   };
-  const gates = (options.gates ?? GATES).map((gate) => gate.run(context));
+  const gates = (options.gates ?? GATES).map((gate) => runGate(gate, context));
   return {
     taskId: options.task.id,
     base,
