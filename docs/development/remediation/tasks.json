@@ -1925,6 +1925,37 @@
       "notes": ["plan reason: fixes discovery D-013 (section 7.1)"]
     },
     {
+      "id": "H09.8",
+      "title": "Ratchet matches a named function to its base score when its signature changes (D-014)",
+      "stage": "H",
+      "parent": "H09",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": ["scripts/quality/compare.ts", "scripts/quality-ratchet.test.ts"],
+      "protected_exceptions": ["scripts/quality/compare.ts"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: fixes discovery D-014 (section 7.1)"]
+    },
+    {
       "id": "T01",
       "title": "Clan guard and clan tag protection (push 1)",
       "stage": "B",
@@ -10787,6 +10818,14 @@
       "severity": "medium",
       "where": "scripts/remediation/gates/diff-coverage.ts",
       "text": "gate 9 runs `vitest related` with coverage; for a change in a core API module the related set is the whole API suite (228 files, ~6 min) and with four --coverage.include files Vitest exits 0 but writes no coverage-final.json (the same flags on a small set write it; one include on the full set wrote it), so the gate reports \"vitest exited 0 without a coverage report\" (T10.1). Suspected: the coverage report step running out of memory silently",
+      "date": "2026-10-28",
+      "status": "open"
+    },
+    {
+      "id": "D-014",
+      "severity": "medium",
+      "where": "scripts/quality/compare.ts",
+      "text": "complexity entries are keyed by the text of the function line Biome points at, so changing a function signature (T06.1 added a parameter) reported an existing 60-complexity function as \"new function above 15\"; every Stage G refactor that edits a signature would hit it",
       "date": "2026-10-28",
       "status": "open"
     }
