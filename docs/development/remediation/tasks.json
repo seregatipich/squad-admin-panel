@@ -76,14 +76,31 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "41a45cf0d",
+        "ci_run": "40717313883",
+        "verify": {
+          "taskId": "H01",
+          "base": "33d6699c6",
+          "head": "41a45cf0d",
+          "passed": true,
+          "gates": [
+            {
+              "id": 0,
+              "name": "pre-verify-task manual check by the orchestrator (verify-task.ts is H03)",
+              "status": "pass",
+              "output": "task tests re-run by the orchestrator, also with GIT_DIR exported; pre-push checklist passed on push of 41a45cf0d; master ci 40717313883 green; stand deploy 40717284198 green"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -112,14 +129,31 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "41a45cf0d",
+        "ci_run": "40717313883",
+        "verify": {
+          "taskId": "H01.1",
+          "base": "33d6699c6",
+          "head": "41a45cf0d",
+          "passed": true,
+          "gates": [
+            {
+              "id": 0,
+              "name": "pre-verify-task manual check by the orchestrator (verify-task.ts is H03)",
+              "status": "pass",
+              "output": "task tests re-run by the orchestrator, also with GIT_DIR exported; pre-push checklist passed on push of 41a45cf0d; master ci 40717313883 green; stand deploy 40717284198 green"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -148,14 +182,31 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "41a45cf0d",
+        "ci_run": "40717313883",
+        "verify": {
+          "taskId": "H01.2",
+          "base": "33d6699c6",
+          "head": "41a45cf0d",
+          "passed": true,
+          "gates": [
+            {
+              "id": 0,
+              "name": "pre-verify-task manual check by the orchestrator (verify-task.ts is H03)",
+              "status": "pass",
+              "output": "task tests re-run by the orchestrator, also with GIT_DIR exported; pre-push checklist passed on push of 41a45cf0d; master ci 40717313883 green; stand deploy 40717284198 green"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -184,14 +235,31 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "41a45cf0d",
+        "ci_run": "40717313883",
+        "verify": {
+          "taskId": "H01.3",
+          "base": "33d6699c6",
+          "head": "41a45cf0d",
+          "passed": true,
+          "gates": [
+            {
+              "id": 0,
+              "name": "pre-verify-task manual check by the orchestrator (verify-task.ts is H03)",
+              "status": "pass",
+              "output": "task tests re-run by the orchestrator, also with GIT_DIR exported; pre-push checklist passed on push of 41a45cf0d; master ci 40717313883 green; stand deploy 40717284198 green"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -219,14 +287,31 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "41a45cf0d",
+        "ci_run": "40717313883",
+        "verify": {
+          "taskId": "H02",
+          "base": "33d6699c6",
+          "head": "41a45cf0d",
+          "passed": true,
+          "gates": [
+            {
+              "id": 0,
+              "name": "pre-verify-task manual check by the orchestrator (verify-task.ts is H03)",
+              "status": "pass",
+              "output": "task tests re-run by the orchestrator, also with GIT_DIR exported; pre-push checklist passed on push of 41a45cf0d; master ci 40717313883 green; stand deploy 40717284198 green"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -455,14 +540,31 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "41a45cf0d",
+        "ci_run": "40717313883",
+        "verify": {
+          "taskId": "H04",
+          "base": "33d6699c6",
+          "head": "41a45cf0d",
+          "passed": true,
+          "gates": [
+            {
+              "id": 0,
+              "name": "pre-verify-task manual check by the orchestrator (verify-task.ts is H03)",
+              "status": "pass",
+              "output": "task tests re-run by the orchestrator, also with GIT_DIR exported; pre-push checklist passed on push of 41a45cf0d; master ci 40717313883 green; stand deploy 40717284198 green"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -495,14 +597,31 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "41a45cf0d",
+        "ci_run": "40717313883",
+        "verify": {
+          "taskId": "H05",
+          "base": "33d6699c6",
+          "head": "41a45cf0d",
+          "passed": true,
+          "gates": [
+            {
+              "id": 0,
+              "name": "pre-verify-task manual check by the orchestrator (verify-task.ts is H03)",
+              "status": "pass",
+              "output": "task tests re-run by the orchestrator, also with GIT_DIR exported; pre-push checklist passed on push of 41a45cf0d; master ci 40717313883 green; stand deploy 40717284198 green"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -534,14 +653,31 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "41a45cf0d",
+        "ci_run": "40717313883",
+        "verify": {
+          "taskId": "H06",
+          "base": "33d6699c6",
+          "head": "41a45cf0d",
+          "passed": true,
+          "gates": [
+            {
+              "id": 0,
+              "name": "pre-verify-task manual check by the orchestrator (verify-task.ts is H03)",
+              "status": "pass",
+              "output": "task tests re-run by the orchestrator, also with GIT_DIR exported; pre-push checklist passed on push of 41a45cf0d; master ci 40717313883 green; stand deploy 40717284198 green"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -568,14 +704,31 @@
         "files": 3
       },
       "sources": ["#211", "#247"],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "41a45cf0d",
+        "ci_run": "40717313883",
+        "verify": {
+          "taskId": "H07",
+          "base": "33d6699c6",
+          "head": "41a45cf0d",
+          "passed": true,
+          "gates": [
+            {
+              "id": 0,
+              "name": "pre-verify-task manual check by the orchestrator (verify-task.ts is H03)",
+              "status": "pass",
+              "output": "task tests re-run by the orchestrator, also with GIT_DIR exported; pre-push checklist passed on push of 41a45cf0d; master ci 40717313883 green; stand deploy 40717284198 green"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
