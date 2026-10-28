@@ -380,6 +380,11 @@ run_changed() {
   if [ "$db_ready" = 1 ] && [ ${#api_tests[@]} -gt 0 ]; then
     run_step "api tests (changed test files)" \
       pnpm --filter @squad/api exec vitest run --passWithNoTests "${api_tests[@]}"
+  elif [ "$db_ready" = 1 ] && [ "$api_changed" = 1 ]; then
+    # A database is up but no api test file changed (an api source change, or a root manifest
+    # change that makes turbo list every package): run the service-free set; ci runs the
+    # DB-backed suite in full.
+    run_step "api tests (service-free set)" pnpm --filter @squad/api test:unit
   elif [ "$api_changed" = 1 ] || [ ${#api_tests[@]} -gt 0 ]; then
     # Without a database only the service-free half of the API suite can run.
     # It runs in full rather than file by file because a change anywhere in
