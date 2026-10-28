@@ -246,7 +246,7 @@ What the gap bucket holds now (snapshot, 2026-10-27: 54 classes, 123 rows) and w
 - **Commander strikes (`BP_Heavy_Mortarround4`, `BP_S8_Proj2`, 29 rows):** the blueprints that fire them are commander actors (`BP_CommandActor_Mortar_Radius`, `BP_CommandActor_SU25_Rockets_Strafe`) that name no HUD texture in the dedicated server build. They show the artillery and launcher glyphs.
 - **Classes the current build no longer has (`BP_M249_Pip_M145`, `BP_M249_Pip_SDO`, 12 rows)** and rounds that different weapons fire (`BP_Konkurs_Proj2`, `BP_40MM_Smoke_Blue_Proj2`). They show their family glyph.
 
-On the stand data of 2026-09-08 to 2026-10-27 (91,018 rows) one class showed nothing: `BP_MTLB_INS` (3 rows), an MT-LB hull missing from the client's vehicle export, so it is neither in `VEHICLE_BLUEPRINT_CATALOG_IDS` nor a weapon. `pnpm weapon-icon-coverage --csv scripts/fixtures/weapon-icon-coverage.csv --top 150` prints every remaining gap.
+On the stand data of 2026-09-08 to 2026-10-27 (91,018 rows) one class showed nothing: `BP_MTLB_INS` (3 rows). It is a vehicle of the table (`MTLB_AFU`), but its blueprint names no `StaticUIData`; its map symbol comes from an inherited `SQMapIconComponent`, which the export does not read ([#297](https://github.com/seregatipich/squad-admin-panel/issues/297)). `pnpm weapon-icon-coverage --csv scripts/fixtures/weapon-icon-coverage.csv --top 150` prints every remaining gap.
 
 ### Reproducing the client import
 
