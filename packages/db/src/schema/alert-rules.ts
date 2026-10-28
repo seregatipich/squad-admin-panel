@@ -2,6 +2,12 @@ import { sql } from 'drizzle-orm';
 import { boolean, check, index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { players } from './players.js';
 
+/**
+ * The seeded, immutable `role_expiring` system alert rule. The API rejects PUT/DELETE on it with
+ * 409 `system_rule_immutable`; T05 deletes it.
+ */
+export const ROLE_EXPIRY_ALERT_RULE_ID = '00000000-0000-7000-8000-000000000170';
+
 export const alertRules = pgTable(
   'alert_rules',
   {
