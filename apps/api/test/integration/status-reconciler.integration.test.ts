@@ -442,10 +442,10 @@ describe('reconciler — fail-safe behavior', () => {
         ...createBody,
         slug: 'reconciler-slow',
         display_name: 'Slow',
-        game_port: 7788,
-        query_port: 27166,
-        beacon_port: 15001,
-        rcon_port: 21115,
+        game_port: 7797,
+        query_port: 27175,
+        beacon_port: 15010,
+        rcon_port: 21124,
       },
     });
     const slowId = slowResp.json<{ id: string }>().id;
