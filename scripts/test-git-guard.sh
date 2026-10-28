@@ -265,6 +265,44 @@ assert_push allow "pre-push: work branch" "refs/heads/feature/x $(git rev-parse 
 # --- doctor ------------------------------------------------------------------
 assert allow "doctor always exits 0" -- doctor
 
+# The keepalive check (#298) reads the push URL only, so the fetch URL stays the
+# local bare repo and `ls-remote` in doctor never opens a connection. The ssh
+# shim stands in for `ssh -G` (the user's own ssh config must not decide).
+SHIMS="$TMP/shims"
+mkdir -p "$SHIMS"
+printf '#!/bin/sh\necho "serveraliveinterval ${FAKE_SSH_INTERVAL:-0}"\n' >"$SHIMS/ssh"
+chmod +x "$SHIMS/ssh"
+
+# assert_keepalive_warning <present|absent> <description> <push url> [env assignments...]
+assert_keepalive_warning() {
+  local expected=$1 desc=$2 url=$3
+  shift 3
+  local out got="absent"
+  git remote set-url --push origin "$url"
+  out=$(env -u GIT_SSH_COMMAND PATH="$SHIMS:$PATH" "$@" "$GUARD" doctor 2>&1)
+  git config --unset-all remote.origin.pushurl
+  case "$out" in *"WARN no SSH keepalive"*) got="present" ;; esac
+  if [ "$got" = "$expected" ]; then
+    PASS=$((PASS + 1))
+  else
+    FAIL=$((FAIL + 1))
+    echo "FAIL: $desc"
+    echo "      expected warning $expected, got $got"
+    echo "      doctor output: $out"
+  fi
+}
+
+assert_keepalive_warning present "doctor: SSH push URL without keepalive" "git@example.invalid:o/r.git"
+assert_keepalive_warning present "doctor: ssh:// push URL without keepalive" "ssh://git@example.invalid:22/o/r.git"
+assert_keepalive_warning absent "doctor: keepalive in GIT_SSH_COMMAND" "git@example.invalid:o/r.git" \
+  GIT_SSH_COMMAND="ssh -o ServerAliveInterval=30"
+assert_keepalive_warning absent "doctor: keepalive in the ssh config" "git@example.invalid:o/r.git" \
+  FAKE_SSH_INTERVAL=30
+assert_keepalive_warning absent "doctor: HTTPS push URL needs no keepalive" "https://example.invalid/o/r.git"
+git config core.sshCommand "ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=10"
+assert_keepalive_warning absent "doctor: keepalive in core.sshCommand" "git@example.invalid:o/r.git"
+git config --unset core.sshCommand
+
 echo
 echo "git-guard tests: $PASS passed, $FAIL failed"
 [ $FAIL -eq 0 ]
