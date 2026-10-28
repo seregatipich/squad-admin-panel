@@ -160,33 +160,12 @@ export function verifyTask(options: {
 const USAGE =
   'usage: verify-task.ts <taskId> [--base <ref>] [--head <ref>] [--out <file>] [--tasks <tasks.json>]';
 
-/** CLI entry; returns the exit status. */
 /**
- * Gates 4, 5 and 9 run DB-backed tests, so a run without `DATABASE_URL` gets the capped throwaway
- * Postgres and Redis of `scripts/throwaway-test-db.sh` (containers `pg-verify-<dir>` and
- * `rd-verify-<dir>`). Returns false, after printing the script's stderr, when they cannot be set up.
+ * CLI entry; returns the exit status. Gates 4, 5 and 9 run DB-backed tests, so a run without
+ * `DATABASE_URL` first gets the capped throwaway Postgres and Redis of
+ * `scripts/throwaway-test-db.sh` (containers `pg-verify-<dir>` and `rd-verify-<dir>`, reused by
+ * the next run); exit 1, with the script's stderr, when they cannot be set up.
  */
-function provisionTestDatabase(cwd: string): boolean {
-  const script = spawnSync(
-    'bash',
-    [path.join(TOOL_ROOT, 'scripts/throwaway-test-db.sh'), 'verify'],
-    {
-      cwd,
-      encoding: 'utf8',
-    },
-  );
-  if (script.status !== 0) {
-    console.error(script.stderr);
-    return false;
-  }
-  for (const [, name, value] of script.stdout.matchAll(/^export (\w+)=(.*)$/gm)) {
-    process.env[name as string] = value;
-  }
-  process.env.APP_ENCRYPTION_KEY ||= randomBytes(32).toString('base64');
-  console.error(`verify-task: using throwaway ${script.stderr.match(/pg-\S+ and rd-\S+/)?.[0]}`);
-  return true;
-}
-
 function main(argv: string[], cwd = process.cwd()): number {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -200,10 +179,26 @@ function main(argv: string[], cwd = process.cwd()): number {
   });
   const [taskId] = positionals;
   if (!taskId || positionals.length > 1) throw new UsageError(USAGE);
-  if (!process.env.DATABASE_URL && !provisionTestDatabase(cwd)) return 1;
+  const task = loadTask(values.tasks, taskId);
+  if (!process.env.DATABASE_URL) {
+    const script = spawnSync(
+      'bash',
+      [path.join(TOOL_ROOT, 'scripts/throwaway-test-db.sh'), 'verify'],
+      { cwd, encoding: 'utf8' },
+    );
+    if (script.status !== 0) {
+      console.error(script.stderr);
+      return 1;
+    }
+    for (const [, name, value] of script.stdout.matchAll(/^export (\w+)=(.*)$/gm)) {
+      process.env[name as string] = value;
+    }
+    process.env.APP_ENCRYPTION_KEY ||= randomBytes(32).toString('base64');
+    console.error(script.stderr.trim());
+  }
   const result = verifyTask({
     root: cwd,
-    task: loadTask(values.tasks, taskId),
+    task,
     baseRef: values.base,
     headRef: values.head,
   });
