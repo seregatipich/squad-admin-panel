@@ -24,11 +24,7 @@ import {
   enforceModerationAction,
   type PlayerIdentity,
 } from '../lib/moderation-enforce.js';
-import {
-  BAN_SUBJECTS,
-  type BanSubject,
-  requiredModerationPermission,
-} from '../lib/moderation-permission.js';
+import { BAN_SUBJECTS, type BanSubject, moderationRefusal } from '../lib/moderation-permission.js';
 import { sendRconCommandViaWorker } from '../lib/rcon-worker-command.js';
 import { requestAuditActor } from '../lib/request-audit.js';
 import { requestUser } from '../lib/request-user.js';
@@ -309,16 +305,9 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
         ban_subject: banSubject,
       } = req.body;
 
-      const required = requiredModerationPermission(actionType, banLength, banSubject);
       const actor = requestUser(req);
-      if (!actor.permissions.permissions.has(required)) {
-        return reply.code(403).send({ error: 'forbidden', required });
-      }
-      // An API token keeps its `mod:*` key but loses the Squad permission it is derived from.
-      const requiredSquad = actionType === 'ban' ? 'ban' : 'kick';
-      if (!actor.permissions.squadPermissions.has(requiredSquad)) {
-        return reply.code(403).send({ error: 'forbidden', required: requiredSquad });
-      }
+      const refusal = moderationRefusal(actor.permissions, req.body, 'key-first');
+      if (refusal) return reply.code(403).send(refusal);
 
       const [server] = await app.db
         .select({ id: servers.id })

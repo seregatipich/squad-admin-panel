@@ -2,7 +2,7 @@ import type { PermissionKey } from '@squad/shared-config';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { parseBanLengthToExpiry } from './banlist-publish.js';
 import type { EnforceActionType } from './moderation-enforce.js';
-import { requestUser } from './request-user.js';
+import { type RequestUser, requestUser } from './request-user.js';
 
 /**
  * What a `ban` binds to. `account`/`eos`/`steam` go through
@@ -44,13 +44,47 @@ export function requiredModerationPermission(
   return 'mod:ban_temp';
 }
 
+/** The 403 body of a refused moderation write: the missing `mod:*` key or Squad permission. */
+type ModerationRefusal = { error: 'forbidden'; required: PermissionKey | 'ban' | 'kick' };
+
+/**
+ * Checks a warn/kick/ban write against the caller's live-Squad permission (`ban` for a ban, `kick`
+ * for a warn or kick) and the `mod:*` key of {@link requiredModerationPermission}. `rbac.ts` derives
+ * the keys from the same Squad permissions, but an API token keeps a key while losing the Squad
+ * permission it is derived from, so both are checked.
+ *
+ * The two routes that name the Squad permission first (single-player, local ban) and the bulk
+ * route that names the key first differ only in `order`: bulk's existing clients already receive
+ * the `mod:*` key when a role has neither, and that answer stays.
+ *
+ * @param permissions - The caller's permissions (`requestUser(req).permissions`).
+ * @param body - The parsed `action_type` and `ban_length` of the request, and its `ban_subject`
+ *   (`account` when omitted).
+ * @param order - Which missing permission is named when the caller lacks both.
+ * @returns The 403 body, or `null` when the caller may proceed.
+ */
+export function moderationRefusal(
+  permissions: RequestUser['permissions'],
+  body: { action_type: EnforceActionType; ban_length: string; ban_subject?: BanSubject },
+  order: 'squad-first' | 'key-first',
+): ModerationRefusal | null {
+  const requiredSquad = body.action_type === 'ban' ? 'ban' : 'kick';
+  const requiredKey = requiredModerationPermission(
+    body.action_type,
+    body.ban_length,
+    body.ban_subject ?? 'account',
+  );
+  const missingSquad = permissions.squadPermissions.has(requiredSquad) ? null : requiredSquad;
+  const missingKey = permissions.permissions.has(requiredKey) ? null : requiredKey;
+  const required =
+    order === 'squad-first' ? (missingSquad ?? missingKey) : (missingKey ?? missingSquad);
+  return required ? { error: 'forbidden', required } : null;
+}
+
 /**
  * Gate of a warn/kick/ban write on one player (`account` ban subject) whose action and length come
- * from the request body. The role must hold the live-Squad `ban` permission
- * for a ban and `kick` for a warn or kick, and the `mod:*` key of
- * {@link requiredModerationPermission}. `rbac.ts` gates the keys on the same
- * Squad permissions, but an API token can carry a key without the matching
- * Squad permission, so the route checks both again.
+ * from the request body, naming the Squad permission before the `mod:*` key
+ * (see {@link moderationRefusal}).
  *
  * @param req - The request of an authenticated route.
  * @param reply - The reply; its status is set to 403 on refusal.
@@ -61,17 +95,8 @@ export function requireModerationPermission(
   req: FastifyRequest,
   reply: FastifyReply,
   body: { action_type: EnforceActionType; ban_length: string },
-): { error: 'forbidden'; required: PermissionKey | 'ban' | 'kick' } | null {
-  const { permissions } = requestUser(req);
-  const requiredSquad = body.action_type === 'ban' ? 'ban' : 'kick';
-  if (!permissions.squadPermissions.has(requiredSquad)) {
-    reply.code(403);
-    return { error: 'forbidden', required: requiredSquad };
-  }
-  const required = requiredModerationPermission(body.action_type, body.ban_length, 'account');
-  if (!permissions.permissions.has(required)) {
-    reply.code(403);
-    return { error: 'forbidden', required };
-  }
-  return null;
+): ModerationRefusal | null {
+  const refusal = moderationRefusal(requestUser(req).permissions, body, 'squad-first');
+  if (refusal) reply.code(403);
+  return refusal;
 }
