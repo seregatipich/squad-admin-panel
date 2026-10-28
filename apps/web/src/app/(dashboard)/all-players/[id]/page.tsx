@@ -11,6 +11,7 @@ import { useApiResource, useCachedResource } from '@/lib/use-polled-resource';
 import { isUuid } from '@/lib/uuid';
 import { ActivityCard } from './ActivityCard';
 import { ChatCard } from './ChatCard';
+import { EvidenceSection } from './EvidenceSection';
 import { CoplayCard, NotesCard, RolesCard } from './MainCards';
 import { OnlineCard } from './OnlineCard';
 import { ProfileHeader } from './ProfileHeader';
@@ -150,6 +151,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
             <CoplayCard playerId={playerId} />
           </div>
           <NotesCard playerId={playerId} />
+          <EvidenceSection playerId={playerId} />
           {hasPermission(me, 'events:view') ? <ChatCard playerId={playerId} /> : null}
           <OnlineCard playerId={playerId} />
         </div>
