@@ -31,8 +31,8 @@ const SOURCE = /^(.+?)\/src\/.+\.(?:[cm]?[jt]sx?)$/;
 const TYPE_ONLY = /(\.d\.ts|(^|\/)types\.ts)$/;
 /**
  * Output of a Vitest run whose tests all passed, with no unhandled error, that failed only on
- * coverage thresholds, matched on the output stripped of colour codes (Vitest colours it when
- * the environment has no `TERM`, as on the CI runners).
+ * coverage thresholds, matched on the output stripped of colour codes (the CI runners get a
+ * coloured summary; agent shells, where Vitest detects `AI_AGENT`, get plain text).
  */
 const THRESHOLD_ONLY_FAILURE =
   /^(?![\s\S]*\b\d+ failed\b)(?![\s\S]*\bErrors\s+\d+ errors?\b)(?=[\s\S]*Test Files\s+\d+ passed)[\s\S]*ERROR: Coverage for \w+ \([\d.]+%\) does not meet/;
