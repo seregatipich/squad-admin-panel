@@ -651,6 +651,54 @@ describeIfDb('GET /api/v1/chat/messages — direct scope needs player:view', () 
     }
   });
 
+  it('matches a 17-digit nickname by name, not by id, without player:view (#201)', async () => {
+    const digitNickname = '98765432109876543';
+    const digitSteamId = testSteamId(180050);
+    const [digitPlayer] = await h.db
+      .insert(players)
+      .values({
+        steamId64: digitSteamId,
+        canonicalName: digitNickname,
+        canonicalNameNormalized: digitNickname,
+      })
+      .returning({ id: players.id });
+    if (!digitPlayer) throw new Error('failed to seed player');
+    await h.db.insert(playerNameHistory).values({
+      playerId: digitPlayer.id,
+      name: digitNickname,
+      nameNormalized: digitNickname,
+    });
+    await h.db.insert(chatMessages).values({
+      playerId: digitPlayer.id,
+      serverId: SERVER_ONE,
+      sentAt: at(40),
+      scope: 'all',
+      source: 'log',
+      isFlagged: false,
+      message: 'digits only nickname speaking',
+    });
+    try {
+      const authorization = await tokenHeader(['events:view']);
+      const query = `playerQuery=${digitNickname}`;
+      const listRes = await h.app.inject({
+        method: 'GET',
+        url: `/api/v1/chat/messages?${query}&limit=300`,
+        headers: { authorization },
+      });
+      expect((listRes.json() as ListBody).items).toHaveLength(1);
+      const countRes = await h.app.inject({
+        method: 'GET',
+        url: `/api/v1/chat/messages/count?${query}`,
+        headers: { authorization },
+      });
+      expect((countRes.json() as { count: number }).count).toBe(1);
+    } finally {
+      await h.db.delete(chatMessages).where(eq(chatMessages.playerId, digitPlayer.id));
+      await h.db.delete(playerNameHistory).where(eq(playerNameHistory.playerId, digitPlayer.id));
+      await h.db.delete(players).where(eq(players.steamId64, digitSteamId));
+    }
+  });
+
   it('still resolves a nickname and an id in playerQuery with player:view (#201)', async () => {
     const withoutIds = await tokenHeader(['events:view']);
     const nickname = await h.app.inject({
