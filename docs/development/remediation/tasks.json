@@ -5603,16 +5603,20 @@
       "depends_on": ["T03.6"],
       "risk": "medium",
       "executor": {
-        "model": "sonnet-5.5",
-        "effort": "low"
+        "model": "orchestrator",
+        "effort": "high"
       },
-      "allowed_paths": ["docs/**"],
-      "protected_exceptions": [
-        "apps/**/test/**",
-        "apps/**/*.test.ts",
-        "apps/**/*.test.tsx",
-        "packages/**/test/**"
+      "allowed_paths": [
+        "docs/architecture/rbac.md",
+        "docs/components/chat-ingest/README.md",
+        "docs/components/workers/leaderboard-aggregator/data-model.md",
+        "docs/components/workers/log-ingest/README.md",
+        "docs/components/workers/log-ingest/api.md",
+        "docs/components/workers/log-ingest/flows.md",
+        "docs/components/workers/rcon/README.md",
+        "docs/components/workers/rcon/api.md"
       ],
+      "protected_exceptions": [],
       "diff_budget": {
         "lines": 50,
         "files": 3
@@ -5834,7 +5838,8 @@
       "notes": [
         "plan reason: push 2 of Decision 1 removals; depends on T01–T03 promoted and one later stage (C) deployed",
         "T02.5 review: alert-rules.ts comment \"(mirrors the live-bus frame gating)\" is stale; apps/api/test/session-forced-logout.test.ts role-alert half of the token-narrowing case is vacuous (canAssignRoles no longer gates live alerts) — rewrite it when the role_expiring filter goes",
-        "T03.3: remove the accepted-and-ignored chat_commands_enabled / rules_text keys from the server-settings PUT schema; T03.6: remove the optional report_id from moderationActionPayload; T03.6: narrow packages/db DISCORD_EVENT_TYPES (drop player_report) with its CHECK after deleting stored player_report webhook/template rows"
+        "T03.3: remove the accepted-and-ignored chat_commands_enabled / rules_text keys from the server-settings PUT schema; T03.6: remove the optional report_id from moderationActionPayload; T03.6: narrow packages/db DISCORD_EVENT_TYPES (drop player_report) with its CHECK after deleting stored player_report webhook/template rows",
+        "T03.9: remove the schema-ddl-parity allowlist entry for moderation_actions.moderation_actions_report_idx when the column and index are dropped"
       ]
     },
     {
