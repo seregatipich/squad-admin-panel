@@ -856,6 +856,121 @@
       ]
     },
     {
+      "id": "H09",
+      "title": "Harness fixes from run discoveries",
+      "stage": "H",
+      "parent": null,
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": ["scripts/**", "docs/development/local-test-setup.md"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "plan reason: section 7.1 discovery protocol",
+        "plan reason: fixes discovery D-001, D-003 (section 7.1)"
+      ]
+    },
+    {
+      "id": "H09.1",
+      "title": "verify-task provisions its own throwaway test database (D-001)",
+      "stage": "H",
+      "parent": "H09",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "scripts/throwaway-test-db.sh",
+        "scripts/throwaway-test-db.test.ts",
+        "scripts/pre-push-checklist.sh",
+        "scripts/pre-push-checklist.test.ts",
+        "scripts/remediation/verify-task.ts",
+        "scripts/remediation-verify-task.test.ts",
+        "docs/development/local-test-setup.md"
+      ],
+      "protected_exceptions": [
+        "scripts/remediation/verify-task.ts",
+        "scripts/remediation-verify-task.test.ts",
+        "scripts/pre-push-checklist.test.ts"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: fixes discovery D-001 (section 7.1)"]
+    },
+    {
+      "id": "H09.2",
+      "title": "One glob matcher with literal brackets for the gates and the hook (D-003)",
+      "stage": "H",
+      "parent": "H09",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "scripts/remediation/gates/context.ts",
+        "scripts/protect-tests-hook.ts",
+        "scripts/remediation-verify-task.test.ts"
+      ],
+      "protected_exceptions": [
+        "scripts/remediation/gates/context.ts",
+        "scripts/remediation-verify-task.test.ts"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: fixes discovery D-003 (section 7.1)"]
+    },
+    {
       "id": "T01",
       "title": "Clan guard and clan tag protection (push 1)",
       "stage": "B",
@@ -1269,7 +1384,7 @@
         "model": "sonnet-5.5",
         "effort": "low"
       },
-      "allowed_paths": ["docs/**"],
+      "allowed_paths": ["docs/**", "packages/db/src/schema/banlist-publication-settings.ts"],
       "protected_exceptions": [
         "apps/**/test/**",
         "apps/**/*.test.ts",
@@ -1292,7 +1407,9 @@
         "commands": [],
         "outputs": []
       },
-      "notes": []
+      "notes": [
+        "T01.4 review: banlist-publication-settings.ts docstring still says it mirrors clan_guard_settings; docs/operations/migrations.md \"Schema scheduled for removal\" must list clans.is_tag_protected and clan_guard_settings"
+      ]
     },
     {
       "id": "T02",
@@ -1460,13 +1577,14 @@
         "apps/web/e2e/wave7.spec.ts",
         "docs/components/api/api.md",
         "docs/components/api/route-reference.md",
-        "docs/components/shared-types/README.md"
+        "docs/components/shared-types/README.md",
+        "apps/web/src/i18n/dictionaries/ru.ts"
       ],
       "protected_exceptions": [
         "apps/api/test/integration/role-expiry-reminders.test.ts",
         "apps/api/test/integration/settings-audit-atomicity.test.ts",
         "packages/shared-types/test/role-expiry.test.ts",
-        "apps/web/src/app/(dashboard)/settings/role-expiry/page.test.tsx",
+        "apps/web/src/app/(dashboard)/settings/role-expiry/**",
         "apps/web/src/app/(dashboard)/vips/page.test.tsx",
         "apps/web/src/lib/role-expiry.test.ts",
         "apps/web/src/lib/nav.test.ts",
@@ -1524,7 +1642,9 @@
         "commands": [],
         "outputs": []
       },
-      "notes": []
+      "notes": [
+        "T01.4 review: docs/operations/migrations.md \"Schema scheduled for removal\" must list role_expiry_settings"
+      ]
     },
     {
       "id": "T02.5",
@@ -2119,7 +2239,8 @@
         "outputs": []
       },
       "notes": [
-        "plan reason: push 2 of Decision 1 removals; depends on T01–T03 promoted and one later stage (C) deployed"
+        "plan reason: push 2 of Decision 1 removals; depends on T01–T03 promoted and one later stage (C) deployed",
+        "T02.5 review: alert-rules.ts comment \"(mirrors the live-bus frame gating)\" is stale; apps/api/test/session-forced-logout.test.ts role-alert half of the token-narrowing case is vacuous (canAssignRoles no longer gates live alerts) — rewrite it when the role_expiring filter goes"
       ]
     },
     {
@@ -5490,7 +5611,15 @@
       "id": "D-002",
       "severity": "medium",
       "where": "scripts/install-ci-runner.test.ts",
-      "text": "D-005: flaky ci test 'install-ci-runner.sh memory isolation (#244) / bounds the owner's T3 agent slice' failed on master run 40725603488 attempt 1 with 'runner tarball checksum mismatch' and passed on rerun; passes 3/3 locally",
+      "text": "D-005: flaky ci test 'install-ci-runner.sh memory isolation (#244) / bounds the owner's T3 agent slice' failed on master run 40725603488 attempt 1 with 'runner tarball checksum mismatch' and passed on rerun; passes 3/3 locally — closed: fixed by fix/install-ci-runner-test-flake (merge 44df76b49, #312), ci 40733537074 green on 3417aa050",
+      "date": "2026-10-28",
+      "status": "closed"
+    },
+    {
+      "id": "D-003",
+      "severity": "medium",
+      "where": "scripts/remediation/gates/context.ts",
+      "text": "matchesAnyGlob used path.posix.matchesGlob, which reads Next.js route segments like [id] as a character class, so literal protected_exceptions such as apps/web/src/app/(dashboard)/clans/[id]/page.test.tsx never matched (gate 3 failed T01.4) while the test-protection hook, with its own glob converter, matched them; fixed on fix/remediation-literal-glob with one matcher for both",
       "date": "2026-10-28",
       "status": "open"
     }
