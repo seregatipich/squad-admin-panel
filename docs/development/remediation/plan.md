@@ -228,6 +228,7 @@ Each milestone lists: **Result** (what is true after it), **Subtasks** (each bec
 - Result: no in-game VIP warning, no daily reminder, no role-expiry settings page/route/table usage; expired roles are still cleared; `/vips` shows the plain expiry date.
 - Subtasks: T02.1 `log-ingest/vip-expiry/` and its call; T02.2 `role-expirer/reminders.ts` and wiring; T02.3 settings route, shared type, web settings page and nav, `/vips` windows; T02.4 schema index (tables dropped in T05), retention entry, docs.
 - Acceptance: `rg -n "roleExpirySettings|role_expiry_settings|expiry_notifications|expiryNotifications|warn_in_game|warnInGame|vip-expiry|settings/role-expiry|DEFAULT_VIP_EXPIRY_WINDOWS_DAYS|runRoleExpiryReminderTick" apps packages docs --glob '!packages/db/drizzle/**'` empty; role-clearing test green.
+- T02.5 (found in T02.2 review): remove the `role_expiring` consumers that do not depend on the seeded system rule row: web `RoleExpiryToast` and its mount, the `role_expiring` case of the log-ingest alert engine and its store comment, the `role_expiring` branch of `apps/api/src/lib/live-event-access.ts`, and the docs that describe them (live-bus api, log-ingest api, role-expirer docs). The seeded rule row, its `alert_events`, the 409 `system_rule_immutable` guard, the `GET /api/v1/alerts` filter and the alerts-page labels stay until T05.
 
 **T03. In-game chat commands and the reports module (push 1).** Risk medium (P2 condition). Depends on T01, T02.
 - Result: the panel no longer answers chat commands and has no reports; chat ingestion and the automation `chat_keyword` trigger still work; players on `squad1` get one answer (RNSquadJS) instead of two.
@@ -239,7 +240,7 @@ Each milestone lists: **Result** (what is true after it), **Subtasks** (each bec
 - Acceptance: the #308 regression test fails on base and passes; for `0 12 */2 * 1` October 2026 yields only Oct 5 and Oct 19; #308 closed with evidence.
 
 **T05. Drop removed tables and columns (push 2).** Risk medium. Depends on T01–T03 promoted and one later stage deployed.
-- Result: stand dump taken; `clan_guard_settings`, `clans.is_tag_protected`, `role_expiry_settings`, `expiry_notifications`, `chat_command_invocations`, `player_reports`, `report_evidence`, `moderation_actions.report_id`, `server_settings.chat_commands_enabled`, `server_settings.rules_text` dropped; Discord rows of `player_report` and orphaned permission rows deleted.
+- Result: stand dump taken; `clan_guard_settings`, `clans.is_tag_protected`, `role_expiry_settings`, `expiry_notifications`, `chat_command_invocations`, `player_reports`, `report_evidence`, `moderation_actions.report_id`, `server_settings.chat_commands_enabled`, `server_settings.rules_text` dropped; Discord rows of `player_report` and orphaned permission rows deleted; the seeded `role_expiring` system alert rule and its `alert_events` deleted, `role_expiring` removed from the `alert_rules` type CHECK, and with them the 409 `system_rule_immutable` guard, the `role_expiring` filter of `GET /api/v1/alerts`, the alerts-page system labels and their tests (it was the only system rule, so the immutability mechanism goes too).
 - Acceptance: `pg_restore -l` lists the dump; `\dt`/`\d` on the stand show none of them; migration test on a fresh DB.
 - Rollback: restore the dump for the dropped tables (documented command in `progress.md`).
 
