@@ -1,10 +1,10 @@
 # API
 
-No HTTP API and no port; the worker is driven by two timers. Grants and reminder settings are written by the API (`players.role_expires_at` by the role routes, `role_expiry_settings` by `PUT /api/v1/settings/role-expiry`).
+No HTTP API and no port; the worker is driven by one timer. Grants are written by the API (`players.role_expires_at` by the role routes).
 
 ## Code
 
-Tick entry points: `runRoleExpiryTick` in [`src/tick.ts`](../../../../apps/workers/src/role-expirer/tick.ts) (returns `{ expired, enqueued }`, batch default 500), `runRoleExpiryReminderTick` in [`src/reminders.ts`](../../../../apps/workers/src/role-expirer/reminders.ts) (`{ notified }`, batch 1000). Each has a `create...Deps(db, redis, { batchSize? })`. [`src/system-events.ts`](../../../../apps/workers/src/role-expirer/system-events.ts) holds the audit entry shape and `publishAlertFrame`; audit rows go through `appendAuditEntry` from `@squad/db`.
+Tick entry point: `runRoleExpiryTick` in [`src/tick.ts`](../../../../apps/workers/src/role-expirer/tick.ts) (returns `{ expired, enqueued }`, batch default 500). It has `createRoleExpiryDeps(db, redis, { batchSize? })`. [`src/system-events.ts`](../../../../apps/workers/src/role-expirer/system-events.ts) holds the live-bus channel name; audit rows go through `appendAuditEntry` from `@squad/db`.
 
 ## Redis
 
@@ -13,18 +13,9 @@ Tick entry points: `runRoleExpiryTick` in [`src/tick.ts`](../../../../apps/worke
 | `worker:heartbeat:role-expirer` | write | Every 5 s, TTL 30 s, status `running`. |
 | `diag:queue` | write | Diagnostic events below. |
 | `session:<sessionId>` | `DEL` | Per revoked session, after the DB delete commits. |
-| `live-bus` channel | publish | `session.revoked` and `alert.triggered` frames. |
+| `live-bus` channel | publish | `session.revoked` frames. |
 
-`session.revoked`: `{ type: 'session.revoked', ts, data: { player_id, session_id } }`. `alert.triggered`: `{ type: 'alert.triggered', ts, data: <payload> }`, fanned out by the API only to sockets holding `can_assign_roles`. No domain event goes on a Redis stream: Admins.cfg work is an `admins_cfg_sync_outbox` row that `worker-config-sync` relays to `events:admins-cfg-sync:<serverId>`.
-
-### Alert payloads
-
-`role_expiring` (reminder tick):
-
-```json
-{ "event_kind": "role_expiring", "player_id": "<uuid>", "player_name": "<canonical name>",
-  "role_id": "<uuid>", "role_name": "<role name>", "expires_at": "<ISO 8601>", "window_days": 3 }
-```
+`session.revoked`: `{ type: 'session.revoked', ts, data: { player_id, session_id } }`. No domain event goes on a Redis stream: Admins.cfg work is an `admins_cfg_sync_outbox` row that `worker-config-sync` relays to `events:admins-cfg-sync:<serverId>`.
 
 ### Admins.cfg sync outbox payload
 
@@ -43,4 +34,3 @@ Component `worker-role-expirer`.
 | `role_expirer.run_ok` | `info` | An expiry pass cleared at least one assignment (idle passes emit nothing). `{ expired, enqueued }`. |
 | `role_expirer.run_failed` | `error` | The expiry pass threw; rethrown to the runner. |
 | `role_expirer.session_notify_failed` | `warn` | Redis fan-out for one player failed after the commit. |
-| `role_expirer.reminders_ok` / `.reminders_failed` | `info` / `error` | Reminder pass finished `{ notified, windows }` / threw. |

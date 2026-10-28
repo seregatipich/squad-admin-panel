@@ -10,4 +10,4 @@ Admins.cfg writing stays with `worker-config-sync`; this worker only inserts out
 
 ## Scheduling
 
-`runWorker` runs the expiry and reminder passes once at startup in that order, then arms one interval per pass. A pass still running when its interval fires is skipped. A failed startup expiry pass aborts the worker with exit 1; a failed startup reminder pass is logged and the worker carries on.
+`runWorker` runs the expiry pass once at startup, then arms its interval. A pass still running when the interval fires is skipped. A failed startup expiry pass aborts the worker with exit 1.
