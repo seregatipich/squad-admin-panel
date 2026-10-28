@@ -565,6 +565,31 @@ describe('gate 11: secrets (gitleaks with the repository config)', () => {
   });
 });
 
+describe('verifyTask', () => {
+  it('records a gate that throws as failed and still runs the next gate', () => {
+    const throwing: Gate = {
+      id: 4,
+      name: 'throws',
+      run() {
+        throw new Error('base tree install failed');
+      },
+    };
+    const result = verifyTask({
+      root: fixture({}, { 'src/a.ts': 'a' }),
+      task: TASK,
+      baseRef: 'base',
+      headRef: 'HEAD',
+      gates: [throwing, scopeGate],
+    });
+    assert.equal(result.passed, false);
+    assert.deepEqual(
+      result.gates.map((gate) => gate.status),
+      ['fail', 'pass'],
+    );
+    assert.match(result.gates[0]?.output ?? '', /base tree install failed/);
+  });
+});
+
 describe('verify-task.ts CLI', () => {
   function runCli(root: string, args: string[]) {
     // ensureGitleaks may have extended PATH after cleanEnv was taken.
