@@ -36,14 +36,12 @@ import PublicPageCard from './PublicPageCard';
 import RosterPanel from './RosterPanel';
 import type { RosterResponse } from './roster-model';
 import { SessionClock } from './SessionClock';
-import TagProtectionCard from './TagProtectionCard';
 
 interface ClanDetail {
   id: string;
   name: string;
   tags: string[];
   description: string | null;
-  is_tag_protected: boolean;
   is_public: boolean;
   max_priority_slots: number;
   priority_count: number;
@@ -159,7 +157,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
   const [matchesLoading, setMatchesLoading] = useState(false);
   const [matchesLoaded, setMatchesLoaded] = useState(false);
   const [matchesError, setMatchesError] = useState<string | null>(null);
-  // Own manage rights inside this clan, reported by the roster panel: a leader or deputy may flip tag protection without `can_manage_clans`.
+  // Own manage rights inside this clan, reported by the roster panel: a leader or deputy may edit the public-page card without `can_manage_clans`.
   const [viewerManageLevel, setViewerManageLevel] =
     useState<RosterResponse['viewer_manage_level']>(null);
   const [expandedMatchId, setExpandedMatchId] = useState<string | null>(null);
@@ -311,11 +309,6 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
                   {expiryBadge.label}
                 </Badge>
               ) : null}
-              {clan.is_tag_protected ? (
-                <Badge size="sm" tone="good">
-                  Тег защищён
-                </Badge>
-              ) : null}
               {!clan.is_public ? <Badge size="sm">Скрытый</Badge> : null}
             </>
           ) : undefined
@@ -401,14 +394,6 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
       </section>
 
       <ClanStatsPanel clanId={clanId} />
-
-      {clan ? (
-        <TagProtectionCard
-          clanId={clanId}
-          initialProtected={clan.is_tag_protected}
-          canToggle={canManageClans === true || viewerManageLevel !== null}
-        />
-      ) : null}
 
       {clan && canManageClans === false && viewerManageLevel !== null ? (
         <PublicPageCard

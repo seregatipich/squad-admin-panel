@@ -20,7 +20,6 @@ const CLAN = {
   name: 'Альфа',
   tags: ['ALF'],
   description: 'Описание клана',
-  is_tag_protected: false,
   is_public: true,
   max_priority_slots: 10,
   priority_count: 0,
@@ -434,26 +433,6 @@ describe('ClanDetailPage — ошибки загрузки', () => {
   });
 });
 
-describe('ClanDetailPage — защита тега для главы и заместителя', () => {
-  it.each(['full', 'deputy'] as const)(
-    'даёт переключатель вьюеру с правом %s внутри клана без can_manage_clans',
-    async (level) => {
-      await renderDetail(
-        detailFetch({ [`/api/v1/clans/${CLAN.id}/members`]: () => json(rosterBody(level)) }),
-      );
-
-      expect(await screen.findByRole('switch', { name: 'Защита тега' })).toBeInTheDocument();
-    },
-  );
-
-  it('оставляет рядовому участнику только статус', async () => {
-    await renderDetail(detailFetch());
-
-    await screen.findByText('Защита выключена');
-    expect(screen.queryByRole('switch', { name: 'Защита тега' })).not.toBeInTheDocument();
-  });
-});
-
 describe('ClanDetailPage — публичная страница клана для главы и заместителя', () => {
   it.each(['full', 'deputy'] as const)(
     'даёт переключатель видимости вьюеру с правом %s без can_manage_clans',
@@ -472,7 +451,7 @@ describe('ClanDetailPage — публичная страница клана дл
   it('не показывает карточку рядовому участнику', async () => {
     await renderDetail(detailFetch());
 
-    await screen.findByText('Защита выключена');
+    await screen.findAllByText(/^Приоритет:/);
     expect(
       screen.queryByRole('switch', { name: 'Публичная страница клана' }),
     ).not.toBeInTheDocument();
