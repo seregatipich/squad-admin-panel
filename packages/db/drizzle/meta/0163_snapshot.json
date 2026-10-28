@@ -126,12 +126,8 @@
           "name": "admins_cfg_sync_outbox_server_id_servers_id_fk",
           "tableFrom": "admins_cfg_sync_outbox",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -236,12 +232,8 @@
           "name": "alert_events_rule_id_alert_rules_id_fk",
           "tableFrom": "alert_events",
           "tableTo": "alert_rules",
-          "columnsFrom": [
-            "rule_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["rule_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -344,12 +336,8 @@
           "name": "alert_rules_created_by_players_id_fk",
           "tableFrom": "alert_rules",
           "tableTo": "players",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -459,12 +447,8 @@
           "name": "alt_detection_settings_updated_by_player_id_players_id_fk",
           "tableFrom": "alt_detection_settings",
           "tableTo": "players",
-          "columnsFrom": [
-            "updated_by_player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["updated_by_player_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -543,12 +527,8 @@
           "name": "alt_ignored_ips_created_by_players_id_fk",
           "tableFrom": "alt_ignored_ips",
           "tableTo": "players",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -718,12 +698,8 @@
           "name": "audit_log_actor_player_id_players_id_fk",
           "tableFrom": "audit_log",
           "tableTo": "players",
-          "columnsFrom": [
-            "actor_player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["actor_player_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -731,12 +707,8 @@
           "name": "audit_log_actor_token_id_player_api_tokens_id_fk",
           "tableFrom": "audit_log",
           "tableTo": "player_api_tokens",
-          "columnsFrom": [
-            "actor_token_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["actor_token_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -851,12 +823,8 @@
           "name": "automation_rules_server_id_servers_id_fk",
           "tableFrom": "automation_rules",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -864,12 +832,8 @@
           "name": "automation_rules_created_by_players_id_fk",
           "tableFrom": "automation_rules",
           "tableTo": "players",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -989,12 +953,8 @@
           "name": "automation_runs_rule_id_automation_rules_id_fk",
           "tableFrom": "automation_runs",
           "tableTo": "automation_rules",
-          "columnsFrom": [
-            "rule_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["rule_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1055,12 +1015,8 @@
           "name": "banlist_publication_settings_updated_by_player_id_players_id_fk",
           "tableFrom": "banlist_publication_settings",
           "tableTo": "players",
-          "columnsFrom": [
-            "updated_by_player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["updated_by_player_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1175,12 +1131,8 @@
           "name": "banned_ip_rules_created_by_players_id_fk",
           "tableFrom": "banned_ip_rules",
           "tableTo": "players",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1290,12 +1242,8 @@
           "name": "banned_name_rules_created_by_players_id_fk",
           "tableFrom": "banned_name_rules",
           "tableTo": "players",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1422,12 +1370,8 @@
           "name": "chat_flag_rules_created_by_players_id_fk",
           "tableFrom": "chat_flag_rules",
           "tableTo": "players",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1656,12 +1600,8 @@
           "name": "chat_messages_player_id_players_id_fk",
           "tableFrom": "chat_messages",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1669,12 +1609,8 @@
           "name": "chat_messages_server_id_servers_id_fk",
           "tableFrom": "chat_messages",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1682,12 +1618,8 @@
           "name": "chat_messages_matched_rule_id_chat_flag_rules_id_fk",
           "tableFrom": "chat_messages",
           "tableTo": "chat_flag_rules",
-          "columnsFrom": [
-            "matched_rule_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["matched_rule_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1695,10 +1627,7 @@
       "compositePrimaryKeys": {
         "chat_messages_id_sent_at_pk": {
           "name": "chat_messages_id_sent_at_pk",
-          "columns": [
-            "id",
-            "sent_at"
-          ]
+          "columns": ["id", "sent_at"]
         }
       },
       "uniqueConstraints": {},
@@ -1795,12 +1724,8 @@
           "name": "clan_members_clan_id_clans_id_fk",
           "tableFrom": "clan_members",
           "tableTo": "clans",
-          "columnsFrom": [
-            "clan_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["clan_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1808,12 +1733,8 @@
           "name": "clan_members_player_id_players_id_fk",
           "tableFrom": "clan_members",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1821,10 +1742,7 @@
       "compositePrimaryKeys": {
         "clan_members_clan_id_player_id_pk": {
           "name": "clan_members_clan_id_player_id_pk",
-          "columns": [
-            "clan_id",
-            "player_id"
-          ]
+          "columns": ["clan_id", "player_id"]
         }
       },
       "uniqueConstraints": {},
@@ -1959,12 +1877,8 @@
           "name": "clans_primary_server_id_servers_id_fk",
           "tableFrom": "clans",
           "tableTo": "servers",
-          "columnsFrom": [
-            "primary_server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["primary_server_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -2324,12 +2238,8 @@
           "name": "combat_events_server_id_servers_id_fk",
           "tableFrom": "combat_events",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2337,12 +2247,8 @@
           "name": "combat_events_match_uuid_matches_id_fk",
           "tableFrom": "combat_events",
           "tableTo": "matches",
-          "columnsFrom": [
-            "match_uuid"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["match_uuid"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -2350,12 +2256,8 @@
           "name": "combat_events_attacker_player_id_players_id_fk",
           "tableFrom": "combat_events",
           "tableTo": "players",
-          "columnsFrom": [
-            "attacker_player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["attacker_player_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -2363,12 +2265,8 @@
           "name": "combat_events_victim_player_id_players_id_fk",
           "tableFrom": "combat_events",
           "tableTo": "players",
-          "columnsFrom": [
-            "victim_player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["victim_player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2376,10 +2274,7 @@
       "compositePrimaryKeys": {
         "combat_events_id_occurred_at_pk": {
           "name": "combat_events_id_occurred_at_pk",
-          "columns": [
-            "id",
-            "occurred_at"
-          ]
+          "columns": ["id", "occurred_at"]
         }
       },
       "uniqueConstraints": {},
@@ -2421,12 +2316,8 @@
           "name": "config_snapshot_state_server_id_servers_id_fk",
           "tableFrom": "config_snapshot_state",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2522,12 +2413,8 @@
           "name": "config_snapshot_tokens_server_id_servers_id_fk",
           "tableFrom": "config_snapshot_tokens",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2535,12 +2422,8 @@
           "name": "config_snapshot_tokens_created_by_player_id_players_id_fk",
           "tableFrom": "config_snapshot_tokens",
           "tableTo": "players",
-          "columnsFrom": [
-            "created_by_player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by_player_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -2673,12 +2556,8 @@
           "name": "config_versions_server_id_servers_id_fk",
           "tableFrom": "config_versions",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2686,12 +2565,8 @@
           "name": "config_versions_parent_version_id_config_versions_id_fk",
           "tableFrom": "config_versions",
           "tableTo": "config_versions",
-          "columnsFrom": [
-            "parent_version_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["parent_version_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2699,12 +2574,8 @@
           "name": "config_versions_author_player_id_players_id_fk",
           "tableFrom": "config_versions",
           "tableTo": "players",
-          "columnsFrom": [
-            "author_player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["author_player_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2765,12 +2636,8 @@
           "name": "coplay_settings_updated_by_player_id_players_id_fk",
           "tableFrom": "coplay_settings",
           "tableTo": "players",
-          "columnsFrom": [
-            "updated_by_player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["updated_by_player_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -2882,12 +2749,8 @@
           "name": "diagnostic_events_server_id_servers_id_fk",
           "tableFrom": "diagnostic_events",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -2895,10 +2758,7 @@
       "compositePrimaryKeys": {
         "diagnostic_events_id_ts_pk": {
           "name": "diagnostic_events_id_ts_pk",
-          "columns": [
-            "id",
-            "ts"
-          ]
+          "columns": ["id", "ts"]
         }
       },
       "uniqueConstraints": {},
@@ -3022,9 +2882,7 @@
         "discord_message_templates_event_type_unique": {
           "name": "discord_message_templates_event_type_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "event_type"
-          ]
+          "columns": ["event_type"]
         }
       },
       "policies": {},
@@ -3116,12 +2974,8 @@
           "name": "discord_webhooks_server_id_servers_id_fk",
           "tableFrom": "discord_webhooks",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -3218,12 +3072,8 @@
           "name": "discord_role_mappings_role_id_roles_id_fk",
           "tableFrom": "discord_role_mappings",
           "tableTo": "roles",
-          "columnsFrom": [
-            "role_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["role_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3425,12 +3275,8 @@
           "name": "events_server_id_fkey",
           "tableFrom": "events",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3438,10 +3284,7 @@
       "compositePrimaryKeys": {
         "events_event_id_occurred_at_pk": {
           "name": "events_event_id_occurred_at_pk",
-          "columns": [
-            "event_id",
-            "occurred_at"
-          ]
+          "columns": ["event_id", "occurred_at"]
         }
       },
       "uniqueConstraints": {},
@@ -3870,12 +3713,8 @@
           "name": "external_bans_source_id_external_ban_sources_id_fk",
           "tableFrom": "external_bans",
           "tableTo": "external_ban_sources",
-          "columnsFrom": [
-            "source_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["source_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -4045,9 +3884,7 @@
         "layers_name_unique": {
           "name": "layers_name_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "name"
-          ]
+          "columns": ["name"]
         }
       },
       "policies": {},
@@ -4236,12 +4073,8 @@
           "name": "player_marks_player_id_players_id_fk",
           "tableFrom": "player_marks",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -4249,12 +4082,8 @@
           "name": "player_marks_mark_type_id_mark_types_id_fk",
           "tableFrom": "player_marks",
           "tableTo": "mark_types",
-          "columnsFrom": [
-            "mark_type_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["mark_type_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -4262,12 +4091,8 @@
           "name": "player_marks_created_by_players_id_fk",
           "tableFrom": "player_marks",
           "tableTo": "players",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -4275,12 +4100,8 @@
           "name": "player_marks_cleared_by_players_id_fk",
           "tableFrom": "player_marks",
           "tableTo": "players",
-          "columnsFrom": [
-            "cleared_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["cleared_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -4401,12 +4222,8 @@
           "name": "match_players_match_id_matches_id_fk",
           "tableFrom": "match_players",
           "tableTo": "matches",
-          "columnsFrom": [
-            "match_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["match_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -4414,12 +4231,8 @@
           "name": "match_players_player_id_players_id_fk",
           "tableFrom": "match_players",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -4427,10 +4240,7 @@
       "compositePrimaryKeys": {
         "match_players_match_id_player_id_pk": {
           "name": "match_players_match_id_player_id_pk",
-          "columns": [
-            "match_id",
-            "player_id"
-          ]
+          "columns": ["match_id", "player_id"]
         }
       },
       "uniqueConstraints": {},
@@ -4659,12 +4469,8 @@
           "name": "matches_server_id_servers_id_fk",
           "tableFrom": "matches",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -4832,12 +4638,8 @@
           "name": "media_files_uploader_player_id_players_id_fk",
           "tableFrom": "media_files",
           "tableTo": "players",
-          "columnsFrom": [
-            "uploader_player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["uploader_player_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -4845,12 +4647,8 @@
           "name": "media_files_upload_token_id_media_upload_tokens_id_fk",
           "tableFrom": "media_files",
           "tableTo": "media_upload_tokens",
-          "columnsFrom": [
-            "upload_token_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["upload_token_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -4967,12 +4765,8 @@
           "name": "media_links_media_id_media_files_id_fk",
           "tableFrom": "media_links",
           "tableTo": "media_files",
-          "columnsFrom": [
-            "media_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["media_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -4980,12 +4774,8 @@
           "name": "media_links_linked_by_player_id_players_id_fk",
           "tableFrom": "media_links",
           "tableTo": "players",
-          "columnsFrom": [
-            "linked_by_player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["linked_by_player_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -5071,12 +4861,8 @@
           "name": "media_timecodes_media_file_id_media_files_id_fk",
           "tableFrom": "media_timecodes",
           "tableTo": "media_files",
-          "columnsFrom": [
-            "media_file_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["media_file_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -5084,12 +4870,8 @@
           "name": "media_timecodes_created_by_player_id_players_id_fk",
           "tableFrom": "media_timecodes",
           "tableTo": "players",
-          "columnsFrom": [
-            "created_by_player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by_player_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -5191,12 +4973,8 @@
           "name": "media_upload_tokens_issued_by_player_id_players_id_fk",
           "tableFrom": "media_upload_tokens",
           "tableTo": "players",
-          "columnsFrom": [
-            "issued_by_player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["issued_by_player_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -5322,12 +5100,8 @@
           "name": "message_templates_created_by_players_id_fk",
           "tableFrom": "message_templates",
           "tableTo": "players",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -5491,12 +5265,8 @@
           "name": "moderation_actions_player_id_players_id_fk",
           "tableFrom": "moderation_actions",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -5504,12 +5274,8 @@
           "name": "moderation_actions_server_id_servers_id_fk",
           "tableFrom": "moderation_actions",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -5517,12 +5283,8 @@
           "name": "moderation_actions_author_player_id_players_id_fk",
           "tableFrom": "moderation_actions",
           "tableTo": "players",
-          "columnsFrom": [
-            "author_player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["author_player_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -5530,12 +5292,8 @@
           "name": "moderation_actions_reverted_by_players_id_fk",
           "tableFrom": "moderation_actions",
           "tableTo": "players",
-          "columnsFrom": [
-            "reverted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["reverted_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -5623,12 +5381,8 @@
           "name": "panel_meta_whitelist_role_id_roles_id_fk",
           "tableFrom": "panel_meta",
           "tableTo": "roles",
-          "columnsFrom": [
-            "whitelist_role_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["whitelist_role_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -5736,12 +5490,8 @@
           "name": "player_api_tokens_player_id_players_id_fk",
           "tableFrom": "player_api_tokens",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -5859,12 +5609,8 @@
           "name": "player_coplay_player_a_id_players_id_fk",
           "tableFrom": "player_coplay",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_a_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_a_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -5872,12 +5618,8 @@
           "name": "player_coplay_player_b_id_players_id_fk",
           "tableFrom": "player_coplay",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_b_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_b_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -5885,12 +5627,8 @@
           "name": "player_coplay_server_id_servers_id_fk",
           "tableFrom": "player_coplay",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -5898,12 +5636,7 @@
       "compositePrimaryKeys": {
         "player_coplay_player_a_id_player_b_id_server_id_window_start_pk": {
           "name": "player_coplay_player_a_id_player_b_id_server_id_window_start_pk",
-          "columns": [
-            "player_a_id",
-            "player_b_id",
-            "server_id",
-            "window_start"
-          ]
+          "columns": ["player_a_id", "player_b_id", "server_id", "window_start"]
         }
       },
       "uniqueConstraints": {},
@@ -6000,12 +5733,8 @@
           "name": "player_daily_presence_player_id_players_id_fk",
           "tableFrom": "player_daily_presence",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -6013,12 +5742,8 @@
           "name": "player_daily_presence_server_id_servers_id_fk",
           "tableFrom": "player_daily_presence",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -6026,11 +5751,7 @@
       "compositePrimaryKeys": {
         "player_daily_presence_player_id_day_server_id_pk": {
           "name": "player_daily_presence_player_id_day_server_id_pk",
-          "columns": [
-            "player_id",
-            "day",
-            "server_id"
-          ]
+          "columns": ["player_id", "day", "server_id"]
         }
       },
       "uniqueConstraints": {},
@@ -6079,12 +5800,8 @@
           "name": "player_discord_links_player_id_players_id_fk",
           "tableFrom": "player_discord_links",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -6094,9 +5811,7 @@
         "player_discord_links_discord_user_id_unique": {
           "name": "player_discord_links_discord_user_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "discord_user_id"
-          ]
+          "columns": ["discord_user_id"]
         }
       },
       "policies": {},
@@ -6232,12 +5947,8 @@
           "name": "player_ip_history_player_id_players_id_fk",
           "tableFrom": "player_ip_history",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -6290,12 +6001,8 @@
           "name": "player_kit_time_player_id_players_id_fk",
           "tableFrom": "player_kit_time",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -6303,12 +6010,8 @@
           "name": "player_kit_time_server_id_servers_id_fk",
           "tableFrom": "player_kit_time",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -6316,11 +6019,7 @@
       "compositePrimaryKeys": {
         "player_kit_time_player_id_kit_server_id_pk": {
           "name": "player_kit_time_player_id_kit_server_id_pk",
-          "columns": [
-            "player_id",
-            "kit",
-            "server_id"
-          ]
+          "columns": ["player_id", "kit", "server_id"]
         }
       },
       "uniqueConstraints": {},
@@ -6444,12 +6143,8 @@
           "name": "player_links_player_a_id_players_id_fk",
           "tableFrom": "player_links",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_a_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_a_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -6457,12 +6152,8 @@
           "name": "player_links_player_b_id_players_id_fk",
           "tableFrom": "player_links",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_b_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_b_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -6470,12 +6161,8 @@
           "name": "player_links_created_by_players_id_fk",
           "tableFrom": "player_links",
           "tableTo": "players",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -6607,12 +6294,8 @@
           "name": "player_name_history_player_id_players_id_fk",
           "tableFrom": "player_name_history",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -6756,12 +6439,8 @@
           "name": "player_notes_player_id_players_id_fk",
           "tableFrom": "player_notes",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -6769,12 +6448,8 @@
           "name": "player_notes_author_id_players_id_fk",
           "tableFrom": "player_notes",
           "tableTo": "players",
-          "columnsFrom": [
-            "author_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["author_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -6782,12 +6457,8 @@
           "name": "player_notes_deleted_by_players_id_fk",
           "tableFrom": "player_notes",
           "tableTo": "players",
-          "columnsFrom": [
-            "deleted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["deleted_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -6962,12 +6633,8 @@
           "name": "player_sessions_player_id_players_id_fk",
           "tableFrom": "player_sessions",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -6975,12 +6642,8 @@
           "name": "player_sessions_server_id_servers_id_fk",
           "tableFrom": "player_sessions",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -6988,10 +6651,7 @@
       "compositePrimaryKeys": {
         "player_sessions_id_connected_at_pk": {
           "name": "player_sessions_id_connected_at_pk",
-          "columns": [
-            "id",
-            "connected_at"
-          ]
+          "columns": ["id", "connected_at"]
         }
       },
       "uniqueConstraints": {},
@@ -7485,12 +7145,8 @@
           "name": "player_stat_periods_player_id_players_id_fk",
           "tableFrom": "player_stat_periods",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -7498,12 +7154,8 @@
           "name": "player_stat_periods_server_id_servers_id_fk",
           "tableFrom": "player_stat_periods",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -7513,12 +7165,7 @@
         "player_stat_periods_identity": {
           "name": "player_stat_periods_identity",
           "nullsNotDistinct": true,
-          "columns": [
-            "player_id",
-            "server_id",
-            "period_type",
-            "period_start"
-          ]
+          "columns": ["player_id", "server_id", "period_type", "period_start"]
         }
       },
       "policies": {},
@@ -7596,12 +7243,8 @@
           "name": "player_vehicle_kills_player_id_players_id_fk",
           "tableFrom": "player_vehicle_kills",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -7609,11 +7252,7 @@
       "compositePrimaryKeys": {
         "player_vehicle_kills_player_id_victim_vehicle_asset_id_weapon_pk": {
           "name": "player_vehicle_kills_player_id_victim_vehicle_asset_id_weapon_pk",
-          "columns": [
-            "player_id",
-            "victim_vehicle_asset_id",
-            "weapon"
-          ]
+          "columns": ["player_id", "victim_vehicle_asset_id", "weapon"]
         }
       },
       "uniqueConstraints": {},
@@ -7684,12 +7323,8 @@
           "name": "player_vehicle_stats_player_id_players_id_fk",
           "tableFrom": "player_vehicle_stats",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -7697,10 +7332,7 @@
       "compositePrimaryKeys": {
         "player_vehicle_stats_player_id_vehicle_asset_id_pk": {
           "name": "player_vehicle_stats_player_id_vehicle_asset_id_pk",
-          "columns": [
-            "player_id",
-            "vehicle_asset_id"
-          ]
+          "columns": ["player_id", "vehicle_asset_id"]
         }
       },
       "uniqueConstraints": {},
@@ -7791,12 +7423,8 @@
           "name": "player_weapon_stats_player_id_players_id_fk",
           "tableFrom": "player_weapon_stats",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -7804,10 +7432,7 @@
       "compositePrimaryKeys": {
         "player_weapon_stats_player_id_weapon_pk": {
           "name": "player_weapon_stats_player_id_weapon_pk",
-          "columns": [
-            "player_id",
-            "weapon"
-          ]
+          "columns": ["player_id", "weapon"]
         }
       },
       "uniqueConstraints": {},
@@ -8128,12 +7753,8 @@
           "name": "players_role_id_roles_id_fk",
           "tableFrom": "players",
           "tableTo": "roles",
-          "columnsFrom": [
-            "role_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["role_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -8299,10 +7920,7 @@
       "compositePrimaryKeys": {
         "rcon_command_journal_id_ts_pk": {
           "name": "rcon_command_journal_id_ts_pk",
-          "columns": [
-            "id",
-            "ts"
-          ]
+          "columns": ["id", "ts"]
         }
       },
       "uniqueConstraints": {},
@@ -8427,12 +8045,8 @@
           "name": "remote_list_tokens_server_id_servers_id_fk",
           "tableFrom": "remote_list_tokens",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -8440,12 +8054,8 @@
           "name": "remote_list_tokens_created_by_player_id_players_id_fk",
           "tableFrom": "remote_list_tokens",
           "tableTo": "players",
-          "columnsFrom": [
-            "created_by_player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by_player_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -8484,12 +8094,8 @@
           "name": "role_permissions_role_id_roles_id_fk",
           "tableFrom": "role_permissions",
           "tableTo": "roles",
-          "columnsFrom": [
-            "role_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["role_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -8497,10 +8103,7 @@
       "compositePrimaryKeys": {
         "role_permissions_role_id_permission_key_pk": {
           "name": "role_permissions_role_id_permission_key_pk",
-          "columns": [
-            "role_id",
-            "permission_key"
-          ]
+          "columns": ["role_id", "permission_key"]
         }
       },
       "uniqueConstraints": {},
@@ -8531,12 +8134,8 @@
           "name": "role_squad_permissions_role_id_roles_id_fk",
           "tableFrom": "role_squad_permissions",
           "tableTo": "roles",
-          "columnsFrom": [
-            "role_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["role_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -8544,10 +8143,7 @@
       "compositePrimaryKeys": {
         "role_squad_permissions_role_id_squad_permission_key_pk": {
           "name": "role_squad_permissions_role_id_squad_permission_key_pk",
-          "columns": [
-            "role_id",
-            "squad_permission_key"
-          ]
+          "columns": ["role_id", "squad_permission_key"]
         }
       },
       "uniqueConstraints": {},
@@ -8780,12 +8376,8 @@
           "name": "scheduled_task_runs_task_id_scheduled_tasks_id_fk",
           "tableFrom": "scheduled_task_runs",
           "tableTo": "scheduled_tasks",
-          "columnsFrom": [
-            "task_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["task_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -8911,12 +8503,8 @@
           "name": "scheduled_tasks_server_id_servers_id_fk",
           "tableFrom": "scheduled_tasks",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -8924,12 +8512,8 @@
           "name": "scheduled_tasks_created_by_players_id_fk",
           "tableFrom": "scheduled_tasks",
           "tableTo": "players",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -9151,12 +8735,8 @@
           "name": "server_credentials_server_id_servers_id_fk",
           "tableFrom": "server_credentials",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -9304,12 +8884,8 @@
           "name": "server_daily_stats_server_id_servers_id_fk",
           "tableFrom": "server_daily_stats",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -9317,10 +8893,7 @@
       "compositePrimaryKeys": {
         "server_daily_stats_server_id_day_pk": {
           "name": "server_daily_stats_server_id_day_pk",
-          "columns": [
-            "server_id",
-            "day"
-          ]
+          "columns": ["server_id", "day"]
         }
       },
       "uniqueConstraints": {},
@@ -9428,12 +9001,8 @@
           "name": "server_log_sources_server_id_servers_id_fk",
           "tableFrom": "server_log_sources",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -9493,12 +9062,8 @@
           "name": "server_queue_daily_server_id_servers_id_fk",
           "tableFrom": "server_queue_daily",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -9506,10 +9071,7 @@
       "compositePrimaryKeys": {
         "server_queue_daily_server_id_day_pk": {
           "name": "server_queue_daily_server_id_day_pk",
-          "columns": [
-            "server_id",
-            "day"
-          ]
+          "columns": ["server_id", "day"]
         }
       },
       "uniqueConstraints": {},
@@ -9671,12 +9233,8 @@
           "name": "server_settings_server_id_servers_id_fk",
           "tableFrom": "server_settings",
           "tableTo": "servers",
-          "columnsFrom": [
-            "server_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["server_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -9885,12 +9443,8 @@
           "name": "servers_deleted_by_player_id_players_id_fk",
           "tableFrom": "servers",
           "tableTo": "players",
-          "columnsFrom": [
-            "deleted_by_player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["deleted_by_player_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -9898,12 +9452,8 @@
           "name": "servers_deletion_backup_marker_id_config_versions_id_fk",
           "tableFrom": "servers",
           "tableTo": "config_versions",
-          "columnsFrom": [
-            "deletion_backup_marker_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["deletion_backup_marker_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -10020,12 +9570,8 @@
           "name": "sessions_player_id_players_id_fk",
           "tableFrom": "sessions",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -10259,12 +9805,8 @@
           "name": "whitelist_applications_player_id_players_id_fk",
           "tableFrom": "whitelist_applications",
           "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["player_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -10272,12 +9814,8 @@
           "name": "whitelist_applications_requested_role_id_roles_id_fk",
           "tableFrom": "whitelist_applications",
           "tableTo": "roles",
-          "columnsFrom": [
-            "requested_role_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["requested_role_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -10285,12 +9823,8 @@
           "name": "whitelist_applications_reviewer_player_id_players_id_fk",
           "tableFrom": "whitelist_applications",
           "tableTo": "players",
-          "columnsFrom": [
-            "reviewer_player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["reviewer_player_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -10298,12 +9832,8 @@
           "name": "whitelist_applications_granted_role_id_roles_id_fk",
           "tableFrom": "whitelist_applications",
           "tableTo": "roles",
-          "columnsFrom": [
-            "granted_role_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["granted_role_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
