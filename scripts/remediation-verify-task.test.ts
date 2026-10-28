@@ -618,8 +618,13 @@ describe('verifyTask', () => {
 
 describe('verify-task.ts CLI', () => {
   function runCli(root: string, args: string[]) {
-    // ensureGitleaks may have extended PATH after cleanEnv was taken.
-    const env = { ...cleanEnv, PATH: process.env.PATH };
+    // ensureGitleaks may have extended PATH after cleanEnv was taken. A set DATABASE_URL keeps the
+    // CLI from provisioning real throwaway containers for these fixtures.
+    const env = {
+      ...cleanEnv,
+      PATH: process.env.PATH,
+      DATABASE_URL: 'postgres://unused@127.0.0.1:9/unused',
+    };
     return spawnSync(TSX, [VERIFY_TASK, ...args], {
       cwd: root,
       encoding: 'utf8',
@@ -655,6 +660,32 @@ describe('verify-task.ts CLI', () => {
     } as unknown as Task;
     const state = { tasks: [task] } as unknown as StateFile;
     assert.equal(recordVerify(state, 'T99', result).tasks[0]?.status, 'in_review');
+  });
+
+  it('provisions a throwaway database when DATABASE_URL is unset', () => {
+    ensureGitleaks();
+    const root = fixture({}, { 'docs/note.md': '# note\n' });
+    const out = path.join(temporaryDirectory(), 'result.json');
+    const shims = path.join(temporaryDirectory(), 'bin');
+    const log = path.join(temporaryDirectory(), 'commands.log');
+    mkdirSync(shims, { recursive: true });
+    const shim = (name: string, body: string) =>
+      writeFileSync(
+        path.join(shims, name),
+        `#!/usr/bin/env bash\nprintf '${name}' >> "${log}"\nfor a in "$@"; do printf '|%s' "$a" >> "${log}"; done\nprintf '\\n' >> "${log}"\n${body}\n`,
+        { mode: 0o755 },
+      );
+    shim('docker', 'case "$1" in start) exit 1 ;; port) echo 127.0.0.1:55432 ;; esac\nexit 0');
+    shim('pnpm', 'exit 0');
+    const { DATABASE_URL: _unset, ...rest } = cleanEnv;
+    const env = { ...rest, PATH: `${shims}${path.delimiter}${process.env.PATH}` };
+    const run = spawnSync(
+      TSX,
+      [VERIFY_TASK, 'T99', '--base', 'base', '--out', out, '--tasks', tasksFile({})],
+      { cwd: root, encoding: 'utf8', env, timeout: 120_000 },
+    );
+    assert.ok(existsSync(out), run.stdout + run.stderr);
+    assert.match(readFileSync(log, 'utf8'), /docker\|run\|.*pg-verify-/);
   });
 
   it('exits 1 when a gate fails and 2 on an unknown task or a dirty tree', () => {
