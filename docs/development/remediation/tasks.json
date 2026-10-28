@@ -7503,18 +7503,24 @@
       "risk": "medium",
       "executor": {
         "model": "sonnet-5.5",
-        "effort": "low"
+        "effort": "medium"
       },
-      "allowed_paths": ["apps/api/src/lib/server-configs/**", "apps/api/test/**"],
+      "allowed_paths": [
+        "apps/api/src/lib/server-configs/write.ts",
+        "packages/db/src/config-versions.ts",
+        "packages/db/src/admins-cfg-sync.ts",
+        "apps/api/test/server-config-write-lock.test.ts",
+        "docs/components/db/api.md"
+      ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 50,
+        "lines": 80,
         "files": 3
       },
       "sources": ["A-API-5d"],
-      "status": "todo",
+      "status": "in_progress",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
@@ -7523,7 +7529,9 @@
         "commands": [],
         "outputs": []
       },
-      "notes": []
+      "notes": [
+        "budget: the lock helper and the tip/insert split live in @squad/db beside the existing lock helpers; three production files"
+      ]
     },
     {
       "id": "T10",
