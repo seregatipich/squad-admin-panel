@@ -1,6 +1,6 @@
 import { BridgeError } from '@squad/bridge-client';
 import { createDatabaseClient } from '@squad/db';
-import { serverCredentials, serverSettings, servers } from '@squad/db/schema';
+import { adminsCfgSyncOutbox, serverCredentials, serverSettings, servers } from '@squad/db/schema';
 import { ALLOWED_CONFIG_FILES } from '@squad/shared-config';
 import { eq, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
@@ -148,6 +148,7 @@ describe('softDeleteServer claims the server instead of holding a transaction', 
 
   it('does not finish over a newer claim when its own lease ran out', async () => {
     const id = await seedServer('claim-takeover');
+    await h.db.insert(adminsCfgSyncOutbox).values({ serverId: id, payload: { reason: 'pending' } });
     const takeoverBridge = teardownBridge({
       containerStop: vi.fn(async () => {
         await h.db.execute(
@@ -164,6 +165,11 @@ describe('softDeleteServer claims the server instead of holding a transaction', 
     const row = await readClaim(id);
     expect(row?.deleted_at).toBeNull();
     expect(row?.deleting_at).not.toBeNull();
+    const outbox = await h.db
+      .select({ appliedAt: adminsCfgSyncOutbox.appliedAt })
+      .from(adminsCfgSyncOutbox)
+      .where(eq(adminsCfgSyncOutbox.serverId, id));
+    expect(outbox).toEqual([{ appliedAt: null }]);
   });
 
   it('reports the teardown error when releasing the claim fails too', async () => {
