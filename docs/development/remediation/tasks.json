@@ -1438,12 +1438,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "3ad70f954",
+        "ci_run": "40750800601",
         "verify": {
           "taskId": "H09.4",
           "base": "4d482278bd83a75067b8b1e53e37b657f797c6f0",
@@ -3417,12 +3417,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "e0cbdff02",
+        "ci_run": "40750800601",
         "verify": {
           "taskId": "T02.4",
           "base": "4d482278bd83a75067b8b1e53e37b657f797c6f0",
@@ -3936,12 +3936,12 @@
         "files": 9
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "cc69f58be",
+        "ci_run": "40750800601",
         "verify": {
           "taskId": "T03.2",
           "base": "4d482278bd83a75067b8b1e53e37b657f797c6f0",
@@ -4205,12 +4205,12 @@
         "files": 7
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "6fdc78efe",
+        "ci_run": "40750800601",
         "verify": {
           "taskId": "T03.4",
           "base": "4d482278bd83a75067b8b1e53e37b657f797c6f0",
@@ -4477,12 +4477,12 @@
         "files": 4
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "3b0ef9537",
+        "ci_run": "40750800601",
         "verify": {
           "taskId": "T03.5",
           "base": "4d482278bd83a75067b8b1e53e37b657f797c6f0",
@@ -4754,7 +4754,8 @@
         "apps/web/src/app/(dashboard)/events/**",
         "docs/components/live-bus/api.md",
         "docs/components/shared-types/api.md",
-        "docs/components/workers/discord/**"
+        "docs/components/workers/discord/**",
+        "apps/api/src/routes/integrations-discord/templates.ts"
       ],
       "protected_exceptions": [
         "packages/shared-types/test/**",
@@ -5114,7 +5115,8 @@
       },
       "notes": [
         "plan reason: push 2 of Decision 1 removals; depends on T01–T03 promoted and one later stage (C) deployed",
-        "T02.5 review: alert-rules.ts comment \"(mirrors the live-bus frame gating)\" is stale; apps/api/test/session-forced-logout.test.ts role-alert half of the token-narrowing case is vacuous (canAssignRoles no longer gates live alerts) — rewrite it when the role_expiring filter goes"
+        "T02.5 review: alert-rules.ts comment \"(mirrors the live-bus frame gating)\" is stale; apps/api/test/session-forced-logout.test.ts role-alert half of the token-narrowing case is vacuous (canAssignRoles no longer gates live alerts) — rewrite it when the role_expiring filter goes",
+        "T03.3: remove the accepted-and-ignored chat_commands_enabled / rules_text keys from the server-settings PUT schema; T03.6: remove the optional report_id from moderationActionPayload; T03.6: narrow packages/db DISCORD_EVENT_TYPES (drop player_report) with its CHECK after deleting stored player_report webhook/template rows"
       ]
     },
     {
@@ -8511,7 +8513,15 @@
       "where": "scripts/verify-done.sh",
       "text": "--wait does not wait for an in-progress push deploy of an ancestor when the dev tip itself has no deploy run (docs-only tip): it falls back to an older green deploy and fails with \"changes deployable files\" (seen at 4d482278b while the cfcc557de deploy was running); it should await that ancestor run",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
+    },
+    {
+      "id": "D-006",
+      "severity": "medium",
+      "where": "apps/api/src/routes/server-settings.ts",
+      "text": "PUT /api/v1/servers/:id/settings with a body that leaves nothing to store ({} or, after T03.3, only the retired chat keys an old web bundle sends) reached .set({}) and answered 500 — closed: fixed on the T03.3 branch (20cb6756a) with a regression test that failed with 500 before",
+      "date": "2026-10-28",
+      "status": "closed"
     }
   ]
 }
