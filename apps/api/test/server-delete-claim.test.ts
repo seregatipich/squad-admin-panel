@@ -96,9 +96,13 @@ describe('softDeleteServer claims the server instead of holding a transaction', 
       }),
     });
 
-    await expect(
-      softDeleteServer(deleteContext({ db: shortIdleDb, bridge: slowBridge }), id),
-    ).resolves.toBeDefined();
+    try {
+      await expect(
+        softDeleteServer(deleteContext({ db: shortIdleDb, bridge: slowBridge }), id),
+      ).resolves.toBeDefined();
+    } finally {
+      await shortIdleDb.$client.end({ timeout: 5 });
+    }
 
     const row = await readClaim(id);
     expect(row?.deleted_at).not.toBeNull();
@@ -140,5 +144,60 @@ describe('softDeleteServer claims the server instead of holding a transaction', 
     expect(
       await h.db.query.servers.findFirst({ where: eq(servers.id, id), columns: { id: true } }),
     ).toBeDefined();
+  });
+
+  it('does not finish over a newer claim when its own lease ran out', async () => {
+    const id = await seedServer('claim-takeover');
+    const takeoverBridge = teardownBridge({
+      containerStop: vi.fn(async () => {
+        await h.db.execute(
+          sql`UPDATE servers SET deleting_at = now() + interval '1 second' WHERE id = ${id}`,
+        );
+        return { status: 'ok' };
+      }),
+    });
+
+    await expect(
+      softDeleteServer(deleteContext({ bridge: takeoverBridge }), id),
+    ).rejects.toBeInstanceOf(ServerDeleteConflictError);
+
+    const row = await readClaim(id);
+    expect(row?.deleted_at).toBeNull();
+    expect(row?.deleting_at).not.toBeNull();
+  });
+
+  it('reports the teardown error when releasing the claim fails too', async () => {
+    const id = await seedServer('claim-release-fails');
+    const warn = vi.fn();
+    const failingBridge = teardownBridge({
+      fileRead: vi.fn(async () => {
+        throw new BridgeError('timeout', 'bridge call file_read timed out after 30000ms');
+      }),
+    });
+    let calls = 0;
+    const brokenRelease = new Proxy(h.db, {
+      get(target, prop, receiver) {
+        if (prop !== 'update') return Reflect.get(target, prop, receiver);
+        return (...args: Parameters<typeof target.update>) => {
+          calls += 1;
+          if (calls > 1) throw new Error('release failed');
+          return target.update(...args);
+        };
+      },
+    }) as typeof h.db;
+
+    await expect(
+      softDeleteServer(
+        {
+          ...deleteContext({ db: brokenRelease, bridge: failingBridge }),
+          log: { ...silentLogger, warn },
+        },
+        id,
+      ),
+    ).rejects.toThrow(/could not back up/);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ serverId: id }),
+      'server-delete: could not release the claim',
+    );
   });
 });

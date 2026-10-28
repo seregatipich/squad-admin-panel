@@ -3,7 +3,7 @@ import { type BridgeClient, BridgeError } from '@squad/bridge-client';
 import type { DatabaseClient } from '@squad/db';
 import { adminsCfgSyncOutbox, configVersions, serverSettings, servers } from '@squad/db/schema';
 import { ALLOWED_CONFIG_FILES, PANEL_CONFIGS_ROOT, PANEL_SAVED_ROOT } from '@squad/shared-config';
-import { and, desc, eq, isNull, like, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, like, lt, or, type SQL, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import type Redis from 'ioredis';
 import { ADMINS_CFG_SYNC_GROUP, ADMINS_CFG_SYNC_STREAM_PREFIX } from './admins-cfg-sync.js';
@@ -72,7 +72,12 @@ function isFileNotFound(err: unknown): boolean {
   return err.code === 'runtime_error' && /no such file or directory/i.test(err.message);
 }
 
-/** How long a delete claim stays valid before another call may take it over (a crashed run). */
+/**
+ * How long a delete claim stays valid before another call may take it over (a crashed run). Ten
+ * minutes sit well above a normal teardown (a minute or two) and below the sum of the per-call
+ * bridge budgets only in the pathological case. A takeover is safe because the teardown steps are
+ * idempotent and every write that ends a run checks that the run still owns the claim.
+ */
 const DELETE_CLAIM_LEASE_MINUTES = 10;
 
 /**
@@ -105,6 +110,8 @@ export async function softDeleteServer(
   ctx: DeleteContext,
   serverId: string,
 ): Promise<DeleteResult> {
+  // The claim timestamp is read back as text: a JS Date would drop the microseconds and the
+  // ownership checks below compare it for equality.
   const claimed = await ctx.db
     .update(servers)
     .set({ deletingAt: sql`now()` })
@@ -118,21 +125,31 @@ export async function softDeleteServer(
         ),
       ),
     )
-    .returning({ id: servers.id });
-  if (claimed.length === 0) throw new ServerDeleteConflictError(serverId);
+    .returning({ claimedAt: sql<string>`${servers.deletingAt}::text` });
+  const claimedAt = claimed[0]?.claimedAt;
+  if (!claimedAt) throw new ServerDeleteConflictError(serverId);
+  const ownsClaim = sql`${servers.deletingAt} = ${claimedAt}::timestamptz`;
 
   try {
-    return await teardownAndSoftDelete(ctx, serverId);
+    return await teardownAndSoftDelete(ctx, serverId, ownsClaim);
   } catch (err) {
-    await ctx.db
-      .update(servers)
-      .set({ deletingAt: null })
-      .where(and(eq(servers.id, serverId), isNull(servers.deletedAt)));
+    try {
+      await ctx.db
+        .update(servers)
+        .set({ deletingAt: null })
+        .where(and(eq(servers.id, serverId), isNull(servers.deletedAt), ownsClaim));
+    } catch (releaseErr) {
+      ctx.log.warn({ serverId, err: releaseErr }, 'server-delete: could not release the claim');
+    }
     throw err;
   }
 }
 
-async function teardownAndSoftDelete(ctx: DeleteContext, serverId: string): Promise<DeleteResult> {
+async function teardownAndSoftDelete(
+  ctx: DeleteContext,
+  serverId: string,
+  ownsClaim: SQL,
+): Promise<DeleteResult> {
   const result: DeleteResult = {
     backup_marker_id: null,
     files_backed_up: 0,
@@ -317,7 +334,7 @@ async function teardownAndSoftDelete(ctx: DeleteContext, serverId: string): Prom
 
   const removedAt = new Date();
   await ctx.db.transaction(async (tx) => {
-    await tx
+    const finished = await tx
       .update(servers)
       .set({
         deletedAt: removedAt,
@@ -330,7 +347,10 @@ async function teardownAndSoftDelete(ctx: DeleteContext, serverId: string): Prom
         deletionBackupMarkerId: backupMarkerId,
         updatedAt: removedAt,
       })
-      .where(and(eq(servers.id, serverId), isNull(servers.deletedAt)));
+      .where(and(eq(servers.id, serverId), isNull(servers.deletedAt), ownsClaim))
+      .returning({ id: servers.id });
+    // Another run took the claim over after the lease ran out; leave the row to it.
+    if (finished.length === 0) throw new ServerDeleteConflictError(serverId);
 
     const completed = await tx
       .update(adminsCfgSyncOutbox)
