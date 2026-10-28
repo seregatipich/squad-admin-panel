@@ -1,4 +1,6 @@
 import {
+  bannedIpRules,
+  bannedNameRules,
   externalBanSources,
   externalBans,
   moderationActions,
@@ -9,7 +11,7 @@ import {
   roles,
   servers,
 } from '@squad/db/schema';
-import { eq } from 'drizzle-orm';
+import { eq, ilike } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
@@ -29,6 +31,7 @@ import { sendRconCommandViaWorker } from '../../src/lib/rcon-worker-command.js';
 
 const OWNER_STEAM = testSteamId(942501);
 const TARGET_STEAM = testSteamId(942502);
+const TARGET_IP = '203.0.113.142';
 let nextActorSteam = testSteamId(942600);
 
 let h: IntegrationHarness;
@@ -99,6 +102,18 @@ async function ledgerCount(): Promise<number> {
   return rows.length;
 }
 
+async function ruleCount(): Promise<number> {
+  const names = await h.db
+    .select({ id: bannedNameRules.id })
+    .from(bannedNameRules)
+    .where(ilike(bannedNameRules.pattern, '%permmatrixtarget%'));
+  const ips = await h.db
+    .select({ id: bannedIpRules.id })
+    .from(bannedIpRules)
+    .where(ilike(bannedIpRules.pattern, `${TARGET_IP}%`));
+  return names.length + ips.length;
+}
+
 function singleUrl(): string {
   return `/api/v1/players/${targetId}/moderation-actions`;
 }
@@ -115,6 +130,7 @@ beforeAll(async () => {
       canonicalName: 'PermMatrixTarget',
       canonicalNameNormalized: 'permmatrixtarget',
       eosId: 'eos-permmatrixtarget',
+      lastKnownIp: TARGET_IP,
     })
     .returning({ id: players.id });
   if (!target) throw new Error('target missing');
@@ -308,6 +324,93 @@ describeIfDb('moderation routes require the mod:* key of the action', () => {
 
     expect(res.statusCode).toBe(403);
     expect(res.json()).toEqual({ error: 'forbidden', required: 'kick' });
+    expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
+    expect(await ledgerCount()).toBe(before);
+  });
+
+  it.each(['ip', 'nick'] as const)(
+    'refuses a bulk %s rule ban to a mod:ban_temp-only moderator',
+    async (banSubject) => {
+      const ledgerBefore = await ledgerCount();
+      const rulesBefore = await ruleCount();
+      const res = await h.app.inject({
+        method: 'POST',
+        url: '/api/v1/moderation-actions/bulk',
+        headers: await sessionWith('ban', ['mod:ban_temp']),
+        payload: JSON.stringify({
+          server_id: serverId,
+          action_type: 'ban',
+          player_ids: [targetId],
+          reason: 'x',
+          ban_length: '1d',
+          ban_subject: banSubject,
+          confirm_bulk: true,
+        }),
+      });
+
+      expect(res.statusCode).toBe(403);
+      expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
+      expect(await ruleCount()).toBe(rulesBefore);
+      expect(await ledgerCount()).toBe(ledgerBefore);
+      expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
+    },
+  );
+
+  it('refuses a kick to a moderator with Squad kick and only mod:warn', async () => {
+    const before = await ledgerCount();
+    const res = await h.app.inject({
+      method: 'POST',
+      url: singleUrl(),
+      headers: await sessionWith('kick', ['mod:warn']),
+      payload: JSON.stringify({ action_type: 'kick', reason: 'x', server_id: serverId }),
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:kick' });
+    expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
+    expect(await ledgerCount()).toBe(before);
+  });
+
+  it('refuses a temporary ban to a moderator with Squad ban and only mod:ban_perm', async () => {
+    const before = await ledgerCount();
+    const res = await h.app.inject({
+      method: 'POST',
+      url: singleUrl(),
+      headers: await sessionWith('ban', ['mod:ban_perm']),
+      payload: JSON.stringify({
+        action_type: 'ban',
+        reason: 'x',
+        server_id: serverId,
+        ban_length: '1d',
+      }),
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ban_temp' });
+    expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
+    expect(await ledgerCount()).toBe(before);
+  });
+
+  // The role lacks the derived key because it has no Squad `ban`: `rbac.ts` derives every
+  // `mod:*` key from the role's Squad permission, so the bulk route names the `mod:*` key.
+  it('names mod:ban_temp when a bulk ban comes from a role without the Squad ban permission', async () => {
+    const before = await ledgerCount();
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/api/v1/moderation-actions/bulk',
+      headers: await sessionWith(null, ['mod:ban_temp']),
+      payload: JSON.stringify({
+        server_id: serverId,
+        action_type: 'ban',
+        player_ids: [targetId],
+        reason: 'x',
+        ban_length: '1d',
+        confirm_bulk: true,
+      }),
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ban_temp' });
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
     expect(await ledgerCount()).toBe(before);
   });
