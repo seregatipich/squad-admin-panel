@@ -485,7 +485,7 @@ it('signs', () => {
     assert.equal(result.status, 'pass', result.output ?? '');
   });
 
-  it('ignores a per-glob coverage threshold the diff does not decide', () => {
+  it('ignores a per-glob coverage threshold the diff does not decide, coloured output included', () => {
     const root = fixture(
       {
         ...base,
@@ -502,7 +502,20 @@ export default defineConfig({
       ),
       linkVitest,
     );
-    const result = check(diffCoverageGate, root);
+    // The CI runners get a coloured summary; Vitest drops colour in agent sessions it detects.
+    const colourVars = ['AI_AGENT', 'CLAUDECODE', 'NO_COLOR', 'FORCE_COLOR'] as const;
+    const saved = colourVars.map((name) => [name, process.env[name]] as const);
+    for (const name of colourVars) delete process.env[name];
+    process.env.FORCE_COLOR = '1';
+    let result: GateResult;
+    try {
+      result = check(diffCoverageGate, root);
+    } finally {
+      for (const [name, value] of saved) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
     assert.equal(result.status, 'fail', result.output ?? '');
     assert.deepEqual(result.details?.uncovered, [
       { file: 'packages/demo/src/calc.ts', lines: [9, 10], branches: [] },
