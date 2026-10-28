@@ -290,6 +290,11 @@ describe('weaponIconSrc: game client HUD textures (#174)', () => {
     ['BP_2A46M_AP', '/weapons/tank_sabot.webp'],
     ['BP_EmplacedM2_Weapon_ACOG', '/weapons/m2browning.webp'],
     ['BP_Technical_M252mortar', '/weapons/81mm_mortar_he.webp'],
+    // No `BP_` prefix, so the client export skipped them; the server build names the texture.
+    ['LAV_M252_AP', '/weapons/30mm_ap.webp'],
+    ['Coyote_M252_HE_Woodland', '/weapons/30mm_he.webp'],
+    ['ASLAV_762', '/weapons/coaxialmachinegun_m240c.webp'],
+    ['BP_MTLB_PKT_Militia', '/weapons/coaxialmachinegun.webp'],
   ])('gives %s the texture the game draws for it', (weapon, icon) => {
     expect(weaponIconSrc(weapon)).toBe(icon);
   });

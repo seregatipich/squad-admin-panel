@@ -277,17 +277,18 @@ describe('the frozen snapshot with the real matcher (issue #174)', () => {
     // texture of every weapon blueprint: 1,204 aliases, 387 resolving classes and 15,767 rows. On 2026-10-27
     // the texture the game draws for a class that sets none (`client-default`), the rounds of one weapon
     // (`round`), placed objects and the 30 mm tracer variants, and the map symbol of a vehicle that is the
-    // cause added 70 classes and 1,314 rows: 457 classes and 17,081 rows.
-    assert.deepEqual(report.totals.resolved, { classes: 457, rows: 17_081 });
-    assert.equal(report.metrics.m1, 17_081 / 18_647);
+    // cause added 70 classes and 1,314 rows, and the vehicle weapons the client export skipped (no `BP_` prefix; the
+    // dedicated server build names their texture) 14 more and 126 rows: 471 classes and 17,207 rows.
+    assert.deepEqual(report.totals.resolved, { classes: 471, rows: 17_207 });
+    assert.equal(report.metrics.m1, 17_207 / 18_647);
   });
 
   // Ratchet: these floors are today's values. A change that lowers one (a removed
   // icon or alias, a family rule that no longer matches) fails here; raise the
   // floor in the same change that improves coverage.
   it('does not let coverage drop below the recorded floors', () => {
-    assert.ok((report.metrics.m1 as number) >= 17_081 / 18_647, 'M1 dropped');
-    assert.ok((report.metrics.m2 as number) >= 457 / 568, 'M2 dropped');
+    assert.ok((report.metrics.m1 as number) >= 17_207 / 18_647, 'M1 dropped');
+    assert.ok((report.metrics.m2 as number) >= 471 / 568, 'M2 dropped');
     assert.ok((report.metrics.m6 as number) >= 1, 'M6 dropped');
     assert.ok(
       (report.metrics.m7 as number) >= 1,
@@ -297,14 +298,13 @@ describe('the frozen snapshot with the real matcher (issue #174)', () => {
 
   it('gives every unresolved class of the snapshot a family or cause glyph', () => {
     assert.deepEqual(report.glyph, {
-      classes: 413,
-      rows: 16_357,
+      classes: 399,
+      rows: 16_231,
       pawnRows: 14_791,
       byFamily: {
         bleedout: 14_791,
         bullet: 1_049,
         wreck: 136,
-        'vehicle-gun': 126,
         grenade: 119,
         artillery: 107,
         'machine-gun': 12,
@@ -336,11 +336,11 @@ describe('the frozen snapshot with the real matcher (issue #174)', () => {
 
   it('prints a stable report', () => {
     const text = formatCoverageReport(report);
-    assert.match(text, /^M1 {2}rows, pawn classes excluded {6}91\.6 % {2}\(17,081 \/ 18,647\)$/m);
+    assert.match(text, /^M1 {2}rows, pawn classes excluded {6}92\.3 % {2}\(17,207 \/ 18,647\)$/m);
     assert.match(text, /^M5 {2}ceiling of M1 +92\.9 %$/m);
     assert.match(text, /^M6 {2}icon or family glyph +100\.0 % {2}\(18,647 \/ 18,647\)$/m);
     assert.match(text, /^M7 {2}every row, icon or any glyph +100\.0 % {2}\(33,438 \/ 33,438\)$/m);
-    assert.match(text, /^ {5}44 {6}43 {6}1 {3}17\.7 % {2}LAV_M252_AP {2}\[vehicle-gun\]$/m);
+    assert.match(text, /^ {5}27 {6}26 {6}1 {3}22\.0 % {2}BP_Heavy_Mortarround4 {2}\[artillery\]$/m);
   });
 });
 
@@ -349,7 +349,7 @@ describe('weapon-icon-coverage CLI', () => {
     const result = runCli(['--csv', FIXTURE, '--top', '2'], { DATABASE_URL: undefined });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /^Weapon icon coverage\n/);
-    assert.match(result.stdout, /\(17,081 \/ 18,647\)/);
+    assert.match(result.stdout, /\(17,207 \/ 18,647\)/);
     assert.match(result.stdout, /Top 2 classes without an icon/);
     assert.equal(result.stderr, '');
   });

@@ -1905,6 +1905,30 @@ export const WEAPON_ALIASES: Readonly<Record<string, WeaponIcon>> = {
   Projectile_30mm_HE_Green: '30mm_he',
   Projectile_30mm_HE_Red: '30mm_he',
 
+  // Vehicle weapons without the `BP_` prefix, which the client export skipped; their blueprints in the
+  // dedicated server build name the texture (2026-10-27).
+  BFV_M252_AP: '30mm_ap',
+  ACV_M252_AP_Desert: '30mm_ap',
+  IFV25_M252_AP: '30mm_ap',
+  ASLAV_M252_AP: '30mm_ap',
+  BFV_M252_AP_Woodland: '30mm_ap',
+  Coyote_M252_AP_Desert: '30mm_ap',
+  Coyote_M252_AP_Woodland: '30mm_ap',
+  LAV_M252_AP: '30mm_ap',
+  LAV_M252_AP_Desert: '30mm_ap',
+  LAV25_M252_AP_Woodland: '30mm_ap',
+  BFV_M252_HE: '30mm_he',
+  ASLAV_M252_HE: '30mm_he',
+  BFV_M252_HE_Woodland: '30mm_he',
+  Coyote_M252_HE_Desert: '30mm_he',
+  Coyote_M252_HE_Woodland: '30mm_he',
+  LAV_M252_HE: '30mm_he',
+  LAV25_M252_HE_Woodland: '30mm_he',
+  MTLB_PKT_AFU: 'coaxialmachinegun',
+  MTLB_PKT_Militia: 'coaxialmachinegun',
+  ASLAV_762: 'coaxialmachinegun_m240c',
+  LAV25_762_Woodland: 'coaxialmachinegun_m240c',
+
   // Launcher rounds, accepted before the client was available; no blueprint of the round exists.
 };
 
