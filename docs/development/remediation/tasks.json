@@ -1911,11 +1911,11 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "merged",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
+        "merge_sha": "35d161e64",
         "ci_run": null,
         "verify": {
           "taskId": "H09.7",
@@ -2215,26 +2215,330 @@
         "scripts/remediation/**",
         "scripts/remediation-verify-task.test.ts",
         "scripts/throwaway-test-db.sh",
-        "scripts/throwaway-test-db.test.ts"
+        "scripts/throwaway-test-db.test.ts",
+        "docs/development/local-test-setup.md"
       ],
       "protected_exceptions": ["scripts/remediation/**", "scripts/remediation-verify-task.test.ts"],
+      "diff_budget": {
+        "lines": 100,
+        "files": 6
+      },
+      "sources": [],
+      "status": "in_review",
+      "attempts": 1,
+      "sessions": 3,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": {
+          "taskId": "H09.9",
+          "base": "abce826407eccd204d6606f62a3248cb955b6eef",
+          "head": "63dec8a37d378de1b773f539efe5debfdbeab7dc",
+          "passed": true,
+          "durationMs": 8168,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "scripts/remediation/**",
+                  "scripts/remediation-verify-task.test.ts",
+                  "scripts/throwaway-test-db.sh",
+                  "scripts/throwaway-test-db.test.ts",
+                  "docs/development/local-test-setup.md"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "scripts/remediation/**",
+                  "scripts/remediation-verify-task.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 100,
+                  "files": 6
+                },
+                "lines": 98,
+                "moved": 1,
+                "productionFiles": [
+                  "scripts/remediation/gates/diff-coverage.ts",
+                  "scripts/remediation/gates/fail-before-pass-after.ts",
+                  "scripts/remediation/gates/flake.ts",
+                  "scripts/remediation/gates/test-commands.ts",
+                  "scripts/remediation/verify-task.ts",
+                  "scripts/throwaway-test-db.sh"
+                ],
+                "excluded": {
+                  "docs/development/local-test-setup.md": "documentation or migration",
+                  "scripts/remediation-verify-task.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm run typecheck:scripts\npnpm exec biome check --no-errors-on-unmatched scripts/remediation-verify-task.test.ts scripts/remediation/gates/diff-coverage.ts scripts/remediation/gates/fail-before-pass-after.ts scripts/remediation/gates/flake.ts scripts/remediation/gates/test-commands.ts scripts/remediation/verify-task.ts",
+              "output": "$ pnpm run typecheck:scripts\n[exit 0]\n\n> squad-admin-panel@0.1.0-p0 typecheck:scripts /home/seregatipich/wt/H09.9\n> tsc -p scripts/tsconfig.json\n\n\n$ pnpm exec biome check --no-errors-on-unmatched scripts/remediation-verify-task.test.ts scripts/remediation/gates/diff-coverage.ts scripts/remediation/gates/fail-before-pass-after.ts scripts/remediation/gates/flake.ts scripts/remediation/gates/test-commands.ts scripts/remediation/verify-task.ts\n[exit 0]\nChecked 6 files in 36ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no measured source file or package.json changed"
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no production source file under src/ or apps/bridge changed"
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts abce826407eccd204d6606f62a3248cb955b6eef..63dec8a37d378de1b773f539efe5debfdbeab7dc",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts abce826407eccd204d6606f62a3248cb955b6eef..63dec8a37d378de1b773f539efe5debfdbeab7dc\n[exit 0]\n\u001b[90m11:26PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m5 commits scanned.\u001b[0m\n\u001b[90m11:26PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~13094 bytes (13.09 KB) in 232ms\u001b[0m\n\u001b[90m11:26PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 2,
+          "findings": [
+            "round 1: pairs of killed runs, salted prefix, doc, reason text",
+            "round 2: PID-namespace note, bounded pid digits, header comment"
+          ]
+        },
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "plan reason: fixes discoveries D-015 and D-016 (section 7.1)",
+        "budget: one shared unfinished-run check used by gates 4, 5 and 9, plus verify-task owning its container pair and the DB script comment: six small harness files",
+        "review round 1: removal of pairs left by killed runs, a salted prefix and the doc; budget raised to 100/6 for it"
+      ]
+    },
+    {
+      "id": "H09.10",
+      "title": "fileAt tells a missing bracketed path from an existing one (D-017)",
+      "stage": "H",
+      "parent": "H09",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "scripts/remediation/gates/context.ts",
+        "scripts/remediation-verify-task.test.ts"
+      ],
+      "protected_exceptions": [
+        "scripts/remediation/gates/context.ts",
+        "scripts/remediation-verify-task.test.ts"
+      ],
       "diff_budget": {
         "lines": 50,
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "in_review",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
-        "review": null,
+        "verify": {
+          "taskId": "H09.10",
+          "base": "abce826407eccd204d6606f62a3248cb955b6eef",
+          "head": "9ae7e362995738dcc9debe8a120f6e2c6b84f9fc",
+          "passed": true,
+          "durationMs": 6895,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "scripts/remediation/gates/context.ts",
+                  "scripts/remediation-verify-task.test.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "scripts/remediation/gates/context.ts",
+                  "scripts/remediation-verify-task.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 6,
+                "moved": 0,
+                "productionFiles": ["scripts/remediation/gates/context.ts"],
+                "excluded": {
+                  "scripts/remediation-verify-task.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm run typecheck:scripts\npnpm exec biome check --no-errors-on-unmatched scripts/remediation-verify-task.test.ts scripts/remediation/gates/context.ts",
+              "output": "$ pnpm run typecheck:scripts\n[exit 0]\n\n> squad-admin-panel@0.1.0-p0 typecheck:scripts /home/seregatipich/wt/H09.10\n> tsc -p scripts/tsconfig.json\n\n\n$ pnpm exec biome check --no-errors-on-unmatched scripts/remediation-verify-task.test.ts scripts/remediation/gates/context.ts\n[exit 0]\nChecked 2 files in 30ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no measured source file or package.json changed"
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no production source file under src/ or apps/bridge changed"
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts abce826407eccd204d6606f62a3248cb955b6eef..9ae7e362995738dcc9debe8a120f6e2c6b84f9fc",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts abce826407eccd204d6606f62a3248cb955b6eef..9ae7e362995738dcc9debe8a120f6e2c6b84f9fc\n[exit 0]\n\u001b[90m11:34PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m1 commits scanned.\u001b[0m\n\u001b[90m11:34PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~926 bytes (926 bytes) in 213ms\u001b[0m\n\u001b[90m11:34PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
-      "notes": ["plan reason: fixes discoveries D-015 and D-016 (section 7.1)"]
+      "notes": ["plan reason: fixes discovery D-017 (section 7.1)"]
     },
     {
       "id": "T01",
@@ -7563,7 +7867,7 @@
         "outputs": []
       },
       "notes": [
-        "T10.2 scope from the T10.1 review: routes/banned-ips.ts POST/PATCH/DELETE and routes/banned-names.ts POST/PATCH/DELETE check only Squad ban; an explicit-mode role with Squad ban but no mod:ban_temp can create kick-enforced rule bans — require mod:ban_temp (via requiredModerationPermission with banSubject nick/ip) together with the one-upsertRule unification"
+        "T10.2 scope from the T10.1 review: routes/banned-ips.ts POST/PATCH/DELETE and routes/banned-names.ts POST/PATCH/DELETE check only Squad ban; their rules never expire, so they require mod:ban_perm (requiredModerationPermission with banSubject nick/ip, decided in T10.1 review round 1) together with the one-upsertRule unification"
       ]
     },
     {
@@ -7584,12 +7888,259 @@
         "apps/api/src/routes/external-bans.ts",
         "apps/api/test/integration/moderation-permission-matrix.test.ts",
         "docs/components/api/api.md",
-        "apps/api/src/lib/moderation-permission.ts"
+        "apps/api/src/lib/moderation-permission.ts",
+        "apps/api/test/integration/moderation-bulk.test.ts",
+        "apps/web/src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx",
+        "apps/web/src/app/(dashboard)/servers/[id]/QuickModerationDialog.tsx",
+        "apps/web/src/app/(dashboard)/servers/[id]/*.test.tsx"
+      ],
+      "protected_exceptions": ["apps/api/test/integration/moderation-bulk.test.ts"],
+      "diff_budget": {
+        "lines": 115,
+        "files": 7
+      },
+      "sources": ["#292"],
+      "status": "in_review",
+      "attempts": 3,
+      "sessions": 1,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": {
+          "taskId": "T10.1",
+          "base": "abce826407eccd204d6606f62a3248cb955b6eef",
+          "head": "a12d98980ba0bab32f771d97afe682bc09ae1086",
+          "passed": true,
+          "durationMs": 323640,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/api/src/lib/moderation-enforce.ts",
+                  "apps/api/src/routes/moderation-actions.ts",
+                  "apps/api/src/routes/moderation-bulk.ts",
+                  "apps/api/src/routes/external-bans.ts",
+                  "apps/api/test/integration/moderation-permission-matrix.test.ts",
+                  "docs/components/api/api.md",
+                  "apps/api/src/lib/moderation-permission.ts",
+                  "apps/api/test/integration/moderation-bulk.test.ts",
+                  "apps/web/src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx",
+                  "apps/web/src/app/(dashboard)/servers/[id]/QuickModerationDialog.tsx",
+                  "apps/web/src/app/(dashboard)/servers/[id]/*.test.tsx"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": ["apps/api/test/integration/moderation-bulk.test.ts"],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 18
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-0RyYeE/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-0RyYeE/tree/apps/api && /tmp/verify-task-base-0RyYeE/tree/apps/api/node_modules/.bin/vitest run test/integration/moderation-permission-matrix.test.ts)\n(cd apps/api && /home/seregatipich/wt/T10.1/apps/api/node_modules/.bin/vitest run test/integration/moderation-permission-matrix.test.ts)\n(cd /tmp/verify-task-base-0RyYeE/tree/apps/web && /tmp/verify-task-base-0RyYeE/tree/apps/web/node_modules/.bin/vitest run 'src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx')\n(cd apps/web && /home/seregatipich/wt/T10.1/apps/web/node_modules/.bin/vitest run 'src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx')",
+              "output": "…rs no nick or IP subject in the dialog to a user with only mod:ban_temp\nError: \u001b[2mexpect(\u001b[22m\u001b[31melement\u001b[39m\u001b[2m).not.toBeInTheDocument()\u001b[22m\n\n\u001b[31mexpected document not to contain element, found <input\n  class=\"size-3.5 shrink-0 accent-accent\"\n  type=\"checkbox\"\n/> instead\u001b[39m\n ❯ src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx:93:57\n     91|     expect(await screen.findByLabelText('EOS ID')).toBeInTheDocument();\n     92|     for (const option of RULE_OPTIONS) {\n     93|       expect(screen.queryByLabelText(option.label)).not.toBeInTheDocum…\n       |                                                         ^\n     94|     }\n     95|   });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯\n\n FAIL  src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx > the nick and IP rule ban needs mod:ban_perm > falls back to EOS when a mod:ban_temp-only user opens the dialog for the nick subject\n FAIL  src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx > the nick and IP rule ban needs mod:ban_perm > falls back to EOS when a mod:ban_temp-only user opens the dialog for the ip subject\nAssertionError: expected false to be true // Object.is equality\n\n- Expected\n+ Received\n\n- true\n+ false\n\n ❯ src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx:111:27\n    109|\n    110|       const eos = (await screen.findByLabelText('EOS ID')) as HTMLInpu…\n    111|       expect(eos.checked).toBe(true);\n       |                           ^\n    112|       for (const option of RULE_OPTIONS) {\n    113|         expect(screen.queryByLabelText(option.label)).not.toBeInTheDoc…\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯\n\n\n$ (cd apps/web && /home/seregatipich/wt/T10.1/apps/web/node_modules/.bin/vitest run 'src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx')\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T10.1/apps/web\n\n\n Test Files  1 passed (1)\n      Tests  6 passed (6)\n   Start at  23:40:44\n   Duration  1.42s (transform 42%, environment 20%, tests 15%, import 13%, setup 10%, worker 1%)",
+              "details": {
+                "tests": [
+                  {
+                    "file": "apps/api/test/integration/moderation-permission-matrix.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "…efore);\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯\n\n FAIL  test/integration/moderation-permission-matrix.test.ts > moderation routes require the mod:* key of the action > refuses a kick to a moderator with Squad kick and only mod:warn\nAssertionError: expected 200 to be 403 // Object.is equality\n\n- Expected\n+ Received\n\n- 403\n+ 200\n\n ❯ test/integration/moderation-permission-matrix.test.ts:368:28\n    366|     });\n    367|\n    368|     expect(res.statusCode).toBe(403);\n       |                            ^\n    369|     expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ki…\n    370|     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯\n\n FAIL  test/integration/moderation-permission-matrix.test.ts > moderation routes require the mod:* key of the action > refuses a temporary ban to a moderator with Squad ban and only mod:ban_perm\nAssertionError: expected 200 to be 403 // Object.is equality\n\n- Expected\n+ Received\n\n- 403\n+ 200\n\n ❯ test/integration/moderation-permission-matrix.test.ts:388:28\n    386|     });\n    387|\n    388|     expect(res.statusCode).toBe(403);\n       |                            ^\n    389|     expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ba…\n    390|     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯\n\n FAIL  test/integration/moderation-permission-matrix.test.ts > moderation routes require the mod:* key of the action > refuses a bulk temporary ban to a mod:ban_temp token because the token carries no Squad ban\nAssertionError: expected 200 to be 403 // Object.is equality\n\n- Expected\n+ Received\n\n- 403\n+ 200\n\n ❯ test/integration/moderation-permission-matrix.test.ts:462:28\n    460|     });\n    461|\n    462|     expect(res.statusCode).toBe(403);\n       |                            ^\n    463|     expect(res.json()).toEqual({ error: 'forbidden', required: 'ban' }…\n    464|     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T10.1/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  14 passed (14)\n   Start at  23:40:36\n   Duration  4.98s (transform 55%, import 27%, tests 16%, setup 2%)\n\n  Transform  transforming modules took 2.04s · 55% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns"
+                    }
+                  },
+                  {
+                    "file": "apps/web/src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "…mission.test.tsx:85:19\n     83|     await renderCard(['player:view', 'mod:ban_perm']);\n     84|\n     85|     expect(screen.getByRole('button', { name: 'Забанить по нику' })).t…\n       |                   ^\n     86|   });\n     87|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯\n\n FAIL  src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx > the nick and IP rule ban needs mod:ban_perm > offers no nick or IP subject in the dialog to a user with only mod:ban_temp\nError: \u001b[2mexpect(\u001b[22m\u001b[31melement\u001b[39m\u001b[2m).not.toBeInTheDocument()\u001b[22m\n\n\u001b[31mexpected document not to contain element, found <input\n  class=\"size-3.5 shrink-0 accent-accent\"\n  type=\"checkbox\"\n/> instead\u001b[39m\n ❯ src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx:93:57\n     91|     expect(await screen.findByLabelText('EOS ID')).toBeInTheDocument();\n     92|     for (const option of RULE_OPTIONS) {\n     93|       expect(screen.queryByLabelText(option.label)).not.toBeInTheDocum…\n       |                                                         ^\n     94|     }\n     95|   });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯\n\n FAIL  src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx > the nick and IP rule ban needs mod:ban_perm > falls back to EOS when a mod:ban_temp-only user opens the dialog for the nick subject\n FAIL  src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx > the nick and IP rule ban needs mod:ban_perm > falls back to EOS when a mod:ban_temp-only user opens the dialog for the ip subject\nAssertionError: expected false to be true // Object.is equality\n\n- Expected\n+ Received\n\n- true\n+ false\n\n ❯ src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx:111:27\n    109|\n    110|       const eos = (await screen.findByLabelText('EOS ID')) as HTMLInpu…\n    111|       expect(eos.checked).toBe(true);\n       |                           ^\n    112|       for (const option of RULE_OPTIONS) {\n    113|         expect(screen.queryByLabelText(option.label)).not.toBeInTheDoc…\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T10.1/apps/web\n\n\n Test Files  1 passed (1)\n      Tests  6 passed (6)\n   Start at  23:40:44\n   Duration  1.42s (transform 42%, environment 20%, tests 15%, import 13%, setup 10%, worker 1%)"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/T10.1/apps/api/node_modules/.bin/vitest run test/integration/moderation-permission-matrix.test.ts)\n(cd apps/api && /home/seregatipich/wt/T10.1/apps/api/node_modules/.bin/vitest run test/integration/moderation-permission-matrix.test.ts)\n(cd apps/api && /home/seregatipich/wt/T10.1/apps/api/node_modules/.bin/vitest run test/integration/moderation-permission-matrix.test.ts)\n(cd apps/web && /home/seregatipich/wt/T10.1/apps/web/node_modules/.bin/vitest run 'src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx')\n(cd apps/web && /home/seregatipich/wt/T10.1/apps/web/node_modules/.bin/vitest run 'src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx')\n(cd apps/web && /home/seregatipich/wt/T10.1/apps/web/node_modules/.bin/vitest run 'src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx')",
+              "output": "…rt 27%, tests 16%, setup 2%)\n\n  Transform  transforming modules took 2.05s · 55% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns\n\n\n$ (cd apps/api && /home/seregatipich/wt/T10.1/apps/api/node_modules/.bin/vitest run test/integration/moderation-permission-matrix.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T10.1/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  14 passed (14)\n   Start at  23:40:57\n   Duration  5.70s (transform 57%, import 26%, tests 15%, setup 2%)\n\n  Transform  transforming modules took 2.42s · 57% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns\n\n\n$ (cd apps/web && /home/seregatipich/wt/T10.1/apps/web/node_modules/.bin/vitest run 'src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx')\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T10.1/apps/web\n\n\n Test Files  1 passed (1)\n      Tests  6 passed (6)\n   Start at  23:41:03\n   Duration  2.55s (transform 53%, tests 20%, environment 11%, import 10%, setup 6%)\n\n\n$ (cd apps/web && /home/seregatipich/wt/T10.1/apps/web/node_modules/.bin/vitest run 'src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx')\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T10.1/apps/web\n\n\n Test Files  1 passed (1)\n      Tests  6 passed (6)\n   Start at  23:41:07\n   Duration  2.04s (transform 37%, environment 27%, tests 15%, import 11%, setup 9%)\n\n\n$ (cd apps/web && /home/seregatipich/wt/T10.1/apps/web/node_modules/.bin/vitest run 'src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx')\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T10.1/apps/web\n\n\n Test Files  1 passed (1)\n      Tests  6 passed (6)\n   Start at  23:41:09\n   Duration  2.04s (transform 37%, environment 30%, import 12%, tests 11%, setup 8%)",
+              "details": {
+                "runs": 3,
+                "files": [
+                  "apps/api/test/integration/moderation-permission-matrix.test.ts",
+                  "apps/web/src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx"
+                ],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 115,
+                  "files": 7
+                },
+                "lines": 110,
+                "moved": 18,
+                "productionFiles": [
+                  "apps/api/src/lib/moderation-enforce.ts",
+                  "apps/api/src/lib/moderation-permission.ts",
+                  "apps/api/src/routes/external-bans.ts",
+                  "apps/api/src/routes/moderation-actions.ts",
+                  "apps/api/src/routes/moderation-bulk.ts",
+                  "apps/web/src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx",
+                  "apps/web/src/app/(dashboard)/servers/[id]/QuickModerationDialog.tsx"
+                ],
+                "excluded": {
+                  "apps/api/test/integration/moderation-bulk.test.ts": "test code",
+                  "apps/api/test/integration/moderation-permission-matrix.test.ts": "test code",
+                  "apps/web/src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx": "test code",
+                  "docs/components/api/api.md": "documentation or migration"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/api --filter=@squad/web\npnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/moderation-enforce.ts apps/api/src/lib/moderation-permission.ts apps/api/src/routes/external-bans.ts apps/api/src/routes/moderation-actions.ts apps/api/src/routes/moderation-bulk.ts apps/api/test/integration/moderation-bulk.test.ts apps/api/test/integration/moderation-permission-matrix.test.ts 'apps/web/src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx' 'apps/web/src/app/(dashboard)/servers/[id]/QuickModerationDialog.tsx' 'apps/web/src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx'",
+              "output": "…pecheck: > @squad/web@0.1.0 typecheck /home/seregatipich/wt/T10.1/apps/web\n@squad/web:typecheck: > next typegen && tsc --noEmit\n@squad/web:typecheck: \n@squad/web:typecheck: Generating route types...\n@squad/web:typecheck: ✓ Types generated successfully\n@squad/bridge-client:build: cache hit, replaying logs 639220ee28517cca\n@squad/bridge-client:build: \n@squad/bridge-client:build: > @squad/bridge-client@0.1.0 build /home/seregatipich/wt/T03.10/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/db:build: cache hit, replaying logs b5ca91b7fd8aadab\n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt/T06.1/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/worker-kit:build: cache hit, replaying logs 3b7b496788c82ba6\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/T06.1/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/api:typecheck: cache miss, executing 1484364f4cb251b5\n@squad/api:typecheck: \n@squad/api:typecheck: > @squad/api@0.1.0 typecheck /home/seregatipich/wt/T10.1/apps/api\n@squad/api:typecheck: > tsc -p tsconfig.json\n@squad/api:typecheck: \n\n Tasks:    9 successful, 9 total\nCached:    8 cached, 9 total\n  Time:    4.13s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/moderation-enforce.ts apps/api/src/lib/moderation-permission.ts apps/api/src/routes/external-bans.ts apps/api/src/routes/moderation-actions.ts apps/api/src/routes/moderation-bulk.ts apps/api/test/integration/moderation-bulk.test.ts apps/api/test/integration/moderation-permission-matrix.test.ts 'apps/web/src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx' 'apps/web/src/app/(dashboard)/servers/[id]/QuickModerationDialog.tsx' 'apps/web/src/app/(dashboard)/servers/[id]/rule-ban-permission.test.tsx'\n[exit 0]\nChecked 10 files in 53ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed abce826407eccd204d6606f62a3248cb955b6eef",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed abce826407eccd204d6606f62a3248cb955b6eef\n[exit 0]\nbase abce826407ec (abce826407eccd204d6606f62a3248cb955b6eef), 7 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "apps/api/src/lib/moderation-enforce.ts",
+                  "apps/api/src/lib/moderation-permission.ts",
+                  "apps/api/src/routes/external-bans.ts",
+                  "apps/api/src/routes/moderation-actions.ts",
+                  "apps/api/src/routes/moderation-bulk.ts",
+                  "apps/web/src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx",
+                  "apps/web/src/app/(dashboard)/servers/[id]/QuickModerationDialog.tsx"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/T10.1/apps/api/node_modules/.bin/vitest related --run src/lib/moderation-enforce.ts src/lib/moderation-permission.ts src/routes/external-bans.ts src/routes/moderation-actions.ts src/routes/moderation-bulk.ts --coverage.enabled --coverage.include=src/lib/moderation-enforce.ts --coverage.include=src/lib/moderation-permission.ts --coverage.include=src/routes/external-bans.ts --coverage.include=src/routes/moderation-actions.ts --coverage.include=src/routes/moderation-bulk.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-palafF --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd apps/web && /home/seregatipich/wt/T10.1/apps/web/node_modules/.bin/vitest related --run 'src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx' 'src/app/(dashboard)/servers/[id]/QuickModerationDialog.tsx' --coverage.enabled '--coverage.include=src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx' '--coverage.include=src/app/(dashboard)/servers/[id]/QuickModerationDialog.tsx' --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-hDlfPC --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "…_modules/.bin/vitest related --run src/lib/moderation-enforce.ts src/lib/moderation-permission.ts src/routes/external-bans.ts src/routes/moderation-actions.ts src/routes/moderation-bulk.ts --coverage.enabled --coverage.include=src/lib/moderation-enforce.ts --coverage.include=src/lib/moderation-permission.ts --coverage.include=src/routes/external-bans.ts --coverage.include=src/routes/moderation-actions.ts --coverage.include=src/routes/moderation-bulk.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-palafF --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T10.1/apps/api\n      Coverage enabled with v8\n\n\n Test Files  229 passed (229)\n      Tests  6204 passed (6204)\n   Start at  23:41:34\n   Duration  245.59s (import 54%, tests 41%, setup 4%, worker 1%, transform 1%)\n\n\n$ (cd apps/web && /home/seregatipich/wt/T10.1/apps/web/node_modules/.bin/vitest related --run 'src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx' 'src/app/(dashboard)/servers/[id]/QuickModerationDialog.tsx' --coverage.enabled '--coverage.include=src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx' '--coverage.include=src/app/(dashboard)/servers/[id]/QuickModerationDialog.tsx' --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-hDlfPC --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T10.1/apps/web\n      Coverage enabled with v8\n\n\n Test Files  8 passed (8)\n      Tests  182 passed (182)\n   Start at  23:45:44\n   Duration  7.38s (tests 57%, environment 15%, import 9%, transform 9%, setup 8%, worker 1%)\n\n    Isolate  8 workers spawned · ~456ms startup each (spawn + environment, per file)\n             at least ~760ms faster with isolate: false — reuses workers across files instead of one per file",
+              "details": {
+                "files": [
+                  "apps/api/src/lib/moderation-enforce.ts",
+                  "apps/api/src/lib/moderation-permission.ts",
+                  "apps/api/src/routes/external-bans.ts",
+                  "apps/api/src/routes/moderation-actions.ts",
+                  "apps/api/src/routes/moderation-bulk.ts",
+                  "apps/web/src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx",
+                  "apps/web/src/app/(dashboard)/servers/[id]/QuickModerationDialog.tsx"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts abce826407eccd204d6606f62a3248cb955b6eef..a12d98980ba0bab32f771d97afe682bc09ae1086",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts abce826407eccd204d6606f62a3248cb955b6eef..a12d98980ba0bab32f771d97afe682bc09ae1086\n[exit 0]\n\u001b[90m11:45PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m8 commits scanned.\u001b[0m\n\u001b[90m11:45PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~36573 bytes (36.57 KB) in 229ms\u001b[0m\n\u001b[90m11:45PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "budget: one rule moved into a new lib module and called from three routes (single, bulk, local-ban) per the T10 plan item; the ratchet required the helper module",
+        "budget: 70 measured lines (23 moved, counted once) for one permission rule shared by the single, bulk and local-ban routes; raised from 60 by the orchestrator after verify 2026-10-28",
+        "review round 1: nick/ip rule bans need mod:ban_perm; the bulk route keeps its mod:* check (rbac derives the keys from the role Squad permissions), so every existing 403 body is unchanged; the existing bulk test that named the old nick/ip rule is renamed",
+        "review round 2: the web nick/IP ban controls require mod:ban_perm like the server; bulk checks the Squad permission after the mod:* key (token scopes); budget raised to 95/7 for the two web files",
+        "budget: review rounds 2-3 added the Squad check on bulk, the shared moderationRefusal and the web gating; 110 measured lines (18 moved)"
+      ]
+    },
+    {
+      "id": "T10.2",
+      "title": "Banned-ips and banned-names routes require mod:ban_perm; one rule upsert; a maximum temporary ban length (#292)",
+      "stage": "C",
+      "parent": "T10",
+      "depends_on": ["T10.1"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/api/src/routes/banned-ips.ts",
+        "apps/api/src/routes/banned-names.ts",
+        "apps/api/src/routes/moderation-bulk.ts",
+        "apps/api/src/lib/moderation-permission.ts",
+        "apps/api/src/lib/banned-rules.ts",
+        "packages/shared-config/src/ban-length.ts",
+        "packages/shared-config/test/**",
+        "apps/api/test/**",
+        "docs/components/api/api.md"
       ],
       "protected_exceptions": [],
       "diff_budget": {
         "lines": 60,
-        "files": 5
+        "files": 4
       },
       "sources": ["#292"],
       "status": "todo",
@@ -7604,7 +8155,8 @@
         "outputs": []
       },
       "notes": [
-        "budget: one rule moved into a new lib module and called from three routes (single, bulk, local-ban) per the T10 plan item; the ratchet required the helper module"
+        "T10.1 review 2026-10-28: banned-ips.ts and banned-names.ts write never-expiring rules gated only by Squad ban; a ban_length such as 99999y counts as temporary and passes with mod:ban_temp",
+        "budget: two routes, the shared rule upsert and the ban-length cap in shared-config: four production files"
       ]
     },
     {
@@ -11323,6 +11875,14 @@
       "severity": "medium",
       "where": "scripts/remediation/verify-task.ts, scripts/throwaway-test-db.sh",
       "text": "verify-task names its throwaway pair pg-verify-<worktree dir>, so two verify runs on one worktree share a database and one run's cleanup removes the other's; containers should be unique per run and removed by the run that made them",
+      "date": "2026-10-28",
+      "status": "open"
+    },
+    {
+      "id": "D-017",
+      "severity": "high",
+      "where": "scripts/remediation/gates/context.ts",
+      "text": "fileAt used git show <sha>:<path>, which exits 0 with empty output for a missing path containing brackets, so gate 2 took a new test file under app/(dashboard)/servers/[id]/ as an existing protected one (T10.1 verify 2026-10-28)",
       "date": "2026-10-28",
       "status": "open"
     }
