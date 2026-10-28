@@ -25,3 +25,11 @@ Append-only. One entry per event: date, task, files touched, commands, result, n
 
 ### Lessons
 - Fresh worktrees need `pnpm install --frozen-lockfile --prefer-offline` and `pnpm turbo run build --filter='./packages/*'` before the pre-push checklist (script tests import built `dist/`).
+
+## 2026-10-28 — Pilot H08 and stage B wave 1
+
+- Pilot merged and promoted at 8c398b3f7 (deploy 40725589512, ci 40725603488 green on attempt 2): T04 (#308), T01.1, T14.1 done. First-pass yield of Sonnet 5.5 low executors: 3/3 correct; one BLOCKED was a brief defect. Decision: executors stay on low; brief checklist gained "grep checks must be satisfiable inside allowed_paths".
+- Wave 1 (T01.2, T01.3, T02.1, T02.2): all passed verify-task and review; T02.2 needed a second round (the brief wrongly deleted a test that also covered the live settings route and the system-rule guard — restored minus the two tick cases).
+- New subtask T02.5 (role_expiring consumers) and T05 extended (seeded system rule, its alert_events, CHECK value, the 409 system_rule_immutable mechanism) after the T02.2 review.
+- D-002 (flake, issue #312): the install-ci-runner test's sha256sum shim exited without reading stdin; under pipefail `echo` got SIGPIPE → bogus "checksum mismatch". Fixed with a deterministic regression test (branch fix/install-ci-runner-test-flake).
+- D-001 (verify-task gate 9 needs a test database for api/workers) open; the orchestrator supplies one meanwhile.
