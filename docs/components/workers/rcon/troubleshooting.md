@@ -55,4 +55,4 @@ Server settings, "Пауза RCON" (needs `server:rcon_pause` and the `manageser
 
 ## Commands the worker never ran
 
-Diag `rcon.command_not_sent` (`reason` `stale`, `expired` or `not_connected`) counts commands that were dropped before they reached the game: queued longer than 45 s, past the producer's deadline, or read while the client was not connected. Producers that read results (clan-guard warn, connect-time kicks) re-send such a command once; the others do not know it was dropped.
+Diag `rcon.command_not_sent` (`reason` `stale`, `expired` or `not_connected`) counts commands that were dropped before they reached the game: queued longer than 45 s, past the producer's deadline, or read while the client was not connected. Producers that read results (connect-time kicks) re-send such a command once; the others do not know it was dropped.

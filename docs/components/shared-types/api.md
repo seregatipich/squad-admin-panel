@@ -31,7 +31,7 @@ Validates JSON from outside the process (external APIs, Redis values) instead of
 
 ## `rcon-commands.ts`
 
-`enqueueRconCommand(redis, serverId, { command, args, actorPlayerId? }, requestId?)` queues an operator command on `rcon:commands:<serverId>` (`XADD ... MAXLEN ~ RCON_COMMAND_STREAM_MAXLEN`, field `request`), fire-and-forget. The request is validated against `rconCommandRequestSchema` first, so more than `RCON_ARGS_MAX_COUNT` args or any longer than `RCON_ARG_MAX_LENGTH` throw instead of becoming an entry worker-rcon would refuse. `requestId` is the idempotency key worker-rcon executes at most once (random UUID when omitted). Used by scheduler, automation, clan-guard, config-sync and log-ingest; the API's `sendRconCommandViaWorker` also sets a deadline field and keeps its own writer.
+`enqueueRconCommand(redis, serverId, { command, args, actorPlayerId? }, requestId?)` queues an operator command on `rcon:commands:<serverId>` (`XADD ... MAXLEN ~ RCON_COMMAND_STREAM_MAXLEN`, field `request`), fire-and-forget. The request is validated against `rconCommandRequestSchema` first, so more than `RCON_ARGS_MAX_COUNT` args or any longer than `RCON_ARG_MAX_LENGTH` throw instead of becoming an entry worker-rcon would refuse. `requestId` is the idempotency key worker-rcon executes at most once (random UUID when omitted). Used by scheduler, automation, config-sync and log-ingest; the API's `sendRconCommandViaWorker` also sets a deadline field and keeps its own writer.
 
 ## `rcon-cache.ts`
 

@@ -132,6 +132,8 @@ ALTER TABLE servers VALIDATE CONSTRAINT servers_deleted_not_live_chk;
 
 `processed_events` (table and `processed_events_processed_at_idx`): nothing writes or prunes it any more; it stays because the previous release still reads and prunes it. Drop it in the release after next.
 
+`clans.is_tag_protected` and `clan_guard_settings`: out of the Drizzle schema since `0175_retire_clan_tag_protection`; the remediation programme's push-2 migration (T05) drops them.
+
 ## Applying migrations manually
 
 ```bash

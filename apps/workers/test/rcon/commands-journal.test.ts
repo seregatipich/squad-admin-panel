@@ -60,7 +60,7 @@ describe('RconCommandQueue journal', () => {
       'request',
       JSON.stringify(request()),
       RCON_COMMAND_SOURCE_FIELD,
-      'worker:clan-guard',
+      'worker:automation',
     ]);
     const { queue, execute, events } = build(redis);
 
@@ -68,7 +68,7 @@ describe('RconCommandQueue journal', () => {
 
     expect(execute).toHaveBeenCalledWith('AdminKick 76561198000000001 racism', {
       requestId: 'req-1',
-      source: 'worker:clan-guard',
+      source: 'worker:automation',
       actorPlayerId: 'player-1',
     });
     expect(events).toEqual([]);
