@@ -685,6 +685,21 @@ describe('local pre-push checklist and git hooks', () => {
       assert.equal(commands.includes(UNIT_SET), false);
     });
 
+    it('runs the service-free set and passes when a database is available but no api test file changed', () => {
+      // A root manifest change (package.json, pnpm-lock.yaml) makes turbo list every package,
+      // @squad/api included, with no api test file in the diff.
+      const fixture = checklistFixture(FIXTURE_PACKAGES);
+      const result = runChecklist(fixture, {
+        packages: [API_PACKAGE],
+        changed: ['apps/api/src/routes/players.ts'],
+      });
+
+      assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+      const commands = checklistCommands(fixture);
+      assert.ok(commands.includes(UNIT_SET), 'the service-free set must run');
+      assert.doesNotMatch(result.stdout, /api DB-backed tests — no database/);
+    });
+
     it('runs no api test at all when apps/api did not change', () => {
       const fixture = checklistFixture(FIXTURE_PACKAGES);
       const result = runChecklist(fixture, {
