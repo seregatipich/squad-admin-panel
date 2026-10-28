@@ -54,7 +54,7 @@ describe('parseCron5 / isValidCron5', () => {
 
 describe('findLastCron5Occurrence', () => {
   it('finds a quarterly occurrence more than 40 days behind `now` (#1014)', () => {
-    // Quarterly cron, cursor ~235 days behind (past the 40-day minute-expansion cap); latest occurrence is 2026-07-01.
+    // Quarterly cron, cursor ~235 days behind; latest occurrence is 2026-07-01.
     const occurrence = findLastCron5Occurrence(
       '0 0 1 1,4,7,10 *',
       new Date('2026-02-05T00:00:00.000Z'),
