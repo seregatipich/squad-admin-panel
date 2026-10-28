@@ -8,9 +8,9 @@ pnpm --filter @squad/workers build
 pnpm --filter @squad/workers exec vitest run --project role-expirer
 ```
 
-- `tick.test.ts` and `reminders.test.ts` use injected dependencies and need no services.
+- `tick.test.ts` uses injected dependencies and needs no services.
 - `*.integration.test.ts` need Postgres (Redis is mocked there). Suites declared with `describeIfDb` skip with a warning when `DATABASE_URL` is unset locally and fail the run when `CI` is set.
 - `contract.test.ts` needs built `dist` and Redis (heartbeat TTL at most 30 s; repeated SIGTERM exits 0).
-- API-side coverage: `pnpm --filter @squad/api exec vitest run test/integration/role-expiry-reminders.test.ts test/integration/player-role-assign.test.ts`.
+- API-side coverage: `pnpm --filter @squad/api exec vitest run test/integration/player-role-assign.test.ts`.
 
 See [local-test-setup.md](../../../development/local-test-setup.md) and [testing.md](../../../development/testing.md).
