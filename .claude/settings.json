@@ -26,6 +26,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --experimental-strip-types --no-warnings \"$CLAUDE_PROJECT_DIR\"/scripts/protect-tests-hook.ts",
+            "timeout": 10
+          }
+        ]
       }
     ]
   }
