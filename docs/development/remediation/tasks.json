@@ -6979,6 +6979,44 @@
       "notes": []
     },
     {
+      "id": "T10.1",
+      "title": "One requiredModerationPermission for single, bulk and local-ban routes (#292)",
+      "stage": "C",
+      "parent": "T10",
+      "depends_on": [],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/api/src/lib/moderation-enforce.ts",
+        "apps/api/src/routes/moderation-actions.ts",
+        "apps/api/src/routes/moderation-bulk.ts",
+        "apps/api/src/routes/external-bans.ts",
+        "apps/api/test/integration/moderation-permission-matrix.test.ts",
+        "docs/components/api/api.md"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["#292"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
       "id": "T07",
       "title": "Durable log cursor for container servers; gap detection for the SSH tail",
       "stage": "C",
