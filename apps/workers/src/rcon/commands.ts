@@ -33,7 +33,7 @@ const DEFAULT_RECLAIM_MIN_IDLE_MS = 60_000;
 const DEFAULT_RECLAIM_INTERVAL_MS = 30_000;
 /**
  * How long a queued command may wait before the worker refuses to run it.
- * Background producers (scheduler, clan-guard, log-ingest, role-expirer, ...)
+ * Background producers (scheduler, log-ingest, role-expirer, ...)
  * enqueue without a reply deadline and without checking `rcon:status`, so a
  * disconnect or a stopped game server lets a backlog of broadcasts, layer
  * changes, kicks and bans build up; without this, reconnecting replays all of

@@ -64,7 +64,6 @@ Every directory under `apps/workers/src/` has a row here, each with a `worker-<n
 | [leaderboard-aggregator](./leaderboard-aggregator/README.md) | Recomputes `player_stat_periods` every 15 min, materialises the running named season |
 | [presence-daily](./presence-daily/README.md) | Hourly rebuild of `player_daily_presence`, `server_daily_stats`, `player_coplay` |
 | [ban-sync](./ban-sync/README.md) | Downloads third-party ban lists and merges them into `external_bans` (never deleting); serves `bansync:manual` requests |
-| [clan-guard](./clan-guard/README.md) | Warns then kicks online players wearing a protected clan tag they do not own, via RCON commands queued for worker-rcon |
 | [clan-priority-expirer](./clan-priority-expirer/README.md) | Records expired clan reserved-slot priority windows once and enqueues an Admins.cfg sync per active server |
 | [metrics-sampler](./metrics-sampler/README.md) | Polls `bridge.host_metrics` every 15 s, writes a packed 8-int tuple to the `host:metrics` stream |
 | [worker-diag-flush](./worker-diag-flush/README.md) | Reads the `diag:queue` stream via `XREADGROUP`, batches inserts into `diagnostic_events` (directory `apps/workers/src/diag-flush/`) |

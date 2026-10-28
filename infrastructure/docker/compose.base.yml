@@ -507,14 +507,6 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on: *needs-redis
 
-  worker-clan-guard:
-    <<: *worker
-    networks: [data]
-    environment:
-      <<: *panel-env
-      CLAN_GUARD_INTERVAL_MS: ${CLAN_GUARD_INTERVAL_MS:-120000}
-    depends_on: *needs-postgres-redis
-
   # AUTO-1 (#72): evaluates user-defined trigger rules over the event streams
   # and enqueues RCON actions / records firings. DB + Redis only, no bridge.
   worker-automation:

@@ -248,15 +248,6 @@ services:
     secrets: [redis_url]
     labels: *secrets-label
 
-  worker-clan-guard:
-    extends: { file: compose.base.yml, service: worker-clan-guard }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-    environment:
-      <<: *database-redis-files
-      WORKER: clan-guard
-    secrets: [database_url, redis_url]
-    labels: *secrets-label
-
   worker-automation:
     extends: { file: compose.base.yml, service: worker-automation }
     image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
