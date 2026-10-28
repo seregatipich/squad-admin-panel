@@ -16,7 +16,6 @@ export interface RosterPlayer {
    * Корона создателя отряда в текущем матче; отсутствует в ответах API старой сборки.
    */
   squad_crown?: SquadCrown | null;
-  report_count?: number;
   violation_count?: number;
   played_seconds?: number | null;
 }

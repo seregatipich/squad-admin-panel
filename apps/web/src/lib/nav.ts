@@ -35,8 +35,6 @@ export interface NavItem {
   hint?: string;
   /** i18n key for {@link hint}. */
   hintKey?: NavLabelKey;
-  /** When set, renders a live count badge of reports awaiting moderation. */
-  showsPendingReports?: boolean;
   /** When set, the item is a menu column of sub-items rather than a link. */
   children?: NavItem[];
 }
@@ -161,17 +159,6 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
             href: '/moderation/teamkills',
             labelKey: 'nav.teamkills',
             hintKey: 'nav.hint.teamkills',
-          },
-        ],
-      },
-      {
-        labelKey: 'nav.section.requests',
-        children: [
-          {
-            href: '/reports',
-            labelKey: 'nav.reports',
-            hintKey: 'nav.hint.reports',
-            showsPendingReports: true,
           },
         ],
       },

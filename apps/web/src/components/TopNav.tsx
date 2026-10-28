@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { logout } from '@/components/LogoutButton';
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
@@ -13,8 +13,6 @@ import { t } from '@/i18n/translate';
 import { openCommandPalette } from '@/lib/commandPalette';
 import { activeNavGroupLabel, isNavHrefActive, type NavGroup, type NavItem } from '@/lib/nav';
 import { fitNavEntries } from '@/lib/nav-overflow';
-import { useLiveSubscription } from '@/lib/use-live-bus';
-import { useApiResource } from '@/lib/use-polled-resource';
 import styles from './TopNav.module.css';
 
 /** Filters an item's own gates, and — for a menu column — its children's too. */
@@ -25,65 +23,6 @@ function visibleFor(item: NavItem, permissions: string[]): NavItem | null {
     .map((child) => visibleFor(child, permissions))
     .filter((child): child is NavItem => child !== null);
   return children.length > 0 ? { ...item, children } : null;
-}
-
-/**
- * Quiet period before a report event refetches the count. Bulk-resolve emits
- * one `report.updated` per report, so N resolved reports must cost one
- * request per tab rather than N.
- */
-const PENDING_REPORTS_DEBOUNCE_MS = 400;
-
-/**
- * Number of reports still awaiting moderation. Fetched once on mount and
- * refreshed after a burst of `report.created`/`report.updated` live-bus
- * events settles, so the badge tracks the queue without polling. Each request
- * aborts the one before it, so an older response can never overwrite a newer
- * count.
- */
-function usePendingReportsCount(): number {
-  // A failed refresh keeps the last count instead of claiming an empty queue.
-  const { data, refresh } = useApiResource<{ total?: number }>(
-    '/api/v1/reports?status=pending&page=1&page_size=1',
-  );
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const scheduleRefresh = useCallback(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      debounceRef.current = null;
-      void refresh();
-    }, PENDING_REPORTS_DEBOUNCE_MS);
-  }, [refresh]);
-
-  useEffect(
-    () => () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    },
-    [],
-  );
-  useLiveSubscription('report.created', scheduleRefresh);
-  useLiveSubscription('report.updated', scheduleRefresh);
-
-  return data?.total ?? 0;
-}
-
-/** Whether any page inside `group` carries the pending-reports badge. */
-function groupShowsPendingReports(group: NavGroup): boolean {
-  return group.items.some(
-    (item) => item.showsPendingReports || item.children?.some((c) => c.showsPendingReports),
-  );
-}
-
-function PendingBadge({ count, label }: { count: number; label: string }) {
-  return (
-    <span
-      title={label}
-      className="rounded-sm bg-warn px-1.5 py-px font-mono text-2xs font-semibold leading-none text-bg"
-    >
-      {count > 99 ? '99+' : count}
-    </span>
-  );
 }
 
 /** Class of a bar entry in the mockup style; the current section gets the green frame. */
@@ -104,7 +43,6 @@ function MenuLabel({ children }: { children: ReactNode }) {
 /** Context every nav item needs to become a menu item. */
 interface ItemContext {
   pathname: string;
-  pendingReports: number;
 }
 
 function toMenuLink(item: NavItem, ctx: ItemContext): MenuItem {
@@ -116,13 +54,6 @@ function toMenuLink(item: NavItem, ctx: ItemContext): MenuItem {
     hint: item.hintKey ? t(item.hintKey) : undefined,
     icon: navPageIcon(item.href),
     active: isNavHrefActive(ctx.pathname, item.href),
-    badge:
-      item.showsPendingReports && ctx.pendingReports > 0 ? (
-        <PendingBadge
-          count={ctx.pendingReports}
-          label={t('nav.pendingReports', { count: ctx.pendingReports })}
-        />
-      ) : undefined,
   };
 }
 
@@ -253,11 +184,10 @@ export function TopNav({
   groups: NavGroup[];
 }) {
   const pathname = usePathname() ?? '';
-  const pendingReports = usePendingReportsCount();
   const [open, setOpen] = useState<string | null>(null);
   const [lastPath, setLastPath] = useState(pathname);
   const activeGroup = activeNavGroupLabel(pathname, groups);
-  const ctx: ItemContext = { pathname, pendingReports };
+  const ctx: ItemContext = { pathname };
 
   // Navigating closes whatever menu was open. Adjusted during render rather
   // than in an effect, so the menu never paints once on the new page.
@@ -291,18 +221,11 @@ export function TopNav({
   });
 
   // Ключ описывает всё, от чего зависят ширины пунктов: их набор, язык
-  // подписей и наличие счётчика, который приезжает отдельным запросом.
-  const measureKey = `${entries.map((e) => e.key).join('|')}|${t('nav.more')}|${pendingReports > 0}`;
+  // подписей.
+  const measureKey = `${entries.map((e) => e.key).join('|')}|${t('nav.more')}`;
   const { rowRef, moreRef, visibleCount } = useNavOverflow(entries.length, measureKey);
   const inBar = entries.slice(0, visibleCount);
   const overflowed = entries.slice(visibleCount);
-  const overflowHasBadge =
-    pendingReports > 0 &&
-    overflowed.some(
-      (entry) =>
-        entry.kind === 'menu' &&
-        groupShowsPendingReports({ label: entry.groupLabel, items: entry.items }),
-    );
   const overflowHasActive = overflowed.some(
     (entry) =>
       (entry.kind === 'menu' && activeGroup === entry.groupLabel) ||
@@ -345,15 +268,6 @@ export function TopNav({
                     className: navClass(
                       activeGroup === entry.groupLabel || open === entry.groupLabel,
                     ),
-                    badge:
-                      open !== entry.groupLabel &&
-                      pendingReports > 0 &&
-                      groupShowsPendingReports({ label: entry.groupLabel, items: entry.items }) ? (
-                        <PendingBadge
-                          count={pendingReports}
-                          label={t('nav.pendingReports', { count: pendingReports })}
-                        />
-                      ) : undefined,
                   }}
                   items={toMenuItems(entry.items, ctx)}
                   open={open === entry.groupLabel}
@@ -382,12 +296,6 @@ export function TopNav({
                 label: <MenuLabel>{t('nav.more')}</MenuLabel>,
                 active: overflowHasActive,
                 className: navClass(overflowHasActive || open === OVERFLOW_KEY),
-                badge: overflowHasBadge ? (
-                  <PendingBadge
-                    count={pendingReports}
-                    label={t('nav.pendingReports', { count: pendingReports })}
-                  />
-                ) : undefined,
               }}
               items={toOverflowItems(overflowed, ctx)}
               open={open === OVERFLOW_KEY}
