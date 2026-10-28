@@ -29,7 +29,7 @@ One transaction per period (`recomputeLeaderboardPeriod`):
 
 ## Readers of the combat columns
 
-`player_stat_periods` feeds more than the leaderboard, and all of them now exclude seed rounds from kills, deaths, revives, `kd_ratio` and `matches_played` (#272), like the player dossier: the clan statistics (`GET /api/v1/clans/:id/stats`, `lib/clan-stats.ts`, summing `day` rows), the public clan pages (`routes/public-clans.ts`) and the in-game `!stats` chat command (`chat/commands.ts`, the `alltime` row). The `online_seconds` they show still counts the time spent seeding. Clan statistics are tested in `apps/api/test/integration/clans-stats.test.ts` ("leaves seed rounds out of the clan combat figures").
+`player_stat_periods` feeds more than the leaderboard, and all of them now exclude seed rounds from kills, deaths, revives, `kd_ratio` and `matches_played` (#272), like the player dossier: the clan statistics (`GET /api/v1/clans/:id/stats`, `lib/clan-stats.ts`, summing `day` rows) and the public clan pages (`routes/public-clans.ts`). The `online_seconds` they show still counts the time spent seeding. Clan statistics are tested in `apps/api/test/integration/clans-stats.test.ts` ("leaves seed rounds out of the clan combat figures").
 
 ## Backfill
 
