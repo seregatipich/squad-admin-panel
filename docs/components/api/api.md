@@ -244,7 +244,7 @@ The anonymous delegated upload `POST /api/v1/public/media?token=…` accepts an 
 
 `POST /api/v1/moderation-actions/bulk` applies one warn/kick/ban to players picked from the live roster, reusing [`lib/moderation-enforce.ts`](../../../apps/api/src/lib/moderation-enforce.ts) per target.
 
-The single-player route (`POST /api/v1/players/:playerId/moderation-actions`), the bulk route and the external-ban local ban all gate on one rule, `requiredModerationPermission` in `lib/moderation-enforce.ts`: `mod:warn`, `mod:kick`, `mod:ban_temp`, or `mod:ban_perm` for a ban whose `ban_length` has no expiry (`0`, the default). A caller without that key gets 403 `{ error: 'forbidden', required }` before any database or RCON work.
+The single-player route (`POST /api/v1/players/:playerId/moderation-actions`), the bulk route and the external-ban local ban all gate on one rule, `requiredModerationPermission` in `lib/moderation-permission.ts`: `mod:warn`, `mod:kick`, `mod:ban_temp`, or `mod:ban_perm` for a ban whose `ban_length` has no expiry (`0`, the default). A caller without that key gets 403 `{ error: 'forbidden', required }` before any database or RCON work.
 
 **Partial failure is normal and non-transactional**: each target's effect leaves the process (an RCON command) and Squad has no inverse, so a rollback would only erase ledger rows and leave players banned with no record. Hence:
 
