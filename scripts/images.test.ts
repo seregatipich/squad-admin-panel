@@ -9,6 +9,9 @@
  * - the Node runtimes run as the unprivileged node user, without a package manager or
  *   setuid binaries, and the rnsquadjs sidecar (third-party code on the host network) ships
  *   only what upstream executes (#75);
+ * - the api, web and worker Dockerfiles keep their install and build stages equal, so a bake of the
+ *   release builds the shared packages once instead of once per image, and each runtime copies
+ *   only its own part of that build;
  * - the api and worker images install `--prod`, so every package they run declares each
  *   package its source imports at run time under `dependencies` — a devDependency is missing
  *   there and the container exits with ERR_MODULE_NOT_FOUND.
@@ -42,6 +45,33 @@ function finalStage(dockerfile: string): string[] {
     .map((line) => line.replace(/\s+/g, ' ').trim())
     .filter((line) => line.length > 0 && !line.startsWith('#'));
   return lines.slice(lines.findLastIndex((line) => /^FROM\s/i.test(line)));
+}
+
+/**
+ * Instructions of every named build stage (`FROM … AS <name>`), continuation lines joined and
+ * comments dropped, keyed by stage name. BuildKit merges stages whose instructions and inputs are
+ * equal, so equal entries across Dockerfiles run once in a bake of several images.
+ */
+function buildStages(dockerfile: string): Map<string, string[]> {
+  const lines = dockerfile
+    .replace(/\\\n/g, ' ')
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter((line) => line.length > 0 && !line.startsWith('#'));
+  const stages = new Map<string, string[]>();
+  let current: string[] | undefined;
+  for (const line of lines) {
+    const from = /^FROM \S+ AS (\S+)$/i.exec(line);
+    if (from?.[1]) {
+      current = [line];
+      stages.set(from[1], current);
+    } else if (/^FROM\s/i.test(line)) {
+      current = undefined;
+    } else {
+      current?.push(line);
+    }
+  }
+  return stages;
 }
 
 describe('Dockerfiles', () => {
@@ -96,6 +126,59 @@ describe('Dockerfiles', () => {
       assert.ok(runtime.some((line) => line.includes('find / -xdev -perm /6000')));
     });
   }
+
+  it('the api, web and worker images share their build stages instruction for instruction', () => {
+    const shared = ['base', 'manifests', 'deps', 'builder'];
+    const [first, ...rest] = NODE_IMAGES.map((file) => {
+      const stages = buildStages(read(file));
+      return Object.fromEntries(shared.map((name) => [name, stages.get(name)]));
+    });
+    for (const name of shared) assert.ok(first?.[name]?.length, `stage ${name} is missing`);
+    for (const [index, stages] of rest.entries()) {
+      assert.deepEqual(stages, first, `${NODE_IMAGES[index + 1]} differs from ${NODE_IMAGES[0]}`);
+    }
+  });
+
+  it('each Node runtime copies only its own part of the shared build output', () => {
+    const parts: Record<string, string> = {
+      'infrastructure/docker/api.Dockerfile': 'api',
+      'infrastructure/docker/web.Dockerfile': 'web',
+      'infrastructure/docker/worker.Dockerfile': 'workers',
+    };
+    for (const file of NODE_IMAGES) {
+      const copies = finalStage(read(file))
+        .filter((line) => line.startsWith('COPY --from=builder'))
+        .map((line) => /--from=builder (?:--chown=\S+ )?(\S+) \/app$/.exec(line)?.[1]);
+      assert.deepEqual(copies, [`/out/${parts[file]}`], file);
+    }
+  });
+
+  it('the api image gets the dist of every workspace package it depends on, and no other', () => {
+    const packageDirectories = new Map(
+      readdirSync(path.join(REPOSITORY_ROOT, 'packages')).map((directory) => [
+        (JSON.parse(read(`packages/${directory}/package.json`)) as { name: string }).name,
+        directory,
+      ]),
+    );
+    const closure = new Set<string>();
+    const visit = (manifest: string) => {
+      const { dependencies = {} } = JSON.parse(read(manifest)) as {
+        dependencies?: Record<string, string>;
+      };
+      for (const name of Object.keys(dependencies)) {
+        const directory = packageDirectories.get(name);
+        if (!directory || closure.has(directory)) continue;
+        closure.add(directory);
+        visit(`packages/${directory}/package.json`);
+      }
+    };
+    visit('apps/api/package.json');
+
+    const builder = buildStages(read('infrastructure/docker/api.Dockerfile')).get('builder') ?? [];
+    const copy = /cp -a --parents (.*?) \/out\/api\//.exec(builder.join(' '))?.[1] ?? '';
+    const copied = [...copy.matchAll(/packages\/([^/\s]+)\/dist/g)].map((match) => match[1]);
+    assert.deepEqual(copied.sort(), [...closure].sort());
+  });
 
   it('starts the api and worker images through the secret loader, and only those', () => {
     for (const file of NODE_IMAGES) {
