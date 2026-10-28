@@ -54,7 +54,7 @@ function okOutcome(): WorkerRconCommandOutcome {
  * or kick-only moderator has.
  */
 async function sessionWith(
-  squadPermission: 'ban' | 'kick',
+  squadPermission: 'ban' | 'kick' | null,
   keys: string[],
 ): Promise<Record<string, string>> {
   const roleId = uuidv7();
@@ -68,7 +68,9 @@ async function sessionWith(
   await h.db
     .insert(rolePermissions)
     .values(keys.map((permissionKey) => ({ roleId, permissionKey })));
-  await h.db.insert(roleSquadPermissions).values({ roleId, squadPermissionKey: squadPermission });
+  if (squadPermission) {
+    await h.db.insert(roleSquadPermissions).values({ roleId, squadPermissionKey: squadPermission });
+  }
   const [actor] = await h.db
     .insert(players)
     .values({
@@ -291,6 +293,21 @@ describeIfDb('moderation routes require the mod:* key of the action', () => {
 
     expect(res.statusCode).toBe(403);
     expect(res.json()).toEqual({ error: 'forbidden', required: 'ban' });
+    expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
+    expect(await ledgerCount()).toBe(before);
+  });
+
+  it('refuses a kick to a moderator holding mod:kick and mod:warn but no Squad kick', async () => {
+    const before = await ledgerCount();
+    const res = await h.app.inject({
+      method: 'POST',
+      url: singleUrl(),
+      headers: await sessionWith(null, ['mod:kick', 'mod:warn']),
+      payload: JSON.stringify({ action_type: 'kick', reason: 'x', server_id: serverId }),
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: 'forbidden', required: 'kick' });
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
     expect(await ledgerCount()).toBe(before);
   });
