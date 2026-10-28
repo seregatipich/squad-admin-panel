@@ -7003,11 +7003,12 @@
         "packages/db/test/server-deleting-at.migration.test.ts",
         "docs/operations/migrations.md",
         "docs/components/db/data-model.md",
-        "docs/architecture/data-flow.md"
+        "docs/architecture/data-flow.md",
+        "apps/api/src/lib/server-delete-claim.ts"
       ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 50,
+        "lines": 110,
         "files": 3
       },
       "sources": ["A-API-5c"],
@@ -7022,7 +7023,9 @@
         "commands": [],
         "outputs": []
       },
-      "notes": []
+      "notes": [
+        "budget: 104 counted lines = the claim module (lease, claim, ownership predicate, release with its own error handling, docstrings) added after review findings, plus the schema column and the two call sites; splitting would ship a claim without ownership or release safety"
+      ]
     },
     {
       "id": "T06.4",
