@@ -59,8 +59,9 @@ Open-source, self-hosted control panel for Squad dedicated servers. Owns the ful
 - [Why the issue rules are what they are](development/issue-rules-evidence.md) — the incident or published measurement behind each issue and executor-brief rule, and how to change a rule
 - [Agent enforcement harness](development/agent-harness.md) — branch-model guards, rulesets, `verify-done.sh`
 - [Solving issues in parallel](development/solve-issues-parallel.md) — `pnpm solve:issues` with Claude Managed Agents
+- [Remediation programme](development/remediation/plan.md) — the 2026-10 architecture remediation plan, its findings catalogue and the state files (`tasks.json`, `scripts/remediation/state.ts`) the orchestrator runs it from
 
-Design specs and plans do not live in `docs/`: they are removed once the work ships or is abandoned, and the repository history keeps them.
+Design specs and plans do not live in `docs/`: they are removed once the work ships or is abandoned, and the repository history keeps them. The one exception while it runs is the architecture remediation programme in `development/remediation/`, which its last task removes in the same way.
 
 ## Maintenance rules
 
