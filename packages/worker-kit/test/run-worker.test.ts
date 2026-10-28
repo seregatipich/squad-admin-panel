@@ -143,7 +143,7 @@ describe('startWorker resources', () => {
     const setup = vi.fn(() => ({ ticks: [] }) satisfies WorkerPlan);
     await startWorker(
       {
-        name: 'clan-guard',
+        name: 'role-expirer',
         log: h.log as unknown as Logger,
         entrypoint: 'file:///unused.js',
         postgres: { drizzle: true },
@@ -164,7 +164,7 @@ describe('startWorker resources', () => {
     expect(h.createRedis).toHaveBeenCalledWith('redis://cache/0', h.log, 5_000);
     expect(h.createDatabase).toHaveBeenCalledWith(h.sql);
     const ctx = (setup.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
-    expect(ctx.name).toBe('clan-guard');
+    expect(ctx.name).toBe('role-expirer');
     expect(ctx.sql).toBe(h.sql);
     expect(ctx.db).toBe(h.db);
     expect(ctx.redis).toBe(h.redis);
@@ -285,7 +285,7 @@ describe('startWorker resources', () => {
     await expect(
       startWorker(
         {
-          name: 'clan-guard',
+          name: 'role-expirer',
           log: h.log as unknown as Logger,
           entrypoint: 'file:///unused.js',
           postgres: { drizzle: true },
@@ -308,7 +308,7 @@ describe('startWorker resources', () => {
     await expect(
       startWorker(
         {
-          name: 'clan-guard',
+          name: 'role-expirer',
           log: h.log as unknown as Logger,
           entrypoint: 'file:///unused.js',
           postgres: {},
@@ -327,7 +327,7 @@ describe('startWorker resources', () => {
     await expect(
       startWorker(
         {
-          name: 'clan-guard',
+          name: 'role-expirer',
           log: h.log as unknown as Logger,
           entrypoint: 'file:///unused.js',
           postgres: {},
