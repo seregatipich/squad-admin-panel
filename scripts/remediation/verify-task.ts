@@ -160,11 +160,18 @@ export function verifyTask(options: {
 const USAGE =
   'usage: verify-task.ts <taskId> [--base <ref>] [--head <ref>] [--out <file>] [--tasks <tasks.json>]';
 
+/** Removes the throwaway containers this run created; a missing one is not an error. */
+function removeContainers(names: readonly string[]): void {
+  if (names.length > 0) spawnSync('docker', ['rm', '-f', ...names], { stdio: 'ignore' });
+}
+
 /**
  * CLI entry; returns the exit status. Gates 4, 5 and 9 run DB-backed tests, so a run without
  * `DATABASE_URL` first gets the capped throwaway Postgres and Redis of
- * `scripts/throwaway-test-db.sh` (containers `pg-verify-<dir>` and `rd-verify-<dir>`, reused by
- * the next run); exit 1, with the script's stderr, when they cannot be set up.
+ * `scripts/throwaway-test-db.sh` under the prefix `verify-<pid>` (containers
+ * `pg-verify-<pid>-<dir>` and `rd-verify-<pid>-<dir>`), and removes them when the gates are done.
+ * The pid keeps two runs on one worktree apart: a shared pair let one run's cleanup remove the
+ * other's database mid-run (D-016). Exit 1, with the script's stderr, when they cannot be set up.
  */
 function main(argv: string[], cwd = process.cwd()): number {
   const { values, positionals } = parseArgs({
@@ -180,13 +187,18 @@ function main(argv: string[], cwd = process.cwd()): number {
   const [taskId] = positionals;
   if (!taskId || positionals.length > 1) throw new UsageError(USAGE);
   const task = loadTask(values.tasks, taskId);
+  const containers: string[] = [];
   if (!process.env.DATABASE_URL) {
     const script = spawnSync(
       'bash',
-      [path.join(TOOL_ROOT, 'scripts/throwaway-test-db.sh'), 'verify'],
+      [path.join(TOOL_ROOT, 'scripts/throwaway-test-db.sh'), `verify-${process.pid}`],
       { cwd, encoding: 'utf8' },
     );
+    containers.push(
+      ...(/provisioning throwaway (\S+) and (\S+)/.exec(script.stderr) ?? []).slice(1),
+    );
     if (script.status !== 0) {
+      removeContainers(containers);
       console.error(script.stderr);
       return 1;
     }
@@ -196,12 +208,12 @@ function main(argv: string[], cwd = process.cwd()): number {
     process.env.APP_ENCRYPTION_KEY ||= randomBytes(32).toString('base64');
     console.error(script.stderr.trim());
   }
-  const result = verifyTask({
-    root: cwd,
-    task,
-    baseRef: values.base,
-    headRef: values.head,
-  });
+  let result: VerifyResult;
+  try {
+    result = verifyTask({ root: cwd, task, baseRef: values.base, headRef: values.head });
+  } finally {
+    removeContainers(containers);
+  }
   const out = values.out ?? path.join(tmpdir(), 'remediation-verify', `${taskId}.json`);
   mkdirSync(path.dirname(out), { recursive: true });
   writeFileSync(out, `${JSON.stringify(result, null, 2)}\n`);

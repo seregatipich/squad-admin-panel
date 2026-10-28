@@ -10,6 +10,7 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import {
   type CommandLog,
   type CommandResult,
@@ -70,6 +71,24 @@ export function testCommand(
     ],
     cwd: packageDir,
   };
+}
+
+/** The `Test Files` line of the summary every finished Vitest run prints, failed or not. */
+const VITEST_SUMMARY = /\bTest Files\s+\d+/;
+
+/**
+ * Whether a Vitest run ended unfinished: exit 0 without the summary. When something Vitest's main
+ * process awaits never settles and nothing else keeps the event loop alive, Node exits 0 before
+ * the summary is printed (D-013), so the run measured nothing and must not count as a pass. The
+ * output is matched without colour codes; other runners (`tsx --test`, `go test`) are never
+ * unfinished in this sense.
+ */
+export function vitestRunUnfinished(argv: readonly string[], result: CommandResult): boolean {
+  return (
+    path.basename(argv[0] ?? '') === 'vitest' &&
+    result.status === 0 &&
+    !VITEST_SUMMARY.test(stripVTControlCharacters(result.output))
+  );
 }
 
 /** Runs one test file in `treeRoot` through the context's runner, logging the command. */
