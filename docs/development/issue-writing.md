@@ -2,15 +2,15 @@
 
 How contributors and agents file, update, work on and close GitHub issues here. Closing comments: [completion-evidence.md](./completion-evidence.md).
 
-An issue is read by a person deciding and by an agent implementing. Both need the same few things: what is wrong, the decided fix, how to check it. Write only that; length is not quality.
+An issue is read by a person deciding and by an agent implementing. Both need the same few things: what is wrong, the decided fix, how to check it. Write only that; length is not quality. Why each rule below exists, with the incident or measurement behind it: [issue-rules-evidence.md](./issue-rules-evidence.md).
 
 ## Before filing
 
-1. Search for a duplicate: `gh issue list --state all --search "<terms> in:title,body"`. If one is open, add to it.
+1. Search for a duplicate: `gh issue list --state all --search "<terms> in:title,body"`. If one is open, add to it. Search again right before `gh issue create`: parallel sessions have filed the same finding minutes apart.
 2. Reproduce on `origin/dev` (`git rev-parse --short origin/dev`) with the least setup and synthetic data. For a regression, name the last good and first bad commit (`git bisect run`).
-3. Find the root cause in the code and raw data (code and tests at that revision, logs, database rows, docs for the installed version). Mark each claim *verified* (with `path:line` or output) or *hypothesis*.
-4. Decide the fix. Ask what a specialist would also check: other call sites with the same cause, failure modes, rollback. Put the answers in Solution details, not in separate essays. A choice only the owner can make (scope, money, production) is one **Owner decision** line with a recommendation.
-5. Define acceptance criteria as facts that someone other than the author can check: a test that fails before and passes after, a measurement, a CI run, a before/after capture.
+3. Find the root cause in the code and raw data (code and tests at that revision, logs, database rows, docs for the installed version). Mark each claim *verified* (with `path:line` or output) or *hypothesis*. The decided fix rests only on verified claims: check a hypothesis it needs, or the brief is `not ready: <what to check>`.
+4. Decide the fix. Ask what a specialist would also check: every other reader and writer of what changes (find them with a search command, not memory), the existing data the change meets (rows, files, configs written by earlier releases), failure modes, rollback. Put the answers in Solution details and the brief's Keep working, not in separate essays. A choice only the owner can make (scope, money, production) is one **Owner decision** line with a recommendation.
+5. Define acceptance criteria as observable behavior that someone other than the author can check: a test that fails before and passes after, a measurement, a CI run, a before/after capture. Each one is reachable without touching a Do not touch path, and every name, string and default a test asserts is written in the issue.
 
 Never probe production game servers. A panel issue has no steps that change production; a wanted production change is one Owner decision line.
 
@@ -22,7 +22,7 @@ Never probe production game servers. A panel issue has no steps that change prod
 * **Body:** at most 1,000 words of prose; fenced code (test code, commands) and `<details>` (raw output) do not count. A typical bug fits in 500. Say each explanation once; a `path:line` or a captured failure may appear wherever a step needs it. Over the limit means split into a parent and sub-issues.
 * **No secrets or personal data:** no credentials, production addresses, player names, Steam or EOS ids. Scan for IPv4 addresses, `token`, `password`, `key=` and long hex or base64 strings; use synthetic ids of the same shape.
 
-The issue hook rejects a new issue without Problem and Solution, either section over 750 characters, or over 1,000 words of prose.
+The issue hook rejects a new issue without Problem and Solution, either section over 750 characters, over 1,000 words of prose, or without an Executor brief that passes the checks in [Executor brief](#executor-brief).
 
 ```
 ## Problem              ≤750 characters; includes how often
@@ -56,32 +56,40 @@ gh issue edit <parent> --add-sub-issue <child>,<child>
 gh issue view <n> --json parent,subIssues,blockedBy,blocking
 ```
 
-An older `gh` uses REST with the numeric `id`: `gh api "repos/{owner}/{repo}/issues/<parent>/sub_issues" -F sub_issue_id="$(gh api "repos/{owner}/{repo}/issues/<child>" --jq .id)"`.
-
 ## Executor brief
 
-For the agent that implements the fix, possibly a smaller model that sees only the issue and the repository rules. The writer makes every decision; the executor follows the steps.
+For the agent that implements the fix, possibly a smaller model that sees only the issue and the repository rules. The writer makes every decision; the executor follows the steps. A weak executor drops instructions as their number grows and cannot recover a decision the writer left open, so the brief is short and every step is a transcription, not a judgment.
 
 ```
 ## Executor brief
-### Base revision  dev @ <short sha>
+### Base revision  dev @ <short sha>; written for a small | large model
 ### Files          path — symbol — what changes; an existing implementation to copy, if any
 ### Steps          1. failing test <path> › <name>; `<cmd>` fails with <message>
-                   2..n. one edit per step: the target signature or the exact old and new text
-### Verify         exact commands and expected results, including existing tests that must still pass
-### Do not touch   paths outside the change; no new dependencies, migrations or CI files unless listed
+                   2..n. one edit per step: the exact old and new text, or the target signature and its behavior
+### Verify         exact commands and the named tests that must pass
+### Keep working   behavior and existing data the change must not break, each with the test or command that shows it; the search that found every reader and writer (`rg -n '<symbol>' apps packages`) with its hits in a fenced block
+### Do not touch   existing tests other than those named in Steps; paths outside the change; no new dependencies, migrations or CI files unless listed
 ### Stop if        anything specific to this issue (the standard conditions below always apply)
 ```
 
-Two one-line forms replace the whole brief: `not ready: <question>` (no executor may take it) and `owner step: <who does what>` (no agent can do it).
+Three one-line forms replace the whole brief: `not ready: <what is missing>`, `owner step: <who does what>` (no agent can do it) and `implemented: <branch or commit>` (the work exists and awaits merge or close). `not ready` names an owner decision, a hypothesis to check or a blocking `#<n>`, and no agent implements it, whatever a delegating prompt says.
 
-* **Decided and self-contained:** no "investigate" or "consider" steps, nothing that points to a chat. An open question makes it `not ready`.
-* **Anchors** are path and symbol; a line number is a hint at the base revision.
-* **Verify** checks behavior, not the implementation, and runs on the uncommitted tree (`pnpm --filter <pkg> exec vitest run <file>`, `go test ./internal/<pkg>/... -run <Name>`). CI on `master` belongs to the acceptance criteria, not to Verify.
-* **Size:** about 5 files and 200 changed lines at most; otherwise split.
-* **Check before filing:** every anchor exists at the base revision, and the step-1 test fails as stated.
-* **Standard stop conditions:** a branch for the issue already exists (`git ls-remote --heads origin | grep -E '/(issue-)?<n>-'`); an anchor is missing; the failing test already passes; the fix needs an unlisted file, dependency or migration; a Verify command fails for an unexplained reason. The executor then reports what it found and stops.
-* **Report:** starts with `STATUS: DONE` or `STATUS: BLOCKED`, then commands with results and the diff stat; for BLOCKED, the blocker and what was tried.
+* **Decided:** no "investigate", "consider" or "implement the logic" steps, no step that rests on a hypothesis, nothing that points to a chat. `small` means every edit step gives the exact old and new text; anything else is written for a `large` model.
+* **Anchors** are path and symbol, and an edit quotes the old text the executor searches for; a line number is a hint at the base revision.
+* **Verify** checks behavior, not the implementation, and runs on the uncommitted tree (`pnpm --filter <pkg> exec vitest run <file>`, `go test ./internal/<pkg>/... -run <Name>`). It names tests rather than counting them. CI on `master` belongs to the acceptance criteria, not to Verify.
+* **Size:** at most 1,500 characters outside code blocks (the issue hook rejects a longer one and a full brief without every field), about 5 files and 200 changed lines, one issue per branch; otherwise split.
+* **Check before filing:** every anchor exists at the base revision, the step-1 test fails as stated, the Keep working search was run there, and no acceptance criterion needs a Do not touch path.
+* **Conflicts are stops, not choices.** When the brief, an acceptance criterion, Verify, a delegating prompt or the repository rules disagree, or the only way to green is to change a protected test or special-case a test's input, the executor stops and reports the conflict.
+* **Standard stop conditions:** a branch for the issue already exists (`git ls-remote --heads origin | grep -E '/(issue-)?<n>-'`) and the issue does not send a new round to it; an anchor is missing; the failing test already passes; the fix needs an unlisted file, dependency or migration; a Verify command fails for an unexplained reason, or still fails after three different fixes; the body differs from the one the executor started from (compare `gh issue view <n> --json body -q .body | sha256sum`; `updatedAt` also moves on every comment). The executor then reports what it found and stops.
+* **Report:** starts with `STATUS: DONE` or `STATUS: BLOCKED`, then `Executor: <model>`, commands with results and the diff stat. A BLOCKED report names the blocker and what was tried, and is also posted on the issue as a `## Close-out status — not complete` comment, so the next writer sees where the brief failed.
+
+## Checking an executor's result
+
+Whoever merges a brief-executed branch into `dev` checks it; the executor's report is a claim.
+
+* Run the Verify commands yourself on the branch.
+* `git diff --stat origin/dev...<branch>`: an existing test, fixture or CI file changed without being named in the Steps is a finding.
+* A reviewer that sees the issue and the diff, not the executor's report, walks every acceptance criterion and Keep working line. Code comments that call the change correct are not evidence. Findings go back as a new round on the same branch, recorded in the issue.
 
 ## Updating
 
@@ -91,7 +99,7 @@ Two one-line forms replace the whole brief: `not ready: <question>` (no executor
 
 ## Working on an issue
 
-* No branch for it exists and no handoff is newer than the last completion or status comment. In an older worktree, read the rules from `git show origin/dev:docs/development/issue-writing.md`.
+* No branch for it exists (unless the issue sends a new round to it) and no handoff is newer than the last completion or status comment. In an older worktree, read the rules from `git show origin/dev:docs/development/issue-writing.md`.
 * Reproduce on `origin/dev`. If it no longer reproduces, comment what was run on which revision and change nothing.
 * Branch `fix/<n>-<slug>` (or `feature/`, `chore/`); follow the brief; write the failing test first.
 * Commits say `Refs #<n>`, never `Fixes`, `Closes` or `Resolves`: GitHub would close the issue on reaching `master`, before CI passes.

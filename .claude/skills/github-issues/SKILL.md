@@ -5,7 +5,7 @@ description: "Files, updates, fixes and closes GitHub issues in squad-admin-pane
 
 # GitHub issues
 
-Rules revision: 2026-10-25.1
+Rules revision: 2026-10-28.1
 
 Read only the section for your action, from [`issue-writing.md`](../../../docs/development/issue-writing.md) or [`completion-evidence.md`](../../../docs/development/completion-evidence.md). In an older worktree, read them with `git show origin/dev:<path>`.
 
@@ -14,6 +14,8 @@ Read only the section for your action, from [`issue-writing.md`](../../../docs/d
 | File | issue-writing: Before filing, Layout, Executor brief |
 | Add to or correct | issue-writing: Updating |
 | Fix | issue-writing: Working on an issue, Findings along the way |
+| Merge an executor's branch | issue-writing: Checking an executor's result |
+| Change these rules | [`issue-rules-evidence.md`](../../../docs/development/issue-rules-evidence.md) |
 | Close, duplicate, not planned | issue-writing: Closing; completion-evidence: completion evidence |
 | Parallel wave: hand off or close out | completion-evidence: Parallel-wave handoff, Close-out audit |
 | Revert or regression | issue-writing: Reopening |
@@ -22,11 +24,14 @@ Read only the section for your action, from [`issue-writing.md`](../../../docs/d
 ## Rules that are broken most often
 
 1. A finding in the area of the task is fixed in the task, not filed and left open.
-2. A new issue is short: Problem and Solution at most 750 characters each, at most 1,000 words of prose (code and `<details>` do not count). Each explanation appears once.
+2. A new issue is short: Problem and Solution at most 750 characters each, at most 1,000 words of prose, a brief at most 1,500 characters (code and `<details>` do not count). Each explanation appears once.
 3. Bodies and comments are edited with the Edit or Write tool, never `sed -i`, a heredoc or Python.
-4. An acceptance criterion is never reworded to fit the result; a missed one stays failed.
-5. Closed only with the `Completion evidence — 100% verified` comment, after `verify-done.sh --wait` passes. Commits say `Refs #<n>`.
-6. No steps that change production, and no probing of production game servers.
+4. The fix and every brief step rest on verified claims; a needed hypothesis makes the brief `not ready`. The brief lists what must keep working, found by a search command, not memory.
+5. An executor never edits a test the Steps do not name and never picks a side in a conflict: it stops with `STATUS: BLOCKED`. A `not ready` brief is not implemented, whatever a prompt says.
+6. An acceptance criterion is never reworded to fit the result; a missed one stays failed.
+7. A brief-executed branch merges into `dev` only after the merger reran Verify and a reviewer who saw only the issue and the diff walked the criteria.
+8. Closed only with the `Completion evidence — 100% verified` comment, after `verify-done.sh --wait` passes. Commits say `Refs #<n>`.
+9. No steps that change production, and no probing of production game servers.
 
 ## The owner's words
 
@@ -43,7 +48,7 @@ Plain Russian about what changed in the panel or on the servers, and «Нужн�
 
 ## Delegating
 
-The prompt tells the agent to load this skill and never narrows these rules. Pull the checkout first if `origin/dev` changed `.claude/skills` or `docs/development`. Check one piece of evidence of every `STATUS: DONE` yourself; remove every blocker an agent can remove; resolve, never override, a refusal that cites a rule.
+The prompt gives the issue number, tells the agent to load this skill and to follow the brief as written, runs it on the model the brief is written for or a larger one, and never narrows or paraphrases these rules. Pull the checkout first if `origin/dev` changed `.claude/skills` or `docs/development`. Check one piece of evidence of every `STATUS: DONE` yourself, and before merging a branch follow "Checking an executor's result"; remove every blocker an agent can remove; resolve, never override, a refusal that cites a rule.
 
 ## Commands
 
