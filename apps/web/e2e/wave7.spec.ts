@@ -14,12 +14,6 @@ test.describe('wave-7 pages (Owner)', () => {
       timeout: 12_000,
     });
   });
-  test('/settings/role-expiry renders (#252)', async ({ ownerPage }) => {
-    await ownerPage.goto('/settings/role-expiry');
-    await expect(ownerPage.locator('body')).toContainText(/напоминан|сроки ролей/i, {
-      timeout: 12_000,
-    });
-  });
   test('player card has chat tab (CHATLOG-4)', async ({ ownerPage }) => {
     const sid = `7656119${Math.floor(4_000_000_000 + Math.random() * 700_000_000)}`;
     runSql(

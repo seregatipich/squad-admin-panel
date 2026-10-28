@@ -5,7 +5,6 @@ import { redirect } from 'next/navigation';
 import { LocalTime } from '@/components/LocalTime';
 import { RoleColorDot } from '@/components/RoleColorDot';
 import {
-  Badge,
   Button,
   ButtonLink,
   Card,
@@ -25,11 +24,7 @@ import {
 import { apiFetch, apiFetchWithMeta } from '@/lib/api';
 import { requireSession, SESSION_COOKIE } from '@/lib/dal';
 import { pageTitle } from '@/lib/page-title';
-import {
-  DEFAULT_VIP_EXPIRY_WINDOWS_DAYS,
-  formatVipExpiry,
-  isRoleExpirySoon,
-} from '@/lib/role-expiry';
+import { formatVipExpiry } from '@/lib/role-expiry';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,9 +57,6 @@ function totalFromHeaders(headers: Headers, fallback: number): number {
   const total = Number(header);
   return Number.isInteger(total) && total >= 0 ? total : fallback;
 }
-
-/** Largest `within_days` the API accepts. */
-const EXPIRING_SOON_MAX_DAYS = 365;
 
 interface VipsPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -99,29 +91,9 @@ export default async function VipsPage({ searchParams }: VipsPageProps) {
 
   const expiringSoon = params.expiring_soon === 'true';
 
-  // Reminder windows drive the «истекает» badge (server-side default when the settings endpoint is unavailable); read first so the
-  // «Истекают скоро» filter uses the same window.
-  const roleExpirySettings = await apiFetch<{ windows_days?: number[] }>(
-    '/api/v1/settings/role-expiry',
-    { cookie },
-  ).catch(() => null);
-  const configuredWindows = roleExpirySettings?.windows_days;
-  const expiryWindows = Array.isArray(configuredWindows)
-    ? configuredWindows
-    : DEFAULT_VIP_EXPIRY_WINDOWS_DAYS;
-
   const query = new URLSearchParams();
   if (params.role_id) query.set('role_id', params.role_id);
-  if (expiringSoon) {
-    query.set('expiring_soon', 'true');
-    const widestWindowDays = Math.max(...(expiryWindows.length > 0 ? expiryWindows : [0]));
-    if (widestWindowDays >= 1) {
-      query.set(
-        'within_days',
-        String(Math.min(Math.ceil(widestWindowDays), EXPIRING_SOON_MAX_DAYS)),
-      );
-    }
-  }
+  if (expiringSoon) query.set('expiring_soon', 'true');
   const qs = query.toString();
 
   const [assignmentsResult, rolesResult] = await Promise.allSettled([
@@ -236,13 +208,6 @@ export default async function VipsPage({ searchParams }: VipsPageProps) {
                     </Td>
                     <Td className="whitespace-nowrap text-ink-2">
                       {formatVipExpiry(r.role_expires_at)}
-                      {isRoleExpirySoon(r.role_expires_at, expiryWindows) ? (
-                        <span className="ml-2">
-                          <Badge tone="warn" size="sm">
-                            истекает
-                          </Badge>
-                        </span>
-                      ) : null}
                     </Td>
                     <Td className="text-ink-3">
                       {r.role_comment ? (

@@ -298,12 +298,6 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
             permission: 'role:edit',
           },
           {
-            href: '/settings/role-expiry',
-            labelKey: 'nav.roleExpiry',
-            hintKey: 'nav.hint.roleExpiry',
-            permission: 'user:manage_roles',
-          },
-          {
             href: '/settings/message-templates',
             labelKey: 'nav.messageTemplates',
             hintKey: 'nav.hint.messageTemplates',
