@@ -4,10 +4,7 @@ import type { LiveEvent } from '@squad/shared-types';
 import fp from 'fastify-plugin';
 import { z } from 'zod';
 
-export type {
-  LiveEvent,
-  ReportLiveView,
-} from '@squad/shared-types';
+export type { LiveEvent } from '@squad/shared-types';
 
 export interface LiveBus {
   publish(event: LiveEvent): void;

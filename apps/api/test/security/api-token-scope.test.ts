@@ -294,9 +294,6 @@ function panelReadsByScope(): Array<{ url: () => string; scope: string; allowed:
       () => `/api/v1/players/${missing()}/steam-friend-check?other=${missing()}`,
     ],
     ['player:view', 200, () => '/api/v1/players/search?q=scope-probe'],
-    ['player:view', 200, () => '/api/v1/reports'],
-    ['player:view', 404, () => `/api/v1/reports/${missing()}`],
-    ['player:view', 404, () => `/api/v1/reports/${missing()}/actions`],
     ['player:view', 200, () => '/api/v1/suspects'],
     // events:view — game data journals and statistics
     ['events:view', 200, () => '/api/v1/matches'],
@@ -401,7 +398,6 @@ const SCOPE_GATED_WRITES: Array<{
     scope: 'player:view',
     clears: 400,
   },
-  { method: 'POST', url: () => '/api/v1/reports', scope: 'player:view', clears: 400 },
   { method: 'POST', url: () => '/api/v1/media/link', scope: 'player:view', clears: 400 },
   { method: 'POST', url: () => '/api/v1/media/upload-tokens', scope: 'player:view', clears: 201 },
 ];

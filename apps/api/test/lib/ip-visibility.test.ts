@@ -43,7 +43,6 @@ const ID_PAYLOADS: ReadonlyArray<{ type: string; payload: unknown; redacted: unk
       reason: 'r',
       duration: null,
       actor_name: 'Mod',
-      report_id: null,
     },
     redacted: {
       moderation_action_id: 'a',
@@ -55,7 +54,6 @@ const ID_PAYLOADS: ReadonlyArray<{ type: string; payload: unknown; redacted: unk
       reason: 'r',
       duration: null,
       actor_name: 'Mod',
-      report_id: null,
     },
   },
   {
