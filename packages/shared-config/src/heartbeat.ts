@@ -26,7 +26,6 @@ export const MONITORED_WORKERS = [
   'audit-archiver',
   'automation',
   'ban-sync',
-  'clan-guard',
   'clan-priority-expirer',
   'config-sync',
   'diag-flush',

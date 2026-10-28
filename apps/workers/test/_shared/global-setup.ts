@@ -6,7 +6,7 @@ import { setupPackageTemplateDatabase } from '../../../../packages/db/test/helpe
 
 /**
  * Migrates one template database per run and project, named after the project
- * (`clan-guard` becomes `clan_guard`); each worker slot gets a clone of it. Without
+ * (`ban-sync` becomes `ban_sync`); each worker slot gets a clone of it. Without
  * a database URL it provides no template, and the suites gate themselves with
  * `describeIfDb`: skipped locally, a hard failure under `CI`.
  */
