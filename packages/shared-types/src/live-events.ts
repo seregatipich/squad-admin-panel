@@ -205,16 +205,6 @@ export type LiveEvent =
       };
     }
   | {
-      type: 'report.created';
-      ts: string;
-      data: { report: ReportLiveView };
-    }
-  | {
-      type: 'report.updated';
-      ts: string;
-      data: { report: ReportLiveView };
-    }
-  | {
       type: 'server.map.changed';
       ts: string;
       data: { server_id: string; action: string; layer: string | null };
@@ -256,19 +246,3 @@ export type LiveEvent =
       ts: string;
       data: Record<string, unknown>;
     };
-
-export interface ReportLiveView {
-  id: string;
-  server_id: string;
-  reporter_player_id: string | null;
-  target_player_id: string | null;
-  target_raw: string | null;
-  body: string;
-  source: 'ingame' | 'ui';
-  status: 'pending' | 'in_review' | 'resolved' | 'rejected';
-  handler_player_id: string | null;
-  resolution_note: string | null;
-  created_at: string;
-  claimed_at: string | null;
-  resolved_at: string | null;
-}
