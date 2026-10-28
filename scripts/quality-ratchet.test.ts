@@ -272,6 +272,40 @@ describe('comparisons', () => {
     assert.deepEqual(complexityRegressions(base, lowered, changed), []);
   });
 
+  it('matches a named function whose signature line changed to its base score', () => {
+    const base = [
+      {
+        key: 'a.ts::async function teardown(ctx: Ctx, id: string): Promise<R> {',
+        file: 'a.ts',
+        score: 60,
+      },
+      { key: 'a.ts::async (req, reply) => {', file: 'a.ts', score: 20 },
+    ];
+    const edited = [
+      { key: 'a.ts::async function teardown(', file: 'a.ts', score: 60 },
+      { key: 'a.ts::async (req, reply) => {#2', file: 'a.ts', score: 18 },
+    ];
+    assert.deepEqual(complexityRegressions(base, edited, changed), [
+      'new function above 15: a.ts::async (req, reply) => {#2 (18)',
+    ]);
+    const risen = [{ key: 'a.ts::async function teardown(', file: 'a.ts', score: 61 }];
+    assert.deepEqual(complexityRegressions(base, risen, changed), [
+      'complexity rose: a.ts::async function teardown( (60 -> 61)',
+    ]);
+    const twice = [
+      { key: 'a.ts::function g(x: number) {', file: 'a.ts', score: 20 },
+      { key: 'a.ts::function g(y: string) {', file: 'a.ts', score: 20 },
+    ];
+    assert.deepEqual(
+      complexityRegressions(
+        twice,
+        [{ key: 'a.ts::function g(', file: 'a.ts', score: 20 }],
+        changed,
+      ),
+      ['new function above 15: a.ts::function g( (20)'],
+    );
+  });
+
   it('ignores duplicated blocks that existed at base or touch no changed file', () => {
     const old = { key: 'a.ts | c.ts | 1', files: ['a.ts', 'c.ts'] as [string, string], lines: 12 };
     const fresh = {
