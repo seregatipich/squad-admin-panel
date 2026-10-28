@@ -343,14 +343,31 @@
         "files": 3
       },
       "sources": ["#159"],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "ddf013d06",
+        "ci_run": "40721999044",
+        "verify": {
+          "taskId": "H03",
+          "base": "41a45cf0d",
+          "head": "ddf013d06",
+          "passed": true,
+          "gates": [
+            {
+              "id": 0,
+              "name": "orchestrator check before verify-task existed on dev",
+              "status": "pass",
+              "output": "27/27 verify-task tests re-run by the orchestrator, also with GIT_DIR exported; used on T04, T01.1, T14.1 pilot branches; master ci 40721999044 green; stand deploy green"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -384,14 +401,31 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "ddf013d06",
+        "ci_run": "40721999044",
+        "verify": {
+          "taskId": "H03.1",
+          "base": "41a45cf0d",
+          "head": "ddf013d06",
+          "passed": true,
+          "gates": [
+            {
+              "id": 0,
+              "name": "orchestrator check before verify-task existed on dev",
+              "status": "pass",
+              "output": "27/27 verify-task tests re-run by the orchestrator, also with GIT_DIR exported; used on T04, T01.1, T14.1 pilot branches; master ci 40721999044 green; stand deploy green"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -423,14 +457,31 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "ddf013d06",
+        "ci_run": "40721999044",
+        "verify": {
+          "taskId": "H03.2",
+          "base": "41a45cf0d",
+          "head": "ddf013d06",
+          "passed": true,
+          "gates": [
+            {
+              "id": 0,
+              "name": "orchestrator check before verify-task existed on dev",
+              "status": "pass",
+              "output": "27/27 verify-task tests re-run by the orchestrator, also with GIT_DIR exported; used on T04, T01.1, T14.1 pilot branches; master ci 40721999044 green; stand deploy green"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -462,14 +513,31 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "ddf013d06",
+        "ci_run": "40721999044",
+        "verify": {
+          "taskId": "H03.3",
+          "base": "41a45cf0d",
+          "head": "ddf013d06",
+          "passed": true,
+          "gates": [
+            {
+              "id": 0,
+              "name": "orchestrator check before verify-task existed on dev",
+              "status": "pass",
+              "output": "27/27 verify-task tests re-run by the orchestrator, also with GIT_DIR exported; used on T04, T01.1, T14.1 pilot branches; master ci 40721999044 green; stand deploy green"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -501,14 +569,31 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "ddf013d06",
+        "ci_run": "40721999044",
+        "verify": {
+          "taskId": "H03.4",
+          "base": "41a45cf0d",
+          "head": "ddf013d06",
+          "passed": true,
+          "gates": [
+            {
+              "id": 0,
+              "name": "orchestrator check before verify-task existed on dev",
+              "status": "pass",
+              "output": "27/27 verify-task tests re-run by the orchestrator, also with GIT_DIR exported; used on T04, T01.1, T14.1 pilot branches; master ci 40721999044 green; stand deploy green"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -835,16 +920,18 @@
         "apps/workers/src/clan-guard/**",
         "apps/workers/test/clan-guard/**",
         "apps/workers/vitest.config.ts",
-        "apps/workers/package.json",
-        "infrastructure/docker/**",
-        "packages/shared-config/src/**",
-        "packages/shared-config/test/**"
+        "apps/workers/test/_shared/global-setup.ts",
+        "infrastructure/docker/compose.base.yml",
+        "infrastructure/docker/compose.yml",
+        "infrastructure/docker/compose.stand.yml",
+        "packages/shared-config/src/heartbeat.ts",
+        "scripts/infra.test.ts",
+        "apps/workers/src/rcon/commands.ts"
       ],
       "protected_exceptions": [
-        "apps/**/test/**",
-        "apps/**/*.test.ts",
-        "apps/**/*.test.tsx",
-        "packages/**/test/**"
+        "apps/workers/test/clan-guard/**",
+        "apps/workers/test/_shared/global-setup.ts",
+        "scripts/infra.test.ts"
       ],
       "diff_budget": {
         "lines": 50,
@@ -862,7 +949,11 @@
         "commands": [],
         "outputs": []
       },
-      "notes": ["pilot subtask of H08 (removal class)"]
+      "notes": [
+        "pilot subtask of H08 (removal class)",
+        "allowed_paths and protected_exceptions refined by the orchestrator from the pilot brief, 2026-10-28",
+        "brief defect fixed by the orchestrator: a stale comment in rcon/commands.ts listed clan-guard; comment-only change added to allowed_paths"
+      ]
     },
     {
       "id": "T01.2",
@@ -1575,12 +1666,10 @@
         "effort": "low"
       },
       "allowed_paths": [
-        "packages/shared-config/src/cron5*.ts",
-        "packages/shared-config/test/**",
-        "apps/workers/src/scheduler/**",
-        "apps/workers/test/scheduler/**"
+        "packages/shared-types/src/cron5.ts",
+        "packages/shared-types/test/cron5.test.ts"
       ],
-      "protected_exceptions": [],
+      "protected_exceptions": ["packages/shared-types/test/cron5.test.ts"],
       "diff_budget": {
         "lines": 50,
         "files": 3
@@ -1598,7 +1687,8 @@
         "outputs": []
       },
       "notes": [
-        "pilot subtask of H08 (bug-fix class); allowed_paths: the planner resolves where cron5.ts lives"
+        "pilot subtask of H08 (bug-fix class); allowed_paths: the planner resolves where cron5.ts lives",
+        "allowed_paths and protected_exceptions refined by the orchestrator from the pilot brief, 2026-10-28"
       ]
     },
     {
@@ -2397,12 +2487,7 @@
         "model": "sonnet-5.5",
         "effort": "low"
       },
-      "allowed_paths": [
-        "apps/api/src/**",
-        "apps/api/test/**",
-        "packages/db/src/**",
-        "packages/db/test/**"
-      ],
+      "allowed_paths": ["apps/api/src/lib/audit.ts", "packages/db/src/audit-append.ts"],
       "protected_exceptions": [],
       "diff_budget": {
         "lines": 50,
@@ -2420,7 +2505,10 @@
         "commands": [],
         "outputs": []
       },
-      "notes": ["pilot subtask of H08 (refactor class)"]
+      "notes": [
+        "pilot subtask of H08 (refactor class)",
+        "allowed_paths and protected_exceptions refined by the orchestrator from the pilot brief, 2026-10-28"
+      ]
     },
     {
       "id": "T14.4",
@@ -4877,5 +4965,14 @@
       "notes": ["plan reason: R15"]
     }
   ],
-  "discoveries": []
+  "discoveries": [
+    {
+      "id": "D-001",
+      "severity": "medium",
+      "where": "scripts/remediation/gates/diff-coverage.ts",
+      "text": "D-004: verify-task gate 9 runs DB-backed api/workers tests without provisioning a database (the pre-push checklist provisions one); it must provision a capped throwaway Postgres/Redis like scripts/pre-push-checklist.sh provision_db, so gate 9 works for every package",
+      "date": "2026-10-28",
+      "status": "open"
+    }
+  ]
 }
