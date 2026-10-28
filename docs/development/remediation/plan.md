@@ -252,7 +252,7 @@ Each milestone lists: **Result** (what is true after it), **Subtasks** (each bec
 - T06.4 (A-API-5d): `lib/server-configs/write.ts` no longer holds a transaction or advisory lock across bridge `fileRead`/`fileAtomicWrite`: claim, IO, then a short transaction that records the version; a DB failure after a successful write is reconciled by the existing drift snapshot path. Acceptance: the same idle-timeout regression test pattern for a slow bridge write.
 
 **T10. Moderation permissions use `mod:*` keys everywhere (#292).** Risk high (RBAC escalation trigger).
-- Result: one `requiredModerationPermission(actionType, banLength, subject)` in `lib/moderation-enforce.ts` used by the single-player, bulk and external-ban routes; a `mod:ban_temp` token cannot ban permanently through any route; one `upsertRule` for nick and IP rules.
+- Result: one `requiredModerationPermission(actionType, banLength, subject)` in `lib/moderation-permission.ts` used by the single-player, bulk and external-ban routes; a `mod:ban_temp` token cannot ban permanently through any route, and a nick or IP rule ban (it never expires) needs `mod:ban_perm`; one `upsertRule` for nick and IP rules.
 - Acceptance: regression test (permanent ban with a `mod:ban_temp` token through the single-player route) fails on base and passes after; the same matrix test covers single, bulk and external routes; #292 closed.
 
 **T07. Durable log cursor for container servers; gap detection for the SSH tail.** Risk medium. Bridge deploy by hand.
