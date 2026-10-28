@@ -35,7 +35,7 @@ import type { ParsedChat } from '../parser/chat.js';
  * Minimal redis surface for an RCON command: enqueue it onto worker-rcon's stream (`xadd`) and
  * read the stored result (`get`).
  */
-export interface RconEnqueue {
+interface RconEnqueue {
   xadd(key: string, ...args: (string | number)[]): Promise<unknown>;
   get(key: string): Promise<string | null>;
 }
