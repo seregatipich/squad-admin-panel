@@ -1,7 +1,11 @@
 import {
   MEDIA_TIMECODE_MAX_OFFSET_SECONDS,
   MEDIA_TIMECODE_NOTE_MAX_LENGTH,
+  type MediaTimecodeResponse,
 } from '@squad/shared-types';
+
+/** One timecode as `GET /api/v1/media/:id/timecodes` and the player media listing return it. */
+export type MediaTimecode = MediaTimecodeResponse;
 
 /** A timecode not stored yet: what the add/edit form and the public upload page hold. */
 export interface TimecodeDraft {
