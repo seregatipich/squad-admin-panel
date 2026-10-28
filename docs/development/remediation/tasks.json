@@ -5568,7 +5568,8 @@
         "docs/components/workers/event-partition/configuration.md",
         "docs/operations/environment-variables.md",
         "docs/operations/data-retention.md",
-        "docs/operations/migrations.md"
+        "docs/operations/migrations.md",
+        ".env.example"
       ],
       "protected_exceptions": [
         "packages/db/test/**",
@@ -5594,6 +5595,48 @@
       "notes": [
         "plan reason: T03.3 schema part plus the reports tables, moderation_actions.report_id and roles.can_handle_reports in one migration"
       ]
+    },
+    {
+      "id": "T03.10",
+      "title": "Leftover report mentions in docs and comments; dead evidence video component",
+      "stage": "B",
+      "parent": "T03",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "docs/components/chat-ingest/README.md",
+        "docs/components/workers/log-ingest/flows.md",
+        "docs/components/workers/log-ingest/README.md",
+        "docs/components/workers/log-ingest/testing.md",
+        "docs/components/workers/log-ingest/api.md",
+        "docs/components/web/flows.md",
+        "apps/workers/src/log-ingest/index.ts",
+        "packages/shared-types/src/rcon-commands.ts",
+        "apps/web/src/components/VideoWithTimecodes.tsx",
+        "apps/web/src/components/VideoWithTimecodes.test.tsx"
+      ],
+      "protected_exceptions": ["apps/web/src/components/VideoWithTimecodes.test.tsx"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: T03.7 review found remaining mentions (section 7.1)"]
     },
     {
       "id": "T03.7",
@@ -9251,6 +9294,14 @@
       "severity": "medium",
       "where": "apps/api/test/integration/audit-declarative-routes.test.ts",
       "text": "the snapshot case (retargeted to PUT /settings/banlist-publication in T01.2) takes rows[0] of the action after a mark, but the rowsSince sentinel writes the same action and, when the audit hooks commit out of request order under load, can hold the lower id (failed under vitest related on T03.3 verify; API test files use isolated schemas, so no cross-file writer is involved). Fix: the case uses a mark type it creates and filters rows by target id",
+      "date": "2026-10-28",
+      "status": "open"
+    },
+    {
+      "id": "D-008",
+      "severity": "medium",
+      "where": "apps/api/src/routes/media*.ts, apps/web",
+      "text": "after the reports removal no web page renders stored media or issues upload links (the evidence video card and the request-upload flow lived in the reports UI); the media API (upload tokens, links to player/moderation_action/match, stream, timecodes) and the public upload page remain. Needs a decision: expose media on the player/match pages or retire the media module",
       "date": "2026-10-28",
       "status": "open"
     }
