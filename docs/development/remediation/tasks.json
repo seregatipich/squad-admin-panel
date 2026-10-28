@@ -2219,13 +2219,13 @@
       ],
       "protected_exceptions": ["scripts/remediation/**", "scripts/remediation-verify-task.test.ts"],
       "diff_budget": {
-        "lines": 50,
-        "files": 3
+        "lines": 70,
+        "files": 6
       },
       "sources": [],
-      "status": "todo",
+      "status": "verifying",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
@@ -2234,7 +2234,10 @@
         "commands": [],
         "outputs": []
       },
-      "notes": ["plan reason: fixes discoveries D-015 and D-016 (section 7.1)"]
+      "notes": [
+        "plan reason: fixes discoveries D-015 and D-016 (section 7.1)",
+        "budget: one shared unfinished-run check used by gates 4, 5 and 9, plus verify-task owning its container pair and the DB script comment: six small harness files"
+      ]
     },
     {
       "id": "T01",
