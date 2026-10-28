@@ -151,12 +151,23 @@ const HEAD_FILES: Record<string, string> = {
   'apps/api/src/long.ts': numberedLines(420),
 };
 
+// Git exports GIT_DIR and friends to hook processes (pre-push runs this suite); fixture commands
+// that inherit them would write into the repository being pushed.
+const cleanEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')),
+);
+
 function git(cwd: string, args: string[]): string {
-  return execFileSync('git', args, { cwd, encoding: 'utf8' });
+  return execFileSync('git', args, { cwd, encoding: 'utf8', env: cleanEnv });
 }
 
 function runRatchet(cwd: string, args: string[]) {
-  return spawnSync(TSX, [SCRIPT, ...args], { cwd, encoding: 'utf8', timeout: 180_000 });
+  return spawnSync(TSX, [SCRIPT, ...args], {
+    cwd,
+    encoding: 'utf8',
+    env: cleanEnv,
+    timeout: 180_000,
+  });
 }
 
 describe('ratchet.ts --changed on a fixture repository', () => {
