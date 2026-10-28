@@ -141,14 +141,10 @@ export function keepDiskManagedSegment(
  * `config_versions` row and persists the bytes via `bridge.fileAtomicWrite`, then best-effort
  * pushes the change live via `AdminReloadServerConfig`.
  *
- * Existence check, tip read, disk write and history insert run under a session-level advisory lock
- * on a reserved connection ({@link withConfigWriteLock}), per (server, file); `Admins.cfg` uses the
- * server-wide fence it shares with config-sync delivery. The lock excludes the transaction-level
- * holders of the same key, and no transaction is open while the bridge is called, so a slow bridge
- * cannot trip `idle_in_transaction_session_timeout`. The disk write precedes the history insert, so
- * a failed write leaves no row; a failed insert after a successful write leaves unrecorded disk
- * bytes, which the next write records through {@link snapshotUnrecordedDisk}. The reload runs
- * after the lock is released.
+ * Existence check, tip read, disk write and history insert run under {@link withConfigWriteLock},
+ * not in a transaction, so a slow bridge cannot trip `idle_in_transaction_session_timeout`. The disk
+ * write precedes the insert: a failed write leaves no row, a failed insert leaves disk bytes the
+ * next write records through {@link snapshotUnrecordedDisk}. The reload runs after the lock.
  *
  * When the content matches the DB tip no history row is inserted, but a drifted file (or
  * `opts.force`) is re-applied and the server reloaded, so a revert-to-tip repairs drift. Such a
@@ -202,10 +198,10 @@ export async function writeVersion(
   }
   const lockName =
     name === 'Admins.cfg' ? adminsCfgLockName(serverId) : configFileLockName(serverId, name);
-  const { response, wroteDisk } = await withConfigWriteLock(app.db, lockName, () =>
+  const persist = (lockedDb: Pick<DatabaseClient, 'select' | 'insert'>) =>
     persistVersion(
       app,
-      app.db,
+      lockedDb,
       serverId,
       name,
       diskContent,
@@ -213,8 +209,8 @@ export async function writeVersion(
       authorPlayerId,
       authorIp,
       opts,
-    ),
-  );
+    );
+  const { response, wroteDisk } = await withConfigWriteLock(app.db, lockName, persist);
   if (!wroteDisk) return response;
 
   // Only hot-reload files (Admins/RemoteAdminListHosts) are pushed live; `rotation` files (including
