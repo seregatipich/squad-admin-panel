@@ -1128,6 +1128,13 @@
       "when": 1793208313093,
       "tag": "0175_retire_clan_tag_protection",
       "breakpoints": true
+    },
+    {
+      "idx": 161,
+      "version": "7",
+      "when": 1793211439226,
+      "tag": "0176_retire_role_expiry_reminders",
+      "breakpoints": true
     }
   ]
 }

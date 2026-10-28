@@ -9,8 +9,8 @@ export const COPLAY_DEFAULT_MIN_OVERLAP_SECONDS = 36_000;
 /**
  * Singleton settings row holding the two noise-floor thresholds applied when serving the co-play
  * graph: a pair is only returned when its rolling-window `shared_session_count >=
- * minSharedSessions` AND `overlap_seconds >= minOverlapSeconds`. Mirrors the `role_expiry_settings` /
- * `geoip_settings` singleton pattern.
+ * minSharedSessions` AND `overlap_seconds >= minOverlapSeconds`. Mirrors the `geoip_settings`
+ * singleton pattern.
  */
 export const coplaySettings = pgTable(
   'coplay_settings',
