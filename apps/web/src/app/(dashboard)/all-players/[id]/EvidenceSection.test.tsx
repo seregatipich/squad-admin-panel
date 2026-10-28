@@ -352,11 +352,11 @@ describe('EvidenceSection', () => {
       listOnly({
         items: [
           {
-            link: { ...EVIDENCE_RESPONSE.items[0].link, id: 'link-3' },
+            link: { ...ANONYMOUS_EVIDENCE_RESPONSE.items[0]?.link, id: 'link-3' },
             media: { ...externalMedia, id: 'media-3', external_url: 'https://example.com/proof' },
           },
           {
-            link: { ...EVIDENCE_RESPONSE.items[0].link, id: 'link-4' },
+            link: { ...ANONYMOUS_EVIDENCE_RESPONSE.items[0]?.link, id: 'link-4' },
             media: {
               ...externalMedia,
               id: 'media-4',
