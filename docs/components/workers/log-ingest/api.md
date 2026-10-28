@@ -54,9 +54,9 @@ Each firing goes through `src/alerts/sink.ts` (no transport configured in any de
 
 ## Chat reactions from RCON (`rcon:chat:{serverId}`)
 
-Squad does not log in-game chat; worker-rcon receives it over RCON and XADDs each parsed line to `rcon:chat:{serverId}` (`MAXLEN ~ 2000`, field `entry`, JSON `{ v: 1, ts, channel, eos_id, steam_id64, player_name, message }`, schema `rconChatEntrySchema` in `@squad/shared-types`). `src/chat/rcon-chat.ts` reads these with group `log-ingest-rcon-chat:v1` and runs the same handlers as the log tail's `onChat` / `onReport` (`!stats` / `!rules` / `!report` answers, `chat_keyword` automations, `!report` records).
+Squad does not log in-game chat; worker-rcon receives it over RCON and XADDs each parsed line to `rcon:chat:{serverId}` (`MAXLEN ~ 2000`, field `entry`, JSON `{ v: 1, ts, channel, eos_id, steam_id64, player_name, message }`, schema `rconChatEntrySchema` in `@squad/shared-types`). `src/chat/rcon-chat.ts` reads these with group `log-ingest-rcon-chat:v1` and runs the same handler as the log tail's `onChat` (`chat_keyword` automations).
 
-A line arriving through both producers is handled once: `chat:handled:{serverId}:{sender}:{channel}:{sha1(text)}` and `chat:handled-report:{serverId}:{reporter}:{channel}:{sha1(target, text)}` are claimed with `SET NX EX 15` in both paths. A malformed entry is logged and dropped; a handler failure is logged and acked (the command cooldown is already claimed); only a Redis failure leaves the entry pending for the reclaim sweep (30 s idle). Both stream readers (`runStreamConsumer` in `@squad/worker-kit`) use their own Redis connection because `XREADGROUP` blocks.
+A line arriving through both producers is handled once: `chat:handled:{serverId}:{sender}:{channel}:{sha1(text)}` is claimed with `SET NX EX 15` in both paths. A malformed entry is logged and dropped; a handler failure is logged and acked (the command cooldown is already claimed); only a Redis failure leaves the entry pending for the reclaim sweep (30 s idle). Both stream readers (`runStreamConsumer` in `@squad/worker-kit`) use their own Redis connection because `XREADGROUP` blocks.
 
 ## Heartbeat key: `worker:heartbeat:log-ingest`
 
