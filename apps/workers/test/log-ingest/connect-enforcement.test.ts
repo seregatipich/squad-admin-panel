@@ -7,7 +7,6 @@ const handlers = vi.hoisted(() => ({
   bannedIp: vi.fn(),
   externalBan: vi.fn(),
   ledgerBan: vi.fn(),
-  vipWarn: vi.fn(),
 }));
 
 const banObserved = vi.hoisted(() => vi.fn());
@@ -27,9 +26,6 @@ vi.mock('../../src/log-ingest/external-ban/store.js', () => ({
 }));
 vi.mock('../../src/log-ingest/ledger-ban/store.js', () => ({
   handleLedgerBanConnect: handlers.ledgerBan,
-}));
-vi.mock('../../src/log-ingest/vip-expiry/warn.js', () => ({
-  handleVipExpiryWarnConnect: handlers.vipWarn,
 }));
 
 import { enforceOnNewEvent } from '../../src/log-ingest/connect-enforcement.js';
@@ -227,7 +223,6 @@ describe('enforceOnNewEvent', () => {
     );
 
     expect(handlers.externalBan).toHaveBeenCalledTimes(1);
-    expect(handlers.vipWarn).toHaveBeenCalledTimes(1);
   });
 
   it('logs a failing handler without blocking the others', async () => {
@@ -240,6 +235,5 @@ describe('enforceOnNewEvent', () => {
     );
 
     expect(handlers.externalBan).toHaveBeenCalledTimes(1);
-    expect(handlers.vipWarn).toHaveBeenCalledTimes(1);
   });
 });
