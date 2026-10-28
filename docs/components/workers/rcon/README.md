@@ -11,7 +11,7 @@ The dial target is `resolveRconHost(server_credentials.rcon_host)`: `NULL` (pane
 - Refresh the roster (`ListPlayers` + `ListSquads`) every 2 s and server info (`ShowServerInfo` + `ShowNextMap`) every 5 s, both RCON-only; run the full DB-backed poll (player upserts, kit time, sessions, seeding, A2S) every 30 s. Refresh at once after every (re)connect and on a hint from the Redis channel `rcon:refresh` (published by worker-log-ingest on joins, leaves and match boundaries).
 - Consume queued P0 operator commands (`AdminBroadcast`, `AdminEndMatch`, `AdminReloadServerConfig`) while the session is connected.
 - Write `rcon:status:{id}`, `rcon:squads:{id}`, `rcon:command-result:{requestId}`; publish `rcon:status:changed` only when a rendered field or the state changes; publish `rcon.connected`, `rcon.disconnected`, `rcon.players_polled` and squad envelopes to `events:server:{id}` ([api.md](api.md)).
-- Hand every parsed in-game chat line to worker-log-ingest on `rcon:chat:{id}` (chat commands, `chat_keyword` automations, `!report`).
+- Hand every parsed in-game chat line to worker-log-ingest on `rcon:chat:{id}` (`chat_keyword` automations).
 - Emit lifecycle diag events to `diag:queue` via `@squad/diag`.
 - Upsert `players`, `player_name_history`, `player_sessions` ([data-model.md](data-model.md)).
 - Publish `worker:heartbeat:rcon` every 5 s while the reconcile pass and the connected servers' polling loops make progress.

@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-10-28T15:15:36.520Z",
-  "base": "33d6699c601028cb82aed0a6d1e005b17f43f6ce",
+  "generatedAt": "2026-10-28T20:08:48.895Z",
+  "base": "aec1d615db1bf201b92f2197d3bd35255d9866c8",
   "generatedFiles": {
     "apps/web/src/lib/asset-manifest.ts": "icon lists written by scripts/client-assets/gen-manifest.py from the asset plan",
     "packages/shared-config/src/vehicle-blueprints.ts": "table written by scripts/client-assets/vehicle_blueprints.py from the game data export"
@@ -62,14 +62,12 @@
       "apps/web/src/lib/weapon-families.ts:WEAPON_FAMILIES",
       "apps/workers/src/automation/dispatch.ts:DISPATCH_CONSUMER_GROUP",
       "apps/workers/src/ban-sync/adapters/json-generic.ts:parseExpiryTimestamp",
-      "apps/workers/src/clan-guard/tick.ts:SendRconCommandInput",
       "apps/workers/src/config-sync/bans-cfg-observer.ts:BANS_CFG_CHECKPOINT_INTERVAL_MS",
       "apps/workers/src/log-ingest/match/log-lost.ts:DEFAULT_LOG_SILENCE_HOURS",
       "apps/workers/src/log-ingest/match/log-lost.ts:LOG_FEED_GRACE_MS",
       "apps/workers/src/log-ingest/parser/line-families.ts:LINE_FAMILY_WINDOWS",
       "apps/workers/src/rcon/journal-flush.ts:JOURNAL_FLUSH_GROUP",
       "apps/workers/src/rcon/supervisor/server-poller.ts:presenceObservedKey",
-      "apps/workers/src/role-expirer/system-events.ts:SystemAuditEntry",
       "apps/workers/src/scheduler/scheduled-task-tick.ts:EXECUTED_TASK_TYPE",
       "apps/workers/src/steam-refresh/tick.ts:STEAM_REFRESH_TICK_BUDGET_MS",
       "packages/db/src/combat/non-vehicle-pawn-repair.ts:NonVehiclePawnMonth"
@@ -165,7 +163,7 @@
       {
         "key": "apps/api/src/lib/roster.ts::players: entries.map((entry) => {",
         "file": "apps/api/src/lib/roster.ts",
-        "score": 17
+        "score": 16
       },
       {
         "key": "apps/api/src/lib/server-configs/write.ts::async function persistVersion(",
@@ -428,16 +426,6 @@
         "score": 18
       },
       {
-        "key": "apps/api/src/routes/report-actions.ts::async (req, reply) => {",
-        "file": "apps/api/src/routes/report-actions.ts",
-        "score": 96
-      },
-      {
-        "key": "apps/api/src/routes/reports.ts::async (req, reply) => {",
-        "file": "apps/api/src/routes/reports.ts",
-        "score": 37
-      },
-      {
         "key": "apps/api/src/routes/role-members/bulk.ts::async (req, reply) => {",
         "file": "apps/api/src/routes/role-members/bulk.ts",
         "score": 16
@@ -460,12 +448,12 @@
       {
         "key": "apps/api/src/routes/roles.ts::async (req, reply) => {",
         "file": "apps/api/src/routes/roles.ts",
-        "score": 65
+        "score": 62
       },
       {
         "key": "apps/api/src/routes/roles.ts::await app.db.transaction(async (tx) => {",
         "file": "apps/api/src/routes/roles.ts",
-        "score": 67
+        "score": 64
       },
       {
         "key": "apps/api/src/routes/seasons.ts::async (req, reply) => {",
@@ -535,7 +523,7 @@
       {
         "key": "apps/api/src/routes/server-roster.ts::async (req) => {",
         "file": "apps/api/src/routes/server-roster.ts",
-        "score": 32
+        "score": 23
       },
       {
         "key": "apps/api/src/routes/server-scheduled-tasks.ts::async (req, reply) => {",
@@ -550,7 +538,7 @@
       {
         "key": "apps/api/src/routes/server-settings.ts::async (req, reply) => {",
         "file": "apps/api/src/routes/server-settings.ts",
-        "score": 83
+        "score": 80
       },
       {
         "key": "apps/api/src/routes/server-settings.ts::async (req, reply) => {#2",
@@ -735,7 +723,7 @@
       {
         "key": "apps/web/src/app/(dashboard)/clans/[id]/page.tsx::export default function ClanDetailPage({ params }: { params: Promise<{ id: string }> }) {",
         "file": "apps/web/src/app/(dashboard)/clans/[id]/page.tsx",
-        "score": 53
+        "score": 49
       },
       {
         "key": "apps/web/src/app/(dashboard)/clans/[id]/page.tsx::async (cursor: string | null, serverId: string, replace: boolean) => {",
@@ -848,36 +836,6 @@
         "score": 32
       },
       {
-        "key": "apps/web/src/app/(dashboard)/reports/report-card-hooks.ts::async function submit() {",
-        "file": "apps/web/src/app/(dashboard)/reports/report-card-hooks.ts",
-        "score": 16
-      },
-      {
-        "key": "apps/web/src/app/(dashboard)/reports/ReportCard.tsx::export function ReportCard({",
-        "file": "apps/web/src/app/(dashboard)/reports/ReportCard.tsx",
-        "score": 34
-      },
-      {
-        "key": "apps/web/src/app/(dashboard)/reports/ReportsAnalytics.tsx::export function ReportsAnalytics() {",
-        "file": "apps/web/src/app/(dashboard)/reports/ReportsAnalytics.tsx",
-        "score": 25
-      },
-      {
-        "key": "apps/web/src/app/(dashboard)/reports/ReportsAnalytics.tsx::const load = useCallback(async () => {",
-        "file": "apps/web/src/app/(dashboard)/reports/ReportsAnalytics.tsx",
-        "score": 17
-      },
-      {
-        "key": "apps/web/src/app/(dashboard)/reports/ReportsBrowser.tsx::export function ReportsBrowser() {",
-        "file": "apps/web/src/app/(dashboard)/reports/ReportsBrowser.tsx",
-        "score": 25
-      },
-      {
-        "key": "apps/web/src/app/(dashboard)/reports/ReportsBrowser.tsx::{reports.map((report) => {",
-        "file": "apps/web/src/app/(dashboard)/reports/ReportsBrowser.tsx",
-        "score": 21
-      },
-      {
         "key": "apps/web/src/app/(dashboard)/servers/[id]/configs/ConfigEditorView.tsx::export function EditorView(props: {",
         "file": "apps/web/src/app/(dashboard)/servers/[id]/configs/ConfigEditorView.tsx",
         "score": 19
@@ -945,7 +903,7 @@
       {
         "key": "apps/web/src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx::function PlayerCard({",
         "file": "apps/web/src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx",
-        "score": 112
+        "score": 108
       },
       {
         "key": "apps/web/src/app/(dashboard)/servers/[id]/QuickModerationDialog.tsx::export function QuickModerationDialog({",
@@ -970,7 +928,7 @@
       {
         "key": "apps/web/src/app/(dashboard)/servers/[id]/RosterTeams.tsx::function RosterRow({",
         "file": "apps/web/src/app/(dashboard)/servers/[id]/RosterTeams.tsx",
-        "score": 42
+        "score": 37
       },
       {
         "key": "apps/web/src/app/(dashboard)/servers/[id]/schedule/page.tsx::export default function SchedulePage({ params }: { params: Promise<{ id: string }> }) {",
@@ -1020,7 +978,7 @@
       {
         "key": "apps/web/src/app/(dashboard)/servers/[id]/settings/page.tsx::export default function SettingsPage({ params }: { params: Promise<{ id: string }> }) {",
         "file": "apps/web/src/app/(dashboard)/servers/[id]/settings/page.tsx",
-        "score": 26
+        "score": 25
       },
       {
         "key": "apps/web/src/app/(dashboard)/servers/[id]/settings/ResourcesSection.tsx::async function save() {",
@@ -1125,7 +1083,7 @@
       {
         "key": "apps/web/src/app/(dashboard)/settings/groups/page.tsx::async function sendRolePatch(role: RoleRow, patch: Partial<RoleRow>) {",
         "file": "apps/web/src/app/(dashboard)/settings/groups/page.tsx",
-        "score": 43
+        "score": 41
       },
       {
         "key": "apps/web/src/app/(dashboard)/settings/groups/page.tsx::? prev.map((r) => {",
@@ -1235,7 +1193,7 @@
       {
         "key": "apps/web/src/app/(dashboard)/vips/page.tsx::export default async function VipsPage({ searchParams }: VipsPageProps) {",
         "file": "apps/web/src/app/(dashboard)/vips/page.tsx",
-        "score": 32
+        "score": 27
       },
       {
         "key": "apps/web/src/app/(public)/public/whitelist/page.tsx::async function submit(event: React.SubmitEvent<HTMLFormElement>) {",
@@ -1276,11 +1234,6 @@
         "key": "apps/web/src/components/PlayerSearchSelect.tsx::function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {",
         "file": "apps/web/src/components/PlayerSearchSelect.tsx",
         "score": 18
-      },
-      {
-        "key": "apps/web/src/components/TopNav.tsx::{inBar.map((entry) =>",
-        "file": "apps/web/src/components/TopNav.tsx",
-        "score": 17
       },
       {
         "key": "apps/web/src/components/ui/Menu.tsx::const renderEntry = (entry: MenuEntry): ReactNode => {",
@@ -1331,11 +1284,6 @@
         "key": "apps/workers/src/ban-sync/merge.ts::function fieldsDiffer(existing: ExistingBanRow, incoming: ParsedBan): boolean {",
         "file": "apps/workers/src/ban-sync/merge.ts",
         "score": 16
-      },
-      {
-        "key": "apps/workers/src/clan-guard/tick.ts::export async function runClanGuardTick(deps: ClanGuardTickDeps): Promise<ClanGuardTickResult> {",
-        "file": "apps/workers/src/clan-guard/tick.ts",
-        "score": 26
       },
       {
         "key": "apps/workers/src/config-sync/delivery.ts::const outcome = await operations.withServerLock(ctx, entry.serverId, async (lease) => {",
@@ -1406,11 +1354,6 @@
         "key": "apps/workers/src/log-ingest/parser/combat.ts::export function parsePossess(parsed: LogLine): ParsedPossess | null {",
         "file": "apps/workers/src/log-ingest/parser/combat.ts",
         "score": 23
-      },
-      {
-        "key": "apps/workers/src/log-ingest/parser/ingest.ts::ingest(line: string): EventEnvelope[] {",
-        "file": "apps/workers/src/log-ingest/parser/ingest.ts",
-        "score": 18
       },
       {
         "key": "apps/workers/src/log-ingest/parser/ingest.ts::private handleMessage(",
@@ -1501,11 +1444,6 @@
         "key": "apps/workers/src/rcon/supervisor/server-poller.ts::protected async runFullPoll(): Promise<void> {",
         "file": "apps/workers/src/rcon/supervisor/server-poller.ts",
         "score": 48
-      },
-      {
-        "key": "apps/workers/src/role-expirer/reminders.ts::export async function runRoleExpiryReminderTick(",
-        "file": "apps/workers/src/role-expirer/reminders.ts",
-        "score": 27
       },
       {
         "key": "apps/workers/src/scheduler/scheduled-task-tick.ts::export async function runScheduledTaskTick(",
@@ -1603,11 +1541,6 @@
         "score": 19
       },
       {
-        "key": "packages/shared-types/src/cron5.ts::export function cron5Matches(expr: Cron5Expression, date: Date): boolean {",
-        "file": "packages/shared-types/src/cron5.ts",
-        "score": 17
-      },
-      {
         "key": "packages/shared-types/src/cron5.ts::export function findLastCron5Occurrence(expression: string, from: Date, to: Date): Date | null {",
         "file": "packages/shared-types/src/cron5.ts",
         "score": 26
@@ -1654,21 +1587,8 @@
       }
     ],
     "duplication": {
-      "percent": 1.01,
+      "percent": 0.95,
       "blocks": [
-        {
-          "key": "apps/api/src/lib/ban-alt-warning.ts | apps/web/src/app/(dashboard)/reports/report-types.ts | 06bddef3565a7c2c",
-          "files": [
-            "apps/api/src/lib/ban-alt-warning.ts",
-            "apps/web/src/app/(dashboard)/reports/report-types.ts"
-          ],
-          "lines": 17
-        },
-        {
-          "key": "apps/api/src/lib/clans/common.ts | apps/api/src/lib/clans/common.ts | 0eff8f2d3abe2d32",
-          "files": ["apps/api/src/lib/clans/common.ts", "apps/api/src/lib/clans/common.ts"],
-          "lines": 11
-        },
         {
           "key": "apps/api/src/lib/effective-bans.ts | apps/workers/src/config-sync/bans-cfg-observer.ts | cdd5a03b08efefad",
           "files": [
@@ -1690,14 +1610,6 @@
           "files": [
             "apps/api/src/lib/ip-cidr.ts",
             "apps/web/src/app/(dashboard)/settings/alt-detection/helpers.ts"
-          ],
-          "lines": 11
-        },
-        {
-          "key": "apps/api/src/lib/moderation-enforce.ts | apps/workers/src/log-ingest/report/store.ts | bbfb9fd5797277c9",
-          "files": [
-            "apps/api/src/lib/moderation-enforce.ts",
-            "apps/workers/src/log-ingest/report/store.ts"
           ],
           "lines": 11
         },
@@ -1786,14 +1698,6 @@
           "lines": 15
         },
         {
-          "key": "apps/api/src/routes/clans/settings.ts | apps/api/src/routes/clans/settings.ts | 57e43a4b1edde8ce",
-          "files": [
-            "apps/api/src/routes/clans/settings.ts",
-            "apps/api/src/routes/clans/settings.ts"
-          ],
-          "lines": 11
-        },
-        {
           "key": "apps/api/src/routes/clans/settings.ts | apps/api/src/routes/clans/settings.ts | 6c07346f0f890cd2",
           "files": [
             "apps/api/src/routes/clans/settings.ts",
@@ -1856,11 +1760,6 @@
           "lines": 13
         },
         {
-          "key": "apps/api/src/routes/moderation-actions.ts | apps/api/src/routes/reports.ts | de4eed3e71e43907",
-          "files": ["apps/api/src/routes/moderation-actions.ts", "apps/api/src/routes/reports.ts"],
-          "lines": 11
-        },
-        {
           "key": "apps/api/src/routes/player-compare-online.ts | apps/api/src/routes/player-presence.ts | 82932be19d255391",
           "files": [
             "apps/api/src/routes/player-compare-online.ts",
@@ -1906,11 +1805,6 @@
             "apps/api/src/routes/role-members/members.ts"
           ],
           "lines": 20
-        },
-        {
-          "key": "apps/api/src/routes/roles.ts | apps/api/src/routes/roles.ts | 31b06f2cc4e5ef2d",
-          "files": ["apps/api/src/routes/roles.ts", "apps/api/src/routes/roles.ts"],
-          "lines": 12
         },
         {
           "key": "apps/api/src/routes/server-configs/drift.ts | apps/api/src/routes/server-configs/files.ts | 6df922680aa96982",
@@ -2134,28 +2028,12 @@
           "lines": 13
         },
         {
-          "key": "apps/web/src/app/(dashboard)/events/helpers.ts | apps/web/src/app/(dashboard)/reports/helpers.ts | 6bd6045155259ff5",
-          "files": [
-            "apps/web/src/app/(dashboard)/events/helpers.ts",
-            "apps/web/src/app/(dashboard)/reports/helpers.ts"
-          ],
-          "lines": 13
-        },
-        {
           "key": "apps/web/src/app/(dashboard)/leaderboards/helpers.ts | packages/db/src/leaderboard/aggregate.ts | c78bf0360513c416",
           "files": [
             "apps/web/src/app/(dashboard)/leaderboards/helpers.ts",
             "packages/db/src/leaderboard/aggregate.ts"
           ],
           "lines": 15
-        },
-        {
-          "key": "apps/web/src/app/(dashboard)/matches/helpers.ts | apps/web/src/app/(dashboard)/reports/helpers.ts | 1f20806774877936",
-          "files": [
-            "apps/web/src/app/(dashboard)/matches/helpers.ts",
-            "apps/web/src/app/(dashboard)/reports/helpers.ts"
-          ],
-          "lines": 12
         },
         {
           "key": "apps/web/src/app/(dashboard)/notes/page.tsx | apps/web/src/app/(dashboard)/suspects/SuspectsBrowser.tsx | 28d00f3a98d1ff15",
@@ -2212,14 +2090,6 @@
             "apps/web/src/app/(dashboard)/settings/automation/page.tsx"
           ],
           "lines": 12
-        },
-        {
-          "key": "apps/web/src/app/(dashboard)/settings/clan-guard/page.tsx | apps/web/src/app/(dashboard)/settings/role-expiry/page.tsx | 7a89db9d67a2a032",
-          "files": [
-            "apps/web/src/app/(dashboard)/settings/clan-guard/page.tsx",
-            "apps/web/src/app/(dashboard)/settings/role-expiry/page.tsx"
-          ],
-          "lines": 16
         },
         {
           "key": "apps/web/src/app/(dashboard)/settings/integrations/discord/DiscordRoleMappingsSection.tsx | apps/web/src/app/(dashboard)/settings/integrations/discord/DiscordRoleMappingsSection.tsx | cbea721f90e61c2c",
@@ -2333,28 +2203,12 @@
           "lines": 12
         },
         {
-          "key": "apps/workers/src/log-ingest/alt-ban/store.ts | apps/workers/src/log-ingest/vip-expiry/warn.ts | a3bbd15ac8371be9",
-          "files": [
-            "apps/workers/src/log-ingest/alt-ban/store.ts",
-            "apps/workers/src/log-ingest/vip-expiry/warn.ts"
-          ],
-          "lines": 13
-        },
-        {
           "key": "apps/workers/src/log-ingest/banip/rules-cache.ts | apps/workers/src/log-ingest/banname/rules-cache.ts | dbe92598cfd6f68d",
           "files": [
             "apps/workers/src/log-ingest/banip/rules-cache.ts",
             "apps/workers/src/log-ingest/banname/rules-cache.ts"
           ],
           "lines": 29
-        },
-        {
-          "key": "apps/workers/src/log-ingest/combat/store.ts | apps/workers/src/log-ingest/report/store.ts | fab87f9499202b97",
-          "files": [
-            "apps/workers/src/log-ingest/combat/store.ts",
-            "apps/workers/src/log-ingest/report/store.ts"
-          ],
-          "lines": 18
         },
         {
           "key": "apps/workers/src/log-ingest/match-roster/store.ts | apps/workers/src/log-ingest/match-roster/store.ts | 573643ac1ab7dfc2",
@@ -2377,14 +2231,6 @@
           "files": [
             "apps/workers/src/log-ingest/match/store.ts",
             "apps/workers/src/log-ingest/parser/match.ts"
-          ],
-          "lines": 11
-        },
-        {
-          "key": "apps/workers/src/role-expirer/reminders.ts | apps/workers/src/role-expirer/tick.ts | dcc50a9eac592f6d",
-          "files": [
-            "apps/workers/src/role-expirer/reminders.ts",
-            "apps/workers/src/role-expirer/tick.ts"
           ],
           "lines": 11
         },
@@ -2476,11 +2322,11 @@
       },
       {
         "file": "apps/api/src/lib/moderation-enforce.ts",
-        "lines": 435
+        "lines": 430
       },
       {
         "file": "apps/api/src/lib/rbac.ts",
-        "lines": 623
+        "lines": 622
       },
       {
         "file": "apps/api/src/lib/server-configs/write.ts",
@@ -2524,7 +2370,7 @@
       },
       {
         "file": "apps/api/src/routes/moderation-actions.ts",
-        "lines": 1013
+        "lines": 1009
       },
       {
         "file": "apps/api/src/routes/moderation-bulk.ts",
@@ -2539,16 +2385,8 @@
         "lines": 553
       },
       {
-        "file": "apps/api/src/routes/report-actions.ts",
-        "lines": 610
-      },
-      {
-        "file": "apps/api/src/routes/reports.ts",
-        "lines": 482
-      },
-      {
         "file": "apps/api/src/routes/roles.ts",
-        "lines": 688
+        "lines": 663
       },
       {
         "file": "apps/api/src/routes/server-archive.ts",
@@ -2560,7 +2398,7 @@
       },
       {
         "file": "apps/api/src/routes/server-settings.ts",
-        "lines": 458
+        "lines": 456
       },
       {
         "file": "apps/api/src/routes/statistics.ts",
@@ -2600,11 +2438,11 @@
       },
       {
         "file": "apps/web/src/app/(dashboard)/clans/[id]/page.tsx",
-        "lines": 634
+        "lines": 619
       },
       {
         "file": "apps/web/src/app/(dashboard)/clans/page.tsx",
-        "lines": 495
+        "lines": 481
       },
       {
         "file": "apps/web/src/app/(dashboard)/combat-log/helpers.ts",
@@ -2628,11 +2466,11 @@
       },
       {
         "file": "apps/web/src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx",
-        "lines": 1217
+        "lines": 1209
       },
       {
         "file": "apps/web/src/app/(dashboard)/servers/[id]/RosterTeams.tsx",
-        "lines": 543
+        "lines": 533
       },
       {
         "file": "apps/web/src/app/(dashboard)/servers/[id]/configs/config-model.ts",
@@ -2668,7 +2506,7 @@
       },
       {
         "file": "apps/web/src/app/(dashboard)/servers/[id]/settings/page.tsx",
-        "lines": 549
+        "lines": 513
       },
       {
         "file": "apps/web/src/app/(dashboard)/servers/archive/[id]/restore/page.tsx",
@@ -2704,7 +2542,7 @@
       },
       {
         "file": "apps/web/src/app/(dashboard)/settings/groups/page.tsx",
-        "lines": 734
+        "lines": 728
       },
       {
         "file": "apps/web/src/app/(dashboard)/settings/integrations/discord/DiscordTemplatesSection.tsx",
@@ -2743,24 +2581,12 @@
         "lines": 406
       },
       {
-        "file": "apps/web/src/components/TopNav.tsx",
-        "lines": 484
-      },
-      {
         "file": "apps/web/src/components/ui/Menu.tsx",
         "lines": 484
       },
       {
         "file": "apps/web/src/components/ui/icons.tsx",
         "lines": 616
-      },
-      {
-        "file": "apps/web/src/lib/live-bus.ts",
-        "lines": 411
-      },
-      {
-        "file": "apps/web/src/lib/nav.ts",
-        "lines": 416
       },
       {
         "file": "apps/workers/src/ban-sync/adapters/json-generic.ts",
@@ -2780,7 +2606,7 @@
       },
       {
         "file": "apps/workers/src/log-ingest/alerts/store.ts",
-        "lines": 448
+        "lines": 447
       },
       {
         "file": "apps/workers/src/log-ingest/combat/store.ts",
@@ -2788,7 +2614,7 @@
       },
       {
         "file": "apps/workers/src/log-ingest/index.ts",
-        "lines": 625
+        "lines": 595
       },
       {
         "file": "apps/workers/src/log-ingest/match-roster/store.ts",
@@ -2800,7 +2626,7 @@
       },
       {
         "file": "apps/workers/src/log-ingest/parser/ingest.ts",
-        "lines": 547
+        "lines": 536
       },
       {
         "file": "apps/workers/src/rcon/client.ts",
@@ -2816,7 +2642,7 @@
       },
       {
         "file": "apps/workers/src/rcon/supervisor/per-server.ts",
-        "lines": 554
+        "lines": 553
       },
       {
         "file": "apps/workers/src/rcon/supervisor/server-poller.ts",
@@ -2844,11 +2670,11 @@
       },
       {
         "file": "packages/shared-config/src/discord-template.ts",
-        "lines": 436
+        "lines": 420
       },
       {
         "file": "packages/shared-types/src/events.ts",
-        "lines": 460
+        "lines": 447
       },
       {
         "file": "packages/worker-kit/src/run-worker.ts",
