@@ -125,9 +125,13 @@ export function git(cwd: string, args: readonly string[]): string {
   }).trim();
 }
 
-/** Content of `file` at `sha`, or `undefined` when the file does not exist there. */
+/**
+ * Content of `file` at `sha`, or `undefined` when the file does not exist there. Uses
+ * `git cat-file blob`, not `git show <sha>:<file>`: for a missing path with brackets
+ * (`app/servers/[id]/x.test.tsx`), `git show` exits 0 with empty output (D-017).
+ */
 export function fileAt(root: string, sha: string, file: string): string | undefined {
-  const result = spawnSync('git', ['show', `${sha}:${file}`], {
+  const result = spawnSync('git', ['cat-file', 'blob', `${sha}:${file}`], {
     cwd: root,
     env: cleanEnv(),
     encoding: 'utf8',
