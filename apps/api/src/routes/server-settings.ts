@@ -297,7 +297,10 @@ const serverSettingsRoutes: FastifyPluginAsync = async (app) => {
         };
       }
 
-      await app.db.update(serverSettings).set(updateSet).where(eq(serverSettings.serverId, id));
+      // A body with nothing left to store (`{}`, or only keys accepted for old clients) is a no-op.
+      if (Object.keys(updateSet).length > 0) {
+        await app.db.update(serverSettings).set(updateSet).where(eq(serverSettings.serverId, id));
+      }
 
       for (const rule of toRemove) {
         await app.bridge.ufwRule({ action: 'remove', ...rule }).catch((err) => {

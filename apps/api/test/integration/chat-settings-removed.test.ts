@@ -71,4 +71,22 @@ describeIfDb('server settings without chat commands', () => {
     expect(settings).not.toHaveProperty('chat_commands_enabled');
     expect(settings).not.toHaveProperty('rules_text');
   });
+
+  // An old web bundle still sends only the two retired keys; an update with nothing left to set
+  // used to reach `.set({})` and answer 500.
+  it.each([
+    ['only the retired chat keys', { chat_commands_enabled: true, rules_text: null }],
+    ['an empty body', {}],
+  ])('PUT settings with %s answers 200 and changes nothing', async (_label, payload) => {
+    const serverId = await seedServer(`chat-settings-noop-${uuidv7()}`);
+    const cookie = await loginAsOwner(h);
+    const put = await h.app.inject({
+      method: 'PUT',
+      url: `/api/v1/servers/${serverId}/settings`,
+      headers: { cookie, 'content-type': 'application/json' },
+      payload,
+    });
+    expect(put.statusCode).toBe(200);
+    expect((put.json() as { max_players: number }).max_players).toBe(80);
+  });
 });
