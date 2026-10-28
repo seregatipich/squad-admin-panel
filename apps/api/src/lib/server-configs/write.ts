@@ -2,11 +2,13 @@
 
 import type { BridgeClient } from '@squad/bridge-client';
 import {
-  type AdminsCfgSyncTransaction,
+  adminsCfgLockName,
   appendConfigVersion,
+  configFileLockName,
+  configVersionTip,
   type DatabaseClient,
-  withAdminsCfgServerLock,
-  withConfigFileLock,
+  insertConfigVersion,
+  withConfigWriteLock,
 } from '@squad/db';
 import { configVersions, serverCredentials, servers } from '@squad/db/schema';
 import {
@@ -139,10 +141,14 @@ export function keepDiskManagedSegment(
  * `config_versions` row and persists the bytes via `bridge.fileAtomicWrite`, then best-effort
  * pushes the change live via `AdminReloadServerConfig`.
  *
- * Existence check, tip read, insert and disk write run in one transaction under a per-(server,
- * file) advisory lock (`Admins.cfg` uses the server-wide fence it shares with config-sync
- * delivery), so the DB tip always describes the bytes on disk. The insert precedes the disk write
- * so a failed write rolls the row back. The reload runs after commit, outside the lock.
+ * Existence check, tip read, disk write and history insert run under a session-level advisory lock
+ * on a reserved connection ({@link withConfigWriteLock}), per (server, file); `Admins.cfg` uses the
+ * server-wide fence it shares with config-sync delivery. The lock excludes the transaction-level
+ * holders of the same key, and no transaction is open while the bridge is called, so a slow bridge
+ * cannot trip `idle_in_transaction_session_timeout`. The disk write precedes the history insert, so
+ * a failed write leaves no row; a failed insert after a successful write leaves unrecorded disk
+ * bytes, which the next write records through {@link snapshotUnrecordedDisk}. The reload runs
+ * after the lock is released.
  *
  * When the content matches the DB tip no history row is inserted, but a drifted file (or
  * `opts.force`) is re-applied and the server reloaded, so a revert-to-tip repairs drift. Such a
@@ -194,12 +200,21 @@ export async function writeVersion(
     diskContent = await unmaskRconPassword(app, serverId, content);
     await assertRconCredentialsUnchanged(app, serverId, diskContent);
   }
-  const persist = (tx: AdminsCfgSyncTransaction) =>
-    persistVersion(app, tx, serverId, name, diskContent, message, authorPlayerId, authorIp, opts);
-  const { response, wroteDisk } =
-    name === 'Admins.cfg'
-      ? await withAdminsCfgServerLock(app.db, serverId, persist)
-      : await withConfigFileLock(app.db, serverId, name, persist);
+  const lockName =
+    name === 'Admins.cfg' ? adminsCfgLockName(serverId) : configFileLockName(serverId, name);
+  const { response, wroteDisk } = await withConfigWriteLock(app.db, lockName, () =>
+    persistVersion(
+      app,
+      app.db,
+      serverId,
+      name,
+      diskContent,
+      message,
+      authorPlayerId,
+      authorIp,
+      opts,
+    ),
+  );
   if (!wroteDisk) return response;
 
   // Only hot-reload files (Admins/RemoteAdminListHosts) are pushed live; `rotation` files (including
@@ -332,17 +347,8 @@ async function persistVersion(
     authorPlayerId,
     authorIp,
   });
-  const appended = await appendConfigVersion(db, {
-    serverId,
-    name,
-    content: maskConfigSecrets(name, diskContent),
-    sha256: newSha,
-    authorPlayerId,
-    authorLabel: 'system',
-    authorIp,
-    message,
-  });
-  if (appended.unchanged) {
+  const tip = await configVersionTip(db, serverId, name);
+  if (tip?.sha256.equals(newSha)) {
     // No new history row, but the disk may have drifted out-of-band while the DB tip stayed put; a
     // revert to the tip must converge it. Repair only if the bytes differ (or on force); a failing
     // read counts as 'disk unknown' and is repaired by writing, so it never turns into a 500.
@@ -363,7 +369,7 @@ async function persistVersion(
         ok: true,
         unchanged: true,
         disk_repaired: !diskInSync,
-        previous_sha256: hex(appended.previousSha256),
+        previous_sha256: hex(tip.sha256),
         sha256: hex(newSha),
         behavior: configFileClass(name),
         ...preservedField,
@@ -371,15 +377,29 @@ async function persistVersion(
     };
   }
   await app.bridge.fileAtomicWrite(diskWrite(serverId, name, diskContent));
+  const inserted = await insertConfigVersion(
+    db,
+    {
+      serverId,
+      name,
+      content: maskConfigSecrets(name, diskContent),
+      sha256: newSha,
+      authorPlayerId,
+      authorLabel: 'system',
+      authorIp,
+      message,
+    },
+    tip?.id ?? null,
+  );
   return {
     wroteDisk: true,
     response: {
       ok: true,
       unchanged: false,
-      version_id: appended.versionId,
-      previous_sha256: hex(appended.previousSha256),
+      version_id: inserted.versionId,
+      previous_sha256: hex(tip?.sha256 ?? null),
       sha256: hex(newSha),
-      created_at: appended.createdAt,
+      created_at: inserted.createdAt,
       behavior: configFileClass(name),
       ...preservedField,
     },
