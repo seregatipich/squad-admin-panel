@@ -24,7 +24,11 @@
 #                     (`--body-file`, `-F`), the `## Problem` and `## Solution`
 #                     sections are at most 750 characters each, and a new issue
 #                     must have both. A new issue is at most 1,000 words of prose,
-#                     not counting fenced code and `<details>` blocks. Python on
+#                     not counting fenced code and `<details>` blocks, and ends
+#                     with an `## Executor brief`: a one-line `not ready:`,
+#                     `owner step:` or `implemented:`, or every `### <field>`
+#                     of the brief in at most 1,500 characters outside code
+#                     blocks. Python on
 #                     an issue file is denied only when it writes (write, re.sub, .replace, mode w/a).
 #
 # "Loaded" means the transcript has the message Claude Code records when a
@@ -107,6 +111,8 @@ revision_loaded() {
 
 SECTION_LIMIT=750
 WORD_LIMIT=1000
+BRIEF_LIMIT=1500
+BRIEF_FIELDS=("Base revision" "Files" "Steps" "Verify" "Keep working" "Do not touch" "Stop if")
 
 # body_words <file> — print the word count of a body file outside <details>
 # blocks and fenced code blocks (raw output, test code and commands are exact
@@ -115,9 +121,9 @@ body_words() {
   awk '
     /^[[:space:]]*(```|~~~)/ { fence = !fence; next }
     fence { next }
-    /<details/ { skip = 1 }
+    /^[[:space:]]*<details/ { skip = 1 }
     !skip { print }
-    /<\/details>/ { skip = 0 }
+    /^[[:space:]]*<\/details>/ { skip = 0 }
   ' "$1" | wc -w | tr -d ' '
 }
 
@@ -139,6 +145,67 @@ section_chars() {
     inside { text = text $0 "\n" }
     END { if (found) printf "%s", text }
   ' "$1" | LC_ALL=C.UTF-8 python3 -c 'import sys; print(len(sys.stdin.read().strip()))' 2>/dev/null
+}
+
+# brief_section <file> — print the body of the `## Executor brief` section with
+# CR stripped, preceded by one line `found`; print nothing when the body has no
+# such heading. Headings inside fenced code (quoted markdown, `## ` bash
+# comments) neither open nor close the section.
+brief_section() {
+  tr -d '\r' <"$1" | awk '
+    /^[[:space:]]*(```|~~~)/ { fence = !fence }
+    { line = $0; sub(/[[:space:]]+$/, "", line) }
+    !fence && line == "## Executor brief" { inside = 1; print "found"; next }
+    inside && !fence && /^## / { inside = 0 }
+    inside { print }
+  '
+}
+
+# brief_prose — print stdin without fenced code blocks and <details> blocks.
+brief_prose() {
+  awk '
+    /^[[:space:]]*(```|~~~)/ { fence = !fence; next }
+    fence { next }
+    /^[[:space:]]*<details/ { skip = 1 }
+    !skip { print }
+    /^[[:space:]]*<\/details>/ { skip = 0 }
+  '
+}
+
+# brief_ok <file> — false (with the reason on stderr) when a new issue has no
+# `## Executor brief`, when a one-line form (`not ready: ...`, `owner step:
+# ...`, `implemented: ...`, bold, italic, quoted or listed) has more text after
+# it, or when a full brief lacks one of BRIEF_FIELDS as a `### <field>` heading
+# in its prose or runs over BRIEF_LIMIT characters outside fenced code and
+# <details> (exact old and new text is transcription, not prose).
+brief_ok() {
+  local section brief prose field missing="" count first
+  section=$(brief_section "$1")
+  if [ -z "$section" ]; then
+    echo "issue-skill-hook: a new issue ends with ## Executor brief: the full brief, or one line \`not ready: <what is missing>\`, \`owner step: <who does what>\` or \`implemented: <branch or commit>\` (skill: github-issues, issue-writing.md Executor brief)." >&2
+    return 1
+  fi
+  brief=$(printf '%s\n' "$section" | sed '1d')
+  first=$(printf '%s\n' "$brief" | grep -m1 -vE '^[[:space:]]*$')
+  if printf '%s\n' "$first" | grep -qiE '^[[:space:]>*_`-]*(not ready|owner step|implemented)[*_`]*:'; then
+    [ "$(printf '%s\n' "$brief" | grep -cvE '^[[:space:]]*$')" -le 1 ] && return 0
+    echo "issue-skill-hook: the ## Executor brief in $1 starts with a one-line form but has more text; the one-line form is the whole brief (skill: github-issues, issue-writing.md Executor brief). Keep only that line, or write the full brief." >&2
+    return 1
+  fi
+  prose=$(printf '%s\n' "$brief" | brief_prose)
+  for field in "${BRIEF_FIELDS[@]}"; do
+    printf '%s\n' "$prose" | grep -qE "^### $field:?([[:space:]]|$)" || missing="$missing ### $field"
+  done
+  if [ -n "$missing" ]; then
+    echo "issue-skill-hook: the ## Executor brief in $1 lacks:$missing (skill: github-issues, issue-writing.md Executor brief). Write \`none\` under a field that does not apply." >&2
+    return 1
+  fi
+  count=$(printf '%s' "$prose" | LC_ALL=C.UTF-8 python3 -c 'import sys; print(len(sys.stdin.read().strip()))' 2>/dev/null)
+  if [ -n "$count" ] && [ "$count" -gt "$BRIEF_LIMIT" ]; then
+    echo "issue-skill-hook: the ## Executor brief in $1 is $count characters outside code blocks; the limit is $BRIEF_LIMIT (skill: github-issues, issue-writing.md Executor brief). Longer briefs needed rework far more often: split the issue, or move exact old and new text into fenced code." >&2
+    return 1
+  fi
+  return 0
 }
 
 # sections_ok <command> — false (with the reason on stderr) when the body file
@@ -171,6 +238,7 @@ sections_ok() {
       echo "issue-skill-hook: $file is $count words outside <details> and code blocks; a new issue is at most $WORD_LIMIT (skill: github-issues, issue-writing.md Layout). Cut repetition, move raw output into <details>, or split into a parent and sub-issues." >&2
       return 1
     fi
+    brief_ok "$file" || return 1
   fi
   return 0
 }

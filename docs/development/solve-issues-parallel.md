@@ -44,7 +44,7 @@ These controls narrow the risk but do not replace server-side protection: apply 
 
 The runner never merges. Integrate the branches like any parallel wave:
 
-1. Review each `feature/issue-<n>-*` branch (diff against `origin/dev`, the tests it added).
+1. Check each `feature/issue-<n>-*` branch as [Checking an executor's result](issue-writing.md#checking-an-executors-result) says: rerun its Verify, look for unnamed test edits, and have a reviewer who sees only the issue and the diff walk the criteria.
 2. Open the handoff evidence comment from each report and confirm it covers requirements, exact tests and gates, runtime verification, provenance and limitations. It is explicitly not a completion claim.
 3. Merge into `dev` one at a time per the `CLAUDE.md` workflow, re-running the local gate between merges.
 4. Push `dev`, promote once for the whole wave (`git push origin origin/dev:master`; `ci` cancels superseded runs) and run `bash scripts/verify-done.sh --wait`.
