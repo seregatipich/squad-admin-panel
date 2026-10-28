@@ -1589,12 +1589,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "e5a9dd148",
+        "ci_run": "40771983043",
         "verify": {
           "taskId": "H09.5",
           "base": "10d7a170fd36db0c7f3389d752ed719354ef7ea5",
@@ -1750,12 +1750,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "ccc0b03d0",
+        "ci_run": "40771983043",
         "verify": {
           "taskId": "H09.6",
           "base": "3ab477b7cc4145c99ef30c05b8be223499d3d40d",
@@ -5903,12 +5903,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "7f8e04b1e",
+        "ci_run": "40771983043",
         "verify": {
           "taskId": "T03.9",
           "base": "10d7a170fd36db0c7f3389d752ed719354ef7ea5",
@@ -6136,12 +6136,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "0f9ceb542",
+        "ci_run": "40771983043",
         "verify": {
           "taskId": "T03.10",
           "base": "10d7a170fd36db0c7f3389d752ed719354ef7ea5",
@@ -6321,12 +6321,12 @@
         "files": 3
       },
       "sources": ["#314"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "61bf508ae",
+        "ci_run": "40771983043",
         "verify": {
           "taskId": "T03.11",
           "base": "10d7a170fd36db0c7f3389d752ed719354ef7ea5",
@@ -9915,12 +9915,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "8dc2536c3",
+        "ci_run": "40771983043",
         "verify": {
           "taskId": "Y1.1",
           "base": "3ab477b7cc4145c99ef30c05b8be223499d3d40d",
@@ -10231,12 +10231,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "ecc3c542d",
+        "ci_run": "40771983043",
         "verify": {
           "taskId": "Y5.1",
           "base": "3ab477b7cc4145c99ef30c05b8be223499d3d40d",
@@ -10620,41 +10620,41 @@
       "id": "D-008",
       "severity": "medium",
       "where": "apps/api/src/routes/media*.ts, apps/web",
-      "text": "after the reports removal no web page renders stored media or issues upload links (the evidence video card and the request-upload flow lived in the reports UI); the media API (upload tokens, links to player/moderation_action/match, stream, timecodes) and the public upload page remain. Needs a decision: expose media on the player/match pages or retire the media module — filed as #314; fix T03.11",
+      "text": "after the reports removal no web page renders stored media or issues upload links (the evidence video card and the request-upload flow lived in the reports UI); the media API (upload tokens, links to player/moderation_action/match, stream, timecodes) and the public upload page remain. Needs a decision: expose media on the player/match pages or retire the media module — filed as #314; fix T03.11 — closed: fixed by T03.11 (#314), ci 40771983043 green on 96c3e8ee8",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-009",
       "severity": "medium",
       "where": "scripts/remediation/gates/diff-coverage.ts",
-      "text": "gate 9 lifts only the global coverage thresholds; a package per-glob threshold (apps/workers src/log-ingest/**) still exits Vitest 1 although every related test passed, so any change in log-ingest failed gate 9 with \"vitest exited 1\" (T03.10)",
+      "text": "gate 9 lifts only the global coverage thresholds; a package per-glob threshold (apps/workers src/log-ingest/**) still exits Vitest 1 although every related test passed, so any change in log-ingest failed gate 9 with \"vitest exited 1\" (T03.10) — closed: fixed by H09.5, ci 40771983043 green on 96c3e8ee8",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-010",
       "severity": "low",
       "where": "apps/web/src/app/(dashboard)/all-players/[id]",
-      "text": "the player page test logs a React duplicate-key warning (keys 01.10, 02.10, 03.10) from an existing component (seen by the T03.11 executor)",
+      "text": "the player page test logs a React duplicate-key warning (keys 01.10, 02.10, 03.10) from an existing component (seen by the T03.11 executor) — closed: fixed by Y1.1, ci 40771983043 green on 96c3e8ee8",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-011",
       "severity": "low",
       "where": "apps/api/src/tools/mint-owner-session.ts",
-      "text": "the tool queued an Admins.cfg sync for every live server including external ones (the shared enqueueAdminsCfgSyncForAllServers keeps runtime=container), leaving rows config-sync never applies (2 on the stand after the #314 check)",
+      "text": "the tool queued an Admins.cfg sync for every live server including external ones (the shared enqueueAdminsCfgSyncForAllServers keeps runtime=container), leaving rows config-sync never applies (2 on the stand after the #314 check) — closed: fixed by Y5.1, ci 40771983043 green on 96c3e8ee8",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-012",
       "severity": "high",
       "where": "scripts/remediation/gates/diff-coverage.ts",
-      "text": "H09.5 matched the Vitest summary as plain text, but the CI runners get a coloured summary (Vitest drops colour only in detected agent sessions, AI_AGENT/CLAUDECODE), so the new test failed on master ci 40767768811 (3ab477b7c) while passing in the agent shell",
+      "text": "H09.5 matched the Vitest summary as plain text, but the CI runners get a coloured summary (Vitest drops colour only in detected agent sessions, AI_AGENT/CLAUDECODE), so the new test failed on master ci 40767768811 (3ab477b7c) while passing in the agent shell — closed: fixed by H09.6, ci 40771983043 green on 96c3e8ee8",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     }
   ]
 }
