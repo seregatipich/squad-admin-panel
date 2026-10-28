@@ -40,7 +40,7 @@ DATABASE_URL=<isolated-postgres> TEST_DATABASE_URL=<isolated-postgres> \
 REDIS_URL=<isolated-redis> TEST_REDIS_URL=<isolated-redis>/15 pnpm test:scripts
 ```
 
-`scripts/pre-push-checklist.sh` runs it last, in full when the branch changes `scripts/`, `infrastructure/` or `.github/` against `origin/dev` (a push is blocked when no database can be provisioned; `FULL=1` always runs it; any other change runs only `env-docs`, `images` and `toolchain`, which need no database; see [Git hooks](local-development.md#git-hooks)). TypeScript under `scripts/` has its own `scripts/tsconfig.json`: run `pnpm typecheck:scripts` after editing (turbo's `typecheck` does not cover it).
+`scripts/pre-push-checklist.sh` runs it last, in full when the branch changes `scripts/`, `infrastructure/` or `.github/` against `origin/dev` (a push is blocked when no database can be provisioned; `FULL=1` always runs it; any other change runs only `env-docs`, `images` and `toolchain`, which need no database; see [Git hooks](local-development.md#git-hooks)). TypeScript under `scripts/` has its own `scripts/tsconfig.json`, which turbo's `typecheck` does not cover: `pnpm typecheck:scripts` checks it (it resolves `@squad/*` to `src` through the `development` condition, so it needs no build), and the pre-push checklist and the `ci` `checks` job run it ([#296](https://github.com/seregatipich/squad-admin-panel/issues/296)).
 
 ### Repository contract tests
 
@@ -125,7 +125,7 @@ Part of the suite. Pre-commit runs Biome on staged files and `gofmt -s` plus `go
 ```bash
 pnpm exec biome check .
 pnpm turbo run typecheck                                # TS strict + `go build` on the bridge
-pnpm typecheck:scripts                                  # scripts/*.ts; not part of turbo or ci
+pnpm typecheck:scripts                                  # scripts/*.ts; not part of turbo, run by pre-push and ci
 cd apps/bridge && GOOS=linux GOARCH=amd64 go vet ./...
 ```
 

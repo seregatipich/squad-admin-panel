@@ -29,7 +29,8 @@
 #   2. biome check of the source directories.
 #   3. gitleaks secret scan of origin/dev..HEAD (only if gitleaks is installed).
 #   4. typecheck and type-aware lint (`lint:types`) of the packages changed since
-#      origin/dev and their dependents.
+#      origin/dev and their dependents, and `pnpm typecheck:scripts` when a
+#      scripts/**/*.ts file or scripts/tsconfig.json changed.
 #   5. tests of the changed packages only, not their dependents. Suites whose
 #      tests read DATABASE_URL or REDIS_URL need a database: DATABASE_URL, or one
 #      provisioned for this worktree (the stack's own via scripts/new-test-db.sh
@@ -55,8 +56,9 @@
 # change of this branch — one turbo global dependency among them marks every
 # package changed.
 #
-# FULL=1 runs the old full gate instead: full typecheck, `biome check .`, the
-# production build, gitleaks, test:scripts, test:cov and the mutation suite,
+# FULL=1 runs the old full gate instead: full typecheck (packages and the
+# scripts program), `biome check .`, the production build, gitleaks,
+# test:scripts, test:cov and the mutation suite,
 # failing when no database is available. Use it before a promotion you want to
 # be confident about.
 #
@@ -303,7 +305,7 @@ is_db_backed() { # <package dir>
 run_changed() {
   local base listing changed_files name dir file
   local -a plain=() db_backed=() api_tests=() filters=()
-  local api_changed=0 scripts_changed=0 db_ready=0
+  local api_changed=0 scripts_changed=0 scripts_ts_changed=0 db_ready=0
 
   if ! base="$(git merge-base origin/dev HEAD 2>/dev/null)"; then
     fail_step "changes since origin/dev" "no merge base with origin/dev; run: git fetch origin dev"
@@ -343,7 +345,16 @@ run_changed() {
       apps/api/*.test.ts | apps/api/*.test.tsx) api_tests+=("${file#apps/api/}") ;;
       scripts/* | infrastructure/* | .github/*) scripts_changed=1 ;;
     esac
+    case "$file" in
+      scripts/*.ts | scripts/tsconfig.json) scripts_ts_changed=1 ;;
+    esac
   done <<<"$changed_files"
+
+  # The scripts program is no workspace package, so the turbo typecheck above
+  # never covers it; it needs no database and resolves @squad/* to src.
+  if [ "$scripts_ts_changed" = 1 ]; then
+    run_step "scripts typecheck" pnpm typecheck:scripts
+  fi
 
   if [ ${#db_backed[@]} -gt 0 ] || [ "$api_changed" = 1 ] || [ ${#api_tests[@]} -gt 0 ] || [ "$scripts_changed" = 1 ]; then
     if ensure_db; then db_ready=1; else no_db_hint; fi
@@ -395,6 +406,7 @@ run_changed() {
 
 run_full() {
   run_step "typecheck" pnpm turbo run typecheck
+  run_step "scripts typecheck" pnpm typecheck:scripts
   run_step "biome" pnpm exec biome check . --error-on-warnings
   if [ "${SKIP_BUILD:-0}" = "1" ]; then
     skip_step "build" "SKIP_BUILD=1"
