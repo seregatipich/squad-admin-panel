@@ -172,7 +172,7 @@ Plus per subtask type: migrations apply on a fresh DB and the previous release's
 ```
 
 ### 5.3 Brief checklist (orchestrator, before dispatch)
-Count requirements (≤ 10); no "if/else" in steps; every anchor resolves with `rg` on `origin/dev`; every command in `done_when` runs on a clean worktree; allowed_paths cover the anchors; budget fits; the canonical example exists; the failing test is fully specified.
+Count requirements (≤ 10); no "if/else" in steps; every anchor resolves with `rg` on `origin/dev`; every grep-based `done_when` check is satisfiable inside `allowed_paths` (run it on `origin/dev` and confirm each remaining hit lies in an allowed path — the T01.1 pilot blocked on a stale comment outside its paths); every command in `done_when` runs on a clean worktree; allowed_paths cover the anchors; budget fits; the canonical example exists; the failing test is fully specified.
 
 ---
 
