@@ -21,7 +21,6 @@ const ACTION_LABELS: Record<string, string> = {
   ip_kick: 'Кик по IP',
   external_ban_kick: 'Кик по внешнему бану',
   'external_ban.local_ban': 'Локальный бан по внешнему',
-  clan_tag_protection: 'Защита клан-тега',
 };
 
 export function moderationActionLabel(actionType: string): string {

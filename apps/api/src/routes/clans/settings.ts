@@ -49,7 +49,6 @@ const createBody = z.object({
   max_priority_slots: slotsSchema.optional(),
   primary_server_id: z.guid().nullish(),
   is_public: z.boolean().optional(),
-  is_tag_protected: z.boolean().optional(),
 });
 
 const updateBody = z
@@ -62,14 +61,9 @@ const updateBody = z
   })
   .refine((body) => Object.keys(body).length > 0, { message: 'no_fields' });
 
-const settingsBody = z
-  .object({
-    is_public: z.boolean().optional(),
-    is_tag_protected: z.boolean().optional(),
-  })
-  .refine((body) => body.is_public !== undefined || body.is_tag_protected !== undefined, {
-    message: 'no_fields',
-  });
+const settingsBody = z.object({
+  is_public: z.boolean(),
+});
 
 const expireBody = z.object({
   priority_expires_at: z.iso.datetime({ offset: true }).nullable(),
@@ -102,7 +96,6 @@ const clanSettingsRoutes: FastifyPluginAsync = async (app) => {
               maxPrioritySlots: req.body.max_priority_slots ?? 10,
               primaryServerId: req.body.primary_server_id ?? null,
               isPublic: req.body.is_public ?? false,
-              isTagProtected: req.body.is_tag_protected ?? false,
             })
             .returning();
           if (!row) throw new Error('clans insert returned no row');
@@ -207,14 +200,10 @@ const clanSettingsRoutes: FastifyPluginAsync = async (app) => {
         }
       }
       const before = clanSnapshot(clan);
-      const updates: Partial<typeof clans.$inferInsert> = { updatedAt: new Date() };
-      if (req.body.is_public !== undefined) updates.isPublic = req.body.is_public;
-      if (req.body.is_tag_protected !== undefined)
-        updates.isTagProtected = req.body.is_tag_protected;
       const updated = await app.db.transaction(async (tx) => {
         const [row] = await tx
           .update(clans)
-          .set(updates)
+          .set({ isPublic: req.body.is_public, updatedAt: new Date() })
           .where(and(eq(clans.id, clan.id), isNull(clans.deletedAt)))
           .returning();
         if (!row) return undefined;

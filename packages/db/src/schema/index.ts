@@ -9,7 +9,6 @@ export * from './banned-name-rules.js';
 export * from './chat-commands.js';
 export * from './chat-flag-rules.js';
 export * from './chat-messages.js';
-export * from './clan-guard-settings.js';
 export * from './clans.js';
 export * from './combat-events.js';
 export * from './config-snapshots.js';

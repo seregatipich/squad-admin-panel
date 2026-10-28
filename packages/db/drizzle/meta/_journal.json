@@ -1121,6 +1121,13 @@
       "when": 1793153515559,
       "tag": "0174_rcon_journal_rollup_connection",
       "breakpoints": true
+    },
+    {
+      "idx": 160,
+      "version": "7",
+      "when": 1793208313093,
+      "tag": "0175_retire_clan_tag_protection",
+      "breakpoints": true
     }
   ]
 }
