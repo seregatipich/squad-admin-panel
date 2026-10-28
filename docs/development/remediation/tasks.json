@@ -7592,13 +7592,178 @@
         "files": 5
       },
       "sources": ["#292"],
-      "status": "verifying",
-      "attempts": 0,
+      "status": "in_progress",
+      "attempts": 1,
       "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
+        "verify": {
+          "taskId": "T10.1",
+          "base": "96c3e8ee8c2878af967632416d780dacddea8a14",
+          "head": "28cb0ccd1f933cdd034910664044eaba501f60fb",
+          "passed": false,
+          "durationMs": 301121,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/api/src/lib/moderation-enforce.ts",
+                  "apps/api/src/routes/moderation-actions.ts",
+                  "apps/api/src/routes/moderation-bulk.ts",
+                  "apps/api/src/routes/external-bans.ts",
+                  "apps/api/test/integration/moderation-permission-matrix.test.ts",
+                  "docs/components/api/api.md",
+                  "apps/api/src/lib/moderation-permission.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 8
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-0RVV1B/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-0RVV1B/tree/apps/api && /tmp/verify-task-base-0RVV1B/tree/apps/api/node_modules/.bin/vitest run test/integration/moderation-permission-matrix.test.ts)\n(cd apps/api && /home/seregatipich/wt/T10.1/apps/api/node_modules/.bin/vitest run test/integration/moderation-permission-matrix.test.ts)",
+              "output": "…true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/integration/moderation-permission-matrix.test.ts > moderation routes require the mod:* key of the action > refuses a permanent ban on the single-player route to a mod:ban_temp-only moderator\nAssertionError: expected 200 to be 403 // Object.is equality\n\n- Expected\n+ Received\n\n- 403\n+ 200\n\n ❯ test/integration/moderation-permission-matrix.test.ts:172:28\n    170|     });\n    171|\n    172|     expect(res.statusCode).toBe(403);\n       |                            ^\n    173|     expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ba…\n    174|     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\n\n FAIL  test/integration/moderation-permission-matrix.test.ts > moderation routes require the mod:* key of the action > refuses a warning to a mod:kick-only moderator\nAssertionError: expected 200 to be 403 // Object.is equality\n\n- Expected\n+ Received\n\n- 403\n+ 200\n\n ❯ test/integration/moderation-permission-matrix.test.ts:240:28\n    238|     });\n    239|\n    240|     expect(res.statusCode).toBe(403);\n       |                            ^\n    241|     expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:wa…\n    242|     expect(await ledgerCount()).toBe(before);\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯\n\n\n$ (cd apps/api && /home/seregatipich/wt/T10.1/apps/api/node_modules/.bin/vitest run test/integration/moderation-permission-matrix.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T10.1/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  8 passed (8)\n   Start at  23:07:02\n   Duration  5.03s (transform 55%, import 28%, tests 14%, setup 2%)\n\n  Transform  transforming modules took 2.05s · 55% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns",
+              "details": {
+                "tests": [
+                  {
+                    "file": "apps/api/test/integration/moderation-permission-matrix.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "…egration/moderation-permission-matrix.test.ts (8 tests | 2 failed) 583ms\n   ❯ moderation routes require the mod:* key of the action (8)\n     × refuses a permanent ban on the single-player route to a mod:ban_temp-only moderator 50ms\n     × refuses a warning to a mod:kick-only moderator 20ms\n\n Test Files  1 failed (1)\n      Tests  2 failed | 6 passed (8)\n   Start at  23:06:57\n   Duration  5.14s (transform 55%, import 27%, tests 15%, setup 2%)\n\n  Transform  transforming modules took 2.08s · 55% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/integration/moderation-permission-matrix.test.ts > moderation routes require the mod:* key of the action > refuses a permanent ban on the single-player route to a mod:ban_temp-only moderator\nAssertionError: expected 200 to be 403 // Object.is equality\n\n- Expected\n+ Received\n\n- 403\n+ 200\n\n ❯ test/integration/moderation-permission-matrix.test.ts:172:28\n    170|     });\n    171|\n    172|     expect(res.statusCode).toBe(403);\n       |                            ^\n    173|     expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ba…\n    174|     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\n\n FAIL  test/integration/moderation-permission-matrix.test.ts > moderation routes require the mod:* key of the action > refuses a warning to a mod:kick-only moderator\nAssertionError: expected 200 to be 403 // Object.is equality\n\n- Expected\n+ Received\n\n- 403\n+ 200\n\n ❯ test/integration/moderation-permission-matrix.test.ts:240:28\n    238|     });\n    239|\n    240|     expect(res.statusCode).toBe(403);\n       |                            ^\n    241|     expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:wa…\n    242|     expect(await ledgerCount()).toBe(before);\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T10.1/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  8 passed (8)\n   Start at  23:07:02\n   Duration  5.03s (transform 55%, import 28%, tests 14%, setup 2%)\n\n  Transform  transforming modules took 2.05s · 55% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/T10.1/apps/api/node_modules/.bin/vitest run test/integration/moderation-permission-matrix.test.ts)\n(cd apps/api && /home/seregatipich/wt/T10.1/apps/api/node_modules/.bin/vitest run test/integration/moderation-permission-matrix.test.ts)\n(cd apps/api && /home/seregatipich/wt/T10.1/apps/api/node_modules/.bin/vitest run test/integration/moderation-permission-matrix.test.ts)",
+              "output": "$ (cd apps/api && /home/seregatipich/wt/T10.1/apps/api/node_modules/.bin/vitest run test/integration/moderation-permission-matrix.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T10.1/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  8 passed (8)\n   Start at  23:07:08\n   Duration  4.99s (transform 56%, import 28%, tests 14%, setup 2%)\n\n  Transform  transforming modules took 2.04s · 56% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns\n\n\n$ (cd apps/api && /home/seregatipich/wt/T10.1/apps/api/node_modules/.bin/vitest run test/integration/moderation-permission-matrix.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T10.1/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  8 passed (8)\n   Start at  23:07:14\n   Duration  5.00s (transform 56%, import 27%, tests 14%, setup 2%)\n\n  Transform  transforming modules took 2.06s · 56% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns\n\n\n$ (cd apps/api && /home/seregatipich/wt/T10.1/apps/api/node_modules/.bin/vitest run test/integration/moderation-permission-matrix.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T10.1/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  8 passed (8)\n   Start at  23:07:19\n   Duration  4.99s (transform 56%, import 28%, tests 14%, setup 2%)\n\n  Transform  transforming modules took 2.05s · 56% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns",
+              "details": {
+                "runs": 3,
+                "files": ["apps/api/test/integration/moderation-permission-matrix.test.ts"],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "fail",
+              "details": {
+                "budget": {
+                  "lines": 60,
+                  "files": 5
+                },
+                "lines": 70,
+                "moved": 23,
+                "productionFiles": [
+                  "apps/api/src/lib/moderation-enforce.ts",
+                  "apps/api/src/lib/moderation-permission.ts",
+                  "apps/api/src/routes/external-bans.ts",
+                  "apps/api/src/routes/moderation-actions.ts",
+                  "apps/api/src/routes/moderation-bulk.ts"
+                ],
+                "excluded": {
+                  "apps/api/test/integration/moderation-permission-matrix.test.ts": "test code",
+                  "docs/components/api/api.md": "documentation or migration"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/api\npnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/moderation-enforce.ts apps/api/src/lib/moderation-permission.ts apps/api/src/routes/external-bans.ts apps/api/src/routes/moderation-actions.ts apps/api/src/routes/moderation-bulk.ts apps/api/test/integration/moderation-permission-matrix.test.ts",
+              "output": "…@squad/steam-api:build: > @squad/steam-api@0.1.0 build /home/seregatipich/wt/T03.10/packages/steam-api\n@squad/steam-api:build: > tsc -p tsconfig.build.json\n@squad/steam-api:build: \n@squad/shared-config:build: cache hit, replaying logs 14a2d83e7a3b3b96\n@squad/shared-config:build: \n@squad/shared-config:build: > @squad/shared-config@0.1.0 build /home/seregatipich/wt/T03.10/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/bridge-client:build: cache hit, replaying logs 639220ee28517cca\n@squad/bridge-client:build: \n@squad/bridge-client:build: > @squad/bridge-client@0.1.0 build /home/seregatipich/wt/T03.10/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/db:build: cache hit, replaying logs 78da4ad0d08edb8e\n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt/merge-queue/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/worker-kit:build: cache hit, replaying logs 66fdd11ec158ecef\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/merge-queue/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/api:typecheck: cache hit, replaying logs 8aac3419b8731af5\n@squad/api:typecheck: \n@squad/api:typecheck: > @squad/api@0.1.0 typecheck /home/seregatipich/wt/T10.1/apps/api\n@squad/api:typecheck: > tsc -p tsconfig.json\n@squad/api:typecheck: \n\n Tasks:    8 successful, 8 total\nCached:    8 cached, 8 total\n  Time:    32ms >>> FULL TURBO\n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/moderation-enforce.ts apps/api/src/lib/moderation-permission.ts apps/api/src/routes/external-bans.ts apps/api/src/routes/moderation-actions.ts apps/api/src/routes/moderation-bulk.ts apps/api/test/integration/moderation-permission-matrix.test.ts\n[exit 0]\nChecked 6 files in 35ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 96c3e8ee8c2878af967632416d780dacddea8a14",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 96c3e8ee8c2878af967632416d780dacddea8a14\n[exit 0]\nbase 96c3e8ee8c28 (96c3e8ee8c2878af967632416d780dacddea8a14), 5 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "apps/api/src/lib/moderation-enforce.ts",
+                  "apps/api/src/lib/moderation-permission.ts",
+                  "apps/api/src/routes/external-bans.ts",
+                  "apps/api/src/routes/moderation-actions.ts",
+                  "apps/api/src/routes/moderation-bulk.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/T10.1/apps/api/node_modules/.bin/vitest related --run src/lib/moderation-enforce.ts src/lib/moderation-permission.ts src/routes/external-bans.ts src/routes/moderation-actions.ts src/routes/moderation-bulk.ts --coverage.enabled --coverage.include=src/lib/moderation-enforce.ts --coverage.include=src/lib/moderation-permission.ts --coverage.include=src/routes/external-bans.ts --coverage.include=src/routes/moderation-actions.ts --coverage.include=src/routes/moderation-bulk.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-WrFUvY --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd apps/api && /home/seregatipich/wt/T10.1/apps/api/node_modules/.bin/vitest related --run src/lib/moderation-enforce.ts src/lib/moderation-permission.ts src/routes/external-bans.ts src/routes/moderation-actions.ts src/routes/moderation-bulk.ts --coverage.enabled --coverage.include=src/lib/moderation-enforce.ts --coverage.include=src/lib/moderation-permission.ts --coverage.include=src/routes/external-bans.ts --coverage.include=src/routes/moderation-actions.ts --coverage.include=src/routes/moderation-bulk.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-WrFUvY --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T10.1/apps/api\n      Coverage enabled with v8\n\n\n Test Files  228 passed (228)\n      Tests  6193 passed (6193)\n   Start at  23:07:43\n   Duration  250.27s (import 54%, tests 40%, setup 4%, worker 1%, transform 1%)\n\n(node:2186994) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.\n(Use `node --trace-warnings ...` to show where the warning was created)",
+              "details": {
+                "files": [
+                  "apps/api/src/lib/moderation-enforce.ts",
+                  "apps/api/src/lib/moderation-permission.ts",
+                  "apps/api/src/routes/external-bans.ts",
+                  "apps/api/src/routes/moderation-actions.ts",
+                  "apps/api/src/routes/moderation-bulk.ts"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 96c3e8ee8c2878af967632416d780dacddea8a14..28cb0ccd1f933cdd034910664044eaba501f60fb",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 96c3e8ee8c2878af967632416d780dacddea8a14..28cb0ccd1f933cdd034910664044eaba501f60fb\n[exit 0]\n\u001b[90m11:11PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m4 commits scanned.\u001b[0m\n\u001b[90m11:11PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~19361 bytes (19.36 KB) in 423ms\u001b[0m\n\u001b[90m11:11PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
         "review": null,
         "commands": [],
         "outputs": []
