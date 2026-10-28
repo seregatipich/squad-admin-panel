@@ -2077,6 +2077,42 @@
       "notes": ["plan reason: fixes discovery D-014 (section 7.1)"]
     },
     {
+      "id": "H09.9",
+      "title": "Gates 4/5 detect unfinished runs; verify-task owns unique throwaway containers (D-015, D-016)",
+      "stage": "H",
+      "parent": "H09",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "scripts/remediation/**",
+        "scripts/remediation-verify-task.test.ts",
+        "scripts/throwaway-test-db.sh",
+        "scripts/throwaway-test-db.test.ts"
+      ],
+      "protected_exceptions": ["scripts/remediation/**", "scripts/remediation-verify-task.test.ts"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: fixes discoveries D-015 and D-016 (section 7.1)"]
+    },
+    {
       "id": "T01",
       "title": "Clan guard and clan tag protection (push 1)",
       "stage": "B",
@@ -7415,12 +7451,13 @@
         "apps/api/src/routes/moderation-bulk.ts",
         "apps/api/src/routes/external-bans.ts",
         "apps/api/test/integration/moderation-permission-matrix.test.ts",
-        "docs/components/api/api.md"
+        "docs/components/api/api.md",
+        "apps/api/src/lib/moderation-permission.ts"
       ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 50,
-        "files": 3
+        "lines": 60,
+        "files": 5
       },
       "sources": ["#292"],
       "status": "todo",
@@ -7434,7 +7471,9 @@
         "commands": [],
         "outputs": []
       },
-      "notes": []
+      "notes": [
+        "budget: one rule moved into a new lib module and called from three routes (single, bulk, local-ban) per the T10 plan item; the ratchet required the helper module"
+      ]
     },
     {
       "id": "T07",
@@ -11127,7 +11166,7 @@
       "id": "D-013",
       "severity": "medium",
       "where": "scripts/remediation/gates/diff-coverage.ts",
-      "text": "gate 9 runs `vitest related` with coverage; for a change in a core API module the related set is the whole API suite (228 files, ~6 min) and with four --coverage.include files Vitest exits 0 but writes no coverage-final.json (the same flags on a small set write it; one include on the full set wrote it), so the gate reports \"vitest exited 0 without a coverage report\" (T10.1). Suspected: the coverage report step running out of memory silently",
+      "text": "gate 9 runs `vitest related` with coverage; for a change in a core API module the related set is the whole API suite (228 files, ~6 min) and with four --coverage.include files Vitest exits 0 but writes no coverage-final.json (the same flags on a small set write it; one include on the full set wrote it), so the gate reports \"vitest exited 0 without a coverage report\" (T10.1). Suspected: the coverage report step running out of memory silently — root cause found by H09.7: not scale; two verify runs on the same worktree shared pg-verify-<dir>, the first run's cleanup removed the database while the second started, and Vitest exited 0 without running (an await in global setup never settled)",
       "date": "2026-10-28",
       "status": "open"
     },
@@ -11136,6 +11175,22 @@
       "severity": "medium",
       "where": "scripts/quality/compare.ts",
       "text": "complexity entries are keyed by the text of the function line Biome points at, so changing a function signature (T06.1 added a parameter) reported an existing 60-complexity function as \"new function above 15\"; every Stage G refactor that edits a signature would hit it",
+      "date": "2026-10-28",
+      "status": "open"
+    },
+    {
+      "id": "D-015",
+      "severity": "medium",
+      "where": "scripts/remediation/gates/fail-before-pass-after.ts, scripts/remediation/gates/flake.ts",
+      "text": "gates 4 and 5 trust Vitest exit 0; a run that ends without a Test Files summary (database removed mid-run) counts as passes-after or not-flaky (H09.7 finding)",
+      "date": "2026-10-28",
+      "status": "open"
+    },
+    {
+      "id": "D-016",
+      "severity": "medium",
+      "where": "scripts/remediation/verify-task.ts, scripts/throwaway-test-db.sh",
+      "text": "verify-task names its throwaway pair pg-verify-<worktree dir>, so two verify runs on one worktree share a database and one run's cleanup removes the other's; containers should be unique per run and removed by the run that made them",
       "date": "2026-10-28",
       "status": "open"
     }
