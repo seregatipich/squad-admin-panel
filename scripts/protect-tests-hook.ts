@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { matchesAnyGlob } from './remediation/gates/context.ts';
 
 const GUARDED_TOOLS = new Set(['Edit', 'Write', 'MultiEdit']);
 
@@ -34,30 +35,6 @@ export interface Decision {
   reason?: string;
 }
 
-/** Converts a glob (`*`, `**`, `?`) over repo-relative POSIX paths into an anchored RegExp. */
-function globToRegExp(glob: string): RegExp {
-  let source = '';
-  for (let index = 0; index < glob.length; index += 1) {
-    const char = glob.charAt(index);
-    if (char === '*' && glob.charAt(index + 1) === '*') {
-      const followedBySlash = glob.charAt(index + 2) === '/';
-      source += followedBySlash ? '(?:.*/)?' : '.*';
-      index += followedBySlash ? 2 : 1;
-    } else if (char === '*') {
-      source += '[^/]*';
-    } else if (char === '?') {
-      source += '[^/]';
-    } else {
-      source += char.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-    }
-  }
-  return new RegExp(`^${source}$`);
-}
-
-function matchesAny(filePath: string, patterns: string[]): boolean {
-  return patterns.some((pattern) => globToRegExp(pattern).test(filePath));
-}
-
 /**
  * Decides whether a tool call may proceed.
  *
@@ -78,9 +55,9 @@ export function decide(input: {
   if (!active || !GUARDED_TOOLS.has(toolName)) return { allow: true };
 
   const protectedPath =
-    matchesAny(filePath, ALWAYS_PROTECTED_PATTERNS) ||
-    (exists && matchesAny(filePath, EXISTING_FILE_PATTERNS));
-  if (!protectedPath || matchesAny(filePath, exceptions)) return { allow: true };
+    matchesAnyGlob(filePath, ALWAYS_PROTECTED_PATTERNS) ||
+    (exists && matchesAnyGlob(filePath, EXISTING_FILE_PATTERNS));
+  if (!protectedPath || matchesAnyGlob(filePath, exceptions)) return { allow: true };
 
   return {
     allow: false,

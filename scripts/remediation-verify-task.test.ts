@@ -206,6 +206,14 @@ describe('gate 3: test integrity', () => {
     });
     assert.equal(check(testIntegrityGate, stronger).status, 'pass');
   });
+
+  it('excepts a literal Next.js route path, brackets and parentheses included', () => {
+    const page = 'apps/web/src/app/(dashboard)/clans/[id]/page.test.tsx';
+    const removed = fixture({ [page]: existing }, { [page]: null });
+    const result = check(testIntegrityGate, removed, { protected_exceptions: [page] });
+    assert.equal(result.status, 'pass');
+    assert.deepEqual(result.details?.excepted, [page]);
+  });
 });
 
 describe('gate 4: fail before, pass after', () => {
