@@ -132,6 +132,8 @@ ALTER TABLE servers VALIDATE CONSTRAINT servers_deleted_not_live_chk;
 
 **`0177_retire_reports_and_chat_commands`** (T03.9) takes the `player_reports`, `report_evidence`, `reporter_stats` and `chat_command_invocations` tables and the `moderation_actions.report_id`, `server_settings.chat_commands_enabled`, `server_settings.rules_text` and `roles.can_handle_reports` columns out of the Drizzle schema and contains no DDL (`SELECT 1;`). The previous release still names them, so they stay in the database until T05 drops them after a dump. Rolling back needs no step.
 
+**`0178_server_deleting_at`** (T06.1) adds the nullable `servers.deleting_at` column, the claim `softDeleteServer` takes (a conditional `UPDATE`, valid for 10 minutes) so a server delete no longer holds a transaction open across bridge calls. It only adds a column with no default, so the previous release keeps working. Rolling back needs no step.
+
 ## Schema scheduled for removal
 
 `processed_events` (table and `processed_events_processed_at_idx`): nothing writes or prunes it any more; it stays because the previous release still reads and prunes it. Drop it in the release after next.
