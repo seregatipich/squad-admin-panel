@@ -1,4 +1,4 @@
-import type { LiveEvent, ReportLiveView } from '@squad/shared-types';
+import type { LiveEvent } from '@squad/shared-types';
 import { apiResult } from './api';
 import { isRecord } from './json-guards';
 import { jitteredBackoffMs } from './ws-backoff';
@@ -23,41 +23,6 @@ export function announcesMatchBoundary(
 ): boolean {
   if (serverId !== undefined && batch.server_id !== serverId) return false;
   return batch.kinds.some((kind) => MATCH_BOUNDARY_KINDS.includes(kind));
-}
-
-/** Reduced shape published over the live-bus WS for `report.created`/`report.updated`. */
-export type { ReportLiveView } from '@squad/shared-types';
-export type ReportStatus = ReportLiveView['status'];
-
-/** A media file attached to a report as evidence. */
-export interface ReportEvidenceItem {
-  id: string;
-  kind: 'video' | 'image' | 'external_link';
-  external_url: string | null;
-  original_filename: string;
-  mime_type: string;
-  size_bytes: number;
-  title: string | null;
-}
-
-/** Full report view returned by GET /api/v1/reports (and /:id), with resolved names. */
-export interface ReportListItem extends ReportLiveView {
-  server_name: string | null;
-  server_slug: string | null;
-  reporter_name: string | null;
-  target_name: string | null;
-  handler_name: string | null;
-  evidence: ReportEvidenceItem[];
-  evidence_count: number;
-  /**
-   * Reporter trust / target-recidivism badges. Optional
-   * because `report.updated` live-bus events only carry the reduced
-   * {@link ReportLiveView} shape — ReportsBrowser merges those on top of the
-   * already-loaded row, so these fields fall back to the prior value.
-   */
-  reporter_trusted?: boolean;
-  reporter_spam_flagged?: boolean;
-  target_report_count_90d?: number;
 }
 
 export type {

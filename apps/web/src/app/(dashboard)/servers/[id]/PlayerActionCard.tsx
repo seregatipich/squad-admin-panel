@@ -427,11 +427,9 @@ function PlayerCard({
             </div>
             {violations > 0 && (
               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-2xs">
-                {violations > 0 ? (
-                  <span className="rounded-sm bg-warn/15 px-1.5 py-0.5 font-medium text-warn-ink">
-                    Нарушений: {violations}
-                  </span>
-                ) : null}
+                <span className="rounded-sm bg-warn/15 px-1.5 py-0.5 font-medium text-warn-ink">
+                  Нарушений: {violations}
+                </span>
               </div>
             )}
           </div>
