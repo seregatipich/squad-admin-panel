@@ -154,7 +154,11 @@ describe('vehicle blueprint table', () => {
     const table = generate(VEHICLES, turrets, path.join(scratch, 'table.ts'));
 
     assert.match(table, /BP_M1A2_Turret_Woodland: 'M1A2', \/\/ turret of BP_M1A2_Woodland\n/);
-    const [byCatalogId, unpaired] = table.split('UNPAIRED_TURRET_CLASSES');
+    const [byCatalogId, unpaired, ...extra] = table.split('UNPAIRED_TURRET_CLASSES');
+    assert.ok(
+      byCatalogId !== undefined && unpaired !== undefined && extra.length === 0,
+      'the table names UNPAIRED_TURRET_CLASSES exactly once',
+    );
     assert.doesNotMatch(byCatalogId, /BP_M1A2_Loaders_Turret/);
     assert.doesNotMatch(byCatalogId, /BP_M1A2_Turret_Turret/);
     assert.doesNotMatch(byCatalogId, /BP_NoSuchHull_Turret/);
