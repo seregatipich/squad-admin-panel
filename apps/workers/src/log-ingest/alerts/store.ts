@@ -46,7 +46,7 @@ const DEFAULT_UNUSUAL_WINDOW_MINUTES = 5;
 /** Consumer-group label for the per-event dedup key (the tail replays its last lines). */
 const ALERT_DEDUP_GROUP = 'log-ingest-alerts:v1';
 
-/** Rule types evaluated from the event stream; `role_expiring` is scheduled by worker-role-expirer. */
+/** Rule types evaluated from the event stream. */
 const STREAM_RULE_TYPES = [
   'server_crashed',
   'unusual_activity',

@@ -12,16 +12,12 @@ const PLAYER_ID = '019dbac8-ceb0-77ab-859b-bfa9a2820001';
 const OTHER_PLAYER_ID = '019dbac8-ceb0-77ab-859b-bfa9a2820002';
 const TS = '2026-10-11T00:00:00.000Z';
 
-function viewer(
-  keys: PermissionKey[],
-  flags: { combatView?: boolean; canAssignRoles?: boolean } = {},
-): LiveViewer {
+function viewer(keys: PermissionKey[], flags: { combatView?: boolean } = {}): LiveViewer {
   return {
     playerId: PLAYER_ID,
     permissions: {
       permissions: new Set<PermissionKey>(['server:view', ...keys]),
       combatView: flags.combatView ?? false,
-      canAssignRoles: flags.canAssignRoles ?? false,
     },
   };
 }
@@ -136,14 +132,13 @@ describe('canReceiveLiveEvent', () => {
       expect(canReceiveLiveEvent(event, viewer(['trigger:view']))).toBe(true);
     });
 
-    it.each(['role_expiring', 'subscription_expired'])(
-      'delivers %s only with can_assign_roles',
-      (kind) => {
+    it('gates role_expiring and subscription_expired alerts by trigger:view like any rule alert', () => {
+      for (const kind of ['role_expiring', 'subscription_expired']) {
         const event = alert({ event_kind: kind, player_id: OTHER_PLAYER_ID });
-        expect(canReceiveLiveEvent(event, viewer(['trigger:view']))).toBe(false);
-        expect(canReceiveLiveEvent(event, viewer([], { canAssignRoles: true }))).toBe(true);
-      },
-    );
+        expect(canReceiveLiveEvent(event, viewer(['trigger:view']))).toBe(true);
+        expect(canReceiveLiveEvent(event, viewer([]))).toBe(false);
+      }
+    });
   });
 });
 
