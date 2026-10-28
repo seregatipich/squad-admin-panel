@@ -63,7 +63,12 @@ function install(args: string[], env: NodeJS.ProcessEnv = {}) {
     'tar',
     'printf \'#!/usr/bin/env bash\\nexit 0\\n\' > "$4/config.sh"; chmod +x "$4/config.sh"',
   );
-  for (const command of ['sha256sum', 'chown', 'systemctl', 'docker', 'useradd', 'usermod']) {
+  // Like the real sha256sum, it consumes the checksum line the script pipes in.
+  // A shim that exits without reading it makes `echo` die of SIGPIPE, which
+  // `pipefail` turns into a bogus "checksum mismatch" whenever the shim wins
+  // the race against the writer.
+  loggingShim(shims, 'sha256sum', 'cat > /dev/null');
+  for (const command of ['chown', 'systemctl', 'docker', 'useradd', 'usermod']) {
     loggingShim(shims, command);
   }
 
@@ -110,6 +115,13 @@ describe('install-ci-runner.sh memory isolation (#244)', () => {
       existsSync(path.join(result.filesystem, `etc/systemd/system/user-${OWNER_UID}.slice.d`)),
       false,
     );
+  });
+
+  it('does not depend on the checksum shim winning a race against the pipe writer', () => {
+    // A line longer than the pipe buffer (64 KiB) cannot be written before the
+    // reader exits, so a reader that ignores stdin fails every time.
+    const result = install(['ci', '1'], { RUNNER_SHA256: 'a'.repeat(100_000) });
+    assert.equal(result.status, 0, result.stderr);
   });
 
   it('writes the same owner limits for the deploy runner', () => {
