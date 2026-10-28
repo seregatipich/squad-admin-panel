@@ -9,12 +9,9 @@ import {
 import { runStreamConsumer, scanStreams } from '@squad/worker-kit';
 import type Redis from 'ioredis';
 import type { Logger } from 'pino';
-import { handleAutomationChat } from '../automation/chat.js';
+import { type ChatRedis, handleAutomationChat } from '../automation/chat.js';
 import type { ParsedChat } from '../parser/chat.js';
-import { parseReportFromChat } from '../parser/report.js';
-import { handleReport } from '../report/store.js';
-import { type ChatRedis, handleChatCommand } from './commands.js';
-import { claimChatLine, claimReport } from './dedupe.js';
+import { claimChatLine } from './dedupe.js';
 
 export interface RconChatDeps {
   db: DatabaseClient;
@@ -64,14 +61,13 @@ function readChatEntry(stream: string, fields: string[]): RconChatEntry | null {
 
 /**
  * Reacts to one in-game chat line that worker-rcon received over RCON (#2):
- * answers `!stats` / `!rules` / `!report` (AUTO-4), fires `chat_keyword`
- * automation rules (AUTO-1) and records a `!report` (REPORT-1). Squad does not
- * write chat to SquadGame.log, so the log tail's `onChat` never sees these
- * lines; this is the same set of handlers it calls, fed from the RCON feed.
+ * fires `chat_keyword` automation rules (AUTO-1). Squad does not write chat to
+ * SquadGame.log, so the log tail's `onChat` never sees these lines; this is the
+ * same handler it calls, fed from the RCON feed.
  *
  * A line that also arrives through the log tail is handled once
- * ({@link claimChatLine}). Handler failures are logged and the entry is acked,
- * like the log path: a database error must not replay a command whose cooldown
+ * ({@link claimChatLine}). A handler failure is logged and the entry is acked,
+ * like the log path: a database error must not replay a rule whose cooldown
  * is already claimed.
  *
  * @param deps - database, Redis, the sender cache and a logger
@@ -83,27 +79,11 @@ async function handleRconChatEntry(
   { serverId, chat }: RconChatEntry,
 ): Promise<void> {
   const redis: ChatRedis = deps.redis;
-  const guard = <T>(label: string, work: Promise<T>) =>
-    work.catch((err: Error) =>
-      deps.log.error({ err: err.message, serverId }, `rcon chat ${label} failed`),
-    );
-
-  if (await claimChatLine(deps.redis, serverId, chat)) {
-    await Promise.all([
-      guard(
-        'command handling',
-        handleChatCommand(deps.db, redis, { serverId, chat, playerIds: deps.playerIds }),
-      ),
-      guard(
-        'automation handling',
-        handleAutomationChat(deps.db, redis, { serverId, chat, log: deps.log }),
-      ),
-    ]);
-  }
-  const report = parseReportFromChat(chat);
-  if (report && (await claimReport(deps.redis, serverId, report))) {
-    await guard('report handling', handleReport(deps.db, deps.redis, { serverId, report }));
-  }
+  if (!(await claimChatLine(deps.redis, serverId, chat))) return;
+  await handleAutomationChat(deps.db, redis, { serverId, chat, log: deps.log }).catch(
+    (err: Error) =>
+      deps.log.error({ err: err.message, serverId }, 'rcon chat automation handling failed'),
+  );
 }
 
 /**

@@ -265,8 +265,7 @@ export class PerServerSupervisor extends ServerPoller {
 
   /**
    * Hands one chat line to worker-log-ingest, which owns everything that reacts
-   * to chat: `!stats` / `!rules` / `!report` answers, `chat_keyword`
-   * automations and report records (#2). Squad never writes chat to the log, so
+   * to chat: `chat_keyword` automations (#2). Squad never writes chat to the log, so
    * without this feed none of them can fire. Best-effort and independent of the
    * archive insert: a failure here costs the reactions to one line, never its
    * archive row, and the reverse.
