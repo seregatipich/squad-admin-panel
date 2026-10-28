@@ -37,7 +37,7 @@ On every Bearer request the token row is read from Postgres (never cached, so re
 
 - Catalogue permissions are `rolePerms ∩ token.scopes`, recomputed per request, so a demotion shrinks the token immediately (within the 30 s cache).
 - A role flag or live-Squad permission survives only when every catalogue key it gates is delegated: `canEditRoles` needs `role:create`+`role:edit`+`role:delete`, `canAssignRoles` needs `user:manage_roles`, `canManageIntegrations` needs `integration:manage`, `canViewIps` needs `player:view_ips`, `combatView` needs `combat:view` (#256), Squad `kick` needs `mod:kick`+`mod:warn`, Squad `ban` needs `mod:ban_temp`+`mod:ban_perm`+`mod:unban`.
-- Flags and Squad permissions with no catalogue key (`isOwner`, `canManageBanSources`, `canManageClans`, `canManageMedia`, Squad `chat`/`changemap`, ...) are never delegated, so such routes (deleting another operator's media or media link, ban sources, map changes, broadcasts, ...) are unreachable with a token (403); the other media routes need only `player:view`.
+- Flags and Squad permissions with no catalogue key (`isOwner`, `canManageBanSources`, `canManageClans`, `canManageMedia`, Squad `chat`/`changemap`, ...) are never delegated, so such routes (deleting another operator's media or media link, editing or deleting another operator's timecode, ban sources, map changes, broadcasts, ...) are unreachable with a token (403); the other media routes need only `player:view`.
 - `panelAccess` holds only while at least one scope is effective. If the owner no longer holds `panel_access`, the token does not authenticate (401); the row stays unrevoked, so restoring the role restores the token.
 
 ## Routes
