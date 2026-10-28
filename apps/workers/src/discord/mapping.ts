@@ -61,7 +61,7 @@ export function buildTemplateContext({
   const layer = readString(payload, 'layer');
   if (layer) context.map = layer;
 
-  const reason = readString(payload, 'reason') ?? readString(payload, 'body');
+  const reason = readString(payload, 'reason');
   if (reason) context.reason = reason;
 
   const duration = readString(payload, 'duration');
@@ -70,7 +70,7 @@ export function buildTemplateContext({
   const actorName = readString(payload, 'actor_name');
   if (actorName) context.actor_name = actorName;
 
-  const playerName = readString(payload, 'name') ?? readString(payload, 'target_raw');
+  const playerName = readString(payload, 'name');
   if (playerName) context.player_name = playerName;
 
   const steamId64 = readString(payload, 'steam_id64');
@@ -79,7 +79,7 @@ export function buildTemplateContext({
   const eosId = readString(payload, 'eos_id');
   if (eosId) context.eos_id = eosId;
 
-  const playerId = readString(payload, 'player_id') ?? readString(payload, 'target_player_id');
+  const playerId = readString(payload, 'player_id');
   if (playerId && panelBaseUrl) context.player_url = `${panelBaseUrl}/players/${playerId}`;
 
   return context;
