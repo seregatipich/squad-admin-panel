@@ -879,6 +879,7 @@ describe('local pre-push checklist and git hooks', () => {
     assert.deepEqual(checklistCommands(fixture), [
       'git|fetch|-q|origin|dev',
       'pnpm|turbo|run|typecheck',
+      'pnpm|typecheck:scripts',
       'pnpm|exec|biome|check|.|--error-on-warnings',
       'pnpm|turbo|run|build',
       'gitleaks|git|--config|.github/gitleaks.toml|--no-banner|--redact|--exit-code|1|--log-opts|origin/dev..HEAD',
