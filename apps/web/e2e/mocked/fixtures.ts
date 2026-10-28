@@ -40,8 +40,6 @@ export function serverDetail(status: string, players = 0) {
       install_path: '/squad',
       seed_live_at: 40,
       seed_hysteresis: 5,
-      chat_commands_enabled: false,
-      rules_text: null,
       archive_logs_to_backup: false,
     },
     rcon_status: { state: 'connected', player_count: players },

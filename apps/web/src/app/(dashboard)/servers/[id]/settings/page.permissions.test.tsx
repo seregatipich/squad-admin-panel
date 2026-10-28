@@ -28,8 +28,6 @@ const SETTINGS = {
   io_weight: null,
   seed_live_at: 60,
   seed_hysteresis: 5,
-  chat_commands_enabled: true,
-  rules_text: 'Не читерить.',
 };
 
 function stubFetch(permissions: string[]) {
@@ -67,8 +65,6 @@ describe('SettingsPage without server:edit_settings (#217)', () => {
     expect(await screen.findByText(/Не хватает права server:edit_settings/)).toBeInTheDocument();
     expect(screen.getByLabelText('Максимум игроков')).toBeDisabled();
     expect(screen.getByLabelText('Игровой порт')).toBeDisabled();
-    expect(screen.getByRole('switch', { name: /Включить игровые чат-команды/ })).toBeDisabled();
-    expect(screen.getByDisplayValue('Не читерить.')).toBeDisabled();
     expect(screen.queryByRole('textbox', { name: 'Теги' })).not.toBeInTheDocument();
   });
 
@@ -77,7 +73,6 @@ describe('SettingsPage without server:edit_settings (#217)', () => {
     render(<SettingsPage params={Promise.resolve({ id: 'srv-1' })} />);
 
     expect(await screen.findByLabelText('Максимум игроков')).toBeEnabled();
-    expect(screen.getByRole('switch', { name: /Включить игровые чат-команды/ })).toBeEnabled();
     expect(screen.getByRole('textbox', { name: 'Теги' })).toBeInTheDocument();
     expect(screen.queryByText(/Не хватает права/)).not.toBeInTheDocument();
   });
