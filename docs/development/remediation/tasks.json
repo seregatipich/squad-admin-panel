@@ -2380,6 +2380,43 @@
       ]
     },
     {
+      "id": "H09.10",
+      "title": "fileAt tells a missing bracketed path from an existing one (D-017)",
+      "stage": "H",
+      "parent": "H09",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "scripts/remediation/gates/context.ts",
+        "scripts/remediation-verify-task.test.ts"
+      ],
+      "protected_exceptions": [
+        "scripts/remediation/gates/context.ts",
+        "scripts/remediation-verify-task.test.ts"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "verifying",
+      "attempts": 0,
+      "sessions": 1,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: fixes discovery D-017 (section 7.1)"]
+    },
+    {
       "id": "T01",
       "title": "Clan guard and clan tag protection (push 1)",
       "stage": "B",
@@ -11682,6 +11719,14 @@
       "severity": "medium",
       "where": "scripts/remediation/verify-task.ts, scripts/throwaway-test-db.sh",
       "text": "verify-task names its throwaway pair pg-verify-<worktree dir>, so two verify runs on one worktree share a database and one run's cleanup removes the other's; containers should be unique per run and removed by the run that made them",
+      "date": "2026-10-28",
+      "status": "open"
+    },
+    {
+      "id": "D-017",
+      "severity": "high",
+      "where": "scripts/remediation/gates/context.ts",
+      "text": "fileAt used git show <sha>:<path>, which exits 0 with empty output for a missing path containing brackets, so gate 2 took a new test file under app/(dashboard)/servers/[id]/ as an existing protected one (T10.1 verify 2026-10-28)",
       "date": "2026-10-28",
       "status": "open"
     }
