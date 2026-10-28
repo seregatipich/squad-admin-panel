@@ -8,8 +8,6 @@ import {
   ensureRconJournalPartitions,
   pruneScheduledTaskRuns,
 } from '../../src/event-partition/index.js';
-import { pruneJournalTables } from '../../src/event-partition/retention.js';
-import { DEFAULT_RETENTION } from '../../src/event-partition/retention-config.js';
 
 /**
  * The retention windows of the worker are configuration, not constants: a
@@ -123,28 +121,5 @@ describeIfDb('configurable retention windows against a real database', () => {
     const [shortWindow] = await sql<{ n: number }[]>`
       SELECT count(*)::int AS n FROM scheduled_task_runs WHERE task_id = ${taskId}`;
     expect(shortWindow?.n).toBe(1);
-  });
-
-  it('prunes the journal tables by the configured windows', async () => {
-    await sql`
-      INSERT INTO chat_command_invocations (server_id, command, args, created_at)
-      VALUES (${serverId}, 'stats', '', now() - interval '20 days')`;
-
-    // Other files of the suite leave rows in the shared database, so the
-    // assertions look at this test's own rows rather than at the run totals.
-    const mine = async () => {
-      const [invocations] = await sql<{ n: number }[]>`
-        SELECT count(*)::int AS n FROM chat_command_invocations WHERE server_id = ${serverId}`;
-      return { invocations: invocations?.n };
-    };
-
-    await pruneJournalTables(sql);
-    expect(await mine()).toEqual({ invocations: 1 });
-
-    await pruneJournalTables(sql, {
-      ...DEFAULT_RETENTION,
-      chatCommandInvocationsDays: 15,
-    });
-    expect(await mine()).toEqual({ invocations: 0 });
   });
 });

@@ -85,12 +85,6 @@ describeIfDb('journal retention in the hourly tick', () => {
         ('${run.old}', '${taskId}', ${OLD}, 'executed'),
         ('${run.recent}', '${taskId}', ${RECENT}, 'executed')`);
 
-    const invocation = { old: randomUUID(), recent: randomUUID() };
-    await sql.unsafe(`
-      INSERT INTO chat_command_invocations (id, server_id, command, args, created_at) VALUES
-        ('${invocation.old}', '${serverId}', 'stats', '', ${OLD}),
-        ('${invocation.recent}', '${serverId}', 'stats', '', ${RECENT})`);
-
     const automationRuleId = randomUUID();
     await sql`
       INSERT INTO automation_rules (id, name, condition_type, action_type)
@@ -126,21 +120,7 @@ describeIfDb('journal retention in the hourly tick', () => {
     );
     expect(await ids('admins_cfg_sync_outbox')).toEqual([outbox.oldPending, outbox.recent].sort());
     expect(await ids('scheduled_task_runs')).toEqual([run.recent]);
-    expect(await ids('chat_command_invocations')).toEqual([invocation.recent]);
     expect(await ids('automation_runs')).toEqual([automationRun.recent]);
     expect(await ids('media_upload_tokens')).toEqual([token.referenced, token.live].sort());
-  });
-
-  it('works off a backlog larger than one batch in a single tick', async () => {
-    await sql`DELETE FROM chat_command_invocations WHERE server_id = ${serverId}`;
-    await sql.unsafe(`
-      INSERT INTO chat_command_invocations (server_id, command, args, created_at)
-      SELECT '${serverId}', 'stats', '', ${OLD} FROM generate_series(1, 5001)`);
-
-    await runPartitionTick({ sql, diag: { emit: vi.fn(async () => undefined) } });
-
-    const [remaining] = await sql<{ left: number }[]>`
-      SELECT count(*)::int AS left FROM chat_command_invocations WHERE server_id = ${serverId}`;
-    expect(remaining?.left).toBe(0);
   });
 });

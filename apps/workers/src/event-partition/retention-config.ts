@@ -16,7 +16,6 @@ export interface RetentionConfig {
   alertEventsDeliveredDays: number;
   alertEventsDays: number;
   adminsCfgSyncOutboxDays: number;
-  chatCommandInvocationsDays: number;
   automationRunsDays: number;
   mediaUploadTokensDays: number;
   /** Months of `chat_messages` kept; 0 keeps everything. */
@@ -36,7 +35,6 @@ export const DEFAULT_RETENTION: RetentionConfig = {
   alertEventsDeliveredDays: 90,
   alertEventsDays: 365,
   adminsCfgSyncOutboxDays: 30,
-  chatCommandInvocationsDays: 90,
   automationRunsDays: 90,
   mediaUploadTokensDays: 7,
   chatMessagesMonths: 0,
@@ -80,10 +78,6 @@ export function loadRetentionConfig(env: NodeJS.ProcessEnv = process.env): Reten
     adminsCfgSyncOutboxDays: days(
       'ADMINS_CFG_SYNC_OUTBOX_RETENTION_DAYS',
       d.adminsCfgSyncOutboxDays,
-    ),
-    chatCommandInvocationsDays: days(
-      'CHAT_COMMAND_INVOCATIONS_RETENTION_DAYS',
-      d.chatCommandInvocationsDays,
     ),
     automationRunsDays: days('AUTOMATION_RUNS_RETENTION_DAYS', d.automationRunsDays),
     mediaUploadTokensDays: days('MEDIA_UPLOAD_TOKENS_RETENTION_DAYS', d.mediaUploadTokensDays),

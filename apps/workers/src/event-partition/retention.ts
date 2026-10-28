@@ -9,7 +9,6 @@ export type JournalPruneResult = Record<
   | 'alert_events'
   | 'admins_cfg_sync_outbox'
   | 'scheduled_task_runs'
-  | 'chat_command_invocations'
   | 'automation_runs'
   | 'media_upload_tokens',
   number
@@ -77,13 +76,6 @@ export async function pruneJournalTables(
         DELETE FROM scheduled_task_runs WHERE id IN (
           SELECT id FROM scheduled_task_runs
           WHERE executed_at < now() - make_interval(days => ${r.scheduledTaskRunsDays})
-          LIMIT ${RETENTION_BATCH_SIZE})`,
-    ),
-    chat_command_invocations: await inBatches(
-      () => sql`
-        DELETE FROM chat_command_invocations WHERE id IN (
-          SELECT id FROM chat_command_invocations
-          WHERE created_at < now() - make_interval(days => ${r.chatCommandInvocationsDays})
           LIMIT ${RETENTION_BATCH_SIZE})`,
     ),
     automation_runs: await inBatches(

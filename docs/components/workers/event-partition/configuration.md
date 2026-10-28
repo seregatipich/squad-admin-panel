@@ -21,7 +21,6 @@ Read once at startup by `loadRetentionConfig` (`src/retention-config.ts`); an un
 | `ALERT_EVENTS_DELIVERED_RETENTION_DAYS` | `90` | 1-36500 | `alert_events` with `delivered = true`, from `triggered_at` |
 | `ALERT_EVENTS_RETENTION_DAYS` | `365` | 1-36500 | `alert_events` regardless of delivery, from `triggered_at` |
 | `ADMINS_CFG_SYNC_OUTBOX_RETENTION_DAYS` | `30` | 1-36500 | `admins_cfg_sync_outbox`, from `relayed_at` (never-relayed rows are never removed) |
-| `CHAT_COMMAND_INVOCATIONS_RETENTION_DAYS` | `90` | 1-36500 | `chat_command_invocations`, from `created_at` |
 | `AUTOMATION_RUNS_RETENTION_DAYS` | `90` | 1-36500 | `automation_runs`, from `fired_at` |
 | `MEDIA_UPLOAD_TOKENS_RETENTION_DAYS` | `7` | 1-36500 | `media_upload_tokens` whose `expires_at` or `used_at` is older than the window |
 | `CHAT_MESSAGES_RETENTION_MONTHS` | `0` (keep) | 0-1200 | `chat_messages` monthly partitions older than the window are dropped; expired DEFAULT-partition rows are deleted in batches |
