@@ -1,17 +1,23 @@
 import { createHash } from 'node:crypto';
 import type { ParsedChat } from '../parser/chat.js';
-import type { ParsedReport } from '../parser/report.js';
-import { chatSenderIdentity } from './commands.js';
 
 /**
  * How long a handled chat line is remembered. Both producers deliver a line
- * within a second or two of each other; the per-player command cooldown (10 s),
- * automation cooldown (60 s) and report dedup window (5 min) cover repeats.
+ * within a second or two of each other; the automation cooldown (60 s) covers
+ * a player repeating the line.
  */
 export const CHAT_DEDUP_TTL_SECONDS = 15;
 
 export interface ChatClaimRedis {
   set(key: string, value: string, mode: 'EX', seconds: number, flag: 'NX'): Promise<unknown>;
+}
+
+/**
+ * Stable per-player identity of a chat line for dedupe and cooldown keys: EOS
+ * id first, then SteamID, then the display name when the line carries no ids.
+ */
+export function chatSenderIdentity(chat: ParsedChat): string {
+  return chat.eosId ?? chat.steamId64 ?? `name:${chat.playerName}`;
 }
 
 function digest(...parts: string[]): string {
@@ -24,10 +30,9 @@ async function claim(redis: ChatClaimRedis | null, key: string): Promise<boolean
 }
 
 /**
- * Claims the right to react to one chat line (#2) with a command answer or an
- * automation. A line can reach worker-log-ingest twice — Squad builds that
+ * Claims the right to react to one chat line (#2) with an automation. A line can reach worker-log-ingest twice — Squad builds that
  * still log chat deliver it through the log tail and through worker-rcon's RCON
- * feed — and each delivery must not answer or fire again. The first caller
+ * feed — and each delivery must not fire again. The first caller
  * claims `chat:handled:<server>:<sender>:<channel>:<hash of the text>`; the
  * timestamp is not part of the key because the two producers date the line
  * differently.
@@ -45,27 +50,5 @@ export function claimChatLine(
   return claim(
     redis,
     `chat:handled:${serverId}:${chatSenderIdentity(chat)}:${chat.channel}:${digest(chat.message)}`,
-  );
-}
-
-/**
- * Claims the right to record one `!report` (#2): the log tail and the RCON chat
- * feed can both deliver it. Keyed on the reporter, channel and what was
- * reported, never on the timestamp or tick the producers disagree on.
- *
- * @param redis - the connection, or `null` when Redis is unavailable
- * @param serverId - the server the report came from
- * @param report - the parsed report
- * @returns `true` for the first delivery, `false` for a repeat
- */
-export function claimReport(
-  redis: ChatClaimRedis | null,
-  serverId: string,
-  report: ParsedReport,
-): Promise<boolean> {
-  const reporter = report.reporterEos ?? report.reporterSteam ?? `name:${report.reporterName}`;
-  return claim(
-    redis,
-    `chat:handled-report:${serverId}:${reporter}:${report.channel}:${digest(report.targetRaw, report.body)}`,
   );
 }

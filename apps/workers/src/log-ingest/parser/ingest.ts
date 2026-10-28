@@ -35,7 +35,6 @@ import {
   RCON_ADMIN_COMMAND,
   SERVER_EXIT_CODE,
 } from './patterns.js';
-import { type ParsedReport, parseReportFromLogLine } from './report.js';
 import { VehicleDestroyDetector } from './vehicle-health.js';
 import { WoundTracker } from './wounds.js';
 
@@ -126,7 +125,6 @@ export class LogIngestor {
   private readonly joinCorrelationWindowMs: number;
   private readonly onParseError?: ((report: ParseErrorReport) => void) | undefined;
   private readonly onSquadFatal?: ((report: SquadFatalReport) => void) | undefined;
-  private readonly onReport?: ((report: ParsedReport) => void) | undefined;
   private readonly onMatch?: ((command: MatchCommand) => void) | undefined;
   private readonly matchAssembler: MatchAssembler;
   private readonly onChat?: ((chat: ParsedChat) => void) | undefined;
@@ -158,7 +156,6 @@ export class LogIngestor {
     joinCorrelationWindowMs?: number;
     onParseError?: ((report: ParseErrorReport) => void) | undefined;
     onSquadFatal?: ((report: SquadFatalReport) => void) | undefined;
-    onReport?: ((report: ParsedReport) => void) | undefined;
     onMatch?: ((command: MatchCommand) => void) | undefined;
     onChat?: ((chat: ParsedChat) => void) | undefined;
     onCombat?: ((command: CombatRecordCommand) => void) | undefined;
@@ -173,7 +170,6 @@ export class LogIngestor {
     this.joinCorrelationWindowMs = params.joinCorrelationWindowMs ?? 2500;
     this.onParseError = params.onParseError;
     this.onSquadFatal = params.onSquadFatal;
-    this.onReport = params.onReport;
     this.onMatch = params.onMatch;
     this.matchAssembler = new MatchAssembler(params.serverId);
     this.onChat = params.onChat;
@@ -217,13 +213,6 @@ export class LogIngestor {
       if (chat) this.onChat(chat);
     }
     if (this.onCombat || this.onVehicle) this.handleCombatLine(parsed);
-    if (this.onReport) {
-      const report = parseReportFromLogLine(parsed);
-      if (report) {
-        this.onReport(report);
-        return [];
-      }
-    }
     try {
       return this.handleMessage(
         parsed.category,
