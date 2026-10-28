@@ -69,7 +69,7 @@ Idempotent: installs the host bridge (`install-host-bridge.sh`), creates `data/`
 
 ## Git hooks
 
-`pnpm install` installs the [lefthook](../../lefthook.yml) hooks; bypass with `--no-verify` only in an emergency.
+`pnpm install` installs the [lefthook](../../.config/lefthook.yml) hooks; bypass with `--no-verify` only in an emergency.
 
 **pre-commit** (parallel, on staged files): `branch-guard` (`scripts/git-guard.sh check-commit`: no direct commits on `master`, `dev` outside a merge, or `main`; see [agent-harness.md](agent-harness.md)); `biome-check` on staged `*.{ts,tsx,js,jsx,json,css}` (the drizzle-kit snapshots under `packages/db/drizzle` excluded); `go-fmt` on staged `apps/bridge/**/*.go` (`gofmt -l -s`, fix with `gofmt -w -s apps/bridge`, then `go vet ./...` for `GOOS=linux GOARCH=amd64`; skipped without `go`); `gitleaks protect --staged` (skipped when not installed). Each hook body is a single-line `bash scripts/hooks/<name>.sh`: lefthook 2.x hands a multi-line `run:` to `sh -c` as one argument and a `{staged_files}` expansion can exceed the command-line limit, and both fail on Windows (#151); `scripts/pre-push-checklist.test.ts` pins that shape.
 

@@ -52,7 +52,7 @@ FROM deps AS builder
 ENV TURBO_TELEMETRY_DISABLED=1
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY turbo.json ./
-COPY tsconfig.base.json ./
+COPY .config/tsconfig.base.json ./.config/
 COPY packages/shared-config packages/shared-config
 COPY packages/shared-types packages/shared-types
 COPY apps/web apps/web

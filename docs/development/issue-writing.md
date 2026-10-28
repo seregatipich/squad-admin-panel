@@ -105,7 +105,7 @@ Two one-line forms replace the whole brief: `not ready: <question>` (no executor
 
 ## Closing
 
-Completed only when the definition of done in [`CLAUDE.md`](../../CLAUDE.md) holds and the `Completion evidence — 100% verified` comment is posted ([completion-evidence.md](./completion-evidence.md)). Parallel task agents stop at their handoff comment and never close.
+Completed only when the definition of done in [`CLAUDE.md`](../../.claude/CLAUDE.md) holds and the `Completion evidence — 100% verified` comment is posted ([completion-evidence.md](./completion-evidence.md)). Parallel task agents stop at their handoff comment and never close.
 
 | Outcome | `--reason` | Also |
 |---|---|---|
