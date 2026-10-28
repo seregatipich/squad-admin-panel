@@ -1727,6 +1727,43 @@
       "notes": ["plan reason: fixes discovery D-009 (section 7.1)"]
     },
     {
+      "id": "H09.6",
+      "title": "Gate 9 matches Vitest output without colour codes (D-012)",
+      "stage": "H",
+      "parent": "H09",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "scripts/remediation/gates/diff-coverage.ts",
+        "scripts/remediation-verify-task.test.ts"
+      ],
+      "protected_exceptions": [
+        "scripts/remediation/gates/diff-coverage.ts",
+        "scripts/remediation-verify-task.test.ts"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: fixes discovery D-012 (section 7.1); red ci 40767768811 on 3ab477b7c"]
+    },
+    {
       "id": "T01",
       "title": "Clan guard and clan tag protection (push 1)",
       "stage": "B",
@@ -10230,6 +10267,14 @@
       "severity": "low",
       "where": "apps/api/src/tools/mint-owner-session.ts",
       "text": "the tool queued an Admins.cfg sync for every live server including external ones (the shared enqueueAdminsCfgSyncForAllServers keeps runtime=container), leaving rows config-sync never applies (2 on the stand after the #314 check)",
+      "date": "2026-10-28",
+      "status": "open"
+    },
+    {
+      "id": "D-012",
+      "severity": "high",
+      "where": "scripts/remediation/gates/diff-coverage.ts",
+      "text": "H09.5 matched the Vitest summary as plain text, but the CI runners get a coloured summary (Vitest drops colour only in detected agent sessions, AI_AGENT/CLAUDECODE), so the new test failed on master ci 40767768811 (3ab477b7c) while passing in the agent shell",
       "date": "2026-10-28",
       "status": "open"
     }
