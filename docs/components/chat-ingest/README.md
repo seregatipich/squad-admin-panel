@@ -6,7 +6,7 @@ It does not parse lines (producers do: `apps/workers/src/rcon/chat.ts`, the log-
 
 ## Consumers
 
-- `apps/workers/src/log-ingest`: one `ChatFlagDetector`, `handleChat` and `PlayerIdCache` per process; `resolvePlayerId` in `src/chat/commands.ts` for in-game commands. Each `onChat` starts its own `handleChat` call.
+- `apps/workers/src/log-ingest`: one `ChatFlagDetector`, `handleChat` and `PlayerIdCache` per process. Each `onChat` starts its own `handleChat` call.
 - `apps/workers/src/rcon`: detector and cache created in `src/index.ts`, `handleChat` in `src/supervisor/per-server.ts`; calls are chained on a per-server `chatQueue` promise so one server's lines are handled in order. Every parsed RCON chat line also goes to `worker-log-ingest` on `rcon:chat:{serverId}` for `chat_keyword` automations (outside `handleChat`; see [worker-log-ingest](../workers/log-ingest/api.md#chat-reactions-from-rcon-rconchatserverid)).
 - Both consumers call `handleChat` without awaiting and attach a `.catch` that logs. The API subscribes to `live-bus` and forwards `chat.message` frames to browsers ([`live-bus`](../live-bus/README.md)).
 
