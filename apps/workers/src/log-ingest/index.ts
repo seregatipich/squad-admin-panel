@@ -129,7 +129,7 @@ function setup({
   const chatFlagDetector = new ChatFlagDetector(db, undefined, (ruleId, reason) =>
     log.warn({ ruleId, reason }, 'chat flag rule skipped: invalid row'),
   );
-  // Shared by chat archiving and chat commands so a sender is resolved once.
+  // Shared by chat archiving and the combat lookups so a player id is resolved once.
   const playerIds = new PlayerIdCache();
   // Rosters, player ids and open matches reused across combat lines (and shared
   // with chat for ids), so a damage line does not repeat the same lookups.
