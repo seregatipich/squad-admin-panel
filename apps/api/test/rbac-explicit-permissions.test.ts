@@ -19,7 +19,6 @@ const INTERN: RoleGrantDefinition = {
   canManageIntegrations: false,
   canManageClans: false,
   canManageMedia: false,
-  canHandleReports: false,
   combatView: true,
   canManageInfrastructure: false,
   squadPermissions: ['balance', 'chat', 'cameraman', 'reserve', 'teamchange', 'canseeadminchat'],

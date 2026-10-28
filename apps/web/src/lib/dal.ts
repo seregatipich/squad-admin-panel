@@ -16,7 +16,6 @@ export interface Me {
   squad_permissions: string[];
   can_manage_ban_sources?: boolean;
   can_manage_clans?: boolean;
-  can_handle_reports?: boolean;
   can_manage_media?: boolean;
   /** Combat routes gate on this role flag, not on a catalogue key. */
   combat_view?: boolean;
