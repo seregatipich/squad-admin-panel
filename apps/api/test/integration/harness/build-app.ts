@@ -60,7 +60,7 @@ export async function buildIntegrationApp(opts: BuildAppOptions = {}): Promise<I
   const mediaDir = mkdtempSync(path.join(tmpdir(), 'squad-media-test-'));
 
   const app = Fastify({
-    logger: false,
+    logger: opts.logStream ? { level: 'warn', stream: opts.logStream } : false,
     genReqId: genRequestId,
     trustProxy: opts.trustProxy ?? false,
   });
