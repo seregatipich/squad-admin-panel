@@ -594,6 +594,38 @@ doctor() {
   if ! command -v jq >/dev/null 2>&1; then
     echo "  WARN jq not installed — the Claude Code hook adapter falls back to python3 for JSON parsing"
   fi
+  # git opens the push connection before the pre-push hook runs, and GitHub
+  # closes an idle SSH session after about 6 minutes, so a push whose checklist
+  # runs longer dies with exit 141 unless ssh sends keepalives (#298). HTTPS is
+  # stateless per request and local paths open no session: only SSH counts.
+  local push_url ssh_host ssh_command keepalive
+  push_url=$(git remote get-url --push origin 2>/dev/null || true)
+  ssh_host=""
+  case "$push_url" in
+    ssh://*)
+      ssh_host=${push_url#ssh://}
+      ssh_host=${ssh_host%%/*}
+      ssh_host=${ssh_host#*@}
+      ssh_host=${ssh_host%%:*}
+      ;;
+    *://* | /* | ./* | ../*) ;;
+    *@*:*)
+      ssh_host=${push_url#*@}
+      ssh_host=${ssh_host%%:*}
+      ;;
+  esac
+  if [ -n "$ssh_host" ]; then
+    ssh_command=${GIT_SSH_COMMAND:-$(git config core.sshCommand 2>/dev/null || true)}
+    keepalive=$(printf '%s\n' "$ssh_command" | tr '[:upper:]' '[:lower:]' |
+      sed -n 's/.*serveraliveinterval[= ]*\([0-9][0-9]*\).*/\1/p')
+    if [ -z "$keepalive" ]; then
+      keepalive=$(ssh -G "$ssh_host" 2>/dev/null | awk '$1 == "serveraliveinterval" { print $2; exit }')
+    fi
+    if [ "${keepalive:-0}" = 0 ]; then
+      echo "  WARN no SSH keepalive for $ssh_host: GitHub closes the push connection after about 6 idle minutes while the pre-push checklist runs (push exits 141); run: git config core.sshCommand \"ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=10\""
+      ok=0
+    fi
+  fi
   [ $ok -eq 1 ] && echo "  OK no branch-model problems detected"
   exit 0
 }
