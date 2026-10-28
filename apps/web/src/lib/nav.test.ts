@@ -66,13 +66,6 @@ describe('NAV_GROUPS', () => {
     ]);
   });
 
-  it('links the role-expiry settings for role assigners (#252)', () => {
-    const item = flattenNavItems(NAV_GROUPS).find(
-      (entry) => entry.href === '/settings/role-expiry',
-    );
-    expect(item?.permission).toBe('user:manage_roles');
-  });
-
   it('flags «Жалобы» as the item carrying the pending-reports badge', () => {
     const withBadge = flattenNavItems(NAV_GROUPS).filter((item) => item.showsPendingReports);
     expect(withBadge.map((item) => item.href)).toEqual(['/reports']);

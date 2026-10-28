@@ -32,8 +32,7 @@ const listQuery = z.object({
   // role_expires_at and are never "expiring soon", and neither are
   // already-expired grants awaiting the expiry sweep.
   expiring_soon: z.enum(['true', 'false']).optional(),
-  // Window for `expiring_soon`. The /vips page sends the largest configured
-  // VIP reminder window so the filter and the «истекает» badge agree.
+  // Window for `expiring_soon`; defaults to EXPIRING_SOON_DEFAULT_DAYS, a caller may narrow or widen it.
   within_days: z.coerce.number().int().min(1).max(EXPIRING_SOON_MAX_DAYS).optional(),
   limit: z.coerce
     .number()

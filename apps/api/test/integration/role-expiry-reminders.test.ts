@@ -1,12 +1,5 @@
-import {
-  alertEvents,
-  auditLog,
-  players,
-  ROLE_EXPIRY_ALERT_RULE_ID,
-  roleExpirySettings,
-  roles,
-} from '@squad/db/schema';
-import { and, desc, eq } from 'drizzle-orm';
+import { alertEvents, players, ROLE_EXPIRY_ALERT_RULE_ID, roles } from '@squad/db/schema';
+import { eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
@@ -103,84 +96,7 @@ afterAll(async () => {
   await h.cleanup();
 }, 60_000);
 
-/** PUTs the reminder settings as `cookie`. */
-function putRoleExpiry(cookie: string, payload: Record<string, unknown>) {
-  return h.app.inject({
-    method: 'PUT',
-    url: '/api/v1/settings/role-expiry',
-    headers: { cookie, 'content-type': 'application/json' },
-    payload: JSON.stringify(payload),
-  });
-}
-
-describeIfDb('role expiry reminders (VIPSUB-4, #170; settings #252)', () => {
-  it('settings round-trip persists both settings with an audit row', async () => {
-    const put = await putRoleExpiry(ownerCookie, { windows_days: [14, 5, 2], warn_in_game: false });
-    expect(put.statusCode).toBe(200);
-    expect(put.json()).toMatchObject({ windows_days: [14, 5, 2], warn_in_game: false });
-
-    const get = await h.app.inject({
-      method: 'GET',
-      url: '/api/v1/settings/role-expiry',
-      headers: { cookie: ownerCookie },
-    });
-    expect(get.statusCode).toBe(200);
-    expect(get.json()).toMatchObject({ windows_days: [14, 5, 2], warn_in_game: false });
-
-    const [row] = await h.db.select().from(roleExpirySettings).where(eq(roleExpirySettings.id, 1));
-    expect(row).toMatchObject({ windowsDays: [14, 5, 2], warnInGame: false });
-
-    const [audit] = await h.db
-      .select({
-        targetId: auditLog.targetId,
-        before: auditLog.beforeSnapshot,
-        after: auditLog.afterSnapshot,
-      })
-      .from(auditLog)
-      .where(
-        and(
-          eq(auditLog.actionType, 'role_expiry.settings.update'),
-          eq(auditLog.targetType, 'role_expiry_settings'),
-        ),
-      )
-      .orderBy(desc(auditLog.id))
-      .limit(1);
-    expect(audit?.targetId).toBe('1');
-    expect(audit?.before).toMatchObject({ windows_days: [7, 3, 1], warn_in_game: true });
-    expect(audit?.after).toMatchObject({ windows_days: [14, 5, 2], warn_in_game: false });
-
-    // Restore the defaults for the cases below.
-    const restore = await putRoleExpiry(ownerCookie, {
-      windows_days: [7, 3, 1],
-      warn_in_game: true,
-    });
-    expect(restore.statusCode).toBe(200);
-  });
-
-  it('rejects out-of-range windows and an empty update', async () => {
-    for (const payload of [
-      { windows_days: [0] },
-      { windows_days: [91] },
-      { windows_days: [] },
-      { windows_days: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
-      {},
-    ]) {
-      const put = await putRoleExpiry(ownerCookie, payload);
-      expect(put.statusCode, JSON.stringify(payload)).toBe(400);
-    }
-  });
-
-  it('lets a role assigner edit the settings and refuses a viewer without user:manage_roles', async () => {
-    const viewerGet = await h.app.inject({
-      method: 'GET',
-      url: '/api/v1/settings/role-expiry',
-      headers: { cookie: viewerCookie },
-    });
-    expect(viewerGet.statusCode).toBe(200);
-    expect((await putRoleExpiry(viewerCookie, { warn_in_game: true })).statusCode).toBe(403);
-    expect((await putRoleExpiry(assignerCookie, { warn_in_game: true })).statusCode).toBe(200);
-  });
-
+describeIfDb('role expiry system alert rule (VIPSUB-4, #170)', () => {
   it('role_expiring alert events hidden from users without can_assign_roles and visible to those with it', async () => {
     const expiresAt = new Date(Date.now() + 5 * DAY_MS);
     await h.db.insert(alertEvents).values({

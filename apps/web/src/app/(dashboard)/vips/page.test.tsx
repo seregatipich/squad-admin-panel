@@ -125,30 +125,15 @@ describe('VipsPage', () => {
     expect(screen.getByText('Был(а)')).toBeInTheDocument();
   });
 
-  // Regression: the «Истекают скоро» filter used the API's fixed 7-day window
-  // while the badge used the configured reminder windows.
-  it('asks for the widest configured reminder window when filtering expiring roles', async () => {
-    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
-      if (path === '/api/v1/settings/role-expiry') return { windows_days: [14, 3, 1] };
-      return [];
-    });
+  it("filters expiring roles with the API's default window and reads no role-expiry settings", async () => {
     await VipsPage({ searchParams: Promise.resolve({ expiring_soon: 'true' }) });
 
     expect(vi.mocked(apiFetchWithMeta)).toHaveBeenCalledWith(
-      '/api/v1/role-assignments?expiring_soon=true&within_days=14',
+      '/api/v1/role-assignments?expiring_soon=true',
       expect.anything(),
     );
-  });
-
-  it('falls back to the default reminder windows when the role-expiry settings are unavailable', async () => {
-    vi.mocked(apiFetch).mockImplementation(async (path: string) => {
-      if (path === '/api/v1/settings/role-expiry') throw new Error('API 500');
-      return [];
-    });
-    await VipsPage({ searchParams: Promise.resolve({ expiring_soon: 'true' }) });
-
-    expect(vi.mocked(apiFetchWithMeta)).toHaveBeenCalledWith(
-      '/api/v1/role-assignments?expiring_soon=true&within_days=7',
+    expect(vi.mocked(apiFetch)).not.toHaveBeenCalledWith(
+      '/api/v1/settings/role-expiry',
       expect.anything(),
     );
   });

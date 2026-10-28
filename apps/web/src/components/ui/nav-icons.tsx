@@ -98,7 +98,6 @@ const BY_HREF: Record<string, Entry> = {
   '/settings/whitelist': [ListCheckIcon, 'emerald'],
   '/settings/ban-sources': [LinkIcon, 'emerald'],
   '/settings/seasons': [LayersIcon, 'emerald'],
-  '/settings/role-expiry': [CalendarIcon, 'emerald'],
   '/settings/message-templates': [TemplateIcon, 'emerald'],
   '/settings/alerts': [WarningIcon, 'emerald'],
   '/settings/automation': [BoltIcon, 'emerald'],

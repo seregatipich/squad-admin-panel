@@ -29,11 +29,9 @@ The complete route list with access rule and audit policy is generated: [route-r
 | GET/POST | `/api/v1/me/tokens` | List: active tokens plus the 50 most recently revoked; never plaintext or hash. Create (needs `api_token:create`) `{ name (1..100), scopes[] }`: `scopes` must be ⊆ caller's permissions (422 `invalid_scopes`), max 25 active tokens (409 `too_many_active_tokens`, enforced under a per-player advisory lock). Returns `plaintext: 'sqp_<uuid>_<random>'` **once**. |
 | DELETE | `/api/v1/me/tokens/:id` | Soft-revoke (`revoked_at`); idempotent (`already_revoked: true`); 404 for a foreign token. |
 
-## Role-expiry settings
+## First-time setup
 
-[`routes/settings-role-expiry.ts`](../../../apps/api/src/routes/settings-role-expiry.ts): `GET /api/v1/settings/role-expiry` (`user:view`) and `PUT` (`user:manage_roles`, audit `role_expiry.settings.update` on `role_expiry_settings`, written in the same transaction as the row) serve the `role_expiry_settings` singleton: `{ windows_days, warn_in_game, updated_at, updated_by_player_id }`. `windows_days` takes 1..10 integers of 1..90 days; the body needs at least one field (400 otherwise). Without a row both return the defaults `[7, 3, 1]` and `true`. `worker-role-expirer` reads the windows and `worker-log-ingest` the in-game flag. The bonus economy (balance, ledger, shop, VIP tiers, subscriptions, `/settings/economy`) was removed in #252.
-
-First-time setup: `GET /api/v1/setup/status` → `{ setup_completed, first_owner_claimed }` (public). `POST /api/v1/setup/claim-token` `{ token }` (public, 5/min per IP) checks `PANEL_SETUP_TOKEN` and sets the `__Host-setup-claim` cookie the Steam callback needs to make the first login Owner: 403 `invalid_setup_token`, 503 `setup_token_not_configured`, 410 `first_owner_already_claimed`; audit `setup.claim_token`. `POST /api/v1/setup/complete` `{ organization_name }` is Owner-only: sets `panel_meta.setup_completed`; 410 when already complete.
+`GET /api/v1/setup/status` → `{ setup_completed, first_owner_claimed }` (public). `POST /api/v1/setup/claim-token` `{ token }` (public, 5/min per IP) checks `PANEL_SETUP_TOKEN` and sets the `__Host-setup-claim` cookie the Steam callback needs to make the first login Owner: 403 `invalid_setup_token`, 503 `setup_token_not_configured`, 410 `first_owner_already_claimed`; audit `setup.claim_token`. `POST /api/v1/setup/complete` `{ organization_name }` is Owner-only: sets `panel_meta.setup_completed`; 410 when already complete.
 
 ## RBAC reference
 
