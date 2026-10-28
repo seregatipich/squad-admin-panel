@@ -39,6 +39,49 @@ The `ci` pipeline and runner trust model are in [ci.md](ci.md); the stand deploy
 
 `bash scripts/verify-done.sh --wait` is the mechanical half of CLAUDE.md's Completion verification (exit 0 required before reporting done). `--wait [seconds]` (default 900, polling every `VERIFY_DONE_POLL_SECS`, default 3) waits for the `deploy` and `ci` runs of the tip instead of failing on a run in progress, so promotion can follow the `dev` push immediately. It proves: clean working tree, `HEAD` is the `origin/dev` tip, `git-guard doctor` is clean, and (through `gh`) the `push`-triggered `deploy` run for the current `origin/dev` SHA succeeded (a manual `workflow_dispatch` redeploy carries the dev tip as its head SHA while it may deploy another commit, so it never counts) and that SHA is promoted to `master` with a green `ci` run for that exact SHA. Comparisons use `origin/dev`, never the local ref, so a detached `HEAD` at the `origin/dev` tip (a worktree whose `dev` is checked out elsewhere) passes; any other branch fails. For the parallel-wave flow use `--feature`: it checks a work branch, a clean tree, pushed (`HEAD == origin/<branch>`) and branched off `dev`. Tests: [`scripts/test-verify-done.sh`](../../scripts/test-verify-done.sh) (stubbed `gh`, run in `ci` through `test-repo-contracts.sh`). Test database setup: [local-test-setup.md](local-test-setup.md).
 
+## Remediation agents
+
+The architecture remediation programme dispatches two project subagents from [`.claude/agents/`](../../.claude/agents/), always from the orchestrator and never by automatic delegation:
+
+| Agent | Model | Tools | Input | Output |
+| --- | --- | --- | --- | --- |
+| [`executor`](../../.claude/agents/executor.md) | `sonnet` (Sonnet 5.5 on the Anthropic API) | Read, Edit, Write, Bash, Grep, Glob | one whole `<task>` brief in the first message, one fresh session per subtask | `STATUS: DONE` or `STATUS: BLOCKED`, branch and SHA, raw command output |
+| [`reviewer`](../../.claude/agents/reviewer.md) | not set: the orchestrator passes it per task risk | Read, Grep, Glob, Bash (read-only commands only) | the brief and `git diff <base>...<head>`, never the executor's transcript or report | `VERDICT: APPROVE` or `VERDICT: CHANGES`, findings as `severity — file:line — what — why` |
+
+Effort is chosen per dispatch with the Agent tool's `effort` parameter: `low` by default, `medium` for high-risk tasks. Neither file sets the `effort` frontmatter field, because the [subagent docs](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields) do not say whether it outranks the per-call value, and a fixed value there could silently override the orchestrator. The format follows the frontmatter reference on that page (Claude Code 2.1.311): `name` and `description` are required; `tools` is a comma-separated allowlist; `model` takes an alias, a full model ID or `inherit`, and an unset `model` resolves to the per-call model, then `CLAUDE_CODE_SUBAGENT_MODEL`, then the main session's model.
+
+### Executor starting context
+
+Measured on 2026-10-28 at `origin/dev` `33d6699c6`. What a custom subagent loads at start ([sub-agents: what loads at startup](https://code.claude.com/docs/en/sub-agents), [memory: how CLAUDE.md files load](https://code.claude.com/docs/en/memory#how-claude-md-files-load)): its own markdown body as the system prompt plus environment details (not the Claude Code system prompt), the task message, every CLAUDE.md the main session loads, a git status snapshot, the skills in its `skills` field (none here), the definitions of its tools, and a roster of sibling agents. It does not load auto memory (`MEMORY.md`) or the output style. In this repository the CLAUDE.md set for a session started in the checkout or in a worktree under `~/wt/` is:
+
+| File | Why it loads | Words | Characters | Tokens (chars ÷ 4) | Tokens (chars ÷ 3.5) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `~/.claude/CLAUDE.md` | user instructions (also the `.claude/CLAUDE.md` of the ancestor `~`) | 2,984 | 19,473 | 4,868 | 5,564 |
+| `~/CLAUDE.md` | ancestor directory of the checkout | 589 | 3,748 | 937 | 1,071 |
+| `.claude/CLAUDE.md` | project instructions | 2,889 | 20,942 | 5,236 | 5,983 |
+| **Auto-loaded instructions** | | **6,462** | **44,163** | **11,041** | **12,618** |
+| executor system prompt (body of `executor.md`) | subagent definition | 491 | 3,185 | 796 | 910 |
+| typical brief (plan section 5.1 limit) | first message | | | 1,000 | 1,000 |
+| **Total** | | | | **12,837** | **14,528** |
+
+Not loaded, checked on the host: `AGENTS.md` (Claude Code reads it only when no CLAUDE.md exists in the working directory or above it), `CLAUDE.local.md` (none), `~/.claude/rules/` and `.claude/rules/` (none), a managed policy file (`/etc/claude-code/` absent); the one `@` token in `.claude/CLAUDE.md` sits in a fenced code block, which import parsing skips.
+
+Method: `wc -w -m` on each file; tokens estimated from characters at 4 per token (common English text) and 3.5 per token (an upper bound for Markdown with code, paths and tables), because no tokenizer runs offline. The table counts the parts this programme controls. On top of it come the six tool definitions, the environment block, the git status snapshot and the sibling roster, which no file on disk holds. As a calibration point, the first request of a `general-purpose` Sonnet subagent dispatched on the same day (all tools, the same CLAUDE.md set, the H07 brief) measured 32,868 input tokens in its transcript (`message.usage` of the first assistant entry in `~/.claude/projects/<project>/<session>/subagents/agent-<id>.jsonl`). Read the executor's real figure the same way after its first dispatch; that number, not this estimate, is what the 16,000-token limit in plan section 5.1 is checked against.
+
+### Proposal: shrinking the always-loaded rules
+
+The estimate stays under 16,000 tokens, but the tool definitions and snapshot come on top and the calibration point shows how far they can push it, so the following is ready for the owner's decision. Nothing here has been changed.
+
+1. **`omitClaudeMd: true` in `executor.md`** ([frontmatter reference](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields); Claude Code 2.1.271 or later). The docs recommend it for subagents that take everything from the delegation prompt, which is how briefs are written. It removes about 11,000 to 12,600 tokens at once. The executor body already restates the environment facts it needs; the hooks below keep enforcing the rest.
+2. **Rules in `.claude/CLAUDE.md` already enforced mechanically**, which could shrink to one line and a link:
+   - Branch model and promotion ("Branch model", most of "Dev stand and promotion"): `scripts/git-guard-hook.sh` (PreToolUse), lefthook `branch-guard`, the GitHub rulesets and the master-ancestry step of `ci`.
+   - "CI gate", the pinning bullet: every `uses:` pinned to a commit SHA is enforced by actionlint and zizmor in the `checks` job ([ci.md](ci.md#pins-and-supply-chain)).
+   - "Writing issues": the length limits, required sections and skill loading are enforced by `scripts/issue-skill-hook.sh`, and the full text is loaded by the `github-issues` skill.
+   - "Never merge red": the pre-push checklist blocks a red `dev` push.
+   - Node 26 in "Commands": `.npmrc` `engine-strict` and the pre-push checklist.
+   - Architecture rules backed by tests: `audit-coverage.test.ts` in `apps/api` (audit on mutating routes), `apps/workers/test/worker-boundaries.test.ts` (no cross-worker imports), `apps/web/src/raw-fetch-ratchet.test.ts` (no raw `fetch`).
+3. **Rules in `~/.claude/CLAUDE.md` (user file, outside the repository) already enforced:** production safety (`guard-production.sh`), the no-offer final reply (`no-offer-stop.sh`), and the Git branching section (the git guard above). The file is the owner's; this is a note, not a change request for the repository.
+
 ## Diagnosing a clone
 
 `bash scripts/git-guard.sh doctor` warns when `core.hooksPath` shadows lefthook without delegating, a `main` ref exists locally or on origin, `origin/master` has commits not on `origin/dev` (someone bypassed dev; back-merge to reconcile), `jq` is missing (adapters fall back to `python3`), or the push remote is SSH without a keepalive (`ServerAliveInterval` 0 in `GIT_SSH_COMMAND`, `core.sshCommand` and `ssh -G <host>`), which loses a `dev` push whose checklist outlives GitHub's idle timeout ([#298](https://github.com/seregatipich/squad-admin-panel/issues/298)).
