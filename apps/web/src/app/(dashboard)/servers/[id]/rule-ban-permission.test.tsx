@@ -51,7 +51,7 @@ async function renderCard(panelPermissions: string[]) {
   await act(async () => {});
 }
 
-function renderDialog(permissions: string[]) {
+function renderDialog(permissions: string[], banSubject?: 'nick' | 'ip') {
   vi.stubGlobal(
     'fetch',
     vi.fn(() => Promise.resolve(new Response('[]', { status: 200 }))),
@@ -59,7 +59,11 @@ function renderDialog(permissions: string[]) {
   render(
     <QuickModerationDialog
       serverId="srv-1"
-      request={{ action: 'ban', target: { playerId: 'p-1', name: 'Target' } }}
+      request={{
+        action: 'ban',
+        target: { playerId: 'p-1', name: 'Target' },
+        ...(banSubject ? { banSubject } : {}),
+      }}
       permissions={permissions}
       onClose={() => {}}
       onApplied={() => {}}
@@ -97,4 +101,17 @@ describe('the nick and IP rule ban needs mod:ban_perm', () => {
       expect(await screen.findByLabelText(option.label)).toBeInTheDocument();
     }
   });
+
+  it.each(['nick', 'ip'] as const)(
+    'falls back to EOS when a mod:ban_temp-only user opens the dialog for the %s subject',
+    async (banSubject) => {
+      renderDialog(['mod:ban_temp'], banSubject);
+
+      const eos = (await screen.findByLabelText('EOS ID')) as HTMLInputElement;
+      expect(eos.checked).toBe(true);
+      for (const option of RULE_OPTIONS) {
+        expect(screen.queryByLabelText(option.label)).not.toBeInTheDocument();
+      }
+    },
+  );
 });
