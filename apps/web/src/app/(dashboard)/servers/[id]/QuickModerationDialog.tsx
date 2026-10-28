@@ -140,6 +140,10 @@ export function QuickModerationDialog({
 
   const canBanTemp = permissions.includes('mod:ban_temp');
   const canBanPerm = permissions.includes('mod:ban_perm');
+  // Правило по нику или IP действует без срока, поэтому его видят только с правом на пермач.
+  const banSubjectOptions = BAN_SUBJECT_OPTIONS.filter(
+    (entry) => canBanPerm || !isRuleBanSubject(entry.value),
+  );
   const banLengths = useMemo(
     () => BAN_LENGTHS.filter((entry) => (entry.permanent ? canBanPerm : canBanTemp)),
     [canBanPerm, canBanTemp],
@@ -152,12 +156,15 @@ export function QuickModerationDialog({
     if (!open) return;
     setReason('');
     setBanLength(banLengths[0]?.value ?? '0');
-    setBanSubjects(new Set([request?.banSubject ?? 'eos']));
+    const requestedSubject = request?.banSubject ?? 'eos';
+    setBanSubjects(
+      new Set([!canBanPerm && isRuleBanSubject(requestedSubject) ? 'eos' : requestedSubject]),
+    );
     setError(null);
     setPartiallyApplied(false);
     // banSubject в deps — примитив: пока окно открыто, его значение не
     // меняется, и набранные отметки не перетираются пересозданием request.
-  }, [open, banLengths, request?.banSubject]);
+  }, [open, banLengths, canBanPerm, request?.banSubject]);
 
   if (!request) return null;
 
@@ -318,7 +325,7 @@ export function QuickModerationDialog({
             <fieldset className="space-y-2">
               <legend className="text-xs font-medium text-ink-2">Что банить</legend>
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                {BAN_SUBJECT_OPTIONS.map((entry) => (
+                {banSubjectOptions.map((entry) => (
                   <Checkbox
                     key={entry.value}
                     label={entry.label}
