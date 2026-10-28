@@ -330,26 +330,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         req.body.panel_permissions,
       );
       if (keysRefusal) return reply.code(400).send({ error: keysRefusal });
-      const requested: RoleGrant = {
-        panelAccess: req.body.panel_access,
-        canViewIps: req.body.can_view_ips,
-        canAssignRoles: req.body.can_assign_roles,
-        canEditRoles: req.body.can_edit_roles,
-        canManageBanSources: req.body.can_manage_ban_sources,
-        canManageIntegrations: req.body.can_manage_integrations,
-        canManageClans: req.body.can_manage_clans,
-        canManageMedia: req.body.can_manage_media,
-        // roles.combat_view defaults to true and this route does not set it.
-        combatView: true,
-        squadPermissions: req.body.squad_permissions,
-        permissionKeys: req.body.panel_permissions,
-      };
-      const beyond = capabilitiesBeyondActor(
-        roleCapabilities(requested),
-        requestUser(req).permissions,
-      );
-      if (beyond.length > 0) return reply.code(403).send(roleCeilingError(beyond));
-      const id = uuidv7();
       const flagColumns = {
         panelAccess: req.body.panel_access,
         canViewIps: req.body.can_view_ips,
@@ -361,6 +341,20 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         canManageMedia: req.body.can_manage_media,
         canManageInfrastructure: req.body.can_manage_infrastructure,
       };
+      // roleCapabilities reads only the flags it maps, so canManageInfrastructure is inert here.
+      const requested: RoleGrant = {
+        ...flagColumns,
+        // roles.combat_view defaults to true and this route does not set it.
+        combatView: true,
+        squadPermissions: req.body.squad_permissions,
+        permissionKeys: req.body.panel_permissions,
+      };
+      const beyond = capabilitiesBeyondActor(
+        roleCapabilities(requested),
+        requestUser(req).permissions,
+      );
+      if (beyond.length > 0) return reply.code(403).send(roleCeilingError(beyond));
+      const id = uuidv7();
       const proposed = buildRolePermissionContext(
         id,
         {
