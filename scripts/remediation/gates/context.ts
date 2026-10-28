@@ -237,7 +237,8 @@ export function runLogged(
   timeoutMs?: number,
 ): CommandResult {
   const result = context.run(argv, { cwd, timeoutMs });
-  const shownCwd = path.relative(context.root, cwd) || undefined;
+  const relative = path.relative(context.root, cwd);
+  const shownCwd = relative.startsWith('..') ? cwd : relative || undefined;
   log.push({ command: formatCommand(argv, shownCwd), result });
   return result;
 }
