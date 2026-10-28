@@ -1,6 +1,6 @@
 # CI pipeline and local pre-check
 
-The canonical description of the `ci` workflow ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)), the runners it uses and the pre-push checklist; the "CI gate" rules in [`CLAUDE.md`](../../CLAUDE.md) are the summary. The stand deploy, rollback and the runner install procedure live in [deployment.md](../operations/deployment.md#dev-stand).
+The canonical description of the `ci` workflow ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)), the runners it uses and the pre-push checklist; the "CI gate" rules in [`CLAUDE.md`](../../.claude/CLAUDE.md) are the summary. The stand deploy, rollback and the runner install procedure live in [deployment.md](../operations/deployment.md#dev-stand).
 
 ## Promotion and the source of truth
 

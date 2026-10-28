@@ -1,6 +1,6 @@
 # Local test setup
 
-Read this before running any DB-backed test. The rules in [`CLAUDE.md`](../../CLAUDE.md) point here.
+Read this before running any DB-backed test. The rules in [`CLAUDE.md`](../../.claude/CLAUDE.md) point here.
 
 The local stack runs in Docker (`postgres`, `redis`, `api`, `web`). Getting an isolated, migrated test database right is the #1 time-sink for agents; the facts:
 

@@ -1,6 +1,6 @@
 # Completion evidence and parallel-wave handoff
 
-Details behind "Definition of done" and "Completion verification" in [`CLAUDE.md`](../../CLAUDE.md); the mechanical checks are `scripts/verify-done.sh` ([agent-harness.md](agent-harness.md)).
+Details behind "Definition of done" and "Completion verification" in [`CLAUDE.md`](../../.claude/CLAUDE.md); the mechanical checks are `scripts/verify-done.sh` ([agent-harness.md](agent-harness.md)).
 
 ## Completion evidence (issue work only)
 

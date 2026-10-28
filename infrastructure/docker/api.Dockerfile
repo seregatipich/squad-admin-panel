@@ -58,7 +58,7 @@ RUN --mount=type=bind,from=deps,source=/pnpm/store,target=/pnpm/store,rw \
 FROM deps AS builder
 ENV TURBO_TELEMETRY_DISABLED=1
 COPY turbo.json ./
-COPY tsconfig.base.json ./
+COPY .config/tsconfig.base.json ./.config/
 COPY packages/shared-config packages/shared-config
 COPY packages/shared-types packages/shared-types
 COPY packages/bridge-client packages/bridge-client

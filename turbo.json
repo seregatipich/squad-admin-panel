@@ -1,7 +1,7 @@
 {
   "$schema": "https://turborepo.org/schema.json",
   "ui": "stream",
-  "globalDependencies": ["tsconfig.base.json"],
+  "globalDependencies": [".config/tsconfig.base.json"],
   "globalEnv": ["NODE_ENV", "CI"],
   "globalPassThroughEnv": [
     "VITEST_MAX_FORKS",
@@ -62,7 +62,7 @@
       "outputs": [".cache/typecheck.tsbuildinfo"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/vitest.shared.ts",
+        "$TURBO_ROOT$/.config/vitest.shared.ts",
         "$TURBO_ROOT$/packages/db/test/helpers/**",
         "$TURBO_ROOT$/apps/workers/test/_shared/**"
       ]
@@ -72,7 +72,7 @@
       "outputs": [".cache/typecheck.tsbuildinfo"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/vitest.shared.ts",
+        "$TURBO_ROOT$/.config/vitest.shared.ts",
         "$TURBO_ROOT$/packages/db/test/helpers/**",
         "$TURBO_ROOT$/apps/workers/test/_shared/**"
       ]
@@ -85,7 +85,7 @@
       "outputs": ["coverage/**"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/vitest.shared.ts",
+        "$TURBO_ROOT$/.config/vitest.shared.ts",
         "$TURBO_ROOT$/packages/db/test/helpers/**",
         "$TURBO_ROOT$/apps/workers/test/_shared/**",
         "$TURBO_ROOT$/packages/db/drizzle/**"
@@ -96,7 +96,7 @@
       "outputs": ["coverage/**"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/vitest.shared.ts",
+        "$TURBO_ROOT$/.config/vitest.shared.ts",
         "$TURBO_ROOT$/packages/db/test/helpers/**",
         "$TURBO_ROOT$/apps/workers/test/_shared/**",
         "$TURBO_ROOT$/packages/db/drizzle/**"
@@ -107,7 +107,7 @@
       "outputs": ["coverage/**"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/vitest.shared.ts",
+        "$TURBO_ROOT$/.config/vitest.shared.ts",
         "$TURBO_ROOT$/packages/db/test/helpers/**",
         "$TURBO_ROOT$/apps/workers/test/_shared/**",
         "$TURBO_ROOT$/packages/db/drizzle/**"
@@ -118,7 +118,7 @@
       "outputs": ["coverage/**"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/vitest.shared.ts",
+        "$TURBO_ROOT$/.config/vitest.shared.ts",
         "$TURBO_ROOT$/packages/db/test/helpers/**",
         "$TURBO_ROOT$/apps/workers/test/_shared/**",
         "$TURBO_ROOT$/packages/db/drizzle/**"
@@ -141,7 +141,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/eslint.config.mjs",
-        "$TURBO_ROOT$/tsconfig.base.json"
+        "$TURBO_ROOT$/.config/tsconfig.base.json"
       ]
     }
   }
