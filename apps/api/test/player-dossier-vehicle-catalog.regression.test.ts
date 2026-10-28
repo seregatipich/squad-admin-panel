@@ -66,7 +66,7 @@ describeIfDb('dossier vehicles resolve real engine class names to the catalog (#
       { playerId, vehicleAssetId: 'BP_MTLB_VMK_MIL', kills: 4, damage: null },
       { playerId, vehicleAssetId: 'BP_BFV_Woodland', kills: 3, damage: null },
       { playerId, vehicleAssetId: 'BP_Ural_375_Logi_MIL', kills: 3, damage: null },
-      { playerId, vehicleAssetId: 'BP_BMP1_INS_ZU23', kills: 3, damage: null },
+      { playerId, vehicleAssetId: 'BP_BMP1_Unlisted_Role', kills: 3, damage: null },
       { playerId, vehicleAssetId: 'BMP2', kills: 2, damage: null },
       { playerId, vehicleAssetId: 'BP_M1A2_Turret_Woodland', kills: 2, damage: null },
       { playerId, vehicleAssetId: 'BP_M1A2_Loaders_Turret', kills: 1, damage: null },
@@ -75,7 +75,12 @@ describeIfDb('dossier vehicles resolve real engine class names to the catalog (#
       { playerId, victimVehicleAssetId: 'BP_BTR80_RUS', weapon: 'BP_RPG7', destroyedCount: 5 },
       { playerId, victimVehicleAssetId: 'BP_BTR80_INS', weapon: 'BP_RPG7', destroyedCount: 2 },
       { playerId, victimVehicleAssetId: 'BTR80', weapon: 'BP_AT4', destroyedCount: 1 },
-      { playerId, victimVehicleAssetId: 'BP_M1A1_USMC', weapon: 'BP_AT4', destroyedCount: 1 },
+      {
+        playerId,
+        victimVehicleAssetId: 'BP_Unlisted_Hull_Test',
+        weapon: 'BP_AT4',
+        destroyedCount: 1,
+      },
     ]);
   });
 
@@ -182,13 +187,13 @@ describeIfDb('dossier vehicles resolve real engine class names to the catalog (#
   it('leaves a vehicle the catalog does not know, and another role on the same hull, uncatalogued', async () => {
     const { vehicles, vehicle_kills: kills } = await dossier();
 
-    expect(kills.find((v) => v.victim_vehicle_asset_id === 'BP_M1A1_USMC')).toMatchObject({
+    expect(kills.find((v) => v.victim_vehicle_asset_id === 'BP_Unlisted_Hull_Test')).toMatchObject({
       catalog_asset_id: null,
       name_ru: null,
       vehicle_class: null,
       unlocalized: true,
     });
-    expect(vehicles.find((v) => v.vehicle_asset_id === 'BP_BMP1_INS_ZU23')).toMatchObject({
+    expect(vehicles.find((v) => v.vehicle_asset_id === 'BP_BMP1_Unlisted_Role')).toMatchObject({
       catalog_asset_id: null,
       unlocalized: true,
     });
