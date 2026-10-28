@@ -11,7 +11,6 @@ import { handleBannedNameEvent } from './banname/store.js';
 import type { ExternalBanCache } from './external-ban/cache.js';
 import { handleExternalBanConnect } from './external-ban/store.js';
 import { handleLedgerBanConnect } from './ledger-ban/store.js';
-import { handleVipExpiryWarnConnect } from './vip-expiry/warn.js';
 
 export interface EnforcementDeps {
   db: DatabaseClient;
@@ -82,11 +81,6 @@ export async function enforceOnNewEvent(
   void track(
     handleLedgerBanConnect(db, redis, { serverId, event }).catch(
       failed('ledger-ban handling failed'),
-    ),
-  );
-  void track(
-    handleVipExpiryWarnConnect(db, redis, { serverId, event }).catch(
-      failed('vip-expiry warn handling failed'),
     ),
   );
 }
