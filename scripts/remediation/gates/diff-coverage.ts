@@ -34,6 +34,7 @@ import {
   runLogged,
 } from './context.ts';
 import { goCoverageGaps, isBridgeSource } from './go-coverage.ts';
+import { vitestRunUnfinished } from './test-commands.ts';
 
 const SOURCE = /^(.+?)\/src\/.+\.(?:[cm]?[jt]sx?)$/;
 const TYPE_ONLY = /(\.d\.ts|(^|\/)types\.ts)$/;
@@ -44,8 +45,6 @@ const TYPE_ONLY = /(\.d\.ts|(^|\/)types\.ts)$/;
  */
 const THRESHOLD_ONLY_FAILURE =
   /^(?![\s\S]*\b\d+ failed\b)(?![\s\S]*\bErrors\s+\d+ errors?\b)(?=[\s\S]*Test Files\s+\d+ passed)[\s\S]*ERROR: Coverage for \w+ \([\d.]+%\) does not meet/;
-/** The `Test Files` line of the summary every finished Vitest run prints, failed or not. */
-const RUN_SUMMARY = /\bTest Files\s+\d+/;
 const UNFINISHED_REASON =
   'vitest exited 0 twice without finishing its run (no test summary, no coverage report): ' +
   'an await in its main process never settled, e.g. a test database removed during global setup';
@@ -138,9 +137,7 @@ function vitestGaps(
     const cwd = path.join(context.root, packageDir);
     const reportFile = path.join(reports, 'coverage-final.json');
     const unfinished = (run: CommandResult) =>
-      run.status === 0 &&
-      !existsSync(reportFile) &&
-      !RUN_SUMMARY.test(stripVTControlCharacters(run.output));
+      vitestRunUnfinished(argv, run) && !existsSync(reportFile);
     let result = runLogged(context, log, argv, cwd);
     if (unfinished(result)) {
       result = runLogged(context, log, argv, cwd);

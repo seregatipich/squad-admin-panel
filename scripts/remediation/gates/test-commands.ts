@@ -10,6 +10,7 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import {
   type CommandLog,
   type CommandResult,
@@ -70,6 +71,24 @@ export function testCommand(
     ],
     cwd: packageDir,
   };
+}
+
+/** The `Test Files` line of the summary every finished Vitest run prints, failed or not. */
+const VITEST_SUMMARY = /\bTest Files\s+\d+/;
+
+/**
+ * Whether a Vitest run exited 0 without its summary, so it measured nothing and must not count as
+ * a pass: either something its main process awaits never settled and Node exited before the
+ * summary (D-013), or, under `passWithNoTests` (apps/web), the file was not collected ("No test
+ * files found"). The output is matched without colour codes; other runners (`tsx --test`,
+ * `go test`) never match.
+ */
+export function vitestRunUnfinished(argv: readonly string[], result: CommandResult): boolean {
+  return (
+    path.basename(argv[0] ?? '') === 'vitest' &&
+    result.status === 0 &&
+    !VITEST_SUMMARY.test(stripVTControlCharacters(result.output))
+  );
 }
 
 /** Runs one test file in `treeRoot` through the context's runner, logging the command. */
