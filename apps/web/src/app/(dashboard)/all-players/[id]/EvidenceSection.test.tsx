@@ -313,4 +313,74 @@ describe('EvidenceSection', () => {
     await waitFor(() => expect(listLoads(fetchMock)).toBe(loadsBefore + 1));
     expect(listLoads(fetchMock)).toBe(loadsBefore + 1);
   });
+
+  it('shows an error banner and loads the list again on «Повторить»', async () => {
+    let calls = 0;
+    stubFetch(() => {
+      calls += 1;
+      return calls === 1
+        ? new Response(JSON.stringify({ error: 'boom' }), { status: 500 })
+        : new Response(JSON.stringify(EVIDENCE_RESPONSE), { status: 200 });
+    });
+
+    render(<EvidenceSection playerId="player-1" />);
+    expect(await screen.findByText('Не удалось загрузить доказательства')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+
+    expect(await screen.findByText('Аимбот на записи')).toBeInTheDocument();
+    expect(calls).toBe(2);
+  });
+
+  it('shows the empty state when nothing is attached', async () => {
+    stubFetch(listOnly({ items: [] }));
+
+    render(<EvidenceSection playerId="player-1" />);
+
+    expect(await screen.findByText('Доказательств нет.')).toBeInTheDocument();
+  });
+
+  it('renders an external link as a link, and a link without a URL as a bare label', async () => {
+    const externalMedia = {
+      kind: 'external_link',
+      original_filename: 'clip-link',
+      title: null,
+      upload_token_id: null,
+      uploader_player_id: null,
+    };
+    stubFetch(
+      listOnly({
+        items: [
+          {
+            link: { ...EVIDENCE_RESPONSE.items[0].link, id: 'link-3' },
+            media: { ...externalMedia, id: 'media-3', external_url: 'https://example.com/proof' },
+          },
+          {
+            link: { ...EVIDENCE_RESPONSE.items[0].link, id: 'link-4' },
+            media: {
+              ...externalMedia,
+              id: 'media-4',
+              original_filename: 'no-url',
+              external_url: null,
+            },
+          },
+        ],
+      }),
+    );
+
+    render(<EvidenceSection playerId="player-1" />);
+
+    expect(await screen.findByText('no-url')).toBeInTheDocument();
+    expect(document.querySelectorAll('a[href]')).toHaveLength(1);
+    expect(document.querySelector('a[href="https://example.com/proof"]')).toBeInTheDocument();
+  });
+
+  it('renders an image item through the media stream route', async () => {
+    stubFetch(listOnly(ANONYMOUS_EVIDENCE_RESPONSE));
+
+    render(<EvidenceSection playerId="player-1" />);
+
+    const image = await screen.findByAltText('proof.png');
+    expect(image.getAttribute('src')).toBe('/api/v1/media/media-2/stream');
+  });
 });
