@@ -61,6 +61,42 @@ function evidenceLabel(media: EvidenceMedia): string {
   return media.title ?? media.original_filename;
 }
 
+/** One attached file: its label, the anonymous-upload badge and the matching viewer. */
+function EvidenceEntry({ link, media, timecodes }: EvidenceItem) {
+  return (
+    <li className="rounded-ctl border border-line p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[13px] text-ink">{evidenceLabel(media)}</span>
+        <DateTime value={link.created_at} className="text-xs text-ink-3" />
+      </div>
+      {media.upload_token_id ? (
+        <span className="mt-1 inline-block">
+          <Badge tone="warn" size="sm">
+            загружено по ссылке, аноним
+          </Badge>
+        </span>
+      ) : null}
+      {media.kind === 'external_link' ? (
+        media.external_url && (
+          <SafeExternalLink
+            href={media.external_url}
+            className="mt-2 block text-accent no-underline hover:brightness-110"
+          />
+        )
+      ) : media.kind === 'image' ? (
+        // biome-ignore lint/performance/noImgElement: authenticated /api/v1/media stream, not optimizable by next/image
+        <img
+          src={`/api/v1/media/${media.id}/stream`}
+          alt={evidenceLabel(media)}
+          className="mt-2 max-h-64 w-full rounded-ctl object-contain"
+        />
+      ) : (
+        <VideoWithTimecodes mediaId={media.id} initialTimecodes={timecodes} />
+      )}
+    </li>
+  );
+}
+
 /**
  * "Доказательства" player-card section: media evidence attached to this player directly
  * (`entity_type='player'`) or via a moderation action against them, from
@@ -186,36 +222,7 @@ export function EvidenceSection({
         ) : (
           <ul className="space-y-3">
             {items.map(({ link, media, timecodes }) => (
-              <li key={link.id} className="rounded-ctl border border-line p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[13px] text-ink">{evidenceLabel(media)}</span>
-                  <DateTime value={link.created_at} className="text-xs text-ink-3" />
-                </div>
-                {media.upload_token_id ? (
-                  <span className="mt-1 inline-block">
-                    <Badge tone="warn" size="sm">
-                      загружено по ссылке, аноним
-                    </Badge>
-                  </span>
-                ) : null}
-                {media.kind === 'external_link' ? (
-                  media.external_url && (
-                    <SafeExternalLink
-                      href={media.external_url}
-                      className="mt-2 block text-accent no-underline hover:brightness-110"
-                    />
-                  )
-                ) : media.kind === 'image' ? (
-                  // biome-ignore lint/performance/noImgElement: authenticated /api/v1/media stream, not optimizable by next/image
-                  <img
-                    src={`/api/v1/media/${media.id}/stream`}
-                    alt={evidenceLabel(media)}
-                    className="mt-2 max-h-64 w-full rounded-ctl object-contain"
-                  />
-                ) : (
-                  <VideoWithTimecodes mediaId={media.id} initialTimecodes={timecodes} />
-                )}
-              </li>
+              <EvidenceEntry key={link.id} link={link} media={media} timecodes={timecodes} />
             ))}
           </ul>
         )}
