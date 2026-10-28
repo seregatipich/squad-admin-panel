@@ -82,7 +82,6 @@ const createBody = z.object({
   can_manage_integrations: z.boolean().default(false),
   can_manage_clans: z.boolean().default(false),
   can_manage_media: z.boolean().default(false),
-  can_handle_reports: z.boolean().default(false),
   can_manage_infrastructure: z.boolean().default(false),
 });
 
@@ -101,7 +100,6 @@ const updateBody = z.object({
   can_manage_integrations: z.boolean().optional(),
   can_manage_clans: z.boolean().optional(),
   can_manage_media: z.boolean().optional(),
-  can_handle_reports: z.boolean().optional(),
   can_manage_infrastructure: z.boolean().optional(),
   /**
    * Optimistic concurrency precondition: the `etag` of the role as the editor
@@ -127,7 +125,6 @@ interface RoleWithCount {
   can_manage_integrations: boolean;
   can_manage_clans: boolean;
   can_manage_media: boolean;
-  can_handle_reports: boolean;
   can_manage_infrastructure: boolean;
   /**
    * `roles.combat_view`, read-only here (no route sets it). The role editor reads it to tell
@@ -157,7 +154,6 @@ const ROLE_FLAG_COLUMNS = [
   'can_manage_integrations',
   'can_manage_clans',
   'can_manage_media',
-  'can_handle_reports',
   'can_manage_infrastructure',
   'combat_view',
   'explicit_permissions',
@@ -195,7 +191,7 @@ async function listRolesWithCounts(
     SELECT r.id, r.name, r.color, r.description, r.is_system_role,
       r.panel_access, r.can_view_ips, r.can_assign_roles, r.can_edit_roles,
       r.can_manage_ban_sources, r.can_manage_integrations, r.can_manage_clans,
-      r.can_manage_media, r.can_handle_reports,
+      r.can_manage_media,
       r.can_manage_infrastructure, r.combat_view, r.explicit_permissions,
       COALESCE(
         (SELECT array_agg(rsp.squad_permission_key ORDER BY rsp.squad_permission_key)
@@ -237,7 +233,6 @@ type PanelGatedFlags = Partial<
     | 'can_manage_integrations'
     | 'can_manage_clans'
     | 'can_manage_media'
-    | 'can_handle_reports'
     | 'can_manage_infrastructure',
     boolean
   >
@@ -266,7 +261,6 @@ function ensureFlagDependency(flags: { panel_access?: boolean } & PanelGatedFlag
     flags.can_manage_integrations ||
     flags.can_manage_clans ||
     flags.can_manage_media ||
-    flags.can_handle_reports ||
     flags.can_manage_infrastructure
   ) {
     return 'panel_access_required';
@@ -345,7 +339,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         canManageIntegrations: req.body.can_manage_integrations,
         canManageClans: req.body.can_manage_clans,
         canManageMedia: req.body.can_manage_media,
-        canHandleReports: req.body.can_handle_reports,
         // roles.combat_view defaults to true and this route does not set it.
         combatView: true,
         squadPermissions: req.body.squad_permissions,
@@ -370,7 +363,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           canManageIntegrations: req.body.can_manage_integrations,
           canManageClans: req.body.can_manage_clans,
           canManageMedia: req.body.can_manage_media,
-          canHandleReports: req.body.can_handle_reports,
           canManageInfrastructure: req.body.can_manage_infrastructure,
           // Column default for a new role (`roles.combat_view`).
           combatView: true,
@@ -397,7 +389,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
             canManageIntegrations: req.body.can_manage_integrations,
             canManageClans: req.body.can_manage_clans,
             canManageMedia: req.body.can_manage_media,
-            canHandleReports: req.body.can_handle_reports,
             canManageInfrastructure: req.body.can_manage_infrastructure,
             explicitPermissions: req.body.explicit_permissions,
           });
@@ -479,7 +470,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
           canManageIntegrations: req.body.can_manage_integrations ?? roleRow.canManageIntegrations,
           canManageClans: req.body.can_manage_clans ?? roleRow.canManageClans,
           canManageMedia: req.body.can_manage_media ?? roleRow.canManageMedia,
-          canHandleReports: req.body.can_handle_reports ?? roleRow.canHandleReports,
           canManageInfrastructure:
             req.body.can_manage_infrastructure ?? roleRow.canManageInfrastructure,
           explicitPermissions: req.body.explicit_permissions ?? roleRow.explicitPermissions,
@@ -499,7 +489,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         can_manage_integrations: req.body.can_manage_integrations ?? roleRow.canManageIntegrations,
         can_manage_clans: req.body.can_manage_clans ?? roleRow.canManageClans,
         can_manage_media: req.body.can_manage_media ?? roleRow.canManageMedia,
-        can_handle_reports: req.body.can_handle_reports ?? roleRow.canHandleReports,
         can_manage_infrastructure:
           req.body.can_manage_infrastructure ?? roleRow.canManageInfrastructure,
       });
@@ -522,7 +511,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
         canManageIntegrations: req.body.can_manage_integrations ?? roleRow.canManageIntegrations,
         canManageClans: req.body.can_manage_clans ?? roleRow.canManageClans,
         canManageMedia: req.body.can_manage_media ?? roleRow.canManageMedia,
-        canHandleReports: req.body.can_handle_reports ?? roleRow.canHandleReports,
         combatView: roleRow.combatView,
         squadPermissions: req.body.squad_permissions ?? beforeGrant.squadPermissions,
         permissionKeys: req.body.panel_permissions ?? beforeGrant.permissionKeys,
@@ -562,8 +550,6 @@ const rolesRoutes: FastifyPluginAsync = async (app) => {
             updates.canManageClans = req.body.can_manage_clans;
           if (req.body.can_manage_media !== undefined)
             updates.canManageMedia = req.body.can_manage_media;
-          if (req.body.can_handle_reports !== undefined)
-            updates.canHandleReports = req.body.can_handle_reports;
           if (req.body.can_manage_infrastructure !== undefined)
             updates.canManageInfrastructure = req.body.can_manage_infrastructure;
           if (req.body.explicit_permissions !== undefined)

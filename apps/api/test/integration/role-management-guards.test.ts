@@ -143,7 +143,7 @@ describeIfDb('role management guards (#41)', () => {
     }
     await h.db
       .update(roles)
-      .set({ canHandleReports: false, canViewIps: false, canAssignRoles: false })
+      .set({ canManageIntegrations: false, canViewIps: false, canAssignRoles: false })
       .where(inArray(roles.id, [weakRoleId, editorRoleId]));
     await h.db.delete(roleSquadPermissions).where(eq(roleSquadPermissions.roleId, weakRoleId));
     invalidateAllPermissionCaches();
@@ -359,7 +359,7 @@ describeIfDb('role management guards (#41)', () => {
         headers: { cookie },
         payload: {
           expected_etag: await currentRoleEtag(h, weakRoleId),
-          can_handle_reports: true,
+          can_manage_integrations: true,
           squad_permissions: ['kick'],
         },
       });
@@ -373,11 +373,11 @@ describeIfDb('role management guards (#41)', () => {
         withinMs: Date.now() - startedAt + 1,
       });
       expect(row.beforeSnapshot).toMatchObject({
-        can_handle_reports: false,
+        can_manage_integrations: false,
         squad_permissions: [],
       });
       expect(row.afterSnapshot).toMatchObject({
-        can_handle_reports: true,
+        can_manage_integrations: true,
         squad_permissions: ['kick'],
       });
     });

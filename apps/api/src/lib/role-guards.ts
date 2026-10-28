@@ -26,7 +26,6 @@ interface RoleGrantRow {
   canManageIntegrations: boolean;
   canManageClans: boolean;
   canManageMedia: boolean;
-  canHandleReports: boolean;
   combatView: boolean;
 }
 
@@ -74,11 +73,6 @@ const FLAG_CAPABILITIES: ReadonlyArray<{
     held: (c) => c.canManageMedia,
   },
   {
-    capability: 'can_handle_reports',
-    granted: (r) => r.canHandleReports,
-    held: (c) => c.canHandleReports,
-  },
-  {
     capability: 'combat_view',
     granted: (r) => r.panelAccess && r.combatView,
     held: (c) => c.combatView,
@@ -107,7 +101,6 @@ export async function loadRoleGrant(
       canManageIntegrations: roles.canManageIntegrations,
       canManageClans: roles.canManageClans,
       canManageMedia: roles.canManageMedia,
-      canHandleReports: roles.canHandleReports,
       combatView: roles.combatView,
     })
     .from(roles)
