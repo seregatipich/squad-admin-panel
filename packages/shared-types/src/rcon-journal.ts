@@ -21,6 +21,7 @@ export const RCON_JOURNAL_PHASES = [
   'socket_closed',
   'client_closed',
   'refused',
+  'rollup',
 ] as const;
 export type RconJournalPhase = (typeof RCON_JOURNAL_PHASES)[number];
 
@@ -55,6 +56,15 @@ const KEPT_LEADING_ARGS: Readonly<Record<string, number>> = {
 /** Verbs whose reply is a list of players or squads: only its size is kept. */
 const LIST_REPLY_VERB = /^(?:List|Show)/;
 
+/** Record fields that travel on the stream as text and are numbers again when read back. */
+const NUMERIC_FIELDS: ReadonlySet<string> = new Set([
+  'reply_bytes',
+  'duration_ms',
+  'poll_count',
+  'poll_errors',
+  'duration_max_ms',
+]);
+
 /** What a client or queue observed about one command. */
 export interface RconJournalEvent {
   phase: RconJournalPhase;
@@ -69,6 +79,12 @@ export interface RconJournalEvent {
   reason?: string | null;
   reply?: string | null;
   durationMs?: number | null;
+  /** The socket the command went out on; ties it to the `rcon.disconnected` diagnostic of that socket. */
+  connectionId?: string | null;
+  /** Epoch milliseconds the event is dated by, when not the moment it is written (a rollup's minute). */
+  at?: number;
+  /** Set on a `rollup` event: the polls of one verb in one minute; `durationMs` is their p95. */
+  rollup?: { count: number; errors: number; maxDurationMs: number };
 }
 
 /** One stored row, as it travels on the journal stream and lands in `rcon_command_journal`. */
@@ -87,6 +103,10 @@ export const rconJournalRecordSchema = z.object({
   reply_bytes: z.number().int().nonnegative().nullable(),
   reply_verdict: z.enum(['rejected', 'unknown']).nullable(),
   duration_ms: z.number().int().nonnegative().nullable(),
+  connection_id: z.uuid().nullable(),
+  poll_count: z.number().int().nonnegative().nullable(),
+  poll_errors: z.number().int().nonnegative().nullable(),
+  duration_max_ms: z.number().int().nonnegative().nullable(),
 });
 export type RconJournalRecord = z.infer<typeof rconJournalRecordSchema>;
 
@@ -188,7 +208,7 @@ export function buildJournalRecord(
 
   return {
     id: globalThis.crypto.randomUUID(),
-    ts: new Date(now).toISOString(),
+    ts: new Date(event.at ?? now).toISOString(),
     server_id: serverId,
     request_id: event.requestId,
     source: event.source.slice(0, RCON_COMMAND_SOURCE_MAX_LENGTH) || 'unknown',
@@ -201,6 +221,10 @@ export function buildJournalRecord(
     reply_bytes: replyBytes,
     reply_verdict: replyVerdict,
     duration_ms: event.durationMs ?? null,
+    connection_id: event.connectionId ?? null,
+    poll_count: event.rollup?.count ?? null,
+    poll_errors: event.rollup?.errors ?? null,
+    duration_max_ms: event.rollup?.maxDurationMs ?? null,
   };
 }
 
@@ -232,11 +256,15 @@ export function journalRecordFromFields(fields: string[]): RconJournalRecord | n
     reply_bytes: null,
     reply_verdict: null,
     duration_ms: null,
+    connection_id: null,
+    poll_count: null,
+    poll_errors: null,
+    duration_max_ms: null,
   };
   for (let i = 0; i + 1 < fields.length; i += 2) {
     const name = fields[i] as string;
     const value = fields[i + 1] as string;
-    map[name] = name === 'reply_bytes' || name === 'duration_ms' ? Number(value) : value;
+    map[name] = NUMERIC_FIELDS.has(name) ? Number(value) : value;
   }
   const parsed = rconJournalRecordSchema.safeParse(map);
   return parsed.success ? parsed.data : null;

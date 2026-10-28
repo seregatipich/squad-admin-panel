@@ -222,7 +222,7 @@ describe('RconClient command journal', () => {
     ]);
   });
 
-  it('does not journal the poller or keepalive commands, but journals the same verb from anyone else', async () => {
+  it('journals no row per poll or keepalive, but a full row for the first poll and for the same verb from anyone else', async () => {
     const fake = await makeServer('reply', () => 'list');
     const { events, journal } = collector();
     const client = makeClient(fake.port, journal);
@@ -230,18 +230,167 @@ describe('RconClient command journal', () => {
     try {
       await client.connect();
       await client.exec('ListPlayers', { source: 'poll' });
+      await client.exec('ListPlayers', { source: 'poll' });
       await client.exec('ShowServerInfo', { source: 'keepalive' });
-      expect(events).toEqual([]);
+      await vi.waitFor(() => expect(events.map((e) => e.phase)).toEqual(['replied']));
+      expect(events[0]).toMatchObject({ source: 'poll', command: 'ListPlayers' });
 
       await client.exec('ListPlayers');
-      await vi.waitFor(() => expect(events.map((e) => e.phase)).toEqual(['sent', 'replied']));
+      await vi.waitFor(() =>
+        expect(events.map((e) => e.phase)).toEqual(['replied', 'sent', 'replied']),
+      );
     } finally {
       await client.close();
       await closeServer(fake.server);
     }
 
-    expect(events[0]?.source).toBe('unknown');
-    expect(fake.received).toEqual(['ListPlayers', 'ShowServerInfo', 'ListPlayers']);
+    expect(events[1]?.source).toBe('unknown');
+    expect(fake.received).toEqual(['ListPlayers', 'ListPlayers', 'ShowServerInfo', 'ListPlayers']);
+  });
+
+  it('counts the polls per verb and source and writes the rollup rows when the connection ends', async () => {
+    const fake = await makeServer('reply', () => 'list');
+    const { events, journal } = collector();
+    const client = makeClient(fake.port, journal);
+
+    try {
+      await client.connect();
+      for (let i = 0; i < 3; i++) await client.exec('ListPlayers', { source: 'poll' });
+      await client.exec('ListSquads', { source: 'poll' });
+      await client.exec('ShowServerInfo', { source: 'keepalive' });
+    } finally {
+      await client.close();
+      await closeServer(fake.server);
+    }
+
+    const rollups = events.filter((e) => e.phase === 'rollup');
+    const byVerb = Object.fromEntries(rollups.map((e) => [`${e.source}:${e.command}`, e.rollup]));
+    expect(byVerb).toEqual({
+      'poll:ListPlayers': { count: 3, errors: 0, maxDurationMs: expect.any(Number) },
+      'poll:ListSquads': { count: 1, errors: 0, maxDurationMs: expect.any(Number) },
+      'keepalive:ShowServerInfo': { count: 1, errors: 0, maxDurationMs: expect.any(Number) },
+    });
+    // The fake server's own count is the oracle: every poll it received is in exactly one rollup.
+    const counted = rollups.reduce((sum, e) => sum + (e.rollup?.count ?? 0), 0);
+    expect(counted).toBe(fake.received.length);
+    for (const rollup of rollups) {
+      expect(rollup.at).toBe(Math.floor((rollup.at as number) / 60_000) * 60_000);
+      expect(rollup.connectionId).toBe(client.connectionId);
+    }
+  });
+
+  it('writes a rollup of an earlier minute as soon as a poll of a later minute arrives', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const fake = await makeServer('reply', () => 'list');
+    const { events, journal } = collector();
+    const client = makeClient(fake.port, journal);
+
+    try {
+      vi.setSystemTime(new Date('2026-10-28T10:00:20.000Z'));
+      await client.connect();
+      await client.exec('ListPlayers', { source: 'poll' });
+      await client.exec('ListPlayers', { source: 'poll' });
+      expect(events.filter((e) => e.phase === 'rollup')).toEqual([]);
+
+      vi.setSystemTime(new Date('2026-10-28T10:01:05.000Z'));
+      await client.exec('ListPlayers', { source: 'poll' });
+      await vi.waitFor(() =>
+        expect(events.filter((e) => e.phase === 'rollup')).toEqual([
+          expect.objectContaining({
+            command: 'ListPlayers',
+            at: Date.parse('2026-10-28T10:00:00.000Z'),
+            rollup: expect.objectContaining({ count: 2, errors: 0 }),
+          }),
+        ]),
+      );
+    } finally {
+      vi.useRealTimers();
+      await client.close();
+      await closeServer(fake.server);
+    }
+  });
+
+  it('journals a failed poll in full and counts it as an error', async () => {
+    const fake = await makeServer('silent');
+    const { events, journal } = collector();
+    const client = makeClient(fake.port, journal);
+
+    try {
+      await client.connect();
+      await expect(client.exec('ListPlayers', { source: 'poll' })).rejects.toThrow(/timeout/);
+      await vi.waitFor(() => expect(events.map((e) => e.phase)).toEqual(['timeout']));
+    } finally {
+      await client.close();
+      await closeServer(fake.server);
+    }
+
+    const rollup = events.find((e) => e.phase === 'rollup');
+    expect(rollup?.rollup).toMatchObject({ count: 1, errors: 1 });
+  });
+
+  it('names the socket in every row and keeps the last commands for the disconnect diagnostic', async () => {
+    const fake = await makeServer('reply', () => 'ok');
+    const { events, journal } = collector();
+    const client = makeClient(fake.port, journal);
+
+    try {
+      await client.connect();
+      await client.exec('ListPlayers', { source: 'poll' });
+      await client.exec('AdminBroadcast hello there', META);
+      await client.exec('AdminKick 3 reason text', {
+        requestId: 'req-2',
+        source: 'worker:clan-guard',
+      });
+      expect(
+        client
+          .recentCommands()
+          .map(({ verb, source, phase, requestId }) => ({ verb, source, phase, requestId })),
+      ).toEqual([
+        {
+          verb: 'AdminBroadcast',
+          source: 'api:server.broadcast',
+          phase: 'replied',
+          requestId: 'req-1',
+        },
+        { verb: 'AdminKick', source: 'worker:clan-guard', phase: 'replied', requestId: 'req-2' },
+      ]);
+    } finally {
+      await client.close();
+      await closeServer(fake.server);
+    }
+
+    expect(events.length).toBeGreaterThan(0);
+    expect(new Set(events.map((e) => e.connectionId))).toEqual(new Set([client.connectionId]));
+    expect(JSON.stringify(client.recentCommands())).not.toContain('hello there');
+  });
+
+  it('shows a command that was in flight when the socket dropped, and keeps only the last ten', async () => {
+    const fake = await makeServer('drop');
+    const { events, journal } = collector();
+    const client = makeClient(fake.port, journal);
+
+    try {
+      await client.connect();
+      await expect(client.exec('AdminKick 3 x', META)).rejects.toThrow();
+      await vi.waitFor(() => expect(events.map((e) => e.phase)).toEqual(['sent', 'socket_closed']));
+      expect(client.recentCommands()).toEqual([
+        expect.objectContaining({ verb: 'AdminKick', phase: 'socket_closed', requestId: 'req-1' }),
+      ]);
+    } finally {
+      await client.close();
+      await closeServer(fake.server);
+    }
+
+    const busy = await makeServer('reply');
+    const crowded = makeClient(busy.port, collector().journal);
+    try {
+      await crowded.connect();
+      for (let i = 0; i < 12; i++) await crowded.exec(`AdminBroadcast m${i}`, META);
+      expect(crowded.recentCommands()).toHaveLength(10);
+    } finally {
+      await crowded.close();
+      await closeServer(busy.server);
+    }
   });
 
   it('keeps sending commands when the journal fails or hangs', async () => {
