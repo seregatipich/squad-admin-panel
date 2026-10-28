@@ -4135,24 +4135,31 @@
       "stage": "B",
       "parent": "T03",
       "depends_on": ["T03.2"],
-      "risk": "medium",
+      "risk": "low",
       "executor": {
         "model": "sonnet-5.5",
         "effort": "low"
       },
       "allowed_paths": [
-        "packages/db/src/schema/**",
-        "packages/db/drizzle/**",
-        "packages/shared-types/src/**",
-        "apps/api/src/**",
-        "apps/api/test/**",
-        "apps/web/src/**"
+        "packages/shared-types/src/server-settings.ts",
+        "packages/shared-types/test/api.test.ts",
+        "apps/api/src/routes/server-settings.ts",
+        "apps/api/src/routes/servers/catalog.ts",
+        "apps/api/test/integration/settings-chat-commands.test.ts",
+        "apps/api/test/integration/chat-settings-removed.test.ts",
+        "apps/api/test/integration/external-servers.test.ts",
+        "apps/web/src/app/(dashboard)/servers/[id]/settings/**",
+        "apps/web/e2e/mocked/fixtures.ts",
+        "docs/components/api/api.md",
+        "docs/components/api/route-reference.md",
+        "docs/components/shared-types/api.md"
       ],
       "protected_exceptions": [
-        "apps/**/test/**",
-        "apps/**/*.test.ts",
-        "apps/**/*.test.tsx",
-        "packages/**/test/**"
+        "packages/shared-types/test/api.test.ts",
+        "apps/api/test/integration/settings-chat-commands.test.ts",
+        "apps/api/test/integration/external-servers.test.ts",
+        "apps/web/src/app/(dashboard)/servers/[id]/settings/**",
+        "apps/web/e2e/mocked/fixtures.ts"
       ],
       "diff_budget": {
         "lines": 50,
@@ -4171,7 +4178,8 @@
         "outputs": []
       },
       "notes": [
-        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time",
+        "scope narrowed to the settings fields; the chat_command_invocations schema moves to T03.9"
       ]
     },
     {
@@ -4728,21 +4736,33 @@
       "risk": "medium",
       "executor": {
         "model": "sonnet-5.5",
-        "effort": "low"
+        "effort": "medium"
       },
       "allowed_paths": [
         "packages/shared-types/src/**",
-        "apps/api/src/**",
+        "packages/shared-types/test/**",
+        "packages/shared-config/src/discord-template.ts",
+        "packages/shared-config/test/discord-template.test.ts",
+        "apps/api/src/lib/live-event-access.ts",
+        "apps/api/src/plugins/live-bus.ts",
+        "apps/api/src/routes/live.ts",
+        "apps/api/src/lib/moderation-enforce.ts",
         "apps/api/test/**",
-        "apps/workers/src/discord-notify/**",
-        "apps/workers/test/discord-notify/**",
-        "apps/web/src/**"
+        "apps/workers/src/discord/**",
+        "apps/workers/test/discord/**",
+        "apps/web/src/app/(dashboard)/settings/integrations/discord/**",
+        "apps/web/src/app/(dashboard)/events/**",
+        "docs/components/live-bus/api.md",
+        "docs/components/shared-types/api.md",
+        "docs/components/workers/discord/**"
       ],
       "protected_exceptions": [
-        "apps/**/test/**",
-        "apps/**/*.test.ts",
-        "apps/**/*.test.tsx",
-        "packages/**/test/**"
+        "packages/shared-types/test/**",
+        "packages/shared-config/test/discord-template.test.ts",
+        "apps/api/test/**",
+        "apps/workers/test/discord/**",
+        "apps/web/src/app/(dashboard)/settings/integrations/discord/**",
+        "apps/web/src/app/(dashboard)/events/**"
       ],
       "diff_budget": {
         "lines": 50,
@@ -4763,6 +4783,97 @@
       "notes": [
         "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time",
         "T03.4: live-event-access.ts comment naming GET /api/v1/reports goes with the report.* entries"
+      ]
+    },
+    {
+      "id": "T03.8",
+      "title": "Remove the can_handle_reports role flag from API, RBAC and web",
+      "stage": "B",
+      "parent": "T03",
+      "depends_on": ["T03.4", "T03.5"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/api/src/routes/roles.ts",
+        "apps/api/src/routes/auth.ts",
+        "apps/api/src/lib/rbac.ts",
+        "apps/api/src/lib/role-guards.ts",
+        "apps/api/test/**",
+        "apps/web/src/lib/dal.ts",
+        "apps/web/src/app/(dashboard)/settings/groups/**",
+        "docs/components/api/api.md",
+        "docs/components/api/data-model.md",
+        "docs/components/api-tokens/README.md"
+      ],
+      "protected_exceptions": [
+        "apps/api/test/**",
+        "apps/web/src/app/(dashboard)/settings/groups/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "plan reason: the reports module (decision 1) included its role flag; found by the T03 reference map"
+      ]
+    },
+    {
+      "id": "T03.9",
+      "title": "Retire the reports and chat-command tables and columns from the Drizzle schema (no-DDL migration), retention and env",
+      "stage": "B",
+      "parent": "T03",
+      "depends_on": ["T03.3", "T03.6", "T03.8"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "packages/db/**",
+        "apps/workers/src/event-partition/**",
+        "apps/workers/test/event-partition/**",
+        "apps/api/test/security/sql-raw-allowlist.test.ts",
+        "infrastructure/docker/**",
+        "docs/**"
+      ],
+      "protected_exceptions": [
+        "packages/db/test/**",
+        "apps/workers/test/event-partition/**",
+        "apps/api/test/security/sql-raw-allowlist.test.ts"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "plan reason: T03.3 schema part plus the reports tables, moderation_actions.report_id and roles.can_handle_reports in one migration"
       ]
     },
     {
