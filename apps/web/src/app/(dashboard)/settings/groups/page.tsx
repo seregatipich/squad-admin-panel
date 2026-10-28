@@ -55,7 +55,6 @@ interface RoleRow {
   can_manage_infrastructure: boolean;
   can_manage_integrations: boolean;
   can_manage_media: boolean;
-  can_handle_reports: boolean;
   /** Только чтение: в панели переключателя нет, API отдаёт его для серых строк `combat:view`. */
   combat_view: boolean;
   squad_permissions: SquadPermissionKey[];
@@ -77,8 +76,7 @@ type FlagKey =
   | 'can_manage_clans'
   | 'can_manage_infrastructure'
   | 'can_manage_integrations'
-  | 'can_manage_media'
-  | 'can_handle_reports';
+  | 'can_manage_media';
 
 const ACCESS_FLAGS: ReadonlyArray<{ key: FlagKey; label: string; description?: string }> = [
   {
@@ -103,7 +101,6 @@ const ACCESS_FLAGS: ReadonlyArray<{ key: FlagKey; label: string; description?: s
     label: 'Может управлять медиа',
     description: 'Чужие записи и ссылки на них, публикации и настройки публикации медиа.',
   },
-  { key: 'can_handle_reports', label: 'Может обрабатывать жалобы' },
 ];
 
 /** Флаги, которые без `panel_access` ничего не дают и выключаются вместе с ним. */
@@ -215,8 +212,6 @@ export default function GroupsPage() {
       if (patch.can_manage_integrations !== undefined)
         body.can_manage_integrations = patch.can_manage_integrations;
       if (patch.can_manage_media !== undefined) body.can_manage_media = patch.can_manage_media;
-      if (patch.can_handle_reports !== undefined)
-        body.can_handle_reports = patch.can_handle_reports;
       if (patch.squad_permissions !== undefined) body.squad_permissions = patch.squad_permissions;
       if (patch.explicit_permissions !== undefined)
         body.explicit_permissions = patch.explicit_permissions;
@@ -288,7 +283,6 @@ export default function GroupsPage() {
       can_manage_infrastructure: false,
       can_manage_integrations: false,
       can_manage_media: false,
-      can_handle_reports: false,
     };
     let attempt = 0;
     while (attempt < 5) {

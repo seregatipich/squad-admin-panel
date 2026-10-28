@@ -28,7 +28,6 @@ const meResponse = z.object({
   squad_permissions: z.array(z.string()).describe('Live-Squad permissions of the role.'),
   can_manage_ban_sources: z.boolean(),
   can_manage_clans: z.boolean(),
-  can_handle_reports: z.boolean(),
   can_manage_media: z
     .boolean()
     .describe('Role flag `can_manage_media`: may delete and detach media other users added.'),
@@ -81,7 +80,6 @@ const authRoutes: FastifyPluginAsync = async (app) => {
         squad_permissions: Array.from(user.permissions.squadPermissions),
         can_manage_ban_sources: user.permissions.canManageBanSources,
         can_manage_clans: user.permissions.canManageClans,
-        can_handle_reports: user.permissions.canHandleReports,
         // The media settings switch is disabled up front without it.
         can_manage_media: user.permissions.canManageMedia,
         // Combat routes gate on this role flag, not a catalogue key; the player card skips its combat tabs
