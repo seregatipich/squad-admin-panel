@@ -1,6 +1,6 @@
 # Environment variables
 
-Compose reads `.env` (`.env.stand` plus `.release.env` on the stand host) to interpolate `${VAR}` references in the compose file; a variable reaches a container only through that service's `environment:` block, so a key that no block forwards has no effect. Source: [`.env.example`](../../.env.example); every variable in that file has a row below. Tunables that a worker reads but `.env.example` does not list (for example `BAN_SYNC_INTERVAL_MS` or `CLAN_GUARD_INTERVAL_MS`) are documented in that worker's `configuration.md` under [`components/workers`](../components/workers/README.md).
+Compose reads `.env` (`.env.stand` plus `.release.env` on the stand host) to interpolate `${VAR}` references in the compose file; a variable reaches a container only through that service's `environment:` block, so a key that no block forwards has no effect. Source: [`.env.example`](../../.env.example); every variable in that file has a row below. Tunables that a worker reads but `.env.example` does not list (for example `BAN_SYNC_INTERVAL_MS`) are documented in that worker's `configuration.md` under [`components/workers`](../components/workers/README.md).
 
 | Name | Required | Default | Environment | Description | Sensitive |
 |---|---:|---|---|---|---|
