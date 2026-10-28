@@ -1,13 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import {
-  copyFileSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
@@ -105,10 +98,28 @@ function runCli(args: string[]) {
   return spawnSync(process.execPath, [CLI, ...args], { cwd: REPOSITORY_ROOT, encoding: 'utf8' });
 }
 
-/** Copies the seeded state file into a scratch directory so CLI writes never touch the repository. */
+/**
+ * Copies the state file into a scratch directory, every task reset to `todo` with empty
+ * evidence, so CLI tests never touch the repository and do not depend on the programme's
+ * live progress.
+ */
 function scratchTasksFile() {
   const file = path.join(scratchDirectory(), 'tasks.json');
-  copyFileSync(TASKS_FILE, file);
+  const pristine = readJson<StateFile>(TASKS_FILE);
+  for (const entry of pristine.tasks) {
+    entry.status = 'todo';
+    entry.attempts = 0;
+    entry.sessions = 0;
+    entry.evidence = {
+      merge_sha: null,
+      ci_run: null,
+      verify: null,
+      review: null,
+      commands: [],
+      outputs: [],
+    };
+  }
+  writeFileSync(file, `${JSON.stringify(pristine, null, 2)}\n`);
   return file;
 }
 
@@ -430,7 +441,7 @@ describe('seeded state file', () => {
     assert.deepEqual(checkState(seeded), []);
   });
 
-  it('seeds every milestone and listed subtask as todo with the default diff budget', () => {
+  it('seeds every milestone and listed subtask with the default diff budget', () => {
     const ids = seeded.tasks.map((entry) => entry.id);
     for (const id of [
       'H01',
@@ -456,7 +467,6 @@ describe('seeded state file', () => {
       );
     }
     for (const entry of seeded.tasks) {
-      assert.equal(entry.status, 'todo', entry.id);
       assert.deepEqual(entry.diff_budget, { lines: 50, files: 3 }, entry.id);
     }
   });
@@ -533,7 +543,7 @@ describe('tasks.schema.json', () => {
 
 describe('state.ts CLI', () => {
   it('lists every milestone', () => {
-    const result = runCli(['list']);
+    const result = runCli(['list', '--file', scratchTasksFile()]);
     assert.equal(result.status, 0, result.stderr);
     for (const id of ['H01', 'H08', 'T01', 'T23d', 'T49', 'Y1', 'Z5']) {
       assert.match(result.stdout, new RegExp(`^${id}\\s+todo\\s`, 'm'));
@@ -541,7 +551,7 @@ describe('state.ts CLI', () => {
   });
 
   it('prints the next ready task of the seeded file', () => {
-    const result = runCli(['next']);
+    const result = runCli(['next', '--file', scratchTasksFile()]);
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /^H01\.1\s/);
   });
