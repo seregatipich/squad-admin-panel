@@ -197,13 +197,29 @@ describeIfDb('writeVersion holds no transaction across bridge IO', () => {
     const app = appWith(h.db, h.bridge);
     await writeVersion(app, id, 'LayerRotation.cfg', 'Layer1\n', null, null, null);
 
-    const insert = vi.spyOn(h.db, 'insert').mockImplementationOnce(() => {
-      throw new Error('connection lost');
-    });
-    await expect(
-      writeVersion(app, id, 'LayerRotation.cfg', 'Layer2\n', null, null, null),
-    ).rejects.toThrow('connection lost');
-    insert.mockRestore();
+    const triggerName = `fail_layer2_${id.replaceAll('-', '')}`;
+    await h.db.execute(
+      sql.raw(`CREATE FUNCTION ${triggerName}() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.server_id = '${id}' AND NEW.content = E'Layer2\\n' THEN
+            RAISE EXCEPTION 'connection lost';
+          END IF;
+          RETURN NEW;
+        END $$`),
+    );
+    await h.db.execute(
+      sql.raw(
+        `CREATE TRIGGER ${triggerName} BEFORE INSERT ON config_versions FOR EACH ROW EXECUTE FUNCTION ${triggerName}()`,
+      ),
+    );
+    try {
+      await expect(
+        writeVersion(app, id, 'LayerRotation.cfg', 'Layer2\n', null, null, null),
+      ).rejects.toThrow(/Failed query: insert into "config_versions"/);
+    } finally {
+      await h.db.execute(sql.raw(`DROP TRIGGER ${triggerName} ON config_versions`));
+      await h.db.execute(sql.raw(`DROP FUNCTION ${triggerName}()`));
+    }
     expect(diskBytes(id, 'LayerRotation.cfg')).toBe('Layer2\n');
     expect(await versionRows(id, 'LayerRotation.cfg')).toHaveLength(1);
 
@@ -214,6 +230,27 @@ describeIfDb('writeVersion holds no transaction across bridge IO', () => {
     expect(rows[1]?.authorLabel).toBe('system');
     expect(Buffer.from(rows[1]?.sha256 ?? [])).toEqual(sha256('Layer2\n'));
   });
+
+  it('serializes two writers of one file on a single-connection pool', async () => {
+    const id = await seedServer('lock-one-connection');
+    vi.stubEnv('DATABASE_POOL_MAX', '1');
+    const singleConnectionDb = createDatabaseClient(h.url);
+    vi.unstubAllEnvs();
+    const app = appWith(singleConnectionDb, h.bridge);
+
+    try {
+      await Promise.all([
+        writeVersion(app, id, 'LayerRotation.cfg', 'Layer1\n', null, null, null),
+        writeVersion(app, id, 'LayerRotation.cfg', 'Layer2\n', null, null, null),
+      ]);
+    } finally {
+      await singleConnectionDb.$client.end({ timeout: 5 });
+    }
+
+    const rows = await versionRows(id, 'LayerRotation.cfg');
+    expect(rows).toHaveLength(2);
+    expect(diskBytes(id, 'LayerRotation.cfg')).toBe(rows[1]?.content);
+  }, 5_000);
 
   it('releases the lock when the write throws', async () => {
     const id = await seedServer('lock-released');

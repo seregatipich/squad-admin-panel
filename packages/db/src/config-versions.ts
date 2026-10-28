@@ -1,8 +1,10 @@
 import type { AllowedConfigFile } from '@squad/shared-config';
 import { and, desc, eq, sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/postgres-js';
 import type { AdminsCfgSyncTransaction } from './admins-cfg-sync.js';
 import type { DatabaseClient } from './client.js';
 import { configVersions } from './schema/config-versions.js';
+import * as schema from './schema/index.js';
 
 /**
  * Name of the advisory lock that serializes writes of one config file of one
@@ -34,67 +36,28 @@ export async function withConfigFileLock<T>(
   });
 }
 
-/** Writers waiting for, or holding, one of a pool's {@link withConfigWriteLock} slots. */
-const writeSlots = new WeakMap<object, { free: number; waiting: Array<() => void> }>();
-
 /**
- * Takes one of the `max / 2` slots of a pool. A running writer holds a reserved connection and
- * needs a second one for its queries, so letting more writers than that reserve at once could
- * leave none for the holder's own statements.
- */
-async function takeWriteSlot(client: DatabaseClient['$client']): Promise<() => void> {
-  const slots = writeSlots.get(client) ?? {
-    free: Math.max(1, Math.floor(client.options.max / 2)),
-    waiting: [],
-  };
-  writeSlots.set(client, slots);
-  if (slots.free > 0) {
-    slots.free -= 1;
-  } else {
-    await new Promise<void>((resolve) => slots.waiting.push(resolve));
-  }
-  return () => {
-    const next = slots.waiting.shift();
-    if (next) next();
-    else slots.free += 1;
-  };
-}
-
-/**
- * Runs `work` holding the session-level advisory lock `lockName` on a connection reserved from the
- * pool, with no transaction open while `work` runs. For writers that call the bridge: a
- * transaction held across that IO would be killed by the API's `idle_in_transaction_session_timeout`.
- * The lock excludes the transaction-level holders of the same key ({@link withConfigFileLock},
- * `withAdminsCfgServerLock`) because Postgres shares one lock table between both kinds. `work`
- * runs its queries on the pool, not on the reserved connection. The lock is released in `finally`
- * (and by Postgres itself if the connection drops). A wait for a lock held elsewhere is bounded
- * by the session `lock_timeout`, like the transaction-level lock it replaces.
- *
- * At most `max / 2` callers per pool reserve a connection at once (see {@link takeWriteSlot}); the
- * rest queue in process.
- *
- * @param lockName - {@link configFileLockName}, or `adminsCfgLockName` for `Admins.cfg`.
+ * Runs `work` holding the session-level advisory lock `lockName` on one reserved connection, with
+ * no transaction open; `work` gets a client bound to that connection. Excludes the
+ * transaction-level holders of the same key ({@link withConfigFileLock}).
  */
 export async function withConfigWriteLock<T>(
   db: Pick<DatabaseClient, '$client'>,
   lockName: string,
-  work: () => Promise<T>,
+  work: (lockedDb: Pick<DatabaseClient, 'select' | 'insert'>) => Promise<T>,
 ): Promise<T> {
-  const releaseSlot = await takeWriteSlot(db.$client);
+  const connection = await db.$client.reserve();
   try {
-    const connection = await db.$client.reserve();
+    await connection`SELECT pg_advisory_lock(hashtextextended(${lockName}, 0))`;
     try {
-      await connection`SELECT pg_advisory_lock(hashtextextended(${lockName}, 0))`;
-      try {
-        return await work();
-      } finally {
-        await connection`SELECT pg_advisory_unlock(hashtextextended(${lockName}, 0))`;
-      }
+      // drizzle reads `options` (type parsers) off the client; a reserved connection does not carry it.
+      const bound = Object.assign(connection, { options: db.$client.options });
+      return await work(drizzle(bound, { schema }));
     } finally {
-      connection.release();
+      await connection`SELECT pg_advisory_unlock(hashtextextended(${lockName}, 0))`;
     }
   } finally {
-    releaseSlot();
+    connection.release();
   }
 }
 
@@ -119,6 +82,29 @@ export type AppendedConfigVersion =
   | { unchanged: false; versionId: string; createdAt: Date; previousSha256: Buffer | null };
 
 /**
+ * Appends a `config_versions` row for a config write, linked to the file's
+ * current tip through `parent_version_id`. When the tip already has the same
+ * `sha256` nothing is inserted and `unchanged` is returned, so a rewrite of
+ * identical bytes never grows the history.
+ *
+ * Call it inside {@link withConfigFileLock}, before the disk write: the tip
+ * read and the insert are only consistent under that lock, and a failed disk
+ * write then rolls the row back instead of leaving history that never reached
+ * the disk.
+ */
+export async function appendConfigVersion(
+  db: Pick<DatabaseClient, 'select' | 'insert'>,
+  input: ConfigVersionInput,
+): Promise<AppendedConfigVersion> {
+  const tip = await configVersionTip(db, input.serverId, input.name);
+  if (tip?.sha256.equals(input.sha256)) {
+    return { unchanged: true, previousSha256: tip.sha256 };
+  }
+  const inserted = await insertConfigVersion(db, input, tip?.id ?? null);
+  return { unchanged: false, ...inserted, previousSha256: tip?.sha256 ?? null };
+}
+
+/**
  * Reads the current tip (latest version) of one config file, or `null` when it has no history.
  * Only consistent with a following {@link insertConfigVersion} under the file's write lock.
  */
@@ -136,7 +122,7 @@ export async function configVersionTip(
   return tip ? { id: tip.id, sha256: Buffer.from(tip.sha) } : null;
 }
 
-/** Inserts a `config_versions` row linked to `parentVersionId` (the tip read just before). */
+/** Inserts a `config_versions` row linked to `parentVersionId`. */
 export async function insertConfigVersion(
   db: Pick<DatabaseClient, 'insert'>,
   input: ConfigVersionInput,
@@ -162,29 +148,4 @@ export async function insertConfigVersion(
     .returning({ id: configVersions.id, createdAt: configVersions.createdAt });
   if (!inserted) throw new Error('config_versions insert returned no row');
   return { versionId: inserted.id, createdAt: inserted.createdAt };
-}
-
-/**
- * Appends a `config_versions` row for a config write, linked to the file's
- * current tip through `parent_version_id` ({@link configVersionTip} then
- * {@link insertConfigVersion}). When the tip already has the same
- * `sha256` nothing is inserted and `unchanged` is returned, so a rewrite of
- * identical bytes never grows the history.
- *
- * Call it under the file's write lock ({@link withConfigFileLock}, or
- * {@link withConfigWriteLock} in the API's config writer): the tip read and the
- * insert are only consistent under that lock. Inside a transaction, call it
- * before the disk write so a failed write rolls the row back; a caller that
- * holds no transaction orders the steps itself.
- */
-export async function appendConfigVersion(
-  db: Pick<DatabaseClient, 'select' | 'insert'>,
-  input: ConfigVersionInput,
-): Promise<AppendedConfigVersion> {
-  const tip = await configVersionTip(db, input.serverId, input.name);
-  if (tip?.sha256.equals(input.sha256)) {
-    return { unchanged: true, previousSha256: tip.sha256 };
-  }
-  const inserted = await insertConfigVersion(db, input, tip?.id ?? null);
-  return { unchanged: false, ...inserted, previousSha256: tip?.sha256 ?? null };
 }
