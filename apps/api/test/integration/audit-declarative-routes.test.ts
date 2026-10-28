@@ -29,7 +29,7 @@ const OWNER_STEAM = testSteamId(884001);
 const VIEWER_STEAM = testSteamId(884002);
 const MEMBER_STEAM = testSteamId(884003);
 
-const SENTINEL_ACTION = 'clan_guard.settings.update';
+const SENTINEL_ACTION = 'settings.banlist_publication.update';
 
 let h: IntegrationHarness;
 let ownerCookie: string;
@@ -54,12 +54,12 @@ async function rowsSince(mark: bigint, action: string) {
   // above sends, so its row cannot be mistaken for a case's.
   const sentinelMark = await auditMark();
   await h.app.inject({
-    method: 'PATCH',
-    url: '/api/v1/settings/clan-guard',
+    method: 'PUT',
+    url: '/api/v1/settings/banlist-publication',
     headers: { cookie: ownerCookie },
     payload: {},
   });
-  // The sentinel is rejected with a 400, which a case's own PATCH (a 200) never is: waiting
+  // The sentinel is rejected with a 400, which a case's own PUT (a 200) never is: waiting
   // for any row of the action could be satisfied by a case's row that lands after the mark and
   // return before the sentinel's row exists.
   await waitForAuditRows(
@@ -191,10 +191,10 @@ describeIfDb('a successful mutation keeps its before/after snapshots in one row'
   it('audits a settings update with the singleton before and after', async () => {
     const beforeFirst = await auditMark();
     const first = await h.app.inject({
-      method: 'PATCH',
-      url: '/api/v1/settings/clan-guard',
+      method: 'PUT',
+      url: '/api/v1/settings/banlist-publication',
       headers: { cookie: ownerCookie },
-      payload: { grace_period_seconds: 7 },
+      payload: { enabled: true, publish_scope: 'permanent_only' },
     });
     expect(first.statusCode).toBe(200);
     // Let the first request's row land, so the mark below separates the two.
@@ -202,10 +202,10 @@ describeIfDb('a successful mutation keeps its before/after snapshots in one row'
 
     const mark = await auditMark();
     const res = await h.app.inject({
-      method: 'PATCH',
-      url: '/api/v1/settings/clan-guard',
+      method: 'PUT',
+      url: '/api/v1/settings/banlist-publication',
       headers: { cookie: ownerCookie },
-      payload: { grace_period_seconds: 9 },
+      payload: { enabled: true, publish_scope: 'all_active' },
     });
     expect(res.statusCode).toBe(200);
 
@@ -214,13 +214,16 @@ describeIfDb('a successful mutation keeps its before/after snapshots in one row'
     const own = rows[0];
     expect(own).toMatchObject({
       actorPlayerId: h.seed.ownerPlayerId,
-      targetType: 'clan_guard_settings',
+      targetType: 'banlist_publication_settings',
       targetId: '1',
       statusCode: 200,
     });
-    expect(own?.beforeSnapshot).toMatchObject({ grace_period_seconds: 7 });
-    expect(own?.afterSnapshot).toMatchObject({ grace_period_seconds: 9 });
-    expect(own?.context).toMatchObject({ method: 'PATCH', url: '/api/v1/settings/clan-guard' });
+    expect(own?.beforeSnapshot).toMatchObject({ publish_scope: 'permanent_only' });
+    expect(own?.afterSnapshot).toMatchObject({ publish_scope: 'all_active' });
+    expect(own?.context).toMatchObject({
+      method: 'PUT',
+      url: '/api/v1/settings/banlist-publication',
+    });
   });
 });
 
