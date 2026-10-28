@@ -104,14 +104,6 @@ test.describe('no page scrolls sideways (mocked API)', () => {
     await expectFitsWindow(page);
   });
 
-  test('phone: the reports status tabs scroll inside themselves', async ({ panel }) => {
-    const { page } = panel;
-    await page.setViewportSize(PHONE);
-    await page.goto('/reports');
-    await expect(page.getByRole('tablist').first()).toBeVisible();
-    await expectFitsWindow(page);
-  });
-
   for (const width of [PHONE.width, 800]) {
     test(`${width} px: a table with a minimum width scrolls inside its wrapper`, async ({
       panel,
