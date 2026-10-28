@@ -3,7 +3,7 @@
  *
  * The metric functions are pure, so most cases run on small synthetic rows and
  * on the frozen snapshot `scripts/fixtures/weapon-icon-coverage.csv` (the
- * report's SELECT on the stand data) with the real `weaponIconSrc` and the real
+ * report's SELECT on the stand data) with the real `gameIconSrc` (weapon icon, then vehicle symbol) and the real
  * pattern table of game-assets.md. The CLI is run as a child process, and the
  * database path against a migrated throwaway database when one is configured.
  *
@@ -16,12 +16,12 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import postgres from 'postgres';
-import { weaponIconSrc } from '../apps/web/src/lib/squad-assets.ts';
 import { weaponFamily } from '../apps/web/src/lib/weapon-families.ts';
 import {
   buildCoverageReport,
   CoverageInputError,
   formatCoverageReport,
+  gameIconSrc,
   type NoIconPattern,
   parseClassCsv,
   parseNoIconPatterns,
@@ -195,7 +195,7 @@ describe('buildCoverageReport', () => {
   it('counts the rows of gap classes with a family glyph in M6 and leaves M1 alone', () => {
     const familyFor = (weapon: string) => (weapon === 'GapBig' ? 'rifle' : null);
     const report = buildCoverageReport(rows, patterns, iconFor, 40, familyFor);
-    assert.deepEqual(report.glyph, { classes: 1, rows: 25, byFamily: { rifle: 25 } });
+    assert.deepEqual(report.glyph, { classes: 1, rows: 25, pawnRows: 0, byFamily: { rifle: 25 } });
     assert.equal(report.metrics.m1, 0.5);
     // resolved 50 + glyph 25 of 100 non-pawn rows
     assert.equal(report.metrics.m6, 0.75);
@@ -207,15 +207,28 @@ describe('buildCoverageReport', () => {
     );
   });
 
-  it('never gives a glyph to a class with an icon, a pawn or an intentionally iconless class', () => {
-    const report = buildCoverageReport(rows, patterns, iconFor, 40, () => 'rifle');
-    assert.deepEqual(report.glyph, { classes: 2, rows: 30, byFamily: { rifle: 30 } });
+  it('never gives a glyph to a class with an icon, and counts pawn glyphs in M7 only', () => {
+    const report = buildCoverageReport(rows, patterns, iconFor, 40, () => 'bleedout');
+    assert.deepEqual(report.glyph, {
+      classes: 4,
+      rows: 150,
+      pawnRows: 100,
+      byFamily: { bleedout: 150 },
+    });
+    // M6: resolved 50 + non-pawn glyph 50 of 100 non-pawn rows; M7: 50 + 150 of all 200 rows.
+    assert.equal(report.metrics.m6, 1);
+    assert.equal(report.metrics.m7, 1);
+    assert.match(
+      formatCoverageReport(report),
+      /^M7 {2}every row, icon or any glyph +100\.0 % {2}\(200 \/ 200\)$/m,
+    );
   });
 
   it('without a family lookup, M6 equals M1', () => {
     const report = buildCoverageReport(rows, patterns, iconFor);
-    assert.deepEqual(report.glyph, { classes: 0, rows: 0, byFamily: {} });
+    assert.deepEqual(report.glyph, { classes: 0, rows: 0, pawnRows: 0, byFamily: {} });
     assert.equal(report.metrics.m6, report.metrics.m1);
+    assert.equal(report.metrics.m7, report.metrics.m3);
   });
 
   it('reports null metrics instead of dividing by zero', () => {
@@ -228,6 +241,7 @@ describe('buildCoverageReport', () => {
       m4: null,
       m5: null,
       m6: null,
+      m7: null,
     });
     assert.match(formatCoverageReport(report), /M1 .* n\/a/);
   });
@@ -238,7 +252,7 @@ describe('the frozen snapshot with the real matcher (issue #174)', () => {
   const report = buildCoverageReport(
     parseClassCsv(readFileSync(FIXTURE, 'utf8')),
     patterns,
-    weaponIconSrc,
+    gameIconSrc,
     40,
     weaponFamily,
   );
@@ -249,7 +263,7 @@ describe('the frozen snapshot with the real matcher (issue #174)', () => {
     assert.equal(classes, 870);
     assert.equal(rows, 33_438);
     assert.deepEqual(report.totals.pawn, { classes: 302, rows: 14_791 });
-    assert.deepEqual(report.totals['no-icon'], { classes: 46, rows: 1_865 });
+    assert.deepEqual(report.totals['no-icon'], { classes: 43, rows: 1_317 });
   });
 
   it('resolves the imported CAF icons and the M4 M68 aliases, and no alias without a second source', () => {
@@ -260,55 +274,73 @@ describe('the frozen snapshot with the real matcher (issue #174)', () => {
     // HAR-66, the three RPG7 rounds; 14 + 152 + 34 + 32 = 232 rows), which leaves 7,763 rows. The 26 game HUD
     // textures imported for option C (#241) serve 28 classes (the aliases of "Alias evidence" and the classes
     // named like their file) and add 2,012 rows: 9,775. The game client (build 26005399, #174) names the HUD
-    // texture of every weapon blueprint: 1,204 aliases, 387 resolving classes and 15,767 rows.
-    assert.deepEqual(report.totals.resolved, { classes: 387, rows: 15_767 });
-    assert.equal(report.metrics.m1, 15_767 / 18_647);
+    // texture of every weapon blueprint: 1,204 aliases, 387 resolving classes and 15,767 rows. On 2026-10-27
+    // the texture the game draws for a class that sets none (`client-default`), the rounds of one weapon
+    // (`round`), placed objects and the 30 mm tracer variants, and the map symbol of a vehicle that is the
+    // cause added 70 classes and 1,314 rows, and the vehicle weapons the client export skipped (no `BP_` prefix; the
+    // dedicated server build names their texture) 14 more and 126 rows: 471 classes and 17,207 rows.
+    assert.deepEqual(report.totals.resolved, { classes: 471, rows: 17_207 });
+    assert.equal(report.metrics.m1, 17_207 / 18_647);
   });
 
   // Ratchet: these floors are today's values. A change that lowers one (a removed
   // icon or alias, a family rule that no longer matches) fails here; raise the
   // floor in the same change that improves coverage.
   it('does not let coverage drop below the recorded floors', () => {
-    assert.ok((report.metrics.m1 as number) >= 15_767 / 18_647, 'M1 dropped');
-    assert.ok((report.metrics.m2 as number) >= 387 / 568, 'M2 dropped');
-    assert.ok((report.metrics.m6 as number) >= 16_585 / 18_647, 'M6 dropped');
+    assert.ok((report.metrics.m1 as number) >= 17_207 / 18_647, 'M1 dropped');
+    assert.ok((report.metrics.m2 as number) >= 471 / 568, 'M2 dropped');
+    assert.ok((report.metrics.m6 as number) >= 1, 'M6 dropped');
+    assert.ok(
+      (report.metrics.m7 as number) >= 1,
+      'M7 dropped: a row of the snapshot shows nothing',
+    );
   });
 
-  it('gives family glyphs to 55 of the gap classes and none to an intentionally iconless one', () => {
+  it('gives every unresolved class of the snapshot a family or cause glyph', () => {
     assert.deepEqual(report.glyph, {
-      classes: 55,
-      rows: 818,
+      classes: 399,
+      rows: 16_231,
+      pawnRows: 14_791,
       byFamily: {
-        'vehicle-gun': 267,
-        launcher: 423,
-        artillery: 45,
+        bleedout: 14_791,
+        bullet: 1_049,
+        wreck: 136,
+        grenade: 119,
+        artillery: 107,
         'machine-gun': 12,
-        grenade: 71,
+        sniper: 8,
+        launcher: 5,
+        fire: 4,
       },
     });
-    for (const row of report.classes) {
-      if (row.kind === 'pawn' || row.kind === 'no-icon') {
-        assert.equal(weaponFamily(row.weapon), null, `${row.weapon} must not get a glyph`);
-      }
-    }
+    const blank = report.classes.filter((row) => row.kind !== 'resolved' && !row.family);
+    assert.deepEqual(
+      blank.map((row) => row.weapon),
+      [],
+    );
   });
 
-  it('keeps the excluded classes in the gap list', () => {
-    const gaps = new Set(
-      report.classes.filter((row) => row.kind === 'gap').map((row) => row.weapon),
+  it('resolves the classes the game draws a default or one weapon for', () => {
+    const resolved = new Set(
+      report.classes.filter((row) => row.kind === 'resolved').map((row) => row.weapon),
     );
-    // A round that launchers with different HUD textures fire, a placeholder default of a generic base.
-    for (const weapon of ['BP_RPG7_Frag_Proj2', 'BP_35MM_Proj_QLZ87_HEDP', 'BP_C13Frag']) {
-      assert.ok(gaps.has(weapon), `${weapon} must stay a gap`);
+    for (const weapon of [
+      'BP_RPG7_Frag_Proj2',
+      'BP_35MM_Proj_QLZ87_HEDP',
+      'BP_C13Frag',
+      'BP_MI8_AFU',
+    ]) {
+      assert.ok(resolved.has(weapon), `${weapon} must resolve`);
     }
   });
 
   it('prints a stable report', () => {
     const text = formatCoverageReport(report);
-    assert.match(text, /^M1 {2}rows, pawn classes excluded {6}84\.6 % {2}\(15,767 \/ 18,647\)$/m);
-    assert.match(text, /^M5 {2}ceiling of M1 +90\.0 %$/m);
-    assert.match(text, /^M6 {2}icon or family glyph +88\.9 % {2}\(16,585 \/ 18,647\)$/m);
-    assert.match(text, /^ {4}152 {5}145 {6}7 {3}15\.0 % {2}BP_RPG7_Frag_Proj2 {2}\[launcher\]$/m);
+    assert.match(text, /^M1 {2}rows, pawn classes excluded {6}92\.3 % {2}\(17,207 \/ 18,647\)$/m);
+    assert.match(text, /^M5 {2}ceiling of M1 +92\.9 %$/m);
+    assert.match(text, /^M6 {2}icon or family glyph +100\.0 % {2}\(18,647 \/ 18,647\)$/m);
+    assert.match(text, /^M7 {2}every row, icon or any glyph +100\.0 % {2}\(33,438 \/ 33,438\)$/m);
+    assert.match(text, /^ {5}27 {6}26 {6}1 {3}22\.0 % {2}BP_Heavy_Mortarround4 {2}\[artillery\]$/m);
   });
 });
 
@@ -317,7 +349,7 @@ describe('weapon-icon-coverage CLI', () => {
     const result = runCli(['--csv', FIXTURE, '--top', '2'], { DATABASE_URL: undefined });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /^Weapon icon coverage\n/);
-    assert.match(result.stdout, /\(15,767 \/ 18,647\)/);
+    assert.match(result.stdout, /\(17,207 \/ 18,647\)/);
     assert.match(result.stdout, /Top 2 classes without an icon/);
     assert.equal(result.stderr, '');
   });
@@ -393,7 +425,7 @@ describe('weapon-icon-coverage CLI with a migrated database', { skip: !DATABASE_
       ['wound', 'BP_AK74M'],
       ['wound', 'BP_AK74M'],
       ['death', 'BP_AK74M'],
-      ['wound', 'BP_RPG7_Frag_Proj2'],
+      ['wound', 'BP_Konkurs_Proj2'],
       ['death', 'BP_Soldier_RU_Medic'],
       ['revive', null],
     ];
@@ -409,7 +441,7 @@ describe('weapon-icon-coverage CLI with a migrated database', { skip: !DATABASE_
     assert.match(result.stdout, /\(3 \/ 4\)/);
     assert.match(
       result.stdout,
-      /^ {6}1 {7}1 {6}0 {2}100\.0 % {2}BP_RPG7_Frag_Proj2 {2}\[launcher\]$/m,
+      /^ {6}1 {7}1 {6}0 {2}100\.0 % {2}BP_Konkurs_Proj2 {2}\[launcher\]$/m,
     );
     assert.doesNotMatch(result.stdout, /BP_AK74M|Soldier/);
   });

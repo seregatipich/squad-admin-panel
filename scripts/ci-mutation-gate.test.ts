@@ -28,8 +28,20 @@ function gateScript(): string {
   return body.join('\n');
 }
 
+/**
+ * The environment of the test without the `GIT_*` variables. A git hook (the pre-push checklist
+ * runs this suite) exports `GIT_DIR` and friends; inherited, they point every `git` call below at the
+ * repository being pushed instead of the scratch one, so `init` set `core.bare`, `config` replaced
+ * the user name and `commit` stacked scratch commits on the pushed branch.
+ */
+function scratchGitEnv(): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')),
+  );
+}
+
 function git(cwd: string, ...args: string[]): string {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  const result = spawnSync('git', args, { cwd, encoding: 'utf8', env: scratchGitEnv() });
   assert.equal(result.status, 0, result.stderr);
   return result.stdout.trim();
 }
@@ -106,6 +118,27 @@ function runGate(options: {
 }
 
 describe('ci mutation gate', () => {
+  it('builds its scratch history without touching the repository a git hook points at', () => {
+    const sentinel = mkdtempSync(path.join(tmpdir(), 'gate-sentinel-'));
+    git(sentinel, 'init', '--quiet', '--initial-branch=master');
+    const configBefore = readFileSync(path.join(sentinel, '.git/config'), 'utf8');
+    const previous = process.env.GIT_DIR;
+    process.env.GIT_DIR = path.join(sentinel, '.git');
+    try {
+      createHistory();
+    } finally {
+      if (previous === undefined) delete process.env.GIT_DIR;
+      else process.env.GIT_DIR = previous;
+    }
+    assert.equal(readFileSync(path.join(sentinel, '.git/config'), 'utf8'), configBefore);
+    const log = spawnSync('git', ['rev-parse', '--verify', '--quiet', 'HEAD'], {
+      cwd: sentinel,
+      encoding: 'utf8',
+      env: scratchGitEnv(),
+    });
+    assert.notEqual(log.status, 0, 'a scratch commit landed in the hooked repository');
+  });
+
   it('runs for a push after a cancelled run that changed shared-config', () => {
     const history = createHistory();
     // The shared-config push (run N) was cancelled by the docs push (run N+1), whose

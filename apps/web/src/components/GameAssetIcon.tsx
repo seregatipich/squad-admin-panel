@@ -1,4 +1,4 @@
-import { vehicleIconSrc, weaponIconSrc } from '@/lib/squad-assets';
+import { vehicleCauseIconSrc, vehicleIconSrc, weaponIconSrc } from '@/lib/squad-assets';
 import { weaponFamily } from '@/lib/weapon-families';
 import { WeaponFamilyGlyph } from './WeaponFamilyGlyph';
 
@@ -25,9 +25,10 @@ const ICON_SIZE = {
 /**
  * Decorative icon of a weapon or vehicle, to sit next to the text name.
  *
- * A weapon class with no icon of its own gets the generic glyph of its family
- * (`WeaponFamilyGlyph`) when its name clearly belongs to one; a vehicle never
- * does. The icon is hidden from assistive technology (`alt=""`): the caller always
+ * A weapon class with no icon of its own that is a vehicle of the client build
+ * (a roadkill, a crash) gets the vehicle's map symbol; any other gets the
+ * generic glyph of its family or cause (`WeaponFamilyGlyph`) when its name
+ * clearly belongs to one. A vehicle never gets a glyph. The icon is hidden from assistive technology (`alt=""`): the caller always
  * prints the name, so nothing is lost when the image is missing. Renders nothing
  * for an asset without an icon, and the fixed `width`/`height` keep the row from
  * shifting when a lazy image arrives.
@@ -35,7 +36,7 @@ const ICON_SIZE = {
 export function GameAssetIcon(props: GameAssetIconProps) {
   const src =
     props.kind === 'weapon'
-      ? weaponIconSrc(props.asset)
+      ? (weaponIconSrc(props.asset) ?? vehicleCauseIconSrc(props.asset))
       : vehicleIconSrc(props.asset, props.vehicleClass);
   if (!src) {
     const family = props.kind === 'weapon' ? weaponFamily(props.asset) : null;
