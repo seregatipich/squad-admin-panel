@@ -9734,6 +9734,40 @@
       ]
     },
     {
+      "id": "Y1.1",
+      "title": "Presence chart labels a day once on short series (D-010)",
+      "stage": "Y",
+      "parent": "Y1",
+      "depends_on": [],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "apps/web/src/app/(dashboard)/all-players/[id]/OnlineCard.tsx",
+        "apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx"
+      ],
+      "protected_exceptions": ["apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: fixes discovery D-010 (section 7.1)"]
+    },
+    {
       "id": "Y2",
       "title": "Backlog: live captures on Training",
       "stage": "Y",
@@ -9885,6 +9919,42 @@
       },
       "notes": [
         "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief"
+      ]
+    },
+    {
+      "id": "Y5.1",
+      "title": "mint-owner-session queues Admins.cfg syncs only for panel-hosted servers (D-011)",
+      "stage": "Y",
+      "parent": "Y5",
+      "depends_on": [],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "apps/api/src/tools/mint-owner-session.ts",
+        "apps/api/test/mint-owner-session.test.ts"
+      ],
+      "protected_exceptions": ["apps/api/test/mint-owner-session.test.ts"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "plan reason: fixes discovery D-011 (section 7.1); stand cleanup: 2 pending rows deleted, backup ~/stand-backups/admins_cfg_sync_outbox-external-2026-10-28.csv"
       ]
     },
     {
@@ -10152,6 +10222,14 @@
       "severity": "low",
       "where": "apps/web/src/app/(dashboard)/all-players/[id]",
       "text": "the player page test logs a React duplicate-key warning (keys 01.10, 02.10, 03.10) from an existing component (seen by the T03.11 executor)",
+      "date": "2026-10-28",
+      "status": "open"
+    },
+    {
+      "id": "D-011",
+      "severity": "low",
+      "where": "apps/api/src/tools/mint-owner-session.ts",
+      "text": "the tool queued an Admins.cfg sync for every live server including external ones (the shared enqueueAdminsCfgSyncForAllServers keeps runtime=container), leaving rows config-sync never applies (2 on the stand after the #314 check)",
       "date": "2026-10-28",
       "status": "open"
     }
