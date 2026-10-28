@@ -17,6 +17,7 @@ import {
   complexityRegressions,
   duplicationRegressions,
   findRegressions,
+  functionName,
   longFileRegressions,
   type Measurement,
   newCycles,
@@ -270,6 +271,49 @@ describe('comparisons', () => {
     ]);
     const lowered = [{ key: 'a.ts::f', file: 'a.ts', score: 18 }];
     assert.deepEqual(complexityRegressions(base, lowered, changed), []);
+  });
+
+  it('reads the declared name of a complexity key line', () => {
+    const cases: Array<[string, string | undefined]> = [
+      ['function f(a) {', 'f'],
+      ['async function f(a) {', 'f'],
+      ['export function f(a) {', 'f'],
+      ['export default async function f(a) {', 'f'],
+      ['const f = (a) => {', 'f'],
+      ['const f = async (a) => {', 'f'],
+      ['export const f = (a) => {', 'f'],
+      ['f(a) {', 'f'],
+      ['async f(a) {', 'f'],
+      ['private async handleMessage(a) {', 'handleMessage'],
+      ['protected static run(a) {', 'run'],
+      ['f<T>(a: T) {', 'f'],
+      ['function f(a) {#2', 'f'],
+      ['async (req, reply) => {', undefined],
+      ['function (a) {', undefined],
+      ['if (a) {', undefined],
+      ['{items.map((e) => (', undefined],
+    ];
+    for (const [line, name] of cases) assert.equal(functionName(`a.ts::${line}`), name, line);
+  });
+
+  it('keeps a renamed function new and ignores a name repeated in head', () => {
+    const base = [{ key: 'a.ts::function run(x) {', file: 'a.ts', score: 40 }];
+    assert.deepEqual(
+      complexityRegressions(
+        base,
+        [{ key: 'a.ts::function execute(x) {', file: 'a.ts', score: 40 }],
+        changed,
+      ),
+      ['new function above 15: a.ts::function execute(x) { (40)'],
+    );
+    const repeated = [
+      { key: 'a.ts::run(x: number) {', file: 'a.ts', score: 40 },
+      { key: 'a.ts::run(y: string) {', file: 'a.ts', score: 30 },
+    ];
+    assert.deepEqual(complexityRegressions(base, repeated, changed), [
+      'new function above 15: a.ts::run(x: number) { (40)',
+      'new function above 15: a.ts::run(y: string) { (30)',
+    ]);
   });
 
   it('matches a named function whose signature line changed to its base score', () => {

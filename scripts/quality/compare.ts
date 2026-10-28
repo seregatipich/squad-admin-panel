@@ -94,13 +94,16 @@ export function complexityRegressions(
 ): string[] {
   const baseScores = new Map(base.map((entry) => [entry.key, entry.score]));
   const baseByName = uniqueByName(base);
+  const headByName = uniqueByName(head);
   const messages: string[] = [];
   for (const entry of head) {
     if (!changedFiles.has(entry.file) || entry.score <= COMPLEXITY_LIMIT) continue;
     const name = functionName(entry.key);
+    const id = `${entry.file}::${name}`;
+    // The name fallback only applies when the name is unique on both sides of the diff.
     const before =
       baseScores.get(entry.key) ??
-      (name === undefined ? undefined : baseByName.get(`${entry.file}::${name}`));
+      (name === undefined || !headByName.has(id) ? undefined : baseByName.get(id));
     if (before === undefined) {
       messages.push(`new function above ${COMPLEXITY_LIMIT}: ${entry.key} (${entry.score})`);
     } else if (entry.score > before) {
@@ -115,10 +118,10 @@ export function complexityRegressions(
  * method), or `undefined` for an anonymous function. Lets an edit to a function's signature line
  * keep its base score instead of reading as a new function.
  */
-function functionName(key: string): string | undefined {
+export function functionName(key: string): string | undefined {
   const text = key.slice(key.indexOf('::') + 2).replace(/#\d+$/, '');
   const name =
-    /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\s*\*?\s*|(?:const|let|var)\s+)?([A-Za-z_$][\w$]*)\s*(?:=|\(|<)/.exec(
+    /^(?:export\s+)?(?:default\s+)?(?:(?:public|private|protected|static|readonly|override)\s+)*(?:async\s+)?(?:function\s*\*?\s*|(?:const|let|var)\s+)?([A-Za-z_$][\w$]*)\s*(?:=|\(|<)/.exec(
       text,
     )?.[1];
   // `async (req) => {` matches with `async` as the name: an arrow function has none.
