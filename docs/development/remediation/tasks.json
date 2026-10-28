@@ -7818,11 +7818,11 @@
       ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 80,
+        "lines": 110,
         "files": 3
       },
       "sources": ["A-API-5d"],
-      "status": "in_progress",
+      "status": "verifying",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
@@ -7834,7 +7834,8 @@
         "outputs": []
       },
       "notes": [
-        "budget: the lock helper and the tip/insert split live in @squad/db beside the existing lock helpers; three production files"
+        "budget: the lock helper and the tip/insert split live in @squad/db beside the existing lock helpers; three production files",
+        "budget: 108 measured lines: the planned tip/insert split of appendConfigVersion (~30), the lock helper on a reserved connection and the reordered persistVersion; the in-process slot limiter of the first attempt was removed in favour of running the queries on the reserved connection"
       ]
     },
     {
