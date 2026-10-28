@@ -82,10 +82,16 @@ describe('decide', () => {
   });
 });
 
+// Git exports GIT_DIR and friends to hook processes (pre-push runs this suite); a test that
+// inherits them would `git init` into the repository being pushed.
+const cleanEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')),
+);
+
 function repo(options: { task?: string; tasks?: object }) {
   const directory = mkdtempSync(path.join(tmpdir(), 'protect-tests-'));
   directories.push(directory);
-  spawnSync('git', ['init', '-q', directory]);
+  spawnSync('git', ['init', '-q', directory], { env: cleanEnv });
   mkdirSync(path.join(directory, 'src'));
   writeFileSync(path.join(directory, 'src/a.test.ts'), '');
   if (options.task) writeFileSync(path.join(directory, '.remediation-task'), `${options.task}\n`);
@@ -99,7 +105,7 @@ function repo(options: { task?: string; tasks?: object }) {
   return directory;
 }
 
-function runHook(directory: string, filePath: string) {
+function runHook(directory: string, filePath: string, env: NodeJS.ProcessEnv = cleanEnv) {
   const input = JSON.stringify({
     tool_name: 'Edit',
     cwd: directory,
@@ -108,6 +114,7 @@ function runHook(directory: string, filePath: string) {
   return spawnSync(process.execPath, ['--experimental-strip-types', HOOK], {
     input,
     encoding: 'utf8',
+    env,
   });
 }
 
@@ -134,6 +141,17 @@ describe('hook process', () => {
       tasks: { tasks: [{ id: 'T01', protected_exceptions: ['src/*.test.ts'] }] },
     });
     assert.equal(runHook(directory, path.join(directory, 'src/a.test.ts')).stdout, '');
+  });
+
+  it('resolves the edited file’s own repository when GIT_DIR points at another one', () => {
+    const directory = repo({ task: 'T01' });
+    const other = repo({});
+    const run = runHook(directory, path.join(directory, 'src/a.test.ts'), {
+      ...cleanEnv,
+      GIT_DIR: path.join(other, '.git'),
+      GIT_WORK_TREE: other,
+    });
+    assert.match(run.stdout, /deny/);
   });
 
   it('treats a missing task as having no exceptions', () => {
