@@ -2872,12 +2872,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "9d9657592",
+        "ci_run": "40761707928",
         "verify": {
           "taskId": "T01.6",
           "base": "454319d720225c7a50dddd32eed8081cc850b4e5",
@@ -4481,12 +4481,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "dadd2233f",
+        "ci_run": "40761707928",
         "verify": {
           "taskId": "T03.3",
           "base": "454319d720225c7a50dddd32eed8081cc850b4e5",
@@ -5278,12 +5278,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "2c734f6c6",
+        "ci_run": "40761707928",
         "verify": {
           "taskId": "T03.6",
           "base": "454319d720225c7a50dddd32eed8081cc850b4e5",
@@ -5510,12 +5510,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "dbc59efba",
+        "ci_run": "40761707928",
         "verify": {
           "taskId": "T03.8",
           "base": "454319d720225c7a50dddd32eed8081cc850b4e5",
@@ -6367,12 +6367,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "399e3aaa6",
+        "ci_run": "40761707928",
         "verify": {
           "taskId": "T03.7",
           "base": "aec1d615db1bf201b92f2197d3bd35255d9866c8",
@@ -10129,7 +10129,7 @@
       "where": "apps/api/test/integration/audit-declarative-routes.test.ts",
       "text": "the snapshot case (retargeted to PUT /settings/banlist-publication in T01.2) takes rows[0] of the action after a mark, but the rowsSince sentinel writes the same action and, when the audit hooks commit out of request order under load, can hold the lower id (failed under vitest related on T03.3 verify; API test files use isolated schemas, so no cross-file writer is involved). Fix: the case uses a mark type it creates and filters rows by target id",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-008",
