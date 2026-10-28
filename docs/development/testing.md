@@ -143,6 +143,34 @@ bash scripts/heavy-slot.sh pnpm quality --report --write       # refresh .config
 
 `--changed <ref>` measures the working tree and the merge base of `<ref>` and `HEAD` (extracted with `git archive`, installed offline from the pnpm store) and fails on: a new cycle; a new unused export, file or dependency; in changed files, a new function above 15 or a higher score of one already above it (functions are keyed by file and the text of their first line, so edits above them do not count), a new duplicated block, a file that crossed 400 lines or grew while above it, and more `any` than at base. [`.config/quality-baseline.json`](../../.config/quality-baseline.json) records the totals the remediation programme drives down; refresh it with `--write` when they change. The rules are pinned by `scripts/quality-ratchet.test.ts`, which runs `--changed` on a fixture repository. Biome's `noImportCycles` is not used: over this scope it held about 9 GB for more than 25 minutes; knip finds the same cycles in seconds.
 
+### Remediation verify-task
+
+`scripts/remediation/verify-task.ts` is the deterministic verifier of one remediation subtask: it runs gates 1–11 of [plan.md section 3.5](remediation/plan.md) on the diff between the merge base of `--base` (default `origin/dev`) and `--head` (default `HEAD`), and writes the result file `state.ts verify <id> --result <file>` stores in `evidence.verify` (default `$TMPDIR/remediation-verify/<id>.json`). Run it in the checkout of the change (`--head` must be its `HEAD`, tracked files clean), as one heavy command:
+
+```bash
+bash scripts/heavy-slot.sh systemd-run --user --scope -p MemoryMax=3G --quiet \
+  pnpm exec tsx scripts/remediation/verify-task.ts T04 --out /tmp/T04.json   # exit 0 passed, 1 a gate failed, 2 usage
+node scripts/remediation/state.ts verify T04 --result /tmp/T04.json
+```
+
+The result is `{ taskId, base, head, passed, durationMs, gates: [{ id, name, status: pass|fail|not_applicable, command?, output? (last 2000 chars), details? }] }`; every gate runs even after one failed. Each gate is one module in `scripts/remediation/gates/`:
+
+| Gate | Fails when |
+|---|---|
+| 1 scope | a changed path is outside the task's `allowed_paths` |
+| 2 protected paths | a path `scripts/protect-tests-hook.ts` protects (same `decide()`, so one list) or a coverage threshold in a Vitest/Stryker config changed, unless `protected_exceptions` lists it |
+| 3 test integrity | a pre-existing test file was deleted or renamed, a test file gained `.skip`/`.only`/`.todo`/`t.Skip` markers, a pre-existing test file lost assertions, or changed test files hold fewer test cases (removals under `protected_exceptions` allowed) |
+| 4 fail before, pass after | a new test file passes on base (run in a temporary `git worktree add --detach` of the base, installed offline, only the new test files copied in) or fails on head; runner: `tsx --test` for `scripts/*.test.ts`, `go test -run` for `apps/bridge/**_test.go`, the package's `vitest run` otherwise |
+| 5 no flakiness | a new test file fails any of 3 consecutive runs on head |
+| 6 diff budget | added non-test lines or production files with additions exceed `diff_budget`; tests, docs, generated files and `packages/db/drizzle/**` excluded, deleted lines never count |
+| 7 typecheck and Biome | `turbo run typecheck` of the touched packages, `typecheck:scripts`, `biome check` of the changed files, or `go vet`/`go test -race` of a changed bridge fails |
+| 8 quality ratchet | `scripts/quality/ratchet.ts --changed <base>` reports a regression (not applicable when no measured source or `package.json` changed) |
+| 9 diff coverage | a changed line, function or branch under `<package>/src/` is not covered by `vitest related` (coverage-final.json against `git diff -U0`), or a changed bridge `.go` line by `go test -coverprofile` |
+| 10 mutation | Stryker, scoped to the changed line ranges, leaves a `Survived` or `NoCoverage` mutant; only `packages/shared-config` (#159: Stryker kills nothing on Vitest 5), otherwise not applicable |
+| 11 secrets | gitleaks with `.github/gitleaks.toml` finds a secret in `base..head` |
+
+Gate 12 (green `ci` on the promoted sha) is the orchestrator's. Every child process runs without the inherited `GIT_*` variables and `NODE_TEST_CONTEXT`. The fixture tests are `scripts/remediation-verify-task.test.ts`: one violating and one clean fixture repository per gate, with Stryker and the typecheck commands stubbed.
+
 ### Turbo caching
 
 - `build` hashes the package except test files and test-only configs; the same list leaves out `@squad/db`'s `drizzle/` and `drizzle.config.ts` and `@squad/web`'s test setup, so a test-only edit or a new migration does not rebuild dependents.
