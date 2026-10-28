@@ -4,7 +4,8 @@
  *
  * The base run happens in a temporary detached worktree of the base commit with only the new
  * test files copied in (see `createBaseTree`); both outputs are kept in `details.tests`. A Vitest
- * run that exits 0 unfinished (see `vitestRunUnfinished`) proves neither side, so it fails the file.
+ * run that exits 0 without its summary (see `vitestRunUnfinished`) proves neither side, so it fails
+ * the file.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -47,7 +48,7 @@ function judge(
   const unfinished =
     vitestRunUnfinished(baseCommand.argv, base) || vitestRunUnfinished(headCommand.argv, head);
   const reason = unfinished
-    ? 'a run exited 0 without a Vitest summary (unfinished)'
+    ? 'a run exited 0 without a Vitest summary (unfinished, or the file was not collected)'
     : base.status === 0
       ? 'passes on base'
       : head.status !== 0
