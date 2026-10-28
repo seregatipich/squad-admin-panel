@@ -370,8 +370,6 @@ const serverCatalogRoutes: FastifyPluginAsync = async (app) => {
               extra_args: settingsRow.extraArgs,
               seed_live_at: settingsRow.seedLiveAt,
               seed_hysteresis: settingsRow.seedHysteresis,
-              chat_commands_enabled: settingsRow.chatCommandsEnabled,
-              rules_text: settingsRow.rulesText,
               archive_logs_to_backup: settingsRow.archiveLogsToBackup,
               memory_high_mb: settingsRow.memoryHighMb,
               memory_max_mb: settingsRow.memoryMaxMb,

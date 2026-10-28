@@ -28,8 +28,6 @@ const SETTINGS = {
   io_weight: null,
   seed_live_at: 60,
   seed_hysteresis: 5,
-  chat_commands_enabled: true,
-  rules_text: null,
   archive_logs_to_backup: false,
 };
 
@@ -133,7 +131,7 @@ describe('SettingsPage SquadJS sidecar section (STATS-4 #71)', () => {
     render(<SettingsPage params={Promise.resolve({ id: 'srv-1' })} />);
 
     // The page itself has rendered; only the gated section is absent.
-    expect(await screen.findByText('Чат-команды')).toBeInTheDocument();
+    expect(await screen.findByText('Игра')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('Интеграция SquadJS')).not.toBeInTheDocument());
   });
 
@@ -146,7 +144,7 @@ describe('SettingsPage SquadJS sidecar section (STATS-4 #71)', () => {
     );
     render(<SettingsPage params={Promise.resolve({ id: 'srv-1' })} />);
 
-    expect(await screen.findByText('Чат-команды')).toBeInTheDocument();
+    expect(await screen.findByText('Игра')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('Интеграция SquadJS')).not.toBeInTheDocument());
   });
 });
