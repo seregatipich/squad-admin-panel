@@ -8,11 +8,10 @@ import {
   STREAM_NAME,
 } from '@squad/shared-types';
 import { and, eq, isNull } from 'drizzle-orm';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { v7 as uuidv7 } from 'uuid';
 import { parseBanLengthToExpiry } from './banlist-publish.js';
 import { sendRconCommandViaWorker, type WorkerRconCommandOutcome } from './rcon-worker-command.js';
-import { requestUser } from './request-user.js';
 
 /**
  * Shared RCON -> ledger -> EVT-1 enforcement pipeline for the panel's
@@ -20,26 +19,6 @@ import { requestUser } from './request-user.js';
  */
 
 export type EnforceActionType = 'warn' | 'kick' | 'ban';
-
-/**
- * Gate of a warn/kick/ban write whose action type comes from the request body:
- * the role must hold the live-Squad `ban` permission for a ban and `kick` for a
- * warn or kick. `rbac.ts` gates the `mod:*` catalogue keys on the same
- * permissions, but an API token can carry a key without the matching Squad
- * permission, so the route checks it again.
- *
- * @returns The 403 body (status already set), or `null` when the caller may proceed.
- */
-export function requireSquadPermissionFor(
-  req: FastifyRequest,
-  reply: FastifyReply,
-  actionType: EnforceActionType,
-): { error: 'forbidden'; required: 'ban' | 'kick' } | null {
-  const required = actionType === 'ban' ? 'ban' : 'kick';
-  if (requestUser(req).permissions.squadPermissions.has(required)) return null;
-  reply.code(403);
-  return { error: 'forbidden', required };
-}
 type ModerationActionSource = 'player_card' | 'live_players' | 'external_ban';
 
 /** The subset of a player's identity RCON commands and EVT-1 payloads need. */
