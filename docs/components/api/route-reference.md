@@ -763,13 +763,6 @@ audit hook writes after a mutating request.
 | DELETE | `/api/v1/settings/chat-flag-rules/:id` | role flag `canEditRoles` | `chat_flag_rule.delete` on `chat_flag_rule` |
 | POST | `/api/v1/settings/chat-flag-rules/reindex` | role flag `canEditRoles` | `chat_flag_rule.reindex` on `chat_flag_rule` |
 
-## settings-role-expiry
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/settings/role-expiry` | `user:view` | — |
-| PUT | `/api/v1/settings/role-expiry` | `user:manage_roles` | `role_expiry.settings.update` on `role_expiry_settings` |
-
 ## setup
 
 | Method | Path | Access | Audit |
