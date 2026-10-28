@@ -128,11 +128,15 @@ ALTER TABLE servers VALIDATE CONSTRAINT servers_deleted_not_live_chk;
 
 **`0175_retire_clan_tag_protection`** (T01.4) takes `clans.is_tag_protected` and the `clan_guard_settings` table out of the Drizzle schema and contains no DDL (`SELECT 1;`). The previous release still selects the column and reads the table, so they stay in the database until T05 drops them. Rolling back needs no step.
 
+**`0176_retire_role_expiry_reminders`** (T02.4) takes the `role_expiry_settings` and `expiry_notifications` tables out of the Drizzle schema and contains no DDL (`SELECT 1;`). The previous release still reads and writes them, so they stay in the database until T05 drops them. Rolling back needs no step.
+
 ## Schema scheduled for removal
 
 `processed_events` (table and `processed_events_processed_at_idx`): nothing writes or prunes it any more; it stays because the previous release still reads and prunes it. Drop it in the release after next.
 
 `clans.is_tag_protected` and `clan_guard_settings`: out of the Drizzle schema since `0175_retire_clan_tag_protection`; the remediation programme's push-2 migration (T05) drops them.
+
+`role_expiry_settings` and `expiry_notifications`: out of the Drizzle schema since `0176_retire_role_expiry_reminders`; the remediation programme's push-2 migration (T05) drops them.
 
 ## Applying migrations manually
 

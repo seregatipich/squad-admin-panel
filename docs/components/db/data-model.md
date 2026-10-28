@@ -24,7 +24,6 @@ All tables live in the `public` schema of Postgres 18+. The Drizzle schema in [`
 | `player_weapon_stats`, `player_vehicle_stats`, `player_vehicle_kills` | `player-*.ts` | Dossier aggregates |
 | `server_queue_daily` | `server-queue-daily.ts` | Per server and UTC day: `sample_count`, `queue_sum`, `queue_peak` of the `ShowServerInfo` public queue, tallied by the full RCON poll (#273); source of `server_daily_stats.avg_queue` |
 | `whitelist_applications` | `whitelist-applications.ts` | Public whitelist/VIP application queue |
-| `role_expiry_settings` | `role-expiry-settings.ts` | Singleton: role-expiry reminder windows and the in-game warning flag (#252) |
 | `layers` | `layers.ts` | Layer catalog of the map pickers: `name` is the raw Squad layer id the game accepts, `map` / `gamemode` / `version` the readable parts ([layer catalog](../api/layers.md)) |
 | `geoip_settings` | `geoip-settings.ts` | Singleton MaxMind configuration |
 | `media_files`, `media_links` | `media-files.ts`, `media-links.ts` | Evidence store: stored videos/images and external links, attached to players, moderation actions, matches |
