@@ -7588,13 +7588,13 @@
       ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 60,
+        "lines": 75,
         "files": 5
       },
       "sources": ["#292"],
-      "status": "todo",
+      "status": "verifying",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
@@ -7604,7 +7604,8 @@
         "outputs": []
       },
       "notes": [
-        "budget: one rule moved into a new lib module and called from three routes (single, bulk, local-ban) per the T10 plan item; the ratchet required the helper module"
+        "budget: one rule moved into a new lib module and called from three routes (single, bulk, local-ban) per the T10 plan item; the ratchet required the helper module",
+        "budget: 70 measured lines (23 moved, counted once) for one permission rule shared by the single, bulk and local-ban routes; raised from 60 by the orchestrator after verify 2026-10-28"
       ]
     },
     {
