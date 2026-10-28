@@ -23,8 +23,6 @@ const SETTINGS = {
   multihome: null,
   seed_live_at: 60,
   seed_hysteresis: 5,
-  chat_commands_enabled: true,
-  rules_text: null,
   archive_logs_to_backup: false,
   memory_high_mb: null,
   memory_max_mb: null,
