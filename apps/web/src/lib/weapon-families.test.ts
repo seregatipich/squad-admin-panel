@@ -43,22 +43,37 @@ describe('weaponFamily', () => {
   });
 
   it.each([
-    'BP_Soldier_RU_Medic',
-    'BP_Soldiers_Something',
-    'BP_Projectile',
-    'BP_Projectile_7_62mm',
-    'BP_Projectile_155mm_Artillery',
-    'BP_Projectile_RifleGrenade_FNFAL_Frag',
-    'Grenade',
-    'kraz_6322_destroyed',
-    'BP_M939Truck_Desert_Burn',
-    'TAPV_obliterate',
-    'T62_Mil_Ammocook',
-    'Z8G_Crash',
-    'CTM131_Destroyed',
-    'BP_Technical4Seater_Logi',
-  ])('gives no glyph to %s, which has none on purpose', (weapon) => {
-    expect(weaponFamily(weapon)).toBeNull();
+    ['BP_Soldier_RU_Medic', 'bleedout'],
+    ['BP_Soldiers_WPMC_LAT_01', 'bleedout'],
+    ['BP_Projectile', 'bullet'],
+    ['BP_Projectile_7_62mm', 'bullet'],
+    ['BP_Projectile_9mm', 'bullet'],
+    ['BP_Projectile_Green_762mm', 'bullet'],
+    ['BP_Projectile_RifleGrenade_FNFAL_Frag', 'launcher'],
+    ['BP_Projectile_Melee', 'melee'],
+    ['BP_Projectile_338', 'sniper'],
+    ['BP_Projectile_155mm_Artillery', 'artillery'],
+    ['BP_Projectile_500lb_Bomb', 'artillery'],
+    ['BP_Projectile_30mm_CAS', 'vehicle-gun'],
+    ['Grenade', 'grenade'],
+    ['kraz_6322_destroyed', 'wreck'],
+    ['BP_M939Truck_Desert_Burn', 'wreck'],
+    ['TAPV_obliterate', 'wreck'],
+    ['T62_Mil_Ammocook', 'wreck'],
+    ['Z8G_Crash', 'wreck'],
+    ['2a6_Knockedout', 'wreck'],
+    ['btr_82_Destroy', 'wreck'],
+    ['BP_HescoWall_AFU_Woodland', 'obstacle'],
+    ['BP_ObservationTower_RGF_Desert', 'obstacle'],
+    ['BP_Razorwire_Dirty_2', 'obstacle'],
+    ['BP_TireFire', 'fire'],
+    ['BP_SOCP_Knife_Mystery', 'melee'],
+  ])('gives the cause %s the %s glyph', (weapon, family) => {
+    expect(weaponFamily(weapon)).toBe(family);
+  });
+
+  it('gives no glyph to a logistics truck that is the cause', () => {
+    expect(weaponFamily('BP_Technical4Seater_Logi')).toBeNull();
   });
 
   // The blueprint dump files these under Items/MachineGuns (game-assets.md, "Generic family glyphs").

@@ -29,11 +29,15 @@ const CLIENT_DOCUMENT = path.join(
 
 /**
  * The only evidence kinds the documents accept: the blueprint of the class names the
- * HUD texture, set by the class or inherited from a parent blueprint (`client`), or
- * the blueprints that fire a round all name one HUD texture (`launcher`). A name
+ * HUD texture, set by the class or inherited from a parent blueprint (`client`); the
+ * class sets none, so the game draws the default of the generic base it inherits
+ * (`client-default`); the blueprints that fire a round all name one HUD texture
+ * (`launcher`) or are one weapon whose icon shows that round (`round`); a placed object
+ * whose game icon is the object's (`object`); a round of an older build that only
+ * changed the tracer colour of an ammunition the game has one icon for (`ammo`). A name
  * shared by the id and the icon is not evidence (issue #174, acceptance criterion 5).
  */
-const EVIDENCE_KINDS = ['client', 'launcher'];
+const EVIDENCE_KINDS = ['client', 'client-default', 'launcher', 'round', 'object', 'ammo'];
 
 interface EvidenceRow {
   engineIds: string[];
@@ -87,12 +91,17 @@ function parseEvidenceRows(document: string): EvidenceRow[] {
   }));
 }
 
-/** Reads the ids of the tables of ids that stay without an icon, in both documents. */
+/** Reads the ids of the table of ids that stay without an icon (client evidence document only). */
 function parseExcludedIds(document: string, clientDocument: string): string[] {
-  return [
-    ...tableRows(section(document, '## Alias evidence'), '| Engine id |'),
-    ...tableRows(section(clientDocument, '## Ids that stay without an icon'), '| Engine id |'),
-  ].flatMap((cells) => codeSpans(cells[0] ?? ''));
+  assert.equal(
+    section(document, '## Alias evidence').some((line) => line.startsWith('| Engine id |')),
+    false,
+    'game-assets.md lists excluded ids again; they belong in the client evidence document',
+  );
+  return tableRows(
+    section(clientDocument, '## Ids that stay without an icon'),
+    '| Engine id |',
+  ).flatMap((cells) => codeSpans(cells[0] ?? ''));
 }
 
 /**
@@ -101,11 +110,28 @@ function parseExcludedIds(document: string, clientDocument: string): string[] {
  * blueprint with a HUD texture). Ids the client settled (`DShK_Technical_Shield`, `Deployable_IED`,
  * `BMP2_2A42_AP`, ...) have a row in the client evidence document instead.
  */
-const REMOVED_FOR_LACK_OF_EVIDENCE = [
+const REMOVED_FOR_LACK_OF_EVIDENCE: string[] = [];
+
+/**
+ * Ids that stayed without an icon until 2026-10-27 because the game draws only a generic
+ * default for them, or because the log names a round that several variants of one weapon fire.
+ * The Owner asked for an icon wherever the game shows one, so each now has a row of kind
+ * `client-default`, `round` or `object`, and none of them may fall back into an excluded table.
+ */
+const SETTLED_BY_WHAT_THE_GAME_DRAWS = [
+  'Bayonet2000',
+  'C13Frag',
+  'L131A1',
+  '2A46M_AP',
+  'EmplacedM2_Weapon_ACOG',
   'Kornet_Proj2',
   'Kornet_Safir_Weapon',
   'Deployable_M112_C4Explosive_Timed',
   'Razorwire_Dirty_2',
+  'M72A7_Rocket_Proj2',
+  'RPG7_Frag_Proj2',
+  'RPG7_Heat_Proj2',
+  'RPG7_Tandem_Heat_Proj2',
 ];
 
 /** Ids that the review of 2026-10-23 excluded and the game client then settled: the evidence moved to a `client` row. */
@@ -124,17 +150,15 @@ const SETTLED_BY_THE_CLIENT = [
 ];
 
 /**
- * Rounds that several launcher records fire while those records carry different
- * display names and HUD textures, so the round does not say which icon is the weapon
- * (the dump's `BP_HAR66` fires the round of `BP_M72A7`; `BP_RPG7`, `BP_RPG7V1` and
- * `BP_RPG7V2` fire one round with three HUD textures). The review of #174 found the
- * first by hand; they stay excluded.
+ * Rounds that different weapons fire (the Konkurs round from a Kornet and from a TOW
+ * texture; the SMAW and M3 MAAWS HEAT round; the 7.62 mm bullet of dozens of rifles and
+ * machine guns), so the round does not say which weapon it was; they stay excluded. Rounds
+ * that only variants of one weapon fire (`RPG7_*`, `M72A7_Rocket_Proj2`) are `round` rows.
  */
 const SHARED_ROUNDS_WITH_DIFFERENT_ICONS = [
-  'M72A7_Rocket_Proj2',
-  'RPG7_Frag_Proj2',
-  'RPG7_Heat_Proj2',
-  'RPG7_Tandem_Heat_Proj2',
+  'Konkurs_Proj2',
+  'SMAW_Heat_Proj2',
+  'Projectile_7_62mm',
 ];
 
 describe('weapon alias evidence (issue #174)', () => {
@@ -186,10 +210,16 @@ describe('weapon alias evidence (issue #174)', () => {
   it('gives a `client` row the HUD texture of a blueprint and a `launcher` row the blueprints that fire the round', () => {
     for (const row of rows) {
       assert.ok(
-        /HUD texture `[^`]+`/.test(row.source),
+        /HUD texture `[^`]+`/.test(row.source) || /HUD textures `[^`]+`/.test(row.source),
         `${row.engineIds[0]}: no HUD texture cited`,
       );
-      if (row.kind === 'launcher') {
+      if (row.kind === 'client-default') {
+        assert.ok(
+          /inherited from `BP_(?:Generic|TankGun)[^`]*`/.test(row.source),
+          `${row.engineIds[0]}: a client-default row names no generic base`,
+        );
+      }
+      if (row.kind === 'launcher' || row.kind === 'round') {
         assert.ok(
           /`BP_[^`]+`/.test(row.source),
           `${row.engineIds[0]}: a launcher row names no firing blueprint`,
@@ -225,6 +255,15 @@ describe('weapon alias evidence (issue #174)', () => {
     for (const id of SETTLED_BY_THE_CLIENT) {
       assert.ok(documentedIds.includes(id), `${id} has no evidence row`);
       assert.equal(excluded.includes(id), false, `${id} is documented as excluded and as aliased`);
+    }
+  });
+
+  it('gives an icon to the ids the game draws a default or one weapon for', () => {
+    const excluded = parseExcludedIds(document, clientDocument);
+    for (const id of SETTLED_BY_WHAT_THE_GAME_DRAWS) {
+      assert.ok(documentedIds.includes(id), `${id} has no evidence row`);
+      assert.equal(excluded.includes(id), false, `${id} is documented as excluded and as aliased`);
+      assert.notEqual(weaponIconSrc(`BP_${id}`), null, `${id} does not resolve to an icon`);
     }
   });
 

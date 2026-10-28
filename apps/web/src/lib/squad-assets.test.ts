@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { assetKey, mapImageSrc, vehicleIconSrc, weaponIconSrc } from './squad-assets';
+import {
+  assetKey,
+  mapImageSrc,
+  vehicleCauseIconSrc,
+  vehicleIconSrc,
+  weaponIconSrc,
+} from './squad-assets';
 
 describe('assetKey', () => {
   it('removes the engine decorations and ignores case and separators', () => {
@@ -46,13 +52,26 @@ describe('weaponIconSrc', () => {
   });
 
   it.each([
-    // BP_HAR66 ("HAR-66", HUD texture T_HAR66) fires the round of the M72A7 LAW.
-    'BP_M72A7_Rocket_Proj2',
-    // BP_RPG7, BP_RPG7V1 and BP_RPG7V2 fire one round each and carry three different HUD textures.
-    'BP_RPG7_Frag_Proj2',
-    'BP_RPG7_Heat_Proj2',
-    'BP_RPG7_Tandem_Heat_Proj2',
-  ])('gives no icon to %s: several launchers with different icons fire that round', (round) => {
+    // Only variants of one weapon fire these rounds: the icon is that weapon loaded with the round.
+    ['BP_M72A7_Rocket_Proj2', '/weapons/m72law.webp'],
+    ['BP_RPG7_Frag_Proj2', '/weapons/rpg7frag.webp'],
+    ['BP_RPG7_Heat_Proj2', '/weapons/rpg7heat.webp'],
+    ['BP_RPG7_Tandem_Heat_Proj2', '/weapons/rpg7tandem.webp'],
+    ['BP_40MM_MK19_Proj', '/weapons/MK19.webp'],
+    ['BP_35MM_Proj_QLZ87_HEDP', '/weapons/QLZ87_HE.webp'],
+    ['BP_Kornet_Proj2', '/weapons/kornet.webp'],
+    ['BP_Mortarround_120mm_Airburst', '/weapons/81mm_mortar_he.webp'],
+  ])('gives %s the icon of the one weapon that fires it', (round, icon) => {
+    expect(weaponIconSrc(round)).toBe(icon);
+  });
+
+  it.each([
+    // Different weapons fire these rounds, so the round does not say which one it was.
+    'BP_Konkurs_Proj2',
+    'BP_SMAW_Heat_Proj2',
+    'BP_Projectile_7_62mm',
+    'BP_Projectile_Melee',
+  ])('gives no icon to %s, which different weapons fire', (round) => {
     expect(weaponIconSrc(round)).toBeNull();
   });
 
@@ -139,14 +158,15 @@ describe('weaponIconSrc: imported upstream icons (#174)', () => {
   });
 
   it.each([
-    // Aliases removed for lacking a second source (acceptance criterion 5): the shared designation alone is not evidence.
-    'BP_Kornet_Proj2',
-    'BP_Kornet_Safir_Weapon',
-    // Placed by two items that carry different HUD textures (the remote and the timed charge).
-    'BP_Deployable_M112_C4Explosive_Timed',
-    'BP_Razorwire_Dirty_2',
-  ])('leaves %s without an icon', (weapon) => {
-    expect(weaponIconSrc(weapon)).toBeNull();
+    ['BP_Kornet_Safir_Weapon', '/weapons/bgm71_tow.webp'],
+    ['BP_Deployable_M112_C4Explosive_Timed', '/weapons/m112_c4explosive_timed.webp'],
+    ['BP_Razorwire_Dirty_2', '/weapons/razorwire.webp'],
+    ['BP_Razorwire_clean_2_C_2147480000', '/weapons/razorwire.webp'],
+    ['BP_Barbed_Razor_Wire_02', '/weapons/razorwire.webp'],
+    ['BP_Projectile_30mm_HE_Green', '/weapons/30mm_he.webp'],
+    ['BP_Projectile_23mm_HE_Green', '/weapons/30mm_he.webp'],
+  ])('gives the placed object or the ammunition %s its game icon', (weapon, icon) => {
+    expect(weaponIconSrc(weapon)).toBe(icon);
   });
 
   it.each([
@@ -259,15 +279,44 @@ describe('weaponIconSrc: game client HUD textures (#174)', () => {
   });
 
   it.each([
-    // The texture is the default of a `BP_Generic*` base (or `BP_TankGun`), not set for the class: a placeholder.
-    'BP_C13Frag',
-    'BP_AGS-17_Weapon',
-    'BP_Emplaced_F2_Milan',
-    'BP_L131A1',
-    'BP_M256A1_AP',
-    'BP_Technical_M252mortar',
-  ])('gives no icon to %s, whose texture is only a generic default', (weapon) => {
-    expect(weaponIconSrc(weapon)).toBeNull();
+    // The class sets no texture, so the game draws the default of its `BP_Generic*` base (or
+    // `BP_TankGun`): that is the icon a player holding the weapon sees.
+    ['BP_Bayonet2000_C_2147480000', '/weapons/m9_bayonet.webp'],
+    ['BP_C13Frag', '/weapons/m67.webp'],
+    ['BP_AGS-17_Weapon', '/weapons/m2browning.webp'],
+    ['BP_Emplaced_F2_Milan', '/weapons/bgm71_tow.webp'],
+    ['BP_L131A1', '/weapons/glock17.webp'],
+    ['BP_M256A1_AP', '/weapons/tank_sabot.webp'],
+    ['BP_2A46M_AP', '/weapons/tank_sabot.webp'],
+    ['BP_EmplacedM2_Weapon_ACOG', '/weapons/m2browning.webp'],
+    ['BP_Technical_M252mortar', '/weapons/81mm_mortar_he.webp'],
+  ])('gives %s the texture the game draws for it', (weapon, icon) => {
+    expect(weaponIconSrc(weapon)).toBe(icon);
+  });
+
+  it('keeps the abstract generic bases themselves without an icon', () => {
+    expect(weaponIconSrc('BP_GenericMelee')).toBeNull();
+    expect(weaponIconSrc('BP_TankGun')).toBeNull();
+  });
+});
+
+describe('vehicleCauseIconSrc', () => {
+  it.each([
+    ['BP_BTR82A_RUS', '/vehicles/map_ifv.webp'],
+    ['BP_BFV_C_2147480000', '/vehicles/map_trackedifv.webp'],
+    ['BP_MI8_AFU', '/vehicles/map_transporthelo.webp'],
+    ['BP_M1A2', '/vehicles/map_tank.webp'],
+    ['BP_M1A2_Turret_Woodland', '/vehicles/map_tank.webp'],
+  ])('gives the vehicle %s the map symbol its blueprint names', (cause, icon) => {
+    expect(vehicleCauseIconSrc(cause)).toBe(icon);
+  });
+
+  it('gives no symbol to a weapon, a wreck cause, an unknown class or an empty value', () => {
+    expect(vehicleCauseIconSrc('BP_AK74M')).toBeNull();
+    expect(vehicleCauseIconSrc('btr_82_Destroy')).toBeNull();
+    expect(vehicleCauseIconSrc('BP_Mystery_C')).toBeNull();
+    expect(vehicleCauseIconSrc('constructor')).toBeNull();
+    expect(vehicleCauseIconSrc(null)).toBeNull();
   });
 });
 

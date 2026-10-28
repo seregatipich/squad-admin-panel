@@ -617,7 +617,8 @@ export type MapImage = (typeof MAP_IMAGES)[number];
  * print it (the `BP_` prefix, a `_C` suffix and an instance number are ignored,
  * and so are case and separators). Only a class whose own HUD texture (the
  * blueprint's `HUDSelectedTexture`, set by the class or inherited from a
- * blueprint that is not a `BP_Generic*` base) is the icon, or the projectile a
+ * blueprint, including the default of a `BP_Generic*` base, which is what the
+ * game draws for a class that sets none) is the icon, or the projectile a
  * launcher fires, is aliased; a weapon without such proof gets no icon. Every
  * entry needs a row with its evidence in docs/components/web/game-assets.md
  * ("Alias evidence") or docs/components/web/game-assets-client-evidence.md;
@@ -1831,6 +1832,79 @@ export const WEAPON_ALIASES: Readonly<Record<string, WeaponIcon>> = {
   'ZTD05_ZPL-98A_Frag': 'tank_frag',
   'ZTD05_ZPL-98A_HEAT': 'tank_heat',
 
+  // Classes that set no HUD texture, so the game draws the texture of the generic base they inherit
+  // (`BP_GenericMelee`, `BP_TankGun`, ...): the icon a player holding the weapon sees (2026-10-27).
+  '2A20_AP': 'tank_sabot',
+  '2A45_AP': 'tank_sabot',
+  '2A46_AP': 'tank_sabot',
+  '2A46_T72A_AP': 'tank_sabot',
+  '2A46_T72S_AP': 'tank_sabot',
+  '2A46M_AP': 'tank_sabot',
+  ADF_Binoculars: 'usbinocs',
+  'AGS-17_OpenTurret_Weapon': 'm2browning',
+  'AGS-17_RHIB_Weapon': 'm2browning',
+  'AGS-17_Safir_Weapon': 'm2browning',
+  'AGS-17_Technical_Weapon': 'm2browning',
+  'AGS-17_Weapon': 'm2browning',
+  'AGS-17_Weapon_Optic': 'm2browning',
+  Bayonet2000: 'm9_bayonet',
+  C13Frag: 'm67',
+  DSF161Smoke_Parent: 'm18_smoke',
+  Emplaced_F2_Milan: 'bgm71_tow',
+  'Emplaced_HJ-8ATGM': 'bgm71_tow',
+  EmplacedM2_Weapon_ACOG: 'm2browning',
+  EmplacedM2_Weapon_SUSAT: 'm2browning',
+  EmplacedM2HB_Shield_Weapon: 'm2browning',
+  EmplacedM2HB_Weapon_Ironsight: 'm2browning',
+  GAU21_DoorGun: 'm2browning',
+  HJ8ATGM_CSK131: 'bgm71_tow',
+  KBA3_AP: 'tank_sabot',
+  Kornet_Safir_Weapon: 'bgm71_tow',
+  L131A1: 'glock17',
+  L30A1_AP: 'tank_sabot',
+  L55_AP: 'tank_sabot',
+  M1064A3_M121mortar: '81mm_mortar_he',
+  M1064A3_M121mortar_Airburst: '81mm_mortar_he',
+  M256A1_AP: 'tank_sabot',
+  M256A1_AP_ADF: 'tank_sabot',
+  M2a1Browning_FV432: 'm2browning',
+  M2a1Browning_FV432_woodland: 'm2browning',
+  M68A2_AP: 'tank_sabot',
+  MG253_AP: 'tank_sabot',
+  MG253_AP_WPMC: 'tank_sabot',
+  Technical_M1937mortar: '81mm_mortar_he',
+  Technical_M252mortar: '81mm_mortar_he',
+  US_Binoculars: 'usbinocs',
+  'ZPT-98_AP': 'tank_sabot',
+  'ZTD05_ZPL-98A_AP': 'tank_sabot',
+
+  // Rounds whose launchers are one weapon (variants with another sight or mount), or name one texture:
+  // the icon of that weapon loaded with the round.
+  '30mm_VOG19_Proj': 'm2browning',
+  '35MM_Proj_QLZ87_HEDP': 'QLZ87_HE',
+  '40MM_MK19_Proj': 'MK19',
+  'HJ-8ATGM_Proj': 'bgm71_tow',
+  Kornet_Proj2: 'kornet',
+  M72A7_Rocket_Proj2: 'm72law',
+  Mortarround_120mm: '81mm_mortar_he',
+  Mortarround_120mm_Airburst: '81mm_mortar_he',
+  RPG7_Frag_Proj2: 'rpg7frag',
+  RPG7_Heat_Proj2: 'rpg7heat',
+  RPG7_Tandem_Heat_Proj2: 'rpg7tandem',
+  RPG7_Thermo_Proj2: 'rpg7thermo',
+
+  // Placed objects that kill: the game's icon of the object the class is.
+  Barbed_Razor_Wire_01: 'razorwire',
+  Barbed_Razor_Wire_02: 'razorwire',
+  Deployable_M112_C4Explosive_Timed: 'm112_c4explosive_timed',
+  Razorwire_clean_2: 'razorwire',
+  Razorwire_Dirty_2: 'razorwire',
+
+  // Rounds of builds before 26005399 that only changed the tracer colour: the game's icon of the ammunition.
+  Projectile_23mm_HE_Green: '30mm_he',
+  Projectile_30mm_HE_Green: '30mm_he',
+  Projectile_30mm_HE_Red: '30mm_he',
+
   // Launcher rounds, accepted before the client was available; no blueprint of the round exists.
 };
 
@@ -1868,6 +1942,58 @@ export const VEHICLE_CLASS_ICONS: Readonly<Record<string, VehicleIcon>> = {
   Logi: 'map_truck_logistics',
   Transport: 'map_truck_transport',
   Boat: 'map_boat',
+};
+
+/**
+ * Map symbol of each vehicle `StaticUIData` asset of the client build (its `MapIcon`), for a
+ * vehicle blueprint that is itself the cause of a kill (a roadkill, a crash). The blueprint to
+ * asset join is `VEHICLE_BLUEPRINT_UI_DATA` (`@squad/shared-config`); the rows are the table
+ * "Vehicle UI static data" of docs/components/web/game-assets-client-evidence.md. An asset
+ * without a `MapIcon` there (`MachineGunUIStaticData`) has no entry.
+ */
+export const VEHICLE_UI_DATA_ICONS: Readonly<Record<string, VehicleIcon>> = {
+  APCArtilleryUIStaticData: 'map_trackedapc_artillery',
+  APCLOGITrackedUIStaticData: 'map_trackedapc_logistics',
+  APCOpenTurretUIStaticData: 'map_apc_open_turret',
+  APCTrackedNoTurretUIStaticData: 'map_trackedapc_noturret',
+  APCTrackedUIStaticData: 'map_trackedapc',
+  APCUIStaticData: 'map_apc',
+  AntiAirTrackedUIStaticData: 'map_antiair',
+  AntiAirUIStaticData: 'deployable_AntiAirGun',
+  AntiTankGunUIStaticData: 'deployable_anti_tank_gun',
+  AntiTankUIStaticData: 'deployable_anti_tank',
+  BoatLogiUIStaticData: 'map_boat_logistics',
+  BoatTransportUIStaticData: 'map_boat',
+  BoatTurretUIStaticData: 'map_boat_openturret',
+  GrenadeMachineGunUIStaticData: 'deployable_GMG',
+  HelicopterAttackUIStaticData1: 'map_attackhelo',
+  HelicopterLightCAS_UIStaticData: 'map_helicopter_lightcas',
+  HelicopterScout_UIStaticData: 'map_helicopter_scout',
+  HelicopterTransportUIStaticData: 'map_transporthelo',
+  HellCannonUIStaticData: 'deployable_hellcannon',
+  IFVTrackedUIStaticData: 'map_trackedifv',
+  IFVUIStaticData: 'map_ifv',
+  JeepAntiAirUIStaticData: 'map_jeep_antiair',
+  JeepAntiTankUIStaticData: 'map_jeep_antitank',
+  JeepArtilleryUIStaticData: 'map_jeep_artillery',
+  JeepLogisticsUIStaticData: 'map_jeep_logistics',
+  JeepTrackedUIStaticData: 'map_trackedjeep',
+  JeepTransportUIStaticData: 'map_jeep_transport',
+  JeepTurretUIStaticData: 'map_jeep_turret',
+  JeepUIStaticData: 'map_jeep',
+  MGSTrackedUIStaticData: 'map_mgs',
+  MSVTrackedUIStaticData: 'map_trackedapc_msv',
+  MortarUIStaticData: 'deployable_mortars',
+  MotorcycleUIStaticData: 'map_motorcycle',
+  ReconTrackedUIStaticData: 'map_trackedrecon',
+  ReconUIStaticData: 'map_wheeledrecon',
+  TankUIStaticData: 'map_tank',
+  TruckAntiAirUIStaticData: 'map_truck_antiair',
+  TruckArtilleryUIStaticData: 'map_truck_artillery',
+  TruckLogisticsUIStaticData: 'map_truck_logistics',
+  TruckTransportArmedUIStaticData: 'map_truck_transport_armed',
+  TruckTransportUIStaticData: 'map_truck_transport',
+  UB32UIStaticData: 'deployable_ub32rockets',
 };
 
 /**

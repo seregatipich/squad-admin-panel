@@ -122,11 +122,11 @@ describe('CombatTable layout', () => {
     }
   });
 
-  it('prints a weapon that has no icon as plain text', () => {
+  it('prints a vehicle that is the cause next to its map symbol', () => {
     stubViewport(true);
     const { container } = renderTable();
 
-    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('img')).toHaveAttribute('src', '/vehicles/map_ifv.webp');
     expect(screen.getByText('BP_BTR4_AFU')).toBeInTheDocument();
   });
 });
