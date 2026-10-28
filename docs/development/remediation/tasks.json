@@ -3727,12 +3727,32 @@
         "model": "sonnet-5.5",
         "effort": "low"
       },
-      "allowed_paths": ["apps/web/src/**"],
+      "allowed_paths": [
+        "apps/web/src/app/(dashboard)/reports/**",
+        "apps/web/src/lib/queue-filters.ts",
+        "apps/web/src/lib/queue-filters.test.ts",
+        "apps/web/src/proxy.ts",
+        "apps/web/src/lib/nav.ts",
+        "apps/web/src/lib/nav.test.ts",
+        "apps/web/src/lib/page-title.test.ts",
+        "apps/web/src/components/ui/nav-icons.tsx",
+        "apps/web/src/i18n/dictionaries/ru.ts",
+        "apps/web/src/components/TopNav.tsx",
+        "apps/web/src/components/TopNav.test.tsx",
+        "apps/web/src/app/(dashboard)/servers/[id]/RosterTeams.tsx",
+        "apps/web/src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx",
+        "apps/web/src/app/(dashboard)/servers/[id]/roster-format.ts",
+        "apps/web/e2e/mocked/fixtures.ts",
+        "apps/web/e2e/mocked/no-horizontal-scroll.spec.ts"
+      ],
       "protected_exceptions": [
-        "apps/**/test/**",
-        "apps/**/*.test.ts",
-        "apps/**/*.test.tsx",
-        "packages/**/test/**"
+        "apps/web/src/app/(dashboard)/reports/**",
+        "apps/web/src/lib/queue-filters.test.ts",
+        "apps/web/src/lib/nav.test.ts",
+        "apps/web/src/lib/page-title.test.ts",
+        "apps/web/src/components/TopNav.test.tsx",
+        "apps/web/e2e/mocked/fixtures.ts",
+        "apps/web/e2e/mocked/no-horizontal-scroll.spec.ts"
       ],
       "diff_budget": {
         "lines": 50,
