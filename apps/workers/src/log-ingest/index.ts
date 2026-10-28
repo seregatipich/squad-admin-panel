@@ -18,8 +18,7 @@ import { runAlertStreamConsumer } from './alerts/stream.js';
 import { handleAutomationChat } from './automation/chat.js';
 import { BannedIpRuleCache } from './banip/rules-cache.js';
 import { BannedNameRuleCache } from './banname/rules-cache.js';
-import { handleChatCommand } from './chat/commands.js';
-import { claimChatLine, claimReport } from './chat/dedupe.js';
+import { claimChatLine } from './chat/dedupe.js';
 import { runRconChatConsumer } from './chat/rcon-chat.js';
 import { CombatBatcher, flushCombatLines } from './combat/batcher.js';
 import { summarizeDrops } from './combat/drop-summary.js';
@@ -43,7 +42,6 @@ import { LogIngestor } from './parser/ingest.js';
 import { handlePlayerConnected } from './player-identity/store.js';
 import { publish } from './publish.js';
 import { publishRconRefreshHint } from './rcon-hint.js';
-import { handleReport } from './report/store.js';
 import { scheduleLogRetentionSweep } from './retention.js';
 import { tailSshLog } from './ssh-tail.js';
 import { tailContainerLogs } from './tail.js';
@@ -187,10 +185,6 @@ function setup({
     log.info({ serverId, beaconPort, source: wanted.source.kind }, 'attaching log tail');
     logFeed.attach(serverId);
     let matchChain: Promise<void> = Promise.resolve();
-    // Serialized like matchChain: two duplicate !report lines
-    // handled concurrently would otherwise race the dedup read-then-write
-    // in report/store.ts (#63 finding 941).
-    let reportChain: Promise<void> = Promise.resolve();
     // Combat/vehicle lines are by far the highest-volume kind on a busy
     // server: they are written in batches (one transaction per batch instead
     // of one per line) and the backlog is capped instead of growing without
@@ -262,19 +256,6 @@ function setup({
           },
         });
       },
-      onReport: (report) => {
-        // The same report can also arrive over worker-rcon's chat feed
-        // (chat/rcon-chat.ts); the claim keeps it to one record.
-        reportChain = inFlightWork.track(
-          reportChain
-            .then(async () => {
-              if (await claimReport(redis, serverId, report)) {
-                await handleReport(db, redis, { serverId, report });
-              }
-            })
-            .catch((err) => log.error({ err: (err as Error).message }, 'report handling failed')),
-        );
-      },
       onMatch: (command) => {
         // The open match changes under the combat lines' cached lookup; drop it
         // before and after the match rows are written.
@@ -322,9 +303,6 @@ function setup({
           },
           chatFlagDetector,
         ).catch((err) => log.error({ err: (err as Error).message }, 'chat handling failed'));
-        // AUTO-4 (#75): answer in-game `!stats`/`!rules`/`!report` over RCON.
-        // Independent of the chat-message record above; `!report` delegates the
-        // report record itself to REPORT-1 via the ingestor's onReport path.
         // AUTO-1 (#72): fire automation rules whose chat_keyword condition
         // matches this line (chat is not on the event stream the automation
         // worker reads, so it is evaluated here).
@@ -333,9 +311,6 @@ function setup({
         claimChatLine(redis, serverId, chat)
           .then((first) => {
             if (!first) return;
-            handleChatCommand(db, redis, { serverId, chat, playerIds }).catch((err) =>
-              log.error({ err: (err as Error).message }, 'chat command handling failed'),
-            );
             handleAutomationChat(db, redis, { serverId, chat, log }).catch((err) =>
               log.error({ err: (err as Error).message }, 'automation chat handling failed'),
             );
@@ -592,12 +567,7 @@ function setup({
         name: 'rcon-chat',
         staleAfterMs: tickStaleAfterMs(CONSUMER_ITERATION_MS),
         run: ({ shouldStop, markProgress }) =>
-          runRconChatConsumer(
-            { db, redis, playerIds, log },
-            consumerConnection(),
-            shouldStop,
-            markProgress,
-          ),
+          runRconChatConsumer({ db, redis, log }, consumerConnection(), shouldStop, markProgress),
       },
     ],
     cleanup: async () => {
