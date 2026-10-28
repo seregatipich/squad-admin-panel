@@ -198,42 +198,15 @@ db_reachable() {
 # prescribes (runner-maintenance stops them after 2 idle hours and caps any that
 # lack a limit). They are named after the worktree and reused between pushes; a
 # stopped one is started again, and since the data lives in tmpfs the migration
-# runs on every provisioning.
+# runs on every provisioning. scripts/throwaway-test-db.sh does the work.
 provision_container_db() {
-  docker ps >/dev/null 2>&1 || return 0
-  local slug pg rd pg_port rd_port tries=0
-  slug="$(basename "$PWD" | tr -c 'a-zA-Z0-9_.\n-' '-' | cut -c1-40)"
-  pg="pg-prepush-$slug"
-  rd="rd-prepush-$slug"
-  echo "… provisioning throwaway $pg and $rd"
-  if ! docker start "$pg" >/dev/null 2>&1; then
-    docker rm -f "$pg" >/dev/null 2>&1
-    docker run -d --name "$pg" --memory 3g --memory-swap 3g -e POSTGRES_PASSWORD=test -e POSTGRES_USER=admin \
-      -e POSTGRES_DB=admin -p 127.0.0.1::5432 --tmpfs /var/lib/postgresql:rw,size=2g postgres:18 \
-      -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=400 >/dev/null ||
-      { warn "could not start $pg"; return 0; }
-  fi
-  if ! docker start "$rd" >/dev/null 2>&1; then
-    docker rm -f "$rd" >/dev/null 2>&1
-    docker run -d --name "$rd" --memory 256m -p 127.0.0.1::6379 redis:8-alpine >/dev/null ||
-      { warn "could not start $rd"; return 0; }
-  fi
-  until docker exec "$pg" pg_isready -U admin -d admin >/dev/null 2>&1; do
-    tries=$((tries + 1))
-    [ "$tries" -le 60 ] || { warn "$pg did not become ready in 60 s"; return 0; }
-    sleep 1
-  done
-  pg_port="$(docker port "$pg" 5432/tcp | head -n1 | sed 's/.*://')"
-  rd_port="$(docker port "$rd" 6379/tcp | head -n1 | sed 's/.*://')"
-  export DATABASE_URL="postgres://admin:test@127.0.0.1:${pg_port}/admin"
-  export TEST_DATABASE_URL="$DATABASE_URL"
-  export TEST_REDIS_URL="redis://127.0.0.1:${rd_port}/8"
-  export REDIS_URL="$TEST_REDIS_URL"
-  export APP_ENCRYPTION_KEY="${APP_ENCRYPTION_KEY:-$(openssl rand -base64 32)}"
-  if ! pnpm --filter @squad/db migrate >/dev/null 2>&1; then
-    fail_step "test-db migration" "pnpm --filter @squad/db migrate failed against $pg — run it by hand to see the error"
-    unset DATABASE_URL TEST_DATABASE_URL TEST_REDIS_URL REDIS_URL
-  fi
+  local exports status=0
+  exports="$(bash "$(dirname "${BASH_SOURCE[0]}")/throwaway-test-db.sh" prepush)" || status=$?
+  case "$status" in
+    0) eval "$exports" ;;
+    3) fail_step "test-db migration" "pnpm --filter @squad/db migrate failed against the throwaway Postgres — run it by hand to see the error" ;;
+  esac
+  [ "$status" != 0 ] || export APP_ENCRYPTION_KEY="${APP_ENCRYPTION_KEY:-$(openssl rand -base64 32)}"
 }
 
 provision_db() {
