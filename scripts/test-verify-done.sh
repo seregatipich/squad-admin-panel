@@ -113,11 +113,11 @@ flip)    # in progress on the first poll of this workflow, green afterwards
 running) printf '[{"event":"push","headSha":"%s","status":"in_progress","conclusion":null,"databaseId":333}]\n' "$GH_STUB_SHA" ;;
 stale)   printf '[{"event":"push","headSha":"0000000000000000000000000000000000000000","status":"completed","conclusion":"success","databaseId":444}]\n' ;;
 docs)    printf '[{"event":"push","headSha":"%s","status":"completed","conclusion":"success","databaseId":555}]\n' "$GH_STUB_OLD_SHA" ;;
-docsflip) # the ancestor's push deploy: in progress for the first 40 polls (longer than
+docsflip) # the ancestor's push deploy: in progress for the first 60 polls (well past
   # the 30 s grace for the tip's own run), green afterwards
   n=$(cat "$GH_FLIP_DIR/$workflow" 2>/dev/null || echo 0)
   echo $((n + 1)) >"$GH_FLIP_DIR/$workflow"
-  if [ "$n" -lt 40 ]; then
+  if [ "$n" -lt 60 ]; then
     printf '[{"event":"push","headSha":"%s","status":"in_progress","conclusion":null,"databaseId":888}]\n' "$GH_STUB_OLD_SHA"
   else
     printf '[{"event":"push","headSha":"%s","status":"completed","conclusion":"success","databaseId":888}]\n' "$GH_STUB_OLD_SHA"
@@ -169,7 +169,7 @@ git add docs NOTES.md && git commit -q -m "docs only" && git push -q origin dev 
 GH_STUB_SHA=$(git rev-parse origin/dev) GH_STUB_OLD_SHA=$deployed GH_DEPLOY_MODE=docs \
   assert pass "docs-only tip covered by the last green deploy of an ancestor"
 GH_STUB_SHA=$(git rev-parse origin/dev) GH_STUB_OLD_SHA=$deployed GH_DEPLOY_MODE=docsflip \
-  assert_wait pass "docs-only tip waits for the ancestor's running push deploy" 90
+  assert_wait pass "docs-only tip waits for the ancestor's running push deploy" 150
 echo code >code.ts && git add code.ts && git commit -q -m "code" && git push -q origin dev dev:master
 GH_STUB_SHA=$(git rev-parse origin/dev) GH_STUB_OLD_SHA=$deployed GH_DEPLOY_MODE=docs \
   assert fail "tip changes deployable files but only an ancestor was deployed"
