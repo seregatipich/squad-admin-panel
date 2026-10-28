@@ -4152,7 +4152,8 @@
         "apps/web/e2e/mocked/fixtures.ts",
         "docs/components/api/api.md",
         "docs/components/api/route-reference.md",
-        "docs/components/shared-types/api.md"
+        "docs/components/shared-types/api.md",
+        "apps/api/src/routes/server-settings.ts"
       ],
       "protected_exceptions": [
         "packages/shared-types/test/api.test.ts",
@@ -4849,8 +4850,12 @@
         "apps/workers/src/event-partition/**",
         "apps/workers/test/event-partition/**",
         "apps/api/test/security/sql-raw-allowlist.test.ts",
-        "infrastructure/docker/**",
-        "docs/**"
+        "infrastructure/docker/compose.base.yml",
+        "docs/components/db/data-model.md",
+        "docs/components/workers/event-partition/configuration.md",
+        "docs/operations/environment-variables.md",
+        "docs/operations/data-retention.md",
+        "docs/operations/migrations.md"
       ],
       "protected_exceptions": [
         "packages/db/test/**",
