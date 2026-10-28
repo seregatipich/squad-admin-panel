@@ -73,6 +73,7 @@ jobs:
 
       - run: pnpm exec biome check . --error-on-warnings
       - run: pnpm turbo run typecheck --concurrency=2
+      - run: pnpm run typecheck:scripts
       - run: pnpm run lint:types
       - run: pnpm run solve:issues:test
       - run: bash scripts/test-repo-contracts.sh

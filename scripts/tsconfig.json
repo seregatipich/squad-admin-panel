@@ -6,7 +6,8 @@
     "incremental": false,
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "types": ["node"]
+    "types": ["node"],
+    "customConditions": ["development"]
   },
   "include": ["./**/*.ts"],
   "exclude": ["node_modules"]
