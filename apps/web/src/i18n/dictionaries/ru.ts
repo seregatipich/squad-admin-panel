@@ -27,7 +27,6 @@ export const ru = {
   'nav.notes': 'Заметки',
   'nav.bannedNames': 'Забаненные ники',
   'nav.externalBans': 'Внешние баны',
-  'nav.reports': 'Жалобы',
   'nav.vips': 'VIP',
   'nav.groups': 'Группы',
   'nav.administration': 'Администрация',
@@ -56,7 +55,6 @@ export const ru = {
   'nav.servers': 'Все серверы',
   'nav.serversNew': 'Создать сервер',
   'nav.section.analysis': 'Разбор',
-  'nav.section.requests': 'Обращения',
   'nav.section.panel': 'Панель',
   'nav.section.game': 'Игра',
   'nav.section.automation': 'Автоматика',
@@ -74,7 +72,6 @@ export const ru = {
   'nav.hint.matches': 'история игр',
   'nav.hint.combatLog': 'убийства, урон, поднятия',
   'nav.hint.teamkills': 'огонь по своим',
-  'nav.hint.reports': 'от игроков',
   'nav.hint.clans': 'составы и теги',
   'nav.hint.events': 'ивенты и расписание',
   'nav.hint.chat': 'игровой чат и броадкаст',
@@ -103,7 +100,6 @@ export const ru = {
   'nav.userMenu': 'Меню пользователя',
   'nav.serverSwitcher': 'Переключатель серверов',
   'nav.addServer': 'Сервер',
-  'nav.pendingReports': 'Жалоб в очереди: {count}',
 
   'login.heading': 'Squad Admin Panel',
   'login.error.logoutFailed':

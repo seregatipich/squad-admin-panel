@@ -52,9 +52,9 @@ describe('NAV_GROUPS', () => {
     expect(players?.items.find((item) => item.href === '/users')?.permission).toBe('user:view');
   });
 
-  it('splits «Инструменты» into the statistics, analysis and requests columns', () => {
+  it('splits «Инструменты» into the statistics and analysis columns', () => {
     const tools = NAV_GROUPS.find((group) => group.label === 'Инструменты');
-    expect(tools?.items.map((item) => item.label)).toEqual(['Статистика', 'Разбор', 'Обращения']);
+    expect(tools?.items.map((item) => item.label)).toEqual(['Статистика', 'Разбор']);
     for (const column of tools?.items ?? []) expect(column.href).toBeUndefined();
     expect(tools?.items.flatMap((c) => c.children ?? []).map((c) => c.href)).toEqual([
       '/statistics',
@@ -62,13 +62,12 @@ describe('NAV_GROUPS', () => {
       '/matches',
       '/combat-log',
       '/moderation/teamkills',
-      '/reports',
     ]);
   });
 
-  it('flags «Жалобы» as the item carrying the pending-reports badge', () => {
-    const withBadge = flattenNavItems(NAV_GROUPS).filter((item) => item.showsPendingReports);
-    expect(withBadge.map((item) => item.href)).toEqual(['/reports']);
+  it('has no reports entry', () => {
+    const hrefs = flattenNavItems(NAV_GROUPS).map((item) => item.href);
+    expect(hrefs).not.toContain('/reports');
   });
 
   it('splits «Настройки» into the panel, moderation, game and automation columns', () => {

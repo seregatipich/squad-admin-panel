@@ -5,7 +5,7 @@ import { PassThroughLayout, pageTitle, TITLE_TEMPLATE } from './page-title';
 
 describe('pageTitle', () => {
   it('takes the page name from the dictionary', () => {
-    expect(pageTitle('nav.reports')).toEqual({ title: 'Жалобы' });
+    expect(pageTitle('nav.teamkills')).toEqual({ title: 'Тимкиллы' });
   });
 
   it('keeps the menu label and the tab title of a navigation page identical', () => {
