@@ -3253,13 +3253,20 @@
         "model": "sonnet-5.5",
         "effort": "low"
       },
-      "allowed_paths": ["packages/db/src/schema/**", "packages/db/drizzle/**", "docs/**"],
-      "protected_exceptions": [
-        "apps/**/test/**",
-        "apps/**/*.test.ts",
-        "apps/**/*.test.tsx",
-        "packages/**/test/**"
+      "allowed_paths": [
+        "packages/db/src/schema/role-expiry-settings.ts",
+        "packages/db/src/schema/expiry-notifications.ts",
+        "packages/db/src/schema/alert-rules.ts",
+        "packages/db/src/schema/index.ts",
+        "packages/db/src/schema/coplay-settings.ts",
+        "packages/db/drizzle/**",
+        "packages/db/test/retire-role-expiry-reminders.migration.test.ts",
+        "docs/components/db/data-model.md",
+        "docs/components/workers/README.md",
+        "docs/components/workers/log-ingest/testing.md",
+        "docs/operations/migrations.md"
       ],
+      "protected_exceptions": [],
       "diff_budget": {
         "lines": 50,
         "files": 3
