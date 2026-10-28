@@ -314,6 +314,24 @@ describe('gate 6: diff budget', () => {
       'pass',
     );
   });
+  it('counts a block moved between production files once, re-indented or not', () => {
+    const indented = lines(60)
+      .split('\n')
+      .map((line) => (line ? `  ${line}` : line))
+      .join('\n');
+    const moved = fixture(
+      { 'src/old.ts': lines(60), 'src/other.ts': lines(30, 'other') },
+      {
+        'src/old.ts': null,
+        'src/new.ts': indented,
+        'src/other.ts': `${lines(30, 'other')}${lines(10, 'fresh')}`,
+      },
+    );
+    const result = check(diffBudgetGate, moved);
+    assert.equal(result.status, 'pass');
+    assert.equal(result.details?.lines, 10);
+    assert.equal(result.details?.moved, 60);
+  });
 });
 
 describe('gate 7: typecheck and biome (stubbed runner)', () => {
