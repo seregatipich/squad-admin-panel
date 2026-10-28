@@ -146,13 +146,14 @@ check allow "sed -n on an issue file is read-only" "$(tool_input "sed -n 1,20p /
 
 # PreToolUse: ## Problem and ## Solution are at most 750 characters each.
 long=$(printf 'x%.0s' $(seq 1 751))
+NOT_READY=$'\n## Executor brief\nnot ready: owner decision on the default\n'
 ok=$(printf 'y%.0s' $(seq 1 750))
 cyr=$(printf 'ж%.0s' $(seq 1 700))
-printf '## Problem\n%s\n\n## Solution\n%s\n\n## Evidence\n%s\n' "$ok" "$ok" "$long$long" >"$TMP/fits.md"
+printf '## Problem\n%s\n\n## Solution\n%s\n\n## Evidence\n%s\n%s' "$ok" "$ok" "$long$long" "$NOT_READY" >"$TMP/fits.md"
 printf '## Problem\n%s\n\n## Solution\nshort\n' "$long" >"$TMP/long-problem.md"
 printf '## Problem\nshort\n\n## Solution\n%s\n' "$long" >"$TMP/long-solution.md"
-printf '## Problem\n%s\n\n## Solution\nshort\n' "$cyr" >"$TMP/cyrillic.md"
-printf '## Problem\nshort\n\n## Solution\n%s\n\n## Solution details\n%s\n' "$ok" "$long" >"$TMP/solution-details.md"
+printf '## Problem\n%s\n\n## Solution\nshort\n%s' "$cyr" "$NOT_READY" >"$TMP/cyrillic.md"
+printf '## Problem\nshort\n\n## Solution\n%s\n\n## Solution details\n%s\n%s' "$ok" "$long" "$NOT_READY" >"$TMP/solution-details.md"
 printf '## Summary\nold layout\n' >"$TMP/old-layout.md"
 NEW="gh issue cr""eate"
 check allow "Problem and Solution at the limit" "$(tool_input "$NEW --title t --body-file $TMP/fits.md" "$LOADED")"
@@ -166,13 +167,67 @@ check allow "editing an old issue without the sections" "$(tool_input "gh issue 
 # PreToolUse: a new issue body is at most 1,000 words outside <details>.
 words=$(printf 'w %.0s' $(seq 1 1001))
 printf '## Problem\nshort\n\n## Solution\nshort\n\n## Evidence\n%s\n' "$words" >"$TMP/wordy.md"
-printf '## Problem\nshort\n\n## Solution\nshort\n\n## Evidence\n<details>\n%s\n</details>\n' "$words" >"$TMP/raw-in-details.md"
-printf '## Problem\nshort\n\n## Solution\nshort\n\n## Executor brief\n```ts\n%s\n```\n' "$words" >"$TMP/code-in-fence.md"
+printf '## Problem\nshort\n\n## Solution\nshort\n\n## Evidence\n<details>\n%s\n</details>\n%s' "$words" "$NOT_READY" >"$TMP/raw-in-details.md"
+printf '## Problem\nshort\n\n## Solution\nshort\n\n## Solution details\n```ts\n%s\n```\n%s' "$words" "$NOT_READY" >"$TMP/code-in-fence.md"
 check allow "code in a fenced block does not count" "$(tool_input "$NEW --title t --body-file $TMP/code-in-fence.md" "$LOADED")"
 check deny "a new issue over 1,000 words" "$(tool_input "$NEW --title t --body-file $TMP/wordy.md" "$LOADED")"
 check allow "raw output in <details> does not count" "$(tool_input "$NEW --title t --body-file $TMP/raw-in-details.md" "$LOADED")"
 check allow "the word limit applies to new issues only" "$(tool_input "gh issue edit 5 --body-file $TMP/wordy.md" "$LOADED")"
 check allow "a comment body is not an issue body" "$(tool_input "gh issue comment 5 --body-file $TMP/long-problem.md" "$LOADED")"
+
+# PreToolUse: a new issue ends with an Executor brief: a one-line form, or every
+# field in at most 1,500 characters outside code blocks.
+brief_body() {
+  printf '## Problem\nshort\n\n## Solution\nshort\n\n## Executor brief\n%s\n' "$1"
+}
+FULL_BRIEF='### Base revision  dev @ 1a2b3c4d5; written for a small model
+### Files          apps/api/src/lib/bans.ts — revertBan — drop the Bans.cfg line
+### Steps          1. failing test apps/api/test/bans.test.ts › unban removes the line
+### Verify         `pnpm --filter @squad/api exec vitest run test/bans.test.ts`
+### Keep working   permanent bans stay: bans.test.ts › keeps permanent bans
+### Do not touch   existing tests other than bans.test.ts
+### Stop if        none'
+brief_body "$FULL_BRIEF" >"$TMP/brief-full.md"
+brief_body "$(printf '%s\n' "$FULL_BRIEF" | grep -v '^### Keep working')" >"$TMP/brief-missing-field.md"
+brief_body "$FULL_BRIEF
+$(printf 'p%.0s' $(seq 1 1500))" >"$TMP/brief-long.md"
+brief_body "$FULL_BRIEF
+\`\`\`ts
+$(printf 'c%.0s' $(seq 1 3000))
+\`\`\`" >"$TMP/brief-long-code.md"
+brief_body '**owner step:** the owner restarts Training after the match' >"$TMP/brief-owner-step.md"
+brief_body 'implemented: fix/221-rcon-session-resume-flake @ 1a2b3c4d5' >"$TMP/brief-implemented.md"
+printf '## Problem\nshort\n\n## Solution\nshort\n' >"$TMP/no-brief.md"
+check allow "a full brief with every field" "$(tool_input "$NEW --title t --body-file $TMP/brief-full.md" "$LOADED")"
+check allow "the one-line owner step form, even in bold" "$(tool_input "$NEW --title t --body-file $TMP/brief-owner-step.md" "$LOADED")"
+check allow "the one-line implemented form" "$(tool_input "$NEW --title t --body-file $TMP/brief-implemented.md" "$LOADED")"
+check deny "a new issue without an Executor brief" "$(tool_input "$NEW --title t --body-file $TMP/no-brief.md" "$LOADED")"
+check deny "a full brief without ### Keep working" "$(tool_input "$NEW --title t --body-file $TMP/brief-missing-field.md" "$LOADED")"
+check deny "a brief over 1,500 characters of prose" "$(tool_input "$NEW --title t --body-file $TMP/brief-long.md" "$LOADED")"
+check allow "exact text in a fenced block does not count toward the brief" "$(tool_input "$NEW --title t --body-file $TMP/brief-long-code.md" "$LOADED")"
+brief_body "$(printf '%s\n' "$FULL_BRIEF" | sed 's/^### Steps .*/### Steps\n1. replace the heading\n```md\n## Layout\n# a comment\n```/')" >"$TMP/brief-fenced-heading.md"
+printf '## Problem\nshort\n\n## Solution\nshort\n\n## Solution details\n```\n## Executor brief\n%s\n```\n' "$FULL_BRIEF" >"$TMP/brief-only-in-fence.md"
+brief_body "not ready: owner decision
+### Steps 1. do it anyway" >"$TMP/brief-oneline-then-steps.md"
+brief_body '**not ready**: hypothesis H2 unchecked' >"$TMP/brief-bold-keyword.md"
+brief_body '- owner step: the owner restarts Training' >"$TMP/brief-listed.md"
+brief_body '> implemented: fix/9-x @ 1a2b3c4d5' >"$TMP/brief-quoted.md"
+brief_body "$FULL_BRIEF
+the old text is in a <details> block below
+$(printf 'p%.0s' $(seq 1 1500))" >"$TMP/brief-inline-details.md"
+brief_body "$(printf '%s\n' "$FULL_BRIEF" | sed 's/^### Verify /### Verify: /')" >"$TMP/brief-colon.md"
+brief_body "$FULL_BRIEF
+$(printf 'q%.0s\n' $(seq 1 500))" | sed 's/$/\r/' >"$TMP/brief-crlf.md"
+check allow "a fenced ## heading inside the brief does not end it" "$(tool_input "$NEW --title t --body-file $TMP/brief-fenced-heading.md" "$LOADED")"
+check deny "a brief only inside fenced code is no brief" "$(tool_input "$NEW --title t --body-file $TMP/brief-only-in-fence.md" "$LOADED")"
+check deny "a one-line form followed by more text" "$(tool_input "$NEW --title t --body-file $TMP/brief-oneline-then-steps.md" "$LOADED")"
+check allow "a bold one-line keyword" "$(tool_input "$NEW --title t --body-file $TMP/brief-bold-keyword.md" "$LOADED")"
+check allow "a listed one-line form" "$(tool_input "$NEW --title t --body-file $TMP/brief-listed.md" "$LOADED")"
+check allow "a quoted one-line form" "$(tool_input "$NEW --title t --body-file $TMP/brief-quoted.md" "$LOADED")"
+check deny "an inline <details> mention does not hide the prose after it" "$(tool_input "$NEW --title t --body-file $TMP/brief-inline-details.md" "$LOADED")"
+check allow "a field heading with a colon" "$(tool_input "$NEW --title t --body-file $TMP/brief-colon.md" "$LOADED")"
+check allow "CRLF line endings do not count as characters" "$(tool_input "$NEW --title t --body-file $TMP/brief-crlf.md" "$LOADED")"
+check allow "editing an old issue whose brief predates the fields" "$(tool_input "gh issue edit 5 --body-file $TMP/brief-missing-field.md" "$LOADED")"
 
 echo "issue-skill-hook: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

@@ -167,7 +167,21 @@ describe('buildTaskPrompt', () => {
     assert.ok(prompt.includes('docs/development/issue-writing.md'));
     assert.ok(prompt.includes('change only the files it lists'));
     assert.ok(prompt.includes('stop conditions'));
-    assert.ok(prompt.includes('do not improvise: push nothing'));
+    assert.ok(prompt.includes('do not improvise or pick a side: push nothing'));
+  });
+
+  test('keeps unnamed tests read-only and never implements a one-line brief', () => {
+    const prompt = buildTaskPrompt(issue, 'octo/repo', '/workspace/repo');
+    assert.ok(prompt.includes('never edit an existing test its Steps do not name'));
+    assert.ok(prompt.includes('it is not yours to implement: change nothing, push nothing'));
+    assert.ok(prompt.includes('still fails after three different fixes'));
+    assert.ok(prompt.includes('the issue body changed after you started'));
+  });
+
+  test('posts a stop where the close-out audit sees it and names the executor model', () => {
+    const prompt = buildTaskPrompt(issue, 'octo/repo', '/workspace/repo');
+    assert.ok(prompt.includes('under the heading `## Close-out status — not complete`'));
+    assert.ok(prompt.includes('a line `Executor: <your model id>`'));
   });
 
   test('makes the final report start with a DONE or BLOCKED status', () => {
