@@ -43,6 +43,8 @@ export interface BuildAppOptions {
   config?: Partial<AppConfig>;
   /** Fastify's `trustProxy` for the app; defaults to false (peers are never trusted). */
   trustProxy?: TrustProxySetting;
+  /** When set, the app logs at `warn` level as JSON lines into this stream; defaults to no logging. */
+  logStream?: { write(line: string): void };
 }
 
 export interface IntegrationHarness {
