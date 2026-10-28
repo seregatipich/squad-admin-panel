@@ -110,8 +110,13 @@ function main(): void {
   const absolute = path.resolve(payload.cwd ?? process.cwd(), target);
   let root: string;
   try {
+    // GIT_DIR and friends (exported by git to hook processes) would override discovery from `-C`.
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')),
+    );
     root = execFileSync('git', ['-C', path.dirname(absolute), 'rev-parse', '--show-toplevel'], {
       encoding: 'utf8',
+      env,
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
   } catch {
