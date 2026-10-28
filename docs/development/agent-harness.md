@@ -41,7 +41,7 @@ The `ci` pipeline and runner trust model are in [ci.md](ci.md); the stand deploy
 
 ## Diagnosing a clone
 
-`bash scripts/git-guard.sh doctor` warns when `core.hooksPath` shadows lefthook without delegating, a `main` ref exists locally or on origin, `origin/master` has commits not on `origin/dev` (someone bypassed dev; back-merge to reconcile), or `jq` is missing (adapters fall back to `python3`).
+`bash scripts/git-guard.sh doctor` warns when `core.hooksPath` shadows lefthook without delegating, a `main` ref exists locally or on origin, `origin/master` has commits not on `origin/dev` (someone bypassed dev; back-merge to reconcile), `jq` is missing (adapters fall back to `python3`), or the push remote is SSH without a keepalive (`ServerAliveInterval` 0 in `GIT_SSH_COMMAND`, `core.sshCommand` and `ssh -G <host>`), which loses a `dev` push whose checklist outlives GitHub's idle timeout ([#298](https://github.com/seregatipich/squad-admin-panel/issues/298)).
 
 ## Limits
 
