@@ -10,10 +10,8 @@ import { and, desc, eq, isNull, or, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import {
-  enforceModerationAction,
-  requiredModerationPermission,
-} from '../lib/moderation-enforce.js';
+import { enforceModerationAction } from '../lib/moderation-enforce.js';
+import { requireModerationPermission } from '../lib/moderation-permission.js';
 import { requestUser } from '../lib/request-user.js';
 import { containsPattern } from '../lib/sql-like.js';
 
@@ -215,11 +213,10 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      // `ban_length` defaults to permanent and lives in the body, which
-      // `config.permissions` cannot see (it runs before the body is parsed).
-      const required = requiredModerationPermission('ban', req.body.ban_length, 'account');
-      if (!requestUser(req).permissions.permissions.has(required)) {
-        return reply.code(403).send({ error: 'forbidden', required });
+      // `ban_length` defaults to permanent and lives in the body, unseen by `config.permissions`.
+      const refusal = requireModerationPermission(req, reply, { ...req.body, action_type: 'ban' });
+      if (refusal) {
+        return reply.send(refusal);
       }
 
       const [player] = await app.db

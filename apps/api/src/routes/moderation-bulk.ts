@@ -20,13 +20,15 @@ import { z } from 'zod';
 import { writeAuditEntry } from '../lib/audit.js';
 import { hasNoUnresolvedTokens, UNRESOLVED_TOKEN_ERROR } from '../lib/message-tokens.js';
 import {
-  BAN_SUBJECTS,
-  type BanSubject,
   type EnforceActionType,
   enforceModerationAction,
   type PlayerIdentity,
-  requiredModerationPermission,
 } from '../lib/moderation-enforce.js';
+import {
+  BAN_SUBJECTS,
+  type BanSubject,
+  requiredModerationPermission,
+} from '../lib/moderation-permission.js';
 import { sendRconCommandViaWorker } from '../lib/rcon-worker-command.js';
 import { requestAuditActor } from '../lib/request-audit.js';
 import { requestUser } from '../lib/request-user.js';
