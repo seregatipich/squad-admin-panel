@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isUniqueViolation } from '../src/pg-errors.js';
+import { isUniqueViolation, uniqueViolationConstraint } from '../src/pg-errors.js';
 
 describe('isUniqueViolation', () => {
   it('matches a bare 23505 error', () => {
@@ -28,5 +28,21 @@ describe('isUniqueViolation', () => {
     const pk = { cause: { code: '23505', constraint_name: 'mark_types_pkey' } };
     expect(isUniqueViolation(slug, 'mark_types_slug_key')).toBe(true);
     expect(isUniqueViolation(pk, 'mark_types_slug_key')).toBe(false);
+  });
+});
+
+describe('uniqueViolationConstraint', () => {
+  it('names the constraint a unique violation broke, anywhere in the cause chain', () => {
+    const err = new Error('wrapped', { cause: { code: '23505', constraint_name: 'players_pkey' } });
+    expect(uniqueViolationConstraint(err)).toBe('players_pkey');
+  });
+
+  it('answers an empty string when the violation names no constraint', () => {
+    expect(uniqueViolationConstraint({ code: '23505' })).toBe('');
+  });
+
+  it('answers null for any other error', () => {
+    expect(uniqueViolationConstraint({ code: '23503' })).toBeNull();
+    expect(uniqueViolationConstraint(null)).toBeNull();
   });
 });

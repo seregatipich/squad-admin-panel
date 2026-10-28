@@ -51,6 +51,14 @@ describe('one cause-chain walker for the API and the workers', () => {
     expect(pgErrorDetails(null)).toEqual({});
   });
 
+  it('falls back to the constraint field and omits it when the error names none', () => {
+    expect(pgErrorDetails({ code: PG_CHECK_VIOLATION, constraint: 'players_guard' })).toEqual({
+      code: PG_CHECK_VIOLATION,
+      constraint: 'players_guard',
+    });
+    expect(pgErrorDetails({ code: PG_CHECK_VIOLATION })).toEqual({ code: PG_CHECK_VIOLATION });
+  });
+
   it('matches a code plus constraint name anywhere in the chain', () => {
     expect(
       isConstraintViolation(twoLevelsDown, PG_CHECK_VIOLATION, 'players_last_owner_guard'),
