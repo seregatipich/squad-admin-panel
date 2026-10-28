@@ -63,14 +63,14 @@ export function OnlineCard({ playerId }: { playerId: string }) {
   const gap = range > 60 ? 1 : 3;
   // A series shorter than X_LABELS maps several slots to one day; each day is labelled once.
   const labelIndices = new Set(
-    Array.from({ length: X_LABELS }, (_, position) =>
+    Array.from({ length: days.length > 1 ? X_LABELS : 0 }, (_, position) =>
       Math.round((position * (days.length - 1)) / (X_LABELS - 1)),
     ),
   );
-  const xLabels: Array<[number, string]> =
-    days.length > 1
-      ? [...labelIndices].map((index) => [index, fmtDayShort(days[index]?.day ?? '')])
-      : [];
+  const xLabels = days.flatMap(
+    (day, index): Array<[number, string]> =>
+      labelIndices.has(index) ? [[index, fmtDayShort(day.day)]] : [],
+  );
   const selectedDay = selected >= 0 ? days[selected] : undefined;
   const selectedDayText = selectedDay
     ? `${fmtDayLabel(selectedDay.day)} · ${selectedDay.hours > 0 ? fmtHm(selectedDay.hours * 3600) : 'не играл'}`
