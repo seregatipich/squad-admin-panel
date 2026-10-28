@@ -1,8 +1,11 @@
-/** Gate 5 (plan.md 3.5): every test file the change adds passes three consecutive runs on head. */
+/**
+ * Gate 5 (plan.md 3.5): every test file the change adds passes three consecutive runs on head; a
+ * Vitest run that exits 0 without its summary (see `vitestRunUnfinished`) is not a pass.
+ */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { type CommandLog, commandFields, type Gate } from './context.ts';
-import { newTestFiles, runTestFile, testCommand } from './test-commands.ts';
+import { newTestFiles, runTestFile, testCommand, vitestRunUnfinished } from './test-commands.ts';
 
 /** Consecutive passes each new test file needs. */
 const FLAKE_RUNS = 3;
@@ -30,8 +33,11 @@ export const flakeGate: Gate = {
         continue;
       }
       for (let run = 1; run <= FLAKE_RUNS; run += 1) {
-        if (runTestFile(context, log, context.root, command).status === 0) continue;
-        failures.push({ file, run, reason: `failed on run ${run} of ${FLAKE_RUNS}` });
+        const result = runTestFile(context, log, context.root, command);
+        const unfinished = vitestRunUnfinished(command.argv, result);
+        if (result.status === 0 && !unfinished) continue;
+        const outcome = unfinished ? 'exited 0 without a Vitest summary' : 'failed';
+        failures.push({ file, run, reason: `${outcome} on run ${run} of ${FLAKE_RUNS}` });
         break;
       }
     }

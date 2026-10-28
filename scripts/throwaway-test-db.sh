@@ -11,7 +11,8 @@
 # after 2 idle hours and caps any that lack a limit) and reused between runs; a
 # stopped one is started again, and since the data lives in tmpfs the migration
 # runs every time. Used by the pre-push checklist (prefix `prepush`) and by
-# scripts/remediation/verify-task.ts (prefix `verify`).
+# scripts/remediation/verify-task.ts (prefix `verify-<pid>-<6 hex>`, one pair per run,
+# removed by verify-task when its gates are done).
 #
 # stdout carries only the four `export` lines; progress and warnings go to
 # stderr. APP_ENCRYPTION_KEY is left to the caller.

@@ -3,7 +3,9 @@
  * the head commit, so it proves the change instead of describing code that already worked.
  *
  * The base run happens in a temporary detached worktree of the base commit with only the new
- * test files copied in (see `createBaseTree`); both outputs are kept in `details.tests`.
+ * test files copied in (see `createBaseTree`); both outputs are kept in `details.tests`. A Vitest
+ * run that exits 0 without its summary (see `vitestRunUnfinished`) proves neither side, so it fails
+ * the file.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -14,7 +16,13 @@ import {
   type GateContext,
   trimOutput,
 } from './context.ts';
-import { createBaseTree, newTestFiles, runTestFile, testCommand } from './test-commands.ts';
+import {
+  createBaseTree,
+  newTestFiles,
+  runTestFile,
+  testCommand,
+  vitestRunUnfinished,
+} from './test-commands.ts';
 
 interface TestVerdict {
   file: string;
@@ -37,12 +45,18 @@ function judge(
     return { file, ok: false, reason: 'no test runner for this path' };
   const base = runTestFile(context, log, baseDir, baseCommand);
   const head = runTestFile(context, log, context.root, headCommand);
-  const failsOnBase = base.status !== 0;
-  const passesOnHead = head.status === 0;
-  const reason = !failsOnBase ? 'passes on base' : !passesOnHead ? 'fails on head' : undefined;
+  const unfinished =
+    vitestRunUnfinished(baseCommand.argv, base) || vitestRunUnfinished(headCommand.argv, head);
+  const reason = unfinished
+    ? 'a run exited 0 without a Vitest summary (unfinished, or the file was not collected)'
+    : base.status === 0
+      ? 'passes on base'
+      : head.status !== 0
+        ? 'fails on head'
+        : undefined;
   return {
     file,
-    ok: failsOnBase && passesOnHead,
+    ok: reason === undefined,
     reason,
     base: { status: base.status, output: trimOutput(base.output) },
     head: { status: head.status, output: trimOutput(head.output) },
