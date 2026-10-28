@@ -2226,16 +2226,16 @@
       "sources": [],
       "status": "in_review",
       "attempts": 1,
-      "sessions": 1,
+      "sessions": 3,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
         "verify": {
           "taskId": "H09.9",
           "base": "abce826407eccd204d6606f62a3248cb955b6eef",
-          "head": "17e74f24555f78d2619bd203fd366b151e22d3fa",
+          "head": "63dec8a37d378de1b773f539efe5debfdbeab7dc",
           "passed": true,
-          "durationMs": 7844,
+          "durationMs": 8168,
           "gates": [
             {
               "id": 1,
@@ -2246,7 +2246,8 @@
                   "scripts/remediation/**",
                   "scripts/remediation-verify-task.test.ts",
                   "scripts/throwaway-test-db.sh",
-                  "scripts/throwaway-test-db.test.ts"
+                  "scripts/throwaway-test-db.test.ts",
+                  "docs/development/local-test-setup.md"
                 ],
                 "outside": []
               }
@@ -2299,10 +2300,10 @@
               "status": "pass",
               "details": {
                 "budget": {
-                  "lines": 70,
+                  "lines": 100,
                   "files": 6
                 },
-                "lines": 69,
+                "lines": 98,
                 "moved": 1,
                 "productionFiles": [
                   "scripts/remediation/gates/diff-coverage.ts",
@@ -2313,6 +2314,7 @@
                   "scripts/throwaway-test-db.sh"
                 ],
                 "excluded": {
+                  "docs/development/local-test-setup.md": "documentation or migration",
                   "scripts/remediation-verify-task.test.ts": "test code"
                 }
               }
@@ -2322,7 +2324,7 @@
               "name": "typecheck and biome",
               "status": "pass",
               "command": "pnpm run typecheck:scripts\npnpm exec biome check --no-errors-on-unmatched scripts/remediation-verify-task.test.ts scripts/remediation/gates/diff-coverage.ts scripts/remediation/gates/fail-before-pass-after.ts scripts/remediation/gates/flake.ts scripts/remediation/gates/test-commands.ts scripts/remediation/verify-task.ts",
-              "output": "$ pnpm run typecheck:scripts\n[exit 0]\n\n> squad-admin-panel@0.1.0-p0 typecheck:scripts /home/seregatipich/wt/H09.9\n> tsc -p scripts/tsconfig.json\n\n\n$ pnpm exec biome check --no-errors-on-unmatched scripts/remediation-verify-task.test.ts scripts/remediation/gates/diff-coverage.ts scripts/remediation/gates/fail-before-pass-after.ts scripts/remediation/gates/flake.ts scripts/remediation/gates/test-commands.ts scripts/remediation/verify-task.ts\n[exit 0]\nChecked 6 files in 33ms. No fixes applied.",
+              "output": "$ pnpm run typecheck:scripts\n[exit 0]\n\n> squad-admin-panel@0.1.0-p0 typecheck:scripts /home/seregatipich/wt/H09.9\n> tsc -p scripts/tsconfig.json\n\n\n$ pnpm exec biome check --no-errors-on-unmatched scripts/remediation-verify-task.test.ts scripts/remediation/gates/diff-coverage.ts scripts/remediation/gates/fail-before-pass-after.ts scripts/remediation/gates/flake.ts scripts/remediation/gates/test-commands.ts scripts/remediation/verify-task.ts\n[exit 0]\nChecked 6 files in 36ms. No fixes applied.",
               "details": {
                 "failed": []
               }
@@ -2355,12 +2357,19 @@
               "id": 11,
               "name": "secrets",
               "status": "pass",
-              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts abce826407eccd204d6606f62a3248cb955b6eef..17e74f24555f78d2619bd203fd366b151e22d3fa",
-              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts abce826407eccd204d6606f62a3248cb955b6eef..17e74f24555f78d2619bd203fd366b151e22d3fa\n[exit 0]\n\u001b[90m11:19PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m2 commits scanned.\u001b[0m\n\u001b[90m11:19PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~7888 bytes (7.89 KB) in 242ms\u001b[0m\n\u001b[90m11:19PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts abce826407eccd204d6606f62a3248cb955b6eef..63dec8a37d378de1b773f539efe5debfdbeab7dc",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts abce826407eccd204d6606f62a3248cb955b6eef..63dec8a37d378de1b773f539efe5debfdbeab7dc\n[exit 0]\n\u001b[90m11:26PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m5 commits scanned.\u001b[0m\n\u001b[90m11:26PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~13094 bytes (13.09 KB) in 232ms\u001b[0m\n\u001b[90m11:26PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
             }
           ]
         },
-        "review": null,
+        "review": {
+          "approved": true,
+          "rounds": 2,
+          "findings": [
+            "round 1: pairs of killed runs, salted prefix, doc, reason text",
+            "round 2: PID-namespace note, bounded pid digits, header comment"
+          ]
+        },
         "commands": [],
         "outputs": []
       },
