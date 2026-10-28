@@ -12,14 +12,14 @@
  * chat is delivered only as an RCON broadcast packet, which
  * `worker-rcon` parses (see `apps/workers/src/rcon/chat.ts`). This
  * parser stays for log formats that do carry chat; on a live server it never
- * matches. The chat reactions (`!`-commands, `chat_keyword` automations,
- * `!report`) are therefore also fed from worker-rcon's `rcon:chat:<serverId>`
+ * matches. The chat reactions (`chat_keyword` automations) are therefore
+ * also fed from worker-rcon's `rcon:chat:<serverId>`
  * stream (`../chat/rcon-chat.ts`), and a line that arrives through both
  * producers is handled once (`../chat/dedupe.ts`).
  *
  * `parseChatFromLogLine` is a pure function so it can be unit-tested without a
  * live server. It returns one structured message per chat line regardless of
- * command (`!report` lines are still chat and are surfaced in the viewer).
+ * content (every line is chat and is surfaced in the viewer).
  */
 import { type LogLine, parseLine } from './patterns.js';
 
@@ -34,11 +34,11 @@ export interface ParsedChat {
   message: string;
 }
 
-/** Log categories a chat line can appear under; shared with the `!report` parser. */
-export const CHAT_CATEGORIES = new Set(['LogSquad', 'LogChat']);
+/** Log categories a chat line can appear under. */
+const CHAT_CATEGORIES = new Set(['LogSquad', 'LogChat']);
 
-/** Grammar of a `ChatMessage:` log line; shared with the `!report` parser so the two cannot drift. */
-export const CHAT_MESSAGE =
+/** Grammar of a `ChatMessage:` log line. */
+const CHAT_MESSAGE =
   /^ChatMessage:\s*(?<sender>.+?)\s*:\s*(?<channel>ChatAll|ChatTeam|ChatSquad|ChatAdmin)\s*:\s*(?<text>.*)$/;
 
 const SENDER_IDS =
