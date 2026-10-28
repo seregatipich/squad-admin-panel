@@ -276,11 +276,6 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
             permission: 'whitelist:view',
           },
           {
-            href: '/settings/clan-guard',
-            labelKey: 'nav.clanGuard',
-            hintKey: 'nav.hint.clanGuard',
-          },
-          {
             href: '/settings/ban-sources',
             labelKey: 'nav.banSources',
             hintKey: 'nav.hint.banSources',
