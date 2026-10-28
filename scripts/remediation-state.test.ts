@@ -467,7 +467,9 @@ describe('seeded state file', () => {
         `missing milestone T${number}`,
       );
     }
+    // A larger budget is the orchestrator's recorded decision: a `budget: <reason>` note.
     for (const entry of seeded.tasks) {
+      if ((entry.notes ?? []).some((note) => note.startsWith('budget: '))) continue;
       assert.deepEqual(entry.diff_budget, { lines: 50, files: 3 }, entry.id);
     }
   });

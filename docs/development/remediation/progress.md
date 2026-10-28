@@ -33,3 +33,12 @@ Append-only. One entry per event: date, task, files touched, commands, result, n
 - New subtask T02.5 (role_expiring consumers) and T05 extended (seeded system rule, its alert_events, CHECK value, the 409 system_rule_immutable mechanism) after the T02.2 review.
 - D-002 (flake, issue #312): the install-ci-runner test's sha256sum shim exited without reading stdin; under pipefail `echo` got SIGPIPE → bogus "checksum mismatch". Fixed with a deterministic regression test (branch fix/install-ci-runner-test-flake).
 - D-001 (verify-task gate 9 needs a test database for api/workers) open; the orchestrator supplies one meanwhile.
+
+## 2026-10-28 — Stage B wave 2 and harness fixes H09
+
+- Wave 1 closed: promoted at 3417aa050, ci 40733537074 and deploy 40733521786 green; T01.2, T01.3, T02.1, T02.2 done.
+- Wave 2 (Sonnet 5.5 low): T01.4 (tag protection, no-DDL migration 0175), T02.3 (role-expiry settings route/page/types), T02.5 (role_expiring consumers). First-pass yield 3/3; reviews approved (strong model for T01.4 migration and T02.5 live-bus gating, Sonnet medium for T02.3). Orchestrator fix-ups: clan row field duplication in `lib/clans/common.ts` (ratchet), journal newline, two unused nav dictionary keys, a stale api.md heading. T01.5 (docs, comments, test fixture names) done by the orchestrator.
+- Brief defects (mine): grep checks in done_when matched lines the brief's own new tests must contain (T01.4, T02.3), one wait anchor matched two elements (T01.4), T02.3 exceptions missed a deleted helper test. Checklist rule kept: run every grep check on origin/dev against allowed_paths and the new tests.
+- Discoveries: D-003 (glob matcher read `[id]` as a character class) fixed as H09.2; D-001 (verify-task provisions its own DB) done as H09.1 — its first version leaked 3 GB Postgres containers from two CLI tests (caught by review, removed, tests now pin DATABASE_URL); gate 6 now counts moved lines once (H09.3). Budget overrides need a `budget: <reason>` note (H09.1 80, H09.3 60). D-002 closed.
+- Review notes routed: T05 (stale alert-rules comment, vacuous role-alert half of a session-forced-logout case), T02.4 (scheduled-removal list), T01.5 (done).
+- T03 reference map gathered (79 production files, 74 test files, 17 docs); decisions: `can_handle_reports` goes with the module; `sendRconCommand`, `RconEnqueue`, `ChatRedis`, `chatSenderIdentity` move to a neutral module for the kept `chat_keyword` path; `moderation_actions.report_id` and the `player_report` Discord CHECK value go in T05.
