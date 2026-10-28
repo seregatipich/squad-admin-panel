@@ -40,7 +40,7 @@ export function requireSquadPermissionFor(
   reply.code(403);
   return { error: 'forbidden', required };
 }
-type ModerationActionSource = 'player_card' | 'live_players' | 'report' | 'external_ban';
+type ModerationActionSource = 'player_card' | 'live_players' | 'external_ban';
 
 /** The subset of a player's identity RCON commands and EVT-1 payloads need. */
 export interface PlayerIdentity {
