@@ -58,6 +58,7 @@ Open-source, self-hosted control panel for Squad dedicated servers. Owns the ful
 - [Writing issues](development/issue-writing.md) — the issue lifecycle: the four-point analysis every issue carries, its layout, the executor brief a smaller model can implement from, updating, closing, reverts and reopening
 - [Agent enforcement harness](development/agent-harness.md) — branch-model guards, rulesets, `verify-done.sh`
 - [Solving issues in parallel](development/solve-issues-parallel.md) — `pnpm solve:issues` with Claude Managed Agents
+- [Remediation programme](development/remediation/plan.md) — the 2026-10 architecture remediation plan, its findings catalogue and the state files (`tasks.json`, `scripts/remediation/state.ts`) the orchestrator runs it from
 
 Design specs and plans do not live in `docs/`: they are removed once the work ships or is abandoned, and the repository history keeps them.
 
