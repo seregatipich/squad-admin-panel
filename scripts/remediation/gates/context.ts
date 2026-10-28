@@ -179,7 +179,8 @@ export function matchesAnyGlob(file: string, globs: readonly string[]): boolean 
 /**
  * Anchored RegExp for a glob over repo-relative POSIX paths. Only `**`, `*` and `?` are special;
  * every other character is literal, so Next.js route segments such as `[id]` and `(dashboard)`
- * match themselves (Node's `path.matchesGlob` reads `[id]` as a character class).
+ * match themselves (Node's `path.matchesGlob` reads `[id]` as a character class). Unlike
+ * minimatch, `*` and `**` also match dot segments, so a markdown glob matches `.claude/CLAUDE.md`.
  */
 function globToRegExp(glob: string): RegExp {
   let source = '';
