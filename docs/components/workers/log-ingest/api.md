@@ -31,7 +31,7 @@ Dedup key `dedup:log-ingest:v1:{event_id}` is checked (`EXISTS`) before each `XA
 
 ## Alert rules (`alert_events`)
 
-`src/alerts/store.ts` runs the engine (`src/alerts/engine.ts`) for every event the parser emits. Enabled rules are cached for 15 s; a row whose `config` fails its type's schema is skipped with `alert rule skipped: invalid config`. `POST`/`PUT /api/v1/alert-rules` reject such configs (400): positive `connectThreshold`, `windowMinutes` in (0, 1440], non-empty `eventKind`, non-negative `threshold`. `role_expiring` is scheduled by worker-role-expirer, not evaluated here.
+`src/alerts/store.ts` runs the engine (`src/alerts/engine.ts`) for every event the parser emits. Enabled rules are cached for 15 s; a row whose `config` fails its type's schema is skipped with `alert rule skipped: invalid config`. `POST`/`PUT /api/v1/alert-rules` reject such configs (400): positive `connectThreshold`, `windowMinutes` in (0, 1440], non-empty `eventKind`, non-negative `threshold`.
 
 | Rule type | Fires on | Policy |
 |---|---|---|

@@ -51,16 +51,6 @@ export const LIVE_EVENT_REQUIRED_PERMISSION = {
   'session.revoked': null,
 } as const satisfies Record<LiveEvent['type'], PermissionKey | null>;
 
-/**
- * Alert kinds naming a player whose role is about to lapse, for the admins who
- * may assign roles (mirrors the `role_expiring` filter of GET /api/v1/alerts).
- * A failed subscription renewal goes to the same audience.
- */
-const ROLE_ASSIGNMENT_ALERT_KINDS: ReadonlySet<unknown> = new Set([
-  'role_expiring',
-  'subscription_expired',
-]);
-
 /** The connection a live frame is about to be sent to. */
 export interface LiveViewer {
   /** The connection's player, or `null` when the upgrade carried no user. */
@@ -70,7 +60,7 @@ export interface LiveViewer {
    * refreshed on every revalidation; `null` grants nothing beyond the
    * ungated types.
    */
-  permissions: Pick<PermissionContext, 'permissions' | 'combatView' | 'canAssignRoles'> | null;
+  permissions: Pick<PermissionContext, 'permissions' | 'combatView'> | null;
 }
 
 function hasPermission(viewer: LiveViewer, key: PermissionKey): boolean {
@@ -85,12 +75,6 @@ function isCombatType(type: string): boolean {
   );
 }
 
-function canReceiveAlert(data: Record<string, unknown>, viewer: LiveViewer): boolean {
-  if (ROLE_ASSIGNMENT_ALERT_KINDS.has(data.event_kind))
-    return viewer.permissions?.canAssignRoles ?? false;
-  return hasPermission(viewer, LIVE_EVENT_REQUIRED_PERMISSION['alert.triggered']);
-}
-
 /**
  * Whether a live frame may be sent to a connection, judged from the frame and
  * the connection's current permissions alone. Delivery mode (broadcast vs
@@ -98,9 +82,6 @@ function canReceiveAlert(data: Record<string, unknown>, viewer: LiveViewer): boo
  *
  * - `session.revoked` and `media.uploaded` reach only the player they name;
  * - every `combat.*` frame needs `combat:view`;
- * - `alert.triggered` depends on its `event_kind`: role-expiry and
- *   failed-renewal alerts need `can_assign_roles`, every other kind
- *   `trigger:view`;
  * - every other modelled type needs its {@link LIVE_EVENT_REQUIRED_PERMISSION}
  *   entry, when it has one.
  *
@@ -115,7 +96,6 @@ export function canReceiveLiveEvent(event: LiveEvent, viewer: LiveViewer): boole
     return event.data.player_id !== null && event.data.player_id === viewer.playerId;
   }
   if (isCombatType(event.type)) return viewer.permissions?.combatView ?? false;
-  if (event.type === 'alert.triggered') return canReceiveAlert(event.data, viewer);
   if (!Object.hasOwn(LIVE_EVENT_REQUIRED_PERMISSION, event.type)) return true;
   const required: PermissionKey | null = LIVE_EVENT_REQUIRED_PERMISSION[event.type];
   return required === null || hasPermission(viewer, required);
