@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useId, useState } from 'react';
+import { GameAssetIcon } from '@/components/GameAssetIcon';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { kindLabel } from '../../events/helpers';
 import s from './profile.module.css';
@@ -182,7 +183,15 @@ export function ActivityCard({
                 <span className={s.nil}>
                   {' '}
                   · {row.role === 'attacker' ? 'убит игроком' : 'убил игрока'}
-                  {row.weapon ? ` · ${row.weapon}` : ''}
+                  {row.weapon ? (
+                    <>
+                      {' · '}
+                      <span className="inline-flex items-center gap-1.5 align-middle">
+                        <GameAssetIcon kind="weapon" asset={row.weapon} />
+                        {row.weapon}
+                      </span>
+                    </>
+                  ) : null}
                 </span>
               </Row>
             );

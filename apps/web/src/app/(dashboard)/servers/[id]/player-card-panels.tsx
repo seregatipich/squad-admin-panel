@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { GameAssetIcon } from '@/components/GameAssetIcon';
 import { Button, formatAbsolute, Select, Skeleton, Spinner, Switch } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
@@ -155,7 +156,15 @@ export function CombatPanel({ playerId, kind }: { playerId: string; kind: Combat
                 {kind === 'deaths'
                   ? `убил ${row.attacker?.current_name ?? '—'}`
                   : `жертва ${row.victim?.current_name ?? '—'}`}
-                {row.weapon ? <span className="text-ink-3"> · {row.weapon}</span> : null}
+                {row.weapon ? (
+                  <span className="text-ink-3">
+                    {' · '}
+                    <span className="inline-flex items-center gap-1.5 align-middle">
+                      <GameAssetIcon kind="weapon" asset={row.weapon} />
+                      {row.weapon}
+                    </span>
+                  </span>
+                ) : null}
                 {row.isTeamkill && kind !== 'teamkills' ? (
                   <span className="text-crit-ink"> · тимкилл</span>
                 ) : null}

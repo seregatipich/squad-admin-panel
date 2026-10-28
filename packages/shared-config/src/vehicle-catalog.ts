@@ -1,6 +1,10 @@
-import { UNPAIRED_TURRET_CLASSES, VEHICLE_BLUEPRINT_CATALOG_IDS } from './vehicle-blueprints.js';
+import {
+  UNPAIRED_TURRET_CLASSES,
+  VEHICLE_BLUEPRINT_CATALOG_IDS,
+  VEHICLE_BLUEPRINT_UI_DATA,
+} from './vehicle-blueprints.js';
 
-export { UNPAIRED_TURRET_CLASSES, VEHICLE_BLUEPRINT_CATALOG_IDS };
+export { UNPAIRED_TURRET_CLASSES, VEHICLE_BLUEPRINT_CATALOG_IDS, VEHICLE_BLUEPRINT_UI_DATA };
 
 /**
  * Resolution of the vehicle ids the log-ingest parser stores (the engine class name as the server

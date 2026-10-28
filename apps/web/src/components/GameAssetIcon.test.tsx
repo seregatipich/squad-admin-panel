@@ -28,8 +28,8 @@ describe('GameAssetIcon', () => {
   });
 
   it('draws the family glyph for a weapon class without an icon of its own', () => {
-    // A round that launchers with different icons fire: the game client names no single icon for it.
-    const { container } = render(<GameAssetIcon kind="weapon" asset="BP_RPG7_Frag_Proj2" />);
+    // A round that different launchers (a Konkurs and a Kornet texture) fire: no single icon.
+    const { container } = render(<GameAssetIcon kind="weapon" asset="BP_Konkurs_Proj2" />);
     const glyph = container.querySelector('svg');
 
     expect(container.querySelector('img')).toBeNull();
@@ -48,12 +48,35 @@ describe('GameAssetIcon', () => {
     expect(container.querySelector('svg')).toBeNull();
   });
 
-  it('renders nothing for a weapon without an icon or a family', () => {
-    const pawn = render(<GameAssetIcon kind="weapon" asset="BP_Soldier_RU_Medic" />);
-    expect(pawn.container).toBeEmptyDOMElement();
+  it('shows the knife the game draws for a knife kill', () => {
+    const { container } = render(
+      <GameAssetIcon kind="weapon" asset="BP_Bayonet2000_C_2147480000" />,
+    );
 
-    // A vehicle body as a damage cause: no HUD texture, no weapon family.
-    const unknown = render(<GameAssetIcon kind="weapon" asset="BP_BTR4_AFU" />);
+    expect(container.querySelector('img')).toHaveAttribute('src', '/weapons/m9_bayonet.webp');
+  });
+
+  it('shows the map symbol of a vehicle that is itself the cause', () => {
+    // A roadkill or a crash: the log names the vehicle body, not a weapon.
+    const { container } = render(<GameAssetIcon kind="weapon" asset="BP_BTR4_AFU" />);
+
+    expect(container.querySelector('img')).toHaveAttribute('src', '/vehicles/map_ifv.webp');
+    expect(container.querySelector('svg')).toBeNull();
+  });
+
+  it('draws the bleed-out glyph for a death the log gives the soldier pawn of', () => {
+    const { container } = render(<GameAssetIcon kind="weapon" asset="BP_Soldier_RU_Medic" />);
+    const glyph = container.querySelector('svg');
+
+    expect(glyph).toHaveAttribute('data-weapon-family', 'bleedout');
+    expect(glyph?.parentElement).toHaveAttribute(
+      'title',
+      'Кровотечение: ранение в логе не найдено',
+    );
+  });
+
+  it('renders nothing for a weapon without an icon, a vehicle or a glyph', () => {
+    const unknown = render(<GameAssetIcon kind="weapon" asset="BP_Mystery_C" />);
     expect(unknown.container).toBeEmptyDOMElement();
 
     const missing = render(<GameAssetIcon kind="weapon" asset={null} />);

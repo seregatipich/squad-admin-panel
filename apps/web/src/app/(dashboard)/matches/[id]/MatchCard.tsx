@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GameAssetIcon } from '@/components/GameAssetIcon';
 import {
   Badge,
   type BadgeTone,
@@ -529,7 +530,8 @@ export function MatchTimeline({
                   <TimelinePlayer player={event.victim} />
                 </div>
                 {event.weapon || event.attacker_vehicle || event.victim_vehicle ? (
-                  <p className="mt-1 truncate text-xs text-ink-3">
+                  <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-ink-3">
+                    {event.weapon ? <GameAssetIcon kind="weapon" asset={event.weapon} /> : null}
                     {[event.weapon, event.attacker_vehicle, event.victim_vehicle]
                       .filter(Boolean)
                       .join(' · ')}
