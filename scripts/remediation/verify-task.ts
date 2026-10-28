@@ -178,12 +178,13 @@ function processExists(pid: number): boolean {
 /**
  * Removes the pairs of verify runs that were killed before their `finally` (signal, wrapper
  * timeout): the gates run in `spawnSync`, so no signal handler could clean up, and their names
- * carry the pid of a process that no longer exists.
+ * carry the pid of a process that no longer exists. Assumes every verify run shares this PID
+ * namespace (the stand host runs them unsandboxed); a run in another one would look dead.
  */
 function removeOrphanedPairs(): void {
   const listed = spawnSync('docker', ['ps', '-a', '--format', '{{.Names}}'], { encoding: 'utf8' });
   const orphans = (listed.stdout ?? '').split('\n').filter((name) => {
-    const pid = /^(?:pg|rd)-verify-(\d+)-[0-9a-f]{6}-/.exec(name)?.[1];
+    const pid = /^(?:pg|rd)-verify-(\d{1,7})-[0-9a-f]{6}-/.exec(name)?.[1];
     return pid !== undefined && !processExists(Number(pid));
   });
   removeContainers(orphans);
