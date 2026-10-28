@@ -91,3 +91,16 @@ The estimate stays under 16,000 tokens, but the tool definitions and snapshot co
 - `check-command` polices only this repository (worktrees included, by git common dir); commands targeting other repos (`/tmp` fixtures, `git -C <elsewhere>`) and segments after a `cd` to a computed directory are allowed.
 - It tokenizes shell strings heuristically, so exotic quoting can evade it; it exists for fast in-session feedback, and the rulesets are the enforcement boundary.
 - Client-side layers bind only clients that load them; run `doctor` once on a new machine.
+
+## Protected paths for remediation executors
+
+`scripts/protect-tests-hook.ts` is a Claude Code `PreToolUse` hook (matcher `Edit|Write|MultiEdit`, registered in `.claude/settings.json`) that stops a remediation executor from rewriting tests to make them pass. It does nothing unless the working tree that holds the target file contains a `.remediation-task` file (git-ignored) with one task id, so other sessions are unaffected.
+
+When active, it denies edits of:
+
+- existing files matching `**/*.test.*`, `**/test/**`, `**/__tests__/**`, `**/e2e/**` (creating a new test file is allowed);
+- anything under `.github/workflows/`, `.config/`, `scripts/remediation/`, `scripts/quality/`, `.claude/agents/`, plus `scripts/verify-done.sh`, `biome.json`, `docs/development/remediation/tasks.json` and `.claude/settings.json`.
+
+A task opts a path out through `protected_exceptions` (glob list) on its entry in `docs/development/remediation/tasks.json`; a missing file or task means no exceptions. The denial text tells the executor to return `STATUS: BLOCKED` if the task needs the change.
+
+Limit: only the Edit, Write and MultiEdit tools are checked. Writes through Bash (`sed -i`, redirects) are not this hook's job; `verify-task` catches them later by diffing the protected paths.
