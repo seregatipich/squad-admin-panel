@@ -1888,6 +1888,43 @@
       "notes": ["plan reason: fixes discovery D-012 (section 7.1); red ci 40767768811 on 3ab477b7c"]
     },
     {
+      "id": "H09.7",
+      "title": "Gate 9 keeps its coverage report on large related sets (D-013)",
+      "stage": "H",
+      "parent": "H09",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "scripts/remediation/gates/diff-coverage.ts",
+        "scripts/remediation-verify-task.test.ts"
+      ],
+      "protected_exceptions": [
+        "scripts/remediation/gates/diff-coverage.ts",
+        "scripts/remediation-verify-task.test.ts"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: fixes discovery D-013 (section 7.1)"]
+    },
+    {
       "id": "T01",
       "title": "Clan guard and clan tag protection (push 1)",
       "stage": "B",
@@ -10744,6 +10781,14 @@
       "text": "H09.5 matched the Vitest summary as plain text, but the CI runners get a coloured summary (Vitest drops colour only in detected agent sessions, AI_AGENT/CLAUDECODE), so the new test failed on master ci 40767768811 (3ab477b7c) while passing in the agent shell — closed: fixed by H09.6, ci 40771983043 green on 96c3e8ee8",
       "date": "2026-10-28",
       "status": "closed"
+    },
+    {
+      "id": "D-013",
+      "severity": "medium",
+      "where": "scripts/remediation/gates/diff-coverage.ts",
+      "text": "gate 9 runs `vitest related` with coverage; for a change in a core API module the related set is the whole API suite (228 files, ~6 min) and with four --coverage.include files Vitest exits 0 but writes no coverage-final.json (the same flags on a small set write it; one include on the full set wrote it), so the gate reports \"vitest exited 0 without a coverage report\" (T10.1). Suspected: the coverage report step running out of memory silently",
+      "date": "2026-10-28",
+      "status": "open"
     }
   ]
 }
