@@ -88,7 +88,10 @@ describeIfDb('TypeScript schema vs migrated database', () => {
       // Monthly partitions carry their own copies of the parent's indexes.
       .filter((name) => !/_p\d{4}_\d{2}|_default/.test(name))
       .sort();
-    expect(undeclared).toEqual([]);
+    expect(undeclared).toEqual([
+      // Retired from the schema in 0177; T05 drops it with moderation_actions.report_id.
+      'moderation_actions.moderation_actions_report_idx',
+    ]);
   });
 
   it('declares every CHECK constraint of a declared table, except the known gaps', async () => {

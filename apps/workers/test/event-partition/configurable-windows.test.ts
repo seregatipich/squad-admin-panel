@@ -126,25 +126,29 @@ describeIfDb('configurable retention windows against a real database', () => {
   });
 
   it('prunes the journal tables by the configured windows', async () => {
+    const ruleId = randomUUID();
     await sql`
-      INSERT INTO chat_command_invocations (server_id, command, args, created_at)
-      VALUES (${serverId}, 'stats', '', now() - interval '20 days')`;
+      INSERT INTO automation_rules (id, name, condition_type, action_type)
+      VALUES (${ruleId}, 'configurable windows', 'chat_keyword', 'notify_admin')`;
+    await sql`
+      INSERT INTO automation_runs (rule_id, fired_at, matched, status)
+      VALUES (${ruleId}, now() - interval '20 days', '{}', 'executed'),
+             (${ruleId}, now() - interval '2 days', '{}', 'executed')`;
 
     // Other files of the suite leave rows in the shared database, so the
     // assertions look at this test's own rows rather than at the run totals.
     const mine = async () => {
-      const [invocations] = await sql<{ n: number }[]>`
-        SELECT count(*)::int AS n FROM chat_command_invocations WHERE server_id = ${serverId}`;
-      return { invocations: invocations?.n };
+      const [runs] = await sql<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM automation_runs WHERE rule_id = ${ruleId}`;
+      return { runs: runs?.n };
     };
 
     await pruneJournalTables(sql);
-    expect(await mine()).toEqual({ invocations: 1 });
+    expect(await mine()).toEqual({ runs: 2 });
 
-    await pruneJournalTables(sql, {
-      ...DEFAULT_RETENTION,
-      chatCommandInvocationsDays: 15,
-    });
-    expect(await mine()).toEqual({ invocations: 0 });
+    await pruneJournalTables(sql, { ...DEFAULT_RETENTION, automationRunsDays: 15 });
+    expect(await mine()).toEqual({ runs: 1 });
+
+    await sql`DELETE FROM automation_rules WHERE id = ${ruleId}`;
   });
 });

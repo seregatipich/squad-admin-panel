@@ -16,7 +16,6 @@ export const roles = pgTable(
     canManageIntegrations: boolean('can_manage_integrations').notNull().default(false),
     canManageClans: boolean('can_manage_clans').notNull().default(false),
     canManageMedia: boolean('can_manage_media').notNull().default(false),
-    canHandleReports: boolean('can_handle_reports').notNull().default(false),
     canManageInfrastructure: boolean('can_manage_infrastructure').notNull().default(false),
     combatView: boolean('combat_view').notNull().default(true),
     /**
