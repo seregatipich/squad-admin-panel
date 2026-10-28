@@ -28,9 +28,12 @@ import { goCoverageGaps, isBridgeSource } from './go-coverage.ts';
 
 const SOURCE = /^(.+?)\/src\/.+\.(?:[cm]?[jt]sx?)$/;
 const TYPE_ONLY = /(\.d\.ts|(^|\/)types\.ts)$/;
-/** Output of a Vitest run whose tests all passed and that failed only on coverage thresholds. */
+/**
+ * Output of a Vitest run whose tests all passed, with no unhandled error, that failed only on
+ * coverage thresholds.
+ */
 const THRESHOLD_ONLY_FAILURE =
-  /^(?![\s\S]*\b\d+ failed\b)(?=[\s\S]*Test Files\s+\d+ passed)[\s\S]*ERROR: Coverage for \w+ \([\d.]+%\) does not meet/;
+  /^(?![\s\S]*\b\d+ failed\b)(?![\s\S]*\bErrors\s+\d+ errors?\b)(?=[\s\S]*Test Files\s+\d+ passed)[\s\S]*ERROR: Coverage for \w+ \([\d.]+%\) does not meet/;
 
 interface Range {
   start: { line: number };
@@ -122,7 +125,8 @@ function vitestGaps(
     // The CLI flags above lift only the global thresholds; a package's per-glob thresholds
     // (`'src/log-ingest/**': {…}`) still fail the run. That failure judges whole files, not the
     // diff, so only a failed test or a missing report counts.
-    const testsFailed = result.status !== 0 && !THRESHOLD_ONLY_FAILURE.test(result.output);
+    const testsFailed =
+      result.status !== 0 && !(result.status === 1 && THRESHOLD_ONLY_FAILURE.test(result.output));
     if (testsFailed || !existsSync(reportFile)) {
       const reason = `vitest exited ${result.status}${existsSync(reportFile) ? '' : ' without a coverage report'}`;
       return files.map((file) => ({ file, lines: [], branches: [], reason }));
