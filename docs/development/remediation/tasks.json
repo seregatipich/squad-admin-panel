@@ -1,0 +1,4728 @@
+{
+  "version": 1,
+  "baseline": "33d6699c6",
+  "preflight": {
+    "P1": {
+      "answer": "default",
+      "source": "owner message 2026-10-28 \"Полностью в рабочем состоянии безотлагательно\""
+    },
+    "P2": {
+      "answer": "default",
+      "source": "owner message 2026-10-28 \"Полностью в рабочем состоянии безотлагательно\""
+    },
+    "P3a": {
+      "answer": "default",
+      "source": "owner message 2026-10-28 \"Полностью в рабочем состоянии безотлагательно\""
+    },
+    "P3b": {
+      "answer": "default",
+      "source": "owner message 2026-10-28 \"Полностью в рабочем состоянии безотлагательно\""
+    },
+    "P3c": {
+      "answer": "default",
+      "source": "owner message 2026-10-28 \"Полностью в рабочем состоянии безотлагательно\""
+    },
+    "P3d": {
+      "answer": "default",
+      "source": "owner message 2026-10-28 \"Полностью в рабочем состоянии безотлагательно\""
+    },
+    "P3e": {
+      "answer": "default",
+      "source": "owner message 2026-10-28 \"Полностью в рабочем состоянии безотлагательно\""
+    },
+    "P4": {
+      "answer": "default",
+      "source": "owner message 2026-10-28 \"Полностью в рабочем состоянии безотлагательно\""
+    },
+    "P5": {
+      "answer": "default",
+      "source": "owner message 2026-10-28 \"Полностью в рабочем состоянии безотлагательно\""
+    },
+    "P6": {
+      "answer": "unset: no ceiling, cost reported per stage",
+      "source": "owner left P6 unanswered on 2026-10-28"
+    },
+    "P7": {
+      "answer": "default",
+      "source": "owner message 2026-10-28 \"Полностью в рабочем состоянии безотлагательно\""
+    },
+    "P8": {
+      "answer": "default",
+      "source": "owner message 2026-10-28 \"Полностью в рабочем состоянии безотлагательно\""
+    },
+    "production_steps_confirmation": "approved by the owner on 2026-10-28 ('Да все все разрешаю делай неинтрузивно'); each production step runs only in its non-intrusive window (plan section 2)"
+  },
+  "tasks": [
+    {
+      "id": "H01",
+      "title": "State files and plan in the repository",
+      "stage": "H",
+      "parent": null,
+      "depends_on": ["H01.1", "H01.2", "H01.3"],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": [
+        "docs/development/remediation/**",
+        "docs/README.md",
+        "scripts/remediation/**",
+        "scripts/remediation-state.test.ts"
+      ],
+      "protected_exceptions": ["scripts/remediation/**", "docs/development/remediation/tasks.json"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: Stage H harness (plan section 3.2)"]
+    },
+    {
+      "id": "H01.1",
+      "title": "State files and tasks.schema.json with a validation test",
+      "stage": "H",
+      "parent": "H01",
+      "depends_on": [],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": [
+        "docs/development/remediation/**",
+        "docs/README.md",
+        "scripts/remediation/**",
+        "scripts/remediation-state.test.ts"
+      ],
+      "protected_exceptions": ["scripts/remediation/**", "docs/development/remediation/tasks.json"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "H01.2",
+      "title": "Seed tasks.json with every milestone and subtask",
+      "stage": "H",
+      "parent": "H01",
+      "depends_on": ["H01.1"],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": [
+        "docs/development/remediation/**",
+        "docs/README.md",
+        "scripts/remediation/**",
+        "scripts/remediation-state.test.ts"
+      ],
+      "protected_exceptions": ["scripts/remediation/**", "docs/development/remediation/tasks.json"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "H01.3",
+      "title": "Traceability check: state.ts trace",
+      "stage": "H",
+      "parent": "H01",
+      "depends_on": ["H01.2"],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": [
+        "docs/development/remediation/**",
+        "docs/README.md",
+        "scripts/remediation/**",
+        "scripts/remediation-state.test.ts"
+      ],
+      "protected_exceptions": ["scripts/remediation/**", "docs/development/remediation/tasks.json"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "H02",
+      "title": "State CLI with an enforced state machine",
+      "stage": "H",
+      "parent": null,
+      "depends_on": ["H01"],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": [
+        "scripts/remediation/**",
+        "scripts/remediation-state.test.ts",
+        "docs/development/remediation/**"
+      ],
+      "protected_exceptions": ["scripts/remediation/**", "docs/development/remediation/tasks.json"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: Stage H harness (plan section 3.3)"]
+    },
+    {
+      "id": "H03",
+      "title": "Verify-task gates 1–11",
+      "stage": "H",
+      "parent": null,
+      "depends_on": ["H02", "H03.1", "H03.2", "H03.3", "H03.4"],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": [
+        "scripts/remediation/**",
+        "scripts/remediation-*.test.ts",
+        "scripts/fixtures/remediation/**",
+        "package.json",
+        "pnpm-lock.yaml",
+        "packages/*/stryker.config.*",
+        "docs/development/remediation/**"
+      ],
+      "protected_exceptions": ["scripts/remediation/**", "docs/development/remediation/tasks.json"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["#159"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief"
+      ]
+    },
+    {
+      "id": "H03.1",
+      "title": "Gates: scope, protected paths, test integrity",
+      "stage": "H",
+      "parent": "H03",
+      "depends_on": ["H02"],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": [
+        "scripts/remediation/**",
+        "scripts/remediation-*.test.ts",
+        "scripts/fixtures/remediation/**",
+        "package.json",
+        "pnpm-lock.yaml",
+        "packages/*/stryker.config.*",
+        "docs/development/remediation/**"
+      ],
+      "protected_exceptions": ["scripts/remediation/**", "docs/development/remediation/tasks.json"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "H03.2",
+      "title": "Gates: fail-before/pass-after and flake runner",
+      "stage": "H",
+      "parent": "H03",
+      "depends_on": ["H03.1"],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": [
+        "scripts/remediation/**",
+        "scripts/remediation-*.test.ts",
+        "scripts/fixtures/remediation/**",
+        "package.json",
+        "pnpm-lock.yaml",
+        "packages/*/stryker.config.*",
+        "docs/development/remediation/**"
+      ],
+      "protected_exceptions": ["scripts/remediation/**", "docs/development/remediation/tasks.json"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "H03.3",
+      "title": "Gates: diff budget and diff coverage",
+      "stage": "H",
+      "parent": "H03",
+      "depends_on": ["H03.2"],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": [
+        "scripts/remediation/**",
+        "scripts/remediation-*.test.ts",
+        "scripts/fixtures/remediation/**",
+        "package.json",
+        "pnpm-lock.yaml",
+        "packages/*/stryker.config.*",
+        "docs/development/remediation/**"
+      ],
+      "protected_exceptions": ["scripts/remediation/**", "docs/development/remediation/tasks.json"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "H03.4",
+      "title": "Gates: mutation check and gitleaks",
+      "stage": "H",
+      "parent": "H03",
+      "depends_on": ["H03.3"],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": [
+        "scripts/remediation/**",
+        "scripts/remediation-*.test.ts",
+        "scripts/fixtures/remediation/**",
+        "package.json",
+        "pnpm-lock.yaml",
+        "packages/*/stryker.config.*",
+        "docs/development/remediation/**"
+      ],
+      "protected_exceptions": ["scripts/remediation/**", "docs/development/remediation/tasks.json"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "H04",
+      "title": "Quality ratchet",
+      "stage": "H",
+      "parent": null,
+      "depends_on": ["H01"],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": [
+        "scripts/quality/**",
+        "scripts/quality-*.test.ts",
+        ".github/workflows/ci.yml",
+        "package.json",
+        "pnpm-lock.yaml",
+        ".config/**",
+        "docs/development/ci.md"
+      ],
+      "protected_exceptions": ["scripts/quality/**", ".github/workflows/**", ".config/**"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "plan reason: quality ratchet for R10"
+      ]
+    },
+    {
+      "id": "H05",
+      "title": "Protect tests and verification from agents",
+      "stage": "H",
+      "parent": null,
+      "depends_on": ["H01"],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": [
+        ".claude/hooks/**",
+        ".claude/settings.json",
+        "scripts/remediation/**",
+        "scripts/remediation-*.test.ts",
+        "docs/development/agent-harness.md"
+      ],
+      "protected_exceptions": ["scripts/remediation/**"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "plan reason: protected paths of gate 2"
+      ]
+    },
+    {
+      "id": "H06",
+      "title": "Executor and reviewer agent definitions; executor context budget",
+      "stage": "H",
+      "parent": null,
+      "depends_on": ["H01"],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": [
+        ".claude/agents/**",
+        ".claude/CLAUDE.md",
+        "AGENTS.md",
+        "docs/development/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "plan reason: executor and reviewer roles (plan section 3.1)"
+      ]
+    },
+    {
+      "id": "H07",
+      "title": "Flake baseline and quarantine rule",
+      "stage": "H",
+      "parent": null,
+      "depends_on": ["H01"],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": ["docs/development/testing.md", "docs/development/remediation/progress.md"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["#211", "#247"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief"
+      ]
+    },
+    {
+      "id": "H08",
+      "title": "Pilot: T04, T01.1 and T14.1 through the full loop",
+      "stage": "H",
+      "parent": null,
+      "depends_on": ["H02", "H03", "H04", "H05", "H06", "H07", "T04", "T01.1", "T14.1"],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": ["docs/development/remediation/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "plan reason: pilot per task class (plan section 3.4)"
+      ]
+    },
+    {
+      "id": "T01",
+      "title": "Clan guard and clan tag protection (push 1)",
+      "stage": "B",
+      "parent": null,
+      "depends_on": ["H08", "T01.1", "T01.2", "T01.3", "T01.4", "T01.5"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "apps/workers/src/clan-guard/**",
+        "apps/workers/test/clan-guard/**",
+        "apps/workers/vitest.config.ts",
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "apps/web/src/**",
+        "packages/shared-types/src/**",
+        "packages/shared-config/src/**",
+        "packages/shared-config/test/**",
+        "packages/db/src/schema/**",
+        "packages/db/drizzle/**",
+        "infrastructure/**",
+        "docs/**"
+      ],
+      "protected_exceptions": [
+        "apps/**/test/**",
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/test/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: Decision 1 (R1)"]
+    },
+    {
+      "id": "T01.1",
+      "title": "Remove the clan-guard worker, compose service, heartbeat name and vitest project",
+      "stage": "B",
+      "parent": "T01",
+      "depends_on": ["H02", "H03", "H04", "H05", "H06", "H07"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "apps/workers/src/clan-guard/**",
+        "apps/workers/test/clan-guard/**",
+        "apps/workers/vitest.config.ts",
+        "apps/workers/package.json",
+        "infrastructure/docker/**",
+        "packages/shared-config/src/**",
+        "packages/shared-config/test/**"
+      ],
+      "protected_exceptions": [
+        "apps/**/test/**",
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/test/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["pilot subtask of H08 (removal class)"]
+    },
+    {
+      "id": "T01.2",
+      "title": "Remove the clan-guard API route and settings schema (no-DDL migration)",
+      "stage": "B",
+      "parent": "T01",
+      "depends_on": ["H08"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "packages/db/src/schema/**",
+        "packages/db/drizzle/**"
+      ],
+      "protected_exceptions": [
+        "apps/**/test/**",
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/test/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T01.3",
+      "title": "Remove clan-guard web pages, nav, icon, strings and TagProtectionCard",
+      "stage": "B",
+      "parent": "T01",
+      "depends_on": ["H08"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["apps/web/src/**"],
+      "protected_exceptions": [
+        "apps/**/test/**",
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/test/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T01.4",
+      "title": "Remove is_tag_protected from clans routes, lib and pages, and the clan_guard dispatch labels",
+      "stage": "B",
+      "parent": "T01",
+      "depends_on": ["H08"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "apps/web/src/**",
+        "packages/shared-types/src/**"
+      ],
+      "protected_exceptions": [
+        "apps/**/test/**",
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/test/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T01.5",
+      "title": "Clan-guard docs (component docs, map, workers README, shared-types API, troubleshooting, testing, environment variables)",
+      "stage": "B",
+      "parent": "T01",
+      "depends_on": ["H08"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["docs/**"],
+      "protected_exceptions": [
+        "apps/**/test/**",
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/test/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T02",
+      "title": "VIP-expiry warning and admin reminder (push 1)",
+      "stage": "B",
+      "parent": null,
+      "depends_on": ["H08", "T02.1", "T02.2", "T02.3", "T02.4"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "apps/workers/src/log-ingest/**",
+        "apps/workers/test/log-ingest/**",
+        "apps/workers/src/role-expirer/**",
+        "apps/workers/test/role-expirer/**",
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "apps/web/src/**",
+        "packages/shared-types/src/**",
+        "packages/db/src/schema/**",
+        "packages/db/drizzle/**",
+        "docs/**"
+      ],
+      "protected_exceptions": [
+        "apps/**/test/**",
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/test/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: Decision 1 (R1)"]
+    },
+    {
+      "id": "T02.1",
+      "title": "Remove log-ingest/vip-expiry and its call",
+      "stage": "B",
+      "parent": "T02",
+      "depends_on": ["H08"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["apps/workers/src/log-ingest/**", "apps/workers/test/log-ingest/**"],
+      "protected_exceptions": [
+        "apps/**/test/**",
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/test/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T02.2",
+      "title": "Remove role-expirer/reminders.ts and its wiring",
+      "stage": "B",
+      "parent": "T02",
+      "depends_on": ["T02.1"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["apps/workers/src/role-expirer/**", "apps/workers/test/role-expirer/**"],
+      "protected_exceptions": [
+        "apps/**/test/**",
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/test/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T02.3",
+      "title": "Remove the role-expiry settings route, shared type, web settings page, nav and /vips windows",
+      "stage": "B",
+      "parent": "T02",
+      "depends_on": ["T02.2"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "packages/shared-types/src/**",
+        "apps/web/src/**"
+      ],
+      "protected_exceptions": [
+        "apps/**/test/**",
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/test/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T02.4",
+      "title": "Role-expiry schema index, retention entry and docs",
+      "stage": "B",
+      "parent": "T02",
+      "depends_on": ["T02.3"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["packages/db/src/schema/**", "packages/db/drizzle/**", "docs/**"],
+      "protected_exceptions": [
+        "apps/**/test/**",
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/test/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T03",
+      "title": "In-game chat commands and the reports module (push 1)",
+      "stage": "B",
+      "parent": null,
+      "depends_on": [
+        "H08",
+        "T01",
+        "T02",
+        "T03.1",
+        "T03.2",
+        "T03.3",
+        "T03.4",
+        "T03.5",
+        "T03.6",
+        "T03.7"
+      ],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "apps/workers/src/log-ingest/**",
+        "apps/workers/test/log-ingest/**",
+        "apps/workers/src/rcon/**",
+        "apps/workers/test/rcon/**",
+        "apps/workers/src/discord-notify/**",
+        "apps/workers/test/discord-notify/**",
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "apps/web/src/**",
+        "packages/shared-types/src/**",
+        "packages/db/src/schema/**",
+        "packages/db/drizzle/**",
+        "docs/**"
+      ],
+      "protected_exceptions": [
+        "apps/**/test/**",
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/test/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["K-WRK-2"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T03.1",
+      "title": "Move sendRconCommand/RconEnqueue to a neutral module",
+      "stage": "B",
+      "parent": "T03",
+      "depends_on": ["H08", "T01", "T02"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["apps/workers/src/log-ingest/**", "apps/workers/test/log-ingest/**"],
+      "protected_exceptions": [
+        "apps/**/test/**",
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/test/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T03.2",
+      "title": "Remove command handling, parser/report.ts, report/store.ts and their wiring",
+      "stage": "B",
+      "parent": "T03",
+      "depends_on": ["T03.1"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "apps/workers/src/log-ingest/**",
+        "apps/workers/test/log-ingest/**",
+        "apps/workers/src/rcon/**",
+        "apps/workers/test/rcon/**"
+      ],
+      "protected_exceptions": [
+        "apps/**/test/**",
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/test/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T03.3",
+      "title": "Remove chat_command_invocations and the chat_commands_enabled/rules_text fields across schema, shared types, API, catalog, settings page and player profile",
+      "stage": "B",
+      "parent": "T03",
+      "depends_on": ["T03.2"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "packages/db/src/schema/**",
+        "packages/db/drizzle/**",
+        "packages/shared-types/src/**",
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "apps/web/src/**"
+      ],
+      "protected_exceptions": [
+        "apps/**/test/**",
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/test/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T03.4",
+      "title": "Remove reports routes and libs, roster report fields and the report_id link",
+      "stage": "B",
+      "parent": "T03",
+      "depends_on": ["T03.3"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["apps/api/src/**", "apps/api/test/**"],
+      "protected_exceptions": [
+        "apps/**/test/**",
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/test/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T03.5",
+      "title": "Remove web reports pages, roster counters and PlayerActionCard parts",
+      "stage": "B",
+      "parent": "T03",
+      "depends_on": ["T03.4"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["apps/web/src/**"],
+      "protected_exceptions": [
+        "apps/**/test/**",
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/test/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T03.6",
+      "title": "Remove the player_report event: shared types, live bus (both sides), Discord schema, template, mapping and web events",
+      "stage": "B",
+      "parent": "T03",
+      "depends_on": ["T03.5"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "packages/shared-types/src/**",
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "apps/workers/src/discord-notify/**",
+        "apps/workers/test/discord-notify/**",
+        "apps/web/src/**"
+      ],
+      "protected_exceptions": [
+        "apps/**/test/**",
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/test/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T03.7",
+      "title": "Chat commands and reports docs",
+      "stage": "B",
+      "parent": "T03",
+      "depends_on": ["T03.6"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["docs/**"],
+      "protected_exceptions": [
+        "apps/**/test/**",
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/test/**"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T04",
+      "title": "Cron day-matcher (#308)",
+      "stage": "B",
+      "parent": null,
+      "depends_on": ["H02", "H03", "H04", "H05", "H06", "H07"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "packages/shared-config/src/cron5*.ts",
+        "packages/shared-config/test/**",
+        "apps/workers/src/scheduler/**",
+        "apps/workers/test/scheduler/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["#308", "K-PKG-1"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "pilot subtask of H08 (bug-fix class); allowed_paths: the planner resolves where cron5.ts lives"
+      ]
+    },
+    {
+      "id": "T05",
+      "title": "Drop removed tables and columns (push 2)",
+      "stage": "B",
+      "parent": null,
+      "depends_on": ["T01", "T02", "T03", "T06", "T10", "T07", "T08", "T09", "T11"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**",
+        "docs/operations/**",
+        "docs/development/remediation/progress.md"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "plan reason: push 2 of Decision 1 removals; depends on T01–T03 promoted and one later stage (C) deployed"
+      ]
+    },
+    {
+      "id": "T06",
+      "title": "Server delete without a transaction across bridge IO",
+      "stage": "C",
+      "parent": null,
+      "depends_on": ["T01", "T02", "T03", "T04", "T06.4"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "packages/db/src/schema/**",
+        "packages/db/drizzle/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-API-5c"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T06.4",
+      "title": "Server config write without a transaction or advisory lock across bridge IO",
+      "stage": "C",
+      "parent": "T06",
+      "depends_on": ["T01", "T02", "T03", "T04"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["apps/api/src/lib/server-configs/**", "apps/api/test/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-API-5d"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T10",
+      "title": "Moderation permissions use mod:* keys everywhere (#292)",
+      "stage": "C",
+      "parent": null,
+      "depends_on": ["T01", "T02", "T03", "T04"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": ["apps/api/src/**", "apps/api/test/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["K-API-9", "#292"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T07",
+      "title": "Durable log cursor for container servers; gap detection for the SSH tail",
+      "stage": "C",
+      "parent": null,
+      "depends_on": ["T01", "T02", "T03", "T04"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "apps/bridge/**",
+        "packages/bridge-client/src/**",
+        "packages/shared-config/src/bridge-methods.ts",
+        "apps/workers/src/log-ingest/**",
+        "apps/workers/test/log-ingest/**",
+        "packages/db/src/schema/**",
+        "packages/db/drizzle/**",
+        "docs/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WRK-3"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["bridge deploy by hand; P3a: no production action"]
+    },
+    {
+      "id": "T08",
+      "title": "Bridge runs only root-owned scripts",
+      "stage": "C",
+      "parent": null,
+      "depends_on": ["T01", "T02", "T03", "T04", "T08.1", "T08.2", "T08.3", "T08.4"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/bridge/**",
+        "infrastructure/**",
+        "scripts/*.test.ts",
+        "docs/architecture/security.md",
+        "docs/development/remediation/progress.md"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-BR-2"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T08.1",
+      "title": "Design check: what the backup service reads from the checkout (written to progress.md)",
+      "stage": "C",
+      "parent": "T08",
+      "depends_on": ["T01", "T02", "T03", "T04"],
+      "risk": "high",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": ["docs/development/remediation/progress.md"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T08.2",
+      "title": "Installer copies bridge scripts and compose files to /usr/local/lib/panel-host-bridge/",
+      "stage": "C",
+      "parent": "T08",
+      "depends_on": ["T08.1"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": ["infrastructure/**", "scripts/*.test.ts"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T08.3",
+      "title": "Bridge ownership checks with fsx",
+      "stage": "C",
+      "parent": "T08",
+      "depends_on": ["T08.2"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": ["apps/bridge/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T08.4",
+      "title": "Root-owned scripts boundary docs",
+      "stage": "C",
+      "parent": "T08",
+      "depends_on": ["T08.3"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": ["docs/architecture/security.md", "docs/components/bridge/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T09",
+      "title": "One bridge socket per role",
+      "stage": "C",
+      "parent": null,
+      "depends_on": ["T01", "T02", "T03", "T04"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/bridge/**",
+        "packages/bridge-client/src/**",
+        "packages/shared-config/src/bridge-methods.ts",
+        "infrastructure/**",
+        "scripts/*.test.ts",
+        "docs/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-BR-1", "A-BR-9"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T11",
+      "title": "Production install = stand (closes #152)",
+      "stage": "C",
+      "parent": null,
+      "depends_on": ["T01", "T02", "T03", "T04", "T11.5"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": ["infrastructure/**", "scripts/*.test.ts", "docs/operations/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-BR-7a", "A-BR-10b", "#152"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T11.5",
+      "title": "Services read secrets from mounted files; install bind mounts and stand volumes converge",
+      "stage": "C",
+      "parent": "T11",
+      "depends_on": ["T01", "T02", "T03", "T04"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "infrastructure/**",
+        "packages/worker-kit/src/**",
+        "packages/worker-kit/test/**",
+        "apps/api/src/**",
+        "docs/operations/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-BR-7b"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T12",
+      "title": "One RCON package, one client, one outcome contract (#182)",
+      "stage": "D",
+      "parent": null,
+      "depends_on": [
+        "T06",
+        "T10",
+        "T07",
+        "T08",
+        "T09",
+        "T11",
+        "T12.1",
+        "T12.2",
+        "T12.3",
+        "T12.4",
+        "T12.5",
+        "T12.6"
+      ],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "packages/rcon/**",
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "apps/workers/src/rcon/**",
+        "apps/workers/test/rcon/**",
+        "apps/workers/src/**",
+        "pnpm-lock.yaml",
+        "docs/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-API-6", "A-WRK-7", "K-API-1", "K-PKG-6", "#182", "#185", "#194"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T12.1",
+      "title": "Characterization tests of stop, config reload, broadcast and kick outcomes",
+      "stage": "D",
+      "parent": "T12",
+      "depends_on": ["T06", "T10", "T07", "T08", "T09", "T11"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": ["apps/api/test/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T12.2",
+      "title": "Extract packages/rcon (codec and client)",
+      "stage": "D",
+      "parent": "T12",
+      "depends_on": ["T12.1"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "packages/rcon/**",
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "apps/workers/src/rcon/**",
+        "apps/workers/test/rcon/**",
+        "pnpm-lock.yaml"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T12.3",
+      "title": "sendRcon() with the replied/rejected/not_sent/indeterminate/paused outcome contract",
+      "stage": "D",
+      "parent": "T12",
+      "depends_on": ["T12.2"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": ["packages/rcon/**", "apps/api/src/**", "apps/api/test/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T12.4",
+      "title": "sendRcon() callers in stop.ts and server-configs/write.ts",
+      "stage": "D",
+      "parent": "T12",
+      "depends_on": ["T12.3"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": ["apps/api/src/**", "apps/api/test/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T12.5",
+      "title": "Remaining API callers of sendRcon()",
+      "stage": "D",
+      "parent": "T12",
+      "depends_on": ["T12.4"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": ["apps/api/src/**", "apps/api/test/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T12.6",
+      "title": "Worker producers always set the deadline",
+      "stage": "D",
+      "parent": "T12",
+      "depends_on": ["T12.5"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": ["apps/workers/src/**", "apps/workers/test/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T13",
+      "title": "Events outbox, one publisher, envelope builder, typed live publish",
+      "stage": "D",
+      "parent": null,
+      "depends_on": ["T06", "T10", "T07", "T08", "T09", "T11"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**",
+        "packages/shared-types/src/**",
+        "packages/worker-kit/src/**",
+        "packages/worker-kit/test/**",
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "apps/workers/src/**",
+        "apps/workers/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-API-5a", "A-WRK-4", "A-WRK-5b", "K-WRK-5"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T14",
+      "title": "Audit in the same transaction; one audit helper",
+      "stage": "D",
+      "parent": null,
+      "depends_on": ["T06", "T10", "T07", "T08", "T09", "T11", "T14.1", "T14.4"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-API-5b", "A-API-7a", "K-API-3", "K-PKG-3"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["T14.1 runs early as the H08 pilot; T14 continues from T14.2"]
+    },
+    {
+      "id": "T14.1",
+      "title": "Fold lib/audit.ts into the @squad/db audit append (pilot)",
+      "stage": "D",
+      "parent": "T14",
+      "depends_on": ["H02", "H03", "H04", "H05", "H06", "H07"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "packages/db/src/**",
+        "packages/db/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["pilot subtask of H08 (refactor class)"]
+    },
+    {
+      "id": "T14.4",
+      "title": "Audit chain advisory lock is no longer a global serialization point",
+      "stage": "D",
+      "parent": "T14",
+      "depends_on": ["T06", "T10", "T07", "T08", "T09", "T11"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**",
+        "apps/api/src/**",
+        "apps/api/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-DB-10"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "id taken from findings.md (A-DB-10); plan section 6 names only the lock-wait measurement under T14",
+        "defined in plan section 6, T14"
+      ]
+    },
+    {
+      "id": "T15",
+      "title": "Stream observability and DLQ replay",
+      "stage": "D",
+      "parent": null,
+      "depends_on": ["T06", "T10", "T07", "T08", "T09", "T11", "T15.4", "T15.5"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "packages/worker-kit/src/**",
+        "packages/worker-kit/test/**",
+        "apps/workers/src/**",
+        "apps/workers/test/**",
+        "scripts/**",
+        "infrastructure/**",
+        "docs/operations/monitoring.md"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WRK-6b", "A-WRK-6c"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T15.4",
+      "title": "Claim-before-send delivery ledger for non-idempotent consumers",
+      "stage": "D",
+      "parent": "T15",
+      "depends_on": ["T06", "T10", "T07", "T08", "T09", "T11"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "packages/worker-kit/src/**",
+        "packages/worker-kit/test/**",
+        "apps/workers/src/**",
+        "apps/workers/test/**",
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WRK-6a"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T15.5",
+      "title": "Detect trimming of unread stream entries; size stream caps from measured rates",
+      "stage": "D",
+      "parent": "T15",
+      "depends_on": ["T06", "T10", "T07", "T08", "T09", "T11"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "packages/worker-kit/src/**",
+        "packages/worker-kit/test/**",
+        "infrastructure/**",
+        "docs/operations/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WRK-6d"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T16",
+      "title": "One stream-consumer loop owning its connection",
+      "stage": "D",
+      "parent": null,
+      "depends_on": ["T06", "T10", "T07", "T08", "T09", "T11"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "packages/worker-kit/src/**",
+        "packages/worker-kit/test/**",
+        "apps/workers/src/rcon/**",
+        "apps/workers/test/rcon/**",
+        "apps/workers/src/config-sync/**",
+        "apps/workers/test/config-sync/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WRK-1c", "A-WRK-10", "A-X-7", "K-WRK-3", "K-WRK-6", "K-WRK-8"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T17",
+      "title": "Durable lifecycle jobs and singleton loops",
+      "stage": "D",
+      "parent": null,
+      "depends_on": ["T06", "T10", "T07", "T08", "T09", "T11"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "apps/workers/src/lifecycle/**",
+        "apps/workers/test/lifecycle/**",
+        "apps/workers/vitest.config.ts",
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**",
+        "packages/worker-kit/src/**",
+        "packages/worker-kit/test/**",
+        "infrastructure/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-API-3", "A-API-4", "A-WRK-1d", "A-WRK-8a"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T18",
+      "title": "One identity resolver; table owners",
+      "stage": "E",
+      "parent": null,
+      "depends_on": ["T12", "T13", "T14", "T15", "T16", "T17"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**",
+        "apps/workers/src/**",
+        "apps/workers/test/**",
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "docs/architecture/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WRK-9", "A-DB-1", "A-DB-5b", "A-X-7", "K-WRK-4"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time",
+        "P4: a known EOS id with a different Steam id is overwritten with a conflict diag event"
+      ]
+    },
+    {
+      "id": "T19",
+      "title": "Single definitions; dossier simplification",
+      "stage": "E",
+      "parent": null,
+      "depends_on": ["T12", "T13", "T14", "T15", "T16", "T17"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**",
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "apps/workers/src/**",
+        "apps/workers/test/**",
+        "packages/shared-config/src/**",
+        "packages/shared-config/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-API-7b", "A-API-7d", "A-WRK-8d", "A-DB-3a", "A-DB-5b", "K-PKG-2"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T20",
+      "title": "Rebuildable derived data",
+      "stage": "E",
+      "parent": null,
+      "depends_on": ["T12", "T13", "T14", "T15", "T16", "T17", "T20.4"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**",
+        "apps/workers/src/**",
+        "apps/workers/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WRK-8b", "A-DB-2", "A-X-7"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T20.4",
+      "title": "One source of truth per combat fact (combat_events row; events envelope carries the reference)",
+      "stage": "E",
+      "parent": "T20",
+      "depends_on": ["T12", "T13", "T14", "T15", "T16", "T17"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**",
+        "apps/workers/src/**",
+        "apps/workers/test/**",
+        "apps/api/src/**",
+        "apps/api/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-DB-3b"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T21",
+      "title": "events append-only",
+      "stage": "E",
+      "parent": null,
+      "depends_on": ["T12", "T13", "T14", "T15", "T16", "T17", "T21.3"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**",
+        "apps/workers/src/**",
+        "apps/workers/test/**",
+        "docs/operations/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-DB-4a"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T21.3",
+      "title": "events.server_id referential integrity matches schema and docs",
+      "stage": "E",
+      "parent": "T21",
+      "depends_on": ["T12", "T13", "T14", "T15", "T16", "T17"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**",
+        "docs/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-DB-4b"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T22",
+      "title": "Ban-state projection",
+      "stage": "E",
+      "parent": null,
+      "depends_on": ["T12", "T13", "T14", "T15", "T16", "T17"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**",
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "apps/workers/src/**",
+        "apps/workers/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-DB-6"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T23",
+      "title": "Reference data loader (#260, #289)",
+      "stage": "E",
+      "parent": null,
+      "depends_on": ["T12", "T13", "T14", "T15", "T16", "T17"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**",
+        "scripts/**",
+        "docs/operations/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-DB-9", "#260", "#289"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T23b",
+      "title": "Retention, partitions and indexes (A-DB-7, P7)",
+      "stage": "E",
+      "parent": null,
+      "depends_on": ["T12", "T13", "T14", "T15", "T16", "T17"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**",
+        "apps/workers/src/event-partition/**",
+        "apps/workers/test/event-partition/**",
+        "docs/operations/data-retention.md",
+        "docs/development/remediation/progress.md"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-DB-7a", "A-DB-7b", "A-DB-7c"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P7: combat_events, chat_messages, player_sessions kept forever; drop only measured-unused indexes"
+      ]
+    },
+    {
+      "id": "T23c",
+      "title": "Schema hygiene (A-DB-8a–c)",
+      "stage": "E",
+      "parent": null,
+      "depends_on": ["T12", "T13", "T14", "T15", "T16", "T17"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**",
+        "packages/shared-config/src/**",
+        "packages/shared-config/test/**",
+        "packages/shared-types/src/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-DB-8a", "A-DB-8b", "A-DB-8c"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T23d",
+      "title": "Split players and the role model (A-DB-8d)",
+      "stage": "E",
+      "parent": null,
+      "depends_on": ["T12", "T13", "T14", "T15", "T16", "T17"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**",
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "apps/workers/src/**",
+        "apps/workers/test/**",
+        "apps/web/src/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-DB-8d"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T24",
+      "title": "Total event payload schemas",
+      "stage": "F",
+      "parent": null,
+      "depends_on": ["T18", "T19", "T20", "T21", "T22", "T23", "T23b", "T23c", "T23d"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "packages/shared-types/src/**",
+        "packages/shared-types/test/**",
+        "packages/worker-kit/src/**",
+        "packages/worker-kit/test/**",
+        "apps/workers/src/**",
+        "apps/workers/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WRK-5a"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief"
+      ]
+    },
+    {
+      "id": "T25",
+      "title": "One reader per RCON cache; one UUID regex",
+      "stage": "F",
+      "parent": null,
+      "depends_on": ["T18", "T19", "T20", "T21", "T22", "T23", "T23b", "T23c", "T23d"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "apps/workers/src/**",
+        "apps/workers/test/**",
+        "packages/shared-config/src/**",
+        "packages/shared-config/test/**",
+        "packages/shared-types/src/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["K-API-2", "A-X-8"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief"
+      ]
+    },
+    {
+      "id": "T26",
+      "title": "Package split",
+      "stage": "F",
+      "parent": null,
+      "depends_on": ["T18", "T19", "T20", "T21", "T22", "T23", "T23b", "T23c", "T23d"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "packages/**",
+        "apps/*/package.json",
+        "apps/**/test/**",
+        "pnpm-lock.yaml",
+        "docs/**"
+      ],
+      "protected_exceptions": ["apps/**/test/**", "packages/**/test/**"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-DB-5a", "A-BR-4", "A-X-4", "K-PKG-5", "K-PKG-7"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "test helper imports move to @squad/db/testing"
+      ]
+    },
+    {
+      "id": "T27",
+      "title": "Bridge payload contract",
+      "stage": "F",
+      "parent": null,
+      "depends_on": ["T18", "T19", "T20", "T21", "T22", "T23", "T23b", "T23c", "T23d"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/bridge/**",
+        "packages/bridge-client/src/**",
+        "packages/shared-config/src/bridge-methods.ts",
+        "packages/bridge-protocol/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-BR-3", "K-PKG-10"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "bridge change is an escalation trigger"
+      ]
+    },
+    {
+      "id": "T28",
+      "title": "API response schemas for every route (#306)",
+      "stage": "F",
+      "parent": null,
+      "depends_on": ["T18", "T19", "T20", "T21", "T22", "T23", "T23b", "T23c", "T23d"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "packages/shared-types/src/**",
+        "apps/web/src/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-API-8", "A-WEB-1", "A-X-10", "#306"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief"
+      ]
+    },
+    {
+      "id": "T29",
+      "title": "API handlers",
+      "stage": "G",
+      "parent": null,
+      "depends_on": ["T24", "T25", "T26", "T27", "T28", "T29.9"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "packages/shared-config/src/**",
+        "packages/shared-config/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [
+        "K-API-4",
+        "K-API-5",
+        "K-API-6",
+        "K-API-7",
+        "K-API-8",
+        "K-API-10",
+        "K-API-11",
+        "K-CC",
+        "#303"
+      ],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "RBAC change is an escalation trigger"
+      ]
+    },
+    {
+      "id": "T29.9",
+      "title": "One 403 body shape with required (#303)",
+      "stage": "G",
+      "parent": "T29",
+      "depends_on": ["T24", "T25", "T26", "T27", "T28"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": ["apps/api/src/**", "apps/api/test/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["K-API-13", "#303"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T30",
+      "title": "API domain layer (#299, #302)",
+      "stage": "G",
+      "parent": null,
+      "depends_on": ["T24", "T25", "T26", "T27", "T28"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["apps/api/src/**", "apps/api/test/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [
+        "A-API-1",
+        "A-API-2",
+        "A-X-3",
+        "A-X-5",
+        "A-X-7",
+        "K-API-12",
+        "K-CC",
+        "#299",
+        "#302"
+      ],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief"
+      ]
+    },
+    {
+      "id": "T31",
+      "title": "Workers",
+      "stage": "G",
+      "parent": null,
+      "depends_on": ["T24", "T25", "T26", "T27", "T28", "T31.7", "T31.8"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/workers/**",
+        "packages/worker-kit/src/**",
+        "packages/worker-kit/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [
+        "A-WRK-8c",
+        "A-WRK-10",
+        "A-X-7",
+        "K-WRK-1",
+        "K-WRK-2",
+        "K-WRK-7",
+        "K-WRK-9",
+        "K-WRK-10",
+        "K-WRK-11",
+        "K-CC"
+      ],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T31.7",
+      "title": "log-ingest side effects through a bounded per-server queue; enforcement and alerts as stream consumers",
+      "stage": "G",
+      "parent": "T31",
+      "depends_on": ["T24", "T25", "T26", "T27", "T28"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/workers/src/log-ingest/**",
+        "apps/workers/test/log-ingest/**",
+        "packages/worker-kit/src/**",
+        "packages/worker-kit/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WRK-1a"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T31.8",
+      "title": "A dead or stalled tail makes the worker heartbeat report degraded",
+      "stage": "G",
+      "parent": "T31",
+      "depends_on": ["T24", "T25", "T26", "T27", "T28"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/workers/src/log-ingest/**",
+        "apps/workers/test/log-ingest/**",
+        "packages/worker-kit/src/**",
+        "packages/worker-kit/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WRK-1b"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T32",
+      "title": "Packages and bridge",
+      "stage": "G",
+      "parent": null,
+      "depends_on": ["T24", "T25", "T26", "T27", "T28"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": ["packages/**", "apps/bridge/**", "apps/api/src/**", "apps/api/test/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [
+        "A-API-7c",
+        "A-BR-6",
+        "K-PKG-4",
+        "K-PKG-8",
+        "K-PKG-9",
+        "K-PKG-10",
+        "K-PKG-11",
+        "K-PKG-12",
+        "K-CC"
+      ],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "bridge change is an escalation trigger"
+      ]
+    },
+    {
+      "id": "T33",
+      "title": "Dead code and cycles to zero; test conventions (#301)",
+      "stage": "G",
+      "parent": null,
+      "depends_on": ["T24", "T25", "T26", "T27", "T28", "T33.5"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["apps/**", "packages/**", ".config/**", "docs/development/testing.md"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [
+        "A-API-2",
+        "A-X-2",
+        "A-X-5",
+        "A-X-6",
+        "K-PKG-5",
+        "K-PKG-13",
+        "K-KNIP",
+        "K-CC",
+        "#301"
+      ],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief"
+      ]
+    },
+    {
+      "id": "T33.5",
+      "title": "One shared waitFor helper; one integration-test naming convention in testing.md",
+      "stage": "G",
+      "parent": "T33",
+      "depends_on": ["T24", "T25", "T26", "T27", "T28"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "apps/**/test/**",
+        "packages/**/test/**",
+        "packages/test-utils/**",
+        "docs/development/testing.md"
+      ],
+      "protected_exceptions": ["apps/**/test/**", "packages/**/test/**"],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-X-9"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T29.6",
+      "title": "Drop the dead launch-settings columns (push 2 of T29)",
+      "stage": "G",
+      "parent": "T29",
+      "depends_on": ["T29", "T30", "T31", "T32", "T33"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["packages/db/src/**", "packages/db/drizzle/**", "packages/db/test/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: push 2 of T29 at the next stage; T29 does not wait for it"]
+    },
+    {
+      "id": "T34",
+      "title": "Shared polled resources (#304)",
+      "stage": "W",
+      "parent": null,
+      "depends_on": ["T29", "T30", "T31", "T32", "T33", "T34.6", "T34.7"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["apps/web/src/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WEB-2", "A-WEB-6b", "A-WEB-7", "A-WEB-9", "#304"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief"
+      ]
+    },
+    {
+      "id": "T34.6",
+      "title": "One error-presentation helper replaces the three idioms and the ad-hoc 403 branches",
+      "stage": "W",
+      "parent": "T34",
+      "depends_on": ["T29", "T30", "T31", "T32", "T33"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["apps/web/src/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WEB-6a"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T34.7",
+      "title": "Every loader aborts its previous request",
+      "stage": "W",
+      "parent": "T34",
+      "depends_on": ["T29", "T30", "T31", "T32", "T33"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["apps/web/src/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WEB-6c"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T35",
+      "title": "Typed permissions (#307)",
+      "stage": "W",
+      "parent": null,
+      "depends_on": ["T29", "T30", "T31", "T32", "T33"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "apps/web/src/**",
+        "packages/shared-config/src/**",
+        "packages/shared-config/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WEB-5", "#307"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief"
+      ]
+    },
+    {
+      "id": "T36",
+      "title": "Components under 600 lines; one copy of every widget and formatter (#300, #305)",
+      "stage": "W",
+      "parent": null,
+      "depends_on": ["T29", "T30", "T31", "T32", "T33"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["apps/web/src/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WEB-3", "A-WEB-9", "A-X-10", "#300", "#305"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief"
+      ]
+    },
+    {
+      "id": "T37",
+      "title": "Server-rendered first payload where measured useful",
+      "stage": "W",
+      "parent": null,
+      "depends_on": ["T29", "T30", "T31", "T32", "T33"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["apps/web/src/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WEB-4"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief"
+      ]
+    },
+    {
+      "id": "T38",
+      "title": "Health and tracing",
+      "stage": "O",
+      "parent": null,
+      "depends_on": ["T34", "T35", "T36", "T37", "T38.4"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "infrastructure/**",
+        "apps/bridge/**",
+        "packages/bridge-client/src/**",
+        "packages/shared-config/src/bridge-methods.ts",
+        "packages/worker-kit/src/**",
+        "packages/worker-kit/test/**",
+        "packages/shared-types/src/**",
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "scripts/*.test.ts"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-BR-8a"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief"
+      ]
+    },
+    {
+      "id": "T38.4",
+      "title": "Bridge logs reach the panel log sink without a journal mount",
+      "stage": "O",
+      "parent": "T38",
+      "depends_on": ["T34", "T35", "T36", "T37"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "infrastructure/**",
+        "apps/bridge/**",
+        "apps/workers/src/**",
+        "apps/workers/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-BR-8b"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T39",
+      "title": "Ops convergence",
+      "stage": "O",
+      "parent": null,
+      "depends_on": ["T34", "T35", "T36", "T37", "T39.4", "T39.5", "T39.6"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["infrastructure/**", "scripts/**", "docs/operations/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-BR-7d"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief"
+      ]
+    },
+    {
+      "id": "T39.4",
+      "title": "systemd and journalctl only in the image that needs them",
+      "stage": "O",
+      "parent": "T39",
+      "depends_on": ["T34", "T35", "T36", "T37"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["infrastructure/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-BR-7c"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T39.5",
+      "title": "High-churn streams (panel:logs, diag:queue) on a separate Redis instance",
+      "stage": "O",
+      "parent": "T39",
+      "depends_on": ["T34", "T35", "T36", "T37"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "infrastructure/**",
+        "packages/worker-kit/src/**",
+        "packages/worker-kit/test/**",
+        "packages/diag/**",
+        "apps/workers/src/**",
+        "apps/workers/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WRK-6e"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T39.6",
+      "title": "worker-rcon leaves the host network; game containers cannot reach Postgres",
+      "stage": "O",
+      "parent": "T39",
+      "depends_on": ["T34", "T35", "T36", "T37"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "infrastructure/**",
+        "apps/workers/src/rcon/**",
+        "apps/workers/test/rcon/**",
+        "scripts/*.test.ts"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-BR-10a"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": []
+    },
+    {
+      "id": "T40",
+      "title": "Architecture docs match the code",
+      "stage": "O",
+      "parent": null,
+      "depends_on": ["T34", "T35", "T36", "T37"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["docs/**", "apps/web/README.md", "scripts/*.test.ts"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-API-9", "A-WEB-7", "A-WEB-10", "A-BR-8c", "A-X-1", "A-X-10"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief"
+      ]
+    },
+    {
+      "id": "T41",
+      "title": "SquadJS sidecar design note",
+      "stage": "S",
+      "parent": null,
+      "depends_on": ["T38", "T39", "T40"],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": ["docs/architecture/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "plan reason: Decision 3; design step"
+      ]
+    },
+    {
+      "id": "T42",
+      "title": "Event parity in the fork",
+      "stage": "S",
+      "parent": null,
+      "depends_on": ["T41"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "infrastructure/docker/rnsquadjs/**",
+        "apps/workers/src/log-ingest/**",
+        "apps/workers/test/log-ingest/**",
+        "packages/shared-types/src/**",
+        "docs/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WRK-2"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "fork repository deadline-squad/deadline-rnsquadjs is outside this repository"
+      ]
+    },
+    {
+      "id": "T43",
+      "title": "Shadow and diff",
+      "stage": "S",
+      "parent": null,
+      "depends_on": ["T42"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "infrastructure/docker/rnsquadjs/**",
+        "apps/workers/src/log-ingest/**",
+        "apps/workers/test/log-ingest/**",
+        "packages/shared-types/src/**",
+        "docs/**",
+        "apps/workers/src/**",
+        "apps/workers/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "plan reason: Decision 3; P3c production shadow on squad1"
+      ]
+    },
+    {
+      "id": "T44",
+      "title": "Standby and failover",
+      "stage": "S",
+      "parent": null,
+      "depends_on": ["T43"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "infrastructure/docker/rnsquadjs/**",
+        "apps/workers/src/log-ingest/**",
+        "apps/workers/test/log-ingest/**",
+        "packages/shared-types/src/**",
+        "docs/**",
+        "apps/workers/src/**",
+        "apps/workers/test/**",
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "apps/web/src/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WRK-2"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief"
+      ]
+    },
+    {
+      "id": "T45",
+      "title": "Primary switch",
+      "stage": "S",
+      "parent": null,
+      "depends_on": ["T44"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "infrastructure/docker/rnsquadjs/**",
+        "apps/workers/src/log-ingest/**",
+        "apps/workers/test/log-ingest/**",
+        "packages/shared-types/src/**",
+        "docs/**",
+        "apps/workers/src/**",
+        "apps/workers/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WRK-2"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time",
+        "P3c"
+      ]
+    },
+    {
+      "id": "T46",
+      "title": "Restarts controlled in the panel, executed by SquadJS",
+      "stage": "S",
+      "parent": null,
+      "depends_on": ["T44"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "infrastructure/docker/rnsquadjs/**",
+        "apps/workers/src/log-ingest/**",
+        "apps/workers/test/log-ingest/**",
+        "packages/shared-types/src/**",
+        "docs/**",
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "apps/web/src/**",
+        "apps/workers/src/**",
+        "apps/workers/test/**",
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "plan reason: Decision 2; P3b after 7 days without a miss on squad1"
+      ]
+    },
+    {
+      "id": "T47",
+      "title": "Bot game link to SquadJS",
+      "stage": "S",
+      "parent": null,
+      "depends_on": ["T42"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": ["infrastructure/docker/rnsquadjs/**", "docs/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "plan reason: P3d and P5; bot repository is outside this repository"
+      ]
+    },
+    {
+      "id": "T48",
+      "title": "Sidecar runbook and monitoring",
+      "stage": "S",
+      "parent": null,
+      "depends_on": ["T45", "T46", "T47"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["docs/**", "infrastructure/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "plan reason: Stage S operations"
+      ]
+    },
+    {
+      "id": "T49",
+      "title": "#280: production server into a panel container",
+      "stage": "P",
+      "parent": null,
+      "depends_on": ["T08", "T09", "T11", "T48"],
+      "risk": "high",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": ["infrastructure/**", "apps/api/src/**", "apps/api/test/**", "docs/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-BR-5", "#175", "#280"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "P3e: first 0-player window; rollback drill on Training first"
+      ]
+    },
+    {
+      "id": "Y1",
+      "title": "Backlog: data correctness",
+      "stage": "Y",
+      "parent": null,
+      "depends_on": ["H08", "T23"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["apps/**", "packages/**", "scripts/**", "docs/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [
+        "#171",
+        "#181",
+        "#184",
+        "#193",
+        "#195",
+        "#186",
+        "#224",
+        "#203",
+        "#189",
+        "#241",
+        "#297"
+      ],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "#260/#289 if T23 did not close them"
+      ]
+    },
+    {
+      "id": "Y2",
+      "title": "Backlog: live captures on Training",
+      "stage": "Y",
+      "parent": null,
+      "depends_on": ["H08"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["apps/**", "packages/**", "scripts/fixtures/**", "docs/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [
+        "#223",
+        "#230",
+        "#234",
+        "#240",
+        "#245",
+        "#279",
+        "#284",
+        "#285",
+        "#287",
+        "#290",
+        "#231",
+        "#274"
+      ],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief"
+      ]
+    },
+    {
+      "id": "Y3",
+      "title": "Backlog: stand data repairs",
+      "stage": "Y",
+      "parent": null,
+      "depends_on": ["H08"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": ["scripts/**", "packages/db/src/**", "docs/operations/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["#275", "#276", "#277", "#286", "#291"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "stand DB dump first; dry run on the dump"
+      ]
+    },
+    {
+      "id": "Y4",
+      "title": "Backlog: production read-only and host actions (P8)",
+      "stage": "Y",
+      "parent": null,
+      "depends_on": ["H08"],
+      "risk": "high",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": ["docs/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["#176", "#225", "#232", "#237", "#278"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
+        "production actions run only from the orchestrator (plan section 3.6)"
+      ]
+    },
+    {
+      "id": "Y5",
+      "title": "Backlog: tooling and CI",
+      "stage": "Y",
+      "parent": null,
+      "depends_on": ["H08"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "low"
+      },
+      "allowed_paths": [
+        "scripts/**",
+        "apps/**",
+        "packages/**",
+        ".config/**",
+        "lefthook.yml",
+        "docs/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["#150", "#151", "#211", "#247", "#243", "#244", "#293", "#159", "#157"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief"
+      ]
+    },
+    {
+      "id": "Z0",
+      "title": "Traceability: every finding closed by a done task; every baseline issue closed",
+      "stage": "Z",
+      "parent": null,
+      "depends_on": ["Y1", "Y2", "Y3", "Y4", "Y5", "T05", "T29.6"],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": ["docs/development/remediation/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["#157", "A-WEB-8"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["A-WEB-8 is \"not doing\" (Decision 7): Z0 records it as closed by decision"]
+    },
+    {
+      "id": "Z1",
+      "title": "Quality ratchet meets R10; pnpm test:cov meets R17",
+      "stage": "Z",
+      "parent": null,
+      "depends_on": ["Z0"],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": ["docs/development/remediation/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: R10, R17"]
+    },
+    {
+      "id": "Z2",
+      "title": "Discovery queue empty; every issue opened during the run closed",
+      "stage": "Z",
+      "parent": null,
+      "depends_on": ["Z1"],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": ["docs/development/remediation/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: section 7.2"]
+    },
+    {
+      "id": "Z3",
+      "title": "Independent final review of git diff 33d6699c6..origin/master per stage",
+      "stage": "Z",
+      "parent": null,
+      "depends_on": ["Z2"],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": ["docs/development/remediation/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: section 7.2"]
+    },
+    {
+      "id": "Z4",
+      "title": "Final report.md with the section 0 table filled from evidence",
+      "stage": "Z",
+      "parent": null,
+      "depends_on": ["Z3"],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": ["docs/development/remediation/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: section 0"]
+    },
+    {
+      "id": "Z5",
+      "title": "Final promotion green, verify-done.sh --wait exit 0, verify-prod.sh recorded",
+      "stage": "Z",
+      "parent": null,
+      "depends_on": ["Z4"],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "max"
+      },
+      "allowed_paths": ["docs/development/remediation/**"],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: R15"]
+    }
+  ],
+  "discoveries": []
+}
