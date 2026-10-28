@@ -13,6 +13,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import { GENERATED_FILES } from '../../quality/collect.ts';
 import {
   type CommandLog,
@@ -30,7 +31,8 @@ const SOURCE = /^(.+?)\/src\/.+\.(?:[cm]?[jt]sx?)$/;
 const TYPE_ONLY = /(\.d\.ts|(^|\/)types\.ts)$/;
 /**
  * Output of a Vitest run whose tests all passed, with no unhandled error, that failed only on
- * coverage thresholds.
+ * coverage thresholds, matched on the output stripped of colour codes (the CI runners get a
+ * coloured summary; agent shells, where Vitest detects `AI_AGENT`, get plain text).
  */
 const THRESHOLD_ONLY_FAILURE =
   /^(?![\s\S]*\b\d+ failed\b)(?![\s\S]*\bErrors\s+\d+ errors?\b)(?=[\s\S]*Test Files\s+\d+ passed)[\s\S]*ERROR: Coverage for \w+ \([\d.]+%\) does not meet/;
@@ -126,7 +128,10 @@ function vitestGaps(
     // (`'src/log-ingest/**': {…}`) still fail the run. That failure judges whole files, not the
     // diff, so only a failed test or a missing report counts.
     const testsFailed =
-      result.status !== 0 && !(result.status === 1 && THRESHOLD_ONLY_FAILURE.test(result.output));
+      result.status !== 0 &&
+      !(
+        result.status === 1 && THRESHOLD_ONLY_FAILURE.test(stripVTControlCharacters(result.output))
+      );
     if (testsFailed || !existsSync(reportFile)) {
       const reason = `vitest exited ${result.status}${existsSync(reportFile) ? '' : ' without a coverage report'}`;
       return files.map((file) => ({ file, lines: [], branches: [], reason }));
