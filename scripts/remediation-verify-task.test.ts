@@ -547,6 +547,59 @@ export default defineConfig({
     }
   });
 
+  // D-013: a global setup awaiting a promise that never settles (in the API suite, a query to a
+  // test database removed mid-migration) drains Vitest's event loop, so it exits 0 after the
+  // banner, with no summary and no coverage report.
+  const stallingSetup = (body: string) => ({
+    'packages/demo/vitest.config.ts': `import { defineConfig } from 'vitest/config';
+export default defineConfig({ test: { globalSetup: ['./test/global-setup.ts'] } });
+`,
+    'packages/demo/test/global-setup.ts': `import { existsSync, writeFileSync } from 'node:fs';
+export default async function () {
+  ${body}
+}
+`,
+  });
+  const vitestRuns = (result: GateResult) =>
+    (result.command ?? '').split('\n').filter((line) => line.includes('vitest related')).length;
+
+  it('runs again a Vitest run that ended unfinished with exit 0, and measures the second', () => {
+    const root = fixture(
+      {
+        ...base,
+        ...stallingSetup(
+          "if (!existsSync('.stalled-once')) {\n    writeFileSync('.stalled-once', '');\n    await new Promise(() => {});\n  }",
+        ),
+      },
+      helper(
+        'export function double(value: number): number {\n  return value * 2;\n}\n',
+        "expect(calc.sign(2)).toBe('positive');",
+      ),
+      linkVitest,
+    );
+    const result = check(diffCoverageGate, root);
+    assert.equal(vitestRuns(result), 2, result.output ?? '');
+    assert.deepEqual(result.details?.uncovered, [
+      { file: 'packages/demo/src/calc.ts', lines: [8, 9], branches: [] },
+    ]);
+  });
+
+  it('fails with the unfinished-run reason when the second run ends unfinished too', () => {
+    const root = fixture(
+      { ...base, ...stallingSetup('await new Promise(() => {});') },
+      helper(
+        'export function double(value: number): number {\n  return value * 2;\n}\n',
+        'expect(calc.double(2)).toBe(4);',
+      ),
+      linkVitest,
+    );
+    const result = check(diffCoverageGate, root);
+    assert.equal(result.status, 'fail', result.output ?? '');
+    assert.equal(vitestRuns(result), 2, result.output ?? '');
+    const [gap] = result.details?.uncovered as { reason?: string }[];
+    assert.match(gap?.reason ?? '', /exited 0 twice without finishing its run/);
+  });
+
   it('maps a Go cover profile onto the changed lines of the bridge', () => {
     const goBase = {
       'apps/bridge/go.mod': 'module example.com/bridge\n\ngo 1.22\n',
