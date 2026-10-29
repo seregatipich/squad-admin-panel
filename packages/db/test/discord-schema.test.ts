@@ -30,10 +30,11 @@ describe('discord schema', () => {
   });
 
   it('exposes the fixed Discord event types', () => {
-    expect(DISCORD_EVENT_TYPES).toHaveLength(12);
+    expect(DISCORD_EVENT_TYPES).toHaveLength(11);
     expect(DISCORD_EVENT_TYPES).toContain('server_crashed');
     expect(DISCORD_EVENT_TYPES).toContain('drift_detected');
     expect(isDiscordEventType('ban_issued')).toBe(true);
+    expect(isDiscordEventType('player_report')).toBe(false);
     expect(isDiscordEventType('not_a_real_event')).toBe(false);
   });
 

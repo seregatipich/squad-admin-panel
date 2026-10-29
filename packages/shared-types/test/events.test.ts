@@ -211,7 +211,6 @@ describe('moderation action payload schema', () => {
     reason: 'Cheating',
     duration: '7d',
     actor_name: 'AdminOne',
-    report_id: '01903f7d-6a15-7c81-aa91-1e4fa9f9b7c8',
   };
 
   it('accepts a complete moderation action and rejects an unknown action type', () => {
@@ -221,12 +220,14 @@ describe('moderation action payload schema', () => {
     );
   });
 
-  it('moderation payload validates without report_id and still accepts a legacy null', () => {
-    const { report_id: _removed, ...withoutKey } = payload;
-    expect(moderationActionPayload.safeParse(withoutKey).success).toBe(true);
-    expect(moderationActionPayload.safeParse({ ...withoutKey, report_id: null }).success).toBe(
-      true,
-    );
+  it('rejects the retired report_id key, null or set', () => {
+    expect(moderationActionPayload.safeParse({ ...payload, report_id: null }).success).toBe(false);
+    expect(
+      moderationActionPayload.safeParse({
+        ...payload,
+        report_id: '01903f7d-6a15-7c81-aa91-1e4fa9f9b7c8',
+      }).success,
+    ).toBe(false);
   });
 
   it('allows EOS-only targets and action-specific nullable fields', () => {
@@ -237,7 +238,6 @@ describe('moderation action payload schema', () => {
         steam_id64: null,
         eos_id: 'eos-player-one',
         duration: null,
-        report_id: null,
       }).success,
     ).toBe(true);
   });
