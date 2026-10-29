@@ -8127,12 +8127,12 @@
         "files": 2
       },
       "sources": ["A-API-5d"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 1,
       "sessions": 2,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "5397c5633",
+        "ci_run": "40819530679",
         "verify": {
           "taskId": "T06.5",
           "base": "6d984f55a9f0e7937dbd985e4f063e005a5e7c38",
@@ -8623,12 +8623,12 @@
         "files": 14
       },
       "sources": ["#292"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 1,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "1e61c2777",
+        "ci_run": "40819530679",
         "verify": {
           "taskId": "T10.2",
           "base": "3ad23839ef07dbfea9a9e9ee5d9a4424e976f106",
@@ -12835,9 +12835,9 @@
       "id": "D-019",
       "severity": "medium",
       "where": "patches/postgres@3.4.9.patch (postgres.js begin)",
-      "text": "begin() has the #1199 shape the T06.4 patch fixed for reserve(): if fn awaits bridge IO after its backend died, its later queries and commit/rollback reach c.execute after the pool may have reconnected c for another client (withConfigFileLock callers: license-cfg, server-install seed, server-restore); found by the T06.4 round-4 review 2026-10-29",
+      "text": "begin() has the #1199 shape the T06.4 patch fixed for reserve(): if fn awaits bridge IO after its backend died, its later queries and commit/rollback reach c.execute after the pool may have reconnected c for another client (withConfigFileLock callers: license-cfg, server-install seed, server-restore); found by the T06.4 round-4 review 2026-10-29 — closed: fixed by T06.5, ci 40819530679 green on be703d7c0",
       "date": "2026-10-29",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-020",
@@ -12860,6 +12860,14 @@
       "severity": "low",
       "where": "apps/api/test/player-role-assign.test.ts",
       "text": "assigned_by_name was null instead of 'Owner' in a gate 9 coverage run at load average about 33 (T10.2 executor, 2026-10-29); passes alone 17/17; load-dependent flake of the #211 family",
+      "date": "2026-10-29",
+      "status": "open"
+    },
+    {
+      "id": "D-023",
+      "severity": "medium",
+      "where": "packages/db/test/audit-append.test.ts",
+      "text": "'writes a system row the trigger hashes into the chain' read the second insert's row as the first (actor_ip, before, after, status, duration null; id 10) on master ci 40819530679 attempt 1 at be703d7c0, the first master run with the begin() dead-scope patch (T06.5); green on the job rerun (attempt 2) and 8 of 8 alone; root-cause investigation running",
       "date": "2026-10-29",
       "status": "open"
     }
