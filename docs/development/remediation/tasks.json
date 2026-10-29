@@ -7815,12 +7815,17 @@
         "packages/db/src/admins-cfg-sync.ts",
         "apps/api/test/server-config-write-lock.test.ts",
         "docs/components/db/api.md",
-        "docs/components/api/flows.md"
+        "docs/components/api/flows.md",
+        "patches/postgres@3.4.9.patch",
+        "package.json",
+        "pnpm-lock.yaml",
+        "packages/db/test/postgres-reserved-closed.test.ts",
+        "docs/development/local-development.md"
       ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 125,
-        "files": 3
+        "lines": 140,
+        "files": 4
       },
       "sources": ["A-API-5d"],
       "status": "verifying",
@@ -7837,7 +7842,8 @@
       "notes": [
         "budget: the lock helper and the tip/insert split live in @squad/db beside the existing lock helpers; three production files",
         "budget: 108 measured lines: the planned tip/insert split of appendConfigVersion (~30), the lock helper on a reserved connection and the reordered persistVersion; the in-process slot limiter of the first attempt was removed in favour of running the queries on the reserved connection",
-        "review round 1: a failed unlock ends the reserved connection instead of returning it, and the work error wins; budget 125/3 for it"
+        "review round 1: a failed unlock ends the reserved connection instead of returning it, and the work error wins; budget 125/3 for it",
+        "review round 2 (orchestrator): a query on a reserved postgres.js connection whose socket closed throws an uncaught TypeError; fixed in the existing postgres@3.4.9 patch (root cause) instead of tracking the close through postgres.js internals in config-versions.ts"
       ]
     },
     {
