@@ -47,11 +47,11 @@ export async function withConfigFileLock<T>(
  * since the dead session took the lock with it and the patched driver never reuses or releases a
  * closed reserved connection (`patches/postgres@3.4.9.patch`). A live session whose unlock failed
  * is ended with `pg_terminate_backend`, which takes the lock with it. Only when that also fails is
- * the unlock error thrown: the handle is dropped, and its orphaned session keeps the lock until the
- * session dies. `work`'s error wins over any unlock error; otherwise its result is returned, so a
- * committed write is still reported. After a failed lock only a lock that is actually held (granted
- * just before a cancel) is unlocked, so an unlock never logs PostgreSQL's "you don't own a lock"
- * WARNING. No pool query runs while the connection is held, so a pool of any size cannot deadlock.
+ * the unlock error thrown: the handle is dropped, and its orphaned session keeps the lock and its
+ * pool slot until the session dies. `work`'s error wins over any unlock error; otherwise its result
+ * is returned, so a committed write is still reported. After a failed lock the lock error is
+ * thrown, and only a lock that is actually held (granted just before a cancel) is unlocked first,
+ * with the same ending, so an unlock never logs PostgreSQL's "you don't own a lock" WARNING. No pool query runs while the connection is held, so a pool of any size cannot deadlock.
  */
 export async function withConfigWriteLock<T>(
   db: Pick<DatabaseClient, '$client'>,
@@ -67,11 +67,14 @@ export async function withConfigWriteLock<T>(
       await unlock();
     } catch (error) {
       if (!(error instanceof postgres.PostgresError)) return undefined;
-      const ended = await connection`SELECT pg_terminate_backend(pg_backend_pid())`.then(
-        () => true,
-        (terminateError) => !(terminateError instanceof postgres.PostgresError),
-      );
-      return ended ? undefined : { error };
+      try {
+        await connection`SELECT pg_terminate_backend(pg_backend_pid())`;
+      } catch (terminateError) {
+        // A lost connection is the terminate working: the session ended and freed the lock.
+        if (!(terminateError instanceof postgres.PostgresError)) return undefined;
+      }
+      // An answered terminate (success, a `false` result, or a server error) left the session alive.
+      return { error };
     }
     connection.release();
     return undefined;

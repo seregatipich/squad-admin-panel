@@ -10,15 +10,13 @@ import {
   insertConfigVersion,
   withConfigWriteLock,
 } from '@squad/db';
-import { configVersions, serverCredentials, servers } from '@squad/db/schema';
+import { configVersions, servers } from '@squad/db/schema';
 import {
   type AllowedConfigFile,
   configFileClass,
   findManagedSegment,
-  resolveRconHost,
   spliceManagedSegment,
 } from '@squad/shared-config';
-import { classifyRconReply } from '@squad/shared-types';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { isFileNotFoundError } from '../bridge-file-errors.js';
@@ -27,11 +25,10 @@ import {
   maskConfigSecrets,
   unmaskRconPassword,
 } from '../config-secrets.js';
-import { decryptString, deserialize } from '../crypto.js';
-import { directRconJournal } from '../rcon-journal.js';
-import { rconSendOnce } from '../rcon-send.js';
-import { sendRconCommandViaWorker } from '../rcon-worker-command.js';
 import { configPath, hex, sha256 } from './common.js';
+import { type ReloadOutcome, reloadServerConfig } from './reload.js';
+
+export type { ReloadOutcome } from './reload.js';
 
 /**
  * Mode `Rcon.cfg` is written with: it holds the RCON password in plaintext, and
@@ -225,6 +222,25 @@ export async function writeVersion(
 }
 
 /**
+ * Reads one config file of a server through the bridge.
+ *
+ * @returns the content, or `null` when the file does not exist.
+ * @throws {ConfigDiskUnreadableError} when the read fails for any other reason.
+ */
+async function readDiskOrNull(
+  bridge: Pick<BridgeClient, 'fileRead'>,
+  serverId: string,
+  name: AllowedConfigFile,
+): Promise<string | null> {
+  try {
+    return (await bridge.fileRead({ path: configPath(serverId, name) })).content;
+  } catch (err) {
+    if (isFileNotFoundError(err)) return null;
+    throw new ConfigDiskUnreadableError(err);
+  }
+}
+
+/**
  * Keeps the invariant that a panel write never replaces on-disk bytes whose sha256 is not already
  * in `config_versions` for that file. Files with an external writer (the game appends to
  * `Bans.cfg` on every `AdminBan`) or hand edits leave bytes the panel never recorded; without this
@@ -253,13 +269,8 @@ export async function snapshotUnrecordedDisk(
     authorIp: string | null;
   },
 ): Promise<void> {
-  let onDisk: string;
-  try {
-    onDisk = (await bridge.fileRead({ path: configPath(input.serverId, input.name) })).content;
-  } catch (err) {
-    if (isFileNotFoundError(err)) return;
-    throw new ConfigDiskUnreadableError(err);
-  }
+  const onDisk = await readDiskOrNull(bridge, input.serverId, input.name);
+  if (onDisk === null) return;
   const diskSha = sha256(onDisk);
   if (diskSha.equals(input.incomingSha)) return;
 
@@ -308,25 +319,17 @@ async function persistVersion(
   let diskContent = incomingContent;
 
   if (opts?.baseSha256 !== undefined) {
-    let diskSha256: string | null = null;
-    try {
-      const onDisk = await app.bridge.fileRead({ path: configPath(serverId, name) });
-      diskSha256 = hex(sha256(onDisk.content));
-    } catch (err) {
-      if (!isFileNotFoundError(err)) throw new ConfigDiskUnreadableError(err);
-    }
+    const onDisk = await readDiskOrNull(app.bridge, serverId, name);
+    const diskSha256 = onDisk === null ? null : hex(sha256(onDisk));
     if (diskSha256 !== opts.baseSha256) throw new ConfigStaleBaseError(diskSha256);
   }
 
   let managedSegmentPreserved: boolean | undefined;
   if (opts?.preserveManagedSegment) {
-    let onDisk: string | null = null;
-    try {
-      onDisk = (await app.bridge.fileRead({ path: configPath(serverId, name) })).content;
-    } catch (err) {
-      if (!isFileNotFoundError(err)) throw new ConfigDiskUnreadableError(err);
-    }
-    const kept = keepDiskManagedSegment(diskContent, onDisk);
+    const kept = keepDiskManagedSegment(
+      diskContent,
+      await readDiskOrNull(app.bridge, serverId, name),
+    );
     diskContent = kept.content;
     managedSegmentPreserved = kept.preserved;
   }
@@ -400,89 +403,4 @@ async function persistVersion(
       ...preservedField,
     },
   };
-}
-
-export type ReloadOutcome =
-  | {
-      applied: true;
-      via: 'rcon' | 'worker-rcon';
-      command: string;
-      response: string;
-      request_id?: string;
-    }
-  | {
-      applied: false;
-      reason: 'not_running' | 'no_credentials' | 'rcon_failed' | 'not_hot_reload';
-      detail?: string;
-    };
-
-/**
- * Exported so POST /restore can trigger the same push. Never throws — a
- * failing reload is not a failed write.
- */
-async function reloadServerConfig(app: FastifyInstance, serverId: string): Promise<ReloadOutcome> {
-  const row = await app.db.query.servers.findFirst({
-    where: and(eq(servers.id, serverId), isNull(servers.deletedAt)),
-  });
-  if (!row || (row.status !== 'running' && row.status !== 'starting')) {
-    return { applied: false, reason: 'not_running', detail: row?.status ?? 'unknown' };
-  }
-  const command = 'AdminReloadServerConfig';
-  const viaWorker = await sendRconCommandViaWorker(app.redis, {
-    source: 'api:config-reload',
-    serverId,
-    command,
-    timeoutMs: 4000,
-  });
-  if (viaWorker.attempted) {
-    if (viaWorker.ok) {
-      return {
-        applied: true,
-        via: 'worker-rcon',
-        command,
-        response: viaWorker.response,
-        request_id: viaWorker.requestId,
-      };
-    }
-    return {
-      applied: false,
-      reason: 'rcon_failed',
-      detail: viaWorker.detail ?? viaWorker.reason,
-    };
-  }
-  if (viaWorker.reason === 'rcon_paused') {
-    // No direct connection either: it would displace the tool the operator paused the panel for.
-    return { applied: false, reason: 'rcon_failed', detail: viaWorker.reason };
-  }
-  const creds = await app.db.query.serverCredentials.findFirst({
-    where: eq(serverCredentials.serverId, serverId),
-  });
-  if (!creds?.rconPasswordEncrypted) return { applied: false, reason: 'no_credentials' };
-  try {
-    const password = decryptString(
-      app.encryptionKey,
-      deserialize(Buffer.from(creds.rconPasswordEncrypted)),
-    );
-    const response = await rconSendOnce({
-      host: resolveRconHost(creds.rconHost),
-      port: creds.rconPort,
-      password,
-      command,
-      connectTimeoutMs: 2_000,
-      commandTimeoutMs: 4_000,
-      journal: directRconJournal(app.db, serverId, password),
-      source: 'api:direct:config-reload',
-    });
-    const verdict = classifyRconReply(response);
-    if (verdict.verdict === 'rejected') {
-      return { applied: false, reason: 'rcon_failed', detail: response };
-    }
-    return { applied: true, via: 'rcon', command, response };
-  } catch (err) {
-    return {
-      applied: false,
-      reason: 'rcon_failed',
-      detail: (err as Error).message,
-    };
-  }
 }
