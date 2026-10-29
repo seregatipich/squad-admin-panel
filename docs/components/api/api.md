@@ -110,7 +110,7 @@ The complete route list with access rule and audit policy is generated: [route-r
 
 | Method | Path | Behaviour | Permissions |
 |---|---|---|---|
-| WS | `/api/v1/servers/:id/logs/ws` | Live `docker logs -f` over a dedicated bridge connection; `?lines=<N≤5000>` backfill (default 200); 20 s heartbeat frame. Carries the same lines (IPs included) as `SquadGame.log`, hence the same permission. At most 4 sockets per caller and 32 per process; beyond that `{error:'too_many_streams'}` and close 1013. | `server:download_logs` |
+| WS | `/api/v1/servers/:id/logs/ws` | Live `docker logs -f` over a dedicated bridge connection; `?lines=<N≤5000>` backfill (default 200); 20 s heartbeat frame. Lines arrive without Docker's timestamp prefix and `ts` is the time Docker recorded. Carries the same lines (IPs included) as `SquadGame.log`, hence the same permission. At most 4 sockets per caller and 32 per process; beyond that `{error:'too_many_streams'}` and close 1013. | `server:download_logs` |
 | GET | `…/logs/files` | `bridge.squad_log_list` of `SquadGame*.log` under `<saved>/<id>/Logs`: `{ files: [{ name, size, mtime, is_live }] }`. | `server:download_logs` |
 | GET | `…/logs/files/:name/download` | Streams the file by piping `bridge.file_read_stream` chunks to the reply (never buffered whole; the bridge connection is paused until the reply drains, an aborted download cancels the bridge read). `:name` must match `SquadGame*.log` (else 400). | `server:download_logs` |
 
