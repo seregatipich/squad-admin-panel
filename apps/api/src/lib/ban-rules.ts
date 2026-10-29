@@ -1,6 +1,6 @@
 import type { DatabaseClient } from '@squad/db';
 import { bannedIpRules, bannedNameRules, players } from '@squad/db/schema';
-import type { PermissionKey } from '@squad/shared-config';
+import { isUniqueViolation, type PermissionKey } from '@squad/shared-config';
 import { and, eq } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { v7 as uuidv7 } from 'uuid';
@@ -99,24 +99,10 @@ interface RuleCatch {
 }
 
 /**
- * Whether an edit stops the rule from catching what it caught, which lifts a ban like DELETE
- * does: a new pattern or match type, a deactivation, or a nick rule's action turning to `alert`.
+ * The `mod:unban` gate of a rule PATCH. An edit that stops the rule from catching what it caught
+ * lifts a ban like DELETE does, so it needs `mod:unban` on top of the route's `mod:ban_perm`: a
+ * new pattern or match type, a deactivation, or a nick rule's action turning to `alert`.
  * Tightening (re-activating, `alert` to `kick`) and a reason edit lift nothing.
- */
-function editLiftsBan(existing: RuleCatch, updates: Partial<RuleCatch>): boolean {
-  const changes = (key: 'pattern' | 'matchType') =>
-    updates[key] !== undefined && updates[key] !== existing[key];
-  return (
-    changes('pattern') ||
-    changes('matchType') ||
-    (updates.isActive === false && existing.isActive) ||
-    (updates.action === 'alert' && existing.action !== 'alert')
-  );
-}
-
-/**
- * The `mod:unban` gate of a rule PATCH: an edit that lifts a ban (see {@link editLiftsBan}) needs
- * `mod:unban` on top of the route's `mod:ban_perm`.
  *
  * @param req - The request of an authenticated route.
  * @param reply - The reply; its status is set to 403 on refusal.
@@ -131,38 +117,24 @@ export function requireUnbanToLift(
   existing: RuleCatch,
   updates: Partial<RuleCatch>,
 ): { error: 'forbidden'; required: 'mod:unban' } | null {
-  return editLiftsBan(existing, updates) ? requireBanRuleKey(req, reply, 'mod:unban') : null;
+  const changes = (key: 'pattern' | 'matchType') =>
+    updates[key] !== undefined && updates[key] !== existing[key];
+  const liftsBan =
+    changes('pattern') ||
+    changes('matchType') ||
+    (updates.isActive === false && existing.isActive) ||
+    (updates.action === 'alert' && existing.action !== 'alert');
+  return liftsBan ? requireBanRuleKey(req, reply, 'mod:unban') : null;
 }
 
 /**
- * What a guarded rule update came to: the updated row, `'changed'` when the row was edited after
- * the handler read it (so the lift check judged a stale row), or `'missing'` when it is gone.
+ * Why a rule PATCH wrote nothing, as the status and error of its answer: the new pattern hit the
+ * unique key, the rule was edited after the handler read it (so the lift check judged a stale
+ * row), or a concurrent DELETE won the race.
  */
-type RuleUpdateOutcome<Row> = Row | 'changed' | 'missing';
-
-const RULE_UPDATE_FAILURES = {
-  duplicate: { status: 409, error: 'rule_already_exists' },
-  changed: { status: 409, error: 'rule_changed' },
-  missing: { status: 404, error: 'rule_not_found' },
-} as const;
-
-/**
- * Answers a rule PATCH that wrote nothing: `duplicate` (the new pattern hit the unique key, which
- * the handler catches) is 409 `rule_already_exists`, `changed` is 409 `rule_changed` and
- * `missing` (a concurrent DELETE won the race) is 404 `rule_not_found`; the last two come from
- * {@link updateIpRuleIfUnchanged} and {@link updateNameRuleIfUnchanged}.
- *
- * @param reply - The reply to send.
- * @param outcome - Why nothing was written.
- * @returns The sent reply.
- */
-export function sendRuleUpdateFailure(
-  reply: FastifyReply,
-  outcome: keyof typeof RULE_UPDATE_FAILURES,
-): FastifyReply {
-  const failure = RULE_UPDATE_FAILURES[outcome];
-  return reply.code(failure.status).send({ error: failure.error });
-}
+type RuleUpdateFailure =
+  | { status: 409; error: 'rule_already_exists' | 'rule_changed' }
+  | { status: 404; error: 'rule_not_found' };
 
 /**
  * The canonical name of a rule's author for a PATCH answer.
@@ -188,38 +160,47 @@ export async function ruleAuthorName(
 type UpdateDb = Pick<DatabaseClient, 'update' | 'select'>;
 
 /**
- * Turns the row a guarded `UPDATE ... RETURNING` wrote into a {@link RuleUpdateOutcome}: no row
- * means the guard failed, and a read-back by id tells an edited rule from a deleted one.
+ * Runs a guarded `UPDATE ... RETURNING` and settles what it came to: the written row, or the
+ * {@link RuleUpdateFailure}. A unique violation of the new pattern is 409 `rule_already_exists`;
+ * no row means the guard failed, and a read-back by id tells an edited rule (409 `rule_changed`)
+ * from a deleted one (404 `rule_not_found`). Other errors propagate.
  */
 async function settleRuleUpdate<Row>(
   db: UpdateDb,
   table: typeof bannedIpRules | typeof bannedNameRules,
   id: string,
-  updated: Row | undefined,
-): Promise<RuleUpdateOutcome<Row>> {
-  if (updated) return updated;
+  query: PromiseLike<Row[]>,
+): Promise<Row | RuleUpdateFailure> {
+  try {
+    const [row] = await query;
+    if (row) return row;
+  } catch (err) {
+    if (isUniqueViolation(err)) return { status: 409, error: 'rule_already_exists' };
+    throw err;
+  }
   const [current] = await db.select({ id: table.id }).from(table).where(eq(table.id, id)).limit(1);
-  return current ? 'changed' : 'missing';
+  return current
+    ? { status: 409, error: 'rule_changed' }
+    : { status: 404, error: 'rule_not_found' };
 }
 
 /**
  * Applies a PATCH to an IP rule only while its `pattern` and `is_active` still equal what the
  * handler read, so a concurrent edit cannot slip past the {@link requireUnbanToLift} check.
- * Without updates it writes nothing and returns `existing`. A unique violation of the new pattern
- * propagates to the caller.
+ * Without updates it writes nothing and returns `existing`.
  *
  * @param db - A database client or transaction.
  * @param existing - The rule as the handler read it.
  * @param updates - The column changes of the request.
- * @returns The updated row, `'changed'` or `'missing'`.
+ * @returns The updated row, or the {@link RuleUpdateFailure} to answer with.
  */
 export async function updateIpRuleIfUnchanged(
   db: UpdateDb,
   existing: IpRuleRow,
   updates: Partial<typeof bannedIpRules.$inferInsert>,
-): Promise<RuleUpdateOutcome<IpRuleRow>> {
+): Promise<IpRuleRow | RuleUpdateFailure> {
   if (Object.keys(updates).length === 0) return existing;
-  const [updated] = await db
+  const query = db
     .update(bannedIpRules)
     .set(updates)
     .where(
@@ -230,7 +211,7 @@ export async function updateIpRuleIfUnchanged(
       ),
     )
     .returning();
-  return settleRuleUpdate(db, bannedIpRules, existing.id, updated);
+  return settleRuleUpdate(db, bannedIpRules, existing.id, query);
 }
 
 /**
@@ -240,15 +221,15 @@ export async function updateIpRuleIfUnchanged(
  * @param db - A database client or transaction.
  * @param existing - The rule as the handler read it.
  * @param updates - The column changes of the request.
- * @returns The updated row, `'changed'` or `'missing'`.
+ * @returns The updated row, or the {@link RuleUpdateFailure} to answer with.
  */
 export async function updateNameRuleIfUnchanged(
   db: UpdateDb,
   existing: NameRuleRow,
   updates: Partial<typeof bannedNameRules.$inferInsert>,
-): Promise<RuleUpdateOutcome<NameRuleRow>> {
+): Promise<NameRuleRow | RuleUpdateFailure> {
   if (Object.keys(updates).length === 0) return existing;
-  const [updated] = await db
+  const query = db
     .update(bannedNameRules)
     .set(updates)
     .where(
@@ -261,7 +242,7 @@ export async function updateNameRuleIfUnchanged(
       ),
     )
     .returning();
-  return settleRuleUpdate(db, bannedNameRules, existing.id, updated);
+  return settleRuleUpdate(db, bannedNameRules, existing.id, query);
 }
 
 /**

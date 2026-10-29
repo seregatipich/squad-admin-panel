@@ -26,14 +26,12 @@ import {
   SkeletonTable,
   Table,
   TableBody,
-  TableHead,
-  Th,
   Toolbar,
   type ToolbarProps,
 } from '@/components/ui';
 import { apiFetch, apiSend } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
-import { BannedNameRuleRow, hasRuleActions, MATCH_TYPE_LABELS } from './BannedNameRuleRow';
+import { BannedNameRuleRow, BannedNameRulesHead, MATCH_TYPE_LABELS } from './BannedNameRuleRow';
 
 interface ListResponse {
   items: BannedNameRule[];
@@ -53,6 +51,7 @@ export default function BannedNamesPage() {
   const [total, setTotal] = useState(0);
   const [canMutate, setCanMutate] = useState(false);
   const [canDelete, setCanDelete] = useState(false);
+  const showActions = canMutate || canDelete;
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -257,11 +256,7 @@ export default function BannedNamesPage() {
       <Card padding="none">
         {loading ? (
           <div className="p-3">
-            <SkeletonTable
-              rows={6}
-              cols={hasRuleActions(canMutate, canDelete) ? 6 : 5}
-              label="Загрузка правил"
-            />
+            <SkeletonTable rows={6} cols={showActions ? 6 : 5} label="Загрузка правил" />
           </div>
         ) : rows.length === 0 ? (
           msg?.kind === 'err' ? null : (
@@ -284,26 +279,14 @@ export default function BannedNamesPage() {
           )
         ) : (
           <Table ariaLabel="Правила чёрного списка ников">
-            <TableHead>
-              <tr>
-                <Th>Паттерн</Th>
-                <Th>Тип</Th>
-                <Th>Действие</Th>
-                <Th>Причина</Th>
-                <Th>Автор</Th>
-                <Th>Добавлен</Th>
-                <Th align="right">Срабатываний</Th>
-                <Th>Журнал</Th>
-                <Th>Статус</Th>
-                {hasRuleActions(canMutate, canDelete) ? <Th>Действия</Th> : null}
-              </tr>
-            </TableHead>
+            <BannedNameRulesHead showActions={showActions} />
             <TableBody>
               {rows.map((rule) => (
                 <BannedNameRuleRow
                   key={rule.id}
                   rule={rule}
                   highlighted={highlightedRuleId === rule.id}
+                  showActions={showActions}
                   canMutate={canMutate}
                   canDelete={canDelete}
                   deleting={deletingId === rule.id}

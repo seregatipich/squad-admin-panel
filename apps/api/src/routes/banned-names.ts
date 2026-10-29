@@ -5,7 +5,6 @@ import {
   BANNED_NAME_NICK_MAX,
   isBannedNameAction,
   isBannedNameMatchType,
-  isUniqueViolation,
   validateBannedNamePattern,
 } from '@squad/shared-config';
 import { findBannedNameRuleMatchBounded } from '@squad/shared-config/bounded-regex';
@@ -18,7 +17,6 @@ import {
   requireBanRuleKey,
   requireUnbanToLift,
   ruleAuthorName,
-  sendRuleUpdateFailure,
   updateNameRuleIfUnchanged,
   upsertBanRule,
 } from '../lib/ban-rules.js';
@@ -297,10 +295,8 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
       const liftRefusal = requireUnbanToLift(req, reply, existing, updates);
       if (liftRefusal) return liftRefusal;
 
-      const updated = await updateNameRuleIfUnchanged(app.db, existing, updates).catch(
-        (err: unknown) => (isUniqueViolation(err) ? ('duplicate' as const) : Promise.reject(err)),
-      );
-      if (typeof updated === 'string') return sendRuleUpdateFailure(reply, updated);
+      const updated = await updateNameRuleIfUnchanged(app.db, existing, updates);
+      if ('error' in updated) return reply.code(updated.status).send({ error: updated.error });
       req.auditSnapshots = { before: snapshot(existing), after: snapshot(updated) };
       const authorName = await ruleAuthorName(app.db, updated.createdBy);
       return serializeRule(toRuleRow(updated, authorName));
