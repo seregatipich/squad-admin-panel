@@ -301,8 +301,11 @@ describeIfDb('writeVersion holds no transaction across bridge IO', () => {
         null,
       );
       await started;
-      await terminateLockHolder(lockName);
-      resumeWrite();
+      try {
+        await terminateLockHolder(lockName);
+      } finally {
+        resumeWrite();
+      }
       await expect(interrupted).rejects.toThrow();
 
       await writeVersion(
