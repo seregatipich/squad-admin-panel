@@ -36,8 +36,3 @@ export function useUrlFilters<F extends object>(
 
   return { filters, navigate };
 }
-
-/** `useUrlFilters` adjuster for paged lists: any change but a page change goes back to page 1. */
-export function backToFirstPage<F extends { page: number }>(next: F, partial: Partial<F>): F {
-  return { ...next, page: partial.page ?? 1 };
-}

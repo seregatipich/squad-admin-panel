@@ -40,7 +40,6 @@ function stubFetch() {
           name: 'Альфа',
           tags: ['ALF'],
           description: '',
-          is_tag_protected: false,
           is_public: true,
           max_priority_slots: 10,
           priority_count: 0,

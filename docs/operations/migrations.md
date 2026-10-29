@@ -126,9 +126,29 @@ ALTER TABLE servers VALIDATE CONSTRAINT servers_deleted_not_live_chk;
 
 **`0171_clan_trigger_row_lock`** (#217) rewrites the bodies of `clan_members_enforce_priority_limit` and `clan_members_enforce_single_leader` so each locks the clan row (`FOR NO KEY UPDATE`) before counting; two concurrent roster changes in one clan no longer both pass the priority-slot and single-leader checks. Only function bodies change, so rolling back needs no step.
 
+**`0175_retire_clan_tag_protection`** (T01.4) takes `clans.is_tag_protected` and the `clan_guard_settings` table out of the Drizzle schema and contains no DDL (`SELECT 1;`). The previous release still selects the column and reads the table, so they stay in the database until T05 drops them. Rolling back needs no step.
+
+**`0176_retire_role_expiry_reminders`** (T02.4) takes the `role_expiry_settings` and `expiry_notifications` tables out of the Drizzle schema and contains no DDL (`SELECT 1;`). The previous release still reads and writes them, so they stay in the database until T05 drops them. Rolling back needs no step.
+
+**`0177_retire_reports_and_chat_commands`** (T03.9) takes the `player_reports`, `report_evidence`, `reporter_stats` and `chat_command_invocations` tables and the `moderation_actions.report_id`, `server_settings.chat_commands_enabled`, `server_settings.rules_text` and `roles.can_handle_reports` columns out of the Drizzle schema and contains no DDL (`SELECT 1;`). The previous release still names them, so they stay in the database until T05 drops them after a dump. Rolling back needs no step.
+
+**`0178_server_deleting_at`** (T06.1) adds the nullable `servers.deleting_at` column, the claim `softDeleteServer` takes (a conditional `UPDATE`, valid for 10 minutes) so a server delete no longer holds a transaction open across bridge calls. It only adds a column with no default, so the previous release keeps working. Rolling back needs no step.
+
+**`0179_combat_events_victim_kit`** adds the nullable `combat_events.victim_kit` column (`ADD COLUMN IF NOT EXISTS`, on the partitioned parent, so every partition gets it). log-ingest writes the kit of the victim there and now fills `attacker_kit` too; the previous release neither reads nor writes `victim_kit`, so a rollback runs against the new schema unchanged.
+
+**`0180_container_log_cursors`** (T07.3) creates the `container_log_cursors` table (`server_id` primary key, `ON DELETE CASCADE` with `servers`; `last_line_at`, `container_id`, `updated_at`), the resume point of the container log tail in worker-log-ingest. A new table only the new worker reads, so the previous release runs against the migrated database unchanged and a rollback just ignores it.
+
+**`0181_empty_expiry_notifications`** (T05.0) runs `DELETE FROM expiry_notifications;`. The table is retired (0176) and its foreign key to `alert_events` is `ON DELETE NO ACTION`, so a leftover row would block the journal prune of that alert event once worker-event-partition stops filtering on it, which this release does. T05.1 drops the table in a later release. The previous release only filters the prune on the table, so a rollback runs against the emptied table unchanged.
+
 ## Schema scheduled for removal
 
 `processed_events` (table and `processed_events_processed_at_idx`): nothing writes or prunes it any more; it stays because the previous release still reads and prunes it. Drop it in the release after next.
+
+`clans.is_tag_protected` and `clan_guard_settings`: out of the Drizzle schema since `0175_retire_clan_tag_protection`; the remediation programme's push-2 migration (T05) drops them.
+
+`role_expiry_settings` and `expiry_notifications`: out of the Drizzle schema since `0176_retire_role_expiry_reminders`; the remediation programme's push-2 migration (T05) drops them.
+
+`player_reports`, `report_evidence`, `reporter_stats`, `chat_command_invocations`, `moderation_actions.report_id`, `server_settings.chat_commands_enabled`, `server_settings.rules_text` and `roles.can_handle_reports`: out of the Drizzle schema since `0177_retire_reports_and_chat_commands`; the remediation programme's push-2 migration (T05) drops them.
 
 ## Applying migrations manually
 

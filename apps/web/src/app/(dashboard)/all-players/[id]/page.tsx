@@ -6,11 +6,12 @@ import 'flag-icons/css/flag-icons.min.css';
 import { use } from 'react';
 import { Button, InlineBanner, PageContainer, PageHeader, Skeleton } from '@/components/ui';
 import { describeLoadError } from '@/lib/load-error';
-import { hasPermission, useMe } from '@/lib/me-context';
+import { canBanNick, hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource, useCachedResource } from '@/lib/use-polled-resource';
 import { isUuid } from '@/lib/uuid';
 import { ActivityCard } from './ActivityCard';
 import { ChatCard } from './ChatCard';
+import { EvidenceSection } from './EvidenceSection';
 import { CoplayCard, NotesCard, RolesCard } from './MainCards';
 import { OnlineCard } from './OnlineCard';
 import { ProfileHeader } from './ProfileHeader';
@@ -130,7 +131,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
         }}
         banLine={actionRows ? activeBanLine(actionRows) : null}
         permissions={me?.permissions ?? []}
-        canBanNick={me?.squad_permissions?.includes('ban') ?? false}
+        canBanNick={canBanNick(me)}
         canUnban={hasPermission(me, 'mod:unban')}
         onModerationChanged={() => void actions.refresh()}
       />
@@ -150,6 +151,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
             <CoplayCard playerId={playerId} />
           </div>
           <NotesCard playerId={playerId} />
+          <EvidenceSection playerId={playerId} />
           {hasPermission(me, 'events:view') ? <ChatCard playerId={playerId} /> : null}
           <OnlineCard playerId={playerId} />
         </div>

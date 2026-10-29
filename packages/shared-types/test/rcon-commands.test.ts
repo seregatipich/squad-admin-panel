@@ -155,12 +155,12 @@ describe('enqueueRconCommand', () => {
     await enqueueRconCommand(
       { xadd },
       'srv-1',
-      { command: 'AdminEndMatch', args: [], source: 'worker:clan-guard' },
+      { command: 'AdminEndMatch', args: [], source: 'worker:automation' },
       'req-fixed',
     );
 
     const args = xadd.mock.calls[0] ?? [];
-    expect(args.slice(-2)).toEqual([RCON_COMMAND_SOURCE_FIELD, 'worker:clan-guard']);
+    expect(args.slice(-2)).toEqual([RCON_COMMAND_SOURCE_FIELD, 'worker:automation']);
     expect(JSON.parse(args[6])).not.toHaveProperty('source');
   });
 

@@ -880,16 +880,15 @@ describeIfDb('POST /api/v1/moderation-actions/bulk — RBAC', () => {
     expect(temp.json()).toMatchObject({ error: 'forbidden', required: 'mod:ban_temp' });
   });
 
-  it('gates a rule ban (nick/ip) on mod:ban_temp, not mod:ban_perm', async () => {
+  it('gates a rule ban (nick/ip) on mod:ban_perm, which a role with Squad ban holds', async () => {
     const actorId = await seedActorWithSquadPermissions({
       steamId64: testSteamId(986003),
       panelAccess: true,
       squadPermissionKeys: ['kick', 'ban'],
     });
     const cookie = await loginAsPlayerId(actorId);
-    // ban → mod:ban_perm; role holds `ban` which maps to mod:ban_temp only…
-    // the assertion the route must satisfy: a nick ban needs nothing stricter
-    // than the temp-ban key the actor already has.
+    // A nick rule never expires, so the route requires mod:ban_perm; a role with the
+    // Squad `ban` permission holds it through rbac.
     const res = await h.app.inject({
       method: 'POST',
       url: URL,

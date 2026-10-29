@@ -54,6 +54,7 @@ function historyRow(id: number) {
     weapon: 'BP_AK74',
     damage: null,
     attackerKit: null,
+    victimKit: null,
     isTeamkill: false,
     occurredAt: '2026-09-25T10:00:00.000Z',
     attacker: null,

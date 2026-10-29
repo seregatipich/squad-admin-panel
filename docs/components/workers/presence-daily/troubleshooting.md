@@ -17,8 +17,8 @@ Look for the `*.run_ok` events (data can lag up to an hour).
 
 ## Co-play full rebuild
 
-Run as a one-shot container (see [configuration.md](./configuration.md)). It rewrites every bucket in one transaction, so it can be slow on a large `player_sessions`; success is `coplay.full_rebuild_ok`. Stop the container afterwards, it continues into the hourly loop.
+Run as a one-shot container (see [configuration.md](./configuration.md)). It rewrites every bucket in one transaction and, unlike the hourly tick, runs without the 540 s statement cap, so it can be slow on a large `player_sessions`; success is `coplay.full_rebuild_ok`. Stop the container afterwards, it continues into the hourly loop.
 
 ## Tick longer than an hour
 
-A second tick starts concurrently; queries serialise on the single connection. If it repeats, find the slow step in the logs and check the size of `player_sessions`.
+The next tick is skipped (`overlap: 'skip'`) until the running one returns. The co-play statement of a tick fails after 540 s (`statement_timeout`, SQLSTATE 57014) instead of running on; that cap applies to the tick only. If it repeats, find the slow step in the logs and check the size and the statistics of `player_sessions`.

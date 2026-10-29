@@ -98,8 +98,8 @@ const REQUEST_ERROR_LABEL: Record<string, string> = {
  * Одиночное действие модерации из строки ростера (предупреждение, кик, бан).
  *
  * Ходит в тот же `POST /api/v1/moderation-actions/bulk`, что и массовое окно, со списком из одной
- * цели: этот путь охраняется ключами `mod:*`, которые есть у страницы, тогда как одиночный
- * `POST /api/v1/players/:id/moderation-actions` требует squad-права `kick`/`ban`. В аудите такое
+ * цели: оба маршрута проверяют и ключ `mod:*`, и squad-право `kick`/`ban`, а bulk принимает
+ * правила по нику и IP, которых нет у одиночного. В аудите такое
  * действие пишется как `moderation.bulk_action` с `bulk_size=1`, а клиент шлёт
  * `confirm_bulk: true`. Челленджа с количеством целей нет — он охраняет массовый бан; здесь
  * достаточно подтверждения и обязательной причины.
@@ -140,6 +140,10 @@ export function QuickModerationDialog({
 
   const canBanTemp = permissions.includes('mod:ban_temp');
   const canBanPerm = permissions.includes('mod:ban_perm');
+  // Правило по нику или IP действует без срока, поэтому его видят только с правом на пермач.
+  const banSubjectOptions = BAN_SUBJECT_OPTIONS.filter(
+    (entry) => canBanPerm || !isRuleBanSubject(entry.value),
+  );
   const banLengths = useMemo(
     () => BAN_LENGTHS.filter((entry) => (entry.permanent ? canBanPerm : canBanTemp)),
     [canBanPerm, canBanTemp],
@@ -152,12 +156,15 @@ export function QuickModerationDialog({
     if (!open) return;
     setReason('');
     setBanLength(banLengths[0]?.value ?? '0');
-    setBanSubjects(new Set([request?.banSubject ?? 'eos']));
+    const requestedSubject = request?.banSubject ?? 'eos';
+    setBanSubjects(
+      new Set([!canBanPerm && isRuleBanSubject(requestedSubject) ? 'eos' : requestedSubject]),
+    );
     setError(null);
     setPartiallyApplied(false);
     // banSubject в deps — примитив: пока окно открыто, его значение не
     // меняется, и набранные отметки не перетираются пересозданием request.
-  }, [open, banLengths, request?.banSubject]);
+  }, [open, banLengths, canBanPerm, request?.banSubject]);
 
   if (!request) return null;
 
@@ -318,7 +325,7 @@ export function QuickModerationDialog({
             <fieldset className="space-y-2">
               <legend className="text-xs font-medium text-ink-2">Что банить</legend>
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                {BAN_SUBJECT_OPTIONS.map((entry) => (
+                {banSubjectOptions.map((entry) => (
                   <Checkbox
                     key={entry.value}
                     label={entry.label}

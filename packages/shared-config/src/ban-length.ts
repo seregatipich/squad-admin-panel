@@ -11,6 +11,14 @@
 export const BAN_LENGTH_PATTERN = /^(\d+)([smhdwMy])?$/;
 
 /**
+ * Longest ban, in days, that still counts as temporary for permissions: a ban that expires later
+ * than this many days after it is issued requires `mod:ban_perm` like a permanent one
+ * (`requiredModerationPermission` in `apps/api/src/lib/moderation-permission.ts`). The validator
+ * ({@link isValidBanLength}) does not enforce it, so owners can still issue longer bans.
+ */
+export const MAX_TEMPORARY_BAN_DAYS = 365;
+
+/**
  * True when `value` (after trimming) is a ban length a caller may submit: it matches
  * {@link BAN_LENGTH_PATTERN} and is not a zero amount with a unit (`0h`, `0d`, …). Permanent is
  * spelled as the bare `0`; a zero with a unit is what a cleared custom-duration field produces, and

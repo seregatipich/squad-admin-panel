@@ -68,8 +68,6 @@ const EVENT_DELIVERY: Record<LiveEvent['type'], 'broadcast' | 'opt_in'> = {
   'note.updated': 'broadcast',
   'rcon.roster': 'opt_in',
   'rcon.status': 'broadcast',
-  'report.created': 'broadcast',
-  'report.updated': 'broadcast',
   'server.deleted': 'broadcast',
   'server.events.appended': 'broadcast',
   'server.map.changed': 'broadcast',
@@ -264,7 +262,7 @@ const liveRoutes: FastifyPluginAsync<LiveRoutesOptions> = async (app, opts) => {
         }
         const rolePermissions = await loadUserPermissions(app.db, connectionPlayerId);
         // An API token never carries more than its scopes delegate: narrow the
-        // role flags (combatView, canAssignRoles, …) the same way the HTTP auth
+        // role flags (combatView, …) the same way the HTTP auth
         // hook did at upgrade, or the first re-check would widen them.
         const permissions =
           scopes === null ? rolePermissions : narrowToTokenScopes(rolePermissions, scopes);

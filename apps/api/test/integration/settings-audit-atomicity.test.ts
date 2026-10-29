@@ -1,4 +1,4 @@
-import { altDetectionSettings, altIgnoredIps, roleExpirySettings } from '@squad/db/schema';
+import { altDetectionSettings, altIgnoredIps } from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { testSteamId } from '../helpers/snapshot-restore.js';
@@ -94,27 +94,5 @@ describe('settings mutations are atomic with their audit row (#341, #348)', () =
     });
     expect(res.statusCode).toBe(500);
     expect(await h.db.select().from(altIgnoredIps)).toHaveLength(1);
-  });
-
-  it('rolls back the role-expiry settings update when the audit insert fails', async () => {
-    const cookie = await loginAsOwner(h);
-    const [before] = await h.db
-      .select()
-      .from(roleExpirySettings)
-      .where(eq(roleExpirySettings.id, 1));
-    auditControl.failNext = true;
-    const res = await h.app.inject({
-      method: 'PUT',
-      url: '/api/v1/settings/role-expiry',
-      headers: { cookie, 'content-type': 'application/json' },
-      payload: JSON.stringify({ windows_days: [42] }),
-    });
-    expect(res.statusCode).toBe(500);
-    const [after] = await h.db
-      .select()
-      .from(roleExpirySettings)
-      .where(eq(roleExpirySettings.id, 1));
-    expect(after?.windowsDays).toEqual(before?.windowsDays);
-    expect(after?.windowsDays).not.toEqual([42]);
   });
 });

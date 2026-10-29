@@ -39,7 +39,7 @@ const DEFAULT_POSTGRES_OPTIONS: PostgresOptions = { max: 4, prepare: false };
 /** How long `sql.end()` waits for in-flight queries during shutdown, in seconds. */
 const POSTGRES_END_TIMEOUT_SECONDS = 5;
 
-/** Default {@link TickJob.timeoutMs}: matches the 10 min statement timeout of long jobs, with headroom for a slow remote call. */
+/** Default {@link TickJob.timeoutMs}: 10 min, enough for a slow database pass or remote call. Long jobs have no session statement timeout (`LONG_JOB_SESSION_TIMEOUTS`). */
 const DEFAULT_TICK_TIMEOUT_MS = 10 * 60 * 1000;
 
 const DEFAULT_STALE_AFTER_INTERVALS = 3;

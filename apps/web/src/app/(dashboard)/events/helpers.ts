@@ -79,7 +79,6 @@ const KNOWN_EVENT_KINDS: Array<{ value: string; label: string }> = [
   { value: 'rcon.players_polled', label: 'Опрос игроков' },
   { value: 'server.seeding_started', label: 'Сидинг начался' },
   { value: 'server.seeding_ended', label: 'Сидинг завершён' },
-  { value: 'player_report', label: 'Жалоба на игрока' },
   { value: 'moderation.ban', label: 'Бан игрока' },
   { value: 'moderation.kick', label: 'Кик игрока' },
   { value: 'moderation.warn', label: 'Предупреждение игроку' },

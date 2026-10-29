@@ -133,7 +133,6 @@ describe('narrowToTokenScopes', () => {
     canManageIntegrations: true,
     canManageClans: true,
     canManageMedia: true,
-    canHandleReports: true,
     combatView: true,
     isOwner: true,
   };

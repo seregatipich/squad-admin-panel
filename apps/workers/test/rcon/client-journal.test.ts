@@ -339,7 +339,7 @@ describe('RconClient command journal', () => {
       await client.exec('AdminBroadcast hello there', META);
       await client.exec('AdminKick 3 reason text', {
         requestId: 'req-2',
-        source: 'worker:clan-guard',
+        source: 'worker:automation',
       });
       expect(
         client
@@ -352,7 +352,7 @@ describe('RconClient command journal', () => {
           phase: 'replied',
           requestId: 'req-1',
         },
-        { verb: 'AdminKick', source: 'worker:clan-guard', phase: 'replied', requestId: 'req-2' },
+        { verb: 'AdminKick', source: 'worker:automation', phase: 'replied', requestId: 'req-2' },
       ]);
     } finally {
       await client.close();

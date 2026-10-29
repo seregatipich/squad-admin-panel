@@ -2,21 +2,21 @@
 
 import type { BridgeClient } from '@squad/bridge-client';
 import {
-  type AdminsCfgSyncTransaction,
+  adminsCfgLockName,
   appendConfigVersion,
+  configFileLockName,
+  configVersionTip,
   type DatabaseClient,
-  withAdminsCfgServerLock,
-  withConfigFileLock,
+  insertConfigVersion,
+  withConfigWriteLock,
 } from '@squad/db';
-import { configVersions, serverCredentials, servers } from '@squad/db/schema';
+import { configVersions, servers } from '@squad/db/schema';
 import {
   type AllowedConfigFile,
   configFileClass,
   findManagedSegment,
-  resolveRconHost,
   spliceManagedSegment,
 } from '@squad/shared-config';
-import { classifyRconReply } from '@squad/shared-types';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { isFileNotFoundError } from '../bridge-file-errors.js';
@@ -25,11 +25,10 @@ import {
   maskConfigSecrets,
   unmaskRconPassword,
 } from '../config-secrets.js';
-import { decryptString, deserialize } from '../crypto.js';
-import { directRconJournal } from '../rcon-journal.js';
-import { rconSendOnce } from '../rcon-send.js';
-import { sendRconCommandViaWorker } from '../rcon-worker-command.js';
 import { configPath, hex, sha256 } from './common.js';
+import { type ReloadOutcome, reloadServerConfig } from './reload.js';
+
+export type { ReloadOutcome } from './reload.js';
 
 /**
  * Mode `Rcon.cfg` is written with: it holds the RCON password in plaintext, and
@@ -135,14 +134,14 @@ export function keepDiskManagedSegment(
 }
 
 /**
- * Writes a new config version: dedups against the current tip by sha256, otherwise inserts a
- * `config_versions` row and persists the bytes via `bridge.fileAtomicWrite`, then best-effort
- * pushes the change live via `AdminReloadServerConfig`.
+ * Writes a new config version: dedups against the current tip by sha256, otherwise persists the
+ * bytes via `bridge.fileAtomicWrite` first and inserts the `config_versions` row after, then
+ * best-effort pushes the change live via `AdminReloadServerConfig`.
  *
- * Existence check, tip read, insert and disk write run in one transaction under a per-(server,
- * file) advisory lock (`Admins.cfg` uses the server-wide fence it shares with config-sync
- * delivery), so the DB tip always describes the bytes on disk. The insert precedes the disk write
- * so a failed write rolls the row back. The reload runs after commit, outside the lock.
+ * Existence check, tip read, disk write and history insert run under {@link withConfigWriteLock},
+ * not in a transaction, so a slow bridge cannot trip `idle_in_transaction_session_timeout`. The disk
+ * write precedes the insert: a failed write leaves no row, a failed insert leaves disk bytes the
+ * next write records through {@link snapshotUnrecordedDisk}. The reload runs after the lock.
  *
  * When the content matches the DB tip no history row is inserted, but a drifted file (or
  * `opts.force`) is re-applied and the server reloaded, so a revert-to-tip repairs drift. Such a
@@ -194,12 +193,21 @@ export async function writeVersion(
     diskContent = await unmaskRconPassword(app, serverId, content);
     await assertRconCredentialsUnchanged(app, serverId, diskContent);
   }
-  const persist = (tx: AdminsCfgSyncTransaction) =>
-    persistVersion(app, tx, serverId, name, diskContent, message, authorPlayerId, authorIp, opts);
-  const { response, wroteDisk } =
-    name === 'Admins.cfg'
-      ? await withAdminsCfgServerLock(app.db, serverId, persist)
-      : await withConfigFileLock(app.db, serverId, name, persist);
+  const lockName =
+    name === 'Admins.cfg' ? adminsCfgLockName(serverId) : configFileLockName(serverId, name);
+  const persist = (lockedDb: Pick<DatabaseClient, 'select' | 'insert'>) =>
+    persistVersion(
+      app,
+      lockedDb,
+      serverId,
+      name,
+      diskContent,
+      message,
+      authorPlayerId,
+      authorIp,
+      opts,
+    );
+  const { response, wroteDisk } = await withConfigWriteLock(app.db, lockName, persist);
   if (!wroteDisk) return response;
 
   // Only hot-reload files (Admins/RemoteAdminListHosts) are pushed live; `rotation` files (including
@@ -211,6 +219,25 @@ export async function writeVersion(
       ? await reloadServerConfig(app, serverId)
       : { applied: false, reason: 'not_hot_reload' };
   return { ...response, reload };
+}
+
+/**
+ * Reads one config file of a server through the bridge.
+ *
+ * @returns the content, or `null` when the file does not exist.
+ * @throws {ConfigDiskUnreadableError} when the read fails for any other reason.
+ */
+async function readDiskOrNull(
+  bridge: Pick<BridgeClient, 'fileRead'>,
+  serverId: string,
+  name: AllowedConfigFile,
+): Promise<string | null> {
+  try {
+    return (await bridge.fileRead({ path: configPath(serverId, name) })).content;
+  } catch (err) {
+    if (isFileNotFoundError(err)) return null;
+    throw new ConfigDiskUnreadableError(err);
+  }
 }
 
 /**
@@ -242,13 +269,8 @@ export async function snapshotUnrecordedDisk(
     authorIp: string | null;
   },
 ): Promise<void> {
-  let onDisk: string;
-  try {
-    onDisk = (await bridge.fileRead({ path: configPath(input.serverId, input.name) })).content;
-  } catch (err) {
-    if (isFileNotFoundError(err)) return;
-    throw new ConfigDiskUnreadableError(err);
-  }
+  const onDisk = await readDiskOrNull(bridge, input.serverId, input.name);
+  if (onDisk === null) return;
   const diskSha = sha256(onDisk);
   if (diskSha.equals(input.incomingSha)) return;
 
@@ -297,25 +319,17 @@ async function persistVersion(
   let diskContent = incomingContent;
 
   if (opts?.baseSha256 !== undefined) {
-    let diskSha256: string | null = null;
-    try {
-      const onDisk = await app.bridge.fileRead({ path: configPath(serverId, name) });
-      diskSha256 = hex(sha256(onDisk.content));
-    } catch (err) {
-      if (!isFileNotFoundError(err)) throw new ConfigDiskUnreadableError(err);
-    }
+    const onDisk = await readDiskOrNull(app.bridge, serverId, name);
+    const diskSha256 = onDisk === null ? null : hex(sha256(onDisk));
     if (diskSha256 !== opts.baseSha256) throw new ConfigStaleBaseError(diskSha256);
   }
 
   let managedSegmentPreserved: boolean | undefined;
   if (opts?.preserveManagedSegment) {
-    let onDisk: string | null = null;
-    try {
-      onDisk = (await app.bridge.fileRead({ path: configPath(serverId, name) })).content;
-    } catch (err) {
-      if (!isFileNotFoundError(err)) throw new ConfigDiskUnreadableError(err);
-    }
-    const kept = keepDiskManagedSegment(diskContent, onDisk);
+    const kept = keepDiskManagedSegment(
+      diskContent,
+      await readDiskOrNull(app.bridge, serverId, name),
+    );
     diskContent = kept.content;
     managedSegmentPreserved = kept.preserved;
   }
@@ -332,17 +346,8 @@ async function persistVersion(
     authorPlayerId,
     authorIp,
   });
-  const appended = await appendConfigVersion(db, {
-    serverId,
-    name,
-    content: maskConfigSecrets(name, diskContent),
-    sha256: newSha,
-    authorPlayerId,
-    authorLabel: 'system',
-    authorIp,
-    message,
-  });
-  if (appended.unchanged) {
+  const tip = await configVersionTip(db, serverId, name);
+  if (tip?.sha256.equals(newSha)) {
     // No new history row, but the disk may have drifted out-of-band while the DB tip stayed put; a
     // revert to the tip must converge it. Repair only if the bytes differ (or on force); a failing
     // read counts as 'disk unknown' and is repaired by writing, so it never turns into a 500.
@@ -363,7 +368,7 @@ async function persistVersion(
         ok: true,
         unchanged: true,
         disk_repaired: !diskInSync,
-        previous_sha256: hex(appended.previousSha256),
+        previous_sha256: hex(tip.sha256),
         sha256: hex(newSha),
         behavior: configFileClass(name),
         ...preservedField,
@@ -371,102 +376,31 @@ async function persistVersion(
     };
   }
   await app.bridge.fileAtomicWrite(diskWrite(serverId, name, diskContent));
+  const inserted = await insertConfigVersion(
+    db,
+    {
+      serverId,
+      name,
+      content: maskConfigSecrets(name, diskContent),
+      sha256: newSha,
+      authorPlayerId,
+      authorLabel: 'system',
+      authorIp,
+      message,
+    },
+    tip?.id ?? null,
+  );
   return {
     wroteDisk: true,
     response: {
       ok: true,
       unchanged: false,
-      version_id: appended.versionId,
-      previous_sha256: hex(appended.previousSha256),
+      version_id: inserted.versionId,
+      previous_sha256: hex(tip?.sha256 ?? null),
       sha256: hex(newSha),
-      created_at: appended.createdAt,
+      created_at: inserted.createdAt,
       behavior: configFileClass(name),
       ...preservedField,
     },
   };
-}
-
-export type ReloadOutcome =
-  | {
-      applied: true;
-      via: 'rcon' | 'worker-rcon';
-      command: string;
-      response: string;
-      request_id?: string;
-    }
-  | {
-      applied: false;
-      reason: 'not_running' | 'no_credentials' | 'rcon_failed' | 'not_hot_reload';
-      detail?: string;
-    };
-
-/**
- * Exported so POST /restore can trigger the same push. Never throws — a
- * failing reload is not a failed write.
- */
-async function reloadServerConfig(app: FastifyInstance, serverId: string): Promise<ReloadOutcome> {
-  const row = await app.db.query.servers.findFirst({
-    where: and(eq(servers.id, serverId), isNull(servers.deletedAt)),
-  });
-  if (!row || (row.status !== 'running' && row.status !== 'starting')) {
-    return { applied: false, reason: 'not_running', detail: row?.status ?? 'unknown' };
-  }
-  const command = 'AdminReloadServerConfig';
-  const viaWorker = await sendRconCommandViaWorker(app.redis, {
-    source: 'api:config-reload',
-    serverId,
-    command,
-    timeoutMs: 4000,
-  });
-  if (viaWorker.attempted) {
-    if (viaWorker.ok) {
-      return {
-        applied: true,
-        via: 'worker-rcon',
-        command,
-        response: viaWorker.response,
-        request_id: viaWorker.requestId,
-      };
-    }
-    return {
-      applied: false,
-      reason: 'rcon_failed',
-      detail: viaWorker.detail ?? viaWorker.reason,
-    };
-  }
-  if (viaWorker.reason === 'rcon_paused') {
-    // No direct connection either: it would displace the tool the operator paused the panel for.
-    return { applied: false, reason: 'rcon_failed', detail: viaWorker.reason };
-  }
-  const creds = await app.db.query.serverCredentials.findFirst({
-    where: eq(serverCredentials.serverId, serverId),
-  });
-  if (!creds?.rconPasswordEncrypted) return { applied: false, reason: 'no_credentials' };
-  try {
-    const password = decryptString(
-      app.encryptionKey,
-      deserialize(Buffer.from(creds.rconPasswordEncrypted)),
-    );
-    const response = await rconSendOnce({
-      host: resolveRconHost(creds.rconHost),
-      port: creds.rconPort,
-      password,
-      command,
-      connectTimeoutMs: 2_000,
-      commandTimeoutMs: 4_000,
-      journal: directRconJournal(app.db, serverId, password),
-      source: 'api:direct:config-reload',
-    });
-    const verdict = classifyRconReply(response);
-    if (verdict.verdict === 'rejected') {
-      return { applied: false, reason: 'rcon_failed', detail: response };
-    }
-    return { applied: true, via: 'rcon', command, response };
-  } catch (err) {
-    return {
-      applied: false,
-      reason: 'rcon_failed',
-      detail: (err as Error).message,
-    };
-  }
 }

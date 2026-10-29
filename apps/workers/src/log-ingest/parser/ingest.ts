@@ -8,6 +8,7 @@ import {
   identityKey,
   isEnteredVehicleLine,
   isExitedVehicleLine,
+  normalizeName,
   type ParsedPossess,
   parseCombat,
   parsePossess,
@@ -35,7 +36,6 @@ import {
   RCON_ADMIN_COMMAND,
   SERVER_EXIT_CODE,
 } from './patterns.js';
-import { type ParsedReport, parseReportFromLogLine } from './report.js';
 import { VehicleDestroyDetector } from './vehicle-health.js';
 import { WoundTracker } from './wounds.js';
 
@@ -126,13 +126,18 @@ export class LogIngestor {
   private readonly joinCorrelationWindowMs: number;
   private readonly onParseError?: ((report: ParseErrorReport) => void) | undefined;
   private readonly onSquadFatal?: ((report: SquadFatalReport) => void) | undefined;
-  private readonly onReport?: ((report: ParsedReport) => void) | undefined;
   private readonly onMatch?: ((command: MatchCommand) => void) | undefined;
   private readonly matchAssembler: MatchAssembler;
   private readonly onChat?: ((chat: ParsedChat) => void) | undefined;
   private readonly onCombat?: ((command: CombatRecordCommand) => void) | undefined;
   private readonly onVehicle?: ((command: VehicleRecordCommand) => void) | undefined;
   private readonly occupiedSeatByPlayer = new Map<string, OccupiedSeat>();
+  /**
+   * The soldier pawn each player last spawned as, under the player's id key and under the
+   * `name:` key: the `Wound()` / `Die()` lines name the victim by name only. Cleared at a new
+   * game, when every player spawns again.
+   */
+  private readonly soldierByPlayer = new Map<string, string>();
   private readonly lineFamilies: LineFamilyCanary | null;
   private readonly wounds = new WoundTracker();
   private readonly vehicleDestroy: VehicleDestroyDetector;
@@ -158,7 +163,6 @@ export class LogIngestor {
     joinCorrelationWindowMs?: number;
     onParseError?: ((report: ParseErrorReport) => void) | undefined;
     onSquadFatal?: ((report: SquadFatalReport) => void) | undefined;
-    onReport?: ((report: ParsedReport) => void) | undefined;
     onMatch?: ((command: MatchCommand) => void) | undefined;
     onChat?: ((chat: ParsedChat) => void) | undefined;
     onCombat?: ((command: CombatRecordCommand) => void) | undefined;
@@ -173,7 +177,6 @@ export class LogIngestor {
     this.joinCorrelationWindowMs = params.joinCorrelationWindowMs ?? 2500;
     this.onParseError = params.onParseError;
     this.onSquadFatal = params.onSquadFatal;
-    this.onReport = params.onReport;
     this.onMatch = params.onMatch;
     this.matchAssembler = new MatchAssembler(params.serverId);
     this.onChat = params.onChat;
@@ -217,13 +220,6 @@ export class LogIngestor {
       if (chat) this.onChat(chat);
     }
     if (this.onCombat || this.onVehicle) this.handleCombatLine(parsed);
-    if (this.onReport) {
-      const report = parseReportFromLogLine(parsed);
-      if (report) {
-        this.onReport(report);
-        return [];
-      }
-    }
     try {
       return this.handleMessage(
         parsed.category,
@@ -254,6 +250,7 @@ export class LogIngestor {
       if (newGame) {
         this.feedMatch(this.matchAssembler.onNewGame(newGame.layer, ts));
         this.occupiedSeatByPlayer.clear();
+        this.soldierByPlayer.clear();
         this.wounds.clear();
         this.vehicleDestroy.clear();
         this.matchState = null;
@@ -298,6 +295,7 @@ export class LogIngestor {
       if (disc) {
         const eosId = (disc[1] as string).toLowerCase();
         this.occupiedSeatByPlayer.delete(`eos:${eosId}`);
+        this.soldierByPlayer.delete(`eos:${eosId}`);
         events.push(
           this.build('player.disconnected', ts, {
             eos_id: eosId,
@@ -393,6 +391,7 @@ export class LogIngestor {
           ),
         );
         this.occupiedSeatByPlayer.clear();
+        this.soldierByPlayer.clear();
         this.wounds.clear();
         this.vehicleDestroy.clear();
         this.matchState = null;
@@ -432,6 +431,7 @@ export class LogIngestor {
     this.countPossessLine(parsed, possess);
     if (possess) {
       this.updateOccupiedVehicle(possess, parsed.ts.getTime());
+      this.rememberSoldier(possess);
       return;
     }
 
@@ -456,6 +456,8 @@ export class LogIngestor {
         const resolved = this.wounds.observe(combat, attackerVehicle, attackerPawn);
         this.onCombat({
           ...combat,
+          attackerSoldier: this.soldierFor(combat.attacker),
+          victimSoldier: this.soldierFor(combat.victim),
           attackerVehicle: resolved ? resolved.attackerVehicle : attackerVehicle,
           attackerPawn: resolved ? resolved.attackerPawn : attackerPawn,
           ...(resolved ? { resolvedWeapon: resolved.weapon } : {}),
@@ -497,6 +499,21 @@ export class LogIngestor {
     // The same order holds for an entry: the soldier pawn is released right after the entry.
     if (possess.plainUnpossess && held && isWithinEntryGrace(held, atMs)) return;
     this.occupiedSeatByPlayer.delete(key);
+  }
+
+  private rememberSoldier(possess: ParsedPossess): void {
+    if (!possess.soldier) return;
+    this.soldierByPlayer.set(identityKey(possess.identity), possess.soldier);
+    this.soldierByPlayer.set(`name:${normalizeName(possess.identity.name)}`, possess.soldier);
+  }
+
+  private soldierFor(player: CombatIdentity | null): string | null {
+    if (!player) return null;
+    return (
+      this.soldierByPlayer.get(identityKey(player)) ??
+      this.soldierByPlayer.get(`name:${normalizeName(player.name)}`) ??
+      null
+    );
   }
 
   private attackerVehicleFor(attacker: CombatIdentity | null): string | null {

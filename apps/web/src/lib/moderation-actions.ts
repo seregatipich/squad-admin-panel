@@ -7,7 +7,7 @@
 /**
  * `moderation_actions.action_type` is free text with no CHECK constraint —
  * these are the values actually written today (the panel's own warn/kick/ban/
- * unban, plus the banname, external-ban and clan-guard workers). Anything else
+ * unban, plus the banname and external-ban workers). Anything else
  * falls through to the raw value rather than being hidden behind a placeholder.
  */
 const ACTION_LABELS: Record<string, string> = {
@@ -21,7 +21,6 @@ const ACTION_LABELS: Record<string, string> = {
   ip_kick: 'Кик по IP',
   external_ban_kick: 'Кик по внешнему бану',
   'external_ban.local_ban': 'Локальный бан по внешнему',
-  clan_tag_protection: 'Защита клан-тега',
 };
 
 export function moderationActionLabel(actionType: string): string {

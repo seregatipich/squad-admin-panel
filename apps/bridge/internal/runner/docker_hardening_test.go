@@ -3,13 +3,16 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest"
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate"
 )
 
 var wantLogRotation = []string{"--log-driver", "json-file", "--log-opt", "max-size=10m", "--log-opt", "max-file=5"}
@@ -102,13 +105,46 @@ func TestLogsFollowAlwaysBoundsBackfill(t *testing.T) {
 	for _, c := range cases {
 		f := &runnertest.Fake{}
 		d := NewDocker(f)
-		if _, err := d.LogsFollow(context.Background(), "squad-019dbb45-3556-751f-9124-d4cf0e6b0053", c.tail, nil, nil); err != nil {
+		if _, err := d.LogsFollow(context.Background(), "squad-019dbb45-3556-751f-9124-d4cf0e6b0053", c.tail, "", nil, nil); err != nil {
 			t.Fatal(err)
 		}
 		args := f.Calls[0].Args
 		if !containsSeq(args, []string{"--tail", c.want}) {
 			t.Errorf("tail=%d: want --tail %s, got %v", c.tail, c.want, args)
 		}
+	}
+}
+
+// log-ingest resumes from its last committed line: --since goes before --tail,
+// and an empty since leaves the argv exactly as it was.
+func TestLogsFollowPassesSince(t *testing.T) {
+	const name = "squad-019dbb45-3556-751f-9124-d4cf0e6b0053"
+	since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339Nano)
+
+	f := &runnertest.Fake{}
+	if _, err := NewDocker(f).LogsFollow(context.Background(), name, 100, since, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"logs", "--follow", "--timestamps", "--since", since, "--tail", "100", name}
+	if got := f.Calls[0].Args; !reflect.DeepEqual(got, want) {
+		t.Errorf("with since: want %v, got %v", want, got)
+	}
+
+	f = &runnertest.Fake{}
+	if _, err := NewDocker(f).LogsFollow(context.Background(), name, 100, "", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	want = []string{"logs", "--follow", "--timestamps", "--tail", "100", name}
+	if got := f.Calls[0].Args; !reflect.DeepEqual(got, want) {
+		t.Errorf("without since: want %v, got %v", want, got)
+	}
+
+	f = &runnertest.Fake{}
+	if _, err := NewDocker(f).LogsFollow(context.Background(), name, 100, "yesterday", nil, nil); !errors.Is(err, validate.ErrForbidden) {
+		t.Errorf("invalid since: want ErrForbidden, got %v", err)
+	}
+	if len(f.Calls) != 0 {
+		t.Errorf("invalid since must not reach docker, got %v", f.Calls)
 	}
 }
 

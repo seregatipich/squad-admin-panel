@@ -8,7 +8,7 @@ Single source of truth for cross-component contracts, importable as `@squad/shar
 
 ## Files
 
-[`packages/shared-types/src/`](../../../packages/shared-types/src/): `events.ts` (`EventEnvelope`, `EVENT_TYPES`, payload schemas), `live-events.ts` (the `LiveEvent` union the WebSocket carries, imported by the API and the web client), `squad-crowns.ts` (`rcon:squad-crowns:{serverId}` key helper, TTL, `squadCrownSchema`), plus DTO modules for the API, automation, role-expiry settings and so on. `index.ts` re-exports everything.
+[`packages/shared-types/src/`](../../../packages/shared-types/src/): `events.ts` (`EventEnvelope`, `EVENT_TYPES`, payload schemas), `live-events.ts` (the `LiveEvent` union the WebSocket carries, imported by the API and the web client), `squad-crowns.ts` (`rcon:squad-crowns:{serverId}` key helper, TTL, `squadCrownSchema`), plus DTO modules for the API, automation and so on. `index.ts` re-exports everything.
 
 ## Event contract
 

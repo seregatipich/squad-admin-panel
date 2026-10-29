@@ -94,6 +94,8 @@ interface Scenario {
   openSession?: boolean;
   chat?: Array<{ id: number; scope: string; message: string; sentAt: string }>;
   notes?: unknown[];
+  /** First and last day of the presence chart; three days by default. */
+  dailyRange?: [string, string];
 }
 
 const posts: Array<{ url: string; body: unknown }> = [];
@@ -214,8 +216,8 @@ function stubFetch(scenario: Scenario = {}) {
       case `/api/v1/players/${PLAYER_ID}/presence/daily`:
         return json({
           range: 30,
-          from: `${YEAR}-10-01`,
-          to: `${YEAR}-10-03`,
+          from: scenario.dailyRange?.[0] ?? `${YEAR}-10-01`,
+          to: scenario.dailyRange?.[1] ?? `${YEAR}-10-03`,
           series: [
             {
               day: `${YEAR}-10-02`,
@@ -247,6 +249,8 @@ function stubFetch(scenario: Scenario = {}) {
           })),
           next_cursor: null,
         });
+      case `/api/v1/players/${PLAYER_ID}/media`:
+        return json({ items: [] });
       default:
         return json({ error: 'not_found' }, 404);
     }
@@ -301,6 +305,35 @@ const UNBAN = {
 };
 
 describe('player profile page', () => {
+  it('shows the evidence card with the upload-link button', async () => {
+    stubFetch();
+    await renderPage();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Доказательства' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Получить ссылку для загрузки' })).toBeTruthy();
+  });
+
+  // Three days for five axis slots used to place the same day under several slots.
+  it('labels each day of a short presence series once', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    stubFetch();
+    await renderPage();
+    expect(await screen.findAllByText('01.10')).toHaveLength(1);
+    expect(screen.getAllByText('02.10')).toHaveLength(1);
+    expect(screen.getAllByText('03.10')).toHaveLength(1);
+    const keyWarnings = consoleError.mock.calls.filter((call) =>
+      String(call[0]).includes('same key'),
+    );
+    consoleError.mockRestore();
+    expect(keyWarnings).toEqual([]);
+  });
+
+  it('draws no day axis for a one-day presence series', async () => {
+    stubFetch({ dailyRange: [`${YEAR}-10-02`, `${YEAR}-10-02`] });
+    await renderPage();
+    expect(await screen.findByRole('heading', { level: 3, name: 'Праймтайм' })).toBeTruthy();
+    expect(screen.queryByText('02.10')).toBeNull();
+  });
+
   it('refuses a route id that is not a UUID without calling the API', async () => {
     const fetchMock = stubFetch();
     await renderPage('not-a-uuid');
@@ -453,7 +486,7 @@ describe('player profile page', () => {
   });
 
   it('bans the nick from the popover as an exact kick rule', async () => {
-    stubFetch({ squadPermissions: ['ban'] });
+    stubFetch({ squadPermissions: ['ban'], permissions: ['mod:ban_perm'] });
     await renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Забанить ник' }));
     const dialog = screen.getByRole('dialog', { name: 'Забанить ник «CurrentNick»?' });
@@ -471,6 +504,16 @@ describe('player profile page', () => {
       },
     });
     expect(await screen.findByText('Ник забанен')).toBeTruthy();
+  });
+
+  it.each([
+    { squadPermissions: ['ban'], permissions: ['mod:ban_temp'] },
+    { squadPermissions: [], permissions: ['mod:ban_perm'] },
+  ])('hides «Забанить ник» without both Squad ban and mod:ban_perm', async (scenario) => {
+    stubFetch(scenario);
+    await renderPage();
+
+    expect(screen.queryByRole('button', { name: 'Забанить ник' })).toBeNull();
   });
 
   it('offers the «Админ» activity filter only for a member of the administration', async () => {

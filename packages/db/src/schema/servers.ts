@@ -49,6 +49,7 @@ export const servers = pgTable(
      */
     bansViaRemoteList: boolean('bans_via_remote_list').notNull().default(false),
     deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'date' }),
+    deletingAt: timestamp('deleting_at', { withTimezone: true, mode: 'date' }),
     deletedByPlayerId: uuid('deleted_by_player_id').references(() => players.id, {
       onDelete: 'set null',
     }),

@@ -19,7 +19,7 @@ import {
   WidgetSection,
 } from '@/components/ui';
 import { apiSend, describeHttpError } from '@/lib/api';
-import { hasPermission, useMe } from '@/lib/me-context';
+import { canBanNick, hasPermission, useMe } from '@/lib/me-context';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { type A2sStatus, a2sView, currentMapName } from './a2s-view';
@@ -169,7 +169,7 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
   const canChangeMap =
     (me?.squad_permissions?.includes('changemap') ?? false) &&
     hasPermission(me, 'server:change_map');
-  const canBan = me?.squad_permissions?.includes('ban') ?? false;
+  const canBan = canBanNick(me);
   // Лента чата читается через `GET /api/v1/chat/messages` и WS, обе требуют `events:view`.
   const canViewChat = hasPermission(me, 'events:view');
   const canDownloadLogs = hasPermission(me, 'server:download_logs');

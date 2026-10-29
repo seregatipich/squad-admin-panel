@@ -125,9 +125,13 @@ export function git(cwd: string, args: readonly string[]): string {
   }).trim();
 }
 
-/** Content of `file` at `sha`, or `undefined` when the file does not exist there. */
+/**
+ * Content of `file` at `sha`, or `undefined` when the file does not exist there. Uses
+ * `git cat-file blob`, not `git show <sha>:<file>`: for a missing path with brackets
+ * (`app/servers/[id]/x.test.tsx`), `git show` exits 0 with empty output (D-017).
+ */
 export function fileAt(root: string, sha: string, file: string): string | undefined {
-  const result = spawnSync('git', ['show', `${sha}:${file}`], {
+  const result = spawnSync('git', ['cat-file', 'blob', `${sha}:${file}`], {
     cwd: root,
     env: cleanEnv(),
     encoding: 'utf8',
@@ -173,7 +177,32 @@ export function toRanges(lines: readonly number[]): Array<[number, number]> {
 
 /** True when a repo-relative POSIX path matches one of the globs (`*`, `**`, `?`). */
 export function matchesAnyGlob(file: string, globs: readonly string[]): boolean {
-  return globs.some((glob) => path.posix.matchesGlob(file, glob));
+  return globs.some((glob) => globToRegExp(glob).test(file));
+}
+
+/**
+ * Anchored RegExp for a glob over repo-relative POSIX paths. Only `**`, `*` and `?` are special;
+ * every other character is literal, so Next.js route segments such as `[id]` and `(dashboard)`
+ * match themselves (Node's `path.matchesGlob` reads `[id]` as a character class). Unlike
+ * minimatch, `*` and `**` also match dot segments, so a markdown glob matches `.claude/CLAUDE.md`.
+ */
+function globToRegExp(glob: string): RegExp {
+  let source = '';
+  for (let index = 0; index < glob.length; index += 1) {
+    const char = glob.charAt(index);
+    if (char === '*' && glob.charAt(index + 1) === '*') {
+      const followedBySlash = glob.charAt(index + 2) === '/';
+      source += followedBySlash ? '(?:.*/)?' : '.*';
+      index += followedBySlash ? 2 : 1;
+    } else if (char === '*') {
+      source += '[^/]*';
+    } else if (char === '?') {
+      source += '[^/]';
+    } else {
+      source += char.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+    }
+  }
+  return new RegExp(`^${source}$`);
 }
 
 const TEST_FILE = /(\.(test|spec)\.[cm]?[jt]sx?|_test\.go)$/;

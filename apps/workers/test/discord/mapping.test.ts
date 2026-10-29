@@ -41,10 +41,6 @@ describe('mapEventToDiscordType', () => {
     expect(mapEventToDiscordType('moderation.unban')).toBe('unban');
   });
 
-  it('maps an in-game player report to player_report', () => {
-    expect(mapEventToDiscordType('player_report')).toBe('player_report');
-  });
-
   it('returns null for event types with no configured Discord notification', () => {
     expect(mapEventToDiscordType('player.connected')).toBeNull();
     expect(mapEventToDiscordType('rcon.connected')).toBeNull();
@@ -155,7 +151,6 @@ describe('buildTemplateContext', () => {
           reason: 'Читы',
           duration: '7d',
           actor_name: 'Администратор',
-          report_id: null,
         },
       }),
       serverName: 'RU #1',
@@ -167,33 +162,6 @@ describe('buildTemplateContext', () => {
       reason: 'Читы',
       duration: '7d',
       actor_name: 'Администратор',
-      player_url: 'https://panel.test/players/44444444-4444-4444-4444-444444444444',
-    });
-  });
-
-  it('uses report payload aliases for player, reason, actor, and player URL', () => {
-    const context = buildTemplateContext({
-      envelope: envelope({
-        type: 'player_report',
-        payload: {
-          report_id: '33333333-3333-3333-3333-333333333333',
-          reporter_player_id: null,
-          reporter_name: 'Репортёр',
-          target_player_id: '44444444-4444-4444-4444-444444444444',
-          target_raw: 'Нарушитель',
-          body: 'Тимкилл',
-          channel: 'ChatAll',
-          source: 'ingame',
-        },
-      }),
-      serverName: 'RU #1',
-      panelBaseUrl: 'https://panel.test',
-    });
-
-    expect(context).toMatchObject({
-      player_name: 'Нарушитель',
-      reason: 'Тимкилл',
-      actor_name: 'Репортёр',
       player_url: 'https://panel.test/players/44444444-4444-4444-4444-444444444444',
     });
   });

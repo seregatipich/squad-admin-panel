@@ -3,8 +3,8 @@
  *
  * Chat is not published to the Redis event stream the automation worker reads,
  * so the `chat_keyword` condition is evaluated here, inline in worker-log-ingest
- * where chat lines are handled (mirroring the AUTO-4 `handleChatCommand` call in
- * `../index.ts`'s `onChat`). Event-driven conditions (player_count,
+ * where chat lines are handled (called from `../index.ts`'s `onChat` and
+ * `../chat/rcon-chat.ts`). Event-driven conditions (player_count,
  * time_of_day, player_flag) are evaluated in `worker-automation`.
  *
  * A matching rule executes its action through the shared, pure `runMatch`
@@ -19,20 +19,37 @@ import { appendAuditEntry, automationRules, automationRuns, type DatabaseClient 
 import {
   type AutomationRunDraft,
   createInvalidActionReporter,
+  dispatchRconCommand,
   evaluate,
   type InvalidActionLog,
   isRconDispatchUndelivered,
   type RunMatchDeps,
   runMatch,
+  summarizeRconDispatch,
 } from '@squad/shared-types';
 import { and, eq } from 'drizzle-orm';
-import {
-  type ChatRedis,
-  chatSenderIdentity,
-  type RconEnqueue,
-  sendRconCommand,
-} from '../chat/commands.js';
+import { chatSenderIdentity } from '../chat/dedupe.js';
 import type { ParsedChat } from '../parser/chat.js';
+
+/**
+ * Minimal redis surface for an RCON command: enqueue it onto worker-rcon's stream (`xadd`) and
+ * read the stored result (`get`).
+ */
+interface RconEnqueue {
+  xadd(key: string, ...args: (string | number)[]): Promise<unknown>;
+  get(key: string): Promise<string | null>;
+}
+
+/**
+ * Redis surface for chat-triggered handlers: the RCON enqueue plus the
+ * `SET NX EX` used to claim a per-player cooldown.
+ */
+export interface ChatRedis extends RconEnqueue {
+  set(key: string, value: string, mode: 'EX', seconds: number, flag: 'NX'): Promise<unknown>;
+}
+
+/** How long an automation RCON command waits for worker-rcon's result before it counts as pending. */
+const AUTOMATION_RCON_WAIT_MS = 2_500;
 
 /** Minimum gap between two firings of one rule for one player on one server. */
 const AUTOMATION_CHAT_COOLDOWN_SECONDS = 60;
@@ -97,10 +114,14 @@ function createDeps(db: DatabaseClient, redis: RconEnqueue | null): RunMatchDeps
   return {
     enqueueRcon: async (dispatch) => {
       if (!redis) throw new Error('redis unavailable: RCON command not enqueued');
-      const dispatched = await sendRconCommand(redis, {
-        ...dispatch,
-        source: 'worker:log-ingest:automation',
-      });
+      const dispatched = summarizeRconDispatch(
+        await dispatchRconCommand(
+          redis,
+          dispatch.serverId,
+          { ...dispatch, source: 'worker:log-ingest:automation' },
+          { waitMs: AUTOMATION_RCON_WAIT_MS },
+        ),
+      );
       if (isRconDispatchUndelivered(dispatched)) {
         throw new Error(`rcon command not delivered: ${dispatched}`);
       }

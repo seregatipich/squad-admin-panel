@@ -13,4 +13,4 @@ Compose forwards only `DATABASE_URL` and `REDIS_URL`. Run the rebuild in a one-s
 docker compose run --rm -e COPLAY_FULL_REBUILD=1 worker-presence-daily
 ```
 
-Hard-coded: tick interval 1 h (`TICK_INTERVAL_MS`), tick overlap `'allow'`, window yesterday..today UTC, Postgres pool 1, heartbeat 5 s / TTL 30 s. No `user:` override and no bridge socket; `depends_on` `postgres` healthy and `migrator` completed.
+Hard-coded: tick interval 1 h (`TICK_INTERVAL_MS`), tick overlap `'skip'`, first-run failure `'log'`, window yesterday..today UTC, Postgres pool 1, heartbeat 5 s / TTL 30 s. No `user:` override and no bridge socket; `depends_on` `postgres` healthy and `migrator` completed.

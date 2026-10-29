@@ -9,7 +9,7 @@ import {
   playerNameHistory,
   players,
 } from '@squad/db';
-import { isUniqueViolation, normalizePlayerName } from '@squad/shared-config';
+import { isUniqueViolation, normalizePlayerName, resolveKit } from '@squad/shared-config';
 import { eq } from 'drizzle-orm';
 import { v5 as uuidv5 } from 'uuid';
 import {
@@ -284,6 +284,26 @@ interface PreparedLine {
   result: CombatLineResult;
 }
 
+/**
+ * The `ListPlayers` role of a combatant in the live roster: the member with the same EOS id or
+ * SteamID, or the only member with the same name; `null` when the roster does not settle it.
+ */
+function rosterRole(combatant: CombatIdentity | null, roster: RosterTeamMember[]): string | null {
+  if (!combatant) return null;
+  const eos = combatant.eosId?.toLowerCase();
+  const byId = roster.find(
+    (member) =>
+      (eos && member.eos_id?.toLowerCase() === eos) ||
+      (combatant.steamId64 && String(member.steam_id64 ?? '') === combatant.steamId64),
+  );
+  if (byId) return byId.role ?? null;
+  const normalized = normalizePlayerName(combatant.name);
+  const byName = roster.filter(
+    (member) => member.name && normalizePlayerName(member.name) === normalized,
+  );
+  return byName.length === 1 ? (byName[0]?.role ?? null) : null;
+}
+
 async function prepareCombat(
   db: DatabaseClient,
   redis: CombatRedis | null,
@@ -322,6 +342,10 @@ async function prepareCombat(
 
   const eventId = deterministicEventId(command);
   const eventType = COMBAT_KIND_TO_EVENT_TYPE[command.kind];
+  const attackerKit = command.attacker
+    ? resolveKit(command.attackerSoldier ?? null, rosterRole(command.attacker, roster))
+    : null;
+  const victimKit = resolveKit(command.victimSoldier ?? null, rosterRole(command.victim, roster));
   return {
     eventId,
     eventRow: {
@@ -352,7 +376,8 @@ async function prepareCombat(
       attackerVehicle: command.attackerVehicle,
       weapon: weapon,
       damage: command.damage != null ? String(command.damage) : null,
-      attackerKit: null,
+      attackerKit,
+      victimKit,
       isTeamkill,
       occurredAt,
     },
@@ -378,6 +403,8 @@ async function prepareCombat(
         weapon: weapon,
         damage: command.damage,
         attacker_vehicle: command.attackerVehicle,
+        attacker_kit: attackerKit,
+        victim_kit: victimKit,
         is_teamkill: isTeamkill,
         is_suicide: isSuicide,
         occurred_at: occurredAt.toISOString(),

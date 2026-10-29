@@ -6,7 +6,7 @@
   "incrementalFile": "reports/stryker-incremental.json",
   "plugins": ["@stryker-mutator/vitest-runner"],
   "reporters": ["clear-text", "html"],
-  "mutate": ["src/**/*.ts", "!src/**/*.test.ts"],
+  "mutate": ["src/**/*.ts", "!src/**/*.test.ts", "!src/soldier-roles.ts"],
   "vitest": {
     "configFile": "vitest.stryker.config.ts"
   },

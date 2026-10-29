@@ -28,7 +28,7 @@ import {
 import { apiFetch } from '@/lib/api';
 import { toggleValue } from '@/lib/list-filters';
 import type { LiveEvent } from '@/lib/live-bus';
-import { useMe } from '@/lib/me-context';
+import { canBanNick, useMe } from '@/lib/me-context';
 import { useCursorList } from '@/lib/use-cursor-list';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
@@ -105,8 +105,7 @@ export function ChatArchive() {
   const serversResource = useApiResource<{ items?: ServerOption[] }>('/api/v1/servers');
   const servers = serversResource.data?.items ?? NO_SERVERS;
 
-  // Visibility of «Забанить ник» derives from the squad `ban` permission on /api/v1/me, as in servers/[id]/page.tsx.
-  const canBan = useMe().me?.squad_permissions?.includes('ban') ?? false;
+  const canBan = canBanNick(useMe().me);
 
   const serverNames = useMemo(() => {
     const map = new Map<string, string>();

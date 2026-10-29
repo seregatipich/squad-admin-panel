@@ -381,12 +381,6 @@ audit hook writes after a mutating request.
 |---|---|---|---|
 | GET | `/api/v1/players/:playerId/alt-candidates` | `player:view_ips` | — |
 
-## player-ban-alt-warning
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/players/:playerId/ban-alt-warning` | `player:view` | — |
-
 ## player-compare-online
 
 | Method | Path | Access | Audit |
@@ -507,30 +501,6 @@ audit hook writes after a mutating request.
 | DELETE | `/api/v1/remote-lists/tokens/:id` | `config:edit` | `remote_list.token.revoke` on `remote_list_token` |
 | GET | `/api/v1/servers/:id/remote-lists` | `config:edit` | — |
 | PUT | `/api/v1/servers/:id/remote-lists` | `config:edit` | `server.remote_lists.update` on `server` |
-
-## report-actions
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| POST | `/api/v1/reports/:id/actions` | role flag `canHandleReports` | `report.action` on `report` |
-| GET | `/api/v1/reports/:id/actions` | `player:view` | — |
-| POST | `/api/v1/reports/:id/notify-reporter` | role flag `canHandleReports` | `report.notify_reporter` on `report` |
-| POST | `/api/v1/reports/bulk-resolve` | role flag `canHandleReports` | `report.bulk_resolve` on `player` |
-
-## report-analytics
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/analytics/reports` | role flag `canHandleReports` | — |
-
-## reports
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/reports` | `player:view` | — |
-| GET | `/api/v1/reports/:id` | `player:view` | — |
-| POST | `/api/v1/reports` | `player:view` | `report.create` on `report` |
-| PATCH | `/api/v1/reports/:id` | role flag `canHandleReports` | `report.update` on `report` |
 
 ## role-assignments
 
@@ -762,13 +732,6 @@ audit hook writes after a mutating request.
 | PATCH | `/api/v1/settings/chat-flag-rules/:id` | role flag `canEditRoles` | `chat_flag_rule.update` on `chat_flag_rule` |
 | DELETE | `/api/v1/settings/chat-flag-rules/:id` | role flag `canEditRoles` | `chat_flag_rule.delete` on `chat_flag_rule` |
 | POST | `/api/v1/settings/chat-flag-rules/reindex` | role flag `canEditRoles` | `chat_flag_rule.reindex` on `chat_flag_rule` |
-
-## settings-role-expiry
-
-| Method | Path | Access | Audit |
-|---|---|---|---|
-| GET | `/api/v1/settings/role-expiry` | `user:view` | — |
-| PUT | `/api/v1/settings/role-expiry` | `user:manage_roles` | `role_expiry.settings.update` on `role_expiry_settings` |
 
 ## setup
 

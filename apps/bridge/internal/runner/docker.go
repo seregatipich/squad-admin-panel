@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/auth"
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/fsx"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate"
 )
 
@@ -87,6 +88,27 @@ type DockerRunner struct {
 	// default .env), which the install-host-bridge.sh drop-in writes: the stand
 	// runs infrastructure/docker/compose.stand.yml with .env.stand,.release.env.
 	ComposeDir string
+	// ComposeTreeCheck vets ComposeDir before a backup RPC runs anything from
+	// it (see composeTarget). Nil means defaultComposeTreeCheck, never "no
+	// check", so a runner built without NewDocker still fails closed.
+	ComposeTreeCheck func(dir string) error
+}
+
+// defaultComposeTreeCheck is the compose-dir check of every DockerRunner
+// whose ComposeTreeCheck is nil: fsx.RequireRootOwnedTree (A-BR-2). Only
+// tests replace it, through SetComposeTreeCheckForTest.
+var defaultComposeTreeCheck = fsx.RequireRootOwnedTree
+
+// SetComposeTreeCheckForTest replaces defaultComposeTreeCheck and returns a
+// func that restores the previous one. Test-only: it exists for the TestMain
+// of packages whose tests drive the backup RPCs against compose dirs that do
+// not exist (internal/runner, internal/handlers); production code never calls
+// it. Not safe for concurrent use with a running backup RPC: call it from
+// TestMain or a non-parallel test.
+func SetComposeTreeCheckForTest(check func(dir string) error) (restore func()) {
+	previous := defaultComposeTreeCheck
+	defaultComposeTreeCheck = check
+	return func() { defaultComposeTreeCheck = previous }
 }
 
 func NewDocker(r Runner) *DockerRunner {
@@ -831,6 +853,9 @@ func (d *DockerRunner) Rm(ctx context.Context, name string) error {
 }
 
 type InspectResult struct {
+	// ID is docker's container Id: stable across restarts of the container,
+	// new when it is recreated. Empty for a container that does not exist.
+	ID         string `json:"id"`
 	Name       string `json:"name"`
 	State      string `json:"state"`
 	Running    bool   `json:"running"`
@@ -870,6 +895,7 @@ func (d *DockerRunner) Inspect(ctx context.Context, name string) (*InspectResult
 // parseInspect decodes one `docker inspect --format={{json .}}` document.
 func parseInspect(doc string) (*InspectResult, error) {
 	var raw struct {
+		ID    string `json:"Id"`
 		Name  string `json:"Name"`
 		State struct {
 			Status     string `json:"Status"`
@@ -891,6 +917,7 @@ func parseInspect(doc string) (*InspectResult, error) {
 		return nil, fmt.Errorf("parse inspect: %w", err)
 	}
 	return &InspectResult{
+		ID:         raw.ID,
 		Name:       strings.TrimPrefix(raw.Name, "/"),
 		State:      raw.State.Status,
 		Running:    raw.State.Running,
@@ -1028,18 +1055,28 @@ const LogsFollowMaxTail = 5000
 
 // LogsFollow streams `docker logs --follow` for a panel container. --tail is
 // always passed: tail<=0 means "no backfill" (never the whole history) and
-// values above LogsFollowMaxTail are clamped.
+// values above LogsFollowMaxTail are clamped. A non-empty since (validated by
+// validate.LogSince) resumes from that timestamp; --tail still bounds the
+// replay of a stale one.
 func (d *DockerRunner) LogsFollow(
 	ctx context.Context,
 	name string,
 	tail int,
+	since string,
 	onStdout, onStderr func([]byte),
 ) (int, error) {
 	if err := validate.ContainerName(name); err != nil {
 		return 0, err
 	}
 	tail = max(0, min(tail, LogsFollowMaxTail))
-	args := []string{"logs", "--follow", "--timestamps", "--tail", strconv.Itoa(tail), name}
+	args := []string{"logs", "--follow", "--timestamps"}
+	if since != "" {
+		if err := validate.LogSince(since); err != nil {
+			return 0, err
+		}
+		args = append(args, "--since", since)
+	}
+	args = append(args, "--tail", strconv.Itoa(tail), name)
 	return d.R.Stream(ctx, d.Bin, args, nil, onStdout, onStderr)
 }
 
@@ -1185,6 +1222,15 @@ type composeTarget struct {
 // directory, a relative directory, an absolute or `..`-escaping file, an empty
 // list entry) is a policy error (ErrForbidden), so the RPC fails closed
 // rather than running `docker compose` against an unexpected file.
+//
+// The directory then goes through ComposeTreeCheck, or defaultComposeTreeCheck
+// (fsx.RequireRootOwnedTree) when that is nil: it, its ancestors and
+// everything below it must be owned by root, not group- or world-writable
+// and free of symlinks. The bridge runs
+// as root and executes restore.sh and the compose files (with whatever they
+// `extends`) from this tree, so a file an unprivileged user can change would
+// be a privilege escalation (finding A-BR-2). A failing check is ErrForbidden
+// and all three backup RPCs refuse before running anything.
 func (d *DockerRunner) composeTarget() (composeTarget, error) {
 	dir := d.ComposeDir
 	if dir == "" {
@@ -1213,6 +1259,13 @@ func (d *DockerRunner) composeTarget() (composeTarget, error) {
 	target.file = filepath.Join(dir, file)
 	for _, rel := range strings.Split(envList, ",") {
 		target.envFiles = append(target.envFiles, filepath.Join(dir, rel))
+	}
+	check := d.ComposeTreeCheck
+	if check == nil {
+		check = defaultComposeTreeCheck
+	}
+	if err := check(dir); err != nil {
+		return composeTarget{}, fmt.Errorf("compose directory: %w", err)
 	}
 	return target, nil
 }

@@ -18,18 +18,17 @@ import { runAlertStreamConsumer } from './alerts/stream.js';
 import { handleAutomationChat } from './automation/chat.js';
 import { BannedIpRuleCache } from './banip/rules-cache.js';
 import { BannedNameRuleCache } from './banname/rules-cache.js';
-import { handleChatCommand } from './chat/commands.js';
-import { claimChatLine, claimReport } from './chat/dedupe.js';
+import { claimChatLine } from './chat/dedupe.js';
 import { runRconChatConsumer } from './chat/rcon-chat.js';
 import { CombatBatcher, flushCombatLines } from './combat/batcher.js';
 import { summarizeDrops } from './combat/drop-summary.js';
 import { CombatLookups } from './combat/lookups.js';
 import { enforceOnNewEvent } from './connect-enforcement.js';
+import { tailContainerWithCursor } from './container-cursor.js';
 import { dropCutoverServers } from './cutover.js';
 import { persistIsNewEvent } from './event-store.js';
 import { ExternalBanCache } from './external-ban/cache.js';
 import { GeoIpProvider } from './geoip/provider.js';
-import { startLogSourceStatus } from './log-source-status.js';
 import { TailManager, type TailWanted } from './manager.js';
 import {
   closeLogLostMatches,
@@ -43,10 +42,8 @@ import { LogIngestor } from './parser/ingest.js';
 import { handlePlayerConnected } from './player-identity/store.js';
 import { publish } from './publish.js';
 import { publishRconRefreshHint } from './rcon-hint.js';
-import { handleReport } from './report/store.js';
 import { scheduleLogRetentionSweep } from './retention.js';
-import { tailSshLog } from './ssh-tail.js';
-import { tailContainerLogs } from './tail.js';
+import { tailSshSource } from './ssh-source.js';
 import { listContainerTailTargets } from './tail-targets.js';
 import { WorkTracker } from './work-tracker.js';
 
@@ -59,7 +56,7 @@ const RECONCILE_INTERVAL_MS = 15_000;
 /** Pause between iterations of a stream consumer loop: the longest blocking read (`DEFAULT_BLOCK_MS`). */
 const CONSUMER_ITERATION_MS = 1_000;
 
-/** Longest shutdown waits for queued match/report/combat work; the container grace period is 30 s. */
+/** Longest shutdown waits for queued match/combat work; the container grace period is 30 s. */
 const SHUTDOWN_DRAIN_MS = 10_000;
 
 function setup({
@@ -131,7 +128,7 @@ function setup({
   const chatFlagDetector = new ChatFlagDetector(db, undefined, (ruleId, reason) =>
     log.warn({ ruleId, reason }, 'chat flag rule skipped: invalid row'),
   );
-  // Shared by chat archiving and chat commands so a sender is resolved once.
+  // Shared by chat archiving and the combat lookups so a player id is resolved once.
   const playerIds = new PlayerIdCache();
   // Rosters, player ids and open matches reused across combat lines (and shared
   // with chat for ids), so a damage line does not repeat the same lookups.
@@ -169,9 +166,10 @@ function setup({
       log.warn({ ruleId, reason }, 'alert rule skipped: invalid config'),
   });
   const alertSink = sinkDepsFromEnv();
-  // Match/report/combat work runs behind each tail's queues; shutdown
+  // Match/combat work runs behind each tail's queues; shutdown
   // waits for it so it does not meet a closed Redis connection.
   const inFlightWork = new WorkTracker();
+  const track = <T>(work: Promise<T>) => inFlightWork.track(work);
   const enforcement = {
     db,
     redis,
@@ -179,7 +177,7 @@ function setup({
     bannedNameCache,
     bannedIpCache,
     externalBanCache,
-    track: <T>(work: Promise<T>) => inFlightWork.track(work),
+    track,
   };
 
   const manager = new TailManager((wanted, onDead) => {
@@ -187,10 +185,6 @@ function setup({
     log.info({ serverId, beaconPort, source: wanted.source.kind }, 'attaching log tail');
     logFeed.attach(serverId);
     let matchChain: Promise<void> = Promise.resolve();
-    // Serialized like matchChain: two duplicate !report lines
-    // handled concurrently would otherwise race the dedup read-then-write
-    // in report/store.ts (#63 finding 941).
-    let reportChain: Promise<void> = Promise.resolve();
     // Combat/vehicle lines are by far the highest-volume kind on a busy
     // server: they are written in batches (one transaction per batch instead
     // of one per line) and the backlog is capped instead of growing without
@@ -262,19 +256,6 @@ function setup({
           },
         });
       },
-      onReport: (report) => {
-        // The same report can also arrive over worker-rcon's chat feed
-        // (chat/rcon-chat.ts); the claim keeps it to one record.
-        reportChain = inFlightWork.track(
-          reportChain
-            .then(async () => {
-              if (await claimReport(redis, serverId, report)) {
-                await handleReport(db, redis, { serverId, report });
-              }
-            })
-            .catch((err) => log.error({ err: (err as Error).message }, 'report handling failed')),
-        );
-      },
       onMatch: (command) => {
         // The open match changes under the combat lines' cached lookup; drop it
         // before and after the match rows are written.
@@ -322,9 +303,6 @@ function setup({
           },
           chatFlagDetector,
         ).catch((err) => log.error({ err: (err as Error).message }, 'chat handling failed'));
-        // AUTO-4 (#75): answer in-game `!stats`/`!rules`/`!report` over RCON.
-        // Independent of the chat-message record above; `!report` delegates the
-        // report record itself to REPORT-1 via the ingestor's onReport path.
         // AUTO-1 (#72): fire automation rules whose chat_keyword condition
         // matches this line (chat is not on the event stream the automation
         // worker reads, so it is evaluated here).
@@ -333,9 +311,6 @@ function setup({
         claimChatLine(redis, serverId, chat)
           .then((first) => {
             if (!first) return;
-            handleChatCommand(db, redis, { serverId, chat, playerIds }).catch((err) =>
-              log.error({ err: (err as Error).message }, 'chat command handling failed'),
-            );
             handleAutomationChat(db, redis, { serverId, chat, log }).catch((err) =>
               log.error({ err: (err as Error).message }, 'automation chat handling failed'),
             );
@@ -392,97 +367,16 @@ function setup({
       }
     };
     if (wanted.source.kind === 'ssh') {
-      const src = wanted.source;
-      const status = startLogSourceStatus(redis, serverId, src.hostKeyFingerprint, log);
-      const abort = tailSshLog({
-        serverId,
-        host: src.host,
-        port: src.port,
-        username: src.username,
-        privateKey: src.privateKey,
-        logPath: src.logPath,
-        expectedHostKeyFingerprint: src.hostKeyFingerprint,
-        log,
-        onLine: (line) => {
-          onLine(line);
-          status.recordLine();
-        },
-        onStatus: (tailStatus) => {
-          status.report(tailStatus);
-          void diag.emit({
-            component: 'worker-log-ingest',
-            kind: tailStatus.state === 'connected' ? 'tail.started' : 'tail.stopped',
-            severity: tailStatus.state === 'error' ? 'warn' : 'info',
-            serverId,
-            message: `ssh tail ${tailStatus.state} for ${src.username}@${src.host}:${src.port}${tailStatus.error ? ` (${tailStatus.error})` : ''}`,
-            payload: {
-              source: 'ssh',
-              host: src.host,
-              port: src.port,
-              ...(tailStatus.error ? { error: tailStatus.error } : {}),
-            },
-          });
-        },
-        onHostKey: (fingerprint) => {
-          // Trust on first use: pin the fingerprint so a later host-key change is refused.
-          // Only an empty pin for the host this tail actually connected to is written, so a
-          // tail still running against a replaced ssh_host cannot pin the old host's key.
-          db.update(serverLogSources)
-            .set({ hostKeyFingerprint: fingerprint, updatedAt: new Date() })
-            .where(
-              and(
-                eq(serverLogSources.serverId, serverId),
-                isNull(serverLogSources.hostKeyFingerprint),
-                eq(serverLogSources.sshHost, src.host),
-                eq(serverLogSources.sshPort, src.port),
-              ),
-            )
-            .catch((err) =>
-              log.warn({ err: (err as Error).message, serverId }, 'host key pin failed'),
-            );
-        },
-      });
-      return {
-        abort: () => {
-          abort();
-          status.stop();
-        },
-      };
+      const abort = tailSshSource(
+        { db, redis, log, diag },
+        { serverId, source: wanted.source, onLine },
+      );
+      return { abort };
     }
-    const abort = tailContainerLogs({
-      // One connection per tail: closing it is how the bridge stops the follow.
-      openBridge,
-      log,
-      name: `squad-${serverId}`,
-      onLine,
-      onStarted: () => {
-        void diag.emit({
-          component: 'worker-log-ingest',
-          kind: 'tail.started',
-          severity: 'info',
-          serverId,
-          message: `tail started for squad-${serverId}`,
-          payload: { container: `squad-${serverId}` },
-        });
-      },
-      onStopped: ({ reason, error }) => {
-        // A stream that ended on its own (bridge restart, socket drop, Docker
-        // restarting the container) must be re-dialled by the next reconcile.
-        if (reason !== 'aborted') onDead();
-        void diag.emit({
-          component: 'worker-log-ingest',
-          kind: 'tail.stopped',
-          severity: 'info',
-          serverId,
-          message: `tail stopped for squad-${serverId} (${reason})`,
-          payload: {
-            container: `squad-${serverId}`,
-            reason,
-            ...(error ? { error } : {}),
-          },
-        });
-      },
-    });
+    const abort = tailContainerWithCursor(
+      { db, log, diag, openBridge, inspect: (name) => bridge.containerInspect({ name }), track },
+      { serverId, onLine, onDead },
+    );
     return { abort };
   }, diag);
 
@@ -592,12 +486,7 @@ function setup({
         name: 'rcon-chat',
         staleAfterMs: tickStaleAfterMs(CONSUMER_ITERATION_MS),
         run: ({ shouldStop, markProgress }) =>
-          runRconChatConsumer(
-            { db, redis, playerIds, log },
-            consumerConnection(),
-            shouldStop,
-            markProgress,
-          ),
+          runRconChatConsumer({ db, redis, log }, consumerConnection(), shouldStop, markProgress),
       },
     ],
     cleanup: async () => {

@@ -78,6 +78,7 @@ export interface MatchTimelineEvent {
   weapon: string | null;
   damage: string | null;
   attacker_kit: string | null;
+  victim_kit: string | null;
   victim_vehicle: string | null;
   attacker_vehicle: string | null;
   is_teamkill: boolean;

@@ -96,7 +96,7 @@ audit: config.write with before/after sha256 (content never recorded; Rcon.cfg h
 **Failure modes.**
 
 - Step 3 fails (path forbidden, disk full, bridge down): bridge error returned (typically 500); no DB row, no audit row.
-- Step 4 fails after step 3 (DB unreachable): disk has the new content but no `config_versions` row; there is **no rollback**. The next successful save builds a normal lineage from the previous row, so the state is benign and self-heals.
+- Step 4 fails after step 3 (DB unreachable): disk has the new content but no `config_versions` row; there is **no rollback**. The next save first records the unrecorded disk bytes as a `system` snapshot version, then builds a normal lineage on top of it, so nothing is lost and the state self-heals.
 - Step 5 fails or is skipped: reported in `reload`; the audit row is still written. The UI suggests a manual restart for `requires_restart` files.
 
 ## Status reconciler
@@ -158,7 +158,7 @@ GETs the web client polls (`QUIET_POLLING_ROUTES` in `src/lib/logger.ts`: dashbo
 
 ## Live log WebSocket
 
-`server-logs.ts` uses `app.makeBridgeClient()`, not the shared `app.bridge` (long log-follows were starving sibling calls): `client.stream('container_logs_follow', { name, since:'2m' })` forwards each chunk as a frame, and the WS close calls `client.close()`, which tears down the bridge subprocess on the host (critical).
+`server-logs.ts` uses `app.makeBridgeClient()`, not the shared `app.bridge` (long log-follows were starving sibling calls): `client.containerLogsFollow({ name, tail: backfillLines }, …)` forwards each chunk as a frame, and the WS close calls `client.close()`, which tears down the bridge subprocess on the host (critical).
 
 ## First-owner claim
 

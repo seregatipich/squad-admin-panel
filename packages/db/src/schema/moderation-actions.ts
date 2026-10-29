@@ -1,6 +1,5 @@
 import { sql } from 'drizzle-orm';
 import { check, index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
-import { playerReports } from './player-reports.js';
 import { players } from './players.js';
 import { servers } from './servers.js';
 
@@ -18,7 +17,6 @@ export const moderationActions = pgTable(
     authorSystemLabel: text('author_system_label'),
     reason: text('reason'),
     context: jsonb('context').notNull().default({}),
-    reportId: uuid('report_id').references(() => playerReports.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
     revertedAt: timestamp('reverted_at', { withTimezone: true, mode: 'date' }),
     revertedBy: uuid('reverted_by').references(() => players.id, { onDelete: 'set null' }),
@@ -27,7 +25,6 @@ export const moderationActions = pgTable(
     index('moderation_actions_player_created_idx').on(table.playerId, table.createdAt),
     index('moderation_actions_action_type_idx').on(table.actionType, table.createdAt),
     index('moderation_actions_server_created_idx').on(table.serverId, table.createdAt),
-    index('moderation_actions_report_idx').on(table.reportId),
     check(
       'moderation_actions_author_present',
       sql`author_player_id IS NOT NULL OR author_system_label IS NOT NULL`,

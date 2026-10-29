@@ -25,7 +25,6 @@ const ROLE_FLAGS = [
   'canManageIntegrations',
   'canManageClans',
   'canManageMedia',
-  'canHandleReports',
   'combatView',
 ] as const;
 type RoleFlag = (typeof ROLE_FLAGS)[number];

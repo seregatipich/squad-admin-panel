@@ -1,10 +1,11 @@
 import { discordMessageTemplates } from '@squad/db/schema';
 import {
+  DISCORD_TEMPLATE_EVENT_TYPES,
   DISCORD_TEMPLATE_LOCALES,
   defaultDiscordTemplate,
   renderDiscordTemplate,
 } from '@squad/shared-config';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -37,9 +38,11 @@ const discordTemplateRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/integrations/discord/templates',
     { config: { permissions: [INTEGRATION_PERMISSION], audit: false } },
     async () => {
+      // Stored rows of retired event types (`player_report`) stay until T05 drops them.
       const rows = await app.db
         .select()
         .from(discordMessageTemplates)
+        .where(inArray(discordMessageTemplates.eventType, [...DISCORD_TEMPLATE_EVENT_TYPES]))
         .orderBy(asc(discordMessageTemplates.eventType));
       return rows.map(templateView);
     },

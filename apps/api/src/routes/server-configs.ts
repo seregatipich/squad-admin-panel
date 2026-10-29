@@ -17,8 +17,7 @@ const READ_METHODS = new Set(['GET', 'HEAD']);
 /**
  * Server config file routes (`/api/v1/servers/:id/configs...`), one sub-plugin per
  * concern. The sub-plugins inherit the container-only guard registered here.
- * `writeVersion`, `reloadServerConfig`, `ConfigServerNotFoundError`, `ReloadOutcome`
- * and `DRIFT_SWEEP_FILES` stay importable from this module.
+ * `writeVersion` and `ReloadOutcome` stay importable from this module.
  *
  * External servers (`runtime='external'`) are read-only here (issue #212): the
  * read routes answer from the config snapshots the game host pushes (file list

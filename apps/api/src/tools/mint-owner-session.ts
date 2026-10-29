@@ -151,7 +151,9 @@ export async function mintOwnerSession(input: MintOwnerSessionInput): Promise<st
             'enqueued_at', ${now.toISOString()}::text
           )
         FROM servers
-        WHERE deleted_at IS NULL
+        -- Panel-hosted servers only, as enqueueAdminsCfgSyncForAllServers: config-sync never
+        -- writes an external server's Admins.cfg, so its row would stay pending for good.
+        WHERE deleted_at IS NULL AND runtime = 'container'
       `;
 
       await transaction`

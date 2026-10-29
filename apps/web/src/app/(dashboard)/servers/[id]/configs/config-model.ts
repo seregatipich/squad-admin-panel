@@ -259,7 +259,7 @@ export function confirmationText(c: Confirmation): {
 
 /**
  * Итог `AdminReloadServerConfig` после записи файла — поле `reload` ответов PUT, restore и
- * reset-default (`ReloadOutcome` в `apps/api/src/lib/server-configs/write.ts`).
+ * reset-default (`ReloadOutcome` в `apps/api/src/lib/server-configs/reload.ts`).
  */
 export type ReloadOutcome =
   | { applied: true; via?: string; command?: string; response?: string }
