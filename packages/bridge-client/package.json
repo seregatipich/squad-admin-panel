@@ -8,6 +8,11 @@
       "types": "./dist/index.d.ts",
       "development": "./src/index.ts",
       "default": "./dist/index.js"
+    },
+    "./docker-log-line": {
+      "types": "./dist/docker-log-line.d.ts",
+      "development": "./src/docker-log-line.ts",
+      "default": "./dist/docker-log-line.js"
     }
   },
   "scripts": {

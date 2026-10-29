@@ -1,4 +1,5 @@
 import type { BridgeStreamFrame } from '@squad/bridge-client';
+import { splitDockerTimestamp } from '@squad/bridge-client/docker-log-line';
 import { servers } from '@squad/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
@@ -24,6 +25,8 @@ const LOG_STREAMS_TOTAL = 32;
  *
  * Protocol (server → client):
  *   {"ts": ISO, "stream": "stdout"|"stderr", "message": string}
+ *     `message` has Docker's `--timestamps` prefix removed; `ts` is the Docker time when the
+ *     line carried one, otherwise the time the API received the frame.
  *   {"error": string}          — terminal
  *   {"done": true}             — follow ended cleanly
  *
@@ -133,13 +136,15 @@ const serverLogsRoutes: FastifyPluginAsync = async (app) => {
                 if (closed) return;
                 const text =
                   typeof frame.data === 'string' ? frame.data : JSON.stringify(frame.data);
-                const ts = new Date().toISOString();
+                const receivedAt = new Date().toISOString();
                 for (const line of text.split(/\r?\n/)) {
-                  if (line.length === 0) continue;
+                  const { timestamp, text: message } = splitDockerTimestamp(line);
+                  if (message.length === 0) continue;
+                  const dockerTime = timestamp === undefined ? Number.NaN : Date.parse(timestamp);
                   safeSend({
-                    ts,
+                    ts: Number.isNaN(dockerTime) ? receivedAt : new Date(dockerTime).toISOString(),
                     stream: frame.stream === 'stderr' ? 'stderr' : 'stdout',
-                    message: line,
+                    message,
                   });
                 }
               },
