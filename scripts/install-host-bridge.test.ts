@@ -323,9 +323,12 @@ describe('install-host-bridge role sockets (T09.1)', () => {
     const state = systemdState([]);
     const { status, stderr, commands } = fixture.install({ env: { FAKE_SYSTEMD_STATE: state } });
     assert.equal(status, 0, stderr);
-    assert.ok(!commands.includes(STOP_SERVICE), commands.join('\n'));
+    // The stop is unconditional (an activating or draining service also refuses the socket
+    // start); on a stopped service it is a no-op.
+    const stop = commands.indexOf(STOP_SERVICE);
     for (const role of WORKER_ROLES) {
-      assert.ok(commands.indexOf(startSocket(role)) < commands.indexOf(START_SERVICE));
+      const start = commands.indexOf(startSocket(role));
+      assert.ok(stop >= 0 && stop < start && start < commands.indexOf(START_SERVICE));
     }
   });
 

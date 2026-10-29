@@ -22,11 +22,11 @@ if [[ "$(id -u)" -ne 0 ]]; then
 fi
 
 if confirm "Stop + remove panel-host-bridge.service + sockets + binary + drop-in?"; then
-  systemctl stop panel-host-bridge.service 2>/dev/null || true
-  systemctl stop panel-host-bridge.socket 2>/dev/null || true
+  # Sockets first, in one call: a client connecting after the service stopped
+  # would otherwise start it again, and through Sockets= every role socket too.
+  systemctl stop panel-host-bridge.socket panel-host-bridge@{log-ingest,config-sync,metrics-sampler,scheduler}.socket panel-host-bridge.service 2>/dev/null || true
   systemctl disable panel-host-bridge.socket 2>/dev/null || true
   for role in log-ingest config-sync metrics-sampler scheduler; do
-    systemctl stop "panel-host-bridge@${role}.socket" 2>/dev/null || true
     systemctl disable "panel-host-bridge@${role}.socket" 2>/dev/null || true
   done
   rm -f /etc/systemd/system/panel-host-bridge.service

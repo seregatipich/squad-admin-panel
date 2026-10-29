@@ -91,17 +91,19 @@ describe('uninstall safety and cleanup boundaries', () => {
     const reload = commands.indexOf('systemctl|daemon-reload');
     const removed = commands.indexOf('rm|-f|/etc/systemd/system/panel-host-bridge@.socket');
     assert.ok(removed >= 0 && removed < reload, commands.join('\n'));
+    // One stop call, sockets before the service, so no client can start the bridge again
+    // between two stops.
+    const stop = commands.indexOf(
+      'systemctl|stop|panel-host-bridge.socket|panel-host-bridge@log-ingest.socket|panel-host-bridge@config-sync.socket|panel-host-bridge@metrics-sampler.socket|panel-host-bridge@scheduler.socket|panel-host-bridge.service',
+    );
+    assert.ok(stop >= 0, commands.join('\n'));
     for (const role of ['log-ingest', 'config-sync', 'metrics-sampler', 'scheduler']) {
-      const stop = commands.indexOf(`systemctl|stop|panel-host-bridge@${role}.socket`);
       const disable = commands.indexOf(`systemctl|disable|panel-host-bridge@${role}.socket`);
-      assert.ok(
-        stop >= 0 && stop < disable && disable < removed,
-        `${role}: ${commands.join('\n')}`,
-      );
+      assert.ok(stop < disable && disable < removed, `${role}: ${commands.join('\n')}`);
     }
     assert.equal(
-      commands.filter((line) => /^systemctl\|(stop|disable)\|panel-host-bridge@/.test(line)).length,
-      8,
+      commands.filter((line) => /^systemctl\|disable\|panel-host-bridge@/.test(line)).length,
+      4,
       commands.join('\n'),
     );
   });
