@@ -9353,17 +9353,269 @@
         "docs/components/workers/log-ingest/**",
         "docs/components/db/data-model.md",
         "docs/operations/migrations.md",
-        "apps/workers/test/log-ingest/tail-since.test.ts"
+        "apps/workers/test/log-ingest/tail-since.test.ts",
+        "apps/workers/src/log-ingest/container-cursor.ts",
+        "apps/workers/test/log-ingest/container-cursor*.test.ts"
       ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 110,
-        "files": 5
+        "lines": 200,
+        "files": 7
       },
       "sources": ["A-WRK-3"],
-      "status": "verifying",
-      "attempts": 0,
+      "status": "in_progress",
+      "attempts": 1,
       "sessions": 1,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": {
+          "taskId": "T07.3",
+          "base": "2de0599b8cdae867e8c10b159f49a0b8ff69c194",
+          "head": "31b7d071a67c1f448d5e39ab3d6e5536916a6bb2",
+          "passed": false,
+          "durationMs": 289199,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/workers/src/log-ingest/tail.ts",
+                  "apps/workers/src/log-ingest/index.ts",
+                  "packages/db/src/schema/**",
+                  "packages/db/drizzle/**",
+                  "packages/db/test/container-log-cursors*.test.ts",
+                  "apps/workers/test/log-ingest/container-cursor.integration.test.ts",
+                  "docs/components/workers/log-ingest/**",
+                  "docs/components/db/data-model.md",
+                  "docs/operations/migrations.md",
+                  "apps/workers/test/log-ingest/tail-since.test.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 11
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-qcHJcP/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-qcHJcP/tree/apps/workers && /tmp/verify-task-base-qcHJcP/tree/apps/workers/node_modules/.bin/vitest run test/log-ingest/container-cursor.integration.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/container-cursor.integration.test.ts)\n(cd /tmp/verify-task-base-qcHJcP/tree/apps/workers && /tmp/verify-task-base-qcHJcP/tree/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-since.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-since.test.ts)\n(cd /tmp/verify-task-base-qcHJcP/tree/packages/db && /tmp/verify-task-base-qcHJcP/tree/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)\n(cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)",
+              "output": "…/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-since.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  5 passed (5)\n   Start at  07:05:48\n   Duration  3.57s (setup 62%, transform 24%, tests 10%, import 2%, worker 2%)\n\n\n$ (cd /tmp/verify-task-base-qcHJcP/tree/packages/db && /tmp/verify-task-base-qcHJcP/tree/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)\n[exit 1]\n\n RUN  v5.0.3 /tmp/verify-task-base-qcHJcP/tree/packages/db\n\n ❯ test/container-log-cursors.migration.test.ts (1 test | 1 failed) 3029ms\n   ❯ migration 0180 container_log_cursors (1)\n     × creates the table, keeps the nanosecond text and follows a deleted server 3023ms\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  07:05:52\n   Duration  6.65s (tests 92%, setup 6%, transform 2%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/container-log-cursors.migration.test.ts > migration 0180 container_log_cursors > creates the table, keeps the nanosecond text and follows a deleted server\nError: migration 0180_container_log_cursors is not in the journal\n ❯ truncatedMigrationsFolder test/helpers/isolated-database.ts:108:11\n    106|   if (lastIndex === -1) {\n    107|     await rm(folder, { recursive: true, force: true });\n    108|     throw new Error(`migration ${lastTag} is not in the journal`);\n       |           ^\n    109|   }\n    110|   journal.entries = journal.entries.slice(0, lastIndex + 1);\n ❯ migrateThrough test/helpers/isolated-database.ts:130:21\n ❯ test/container-log-cursors.migration.test.ts:24:7\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n$ (cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  07:05:59\n   Duration  7.08s (tests 93%, setup 5%, transform 1%)",
+              "details": {
+                "tests": [
+                  {
+                    "file": "apps/workers/test/log-ingest/container-cursor.integration.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "… (d) emits one log_ingest.gap when the stream resumes later than the cursor\nAssertionError: expected [] to deeply equal [ ObjectContaining{…} ]\n\n- Expected\n+ Received\n\n- [\n-   ObjectContaining {\n-     \"component\": \"worker-log-ingest\",\n-     \"kind\": \"log_ingest.gap\",\n-     \"payload\": {\n-       \"container\": \"squad-1e860be3-9a62-4836-ac6d-acd9a880c484\",\n-       \"cursor\": \"2026-10-29T10:00:03.300000000Z\",\n-       \"first_line_at\": \"2026-10-29T10:00:04.400000000Z\",\n-     },\n-     \"serverId\": \"1e860be3-9a62-4836-ac6d-acd9a880c484\",\n-     \"severity\": \"warn\",\n-   },\n- ]\n+ []\n\n ❯ test/log-ingest/container-cursor.integration.test.ts:260:24\n    258|     await vi.waitFor(async () => expect(await eventCount(serverId)).to…\n    259|\n    260|     expect(gapEmits()).toEqual([\n       |                        ^\n    261|       expect.objectContaining({\n    262|         component: 'worker-log-ingest',\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯\n\n FAIL  |log-ingest| test/log-ingest/container-cursor.integration.test.ts > log-ingest container tail cursor against Postgres and Redis > (e) stores the cursor while lines flow, without waiting for the tail to stop\nTypeError: Cannot read properties of undefined (reading 'Symbol(drizzle:Columns)')\n ❯ getTableColumns ../../node_modules/.pnpm/drizzle-orm@0.45.3_@opentelemetry+api@1.9.1_gel@2.2.0_postgres@3.4.9_patch_hash=p33xggmriv3b5keu72x23yvvri_/node_modules/src/utils.ts:208:9\n ❯ PgSelectBuilder.from ../../node_modules/.pnpm/drizzle-orm@0.45.3_@opentelemetry+api@1.9.1_gel@2.2.0_postgres@3.4.9_patch_hash=p33xggmriv3b5keu72x23yvvri_/node_modules/src/pg-core/query-builders/select.ts:138:13\n ❯ vi.waitFor.timeout test/log-ingest/container-cursor.integration.test.ts:283:12\n    281|         const [stored] = await db\n    282|           .select()\n    283|           .from(containerLogCursors)\n       |            ^\n    284|           .where(eq(containerLogCursors.serverId, serverId));\n    285|         expect(stored?.lastLineAt).toBe(T1);\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T07.3/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  5 passed (5)\n   Start at  07:05:21\n   Duration  21.54s (tests 82%, transform 9%, import 8%, setup 1%)"
+                    }
+                  },
+                  {
+                    "file": "apps/workers/test/log-ingest/tail-since.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "…', tail: 100 } ] to deeply equal [ { name: 'squad-since', …(2) } ]\n\n- Expected\n+ Received\n\n  [\n    {\n      \"name\": \"squad-since\",\n-     \"since\": \"2026-10-29T10:00:01.1Z\",\n-     \"tail\": 5000,\n+     \"tail\": 100,\n    },\n  ]\n\n ❯ test/log-ingest/tail-since.test.ts:55:19\n     53|   it('dials 5000 lines since the cursor', async () => {\n     54|     const { dials } = await run('', '2026-10-29T10:00:01.1Z');\n     55|     expect(dials).toEqual([{ name: 'squad-since', tail: 5000, since: '…\n       |                   ^\n     56|   });\n     57|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯\n\n FAIL  |log-ingest| test/log-ingest/tail-since.test.ts > container tail resume cursor > skips the replayed cursor line without a gap, comparing trimmed fractions as numbers\nAssertionError: expected [ [ …(2) ], [ 'next', undefined ] ] to deeply equal [ [ 'next', …(1) ] ]\n\n- Expected\n+ Received\n\n  [\n    [\n+     \"[2026.10.29-10.00.01:100][1]LogSquad: a line\",\n+     undefined,\n+   ],\n+   [\n      \"next\",\n-     \"2026-10-29T10:00:01.15Z\",\n+     undefined,\n    ],\n  ]\n\n ❯ test/log-ingest/tail-since.test.ts:63:19\n     61|       '2026-10-29T10:00:01.1Z',\n     62|     );\n     63|     expect(lines).toEqual([['next', '2026-10-29T10:00:01.15Z']]);\n       |                   ^\n     64|     expect(gaps).toEqual([]);\n     65|   });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯\n\n FAIL  |log-ingest| test/log-ingest/tail-since.test.ts > container tail resume cursor > reports one gap when the first timestamped line is later than the cursor, and keeps the line\nAssertionError: expected [] to deeply equal [ { …(2) } ]\n\n- Expected\n+ Received\n\n- [\n-   {\n-     \"cursor\": \"2026-10-29T10:00:01.1Z\",\n-     \"firstLineAt\": \"2026-10-29T10:00:02.5Z\",\n-   },\n- ]\n+ []\n\n ❯ test/log-ingest/tail-since.test.ts:72:18\n     70|       '2026-10-29T10:00:01.1Z',\n     71|     );\n     72|     expect(gaps).toEqual([\n       |                  ^\n     73|       { cursor: '2026-10-29T10:00:01.1Z', firstLineAt: '2026-10-29T10:…\n     74|     ]);\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T07.3/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  5 passed (5)\n   Start at  07:05:48\n   Duration  3.57s (setup 62%, transform 24%, tests 10%, import 2%, worker 2%)"
+                    }
+                  },
+                  {
+                    "file": "packages/db/test/container-log-cursors.migration.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-qcHJcP/tree/packages/db\n\n ❯ test/container-log-cursors.migration.test.ts (1 test | 1 failed) 3029ms\n   ❯ migration 0180 container_log_cursors (1)\n     × creates the table, keeps the nanosecond text and follows a deleted server 3023ms\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  07:05:52\n   Duration  6.65s (tests 92%, setup 6%, transform 2%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/container-log-cursors.migration.test.ts > migration 0180 container_log_cursors > creates the table, keeps the nanosecond text and follows a deleted server\nError: migration 0180_container_log_cursors is not in the journal\n ❯ truncatedMigrationsFolder test/helpers/isolated-database.ts:108:11\n    106|   if (lastIndex === -1) {\n    107|     await rm(folder, { recursive: true, force: true });\n    108|     throw new Error(`migration ${lastTag} is not in the journal`);\n       |           ^\n    109|   }\n    110|   journal.entries = journal.entries.slice(0, lastIndex + 1);\n ❯ migrateThrough test/helpers/isolated-database.ts:130:21\n ❯ test/container-log-cursors.migration.test.ts:24:7\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T07.3/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  07:05:59\n   Duration  7.08s (tests 93%, setup 5%, transform 1%)"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/container-cursor.integration.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/container-cursor.integration.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/container-cursor.integration.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-since.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-since.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-since.test.ts)\n(cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)\n(cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)\n(cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)",
+              "output": "…/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-since.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  5 passed (5)\n   Start at  07:07:16\n   Duration  3.89s (setup 58%, transform 29%, tests 9%, worker 2%, import 2%)\n\n\n$ (cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-since.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  5 passed (5)\n   Start at  07:07:21\n   Duration  3.40s (setup 59%, transform 27%, tests 10%, import 2%, worker 2%)\n\n\n$ (cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-since.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  5 passed (5)\n   Start at  07:07:25\n   Duration  3.74s (setup 62%, transform 24%, tests 10%, import 2%, worker 2%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  07:07:30\n   Duration  6.74s (tests 93%, setup 6%, transform 1%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  07:07:37\n   Duration  7.25s (tests 92%, setup 5%, transform 2%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  07:07:45\n   Duration  6.84s (tests 93%, setup 5%, transform 2%)",
+              "details": {
+                "runs": 3,
+                "files": [
+                  "apps/workers/test/log-ingest/container-cursor.integration.test.ts",
+                  "apps/workers/test/log-ingest/tail-since.test.ts",
+                  "packages/db/test/container-log-cursors.migration.test.ts"
+                ],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "fail",
+              "details": {
+                "budget": {
+                  "lines": 110,
+                  "files": 5
+                },
+                "lines": 161,
+                "moved": 20,
+                "productionFiles": [
+                  "apps/workers/src/log-ingest/index.ts",
+                  "apps/workers/src/log-ingest/tail.ts",
+                  "packages/db/src/schema/container-log-cursors.ts",
+                  "packages/db/src/schema/index.ts"
+                ],
+                "excluded": {
+                  "apps/workers/test/log-ingest/container-cursor.integration.test.ts": "test code",
+                  "apps/workers/test/log-ingest/tail-since.test.ts": "test code",
+                  "docs/components/db/data-model.md": "documentation or migration",
+                  "docs/components/workers/log-ingest/README.md": "documentation or migration",
+                  "docs/components/workers/log-ingest/api.md": "documentation or migration",
+                  "docs/components/workers/log-ingest/data-model.md": "documentation or migration",
+                  "docs/components/workers/log-ingest/flows.md": "documentation or migration",
+                  "packages/db/drizzle/0180_container_log_cursors.sql": "documentation or migration",
+                  "packages/db/drizzle/meta/0165_snapshot.json": "documentation or migration",
+                  "packages/db/drizzle/meta/_journal.json": "documentation or migration",
+                  "packages/db/test/container-log-cursors.migration.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "fail",
+              "command": "pnpm turbo run typecheck --filter=@squad/db --filter=@squad/workers\npnpm exec biome check --no-errors-on-unmatched apps/workers/src/log-ingest/index.ts apps/workers/src/log-ingest/tail.ts apps/workers/test/log-ingest/container-cursor.integration.test.ts apps/workers/test/log-ingest/tail-since.test.ts packages/db/drizzle/meta/0165_snapshot.json packages/db/drizzle/meta/_journal.json packages/db/src/schema/container-log-cursors.ts packages/db/src/schema/index.ts packages/db/test/container-log-cursors.migration.test.ts",
+              "output": "…      995      │ - ··········\"columnsTo\":·[\n      996      │ - ············\"id\"\n      997      │ - ··········],\n           956 │ + ··········\"columnsFrom\":·[\"rule_id\"],\n           957 │ + ··········\"columnsTo\":·[\"id\"],\n      998  958 │             \"onDelete\": \"cascade\",\n      999  959 │             \"onUpdate\": \"no action\"\n    ·········· │ \n     1056 1016 │             \"tableFrom\": \"banlist_publication_settings\",\n     1057 1017 │             \"tableTo\": \"players\",\n     1058      │ - ··········\"columnsFrom\":·[\n     1059      │ - ············\"updated_by_player_id\"\n     1060      │ - ··········],\n     1061      │ - ··········\"columnsTo\":·[\n     1062      │ - ············\"id\"\n     1063      │ - ··········],\n          1018 │ + ··········\"columnsFrom\":·[\"updated_by_player_id\"],\n          1019 │ + ··········\"columnsTo\":·[\"id\"],\n     1064 1020 │             \"onDelete\": \"set null\",\n     1065 1021 │             \"onUpdate\": \"no action\"\n    ·········· │ \n     1176 1132 │             \"tableFrom\": \"banned_ip_rules\",\n     1177 1133 │             \"tableTo\": \"players\",\n     1178      │ - ··········\"columnsFrom\":·[\n     1179      │ - ············\"created_by\"\n     1180      │ - ··········],\n     1181      │ - ··········\"columnsTo\":·[\n     1182      │ - ············\"id\"\n     1183      │ - ··········],\n          1134 │ + ··········\"columnsFrom\":·[\"created_by\"],\n          1135 │ + ··········\"columnsTo\":·[\"id\"],\n     1184 1136 │             \"onDelete\": \"set null\",\n     1185 1137 │             \"onUpdate\": \"no action\"\n    ·········· │ \n     1291 1243 │             \"tableFrom\": \"banned_name_rules\",\n     1292 1244 │             \"tableTo\": \"players\",\n     1293      │ - ··········\"columnsFrom\":·[\n     1294      │ - ············\"created_by\"\n     1295      │ - ··········],\n     1296      │ - ··········\"columnsTo\":·[\n  1269 more lines truncated\n  \n\ncheck ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n  × Some errors were emitted while running checks.",
+              "details": {
+                "failed": [
+                  "pnpm exec biome check --no-errors-on-unmatched apps/workers/src/log-ingest/index.ts apps/workers/src/log-ingest/tail.ts apps/workers/test/log-ingest/container-cursor.integration.test.ts apps/workers/test/log-ingest/tail-since.test.ts packages/db/drizzle/meta/0165_snapshot.json packages/db/drizzle/meta/_journal.json packages/db/src/schema/container-log-cursors.ts packages/db/src/schema/index.ts packages/db/test/container-log-cursors.migration.test.ts"
+                ]
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "fail",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 2de0599b8cdae867e8c10b159f49a0b8ff69c194",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 2de0599b8cdae867e8c10b159f49a0b8ff69c194\n[exit 1]\nbase 2de0599b8cda (2de0599b8cdae867e8c10b159f49a0b8ff69c194), 4 measured files changed\nquality ratchet: 2 regression(s)\n  [complexity] new function above 15: apps/workers/src/log-ingest/tail.ts::(framed) => { (16)\n  [long-file] apps/workers/src/log-ingest/index.ts is above 400 lines and grew (595 -> 674)",
+              "details": {
+                "files": [
+                  "apps/workers/src/log-ingest/index.ts",
+                  "apps/workers/src/log-ingest/tail.ts",
+                  "packages/db/src/schema/container-log-cursors.ts",
+                  "packages/db/src/schema/index.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "fail",
+              "command": "(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest related --run src/log-ingest/index.ts src/log-ingest/tail.ts --coverage.enabled --coverage.include=src/log-ingest/index.ts --coverage.include=src/log-ingest/tail.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-USmK8L --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest related --run src/schema/container-log-cursors.ts src/schema/index.ts --coverage.enabled --coverage.include=src/schema/container-log-cursors.ts --coverage.include=src/schema/index.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-dX69ge --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest related --run src/log-ingest/index.ts src/log-ingest/tail.ts --coverage.enabled --coverage.include=src/log-ingest/index.ts --coverage.include=src/log-ingest/tail.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-USmK8L --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 1]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/apps/workers\n      Coverage enabled with v8\n\n\n Test Files  5 passed (5)\n      Tests  50 passed (50)\n   Start at  07:08:40\n   Duration  21.45s (tests 81%, import 11%, setup 5%, transform 2%, worker 1%)\n\nERROR: Coverage for functions (47.67%) does not meet \"src/log-ingest/**\" threshold (68%)\nERROR: Coverage for branches (68.13%) does not meet \"src/log-ingest/**\" threshold (74%)\n\n$ (cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest related --run src/schema/container-log-cursors.ts src/schema/index.ts --coverage.enabled --coverage.include=src/schema/container-log-cursors.ts --coverage.include=src/schema/index.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-dX69ge --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/packages/db\n      Coverage enabled with v8\n\n\n Test Files  25 passed (25)\n      Tests  220 passed (220)\n   Start at  07:09:04\n   Duration  33.63s (tests 64%, import 31%, setup 3%, worker 1%, transform 1%)",
+              "details": {
+                "files": [
+                  "apps/workers/src/log-ingest/index.ts",
+                  "apps/workers/src/log-ingest/tail.ts",
+                  "packages/db/src/schema/container-log-cursors.ts",
+                  "packages/db/src/schema/index.ts"
+                ],
+                "uncovered": [
+                  {
+                    "file": "apps/workers/src/log-ingest/index.ts",
+                    "lines": [454, 455, 456, 457, 458, 459, 472, 473, 474, 475, 476, 477, 480, 517],
+                    "branches": [480, 517, 527]
+                  }
+                ]
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 2de0599b8cdae867e8c10b159f49a0b8ff69c194..31b7d071a67c1f448d5e39ab3d6e5536916a6bb2",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 2de0599b8cdae867e8c10b159f49a0b8ff69c194..31b7d071a67c1f448d5e39ab3d6e5536916a6bb2\n[exit 0]\n\u001b[90m7:09AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m1 commits scanned.\u001b[0m\n\u001b[90m7:09AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~314596 bytes (314.60 KB) in 743ms\u001b[0m\n\u001b[90m7:09AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "budget: schema, schema index, tail.ts, index.ts and the generated migration: five files",
+        "review round 1: pending-resume drop of older lines, refused since, container identity, monotonic upsert, DB error tests, cursor module; budget 200/7"
+      ]
+    },
+    {
+      "id": "T07.6",
+      "title": "Parser context survives a log resume; chat archive dedupes replayed lines",
+      "stage": "C",
+      "parent": "T07",
+      "depends_on": ["T07.3"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/workers/src/log-ingest/**",
+        "apps/workers/test/log-ingest/**",
+        "packages/db/src/schema/**",
+        "packages/db/drizzle/**",
+        "docs/components/workers/log-ingest/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WRK-3"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
@@ -9373,7 +9625,7 @@
         "outputs": []
       },
       "notes": [
-        "budget: schema, schema index, tail.ts, index.ts and the generated migration: five files"
+        "T07.3 review: resuming at the cursor drops pendingLogins and WoundTracker context (a restart between PostLogin and Join succeeded loses player.connected); chat_messages has no conflict key, so a replay duplicates rows"
       ]
     },
     {
