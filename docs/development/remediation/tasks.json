@@ -7835,12 +7835,12 @@
         "files": 8
       },
       "sources": ["A-API-5d"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 2,
       "sessions": 2,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "262a0cde5",
+        "ci_run": "40811640633",
         "verify": {
           "taskId": "T06.4",
           "base": "abce826407eccd204d6606f62a3248cb955b6eef",
@@ -8832,12 +8832,12 @@
         "files": 3
       },
       "sources": ["A-WRK-3"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 2,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "8371471fc",
+        "ci_run": "40811640633",
         "verify": {
           "taskId": "T07.1",
           "base": "3d94c406a65d87d7a9bbb1f708b0682e7d07507d",
@@ -12678,9 +12678,9 @@
       "id": "D-018",
       "severity": "medium",
       "where": "patches/postgres@3.4.9.patch (postgres.js reserve)",
-      "text": "a reserve() waiting for a pool connection hangs forever when the connection it waits for closes first: onclose hands the queued reserve to connect(c, initial) and a reserve initial is never resolved; reproduced with a max-1 pool (T06.4 escalated executor, 2026-10-29); writeVersion now reserves on the request path, so an exhausted pool plus a dying connection can hang a config save",
+      "text": "a reserve() waiting for a pool connection hangs forever when the connection it waits for closes first: onclose hands the queued reserve to connect(c, initial) and a reserve initial is never resolved; reproduced with a max-1 pool (T06.4 escalated executor, 2026-10-29); writeVersion now reserves on the request path, so an exhausted pool plus a dying connection can hang a config save — closed: fixed by T06.4 (patch: a queued reserve stays queued while it drives the reconnect), ci 40811640633 green on 6d984f55a",
       "date": "2026-10-29",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-019",
@@ -12694,9 +12694,9 @@
       "id": "D-020",
       "severity": "high",
       "where": "apps/workers/src/log-ingest/tail.ts",
-      "text": "container servers produced no log-derived events: the bridge follows docker logs --timestamps, every line starts with Docker's RFC 3339 timestamp, and parseLine is anchored at '['; a real privet line parses to null with the prefix and to LogSquadOnlineServices without it; privet has 0 match, player or combat events in the stand DB (verified 2026-10-29)",
+      "text": "container servers produced no log-derived events: the bridge follows docker logs --timestamps, every line starts with Docker's RFC 3339 timestamp, and parseLine is anchored at '['; a real privet line parses to null with the prefix and to LogSquadOnlineServices without it; privet has 0 match, player or combat events in the stand DB (verified 2026-10-29) — closed: fixed by T07.1, ci 40811640633 green on 6d984f55a; stand run: privet started, parser_error samples now begin with [ (9 of about 6 300 lines unparsed, engine lines without a category)",
       "date": "2026-10-29",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-021",
