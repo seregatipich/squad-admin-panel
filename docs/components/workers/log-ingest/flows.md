@@ -22,6 +22,11 @@ Before dialling, the worker asks the bridge for the container's Docker `id` (`co
 6. The cursor advances when a line is handed to the parser, not when its side effects commit, so work still in flight when the worker dies is not redone (at most once). After a crash the lines since the last flush (up to 5 s) are read again: events are deduped by their deterministic ids, but the chat archive is not, and the automation chat claim expires after 15 s, so a longer replay can fire a reaction again.
 7. On stream end or error: warn `tail dropped → restart`, `onStopped({ reason: 'stream-end' | 'stream-error' })`; the worker's handler calls the factory's `onDead` for any reason except `'aborted'`, so the next reconcile reattaches (resuming from the cursor). An explicit abort fires `onStopped({ reason: 'aborted' })`.
 
+
+## SSH log tail (external servers)
+
+An SSH tail keeps the newest Squad timestamp it delivered. After a reconnect (`tail -n 200`) the first line that carries a `[YYYY.MM.DD-HH.MM.SS:mmm]` timestamp is compared with it: a later one means the outage outlasted the replay, so `log_ingest.gap` is emitted once for that reattach (lines without a timestamp are skipped; an equal or earlier one means the replay reached back). The timestamp lives in memory only, in the tail itself, so neither a worker restart nor a tail the manager rebuilds (a changed host, port, user, key or log path) is checked.
+
 ## Raw log retention sweep (startup + hourly)
 
 `retention.ts` calls `bridge.squadLogRetentionSweep({ archive_server_ids })`, the servers with `server_settings.archive_logs_to_backup` on (re-read each tick). The worker passes no paths; the bridge owns them. Bridge policy:
