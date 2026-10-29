@@ -1,6 +1,7 @@
 import type { AllowedConfigFile } from '@squad/shared-config';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
+import postgres from 'postgres';
 import type { AdminsCfgSyncTransaction } from './admins-cfg-sync.js';
 import type { DatabaseClient } from './client.js';
 import { configVersions } from './schema/config-versions.js';
@@ -40,10 +41,14 @@ export async function withConfigFileLock<T>(
  * no transaction open; `work` gets a client bound to that connection. Excludes the
  * transaction-level holders of the same key ({@link withConfigFileLock}).
  *
- * A connection whose lock or unlock failed is not released: releasing it would hand the next writer a
- * connection still holding the lock, so its session is ended instead (best effort) and the lock
- * dies with it. `work`'s error wins over an unlock error. No pool query runs while the connection
- * is held, so a pool of any size cannot deadlock.
+ * The lock is released by `pg_advisory_unlock`, and what happens next depends on the connection:
+ * when the server answered (the unlock, or a lock that failed with `55P03`/`57014`) the connection
+ * is released to the pool; when it is lost, the handle is dropped, since the dead session took the
+ * lock with it and the patched driver never reuses or releases a closed reserved connection
+ * (`patches/postgres@3.4.9.patch`). Only a live session whose unlock failed is ended with
+ * `pg_terminate_backend` (best effort) and that unlock error is thrown. `work`'s error wins over
+ * any unlock error, and a `work` result survives a lost connection, so a committed write is still
+ * reported. No pool query runs while the connection is held, so a pool of any size cannot deadlock.
  */
 export async function withConfigWriteLock<T>(
   db: Pick<DatabaseClient, '$client'>,
@@ -51,30 +56,36 @@ export async function withConfigWriteLock<T>(
   work: (lockedDb: Pick<DatabaseClient, 'select' | 'insert'>) => Promise<T>,
 ): Promise<T> {
   const connection = await db.$client.reserve();
+  const unlock = async (): Promise<{ error: unknown } | undefined> => {
+    try {
+      await connection`SELECT pg_advisory_unlock(hashtextextended(${lockName}, 0))`;
+    } catch (error) {
+      if (error instanceof postgres.PostgresError) {
+        await connection`SELECT pg_terminate_backend(pg_backend_pid())`.catch(() => undefined);
+      }
+      return { error };
+    }
+    connection.release();
+    return undefined;
+  };
   try {
     await connection`SELECT pg_advisory_lock(hashtextextended(${lockName}, 0))`;
-  } catch (err) {
-    await connection`SELECT pg_terminate_backend(pg_backend_pid())`.catch(() => undefined);
-    throw err;
+  } catch (lockError) {
+    if (lockError instanceof postgres.PostgresError) await unlock();
+    throw lockError;
   }
-  let result: T | undefined;
-  let failure: { error: unknown } | undefined;
+  let outcome: { ok: true; value: T } | { ok: false; error: unknown };
   try {
     // drizzle reads `options` (type parsers) off the client; a reserved connection does not carry it.
     const bound = Object.assign(connection, { options: db.$client.options });
-    result = await work(drizzle(bound));
+    outcome = { ok: true, value: await work(drizzle(bound)) };
   } catch (error) {
-    failure = { error };
+    outcome = { ok: false, error };
   }
-  try {
-    await connection`SELECT pg_advisory_unlock(hashtextextended(${lockName}, 0))`;
-  } catch (unlockError) {
-    await connection`SELECT pg_terminate_backend(pg_backend_pid())`.catch(() => undefined);
-    throw failure ? failure.error : unlockError;
-  }
-  connection.release();
-  if (failure) throw failure.error;
-  return result as T;
+  const unlockFailure = await unlock();
+  if (!outcome.ok) throw outcome.error;
+  if (unlockFailure?.error instanceof postgres.PostgresError) throw unlockFailure.error;
+  return outcome.value;
 }
 
 /** What {@link appendConfigVersion} records for one config write. */
