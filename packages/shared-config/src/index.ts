@@ -28,5 +28,6 @@ export * from './rcon-host.js';
 export * from './rnsquadjs.js';
 export * from './role-colors.js';
 export * from './role-name.js';
+export * from './soldier-kit.js';
 export * from './squad-permissions.js';
 export * from './vehicle-catalog.js';

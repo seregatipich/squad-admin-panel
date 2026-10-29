@@ -1,5 +1,7 @@
+import { rolesOfSoldierPawn } from '@squad/shared-config/soldier-kit';
 import { resolveDateRange } from '@/lib/date-range';
 import { type PeriodFilters, parsePeriod, setPeriodParams } from '@/lib/list-filters';
+import { kitIconSrc, kitLabel } from '../servers/[id]/roster-format';
 
 export const PAGE_LIMIT = 100;
 
@@ -273,7 +275,10 @@ export interface CombatApiRow {
   matchId: string | null;
   weapon: string | null;
   damage: string | null;
+  /** Kit of the attacker: a role id (`RU_Medic_01`) or, when the role is not certain, the soldier pawn class. */
   attackerKit: string | null;
+  /** Kit of the victim, as {@link attackerKit}. */
+  victimKit: string | null;
   isTeamkill: boolean;
   occurredAt: string;
   attacker: CombatPlayer | null;
@@ -345,6 +350,9 @@ export interface CombatLiveEventData {
   victim_player_id: string | null;
   weapon: string | null;
   damage: number | null;
+  /** Absent in frames published before the kits were recorded. */
+  attacker_kit?: string | null;
+  victim_kit?: string | null;
   is_teamkill: boolean;
   is_suicide: boolean;
   occurred_at: string;
@@ -384,7 +392,8 @@ export function combatEventToRow(data: CombatLiveEventData): CombatApiRow {
     matchId: null,
     weapon: data.weapon,
     damage: data.damage === null ? null : String(data.damage),
-    attackerKit: null,
+    attackerKit: data.attacker_kit ?? null,
+    victimKit: data.victim_kit ?? null,
     isTeamkill: data.is_teamkill,
     occurredAt: data.occurred_at,
     attacker: data.attacker_player_id
@@ -455,4 +464,33 @@ export function prependLiveRow(
   if (current.some((row) => row.id === incoming.id)) return current;
   const next = [incoming, ...current];
   return next.length > cap ? next.slice(0, cap) : next;
+}
+
+/** How a stored kit is shown: the label, the icon when every candidate role shares one, the role ids. */
+export interface KitDisplay {
+  label: string;
+  iconSrc: string | null;
+  /** The role ids behind the label, for the tooltip. */
+  title: string;
+}
+
+/**
+ * Turns `combat_events.attacker_kit` / `victim_kit` into what the kill feed shows. A role id
+ * (`RU_Medic_01`) is one kit; a soldier pawn class (`BP_Soldier_ADF_MachineGunner`), stored when the
+ * log did not settle which of the pawn's roles the player had, shows every candidate («MachineGunner / Raider»)
+ * and an icon only when they all share it. `null` for a row without a kit (rows before the kits were
+ * recorded, vehicles, bleed-outs of an unknown player).
+ */
+export function kitDisplay(kit: string | null): KitDisplay | null {
+  if (!kit) return null;
+  const pawnRoles = rolesOfSoldierPawn(kit);
+  const roles = pawnRoles.length > 0 ? pawnRoles : [kit];
+  const labels = [...new Set(roles.map((role) => kitLabel(role) ?? role))];
+  const icons = new Set(roles.map(kitIconSrc));
+  const [icon] = icons;
+  return {
+    label: labels.join(' / '),
+    iconSrc: icons.size === 1 ? (icon ?? null) : null,
+    title: roles.join(', '),
+  };
 }

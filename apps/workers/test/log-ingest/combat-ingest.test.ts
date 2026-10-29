@@ -52,3 +52,50 @@ describe('LogIngestor combat wiring', () => {
     ).not.toThrow();
   });
 });
+
+describe('LogIngestor kits of the attacker and the victim', () => {
+  const ids = `(Online IDs: EOS: ${ALICE_EOS} steam: ${ALICE_STEAM})`;
+  const alicePossess = (pawn: string) =>
+    `[2026.07.05-12.00.00:000][100]LogSquadTrace: [DedicatedServer]ASQPlayerController::OnPossess(): PC=AttackerAlice ${ids} Pawn=${pawn}_C_2146068204 FullPath=${pawn}_C /Game/x:PersistentLevel.${pawn}_C_2146068204`;
+  const bobPossess = `[2026.07.05-12.00.00:500][100]LogSquadTrace: [DedicatedServer]ASQPlayerController::OnPossess(): PC=VictimBob (Online IDs: EOS: 0002bbbb0002bbbb0002bbbb0002bbbb steam: 76561198000000002) Pawn=BP_Soldier_RU_LAT_C_2146068205 FullPath=BP_Soldier_RU_LAT_C /Game/x:PersistentLevel.BP_Soldier_RU_LAT_C_2146068205`;
+  const death = `[2026.07.05-12.00.02:000][102]LogSquadTrace: [DedicatedServer]ASQSoldier::Die(): Player:VictimBob KillingDamage=-100.000000 from AttackerAlice ${ids} caused by BP_AK74_C`;
+  const newGame =
+    '[2026.07.05-12.00.01:000][101]LogWorld: Bringing World /Game/Maps/Harju/Gameplay_Layers/Harju_RAAS_v1 up for play (max tick rate 50) at 2026.07.05';
+
+  it('passes the soldier pawn each side last spawned as, the victim matched by name', () => {
+    const { ingestor, commands } = ingestorWithCombat();
+    ingestor.ingest(alicePossess('BP_Soldier_RU_Rifleman'));
+    ingestor.ingest(alicePossess('BP_Soldier_RU_Medic'));
+    ingestor.ingest(bobPossess);
+    ingestor.ingest(death);
+    expect(commands[0]).toMatchObject({
+      attackerSoldier: 'BP_Soldier_RU_Medic',
+      victimSoldier: 'BP_Soldier_RU_LAT',
+    });
+  });
+
+  it('passes null for a player with no possess line seen', () => {
+    const { ingestor, commands } = ingestorWithCombat();
+    ingestor.ingest(death);
+    expect(commands[0]).toMatchObject({ attackerSoldier: null, victimSoldier: null });
+  });
+
+  it('keeps the soldier when the player enters a vehicle seat', () => {
+    const { ingestor, commands } = ingestorWithCombat();
+    ingestor.ingest(alicePossess('BP_Soldier_RU_Crewman'));
+    ingestor.ingest(
+      `[2026.07.05-12.00.01:000][101]LogSquadTrace: [DedicatedServer]ASQPlayerController::OnPossess(): PC=AttackerAlice ${ids} Entered Vehicle Pawn=BP_T72B3_Turret_C_1 (Asset Name = BP_T72B3) Seat Number=1`,
+    );
+    ingestor.ingest(death);
+    expect(commands[0]?.attackerSoldier).toBe('BP_Soldier_RU_Crewman');
+  });
+
+  it('forgets every soldier at a new game', () => {
+    const { ingestor, commands } = ingestorWithCombat();
+    ingestor.ingest(alicePossess('BP_Soldier_RU_Medic'));
+    ingestor.ingest(bobPossess);
+    ingestor.ingest(newGame);
+    ingestor.ingest(death);
+    expect(commands.at(-1)).toMatchObject({ attackerSoldier: null, victimSoldier: null });
+  });
+});

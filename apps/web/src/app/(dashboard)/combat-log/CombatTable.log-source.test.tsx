@@ -23,6 +23,7 @@ const ROW: CombatApiRow = {
   weapon: 'BP_AK74',
   damage: null,
   attackerKit: null,
+  victimKit: null,
   isTeamkill: false,
   occurredAt: '2026-09-15T10:00:00.000Z',
   attacker: { player_id: 'p1', current_name: 'Атакующий' },
