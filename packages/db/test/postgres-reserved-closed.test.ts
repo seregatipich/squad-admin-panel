@@ -10,7 +10,8 @@
  *   of the slot's next connection;
  * - a `reserve()` waiting for the connection that closed was shifted out of the pool queue and
  *   never resolved, and a waiting one whose reconnect failed stayed queued and stranded the slot;
- * - `begin()` ran its `rollback` on its closed connection, writing to the `null` socket.
+ * - `begin()` ran its `rollback` on its closed connection, writing to the `null` socket (its dead
+ *   scope now stops before the connection; `postgres-begin-closed.test.ts` covers the rest).
  *
  * The patched driver rejects every query of a dead reserved handle with `CONNECTION_CLOSED` and
  * makes its `release()` a no-op.
