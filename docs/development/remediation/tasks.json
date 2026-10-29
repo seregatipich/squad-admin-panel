@@ -7824,7 +7824,7 @@
       ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 150,
+        "lines": 170,
         "files": 4
       },
       "sources": ["A-API-5d"],
@@ -7844,8 +7844,46 @@
         "budget: 108 measured lines: the planned tip/insert split of appendConfigVersion (~30), the lock helper on a reserved connection and the reordered persistVersion; the in-process slot limiter of the first attempt was removed in favour of running the queries on the reserved connection",
         "review round 1: a failed unlock ends the reserved connection instead of returning it, and the work error wins; budget 125/3 for it",
         "review round 2 (orchestrator): a query on a reserved postgres.js connection whose socket closed throws an uncaught TypeError; fixed in the existing postgres@3.4.9 patch (root cause) instead of tracking the close through postgres.js internals in config-versions.ts",
-        "escalated 2026-10-29 after review round 3 (stale reserved handle runs on a reconnected slot, porsager/postgres#1199): strongest model"
+        "escalated 2026-10-29 after review round 3 (stale reserved handle runs on a reconnected slot, porsager/postgres#1199): strongest model",
+        "review round 4: D-018 (queued reserve hangs) folded in, since T06.4 first exposes writeVersion to it; minor fixes listed in the brief; budget 170/4"
       ]
+    },
+    {
+      "id": "T06.5",
+      "title": "begin() never runs a dead transaction on a reconnected pool slot (D-019)",
+      "stage": "C",
+      "parent": "T06",
+      "depends_on": ["T06.4"],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "patches/postgres@3.4.9.patch",
+        "pnpm-lock.yaml",
+        "packages/db/test/postgres-reserved-closed.test.ts",
+        "packages/db/test/postgres-begin-closed.test.ts",
+        "docs/development/local-development.md"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-API-5d"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["D-019; same fix as the reserve() dead flag of T06.4"]
     },
     {
       "id": "T10",
@@ -11925,6 +11963,14 @@
       "severity": "medium",
       "where": "patches/postgres@3.4.9.patch (postgres.js reserve)",
       "text": "a reserve() waiting for a pool connection hangs forever when the connection it waits for closes first: onclose hands the queued reserve to connect(c, initial) and a reserve initial is never resolved; reproduced with a max-1 pool (T06.4 escalated executor, 2026-10-29); writeVersion now reserves on the request path, so an exhausted pool plus a dying connection can hang a config save",
+      "date": "2026-10-29",
+      "status": "open"
+    },
+    {
+      "id": "D-019",
+      "severity": "medium",
+      "where": "patches/postgres@3.4.9.patch (postgres.js begin)",
+      "text": "begin() has the #1199 shape the T06.4 patch fixed for reserve(): if fn awaits bridge IO after its backend died, its later queries and commit/rollback reach c.execute after the pool may have reconnected c for another client (withConfigFileLock callers: license-cfg, server-install seed, server-restore); found by the T06.4 round-4 review 2026-10-29",
       "date": "2026-10-29",
       "status": "open"
     }
