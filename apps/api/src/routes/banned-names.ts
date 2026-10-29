@@ -5,6 +5,7 @@ import {
   BANNED_NAME_NICK_MAX,
   isBannedNameAction,
   isBannedNameMatchType,
+  isUniqueViolation,
   validateBannedNamePattern,
 } from '@squad/shared-config';
 import { findBannedNameRuleMatchBounded } from '@squad/shared-config/bounded-regex';
@@ -233,7 +234,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(422).send({ error: 'invalid_pattern', detail: validation.error });
       }
       const reason = req.body.reason ? req.body.reason : null;
-      const { row: inserted, created } = await upsertBanRule(app.db, {
+      const rule = await upsertBanRule(app.db, {
         kind: 'name',
         values: {
           pattern,
@@ -244,7 +245,9 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
           createdBy: user.playerId,
         },
       });
-      if (!created) return reply.code(409).send({ error: 'rule_already_exists' });
+      if (!rule) return reply.code(500).send({ error: 'insert_failed' });
+      if (!rule.created) return reply.code(409).send({ error: 'rule_already_exists' });
+      const inserted = rule.row;
       reply.code(201);
       req.auditSnapshots = { targetId: inserted.id, before: null, after: snapshot(inserted) };
       return serializeRule(toRuleRow(inserted, user.canonicalName));
@@ -289,31 +292,19 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
       if (req.body.action !== undefined) updates.action = req.body.action;
       if (req.body.is_active !== undefined) updates.isActive = req.body.is_active;
 
-      if (
-        (updates.pattern !== undefined && updates.pattern !== existing.pattern) ||
-        (updates.matchType !== undefined && updates.matchType !== existing.matchType)
-      ) {
-        const [taken] = await app.db
-          .select({ id: bannedNameRules.id })
-          .from(bannedNameRules)
-          .where(
-            and(
-              eq(bannedNameRules.pattern, nextPattern),
-              eq(bannedNameRules.matchType, nextMatchType),
-            ),
-          )
-          .limit(1);
-        if (taken) return reply.code(409).send({ error: 'rule_already_exists' });
-      }
-
       let updated: typeof bannedNameRules.$inferSelect | undefined = existing;
       if (Object.keys(updates).length > 0) {
-        const result = await app.db
-          .update(bannedNameRules)
-          .set(updates)
-          .where(eq(bannedNameRules.id, req.params.id))
-          .returning();
-        updated = result[0];
+        try {
+          const result = await app.db
+            .update(bannedNameRules)
+            .set(updates)
+            .where(eq(bannedNameRules.id, req.params.id))
+            .returning();
+          updated = result[0];
+        } catch (err) {
+          if (isUniqueViolation(err)) return reply.code(409).send({ error: 'rule_already_exists' });
+          throw err;
+        }
       }
       // An empty RETURNING means a concurrent DELETE won the race.
       if (!updated) return reply.code(404).send({ error: 'rule_not_found' });

@@ -181,7 +181,7 @@ async function applyRuleBan(
     return { ok: false, detail: 'pattern_too_long' };
   }
 
-  const { row } =
+  const rule =
     params.subject === 'nick'
       ? await upsertBanRule(app.db, {
           kind: 'name',
@@ -203,7 +203,8 @@ async function applyRuleBan(
             createdBy: params.actorPlayerId,
           },
         });
-  const ruleId = row.id;
+  if (!rule) return { ok: false, detail: 'rule_lookup_failed' };
+  const ruleId = rule.row.id;
 
   const kickTarget = params.identity.eosId ?? params.identity.steamId64;
   let kickEnqueued = false;
