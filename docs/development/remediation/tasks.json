@@ -9168,12 +9168,12 @@
         "files": 4
       },
       "sources": ["A-WRK-3"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 1,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "ae2da9c94",
+        "ci_run": "40828848124",
         "verify": {
           "taskId": "T07.2",
           "base": "be703d7c0310d7f8d81263185c009f3286e6222c",
