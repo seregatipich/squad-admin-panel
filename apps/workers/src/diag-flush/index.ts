@@ -389,8 +389,6 @@ async function main(): Promise<void> {
       statement_timeout: 600_000,
       lock_timeout: 60_000,
       idle_in_transaction_session_timeout: 600_000,
-      // CLIENT_CONNECTION_CHECK_INTERVAL_MS of @squad/db: a backend whose worker died mid-query ends.
-      client_connection_check_interval: 10_000,
     },
   });
   const redis = new Redis(redisUrl, {

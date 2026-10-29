@@ -105,7 +105,9 @@ export function migrationSessionTimeouts(env: NodeJS.ProcessEnv): SessionTimeout
 
 /**
  * How often, in milliseconds, the server checks that the client of a running statement is still
- * connected (`client_connection_check_interval`, PostgreSQL 14+ on Linux). A process that dies
+ * connected (`client_connection_check_interval`: PostgreSQL 14+ on Linux, 15+ also on macOS and
+ * BSD; a server that cannot check refuses a nonzero value, so a connection to Postgres on Windows
+ * fails, and the panel only runs Postgres in Linux containers). A process that dies
  * mid-query (a deploy recreating a worker container) otherwise leaves its backend running the
  * statement until it finishes, which for the long jobs (no `statement_timeout`) took hours and
  * piled up on every deploy (D-025).
