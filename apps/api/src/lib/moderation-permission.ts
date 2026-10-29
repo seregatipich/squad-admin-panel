@@ -1,4 +1,8 @@
-import type { PermissionKey } from '@squad/shared-config';
+import {
+  BAN_LENGTH_UNIT_MILLISECONDS,
+  MAX_TEMPORARY_BAN_DAYS,
+  type PermissionKey,
+} from '@squad/shared-config';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { parseBanLengthToExpiry } from './banlist-publish.js';
 import type { EnforceActionType } from './moderation-enforce.js';
@@ -26,7 +30,8 @@ export type BanSubject = (typeof BAN_SUBJECTS)[number];
  * parsed (`plugins/auth.ts`), so every route checks it in the handler.
  *
  * @param actionType - The requested action.
- * @param banLength - The raw `ban_length` of the request; `'0'` is permanent.
+ * @param banLength - The raw `ban_length` of the request; `'0'` is permanent, and so is a length
+ *   past {@link MAX_TEMPORARY_BAN_DAYS} days.
  * @param banSubject - What the ban binds to; a `nick` or `ip` rule ban is always permanent.
  * @returns `mod:warn`, `mod:kick`, `mod:ban_temp` or `mod:ban_perm`.
  */
@@ -40,7 +45,12 @@ function requiredModerationPermission(
   // A nick/IP ban creates a `banned_name_rules`/`banned_ip_rules` row that never expires and
   // ignores `ban_length`, so it is permanent whatever length the request carries.
   if (banSubject === 'nick' || banSubject === 'ip') return 'mod:ban_perm';
-  if (parseBanLengthToExpiry(banLength, new Date()) === null) return 'mod:ban_perm';
+  const now = new Date();
+  const expiry = parseBanLengthToExpiry(banLength, now);
+  if (expiry === null) return 'mod:ban_perm';
+  // A ban past the limit is permanent in all but name (`99999y` would pass as temporary).
+  const maxTemporaryMs = MAX_TEMPORARY_BAN_DAYS * BAN_LENGTH_UNIT_MILLISECONDS.d;
+  if (expiry.getTime() - now.getTime() > maxTemporaryMs) return 'mod:ban_perm';
   return 'mod:ban_temp';
 }
 
