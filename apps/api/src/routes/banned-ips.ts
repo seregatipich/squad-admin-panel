@@ -230,9 +230,24 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
           const result = await app.db
             .update(bannedIpRules)
             .set(updates)
-            .where(eq(bannedIpRules.id, req.params.id))
+            .where(
+              and(
+                eq(bannedIpRules.id, req.params.id),
+                eq(bannedIpRules.isActive, existing.isActive),
+                eq(bannedIpRules.pattern, existing.pattern),
+              ),
+            )
             .returning();
           updated = result[0];
+          // The lift check above judged `existing`; a row edited since then must be judged again.
+          if (!updated) {
+            const [current] = await app.db
+              .select({ id: bannedIpRules.id })
+              .from(bannedIpRules)
+              .where(eq(bannedIpRules.id, req.params.id))
+              .limit(1);
+            if (current) return reply.code(409).send({ error: 'rule_changed' });
+          }
         } catch (err) {
           if (isUniqueViolation(err)) return reply.code(409).send({ error: 'rule_already_exists' });
           throw err;

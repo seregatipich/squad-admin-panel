@@ -305,9 +305,26 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
           const result = await app.db
             .update(bannedNameRules)
             .set(updates)
-            .where(eq(bannedNameRules.id, req.params.id))
+            .where(
+              and(
+                eq(bannedNameRules.id, req.params.id),
+                eq(bannedNameRules.isActive, existing.isActive),
+                eq(bannedNameRules.pattern, existing.pattern),
+                eq(bannedNameRules.matchType, existing.matchType),
+                eq(bannedNameRules.action, existing.action),
+              ),
+            )
             .returning();
           updated = result[0];
+          // The lift check above judged `existing`; a row edited since then must be judged again.
+          if (!updated) {
+            const [current] = await app.db
+              .select({ id: bannedNameRules.id })
+              .from(bannedNameRules)
+              .where(eq(bannedNameRules.id, req.params.id))
+              .limit(1);
+            if (current) return reply.code(409).send({ error: 'rule_changed' });
+          }
         } catch (err) {
           if (isUniqueViolation(err)) return reply.code(409).send({ error: 'rule_already_exists' });
           throw err;
