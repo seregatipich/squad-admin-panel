@@ -259,9 +259,12 @@ describeIfDb('writeVersion holds no transaction across bridge IO', () => {
          AND ((classid::bigint << 32) | objid::bigint) = hashtextextended(${lockName}, 0)`;
   }
 
-  it('does not return a connection with a failed unlock to the pool', async () => {
+  it('drops a lost connection and lets the next writer reuse its pool slot', async () => {
     const id = await seedServer('lock-connection-lost');
     const lockName = configFileLockName(id, 'LayerRotation.cfg');
+    vi.stubEnv('DATABASE_POOL_MAX', '1');
+    const singleConnectionDb = createDatabaseClient(h.url);
+    vi.unstubAllEnvs();
     let writeStarted!: () => void;
     const started = new Promise<void>((resolve) => {
       writeStarted = resolve;
@@ -274,31 +277,36 @@ describeIfDb('writeVersion holds no transaction across bridge IO', () => {
       },
     });
 
-    const interrupted = writeVersion(
-      appWith(h.db, waitingBridge),
-      id,
-      'LayerRotation.cfg',
-      'Layer1\n',
-      null,
-      null,
-      null,
-    );
-    await started;
-    await terminateLockHolder(lockName);
-    await expect(interrupted).rejects.toThrow();
+    try {
+      const interrupted = writeVersion(
+        appWith(singleConnectionDb, waitingBridge),
+        id,
+        'LayerRotation.cfg',
+        'Layer1\n',
+        null,
+        null,
+        null,
+      );
+      await started;
+      await terminateLockHolder(lockName);
+      await expect(interrupted).rejects.toThrow();
 
-    await writeVersion(
-      appWith(h.db, h.bridge),
-      id,
-      'LayerRotation.cfg',
-      'Layer2\n',
-      null,
-      null,
-      null,
-    );
+      await writeVersion(
+        appWith(singleConnectionDb, h.bridge),
+        id,
+        'LayerRotation.cfg',
+        'Layer2\n',
+        null,
+        null,
+        null,
+      );
+      await expect(singleConnectionDb.execute(sql`SELECT 1 AS ok`)).resolves.toBeDefined();
+    } finally {
+      await singleConnectionDb.$client.end({ timeout: 5 });
+    }
     const rows = await versionRows(id, 'LayerRotation.cfg');
     expect(rows.map((row) => row.content)).toEqual(['Layer1\n', 'Layer2\n']);
-    await expect(h.db.execute(sql`SELECT 1 AS ok`)).resolves.toBeDefined();
+    expect(await tryAdvisoryLock(lockName)).toBe(true);
   }, 15_000);
 
   it('releases the lock when the write throws', async () => {
