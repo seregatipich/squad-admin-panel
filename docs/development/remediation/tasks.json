@@ -9333,6 +9333,49 @@
       ]
     },
     {
+      "id": "T07.3",
+      "title": "Container tails resume from a stored cursor and report gaps",
+      "stage": "C",
+      "parent": "T07",
+      "depends_on": ["T07.2"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/workers/src/log-ingest/tail.ts",
+        "apps/workers/src/log-ingest/index.ts",
+        "packages/db/src/schema/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/container-log-cursors*.test.ts",
+        "apps/workers/test/log-ingest/container-cursor.integration.test.ts",
+        "docs/components/workers/log-ingest/**",
+        "docs/components/db/data-model.md",
+        "docs/operations/migrations.md"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 110,
+        "files": 5
+      },
+      "sources": ["A-WRK-3"],
+      "status": "in_progress",
+      "attempts": 0,
+      "sessions": 1,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "budget: schema, schema index, tail.ts, index.ts and the generated migration: five files"
+      ]
+    },
+    {
       "id": "T08",
       "title": "Bridge runs only root-owned scripts",
       "stage": "C",
