@@ -37,9 +37,17 @@ The bridge serves five sockets, one per consumer role, and answers on each only 
 | `metrics-sampler` | `panel-host-bridge@metrics-sampler.socket` | `/run/panel-host-bridge/metrics-sampler/bridge.sock` | `ping`, `container_stats_batch`, `host_metrics` |
 | `scheduler` | `panel-host-bridge@scheduler.socket` | `/run/panel-host-bridge/scheduler/bridge.sock` | `ping`, `container_inspect`, `container_stop`, `container_start` |
 
-Each worker socket sits alone in its own `root:panel 0750` directory (tmpfiles snippet), so a worker can bind-mount just that directory at `/run/panel-host-bridge` and keep `BRIDGE_SOCKET=/run/panel-host-bridge/bridge.sock`. Until the compose files do that, every container still mounts the whole directory and connects to `bridge.sock`, the `api` socket. The grant table is `methodRoles` in Go and the `roles` of `BRIDGE_METHOD_POLICY` in [`bridge-methods.ts`](../../../packages/shared-config/src/bridge-methods.ts); `packages/shared-config/test/bridge-roles-parity.test.ts` fails when they differ, and `cmd/panel-host-bridge/roles_test.go::TestDeploy_OneSocketPerRole` fails when the units, the tmpfiles snippet or the install and uninstall scripts name other roles. `install-host-bridge.sh` installs the template and runs `systemctl enable --now panel-host-bridge@<role>.socket` for every worker role before it decides on the restart; `uninstall.sh` stops, disables and removes them.
+Each worker socket sits alone in its own `root:panel 0750` directory (tmpfiles snippet), so a worker can bind-mount just that directory at `/run/panel-host-bridge` and keep `BRIDGE_SOCKET=/run/panel-host-bridge/bridge.sock`. Until the compose files do that, every container still mounts the whole directory and connects to `bridge.sock`, the `api` socket. The grant table is `methodRoles` in Go and the `roles` of `BRIDGE_METHOD_POLICY` in [`bridge-methods.ts`](../../../packages/shared-config/src/bridge-methods.ts); `packages/shared-config/test/bridge-roles-parity.test.ts` fails when they differ, and `cmd/panel-host-bridge/roles_test.go::TestDeploy_OneSocketPerRole` fails when the units, the tmpfiles snippet or the install and uninstall scripts name other roles. `install-host-bridge.sh` installs the template and runs `systemctl enable panel-host-bridge@<role>.socket` for every worker role. systemd refuses to start a socket while its service runs ("Socket service ... already active, refusing"), and a running bridge only holds the sockets that listened when it started, so when any role socket is not listening yet the installer stops a running `panel-host-bridge.service`, starts every role socket and starts the service again (a few seconds without the bridge; clients reconnect). Otherwise it keeps its usual `try-restart` when the binary, a unit, the drop-in or the tmpfiles snippet changed. `uninstall.sh` stops, disables and removes the role sockets and the template.
 
-The binary and the units go together: a bridge from before the roles takes only the first socket systemd passes (possibly a worker one), and this bridge refuses to start under the old `panel-host-bridge.socket`, whose descriptor is named after the unit instead of `api`. Install and roll back with `install-host-bridge.sh` of the same revision, never the binary alone.
+The binary and the units go together: this bridge refuses to start under the old `panel-host-bridge.socket`, whose descriptor is named after the unit instead of `api`, so install with `install-host-bridge.sh` of the same revision, never the binary alone. Each worker socket names `Service=panel-host-bridge.service`, so systemd hands its descriptor to the bridge whether or not the service lists it in `Sockets=`, and a bridge from before the roles serves only the first descriptor it gets, which may be a worker socket instead of `bridge.sock`. Roll back in this order:
+
+```bash
+sudo systemctl disable --now panel-host-bridge@{log-ingest,config-sync,metrics-sampler,scheduler}.socket
+sudo rm /etc/systemd/system/panel-host-bridge@.socket
+sudo systemctl daemon-reload
+# then, in a checkout of the old revision:
+sudo infrastructure/operations/install-host-bridge.sh
+```
 
 ### Filesystem layout
 
@@ -75,7 +83,7 @@ sudo systemctl restart panel-host-bridge.service
 
 ## Request audit log
 
-Every RPC that changes host state writes two INFO records with `"msg":"rpc"` to the journal (`apps/bridge/internal/handlers/audit.go`, called from `serveRoleConn`, where the SO_PEERCRED identity and the socket's role are known): `"phase":"start"` before the handler runs, so a crash or kill mid-call still leaves a trace, and `"phase":"done"` with the `outcome` and `duration_ms`. Read-only methods and unknown methods are not logged. Example (`directory_delete`, formatted):
+Every RPC that changes host state writes two INFO records with `"msg":"rpc"` to the journal (`apps/bridge/internal/handlers/audit.go`, called from `serveConn`, where the SO_PEERCRED identity and the socket's role are known): `"phase":"start"` before the handler runs, so a crash or kill mid-call still leaves a trace, and `"phase":"done"` with the `outcome` and `duration_ms`. Read-only methods and unknown methods are not logged. Example (`directory_delete`, formatted):
 
 ```json
 {"time":"2026-10-20T12:00:01Z","level":"INFO","msg":"rpc","phase":"done","outcome":"ok","duration_ms":4,"request_id":"c0ffee","method":"directory_delete","class":"destructive","role":"api","peer_uid":1000,"peer_pid":4242,"peer_user":"operator","target":"/var/lib/squad-panel/configs/019dbaa5-1234-7abc-8def-0123456789ab"}

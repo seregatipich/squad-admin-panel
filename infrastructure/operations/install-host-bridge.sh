@@ -9,6 +9,7 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BIN_SRC="${REPO_DIR}/apps/bridge/bin/panel-host-bridge"
 BIN_DST="/usr/local/bin/panel-host-bridge"
 UNIT_DIR="/etc/systemd/system"
+TMPFILES_CONF="/etc/tmpfiles.d/panel-host-bridge.conf"
 # One panel-host-bridge@<role>.socket per worker role, listening in
 # /run/panel-host-bridge/<role>/; the api keeps panel-host-bridge.socket.
 # Keep in step with roles in apps/bridge/internal/handlers/roles.go.
@@ -124,10 +125,12 @@ install -m 0755 "$BIN_SRC" "$BIN_DST"
 
 # -------- 4. install systemd units -----------------------------------------
 
-# Hash of the installed unit files; files that do not exist yet (first
-# install) contribute nothing, so the fingerprint changes once they appear.
+# Hash of the installed unit files and tmpfiles snippet; files that do not
+# exist yet (first install) contribute nothing, so the fingerprint changes
+# once they appear.
 unit_fingerprint() {
   { cat "$UNIT_DIR"/panel-host-bridge.service "$UNIT_DIR"/panel-host-bridge.socket \
+    "$UNIT_DIR"/panel-host-bridge@.socket "$TMPFILES_CONF" \
     "$UNIT_DIR"/panel-host-bridge.service.d/*.conf 2>/dev/null || true; } | sha256sum
 }
 UNITS_BEFORE=$(unit_fingerprint)
@@ -146,8 +149,8 @@ install -m 0644 "${REPO_DIR}/apps/bridge/deploy/panel-host-bridge@.socket" "$UNI
 # snippet now, re-asserting owner and mode of directories that already exist,
 # so a re-run fixes a host without waiting for a reboot.
 install -m 0644 "${REPO_DIR}/apps/bridge/deploy/panel-host-bridge.tmpfiles.conf" \
-  /etc/tmpfiles.d/panel-host-bridge.conf
-systemd-tmpfiles --create /etc/tmpfiles.d/panel-host-bridge.conf
+  "$TMPFILES_CONF"
+systemd-tmpfiles --create "$TMPFILES_CONF"
 
 # Migrate any stale legacy socket file from the old single-file layout — its
 # presence at /run/panel-host-bridge.sock would either confuse operators or
@@ -355,12 +358,32 @@ if ! systemctl is-enabled --quiet panel-host-bridge.socket; then
 fi
 systemctl start panel-host-bridge.socket
 log "panel-host-bridge.socket active on /run/panel-host-bridge/bridge.sock"
-# Started before any restart below, so the restarted bridge is handed every
-# role socket.
 for role in "${WORKER_ROLES[@]}"; do
-  systemctl enable --now "panel-host-bridge@${role}.socket"
+  systemctl enable "panel-host-bridge@${role}.socket"
 done
-log "worker role sockets active: ${WORKER_ROLES[*]}"
+# systemd refuses to start a socket whose service is already running
+# ("Socket service panel-host-bridge.service already active, refusing"), and
+# a running bridge only receives the sockets that were listening when it
+# started. So when a role socket is not listening yet, the bridge stops for
+# the moment it takes to start them all and then starts again with every
+# role socket.
+ROLE_SOCKETS_STARTED=0
+for role in "${WORKER_ROLES[@]}"; do
+  if ! systemctl is-active --quiet "panel-host-bridge@${role}.socket"; then
+    ROLE_SOCKETS_STARTED=1
+  fi
+done
+if [[ "$ROLE_SOCKETS_STARTED" -eq 1 ]]; then
+  if systemctl is-active --quiet panel-host-bridge.service; then
+    log "stopping panel-host-bridge.service to start the worker role sockets"
+    systemctl stop panel-host-bridge.service
+  fi
+  for role in "${WORKER_ROLES[@]}"; do
+    systemctl start "panel-host-bridge@${role}.socket"
+  done
+  systemctl start panel-host-bridge.service
+  log "worker role sockets active: ${WORKER_ROLES[*]}; panel-host-bridge.service started with them"
+fi
 
 # `systemctl start` on the socket unit only ever (re)activates listening —
 # an already-running panel-host-bridge.service keeps whatever binary was
@@ -371,7 +394,9 @@ log "worker role sockets active: ${WORKER_ROLES[*]}"
 # CapabilityBoundingSet, ReadWritePaths and the rest only when the process
 # starts, so a daemon-reload alone leaves the old sandbox running (a unit
 # without CAP_CHOWN made every sidecar launch fail with EPERM).
-if [[ "$BIN_CHANGED" -eq 1 || "$UNITS_CHANGED" -eq 1 ]]; then
+if [[ "$ROLE_SOCKETS_STARTED" -eq 1 ]]; then
+  log "panel-host-bridge.service was just started with the current binary and units"
+elif [[ "$BIN_CHANGED" -eq 1 || "$UNITS_CHANGED" -eq 1 ]]; then
   log "binary or systemd unit changed — restarting panel-host-bridge.service"
   systemctl try-restart panel-host-bridge.service
 else

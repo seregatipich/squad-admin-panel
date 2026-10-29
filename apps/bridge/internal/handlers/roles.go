@@ -81,11 +81,15 @@ func ParseRole(name string) (role Role, ok bool) {
 // refused: Authorize writes a WARN record with msg "rpc_denied" to log,
 // naming the request, method, role and the SO_PEERCRED peer (read-only
 // methods included), and returns the forbidden response to send instead. A
-// method the bridge does not serve passes, so the dispatcher keeps answering
-// it with invalid_args.
+// method missing from methodRoles is refused too, with the invalid_args
+// "unknown method" answer the dispatcher gives, so a method dispatched but
+// never granted fails closed on every socket.
 func Authorize(log *slog.Logger, peer *auth.Peer, role Role, req *rpc.Request) (denied rpc.Response, ok bool) {
 	granted, known := methodRoles[req.Method]
-	if !known || slices.Contains(granted, role) {
+	if !known {
+		return rpc.NewErrorResponse(req.ID, rpc.CodeInvalidArgs, "unknown method: "+req.Method), false
+	}
+	if slices.Contains(granted, role) {
 		return rpc.Response{}, true
 	}
 	log.Log(context.Background(), slog.LevelWarn, "rpc_denied",
