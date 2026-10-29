@@ -60,7 +60,7 @@ vi.mock('@squad/bridge-client', () => ({
     return {
       close: vi.fn(async () => release()),
       containerInspect: vi.fn(async ({ name }: { name: string }) => {
-        const id = harness.containerIds.get(name) ?? 'id-1';
+        const id = harness.containerIds.has(name) ? harness.containerIds.get(name) : 'id-1';
         return {
           ...(id === null ? {} : { id }),
           started_at: harness.startedAt.get(name) ?? 'start-1',
