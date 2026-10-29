@@ -18,28 +18,31 @@ export interface ContainerCursorDeps {
   diag: Diag;
   /** Creates the tail's own client: closing it is how the bridge stops the follow. */
   openBridge: () => BridgeClient;
-  /** `container_inspect` of the container; its `started_at` identifies the container's run. */
-  inspect: (name: string) => Promise<{ started_at: string }>;
+  /**
+   * `container_inspect` of the container; its `id` (missing on a bridge build that does not send
+   * it) identifies the container across restarts.
+   */
+  inspect: (name: string) => Promise<{ id?: string }>;
   /** Registers background work so shutdown waits for it before closing the database. */
   track: <T>(work: Promise<T>) => Promise<T>;
 }
 
 /**
- * Stores a cursor. The cursor only moves forward within one run of the container; a different
- * `containerStartedAt` replaces it, because the old value describes another log.
+ * Stores a cursor. The cursor only moves forward for one container; a different `containerId`
+ * replaces it, because the old value describes another log.
  */
 export async function saveContainerCursor(
   db: DatabaseClient,
-  cursor: { serverId: string; lastLineAt: string; containerStartedAt: string },
+  cursor: { serverId: string; lastLineAt: string; containerId: string },
 ): Promise<void> {
-  const { lastLineAt, containerStartedAt } = cursor;
+  const { lastLineAt, containerId } = cursor;
   await db
     .insert(containerLogCursors)
     .values(cursor)
     .onConflictDoUpdate({
       target: containerLogCursors.serverId,
-      set: { lastLineAt, containerStartedAt, updatedAt: new Date() },
-      setWhere: sql`excluded.last_line_at > ${containerLogCursors.lastLineAt} OR excluded.container_started_at <> ${containerLogCursors.containerStartedAt}`,
+      set: { lastLineAt, containerId, updatedAt: new Date() },
+      setWhere: sql`excluded.last_line_at > ${containerLogCursors.lastLineAt} OR excluded.container_id <> ${containerLogCursors.containerId}`,
     });
 }
 
@@ -50,9 +53,11 @@ export async function saveContainerCursor(
  *
  * The cursor is the timestamp of the last line handed to `onLine`, not of the last line whose side
  * effects committed, so work in flight when the worker dies is not redone (at most once). The
- * cursor is ignored (first-dial `tail: 100`, no gap) when the container's `started_at` differs
- * from the one stored, when the cursor cannot be read, and after a bridge that refuses `since`.
- * A database error is logged and never stops the tail.
+ * cursor is ignored (first-dial `tail: 100`, no gap) when the container was recreated (its
+ * non-empty Docker id differs from a non-empty stored one), when the cursor cannot be read, and
+ * after a bridge that refuses `since`. A `docker restart` keeps the id, so the cursor survives it.
+ * An empty or missing id is unknown: the stored cursor is used without the identity check and `''`
+ * is stored. A database error is logged and never stops the tail.
  *
  * @param params.onDead called when the stream ended on its own, so the next reconcile redials.
  * @returns a stop function; it also stores the cursor.
@@ -71,7 +76,7 @@ export function tailContainerWithCursor(
     payload: Record<string, unknown>,
   ) =>
     void diag.emit({ component: 'worker-log-ingest', kind, severity, serverId, message, payload });
-  let containerStartedAt = '';
+  let containerId = '';
   let latestLineAt: string | undefined;
   let storedLineAt: string | undefined;
   let stopTail: (() => void) | undefined;
@@ -79,11 +84,10 @@ export function tailContainerWithCursor(
 
   const flush = () => {
     const lastLineAt = latestLineAt;
-    if (lastLineAt === undefined || lastLineAt === storedLineAt || containerStartedAt === '')
-      return;
+    if (lastLineAt === undefined || lastLineAt === storedLineAt) return;
     storedLineAt = lastLineAt;
     void track(
-      saveContainerCursor(db, { serverId, lastLineAt, containerStartedAt }).catch((err: Error) => {
+      saveContainerCursor(db, { serverId, lastLineAt, containerId }).catch((err: Error) => {
         storedLineAt = undefined;
         log.warn({ err: err.message, serverId }, 'container log cursor write failed');
       }),
@@ -99,15 +103,22 @@ export function tailContainerWithCursor(
         log.warn({ err: err.message, serverId }, 'container log cursor delete failed'),
       );
 
-  /** The stored cursor, or `undefined` when there is none, it is unreadable or it is of another run. */
+  /** The stored cursor, or `undefined` when there is none, it is unreadable or the container was recreated. */
   async function resolveCursor(): Promise<string | undefined> {
     try {
-      containerStartedAt = (await inspect(container)).started_at;
+      containerId = (await inspect(container)).id ?? '';
+    } catch (err) {
+      log.warn({ err: (err as Error).message, serverId }, 'container inspect failed; id unknown');
+    }
+    try {
       const [row] = await db
         .select()
         .from(containerLogCursors)
         .where(eq(containerLogCursors.serverId, serverId));
-      return row?.containerStartedAt === containerStartedAt ? row.lastLineAt : undefined;
+      if (!row) return undefined;
+      const recreated =
+        containerId !== '' && row.containerId !== '' && row.containerId !== containerId;
+      return recreated ? undefined : row.lastLineAt;
     } catch (err) {
       log.warn(
         { err: (err as Error).message, serverId },

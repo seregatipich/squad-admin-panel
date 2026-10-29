@@ -3,7 +3,7 @@ import { tailContainerWithCursor } from '../../src/log-ingest/container-cursor.j
 
 function deferred() {
   let reject: (err: Error) => void = () => undefined;
-  const promise = new Promise<{ started_at: string }>((_resolve, rejectPromise) => {
+  const promise = new Promise<{ id?: string }>((_resolve, rejectPromise) => {
     reject = rejectPromise;
   });
   return { promise, reject };
@@ -38,7 +38,7 @@ describe('tailContainerWithCursor', () => {
     expect(openBridge).not.toHaveBeenCalled();
     expect(log.warn).toHaveBeenCalledWith(
       expect.objectContaining({ serverId: 'srv', err: 'bridge down' }),
-      expect.stringContaining('tail starts without since'),
+      'container inspect failed; id unknown',
     );
   });
 });

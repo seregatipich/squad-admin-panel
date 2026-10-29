@@ -6,7 +6,7 @@
 
 ## Postgres reads and writes (container log cursor)
 
-`container_log_cursors` (`server_id` primary key, `ON DELETE CASCADE`; `last_line_at` text, Docker's RFC 3339 timestamp of the last line handed over, padded to 9 fraction digits; `container_started_at` text, the container's `State.StartedAt` when it was stored; `updated_at`). Read before a container tail dials (passed to the bridge as `since` when `container_started_at` still matches) and upserted at most every 5 s while lines flow and once when the tail stops; the upsert only moves `last_line_at` forward within one `container_started_at`. Flow: [flows.md](./flows.md#log-tail-per-server).
+`container_log_cursors` (`server_id` primary key, `ON DELETE CASCADE`; `last_line_at` text, Docker's RFC 3339 timestamp of the last line handed over, padded to 9 fraction digits; `container_id` text, the container's Docker id when it was stored (`''` when the bridge reported none); `updated_at`). Read before a container tail dials (passed to the bridge as `since` unless the container was recreated, i.e. both ids are non-empty and differ) and upserted at most every 5 s while lines flow and once when the tail stops; the upsert only moves `last_line_at` forward for one `container_id`. Flow: [flows.md](./flows.md#log-tail-per-server).
 
 ## Postgres writes (combat store)
 
