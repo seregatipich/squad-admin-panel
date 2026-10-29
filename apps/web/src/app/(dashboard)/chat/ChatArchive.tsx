@@ -105,7 +105,7 @@ export function ChatArchive() {
   const serversResource = useApiResource<{ items?: ServerOption[] }>('/api/v1/servers');
   const servers = serversResource.data?.items ?? NO_SERVERS;
 
-  // Visibility of «Забанить ник» derives from the squad `ban` permission on /api/v1/me, as in servers/[id]/page.tsx.
+  // Visibility of «Забанить ник» derives from the squad `ban` permission and `mod:ban_perm` (a nick rule never expires) on /api/v1/me, as in servers/[id]/page.tsx.
   const { me } = useMe();
   const canBan =
     (me?.squad_permissions?.includes('ban') ?? false) && hasPermission(me, 'mod:ban_perm');

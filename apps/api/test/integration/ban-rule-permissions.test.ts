@@ -487,4 +487,55 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
     expect(reactivateName.statusCode).toBe(200);
     expect(reactivateName.json()).toMatchObject({ is_active: true });
   });
+
+  it.each(['banned-ips', 'banned-names'] as const)(
+    'answers 409 rule_changed on %s when the rule changed after the lift check read it',
+    async (path) => {
+      const table = path === 'banned-ips' ? bannedIpRules : bannedNameRules;
+      const pattern = path === 'banned-ips' ? '203.0.113.209' : 'BanRulePermRace';
+      const [rule] =
+        path === 'banned-ips'
+          ? await h.db.insert(bannedIpRules).values({ pattern }).returning()
+          : await h.db.insert(bannedNameRules).values({ pattern }).returning();
+      if (!rule) throw new Error('rule missing');
+      const headers = await sessionWithKeys(['mod:ban_perm', 'mod:unban']);
+      // A concurrent edit lands after the handler read the rule: its read still sees the old row.
+      await h.db
+        .update(table as typeof bannedNameRules)
+        .set({ pattern: `${pattern}-moved` })
+        .where(eq(table.id, rule.id));
+      const realSelect = h.db.select.bind(h.db) as (...args: unknown[]) => {
+        from: (from: unknown) => unknown;
+      };
+      const select = vi.spyOn(h.db, 'select').mockImplementation(((...args: unknown[]) => {
+        const builder = realSelect(...args);
+        const realFrom = builder.from.bind(builder);
+        builder.from = (from: unknown) =>
+          from === table && args.length === 0
+            ? { where: () => ({ limit: async () => [rule] }) }
+            : realFrom(from);
+        return builder;
+      }) as unknown as typeof h.db.select);
+
+      let res: Awaited<ReturnType<typeof h.app.inject>>;
+      try {
+        res = await h.app.inject({
+          method: 'PATCH',
+          url: `/api/v1/${path}/${rule.id}`,
+          headers,
+          payload: JSON.stringify({ is_active: false }),
+        });
+      } finally {
+        select.mockRestore();
+      }
+
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({ error: 'rule_changed' });
+      const [after] = await h.db
+        .select()
+        .from(table as typeof bannedNameRules)
+        .where(eq(table.id, rule.id));
+      expect(after).toMatchObject({ pattern: `${pattern}-moved`, isActive: true });
+    },
+  );
 });

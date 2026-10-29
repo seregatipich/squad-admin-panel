@@ -35,7 +35,16 @@ const MESSAGES_RESPONSE = {
   next_cursor: null,
 };
 
-function mockFetch(opts: { canBan: boolean; permissions?: string[] }) {
+/**
+ * `meRead` is settled once the component has read the body of the `/api/v1/me` answer, so a test
+ * that expects a hidden button can wait for the permissions to arrive: before that, `me === null`
+ * hides the button too and the check would pass for the wrong reason.
+ */
+function mockFetch(opts: {
+  canBan: boolean;
+  permissions?: string[];
+  meRead?: { resolve: () => void };
+}) {
   return vi.fn((input: RequestInfo | URL) => {
     const url = typeof input === 'string' ? input : input.toString();
     if (url.startsWith('/api/v1/chat/messages')) {
@@ -45,20 +54,31 @@ function mockFetch(opts: { canBan: boolean; permissions?: string[] }) {
       return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
     }
     if (url === '/api/v1/me') {
-      return Promise.resolve(
-        new Response(
-          JSON.stringify({
-            squad_permissions: opts.canBan ? ['ban'] : [],
-            permissions: opts.permissions ?? (opts.canBan ? ['mod:ban_perm'] : []),
-          }),
-          {
-            status: 200,
-          },
-        ),
+      const res = new Response(
+        JSON.stringify({
+          squad_permissions: opts.canBan ? ['ban'] : [],
+          permissions: opts.permissions ?? (opts.canBan ? ['mod:ban_perm'] : []),
+        }),
+        { status: 200 },
       );
+      const readJson = res.json.bind(res);
+      res.json = async () => {
+        const body = await readJson();
+        opts.meRead?.resolve();
+        return body;
+      };
+      return Promise.resolve(res);
     }
     return Promise.reject(new Error(`unexpected fetch: ${url}`));
   });
+}
+
+/** Waits until the `/api/v1/me` body was read and React rendered what followed. */
+async function waitForMe(meRead: Promise<void>) {
+  await act(async () => {
+    await meRead;
+  });
+  await act(async () => {});
 }
 
 afterEach(() => {
@@ -70,16 +90,20 @@ afterEach(() => {
 
 describe('ChatArchive — BANNAME-3 ban button gating + prefill', () => {
   it('hides the «Забанить ник» button without the ban squad permission', async () => {
-    vi.stubGlobal('fetch', mockFetch({ canBan: false }));
+    const meRead = deferred<void>();
+    vi.stubGlobal('fetch', mockFetch({ canBan: false, meRead }));
     render(<ChatArchive />);
     await screen.findByText('Alpha');
+    await waitForMe(meRead.promise);
     expect(screen.queryByRole('button', { name: /забанить ник/i })).not.toBeInTheDocument();
   });
 
   it('hides the «Забанить ник» button with Squad ban but only mod:ban_temp', async () => {
-    vi.stubGlobal('fetch', mockFetch({ canBan: true, permissions: ['mod:ban_temp'] }));
+    const meRead = deferred<void>();
+    vi.stubGlobal('fetch', mockFetch({ canBan: true, permissions: ['mod:ban_temp'], meRead }));
     render(<ChatArchive />);
     await screen.findByText('Alpha');
+    await waitForMe(meRead.promise);
     expect(screen.queryByRole('button', { name: /забанить ник/i })).not.toBeInTheDocument();
   });
 
