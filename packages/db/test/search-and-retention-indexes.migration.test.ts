@@ -80,14 +80,9 @@ describeIfDb('nickname substring search indexes (#52 findings 1128, 1252)', () =
 });
 
 describeIfDb('player_reports person indexes (#52 finding 1130)', () => {
-  it('indexes reports by reporter and creation time', async () => {
-    expect(await indexDef('player_reports_reporter_created_idx')).toMatch(
-      /\(reporter_player_id, created_at\)/,
-    );
-  });
-
-  it('indexes the handler foreign key its ON DELETE SET NULL scans', async () => {
-    expect(await indexDef('player_reports_handler_player_idx')).toMatch(/\(handler_player_id\)/);
+  it('are gone with player_reports, which migration 0182 drops', async () => {
+    expect(await indexDef('player_reports_reporter_created_idx')).toBeNull();
+    expect(await indexDef('player_reports_handler_player_idx')).toBeNull();
   });
 });
 

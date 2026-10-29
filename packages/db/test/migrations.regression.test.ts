@@ -27,7 +27,7 @@ afterAll(async () => {
 });
 
 describeIfDb('migration regressions', () => {
-  it('player search and report-analytics indexes exist (0126, audit #71)', async () => {
+  it('player search indexes exist (0126, audit #71); the report one went with its table (0182)', async () => {
     const rows = await db.execute<{ indexname: string; indexdef: string }>(sql`
       SELECT indexname, indexdef FROM pg_indexes
       WHERE schemaname = 'public'
@@ -41,7 +41,7 @@ describeIfDb('migration regressions', () => {
     const defs = new Map(rows.map((r) => [r.indexname, r.indexdef]));
     expect(defs.get('players_canonical_name_normalized_trgm_idx')).toContain('gin_trgm_ops');
     expect(defs.get('player_name_history_name_normalized_trgm_idx')).toContain('gin_trgm_ops');
-    expect(defs.get('player_reports_created_at_idx')).toContain('(created_at)');
+    expect(defs.has('player_reports_created_at_idx')).toBe(false);
   });
 
   it('server_log_sources exists with the ssh-only kind check (0113)', async () => {

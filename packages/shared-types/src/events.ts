@@ -108,8 +108,6 @@ export const moderationActionPayload = z.strictObject({
   reason: z.string().nullable(),
   duration: z.string().nullable(),
   actor_name: z.string().min(1),
-  // Accepted from events published before T03.6; T05 removes it.
-  report_id: z.guid().nullable().optional(),
 });
 export type ModerationActionPayload = z.infer<typeof moderationActionPayload>;
 

@@ -38,7 +38,6 @@ const discordTemplateRoutes: FastifyPluginAsync = async (app) => {
     '/api/v1/integrations/discord/templates',
     { config: { permissions: [INTEGRATION_PERMISSION], audit: false } },
     async () => {
-      // Stored rows of retired event types (`player_report`) stay until T05 drops them.
       const rows = await app.db
         .select()
         .from(discordMessageTemplates)
