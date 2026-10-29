@@ -91,7 +91,7 @@ describe('RCON command journal coverage', () => {
     }
 
     expect(callers.sort()).toEqual([
-      'apps/api/src/lib/server-configs/write.ts:journalled',
+      'apps/api/src/lib/server-configs/reload.ts:journalled',
       'apps/api/src/routes/servers/stop.ts:journalled',
       'apps/api/src/routes/servers/stop.ts:journalled',
     ]);
