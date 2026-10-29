@@ -13341,6 +13341,51 @@
       "notes": ["plan reason: fixes discovery D-023 (section 7.1); test-only, no runtime check"]
     },
     {
+      "id": "Y5.3",
+      "title": "Every session ends a statement whose client vanished (D-025)",
+      "stage": "Y",
+      "parent": "Y5",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "packages/db/src/client.ts",
+        "apps/workers/src/diag-flush/index.ts",
+        "packages/db/test/client-connection-check.test.ts",
+        "packages/db/test/session-timeouts.test.ts",
+        "packages/worker-kit/test/run-worker.test.ts",
+        "packages/worker-kit/test/default-runtime.test.ts",
+        "docs/components/db/configuration.md"
+      ],
+      "protected_exceptions": [
+        "packages/db/test/session-timeouts.test.ts",
+        "packages/worker-kit/test/run-worker.test.ts",
+        "packages/worker-kit/test/default-runtime.test.ts"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "verifying",
+      "attempts": 0,
+      "sessions": 1,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "plan reason: fixes discovery D-025 (section 7.1); the existing exact-match expectations of the session parameters gain the new key, no assertion removed"
+      ]
+    },
+    {
       "id": "Z0",
       "title": "Traceability: every finding closed by a done task; every baseline issue closed",
       "stage": "Z",
@@ -13717,6 +13762,14 @@
       "severity": "low",
       "where": "apps/workers/test/log-ingest/index-wiring.integration.test.ts",
       "text": "'an RCON ban recorded as ban.observed' failed once in a gate 9 coverage run at load average about 51 (T07.3 executor, 2026-10-29); passes 3 of 3 alone and on the rerun; load-dependent flake of the #211 family",
+      "date": "2026-10-29",
+      "status": "open"
+    },
+    {
+      "id": "D-025",
+      "severity": "high",
+      "where": "packages/db/src/client.ts",
+      "text": "a worker killed mid-query left its backend running: the long-job profile has no statement_timeout, and the server never checked for a vanished client; on the stand 47 coplay rebuilds of dead presence-daily instances (one per deploy) ran up to 7h34m and held the load near 50 (verified 2026-10-29, pg_stat_activity); the 47 were cancelled on the stand by hand",
       "date": "2026-10-29",
       "status": "open"
     }
