@@ -1,7 +1,8 @@
 import { open, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import postgres from 'postgres';
+import type postgres from 'postgres';
+import { createOperatorSql } from '../operator-sql.js';
 import {
   type BleedOutBackfillOptions,
   backfillBleedOutWeapons,
@@ -71,9 +72,9 @@ export function resolveDumpPath(dumpPath: string, env: NodeJS.ProcessEnv = proce
 }
 
 /** Creates the rollback file with its header; exits with a message when the file already exists. */
-async function createDumpFile(dumpPath: string): Promise<void> {
+async function createDumpFile(dumpPath: string, header: string): Promise<void> {
   try {
-    await writeFile(dumpPath, DUMP_HEADER, { mode: 0o600, flag: 'wx' });
+    await writeFile(dumpPath, header, { mode: 0o600, flag: 'wx' });
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
     console.error(
@@ -97,6 +98,47 @@ async function appendDurably(dumpPath: string, text: string): Promise<void> {
   }
 }
 
+/** The rollback-file option a repair gets: `writeDump` only when the operator passed `--dump`. */
+export interface RepairDumpOption {
+  writeDump?: (csvLines: string[]) => Promise<void>;
+}
+
+/**
+ * Runs one combat repair for its CLI: connects with {@link createOperatorSql}, creates the rollback
+ * file once the database answers, hands the repair a `writeDump` that flushes every append to disk,
+ * and prints the repair's report as JSON. The connection is closed whatever happens.
+ *
+ * @param url - The database to repair.
+ * @param dumpPath - The absolute rollback file, or `undefined` for a run without one.
+ * @param header - The rollback file's first line, newline included.
+ * @param repair - The repair; it spreads `dump` into its options.
+ * @throws The connection, rollback-file or repair error; exits the process with code 1 instead
+ *   when the rollback file already exists.
+ */
+export async function runRepairWithDump(
+  url: string,
+  dumpPath: string | undefined,
+  header: string,
+  repair: (sql: postgres.Sql, dump: RepairDumpOption) => Promise<unknown>,
+): Promise<void> {
+  const sql = createOperatorSql(url);
+  try {
+    // The rollback file is created only once the database answers, so a failed connection leaves
+    // no file behind that would make the next attempt with the same name stop at `already exists`.
+    await sql`SELECT 1`;
+    if (dumpPath) await createDumpFile(dumpPath, header);
+    const dump: RepairDumpOption = dumpPath
+      ? {
+          writeDump: (lines: string[]) =>
+            appendDurably(dumpPath, lines.map((line) => `${line}\n`).join('')),
+        }
+      : {};
+    console.log(JSON.stringify(await repair(sql, dump), null, 2));
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
 async function main(): Promise<void> {
   const url = process.env.DATABASE_URL;
   if (!url) {
@@ -107,25 +149,9 @@ async function main(): Promise<void> {
     process.argv.slice(2),
   );
   const dumpPath = requestedDumpPath ? resolveDumpPath(requestedDumpPath) : undefined;
-  const sql = postgres(url, { max: 1, onnotice: () => undefined });
-  try {
-    // The rollback file is created only once the database answers, so a failed connection leaves
-    // no file behind that would make the next attempt with the same name stop at `already exists`.
-    await sql`SELECT 1`;
-    if (dumpPath) await createDumpFile(dumpPath);
-    const report = await backfillBleedOutWeapons(sql, {
-      ...options,
-      ...(dumpPath
-        ? {
-            writeDump: (lines: string[]) =>
-              appendDurably(dumpPath, lines.map((line) => `${line}\n`).join('')),
-          }
-        : {}),
-    });
-    console.log(JSON.stringify(report, null, 2));
-  } finally {
-    await sql.end({ timeout: 5 });
-  }
+  await runRepairWithDump(url, dumpPath, DUMP_HEADER, (sql, dump) =>
+    backfillBleedOutWeapons(sql, { ...options, ...dump }),
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
