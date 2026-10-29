@@ -13631,12 +13631,12 @@
         "files": 4
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 1,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "3cca761b4",
+        "ci_run": "40859957900",
         "verify": {
           "taskId": "Y5.5",
           "base": "0670e257ea53b38c0b1a61fca73c41ffc9988985",
@@ -14229,9 +14229,9 @@
       "id": "D-026",
       "severity": "high",
       "where": "apps/workers/src/presence-daily (coplay rebuild)",
-      "text": "the coplay rebuild (WITH new_rows AS ... player_a_id, player_b_id) runs longer than the 10 min tick timeout; runWorker abandons the tick but the statement keeps running (long-job profile, no statement_timeout), and the next tick starts another, so one live presence-daily stacked a new backend every 10 min (09:05-09:45 on the stand, each still running after 30-70 min); not covered by D-025 because the client is alive",
+      "text": "the coplay rebuild (WITH new_rows AS ... player_a_id, player_b_id) runs longer than the 10 min tick timeout; runWorker abandons the tick but the statement keeps running (long-job profile, no statement_timeout), and the next tick starts another, so one live presence-daily stacked a new backend every 10 min (09:05-09:45 on the stand, each still running after 30-70 min); not covered by D-025 because the client is alive — closed: root cause stale statistics on player_sessions_2026_10 flipped the removed anti join to a quadratic Merge Anti Join (EXPLAIN, measured 1.67 s with merge joins off); fixed by Y5.5, ci 40859957900 green on 3a97b8df6; stand after the deploy: coplay.run_ok in 10 s, 0 restarts, no stale backends, load 1.6; leases stay in T17 and per-day catch-up in T20",
       "date": "2026-10-29",
-      "status": "open"
+      "status": "closed"
     }
   ]
 }
