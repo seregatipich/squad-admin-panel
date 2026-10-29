@@ -157,7 +157,8 @@ runWorker({
     ticks: [
       {
         intervalMs: TICK_INTERVAL_MS,
-        overlap: 'allow',
+        overlap: 'skip',
+        firstRunFailure: 'log',
         failureMessage: 'presence tick failed',
         run: () => runPresenceDailyTick({ sql, diag }),
       },
