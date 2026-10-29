@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { createOperatorSql } from '../src/client.js';
+import { createOperatorSql } from '../src/operator-sql.js';
 import { describeIfDb } from './helpers/describe-if.js';
 
 type OperatorSql = ReturnType<typeof createOperatorSql>;

@@ -1,5 +1,5 @@
 import { pathToFileURL } from 'node:url';
-import { createOperatorSql } from '../client.js';
+import { createOperatorSql } from '../operator-sql.js';
 import { recomputeServerDailyTeamkills } from './daily.js';
 
 const USAGE = 'usage: server-daily-teamkills [--from YYYY-MM-DD] [--to YYYY-MM-DD]';
