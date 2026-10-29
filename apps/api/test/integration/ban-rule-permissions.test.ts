@@ -699,10 +699,15 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
           : await h.db.insert(bannedNameRules).values({ pattern }).returning();
       const headers = await sessionWithKeys(['mod:ban_perm']);
       const realUpdate = h.db.update.bind(h.db) as (target: unknown) => unknown;
-      const update = vi.spyOn(h.db, 'update').mockImplementation(((target: unknown) => {
-        if (target === table) throw new Error('connection lost');
-        return realUpdate(target);
-      }) as unknown as typeof h.db.update);
+      // The guarded UPDATE itself rejects, as a dropped connection would.
+      const update = vi.spyOn(h.db, 'update').mockImplementation(((target: unknown) =>
+        target === table
+          ? {
+              set: () => ({
+                where: () => ({ returning: () => Promise.reject(new Error('connection lost')) }),
+              }),
+            }
+          : realUpdate(target)) as unknown as typeof h.db.update);
 
       let res: Awaited<ReturnType<typeof h.app.inject>>;
       try {
