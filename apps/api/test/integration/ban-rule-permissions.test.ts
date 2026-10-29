@@ -1,0 +1,316 @@
+import {
+  bannedIpRules,
+  bannedNameRules,
+  players,
+  rolePermissions,
+  roleSquadPermissions,
+  roles,
+  servers,
+} from '@squad/db/schema';
+import { eq } from 'drizzle-orm';
+import { v7 as uuidv7 } from 'uuid';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
+import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
+import type { WorkerRconCommandOutcome } from '../../src/lib/rcon-worker-command.js';
+import { createSession } from '../../src/lib/sessions.js';
+import { testSteamId } from '../helpers/snapshot-restore.js';
+import { buildIntegrationApp, type IntegrationHarness, loginAsOwner } from './harness.js';
+
+vi.mock('../../src/lib/rcon-worker-command.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/rcon-worker-command.js')>()),
+  sendRconCommandViaWorker: vi.fn(),
+}));
+
+import { sendRconCommandViaWorker } from '../../src/lib/rcon-worker-command.js';
+
+/**
+ * The nick and IP rule routes never expire what they create, so they need the `mod:*` key of what
+ * they do (`mod:ban_perm` to write, `mod:unban` to delete) on top of Squad `ban`, and a ban longer
+ * than a year counts as permanent. `upsertBanRule` is the one rule insert.
+ */
+
+const OWNER_STEAM = testSteamId(943001);
+const TARGET_STEAM = testSteamId(943002);
+const TARGET_EOS = 'eos-banrulepermtarget';
+const TARGET_NAME = 'BanRulePermTarget';
+let nextActorSteam = testSteamId(943100);
+
+let h: IntegrationHarness;
+let serverId: string;
+let targetId: string;
+
+function okOutcome(): WorkerRconCommandOutcome {
+  return {
+    attempted: true,
+    ok: true,
+    requestId: 'ban-rule-permissions',
+    response: 'ok',
+    reply: { verdict: 'unknown' },
+    outcome: 'unconfirmed',
+    via: 'worker-rcon',
+  } as WorkerRconCommandOutcome;
+}
+
+/** Logs in a player whose role holds Squad `ban` plus exactly the given `mod:*` keys. */
+async function sessionWithKeys(keys: string[]): Promise<Record<string, string>> {
+  const roleId = uuidv7();
+  await h.db.insert(roles).values({
+    id: roleId,
+    name: `BanRulePerm-${roleId}`,
+    color: '#3366AA',
+    panelAccess: true,
+    explicitPermissions: true,
+  });
+  await h.db
+    .insert(rolePermissions)
+    .values(keys.map((permissionKey) => ({ roleId, permissionKey })));
+  await h.db.insert(roleSquadPermissions).values({ roleId, squadPermissionKey: 'ban' });
+  const [actor] = await h.db
+    .insert(players)
+    .values({
+      steamId64: nextActorSteam++,
+      canonicalName: `BanRulePermActor${roleId.slice(-6)}`,
+      canonicalNameNormalized: `banrulepermactor${roleId.slice(-6)}`,
+      roleId,
+    })
+    .returning({ id: players.id });
+  if (!actor) throw new Error('actor missing');
+  invalidateAllPermissionCaches();
+  const { token } = await createSession(h.db, h.redis, {
+    playerId: actor.id,
+    ip: null,
+    userAgent: 'ban-rule-permissions-test',
+    ttlMs: 21_600_000,
+  });
+  return { cookie: `__Host-sid=${token}`, 'content-type': 'application/json' };
+}
+
+async function countIpRules(pattern: string): Promise<number> {
+  const rows = await h.db.select().from(bannedIpRules).where(eq(bannedIpRules.pattern, pattern));
+  return rows.length;
+}
+
+async function countNameRules(pattern: string): Promise<number> {
+  const rows = await h.db
+    .select()
+    .from(bannedNameRules)
+    .where(eq(bannedNameRules.pattern, pattern));
+  return rows.length;
+}
+
+function bulkPayload(overrides: Record<string, unknown>): string {
+  return JSON.stringify({
+    server_id: serverId,
+    action_type: 'ban',
+    player_ids: [targetId],
+    reason: 'x',
+    confirm_bulk: true,
+    ...overrides,
+  });
+}
+
+beforeAll(async () => {
+  h = await buildIntegrationApp({ seedOwner: { steamId64: OWNER_STEAM } });
+  const [target] = await h.db
+    .insert(players)
+    .values({
+      steamId64: TARGET_STEAM,
+      canonicalName: TARGET_NAME,
+      canonicalNameNormalized: TARGET_NAME.toLowerCase(),
+      eosId: TARGET_EOS,
+    })
+    .returning({ id: players.id });
+  if (!target) throw new Error('target missing');
+  targetId = target.id;
+
+  serverId = uuidv7();
+  await h.db
+    .insert(servers)
+    .values({ id: serverId, displayName: 'Ban Rule Perm', slug: `ban-rule-perm-${serverId}` });
+  await h.redis.set(
+    `rcon:roster:${serverId}`,
+    JSON.stringify({
+      server_id: serverId,
+      polled_at: new Date().toISOString(),
+      players: [
+        {
+          rcon_id: 0,
+          eos_id: TARGET_EOS,
+          steam_id64: TARGET_STEAM.toString(),
+          name: TARGET_NAME,
+          team_id: 1,
+          squad_id: 1,
+          is_leader: false,
+          role: null,
+          first_seen_at: new Date().toISOString(),
+        },
+      ],
+    }),
+  );
+}, 60_000);
+
+afterAll(async () => {
+  await h?.cleanup();
+});
+
+beforeEach(() => {
+  vi.mocked(sendRconCommandViaWorker).mockReset();
+  vi.mocked(sendRconCommandViaWorker).mockResolvedValue(okOutcome());
+});
+
+describeIfDb('ban rule routes require the mod:* key of what they do', () => {
+  it('refuses POST /banned-ips to a role with Squad ban and only mod:ban_temp', async () => {
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/api/v1/banned-ips',
+      headers: await sessionWithKeys(['mod:ban_temp']),
+      payload: JSON.stringify({ pattern: '203.0.113.201' }),
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
+    expect(await countIpRules('203.0.113.201')).toBe(0);
+  });
+
+  it('refuses POST /banned-names to a role with Squad ban and only mod:ban_temp', async () => {
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/api/v1/banned-names',
+      headers: await sessionWithKeys(['mod:ban_temp']),
+      payload: JSON.stringify({ pattern: 'BanRulePermNick' }),
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
+    expect(await countNameRules('BanRulePermNick')).toBe(0);
+  });
+
+  it('refuses PATCH of an IP rule and a nick rule to a role with only mod:ban_temp', async () => {
+    const [ipRule] = await h.db
+      .insert(bannedIpRules)
+      .values({ pattern: '203.0.113.202', reason: 'before' })
+      .returning({ id: bannedIpRules.id });
+    const [nameRule] = await h.db
+      .insert(bannedNameRules)
+      .values({ pattern: 'BanRulePermPatch', reason: 'before' })
+      .returning({ id: bannedNameRules.id });
+    const headers = await sessionWithKeys(['mod:ban_temp']);
+
+    const ip = await h.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/banned-ips/${ipRule?.id}`,
+      headers,
+      payload: JSON.stringify({ reason: 'after' }),
+    });
+    const name = await h.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/banned-names/${nameRule?.id}`,
+      headers,
+      payload: JSON.stringify({ reason: 'after' }),
+    });
+
+    expect(ip.statusCode).toBe(403);
+    expect(ip.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
+    expect(name.statusCode).toBe(403);
+    expect(name.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
+    const [ipAfter] = await h.db
+      .select()
+      .from(bannedIpRules)
+      .where(eq(bannedIpRules.id, ipRule?.id ?? ''));
+    expect(ipAfter?.reason).toBe('before');
+  });
+
+  it.each([
+    { path: 'banned-ips', pattern: '203.0.113.203' },
+    { path: 'banned-names', pattern: 'BanRulePermDelete' },
+  ])(
+    'refuses DELETE /$path to a role without mod:unban and keeps the rule',
+    async ({ path, pattern }) => {
+      const [rule] =
+        path === 'banned-ips'
+          ? await h.db.insert(bannedIpRules).values({ pattern }).returning({ id: bannedIpRules.id })
+          : await h.db
+              .insert(bannedNameRules)
+              .values({ pattern })
+              .returning({ id: bannedNameRules.id });
+
+      const res = await h.app.inject({
+        method: 'DELETE',
+        url: `/api/v1/${path}/${rule?.id}`,
+        headers: { cookie: (await sessionWithKeys(['mod:ban_temp', 'mod:ban_perm'])).cookie ?? '' },
+      });
+
+      expect(res.statusCode).toBe(403);
+      expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:unban' });
+      expect(
+        path === 'banned-ips' ? await countIpRules(pattern) : await countNameRules(pattern),
+      ).toBe(1);
+    },
+  );
+
+  it('refuses a bulk ban of 400 days to a role with Squad ban and only mod:ban_temp', async () => {
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/api/v1/moderation-actions/bulk',
+      headers: await sessionWithKeys(['mod:ban_temp']),
+      payload: bulkPayload({ ban_length: '400d', ban_subject: 'account' }),
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
+    expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
+  });
+
+  it.each(['30d', '365d', '1y'])(
+    'still lets a role with only mod:ban_temp ban for %s',
+    async (banLength) => {
+      const res = await h.app.inject({
+        method: 'POST',
+        url: '/api/v1/moderation-actions/bulk',
+        headers: await sessionWithKeys(['mod:ban_temp']),
+        payload: bulkPayload({ ban_length: banLength, ban_subject: 'account' }),
+      });
+
+      expect(res.statusCode).not.toBe(403);
+    },
+  );
+
+  it('answers 409 rule_already_exists for an existing IP and nick pattern', async () => {
+    const headers = await sessionWithKeys(['mod:ban_perm']);
+    const ipPayload = JSON.stringify({ pattern: '203.0.113.204' });
+    const namePayload = JSON.stringify({ pattern: 'BanRulePermTwice' });
+
+    for (const [url, payload] of [
+      ['/api/v1/banned-ips', ipPayload],
+      ['/api/v1/banned-names', namePayload],
+    ] as const) {
+      const first = await h.app.inject({ method: 'POST', url, headers, payload });
+      const second = await h.app.inject({ method: 'POST', url, headers, payload });
+
+      expect(first.statusCode).toBe(201);
+      expect(second.statusCode).toBe(409);
+      expect(second.json()).toEqual({ error: 'rule_already_exists' });
+    }
+    expect(await countIpRules('203.0.113.204')).toBe(1);
+    expect(await countNameRules('BanRulePermTwice')).toBe(1);
+  });
+
+  it('reuses the row when a bulk nick ban hits an existing pattern', async () => {
+    const cookie = await loginAsOwner(h);
+    const send = () =>
+      h.app.inject({
+        method: 'POST',
+        url: '/api/v1/moderation-actions/bulk',
+        headers: { cookie, 'content-type': 'application/json' },
+        payload: bulkPayload({ ban_length: '0', ban_subject: 'nick' }),
+      });
+
+    const first = await send();
+    const second = await send();
+
+    expect(first.json()).toMatchObject({ applied: 1 });
+    expect(second.json()).toMatchObject({ applied: 1 });
+    expect(await countNameRules(TARGET_NAME)).toBe(1);
+  });
+});
