@@ -382,4 +382,35 @@ describe('BannedNamesPage buttons follow the permission flags', () => {
     expect(within(dialog).getByLabelText('Активно')).toBeEnabled();
     expect(within(dialog).queryByText('Нужно право на разбан')).toBeNull();
   });
+
+  it('keeps the action and «Активно» editable for an alert rule that is switched off, without mod:unban', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({
+              items: [{ ...RULE, action: 'alert', is_active: false }],
+              total: 1,
+              page: 1,
+              page_size: 50,
+              can_mutate: true,
+              can_delete: false,
+            }),
+            { status: 200 },
+          ),
+        ),
+      ),
+    );
+    render(<BannedNamesPage />);
+    await screen.findByText('AdolfHitler');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+    const dialog = await screen.findByRole('dialog');
+
+    expect(within(dialog).getByLabelText('Действие')).toBeEnabled();
+    expect(within(dialog).getByLabelText('Активно')).toBeEnabled();
+    expect(within(dialog).getByLabelText('Паттерн')).toBeDisabled();
+    expect(within(dialog).getByLabelText('Тип матчинга')).toBeDisabled();
+  });
 });

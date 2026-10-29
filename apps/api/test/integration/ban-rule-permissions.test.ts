@@ -422,4 +422,69 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
       }
     },
   );
+
+  it('lets mod:ban_perm alone save the dialog payload of an unchanged rule with a new reason', async () => {
+    const [rule] = await h.db
+      .insert(bannedNameRules)
+      .values({ pattern: 'BanRulePermFullEdit', matchType: 'substring', reason: 'old' })
+      .returning({ id: bannedNameRules.id });
+
+    const res = await h.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/banned-names/${rule?.id}`,
+      headers: await sessionWithKeys(['mod:ban_perm']),
+      payload: JSON.stringify({
+        pattern: 'BanRulePermFullEdit',
+        match_type: 'substring',
+        action: 'kick',
+        reason: 'new',
+        is_active: true,
+      }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ reason: 'new', match_type: 'substring', is_active: true });
+  });
+
+  it('lets mod:ban_perm alone tighten alert to kick and re-activate an inactive rule', async () => {
+    const [alertRule] = await h.db
+      .insert(bannedNameRules)
+      .values({ pattern: 'BanRulePermAlert', action: 'alert' })
+      .returning({ id: bannedNameRules.id });
+    const [inactiveIp] = await h.db
+      .insert(bannedIpRules)
+      .values({ pattern: '203.0.113.208', isActive: false })
+      .returning({ id: bannedIpRules.id });
+    const [inactiveName] = await h.db
+      .insert(bannedNameRules)
+      .values({ pattern: 'BanRulePermInactive', isActive: false })
+      .returning({ id: bannedNameRules.id });
+    const headers = await sessionWithKeys(['mod:ban_perm']);
+
+    const tighten = await h.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/banned-names/${alertRule?.id}`,
+      headers,
+      payload: JSON.stringify({ action: 'kick' }),
+    });
+    const reactivateIp = await h.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/banned-ips/${inactiveIp?.id}`,
+      headers,
+      payload: JSON.stringify({ is_active: true }),
+    });
+    const reactivateName = await h.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/banned-names/${inactiveName?.id}`,
+      headers,
+      payload: JSON.stringify({ is_active: true }),
+    });
+
+    expect(tighten.statusCode).toBe(200);
+    expect(tighten.json()).toMatchObject({ action: 'kick' });
+    expect(reactivateIp.statusCode).toBe(200);
+    expect(reactivateIp.json()).toMatchObject({ is_active: true });
+    expect(reactivateName.statusCode).toBe(200);
+    expect(reactivateName.json()).toMatchObject({ is_active: true });
+  });
 });
