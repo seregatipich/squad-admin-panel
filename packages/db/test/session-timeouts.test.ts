@@ -173,7 +173,7 @@ describeIfDb('migrator session timeouts', () => {
           `ALTER DATABASE "${isolated.name}" SET statement_timeout = '1ms'; ` +
             `ALTER DATABASE "${isolated.name}" SET lock_timeout = '1ms'`,
         );
-        const run = spawnSync('pnpm', ['exec', 'tsx', 'src/migrate.ts'], {
+        const run = spawnSync(process.execPath, ['--import', 'tsx', 'src/migrate.ts'], {
           cwd: PACKAGE_ROOT,
           env: { ...process.env, DATABASE_URL: isolated.url },
           encoding: 'utf8',
@@ -216,7 +216,7 @@ describeIfDb('migrator lock timeout', () => {
     try {
       await isLocked;
       const startedAt = Date.now();
-      const run = spawnSync('pnpm', ['exec', 'tsx', 'src/migrate.ts'], {
+      const run = spawnSync(process.execPath, ['--import', 'tsx', 'src/migrate.ts'], {
         cwd: PACKAGE_ROOT,
         env: { ...process.env, DATABASE_URL: isolated.url, ...env },
         encoding: 'utf8',
@@ -246,7 +246,7 @@ describeIfDb('migrator lock timeout', () => {
   );
 
   it('rejects an invalid MIGRATE_LOCK_TIMEOUT_MS before connecting', { timeout: 60_000 }, () => {
-    const run = spawnSync('pnpm', ['exec', 'tsx', 'src/migrate.ts'], {
+    const run = spawnSync(process.execPath, ['--import', 'tsx', 'src/migrate.ts'], {
       cwd: PACKAGE_ROOT,
       env: {
         ...process.env,

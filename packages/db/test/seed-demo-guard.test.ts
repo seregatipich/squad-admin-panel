@@ -45,7 +45,7 @@ describe('seedDemoRefusal', () => {
 
 describe('seed-demo script', () => {
   it('exits non-zero without touching a remote database', () => {
-    const result = spawnSync('pnpm', ['exec', 'tsx', 'src/seed-demo.ts'], {
+    const result = spawnSync(process.execPath, ['--import', 'tsx', 'src/seed-demo.ts'], {
       cwd: PACKAGE_DIR,
       env: { ...process.env, DATABASE_URL: 'postgres://u:p@db.example.invalid:5432/panel' },
       encoding: 'utf8',

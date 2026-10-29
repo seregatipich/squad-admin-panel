@@ -80,8 +80,8 @@ describe('resolveDumpPath', () => {
 /** Runs the script from `packages/db` the way `pnpm --filter @squad/db` does. */
 function runCli(args: string[], env: NodeJS.ProcessEnv) {
   return spawnSync(
-    'pnpm',
-    ['exec', 'tsx', 'src/combat/bleed-out-weapon-backfill-cli.ts', ...args],
+    process.execPath,
+    ['--import', 'tsx', 'src/combat/bleed-out-weapon-backfill-cli.ts', ...args],
     {
       cwd: PACKAGE_DIR,
       env: { ...process.env, ...env },
@@ -144,9 +144,9 @@ describeIfDb('db:combat-bleed-out-weapons --dump', () => {
   // operator typed the command in as INIT_CWD.
   const run = () =>
     spawnSync(
-      'pnpm',
+      process.execPath,
       [
-        'exec',
+        '--import',
         'tsx',
         'src/combat/bleed-out-weapon-backfill-cli.ts',
         '--apply',

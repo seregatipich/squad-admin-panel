@@ -21,7 +21,7 @@ interface MigratorRun {
 }
 
 function startMigrator(databaseUrl: string): MigratorRun {
-  const child = spawn('pnpm', ['exec', 'tsx', 'src/migrate.ts'], {
+  const child = spawn(process.execPath, ['--import', 'tsx', 'src/migrate.ts'], {
     cwd: PACKAGE_ROOT,
     env: { ...process.env, DATABASE_URL: databaseUrl },
   });
