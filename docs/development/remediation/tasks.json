@@ -8123,13 +8123,13 @@
       ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 50,
-        "files": 3
+        "lines": 180,
+        "files": 2
       },
       "sources": ["A-API-5d"],
-      "status": "todo",
+      "status": "verifying",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
@@ -8138,7 +8138,10 @@
         "commands": [],
         "outputs": []
       },
-      "notes": ["D-019; same fix as the reserve() dead flag of T06.4"]
+      "notes": [
+        "D-019; same fix as the reserve() dead flag of T06.4",
+        "budget: the patch repeats the begin() change in three copies of index.js with diff context (132/21 lines for 22 driver lines per copy) plus the lockfile hash"
+      ]
     },
     {
       "id": "T10",
