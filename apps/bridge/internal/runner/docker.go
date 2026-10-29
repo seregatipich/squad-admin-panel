@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/auth"
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/fsx"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate"
 )
 
@@ -87,10 +88,17 @@ type DockerRunner struct {
 	// default .env), which the install-host-bridge.sh drop-in writes: the stand
 	// runs infrastructure/docker/compose.stand.yml with .env.stand,.release.env.
 	ComposeDir string
+	// ComposeTreeCheck vets ComposeDir before a backup RPC runs anything from
+	// it (see composeTarget). NewDocker, the only production constructor, sets
+	// it to fsx.RequireRootOwnedTree; nil skips the check, which only tests
+	// that build a DockerRunner literal against a fake runner rely on.
+	ComposeTreeCheck func(dir string) error
 }
 
+// NewDocker returns the production DockerRunner: the docker CLI on PATH run
+// through r, with the root-owned check on the backup compose dir (A-BR-2).
 func NewDocker(r Runner) *DockerRunner {
-	return &DockerRunner{Bin: "docker", R: r}
+	return &DockerRunner{Bin: "docker", R: r, ComposeTreeCheck: fsx.RequireRootOwnedTree}
 }
 
 type ContainerRunSpec struct {
@@ -1200,6 +1208,14 @@ type composeTarget struct {
 // directory, a relative directory, an absolute or `..`-escaping file, an empty
 // list entry) is a policy error (ErrForbidden), so the RPC fails closed
 // rather than running `docker compose` against an unexpected file.
+//
+// The directory then goes through ComposeTreeCheck (fsx.RequireRootOwnedTree
+// in production): it and its ancestors and everything below it must be owned
+// by root, not group- or world-writable and free of symlinks. The bridge runs
+// as root and executes restore.sh and the compose files (with whatever they
+// `extends`) from this tree, so a file an unprivileged user can change would
+// be a privilege escalation (finding A-BR-2). A failing check is ErrForbidden
+// and all three backup RPCs refuse before running anything.
 func (d *DockerRunner) composeTarget() (composeTarget, error) {
 	dir := d.ComposeDir
 	if dir == "" {
@@ -1228,6 +1244,11 @@ func (d *DockerRunner) composeTarget() (composeTarget, error) {
 	target.file = filepath.Join(dir, file)
 	for _, rel := range strings.Split(envList, ",") {
 		target.envFiles = append(target.envFiles, filepath.Join(dir, rel))
+	}
+	if d.ComposeTreeCheck != nil {
+		if err := d.ComposeTreeCheck(dir); err != nil {
+			return composeTarget{}, fmt.Errorf("compose directory: %w", err)
+		}
 	}
 	return target, nil
 }
