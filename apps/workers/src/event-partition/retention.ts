@@ -37,9 +37,8 @@ async function inBatches(statement: () => Promise<{ count: number }>): Promise<n
  * prunes: delivered alerts, relayed Admins.cfg outbox rows, cron-task runs,
  * automation logs, and spent media upload tokens.
  *
- * Rows still referenced elsewhere are kept: an alert an expiry notification
- * points at, and an upload token a stored media file points at (both foreign
- * keys are NO ACTION). Runs hourly from {@link runPartitionTick}; every
+ * Rows still referenced elsewhere are kept: an upload token a stored media file
+ * points at (the foreign key is NO ACTION). Runs hourly from {@link runPartitionTick}; every
  * statement is idempotent, so an interrupted run is simply resumed next hour.
  *
  * @param sql - Connection to the panel database.
@@ -61,7 +60,6 @@ export async function pruneJournalTables(
               (a.delivered AND a.triggered_at < now() - make_interval(days => ${r.alertEventsDeliveredDays}))
               OR a.triggered_at < now() - make_interval(days => ${r.alertEventsDays})
             )
-            AND NOT EXISTS (SELECT 1 FROM expiry_notifications n WHERE n.alert_event_id = a.id)
           LIMIT ${RETENTION_BATCH_SIZE})`,
     ),
     admins_cfg_sync_outbox: await inBatches(
