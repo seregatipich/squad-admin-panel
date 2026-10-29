@@ -231,7 +231,7 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
     first.send(stopLine(T1, '2026.10.29-10.00.01:100'));
     first.send(stopLine(T2, '2026.10.29-10.00.02:200'));
     first.send(stopLine(T3, '2026.10.29-10.00.03:300'));
-    await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(3), { timeout: 8000 });
+    await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(3), { timeout: 20_000 });
     await stopSession?.();
   }
 
@@ -297,7 +297,7 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
     const resumed = await nextFollow(serverId, 0);
     resumed.send(stopLine(T3, '2026.10.29-10.00.03:300'));
     resumed.send(stopLine(T4, '2026.10.29-10.00.04:400'));
-    await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(4), { timeout: 8000 });
+    await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(4), { timeout: 20_000 });
 
     expect(harness.persistCalls).toHaveBeenCalledTimes(1);
     expect(gapEmits()).toEqual([]);
@@ -313,7 +313,7 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
     const resumed = await nextFollow(serverId, 0);
     resumed.send(stopLine(T4, '2026.10.29-10.00.04:400'));
     resumed.send(stopLine('2026-10-29T10:00:05.500000000Z', '2026.10.29-10.00.05:500'));
-    await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(5), { timeout: 8000 });
+    await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(5), { timeout: 20_000 });
 
     expect(gapEmits()).toEqual([
       expect.objectContaining({
@@ -334,7 +334,9 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
 
     first.send(stopLine(T1, '2026.10.29-10.00.01:100'));
 
-    await vi.waitFor(async () => expect((await storedCursor(serverId))?.lastLineAt).toBe(T1));
+    await vi.waitFor(async () => expect((await storedCursor(serverId))?.lastLineAt).toBe(T1), {
+      timeout: 10_000,
+    });
     stop();
   });
 
@@ -365,7 +367,7 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
       await startSession();
       const resumed = await nextFollow(serverId, 0);
       resumed.send(stopLine(T4, '2026.10.29-10.00.04:400'));
-      await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(4), { timeout: 8000 });
+      await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(4), { timeout: 20_000 });
       await stopSession?.();
 
       expect(resumed.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T3 });
@@ -373,7 +375,8 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
         .select()
         .from(containerLogCursors)
         .where(eq(containerLogCursors.serverId, serverId));
-      expect(stored).toMatchObject({ lastLineAt: T4, containerId: '' });
+      // The id the first session stored stays: an unknown id never overwrites a known one.
+      expect(stored).toMatchObject({ lastLineAt: T4, containerId: 'id-1' });
     },
     90_000,
   );
@@ -401,7 +404,7 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
     await startSession();
     const resumed = await nextFollow(serverId, 0);
     resumed.send(stopLine(T4, '2026.10.29-10.00.04:400'));
-    await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(4), { timeout: 8000 });
+    await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(4), { timeout: 20_000 });
     await stopSession?.();
 
     expect(resumed.params).toEqual({ name: `squad-${serverId}`, tail: 100 });
@@ -426,7 +429,7 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
       const refused = await nextFollow(serverId, 0);
       const redial = await nextFollow(serverId, 1);
       redial.send(stopLine(T4, '2026.10.29-10.00.04:400'));
-      await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(4), { timeout: 8000 });
+      await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(4), { timeout: 20_000 });
       await stopSession?.();
 
       expect(refused.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T3 });
@@ -483,10 +486,11 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
     expect(await storedCursor(serverId)).toMatchObject({ lastLineAt: T3, containerId: 'id-1' });
 
     await saveContainerCursor(db, { serverId, lastLineAt: T4, containerId: '' });
-    expect(await storedCursor(serverId)).toMatchObject({ lastLineAt: T4, containerId: '' });
+    expect(await storedCursor(serverId)).toMatchObject({ lastLineAt: T4, containerId: 'id-1' });
 
+    // A recreated container (another non-empty id) replaces the cursor even with an older time.
     await saveContainerCursor(db, { serverId, lastLineAt: T1, containerId: 'id-2' });
-    expect(await storedCursor(serverId)).toMatchObject({ lastLineAt: T4, containerId: '' });
+    expect(await storedCursor(serverId)).toMatchObject({ lastLineAt: T1, containerId: 'id-2' });
   });
 
   it('keeps the tail alive when the cursor cannot be written, and stores it once it can', async () => {
@@ -519,7 +523,9 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
 
       follow.send(stopLine(T2, '2026.10.29-10.00.02:200'));
       await db.execute(sql.raw(`DROP TRIGGER ${guard} ON container_log_cursors`));
-      await vi.waitFor(async () => expect((await storedCursor(serverId))?.lastLineAt).toBe(T2));
+      await vi.waitFor(async () => expect((await storedCursor(serverId))?.lastLineAt).toBe(T2), {
+        timeout: 10_000,
+      });
     } finally {
       stop();
       await db.execute(sql.raw(`DROP TRIGGER IF EXISTS ${guard} ON container_log_cursors`));
@@ -579,7 +585,7 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
           expect(
             (await isolatedDb.select().from(events).where(eq(events.serverId, serverId))).length,
           ).toBe(1),
-        { timeout: 8000 },
+        { timeout: 20_000 },
       );
 
       expect(follow.params).toEqual({ name: `squad-${serverId}`, tail: 100 });

@@ -45,13 +45,18 @@ export async function saveContainerCursor(
   db: DatabaseClient,
   cursor: { serverId: string; lastLineAt: string; containerId: string },
 ): Promise<void> {
-  const { lastLineAt, containerId } = cursor;
+  const { lastLineAt } = cursor;
   await db
     .insert(containerLogCursors)
     .values(cursor)
     .onConflictDoUpdate({
       target: containerLogCursors.serverId,
-      set: { lastLineAt, containerId, updatedAt: new Date() },
+      // An unknown ('') id keeps the stored one, so recreation is still detected next time.
+      set: {
+        lastLineAt,
+        containerId: sql`COALESCE(NULLIF(excluded.container_id, ''), ${containerLogCursors.containerId})`,
+        updatedAt: new Date(),
+      },
       setWhere: sql`excluded.last_line_at > ${containerLogCursors.lastLineAt} OR (excluded.container_id <> '' AND ${containerLogCursors.containerId} <> '' AND excluded.container_id <> ${containerLogCursors.containerId})`,
     });
 }
@@ -66,8 +71,8 @@ export async function saveContainerCursor(
  * cursor is ignored (first-dial `tail: 100`, no gap) when the container was recreated (its
  * non-empty Docker id differs from a non-empty stored one), when the cursor cannot be read, and
  * after a bridge that refuses `since`. A `docker restart` keeps the id, so the cursor survives it.
- * An empty or missing id is unknown: the stored cursor is used without the identity check and `''`
- * is stored. A database error is logged and never stops the tail.
+ * An empty or missing id is unknown: the stored cursor is used without the identity check and a
+ * stored id is kept (`''` only when none was known). A database error is logged and never stops the tail.
  *
  * @param params.onDead called when the stream ended on its own, so the next reconcile redials.
  * @returns a stop function; it also stores the cursor.
