@@ -7956,25 +7956,218 @@
         "apps/api/src/routes/server-settings*.ts",
         "apps/api/test/**",
         "docs/operations/migrations.md",
-        "docs/components/**"
+        "docs/components/**",
+        "docs/operations/environment-variables.md"
       ],
       "protected_exceptions": [
         "packages/db/test/schema-ddl-parity.test.ts",
-        "apps/api/test/integration/chat-settings-removed.test.ts"
+        "apps/api/test/integration/chat-settings-removed.test.ts",
+        "packages/db/test/discord-schema.test.ts",
+        "packages/db/test/migrations.regression.test.ts",
+        "packages/db/test/retention-indexes.migration.test.ts",
+        "packages/db/test/search-and-retention-indexes.migration.test.ts",
+        "packages/shared-types/test/events.test.ts"
       ],
       "diff_budget": {
         "lines": 220,
         "files": 10
       },
       "sources": [],
-      "status": "in_progress",
+      "status": "in_review",
       "attempts": 0,
-      "sessions": 2,
+      "sessions": 3,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
-        "review": null,
+        "verify": {
+          "taskId": "T05.1",
+          "base": "05e4b2719762465c7641deac3dd59b25aaf56385",
+          "head": "42b5d79a42136447b0c2698d60f44add9845c14c",
+          "passed": true,
+          "durationMs": 369935,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "packages/db/src/**",
+                  "packages/db/drizzle/**",
+                  "packages/db/test/**",
+                  "packages/shared-types/src/**",
+                  "packages/shared-types/test/**",
+                  "apps/api/src/routes/integrations-discord/**",
+                  "apps/api/src/routes/server-settings*.ts",
+                  "apps/api/test/**",
+                  "docs/operations/migrations.md",
+                  "docs/components/**",
+                  "docs/operations/environment-variables.md"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "packages/db/test/schema-ddl-parity.test.ts",
+                  "apps/api/test/integration/chat-settings-removed.test.ts",
+                  "packages/db/test/discord-schema.test.ts",
+                  "packages/db/test/migrations.regression.test.ts",
+                  "packages/db/test/retention-indexes.migration.test.ts",
+                  "packages/db/test/search-and-retention-indexes.migration.test.ts",
+                  "packages/shared-types/test/events.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 1
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-5RvEEu/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-5RvEEu/tree/packages/db && /tmp/verify-task-base-5RvEEu/tree/packages/db/node_modules/.bin/vitest run test/drop-retired-feature-schema.migration.test.ts)\n(cd packages/db && /home/seregatipich/wt/T05.1/packages/db/node_modules/.bin/vitest run test/drop-retired-feature-schema.migration.test.ts)",
+              "output": "…g: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `node --trace-deprecation ...` to show where the warning was created)\n\n$ (cd /tmp/verify-task-base-5RvEEu/tree/packages/db && /tmp/verify-task-base-5RvEEu/tree/packages/db/node_modules/.bin/vitest run test/drop-retired-feature-schema.migration.test.ts)\n[exit 1]\n\n RUN  v5.0.3 /tmp/verify-task-base-5RvEEu/tree/packages/db\n\n ❯ test/drop-retired-feature-schema.migration.test.ts (1 test | 1 failed) 1934ms\n   ❯ migration 0182 drop_retired_feature_schema (1)\n     × drops the retired schema, its player_report rows and narrows the Discord CHECKs 1932ms\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  13:45:11\n   Duration  4.25s (tests 91%, setup 7%, transform 2%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/drop-retired-feature-schema.migration.test.ts > migration 0182 drop_retired_feature_schema > drops the retired schema, its player_report rows and narrows the Discord CHECKs\nError: migration 0182_drop_retired_feature_schema is not in the journal\n ❯ truncatedMigrationsFolder test/helpers/isolated-database.ts:108:11\n    106|   if (lastIndex === -1) {\n    107|     await rm(folder, { recursive: true, force: true });\n    108|     throw new Error(`migration ${lastTag} is not in the journal`);\n       |           ^\n    109|   }\n    110|   journal.entries = journal.entries.slice(0, lastIndex + 1);\n ❯ migrateThrough test/helpers/isolated-database.ts:130:21\n ❯ test/drop-retired-feature-schema.migration.test.ts:76:7\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n$ (cd packages/db && /home/seregatipich/wt/T05.1/packages/db/node_modules/.bin/vitest run test/drop-retired-feature-schema.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T05.1/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  13:45:16\n   Duration  4.09s (tests 92%, setup 6%, transform 2%)",
+              "details": {
+                "tests": [
+                  {
+                    "file": "packages/db/test/drop-retired-feature-schema.migration.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-5RvEEu/tree/packages/db\n\n ❯ test/drop-retired-feature-schema.migration.test.ts (1 test | 1 failed) 1934ms\n   ❯ migration 0182 drop_retired_feature_schema (1)\n     × drops the retired schema, its player_report rows and narrows the Discord CHECKs 1932ms\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  13:45:11\n   Duration  4.25s (tests 91%, setup 7%, transform 2%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/drop-retired-feature-schema.migration.test.ts > migration 0182 drop_retired_feature_schema > drops the retired schema, its player_report rows and narrows the Discord CHECKs\nError: migration 0182_drop_retired_feature_schema is not in the journal\n ❯ truncatedMigrationsFolder test/helpers/isolated-database.ts:108:11\n    106|   if (lastIndex === -1) {\n    107|     await rm(folder, { recursive: true, force: true });\n    108|     throw new Error(`migration ${lastTag} is not in the journal`);\n       |           ^\n    109|   }\n    110|   journal.entries = journal.entries.slice(0, lastIndex + 1);\n ❯ migrateThrough test/helpers/isolated-database.ts:130:21\n ❯ test/drop-retired-feature-schema.migration.test.ts:76:7\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T05.1/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  13:45:16\n   Duration  4.09s (tests 92%, setup 6%, transform 2%)"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd packages/db && /home/seregatipich/wt/T05.1/packages/db/node_modules/.bin/vitest run test/drop-retired-feature-schema.migration.test.ts)\n(cd packages/db && /home/seregatipich/wt/T05.1/packages/db/node_modules/.bin/vitest run test/drop-retired-feature-schema.migration.test.ts)\n(cd packages/db && /home/seregatipich/wt/T05.1/packages/db/node_modules/.bin/vitest run test/drop-retired-feature-schema.migration.test.ts)",
+              "output": "$ (cd packages/db && /home/seregatipich/wt/T05.1/packages/db/node_modules/.bin/vitest run test/drop-retired-feature-schema.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T05.1/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  13:45:21\n   Duration  4.52s (tests 94%, setup 5%, transform 1%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T05.1/packages/db/node_modules/.bin/vitest run test/drop-retired-feature-schema.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T05.1/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  13:45:26\n   Duration  4.28s (tests 92%, setup 7%, transform 1%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T05.1/packages/db/node_modules/.bin/vitest run test/drop-retired-feature-schema.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T05.1/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  13:45:30\n   Duration  4.23s (tests 92%, setup 6%, transform 1%)",
+              "details": {
+                "runs": 3,
+                "files": ["packages/db/test/drop-retired-feature-schema.migration.test.ts"],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 220,
+                  "files": 10
+                },
+                "lines": 0,
+                "moved": 0,
+                "productionFiles": [],
+                "excluded": {
+                  "apps/api/test/integration/chat-settings-removed.test.ts": "test code",
+                  "docs/components/workers/event-partition/configuration.md": "documentation or migration",
+                  "docs/operations/environment-variables.md": "documentation or migration",
+                  "docs/operations/migrations.md": "documentation or migration",
+                  "packages/db/drizzle/0182_drop_retired_feature_schema.sql": "documentation or migration",
+                  "packages/db/drizzle/meta/0167_snapshot.json": "documentation or migration",
+                  "packages/db/drizzle/meta/_journal.json": "documentation or migration",
+                  "packages/db/test/discord-schema.test.ts": "test code",
+                  "packages/db/test/drop-retired-feature-schema.migration.test.ts": "test code",
+                  "packages/db/test/migrations.regression.test.ts": "test code",
+                  "packages/db/test/retention-indexes.migration.test.ts": "test code",
+                  "packages/db/test/schema-ddl-parity.test.ts": "test code",
+                  "packages/db/test/search-and-retention-indexes.migration.test.ts": "test code",
+                  "packages/shared-types/test/events.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/api --filter=@squad/db --filter=@squad/shared-types\npnpm exec biome check --no-errors-on-unmatched apps/api/src/routes/integrations-discord/templates.ts apps/api/test/integration/chat-settings-removed.test.ts packages/db/drizzle/meta/0167_snapshot.json packages/db/drizzle/meta/_journal.json packages/db/src/schema/discord.ts packages/db/test/discord-schema.test.ts packages/db/test/drop-retired-feature-schema.migration.test.ts packages/db/test/migrations.regression.test.ts packages/db/test/retention-indexes.migration.test.ts packages/db/test/schema-ddl-parity.test.ts packages/db/test/search-and-retention-indexes.migration.test.ts packages/shared-types/src/events.ts packages/shared-types/src/server-settings.ts packages/shared-types/test/events.test.ts",
+              "output": "…ich/wt/T05.1/packages/db\n@squad/db:typecheck: > tsc -p tsconfig.json\n@squad/db:typecheck: \n@squad/bridge-client:build: cache hit, replaying logs 3031c3fb6dccceb1\n@squad/bridge-client:build: \n@squad/bridge-client:build: > @squad/bridge-client@0.1.0 build /home/seregatipich/wt/T05.1/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/db:build: cache hit, replaying logs 5d21bfed20985911\n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt/T05.1/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/worker-kit:build: cache hit, replaying logs 5d9cace7ce4c2066\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/T05.1/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/api:typecheck: cache hit, replaying logs 68a6dd7f20ab1c71\n@squad/api:typecheck: \n@squad/api:typecheck: > @squad/api@0.1.0 typecheck /home/seregatipich/wt/T05.1/apps/api\n@squad/api:typecheck: > tsc -p tsconfig.json\n@squad/api:typecheck: \n\n Tasks:    10 successful, 10 total\nCached:    10 cached, 10 total\n  Time:    353ms >>> FULL TURBO\n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/api/src/routes/integrations-discord/templates.ts apps/api/test/integration/chat-settings-removed.test.ts packages/db/drizzle/meta/0167_snapshot.json packages/db/drizzle/meta/_journal.json packages/db/src/schema/discord.ts packages/db/test/discord-schema.test.ts packages/db/test/drop-retired-feature-schema.migration.test.ts packages/db/test/migrations.regression.test.ts packages/db/test/retention-indexes.migration.test.ts packages/db/test/schema-ddl-parity.test.ts packages/db/test/search-and-retention-indexes.migration.test.ts packages/shared-types/src/events.ts packages/shared-types/src/server-settings.ts packages/shared-types/test/events.test.ts\n[exit 0]\nChecked 14 files in 40ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 05e4b2719762465c7641deac3dd59b25aaf56385",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 05e4b2719762465c7641deac3dd59b25aaf56385\n[exit 0]\nbase 05e4b2719762 (05e4b2719762465c7641deac3dd59b25aaf56385), 4 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "apps/api/src/routes/integrations-discord/templates.ts",
+                  "packages/db/src/schema/discord.ts",
+                  "packages/shared-types/src/events.ts",
+                  "packages/shared-types/src/server-settings.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/T05.1/apps/api/node_modules/.bin/vitest related --run src/routes/integrations-discord/templates.ts --coverage.enabled --coverage.include=src/routes/integrations-discord/templates.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-ErbbRi --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/db && /home/seregatipich/wt/T05.1/packages/db/node_modules/.bin/vitest related --run src/schema/discord.ts --coverage.enabled --coverage.include=src/schema/discord.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-VVaZGN --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/shared-types && /home/seregatipich/wt/T05.1/packages/shared-types/node_modules/.bin/vitest related --run src/events.ts src/server-settings.ts --coverage.enabled --coverage.include=src/events.ts --coverage.include=src/server-settings.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-wLZWup --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "…erage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T05.1/apps/api\n      Coverage enabled with v8\n\n\n Test Files  230 passed (230)\n      Tests  6248 passed (6248)\n   Start at  13:45:57\n   Duration  283.55s (import 56%, tests 39%, setup 4%, worker 1%, transform 1%)\n\n(node:2434192) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.\n(Use `node --trace-warnings ...` to show where the warning was created)\n\n$ (cd packages/db && /home/seregatipich/wt/T05.1/packages/db/node_modules/.bin/vitest related --run src/schema/discord.ts --coverage.enabled --coverage.include=src/schema/discord.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-VVaZGN --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T05.1/packages/db\n      Coverage enabled with v8\n\n\n Test Files  33 passed (33)\n      Tests  262 passed (262)\n   Start at  13:50:42\n   Duration  34.21s (tests 69%, import 27%, setup 3%, worker 1%, transform 1%)\n\n\n$ (cd packages/shared-types && /home/seregatipich/wt/T05.1/packages/shared-types/node_modules/.bin/vitest related --run src/events.ts src/server-settings.ts --coverage.enabled --coverage.include=src/events.ts --coverage.include=src/server-settings.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-wLZWup --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T05.1/packages/shared-types\n      Coverage enabled with v8\n\n\n Test Files  7 passed (7)\n      Tests  212 passed (212)\n   Start at  13:51:16\n   Duration  972ms (import 63%, tests 18%, worker 15%, transform 4%)",
+              "details": {
+                "files": [
+                  "apps/api/src/routes/integrations-discord/templates.ts",
+                  "packages/db/src/schema/discord.ts",
+                  "packages/shared-types/src/events.ts",
+                  "packages/shared-types/src/server-settings.ts"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 05e4b2719762465c7641deac3dd59b25aaf56385..42b5d79a42136447b0c2698d60f44add9845c14c",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 05e4b2719762465c7641deac3dd59b25aaf56385..42b5d79a42136447b0c2698d60f44add9845c14c\n[exit 0]\n\u001b[90m1:51PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m2 commits scanned.\u001b[0m\n\u001b[90m1:51PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~290282 bytes (290.28 KB) in 327ms\u001b[0m\n\u001b[90m1:51PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 1,
+          "findings": [
+            "review round 1 (minor, approved): stale expiry_notifications sentence in environment-variables.md"
+          ]
+        },
         "commands": [],
         "outputs": []
       },
@@ -7982,7 +8175,8 @@
         "plan reason: push 2 of Decision 1 removals (plan T05); stand dump taken by the orchestrator before the merge",
         "pure deletion plus one migration; existing tests that pin dropped objects are listed in the executor report",
         "round 1: needs T05.0 promoted to master; migration renumbered 0182; budget for migration, test, doc, code removals and pinned tests",
-        "blocked: waits for T05.0 on master (expiry_notifications still read by the prune on master)"
+        "blocked: waits for T05.0 on master (expiry_notifications still read by the prune on master)",
+        "round 2: five tests read the fully migrated DB and pinned the dropped objects; each now pins that they are gone"
       ]
     },
     {
@@ -10777,11 +10971,16 @@
         "apps/workers/src/log-ingest/index.ts",
         "apps/workers/src/log-ingest/ingestor-wiring.ts",
         "apps/workers/test/log-ingest/resume-context*.test.ts",
-        "docs/components/workers/log-ingest/**"
+        "docs/components/workers/log-ingest/**",
+        "apps/workers/test/log-ingest/container-cursor.integration.test.ts",
+        "apps/workers/test/log-ingest/tail-since.test.ts"
       ],
-      "protected_exceptions": [],
+      "protected_exceptions": [
+        "apps/workers/test/log-ingest/container-cursor.integration.test.ts",
+        "apps/workers/test/log-ingest/tail-since.test.ts"
+      ],
       "diff_budget": {
-        "lines": 120,
+        "lines": 150,
         "files": 4
       },
       "sources": ["A-WRK-3"],
@@ -10799,7 +10998,8 @@
       "notes": [
         "T07.3 review: resuming at the cursor drops pendingLogins and WoundTracker context (a restart between PostLogin and Join succeeded loses player.connected); chat_messages has no conflict key, so a replay duplicates rows",
         "2026-10-29: the chat archive part moved to T31.1 (log chat path is dead: 0 rows ever from source=log)",
-        "budget: context window in the resume filter, the dial, and muted parser callbacks; index.ts may shed the ingestor wiring into ingestor-wiring.ts"
+        "budget: context window in the resume filter, the dial, and muted parser callbacks; index.ts may shed the ingestor wiring into ingestor-wiring.ts",
+        "round 1 (executor BLOCKED): ten existing tests pin the old dial {tail: 5000, since: cursor}; they change mechanically to since = cursor - 10 min. The bridge clamps tail at 5000 (LogsFollowMaxTail), so RESUME_TAIL_LINES stays 5000"
       ]
     },
     {
@@ -11336,14 +11536,131 @@
         "files": 3
       },
       "sources": ["A-BR-2"],
-      "status": "todo",
+      "status": "in_review",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
-        "review": null,
+        "verify": {
+          "taskId": "T08.4",
+          "base": "eb6bba59160d5d3d7c670271f0d773e7935116d7",
+          "head": "1cc64bda3e487ec7d08ba882f9da9fc80724dca9",
+          "passed": true,
+          "durationMs": 1616,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": ["docs/architecture/security.md", "docs/components/bridge/**"],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 0,
+                "moved": 0,
+                "productionFiles": [],
+                "excluded": {
+                  "docs/architecture/security.md": "documentation or migration",
+                  "docs/components/bridge/README.md": "documentation or migration"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no package, script, Biome-checked file or bridge file changed"
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no measured source file or package.json changed"
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no production source file under src/ or apps/bridge changed"
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts eb6bba59160d5d3d7c670271f0d773e7935116d7..1cc64bda3e487ec7d08ba882f9da9fc80724dca9",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts eb6bba59160d5d3d7c670271f0d773e7935116d7..1cc64bda3e487ec7d08ba882f9da9fc80724dca9\n[exit 0]\n\u001b[90m1:31PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m1 commits scanned.\u001b[0m\n\u001b[90m1:31PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~2703 bytes (2.70 KB) in 576ms\u001b[0m\n\u001b[90m1:31PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
