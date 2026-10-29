@@ -275,7 +275,7 @@ describeIfDbAndRedis('log-ingest resume rebuilds parser context before the curso
 
     expect(resumed.params).toEqual({
       name: `squad-${serverId}`,
-      tail: 20_000,
+      tail: 5000,
       since: '2026-10-29T09:50:01.100000000Z',
     });
     const stored = await storedEvents(serverId);

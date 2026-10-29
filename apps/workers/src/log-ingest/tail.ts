@@ -13,13 +13,10 @@ export type TailStopReason = 'aborted' | 'stream-end' | 'stream-error';
 const RESUME_CONTEXT_MS = 10 * 60_000;
 
 /**
- * Lines a resumed dial asks for: bounds the history a stale cursor replays. It was 5 000 while the
- * dial started at the cursor; it is 20 000 because the dial now also reads the context window,
- * which must not use up the lines written since the cursor. The bridge clamps `tail` to 5 000
- * (`LogsFollowMaxTail`), so a server that wrote more since the window start gets the newest 5 000:
- * a shorter context, or a gap reported when they all come after the cursor.
+ * Lines a stale cursor may replay: bounds the history a `since` dial asks the bridge for, the
+ * context window included (the bridge clamps `tail` to the same 5000, `LogsFollowMaxTail`).
  */
-const RESUME_TAIL_LINES = 20_000;
+const RESUME_TAIL_LINES = 5000;
 
 /** Lines replayed when there is no cursor yet (a first dial or an unreadable cursor). */
 const FIRST_DIAL_TAIL_LINES = 100;
