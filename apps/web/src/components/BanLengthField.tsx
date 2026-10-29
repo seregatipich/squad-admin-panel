@@ -1,4 +1,8 @@
 'use client';
+import {
+  BAN_LENGTH_UNIT_MILLISECONDS,
+  MAX_TEMPORARY_BAN_DAYS,
+} from '@squad/shared-config/ban-length';
 import { useId } from 'react';
 import { Select, TextInput } from '@/components/ui';
 
@@ -29,6 +33,17 @@ const CUSTOM_UNITS: ReadonlyArray<{ value: string; label: string }> = [
 
 const LENGTH_RE = /^(\d+)([smhdwMy])?$/;
 const PRESET_VALUES = new Set(BAN_LENGTHS.map((entry) => entry.value));
+
+/**
+ * Ограничивает число произвольного срока: без `mod:ban_perm` бан дольше `MAX_TEMPORARY_BAN_DAYS`
+ * суток API считает бессрочным и отказывает, поэтому поле не даёт набрать больше.
+ */
+function capAmount(digits: string, unit: string, canBanPerm: boolean): string {
+  if (canBanPerm || digits === '') return digits;
+  const unitMs = BAN_LENGTH_UNIT_MILLISECONDS[unit as keyof typeof BAN_LENGTH_UNIT_MILLISECONDS];
+  const maxAmount = Math.floor((MAX_TEMPORARY_BAN_DAYS * BAN_LENGTH_UNIT_MILLISECONDS.d) / unitMs);
+  return String(Math.min(Number(digits), maxAmount));
+}
 
 const TILE_BASE =
   'inline-flex h-7 items-center rounded-ctl border px-2.5 text-2xs font-medium transition-colors';
@@ -136,7 +151,8 @@ export function BanLengthField({
             invalid={customInvalid}
             onChange={(event) => {
               const digits = event.target.value.replace(/\D/g, '').slice(0, 5);
-              onChange(digits === '' ? '' : `${digits}${customUnit}`);
+              const capped = capAmount(digits, customUnit, canBanPerm);
+              onChange(capped === '' ? '' : `${capped}${customUnit}`);
             }}
           />
           <Select
@@ -144,7 +160,11 @@ export function BanLengthField({
             aria-label="Единица срока бана"
             size="sm"
             value={customUnit}
-            onChange={(event) => onChange(`${customAmount || '1'}${event.target.value}`)}
+            onChange={(event) =>
+              onChange(
+                `${capAmount(customAmount || '1', event.target.value, canBanPerm)}${event.target.value}`,
+              )
+            }
           >
             {CUSTOM_UNITS.map((entry) => (
               <option key={entry.value} value={entry.value}>
@@ -153,6 +173,11 @@ export function BanLengthField({
             ))}
           </Select>
         </div>
+      ) : null}
+      {isCustom && !canBanPerm ? (
+        <p className="text-xs text-ink-3">
+          Без права на бессрочный бан срок не больше {MAX_TEMPORARY_BAN_DAYS} дней.
+        </p>
       ) : null}
       {customInvalid ? (
         <p role="alert" className="text-xs text-crit">

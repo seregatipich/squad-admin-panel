@@ -131,7 +131,9 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
         }}
         banLine={actionRows ? activeBanLine(actionRows) : null}
         permissions={me?.permissions ?? []}
-        canBanNick={me?.squad_permissions?.includes('ban') ?? false}
+        canBanNick={
+          (me?.squad_permissions?.includes('ban') ?? false) && hasPermission(me, 'mod:ban_perm')
+        }
         canUnban={hasPermission(me, 'mod:unban')}
         onModerationChanged={() => void actions.refresh()}
       />

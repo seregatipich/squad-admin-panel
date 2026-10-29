@@ -45,7 +45,10 @@ interface ListResponse {
   total: number;
   page: number;
   page_size: number;
+  /** Squad `ban` and `mod:ban_perm`: create and edit. */
   can_mutate: boolean;
+  /** Squad `ban` and `mod:unban`: delete. */
+  can_delete: boolean;
 }
 
 const PAGE_SIZE = 50;
@@ -65,6 +68,7 @@ export default function BannedNamesPage() {
   const [rows, setRows] = useState<BannedNameRule[]>([]);
   const [total, setTotal] = useState(0);
   const [canMutate, setCanMutate] = useState(false);
+  const [canDelete, setCanDelete] = useState(false);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -112,6 +116,7 @@ export default function BannedNamesPage() {
       setRows(body.items);
       setTotal(body.total);
       setCanMutate(body.can_mutate);
+      setCanDelete(body.can_delete);
       setMsg((current) => (current?.kind === 'err' ? null : current));
     } catch (e) {
       if (requestId !== latestLoadRef.current) return;
@@ -268,7 +273,7 @@ export default function BannedNamesPage() {
       <Card padding="none">
         {loading ? (
           <div className="p-3">
-            <SkeletonTable rows={6} cols={canMutate ? 6 : 5} label="Загрузка правил" />
+            <SkeletonTable rows={6} cols={canMutate || canDelete ? 6 : 5} label="Загрузка правил" />
           </div>
         ) : rows.length === 0 ? (
           msg?.kind === 'err' ? null : (
@@ -302,7 +307,7 @@ export default function BannedNamesPage() {
                 <Th align="right">Срабатываний</Th>
                 <Th>Журнал</Th>
                 <Th>Статус</Th>
-                {canMutate ? <Th>Действия</Th> : null}
+                {canMutate || canDelete ? <Th>Действия</Th> : null}
               </tr>
             </TableHead>
             <TableBody>
@@ -345,19 +350,23 @@ export default function BannedNamesPage() {
                         <Badge tone="neutral">отключено</Badge>
                       )}
                     </Td>
-                    {canMutate ? (
+                    {canMutate || canDelete ? (
                       <Td align="right" className="whitespace-nowrap">
                         <span className="inline-flex items-center gap-2">
-                          <Button size="sm" onClick={() => openEdit(rule)}>
-                            Изменить
-                          </Button>
-                          <Button
-                            size="sm"
-                            disabled={deletingId === rule.id}
-                            onClick={() => setPendingDelete(rule)}
-                          >
-                            Удалить
-                          </Button>
+                          {canMutate ? (
+                            <Button size="sm" onClick={() => openEdit(rule)}>
+                              Изменить
+                            </Button>
+                          ) : null}
+                          {canDelete ? (
+                            <Button
+                              size="sm"
+                              disabled={deletingId === rule.id}
+                              onClick={() => setPendingDelete(rule)}
+                            >
+                              Удалить
+                            </Button>
+                          ) : null}
                         </span>
                       </Td>
                     ) : null}

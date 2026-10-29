@@ -10,10 +10,10 @@ import {
 } from '@squad/shared-config';
 import { findBannedNameRuleMatchBounded } from '@squad/shared-config/bounded-regex';
 import { and, asc, desc, eq, ilike, type SQL, sql } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { requireBanRuleKey, upsertBanRule } from '../lib/ban-rules.js';
+import { banRuleCapabilities, requireBanRuleKey, upsertBanRule } from '../lib/ban-rules.js';
 import { idParam } from '../lib/id-param.js';
 import { requestUser } from '../lib/request-user.js';
 import { containsPattern } from '../lib/sql-like.js';
@@ -98,10 +98,6 @@ function snapshot(row: typeof bannedNameRules.$inferSelect) {
   };
 }
 
-function hasBanPermission(req: FastifyRequest): boolean {
-  return requestUser(req).permissions.squadPermissions.has('ban');
-}
-
 const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
@@ -148,7 +144,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
         total: totalRows[0]?.c ?? 0,
         page,
         page_size,
-        can_mutate: hasBanPermission(req),
+        ...banRuleCapabilities(req),
       };
     },
   );
@@ -209,7 +205,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
               is_active: matched.is_active,
             }
           : null,
-        can_mutate: hasBanPermission(req),
+        ...banRuleCapabilities(req),
       };
     },
   );
@@ -291,6 +287,17 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
       if (req.body.reason !== undefined) updates.reason = req.body.reason ? req.body.reason : null;
       if (req.body.action !== undefined) updates.action = req.body.action;
       if (req.body.is_active !== undefined) updates.isActive = req.body.is_active;
+
+      // An edit that stops the rule from catching what it caught lifts a ban like DELETE does.
+      const liftsBan =
+        (updates.pattern !== undefined && updates.pattern !== existing.pattern) ||
+        (updates.matchType !== undefined && updates.matchType !== existing.matchType) ||
+        (updates.isActive === false && existing.isActive) ||
+        (updates.action === 'alert' && existing.action !== 'alert');
+      if (liftsBan) {
+        const unbanRefusal = requireBanRuleKey(req, reply, 'mod:unban');
+        if (unbanRefusal) return unbanRefusal;
+      }
 
       let updated: typeof bannedNameRules.$inferSelect | undefined = existing;
       if (Object.keys(updates).length > 0) {

@@ -6,7 +6,15 @@ import { BanLengthField, isBanLengthValid } from './BanLengthField';
 
 afterEach(cleanup);
 
-function Harness({ initial, onValue }: { initial: string; onValue?: (value: string) => void }) {
+function Harness({
+  initial,
+  onValue,
+  canBanPerm = true,
+}: {
+  initial: string;
+  onValue?: (value: string) => void;
+  canBanPerm?: boolean;
+}) {
   const id = useId();
   const [value, setValue] = useState(initial);
   return (
@@ -18,7 +26,7 @@ function Harness({ initial, onValue }: { initial: string; onValue?: (value: stri
         setValue(next);
       }}
       canBanTemp
-      canBanPerm
+      canBanPerm={canBanPerm}
     />
   );
 }
@@ -77,5 +85,43 @@ describe('BanLengthField', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Навсегда' }));
     expect(onValue).toHaveBeenCalledWith('0');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('BanLengthField without mod:ban_perm', () => {
+  const AMOUNT = 'Длительность бана, число';
+  const UNIT = 'Единица срока бана';
+
+  it('caps a typed amount at 365 days and shows the limit', () => {
+    const seen: string[] = [];
+    render(<Harness initial="2d" canBanPerm={false} onValue={(value) => seen.push(value)} />);
+
+    fireEvent.change(screen.getByLabelText(AMOUNT), { target: { value: '400' } });
+
+    expect(seen.at(-1)).toBe('365d');
+    expect((screen.getByLabelText(AMOUNT) as HTMLInputElement).value).toBe('365');
+    expect(screen.getByText('Без права на бессрочный бан срок не больше 365 дней.')).toBeTruthy();
+  });
+
+  it('re-caps the amount when the unit changes to a longer one', () => {
+    const seen: string[] = [];
+    render(<Harness initial="300d" canBanPerm={false} onValue={(value) => seen.push(value)} />);
+
+    fireEvent.change(screen.getByLabelText(UNIT), { target: { value: 'M' } });
+    expect(seen.at(-1)).toBe('12M');
+
+    fireEvent.change(screen.getByLabelText(UNIT), { target: { value: 'w' } });
+    fireEvent.change(screen.getByLabelText(AMOUNT), { target: { value: '99999' } });
+    expect(seen.at(-1)).toBe('52w');
+  });
+
+  it('does not cap the amount for a role with mod:ban_perm', () => {
+    const seen: string[] = [];
+    render(<Harness initial="2d" onValue={(value) => seen.push(value)} />);
+
+    fireEvent.change(screen.getByLabelText(AMOUNT), { target: { value: '400' } });
+
+    expect(seen.at(-1)).toBe('400d');
+    expect(screen.queryByText(/не больше 365 дней/)).toBeNull();
   });
 });

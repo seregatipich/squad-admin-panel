@@ -214,6 +214,11 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
     expect(ip.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
     expect(name.statusCode).toBe(403);
     expect(name.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
+    const [nameAfter] = await h.db
+      .select()
+      .from(bannedNameRules)
+      .where(eq(bannedNameRules.id, nameRule?.id ?? ''));
+    expect(nameAfter?.reason).toBe('before');
     const [ipAfter] = await h.db
       .select()
       .from(bannedIpRules)
@@ -263,7 +268,7 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
   });
 
   it.each(['30d', '365d', '1y'])(
-    'still lets a role with only mod:ban_temp ban for %s',
+    'lets a role with only mod:ban_temp ban for %s',
     async (banLength) => {
       const res = await h.app.inject({
         method: 'POST',
@@ -272,7 +277,23 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
         payload: bulkPayload({ ban_length: banLength, ban_subject: 'account' }),
       });
 
-      expect(res.statusCode).not.toBe(403);
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ applied: 1, failed: 0 });
+    },
+  );
+
+  it.each(['366d', '53w', '13M'])(
+    'requires mod:ban_perm for a ban of %s, just over a year',
+    async (banLength) => {
+      const res = await h.app.inject({
+        method: 'POST',
+        url: '/api/v1/moderation-actions/bulk',
+        headers: await sessionWithKeys(['mod:ban_temp']),
+        payload: bulkPayload({ ban_length: banLength, ban_subject: 'account' }),
+      });
+
+      expect(res.statusCode).toBe(403);
+      expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
     },
   );
 
@@ -313,4 +334,92 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
     expect(second.json()).toMatchObject({ applied: 1 });
     expect(await countNameRules(TARGET_NAME)).toBe(1);
   });
+  it('refuses a PATCH that lifts a rule to a role without mod:unban and keeps the rule', async () => {
+    const [ipRule] = await h.db
+      .insert(bannedIpRules)
+      .values({ pattern: '203.0.113.205' })
+      .returning({ id: bannedIpRules.id });
+    const [nameRule] = await h.db
+      .insert(bannedNameRules)
+      .values({ pattern: 'BanRulePermLift' })
+      .returning({ id: bannedNameRules.id });
+    const headers = await sessionWithKeys(['mod:ban_temp', 'mod:ban_perm']);
+    const attempts = [
+      ['banned-ips', ipRule?.id, { is_active: false }],
+      ['banned-ips', ipRule?.id, { pattern: '203.0.113.206' }],
+      ['banned-names', nameRule?.id, { is_active: false }],
+      ['banned-names', nameRule?.id, { pattern: 'BanRulePermElsewhere' }],
+      ['banned-names', nameRule?.id, { match_type: 'substring' }],
+      ['banned-names', nameRule?.id, { action: 'alert' }],
+    ] as const;
+
+    for (const [path, id, body] of attempts) {
+      const res = await h.app.inject({
+        method: 'PATCH',
+        url: `/api/v1/${path}/${id}`,
+        headers,
+        payload: JSON.stringify(body),
+      });
+
+      expect(res.statusCode, JSON.stringify(body)).toBe(403);
+      expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:unban' });
+    }
+    const [ipAfter] = await h.db
+      .select()
+      .from(bannedIpRules)
+      .where(eq(bannedIpRules.id, ipRule?.id ?? ''));
+    const [nameAfter] = await h.db
+      .select()
+      .from(bannedNameRules)
+      .where(eq(bannedNameRules.id, nameRule?.id ?? ''));
+    expect(ipAfter).toMatchObject({ pattern: '203.0.113.205', isActive: true });
+    expect(nameAfter).toMatchObject({
+      pattern: 'BanRulePermLift',
+      matchType: 'exact',
+      action: 'kick',
+      isActive: true,
+    });
+  });
+
+  it('lets mod:ban_perm edit a reason and mod:unban deactivate a rule', async () => {
+    const [ipRule] = await h.db
+      .insert(bannedIpRules)
+      .values({ pattern: '203.0.113.207' })
+      .returning({ id: bannedIpRules.id });
+
+    const reasonOnly = await h.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/banned-ips/${ipRule?.id}`,
+      headers: await sessionWithKeys(['mod:ban_perm']),
+      payload: JSON.stringify({ reason: 'edited', is_active: true }),
+    });
+    const deactivate = await h.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/banned-ips/${ipRule?.id}`,
+      headers: await sessionWithKeys(['mod:ban_perm', 'mod:unban']),
+      payload: JSON.stringify({ is_active: false }),
+    });
+
+    expect(reasonOnly.statusCode).toBe(200);
+    expect(deactivate.statusCode).toBe(200);
+  });
+
+  it.each([
+    { keys: ['mod:ban_temp'], canMutate: false, canDelete: false },
+    { keys: ['mod:ban_perm'], canMutate: true, canDelete: false },
+    { keys: ['mod:unban'], canMutate: false, canDelete: true },
+    { keys: ['mod:ban_perm', 'mod:unban'], canMutate: true, canDelete: true },
+  ])(
+    'reports can_mutate=$canMutate and can_delete=$canDelete for $keys on both lists',
+    async ({ keys, canMutate, canDelete }) => {
+      const headers = await sessionWithKeys([...keys, 'player:view']);
+
+      for (const url of ['/api/v1/banned-ips', '/api/v1/banned-names']) {
+        const res = await h.app.inject({ method: 'GET', url, headers });
+
+        expect(res.statusCode).toBe(200);
+        expect(res.json()).toMatchObject({ can_mutate: canMutate, can_delete: canDelete });
+      }
+    },
+  );
 });
