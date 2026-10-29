@@ -9552,12 +9552,12 @@
         "files": 7
       },
       "sources": ["A-WRK-3"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 2,
       "sessions": 2,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "8f5be19ff",
+        "ci_run": "40851828107",
         "verify": {
           "taskId": "T07.3",
           "base": "2342b80741159f5ea8b6cd2736298938b87d4a0f",
@@ -13388,12 +13388,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 1,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "4a4ce0e1b",
+        "ci_run": "40851828107",
         "verify": {
           "taskId": "Y5.3",
           "base": "2342b80741159f5ea8b6cd2736298938b87d4a0f",
@@ -13986,9 +13986,9 @@
       "id": "D-025",
       "severity": "high",
       "where": "packages/db/src/client.ts",
-      "text": "a worker killed mid-query left its backend running: the long-job profile has no statement_timeout, and the server never checked for a vanished client; on the stand 47 coplay rebuilds of dead presence-daily instances (one per deploy) ran up to 7h34m and held the load near 50 (verified 2026-10-29, pg_stat_activity); the 47 were cancelled on the stand by hand",
+      "text": "a worker killed mid-query left its backend running: the long-job profile has no statement_timeout, and the server never checked for a vanished client; on the stand 47 coplay rebuilds of dead presence-daily instances (one per deploy) ran up to 7h34m and held the load near 50 (verified 2026-10-29, pg_stat_activity); the 47 were cancelled on the stand by hand — closed: fixed by Y5.3, ci 40851828107 green on 0670e257e; the CLIs follow in Y5.4",
       "date": "2026-10-29",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-026",
