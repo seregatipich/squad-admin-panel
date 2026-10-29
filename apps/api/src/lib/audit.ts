@@ -1,7 +1,6 @@
 import {
   type AuditEntry,
   type AuditEntryActor,
-  appendAuditEntries,
   appendAuditEntry,
   type DatabaseClient,
 } from '@squad/db';
@@ -34,19 +33,4 @@ export async function writeAuditEntry(
   entry: AuditEntryInput,
 ): Promise<void> {
   await appendAuditEntry(db, entry);
-}
-
-/**
- * Appends several rows to the `audit_log` hash chain with one `INSERT`, in the
- * order given; see {@link appendAuditEntries} for the chain-lock behaviour.
- *
- * @param db - The database client or an open transaction.
- * @param entries - The rows to record; nothing is written for an empty list.
- * @throws Whatever the insert throws (e.g. a hash-chain trigger failure).
- */
-export async function writeAuditEntries(
-  db: DatabaseClient | AuditTransaction,
-  entries: readonly AuditEntryInput[],
-): Promise<void> {
-  await appendAuditEntries(db, entries);
 }

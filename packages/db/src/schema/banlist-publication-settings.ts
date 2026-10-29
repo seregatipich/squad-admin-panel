@@ -9,8 +9,7 @@ export const BANLIST_PUBLICATION_DEFAULT_SCOPE = 'all_active';
  * Singleton settings row controlling outbound banlist federation: when `enabled` is false, `GET
  * /api/v1/public/banlist` responds 404 regardless of caller scope; when true, the endpoint serves
  * active (non-reverted) `ban` rows from `moderation_actions`, filtered further by `publishScope` —
- * `all_active` includes every non-expired ban, while `permanent_only` drops temporary bans. Mirrors
- * the `clan_guard_settings` singleton pattern.
+ * `all_active` includes every non-expired ban, while `permanent_only` drops temporary bans.
  */
 export const banlistPublicationSettings = pgTable(
   'banlist_publication_settings',

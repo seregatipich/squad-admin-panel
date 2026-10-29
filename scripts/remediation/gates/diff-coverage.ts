@@ -9,13 +9,22 @@
  * path spans a changed line or starts at a changed decision line. Go files of `apps/bridge` are
  * judged by `go-coverage.ts`. Type-only files (`*.d.ts`, `types.ts`), generated sources and
  * migrations are skipped, as in the packages' own coverage config.
+ *
+ * A Vitest run can end unfinished with exit 0: when something its main process awaits never
+ * settles and nothing else keeps the event loop alive, Node exits 0 before Vitest prints its
+ * summary or writes the report (D-013: the test database of a 228-file `apps/api` run was
+ * removed during its start-up, and the run exited 0 within 12 s). Such a run
+ * measured nothing, so it is run once more; a second unfinished run fails the files with that
+ * reason instead of the generic "without a coverage report".
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import { GENERATED_FILES } from '../../quality/collect.ts';
 import {
   type CommandLog,
+  type CommandResult,
   type CoverageGap,
   changedLines,
   commandFields,
@@ -25,9 +34,20 @@ import {
   runLogged,
 } from './context.ts';
 import { goCoverageGaps, isBridgeSource } from './go-coverage.ts';
+import { vitestRunUnfinished } from './test-commands.ts';
 
 const SOURCE = /^(.+?)\/src\/.+\.(?:[cm]?[jt]sx?)$/;
 const TYPE_ONLY = /(\.d\.ts|(^|\/)types\.ts)$/;
+/**
+ * Output of a Vitest run whose tests all passed, with no unhandled error, that failed only on
+ * coverage thresholds, matched on the output stripped of colour codes (the CI runners get a
+ * coloured summary; agent shells, where Vitest detects `AI_AGENT`, get plain text).
+ */
+const THRESHOLD_ONLY_FAILURE =
+  /^(?![\s\S]*\b\d+ failed\b)(?![\s\S]*\bErrors\s+\d+ errors?\b)(?=[\s\S]*Test Files\s+\d+ passed)[\s\S]*ERROR: Coverage for \w+ \([\d.]+%\) does not meet/;
+const UNFINISHED_REASON =
+  'vitest exited 0 twice without finishing its run (no test summary, no coverage report): ' +
+  'an await in its main process never settled, e.g. a test database removed during global setup';
 
 interface Range {
   start: { line: number };
@@ -114,9 +134,26 @@ function vitestGaps(
         (metric) => `--coverage.thresholds.${metric}=0`,
       ),
     ];
-    const result = runLogged(context, log, argv, path.join(context.root, packageDir));
+    const cwd = path.join(context.root, packageDir);
     const reportFile = path.join(reports, 'coverage-final.json');
-    if (result.status !== 0 || !existsSync(reportFile)) {
+    const unfinished = (run: CommandResult) =>
+      vitestRunUnfinished(argv, run) && !existsSync(reportFile);
+    let result = runLogged(context, log, argv, cwd);
+    if (unfinished(result)) {
+      result = runLogged(context, log, argv, cwd);
+      if (unfinished(result)) {
+        return files.map((file) => ({ file, lines: [], branches: [], reason: UNFINISHED_REASON }));
+      }
+    }
+    // The CLI flags above lift only the global thresholds; a package's per-glob thresholds
+    // (`'src/log-ingest/**': {…}`) still fail the run. That failure judges whole files, not the
+    // diff, so only a failed test or a missing report counts.
+    const testsFailed =
+      result.status !== 0 &&
+      !(
+        result.status === 1 && THRESHOLD_ONLY_FAILURE.test(stripVTControlCharacters(result.output))
+      );
+    if (testsFailed || !existsSync(reportFile)) {
       const reason = `vitest exited ${result.status}${existsSync(reportFile) ? '' : ' without a coverage report'}`;
       return files.map((file) => ({ file, lines: [], branches: [], reason }));
     }

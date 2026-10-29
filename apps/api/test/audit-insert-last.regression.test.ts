@@ -288,7 +288,6 @@ describe('audit insert is the last statement of its transaction', () => {
         'apps/workers/src/role-expirer/tick.ts',
         'apps/workers/src/clan-priority-expirer/tick.ts',
         'apps/workers/src/rcon/persist.ts',
-        'apps/api/src/routes/report-actions.ts',
         CONFIG_SYNC_LEASE.file,
       ]),
     );

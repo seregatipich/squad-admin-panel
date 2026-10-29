@@ -69,6 +69,13 @@ export interface BannedNameRuleModalProps {
   editingId?: string | null;
   /** Prefills the form when the modal opens — e.g. `{ pattern: nick, match_type: 'exact' }`. */
   initial?: Partial<BannedNameRuleFormState>;
+  /**
+   * Whether the viewer holds `mod:unban`. When `false`, editing a rule cannot lift it: the pattern,
+   * match type and action (once `kick`) stay read-only and an active rule cannot be switched off,
+   * because the API refuses those edits without `mod:unban`. Defaults to `true`; creating a rule is
+   * never restricted.
+   */
+  canLift?: boolean;
   onClose: () => void;
   /** Called with the created/updated rule right after a successful save. */
   onSaved: (rule: BannedNameRule) => void;
@@ -95,6 +102,7 @@ export function BannedNameRuleModal({
   open,
   editingId = null,
   initial,
+  canLift = true,
   onClose,
   onSaved,
 }: BannedNameRuleModalProps) {
@@ -131,6 +139,11 @@ export function BannedNameRuleModal({
   }, [trimmedPattern, form.match_type, testNick]);
 
   if (!open) return null;
+
+  const liftLocked = editingId !== null && !canLift;
+  // Going from «Уведомление» to «Кик» only tightens the rule, so that one stays editable.
+  const actionLocked = liftLocked && initial?.action !== 'alert';
+  const activeLocked = liftLocked && initial?.is_active !== false;
 
   async function save() {
     if (!trimmedPattern) {
@@ -218,6 +231,7 @@ export function BannedNameRuleModal({
             value={form.pattern}
             maxLength={BANNED_NAME_PATTERN_MAX}
             invalid={patternError !== undefined}
+            disabled={liftLocked}
             onChange={(e) => setForm((f) => ({ ...f, pattern: e.target.value }))}
             placeholder="напр. AdolfHitler или ^\\[ISIS\\]"
             className="font-mono"
@@ -229,6 +243,7 @@ export function BannedNameRuleModal({
             <Select
               id={matchTypeId}
               value={form.match_type}
+              disabled={liftLocked}
               onChange={(e) =>
                 setForm((f) => ({ ...f, match_type: e.target.value as BannedNameMatchType }))
               }
@@ -244,6 +259,7 @@ export function BannedNameRuleModal({
             <Select
               id={actionId}
               value={form.action}
+              disabled={actionLocked}
               onChange={(e) =>
                 setForm((f) => ({ ...f, action: e.target.value as BannedNameAction }))
               }
@@ -257,6 +273,8 @@ export function BannedNameRuleModal({
           </FieldRow>
         </div>
 
+        {liftLocked ? <p className="text-xs text-ink-3">Нужно право на разбан</p> : null}
+
         <FieldRow label="Причина" htmlFor={reasonId} hint="Необязательно.">
           <TextInput
             id={reasonId}
@@ -269,6 +287,7 @@ export function BannedNameRuleModal({
         <Checkbox
           label="Активно"
           checked={form.is_active}
+          disabled={activeLocked}
           onChange={(e) => setForm((f) => ({ ...f, is_active: e.target.checked }))}
         />
 
@@ -302,7 +321,7 @@ export function BannedNameRuleModal({
 
 /**
  * Self-contained «Забанить ник» button for surfaces that only *create* a rule from a nickname (live roster, chat viewers): hidden
- * without the `ban` squad permission, opens {@link BannedNameRuleModal} prefilled with `pattern: nick, match_type: 'exact'`.
+ * unless `canBan` is set; callers pass the Squad `ban` permission together with `mod:ban_perm` (a nick rule never expires). Opens {@link BannedNameRuleModal} prefilled with `pattern: nick, match_type: 'exact'`.
  *
  * `className` полностью заменяет оформление: кнопка встраивается в чужие строки, и вид задаёт вмещающая строка; штатное — `Button size="sm"`.
  */

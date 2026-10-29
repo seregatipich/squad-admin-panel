@@ -188,41 +188,50 @@ describeIfDb('a rejected attempt on a migrated route is audited once', () => {
 });
 
 describeIfDb('a successful mutation keeps its before/after snapshots in one row', () => {
-  it('audits a settings update with the singleton before and after', async () => {
-    const beforeFirst = await auditMark();
-    const first = await h.app.inject({
-      method: 'PUT',
-      url: '/api/v1/settings/banlist-publication',
+  // Rows are filtered by the id of a mark type this case creates, so neither the sentinel of
+  // rowsSince (same action as the old settings target) nor any other writer of the action can be
+  // taken for the case's row when the hooks commit out of request order under load.
+  it('audits an update with the entity before and after', async () => {
+    const created = await h.app.inject({
+      method: 'POST',
+      url: '/api/v1/mark-types',
       headers: { cookie: ownerCookie },
-      payload: { enabled: true, publish_scope: 'permanent_only' },
+      payload: {
+        slug: `audit_snapshot_${uuidv7().replaceAll('-', '').slice(-12)}`,
+        label_en: 'Before',
+        label_ru: 'До',
+        icon: 'scan-eye',
+        severity: 2,
+      },
     });
-    expect(first.statusCode).toBe(200);
-    // Let the first request's row land, so the mark below separates the two.
-    await rowsSince(beforeFirst, SENTINEL_ACTION);
+    expect(created.statusCode).toBe(201);
+    const markTypeId = String((created.json() as { id: number }).id);
 
     const mark = await auditMark();
     const res = await h.app.inject({
-      method: 'PUT',
-      url: '/api/v1/settings/banlist-publication',
+      method: 'PATCH',
+      url: `/api/v1/mark-types/${markTypeId}`,
       headers: { cookie: ownerCookie },
-      payload: { enabled: true, publish_scope: 'all_active' },
+      payload: { label_en: 'After' },
     });
     expect(res.statusCode).toBe(200);
 
-    const rows = await rowsSince(mark, SENTINEL_ACTION);
-    // The sentinel of rowsSince writes the same action: the case's own row is first.
-    const own = rows[0];
+    const rows = (await rowsSince(mark, 'mark_type.update')).filter(
+      (row) => row.targetId === markTypeId,
+    );
+    expect(rows).toHaveLength(1);
+    const [own] = rows;
     expect(own).toMatchObject({
       actorPlayerId: h.seed.ownerPlayerId,
-      targetType: 'banlist_publication_settings',
-      targetId: '1',
+      targetType: 'mark_type',
+      targetId: markTypeId,
       statusCode: 200,
     });
-    expect(own?.beforeSnapshot).toMatchObject({ publish_scope: 'permanent_only' });
-    expect(own?.afterSnapshot).toMatchObject({ publish_scope: 'all_active' });
+    expect(own?.beforeSnapshot).toMatchObject({ label_en: 'Before' });
+    expect(own?.afterSnapshot).toMatchObject({ label_en: 'After' });
     expect(own?.context).toMatchObject({
-      method: 'PUT',
-      url: '/api/v1/settings/banlist-publication',
+      method: 'PATCH',
+      url: `/api/v1/mark-types/${markTypeId}`,
     });
   });
 });

@@ -122,6 +122,27 @@ function lines(count: number, prefix = 'line'): string {
 
 const NODE_TEST = "import assert from 'node:assert/strict';\nimport { test } from 'node:test';\n";
 
+// The fixture package borrows the Vitest 4 + coverage-v8 install of shared-config.
+const linkVitest = (root: string) =>
+  symlinkSync(
+    path.join(TOOL_ROOT, 'packages/shared-config/node_modules'),
+    path.join(root, 'packages/demo/node_modules'),
+  );
+
+// D-013: a global setup awaiting a promise that never settles (in the API suite, a query to a
+// test database removed mid-migration) drains Vitest's event loop, so it exits 0 after the
+// banner, with no summary and no coverage report.
+const stallingSetup = (body: string) => ({
+  'packages/demo/vitest.config.ts': `import { defineConfig } from 'vitest/config';
+export default defineConfig({ test: { globalSetup: ['./test/global-setup.ts'] } });
+`,
+  'packages/demo/test/global-setup.ts': `import { existsSync, writeFileSync } from 'node:fs';
+export default async function () {
+  ${body}
+}
+`,
+});
+
 describe('gate 1: scope', () => {
   it('fails on a file outside allowed_paths and passes inside them', () => {
     const outside = check(scopeGate, fixture({}, { 'src/a.ts': 'a', 'other/b.ts': 'b' }), {
@@ -170,6 +191,15 @@ describe('gate 2: protected paths', () => {
     const added = fixture(base, { 'pkg/test/b.test.ts': "it('b', () => expect(2).toBe(2));\n" });
     assert.equal(check(protectedPathsGate, added).status, 'pass');
   });
+
+  it('tells a new test file from an existing one under a Next.js [id] route (D-017)', () => {
+    const route = 'app/(dashboard)/servers/[id]';
+    const existing = { [`${route}/a.test.tsx`]: "it('a', () => expect(1).toBe(1));\n" };
+    const added = fixture(existing, { [`${route}/b.test.tsx`]: "it('b', () => {});\n" });
+    assert.equal(check(protectedPathsGate, added).status, 'pass');
+    const edited = fixture(existing, { [`${route}/a.test.tsx`]: "it('a', () => {});\n" });
+    assert.deepEqual(check(protectedPathsGate, edited).details?.touched, [`${route}/a.test.tsx`]);
+  });
 });
 
 describe('gate 3: test integrity', () => {
@@ -205,6 +235,14 @@ describe('gate 3: test integrity', () => {
       'pkg/test/a.test.ts': existing.replace('});\n', '  expect(3).toBe(3);\n});\n'),
     });
     assert.equal(check(testIntegrityGate, stronger).status, 'pass');
+  });
+
+  it('excepts a literal Next.js route path, brackets and parentheses included', () => {
+    const page = 'apps/web/src/app/(dashboard)/clans/[id]/page.test.tsx';
+    const removed = fixture({ [page]: existing }, { [page]: null });
+    const result = check(testIntegrityGate, removed, { protected_exceptions: [page] });
+    assert.equal(result.status, 'pass');
+    assert.deepEqual(result.details?.excepted, [page]);
   });
 });
 
@@ -242,6 +280,28 @@ describe('gate 4: fail before, pass after', () => {
     assert.equal(verdict?.head.status, 0);
     assert.equal(git(root, ['worktree', 'list']).split('\n').length, 1);
   });
+
+  it('fails a new Vitest test whose head run exits 0 without finishing (D-015)', () => {
+    const root = fixture(
+      {
+        'packages/demo/package.json': '{ "name": "@fx/demo", "private": true, "type": "module" }\n',
+      },
+      {
+        ...stallingSetup('await new Promise(() => {});'),
+        'packages/demo/test/stall.test.ts':
+          "import { expect, it } from 'vitest';\nit('runs', () => expect(1).toBe(1));\n",
+      },
+      linkVitest,
+    );
+    const result = check(failBeforePassAfterGate, root);
+    assert.equal(result.status, 'fail', JSON.stringify(result.details));
+    const [verdict] = result.details?.tests as Array<{ reason: string; head: { status: number } }>;
+    assert.equal(verdict?.head.status, 0);
+    assert.equal(
+      verdict?.reason,
+      'a run exited 0 without a Vitest summary (unfinished, or the file was not collected)',
+    );
+  });
 });
 
 describe('gate 5: no flakiness', () => {
@@ -269,6 +329,28 @@ test('counted', () => {
     const result = check(flakeGate, fixture({}, { 'scripts/stable.test.ts': counted(counter, 0) }));
     assert.equal(result.status, 'pass');
     assert.equal(readFileSync(counter, 'utf8'), '3');
+  });
+
+  it('fails a Vitest run that exits 0 without finishing, and passes a finished one (D-015)', () => {
+    const demo = {
+      'packages/demo/package.json': '{ "name": "@fx/demo", "private": true, "type": "module" }\n',
+      'packages/demo/test/stall.test.ts':
+        "import { expect, it } from 'vitest';\nit('runs', () => expect(1).toBe(1));\n",
+    };
+    const stalled = check(
+      flakeGate,
+      fixture({}, { ...demo, ...stallingSetup('await new Promise(() => {});') }, linkVitest),
+    );
+    assert.equal(stalled.status, 'fail');
+    assert.deepEqual(stalled.details?.failures, [
+      {
+        file: 'packages/demo/test/stall.test.ts',
+        run: 1,
+        reason: 'exited 0 without a Vitest summary on run 1 of 3',
+      },
+    ]);
+    const finished = check(flakeGate, fixture({}, demo, linkVitest));
+    assert.equal(finished.status, 'pass', JSON.stringify(finished.details));
   });
 });
 
@@ -305,6 +387,24 @@ describe('gate 6: diff budget', () => {
       check(diffBudgetGate, tested, { diff_budget: { lines: 10, files: 1 } }).status,
       'pass',
     );
+  });
+  it('counts a block moved between production files once, re-indented or not', () => {
+    const indented = lines(60)
+      .split('\n')
+      .map((line) => (line ? `  ${line}` : line))
+      .join('\n');
+    const moved = fixture(
+      { 'src/old.ts': lines(60), 'src/other.ts': lines(30, 'other') },
+      {
+        'src/old.ts': null,
+        'src/new.ts': indented,
+        'src/other.ts': `${lines(30, 'other')}${lines(10, 'fresh')}`,
+      },
+    );
+    const result = check(diffBudgetGate, moved);
+    assert.equal(result.status, 'pass');
+    assert.equal(result.details?.lines, 10);
+    assert.equal(result.details?.moved, 60);
   });
 });
 
@@ -403,12 +503,6 @@ it('signs', () => {
 });
 `,
   };
-  // The fixture package borrows the Vitest 4 + coverage-v8 install of shared-config.
-  const linkVitest = (root: string) =>
-    symlinkSync(
-      path.join(TOOL_ROOT, 'packages/shared-config/node_modules'),
-      path.join(root, 'packages/demo/node_modules'),
-    );
   const helper = (body: string, testBody: string) => ({
     'packages/demo/src/calc.ts': `${calc}\n${body}`,
     'packages/demo/test/helper.test.ts': `import { expect, it } from 'vitest';\nimport * as calc from '../src/calc.ts';\nit('helper', () => {\n  ${testBody}\n});\n`,
@@ -457,6 +551,108 @@ it('signs', () => {
     );
     const result = check(diffCoverageGate, root);
     assert.equal(result.status, 'pass', result.output ?? '');
+  });
+
+  it('ignores a per-glob coverage threshold the diff does not decide, coloured output included', () => {
+    const root = fixture(
+      {
+        ...base,
+        'packages/demo/vitest.config.ts': `import { defineConfig } from 'vitest/config';
+export default defineConfig({
+  test: { coverage: { provider: 'v8', thresholds: { 'src/**': { functions: 100 } } } },
+});
+`,
+      },
+      helper(
+        "export const parity = (value: number): string => (value % 2 === 0 ? 'even' : 'odd');\n" +
+          'export function unused(): number {\n  return 1;\n}\n',
+        "expect(calc.parity(2)).toBe('even');\n  expect(calc.parity(3)).toBe('odd');",
+      ),
+      linkVitest,
+    );
+    // The CI runners get a coloured summary; Vitest drops colour in agent sessions it detects.
+    const colourVars = ['AI_AGENT', 'CLAUDECODE', 'NO_COLOR', 'FORCE_COLOR'] as const;
+    const saved = colourVars.map((name) => [name, process.env[name]] as const);
+    for (const name of colourVars) delete process.env[name];
+    process.env.FORCE_COLOR = '1';
+    let result: GateResult;
+    try {
+      result = check(diffCoverageGate, root);
+    } finally {
+      for (const [name, value] of saved) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+    assert.equal(result.status, 'fail', result.output ?? '');
+    assert.deepEqual(result.details?.uncovered, [
+      { file: 'packages/demo/src/calc.ts', lines: [9, 10], branches: [] },
+    ]);
+  });
+
+  it('still fails a failing test or an unhandled error that also trips a per-glob threshold', () => {
+    const thresholdConfig = `import { defineConfig } from 'vitest/config';
+export default defineConfig({
+  test: { coverage: { provider: 'v8', reportOnFailure: true, thresholds: { 'src/**': { functions: 100 } } } },
+});
+`;
+    for (const testBody of [
+      "expect(calc.parity(2)).toBe('odd');",
+      "expect(calc.parity(2)).toBe('even');\n  void Promise.reject(new Error('stray'));",
+    ]) {
+      const root = fixture(
+        { ...base, 'packages/demo/vitest.config.ts': thresholdConfig },
+        helper(
+          "export const parity = (value: number): string => (value % 2 === 0 ? 'even' : 'odd');\n" +
+            'export function unused(): number {\n  return 1;\n}\n',
+          testBody,
+        ),
+        linkVitest,
+      );
+      const result = check(diffCoverageGate, root);
+      assert.equal(result.status, 'fail', result.output ?? '');
+      assert.match(String(JSON.stringify(result.details?.uncovered)), /vitest exited 1/, testBody);
+    }
+  });
+
+  const vitestRuns = (result: GateResult) =>
+    (result.command ?? '').split('\n').filter((line) => line.includes('vitest related')).length;
+
+  it('runs again a Vitest run that ended unfinished with exit 0, and measures the second', () => {
+    const root = fixture(
+      {
+        ...base,
+        ...stallingSetup(
+          "if (!existsSync('.stalled-once')) {\n    writeFileSync('.stalled-once', '');\n    await new Promise(() => {});\n  }",
+        ),
+      },
+      helper(
+        'export function double(value: number): number {\n  return value * 2;\n}\n',
+        "expect(calc.sign(2)).toBe('positive');",
+      ),
+      linkVitest,
+    );
+    const result = check(diffCoverageGate, root);
+    assert.equal(vitestRuns(result), 2, result.output ?? '');
+    assert.deepEqual(result.details?.uncovered, [
+      { file: 'packages/demo/src/calc.ts', lines: [8, 9], branches: [] },
+    ]);
+  });
+
+  it('fails with the unfinished-run reason when the second run ends unfinished too', () => {
+    const root = fixture(
+      { ...base, ...stallingSetup('await new Promise(() => {});') },
+      helper(
+        'export function double(value: number): number {\n  return value * 2;\n}\n',
+        'expect(calc.double(2)).toBe(4);',
+      ),
+      linkVitest,
+    );
+    const result = check(diffCoverageGate, root);
+    assert.equal(result.status, 'fail', result.output ?? '');
+    assert.equal(vitestRuns(result), 2, result.output ?? '');
+    const [gap] = result.details?.uncovered as { reason?: string }[];
+    assert.match(gap?.reason ?? '', /exited 0 twice without finishing its run/);
   });
 
   it('maps a Go cover profile onto the changed lines of the bridge', () => {
@@ -592,8 +788,13 @@ describe('verifyTask', () => {
 
 describe('verify-task.ts CLI', () => {
   function runCli(root: string, args: string[]) {
-    // ensureGitleaks may have extended PATH after cleanEnv was taken.
-    const env = { ...cleanEnv, PATH: process.env.PATH };
+    // ensureGitleaks may have extended PATH after cleanEnv was taken. A set DATABASE_URL keeps the
+    // CLI from provisioning real throwaway containers for these fixtures.
+    const env = {
+      ...cleanEnv,
+      PATH: process.env.PATH,
+      DATABASE_URL: 'postgres://unused@127.0.0.1:9/unused',
+    };
     return spawnSync(TSX, [VERIFY_TASK, ...args], {
       cwd: root,
       encoding: 'utf8',
@@ -629,6 +830,76 @@ describe('verify-task.ts CLI', () => {
     } as unknown as Task;
     const state = { tasks: [task] } as unknown as StateFile;
     assert.equal(recordVerify(state, 'T99', result).tasks[0]?.status, 'in_review');
+  });
+
+  it('provisions a throwaway database when DATABASE_URL is unset', () => {
+    ensureGitleaks();
+    const root = fixture({}, { 'docs/note.md': '# note\n' });
+    const out = path.join(temporaryDirectory(), 'result.json');
+    const shims = path.join(temporaryDirectory(), 'bin');
+    const log = path.join(temporaryDirectory(), 'commands.log');
+    mkdirSync(shims, { recursive: true });
+    const shim = (name: string, body: string) =>
+      writeFileSync(
+        path.join(shims, name),
+        `#!/usr/bin/env bash\nprintf '${name}' >> "${log}"\nfor a in "$@"; do printf '|%s' "$a" >> "${log}"; done\nprintf '\\n' >> "${log}"\n${body}\n`,
+        { mode: 0o755 },
+      );
+    shim('docker', 'case "$1" in start) exit 1 ;; port) echo 127.0.0.1:55432 ;; esac\nexit 0');
+    shim('pnpm', 'exit 0');
+    const { DATABASE_URL: _unset, ...rest } = cleanEnv;
+    const env = { ...rest, PATH: `${shims}${path.delimiter}${process.env.PATH}` };
+    const run = spawnSync(
+      TSX,
+      [VERIFY_TASK, 'T99', '--base', 'base', '--out', out, '--tasks', tasksFile({})],
+      { cwd: root, encoding: 'utf8', env, timeout: 120_000 },
+    );
+    assert.ok(existsSync(out), run.stdout + run.stderr);
+    assert.match(readFileSync(log, 'utf8'), /docker\|run\|.*pg-verify-/);
+  });
+
+  it('removes pairs of killed runs, names its own pair after its pid and removes it after the gates (D-016)', () => {
+    ensureGitleaks();
+    const root = fixture({}, { 'docs/note.md': '# note\n' });
+    const shims = path.join(temporaryDirectory(), 'bin');
+    const log = path.join(temporaryDirectory(), 'commands.log');
+    mkdirSync(shims, { recursive: true });
+    const shim = (name: string, body: string) =>
+      writeFileSync(
+        path.join(shims, name),
+        `#!/usr/bin/env bash\nprintf '${name}' >> "${log}"\nfor a in "$@"; do printf '|%s' "$a" >> "${log}"; done\nprintf '\\n' >> "${log}"\n${body}\n`,
+        { mode: 0o755 },
+      );
+    // pid 9999999 is above Linux's PID_MAX_LIMIT (4194304), so its pair belongs to a run that is gone.
+    const orphans = ['pg-verify-9999999-0a1b2c-wt', 'rd-verify-9999999-0a1b2c-wt'];
+    const live = `pg-verify-${process.pid}-0a1b2c-wt`;
+    const listing = [...orphans, live, 'pg-prepush-wt'].join('\\n');
+    shim(
+      'docker',
+      `case "$1" in start) exit 1 ;; port) echo 127.0.0.1:55432 ;; ps) [ "$2" = -a ] && printf '${listing}\\n' ;; esac\nexit 0`,
+    );
+    shim('pnpm', 'exit 0');
+    const { DATABASE_URL: _unset, ...rest } = cleanEnv;
+    const env = { ...rest, PATH: `${shims}${path.delimiter}${process.env.PATH}` };
+    const out = path.join(temporaryDirectory(), 'result.json');
+    spawnSync(TSX, [VERIFY_TASK, 'T99', '--base', 'base', '--out', out, '--tasks', tasksFile({})], {
+      cwd: root,
+      encoding: 'utf8',
+      env,
+      timeout: 120_000,
+    });
+    const commands = readFileSync(log, 'utf8').trim().split('\n');
+    const pg = /^docker\|run\|-d\|--name\|(pg-verify-\d+-[0-9a-f]{6}-[^|]+)\|/m.exec(
+      commands.join('\n'),
+    )?.[1];
+    assert.ok(pg, commands.join('\n'));
+    const rd = pg.replace(/^pg-/, 'rd-');
+    assert.equal(commands.at(-1), `docker|rm|-f|${pg}|${rd}`);
+    const removals = commands.filter((command) => command.startsWith('docker|rm|-f|'));
+    assert.equal(removals[0], `docker|rm|-f|${orphans.join('|')}`);
+    assert.ok(
+      !commands.some((command) => command.includes(live) && command.startsWith('docker|rm')),
+    );
   });
 
   it('exits 1 when a gate fails and 2 on an unknown task or a dirty tree', () => {

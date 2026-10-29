@@ -262,7 +262,7 @@ function PlayerCard({
   const activeBan = pickActiveBan(activeBanRead.data?.actions, serverId);
   const activeMarks = marks.filter((m) => m.active);
   const showUnban = canUnban && activeBan !== null;
-  const canBanNick = panelPermissions.includes('mod:ban_temp');
+  const canBanNick = panelPermissions.includes('mod:ban_perm');
   // Действие уходит с командой и отрядом, показанными на карточке; API откажет, если ростер уже другой.
   const teamId = player.team_id;
   const squadId = player.squad_id;
@@ -276,7 +276,6 @@ function PlayerCard({
     return true;
   });
 
-  const reports = player.report_count ?? 0;
   const violations = player.violation_count ?? 0;
   const steamId = profile?.steam_id64 ?? player.steam_id64;
   const kd = skill?.kd ?? null;
@@ -426,18 +425,11 @@ function PlayerCard({
                 </span>
               ) : null}
             </div>
-            {(reports > 0 || violations > 0) && (
+            {violations > 0 && (
               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-2xs">
-                {reports > 0 ? (
-                  <span className="rounded-sm bg-crit/15 px-1.5 py-0.5 font-medium text-crit">
-                    Репортов: {reports}
-                  </span>
-                ) : null}
-                {violations > 0 ? (
-                  <span className="rounded-sm bg-warn/15 px-1.5 py-0.5 font-medium text-warn-ink">
-                    Нарушений: {violations}
-                  </span>
-                ) : null}
+                <span className="rounded-sm bg-warn/15 px-1.5 py-0.5 font-medium text-warn-ink">
+                  Нарушений: {violations}
+                </span>
               </div>
             )}
           </div>

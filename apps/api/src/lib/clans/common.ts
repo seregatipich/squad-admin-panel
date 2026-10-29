@@ -12,8 +12,8 @@ export const clanIdParams = z.object({ id: z.guid() });
 /** Route params of the clan member routes keyed by clan id and member player id. */
 export const memberParams = z.object({ id: z.guid(), playerId: z.guid() });
 
-/** Audit snapshot of a clan row, used for the before/after payloads of clan audit entries. */
-export function clanSnapshot(row: ClanRow) {
+/** Fields a clan row shares between its audit snapshot and its API wire shape. */
+function clanFields(row: ClanRow) {
   return {
     id: row.id,
     name: row.name,
@@ -21,25 +21,20 @@ export function clanSnapshot(row: ClanRow) {
     description: row.description,
     max_priority_slots: row.maxPrioritySlots,
     priority_expires_at: row.priorityExpiresAt?.toISOString() ?? null,
-    is_tag_protected: row.isTagProtected,
     is_public: row.isPublic,
     primary_server_id: row.primaryServerId,
-    deleted_at: row.deletedAt?.toISOString() ?? null,
   };
+}
+
+/** Audit snapshot of a clan row, used for the before/after payloads of clan audit entries. */
+export function clanSnapshot(row: ClanRow) {
+  return { ...clanFields(row), deleted_at: row.deletedAt?.toISOString() ?? null };
 }
 
 /** Wire shape of a clan row in the clan API responses. */
 export function toClanDto(row: ClanRow) {
   return {
-    id: row.id,
-    name: row.name,
-    tags: row.tags,
-    description: row.description,
-    max_priority_slots: row.maxPrioritySlots,
-    priority_expires_at: row.priorityExpiresAt?.toISOString() ?? null,
-    is_tag_protected: row.isTagProtected,
-    is_public: row.isPublic,
-    primary_server_id: row.primaryServerId,
+    ...clanFields(row),
     created_at: row.createdAt.toISOString(),
     updated_at: row.updatedAt.toISOString(),
   };

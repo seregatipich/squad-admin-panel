@@ -52,8 +52,7 @@ export const serverSettingsUpdate = z
       .max(SERVER_PIDS_LIMIT_MAX)
       .nullable()
       .optional(),
-    // Per-server toggle for panel-owned in-game chat commands and the `!rules` reply text.
-    // `rules_text` is capped to worker-rcon's single-message limit (one `AdminWarn`).
+    // Accepted and ignored so an old web bundle still saves; removed in T05.
     chat_commands_enabled: z.boolean().optional(),
     rules_text: z.string().max(300).nullable().optional(),
     // When true, rotated logs expiring under the retention sweep are copied into the restic
@@ -183,8 +182,6 @@ export const serverSettingsView = z.object({
   multihome: z.string().nullable(),
   seed_live_at: z.number(),
   seed_hysteresis: z.number(),
-  chat_commands_enabled: z.boolean(),
-  rules_text: z.string().nullable(),
   // Defaults to false so a response from an older release still parses.
   archive_logs_to_backup: z.boolean().default(false),
   // Resource limits in MiB / process count; null = unlimited. Default to null for older responses.

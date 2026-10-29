@@ -226,6 +226,7 @@ interface MatchTimelineRow {
   weapon: string | null;
   damage: string | null;
   attackerKit: string | null;
+  victimKit: string | null;
   victimVehicle: string | null;
   attackerVehicle: string | null;
   isTeamkill: boolean;
@@ -243,6 +244,7 @@ function serializeTimelineEvent(row: MatchTimelineRow) {
     weapon: row.weapon,
     damage: row.damage,
     attacker_kit: row.attackerKit,
+    victim_kit: row.victimKit,
     victim_vehicle: row.victimVehicle,
     attacker_vehicle: row.attackerVehicle,
     is_teamkill: row.isTeamkill,
@@ -449,6 +451,7 @@ const matchesRoutes: FastifyPluginAsync = async (app) => {
               weapon: combatEvents.weapon,
               damage: combatEvents.damage,
               attackerKit: combatEvents.attackerKit,
+              victimKit: combatEvents.victimKit,
               victimVehicle: combatEvents.victimVehicle,
               attackerVehicle: combatEvents.attackerVehicle,
               isTeamkill: combatEvents.isTeamkill,

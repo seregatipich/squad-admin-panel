@@ -56,6 +56,7 @@ describe('mint-owner-session operator command', () => {
   let databaseUrl: string;
   let ownerRoleId: string;
   const serverId = randomUUID();
+  const externalServerId = randomUUID();
 
   beforeAll(async () => {
     isolatedDatabase = await createIsolatedSchema();
@@ -72,6 +73,15 @@ describe('mint-owner-session operator command', () => {
     await sql`
       INSERT INTO servers (id, display_name, slug)
       VALUES (${serverId}, 'Mint session test', ${`mint-session-${randomBytes(6).toString('hex')}`})
+    `;
+    await sql`
+      INSERT INTO servers (id, display_name, slug, runtime)
+      VALUES (
+        ${externalServerId},
+        'Mint session external',
+        ${`mint-session-ext-${randomBytes(6).toString('hex')}`},
+        'external'
+      )
     `;
 
     // Migration 0107 prevents deleting the last Owner. This guard keeps target
@@ -247,6 +257,7 @@ describe('mint-owner-session operator command', () => {
       {
         first_owner_claimed: boolean;
         outbox_count: number;
+        external_outbox_count: number;
         audit_count: number;
         audit_hash_bytes: number;
       }[]
@@ -259,6 +270,11 @@ describe('mint-owner-session operator command', () => {
           WHERE server_id = ${serverId}
             AND payload->>'reason' = 'owner.session.recovery'
         ) AS outbox_count,
+        (
+          SELECT count(*)::int
+          FROM admins_cfg_sync_outbox
+          WHERE server_id = ${externalServerId}
+        ) AS external_outbox_count,
         (
           SELECT count(*)::int
           FROM audit_log
@@ -277,6 +293,7 @@ describe('mint-owner-session operator command', () => {
     expect(effects).toEqual({
       first_owner_claimed: true,
       outbox_count: 1,
+      external_outbox_count: 0,
       audit_count: 1,
       audit_hash_bytes: 32,
     });

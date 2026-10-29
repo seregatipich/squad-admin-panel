@@ -7,7 +7,6 @@ export const EVENT_TYPES = [
 
   'player.connected',
   'player.disconnected',
-  'player_report',
 
   'moderation.ban',
   'moderation.kick',
@@ -96,18 +95,6 @@ export const playerDisconnectedPayload = z.strictObject({
 });
 export type PlayerDisconnectedPayload = z.infer<typeof playerDisconnectedPayload>;
 
-export const playerReportPayload = z.strictObject({
-  report_id: z.guid(),
-  reporter_player_id: z.guid().nullable(),
-  reporter_name: z.string().min(1),
-  target_player_id: z.guid().nullable(),
-  target_raw: z.string().min(1),
-  body: z.string().min(1),
-  channel: z.string().min(1),
-  source: z.enum(['ingame', 'ui']),
-});
-export type PlayerReportPayload = z.infer<typeof playerReportPayload>;
-
 export const moderationActionPayload = z.strictObject({
   moderation_action_id: z.guid(),
   action_type: z.enum(['ban', 'kick', 'warn', 'unban']),
@@ -121,7 +108,8 @@ export const moderationActionPayload = z.strictObject({
   reason: z.string().nullable(),
   duration: z.string().nullable(),
   actor_name: z.string().min(1),
-  report_id: z.guid().nullable(),
+  // Accepted from events published before T03.6; T05 removes it.
+  report_id: z.guid().nullable().optional(),
 });
 export type ModerationActionPayload = z.infer<typeof moderationActionPayload>;
 
@@ -356,7 +344,6 @@ export type BansCfgCheckpointPayload = z.infer<typeof bansCfgCheckpointPayload>;
 export const PAYLOAD_SCHEMAS = {
   'player.connected': playerConnectedPayload,
   'player.disconnected': playerDisconnectedPayload,
-  player_report: playerReportPayload,
   'moderation.ban': moderationActionPayload,
   'moderation.kick': moderationActionPayload,
   'moderation.warn': moderationActionPayload,

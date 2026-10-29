@@ -4,7 +4,6 @@ import {
   formatRoleExpiryDate,
   formatRoleExpiryLabel,
   formatVipExpiry,
-  isRoleExpirySoon,
   minRoleExpiryDateValue,
 } from './role-expiry';
 
@@ -81,38 +80,5 @@ describe('role expiry helpers', () => {
     expect(formatRoleExpiryDate('2099-12-31')).toBe('31/12/2099');
     expect(formatRoleExpiryDate('')).toBe('');
     expect(formatRoleExpiryDate('2099-02-29')).toBe('');
-  });
-});
-
-describe('isRoleExpirySoon', () => {
-  const now = new Date('2026-07-20T12:00:00.000Z');
-  const windows = [7, 3, 1];
-
-  it('is true inside the largest window', () => {
-    const inTwoDays = new Date(now.getTime() + 2 * 24 * 60 * 60 * 1000).toISOString();
-    expect(isRoleExpirySoon(inTwoDays, windows, now)).toBe(true);
-    const inSevenDays = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
-    expect(isRoleExpirySoon(inSevenDays, windows, now)).toBe(true);
-  });
-
-  it('is false outside the largest window', () => {
-    const inTenDays = new Date(now.getTime() + 10 * 24 * 60 * 60 * 1000).toISOString();
-    expect(isRoleExpirySoon(inTenDays, windows, now)).toBe(false);
-  });
-
-  it('is false for a permanent grant', () => {
-    expect(isRoleExpirySoon(null, windows, now)).toBe(false);
-    expect(isRoleExpirySoon(undefined, windows, now)).toBe(false);
-  });
-
-  it('is false for an already-expired grant', () => {
-    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
-    expect(isRoleExpirySoon(yesterday, windows, now)).toBe(false);
-  });
-
-  it('is false for invalid input or empty windows', () => {
-    expect(isRoleExpirySoon('not-a-date', windows, now)).toBe(false);
-    const inTwoDays = new Date(now.getTime() + 2 * 24 * 60 * 60 * 1000).toISOString();
-    expect(isRoleExpirySoon(inTwoDays, [], now)).toBe(false);
   });
 });

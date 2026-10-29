@@ -67,6 +67,11 @@ describe('local pre-push checklist and git hooks', () => {
     packages: Record<string, Record<string, string>> = {},
   ): ChecklistFixture {
     const { root, script } = copyScript('scripts/pre-push-checklist.sh');
+    mkdirSync(path.join(root, 'scripts'), { recursive: true });
+    copyFileSync(
+      path.join(REPOSITORY_ROOT, 'scripts/throwaway-test-db.sh'),
+      path.join(root, 'scripts/throwaway-test-db.sh'),
+    );
     const shims = shimDirectory();
     for (const [directory, files] of Object.entries(packages)) {
       for (const [file, content] of Object.entries(files)) {

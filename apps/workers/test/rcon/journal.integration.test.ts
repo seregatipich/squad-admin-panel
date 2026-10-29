@@ -182,7 +182,7 @@ describeIfDbAndRedis('RCON command journal pipeline', () => {
         command: 'AdminKick',
         args: ['76561198000000001', 'racism'],
         actorPlayerId: null,
-        source: 'worker:clan-guard',
+        source: 'worker:automation',
       },
       requestId,
     );
@@ -197,7 +197,7 @@ describeIfDbAndRedis('RCON command journal pipeline', () => {
     for (const row of rows) {
       expect(row).toMatchObject({
         serverId,
-        source: 'worker:clan-guard',
+        source: 'worker:automation',
         verb: 'AdminKick',
         argsRedacted: '76561198000000001 [text 6 chars]',
       });

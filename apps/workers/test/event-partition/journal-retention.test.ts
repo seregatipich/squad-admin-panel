@@ -12,11 +12,8 @@ import { runPartitionTick } from '../../src/event-partition/index.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
-const PLAYER_STEAM_ID = '76561190000077701';
-
 let sql: ReturnType<typeof postgres>;
 let serverId: string;
-let playerId: string;
 
 const OLD = "now() - interval '400 days'";
 const RECENT = "now() - interval '1 day'";
@@ -33,12 +30,6 @@ beforeAll(async () => {
   await sql`
     INSERT INTO servers (id, display_name, slug)
     VALUES (${serverId}, 'retention test server', ${`retention-${serverId}`})`;
-  const [player] = await sql<{ id: string }[]>`
-    INSERT INTO players (steam_id64, canonical_name, canonical_name_normalized)
-    VALUES (${PLAYER_STEAM_ID}, 'Retention Player', 'retention player')
-    RETURNING id`;
-  if (!player) throw new Error('player insert returned no row');
-  playerId = player.id;
 });
 
 afterAll(async () => {
@@ -53,7 +44,6 @@ describeIfDb('journal retention in the hourly tick', () => {
       oldDelivered: randomUUID(),
       oldUndelivered: randomUUID(),
       ancientUndelivered: randomUUID(),
-      oldReferenced: randomUUID(),
       recent: randomUUID(),
     };
     await sql.unsafe(`
@@ -61,12 +51,7 @@ describeIfDb('journal retention in the hourly tick', () => {
         ('${alert.oldDelivered}', '${ruleId}', now() - interval '100 days', '{}', 'info', true),
         ('${alert.oldUndelivered}', '${ruleId}', now() - interval '100 days', '{}', 'info', false),
         ('${alert.ancientUndelivered}', '${ruleId}', ${OLD}, '{}', 'info', false),
-        ('${alert.oldReferenced}', '${ruleId}', ${OLD}, '{}', 'info', true),
         ('${alert.recent}', '${ruleId}', ${RECENT}, '{}', 'info', true)`);
-    await sql`
-      INSERT INTO expiry_notifications
-        (player_id, role_id, expires_at, window_days, recipient, alert_event_id)
-      VALUES (${playerId}, (SELECT id FROM roles LIMIT 1), now(), 7, 'admin', ${alert.oldReferenced})`;
 
     const outbox = { oldRelayed: randomUUID(), oldPending: randomUUID(), recent: randomUUID() };
     await sql.unsafe(`
@@ -84,12 +69,6 @@ describeIfDb('journal retention in the hourly tick', () => {
       INSERT INTO scheduled_task_runs (id, task_id, executed_at, status) VALUES
         ('${run.old}', '${taskId}', ${OLD}, 'executed'),
         ('${run.recent}', '${taskId}', ${RECENT}, 'executed')`);
-
-    const invocation = { old: randomUUID(), recent: randomUUID() };
-    await sql.unsafe(`
-      INSERT INTO chat_command_invocations (id, server_id, command, args, created_at) VALUES
-        ('${invocation.old}', '${serverId}', 'stats', '', ${OLD}),
-        ('${invocation.recent}', '${serverId}', 'stats', '', ${RECENT})`);
 
     const automationRuleId = randomUUID();
     await sql`
@@ -121,26 +100,29 @@ describeIfDb('journal retention in the hourly tick', () => {
 
     await runPartitionTick({ sql, diag: { emit: vi.fn(async () => undefined) } });
 
-    expect(await ids('alert_events')).toEqual(
-      [alert.oldUndelivered, alert.oldReferenced, alert.recent].sort(),
-    );
+    expect(await ids('alert_events')).toEqual([alert.oldUndelivered, alert.recent].sort());
     expect(await ids('admins_cfg_sync_outbox')).toEqual([outbox.oldPending, outbox.recent].sort());
     expect(await ids('scheduled_task_runs')).toEqual([run.recent]);
-    expect(await ids('chat_command_invocations')).toEqual([invocation.recent]);
     expect(await ids('automation_runs')).toEqual([automationRun.recent]);
     expect(await ids('media_upload_tokens')).toEqual([token.referenced, token.live].sort());
   });
 
   it('works off a backlog larger than one batch in a single tick', async () => {
-    await sql`DELETE FROM chat_command_invocations WHERE server_id = ${serverId}`;
+    const ruleId = randomUUID();
+    await sql`
+      INSERT INTO automation_rules (id, name, condition_type, action_type)
+      VALUES (${ruleId}, 'retention backlog', 'chat_keyword', 'notify_admin')`;
     await sql.unsafe(`
-      INSERT INTO chat_command_invocations (server_id, command, args, created_at)
-      SELECT '${serverId}', 'stats', '', ${OLD} FROM generate_series(1, 5001)`);
+      INSERT INTO automation_runs (rule_id, fired_at, matched, status)
+      SELECT '${ruleId}', ${OLD}, '{}', 'executed' FROM generate_series(1, 5001)`);
+    await sql.unsafe(`
+      INSERT INTO automation_runs (rule_id, fired_at, matched, status)
+      VALUES ('${ruleId}', ${RECENT}, '{}', 'executed')`);
 
     await runPartitionTick({ sql, diag: { emit: vi.fn(async () => undefined) } });
 
     const [remaining] = await sql<{ left: number }[]>`
-      SELECT count(*)::int AS left FROM chat_command_invocations WHERE server_id = ${serverId}`;
-    expect(remaining?.left).toBe(0);
+      SELECT count(*)::int AS left FROM automation_runs WHERE rule_id = ${ruleId}`;
+    expect(remaining?.left).toBe(1);
   });
 });

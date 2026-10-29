@@ -221,6 +221,63 @@ describeIfDb('handleCombat envelope writes', () => {
   });
 });
 
+describeIfDb('handleCombat kits of the attacker and the victim', () => {
+  async function deathRow() {
+    const [row] = await combatEventsOfType('death');
+    return row;
+  }
+
+  it('settles a pawn shared by several roles with the roster role, and a one-role pawn alone', async () => {
+    const roster = [
+      { ...ROSTER_ENEMY[0], role: 'ADF_Raider_01' },
+      { ...ROSTER_ENEMY[1], role: 'RGF_Rifleman_01' },
+    ];
+    const redis = makeRedis(roster);
+    await handleCombat(db, redis, {
+      ...command(DEATH_LINE),
+      attackerSoldier: 'BP_Soldier_ADF_MachineGunner',
+      victimSoldier: 'BP_Soldier_RU_LAT',
+    });
+    const row = await deathRow();
+    expect(row?.attackerKit).toBe('ADF_Raider_01');
+    expect(row?.victimKit).toBe('RGF_LAT_01');
+    const frame = JSON.parse(redis.publish.mock.calls[0]![1] as string);
+    expect(frame.data.attacker_kit).toBe('ADF_Raider_01');
+    expect(frame.data.victim_kit).toBe('RGF_LAT_01');
+  });
+
+  it('keeps the pawn class of a shared pawn when the roster does not settle it', async () => {
+    await handleCombat(db, makeRedis(), {
+      ...command(DEATH_LINE),
+      attackerSoldier: 'BP_Soldier_ADF_MachineGunner',
+    });
+    const row = await deathRow();
+    expect(row?.attackerKit).toBe('BP_Soldier_ADF_MachineGunner');
+    expect(row?.victimKit).toBeNull();
+  });
+
+  it('falls back to the roster role when no possess line was seen, matching the victim by name', async () => {
+    const roster = [
+      { ...ROSTER_ENEMY[0], role: 'RGF_Medic_01' },
+      { eos_id: null, steam_id64: null, name: 'VictimBob', team_id: 2, role: 'RGF_SL_01' },
+    ];
+    await handleCombat(db, makeRedis(roster), command(DEATH_LINE));
+    const row = await deathRow();
+    expect(row?.attackerKit).toBe('RGF_Medic_01');
+    expect(row?.victimKit).toBe('RGF_SL_01');
+  });
+
+  it('records no attacker kit for damage from the environment', async () => {
+    await handleCombat(db, makeRedis(), {
+      ...command(ENV_LINE),
+      victimSoldier: 'BP_Soldier_RU_LAT',
+    });
+    const [row] = await combatEventsOfType('damage');
+    expect(row?.attackerKit).toBeNull();
+    expect(row?.victimKit).toBe('RGF_LAT_01');
+  });
+});
+
 describeIfDb('handleCombat teamkill detection', () => {
   it('flags a same-team kill from the roster snapshot', async () => {
     const result = await handleCombat(db, makeRedis(ROSTER_SAME_TEAM), command(DEATH_LINE));

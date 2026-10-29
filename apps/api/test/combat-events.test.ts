@@ -85,6 +85,7 @@ interface CombatRow {
   weapon: string | null;
   damage: string | null;
   attackerKit: string | null;
+  victimKit: string | null;
   victimVehicle: string | null;
   attackerVehicle: string | null;
   isTeamkill: boolean;
@@ -421,7 +422,7 @@ describeIfDb('combat-events API (COMBAT-3)', () => {
 
     const lines = res.payload.trim().split('\r\n');
     expect(lines[0]).toBe(
-      'id,event_type,server_id,match_id,occurred_at,attacker_player_id,attacker_name,victim_player_id,victim_name,victim_vehicle,attacker_vehicle,weapon,damage,attacker_kit,is_teamkill',
+      'id,event_type,server_id,match_id,occurred_at,attacker_player_id,attacker_name,victim_player_id,victim_name,victim_vehicle,attacker_vehicle,weapon,damage,attacker_kit,victim_kit,is_teamkill',
     );
     expect(lines).toHaveLength(1001);
     expect(lines[1]).toContain('death');
@@ -456,6 +457,32 @@ describeIfDb('combat-events API (COMBAT-3)', () => {
     expect(row).toContain(`"'+cmd|calc"`);
     expect(row).toContain(`"'-kit"`);
     expect(row).not.toMatch(/(^|,)[=+@-][^0-9]/);
+  });
+
+  it('returns the kits of both sides in the list and the CSV export', async () => {
+    const server = await seedServer(h.db, 'CombatKitSrv');
+    await h.db.execute(sql`
+      INSERT INTO combat_events
+        (event_type, server_id, attacker_player_id, victim_player_id, weapon, attacker_kit, victim_kit, occurred_at)
+      VALUES
+        ('death', ${server}::uuid, ${sniper}::uuid, ${target}::uuid, 'BP_AK74M',
+         'RU_Medic_01', 'BP_Soldier_ADF_MachineGunner', ${BASE.toISOString()}::timestamptz)
+    `);
+
+    const body = await list(`?serverId=${server}`);
+    expect(body.rows[0]).toMatchObject({
+      attackerKit: 'RU_Medic_01',
+      victimKit: 'BP_Soldier_ADF_MachineGunner',
+    });
+
+    const res = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/combat-events/export?serverId=${server}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(res.payload.trim().split('\r\n')[1]).toContain(
+      ',RU_Medic_01,BP_Soldier_ADF_MachineGunner,false',
+    );
   });
 
   it('returns vehicle_destroyed rows with a null victim player and the raw asset id', async () => {

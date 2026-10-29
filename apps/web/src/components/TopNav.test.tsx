@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PALETTE_OPEN_EVENT } from '@/lib/commandPalette';
 import { NAV_GROUPS } from '@/lib/nav';
@@ -9,21 +9,6 @@ vi.mock('next/navigation', () => ({
   usePathname: () => mockUsePathname(),
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
-type LiveHandler = (event: { type: string; ts: string; data: Record<string, unknown> }) => void;
-const liveHandlers = new Map<string, LiveHandler>();
-vi.mock('@/lib/use-live-bus', () => ({
-  useLiveSubscription: vi.fn((type: string, handler: LiveHandler) => {
-    liveHandlers.set(type, handler);
-  }),
-}));
-
-function emit(type: string) {
-  act(() => {
-    liveHandlers.get(type)?.({ type, ts: new Date().toISOString(), data: {} });
-  });
-}
-
-// The bar fetches a pending-reports count on mount; each test decides the total.
 // jsdom не реализует ResizeObserver и раскладку: ширины нулевые, и панель считает, что помещается
 // целиком. Переполнение проверяется на чистой функции (`lib/nav-overflow.test.ts`).
 vi.stubGlobal(
@@ -34,11 +19,6 @@ vi.stubGlobal(
     disconnect() {}
   },
 );
-
-const fetchMock = vi.fn(() =>
-  Promise.resolve(new Response(JSON.stringify({ total: 0 }), { status: 200 })),
-);
-vi.stubGlobal('fetch', fetchMock);
 
 import { TopNav } from './TopNav';
 import styles from './TopNav.module.css';
@@ -57,20 +37,6 @@ const ALL_PERMISSIONS = [
   'integration:manage',
 ];
 
-/**
- * Fakes only the timers, so the bar's 400 ms count-refresh debounce is driven by
- * hand while the mocked fetches and React keep running on real microtasks.
- */
-function fakeTimers() {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-}
-
-function advance(ms: number) {
-  return act(async () => {
-    await vi.advanceTimersByTimeAsync(ms);
-  });
-}
-
 function renderNav(props: Partial<Parameters<typeof TopNav>[0]> = {}) {
   return render(
     <TopNav permissions={ALL_PERMISSIONS} displayName="Alice" groups={NAV_GROUPS} {...props} />,
@@ -79,10 +45,7 @@ function renderNav(props: Partial<Parameters<typeof TopNav>[0]> = {}) {
 
 afterEach(() => {
   cleanup();
-  vi.useRealTimers();
   mockUsePathname.mockReturnValue('/dashboard');
-  fetchMock.mockClear();
-  liveHandlers.clear();
 });
 
 describe('TopNav', () => {
@@ -176,27 +139,6 @@ describe('TopNav', () => {
     expect(screen.getByRole('link', { name: 'Дашборд' })).toHaveAttribute('aria-current', 'page');
   });
 
-  it('badges the pending-reports queue on the closed «Инструменты» trigger and on «Жалобы»', async () => {
-    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ total: 4 }), { status: 200 }));
-    renderNav();
-
-    const trigger = await screen.findByRole('button', { name: /^Инструменты/ });
-    await waitFor(() => expect(trigger).toHaveTextContent('4'));
-
-    fireEvent.click(trigger);
-    // Open, the count moves onto the item it actually describes.
-    expect(screen.getByRole('menuitem', { name: /Жалобы/ })).toHaveTextContent('4');
-    expect(trigger).not.toHaveTextContent('4');
-  });
-
-  it('caps the pending-reports badge at 99+', async () => {
-    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ total: 250 }), { status: 200 }));
-    renderNav();
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: /^Инструменты/ })).toHaveTextContent('99+'),
-    );
-  });
-
   it('asks the command palette to open when the search field is clicked', () => {
     const onOpen = vi.fn();
     window.addEventListener(PALETTE_OPEN_EVENT, onOpen);
@@ -272,68 +214,5 @@ describe('TopNav', () => {
     // Уехавший за край пункт недостижим; полосы прокрутки быть не должно.
     expect(row?.className).not.toContain('overflow-x-auto');
     expect(row?.className).not.toContain('overflow-auto');
-  });
-
-  // Bulk-resolve emits one report.updated per report; they must cost a single count request.
-  it('coalesces a burst of report events into one count request', async () => {
-    renderNav();
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    fakeTimers();
-
-    for (let i = 0; i < 10; i += 1) emit('report.updated');
-    emit('report.created');
-
-    await advance(1000);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    await advance(700);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  it('keeps the newest pending count when an older response arrives last', async () => {
-    renderNav();
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    fakeTimers();
-
-    const pending: Array<(total: number) => void> = [];
-    const deferred = () =>
-      new Promise<Response>((resolve) => {
-        pending.push((total) => resolve(new Response(JSON.stringify({ total }), { status: 200 })));
-      });
-    fetchMock.mockImplementationOnce(deferred).mockImplementationOnce(deferred);
-    emit('report.created');
-    await advance(1000);
-    expect(pending).toHaveLength(1);
-    emit('report.updated');
-    await advance(1000);
-    expect(pending).toHaveLength(2);
-
-    await act(async () => {
-      pending[1]?.(3);
-      await vi.advanceTimersByTimeAsync(20);
-      pending[0]?.(7);
-      await vi.advanceTimersByTimeAsync(20);
-    });
-
-    const trigger = screen.getByRole('button', { name: /^Инструменты/ });
-    expect(trigger).toHaveTextContent('3');
-    expect(trigger).not.toHaveTextContent('7');
-  });
-
-  it('keeps the last pending count when a refresh fails instead of showing an empty queue', async () => {
-    fetchMock.mockImplementationOnce(() =>
-      Promise.resolve(new Response(JSON.stringify({ total: 4 }), { status: 200 })),
-    );
-    renderNav();
-    const trigger = await screen.findByRole('button', { name: /^Инструменты/ });
-    await waitFor(() => expect(trigger).toHaveTextContent('4'));
-    fakeTimers();
-
-    fetchMock.mockImplementationOnce(() => Promise.resolve(new Response('nope', { status: 500 })));
-    emit('report.created');
-    await advance(1000);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    await advance(50);
-
-    expect(screen.getByRole('button', { name: /^Инструменты/ })).toHaveTextContent('4');
   });
 });

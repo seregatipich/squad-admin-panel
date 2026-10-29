@@ -8,39 +8,18 @@ import {
   STREAM_NAME,
 } from '@squad/shared-types';
 import { and, eq, isNull } from 'drizzle-orm';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { v7 as uuidv7 } from 'uuid';
 import { parseBanLengthToExpiry } from './banlist-publish.js';
 import { sendRconCommandViaWorker, type WorkerRconCommandOutcome } from './rcon-worker-command.js';
-import { requestUser } from './request-user.js';
 
 /**
  * Shared RCON -> ledger -> EVT-1 enforcement pipeline for the panel's
- * moderation surfaces (player card, live players, reports).
+ * moderation surfaces (player card, live players).
  */
 
 export type EnforceActionType = 'warn' | 'kick' | 'ban';
-
-/**
- * Gate of a warn/kick/ban write whose action type comes from the request body:
- * the role must hold the live-Squad `ban` permission for a ban and `kick` for a
- * warn or kick. `rbac.ts` gates the `mod:*` catalogue keys on the same
- * permissions, but an API token can carry a key without the matching Squad
- * permission, so the route checks it again.
- *
- * @returns The 403 body (status already set), or `null` when the caller may proceed.
- */
-export function requireSquadPermissionFor(
-  req: FastifyRequest,
-  reply: FastifyReply,
-  actionType: EnforceActionType,
-): { error: 'forbidden'; required: 'ban' | 'kick' } | null {
-  const required = actionType === 'ban' ? 'ban' : 'kick';
-  if (requestUser(req).permissions.squadPermissions.has(required)) return null;
-  reply.code(403);
-  return { error: 'forbidden', required };
-}
-type ModerationActionSource = 'player_card' | 'live_players' | 'report' | 'external_ban';
+type ModerationActionSource = 'player_card' | 'live_players' | 'external_ban';
 
 /** The subset of a player's identity RCON commands and EVT-1 payloads need. */
 export interface PlayerIdentity {
@@ -70,11 +49,10 @@ export interface EnforceModerationActionInput {
   banEnforcement?: BanEnforcement;
   actorPlayerId: string;
   actorName: string;
-  reportId?: string | null;
   source?: ModerationActionSource;
   /** Extra `context` jsonb keys the caller wants recorded (e.g. `external_ban_id`). */
   extraContext?: Record<string, unknown>;
-  /** The EVT-1 envelope's `correlation_id`; defaults to `reportId`. */
+  /** The EVT-1 envelope's `correlation_id`; is `null` when omitted. */
   correlationId?: string | null;
 }
 
@@ -230,7 +208,6 @@ export async function enforceModerationAction(
           authorPlayerId: input.actorPlayerId,
           reason: input.reason,
           context,
-          reportId: input.reportId ?? null,
         })
         .returning({ id: moderationActions.id });
       if (!action) throw new Error('moderation action insert returned no row');
@@ -243,7 +220,6 @@ export async function enforceModerationAction(
         playerId: input.playerId,
         player: input.identity,
         serverId: input.serverId,
-        reportId: input.reportId ?? null,
         correlationId: input.correlationId,
         reason: input.reason,
         duration: input.actionType === 'ban' ? input.banLength : null,
@@ -341,8 +317,7 @@ export interface ModerationEventParams {
   playerId: string;
   player: PlayerIdentity;
   serverId: string;
-  reportId: string | null;
-  /** Envelope `correlation_id`; defaults to `reportId`. */
+  /** Envelope `correlation_id`; `null` when omitted. */
   correlationId?: string | null;
   reason: string;
   duration: string | null;
@@ -359,7 +334,6 @@ function buildModerationEnvelope(params: ModerationEventParams): EventEnvelope {
     reason: params.reason,
     duration: params.duration,
     actor_name: params.actorName,
-    report_id: params.reportId,
   });
   return {
     event_id: uuidv7(),
@@ -368,7 +342,7 @@ function buildModerationEnvelope(params: ModerationEventParams): EventEnvelope {
     server_id: params.serverId,
     ts: new Date().toISOString(),
     actor: { kind: 'user', id: params.actorPlayerId },
-    correlation_id: params.correlationId ?? params.reportId,
+    correlation_id: params.correlationId ?? null,
     payload,
   };
 }

@@ -14,6 +14,7 @@ import {
   facetToApiParams,
   formatDamage,
   formatEventTime,
+  kitDisplay,
   LIVE_CAP,
   liveFeedBlockedByFilters,
   matchesLiveFilters,
@@ -37,6 +38,7 @@ function makeRow(overrides: Partial<CombatApiRow> = {}): CombatApiRow {
     weapon: overrides.weapon === undefined ? 'BP_AK74' : overrides.weapon,
     damage: overrides.damage === undefined ? null : overrides.damage,
     attackerKit: overrides.attackerKit === undefined ? null : overrides.attackerKit,
+    victimKit: overrides.victimKit === undefined ? null : overrides.victimKit,
     isTeamkill: overrides.isTeamkill ?? false,
     occurredAt: overrides.occurredAt ?? '2026-07-02T10:00:00.000Z',
     attacker:
@@ -305,6 +307,17 @@ function liveEvent(overrides: Partial<CombatLiveEventData> = {}): CombatLiveEven
 }
 
 describe('combatEventToRow', () => {
+  it('carries both kits through, and null for a frame published before kits were recorded', () => {
+    const row = combatEventToRow(
+      liveEvent({ attacker_kit: 'RU_Medic_01', victim_kit: 'BP_Soldier_ADF_MachineGunner' }),
+    );
+    expect(row.attackerKit).toBe('RU_Medic_01');
+    expect(row.victimKit).toBe('BP_Soldier_ADF_MachineGunner');
+    const old = combatEventToRow(liveEvent());
+    expect(old.attackerKit).toBeNull();
+    expect(old.victimKit).toBeNull();
+  });
+
   it('maps every combat.event kind to the matching REST event type', () => {
     expect(combatEventToRow(liveEvent({ kind: 'combat_damage' })).eventType).toBe('damage');
     expect(combatEventToRow(liveEvent({ kind: 'combat_wound' })).eventType).toBe('wound');
@@ -514,5 +527,41 @@ describe('liveFeedBlockedByFilters', () => {
   it('is true under a weapon filter or an unresolved player name', () => {
     expect(liveFeedBlockedByFilters({ ...defaultFilters(), weapon: 'AK74' })).toBe(true);
     expect(liveFeedBlockedByFilters({ ...defaultFilters(), victimQuery: 'Target' })).toBe(true);
+  });
+});
+
+describe('kitDisplay', () => {
+  it('returns null for a row without a kit', () => {
+    expect(kitDisplay(null)).toBeNull();
+  });
+
+  it('shows a role id as one kit with its icon', () => {
+    expect(kitDisplay('RU_Medic_01')).toEqual({
+      label: 'Medic',
+      iconSrc: '/kits/medic.png',
+      title: 'RU_Medic_01',
+    });
+  });
+
+  it('shows every role of a shared pawn, without an icon when the roles draw different ones', () => {
+    expect(kitDisplay('BP_Soldier_ADF_MachineGunner')).toEqual({
+      label: 'MachineGunner / Raider',
+      iconSrc: null,
+      title:
+        'ADF_MachineGunner_01, ADF_MachineGunner_02, ADF_MachineGunner_03, ADF_MachineGunner_04, ADF_Raider_01',
+    });
+  });
+
+  it('keeps the icon of a shared pawn whose roles all draw it', () => {
+    const display = kitDisplay('BP_Soldier_RU_Medic');
+    expect(display?.iconSrc).toBe('/kits/medic.png');
+    expect(display?.label).toBe('Medic');
+  });
+
+  it('shows an unknown pawn class as it is', () => {
+    expect(kitDisplay('BP_Soldier_Unknown')).toMatchObject({
+      iconSrc: null,
+      title: 'BP_Soldier_Unknown',
+    });
   });
 });

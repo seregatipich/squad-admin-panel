@@ -4,10 +4,7 @@ import type { LiveEvent } from '@squad/shared-types';
 import fp from 'fastify-plugin';
 import { z } from 'zod';
 
-export type {
-  LiveEvent,
-  ReportLiveView,
-} from '@squad/shared-types';
+export type { LiveEvent } from '@squad/shared-types';
 
 export interface LiveBus {
   publish(event: LiveEvent): void;
@@ -47,8 +44,6 @@ export const LIVE_EVENT_AUDIENCE = {
   'chat.message': 'server',
   'combat.event': 'combat',
   'combat.vehicle': 'combat',
-  'report.created': 'server',
-  'report.updated': 'server',
   'server.map.changed': 'server',
   'externalban.matched': 'server',
   'media.uploaded': 'server',

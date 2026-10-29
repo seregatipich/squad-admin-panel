@@ -30,7 +30,6 @@ const SESSION_REDIRECT_PREFIXES = [
   '/me',
   '/moderation',
   '/notes',
-  '/reports',
   '/servers',
   '/settings',
   '/statistics',

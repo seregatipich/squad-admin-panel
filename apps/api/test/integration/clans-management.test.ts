@@ -454,22 +454,31 @@ describeIfDb('PATCH /api/v1/clans/:id (core fields)', () => {
 });
 
 describeIfDb('PATCH /api/v1/clans/:id/settings', () => {
-  it('lets a clan leader toggle public/tag-protection of their clan', async () => {
+  it('lets a clan leader toggle public of their clan', async () => {
     const res = await h.app.inject({
       method: 'PATCH',
       url: `/api/v1/clans/${leaderClanId}/settings`,
       headers: jsonHeaders(leaderCookie),
-      payload: JSON.stringify({ is_public: true, is_tag_protected: true }),
+      payload: JSON.stringify({ is_public: true }),
     });
     expect(res.statusCode).toBe(200);
-    const body = res.json() as { is_public: boolean; is_tag_protected: boolean };
+    const body = res.json() as { is_public: boolean };
     expect(body.is_public).toBe(true);
-    expect(body.is_tag_protected).toBe(true);
     await assertAuditRow(h, {
       action: 'clan.settings.update',
       resource: 'clan',
       targetId: leaderClanId,
     });
+  });
+
+  it('rejects a settings PATCH that only names the removed tag-protection field', async () => {
+    const res = await h.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/clans/${leaderClanId}/settings`,
+      headers: jsonHeaders(leaderCookie),
+      payload: JSON.stringify({ is_tag_protected: true }),
+    });
+    expect(res.statusCode).toBe(400);
   });
 
   it('forbids a non-member without the flag with 403', async () => {

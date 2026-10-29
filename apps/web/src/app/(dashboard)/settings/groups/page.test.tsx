@@ -46,7 +46,6 @@ function makeRole(f: RoleFixture) {
     can_manage_infrastructure: f.can_manage_infrastructure ?? false,
     can_manage_integrations: false,
     can_manage_media: f.can_manage_media ?? false,
-    can_handle_reports: false,
     combat_view: f.combat_view ?? true,
     squad_permissions: f.squad_permissions,
     explicit_permissions: f.explicit_permissions ?? false,
@@ -381,11 +380,10 @@ describe('access flags — real switches (§6)', () => {
       panel_access: false,
       can_view_ips: false,
       can_manage_integrations: false,
-      can_handle_reports: false,
     });
   });
 
-  it('shows switches for the integrations/reports flags stored by the API', async () => {
+  it('shows switches for the integration flags stored by the API', async () => {
     stubFetch({
       roles: [makeRole({ id: 'r-admin', name: 'Admin', squad_permissions: [] })],
     });
@@ -394,7 +392,6 @@ describe('access flags — real switches (§6)', () => {
     expect(
       await screen.findByRole('switch', { name: 'Может управлять интеграциями' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: 'Может обрабатывать жалобы' })).toBeInTheDocument();
   });
 });
 

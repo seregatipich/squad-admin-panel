@@ -293,8 +293,8 @@ describeIfDb('upgrading a populated 0118 database', () => {
                    COALESCE(target_id, '') || '|' || context::text || '|' || created_at::text,
                    'UTF8'),
                  'sha256') END AS v1_ok,
-               prev_hash IS NOT DISTINCT FROM lag(row_hash) OVER (ORDER BY id) AS linked
-        FROM audit_log ORDER BY id`;
+               prev_hash IS NOT DISTINCT FROM lag(row_hash) OVER (ORDER BY audit_log.id) AS linked
+        FROM audit_log ORDER BY audit_log.id`;
       expect(chain.map((row) => row.id)).toEqual(['1', '2', '3']);
       // Existing rows keep the v1 form and still verify; the new row is v2 and continues the chain
       // from the last v1 row.

@@ -15,7 +15,6 @@ import {
   DiscordIcon,
   EyeIcon,
   FilterIcon,
-  FlagIcon,
   GlobeIcon,
   HeartIcon,
   type IconProps,
@@ -78,7 +77,6 @@ const BY_HREF: Record<string, Entry> = {
   '/matches': [SwordsIcon, 'amber'],
   '/combat-log': [CrosshairIcon, 'amber'],
   '/moderation/teamkills': [SkullIcon, 'amber'],
-  '/reports': [FlagIcon, 'amber'],
 
   '/clans': [ShieldIcon, 'pink'],
   '/events': [CalendarIcon, 'pink'],
@@ -98,7 +96,6 @@ const BY_HREF: Record<string, Entry> = {
   '/settings/whitelist': [ListCheckIcon, 'emerald'],
   '/settings/ban-sources': [LinkIcon, 'emerald'],
   '/settings/seasons': [LayersIcon, 'emerald'],
-  '/settings/role-expiry': [CalendarIcon, 'emerald'],
   '/settings/message-templates': [TemplateIcon, 'emerald'],
   '/settings/alerts': [WarningIcon, 'emerald'],
   '/settings/automation': [BoltIcon, 'emerald'],

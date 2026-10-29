@@ -23,8 +23,8 @@ import {
   markBansReverted,
   type PlayerIdentity,
   publishModerationEvent,
-  requireSquadPermissionFor,
 } from '../lib/moderation-enforce.js';
+import { requireModerationPermission } from '../lib/moderation-permission.js';
 import { requestUser } from '../lib/request-user.js';
 import { hex, sha256 } from '../lib/server-configs/common.js';
 import { ConfigDiskUnreadableError, ConfigStaleBaseError } from '../lib/server-configs/write.js';
@@ -34,7 +34,7 @@ const LIMIT_MAX = 200;
 const LIMIT_DEFAULT = 50;
 /** Read-verify-write attempts before giving up on a racing Bans.cfg edit. */
 const MAX_BANS_CFG_ATTEMPTS = 3;
-/** Evidence files attachable to a single action, mirroring `reports.ts`'s per-report cap. */
+/** Evidence files attachable to a single action, capped per action. */
 const EVIDENCE_MAX = 10;
 
 const playerIdParams = z.object({ playerId: z.guid() });
@@ -126,7 +126,6 @@ function serializeActionRow(
     action_type: row.actionType,
     reason: row.reason,
     context: visibleContext(row, showIps),
-    report_id: row.reportId,
     created_at: row.createdAt.toISOString(),
     reverted_at: row.revertedAt?.toISOString() ?? null,
     in_force: BAN_ACTION_TYPES.includes(row.actionType)
@@ -144,9 +143,8 @@ function serializeActionRow(
 
 /**
  * Loads the active (non-soft-deleted) media evidence attached to the given
- * moderation actions, keyed by action id. One query for the whole page, in the
- * shape of `reports.ts`'s `loadEvidenceForReports` — a per-action lookup would
- * be an N+1 on every history read.
+ * moderation actions, keyed by action id. One query for the whole page — a
+ * per-action lookup would be an N+1 on every history read.
  *
  * A `media_links` row pointing at a soft-deleted `media_files` row is skipped
  * rather than removed: detaching is an explicit operator action, and undeleting
@@ -217,7 +215,6 @@ async function fetchActionRows(
       actionType: moderationActions.actionType,
       reason: moderationActions.reason,
       context: moderationActions.context,
-      reportId: moderationActions.reportId,
       createdAt: moderationActions.createdAt,
       revertedAt: moderationActions.revertedAt,
       serverId: moderationActions.serverId,
@@ -573,7 +570,6 @@ export async function unbanPlayerOnServer(
     playerId: params.playerId,
     player: identity,
     serverId,
-    reportId: null,
     reason: params.reason,
     duration: null,
   });
@@ -739,7 +735,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
       config: { audit: { action: 'moderation.action', resource: 'player' } },
     },
     async (req, reply) => {
-      const denied = requireSquadPermissionFor(req, reply, req.body.action_type);
+      const denied = requireModerationPermission(req, reply, req.body);
       if (denied) return denied;
 
       const [player] = await app.db

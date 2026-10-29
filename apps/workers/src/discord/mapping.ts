@@ -6,7 +6,7 @@ import type { EventEnvelope, EventType } from '@squad/shared-types';
  * Pure `EventType` (the shared event bus, EVT-1) → `DiscordEventType` (the
  * editable Discord templates, DISCORD-1/3) mapping.
  *
- * Moderation actions and in-game reports have durable producers. The
+ * Moderation actions have durable producers. The
  * `admin_login`, `drift_detected`, and `marked_player_joined` Discord types
  * remain intentionally unmapped until their producers publish a typed EVT-1
  * envelope rather than a live-bus or diagnostics-only record.
@@ -17,7 +17,6 @@ const EVENT_TYPE_MAP: Partial<Record<EventType, DiscordEventType>> = {
   'moderation.kick': 'kick',
   'moderation.warn': 'warn',
   'moderation.unban': 'unban',
-  player_report: 'player_report',
   'match.ended': 'match_ended',
   'match.started': 'map_changed',
 };
@@ -46,7 +45,7 @@ function readString(payload: unknown, key: string): string | undefined {
  * of an envelope's typed payload. Only fields the payload actually carries
  * are set — an omitted key renders as an empty string (never throws) per
  * `renderDiscordTemplate`'s contract. `player_name`/`steam_id64`/`eos_id` are
- * read generically from moderation/report payloads. `player_url` is only
+ * read generically from moderation payloads. `player_url` is only
  * built once a player UUID is present, since `{player_name}`/`steam_id64`
  * alone are not enough to build a correct `/players/:id` link.
  */
@@ -62,16 +61,16 @@ export function buildTemplateContext({
   const layer = readString(payload, 'layer');
   if (layer) context.map = layer;
 
-  const reason = readString(payload, 'reason') ?? readString(payload, 'body');
+  const reason = readString(payload, 'reason');
   if (reason) context.reason = reason;
 
   const duration = readString(payload, 'duration');
   if (duration) context.duration = duration;
 
-  const actorName = readString(payload, 'actor_name') ?? readString(payload, 'reporter_name');
+  const actorName = readString(payload, 'actor_name');
   if (actorName) context.actor_name = actorName;
 
-  const playerName = readString(payload, 'name') ?? readString(payload, 'target_raw');
+  const playerName = readString(payload, 'name');
   if (playerName) context.player_name = playerName;
 
   const steamId64 = readString(payload, 'steam_id64');
@@ -80,7 +79,7 @@ export function buildTemplateContext({
   const eosId = readString(payload, 'eos_id');
   if (eosId) context.eos_id = eosId;
 
-  const playerId = readString(payload, 'player_id') ?? readString(payload, 'target_player_id');
+  const playerId = readString(payload, 'player_id');
   if (playerId && panelBaseUrl) context.player_url = `${panelBaseUrl}/players/${playerId}`;
 
   return context;

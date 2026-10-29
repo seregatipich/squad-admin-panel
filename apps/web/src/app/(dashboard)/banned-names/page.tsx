@@ -2,10 +2,8 @@
 
 import {
   BANNED_NAME_MATCH_TYPES,
-  type BannedNameAction,
   type BannedNameMatchType,
 } from '@squad/shared-config/banned-names';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
@@ -13,11 +11,9 @@ import {
   type BannedNameRuleFormState,
   BannedNameRuleModal,
 } from '@/components/BannedNameRuleModal';
-import { LocalTime } from '@/components/LocalTime';
 import { RequestErrorBanner } from '@/components/RequestErrorBanner';
 import {
   AlertDialog,
-  Badge,
   Button,
   Card,
   EmptyState,
@@ -30,41 +26,32 @@ import {
   SkeletonTable,
   Table,
   TableBody,
-  TableHead,
-  TableRow,
-  Td,
-  Th,
   Toolbar,
   type ToolbarProps,
 } from '@/components/ui';
 import { apiFetch, apiSend } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
+import { BannedNameRuleRow, BannedNameRulesHead, MATCH_TYPE_LABELS } from './BannedNameRuleRow';
 
 interface ListResponse {
   items: BannedNameRule[];
   total: number;
   page: number;
   page_size: number;
+  /** Squad `ban` and `mod:ban_perm`: create and edit. */
   can_mutate: boolean;
+  /** Squad `ban` and `mod:unban`: delete. */
+  can_delete: boolean;
 }
 
 const PAGE_SIZE = 50;
-
-const MATCH_TYPE_LABELS: Record<BannedNameMatchType, string> = {
-  exact: 'Точное',
-  substring: 'Вхождение',
-  regex: 'Regex',
-};
-
-const ACTION_LABELS: Record<BannedNameAction, string> = {
-  kick: 'Кик',
-  alert: 'Уведомление',
-};
 
 export default function BannedNamesPage() {
   const [rows, setRows] = useState<BannedNameRule[]>([]);
   const [total, setTotal] = useState(0);
   const [canMutate, setCanMutate] = useState(false);
+  const [canDelete, setCanDelete] = useState(false);
+  const showActions = canMutate || canDelete;
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -112,6 +99,7 @@ export default function BannedNamesPage() {
       setRows(body.items);
       setTotal(body.total);
       setCanMutate(body.can_mutate);
+      setCanDelete(body.can_delete);
       setMsg((current) => (current?.kind === 'err' ? null : current));
     } catch (e) {
       if (requestId !== latestLoadRef.current) return;
@@ -268,7 +256,7 @@ export default function BannedNamesPage() {
       <Card padding="none">
         {loading ? (
           <div className="p-3">
-            <SkeletonTable rows={6} cols={canMutate ? 6 : 5} label="Загрузка правил" />
+            <SkeletonTable rows={6} cols={showActions ? 6 : 5} label="Загрузка правил" />
           </div>
         ) : rows.length === 0 ? (
           msg?.kind === 'err' ? null : (
@@ -291,79 +279,21 @@ export default function BannedNamesPage() {
           )
         ) : (
           <Table ariaLabel="Правила чёрного списка ников">
-            <TableHead>
-              <tr>
-                <Th>Паттерн</Th>
-                <Th>Тип</Th>
-                <Th>Действие</Th>
-                <Th>Причина</Th>
-                <Th>Автор</Th>
-                <Th>Добавлен</Th>
-                <Th align="right">Срабатываний</Th>
-                <Th>Журнал</Th>
-                <Th>Статус</Th>
-                {canMutate ? <Th>Действия</Th> : null}
-              </tr>
-            </TableHead>
+            <BannedNameRulesHead showActions={showActions} />
             <TableBody>
-              {rows.map((rule) => {
-                const highlighted = highlightedRuleId === rule.id;
-                return (
-                  <TableRow key={rule.id} selected={highlighted}>
-                    <Td className="break-all font-mono text-xs">
-                      {rule.pattern}
-                      {/* Подсветка строки, на которую привела ссылка, дублируется
-                          словами: цвет один смысла не несёт (§5). */}
-                      {highlighted ? <span className="sr-only">Выбранное правило</span> : null}
-                    </Td>
-                    <Td className="text-ink-2">{MATCH_TYPE_LABELS[rule.match_type]}</Td>
-                    <Td className="text-ink-2">{ACTION_LABELS[rule.action]}</Td>
-                    <Td className="text-ink-2">{rule.reason ?? '—'}</Td>
-                    <Td className="text-ink-2">{rule.author_name ?? '—'}</Td>
-                    <Td className="whitespace-nowrap text-ink-3">
-                      {rule.created_at ? <LocalTime value={rule.created_at} /> : '—'}
-                    </Td>
-                    <Td numeric className="text-ink-2">
-                      {rule.hit_count}
-                    </Td>
-                    <Td>
-                      {rule.hit_count > 0 ? (
-                        <Link
-                          href={`/events?kinds=banname.matched&rule=${rule.id}`}
-                          className="text-accent no-underline hover:brightness-110"
-                        >
-                          Срабатывания
-                        </Link>
-                      ) : (
-                        <span className="text-ink-3">—</span>
-                      )}
-                    </Td>
-                    <Td>
-                      {rule.is_active ? (
-                        <Badge tone="good">активно</Badge>
-                      ) : (
-                        <Badge tone="neutral">отключено</Badge>
-                      )}
-                    </Td>
-                    {canMutate ? (
-                      <Td align="right" className="whitespace-nowrap">
-                        <span className="inline-flex items-center gap-2">
-                          <Button size="sm" onClick={() => openEdit(rule)}>
-                            Изменить
-                          </Button>
-                          <Button
-                            size="sm"
-                            disabled={deletingId === rule.id}
-                            onClick={() => setPendingDelete(rule)}
-                          >
-                            Удалить
-                          </Button>
-                        </span>
-                      </Td>
-                    ) : null}
-                  </TableRow>
-                );
-              })}
+              {rows.map((rule) => (
+                <BannedNameRuleRow
+                  key={rule.id}
+                  rule={rule}
+                  highlighted={highlightedRuleId === rule.id}
+                  showActions={showActions}
+                  canMutate={canMutate}
+                  canDelete={canDelete}
+                  deleting={deletingId === rule.id}
+                  onEdit={openEdit}
+                  onDelete={setPendingDelete}
+                />
+              ))}
             </TableBody>
           </Table>
         )}
@@ -391,6 +321,7 @@ export default function BannedNamesPage() {
         open={modalOpen}
         editingId={editingId}
         initial={modalInitial}
+        canLift={canDelete}
         onClose={() => setModalOpen(false)}
         onSaved={() => void handleSaved()}
       />

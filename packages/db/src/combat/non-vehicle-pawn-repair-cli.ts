@@ -1,7 +1,5 @@
-import { open, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import postgres from 'postgres';
-import { resolveDumpPath } from './bleed-out-weapon-backfill-cli.js';
+import { resolveDumpPath, runRepairWithDump } from './bleed-out-weapon-backfill-cli.js';
 import {
   NON_VEHICLE_PAWN_DUMP_HEADER,
   type NonVehiclePawnOptions,
@@ -57,33 +55,6 @@ export function parseNonVehiclePawnArgs(argv: readonly string[]): NonVehiclePawn
   return args;
 }
 
-/** Creates the rollback file with its header; exits with a message when the file already exists. */
-async function createDumpFile(dumpPath: string): Promise<void> {
-  try {
-    await writeFile(dumpPath, `${NON_VEHICLE_PAWN_DUMP_HEADER}\n`, { mode: 0o600, flag: 'wx' });
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-    console.error(
-      `${dumpPath} already exists; use a new dump file for every run and keep them all`,
-    );
-    process.exit(1);
-  }
-}
-
-/**
- * Appends to the rollback file and flushes it to disk before returning, because the month commits
- * right after: a crash of the machine must not leave a committed month without its record.
- */
-async function appendDurably(dumpPath: string, text: string): Promise<void> {
-  const file = await open(dumpPath, 'a');
-  try {
-    await file.appendFile(text);
-    await file.sync();
-  } finally {
-    await file.close();
-  }
-}
-
 async function main(): Promise<void> {
   const url = process.env.DATABASE_URL;
   if (!url) {
@@ -94,25 +65,9 @@ async function main(): Promise<void> {
     process.argv.slice(2),
   );
   const dumpPath = requestedDumpPath ? resolveDumpPath(requestedDumpPath) : undefined;
-  const sql = postgres(url, { max: 1, onnotice: () => undefined });
-  try {
-    // The rollback file is created only once the database answers, so a failed connection leaves
-    // no file behind that would make the next attempt with the same name stop at `already exists`.
-    await sql`SELECT 1`;
-    if (dumpPath) await createDumpFile(dumpPath);
-    const report = await repairNonVehiclePawns(sql, {
-      ...options,
-      ...(dumpPath
-        ? {
-            writeDump: (lines: string[]) =>
-              appendDurably(dumpPath, lines.map((line) => `${line}\n`).join('')),
-          }
-        : {}),
-    });
-    console.log(JSON.stringify(report, null, 2));
-  } finally {
-    await sql.end({ timeout: 5 });
-  }
+  await runRepairWithDump(url, dumpPath, `${NON_VEHICLE_PAWN_DUMP_HEADER}\n`, (sql, dump) =>
+    repairNonVehiclePawns(sql, { ...options, ...dump }),
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
