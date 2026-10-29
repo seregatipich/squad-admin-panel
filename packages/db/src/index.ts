@@ -6,7 +6,14 @@ export * from './bans-cfg-observation.js';
 export * from './client.js';
 export * from './combat/bleed-out-weapon-backfill.js';
 export * from './config-versions.js';
-export * from './coplay/aggregate.js';
+export {
+  COPLAY_WINDOW_DAYS,
+  pruneCoplayOutsideWindow,
+  type RecomputeCoplayInput,
+  recentCoplayWindow,
+  recomputeCoplayForAllSessions,
+  recomputeCoplayWindow,
+} from './coplay/aggregate.js';
 export * from './dossier/aggregate.js';
 export * from './event-envelope.js';
 export * from './geoip/index.js';
