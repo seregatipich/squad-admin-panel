@@ -10,7 +10,8 @@
  * State machine: `todo|briefed → in_progress → verifying → in_review → merged → done`, with
  * `changes_requested` (at most two review rounds, the third escalates), `escalated` and `blocked`
  * as side exits that return through `start`. `done` needs a passed verify record, an approved
- * review, a merge sha and a CI run id.
+ * review, a merge sha and a CI run id; `rollup` and `fold` (`rollup.ts`) close milestones and
+ * absorbed subtasks, which never have their own.
  *
  * Usage: `node scripts/remediation/state.ts <command> [args]` (Node 26 strips the types natively);
  * run without arguments for the command list. Exit codes: 0 success, 1 trace found uncovered
@@ -22,86 +23,23 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { type JsonSchema, validateJsonSchema } from './json-schema.ts';
+import { foldTask, rollupTask } from './rollup.ts';
+import {
+  CI_RUN,
+  requireStatus,
+  type StateFile,
+  type Task,
+  TransitionError,
+  type VerifyRecord,
+  withTask,
+} from './task-core.ts';
+import { parseFindingIds, traceFindings } from './trace.ts';
 
-/** Lifecycle states of a task (plan.md section 3.3). */
-export type TaskStatus =
-  | 'todo'
-  | 'briefed'
-  | 'in_progress'
-  | 'verifying'
-  | 'in_review'
-  | 'changes_requested'
-  | 'merged'
-  | 'done'
-  | 'escalated'
-  | 'blocked';
-
-/** Reviewer verdicts so far: `rounds` counts change requests, `findings` keeps their text. */
-export interface Review {
-  approved: boolean;
-  rounds: number;
-  findings: string[];
-}
-
-/** Output of `verify-task.ts` (H03); only `passed` is interpreted here. */
-export type VerifyRecord = { passed: boolean } & Record<string, unknown>;
-
-/** One milestone or subtask; the shape is fixed by `tasks.schema.json`. */
-export interface Task {
-  id: string;
-  title: string;
-  stage: string;
-  parent: string | null;
-  depends_on: string[];
-  risk: 'low' | 'medium' | 'high';
-  executor: { model: string; effort: string };
-  allowed_paths: string[];
-  protected_exceptions: string[];
-  diff_budget: { lines: number; files: number };
-  /** Finding ids from findings.md (`A-*`, `K-*`, `#NNN`) this task closes. */
-  sources: string[];
-  status: TaskStatus;
-  /** Failed verify cycles. */
-  attempts: number;
-  /** Executor sessions started. */
-  sessions: number;
-  evidence: {
-    merge_sha: string | null;
-    ci_run: string | null;
-    verify: VerifyRecord | null;
-    review: Review | null;
-    commands: string[];
-    outputs: string[];
-  };
-  notes: string[];
-}
-
-/** Something found during the run (plan.md section 7.1). */
-export interface Discovery {
-  id: string;
-  severity: string;
-  where: string;
-  text: string;
-  date: string;
-  status: 'open' | 'closed';
-}
-
-/** The whole `tasks.json` document. */
-export interface StateFile {
-  version: 1;
-  baseline: string;
-  preflight: Record<string, unknown>;
-  tasks: Task[];
-  discoveries: Discovery[];
-}
+export type { Discovery, Review, StateFile, Task, TaskStatus, VerifyRecord } from './task-core.ts';
+export { CI_RUN, parseFindingIds, requireStatus, TransitionError, traceFindings, withTask };
 
 /** A review decision: approve, or request changes with the reviewer's text. */
 export type ReviewDecision = { approve: true } | { changes: string };
-
-/** Raised for a transition the state machine forbids; the CLI exits 2 with its message. */
-export class TransitionError extends Error {
-  override readonly name = 'TransitionError';
-}
 
 class UsageError extends Error {
   override readonly name = 'UsageError';
@@ -116,23 +54,7 @@ const SCHEMA_FILE = path.join(REMEDIATION_DIR, 'tasks.schema.json');
 
 const MAX_CHANGE_REQUESTS = 2;
 const SEVERITIES = ['critical', 'high', 'medium', 'low'];
-const FINDING_ID = /^(A-[A-Z]+-\d+[a-z]?|K-[A-Z]+(?:-\d+)?|#\d+)$/;
 const SHA = /^[0-9a-f]{7,40}$/;
-const CI_RUN = /^\d+$/;
-
-/** Clones the state, finds task `id` and lets `change` mutate the clone; inputs are never mutated. */
-function withTask(file: StateFile, id: string, change: (task: Task) => void): StateFile {
-  const next = structuredClone(file);
-  const task = next.tasks.find((entry) => entry.id === id);
-  if (!task) throw new TransitionError(`unknown task ${id}`);
-  change(task);
-  return next;
-}
-
-function requireStatus(task: Task, action: string, allowed: TaskStatus[]): void {
-  if (!allowed.includes(task.status))
-    throw new TransitionError(`cannot ${action} from ${task.status}`);
-}
 
 /**
  * Starts an executor session: `todo|briefed|changes_requested|escalated|blocked → in_progress`.
@@ -293,29 +215,6 @@ export function nextTask(file: StateFile): Task | undefined {
 }
 
 /**
- * Extracts finding ids from the findings catalogue: the first cell of each Markdown table row,
- * split on commas, keeping `A-*`, `K-*` and `#NNN` ids (`| #171, #181 |` yields both issues).
- */
-export function parseFindingIds(markdown: string): string[] {
-  const ids = new Set<string>();
-  for (const line of markdown.split('\n')) {
-    if (!line.startsWith('|')) continue;
-    const firstCell = line.split('|')[1] ?? '';
-    for (const candidate of firstCell.split(',')) {
-      const id = candidate.trim();
-      if (FINDING_ID.test(id)) ids.add(id);
-    }
-  }
-  return [...ids];
-}
-
-/** Returns the finding ids that no task lists in its `sources`. */
-export function traceFindings(file: StateFile, findingIds: string[]): string[] {
-  const covered = new Set(file.tasks.flatMap((task) => task.sources));
-  return findingIds.filter((id) => !covered.has(id));
-}
-
-/**
  * Referential checks the schema cannot express: unique ids, dependencies and parents that exist,
  * and no dependency cycle (so `next` can always make progress).
  *
@@ -403,6 +302,8 @@ const USAGE = `usage: node scripts/remediation/state.ts <command> [args] [--file
   review <id> --approve | --changes <t>  in_review: approve, or request changes (third request escalates)
   merged <id> --sha <sha>                approved in_review -> merged
   done <id> --ci <runId>                 merged -> done (needs verify passed, review approved, merge sha)
+  rollup <id> --ci <runId>               milestone -> done once every subtask is done
+  fold <id> --into <doneId>              todo|briefed|in_progress -> done, absorbed by a done task
   block <id> --reason <text>             any open status -> blocked
   discover --severity <s> --where <path> --text <t>   add discovery D-NNN
   trace [--findings findings.md]         every finding id appears in some task's sources`;
@@ -415,6 +316,7 @@ const OPTIONS = {
   changes: { type: 'string' },
   sha: { type: 'string' },
   ci: { type: 'string' },
+  into: { type: 'string' },
   severity: { type: 'string' },
   where: { type: 'string' },
   text: { type: 'string' },
@@ -454,6 +356,10 @@ function transition(command: string, state: StateFile, id: string, options: Opti
       return markMerged(state, id, required(options.sha, command, 'sha'));
     case 'done':
       return markDone(state, id, required(options.ci, command, 'ci'));
+    case 'rollup':
+      return rollupTask(state, id, required(options.ci, command, 'ci'));
+    case 'fold':
+      return foldTask(state, id, required(options.into, command, 'into'));
     case 'block':
       return blockTask(state, id, required(options.reason, command, 'reason'));
     default:
