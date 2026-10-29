@@ -9333,6 +9333,44 @@
       ]
     },
     {
+      "id": "T07.2b",
+      "title": "container_inspect returns the container id",
+      "stage": "C",
+      "parent": "T07",
+      "depends_on": ["T07.2"],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "apps/bridge/internal/runner/docker.go",
+        "apps/bridge/internal/runner/docker_inspect_id_test.go",
+        "packages/bridge-client/src/types.ts",
+        "docs/components/bridge/api.md"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WRK-3"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "T07.3 needs a container identity that survives restarts; inspect had none (started_at changes on restart). Bridge change: reinstall on the stand after merge"
+      ]
+    },
+    {
       "id": "T07.3",
       "title": "Container tails resume from a stored cursor and report gaps",
       "stage": "C",
