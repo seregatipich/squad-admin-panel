@@ -2,20 +2,18 @@ import { SOLDIER_PAWN_ROLE_IDS } from './soldier-roles.js';
 
 export { SOLDIER_PAWN_ROLE_IDS };
 
-/** {@link SOLDIER_PAWN_ROLE_IDS} by the lower-cased pawn class, for classes as the log prints them. */
-const ROLES_BY_PAWN: ReadonlyMap<string, readonly string[]> = new Map(
-  Object.entries(SOLDIER_PAWN_ROLE_IDS).map(([pawn, roles]) => [pawn.toLowerCase(), roles]),
-);
-
 /**
- * The role ids a soldier pawn class can stand for (`BP_Soldier_ADF_MachineGunner` is `ADF_MachineGunner_01` … `_04` or
- * `ADF_Raider_01`); empty for a class the client build does not name.
+ * The role ids a soldier pawn class can stand for (`BP_Soldier_ADF_MachineGunner` is
+ * `ADF_MachineGunner_01` … `_04` or `ADF_Raider_01`); empty for a class the client build does not
+ * name, including the names of `Object.prototype` members.
  *
- * @param pawn - soldier pawn class without `_C` and the instance number, any case
+ * @param pawn - soldier pawn class without `_C` and the instance number, as the log prints it
  * @returns the role ids of that pawn
  */
 export function rolesOfSoldierPawn(pawn: string): readonly string[] {
-  return ROLES_BY_PAWN.get(pawn.toLowerCase()) ?? [];
+  return Object.hasOwn(SOLDIER_PAWN_ROLE_IDS, pawn)
+    ? (SOLDIER_PAWN_ROLE_IDS[pawn] as readonly string[])
+    : [];
 }
 
 /**
