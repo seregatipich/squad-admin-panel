@@ -142,6 +142,8 @@ ALTER TABLE servers VALIDATE CONSTRAINT servers_deleted_not_live_chk;
 
 **`0182_drop_retired_feature_schema`** (T05.1, push 2 of 0175-0177) drops the `clan_guard_settings`, `role_expiry_settings`, `expiry_notifications`, `chat_command_invocations`, `player_reports`, `report_evidence` and `reporter_stats` tables and the `clans.is_tag_protected`, `moderation_actions.report_id` (with `moderation_actions_report_idx`), `server_settings.chat_commands_enabled`, `server_settings.rules_text` and `roles.can_handle_reports` columns, deletes the `player_report` rows of `discord_webhooks` and `discord_message_templates`, and narrows both Discord `event_type` CHECKs to the remaining types. The previous release reads none of them. A rollback past 0182 cannot get the data back from the migration: recreate the tables from the 0180 schema and restore them from the stand dump taken before the merge (command in `docs/development/remediation/progress.md`, 2026-10-29).
 
+**`0183`** (T05.2) deletes the `alert_events` of the VIP-expiry system rule type, then the rules of that type (the one rule 0092 seeded), and narrows `alert_rules_type_chk` to `server_crashed`, `unusual_activity`, `admin_login_new_ip` and `custom`. The previous release never writes the type: it only keeps a 409 guard on the seeded id and a read filter on the type, both harmless without the row, so a rollback runs against the new schema unchanged. A rollback does not bring the rule or its events back; nothing reads them.
+
 ## Schema scheduled for removal
 
 `processed_events` (table and `processed_events_processed_at_idx`): nothing writes or prunes it any more; it stays because the previous release still reads and prunes it. Drop it in the release after next.

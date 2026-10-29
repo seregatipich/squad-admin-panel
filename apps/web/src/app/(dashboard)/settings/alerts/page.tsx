@@ -96,27 +96,12 @@ function channelLabel(channel: string): string {
   return CHANNEL_OPTIONS.find((option) => option.value === channel)?.label ?? channel;
 }
 
-// Read-only labels for system-seeded rule types (e.g. role_expiring) that are not creatable via the form; kept out of TYPE_OPTIONS.
-const READONLY_TYPE_LABELS: Record<string, string> = {
-  role_expiring: 'Истечение VIP',
-};
-
-/** System-seeded rules are immutable: the API answers 409 to any PUT or DELETE on them. */
-function isSystemRule(rule: AlertRule): boolean {
-  return rule.type in READONLY_TYPE_LABELS;
-}
-
 function typeLabel(type: string): string {
-  return (
-    TYPE_OPTIONS.find((option) => option.value === type)?.label ??
-    READONLY_TYPE_LABELS[type] ??
-    type
-  );
+  return TYPE_OPTIONS.find((option) => option.value === type)?.label ?? type;
 }
 
 /** Russian text for the machine codes the alert-rules API answers with. */
 const ALERT_ERROR_TEXT: Record<string, string> = {
-  system_rule_immutable: 'системное правило нельзя изменить или удалить',
   alert_rule_not_found: 'правило не найдено — возможно, его уже удалили',
   invalid_config: 'параметры правила не прошли проверку',
   forbidden: 'недостаточно прав',
@@ -463,12 +448,10 @@ export default function AlertsPage() {
                         <Switch
                           label={`Включить правило ${rule.name}`}
                           checked={rule.enabled}
-                          disabled={!canManage || isSystemRule(rule) || busyId === rule.id}
+                          disabled={!canManage || busyId === rule.id}
                           onChange={(next) => void setRuleEnabled(rule, next)}
                         />
-                        {isSystemRule(rule) ? (
-                          <Badge size="sm">Системное</Badge>
-                        ) : canManage ? (
+                        {canManage ? (
                           <IconButton
                             icon={<TrashIcon />}
                             label={`Удалить правило ${rule.name}`}
