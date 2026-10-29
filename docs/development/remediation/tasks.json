@@ -9397,7 +9397,7 @@
       ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 200,
+        "lines": 300,
         "files": 7
       },
       "sources": ["A-WRK-3"],
@@ -9624,7 +9624,8 @@
       },
       "notes": [
         "budget: schema, schema index, tail.ts, index.ts and the generated migration: five files",
-        "review round 1: pending-resume drop of older lines, refused since, container identity, monotonic upsert, DB error tests, cursor module; budget 200/7"
+        "review round 1: pending-resume drop of older lines, refused since, container identity, monotonic upsert, DB error tests, cursor module; budget 200/7",
+        "budget: the cursor module with its documented gap, refusal and identity rules is about 170 lines; 300 measured cap after the container id switch"
       ]
     },
     {
