@@ -155,8 +155,8 @@ const CURRENT_TMPFILES = 'd /run/squad-panel/rnsquadjs 0770 root panel -\n';
 const OLD_TMPFILES = 'd /run/squad-panel/rnsquadjs 0755 root root -\n';
 
 /** What `systemctl show -p Environment` prints for a bridge unit installed for this stand. */
-function standUnitEnvironment(root: string): string {
-  return `Environment=PANEL_DEPOT_HOST_PATH=/data/depot "PANEL_COMPOSE_DIR=${root}" PANEL_COMPOSE_FILE=infrastructure/docker/compose.stand.yml PANEL_COMPOSE_ENV_FILES=.env.stand,.release.env\n`;
+function standUnitEnvironment(): string {
+  return `Environment=PANEL_DEPOT_HOST_PATH=/data/depot "PANEL_COMPOSE_DIR=/usr/local/lib/panel-host-bridge/deploy" PANEL_COMPOSE_FILE=infrastructure/docker/compose.stand.yml PANEL_COMPOSE_ENV_FILES=.env.stand,.release.env\n`;
 }
 
 /** An app directory with the files the deploy hashes, and host tool shims. */
@@ -180,7 +180,14 @@ function deployFixture(): DeployFixture {
   const tmpfiles = path.join(root, 'panel-host-bridge.conf');
   writeFileSync(tmpfiles, CURRENT_TMPFILES);
   const unitEnvironment = path.join(root, 'bridge-unit-environment');
-  writeFileSync(unitEnvironment, standUnitEnvironment(realpathSync(root)));
+  writeFileSync(unitEnvironment, standUnitEnvironment());
+  // Stands in for `sudo -n …/sync-bridge-inputs.sh`: records the checkout and the RELEASE_SHA the
+  // mirror receives in its own log, so the command log of every other case stays as it was.
+  const bridgeInputsSync = path.join(root, 'sync-bridge-inputs');
+  executable(
+    bridgeInputsSync,
+    `printf '%s|%s\\n' "$1" "$(sed -n 's/^RELEASE_SHA=//p' "$1/.release.env" 2>/dev/null)" >> "$OPS_LOG.sync"`,
+  );
   return {
     root,
     script,
@@ -196,6 +203,7 @@ function deployFixture(): DeployFixture {
       SECRETS_DIR: secrets,
       BRIDGE_TMPFILES: tmpfiles,
       BRIDGE_UNIT_ENV: unitEnvironment,
+      BRIDGE_INPUTS_SYNC: bridgeInputsSync,
       HEALTH_TIMEOUT: '3',
       PATH: `${hostShims()}:/usr/bin:/bin`,
       RELEASE_SHA,
@@ -911,6 +919,18 @@ describe('the stand host release deploy', { concurrency: true }, () => {
       const result = await deploy(fixture);
       assert.equal(result.status, 0, result.stderr);
       assert.doesNotMatch(result.stderr, /backup RPCs|panel-host-bridge\.service/);
+    });
+
+    it('refreshes the bridge mirror before the unit check and again once the release is recorded', async () => {
+      const fixture = deployFixture();
+      rmSync(`${fixture.log}.sync`, { force: true });
+      const result = await deploy(fixture);
+      assert.equal(result.status, 0, result.stderr);
+      const checkout = realpathSync(fixture.root);
+      assert.deepEqual(logLines(`${fixture.log}.sync`), [
+        `${checkout}|`,
+        `${checkout}|${RELEASE_SHA}`,
+      ]);
     });
 
     it('warns instead of failing when the unit cannot be read', async () => {
