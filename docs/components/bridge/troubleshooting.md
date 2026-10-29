@@ -17,7 +17,9 @@ Logs: `sudo journalctl -u panel-host-bridge.service -n 100`, `docker compose log
 
 ## Bridge does not start: `systemd passed socket "...", which names no bridge role`
 
-The service was handed a socket whose `FileDescriptorName` is not a role: usually an old `panel-host-bridge.socket` without `FileDescriptorName=api`, or a `Sockets=` entry for a role the binary does not know. Re-run `sudo infrastructure/operations/install-host-bridge.sh` from the same revision as the binary, so units and binary match ([sockets and roles](README.md#sockets-and-roles)). If the error persists after the units match, `sudo systemctl restart panel-host-bridge.socket panel-host-bridge.service` re-reads the socket's name.
+The service was handed a socket whose `FileDescriptorName` is not a role: usually an old `panel-host-bridge.socket` without `FileDescriptorName=api`, or a `Sockets=` entry for a role the binary does not know. Re-run `sudo infrastructure/operations/install-host-bridge.sh` from the same revision as the binary, so units and binary match ([sockets and roles](README.md#sockets-and-roles)). If the error persists after the units match, `sudo systemctl restart panel-host-bridge.socket panel-host-bridge.service` re-reads the socket's name. To go back to a bridge from before the roles, follow the rollback order in [sockets and roles](README.md#sockets-and-roles): the worker sockets must be disabled first, or the old bridge may serve a worker socket instead of `bridge.sock`.
+
+A bridge that starts but logs `systemd passed no socket for some bridge roles` (with `missing_roles`) serves the other roles; start the missing sockets with `sudo infrastructure/operations/install-host-bridge.sh`, which stops the bridge, starts every role socket and starts the bridge again.
 
 ## `forbidden` with `method ... is not available on the <role> socket`
 

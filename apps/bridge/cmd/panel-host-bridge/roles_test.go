@@ -282,6 +282,54 @@ func TestPickListeners_TagsEverySystemdSocketWithItsRole(t *testing.T) {
 	}
 }
 
+// captureDefaultLog routes slog's default logger, which pickListeners writes
+// to, into a buffer for the rest of the test.
+func captureDefaultLog(t *testing.T) *syncBuffer {
+	t.Helper()
+	var logs syncBuffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &logs
+}
+
+func TestPickListeners_LogsOneErrorNamingEveryRoleWithoutASocket(t *testing.T) {
+	logs := captureDefaultLog(t)
+	stubActivation(t, "api", "log-ingest")
+	listeners, err := pickListeners()
+	if err != nil || len(listeners) != 2 {
+		t.Fatalf("pickListeners = %d listeners, %v; want the two passed sockets served", len(listeners), err)
+	}
+	var errorRecords []map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+		var rec map[string]any
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatalf("log line is not JSON: %q", line)
+		}
+		if rec["level"] == "ERROR" {
+			errorRecords = append(errorRecords, rec)
+		}
+	}
+	if len(errorRecords) != 1 {
+		t.Fatalf("want one ERROR record, got %v", errorRecords)
+	}
+	missing, _ := errorRecords[0]["missing_roles"].([]any)
+	if fmt.Sprint(missing) != "[config-sync metrics-sampler scheduler]" {
+		t.Fatalf("missing_roles = %v, want config-sync, metrics-sampler, scheduler", errorRecords[0]["missing_roles"])
+	}
+}
+
+func TestPickListeners_LogsNoErrorWhenEveryRoleHasASocket(t *testing.T) {
+	logs := captureDefaultLog(t)
+	stubActivation(t, "api", "log-ingest", "config-sync", "metrics-sampler", "scheduler")
+	if _, err := pickListeners(); err != nil {
+		t.Fatal(err)
+	}
+	if out := logs.String(); strings.Contains(out, `"level":"ERROR"`) {
+		t.Fatalf("unexpected error log: %s", out)
+	}
+}
+
 func TestPickListeners_RefusesASocketThatNamesNoRole(t *testing.T) {
 	stubActivation(t, "api", "panel-host-bridge.socket")
 	listeners, err := pickListeners()

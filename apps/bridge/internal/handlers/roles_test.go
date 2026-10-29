@@ -137,19 +137,29 @@ func TestAuthorize_LogsEveryRefusal(t *testing.T) {
 	}
 }
 
-func TestAuthorize_PassesUnknownMethodsToTheDispatcher(t *testing.T) {
-	_, ok, records := authorize(t, "scheduler", "no_such_method")
-	if !ok || len(records) != 0 {
-		t.Fatalf("unknown method: ok=%v records=%v, want passed through unlogged", ok, records)
-	}
-	resp := (&Dispatcher{}).Handle(t.Context(), &rpc.Request{ID: "r", Method: "no_such_method"}, nil)
-	if resp.Error == nil || resp.Error.Code != rpc.CodeInvalidArgs {
-		t.Fatalf("unknown method answered %+v, want invalid_args", resp)
+// A method missing from methodRoles fails closed with the dispatcher's own
+// answer for it, on every socket, instead of reaching a handler.
+func TestAuthorize_RefusesMethodsMissingFromTheTableAsUnknown(t *testing.T) {
+	want := (&Dispatcher{}).Handle(t.Context(), &rpc.Request{ID: "req-7", Method: "no_such_method"}, nil)
+	for _, role := range Roles() {
+		denied, ok, records := authorize(t, role, "no_such_method")
+		if ok {
+			t.Fatalf("a method missing from methodRoles was allowed on %s", role)
+		}
+		if denied.Error == nil || want.Error == nil || *denied.Error != *want.Error || denied.ID != "req-7" {
+			t.Fatalf("on %s: answered %+v, want the dispatcher's %+v", role, denied, want)
+		}
+		if denied.Error.Code != rpc.CodeInvalidArgs || denied.Error.Message != "unknown method: no_such_method" {
+			t.Fatalf("on %s: answered %+v", role, denied.Error)
+		}
+		if len(records) != 0 {
+			t.Fatalf("an unknown method is not a role refusal, yet logged %v", records)
+		}
 	}
 }
 
 // A method added to the dispatcher must be granted to its roles; one missing
-// from methodRoles would be refused on every socket.
+// from methodRoles would answer invalid_args "unknown method" on every socket.
 func TestMethodRoles_CoverEveryClassifiedMethodWithKnownRoles(t *testing.T) {
 	var granted []string
 	for method, methodRoleList := range methodRoles {

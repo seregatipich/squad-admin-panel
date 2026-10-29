@@ -188,7 +188,9 @@ var listenersWithNames = activation.ListenersWithNames
 // its FileDescriptorName names, or, without socket activation, the
 // development fallback socket as the only listener, with role api. It fails
 // when systemd passes a socket whose name is not a role, so a misnamed unit
-// stops the bridge instead of serving with a guessed set of methods.
+// stops the bridge instead of serving with a guessed set of methods. A role
+// systemd passed no socket for is logged as one ERROR naming every such role,
+// and the bridge serves the others.
 func pickListeners() ([]roleListener, error) {
 	named, err := listenersWithNames()
 	if err != nil {
@@ -204,6 +206,15 @@ func pickListeners() ([]roleListener, error) {
 			for _, listener := range listeners {
 				tagged = append(tagged, roleListener{Listener: listener, role: role})
 			}
+		}
+		var missing []handlers.Role
+		for _, role := range handlers.Roles() {
+			if _, ok := named[string(role)]; !ok {
+				missing = append(missing, role)
+			}
+		}
+		if len(missing) > 0 {
+			slog.Error("systemd passed no socket for some bridge roles; their consumers cannot connect", "missing_roles", missing)
 		}
 		return tagged, nil
 	}

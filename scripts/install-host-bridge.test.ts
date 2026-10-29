@@ -36,6 +36,8 @@ interface InstallerFixture {
   repository: string;
   binarySource: string;
   installedDropIn: string;
+  /** Where the fake filesystem keeps the installed tmpfiles.d snippet. */
+  installedTmpfiles: string;
   /** The fake filesystem's copy of the bridge's mirror of the backup inputs. */
   mirror: string;
   /** Runs the installer to the end and returns the logged host commands. */
@@ -72,7 +74,11 @@ function installerFixture({ dataUnderHome = false } = {}): InstallerFixture {
       `"${filesystem}/usr/local/lib/panel-host-bridge/deploy"`,
     )
     .replaceAll('/var/lib/squad-panel', `${filesystem}/var/lib/squad-panel`)
-    .replaceAll('/run/panel-host-bridge.sock', `${filesystem}/run/panel-host-bridge.sock`);
+    .replaceAll('/run/panel-host-bridge.sock', `${filesystem}/run/panel-host-bridge.sock`)
+    .replaceAll(
+      '"/etc/tmpfiles.d/panel-host-bridge.conf"',
+      `"${filesystem}/etc/tmpfiles.d/panel-host-bridge.conf"`,
+    );
   // The fixture lives under /tmp; this makes the /home branch of the drop-in apply to it.
   const installer = dataUnderHome
     ? rewritten.replace('/home/* | /root/*) DATA_UNDER_HOME=1', '/*) DATA_UNDER_HOME=1')
@@ -161,7 +167,6 @@ function installerFixture({ dataUnderHome = false } = {}): InstallerFixture {
     'rm',
     'make',
     'go',
-    'systemctl',
     'systemd-tmpfiles',
     'groupadd',
     'useradd',
@@ -171,9 +176,37 @@ function installerFixture({ dataUnderHome = false } = {}): InstallerFixture {
     loggingShim(shims, command);
   }
 
+  // systemctl succeeds at everything and reports every unit active, unless
+  // FAKE_SYSTEMD_STATE names a directory: then a unit is active while a file
+  // of its name exists there, and, like systemd, starting a role socket
+  // (start, or enable --now) while the bridge service runs fails ("Socket
+  // service ... already active").
+  loggingShim(
+    shims,
+    'systemctl',
+    [
+      'state="${FAKE_SYSTEMD_STATE:-}"',
+      '[[ -n "$state" ]] || exit 0',
+      'starting=()',
+      'case "$1" in',
+      '  is-active) [[ -e "$state/${*: -1}" ]]; exit $? ;;',
+      '  stop) for unit in "${@:2}"; do /bin/rm -f "$state/$unit"; done ;;',
+      '  start) starting=("${@:2}") ;;',
+      '  enable) if [[ "$2" == --now ]]; then starting=("${@:3}"); fi ;;',
+      'esac',
+      'for unit in "${starting[@]}"; do',
+      '  if [[ "$unit" == panel-host-bridge@*.socket && -e "$state/panel-host-bridge.service" ]]; then',
+      `    printf 'Socket service panel-host-bridge.service already active, refusing.\\n' >&2; exit 1`,
+      '  fi',
+      '  : > "$state/$unit"',
+      'done',
+    ].join('\n'),
+  );
+
   return {
     repository,
     binarySource,
+    installedTmpfiles: path.join(filesystem, 'etc/tmpfiles.d/panel-host-bridge.conf'),
     installedDropIn: path.join(
       filesystem,
       'etc/systemd/system/panel-host-bridge.service.d/install.conf',
@@ -239,30 +272,84 @@ describe('install-host-bridge restart decision', () => {
 });
 
 describe('install-host-bridge role sockets (T09.1)', () => {
-  it('installs the template unit and enables and starts one socket per worker role before any restart', () => {
+  const START_SERVICE = 'systemctl|start|panel-host-bridge.service';
+  const STOP_SERVICE = 'systemctl|stop|panel-host-bridge.service';
+  const startSocket = (role: string) => `systemctl|start|panel-host-bridge@${role}.socket`;
+
+  function systemdState(active: string[]): string {
+    const state = mkdtempSync(path.join(tmpdir(), 'squad-systemd-'));
+    fakeFilesystems.push(state);
+    for (const unit of active) writeFileSync(path.join(state, unit), '');
+    return state;
+  }
+
+  it('installs the template unit and enables every worker role socket without starting it from enable', () => {
     const fixture = installerFixture();
     const template = path.join(fixture.repository, 'apps/bridge/deploy/panel-host-bridge@.socket');
-    for (const result of [fixture.install(), fixture.install()]) {
-      assert.equal(result.status, 0, result.stderr);
-      const { commands } = result;
-      const installed = commands.findIndex(
-        (line) =>
-          line.startsWith(`install|-m|0644|${template}|`) && line.endsWith('/etc/systemd/system/'),
-      );
-      const reloaded = commands.indexOf('systemctl|daemon-reload');
-      assert.ok(installed >= 0 && installed < reloaded, commands.join('\n'));
-      for (const role of WORKER_ROLES) {
-        const started = commands.indexOf(`systemctl|enable|--now|panel-host-bridge@${role}.socket`);
-        assert.ok(started > reloaded, `${role}: ${commands.join('\n')}`);
-        const restart = commands.indexOf(TRY_RESTART);
-        if (restart >= 0) assert.ok(started < restart, `${role}: ${commands.join('\n')}`);
-      }
-      assert.equal(
-        commands.filter((line) => line.startsWith('systemctl|enable|--now|')).length,
-        WORKER_ROLES.length,
-        commands.join('\n'),
+    const { status, stderr, commands } = fixture.install();
+    assert.equal(status, 0, stderr);
+    const installed = commands.findIndex(
+      (line) =>
+        line.startsWith(`install|-m|0644|${template}|`) && line.endsWith('/etc/systemd/system/'),
+    );
+    const reloaded = commands.indexOf('systemctl|daemon-reload');
+    assert.ok(installed >= 0 && installed < reloaded, commands.join('\n'));
+    for (const role of WORKER_ROLES) {
+      const enabled = commands.indexOf(`systemctl|enable|panel-host-bridge@${role}.socket`);
+      assert.ok(enabled > reloaded, `${role}: ${commands.join('\n')}`);
+    }
+    assert.ok(!commands.some((line) => line.includes('--now')), commands.join('\n'));
+  });
+
+  it('stops a running bridge, starts every role socket, then starts the bridge again', () => {
+    const fixture = installerFixture();
+    const state = systemdState(['panel-host-bridge.socket', 'panel-host-bridge.service']);
+    const { status, stderr, commands } = fixture.install({ env: { FAKE_SYSTEMD_STATE: state } });
+    assert.equal(status, 0, stderr);
+    const stopped = commands.indexOf(STOP_SERVICE);
+    const started = commands.lastIndexOf(START_SERVICE);
+    assert.ok(stopped >= 0, commands.join('\n'));
+    for (const role of WORKER_ROLES) {
+      const socket = commands.indexOf(startSocket(role));
+      assert.ok(stopped < socket && socket < started, `${role}: ${commands.join('\n')}`);
+      assert.ok(existsSync(path.join(state, `panel-host-bridge@${role}.socket`)));
+    }
+    assert.ok(existsSync(path.join(state, 'panel-host-bridge.service')), 'bridge left stopped');
+    assert.ok(!commands.includes(TRY_RESTART), commands.join('\n'));
+  });
+
+  it('starts the role sockets and the bridge on a host where the bridge is not running', () => {
+    const fixture = installerFixture();
+    const state = systemdState([]);
+    const { status, stderr, commands } = fixture.install({ env: { FAKE_SYSTEMD_STATE: state } });
+    assert.equal(status, 0, stderr);
+    assert.ok(!commands.includes(STOP_SERVICE), commands.join('\n'));
+    for (const role of WORKER_ROLES) {
+      assert.ok(commands.indexOf(startSocket(role)) < commands.indexOf(START_SERVICE));
+    }
+  });
+
+  it('leaves listening role sockets alone and keeps the try-restart decision', () => {
+    const fixture = installerFixture();
+    const active = [
+      'panel-host-bridge.socket',
+      'panel-host-bridge.service',
+      ...WORKER_ROLES.map((role) => `panel-host-bridge@${role}.socket`),
+    ];
+    const first = fixture.install({ env: { FAKE_SYSTEMD_STATE: systemdState(active) } });
+    assert.equal(first.status, 0, first.stderr);
+    assert.ok(first.commands.includes(TRY_RESTART), first.commands.join('\n'));
+    const again = fixture.install({ env: { FAKE_SYSTEMD_STATE: systemdState(active) } });
+    assert.equal(again.status, 0, again.stderr);
+    for (const result of [first, again]) {
+      assert.ok(
+        !result.commands.some(
+          (line) => line === STOP_SERVICE || line.startsWith('systemctl|start|panel-host-bridge@'),
+        ),
+        result.commands.join('\n'),
       );
     }
+    assert.ok(!again.commands.includes(TRY_RESTART), again.commands.join('\n'));
   });
 
   it('installs the template where systemd finds it', () => {
@@ -275,6 +362,20 @@ describe('install-host-bridge role sockets (T09.1)', () => {
     );
     assert.equal(readFileSync(installed, 'utf8'), '[Socket]\nFileDescriptorName=%i\n');
   });
+
+  for (const [what, file] of [
+    ['the role socket template', 'panel-host-bridge@.socket'],
+    ['the tmpfiles.d snippet', 'panel-host-bridge.tmpfiles.conf'],
+  ] as const) {
+    it(`restarts the bridge when only ${what} changed`, () => {
+      const fixture = installerFixture();
+      assert.equal(fixture.install().status, 0);
+      appendFileSync(path.join(fixture.repository, 'apps/bridge/deploy', file), '# changed\n');
+      const { status, stderr, commands } = fixture.install();
+      assert.equal(status, 0, stderr);
+      assert.ok(commands.includes(TRY_RESTART), commands.join('\n'));
+    });
+  }
 });
 
 describe('install-host-bridge backup dump staging permissions', () => {
@@ -473,10 +574,10 @@ describe('install-host-bridge runtime directories', () => {
     for (const result of [fixture.install(), fixture.install()]) {
       assert.equal(result.status, 0, result.stderr);
       const installed = result.commands.indexOf(
-        `install|-m|0644|${snippet}|/etc/tmpfiles.d/panel-host-bridge.conf`,
+        `install|-m|0644|${snippet}|${fixture.installedTmpfiles}`,
       );
       const applied = result.commands.indexOf(
-        'systemd-tmpfiles|--create|/etc/tmpfiles.d/panel-host-bridge.conf',
+        `systemd-tmpfiles|--create|${fixture.installedTmpfiles}`,
       );
       assert.ok(installed >= 0, result.commands.join('\n'));
       assert.ok(applied > installed, result.commands.join('\n'));

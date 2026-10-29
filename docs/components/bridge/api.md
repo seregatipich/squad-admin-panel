@@ -151,7 +151,7 @@ The bridge never connects to Redis. It writes one JSON line per event to **stder
 | Kind | Severity | When | Payload |
 |---|---|---|---|
 | `bridge.client.connected` | info | peer passed `auth.ResolvePeer` | `{ uid, pid, user }` |
-| `bridge.client.disconnected` | info (EOF) / warn (untrusted peer) | end of `serveRoleConn` | `{ reason: 'eof' \| 'shutdown' \| 'read_frame_error' \| 'frame_read_timeout' \| 'untrusted_peer', uid, pid, user, err? }` |
+| `bridge.client.disconnected` | info (EOF) / warn (untrusted peer) | end of `serveConn` | `{ reason: 'eof' \| 'shutdown' \| 'read_frame_error' \| 'frame_read_timeout' \| 'untrusted_peer', uid, pid, user, err? }` |
 | `bridge.panic` | fatal | recovered panic in `Dispatcher.Handle` (client still gets an `internal` error frame) | `{ method, request_id, recovered }` |
 | `bridge.signal.sigterm` | info | SIGTERM/SIGINT, before the drain | `{ signal, version }` |
 | `bridge.host_agent_restart` | info | start of the `host_agent_restart` handler | `{ request_id }` |
