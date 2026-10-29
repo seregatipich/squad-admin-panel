@@ -9333,7 +9333,7 @@
       ]
     },
     {
-      "id": "T07.2b",
+      "id": "T07.7",
       "title": "container_inspect returns the container id",
       "stage": "C",
       "parent": "T07",
@@ -9355,14 +9355,165 @@
         "files": 3
       },
       "sources": ["A-WRK-3"],
-      "status": "todo",
+      "status": "in_review",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
-        "review": null,
+        "verify": {
+          "taskId": "T07.2b",
+          "base": "3886422b4ec4074dde9780479aa0bcdc39a59f58",
+          "head": "2b483de5c13ab055ca0bf48b9a69092fbdd1c59c",
+          "passed": true,
+          "durationMs": 43734,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/bridge/internal/runner/docker.go",
+                  "apps/bridge/internal/runner/docker_inspect_id_test.go",
+                  "packages/bridge-client/src/types.ts",
+                  "docs/components/bridge/api.md"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 2
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-Pvz5SV/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-Pvz5SV/tree/apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)\n(cd apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)",
+              "output": "…ded 0, added 0\nPackages: +633\n++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\nProgress: resolved 633, reused 492, downloaded 0, added 0\nProgress: resolved 633, reused 630, downloaded 0, added 409\nProgress: resolved 633, reused 630, downloaded 0, added 633, done\n\ndevDependencies:\n+ @anthropic-ai/sdk 0.131.0\n+ @biomejs/biome 2.2.0\n+ @fast-check/vitest 0.5.0\n+ @types/node 26.6.4\n+ @vitest/coverage-v8 5.0.3\n+ eslint 10.12.0\n+ jscpd 5.4.2\n+ knip 6.43.0\n+ lefthook 2.1.16\n+ postgres 3.4.9\n+ tsx 4.23.15\n+ turbo 2.11.7\n+ typescript 5.9.3\n+ typescript-eslint 8.71.1\n+ vitest 5.0.3\n+ yaml 2.9.1\n\nDone in 4.3s\n\n$ (cd /tmp/verify-task-base-Pvz5SV/tree/apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)\n[exit 1]\nFAIL\tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner [build failed]\nFAIL\n# github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner [github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner.test]\ninternal/runner/docker_inspect_id_test.go:19:9: res.ID undefined (type *InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:20:49: res.ID undefined (type *InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:35:12: res[0].ID undefined (type InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:35:35: res[1].ID undefined (type InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:36:62: res[0].ID undefined (type InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:36:73: res[1].ID undefined (type InspectResult has no field or method ID)\n\n$ (cd apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.005s",
+              "details": {
+                "tests": [
+                  {
+                    "file": "apps/bridge/internal/runner/docker_inspect_id_test.go",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "FAIL\tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner [build failed]\nFAIL\n# github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner [github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner.test]\ninternal/runner/docker_inspect_id_test.go:19:9: res.ID undefined (type *InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:20:49: res.ID undefined (type *InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:35:12: res[0].ID undefined (type InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:35:35: res[1].ID undefined (type InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:36:62: res[0].ID undefined (type InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:36:73: res[1].ID undefined (type InspectResult has no field or method ID)"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "ok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.005s"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)\n(cd apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)\n(cd apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)",
+              "output": "$ (cd apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.005s\n\n$ (cd apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.009s\n\n$ (cd apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.005s",
+              "details": {
+                "runs": 3,
+                "files": ["apps/bridge/internal/runner/docker_inspect_id_test.go"],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 10,
+                "moved": 0,
+                "productionFiles": [
+                  "apps/bridge/internal/runner/docker.go",
+                  "packages/bridge-client/src/types.ts"
+                ],
+                "excluded": {
+                  "apps/bridge/internal/runner/docker_inspect_id_test.go": "test code",
+                  "docs/components/bridge/api.md": "documentation or migration"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/bridge-client\npnpm exec biome check --no-errors-on-unmatched packages/bridge-client/src/types.ts\n(cd apps/bridge && go vet ./...)\n(cd apps/bridge && go test -race -count=1 ./...)",
+              "output": "…\n@squad/shared-types:build: > @squad/shared-types@0.1.0 build /home/seregatipich/wt/T06.5/packages/shared-types\n@squad/shared-types:build: > tsc -p tsconfig.build.json\n@squad/shared-types:build: \n@squad/shared-config:build: cache hit, replaying logs e37361210c8dacaa\n@squad/shared-config:build: \n@squad/shared-config:build: > @squad/shared-config@0.1.0 build /home/seregatipich/wt/merge-queue/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/bridge-client:typecheck: cache hit, replaying logs f05829ec5a331ccb\n@squad/bridge-client:typecheck: \n@squad/bridge-client:typecheck: > @squad/bridge-client@0.1.0 typecheck /home/seregatipich/wt/T07.2b/packages/bridge-client\n@squad/bridge-client:typecheck: > tsc -p tsconfig.json\n@squad/bridge-client:typecheck: \n\n Tasks:    3 successful, 3 total\nCached:    3 cached, 3 total\n  Time:    76ms >>> FULL TURBO\n\n\n$ pnpm exec biome check --no-errors-on-unmatched packages/bridge-client/src/types.ts\n[exit 0]\nChecked 1 file in 24ms. No fixes applied.\n\n$ (cd apps/bridge && go vet ./...)\n[exit 0]\n\n$ (cd apps/bridge && go test -race -count=1 ./...)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/cmd/panel-host-bridge\t2.891s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/auth\t1.046s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/fsx\t2.400s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/handlers\t1.638s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/metrics\t1.167s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/rpc\t1.037s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t1.964s\n?   \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest\t[no test files]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/sysd\t1.030s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate\t1.029s",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3886422b4ec4074dde9780479aa0bcdc39a59f58",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3886422b4ec4074dde9780479aa0bcdc39a59f58\n[exit 0]\nbase 3886422b4ec4 (3886422b4ec4074dde9780479aa0bcdc39a59f58), 1 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": ["packages/bridge-client/src/types.ts"]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/bridge && go test -count=1 -coverprofile=/tmp/verify-task-go-coverage-45gW49/cover.out ./internal/runner)",
+              "output": "$ (cd apps/bridge && go test -count=1 -coverprofile=/tmp/verify-task-go-coverage-45gW49/cover.out ./internal/runner)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.843s\tcoverage: 85.1% of statements",
+              "details": {
+                "files": ["apps/bridge/internal/runner/docker.go"],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3886422b4ec4074dde9780479aa0bcdc39a59f58..2b483de5c13ab055ca0bf48b9a69092fbdd1c59c",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3886422b4ec4074dde9780479aa0bcdc39a59f58..2b483de5c13ab055ca0bf48b9a69092fbdd1c59c\n[exit 0]\n\u001b[90m8:09AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m2 commits scanned.\u001b[0m\n\u001b[90m8:09AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~2780 bytes (2.78 KB) in 465ms\u001b[0m\n\u001b[90m8:09AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
