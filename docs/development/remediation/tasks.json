@@ -8452,7 +8452,10 @@
         "apps/web/src/app/(dashboard)/servers/[id]/*.test.tsx",
         "apps/web/src/lib/**",
         "apps/web/src/app/(dashboard)/banned-names/*.tsx",
-        "packages/shared-config/test/**"
+        "packages/shared-config/test/**",
+        "apps/web/src/lib/me-context.tsx",
+        "apps/web/src/lib/me-context.can-ban-nick.test.ts",
+        "apps/web/src/components/BanLengthField.test.tsx"
       ],
       "protected_exceptions": [
         "apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx",
@@ -8463,11 +8466,11 @@
         "apps/web/src/app/(dashboard)/servers/[id]/page.test.tsx"
       ],
       "diff_budget": {
-        "lines": 175,
-        "files": 11
+        "lines": 570,
+        "files": 14
       },
       "sources": ["#292"],
-      "status": "in_progress",
+      "status": "verifying",
       "attempts": 1,
       "sessions": 1,
       "evidence": {
@@ -8754,7 +8757,8 @@
         "review round 1: the web gates the rule buttons on the new keys; a PATCH that deactivates a rule or changes its pattern needs mod:unban; BanLengthField caps a custom length at 365 days without mod:ban_perm; budget 150/8",
         "orchestrator 2026-10-29: the existing web tests changed only their permission stubs and list mocks (can_delete) for the new gating, and gained cases; no assertion removed (git diff checked)",
         "review round 2: BanNickButton in the chat archive and the live-server chat gated on mod:ban_perm; budget 175/11",
-        "escalated 2026-10-29 after verify at 1c0e83fcc: ratchet (complexity, duplication, long files), diff coverage, scope"
+        "escalated 2026-10-29 after verify at 1c0e83fcc: ratchet (complexity, duplication, long files), diff coverage, scope",
+        "budget: review rounds 1-3 widened the task (web gating in four places, PATCH lift rule, conditional update, length cap) and round 4 refactored for the ratchet (shared lib, row component): 564 measured lines, 78 moved"
       ]
     },
     {
