@@ -8127,12 +8127,12 @@
         "files": 2
       },
       "sources": ["A-API-5d"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 1,
       "sessions": 2,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "5397c5633",
+        "ci_run": "40819530679",
         "verify": {
           "taskId": "T06.5",
           "base": "6d984f55a9f0e7937dbd985e4f063e005a5e7c38",
@@ -8623,12 +8623,12 @@
         "files": 14
       },
       "sources": ["#292"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 1,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "1e61c2777",
+        "ci_run": "40819530679",
         "verify": {
           "taskId": "T10.2",
           "base": "3ad23839ef07dbfea9a9e9ee5d9a4424e976f106",
@@ -12500,6 +12500,168 @@
       ]
     },
     {
+      "id": "Y5.2",
+      "title": "The audit-chain tests sort by audit_log.id, not by the id::text column (D-023)",
+      "stage": "Y",
+      "parent": "Y5",
+      "depends_on": [],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "packages/db/test/audit-append.test.ts",
+        "packages/db/test/schema-integrity.migration.test.ts"
+      ],
+      "protected_exceptions": [
+        "packages/db/test/audit-append.test.ts",
+        "packages/db/test/schema-integrity.migration.test.ts"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "in_review",
+      "attempts": 0,
+      "sessions": 2,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": {
+          "taskId": "Y5.2",
+          "base": "be703d7c0310d7f8d81263185c009f3286e6222c",
+          "head": "6a5f7beecbad9b762337198b06a56f167217fcb9",
+          "passed": true,
+          "durationMs": 11418,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "packages/db/test/audit-append.test.ts",
+                  "packages/db/test/schema-integrity.migration.test.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "packages/db/test/audit-append.test.ts",
+                  "packages/db/test/schema-integrity.migration.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 0,
+                "moved": 0,
+                "productionFiles": [],
+                "excluded": {
+                  "packages/db/test/audit-append.test.ts": "test code",
+                  "packages/db/test/schema-integrity.migration.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/db\npnpm exec biome check --no-errors-on-unmatched packages/db/test/audit-append.test.ts packages/db/test/schema-integrity.migration.test.ts",
+              "output": "$ pnpm turbo run typecheck --filter=@squad/db\n[exit 0]\n\n   • turbo 2.11.7\n   • Packages in scope: @squad/db\n   • Running typecheck in 1 package\n   • Remote caching disabled, using shared worktree cache\n\n@squad/shared-types:build: cache hit, replaying logs 8d77351d70872818\n@squad/shared-types:build: \n@squad/shared-types:build: > @squad/shared-types@0.1.0 build /home/seregatipich/wt/T06.5/packages/shared-types\n@squad/shared-types:build: > tsc -p tsconfig.build.json\n@squad/shared-types:build: \n@squad/shared-config:build: cache hit, replaying logs e37361210c8dacaa\n@squad/shared-config:build: \n@squad/shared-config:build: > @squad/shared-config@0.1.0 build /home/seregatipich/wt/merge-queue/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/db:typecheck: cache miss, executing eaee2baea42a17f7\n@squad/db:typecheck: \n@squad/db:typecheck: > @squad/db@0.1.0 typecheck /home/seregatipich/wt/D-023/packages/db\n@squad/db:typecheck: > tsc -p tsconfig.json\n@squad/db:typecheck: \n\n Tasks:    3 successful, 3 total\nCached:    2 cached, 3 total\n  Time:    8.695s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched packages/db/test/audit-append.test.ts packages/db/test/schema-integrity.migration.test.ts\n[exit 0]\nChecked 2 files in 32ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no measured source file or package.json changed"
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no production source file under src/ or apps/bridge changed"
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts be703d7c0310d7f8d81263185c009f3286e6222c..6a5f7beecbad9b762337198b06a56f167217fcb9",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts be703d7c0310d7f8d81263185c009f3286e6222c..6a5f7beecbad9b762337198b06a56f167217fcb9\n[exit 0]\n\u001b[90m6:05AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m2 commits scanned.\u001b[0m\n\u001b[90m6:05AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~1391 bytes (1.39 KB) in 426ms\u001b[0m\n\u001b[90m6:05AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 1,
+          "findings": ["review minors"]
+        },
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: fixes discovery D-023 (section 7.1); test-only, no runtime check"]
+    },
+    {
       "id": "Z0",
       "title": "Traceability: every finding closed by a done task; every baseline issue closed",
       "stage": "Z",
@@ -12835,9 +12997,9 @@
       "id": "D-019",
       "severity": "medium",
       "where": "patches/postgres@3.4.9.patch (postgres.js begin)",
-      "text": "begin() has the #1199 shape the T06.4 patch fixed for reserve(): if fn awaits bridge IO after its backend died, its later queries and commit/rollback reach c.execute after the pool may have reconnected c for another client (withConfigFileLock callers: license-cfg, server-install seed, server-restore); found by the T06.4 round-4 review 2026-10-29",
+      "text": "begin() has the #1199 shape the T06.4 patch fixed for reserve(): if fn awaits bridge IO after its backend died, its later queries and commit/rollback reach c.execute after the pool may have reconnected c for another client (withConfigFileLock callers: license-cfg, server-install seed, server-restore); found by the T06.4 round-4 review 2026-10-29 — closed: fixed by T06.5, ci 40819530679 green on be703d7c0",
       "date": "2026-10-29",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-020",
@@ -12860,6 +13022,14 @@
       "severity": "low",
       "where": "apps/api/test/player-role-assign.test.ts",
       "text": "assigned_by_name was null instead of 'Owner' in a gate 9 coverage run at load average about 33 (T10.2 executor, 2026-10-29); passes alone 17/17; load-dependent flake of the #211 family",
+      "date": "2026-10-29",
+      "status": "open"
+    },
+    {
+      "id": "D-023",
+      "severity": "medium",
+      "where": "packages/db/test/audit-append.test.ts",
+      "text": "'writes a system row the trigger hashes into the chain' read the second insert's row as the first (actor_ip, before, after, status, duration null; id 10) on master ci 40819530679 attempt 1 at be703d7c0, the first master run with the begin() dead-scope patch (T06.5); green on the job rerun (attempt 2) and 8 of 8 alone; root-cause investigation running",
       "date": "2026-10-29",
       "status": "open"
     }
