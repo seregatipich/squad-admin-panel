@@ -12,8 +12,9 @@ export type IngestorReactions = Pick<
 /**
  * Builds the `LogIngestor` of one tail. `prime` feeds a line that a previous process already
  * handled (the context window of a resumed container tail, see `tail.ts`): the parser rebuilds its
- * state from it while every callback is muted and its envelopes are discarded. The parser calls
- * its callbacks synchronously inside `ingest`, so muting for the duration of the call is enough.
+ * state from it while every callback is muted, the line-family canary counts nothing and its
+ * envelopes are discarded. The parser calls its callbacks synchronously inside `ingest`, so muting
+ * for the duration of the call is enough.
  *
  * @param diag receives `parser_error`, `parser.line_family` and `squad.log.fatal`.
  * @returns the ingestor and its priming entry point.
@@ -80,6 +81,7 @@ export function createPrimableIngestor(
     onChat: live(reactions.onChat),
     onCombat: live(reactions.onCombat),
     onVehicle: live(reactions.onVehicle),
+    isPriming: () => priming,
   });
   const prime = (line: string) => {
     priming = true;
