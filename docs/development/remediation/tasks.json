@@ -9140,6 +9140,199 @@
       "notes": ["D-020; first subtask of T07: the cursor of T07.2/T07.3 needs the same timestamp"]
     },
     {
+      "id": "T07.2",
+      "title": "container_logs_follow resumes from an optional since timestamp",
+      "stage": "C",
+      "parent": "T07",
+      "depends_on": ["T07.1"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/bridge/internal/handlers/**",
+        "apps/bridge/internal/runner/**",
+        "apps/bridge/internal/validate/**",
+        "packages/bridge-client/src/types.ts",
+        "docs/components/bridge/api.md",
+        "docs/components/api/flows.md"
+      ],
+      "protected_exceptions": [
+        "apps/bridge/internal/runner/docker_hardening_test.go",
+        "apps/bridge/internal/handlers/logframes_test.go",
+        "apps/bridge/internal/validate/docker_test.go"
+      ],
+      "diff_budget": {
+        "lines": 60,
+        "files": 4
+      },
+      "sources": ["A-WRK-3"],
+      "status": "in_review",
+      "attempts": 1,
+      "sessions": 1,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": {
+          "taskId": "T07.2",
+          "base": "be703d7c0310d7f8d81263185c009f3286e6222c",
+          "head": "76c5937c4f96d49670c84e231297f5bb89ddcff5",
+          "passed": true,
+          "durationMs": 46824,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/bridge/internal/handlers/**",
+                  "apps/bridge/internal/runner/**",
+                  "apps/bridge/internal/validate/**",
+                  "packages/bridge-client/src/types.ts",
+                  "docs/components/bridge/api.md",
+                  "docs/components/api/flows.md"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "apps/bridge/internal/runner/docker_hardening_test.go",
+                  "apps/bridge/internal/handlers/logframes_test.go",
+                  "apps/bridge/internal/validate/docker_test.go"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 60,
+                  "files": 4
+                },
+                "lines": 58,
+                "moved": 0,
+                "productionFiles": [
+                  "apps/bridge/internal/handlers/container.go",
+                  "apps/bridge/internal/runner/docker.go",
+                  "apps/bridge/internal/validate/docker.go",
+                  "packages/bridge-client/src/types.ts"
+                ],
+                "excluded": {
+                  "apps/bridge/internal/handlers/logframes_test.go": "test code",
+                  "apps/bridge/internal/runner/docker_hardening_test.go": "test code",
+                  "apps/bridge/internal/validate/docker_test.go": "test code",
+                  "docs/components/api/flows.md": "documentation or migration",
+                  "docs/components/bridge/api.md": "documentation or migration"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/bridge-client\npnpm exec biome check --no-errors-on-unmatched packages/bridge-client/src/types.ts\n(cd apps/bridge && go vet ./...)\n(cd apps/bridge && go test -race -count=1 ./...)",
+              "output": "…red-types:build: \n@squad/shared-types:build: > @squad/shared-types@0.1.0 build /home/seregatipich/wt/T06.5/packages/shared-types\n@squad/shared-types:build: > tsc -p tsconfig.build.json\n@squad/shared-types:build: \n@squad/shared-config:build: cache hit, replaying logs e37361210c8dacaa\n@squad/shared-config:build: \n@squad/shared-config:build: > @squad/shared-config@0.1.0 build /home/seregatipich/wt/merge-queue/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/bridge-client:typecheck: cache miss, executing ce1f047db0acdbb2\n@squad/bridge-client:typecheck: \n@squad/bridge-client:typecheck: > @squad/bridge-client@0.1.0 typecheck /home/seregatipich/wt/T07.2/packages/bridge-client\n@squad/bridge-client:typecheck: > tsc -p tsconfig.json\n@squad/bridge-client:typecheck: \n\n Tasks:    3 successful, 3 total\nCached:    2 cached, 3 total\n  Time:    4.735s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched packages/bridge-client/src/types.ts\n[exit 0]\nChecked 1 file in 12ms. No fixes applied.\n\n$ (cd apps/bridge && go vet ./...)\n[exit 0]\n\n$ (cd apps/bridge && go test -race -count=1 ./...)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/cmd/panel-host-bridge\t2.957s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/auth\t1.078s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/fsx\t2.528s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/handlers\t1.684s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/metrics\t1.201s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/rpc\t1.047s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t1.978s\n?   \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest\t[no test files]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/sysd\t1.142s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate\t1.034s",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed be703d7c0310d7f8d81263185c009f3286e6222c",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed be703d7c0310d7f8d81263185c009f3286e6222c\n[exit 0]\nbase be703d7c0310 (be703d7c0310d7f8d81263185c009f3286e6222c), 1 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": ["packages/bridge-client/src/types.ts"]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/bridge && go test -count=1 -coverprofile=/tmp/verify-task-go-coverage-xOGXJd/cover.out ./internal/handlers ./internal/runner ./internal/validate)",
+              "output": "$ (cd apps/bridge && go test -count=1 -coverprofile=/tmp/verify-task-go-coverage-xOGXJd/cover.out ./internal/handlers ./internal/runner ./internal/validate)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/handlers\t0.488s\tcoverage: 77.0% of statements\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.847s\tcoverage: 85.1% of statements\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate\t0.017s\tcoverage: 94.6% of statements",
+              "details": {
+                "files": [
+                  "apps/bridge/internal/handlers/container.go",
+                  "apps/bridge/internal/runner/docker.go",
+                  "apps/bridge/internal/validate/docker.go"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts be703d7c0310d7f8d81263185c009f3286e6222c..76c5937c4f96d49670c84e231297f5bb89ddcff5",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts be703d7c0310d7f8d81263185c009f3286e6222c..76c5937c4f96d49670c84e231297f5bb89ddcff5\n[exit 0]\n\u001b[90m6:12AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m3 commits scanned.\u001b[0m\n\u001b[90m6:12AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~8744 bytes (8.74 KB) in 500ms\u001b[0m\n\u001b[90m6:12AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "bridge change: install on the stand by hand after merge (backup the binary first); old bridges ignore since (lenient decode)",
+        "budget: handler, runner, validation and the TS type: four production files",
+        "the existing TestLogsFollowAlwaysBoundsBackfill call gains the new since argument; assertions unchanged"
+      ]
+    },
+    {
       "id": "T08",
       "title": "Bridge runs only root-owned scripts",
       "stage": "C",
@@ -12523,12 +12716,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 2,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "d572bdd92",
+        "ci_run": "40827366272",
         "verify": {
           "taskId": "Y5.2",
           "base": "be703d7c0310d7f8d81263185c009f3286e6222c",
@@ -13029,9 +13222,9 @@
       "id": "D-023",
       "severity": "medium",
       "where": "packages/db/test/audit-append.test.ts",
-      "text": "'writes a system row the trigger hashes into the chain' read the second insert's row as the first (actor_ip, before, after, status, duration null; id 10) on master ci 40819530679 attempt 1 at be703d7c0, the first master run with the begin() dead-scope patch (T06.5); green on the job rerun (attempt 2) and 8 of 8 alone; root-cause investigation running",
+      "text": "'writes a system row the trigger hashes into the chain' read the second insert's row as the first (actor_ip, before, after, status, duration null; id 10) on master ci 40819530679 attempt 1 at be703d7c0, the first master run with the begin() dead-scope patch (T06.5); green on the job rerun (attempt 2) and 8 of 8 alone; root-cause investigation running — closed: root cause was the test itself (ORDER BY id resolved to the id::text output column, so 10 sorted before 9); fixed by Y5.2, ci 40827366272 green on 66230d9f5",
       "date": "2026-10-29",
-      "status": "open"
+      "status": "closed"
     }
   ]
 }
