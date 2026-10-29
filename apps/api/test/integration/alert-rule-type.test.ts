@@ -20,7 +20,7 @@ afterAll(async () => {
 // The alert_rules CHECK lists the four types; the API's own enum must refuse every other type
 // first, so a create with one is a 400, never the 500 of a CHECK violation.
 describeIfDb('alert rule type', () => {
-  it.each(['role_expiry', 'bogus'])(
+  it.each(['role_expiring', 'bogus'])(
     'refuses to create a rule of type %s with 400',
     async (type) => {
       const post = await h.app.inject({
