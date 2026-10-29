@@ -7826,9 +7826,10 @@
         "packages/db/test/admins-cfg-lock.test.ts",
         "apps/api/test/server-config-reload.test.ts",
         "apps/api/src/routes/server-configs.ts",
-        "apps/web/src/app/(dashboard)/servers/[id]/configs/config-model.ts"
+        "apps/web/src/app/(dashboard)/servers/[id]/configs/config-model.ts",
+        "apps/workers/test/rcon/journal-ratchet.test.ts"
       ],
-      "protected_exceptions": [],
+      "protected_exceptions": ["apps/workers/test/rcon/journal-ratchet.test.ts"],
       "diff_budget": {
         "lines": 560,
         "files": 8
@@ -8098,7 +8099,8 @@
         "review round 4: D-018 (queued reserve hangs) folded in, since T06.4 first exposes writeVersion to it; minor fixes listed in the brief; budget 170/4",
         "budget: patches/postgres@3.4.9.patch repeats every driver change in the src, cjs/src and cf/src copies with diff context (318 lines for about 30 driver lines per copy); TypeScript is about 150 lines; the counted total is recorded honestly instead of excluding vendored patches from gate 6",
         "orchestrator round 5: ratchet and coverage fixes (readDiskOrNull, reload.ts moved out, admins-cfg lock key test) and the round-4 review minors",
-        "budget: moving reloadServerConfig into reload.ts counts 72 moved lines; 548 measured"
+        "budget: moving reloadServerConfig into reload.ts counts 72 moved lines; 548 measured",
+        "pre-push of the merge 2026-10-29: the RCON journal ratchet pinned write.ts; reloadServerConfig moved to reload.ts, so the pinned path changes (no assertion weakened)"
       ]
     },
     {
@@ -12689,6 +12691,14 @@
       "severity": "high",
       "where": "apps/workers/src/log-ingest/tail.ts",
       "text": "container servers produced no log-derived events: the bridge follows docker logs --timestamps, every line starts with Docker's RFC 3339 timestamp, and parseLine is anchored at '['; a real privet line parses to null with the prefix and to LogSquadOnlineServices without it; privet has 0 match, player or combat events in the stand DB (verified 2026-10-29)",
+      "date": "2026-10-29",
+      "status": "open"
+    },
+    {
+      "id": "D-021",
+      "severity": "low",
+      "where": "apps/workers/test/scheduler/deps-persistence.integration.test.ts",
+      "text": "'skips a due task during a depot update, records it, and runs it after the update' recorded an extra 'failed' run under the pre-push parallel load (push of 42496958b, 2026-10-29) and passes alone on that head and on origin/dev 3d94c406a, twice each; load-dependent flake of the #211 family",
       "date": "2026-10-29",
       "status": "open"
     }
