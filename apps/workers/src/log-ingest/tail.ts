@@ -39,8 +39,7 @@ const CURSOR_MAX_AHEAD_MS = 60_000;
  * every new line into context until the clock caught up, so it is refused like an unreadable one.
  */
 export function isResumableCursor(cursor: string, nowMs: number = Date.now()): boolean {
-  const seconds = padDockerTimestamp(cursor).split('.')[0] ?? '';
-  const at = Date.parse(`${seconds}Z`);
+  const at = Date.parse(padDockerTimestamp(cursor).replace(/\.\d+Z$/, 'Z'));
   return Number.isFinite(at) && at <= nowMs + CURSOR_MAX_AHEAD_MS;
 }
 
