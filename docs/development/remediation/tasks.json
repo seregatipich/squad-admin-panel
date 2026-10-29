@@ -1911,12 +1911,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "merged",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
         "merge_sha": "35d161e64",
-        "ci_run": null,
+        "ci_run": "40790150984",
         "verify": {
           "taskId": "H09.7",
           "base": "96c3e8ee8c2878af967632416d780dacddea8a14",
@@ -2224,12 +2224,12 @@
         "files": 6
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 1,
       "sessions": 3,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "dbda3d7c2",
+        "ci_run": "40790150984",
         "verify": {
           "taskId": "H09.9",
           "base": "abce826407eccd204d6606f62a3248cb955b6eef",
@@ -2403,12 +2403,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "8f4d9b53d",
+        "ci_run": "40790150984",
         "verify": {
           "taskId": "H09.10",
           "base": "abce826407eccd204d6606f62a3248cb955b6eef",
@@ -7903,12 +7903,12 @@
         "files": 7
       },
       "sources": ["#292"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 3,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "005326042",
+        "ci_run": "40790150984",
         "verify": {
           "taskId": "T10.1",
           "base": "abce826407eccd204d6606f62a3248cb955b6eef",
@@ -11853,9 +11853,9 @@
       "id": "D-013",
       "severity": "medium",
       "where": "scripts/remediation/gates/diff-coverage.ts",
-      "text": "gate 9 runs `vitest related` with coverage; for a change in a core API module the related set is the whole API suite (228 files, ~6 min) and with four --coverage.include files Vitest exits 0 but writes no coverage-final.json (the same flags on a small set write it; one include on the full set wrote it), so the gate reports \"vitest exited 0 without a coverage report\" (T10.1). Suspected: the coverage report step running out of memory silently — root cause found by H09.7: not scale; two verify runs on the same worktree shared pg-verify-<dir>, the first run's cleanup removed the database while the second started, and Vitest exited 0 without running (an await in global setup never settled)",
+      "text": "gate 9 runs `vitest related` with coverage; for a change in a core API module the related set is the whole API suite (228 files, ~6 min) and with four --coverage.include files Vitest exits 0 but writes no coverage-final.json (the same flags on a small set write it; one include on the full set wrote it), so the gate reports \"vitest exited 0 without a coverage report\" (T10.1). Suspected: the coverage report step running out of memory silently — root cause found by H09.7: not scale; two verify runs on the same worktree shared pg-verify-<dir>, the first run's cleanup removed the database while the second started, and Vitest exited 0 without running (an await in global setup never settled) — closed: fixed by H09.7, ci 40790150984 green on 3ad23839e",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-014",
@@ -11869,25 +11869,25 @@
       "id": "D-015",
       "severity": "medium",
       "where": "scripts/remediation/gates/fail-before-pass-after.ts, scripts/remediation/gates/flake.ts",
-      "text": "gates 4 and 5 trust Vitest exit 0; a run that ends without a Test Files summary (database removed mid-run) counts as passes-after or not-flaky (H09.7 finding)",
+      "text": "gates 4 and 5 trust Vitest exit 0; a run that ends without a Test Files summary (database removed mid-run) counts as passes-after or not-flaky (H09.7 finding) — closed: fixed by H09.9, ci 40790150984 green on 3ad23839e",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-016",
       "severity": "medium",
       "where": "scripts/remediation/verify-task.ts, scripts/throwaway-test-db.sh",
-      "text": "verify-task names its throwaway pair pg-verify-<worktree dir>, so two verify runs on one worktree share a database and one run's cleanup removes the other's; containers should be unique per run and removed by the run that made them",
+      "text": "verify-task names its throwaway pair pg-verify-<worktree dir>, so two verify runs on one worktree share a database and one run's cleanup removes the other's; containers should be unique per run and removed by the run that made them — closed: fixed by H09.9, ci 40790150984 green on 3ad23839e",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-017",
       "severity": "high",
       "where": "scripts/remediation/gates/context.ts",
-      "text": "fileAt used git show <sha>:<path>, which exits 0 with empty output for a missing path containing brackets, so gate 2 took a new test file under app/(dashboard)/servers/[id]/ as an existing protected one (T10.1 verify 2026-10-28)",
+      "text": "fileAt used git show <sha>:<path>, which exits 0 with empty output for a missing path containing brackets, so gate 2 took a new test file under app/(dashboard)/servers/[id]/ as an existing protected one (T10.1 verify 2026-10-28) — closed: fixed by H09.10, ci 40790150984 green on 3ad23839e",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     }
   ]
 }
