@@ -144,7 +144,7 @@ describeIfDbAndRedis('ban-sync failure bookkeeping against Postgres and Redis', 
       const noKind = await createRule({});
       const otherType = await createRule(
         { eventKind: 'bansync.failed' },
-        { type: 'role_expiring' },
+        { type: 'server_crashed' },
       );
 
       await raiseBanSyncFailureAlert(db, { id: 'src-2', name: 'X' }, 'boom', 3);
