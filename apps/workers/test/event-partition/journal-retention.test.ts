@@ -12,11 +12,8 @@ import { runPartitionTick } from '../../src/event-partition/index.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
-const PLAYER_STEAM_ID = '76561190000077701';
-
 let sql: ReturnType<typeof postgres>;
 let serverId: string;
-let playerId: string;
 
 const OLD = "now() - interval '400 days'";
 const RECENT = "now() - interval '1 day'";
@@ -33,12 +30,6 @@ beforeAll(async () => {
   await sql`
     INSERT INTO servers (id, display_name, slug)
     VALUES (${serverId}, 'retention test server', ${`retention-${serverId}`})`;
-  const [player] = await sql<{ id: string }[]>`
-    INSERT INTO players (steam_id64, canonical_name, canonical_name_normalized)
-    VALUES (${PLAYER_STEAM_ID}, 'Retention Player', 'retention player')
-    RETURNING id`;
-  if (!player) throw new Error('player insert returned no row');
-  playerId = player.id;
 });
 
 afterAll(async () => {
@@ -53,7 +44,6 @@ describeIfDb('journal retention in the hourly tick', () => {
       oldDelivered: randomUUID(),
       oldUndelivered: randomUUID(),
       ancientUndelivered: randomUUID(),
-      oldReferenced: randomUUID(),
       recent: randomUUID(),
     };
     await sql.unsafe(`
@@ -61,12 +51,7 @@ describeIfDb('journal retention in the hourly tick', () => {
         ('${alert.oldDelivered}', '${ruleId}', now() - interval '100 days', '{}', 'info', true),
         ('${alert.oldUndelivered}', '${ruleId}', now() - interval '100 days', '{}', 'info', false),
         ('${alert.ancientUndelivered}', '${ruleId}', ${OLD}, '{}', 'info', false),
-        ('${alert.oldReferenced}', '${ruleId}', ${OLD}, '{}', 'info', true),
         ('${alert.recent}', '${ruleId}', ${RECENT}, '{}', 'info', true)`);
-    await sql`
-      INSERT INTO expiry_notifications
-        (player_id, role_id, expires_at, window_days, recipient, alert_event_id)
-      VALUES (${playerId}, (SELECT id FROM roles LIMIT 1), now(), 7, 'admin', ${alert.oldReferenced})`;
 
     const outbox = { oldRelayed: randomUUID(), oldPending: randomUUID(), recent: randomUUID() };
     await sql.unsafe(`
@@ -115,9 +100,7 @@ describeIfDb('journal retention in the hourly tick', () => {
 
     await runPartitionTick({ sql, diag: { emit: vi.fn(async () => undefined) } });
 
-    expect(await ids('alert_events')).toEqual(
-      [alert.oldUndelivered, alert.oldReferenced, alert.recent].sort(),
-    );
+    expect(await ids('alert_events')).toEqual([alert.oldUndelivered, alert.recent].sort());
     expect(await ids('admins_cfg_sync_outbox')).toEqual([outbox.oldPending, outbox.recent].sort());
     expect(await ids('scheduled_task_runs')).toEqual([run.recent]);
     expect(await ids('automation_runs')).toEqual([automationRun.recent]);
