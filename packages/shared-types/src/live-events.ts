@@ -179,6 +179,10 @@ export type LiveEvent =
         victim_player_id: string | null;
         weapon: string | null;
         damage: number | null;
+        /** Kit of the attacker: a role id (`RU_Medic_01`), a soldier pawn class when the role is not certain, or `null`. */
+        attacker_kit?: string | null;
+        /** Kit of the victim, as `attacker_kit`. */
+        victim_kit?: string | null;
         is_teamkill: boolean;
         is_suicide: boolean;
         occurred_at: string;

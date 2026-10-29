@@ -31,6 +31,7 @@ import {
 } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
 import { useLiveSubscription } from '@/lib/use-live-bus';
+import { KitBadge } from '../../combat-log/KitBadge';
 import {
   buildMatchCombatLogHref,
   buildMatchDetailHref,
@@ -524,10 +525,12 @@ export function MatchTimeline({
                     {event.is_teamkill ? 'Тимкилл' : timelineEventLabel(event.event_type)}
                   </Badge>
                   <TimelinePlayer player={event.attacker} />
+                  <KitBadge kit={event.attacker_kit} />
                   <span aria-hidden="true" className="text-ink-3">
                     →
                   </span>
                   <TimelinePlayer player={event.victim} />
+                  <KitBadge kit={event.victim_kit} />
                 </div>
                 {event.weapon || event.attacker_vehicle || event.victim_vehicle ? (
                   <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-ink-3">
