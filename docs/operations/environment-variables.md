@@ -67,7 +67,7 @@ Compose reads `.env` (`.env.stand` plus `.release.env` on the stand host) to int
 | `RCON_COMMAND_JOURNAL_RETENTION_DAYS` | no | `90` | worker-event-partition | Days of `rcon_command_journal` kept; older daily partitions are dropped (1–36500). | no |
 | `SCHEDULED_TASK_RUNS_RETENTION_DAYS` | no | `90` | worker-event-partition | Age after which a `scheduled_task_runs` row is deleted (1–36500); at most the newest 1 000 per task are kept regardless. | no |
 | `SCHEDULER_RUN_RETENTION_DAYS` | no | `30` | worker-scheduler | Age after which the scheduler's own hourly sweep deletes `scheduled_task_runs` rows (1–36500). The shorter of this and `SCHEDULED_TASK_RUNS_RETENTION_DAYS` is the effective window. | no |
-| `ALERT_EVENTS_DELIVERED_RETENTION_DAYS` / `ALERT_EVENTS_RETENTION_DAYS` | no | `90` / `365` | worker-event-partition | Age after which a delivered `alert_events` row, and any `alert_events` row, is deleted (1–36500). A row an `expiry_notifications` row points at is kept. | no |
+| `ALERT_EVENTS_DELIVERED_RETENTION_DAYS` / `ALERT_EVENTS_RETENTION_DAYS` | no | `90` / `365` | worker-event-partition | Age after which a delivered `alert_events` row, and any `alert_events` row, is deleted (1–36500). | no |
 | `ADMINS_CFG_SYNC_OUTBOX_RETENTION_DAYS` | no | `30` | worker-event-partition | Days after relay that an `admins_cfg_sync_outbox` row is deleted (1–36500); rows never relayed are kept. | no |
 | `AUTOMATION_RUNS_RETENTION_DAYS` | no | `90` | worker-event-partition | Age after which an `automation_runs` row is deleted (1–36500). | no |
 | `MEDIA_UPLOAD_TOKENS_RETENTION_DAYS` | no | `7` | worker-event-partition | Days after expiry or use that a `media_upload_tokens` row is deleted (1–36500); a token a stored media file points at is kept. | no |

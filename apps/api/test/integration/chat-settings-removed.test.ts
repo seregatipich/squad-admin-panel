@@ -1,4 +1,5 @@
 import { serverCredentials, serverSettings, servers } from '@squad/db/schema';
+import { eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
@@ -54,7 +55,7 @@ describeIfDb('server settings without chat commands', () => {
       method: 'PUT',
       url: `/api/v1/servers/${serverId}/settings`,
       headers: { cookie, 'content-type': 'application/json' },
-      payload: { max_players: 70, chat_commands_enabled: false, rules_text: 'x' },
+      payload: { max_players: 70 },
     });
     expect(put.statusCode).toBe(200);
     const putBody = put.json() as Record<string, unknown>;
@@ -72,19 +73,39 @@ describeIfDb('server settings without chat commands', () => {
     expect(settings).not.toHaveProperty('rules_text');
   });
 
-  // An old web bundle still sends only the two retired keys; an update with nothing left to set
-  // used to reach `.set({})` and answer 500.
+  // Migration 0182 dropped the columns, so the strict PUT schema refuses the retired keys.
   it.each([
-    ['only the retired chat keys', { chat_commands_enabled: true, rules_text: null }],
-    ['an empty body', {}],
-  ])('PUT settings with %s answers 200 and changes nothing', async (_label, payload) => {
+    ['chat_commands_enabled', { chat_commands_enabled: true }],
+    ['rules_text', { max_players: 70, rules_text: null }],
+  ])(
+    'PUT settings with the retired %s key answers 400 and changes nothing',
+    async (_key, payload) => {
+      const serverId = await seedServer(`chat-settings-refused-${uuidv7()}`);
+      const cookie = await loginAsOwner(h);
+      const put = await h.app.inject({
+        method: 'PUT',
+        url: `/api/v1/servers/${serverId}/settings`,
+        headers: { cookie, 'content-type': 'application/json' },
+        payload,
+      });
+      expect(put.statusCode).toBe(400);
+      const [row] = await h.db
+        .select({ maxPlayers: serverSettings.maxPlayers })
+        .from(serverSettings)
+        .where(eq(serverSettings.serverId, serverId));
+      expect(row?.maxPlayers).toBe(80);
+    },
+  );
+
+  // An update with nothing to set used to reach `.set({})` and answer 500.
+  it('PUT settings with an empty body answers 200 and changes nothing', async () => {
     const serverId = await seedServer(`chat-settings-noop-${uuidv7()}`);
     const cookie = await loginAsOwner(h);
     const put = await h.app.inject({
       method: 'PUT',
       url: `/api/v1/servers/${serverId}/settings`,
       headers: { cookie, 'content-type': 'application/json' },
-      payload,
+      payload: {},
     });
     expect(put.statusCode).toBe(200);
     expect((put.json() as { max_players: number }).max_players).toBe(80);

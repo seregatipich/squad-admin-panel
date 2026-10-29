@@ -140,15 +140,11 @@ ALTER TABLE servers VALIDATE CONSTRAINT servers_deleted_not_live_chk;
 
 **`0181_empty_expiry_notifications`** (T05.0) runs `DELETE FROM expiry_notifications;`. The table is retired (0176) and its foreign key to `alert_events` is `ON DELETE NO ACTION`, so a leftover row would block the journal prune of that alert event once worker-event-partition stops filtering on it, which this release does. T05.1 drops the table in a later release. The previous release only filters the prune on the table, so a rollback runs against the emptied table unchanged.
 
+**`0182_drop_retired_feature_schema`** (T05.1, push 2 of 0175-0177) drops the `clan_guard_settings`, `role_expiry_settings`, `expiry_notifications`, `chat_command_invocations`, `player_reports`, `report_evidence` and `reporter_stats` tables and the `clans.is_tag_protected`, `moderation_actions.report_id` (with `moderation_actions_report_idx`), `server_settings.chat_commands_enabled`, `server_settings.rules_text` and `roles.can_handle_reports` columns, deletes the `player_report` rows of `discord_webhooks` and `discord_message_templates`, and narrows both Discord `event_type` CHECKs to the remaining types. The previous release reads none of them. A rollback past 0182 cannot get the data back from the migration: recreate the tables from the 0180 schema and restore them from the stand dump taken before the merge (command in `docs/development/remediation/progress.md`, 2026-10-29).
+
 ## Schema scheduled for removal
 
 `processed_events` (table and `processed_events_processed_at_idx`): nothing writes or prunes it any more; it stays because the previous release still reads and prunes it. Drop it in the release after next.
-
-`clans.is_tag_protected` and `clan_guard_settings`: out of the Drizzle schema since `0175_retire_clan_tag_protection`; the remediation programme's push-2 migration (T05) drops them.
-
-`role_expiry_settings` and `expiry_notifications`: out of the Drizzle schema since `0176_retire_role_expiry_reminders`; the remediation programme's push-2 migration (T05) drops them.
-
-`player_reports`, `report_evidence`, `reporter_stats`, `chat_command_invocations`, `moderation_actions.report_id`, `server_settings.chat_commands_enabled`, `server_settings.rules_text` and `roles.can_handle_reports`: out of the Drizzle schema since `0177_retire_reports_and_chat_commands`; the remediation programme's push-2 migration (T05) drops them.
 
 ## Applying migrations manually
 
