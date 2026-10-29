@@ -1,15 +1,15 @@
 diff --git a/cf/src/connection.js b/cf/src/connection.js
-index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..0a80dbc0db1a48e561296eb21f56accdfd9ec363 100644
+index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..79d37ef72f45c7d69f3d7125ed86fb99de3294ab 100644
 --- a/cf/src/connection.js
 +++ b/cf/src/connection.js
 @@ -159,6 +159,13 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      if (terminated)
        return queryError(q, Errors.connection('CONNECTION_DESTROYED', options))
  
-+    // begin() keeps calling execute() on its closed connection (its rollback
-+    // after the scope fails); writing to the null socket threw an uncaught
-+    // TypeError from a timer. On ECONNRESET 'error' destroys the socket a phase
-+    // before 'close' nulls it. Returning true leaves the connection's queue alone.
++    // A reserved or begin() connection whose socket is gone must not be
++    // written to: a write to the null socket threw an uncaught TypeError from a
++    // timer. On ECONNRESET 'error' destroys the socket a phase before 'close'
++    // marks the handle dead. Returning true leaves the connection's queue alone.
 +    if (!socket || socket.destroyed)
 +      return (queryError(q, Errors.connection('CONNECTION_CLOSED', options, socket)), true)
 +
@@ -83,7 +83,7 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..0a80dbc0db1a48e561296eb21f56accd
    }
  
 diff --git a/cf/src/index.js b/cf/src/index.js
-index ffbe7aef075d6037c540cbd5e8f7e298d4345cc3..5384f95712208763817d2d57447ca6ceb875359d 100644
+index ffbe7aef075d6037c540cbd5e8f7e298d4345cc3..44be103c2c91837a50d88190c7decb25f81d4b06 100644
 --- a/cf/src/index.js
 +++ b/cf/src/index.js
 @@ -206,19 +206,32 @@ function Postgres(a, b) {
@@ -135,7 +135,44 @@ index ffbe7aef075d6037c540cbd5e8f7e298d4345cc3..5384f95712208763817d2d57447ca6ce
      }
    }
  
-@@ -424,7 +439,10 @@ function Postgres(a, b) {
+@@ -238,12 +253,20 @@ function Postgres(a, b) {
+     let savepoints = 0
+       , connection
+       , prepare = null
++      , dead = null
+ 
+     try {
+       await sql.unsafe('begin ' + options.replace(/[^a-z ]/ig, ''), [], { onexecute }).execute()
+       return await Promise.race([
+         scope(connection, fn),
+-        new Promise((_, reject) => connection.onclose = reject)
++        // onclose() hands a dead connection back to the pool, which reconnects
++        // it for other clients, so the scope must never use it again.
++        new Promise((_, reject) => connection.onclose = e => {
++          dead = e
++          while (queries.length)
++            queries.shift().reject(e)
++          reject(e)
++        })
+       ])
+     } catch (error) {
+       throw error
+@@ -291,9 +314,11 @@ function Postgres(a, b) {
+ 
+       function handler(q) {
+         q.catch(e => uncaughtError || (uncaughtError = e))
+-        c.queue === full
+-          ? queries.push(q)
+-          : c.execute(q) || move(c, full)
++        dead
++          ? q.reject(dead)
++          : c.queue === full
++            ? queries.push(q)
++            : c.execute(q) || move(c, full)
+       }
+     }
+ 
+@@ -424,7 +449,10 @@ function Postgres(a, b) {
      c.reserved = null
      c.onclose && (c.onclose(e), c.onclose = null)
      options.onclose && options.onclose(c.id)
@@ -160,17 +197,17 @@ index c4ef97164f057db99dce1b9af3401dbb1af37e31..8fba891b879e8f5c7fdb03ea05907536
        const out = xs[index++]
  
 diff --git a/cjs/src/connection.js b/cjs/src/connection.js
-index 07f6716702ac888215c86ad6e0071aaf55ae519c..3801bdfa58fc97cf93280038cfa6dcc8926f5f7a 100644
+index 07f6716702ac888215c86ad6e0071aaf55ae519c..b56207deb84814b00b6a25544b81a4426070a14e 100644
 --- a/cjs/src/connection.js
 +++ b/cjs/src/connection.js
 @@ -157,6 +157,13 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      if (terminated)
        return queryError(q, Errors.connection('CONNECTION_DESTROYED', options))
  
-+    // begin() keeps calling execute() on its closed connection (its rollback
-+    // after the scope fails); writing to the null socket threw an uncaught
-+    // TypeError from a timer. On ECONNRESET 'error' destroys the socket a phase
-+    // before 'close' nulls it. Returning true leaves the connection's queue alone.
++    // A reserved or begin() connection whose socket is gone must not be
++    // written to: a write to the null socket threw an uncaught TypeError from a
++    // timer. On ECONNRESET 'error' destroys the socket a phase before 'close'
++    // marks the handle dead. Returning true leaves the connection's queue alone.
 +    if (!socket || socket.destroyed)
 +      return (queryError(q, Errors.connection('CONNECTION_CLOSED', options, socket)), true)
 +
@@ -244,7 +281,7 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..3801bdfa58fc97cf93280038cfa6dcc8
    }
  
 diff --git a/cjs/src/index.js b/cjs/src/index.js
-index f09c61c7e998f411560b95c9a8e1ed6a97972c11..eaf42091d55a18305fddfd53b7c3abe54defaee1 100644
+index f09c61c7e998f411560b95c9a8e1ed6a97972c11..27fccfa23139a6319c41b5841f95a1eb8bd53b43 100644
 --- a/cjs/src/index.js
 +++ b/cjs/src/index.js
 @@ -205,19 +205,32 @@ function Postgres(a, b) {
@@ -296,7 +333,44 @@ index f09c61c7e998f411560b95c9a8e1ed6a97972c11..eaf42091d55a18305fddfd53b7c3abe5
      }
    }
  
-@@ -423,7 +438,10 @@ function Postgres(a, b) {
+@@ -237,12 +252,20 @@ function Postgres(a, b) {
+     let savepoints = 0
+       , connection
+       , prepare = null
++      , dead = null
+ 
+     try {
+       await sql.unsafe('begin ' + options.replace(/[^a-z ]/ig, ''), [], { onexecute }).execute()
+       return await Promise.race([
+         scope(connection, fn),
+-        new Promise((_, reject) => connection.onclose = reject)
++        // onclose() hands a dead connection back to the pool, which reconnects
++        // it for other clients, so the scope must never use it again.
++        new Promise((_, reject) => connection.onclose = e => {
++          dead = e
++          while (queries.length)
++            queries.shift().reject(e)
++          reject(e)
++        })
+       ])
+     } catch (error) {
+       throw error
+@@ -290,9 +313,11 @@ function Postgres(a, b) {
+ 
+       function handler(q) {
+         q.catch(e => uncaughtError || (uncaughtError = e))
+-        c.queue === full
+-          ? queries.push(q)
+-          : c.execute(q) || move(c, full)
++        dead
++          ? q.reject(dead)
++          : c.queue === full
++            ? queries.push(q)
++            : c.execute(q) || move(c, full)
+       }
+     }
+ 
+@@ -423,7 +448,10 @@ function Postgres(a, b) {
      c.reserved = null
      c.onclose && (c.onclose(e), c.onclose = null)
      options.onclose && options.onclose(c.id)
@@ -321,17 +395,17 @@ index 8438f5da92cf7637d98a33491d75c75b1c817c25..c444310ff87b0ac81fd19cd3170a0ba6
        const out = xs[index++]
  
 diff --git a/src/connection.js b/src/connection.js
-index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..382942e093f1b8598dc9a934b5e3a11ecc1546a9 100644
+index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..5277a83288b474c75c534ee8969738db7a9b2102 100644
 --- a/src/connection.js
 +++ b/src/connection.js
 @@ -157,6 +157,13 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      if (terminated)
        return queryError(q, Errors.connection('CONNECTION_DESTROYED', options))
  
-+    // begin() keeps calling execute() on its closed connection (its rollback
-+    // after the scope fails); writing to the null socket threw an uncaught
-+    // TypeError from a timer. On ECONNRESET 'error' destroys the socket a phase
-+    // before 'close' nulls it. Returning true leaves the connection's queue alone.
++    // A reserved or begin() connection whose socket is gone must not be
++    // written to: a write to the null socket threw an uncaught TypeError from a
++    // timer. On ECONNRESET 'error' destroys the socket a phase before 'close'
++    // marks the handle dead. Returning true leaves the connection's queue alone.
 +    if (!socket || socket.destroyed)
 +      return (queryError(q, Errors.connection('CONNECTION_CLOSED', options, socket)), true)
 +
@@ -405,7 +479,7 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..382942e093f1b8598dc9a934b5e3a11e
    }
  
 diff --git a/src/index.js b/src/index.js
-index c7fba3dace20173f4cb13f3f138bb6d213b43683..1ea70847e6bab3e830a57dd4f08d2a2f793433c3 100644
+index c7fba3dace20173f4cb13f3f138bb6d213b43683..0731726c93e904f762449b8363d87fdb9b2b8266 100644
 --- a/src/index.js
 +++ b/src/index.js
 @@ -205,19 +205,32 @@ function Postgres(a, b) {
@@ -457,7 +531,44 @@ index c7fba3dace20173f4cb13f3f138bb6d213b43683..1ea70847e6bab3e830a57dd4f08d2a2f
      }
    }
  
-@@ -423,7 +438,10 @@ function Postgres(a, b) {
+@@ -237,12 +252,20 @@ function Postgres(a, b) {
+     let savepoints = 0
+       , connection
+       , prepare = null
++      , dead = null
+ 
+     try {
+       await sql.unsafe('begin ' + options.replace(/[^a-z ]/ig, ''), [], { onexecute }).execute()
+       return await Promise.race([
+         scope(connection, fn),
+-        new Promise((_, reject) => connection.onclose = reject)
++        // onclose() hands a dead connection back to the pool, which reconnects
++        // it for other clients, so the scope must never use it again.
++        new Promise((_, reject) => connection.onclose = e => {
++          dead = e
++          while (queries.length)
++            queries.shift().reject(e)
++          reject(e)
++        })
+       ])
+     } catch (error) {
+       throw error
+@@ -290,9 +313,11 @@ function Postgres(a, b) {
+ 
+       function handler(q) {
+         q.catch(e => uncaughtError || (uncaughtError = e))
+-        c.queue === full
+-          ? queries.push(q)
+-          : c.execute(q) || move(c, full)
++        dead
++          ? q.reject(dead)
++          : c.queue === full
++            ? queries.push(q)
++            : c.execute(q) || move(c, full)
+       }
+     }
+ 
+@@ -423,7 +448,10 @@ function Postgres(a, b) {
      c.reserved = null
      c.onclose && (c.onclose(e), c.onclose = null)
      options.onclose && options.onclose(c.id)
