@@ -9140,6 +9140,45 @@
       "notes": ["D-020; first subtask of T07: the cursor of T07.2/T07.3 needs the same timestamp"]
     },
     {
+      "id": "T07.2",
+      "title": "container_logs_follow resumes from an optional since timestamp",
+      "stage": "C",
+      "parent": "T07",
+      "depends_on": ["T07.1"],
+      "risk": "high",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/bridge/internal/handlers/**",
+        "apps/bridge/internal/runner/**",
+        "apps/bridge/internal/validate/**",
+        "packages/bridge-client/src/types.ts"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 60,
+        "files": 4
+      },
+      "sources": ["A-WRK-3"],
+      "status": "in_progress",
+      "attempts": 0,
+      "sessions": 1,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "bridge change: install on the stand by hand after merge (backup the binary first); old bridges ignore since (lenient decode)",
+        "budget: handler, runner, validation and the TS type: four production files"
+      ]
+    },
+    {
       "id": "T08",
       "title": "Bridge runs only root-owned scripts",
       "stage": "C",
