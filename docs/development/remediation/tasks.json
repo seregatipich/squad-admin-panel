@@ -8152,9 +8152,14 @@
         "apps/web/src/app/(dashboard)/all-players/[id]/ProfileHeader.tsx",
         "apps/web/src/app/(dashboard)/all-players/[id]/*.test.tsx",
         "apps/web/src/components/BanLengthField.tsx",
+        "apps/web/src/components/BanLengthField.test.tsx",
+        "apps/web/src/app/(dashboard)/banned-names/page.test.tsx"
+      ],
+      "protected_exceptions": [
+        "apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx",
+        "apps/web/src/app/(dashboard)/banned-names/page.test.tsx",
         "apps/web/src/components/BanLengthField.test.tsx"
       ],
-      "protected_exceptions": [],
       "diff_budget": {
         "lines": 150,
         "files": 8
@@ -8175,7 +8180,8 @@
         "T10.1 review 2026-10-28: banned-ips.ts and banned-names.ts write never-expiring rules gated only by Squad ban; a ban_length such as 99999y counts as temporary and passes with mod:ban_temp",
         "budget: two routes, the shared rule upsert and the ban-length cap in shared-config: four production files",
         "budget: three route files, the new shared rule upsert, and the ban-length constant: five production files",
-        "review round 1: the web gates the rule buttons on the new keys; a PATCH that deactivates a rule or changes its pattern needs mod:unban; BanLengthField caps a custom length at 365 days without mod:ban_perm; budget 150/8"
+        "review round 1: the web gates the rule buttons on the new keys; a PATCH that deactivates a rule or changes its pattern needs mod:unban; BanLengthField caps a custom length at 365 days without mod:ban_perm; budget 150/8",
+        "orchestrator 2026-10-29: the existing web tests changed only their permission stubs and list mocks (can_delete) for the new gating, and gained cases; no assertion removed (git diff checked)"
       ]
     },
     {
