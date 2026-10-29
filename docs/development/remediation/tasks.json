@@ -7806,8 +7806,8 @@
       "depends_on": ["T01", "T02", "T03", "T04"],
       "risk": "medium",
       "executor": {
-        "model": "sonnet-5.5",
-        "effort": "medium"
+        "model": "orchestrator",
+        "effort": "high"
       },
       "allowed_paths": [
         "apps/api/src/lib/server-configs/write.ts",
@@ -7824,7 +7824,7 @@
       ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 140,
+        "lines": 150,
         "files": 4
       },
       "sources": ["A-API-5d"],
@@ -7843,7 +7843,8 @@
         "budget: the lock helper and the tip/insert split live in @squad/db beside the existing lock helpers; three production files",
         "budget: 108 measured lines: the planned tip/insert split of appendConfigVersion (~30), the lock helper on a reserved connection and the reordered persistVersion; the in-process slot limiter of the first attempt was removed in favour of running the queries on the reserved connection",
         "review round 1: a failed unlock ends the reserved connection instead of returning it, and the work error wins; budget 125/3 for it",
-        "review round 2 (orchestrator): a query on a reserved postgres.js connection whose socket closed throws an uncaught TypeError; fixed in the existing postgres@3.4.9 patch (root cause) instead of tracking the close through postgres.js internals in config-versions.ts"
+        "review round 2 (orchestrator): a query on a reserved postgres.js connection whose socket closed throws an uncaught TypeError; fixed in the existing postgres@3.4.9 patch (root cause) instead of tracking the close through postgres.js internals in config-versions.ts",
+        "escalated 2026-10-29 after review round 3 (stale reserved handle runs on a reconnected slot, porsager/postgres#1199): strongest model"
       ]
     },
     {
@@ -8152,7 +8153,7 @@
         "files": 5
       },
       "sources": ["#292"],
-      "status": "in_progress",
+      "status": "verifying",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
