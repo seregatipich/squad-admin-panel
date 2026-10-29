@@ -638,4 +638,111 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
     expect(await ruleAuthorName(h.db, null)).toBeNull();
     expect(await ruleAuthorName(h.db, uuidv7())).toBeNull();
   });
+
+  it.each(['banned-ips', 'banned-names'] as const)(
+    'answers %s PATCH with the unchanged rule when the body changes nothing',
+    async (path) => {
+      const pattern = path === 'banned-ips' ? '203.0.113.211' : 'BanRulePermNoop';
+      const [rule] =
+        path === 'banned-ips'
+          ? await h.db.insert(bannedIpRules).values({ pattern, reason: 'kept' }).returning()
+          : await h.db.insert(bannedNameRules).values({ pattern, reason: 'kept' }).returning();
+
+      const res = await h.app.inject({
+        method: 'PATCH',
+        url: `/api/v1/${path}/${rule?.id}`,
+        headers: await sessionWithKeys(['mod:ban_perm']),
+        payload: JSON.stringify({}),
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ id: rule?.id, reason: 'kept', is_active: true });
+      const table = path === 'banned-ips' ? bannedIpRules : bannedNameRules;
+      const [after] = await h.db
+        .select()
+        .from(table as typeof bannedNameRules)
+        .where(eq(table.id, rule?.id ?? ''));
+      expect(after).toMatchObject({ pattern, reason: 'kept', isActive: true });
+    },
+  );
+
+  it.each(['banned-ips', 'banned-names'] as const)(
+    'answers 404 rule_not_found on %s when the rule was deleted after the handler read it',
+    async (path) => {
+      const table = path === 'banned-ips' ? bannedIpRules : bannedNameRules;
+      const pattern = path === 'banned-ips' ? '203.0.113.212' : 'BanRulePermGone';
+      const [rule] =
+        path === 'banned-ips'
+          ? await h.db.insert(bannedIpRules).values({ pattern }).returning()
+          : await h.db.insert(bannedNameRules).values({ pattern }).returning();
+      if (!rule) throw new Error('rule missing');
+      const headers = await sessionWithKeys(['mod:ban_perm']);
+      // A concurrent DELETE lands after the handler read the rule: its read still sees the row.
+      await h.db.delete(table).where(eq(table.id, rule.id));
+      const realSelect = h.db.select.bind(h.db) as (...args: unknown[]) => {
+        from: (from: unknown) => unknown;
+      };
+      const select = vi.spyOn(h.db, 'select').mockImplementation(((...args: unknown[]) => {
+        const builder = realSelect(...args);
+        const realFrom = builder.from.bind(builder);
+        builder.from = (from: unknown) =>
+          from === table && args.length === 0
+            ? { where: () => ({ limit: async () => [rule] }) }
+            : realFrom(from);
+        return builder;
+      }) as unknown as typeof h.db.select);
+
+      let res: Awaited<ReturnType<typeof h.app.inject>>;
+      try {
+        res = await h.app.inject({
+          method: 'PATCH',
+          url: `/api/v1/${path}/${rule.id}`,
+          headers,
+          payload: JSON.stringify({ reason: 'late' }),
+        });
+      } finally {
+        select.mockRestore();
+      }
+
+      expect(res.statusCode).toBe(404);
+      expect(res.json()).toEqual({ error: 'rule_not_found' });
+    },
+  );
+
+  it.each(['banned-ips', 'banned-names'] as const)(
+    'lets a database error of a %s PATCH other than a unique violation through as a 500',
+    async (path) => {
+      const table = path === 'banned-ips' ? bannedIpRules : bannedNameRules;
+      const pattern = path === 'banned-ips' ? '203.0.113.213' : 'BanRulePermDbDown';
+      const [rule] =
+        path === 'banned-ips'
+          ? await h.db.insert(bannedIpRules).values({ pattern }).returning()
+          : await h.db.insert(bannedNameRules).values({ pattern }).returning();
+      const headers = await sessionWithKeys(['mod:ban_perm']);
+      const realUpdate = h.db.update.bind(h.db) as (target: unknown) => unknown;
+      const update = vi.spyOn(h.db, 'update').mockImplementation(((target: unknown) => {
+        if (target === table) throw new Error('connection lost');
+        return realUpdate(target);
+      }) as unknown as typeof h.db.update);
+
+      let res: Awaited<ReturnType<typeof h.app.inject>>;
+      try {
+        res = await h.app.inject({
+          method: 'PATCH',
+          url: `/api/v1/${path}/${rule?.id}`,
+          headers,
+          payload: JSON.stringify({ reason: 'never' }),
+        });
+      } finally {
+        update.mockRestore();
+      }
+
+      expect(res.statusCode).toBe(500);
+      const [after] = await h.db
+        .select()
+        .from(table as typeof bannedNameRules)
+        .where(eq(table.id, rule?.id ?? ''));
+      expect(after?.reason).toBeNull();
+    },
+  );
 });
