@@ -15,7 +15,7 @@ The RPC reference (wire format, error codes, every method, allowlists, diag even
 
 ## Configuration
 
-Allowlists are compiled in; the few env vars the daemon reads (`PANEL_BRIDGE_SOCK` dev fallback without socket activation, `PANEL_DEPOT_HOST_PATH`, `PANEL_BACKUP_DUMP_ROOT`, `PANEL_COMPOSE_*`) are set in the unit/drop-in; see [environment-variables.md](../../operations/environment-variables.md). Clients take the socket path from env:
+Allowlists are compiled in; the few env vars the daemon reads (`PANEL_BRIDGE_SOCK` dev fallback without socket activation, `PANEL_DEPOT_HOST_PATH`, `PANEL_BACKUP_DUMP_ROOT`, `PANEL_COMPOSE_*`) are set in the unit/drop-in; see [environment-variables.md](../../operations/environment-variables.md). `PANEL_COMPOSE_DIR` is `/usr/local/lib/panel-host-bridge/deploy`, the root-owned mirror of the compose files, env files and `restore.sh` that `infrastructure/operations/sync-bridge-inputs.sh` refreshes on every install and stand deploy ([deployment.md](../../operations/deployment.md#backuprestore-from-the-panel-ui-infra-8-p1)), never the deploy user's checkout. Clients take the socket path from env:
 
 | Name | Default | Description |
 |---|---|---|

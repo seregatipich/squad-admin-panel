@@ -24,13 +24,11 @@ if [[ -t 1 ]]; then
   C_RED=$'\e[31m'
   C_GREEN=$'\e[32m'
   C_YELLOW=$'\e[33m'
-  C_BLUE=$'\e[34m'
-  C_MAGENTA=$'\e[35m'
   C_CYAN=$'\e[36m'
   C_GRAY=$'\e[90m'
   HAS_TTY=1
 else
-  C_RST=''; C_BOLD=''; C_DIM=''; C_RED=''; C_GREEN=''; C_YELLOW=''; C_BLUE=''; C_MAGENTA=''; C_CYAN=''; C_GRAY=''
+  C_RST=''; C_BOLD=''; C_DIM=''; C_RED=''; C_GREEN=''; C_YELLOW=''; C_CYAN=''; C_GRAY=''
   HAS_TTY=0
 fi
 
@@ -107,8 +105,9 @@ set_env_key() {
 # Usage: spin_run "label" [--timeout=N] -- cmd args...
 spin_run() {
   local label="$1"; shift
-  local log="${LOG_DIR}/${STAGE_IDX}-$(echo "$label" | tr ' /' '__' | head -c 40).log"
-  local start=$(date +%s)
+  local log start
+  log="${LOG_DIR}/${STAGE_IDX}-$(echo "$label" | tr ' /' '__' | head -c 40).log"
+  start=$(date +%s)
 
   if [[ ${HAS_TTY} -eq 0 ]]; then
     # Non-TTY: no spinner, just run
@@ -316,6 +315,10 @@ fi
 APP_DOMAIN=$(awk -F= '/^APP_DOMAIN=/ {print $2}' "${REPO}/.env")
 step_info "APP_DOMAIN = ${APP_DOMAIN}"
 step_info "first-login setup code: PANEL_SETUP_TOKEN in ${REPO}/.env (mode 600); /setup asks for it before the first Steam login"
+
+# install-host-bridge.sh ran before .env existed, so the bridge's root-owned copy
+# of the backup inputs is completed now.
+spin_run "sync-bridge-inputs.sh" bash "${REPO}/infrastructure/operations/sync-bridge-inputs.sh" "${REPO}"
 
 stage_end
 

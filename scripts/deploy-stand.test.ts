@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -155,8 +156,8 @@ const CURRENT_TMPFILES = 'd /run/squad-panel/rnsquadjs 0770 root panel -\n';
 const OLD_TMPFILES = 'd /run/squad-panel/rnsquadjs 0755 root root -\n';
 
 /** What `systemctl show -p Environment` prints for a bridge unit installed for this stand. */
-function standUnitEnvironment(root: string): string {
-  return `Environment=PANEL_DEPOT_HOST_PATH=/data/depot "PANEL_COMPOSE_DIR=${root}" PANEL_COMPOSE_FILE=infrastructure/docker/compose.stand.yml PANEL_COMPOSE_ENV_FILES=.env.stand,.release.env\n`;
+function standUnitEnvironment(): string {
+  return `Environment=PANEL_DEPOT_HOST_PATH=/data/depot "PANEL_COMPOSE_DIR=/usr/local/lib/panel-host-bridge/deploy" PANEL_COMPOSE_FILE=infrastructure/docker/compose.stand.yml PANEL_COMPOSE_ENV_FILES=.env.stand,.release.env\n`;
 }
 
 /** An app directory with the files the deploy hashes, and host tool shims. */
@@ -180,7 +181,12 @@ function deployFixture(): DeployFixture {
   const tmpfiles = path.join(root, 'panel-host-bridge.conf');
   writeFileSync(tmpfiles, CURRENT_TMPFILES);
   const unitEnvironment = path.join(root, 'bridge-unit-environment');
-  writeFileSync(unitEnvironment, standUnitEnvironment(realpathSync(root)));
+  writeFileSync(unitEnvironment, standUnitEnvironment());
+  // Stands in for `sudo -n …/sync-bridge-inputs.sh`, so no case reaches a real sudo; it logs
+  // nothing, so the command log of every other case stays as it was. The sync itself is
+  // covered by deploy-stand-bridge-inputs.test.ts and the real-sync case below.
+  const bridgeInputsSync = path.join(root, 'sync-bridge-inputs');
+  executable(bridgeInputsSync, 'exit 0');
   return {
     root,
     script,
@@ -196,6 +202,7 @@ function deployFixture(): DeployFixture {
       SECRETS_DIR: secrets,
       BRIDGE_TMPFILES: tmpfiles,
       BRIDGE_UNIT_ENV: unitEnvironment,
+      BRIDGE_INPUTS_SYNC: bridgeInputsSync,
       HEALTH_TIMEOUT: '3',
       PATH: `${hostShims()}:/usr/bin:/bin`,
       RELEASE_SHA,
@@ -911,6 +918,61 @@ describe('the stand host release deploy', { concurrency: true }, () => {
       const result = await deploy(fixture);
       assert.equal(result.status, 0, result.stderr);
       assert.doesNotMatch(result.stderr, /backup RPCs|panel-host-bridge\.service/);
+    });
+
+    it('deploys a first release through the real sudo -n sync, which mirrors the recorded release', async () => {
+      const fixture = deployFixture();
+      const operations = path.join(fixture.root, 'infrastructure/operations');
+      mkdirSync(operations, { recursive: true });
+      for (const script of ['sync-bridge-inputs.sh', 'restore.sh']) {
+        copyFileSync(
+          path.join(REPOSITORY_ROOT, 'infrastructure/operations', script),
+          path.join(operations, script),
+        );
+        chmodSync(path.join(operations, script), 0o755);
+      }
+      writeFileSync(
+        path.join(fixture.root, 'infrastructure/docker/compose.stand.yml'),
+        'services:\n  backup:\n    extends: { file: compose.base.yml, service: backup }\n',
+      );
+      // Root only in name: sudo drops -n and makes `id -u` answer 0, install -d and chown act
+      // without an owner, and the mirror lives in a throw-away directory.
+      const root = shimDirectory();
+      executable(path.join(root, 'sudo'), '[[ "$1" == -n ]] && shift; FAKE_UID=0 exec "$@"');
+      executable(
+        path.join(root, 'id'),
+        'if [[ "$*" == -u ]]; then printf \'%s\\n\' "${FAKE_UID:-1000}"; else exec /usr/bin/id "$@"; fi',
+      );
+      executable(
+        path.join(root, 'install'),
+        '[[ "$1" == -d ]] && exec /bin/mkdir -p "${@: -1}"; exit 64',
+      );
+      executable(path.join(root, 'chown'), 'exit 0');
+      const mirror = path.join(
+        plainTemporaryRoot('squad-bridge-mirror'),
+        'usr/local/lib/panel-host-bridge/deploy',
+      );
+      const result = await deploy(fixture, {
+        BRIDGE_INPUTS_SYNC: '',
+        BRIDGE_INPUTS_DIR: mirror,
+        PATH: `${root}:${fixture.env.PATH}`,
+      });
+      assert.equal(result.status, 0, result.stderr);
+      assert.deepEqual(readdirSync(mirror, { recursive: true }).sort(), [
+        '.env.stand',
+        '.release.env',
+        'infrastructure',
+        'infrastructure/docker',
+        'infrastructure/docker/compose.base.yml',
+        'infrastructure/docker/compose.stand.yml',
+        'infrastructure/operations',
+        'infrastructure/operations/restore.sh',
+      ]);
+      assert.equal(
+        readFileSync(path.join(mirror, '.release.env'), 'utf8'),
+        readFileSync(path.join(fixture.root, '.release.env'), 'utf8'),
+      );
+      assert.equal(statSync(path.join(mirror, '.env.stand')).mode & 0o777, 0o600);
     });
 
     it('warns instead of failing when the unit cannot be read', async () => {
