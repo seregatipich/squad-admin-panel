@@ -77,6 +77,7 @@ describe('uninstall safety and cleanup boundaries', () => {
       commands.indexOf(composeDown) < commands.indexOf(`rm|-rf|${path.join(fixture.root, 'data')}`),
     );
     assert.equal(commands.at(-1), 'groupdel|panel');
+    assert.ok(commands.includes('rm|-rf|/usr/local/lib/panel-host-bridge'), commands.join('\n'));
   });
 
   it('names the backups in the data prompt and keeps them unless separately confirmed', () => {

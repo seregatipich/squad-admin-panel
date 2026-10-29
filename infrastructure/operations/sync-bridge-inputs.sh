@@ -2,12 +2,17 @@
 # sync-bridge-inputs.sh <checkout-dir> — copies what the host bridge runs as root for its
 # backup RPCs (the compose file, every compose file it extends or includes, the env files
 # and restore.sh) to BRIDGE_INPUTS_DIR (default /usr/local/lib/panel-host-bridge/deploy,
-# the bridge's PANEL_COMPOSE_DIR) at the same relative paths, root-owned, so the deploy
-# user who owns the checkout cannot change what root executes. PANEL_COMPOSE_FILE and
-# PANEL_COMPOSE_ENV_FILES default as in install-host-bridge.sh. Every input is checked
-# before anything is written and each file is renamed into place, so a failed run leaves
-# the previous mirror. Run by install-host-bridge.sh, bootstrap.sh and deploy-stand.sh.
+# the bridge's PANEL_COMPOSE_DIR) at the same relative paths, root-owned. Only root
+# refreshes it, at install and deploy time, so an edit the deploy user makes to the
+# checkout between two syncs does not reach the bridge; the bridge itself does not check
+# owners yet (T08.3). PANEL_COMPOSE_FILE and PANEL_COMPOSE_ENV_FILES default as in
+# install-host-bridge.sh. Every input is checked before anything is written; each file is
+# renamed into place, and files that are no longer inputs are removed afterwards, so a
+# failed run leaves the previous mirror. Run by install-host-bridge.sh, bootstrap.sh and
+# deploy-stand.sh.
 set -euo pipefail
+# The staged copies of the env files hold secrets: nobody else may read them before chmod.
+umask 077
 
 die() { printf 'sync-bridge-inputs: %s\n' "$*" >&2; exit 1; }
 
@@ -15,7 +20,8 @@ die() { printf 'sync-bridge-inputs: %s\n' "$*" >&2; exit 1; }
 [[ $# -eq 1 && -d "$1" ]] || die "usage: sync-bridge-inputs.sh <checkout-dir>"
 checkout="$(cd "$1" && pwd -P)"
 target="${BRIDGE_INPUTS_DIR:-/usr/local/lib/panel-host-bridge/deploy}"
-[[ "$target" == /* ]] || die "BRIDGE_INPUTS_DIR must be absolute (got '${target}')"
+# Stale files are pruned below, so a mistyped target must never be some other directory.
+[[ "$target" == /*/panel-host-bridge/deploy ]] || die "BRIDGE_INPUTS_DIR must be an absolute path ending in /panel-host-bridge/deploy (got '${target}')"
 if [[ ! -f "$checkout/.env" && -f "$checkout/.env.stand" && -f "$checkout/infrastructure/docker/compose.stand.yml" ]]; then
   compose_file="${PANEL_COMPOSE_FILE:-infrastructure/docker/compose.stand.yml}"
   env_files="${PANEL_COMPOSE_ENV_FILES:-.env.stand,.release.env}"
@@ -70,8 +76,8 @@ for env_file in "${env_list[@]}"; do
   modes["$env_file"]=0600
 done
 
-# The mirror root ("") and every directory above an input, each as "/<relative path>".
-# A symlinked input is refused: root would copy whatever it points at.
+# The mirror's parent, the mirror ("") and every directory above an input, the last two
+# as "/<relative path>". A symlinked input is refused: root would copy what it points at.
 directories=("")
 for file in "${!modes[@]}"; do
   [[ -f "$checkout/$file" ]] || die "$file is missing in $checkout"
@@ -81,14 +87,24 @@ for file in "${!modes[@]}"; do
 done
 staged=()
 trap 'rm -f "${staged[@]}"' EXIT
+install -d -o root -g root -m 0755 "$(dirname "$target")"
 while IFS= read -r directory; do
   install -d -o root -g root -m 0755 "$target$directory"
 done < <(printf '%s\n' "${directories[@]}" | sort -u)
+# `cp -P` never follows a symlink, so an input swapped for one after the check above is
+# staged as a symlink and refused instead of copying what it points at.
 for file in "${!modes[@]}"; do
   staged+=("$target/$file.sync.$$")
-  install -o root -g root -m "${modes[$file]}" "$checkout/$file" "$target/$file.sync.$$"
+  cp -P "$checkout/$file" "$target/$file.sync.$$"
+  [[ -f "$target/$file.sync.$$" && ! -L "$target/$file.sync.$$" ]] || die "$file changed into a symlink while it was copied"
+  chown root:root "$target/$file.sync.$$"
+  chmod "${modes[$file]}" "$target/$file.sync.$$"
 done
 for file in "${!modes[@]}"; do
   mv -f "$target/$file.sync.$$" "$target/$file"
 done
 staged=()
+while IFS= read -r -d '' existing; do
+  [[ -v "modes[${existing#"$target"/}]" ]] || rm -f "$existing"
+done < <(find "$target" -mindepth 1 ! -type d -print0)
+find "$target" -mindepth 1 -type d -empty -delete

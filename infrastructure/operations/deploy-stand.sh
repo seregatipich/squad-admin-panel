@@ -77,7 +77,7 @@ BRIDGE_TMPFILES="${BRIDGE_TMPFILES:-/etc/tmpfiles.d/panel-host-bridge.conf}"
 BRIDGE_UNIT_ENV="${BRIDGE_UNIT_ENV:-}"
 BRIDGE_INPUTS_SYNC="${BRIDGE_INPUTS_SYNC:-}"
 # Where the host bridge reads its backup inputs: the root-owned copy sync_bridge_inputs refreshes.
-BRIDGE_INPUTS_DIR="/usr/local/lib/panel-host-bridge/deploy"
+bridge_inputs_dir="/usr/local/lib/panel-host-bridge/deploy"
 # How many pre-migration dumps to keep.
 KEPT_BACKUPS=5
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
@@ -291,7 +291,8 @@ db_role_sha="$(printf '%s:%s' "$db_user" "$db_password" | sha256sum | cut -d' ' 
 # across reboots, which its tmpfiles.d snippet says. A host that still has the
 # older snippet (root:root 0755) would lose the api's sidecar config writes
 # after a reboot, so the api stays uid 0 there until the operator re-runs
-# `sudo infrastructure/operations/install-host-bridge.sh` (this deploy cannot: it has no root).
+# `sudo infrastructure/operations/install-host-bridge.sh` (this deploy does not: its
+# only root step is `sudo -n` for sync-bridge-inputs.sh, see sync_bridge_inputs).
 api_uid=1000
 if ! grep -qE '^d /run/squad-panel/rnsquadjs 0770 root panel( |$)' "$BRIDGE_TMPFILES" 2>/dev/null; then
   api_uid=0
@@ -299,17 +300,22 @@ if ! grep -qE '^d /run/squad-panel/rnsquadjs 0770 root panel( |$)' "$BRIDGE_TMPF
 fi
 
 # The host bridge runs the backup RPCs as root from a root-owned copy of this
-# checkout's compose files, env files and restore.sh (BRIDGE_INPUTS_DIR), so each
-# deploy refreshes it: here, and again once .release.env names the new release.
+# checkout's compose files, env files and restore.sh (bridge_inputs_dir), so each
+# deploy refreshes it, with passwordless `sudo -n` unless it runs as root: before
+# the unit check below, and again once .release.env names the new release. A
+# first deploy has no .release.env yet, which the copy needs, so only the second
+# runs there. Without a readable bridge unit nothing reads the copy, and a failed
+# sync only warns, like the unit check.
 sync_bridge_inputs() {
   local sync=("$BRIDGE_INPUTS_SYNC")
   if [[ -z "$BRIDGE_INPUTS_SYNC" ]]; then
     sync=("$(pwd -P)/infrastructure/operations/sync-bridge-inputs.sh")
     [[ "$(id -u)" -eq 0 ]] || sync=(sudo -n "${sync[@]}")
   fi
-  "${sync[@]}" "$(pwd -P)" || fatal "'${sync[*]} $(pwd -P)' failed: the host bridge would run its backup RPCs from stale files"
+  "${sync[@]}" "$(pwd -P)" && return 0
+  [[ -n "$unit_environment" ]] || { echo "warning: '${sync[*]} $(pwd -P)' failed; no readable panel-host-bridge.service uses its copy" >&2; return 0; }
+  fatal "'${sync[*]} $(pwd -P)' failed: the host bridge would run its backup RPCs from stale files"
 }
-sync_bridge_inputs
 
 # The backup RPCs of the host bridge run `docker compose` against the files its
 # unit names (PANEL_COMPOSE_*, written by install-host-bridge.sh). If the unit
@@ -331,10 +337,11 @@ bridge_unit_value() {
 }
 
 unit_environment="$(bridge_unit_environment)"
+[[ ! -f "$RELEASE_FILE" ]] || sync_bridge_inputs
 if [[ -z "$unit_environment" ]]; then
   echo "warning: cannot read the environment of panel-host-bridge.service: not checking where its backup RPCs point" >&2
 else
-  expected_dir="$BRIDGE_INPUTS_DIR"
+  expected_dir="$bridge_inputs_dir"
   unit_dir="$(bridge_unit_value PANEL_COMPOSE_DIR)"
   unit_file="$(bridge_unit_value PANEL_COMPOSE_FILE)"
   unit_env_files="$(bridge_unit_value PANEL_COMPOSE_ENV_FILES)"
