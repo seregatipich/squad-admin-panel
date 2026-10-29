@@ -69,7 +69,7 @@ Emitted through `@squad/diag` (`createDiag({ redis, log })`), fire-and-forget (f
 | Kind | Severity | Trigger | Payload |
 |---|---|---|---|
 | `tail.started` | info | tail begins, just before `containerLogsFollow` | `container: 'squad-{uuid}'` |
-| `tail.stopped` | info | stream returned, threw, or was aborted | `container`, `reason: 'aborted' \| 'stream-end' \| 'stream-error'`, `error?` |
+| `tail.stopped` | info | stream returned, threw, or was aborted; or the bridge refused a dial with `since` (the redial without it follows) | `container`, `reason: 'aborted' \| 'stream-end' \| 'stream-error' \| 'since_refused'`, `error?`, `code?` (only with `since_refused`) |
 | `log_ingest.gap` | warn | a tail resumed with `since` and its first timestamped line is later than the cursor, so lines in between were lost (once per dial; not when older lines came first, which means the bridge ignored `since`) | `container`, `cursor`, `first_line_at` (Docker nanosecond timestamps) |
 | `tails.changed` | info (no `serverId`) | `TailManager.reconcile()` net delta is non-zero | `added: string[]`, `removed: string[]`, `total` |
 | `parser_error` | warn | a `[`-prefixed line did not match `PREFIX`, or `handleMessage` threw | `lineSample` (<=200), `regex` (`'PREFIX'` or failing category), `errorMessage` |

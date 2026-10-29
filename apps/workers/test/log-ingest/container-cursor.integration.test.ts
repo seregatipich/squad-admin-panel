@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import { BridgeClient } from '@squad/bridge-client';
 import {
   containerLogCursors,
   createDatabaseClient,
@@ -12,7 +13,10 @@ import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
 import { createIsolatedPackageTestDatabase } from '../../../../packages/db/test/helpers/isolated-database.js';
-import { saveContainerCursor } from '../../src/log-ingest/container-cursor.js';
+import {
+  saveContainerCursor,
+  tailContainerWithCursor,
+} from '../../src/log-ingest/container-cursor.js';
 
 /**
  * Starts the real log-ingest worker against real Postgres and Redis with a fake host bridge, and
@@ -200,6 +204,26 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
   const gapEmits = () =>
     harness.diagEmit.mock.calls.filter(([e]) => e.kind === 'log_ingest.gap').map(([e]) => e);
 
+  const storedCursor = async (serverId: string) =>
+    (
+      await db.select().from(containerLogCursors).where(eq(containerLogCursors.serverId, serverId))
+    )[0];
+
+  /** Runs one tail directly, without a worker, against the real database and the fake bridge. */
+  const startTail = (serverId: string, containerId = 'id-1', flushIntervalMs = 50) =>
+    tailContainerWithCursor(
+      {
+        db,
+        log: harness.log as never,
+        diag: { emit: harness.diagEmit } as never,
+        openBridge: () => new BridgeClient({} as never),
+        inspect: async () => ({ id: containerId }),
+        track: (work) => work,
+        flushIntervalMs,
+      },
+      { serverId, onLine: vi.fn(), onDead: vi.fn() },
+    );
+
   /** First session: delivers T1..T3 and stops, which flushes the cursor. */
   async function deliverThreeLinesAndStop(serverId: string): Promise<void> {
     await startSession();
@@ -305,23 +329,14 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
 
   it('(e) stores the cursor while lines flow, without waiting for the tail to stop', async () => {
     const serverId = await createServer();
-    await startSession();
+    const stop = startTail(serverId);
     const first = await nextFollow(serverId, 0);
 
     first.send(stopLine(T1, '2026.10.29-10.00.01:100'));
 
-    await vi.waitFor(
-      async () => {
-        const [stored] = await db
-          .select()
-          .from(containerLogCursors)
-          .where(eq(containerLogCursors.serverId, serverId));
-        expect(stored?.lastLineAt).toBe(T1);
-      },
-      { timeout: 10_000, interval: 250 },
-    );
-    await stopSession?.();
-  }, 60_000);
+    await vi.waitFor(async () => expect((await storedCursor(serverId))?.lastLineAt).toBe(T1));
+    stop();
+  });
 
   it('keeps the cursor across a docker restart: same container id, new started_at', async () => {
     const serverId = await createServer();
@@ -404,6 +419,7 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
       const serverId = await createServer();
       await deliverThreeLinesAndStop(serverId);
       harness.follows.length = 0;
+      harness.diagEmit.mockClear();
       harness.refuseSinceWith = code;
 
       await startSession();
@@ -420,6 +436,20 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
         expect.stringContaining('bridge refused since'),
       );
       expect(gapEmits()).toEqual([]);
+      const lifecycle = harness.diagEmit.mock.calls
+        .map(([event]) => event)
+        .filter((event) => event.serverId === serverId && event.kind.startsWith('tail.'))
+        .slice(0, 3);
+      expect(lifecycle.map((event) => event.kind)).toEqual([
+        'tail.started',
+        'tail.stopped',
+        'tail.started',
+      ]);
+      expect(lifecycle[1]?.payload).toEqual({
+        container: `squad-${serverId}`,
+        reason: 'since_refused',
+        code,
+      });
     },
     90_000,
   );
@@ -445,6 +475,20 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
     expect(await stored()).toMatchObject({ lastLineAt: T1, containerId: 'id-2' });
   });
 
+  it('does not let a late write with an unknown container id move the cursor back', async () => {
+    const serverId = await createServer();
+    await saveContainerCursor(db, { serverId, lastLineAt: T3, containerId: 'id-1' });
+
+    await saveContainerCursor(db, { serverId, lastLineAt: T1, containerId: '' });
+    expect(await storedCursor(serverId)).toMatchObject({ lastLineAt: T3, containerId: 'id-1' });
+
+    await saveContainerCursor(db, { serverId, lastLineAt: T4, containerId: '' });
+    expect(await storedCursor(serverId)).toMatchObject({ lastLineAt: T4, containerId: '' });
+
+    await saveContainerCursor(db, { serverId, lastLineAt: T1, containerId: 'id-2' });
+    expect(await storedCursor(serverId)).toMatchObject({ lastLineAt: T4, containerId: '' });
+  });
+
   it('keeps the tail alive when the cursor cannot be written, and stores it once it can', async () => {
     const serverId = await createServer();
     const guard = `block_cursor_${serverId.replaceAll('-', '_')}`;
@@ -459,41 +503,61 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
       sql.raw(`CREATE TRIGGER ${guard} BEFORE INSERT OR UPDATE ON container_log_cursors
         FOR EACH ROW EXECUTE FUNCTION ${guard}()`),
     );
+    const stop = startTail(serverId);
     try {
-      await startSession();
       const follow = await nextFollow(serverId, 0);
       follow.send(stopLine(T1, '2026.10.29-10.00.01:100'));
-      await vi.waitFor(
-        () =>
-          expect(harness.log.warn).toHaveBeenCalledWith(
-            expect.objectContaining({
-              serverId,
-              err: expect.stringContaining('container_log_cursors'),
-            }),
-            'container log cursor write failed',
-          ),
-        { timeout: 12_000 },
+      await vi.waitFor(() =>
+        expect(harness.log.warn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            serverId,
+            err: expect.stringContaining('container_log_cursors'),
+          }),
+          'container log cursor write failed',
+        ),
       );
 
       follow.send(stopLine(T2, '2026.10.29-10.00.02:200'));
-      await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(2), { timeout: 8000 });
       await db.execute(sql.raw(`DROP TRIGGER ${guard} ON container_log_cursors`));
-      await vi.waitFor(
-        async () => {
-          const [row] = await db
-            .select()
-            .from(containerLogCursors)
-            .where(eq(containerLogCursors.serverId, serverId));
-          expect(row?.lastLineAt).toBe(T2);
-        },
-        { timeout: 12_000, interval: 250 },
-      );
+      await vi.waitFor(async () => expect((await storedCursor(serverId))?.lastLineAt).toBe(T2));
+    } finally {
+      stop();
+      await db.execute(sql.raw(`DROP TRIGGER IF EXISTS ${guard} ON container_log_cursors`));
+      await db.execute(sql.raw(`DROP FUNCTION IF EXISTS ${guard}()`));
+    }
+  });
+
+  it('resumes a replacement tail from the last line of the tail it replaced in the same tick', async () => {
+    const serverId = await createServer();
+    const guard = `slow_cursor_${serverId.replaceAll('-', '_')}`;
+    await db.execute(
+      sql.raw(`CREATE FUNCTION ${guard}() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.server_id = '${serverId}' THEN PERFORM pg_sleep(0.4); END IF;
+          RETURN NEW;
+        END $$`),
+    );
+    await db.execute(
+      sql.raw(`CREATE TRIGGER ${guard} BEFORE INSERT OR UPDATE ON container_log_cursors
+        FOR EACH ROW EXECUTE FUNCTION ${guard}()`),
+    );
+    try {
+      const stopFirst = startTail(serverId, 'id-1', 60_000);
+      const first = await nextFollow(serverId, 0);
+      first.send(stopLine(T1, '2026.10.29-10.00.01:100'));
+      first.send(stopLine(T2, '2026.10.29-10.00.02:200'));
+
+      stopFirst();
+      const stopSecond = startTail(serverId, 'id-1', 60_000);
+      const second = await nextFollow(serverId, 1);
+      stopSecond();
+
+      expect(second.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T2 });
     } finally {
       await db.execute(sql.raw(`DROP TRIGGER IF EXISTS ${guard} ON container_log_cursors`));
       await db.execute(sql.raw(`DROP FUNCTION IF EXISTS ${guard}()`));
-      await stopSession?.();
     }
-  }, 90_000);
+  });
 
   it('dials the last 100 lines and keeps the tail alive when the cursor cannot be read', async () => {
     const isolated = await createIsolatedPackageTestDatabase(
