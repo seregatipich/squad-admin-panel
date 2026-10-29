@@ -35,11 +35,14 @@ const harness = vi.hoisted(() => ({
     name: string;
     params: { name: string; tail?: number; since?: string };
     send: (text: string) => void;
+    end: () => void;
   }>,
   /** `State.StartedAt` the fake `container_inspect` reports, per container name. */
   startedAt: new Map<string, string>(),
   /** Bridge error code a dial with `since` fails with, as a bridge build that refuses `since` does. */
   refuseSinceWith: undefined as string | undefined,
+  /** Makes every dial fail with this message and the bridge error code `transport`. */
+  failFollowWith: undefined as string | undefined,
   diagEmit: vi.fn().mockResolvedValue(undefined),
   persistCalls: vi.fn(),
   log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() },
@@ -76,7 +79,11 @@ vi.mock('@squad/bridge-client', () => ({
             name: params.name,
             params,
             send: (text) => onFrame({ stream: 'stdout', data: text }),
+            end: () => release(),
           });
+          if (harness.failFollowWith) {
+            throw Object.assign(new Error(harness.failFollowWith), { code: 'transport' });
+          }
           if (params.since && harness.refuseSinceWith) {
             throw Object.assign(new Error('since is not supported'), {
               code: harness.refuseSinceWith,
@@ -209,6 +216,7 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
     harness.diagEmit.mockClear();
     harness.startedAt.clear();
     harness.refuseSinceWith = undefined;
+    harness.failFollowWith = undefined;
     harness.log.warn.mockClear();
     harness.persistCalls.mockClear();
   });
@@ -457,6 +465,78 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
       await stopSession?.();
       await isolatedDb.$client.end();
       await isolated.drop();
+    }
+  }, 90_000);
+
+  it('reports a stream that ended on its own and one that failed, with their reasons', async () => {
+    const endedId = await createServer();
+    await startSession();
+    const ended = await nextFollow(endedId, 0);
+    ended.end();
+    await vi.waitFor(
+      () =>
+        expect(harness.diagEmit).toHaveBeenCalledWith(
+          expect.objectContaining({
+            kind: 'tail.stopped',
+            serverId: endedId,
+            payload: { container: `squad-${endedId}`, reason: 'stream-end' },
+          }),
+        ),
+      { timeout: 10_000 },
+    );
+    await stopSession?.();
+
+    harness.failFollowWith = 'bridge socket closed';
+    const failedId = await createServer();
+    await startSession();
+    await nextFollow(failedId, 0);
+    await vi.waitFor(
+      () =>
+        expect(harness.diagEmit).toHaveBeenCalledWith(
+          expect.objectContaining({
+            kind: 'tail.stopped',
+            serverId: failedId,
+            payload: {
+              container: `squad-${failedId}`,
+              reason: 'stream-error',
+              error: 'bridge socket closed',
+            },
+          }),
+        ),
+      { timeout: 10_000 },
+    );
+    await stopSession?.();
+  }, 90_000);
+
+  it('still dials again without the cursor when deleting it fails', async () => {
+    const serverId = await createServer();
+    await deliverThreeLinesAndStop(serverId);
+    harness.follows.length = 0;
+    harness.refuseSinceWith = 'invalid_args';
+    const guard = `block_delete_${serverId.replaceAll('-', '_')}`;
+    await db.execute(
+      sql.raw(`CREATE FUNCTION ${guard}() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RAISE EXCEPTION 'cursor delete blocked'; END $$`),
+    );
+    await db.execute(
+      sql.raw(`CREATE TRIGGER ${guard} BEFORE DELETE ON container_log_cursors
+        FOR EACH ROW WHEN (OLD.server_id = '${serverId}') EXECUTE FUNCTION ${guard}()`),
+    );
+    try {
+      await startSession();
+      const redial = await nextFollow(serverId, 1);
+
+      await vi.waitFor(() =>
+        expect(harness.log.warn).toHaveBeenCalledWith(
+          expect.objectContaining({ serverId }),
+          'container log cursor delete failed',
+        ),
+      );
+      expect(redial.params).toEqual({ name: `squad-${serverId}`, tail: 100 });
+    } finally {
+      await db.execute(sql.raw(`DROP TRIGGER IF EXISTS ${guard} ON container_log_cursors`));
+      await db.execute(sql.raw(`DROP FUNCTION IF EXISTS ${guard}()`));
+      await stopSession?.();
     }
   }, 90_000);
 });

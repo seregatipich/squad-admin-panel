@@ -37,7 +37,7 @@ export function padDockerTimestamp(ts: string): string {
  *
  * @returns a function that takes a line's UTC timestamp and answers whether to deliver the line.
  */
-export function createResumeFilter(
+function createResumeFilter(
   since: string | undefined,
   onGap?: (gap: { cursor: string; firstLineAt: string }) => void,
 ): (ts: string) => boolean {
@@ -62,7 +62,7 @@ export function createResumeFilter(
  * carried a UTC timestamp hands it over as `onLine`'s second argument.
  *
  * With `since` (the timestamp of the last line a previous dial processed) the follow resumes from
- * that line; see {@link createResumeFilter} for how the replayed lines are dropped and a gap found.
+ * that line; see `createResumeFilter` for how the replayed lines are dropped and a gap found.
  *
  * The bridge only stops a follow (and kills its `docker logs -f` child) when
  * the connection carrying it closes; the protocol has no per-call cancel. The
