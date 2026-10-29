@@ -138,7 +138,7 @@ export class LogIngestor {
    * game, when every player spawns again.
    */
   private readonly soldierByPlayer = new Map<string, string>();
-  private readonly lineFamilies: LineFamilyCanary | null;
+  private readonly lineFamilies: Pick<LineFamilyCanary, 'record'> | null;
   private readonly wounds = new WoundTracker();
   private readonly vehicleDestroy: VehicleDestroyDetector;
   // Squad prints every `Match State Changed` line twice, under LogGameMode and
@@ -171,6 +171,11 @@ export class LogIngestor {
     onLineFamily?: ((report: LineFamilyReport) => void) | undefined;
     /** Clock of the canary's once-an-hour report of a healthy window, in epoch milliseconds; `Date.now` by default. */
     now?: (() => number) | undefined;
+    /**
+     * True while the caller replays lines it already processed (see `createPrimableIngestor`): the
+     * canary then counts nothing, so a replay neither fills a window twice nor uses up a report.
+     */
+    isPriming?: (() => boolean) | undefined;
   }) {
     this.serverId = params.serverId;
     this.beaconPort = params.beaconPort;
@@ -182,9 +187,15 @@ export class LogIngestor {
     this.onChat = params.onChat;
     this.onCombat = params.onCombat;
     this.onVehicle = params.onVehicle;
-    this.lineFamilies = params.onLineFamily
+    const canary = params.onLineFamily
       ? new LineFamilyCanary(params.onLineFamily, undefined, params.now)
       : null;
+    const isPriming = params.isPriming;
+    this.lineFamilies = canary && {
+      record: (family, matched) => {
+        if (!isPriming?.()) canary.record(family, matched);
+      },
+    };
     const lineFamilies = this.lineFamilies;
     this.vehicleDestroy = new VehicleDestroyDetector(
       lineFamilies ? (family, matched) => lineFamilies.record(family, matched) : null,

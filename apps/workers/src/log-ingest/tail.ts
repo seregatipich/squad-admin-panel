@@ -30,6 +30,20 @@ export function padDockerTimestamp(ts: string): string {
   return `${seconds}.${fraction.padEnd(9, '0')}Z`;
 }
 
+/** How far ahead of the clock the bridge accepts `since` (`validate.LogSince`). */
+const CURSOR_MAX_AHEAD_MS = 60_000;
+
+/**
+ * True when a stored cursor can be resumed from: a UTC timestamp that parses and is at most a
+ * minute ahead of `nowMs`. A cursor ahead of the clock (the host clock was stepped back) would turn
+ * every new line into context until the clock caught up, so it is refused like an unreadable one.
+ */
+export function isResumableCursor(cursor: string, nowMs: number = Date.now()): boolean {
+  const seconds = padDockerTimestamp(cursor).split('.')[0] ?? '';
+  const at = Date.parse(`${seconds}Z`);
+  return Number.isFinite(at) && at <= nowMs + CURSOR_MAX_AHEAD_MS;
+}
+
 /** The padded RFC 3339 UTC timestamp {@link RESUME_CONTEXT_MS} before `cursor`, nanoseconds kept. */
 function contextSince(cursor: string): string {
   const [seconds = '', fraction = ''] = padDockerTimestamp(cursor).slice(0, -1).split('.');

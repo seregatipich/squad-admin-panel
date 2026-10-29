@@ -3,7 +3,7 @@ import { containerLogCursors, type DatabaseClient } from '@squad/db';
 import type { Diag } from '@squad/diag';
 import { eq, sql } from 'drizzle-orm';
 import type { Logger } from 'pino';
-import { padDockerTimestamp, tailContainerLogs } from './tail.js';
+import { isResumableCursor, padDockerTimestamp, tailContainerLogs } from './tail.js';
 
 /** How often the latest cursor of a tail is written while lines flow. */
 const CURSOR_FLUSH_INTERVAL_MS = 5_000;
@@ -71,7 +71,10 @@ export async function saveContainerCursor(
  * effects committed, so work in flight when the worker dies is not redone (at most once). The
  * cursor is ignored (first-dial `tail: 100`, no gap) when the container was recreated (its
  * non-empty Docker id differs from a non-empty stored one), when the cursor cannot be read, and
- * after a bridge that refuses `since`. A `docker restart` keeps the id, so the cursor survives it.
+ * after a bridge that refuses `since`. A cursor that does not parse or lies more than a minute
+ * ahead of the clock is unusable: it is deleted (the cursor only moves forward, so a future one
+ * would block every write) and the tail dials without it. A `docker restart` keeps the id, so the
+ * cursor survives it.
  * An empty or missing id is unknown: the stored cursor is used without the identity check and a
  * stored id is kept (`''` only when none was known). A database error is logged and never stops the tail.
  *
@@ -145,7 +148,11 @@ export function tailContainerWithCursor(
       if (!row) return undefined;
       const recreated =
         containerId !== '' && row.containerId !== '' && row.containerId !== containerId;
-      return recreated ? undefined : row.lastLineAt;
+      if (recreated) return undefined;
+      if (isResumableCursor(row.lastLineAt)) return row.lastLineAt;
+      log.warn({ serverId, cursor: row.lastLineAt }, 'container log cursor unusable; forgotten');
+      void track(forgetCursor());
+      return undefined;
     } catch (err) {
       log.warn(
         { err: (err as Error).message, serverId },
