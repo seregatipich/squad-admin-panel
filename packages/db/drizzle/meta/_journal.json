@@ -1156,6 +1156,13 @@
       "when": 1793232741900,
       "tag": "0179_combat_events_victim_kit",
       "breakpoints": true
+    },
+    {
+      "idx": 165,
+      "version": "7",
+      "when": 1793256811304,
+      "tag": "0180_container_log_cursors",
+      "breakpoints": true
     }
   ]
 }

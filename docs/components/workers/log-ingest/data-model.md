@@ -4,6 +4,10 @@
 
 `servers` (`id`, `status`; only `running`/`starting` get a tail, polled every 15 s) joined with `server_settings` (`beacon_port`, which identifies `server.ready`: Squad binds many ports, only the beacon port signals readiness).
 
+## Postgres reads and writes (container log cursor)
+
+`container_log_cursors` (`server_id` primary key, `ON DELETE CASCADE`; `last_line_at` text, Docker's nanosecond RFC 3339 timestamp of the last processed line; `updated_at`). Read before a container tail dials (passed to the bridge as `since`) and upserted at most every 5 s while lines flow and once when the tail stops. Flow: [flows.md](./flows.md#log-tail-per-server).
+
 ## Postgres writes (combat store)
 
 `src/combat/store.ts` persists combat log lines. Player resolution may `INSERT` into `players`, `player_name_history` and `audit_log` (a new EOS/Steam identity), committed before the event transaction. Each combat/vehicle line then writes in one transaction:

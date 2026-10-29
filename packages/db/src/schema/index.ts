@@ -12,6 +12,7 @@ export * from './clans.js';
 export * from './combat-events.js';
 export * from './config-snapshots.js';
 export * from './config-versions.js';
+export * from './container-log-cursors.js';
 export * from './coplay-settings.js';
 export * from './diagnostic-events.js';
 export * from './discord.js';
