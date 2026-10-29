@@ -8153,7 +8153,8 @@
         "apps/web/src/app/(dashboard)/all-players/[id]/*.test.tsx",
         "apps/web/src/components/BanLengthField.tsx",
         "apps/web/src/components/BanLengthField.test.tsx",
-        "apps/web/src/app/(dashboard)/banned-names/page.test.tsx"
+        "apps/web/src/app/(dashboard)/banned-names/page.test.tsx",
+        "apps/web/src/components/BannedNameRuleModal.tsx"
       ],
       "protected_exceptions": [
         "apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx",
@@ -8161,8 +8162,8 @@
         "apps/web/src/components/BanLengthField.test.tsx"
       ],
       "diff_budget": {
-        "lines": 150,
-        "files": 8
+        "lines": 160,
+        "files": 9
       },
       "sources": ["#292"],
       "status": "verifying",
