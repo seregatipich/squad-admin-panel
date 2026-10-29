@@ -186,6 +186,11 @@ export interface ContainerControlParams {
 }
 
 export interface ContainerInspectResult {
+  /**
+   * Docker's container Id: stable across restarts, new when the container is
+   * recreated. Bridge builds before it never sent it, so it may be missing.
+   */
+  id?: string;
   name: string;
   state: string;
   running: boolean;
@@ -240,8 +245,10 @@ export interface ContainerLogsParams {
   /**
    * Resume from this RFC 3339 UTC timestamp (Docker's `--timestamps` form, e.g.
    * `2026-10-29T04:01:36.555123456Z`); the bridge rejects other formats,
-   * timestamps before 2020 and timestamps more than a minute ahead. `tail`
-   * still bounds the replay of a stale cursor. A bridge build without `since`
+   * timestamps before 2020 and timestamps more than a minute ahead. Docker
+   * replays history only when `tail > 0`, keeps lines stamped at or after
+   * `since` (so the line of the cursor itself comes again) and still applies
+   * `tail` as a bound on a stale cursor. A bridge build without `since`
    * ignores the key, because params decode leniently, and falls back to `tail`.
    */
   since?: string;

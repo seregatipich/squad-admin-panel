@@ -259,6 +259,11 @@ func TestLogSince(t *testing.T) {
 		{"before 2020", "2019-12-31T23:59:59Z", false},
 		{"two minutes ahead", time.Now().Add(2 * time.Minute).UTC().Format(time.RFC3339Nano), false},
 		{"flag injection", "2026-10-29T04:01:36Z --follow", false},
+		{"text ending in Z", "--followZ", false},
+		{"impossible date", "2026-13-40T04:01:36Z", false},
+		{"relative duration", "-1h", false},
+		{"leading dash", "-2026-10-29T04:01:36Z", false},
+		{"more than nanosecond digits", "2026-10-29T04:01:36.5551234567Z", false},
 	}
 	for _, c := range cases {
 		err := LogSince(c.since)
