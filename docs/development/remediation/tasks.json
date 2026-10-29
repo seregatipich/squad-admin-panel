@@ -8801,7 +8801,8 @@
       },
       "notes": [
         "bridge deploy by hand; P3a: no production action",
-        "the stand bridge binary (/usr/local/bin/panel-host-bridge, built 2026-10-26) and the stand checkout /home/seregatipich/apps/squad-admin-panel (git c048ddcd) are not refreshed by the deploy; a bridge change needs a manual install from an up-to-date checkout (backup the binary and drop-ins first)"
+        "the stand bridge binary (/usr/local/bin/panel-host-bridge, built 2026-10-26) and the stand checkout /home/seregatipich/apps/squad-admin-panel (git c048ddcd) are not refreshed by the deploy; a bridge change needs a manual install from an up-to-date checkout (backup the binary and drop-ins first)",
+        "T07.1 review 2026-10-29: the live log view (apps/api/src/routes/server-logs.ts:116) forwards the Docker-timestamped line as message and stamps every line with the receive time; strip the prefix there and use the Docker timestamp as ts in the cursor subtask"
       ]
     },
     {
