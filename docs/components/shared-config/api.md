@@ -67,7 +67,7 @@ The one Postgres error classifier for the API and the workers. drizzle-orm wraps
 
 ## `soldier-kit.ts` and `soldier-roles.ts`
 
-`SOLDIER_PAWN_ROLE_IDS` (generated, see [game-assets.md](../web/game-assets.md#kit-icons)) maps a soldier pawn class to the `ListPlayers` role ids that spawn as it. `rolesOfSoldierPawn(pawn)` looks a class up in any case; `resolveKit(pawn, rosterRole)` picks the kit stored on a combat row: [log-ingest flows](../workers/log-ingest/flows.md#kits-of-the-attacker-and-the-victim). Exported from the package root and from `@squad/shared-config/soldier-kit` (the web UI imports the subpath).
+`SOLDIER_PAWN_ROLE_IDS` (generated, see [game-assets.md](../web/game-assets.md#kit-icons)) maps a soldier pawn class to the `ListPlayers` role ids that spawn as it. `rolesOfSoldierPawn(pawn)` looks a class up by its exact name; `resolveKit(pawn, rosterRole)` picks the kit stored on a combat row: [log-ingest flows](../workers/log-ingest/flows.md#kits-of-the-attacker-and-the-victim). Exported from the package root and from `@squad/shared-config/soldier-kit` (the web UI imports the subpath).
 
 ## `rcon-host.ts`
 
