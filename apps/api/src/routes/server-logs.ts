@@ -19,6 +19,19 @@ export const LOG_STREAMS_PER_CALLER = 4;
 const LOG_STREAMS_TOTAL = 32;
 
 /**
+ * Splits one container log line into its message and the time to show for it: Docker's own
+ * timestamp when the line carries a valid one, otherwise `receivedAt`.
+ */
+function parseLogLine(line: string, receivedAt: string): { ts: string; message: string } {
+  const { timestamp, text } = splitDockerTimestamp(line);
+  const dockerTime = timestamp === undefined ? Number.NaN : Date.parse(timestamp);
+  return {
+    ts: Number.isNaN(dockerTime) ? receivedAt : new Date(dockerTime).toISOString(),
+    message: text,
+  };
+}
+
+/**
  * Live Squad-server log stream. Attaches to the server's Docker container
  * via `container_logs_follow` on the bridge and forwards each line as a
  * JSON frame to the WebSocket client.
@@ -138,11 +151,10 @@ const serverLogsRoutes: FastifyPluginAsync = async (app) => {
                   typeof frame.data === 'string' ? frame.data : JSON.stringify(frame.data);
                 const receivedAt = new Date().toISOString();
                 for (const line of text.split(/\r?\n/)) {
-                  const { timestamp, text: message } = splitDockerTimestamp(line);
+                  const { ts, message } = parseLogLine(line, receivedAt);
                   if (message.length === 0) continue;
-                  const dockerTime = timestamp === undefined ? Number.NaN : Date.parse(timestamp);
                   safeSend({
-                    ts: Number.isNaN(dockerTime) ? receivedAt : new Date(dockerTime).toISOString(),
+                    ts,
                     stream: frame.stream === 'stderr' ? 'stderr' : 'stdout',
                     message,
                   });
