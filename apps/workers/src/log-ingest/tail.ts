@@ -6,10 +6,12 @@ export type TailStopReason = 'aborted' | 'stream-end' | 'stream-error';
 
 /**
  * The RFC 3339 timestamp `docker logs --timestamps` (the bridge's `container_logs_follow`) puts in
- * front of every line, and the space after it. The Squad line parser is anchored at the line's
- * `[`, so the prefix is removed before a line reaches `onLine`.
+ * front of every line, and the space after it: UTC (`Z`) from the json-file driver, an offset from a
+ * driver that reports local time. The Squad line parser is anchored at the line's `[`, so the
+ * prefix is removed before a line reaches `onLine`.
  */
-const DOCKER_TIMESTAMP_PREFIX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z ?/;
+const DOCKER_TIMESTAMP_PREFIX =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}) ?/;
 
 /**
  * Follows `docker logs -f` of one container through the host bridge and feeds
