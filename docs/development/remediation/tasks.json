@@ -1911,12 +1911,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "merged",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
         "merge_sha": "35d161e64",
-        "ci_run": null,
+        "ci_run": "40790150984",
         "verify": {
           "taskId": "H09.7",
           "base": "96c3e8ee8c2878af967632416d780dacddea8a14",
@@ -2224,12 +2224,12 @@
         "files": 6
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 1,
       "sessions": 3,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "dbda3d7c2",
+        "ci_run": "40790150984",
         "verify": {
           "taskId": "H09.9",
           "base": "abce826407eccd204d6606f62a3248cb955b6eef",
@@ -2403,12 +2403,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "8f4d9b53d",
+        "ci_run": "40790150984",
         "verify": {
           "taskId": "H09.10",
           "base": "abce826407eccd204d6606f62a3248cb955b6eef",
@@ -7806,25 +7806,328 @@
       "depends_on": ["T01", "T02", "T03", "T04"],
       "risk": "medium",
       "executor": {
-        "model": "sonnet-5.5",
-        "effort": "medium"
+        "model": "orchestrator",
+        "effort": "high"
       },
       "allowed_paths": [
         "apps/api/src/lib/server-configs/write.ts",
         "packages/db/src/config-versions.ts",
         "packages/db/src/admins-cfg-sync.ts",
         "apps/api/test/server-config-write-lock.test.ts",
-        "docs/components/db/api.md"
+        "docs/components/db/api.md",
+        "docs/components/api/flows.md",
+        "patches/postgres@3.4.9.patch",
+        "package.json",
+        "pnpm-lock.yaml",
+        "packages/db/test/postgres-reserved-closed.test.ts",
+        "docs/development/local-development.md",
+        "packages/db/test/config-write-lock.test.ts",
+        "apps/api/src/lib/server-configs/reload.ts",
+        "packages/db/test/admins-cfg-lock.test.ts",
+        "apps/api/test/server-config-reload.test.ts",
+        "apps/api/src/routes/server-configs.ts",
+        "apps/web/src/app/(dashboard)/servers/[id]/configs/config-model.ts"
       ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 80,
+        "lines": 560,
+        "files": 8
+      },
+      "sources": ["A-API-5d"],
+      "status": "in_review",
+      "attempts": 2,
+      "sessions": 2,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": {
+          "taskId": "T06.4",
+          "base": "abce826407eccd204d6606f62a3248cb955b6eef",
+          "head": "60b6892064e41f1d9c8555024b54117eaaa26eed",
+          "passed": true,
+          "durationMs": 1239068,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/api/src/lib/server-configs/write.ts",
+                  "packages/db/src/config-versions.ts",
+                  "packages/db/src/admins-cfg-sync.ts",
+                  "apps/api/test/server-config-write-lock.test.ts",
+                  "docs/components/db/api.md",
+                  "docs/components/api/flows.md",
+                  "patches/postgres@3.4.9.patch",
+                  "package.json",
+                  "pnpm-lock.yaml",
+                  "packages/db/test/postgres-reserved-closed.test.ts",
+                  "docs/development/local-development.md",
+                  "packages/db/test/config-write-lock.test.ts",
+                  "apps/api/src/lib/server-configs/reload.ts",
+                  "packages/db/test/admins-cfg-lock.test.ts",
+                  "apps/api/test/server-config-reload.test.ts",
+                  "apps/api/src/routes/server-configs.ts",
+                  "apps/web/src/app/(dashboard)/servers/[id]/configs/config-model.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 27
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-OE1gc2/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-OE1gc2/tree/apps/api && /tmp/verify-task-base-OE1gc2/tree/apps/api/node_modules/.bin/vitest run test/server-config-reload.test.ts)\n(cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest run test/server-config-reload.test.ts)\n(cd /tmp/verify-task-base-OE1gc2/tree/apps/api && /tmp/verify-task-base-OE1gc2/tree/apps/api/node_modules/.bin/vitest run test/server-config-write-lock.test.ts)\n(cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest run test/server-config-write-lock.test.ts)\n(cd /tmp/verify-task-base-OE1gc2/tree/packages/db && /tmp/verify-task-base-OE1gc2/tree/packages/db/node_modules/.bin/vitest run test/admins-cfg-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/admins-cfg-lock.test.ts)\n(cd /tmp/verify-task-base-OE1gc2/tree/packages/db && /tmp/verify-task-base-OE1gc2/tree/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n(cd /tmp/verify-task-base-OE1gc2/tree/packages/db && /tmp/verify-task-base-OE1gc2/tree/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)",
+              "output": "…new Error('the waiting reserve() nev…\n       |                                   ^\n    169|     expect(await backendPid(next)).not.toBe(holderPid);\n    170|     next.release();\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/13]⎯\n\n FAIL  test/postgres-reserved-closed.test.ts > postgres.js reserved connection whose backend was terminated > keeps begin() from writing its rollback to the closed socket of a terminated backend\nTypeError: actual value must be number or bigint, received \"string\"\n ❯ test/postgres-reserved-closed.test.ts:211:43\n    209|\n    210|     expect(await outcome(begun)).not.toBe('resolved');\n    211|     expect(await within(backendPid(sql))).toBeGreaterThan(0);\n       |                                           ^\n    212|   });\n    213| });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/13]⎯\n\n FAIL  test/postgres-reserved-closed.test.ts > postgres.js reserved connection whose backend was terminated > keeps begin() from writing its rollback to the closed socket of a terminated backend\nAssertionError: expected [ …(3) ] to deeply equal []\n\n- Expected\n+ Received\n\n- []\n+ [\n+   TypeError {\n+     \"message\": \"Cannot read properties of null (reading 'write')\",\n+   },\n+   TypeError {\n+     \"message\": \"Cannot read properties of null (reading 'write')\",\n+   },\n+   TypeError {\n+     \"message\": \"Cannot read properties of null (reading 'write')\",\n+   },\n+ ]\n\n ❯ test/postgres-reserved-closed.test.ts:76:20\n     74|   await Promise.all(pools.splice(0).map((sql) => sql.end({ timeout: 5 …\n     75|   await new Promise((resolve) => setTimeout(resolve, 100));\n     76|   expect(uncaught).toEqual([]);\n       |                    ^\n     77| });\n     78|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/13]⎯\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  02:20:48\n   Duration  6.63s (tests 82%, setup 12%, transform 5%, import 1%)",
+              "details": {
+                "tests": [
+                  {
+                    "file": "apps/api/test/server-config-reload.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-OE1gc2/tree/apps/api\n\n ❯ test/server-config-reload.test.ts (0 test)\n\n Test Files  1 failed (1)\n      Tests  no tests\n   Start at  02:18:19\n   Duration  4.15s (setup 65%, transform 25%, worker 8%, environment 2%)\n\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/server-config-reload.test.ts [ test/server-config-reload.test.ts ]\nError: Cannot find module '/src/lib/server-configs/reload.js' imported from /tmp/verify-task-base-OE1gc2/tree/apps/api/test/server-config-reload.test.ts\n ❯ test/server-config-reload.test.ts:9:32\n      7| }));\n      8|\n      9| const { reloadServerConfig } = await import('../src/lib/server-configs…\n       |                                ^\n     10|\n     11| /** A FastifyInstance with only what `reloadServerConfig` reads before…\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T06.4/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  4 passed (4)\n   Start at  02:18:24\n   Duration  8.00s (transform 51%, import 42%, setup 6%, tests 1%)\n\n  Transform  transforming modules took 2.31s · 51% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns"
+                    }
+                  },
+                  {
+                    "file": "apps/api/test/server-config-write-lock.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "…rite whose history insert failed on the next write 96ms\n\n Test Files  1 failed (1)\n      Tests  2 failed | 5 passed (7)\n   Start at  02:18:33\n   Duration  17.40s (transform 52%, import 23%, tests 23%, setup 2%)\n\n  Transform  transforming modules took 7.13s · 52% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns\n\nstderr | test/server-config-write-lock.test.ts > writeVersion holds no transaction across bridge IO > writes through a slow bridge without an open transaction\ndatabase role \"admin\" is a superuser: it can disable the append-only triggers of audit_log and config_versions. Set PANEL_DB_USER and PANEL_DB_PASSWORD so the stack connects as the least-privilege role (docs/operations/migrations.md, \"Least-privilege database role\").\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/server-config-write-lock.test.ts > writeVersion holds no transaction across bridge IO > writes through a slow bridge without an open transaction\nError: write CONNECTION_CLOSED 127.0.0.1:33250\n ❯ Socket.closed ../../node_modules/.pnpm/postgres@3.4.9_patch_hash=w3hety4b5lnsnccxfw354sgupa/node_modules/postgres/src/connection.js:457:32\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\n\n FAIL  test/server-config-write-lock.test.ts > writeVersion holds no transaction across bridge IO > records the disk bytes of a write whose history insert failed on the next write\nAssertionError: expected 'Layer1\\n' to be 'Layer2\\n' // Object.is equality\n\n- Expected\n+ Received\n\n- Layer2\n+ Layer1\n\n\n ❯ test/server-config-write-lock.test.ts:223:48\n    221|       await h.db.execute(sql.raw(`DROP FUNCTION ${triggerName}()`));\n    222|     }\n    223|     expect(diskBytes(id, 'LayerRotation.cfg')).toBe('Layer2\\n');\n       |                                                ^\n    224|     expect(await versionRows(id, 'LayerRotation.cfg')).toHaveLength(1);\n    225|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T06.4/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  02:18:51\n   Duration  15.31s (transform 46%, tests 33%, import 19%, setup 2%)\n\n  Transform  transforming modules took 5.69s · 46% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns"
+                    }
+                  },
+                  {
+                    "file": "packages/db/test/admins-cfg-lock.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-OE1gc2/tree/packages/db\n\n ❯ test/admins-cfg-lock.test.ts (2 tests | 2 failed) 28ms\n   ❯ Admins.cfg server lock key (2)\n     × derives the lock name from the server id 10ms\n     × takes the transaction-scoped advisory lock on hashtextextended of that name 15ms\n\n Test Files  1 failed (1)\n      Tests  2 failed (2)\n   Start at  02:19:08\n   Duration  5.53s (import 73%, setup 18%, transform 6%, tests 2%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/admins-cfg-lock.test.ts > Admins.cfg server lock key > derives the lock name from the server id\nTypeError: adminsCfgLockName is not a function\n ❯ test/admins-cfg-lock.test.ts:10:12\n      8| describe('Admins.cfg server lock key', () => {\n      9|   it('derives the lock name from the server id', () => {\n     10|     expect(adminsCfgLockName(SERVER_ID)).toBe(`admins-cfg-sync:${SERVE…\n       |            ^\n     11|   });\n     12|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\n\n FAIL  test/admins-cfg-lock.test.ts > Admins.cfg server lock key > takes the transaction-scoped advisory lock on hashtextextended of that name\nAssertionError: expected [ { …(3) } ] to match object [ { …(2) } ]\n(1 matching property omitted from actual)\n\n- Expected\n+ Received\n\n  [\n    {\n      \"params\": [\n-       \"admins-cfg-sync:019f7800-0000-7000-8000-000000000002\",\n+       \"019f7800-0000-7000-8000-000000000002\",\n      ],\n-     \"sql\": \"SELECT pg_advisory_xact_lock(hashtextextended($1, 0))\",\n+     \"sql\": \"SELECT pg_advisory_xact_lock(hashtextextended('admins-cfg-sync:' || $1, 0))\",\n    },\n  ]\n\n ❯ test/admins-cfg-lock.test.ts:26:22\n     24|     );\n     25|\n     26|     expect(executed).toMatchObject([\n       |                      ^\n     27|       {\n     28|         sql: 'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  02:19:14\n   Duration  5.04s (import 79%, setup 15%, transform 4%, tests 1%, worker 1%)"
+                    }
+                  },
+                  {
+                    "file": "packages/db/test/config-write-lock.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "…);\n    180|     try {\n    181|       await expect(withConfigWriteLock(tracked.client, lockName, work)…\n       |                    ^\n    182|         code: '55P03',\n    183|       });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯\n\n FAIL  test/config-write-lock.test.ts > withConfigWriteLock > unlocks a lock granted just before the lock statement failed\nTypeError: withConfigWriteLock is not a function\n ❯ test/config-write-lock.test.ts:207:9\n    205|\n    206|       await expect(\n    207|         withConfigWriteLock(tracked.client, lockName, async () => 'unr…\n       |         ^\n    208|       ).rejects.toMatchObject({ code: '57014' });\n    209|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯\n\n FAIL  test/config-write-lock.test.ts > withConfigWriteLock > ends a live session whose unlock failed and returns the result of work\nTypeError: withConfigWriteLock is not a function\n ❯ test/config-write-lock.test.ts:224:7\n    222|\n    223|     await expect(\n    224|       withConfigWriteLock(tracked.client, lockName, async () => 'writt…\n       |       ^\n    225|     ).resolves.toBe('written');\n    226|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯\n\n FAIL  test/config-write-lock.test.ts > withConfigWriteLock > throws the unlock error when the session cannot be ended, leaving it holding the lock\nTypeError: withConfigWriteLock is not a function\n ❯ test/config-write-lock.test.ts:238:7\n    236|\n    237|     await expect(\n    238|       withConfigWriteLock(tracked.client, lockName, async () => 'writt…\n       |       ^\n    239|     ).rejects.toThrow('unlock failed');\n    240|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯\n\n FAIL  test/config-write-lock.test.ts > withConfigWriteLock > throws the error of work over a failed unlock\nTypeError: withConfigWriteLock is not a function\n ❯ test/config-write-lock.test.ts:253:7\n    251|\n    252|     await expect(\n    253|       withConfigWriteLock(failingUnlock(db, true).client, lockName, as…\n       |       ^\n    254|         throw new Error('work failed');\n    255|       }),\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  02:19:28\n   Duration  7.60s (import 37%, transform 32%, tests 22%, setup 9%)"
+                    }
+                  },
+                  {
+                    "file": "packages/db/test/postgres-reserved-closed.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "… postgres.js reserved connection whose backend was terminated > resolves a reserve() that waits for the connection whose backend was terminated\nError: the waiting reserve() never resolved\n ❯ test/postgres-reserved-closed.test.ts:168:35\n    166|\n    167|     const next = await within(waiting);\n    168|     if (next === 'pending') throw new Error('the waiting reserve() nev…\n       |                                   ^\n    169|     expect(await backendPid(next)).not.toBe(holderPid);\n    170|     next.release();\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/13]⎯\n\n FAIL  test/postgres-reserved-closed.test.ts > postgres.js reserved connection whose backend was terminated > keeps begin() from writing its rollback to the closed socket of a terminated backend\nTypeError: actual value must be number or bigint, received \"string\"\n ❯ test/postgres-reserved-closed.test.ts:211:43\n    209|\n    210|     expect(await outcome(begun)).not.toBe('resolved');\n    211|     expect(await within(backendPid(sql))).toBeGreaterThan(0);\n       |                                           ^\n    212|   });\n    213| });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/13]⎯\n\n FAIL  test/postgres-reserved-closed.test.ts > postgres.js reserved connection whose backend was terminated > keeps begin() from writing its rollback to the closed socket of a terminated backend\nAssertionError: expected [ …(3) ] to deeply equal []\n\n- Expected\n+ Received\n\n- []\n+ [\n+   TypeError {\n+     \"message\": \"Cannot read properties of null (reading 'write')\",\n+   },\n+   TypeError {\n+     \"message\": \"Cannot read properties of null (reading 'write')\",\n+   },\n+   TypeError {\n+     \"message\": \"Cannot read properties of null (reading 'write')\",\n+   },\n+ ]\n\n ❯ test/postgres-reserved-closed.test.ts:76:20\n     74|   await Promise.all(pools.splice(0).map((sql) => sql.end({ timeout: 5 …\n     75|   await new Promise((resolve) => setTimeout(resolve, 100));\n     76|   expect(uncaught).toEqual([]);\n       |                    ^\n     77| });\n     78|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/13]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  02:20:48\n   Duration  6.63s (tests 82%, setup 12%, transform 5%, import 1%)"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest run test/server-config-reload.test.ts)\n(cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest run test/server-config-reload.test.ts)\n(cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest run test/server-config-reload.test.ts)\n(cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest run test/server-config-write-lock.test.ts)\n(cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest run test/server-config-write-lock.test.ts)\n(cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest run test/server-config-write-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/admins-cfg-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/admins-cfg-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/admins-cfg-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)",
+              "output": "…/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  02:22:41\n   Duration  8.65s (import 40%, transform 26%, tests 26%, setup 7%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  02:22:51\n   Duration  8.00s (transform 37%, import 35%, tests 21%, setup 6%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  02:23:00\n   Duration  12.31s (import 36%, transform 31%, tests 25%, setup 7%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  02:23:14\n   Duration  6.53s (tests 84%, setup 11%, transform 4%, import 1%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  02:23:21\n   Duration  8.22s (tests 79%, setup 12%, transform 8%, import 1%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  02:23:31\n   Duration  8.71s (tests 77%, setup 14%, transform 7%, import 1%, worker 1%)",
+              "details": {
+                "runs": 3,
+                "files": [
+                  "apps/api/test/server-config-reload.test.ts",
+                  "apps/api/test/server-config-write-lock.test.ts",
+                  "packages/db/test/admins-cfg-lock.test.ts",
+                  "packages/db/test/config-write-lock.test.ts",
+                  "packages/db/test/postgres-reserved-closed.test.ts"
+                ],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 560,
+                  "files": 8
+                },
+                "lines": 550,
+                "moved": 72,
+                "productionFiles": [
+                  "apps/api/src/lib/server-configs/reload.ts",
+                  "apps/api/src/lib/server-configs/write.ts",
+                  "apps/api/src/routes/server-configs.ts",
+                  "apps/web/src/app/(dashboard)/servers/[id]/configs/config-model.ts",
+                  "packages/db/src/admins-cfg-sync.ts",
+                  "packages/db/src/config-versions.ts",
+                  "patches/postgres@3.4.9.patch",
+                  "pnpm-lock.yaml"
+                ],
+                "excluded": {
+                  "apps/api/test/server-config-reload.test.ts": "test code",
+                  "apps/api/test/server-config-write-lock.test.ts": "test code",
+                  "docs/components/api/flows.md": "documentation or migration",
+                  "docs/components/db/api.md": "documentation or migration",
+                  "docs/development/local-development.md": "documentation or migration",
+                  "packages/db/test/admins-cfg-lock.test.ts": "test code",
+                  "packages/db/test/config-write-lock.test.ts": "test code",
+                  "packages/db/test/postgres-reserved-closed.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/api --filter=@squad/db --filter=@squad/web\npnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/server-configs/reload.ts apps/api/src/lib/server-configs/write.ts apps/api/src/routes/server-configs.ts apps/api/test/server-config-reload.test.ts apps/api/test/server-config-write-lock.test.ts 'apps/web/src/app/(dashboard)/servers/[id]/configs/config-model.ts' packages/db/src/admins-cfg-sync.ts packages/db/src/config-versions.ts packages/db/test/admins-cfg-lock.test.ts packages/db/test/config-write-lock.test.ts packages/db/test/postgres-reserved-closed.test.ts",
+              "output": "…d9385c8bb4\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/T06.4/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/steam-api:build: cache hit, replaying logs 03a67541667f403c\n@squad/steam-api:build: \n@squad/steam-api:build: > @squad/steam-api@0.1.0 build /home/seregatipich/wt/T06.4/packages/steam-api\n@squad/steam-api:build: > tsc -p tsconfig.build.json\n@squad/steam-api:build: \n@squad/db:typecheck: cache hit, replaying logs 243624e6a64a67f8\n@squad/db:typecheck: \n@squad/db:typecheck: > @squad/db@0.1.0 typecheck /home/seregatipich/wt/T06.4/packages/db\n@squad/db:typecheck: > tsc -p tsconfig.json\n@squad/db:typecheck: \n@squad/web:typecheck: cache miss, executing f70df9bc088b4777\n@squad/api:typecheck: cache miss, executing 9f4d05b85284bec8\n@squad/api:typecheck: \n@squad/api:typecheck: > @squad/api@0.1.0 typecheck /home/seregatipich/wt/T06.4/apps/api\n@squad/api:typecheck: > tsc -p tsconfig.json\n@squad/api:typecheck: \n@squad/web:typecheck: \n@squad/web:typecheck: > @squad/web@0.1.0 typecheck /home/seregatipich/wt/T06.4/apps/web\n@squad/web:typecheck: > next typegen && tsc --noEmit\n@squad/web:typecheck: \n@squad/web:typecheck: Generating route types...\n@squad/web:typecheck: ✓ Types generated successfully\n\n Tasks:    10 successful, 10 total\nCached:    8 cached, 10 total\n  Time:    1m15.585s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/server-configs/reload.ts apps/api/src/lib/server-configs/write.ts apps/api/src/routes/server-configs.ts apps/api/test/server-config-reload.test.ts apps/api/test/server-config-write-lock.test.ts 'apps/web/src/app/(dashboard)/servers/[id]/configs/config-model.ts' packages/db/src/admins-cfg-sync.ts packages/db/src/config-versions.ts packages/db/test/admins-cfg-lock.test.ts packages/db/test/config-write-lock.test.ts packages/db/test/postgres-reserved-closed.test.ts\n[exit 0]\nChecked 11 files in 116ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed abce826407eccd204d6606f62a3248cb955b6eef",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed abce826407eccd204d6606f62a3248cb955b6eef\n[exit 0]\nbase abce826407ec (abce826407eccd204d6606f62a3248cb955b6eef), 6 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "apps/api/src/lib/server-configs/reload.ts",
+                  "apps/api/src/lib/server-configs/write.ts",
+                  "apps/api/src/routes/server-configs.ts",
+                  "apps/web/src/app/(dashboard)/servers/[id]/configs/config-model.ts",
+                  "packages/db/src/admins-cfg-sync.ts",
+                  "packages/db/src/config-versions.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest related --run src/lib/server-configs/reload.ts src/lib/server-configs/write.ts src/routes/server-configs.ts --coverage.enabled --coverage.include=src/lib/server-configs/reload.ts --coverage.include=src/lib/server-configs/write.ts --coverage.include=src/routes/server-configs.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-syeSqe --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd apps/web && /home/seregatipich/wt/T06.4/apps/web/node_modules/.bin/vitest related --run 'src/app/(dashboard)/servers/[id]/configs/config-model.ts' --coverage.enabled '--coverage.include=src/app/(dashboard)/servers/[id]/configs/config-model.ts' --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-ePsLwT --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest related --run src/admins-cfg-sync.ts src/config-versions.ts --coverage.enabled --coverage.include=src/admins-cfg-sync.ts --coverage.include=src/config-versions.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-V5p2IA --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "…1%, worker 1%)\n\n(node:3238631) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.\n(Use `node --trace-warnings ...` to show where the warning was created)\n\n$ (cd apps/web && /home/seregatipich/wt/T06.4/apps/web/node_modules/.bin/vitest related --run 'src/app/(dashboard)/servers/[id]/configs/config-model.ts' --coverage.enabled '--coverage.include=src/app/(dashboard)/servers/[id]/configs/config-model.ts' --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-ePsLwT --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/apps/web\n      Coverage enabled with v8\n\n\n Test Files  9 passed (9)\n      Tests  182 passed (182)\n   Start at  02:38:16\n   Duration  15.58s (tests 34%, environment 29%, setup 14%, transform 12%, import 8%, worker 4%)\n\n    Isolate  9 workers spawned · ~1.58s startup each (spawn + environment, per file)\n             at least ~3.17s faster with isolate: false — reuses workers across files instead of one per file\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest related --run src/admins-cfg-sync.ts src/config-versions.ts --coverage.enabled --coverage.include=src/admins-cfg-sync.ts --coverage.include=src/config-versions.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-V5p2IA --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n      Coverage enabled with v8\n\n\n Test Files  4 passed (4)\n      Tests  36 passed (36)\n   Start at  02:38:35\n   Duration  11.75s (import 47%, tests 38%, setup 8%, transform 6%, worker 1%)",
+              "details": {
+                "files": [
+                  "apps/api/src/lib/server-configs/reload.ts",
+                  "apps/api/src/lib/server-configs/write.ts",
+                  "apps/api/src/routes/server-configs.ts",
+                  "apps/web/src/app/(dashboard)/servers/[id]/configs/config-model.ts",
+                  "packages/db/src/admins-cfg-sync.ts",
+                  "packages/db/src/config-versions.ts"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts abce826407eccd204d6606f62a3248cb955b6eef..60b6892064e41f1d9c8555024b54117eaaa26eed",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts abce826407eccd204d6606f62a3248cb955b6eef..60b6892064e41f1d9c8555024b54117eaaa26eed\n[exit 0]\n\u001b[90m2:38AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m9 commits scanned.\u001b[0m\n\u001b[90m2:38AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~97354 bytes (97.35 KB) in 460ms\u001b[0m\n\u001b[90m2:38AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 1,
+          "findings": ["round 5 review: two stale comments"]
+        },
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "budget: the lock helper and the tip/insert split live in @squad/db beside the existing lock helpers; three production files",
+        "budget: 108 measured lines: the planned tip/insert split of appendConfigVersion (~30), the lock helper on a reserved connection and the reordered persistVersion; the in-process slot limiter of the first attempt was removed in favour of running the queries on the reserved connection",
+        "review round 1: a failed unlock ends the reserved connection instead of returning it, and the work error wins; budget 125/3 for it",
+        "review round 2 (orchestrator): a query on a reserved postgres.js connection whose socket closed throws an uncaught TypeError; fixed in the existing postgres@3.4.9 patch (root cause) instead of tracking the close through postgres.js internals in config-versions.ts",
+        "escalated 2026-10-29 after review round 3 (stale reserved handle runs on a reconnected slot, porsager/postgres#1199): strongest model",
+        "review round 4: D-018 (queued reserve hangs) folded in, since T06.4 first exposes writeVersion to it; minor fixes listed in the brief; budget 170/4",
+        "budget: patches/postgres@3.4.9.patch repeats every driver change in the src, cjs/src and cf/src copies with diff context (318 lines for about 30 driver lines per copy); TypeScript is about 150 lines; the counted total is recorded honestly instead of excluding vendored patches from gate 6",
+        "orchestrator round 5: ratchet and coverage fixes (readDiskOrNull, reload.ts moved out, admins-cfg lock key test) and the round-4 review minors",
+        "budget: moving reloadServerConfig into reload.ts counts 72 moved lines; 548 measured"
+      ]
+    },
+    {
+      "id": "T06.5",
+      "title": "begin() never runs a dead transaction on a reconnected pool slot (D-019)",
+      "stage": "C",
+      "parent": "T06",
+      "depends_on": ["T06.4"],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "patches/postgres@3.4.9.patch",
+        "pnpm-lock.yaml",
+        "packages/db/test/postgres-reserved-closed.test.ts",
+        "packages/db/test/postgres-begin-closed.test.ts",
+        "docs/development/local-development.md"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
         "files": 3
       },
       "sources": ["A-API-5d"],
-      "status": "in_progress",
+      "status": "todo",
       "attempts": 0,
-      "sessions": 1,
+      "sessions": 0,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
@@ -7833,9 +8136,7 @@
         "commands": [],
         "outputs": []
       },
-      "notes": [
-        "budget: the lock helper and the tip/insert split live in @squad/db beside the existing lock helpers; three production files"
-      ]
+      "notes": ["D-019; same fix as the reserve() dead flag of T06.4"]
     },
     {
       "id": "T10",
@@ -7900,12 +8201,12 @@
         "files": 7
       },
       "sources": ["#292"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 3,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "005326042",
+        "ci_run": "40790150984",
         "verify": {
           "taskId": "T10.1",
           "base": "abce826407eccd204d6606f62a3248cb955b6eef",
@@ -8123,40 +8424,341 @@
       "depends_on": ["T10.1"],
       "risk": "high",
       "executor": {
-        "model": "sonnet-5.5",
-        "effort": "medium"
+        "model": "orchestrator",
+        "effort": "high"
       },
       "allowed_paths": [
         "apps/api/src/routes/banned-ips.ts",
         "apps/api/src/routes/banned-names.ts",
         "apps/api/src/routes/moderation-bulk.ts",
         "apps/api/src/lib/moderation-permission.ts",
-        "apps/api/src/lib/banned-rules.ts",
+        "apps/api/src/lib/ban-rules.ts",
         "packages/shared-config/src/ban-length.ts",
         "packages/shared-config/test/**",
-        "apps/api/test/**",
-        "docs/components/api/api.md"
+        "apps/api/test/integration/ban-rule-permissions.test.ts",
+        "docs/components/api/api.md",
+        "apps/web/src/app/(dashboard)/banned-names/**",
+        "apps/web/src/app/(dashboard)/banned-ips/**",
+        "apps/web/src/app/(dashboard)/all-players/[id]/page.tsx",
+        "apps/web/src/app/(dashboard)/all-players/[id]/ProfileHeader.tsx",
+        "apps/web/src/app/(dashboard)/all-players/[id]/*.test.tsx",
+        "apps/web/src/components/BanLengthField.tsx",
+        "apps/web/src/components/BanLengthField.test.tsx",
+        "apps/web/src/app/(dashboard)/banned-names/page.test.tsx",
+        "apps/web/src/components/BannedNameRuleModal.tsx",
+        "apps/web/src/app/(dashboard)/chat/ChatArchive.tsx",
+        "apps/web/src/app/(dashboard)/chat/*.test.tsx",
+        "apps/web/src/app/(dashboard)/servers/[id]/page.tsx",
+        "apps/web/src/app/(dashboard)/servers/[id]/*.test.tsx",
+        "apps/web/src/lib/**",
+        "apps/web/src/app/(dashboard)/banned-names/*.tsx",
+        "packages/shared-config/test/**",
+        "apps/web/src/lib/me-context.tsx",
+        "apps/web/src/lib/me-context.can-ban-nick.test.ts",
+        "apps/web/src/components/BanLengthField.test.tsx"
       ],
-      "protected_exceptions": [],
+      "protected_exceptions": [
+        "apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx",
+        "apps/web/src/app/(dashboard)/banned-names/page.test.tsx",
+        "apps/web/src/components/BanLengthField.test.tsx",
+        "apps/web/src/app/(dashboard)/chat/ChatArchive.test.tsx",
+        "apps/web/src/app/(dashboard)/chat/page.test.tsx",
+        "apps/web/src/app/(dashboard)/servers/[id]/page.test.tsx"
+      ],
       "diff_budget": {
-        "lines": 60,
-        "files": 4
+        "lines": 570,
+        "files": 14
       },
       "sources": ["#292"],
-      "status": "todo",
-      "attempts": 0,
-      "sessions": 0,
+      "status": "verifying",
+      "attempts": 1,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
+        "verify": {
+          "taskId": "T10.2",
+          "base": "3ad23839ef07dbfea9a9e9ee5d9a4424e976f106",
+          "head": "1c0e83fccdeb58ec90b33a380340e0a0f960e22b",
+          "passed": false,
+          "durationMs": 819732,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "fail",
+              "details": {
+                "allowedPaths": [
+                  "apps/api/src/routes/banned-ips.ts",
+                  "apps/api/src/routes/banned-names.ts",
+                  "apps/api/src/routes/moderation-bulk.ts",
+                  "apps/api/src/lib/moderation-permission.ts",
+                  "apps/api/src/lib/ban-rules.ts",
+                  "packages/shared-config/src/ban-length.ts",
+                  "packages/shared-config/test/**",
+                  "apps/api/test/integration/ban-rule-permissions.test.ts",
+                  "docs/components/api/api.md",
+                  "apps/web/src/app/(dashboard)/banned-names/**",
+                  "apps/web/src/app/(dashboard)/banned-ips/**",
+                  "apps/web/src/app/(dashboard)/all-players/[id]/page.tsx",
+                  "apps/web/src/app/(dashboard)/all-players/[id]/ProfileHeader.tsx",
+                  "apps/web/src/app/(dashboard)/all-players/[id]/*.test.tsx",
+                  "apps/web/src/components/BanLengthField.tsx",
+                  "apps/web/src/components/BanLengthField.test.tsx",
+                  "apps/web/src/app/(dashboard)/banned-names/page.test.tsx",
+                  "apps/web/src/components/BannedNameRuleModal.tsx",
+                  "apps/web/src/app/(dashboard)/chat/ChatArchive.tsx",
+                  "apps/web/src/app/(dashboard)/chat/*.test.tsx",
+                  "apps/web/src/app/(dashboard)/servers/[id]/page.tsx",
+                  "apps/web/src/app/(dashboard)/servers/[id]/*.test.tsx"
+                ],
+                "outside": ["packages/shared-config/src/ban-length-max.test.ts"]
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx",
+                  "apps/web/src/app/(dashboard)/banned-names/page.test.tsx",
+                  "apps/web/src/components/BanLengthField.test.tsx",
+                  "apps/web/src/app/(dashboard)/chat/ChatArchive.test.tsx",
+                  "apps/web/src/app/(dashboard)/chat/page.test.tsx",
+                  "apps/web/src/app/(dashboard)/servers/[id]/page.test.tsx"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 17
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-hgHAlz/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-hgHAlz/tree/apps/api && /tmp/verify-task-base-hgHAlz/tree/apps/api/node_modules/.bin/vitest run test/integration/ban-rule-permissions.test.ts)\n(cd apps/api && /home/seregatipich/wt/T10.2/apps/api/node_modules/.bin/vitest run test/integration/ban-rule-permissions.test.ts)\n(cd /tmp/verify-task-base-hgHAlz/tree/packages/shared-config && /tmp/verify-task-base-hgHAlz/tree/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)\n(cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)",
+              "output": "…red-config && /tmp/verify-task-base-hgHAlz/tree/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)\n[exit 1]\n\n RUN  v4.1.11 /tmp/verify-task-base-hgHAlz/tree/packages/shared-config\n\n ❯ src/ban-length-max.test.ts (2 tests | 2 failed) 25ms\n     × is a year of days 15ms\n     × matches the expiry of a one-year ban, the longest spelling that stays temporary 5ms\n\n Test Files  1 failed (1)\n      Tests  2 failed (2)\n   Start at  01:00:12\n   Duration  638ms (transform 115ms, setup 0ms, import 148ms, tests 25ms, environment 0ms)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/ban-length-max.test.ts > MAX_TEMPORARY_BAN_DAYS > is a year of days\nAssertionError: expected undefined to be 365 // Object.is equality\n\n- Expected:\n365\n\n+ Received:\nundefined\n\n ❯ src/ban-length-max.test.ts:6:36\n      4| describe('MAX_TEMPORARY_BAN_DAYS', () => {\n      5|   it('is a year of days', () => {\n      6|     expect(MAX_TEMPORARY_BAN_DAYS).toBe(365);\n       |                                    ^\n      7|   });\n      8|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\n\n FAIL  src/ban-length-max.test.ts > MAX_TEMPORARY_BAN_DAYS > matches the expiry of a one-year ban, the longest spelling that stays temporary\nAssertionError: expected 1798761600000 to be NaN // Object.is equality\n\n- Expected\n+ Received\n\n- NaN\n+ 1798761600000\n\n ❯ src/ban-length-max.test.ts:13:31\n     11|     const expiry = parseBanLengthToExpiry('1y', issuedAt);\n     12|\n     13|     expect(expiry?.getTime()).toBe(issuedAt.getTime() + MAX_TEMPORARY_…\n       |                               ^\n     14|   });\n     15| });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)\n[exit 0]\n\n RUN  v4.1.11 /home/seregatipich/wt/T10.2/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  01:00:13\n   Duration  567ms (transform 105ms, setup 0ms, import 141ms, tests 13ms, environment 0ms)",
+              "details": {
+                "tests": [
+                  {
+                    "file": "apps/api/test/integration/ban-rule-permissions.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "…perties omitted from actual)\n\n- Expected\n+ Received\n\n  {\n-   \"can_delete\": true,\n-   \"can_mutate\": false,\n+   \"can_mutate\": true,\n  }\n\n ❯ test/integration/ban-rule-permissions.test.ts:421:28\n    419|\n    420|         expect(res.statusCode).toBe(200);\n    421|         expect(res.json()).toMatchObject({ can_mutate: canMutate, can_…\n       |                            ^\n    422|       }\n    423|     },\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/16]⎯\n\n FAIL  test/integration/ban-rule-permissions.test.ts > ban rule routes require the mod:* key of what they do > reports can_mutate=true and can_delete=true for [ 'mod:ban_perm', 'mod:unban' ] on both lists\nAssertionError: expected { items: [ { …(9) }, …(4) ], …(4) } to match object { can_mutate: true, can_delete: true }\n(4 matching properties omitted from actual)\n\n- Expected\n+ Received\n\n  {\n-   \"can_delete\": true,\n    \"can_mutate\": true,\n  }\n\n ❯ test/integration/ban-rule-permissions.test.ts:421:28\n    419|\n    420|         expect(res.statusCode).toBe(200);\n    421|         expect(res.json()).toMatchObject({ can_mutate: canMutate, can_…\n       |                            ^\n    422|       }\n    423|     },\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/16]⎯\n\n FAIL  test/integration/ban-rule-permissions.test.ts > ban rule routes require the mod:* key of what they do > answers 409 rule_changed on banned-ips when the rule changed after the lift check read it\n FAIL  test/integration/ban-rule-permissions.test.ts > ban rule routes require the mod:* key of what they do > answers 409 rule_changed on banned-names when the rule changed after the lift check read it\nAssertionError: expected 200 to be 409 // Object.is equality\n\n- Expected\n+ Received\n\n- 409\n+ 200\n\n ❯ test/integration/ban-rule-permissions.test.ts:532:30\n    530|       }\n    531|\n    532|       expect(res.statusCode).toBe(409);\n       |                              ^\n    533|       expect(res.json()).toEqual({ error: 'rule_changed' });\n    534|       const [after] = await h.db\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/16]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T10.2/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  24 passed (24)\n   Start at  00:59:53\n   Duration  17.13s (transform 59%, import 23%, tests 16%, setup 2%)\n\n  Transform  transforming modules took 7.92s · 59% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns"
+                    }
+                  },
+                  {
+                    "file": "packages/shared-config/src/ban-length-max.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v4.1.11 /tmp/verify-task-base-hgHAlz/tree/packages/shared-config\n\n ❯ src/ban-length-max.test.ts (2 tests | 2 failed) 25ms\n     × is a year of days 15ms\n     × matches the expiry of a one-year ban, the longest spelling that stays temporary 5ms\n\n Test Files  1 failed (1)\n      Tests  2 failed (2)\n   Start at  01:00:12\n   Duration  638ms (transform 115ms, setup 0ms, import 148ms, tests 25ms, environment 0ms)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/ban-length-max.test.ts > MAX_TEMPORARY_BAN_DAYS > is a year of days\nAssertionError: expected undefined to be 365 // Object.is equality\n\n- Expected:\n365\n\n+ Received:\nundefined\n\n ❯ src/ban-length-max.test.ts:6:36\n      4| describe('MAX_TEMPORARY_BAN_DAYS', () => {\n      5|   it('is a year of days', () => {\n      6|     expect(MAX_TEMPORARY_BAN_DAYS).toBe(365);\n       |                                    ^\n      7|   });\n      8|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\n\n FAIL  src/ban-length-max.test.ts > MAX_TEMPORARY_BAN_DAYS > matches the expiry of a one-year ban, the longest spelling that stays temporary\nAssertionError: expected 1798761600000 to be NaN // Object.is equality\n\n- Expected\n+ Received\n\n- NaN\n+ 1798761600000\n\n ❯ src/ban-length-max.test.ts:13:31\n     11|     const expiry = parseBanLengthToExpiry('1y', issuedAt);\n     12|\n     13|     expect(expiry?.getTime()).toBe(issuedAt.getTime() + MAX_TEMPORARY_…\n       |                               ^\n     14|   });\n     15| });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v4.1.11 /home/seregatipich/wt/T10.2/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  01:00:13\n   Duration  567ms (transform 105ms, setup 0ms, import 141ms, tests 13ms, environment 0ms)"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/T10.2/apps/api/node_modules/.bin/vitest run test/integration/ban-rule-permissions.test.ts)\n(cd apps/api && /home/seregatipich/wt/T10.2/apps/api/node_modules/.bin/vitest run test/integration/ban-rule-permissions.test.ts)\n(cd apps/api && /home/seregatipich/wt/T10.2/apps/api/node_modules/.bin/vitest run test/integration/ban-rule-permissions.test.ts)\n(cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)\n(cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)\n(cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)",
+              "output": "… 3%)\n\n  Transform  transforming modules took 5.47s · 56% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns\n\n\n$ (cd apps/api && /home/seregatipich/wt/T10.2/apps/api/node_modules/.bin/vitest run test/integration/ban-rule-permissions.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T10.2/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  24 passed (24)\n   Start at  01:00:46\n   Duration  13.70s (transform 58%, import 25%, tests 15%, setup 2%)\n\n  Transform  transforming modules took 6.13s · 58% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)\n[exit 0]\n\n RUN  v4.1.11 /home/seregatipich/wt/T10.2/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  01:01:00\n   Duration  419ms (transform 99ms, setup 0ms, import 135ms, tests 8ms, environment 0ms)\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)\n[exit 0]\n\n RUN  v4.1.11 /home/seregatipich/wt/T10.2/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  01:01:01\n   Duration  412ms (transform 95ms, setup 0ms, import 133ms, tests 9ms, environment 0ms)\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)\n[exit 0]\n\n RUN  v4.1.11 /home/seregatipich/wt/T10.2/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  01:01:02\n   Duration  409ms (transform 100ms, setup 0ms, import 141ms, tests 8ms, environment 0ms)",
+              "details": {
+                "runs": 3,
+                "files": [
+                  "apps/api/test/integration/ban-rule-permissions.test.ts",
+                  "packages/shared-config/src/ban-length-max.test.ts"
+                ],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "fail",
+              "details": {
+                "budget": {
+                  "lines": 175,
+                  "files": 11
+                },
+                "lines": 314,
+                "moved": 44,
+                "productionFiles": [
+                  "apps/api/src/lib/ban-rules.ts",
+                  "apps/api/src/lib/moderation-permission.ts",
+                  "apps/api/src/routes/banned-ips.ts",
+                  "apps/api/src/routes/banned-names.ts",
+                  "apps/api/src/routes/moderation-bulk.ts",
+                  "apps/web/src/app/(dashboard)/all-players/[id]/page.tsx",
+                  "apps/web/src/app/(dashboard)/banned-names/page.tsx",
+                  "apps/web/src/app/(dashboard)/chat/ChatArchive.tsx",
+                  "apps/web/src/app/(dashboard)/servers/[id]/page.tsx",
+                  "apps/web/src/components/BanLengthField.tsx",
+                  "apps/web/src/components/BannedNameRuleModal.tsx",
+                  "packages/shared-config/src/ban-length.ts"
+                ],
+                "excluded": {
+                  "apps/api/test/integration/ban-rule-permissions.test.ts": "test code",
+                  "apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx": "test code",
+                  "apps/web/src/app/(dashboard)/banned-names/page.test.tsx": "test code",
+                  "apps/web/src/app/(dashboard)/chat/ChatArchive.test.tsx": "test code",
+                  "apps/web/src/app/(dashboard)/chat/page.test.tsx": "test code",
+                  "apps/web/src/app/(dashboard)/servers/[id]/page.test.tsx": "test code",
+                  "apps/web/src/components/BanLengthField.test.tsx": "test code",
+                  "docs/components/api/api.md": "documentation or migration",
+                  "packages/shared-config/src/ban-length-max.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/api --filter=@squad/shared-config --filter=@squad/web\npnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/ban-rules.ts apps/api/src/lib/moderation-permission.ts apps/api/src/routes/banned-ips.ts apps/api/src/routes/banned-names.ts apps/api/src/routes/moderation-bulk.ts apps/api/test/integration/ban-rule-permissions.test.ts 'apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx' 'apps/web/src/app/(dashboard)/all-players/[id]/page.tsx' 'apps/web/src/app/(dashboard)/banned-names/page.test.tsx' 'apps/web/src/app/(dashboard)/banned-names/page.tsx' 'apps/web/src/app/(dashboard)/chat/ChatArchive.test.tsx' 'apps/web/src/app/(dashboard)/chat/ChatArchive.tsx' 'apps/web/src/app/(dashboard)/chat/page.test.tsx' 'apps/web/src/app/(dashboard)/servers/[id]/page.test.tsx' 'apps/web/src/app/(dashboard)/servers/[id]/page.tsx' apps/web/src/components/BanLengthField.test.tsx apps/web/src/components/BanLengthField.tsx apps/web/src/components/BannedNameRuleModal.tsx packages/shared-config/src/ban-length-max.test.ts packages/shared-config/src/ban-length.ts",
+              "output": "…config.build.json\n@squad/db:build: \n@squad/worker-kit:build: cache hit, replaying logs 3c12dc948220e1fd\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/T10.2/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/api:typecheck: cache miss, executing 0a723b8ff84874b4\n@squad/api:typecheck: \n@squad/api:typecheck: > @squad/api@0.1.0 typecheck /home/seregatipich/wt/T10.2/apps/api\n@squad/api:typecheck: > tsc -p tsconfig.json\n@squad/api:typecheck: \n@squad/web:typecheck: \n@squad/web:typecheck: > @squad/web@0.1.0 typecheck /home/seregatipich/wt/T10.2/apps/web\n@squad/web:typecheck: > next typegen && tsc --noEmit\n@squad/web:typecheck: \n@squad/web:typecheck: Generating route types...\n@squad/web:typecheck: ✓ Types generated successfully\n\n Tasks:    10 successful, 10 total\nCached:    8 cached, 10 total\n  Time:    16.202s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/ban-rules.ts apps/api/src/lib/moderation-permission.ts apps/api/src/routes/banned-ips.ts apps/api/src/routes/banned-names.ts apps/api/src/routes/moderation-bulk.ts apps/api/test/integration/ban-rule-permissions.test.ts 'apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx' 'apps/web/src/app/(dashboard)/all-players/[id]/page.tsx' 'apps/web/src/app/(dashboard)/banned-names/page.test.tsx' 'apps/web/src/app/(dashboard)/banned-names/page.tsx' 'apps/web/src/app/(dashboard)/chat/ChatArchive.test.tsx' 'apps/web/src/app/(dashboard)/chat/ChatArchive.tsx' 'apps/web/src/app/(dashboard)/chat/page.test.tsx' 'apps/web/src/app/(dashboard)/servers/[id]/page.test.tsx' 'apps/web/src/app/(dashboard)/servers/[id]/page.tsx' apps/web/src/components/BanLengthField.test.tsx apps/web/src/components/BanLengthField.tsx apps/web/src/components/BannedNameRuleModal.tsx packages/shared-config/src/ban-length-max.test.ts packages/shared-config/src/ban-length.ts\n[exit 0]\nChecked 20 files in 204ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "fail",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3ad23839ef07dbfea9a9e9ee5d9a4424e976f106",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3ad23839ef07dbfea9a9e9ee5d9a4424e976f106\n[exit 1]\nbase 3ad23839ef07 (3ad23839ef07dbfea9a9e9ee5d9a4424e976f106), 12 measured files changed\nquality ratchet: 12 regression(s)\n  [complexity] complexity rose: apps/api/src/routes/banned-ips.ts::async (req, reply) => { (28 -> 45)\n  [complexity] complexity rose: apps/api/src/routes/banned-names.ts::async (req, reply) => { (40 -> 59)\n  [complexity] complexity rose: apps/web/src/app/(dashboard)/all-players/[id]/page.tsx::export default function PlayerDetail({ params }: { params: Promise<{ id: string }> }) { (16 -> 17)\n  [complexity] complexity rose: apps/web/src/app/(dashboard)/banned-names/page.tsx::export default function BannedNamesPage() { (35 -> 37)\n  [complexity] complexity rose: apps/web/src/app/(dashboard)/banned-names/page.tsx::{rows.map((rule) => { (22 -> 33)\n  [complexity] complexity rose: apps/web/src/app/(dashboard)/chat/ChatArchive.tsx::export function ChatArchive() { (33 -> 34)\n  [complexity] complexity rose: apps/web/src/app/(dashboard)/servers/[id]/page.tsx::export default function ServerDetail({ params }: { params: Promise<{ id: string }> }) { (44 -> 45)\n  [duplication] apps/api/src/routes/banned-ips.ts and apps/api/src/routes/banned-names.ts share a new 11-line block\n  [duplication] apps/api/src/routes/banned-ips.ts and apps/api/src/routes/banned-names.ts share a new 19-line block\n  [long-file] apps/web/src/app/(dashboard)/banned-names/page.tsx is above 400 lines and grew (416 -> 426)\n  [long-file] apps/web/src/app/(dashboard)/chat/ChatArchive.tsx is above 400 lines and grew (488 -> 490)\n  [long-file] apps/web/src/app/(dashboard)/servers/[id]/page.tsx is above 400 lines and grew (430 -> 431)",
+              "details": {
+                "files": [
+                  "apps/api/src/lib/ban-rules.ts",
+                  "apps/api/src/lib/moderation-permission.ts",
+                  "apps/api/src/routes/banned-ips.ts",
+                  "apps/api/src/routes/banned-names.ts",
+                  "apps/api/src/routes/moderation-bulk.ts",
+                  "apps/web/src/app/(dashboard)/all-players/[id]/page.tsx",
+                  "apps/web/src/app/(dashboard)/banned-names/page.tsx",
+                  "apps/web/src/app/(dashboard)/chat/ChatArchive.tsx",
+                  "apps/web/src/app/(dashboard)/servers/[id]/page.tsx",
+                  "apps/web/src/components/BanLengthField.tsx",
+                  "apps/web/src/components/BannedNameRuleModal.tsx",
+                  "packages/shared-config/src/ban-length.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "fail",
+              "command": "(cd apps/api && /home/seregatipich/wt/T10.2/apps/api/node_modules/.bin/vitest related --run src/lib/ban-rules.ts src/lib/moderation-permission.ts src/routes/banned-ips.ts src/routes/banned-names.ts src/routes/moderation-bulk.ts --coverage.enabled --coverage.include=src/lib/ban-rules.ts --coverage.include=src/lib/moderation-permission.ts --coverage.include=src/routes/banned-ips.ts --coverage.include=src/routes/banned-names.ts --coverage.include=src/routes/moderation-bulk.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-ND7Wbt --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd apps/web && /home/seregatipich/wt/T10.2/apps/web/node_modules/.bin/vitest related --run 'src/app/(dashboard)/all-players/[id]/page.tsx' 'src/app/(dashboard)/banned-names/page.tsx' 'src/app/(dashboard)/chat/ChatArchive.tsx' 'src/app/(dashboard)/servers/[id]/page.tsx' src/components/BanLengthField.tsx src/components/BannedNameRuleModal.tsx --coverage.enabled '--coverage.include=src/app/(dashboard)/all-players/[id]/page.tsx' '--coverage.include=src/app/(dashboard)/banned-names/page.tsx' '--coverage.include=src/app/(dashboard)/chat/ChatArchive.tsx' '--coverage.include=src/app/(dashboard)/servers/[id]/page.tsx' --coverage.include=src/components/BanLengthField.tsx --coverage.include=src/components/BannedNameRuleModal.tsx --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-SRBH5Q --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest related --run src/ban-length.ts --coverage.enabled --coverage.include=src/ban-length.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-X4Zm23 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "…board)/all-players/[id]/page.tsx' 'src/app/(dashboard)/banned-names/page.tsx' 'src/app/(dashboard)/chat/ChatArchive.tsx' 'src/app/(dashboard)/servers/[id]/page.tsx' src/components/BanLengthField.tsx src/components/BannedNameRuleModal.tsx --coverage.enabled '--coverage.include=src/app/(dashboard)/all-players/[id]/page.tsx' '--coverage.include=src/app/(dashboard)/banned-names/page.tsx' '--coverage.include=src/app/(dashboard)/chat/ChatArchive.tsx' '--coverage.include=src/app/(dashboard)/servers/[id]/page.tsx' --coverage.include=src/components/BanLengthField.tsx --coverage.include=src/components/BannedNameRuleModal.tsx --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-SRBH5Q --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T10.2/apps/web\n      Coverage enabled with v8\n\n\n Test Files  16 passed (16)\n      Tests  263 passed (263)\n   Start at  01:12:07\n   Duration  44.98s (tests 48%, environment 19%, import 12%, setup 11%, transform 8%, worker 2%)\n\n    Isolate  16 workers spawned · ~1.82s startup each (spawn + environment, per file)\n             at least ~7.90s faster with isolate: false — reuses workers across files instead of one per file\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest related --run src/ban-length.ts --coverage.enabled --coverage.include=src/ban-length.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-X4Zm23 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v4.1.11 /home/seregatipich/wt/T10.2/packages/shared-config\n      Coverage enabled with v8\n\n\n Test Files  3 passed (3)\n      Tests  45 passed (45)\n   Start at  01:12:55\n   Duration  1.62s (transform 92ms, setup 0ms, import 782ms, tests 70ms, environment 1ms)",
+              "details": {
+                "files": [
+                  "apps/api/src/lib/ban-rules.ts",
+                  "apps/api/src/lib/moderation-permission.ts",
+                  "apps/api/src/routes/banned-ips.ts",
+                  "apps/api/src/routes/banned-names.ts",
+                  "apps/api/src/routes/moderation-bulk.ts",
+                  "apps/web/src/app/(dashboard)/all-players/[id]/page.tsx",
+                  "apps/web/src/app/(dashboard)/banned-names/page.tsx",
+                  "apps/web/src/app/(dashboard)/chat/ChatArchive.tsx",
+                  "apps/web/src/app/(dashboard)/servers/[id]/page.tsx",
+                  "apps/web/src/components/BanLengthField.tsx",
+                  "apps/web/src/components/BannedNameRuleModal.tsx",
+                  "packages/shared-config/src/ban-length.ts"
+                ],
+                "uncovered": [
+                  {
+                    "file": "apps/api/src/lib/ban-rules.ts",
+                    "lines": [69, 84],
+                    "branches": [65, 69, 84]
+                  },
+                  {
+                    "file": "apps/api/src/routes/banned-ips.ts",
+                    "lines": [179],
+                    "branches": [179, null]
+                  },
+                  {
+                    "file": "apps/api/src/routes/banned-names.ts",
+                    "lines": [244],
+                    "branches": [244, null]
+                  },
+                  {
+                    "file": "apps/api/src/routes/moderation-bulk.ts",
+                    "lines": [206],
+                    "branches": [206]
+                  },
+                  {
+                    "file": "apps/web/src/app/(dashboard)/all-players/[id]/page.tsx",
+                    "lines": [],
+                    "branches": [135]
+                  },
+                  {
+                    "file": "apps/web/src/components/BanLengthField.tsx",
+                    "lines": [],
+                    "branches": [165]
+                  }
+                ]
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "pass",
+              "command": "(cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/stryker run --mutate src/ban-length.ts:13-20 --reporters json,clear-text)",
+              "output": "… back to ban_length plus created_at when the row has no expires_at (covered 0)\n      ✘ resolveBanExpiry and isBanInForce treats null expires_at as permanent (covered 0)\n      ✘ resolveBanExpiry and isBanInForce treats numeric expires_at as permanent (covered 0)\n      ✘ resolveBanExpiry and isBanInForce treats unparseable expires_at as permanent (covered 0)\n      ✘ resolveBanExpiry and isBanInForce treats no ban_length at all as permanent (covered 0)\n      ✘ resolveBanExpiry and isBanInForce treats permanent ban_length as permanent (covered 0)\n      ✘ resolveBanExpiry and isBanInForce is in force strictly before the expiry and not at or after it (covered 0)\n      ✘ resolveBanExpiry and isBanInForce reads an expired 1d ban written before expires_at existed as not in force (covered 0)\n  test/index.test.ts\n    ✘ shared-config index re-exports re-exports every runtime export of every source module, as the same binding (covered 0)\n    ✘ shared-config index re-exports keeps the contract values other packages and the sidecar depend on (covered 0)\n\nRan NaN tests per mutant on average.\n----------|------------------|----------|-----------|------------|----------|----------|\n          | % Mutation score |          |           |            |          |          |\nFile      |  total | covered | # killed | # timeout | # survived | # no cov | # errors |\n----------|--------|---------|----------|-----------|------------|----------|----------|\nAll files |    n/a |     n/a |        0 |         0 |          0 |        0 |        0 |\n----------|--------|---------|----------|-----------|------------|----------|----------|\n\u001b[32m01:13:07 (2891027) INFO MutationTestReportHelper\u001b[39m Final mutation score of NaN is greater than or equal to break threshold 70\n\u001b[32m01:13:07 (2891027) INFO JsonReporter\u001b[39m Your report can be found at: file:///home/seregatipich/wt/T10.2/packages/shared-config/reports/mutation/mutation.json\n\u001b[32m01:13:07 (2891027) INFO MutationTestExecutor\u001b[39m Done in 7 seconds.",
+              "details": {
+                "mutate": [
+                  {
+                    "packageDir": "packages/shared-config",
+                    "ranges": ["src/ban-length.ts:13-20"]
+                  }
+                ],
+                "surviving": []
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3ad23839ef07dbfea9a9e9ee5d9a4424e976f106..1c0e83fccdeb58ec90b33a380340e0a0f960e22b",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3ad23839ef07dbfea9a9e9ee5d9a4424e976f106..1c0e83fccdeb58ec90b33a380340e0a0f960e22b\n[exit 0]\n\u001b[90m1:13AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m6 commits scanned.\u001b[0m\n\u001b[90m1:13AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~61611 bytes (61.61 KB) in 771ms\u001b[0m\n\u001b[90m1:13AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
         "review": null,
         "commands": [],
         "outputs": []
       },
       "notes": [
         "T10.1 review 2026-10-28: banned-ips.ts and banned-names.ts write never-expiring rules gated only by Squad ban; a ban_length such as 99999y counts as temporary and passes with mod:ban_temp",
-        "budget: two routes, the shared rule upsert and the ban-length cap in shared-config: four production files"
+        "budget: two routes, the shared rule upsert and the ban-length cap in shared-config: four production files",
+        "budget: three route files, the new shared rule upsert, and the ban-length constant: five production files",
+        "review round 1: the web gates the rule buttons on the new keys; a PATCH that deactivates a rule or changes its pattern needs mod:unban; BanLengthField caps a custom length at 365 days without mod:ban_perm; budget 150/8",
+        "orchestrator 2026-10-29: the existing web tests changed only their permission stubs and list mocks (can_delete) for the new gating, and gained cases; no assertion removed (git diff checked)",
+        "review round 2: BanNickButton in the chat archive and the live-server chat gated on mod:ban_perm; budget 175/11",
+        "escalated 2026-10-29 after verify at 1c0e83fcc: ratchet (complexity, duplication, long files), diff coverage, scope",
+        "budget: review rounds 1-3 widened the task (web gating in four places, PATCH lift rule, conditional update, length cap) and round 4 refactored for the ratchet (shared lib, row component): 564 measured lines, 78 moved"
       ]
     },
     {
@@ -8199,8 +8801,188 @@
       },
       "notes": [
         "bridge deploy by hand; P3a: no production action",
-        "the stand bridge binary (/usr/local/bin/panel-host-bridge, built 2026-10-26) and the stand checkout /home/seregatipich/apps/squad-admin-panel (git c048ddcd) are not refreshed by the deploy; a bridge change needs a manual install from an up-to-date checkout (backup the binary and drop-ins first)"
+        "the stand bridge binary (/usr/local/bin/panel-host-bridge, built 2026-10-26) and the stand checkout /home/seregatipich/apps/squad-admin-panel (git c048ddcd) are not refreshed by the deploy; a bridge change needs a manual install from an up-to-date checkout (backup the binary and drop-ins first)",
+        "T07.1 review 2026-10-29: the live log view (apps/api/src/routes/server-logs.ts:116) forwards the Docker-timestamped line as message and stamps every line with the receive time; strip the prefix there and use the Docker timestamp as ts in the cursor subtask"
       ]
+    },
+    {
+      "id": "T07.1",
+      "title": "Container log lines reach the parser without the Docker timestamp prefix (D-020)",
+      "stage": "C",
+      "parent": "T07",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "apps/workers/src/log-ingest/tail.ts",
+        "apps/workers/test/log-ingest/tail-docker-timestamp.test.ts"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WRK-3"],
+      "status": "in_review",
+      "attempts": 0,
+      "sessions": 2,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": {
+          "taskId": "T07.1",
+          "base": "3d94c406a65d87d7a9bbb1f708b0682e7d07507d",
+          "head": "e77c11e0b19ef809914d01eff582ad3dc32cf3fd",
+          "passed": true,
+          "durationMs": 103582,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/workers/src/log-ingest/tail.ts",
+                  "apps/workers/test/log-ingest/tail-docker-timestamp.test.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 4
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-SGroXS/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-SGroXS/tree/apps/workers && /tmp/verify-task-base-SGroXS/tree/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-docker-timestamp.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-docker-timestamp.test.ts)",
+              "output": "…                                                      ^\n     45|   });\n     46|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯\n\n FAIL  |log-ingest| test/log-ingest/tail-docker-timestamp.test.ts > container tail and Docker log timestamps > drops a Docker timestamp with nothing after it, with or without the space\nAssertionError: expected [ '2026-10-25T22:03:37Z', …(1) ] to deeply equal []\n\n- Expected\n+ Received\n\n- []\n+ [\n+   \"2026-10-25T22:03:37Z\",\n+   \"2026-10-25T22:03:38Z \",\n+ ]\n\n ❯ test/log-ingest/tail-docker-timestamp.test.ts:48:76\n     46|\n     47|   it('drops a Docker timestamp with nothing after it, with or without …\n     48|     expect(await linesOf('2026-10-25T22:03:37Z\\n2026-10-25T22:03:38Z \\…\n       |                                                                            ^\n     49|   });\n     50|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯\n\n FAIL  |log-ingest| test/log-ingest/tail-docker-timestamp.test.ts > container tail and Docker log timestamps > keeps a line without a Docker timestamp and a blank Docker line as they are\nAssertionError: expected [ …(2) ] to deeply equal [ Array(1) ]\n\n- Expected\n+ Received\n\n  [\n    \"[2026.10.25-22.03.37:115][991]LogSquadOnlineServices: Icmp ping failed, FIcmpEchoResult: 4, Reported Ping: -1.000000\",\n+   \"2026-10-26T16:24:07.376729394Z \",\n  ]\n\n ❯ test/log-ingest/tail-docker-timestamp.test.ts:53:19\n     51|   it('keeps a line without a Docker timestamp and a blank Docker line …\n     52|     const lines = await linesOf(`${SQUAD_LINE}\\n2026-10-26T16:24:07.37…\n     53|     expect(lines).toEqual([SQUAD_LINE]);\n       |                   ^\n     54|   });\n     55| });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯\n\n\n$ (cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-docker-timestamp.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.1/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  6 passed (6)\n   Start at  02:47:27\n   Duration  5.90s (setup 54%, transform 36%, import 4%, tests 4%, worker 2%)",
+              "details": {
+                "tests": [
+                  {
+                    "file": "apps/workers/test/log-ingest/tail-docker-timestamp.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "…iled, FIcmpEchoResult: 4, Reported Ping: -1.000000\",\n  ]\n\n ❯ test/log-ingest/tail-docker-timestamp.test.ts:44:55\n     42|     ['a local-time offset', '2026-10-25T22:03:37.152080971+03:00 '],\n     43|   ])('strips a Docker timestamp with %s', async (_case, prefix) => {\n     44|     expect(await linesOf(`${prefix}${SQUAD_LINE}\\n`)).toEqual([SQUAD_L…\n       |                                                       ^\n     45|   });\n     46|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯\n\n FAIL  |log-ingest| test/log-ingest/tail-docker-timestamp.test.ts > container tail and Docker log timestamps > drops a Docker timestamp with nothing after it, with or without the space\nAssertionError: expected [ '2026-10-25T22:03:37Z', …(1) ] to deeply equal []\n\n- Expected\n+ Received\n\n- []\n+ [\n+   \"2026-10-25T22:03:37Z\",\n+   \"2026-10-25T22:03:38Z \",\n+ ]\n\n ❯ test/log-ingest/tail-docker-timestamp.test.ts:48:76\n     46|\n     47|   it('drops a Docker timestamp with nothing after it, with or without …\n     48|     expect(await linesOf('2026-10-25T22:03:37Z\\n2026-10-25T22:03:38Z \\…\n       |                                                                            ^\n     49|   });\n     50|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯\n\n FAIL  |log-ingest| test/log-ingest/tail-docker-timestamp.test.ts > container tail and Docker log timestamps > keeps a line without a Docker timestamp and a blank Docker line as they are\nAssertionError: expected [ …(2) ] to deeply equal [ Array(1) ]\n\n- Expected\n+ Received\n\n  [\n    \"[2026.10.25-22.03.37:115][991]LogSquadOnlineServices: Icmp ping failed, FIcmpEchoResult: 4, Reported Ping: -1.000000\",\n+   \"2026-10-26T16:24:07.376729394Z \",\n  ]\n\n ❯ test/log-ingest/tail-docker-timestamp.test.ts:53:19\n     51|   it('keeps a line without a Docker timestamp and a blank Docker line …\n     52|     const lines = await linesOf(`${SQUAD_LINE}\\n2026-10-26T16:24:07.37…\n     53|     expect(lines).toEqual([SQUAD_LINE]);\n       |                   ^\n     54|   });\n     55| });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T07.1/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  6 passed (6)\n   Start at  02:47:27\n   Duration  5.90s (setup 54%, transform 36%, import 4%, tests 4%, worker 2%)"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-docker-timestamp.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-docker-timestamp.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-docker-timestamp.test.ts)",
+              "output": "$ (cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-docker-timestamp.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.1/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  6 passed (6)\n   Start at  02:47:35\n   Duration  4.09s (setup 62%, transform 29%, tests 3%, import 3%, worker 2%)\n\n\n$ (cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-docker-timestamp.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.1/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  6 passed (6)\n   Start at  02:47:40\n   Duration  4.20s (setup 62%, transform 25%, tests 6%, import 4%, worker 2%)\n\n\n$ (cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-docker-timestamp.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.1/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  6 passed (6)\n   Start at  02:47:45\n   Duration  4.22s (setup 52%, transform 38%, tests 4%, import 4%, worker 2%)",
+              "details": {
+                "runs": 3,
+                "files": ["apps/workers/test/log-ingest/tail-docker-timestamp.test.ts"],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 13,
+                "moved": 0,
+                "productionFiles": ["apps/workers/src/log-ingest/tail.ts"],
+                "excluded": {
+                  "apps/workers/test/log-ingest/tail-docker-timestamp.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/workers\npnpm exec biome check --no-errors-on-unmatched apps/workers/src/log-ingest/tail.ts apps/workers/test/log-ingest/tail-docker-timestamp.test.ts",
+              "output": "…red-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/bridge-client:build: cache hit, replaying logs 65efe098a491eb2c\n@squad/bridge-client:build: \n@squad/bridge-client:build: > @squad/bridge-client@0.1.0 build /home/seregatipich/wt-kits/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/steam-api:build: cache hit, replaying logs a791ed200087a578\n@squad/steam-api:build: \n@squad/steam-api:build: > @squad/steam-api@0.1.0 build /home/seregatipich/wt-kits/packages/steam-api\n@squad/steam-api:build: > tsc -p tsconfig.build.json\n@squad/steam-api:build: \n@squad/db:build: cache hit, replaying logs 27015860b833fdbf\n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt-kits/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/chat-ingest:build: cache hit, replaying logs 97f095ab319fa3c6\n@squad/chat-ingest:build: \n@squad/chat-ingest:build: > @squad/chat-ingest@0.0.0 build /home/seregatipich/wt-kits/packages/chat-ingest\n@squad/chat-ingest:build: > tsc -p tsconfig.build.json\n@squad/chat-ingest:build: \n@squad/worker-kit:build: cache hit, replaying logs 3a347d782b2b4061\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt-kits/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/workers:typecheck: cache miss, executing 6bac47e893175202\n@squad/workers:typecheck: \n@squad/workers:typecheck: > @squad/workers@0.1.0 typecheck /home/seregatipich/wt/T07.1/apps/workers\n@squad/workers:typecheck: > tsc -p tsconfig.json\n@squad/workers:typecheck: \n\n Tasks:    9 successful, 9 total\nCached:    8 cached, 9 total\n  Time:    7.971s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/workers/src/log-ingest/tail.ts apps/workers/test/log-ingest/tail-docker-timestamp.test.ts\n[exit 0]\nChecked 2 files in 39ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3d94c406a65d87d7a9bbb1f708b0682e7d07507d",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3d94c406a65d87d7a9bbb1f708b0682e7d07507d\n[exit 0]\nbase 3d94c406a65d (3d94c406a65d87d7a9bbb1f708b0682e7d07507d), 1 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": ["apps/workers/src/log-ingest/tail.ts"]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest related --run src/log-ingest/tail.ts --coverage.enabled --coverage.include=src/log-ingest/tail.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-d6vCqZ --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest related --run src/log-ingest/tail.ts --coverage.enabled --coverage.include=src/log-ingest/tail.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-d6vCqZ --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 1]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.1/apps/workers\n      Coverage enabled with v8\n\n\n Test Files  3 passed (3)\n      Tests  40 passed (40)\n   Start at  02:48:34\n   Duration  18.25s (tests 75%, import 15%, setup 5%, transform 4%, worker 1%)\n\nERROR: Coverage for functions (66.66%) does not meet \"src/log-ingest/**\" threshold (68%)\nERROR: Coverage for branches (62.5%) does not meet \"src/log-ingest/**\" threshold (74%)",
+              "details": {
+                "files": ["apps/workers/src/log-ingest/tail.ts"],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3d94c406a65d87d7a9bbb1f708b0682e7d07507d..e77c11e0b19ef809914d01eff582ad3dc32cf3fd",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3d94c406a65d87d7a9bbb1f708b0682e7d07507d..e77c11e0b19ef809914d01eff582ad3dc32cf3fd\n[exit 0]\n\u001b[90m2:48AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m2 commits scanned.\u001b[0m\n\u001b[90m2:48AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~3215 bytes (3.21 KB) in 529ms\u001b[0m\n\u001b[90m2:48AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 1,
+          "findings": ["review minors: offset suffix and timestamp cases"]
+        },
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["D-020; first subtask of T07: the cursor of T07.2/T07.3 needs the same timestamp"]
     },
     {
       "id": "T08",
@@ -11850,9 +12632,9 @@
       "id": "D-013",
       "severity": "medium",
       "where": "scripts/remediation/gates/diff-coverage.ts",
-      "text": "gate 9 runs `vitest related` with coverage; for a change in a core API module the related set is the whole API suite (228 files, ~6 min) and with four --coverage.include files Vitest exits 0 but writes no coverage-final.json (the same flags on a small set write it; one include on the full set wrote it), so the gate reports \"vitest exited 0 without a coverage report\" (T10.1). Suspected: the coverage report step running out of memory silently — root cause found by H09.7: not scale; two verify runs on the same worktree shared pg-verify-<dir>, the first run's cleanup removed the database while the second started, and Vitest exited 0 without running (an await in global setup never settled)",
+      "text": "gate 9 runs `vitest related` with coverage; for a change in a core API module the related set is the whole API suite (228 files, ~6 min) and with four --coverage.include files Vitest exits 0 but writes no coverage-final.json (the same flags on a small set write it; one include on the full set wrote it), so the gate reports \"vitest exited 0 without a coverage report\" (T10.1). Suspected: the coverage report step running out of memory silently — root cause found by H09.7: not scale; two verify runs on the same worktree shared pg-verify-<dir>, the first run's cleanup removed the database while the second started, and Vitest exited 0 without running (an await in global setup never settled) — closed: fixed by H09.7, ci 40790150984 green on 3ad23839e",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-014",
@@ -11866,24 +12648,48 @@
       "id": "D-015",
       "severity": "medium",
       "where": "scripts/remediation/gates/fail-before-pass-after.ts, scripts/remediation/gates/flake.ts",
-      "text": "gates 4 and 5 trust Vitest exit 0; a run that ends without a Test Files summary (database removed mid-run) counts as passes-after or not-flaky (H09.7 finding)",
+      "text": "gates 4 and 5 trust Vitest exit 0; a run that ends without a Test Files summary (database removed mid-run) counts as passes-after or not-flaky (H09.7 finding) — closed: fixed by H09.9, ci 40790150984 green on 3ad23839e",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-016",
       "severity": "medium",
       "where": "scripts/remediation/verify-task.ts, scripts/throwaway-test-db.sh",
-      "text": "verify-task names its throwaway pair pg-verify-<worktree dir>, so two verify runs on one worktree share a database and one run's cleanup removes the other's; containers should be unique per run and removed by the run that made them",
+      "text": "verify-task names its throwaway pair pg-verify-<worktree dir>, so two verify runs on one worktree share a database and one run's cleanup removes the other's; containers should be unique per run and removed by the run that made them — closed: fixed by H09.9, ci 40790150984 green on 3ad23839e",
       "date": "2026-10-28",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-017",
       "severity": "high",
       "where": "scripts/remediation/gates/context.ts",
-      "text": "fileAt used git show <sha>:<path>, which exits 0 with empty output for a missing path containing brackets, so gate 2 took a new test file under app/(dashboard)/servers/[id]/ as an existing protected one (T10.1 verify 2026-10-28)",
+      "text": "fileAt used git show <sha>:<path>, which exits 0 with empty output for a missing path containing brackets, so gate 2 took a new test file under app/(dashboard)/servers/[id]/ as an existing protected one (T10.1 verify 2026-10-28) — closed: fixed by H09.10, ci 40790150984 green on 3ad23839e",
       "date": "2026-10-28",
+      "status": "closed"
+    },
+    {
+      "id": "D-018",
+      "severity": "medium",
+      "where": "patches/postgres@3.4.9.patch (postgres.js reserve)",
+      "text": "a reserve() waiting for a pool connection hangs forever when the connection it waits for closes first: onclose hands the queued reserve to connect(c, initial) and a reserve initial is never resolved; reproduced with a max-1 pool (T06.4 escalated executor, 2026-10-29); writeVersion now reserves on the request path, so an exhausted pool plus a dying connection can hang a config save",
+      "date": "2026-10-29",
+      "status": "open"
+    },
+    {
+      "id": "D-019",
+      "severity": "medium",
+      "where": "patches/postgres@3.4.9.patch (postgres.js begin)",
+      "text": "begin() has the #1199 shape the T06.4 patch fixed for reserve(): if fn awaits bridge IO after its backend died, its later queries and commit/rollback reach c.execute after the pool may have reconnected c for another client (withConfigFileLock callers: license-cfg, server-install seed, server-restore); found by the T06.4 round-4 review 2026-10-29",
+      "date": "2026-10-29",
+      "status": "open"
+    },
+    {
+      "id": "D-020",
+      "severity": "high",
+      "where": "apps/workers/src/log-ingest/tail.ts",
+      "text": "container servers produced no log-derived events: the bridge follows docker logs --timestamps, every line starts with Docker's RFC 3339 timestamp, and parseLine is anchored at '['; a real privet line parses to null with the prefix and to LogSquadOnlineServices without it; privet has 0 match, player or combat events in the stand DB (verified 2026-10-29)",
+      "date": "2026-10-29",
       "status": "open"
     }
   ]
