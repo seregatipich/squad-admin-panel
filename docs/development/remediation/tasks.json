@@ -7823,16 +7823,17 @@
         "docs/development/local-development.md",
         "packages/db/test/config-write-lock.test.ts",
         "apps/api/src/lib/server-configs/reload.ts",
-        "packages/db/test/admins-cfg-lock.test.ts"
+        "packages/db/test/admins-cfg-lock.test.ts",
+        "apps/api/test/server-config-reload.test.ts"
       ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 520,
+        "lines": 560,
         "files": 6
       },
       "sources": ["A-API-5d"],
       "status": "verifying",
-      "attempts": 1,
+      "attempts": 2,
       "sessions": 1,
       "evidence": {
         "merge_sha": null,
@@ -7840,9 +7841,9 @@
         "verify": {
           "taskId": "T06.4",
           "base": "abce826407eccd204d6606f62a3248cb955b6eef",
-          "head": "8791edef0a2ce6853a9a211a877f3b5476f77229",
+          "head": "fe7d5cb56f49676f7f6d707214b52c0fd02caf8a",
           "passed": false,
-          "durationMs": 1039509,
+          "durationMs": 1231052,
           "gates": [
             {
               "id": 1,
@@ -7861,7 +7862,9 @@
                   "pnpm-lock.yaml",
                   "packages/db/test/postgres-reserved-closed.test.ts",
                   "docs/development/local-development.md",
-                  "packages/db/test/config-write-lock.test.ts"
+                  "packages/db/test/config-write-lock.test.ts",
+                  "apps/api/src/lib/server-configs/reload.ts",
+                  "packages/db/test/admins-cfg-lock.test.ts"
                 ],
                 "outside": []
               }
@@ -7885,7 +7888,7 @@
                 "excepted": [],
                 "testCases": {
                   "base": 0,
-                  "head": 21
+                  "head": 23
                 }
               }
             },
@@ -7893,8 +7896,8 @@
               "id": 4,
               "name": "fail before, pass after",
               "status": "pass",
-              "command": "(cd /tmp/verify-task-base-fcg8CN/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-fcg8CN/tree/apps/api && /tmp/verify-task-base-fcg8CN/tree/apps/api/node_modules/.bin/vitest run test/server-config-write-lock.test.ts)\n(cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest run test/server-config-write-lock.test.ts)\n(cd /tmp/verify-task-base-fcg8CN/tree/packages/db && /tmp/verify-task-base-fcg8CN/tree/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n(cd /tmp/verify-task-base-fcg8CN/tree/packages/db && /tmp/verify-task-base-fcg8CN/tree/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)",
-              "output": "…5\n    166|\n    167|     const next = await within(waiting);\n    168|     if (next === 'pending') throw new Error('the waiting reserve() nev…\n       |                                   ^\n    169|     expect(await backendPid(next)).not.toBe(holderPid);\n    170|     next.release();\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/13]⎯\n\n FAIL  test/postgres-reserved-closed.test.ts > postgres.js reserved connection whose backend was terminated > keeps begin() from writing its rollback to the closed socket of a terminated backend\nTypeError: actual value must be number or bigint, received \"string\"\n ❯ test/postgres-reserved-closed.test.ts:211:43\n    209|\n    210|     expect(await outcome(begun)).not.toBe('resolved');\n    211|     expect(await within(backendPid(sql))).toBeGreaterThan(0);\n       |                                           ^\n    212|   });\n    213| });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/13]⎯\n\n FAIL  test/postgres-reserved-closed.test.ts > postgres.js reserved connection whose backend was terminated > keeps begin() from writing its rollback to the closed socket of a terminated backend\nAssertionError: expected [ …(2) ] to deeply equal []\n\n- Expected\n+ Received\n\n- []\n+ [\n+   TypeError {\n+     \"message\": \"Cannot read properties of null (reading 'write')\",\n+   },\n+   TypeError {\n+     \"message\": \"Cannot read properties of null (reading 'write')\",\n+   },\n+ ]\n\n ❯ test/postgres-reserved-closed.test.ts:76:20\n     74|   await Promise.all(pools.splice(0).map((sql) => sql.end({ timeout: 5 …\n     75|   await new Promise((resolve) => setTimeout(resolve, 100));\n     76|   expect(uncaught).toEqual([]);\n       |                    ^\n     77| });\n     78|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/13]⎯\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:13:38\n   Duration  6.48s (tests 83%, setup 12%, transform 4%)",
+              "command": "(cd /tmp/verify-task-base-v379QE/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-v379QE/tree/apps/api && /tmp/verify-task-base-v379QE/tree/apps/api/node_modules/.bin/vitest run test/server-config-write-lock.test.ts)\n(cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest run test/server-config-write-lock.test.ts)\n(cd /tmp/verify-task-base-v379QE/tree/packages/db && /tmp/verify-task-base-v379QE/tree/packages/db/node_modules/.bin/vitest run test/admins-cfg-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/admins-cfg-lock.test.ts)\n(cd /tmp/verify-task-base-v379QE/tree/packages/db && /tmp/verify-task-base-v379QE/tree/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n(cd /tmp/verify-task-base-v379QE/tree/packages/db && /tmp/verify-task-base-v379QE/tree/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)",
+              "output": "…pool slot was stran…\n       |                                     ^\n    194|       expect(await backendPid(next)).not.toBe(holderPid);\n    195|       next.release();\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/14]⎯\n\n FAIL  test/postgres-reserved-closed.test.ts > postgres.js reserved connection whose backend was terminated > keeps begin() from writing its rollback to the closed socket of a terminated backend\nTypeError: actual value must be number or bigint, received \"string\"\n ❯ test/postgres-reserved-closed.test.ts:211:43\n    209|\n    210|     expect(await outcome(begun)).not.toBe('resolved');\n    211|     expect(await within(backendPid(sql))).toBeGreaterThan(0);\n       |                                           ^\n    212|   });\n    213| });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/14]⎯\n\n FAIL  test/postgres-reserved-closed.test.ts > postgres.js reserved connection whose backend was terminated > keeps begin() from writing its rollback to the closed socket of a terminated backend\nAssertionError: expected [ …(3) ] to deeply equal []\n\n- Expected\n+ Received\n\n- []\n+ [\n+   TypeError {\n+     \"message\": \"Cannot read properties of null (reading 'write')\",\n+   },\n+   TypeError {\n+     \"message\": \"Cannot read properties of null (reading 'write')\",\n+   },\n+   TypeError {\n+     \"message\": \"Cannot read properties of null (reading 'write')\",\n+   },\n+ ]\n\n ❯ test/postgres-reserved-closed.test.ts:76:20\n     74|   await Promise.all(pools.splice(0).map((sql) => sql.end({ timeout: 5 …\n     75|   await new Promise((resolve) => setTimeout(resolve, 100));\n     76|   expect(uncaught).toEqual([]);\n       |                    ^\n     77| });\n     78|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/14]⎯\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:34:25\n   Duration  8.32s (tests 79%, setup 13%, transform 5%, import 1%, worker 1%)",
               "details": {
                 "tests": [
                   {
@@ -7906,7 +7909,19 @@
                     },
                     "head": {
                       "status": 0,
-                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T06.4/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:11:57\n   Duration  24.79s (transform 53%, tests 23%, import 22%, setup 1%)\n\n  Transform  transforming modules took 11.10s · 53% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns"
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T06.4/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:32:38\n   Duration  10.28s (tests 43%, transform 36%, import 20%, setup 1%)\n\n  Transform  transforming modules took 2.98s · 36% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns"
+                    }
+                  },
+                  {
+                    "file": "packages/db/test/admins-cfg-lock.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-v379QE/tree/packages/db\n\n ❯ test/admins-cfg-lock.test.ts (2 tests | 2 failed) 24ms\n   ❯ Admins.cfg server lock key (2)\n     × derives the lock name from the server id 7ms\n     × takes the transaction-scoped advisory lock on hashtextextended of that name 15ms\n\n Test Files  1 failed (1)\n      Tests  2 failed (2)\n   Start at  01:32:49\n   Duration  3.81s (import 76%, setup 17%, transform 4%, tests 2%, worker 1%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/admins-cfg-lock.test.ts > Admins.cfg server lock key > derives the lock name from the server id\nTypeError: adminsCfgLockName is not a function\n ❯ test/admins-cfg-lock.test.ts:10:12\n      8| describe('Admins.cfg server lock key', () => {\n      9|   it('derives the lock name from the server id', () => {\n     10|     expect(adminsCfgLockName(SERVER_ID)).toBe(`admins-cfg-sync:${SERVE…\n       |            ^\n     11|   });\n     12|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\n\n FAIL  test/admins-cfg-lock.test.ts > Admins.cfg server lock key > takes the transaction-scoped advisory lock on hashtextextended of that name\nAssertionError: expected [ { …(3) } ] to match object [ { …(2) } ]\n(1 matching property omitted from actual)\n\n- Expected\n+ Received\n\n  [\n    {\n      \"params\": [\n-       \"admins-cfg-sync:019f7800-0000-7000-8000-000000000002\",\n+       \"019f7800-0000-7000-8000-000000000002\",\n      ],\n-     \"sql\": \"SELECT pg_advisory_xact_lock(hashtextextended($1, 0))\",\n+     \"sql\": \"SELECT pg_advisory_xact_lock(hashtextextended('admins-cfg-sync:' || $1, 0))\",\n    },\n  ]\n\n ❯ test/admins-cfg-lock.test.ts:26:22\n     24|     );\n     25|\n     26|     expect(executed).toMatchObject([\n       |                      ^\n     27|       {\n     28|         sql: 'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  01:32:53\n   Duration  3.67s (import 77%, setup 17%, transform 4%, tests 1%, worker 1%)"
                     }
                   },
                   {
@@ -7918,7 +7933,7 @@
                     },
                     "head": {
                       "status": 0,
-                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:12:36\n   Duration  13.84s (import 42%, transform 38%, tests 15%, setup 5%)\n\n  Transform  transforming modules took 2.69s · 38% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns"
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:33:03\n   Duration  4.48s (import 42%, transform 26%, tests 25%, setup 7%)"
                     }
                   },
                   {
@@ -7926,11 +7941,11 @@
                     "ok": true,
                     "base": {
                       "status": 1,
-                      "output": "…it observer`\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/13]⎯\n\n FAIL  test/postgres-reserved-closed.test.ts > postgres.js reserved connection whose backend was terminated > resolves a reserve() that waits for the connection whose backend was terminated\nError: the waiting reserve() never resolved\n ❯ test/postgres-reserved-closed.test.ts:168:35\n    166|\n    167|     const next = await within(waiting);\n    168|     if (next === 'pending') throw new Error('the waiting reserve() nev…\n       |                                   ^\n    169|     expect(await backendPid(next)).not.toBe(holderPid);\n    170|     next.release();\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/13]⎯\n\n FAIL  test/postgres-reserved-closed.test.ts > postgres.js reserved connection whose backend was terminated > keeps begin() from writing its rollback to the closed socket of a terminated backend\nTypeError: actual value must be number or bigint, received \"string\"\n ❯ test/postgres-reserved-closed.test.ts:211:43\n    209|\n    210|     expect(await outcome(begun)).not.toBe('resolved');\n    211|     expect(await within(backendPid(sql))).toBeGreaterThan(0);\n       |                                           ^\n    212|   });\n    213| });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/13]⎯\n\n FAIL  test/postgres-reserved-closed.test.ts > postgres.js reserved connection whose backend was terminated > keeps begin() from writing its rollback to the closed socket of a terminated backend\nAssertionError: expected [ …(2) ] to deeply equal []\n\n- Expected\n+ Received\n\n- []\n+ [\n+   TypeError {\n+     \"message\": \"Cannot read properties of null (reading 'write')\",\n+   },\n+   TypeError {\n+     \"message\": \"Cannot read properties of null (reading 'write')\",\n+   },\n+ ]\n\n ❯ test/postgres-reserved-closed.test.ts:76:20\n     74|   await Promise.all(pools.splice(0).map((sql) => sql.end({ timeout: 5 …\n     75|   await new Promise((resolve) => setTimeout(resolve, 100));\n     76|   expect(uncaught).toEqual([]);\n       |                    ^\n     77| });\n     78|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/13]⎯"
+                      "output": "… > postgres.js reserved connection whose backend was terminated > rejects a waiting reserve() whose reconnect fails and serves the next one\nError: the pool slot was stranded\n ❯ test/postgres-reserved-closed.test.ts:193:37\n    191|\n    192|       const next = await within(sql.reserve());\n    193|       if (next === 'pending') throw new Error('the pool slot was stran…\n       |                                     ^\n    194|       expect(await backendPid(next)).not.toBe(holderPid);\n    195|       next.release();\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/14]⎯\n\n FAIL  test/postgres-reserved-closed.test.ts > postgres.js reserved connection whose backend was terminated > keeps begin() from writing its rollback to the closed socket of a terminated backend\nTypeError: actual value must be number or bigint, received \"string\"\n ❯ test/postgres-reserved-closed.test.ts:211:43\n    209|\n    210|     expect(await outcome(begun)).not.toBe('resolved');\n    211|     expect(await within(backendPid(sql))).toBeGreaterThan(0);\n       |                                           ^\n    212|   });\n    213| });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/14]⎯\n\n FAIL  test/postgres-reserved-closed.test.ts > postgres.js reserved connection whose backend was terminated > keeps begin() from writing its rollback to the closed socket of a terminated backend\nAssertionError: expected [ …(3) ] to deeply equal []\n\n- Expected\n+ Received\n\n- []\n+ [\n+   TypeError {\n+     \"message\": \"Cannot read properties of null (reading 'write')\",\n+   },\n+   TypeError {\n+     \"message\": \"Cannot read properties of null (reading 'write')\",\n+   },\n+   TypeError {\n+     \"message\": \"Cannot read properties of null (reading 'write')\",\n+   },\n+ ]\n\n ❯ test/postgres-reserved-closed.test.ts:76:20\n     74|   await Promise.all(pools.splice(0).map((sql) => sql.end({ timeout: 5 …\n     75|   await new Promise((resolve) => setTimeout(resolve, 100));\n     76|   expect(uncaught).toEqual([]);\n       |                    ^\n     77| });\n     78|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/14]⎯"
                     },
                     "head": {
                       "status": 0,
-                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:13:38\n   Duration  6.48s (tests 83%, setup 12%, transform 4%)"
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:34:25\n   Duration  8.32s (tests 79%, setup 13%, transform 5%, import 1%, worker 1%)"
                     }
                   }
                 ]
@@ -7940,12 +7955,13 @@
               "id": 5,
               "name": "no flakiness",
               "status": "pass",
-              "command": "(cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest run test/server-config-write-lock.test.ts)\n(cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest run test/server-config-write-lock.test.ts)\n(cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest run test/server-config-write-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)",
-              "output": "…reruns\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:14:41\n   Duration  8.49s (import 36%, transform 33%, tests 26%, setup 6%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:14:50\n   Duration  8.38s (import 35%, tests 29%, transform 26%, setup 9%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:15:00\n   Duration  8.37s (transform 36%, import 32%, tests 26%, setup 7%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:15:09\n   Duration  8.35s (tests 83%, setup 13%, transform 3%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:15:19\n   Duration  6.27s (tests 82%, setup 12%, transform 5%, import 1%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:15:26\n   Duration  6.51s (tests 82%, setup 12%, transform 5%, import 1%)",
+              "command": "(cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest run test/server-config-write-lock.test.ts)\n(cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest run test/server-config-write-lock.test.ts)\n(cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest run test/server-config-write-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/admins-cfg-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/admins-cfg-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/admins-cfg-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)",
+              "output": "…cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:36:03\n   Duration  10.22s (import 42%, transform 31%, tests 20%, setup 6%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:36:15\n   Duration  8.74s (transform 36%, import 34%, tests 24%, setup 6%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/config-write-lock.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:36:25\n   Duration  8.06s (transform 37%, import 34%, tests 23%, setup 6%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:36:34\n   Duration  6.74s (tests 81%, setup 12%, transform 5%, import 1%, worker 1%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:36:41\n   Duration  7.42s (tests 83%, setup 12%, transform 5%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest run test/postgres-reserved-closed.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  01:36:49\n   Duration  6.84s (tests 82%, setup 13%, transform 4%, import 1%)",
               "details": {
                 "runs": 3,
                 "files": [
                   "apps/api/test/server-config-write-lock.test.ts",
+                  "packages/db/test/admins-cfg-lock.test.ts",
                   "packages/db/test/config-write-lock.test.ts",
                   "packages/db/test/postgres-reserved-closed.test.ts"
                 ],
@@ -7955,15 +7971,16 @@
             {
               "id": 6,
               "name": "diff budget",
-              "status": "pass",
+              "status": "fail",
               "details": {
                 "budget": {
                   "lines": 520,
-                  "files": 5
+                  "files": 6
                 },
-                "lines": 478,
-                "moved": 7,
+                "lines": 548,
+                "moved": 72,
                 "productionFiles": [
+                  "apps/api/src/lib/server-configs/reload.ts",
                   "apps/api/src/lib/server-configs/write.ts",
                   "packages/db/src/admins-cfg-sync.ts",
                   "packages/db/src/config-versions.ts",
@@ -7975,6 +7992,7 @@
                   "docs/components/api/flows.md": "documentation or migration",
                   "docs/components/db/api.md": "documentation or migration",
                   "docs/development/local-development.md": "documentation or migration",
+                  "packages/db/test/admins-cfg-lock.test.ts": "test code",
                   "packages/db/test/config-write-lock.test.ts": "test code",
                   "packages/db/test/postgres-reserved-closed.test.ts": "test code"
                 }
@@ -7984,8 +8002,8 @@
               "id": 7,
               "name": "typecheck and biome",
               "status": "pass",
-              "command": "pnpm turbo run typecheck --filter=@squad/api --filter=@squad/db\npnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/server-configs/write.ts apps/api/test/server-config-write-lock.test.ts packages/db/src/admins-cfg-sync.ts packages/db/src/config-versions.ts packages/db/test/config-write-lock.test.ts packages/db/test/postgres-reserved-closed.test.ts",
-              "output": "…api:build: > tsc -p tsconfig.build.json\n@squad/steam-api:build: \n@squad/shared-config:build: \n@squad/shared-config:build: > @squad/shared-config@0.1.0 build /home/seregatipich/wt/T06.4/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/db:typecheck: cache miss, executing 16449ec87229fb46\n@squad/bridge-client:build: cache miss, executing 9941d00c79175d25\n@squad/db:build: cache miss, executing 01c9495570091bc2\n@squad/db:typecheck: \n@squad/db:typecheck: > @squad/db@0.1.0 typecheck /home/seregatipich/wt/T06.4/packages/db\n@squad/db:typecheck: > tsc -p tsconfig.json\n@squad/db:typecheck: \n@squad/bridge-client:build: \n@squad/bridge-client:build: > @squad/bridge-client@0.1.0 build /home/seregatipich/wt/T06.4/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt/T06.4/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/worker-kit:build: cache miss, executing a241bf553438d4ef\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/T06.4/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/api:typecheck: cache miss, executing ca16805c0d75c96c\n@squad/api:typecheck: \n@squad/api:typecheck: > @squad/api@0.1.0 typecheck /home/seregatipich/wt/T06.4/apps/api\n@squad/api:typecheck: > tsc -p tsconfig.json\n@squad/api:typecheck: \n\n Tasks:    9 successful, 9 total\nCached:    0 cached, 9 total\n  Time:    1m34.404s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/server-configs/write.ts apps/api/test/server-config-write-lock.test.ts packages/db/src/admins-cfg-sync.ts packages/db/src/config-versions.ts packages/db/test/config-write-lock.test.ts packages/db/test/postgres-reserved-closed.test.ts\n[exit 0]\nChecked 6 files in 93ms. No fixes applied.",
+              "command": "pnpm turbo run typecheck --filter=@squad/api --filter=@squad/db\npnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/server-configs/reload.ts apps/api/src/lib/server-configs/write.ts apps/api/test/server-config-write-lock.test.ts packages/db/src/admins-cfg-sync.ts packages/db/src/config-versions.ts packages/db/test/admins-cfg-lock.test.ts packages/db/test/config-write-lock.test.ts packages/db/test/postgres-reserved-closed.test.ts",
+              "output": "…uild: \n@squad/shared-config:build: > @squad/shared-config@0.1.0 build /home/seregatipich/wt/T06.4/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/db:typecheck: cache miss, executing 243624e6a64a67f8\n@squad/bridge-client:build: cache hit, replaying logs 9941d00c79175d25\n@squad/db:build: cache miss, executing a4733bdb8c7075fd\n@squad/bridge-client:build: \n@squad/bridge-client:build: > @squad/bridge-client@0.1.0 build /home/seregatipich/wt/T06.4/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt/T06.4/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/db:typecheck: \n@squad/db:typecheck: > @squad/db@0.1.0 typecheck /home/seregatipich/wt/T06.4/packages/db\n@squad/db:typecheck: > tsc -p tsconfig.json\n@squad/db:typecheck: \n@squad/worker-kit:build: cache miss, executing ecdc9ed9385c8bb4\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/T06.4/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/api:typecheck: cache miss, executing 8789d062383d63f5\n@squad/api:typecheck: \n@squad/api:typecheck: > @squad/api@0.1.0 typecheck /home/seregatipich/wt/T06.4/apps/api\n@squad/api:typecheck: > tsc -p tsconfig.json\n@squad/api:typecheck: \n\n Tasks:    9 successful, 9 total\nCached:    5 cached, 9 total\n  Time:    1m12.165s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/server-configs/reload.ts apps/api/src/lib/server-configs/write.ts apps/api/test/server-config-write-lock.test.ts packages/db/src/admins-cfg-sync.ts packages/db/src/config-versions.ts packages/db/test/admins-cfg-lock.test.ts packages/db/test/config-write-lock.test.ts packages/db/test/postgres-reserved-closed.test.ts\n[exit 0]\nChecked 8 files in 99ms. No fixes applied.",
               "details": {
                 "failed": []
               }
@@ -7993,11 +8011,12 @@
             {
               "id": 8,
               "name": "quality ratchet",
-              "status": "fail",
+              "status": "pass",
               "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed abce826407eccd204d6606f62a3248cb955b6eef",
-              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed abce826407eccd204d6606f62a3248cb955b6eef\n[exit 1]\nbase abce826407ec (abce826407eccd204d6606f62a3248cb955b6eef), 3 measured files changed\nquality ratchet: 2 regression(s)\n  [complexity] complexity rose: apps/api/src/lib/server-configs/write.ts::async function persistVersion( (22 -> 24)\n  [long-file] apps/api/src/lib/server-configs/write.ts is above 400 lines and grew (472 -> 488)",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed abce826407eccd204d6606f62a3248cb955b6eef\n[exit 0]\nbase abce826407ec (abce826407eccd204d6606f62a3248cb955b6eef), 4 measured files changed\nquality ratchet: no regression",
               "details": {
                 "files": [
+                  "apps/api/src/lib/server-configs/reload.ts",
                   "apps/api/src/lib/server-configs/write.ts",
                   "packages/db/src/admins-cfg-sync.ts",
                   "packages/db/src/config-versions.ts"
@@ -8008,24 +8027,20 @@
               "id": 9,
               "name": "diff coverage",
               "status": "fail",
-              "command": "(cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest related --run src/lib/server-configs/write.ts --coverage.enabled --coverage.include=src/lib/server-configs/write.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-CjpnA4 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest related --run src/admins-cfg-sync.ts src/config-versions.ts --coverage.enabled --coverage.include=src/admins-cfg-sync.ts --coverage.include=src/config-versions.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-vDZO2O --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
-              "output": "$ (cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest related --run src/lib/server-configs/write.ts --coverage.enabled --coverage.include=src/lib/server-configs/write.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-CjpnA4 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/apps/api\n      Coverage enabled with v8\n\n\n Test Files  234 passed (234)\n      Tests  6221 passed (6221)\n   Start at  01:17:58\n   Duration  601.42s (import 50%, tests 44%, setup 4%, transform 1%, worker 1%)\n\n(node:2947761) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.\n(Use `node --trace-warnings ...` to show where the warning was created)\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest related --run src/admins-cfg-sync.ts src/config-versions.ts --coverage.enabled --coverage.include=src/admins-cfg-sync.ts --coverage.include=src/config-versions.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-vDZO2O --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n      Coverage enabled with v8\n\n\n Test Files  3 passed (3)\n      Tests  34 passed (34)\n   Start at  01:28:04\n   Duration  12.46s (tests 48%, import 37%, setup 9%, transform 5%, worker 1%)",
+              "command": "(cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest related --run src/lib/server-configs/reload.ts src/lib/server-configs/write.ts --coverage.enabled --coverage.include=src/lib/server-configs/reload.ts --coverage.include=src/lib/server-configs/write.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-Ik2dlz --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest related --run src/admins-cfg-sync.ts src/config-versions.ts --coverage.enabled --coverage.include=src/admins-cfg-sync.ts --coverage.include=src/config-versions.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-DzetXk --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd apps/api && /home/seregatipich/wt/T06.4/apps/api/node_modules/.bin/vitest related --run src/lib/server-configs/reload.ts src/lib/server-configs/write.ts --coverage.enabled --coverage.include=src/lib/server-configs/reload.ts --coverage.include=src/lib/server-configs/write.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-Ik2dlz --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/apps/api\n      Coverage enabled with v8\n\n\n Test Files  234 passed (234)\n      Tests  6221 passed (6221)\n   Start at  01:39:03\n   Duration  787.35s (import 54%, tests 40%, setup 4%, transform 1%, worker 1%)\n\n(node:3033230) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.\n(Use `node --trace-warnings ...` to show where the warning was created)\n\n$ (cd packages/db && /home/seregatipich/wt/T06.4/packages/db/node_modules/.bin/vitest related --run src/admins-cfg-sync.ts src/config-versions.ts --coverage.enabled --coverage.include=src/admins-cfg-sync.ts --coverage.include=src/config-versions.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-DzetXk --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T06.4/packages/db\n      Coverage enabled with v8\n\n\n Test Files  4 passed (4)\n      Tests  36 passed (36)\n   Start at  01:52:17\n   Duration  18.54s (import 51%, tests 33%, setup 10%, transform 5%, worker 1%)",
               "details": {
                 "files": [
+                  "apps/api/src/lib/server-configs/reload.ts",
                   "apps/api/src/lib/server-configs/write.ts",
                   "packages/db/src/admins-cfg-sync.ts",
                   "packages/db/src/config-versions.ts"
                 ],
                 "uncovered": [
                   {
-                    "file": "packages/db/src/admins-cfg-sync.ts",
-                    "lines": [24, 25, 36],
-                    "branches": []
-                  },
-                  {
-                    "file": "packages/db/src/config-versions.ts",
-                    "lines": [71],
-                    "branches": []
+                    "file": "apps/api/src/lib/server-configs/reload.ts",
+                    "lines": [68, 73],
+                    "branches": [41, 66, 73]
                   }
                 ]
               }
@@ -8042,8 +8057,8 @@
               "id": 11,
               "name": "secrets",
               "status": "pass",
-              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts abce826407eccd204d6606f62a3248cb955b6eef..8791edef0a2ce6853a9a211a877f3b5476f77229",
-              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts abce826407eccd204d6606f62a3248cb955b6eef..8791edef0a2ce6853a9a211a877f3b5476f77229\n[exit 0]\n\u001b[90m1:28AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m6 commits scanned.\u001b[0m\n\u001b[90m1:28AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~84935 bytes (84.93 KB) in 897ms\u001b[0m\n\u001b[90m1:28AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts abce826407eccd204d6606f62a3248cb955b6eef..fe7d5cb56f49676f7f6d707214b52c0fd02caf8a",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts abce826407eccd204d6606f62a3248cb955b6eef..fe7d5cb56f49676f7f6d707214b52c0fd02caf8a\n[exit 0]\n\u001b[90m1:52AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m7 commits scanned.\u001b[0m\n\u001b[90m1:52AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~94897 bytes (94.90 KB) in 1.12s\u001b[0m\n\u001b[90m1:52AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
             }
           ]
         },
@@ -8059,7 +8074,8 @@
         "escalated 2026-10-29 after review round 3 (stale reserved handle runs on a reconnected slot, porsager/postgres#1199): strongest model",
         "review round 4: D-018 (queued reserve hangs) folded in, since T06.4 first exposes writeVersion to it; minor fixes listed in the brief; budget 170/4",
         "budget: patches/postgres@3.4.9.patch repeats every driver change in the src, cjs/src and cf/src copies with diff context (318 lines for about 30 driver lines per copy); TypeScript is about 150 lines; the counted total is recorded honestly instead of excluding vendored patches from gate 6",
-        "orchestrator round 5: ratchet and coverage fixes (readDiskOrNull, reload.ts moved out, admins-cfg lock key test) and the round-4 review minors"
+        "orchestrator round 5: ratchet and coverage fixes (readDiskOrNull, reload.ts moved out, admins-cfg lock key test) and the round-4 review minors",
+        "budget: moving reloadServerConfig into reload.ts counts 72 moved lines; 548 measured"
       ]
     },
     {
