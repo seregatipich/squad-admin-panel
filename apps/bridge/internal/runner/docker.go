@@ -1028,18 +1028,28 @@ const LogsFollowMaxTail = 5000
 
 // LogsFollow streams `docker logs --follow` for a panel container. --tail is
 // always passed: tail<=0 means "no backfill" (never the whole history) and
-// values above LogsFollowMaxTail are clamped.
+// values above LogsFollowMaxTail are clamped. A non-empty since (validated by
+// validate.LogSince) resumes from that timestamp; --tail still bounds the
+// replay of a stale one.
 func (d *DockerRunner) LogsFollow(
 	ctx context.Context,
 	name string,
 	tail int,
+	since string,
 	onStdout, onStderr func([]byte),
 ) (int, error) {
 	if err := validate.ContainerName(name); err != nil {
 		return 0, err
 	}
 	tail = max(0, min(tail, LogsFollowMaxTail))
-	args := []string{"logs", "--follow", "--timestamps", "--tail", strconv.Itoa(tail), name}
+	args := []string{"logs", "--follow", "--timestamps"}
+	if since != "" {
+		if err := validate.LogSince(since); err != nil {
+			return 0, err
+		}
+		args = append(args, "--since", since)
+	}
+	args = append(args, "--tail", strconv.Itoa(tail), name)
 	return d.R.Stream(ctx, d.Bin, args, nil, onStdout, onStderr)
 }
 

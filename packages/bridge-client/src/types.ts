@@ -238,6 +238,14 @@ export interface ContainerLogsParams {
   name: string;
   tail?: number;
   /**
+   * Resume from this RFC 3339 UTC timestamp (Docker's `--timestamps` form, e.g.
+   * `2026-10-29T04:01:36.555123456Z`); the bridge rejects other formats,
+   * timestamps before 2020 and timestamps more than a minute ahead. `tail`
+   * still bounds the replay of a stale cursor. A bridge build without `since`
+   * ignores the key, because params decode leniently, and falls back to `tail`.
+   */
+  since?: string;
+  /**
    * Skip the container's stderr instead of streaming it. Set it when the
    * consumer only reads `stdout` frames. Bridge builds that predate it ignore
    * the key and keep streaming stderr.
