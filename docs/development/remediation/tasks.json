@@ -9852,7 +9852,8 @@
         "apps/api/src/routes/server-logs.ts",
         "apps/api/test/server-logs-*.test.ts",
         "apps/workers/src/log-ingest/tail.ts",
-        "docs/**"
+        "docs/**",
+        "packages/bridge-client/package.json"
       ],
       "protected_exceptions": [],
       "diff_budget": {
@@ -9864,7 +9865,8 @@
       "attempts": 0,
       "sessions": 1,
       "notes": [
-        "budget: one shared helper plus its three call sites (workers tail, API route, package index)"
+        "budget: one shared helper plus its three call sites (workers tail, API route, package index)",
+        "round 1: container-cursor.integration.test.ts mocks @squad/bridge-client with a factory; the helper ships as the subpath @squad/bridge-client/docker-log-line so client mocks do not hide it"
       ],
       "evidence": {
         "merge_sha": null,
@@ -9982,7 +9984,9 @@
         "commands": [],
         "outputs": []
       },
-      "notes": []
+      "notes": [
+        "design check recorded in progress.md 2026-10-29; decision for T08.2: a root-owned mirror /usr/local/lib/panel-host-bridge/deploy with the checkout layout, refreshed by the installer and every deploy (sudo -n on the stand)"
+      ]
     },
     {
       "id": "T08.2",
@@ -9992,16 +9996,21 @@
       "depends_on": ["T08.1"],
       "risk": "high",
       "executor": {
-        "model": "sonnet-5.5",
-        "effort": "medium"
+        "model": "orchestrator",
+        "effort": "high"
       },
-      "allowed_paths": ["infrastructure/**", "scripts/*.test.ts"],
+      "allowed_paths": [
+        "infrastructure/operations/**",
+        "scripts/*.test.ts",
+        "docs/operations/deployment.md",
+        "docs/components/bridge/**"
+      ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 50,
-        "files": 3
+        "lines": 150,
+        "files": 4
       },
-      "sources": [],
+      "sources": ["A-BR-2"],
       "status": "todo",
       "attempts": 0,
       "sessions": 0,
@@ -10013,7 +10022,7 @@
         "commands": [],
         "outputs": []
       },
-      "notes": []
+      "notes": ["budget: a new sync script plus its installer and deploy call sites"]
     },
     {
       "id": "T08.3",
@@ -10023,16 +10032,16 @@
       "depends_on": ["T08.2"],
       "risk": "high",
       "executor": {
-        "model": "sonnet-5.5",
-        "effort": "medium"
+        "model": "orchestrator",
+        "effort": "high"
       },
       "allowed_paths": ["apps/bridge/**"],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 50,
+        "lines": 120,
         "files": 3
       },
-      "sources": [],
+      "sources": ["A-BR-2"],
       "status": "todo",
       "attempts": 0,
       "sessions": 0,
@@ -10044,7 +10053,9 @@
         "commands": [],
         "outputs": []
       },
-      "notes": []
+      "notes": [
+        "budget: a tree ownership check in fsx plus its one call site; install on the stand only after T08.2 is live"
+      ]
     },
     {
       "id": "T08.4",
@@ -10063,7 +10074,7 @@
         "lines": 50,
         "files": 3
       },
-      "sources": [],
+      "sources": ["A-BR-2"],
       "status": "todo",
       "attempts": 0,
       "sessions": 0,
@@ -13663,17 +13674,212 @@
       ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 60,
+        "lines": 120,
         "files": 5
       },
       "sources": [],
-      "status": "in_progress",
+      "status": "in_review",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
+        "verify": {
+          "taskId": "Y5.4",
+          "base": "3a97b8df697742fdfef2bc5f4c81fa48ccacc5a5",
+          "head": "9a906e52a3f465e725aae86da6440cdb8c828f65",
+          "passed": true,
+          "durationMs": 137028,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "packages/db/src/dossier/reconcile-cli.ts",
+                  "packages/db/src/combat/bleed-out-weapon-backfill-cli.ts",
+                  "packages/db/src/combat/non-vehicle-pawn-repair-cli.ts",
+                  "packages/db/src/statistics/server-daily-teamkills-cli.ts",
+                  "packages/db/test/**",
+                  "packages/db/src/client.ts",
+                  "docs/components/db/**"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 8
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-aWD5nF/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-aWD5nF/tree/packages/db && /tmp/verify-task-base-aWD5nF/tree/packages/db/node_modules/.bin/vitest run test/operator-cli-main.test.ts)\n(cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest run test/operator-cli-main.test.ts)\n(cd /tmp/verify-task-base-aWD5nF/tree/packages/db && /tmp/verify-task-base-aWD5nF/tree/packages/db/node_modules/.bin/vitest run test/operator-sql.test.ts)\n(cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest run test/operator-sql.test.ts)\n(cd /tmp/verify-task-base-aWD5nF/tree/packages/db && /tmp/verify-task-base-aWD5nF/tree/packages/db/node_modules/.bin/vitest run test/repair-with-dump.test.ts)\n(cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest run test/repair-with-dump.test.ts)",
+              "output": "… dump.writeDump?.(['1,a', '2,b']);\n     44|       const [row] = await sql<{ one: number }[]>`SELECT 1 AS one`;\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯\n\n FAIL  test/repair-with-dump.test.ts > runRepairWithDump > hands a run without a rollback file no writeDump and creates no file\nTypeError: runRepairWithDump is not a function\n ❯ test/repair-with-dump.test.ts:56:11\n     54|     let seen: unknown = 'unset';\n     55|\n     56|     await runRepairWithDump(database.url, undefined, HEADER, async (_s…\n       |           ^\n     57|       seen = dump.writeDump;\n     58|       return {};\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯\n\n FAIL  test/repair-with-dump.test.ts > runRepairWithDump > stops with a message when the rollback file already exists\nTypeError: runRepairWithDump is not a function\n ❯ test/repair-with-dump.test.ts:66:11\n     64|   it('stops with a message when the rollback file already exists', asy…\n     65|     const dumpPath = join(dir, 'rollback.csv');\n     66|     await runRepairWithDump(database.url, dumpPath, HEADER, async () =…\n       |           ^\n     67|     const error = vi.spyOn(console, 'error').mockImplementation(() => …\n     68|     vi.spyOn(process, 'exit').mockImplementation((code) => {\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯\n\n FAIL  test/repair-with-dump.test.ts > runRepairWithDump > rethrows a rollback file error other than an existing file\nTypeError: runRepairWithDump is not a function\n ❯ test/repair-with-dump.test.ts:86:7\n     84|\n     85|     await expect(\n     86|       runRepairWithDump(database.url, join(dir, 'missing', 'rollback.c…\n       |       ^\n     87|     ).rejects.toMatchObject({ code: 'ENOENT' });\n     88|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯\n\n\n$ (cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest run test/repair-with-dump.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  4 passed (4)\n   Start at  12:08:27\n   Duration  4.53s (tests 59%, import 22%, transform 13%, setup 5%)",
+              "details": {
+                "tests": [
+                  {
+                    "file": "packages/db/test/operator-cli-main.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-aWD5nF/tree/packages/db\n\n ❯ test/operator-cli-main.test.ts (4 tests | 4 failed) 2087ms\n   ❯ operator CLI main() in dry-run mode (4)\n     × dossier:reconcile without --repair runs to its report 161ms\n     × combat:bleed-out-weapons without --apply runs to its report 87ms\n     × combat:non-vehicle-pawns without --apply runs to its report 455ms\n     × server-daily:teamkills on an empty serv… runs to its report 65ms\n\n Test Files  1 failed (1)\n      Tests  4 failed (4)\n   Start at  12:08:04\n   Duration  4.83s (tests 70%, import 16%, transform 10%, setup 4%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/operator-cli-main.test.ts > operator CLI main() in dry-run mode > dossier:reconcile without --repair runs to its report\n FAIL  test/operator-cli-main.test.ts > operator CLI main() in dry-run mode > combat:bleed-out-weapons without --apply runs to its report\n FAIL  test/operator-cli-main.test.ts > operator CLI main() in dry-run mode > combat:non-vehicle-pawns without --apply runs to its report\n FAIL  test/operator-cli-main.test.ts > operator CLI main() in dry-run mode > server-daily:teamkills on an empty serv… runs to its report\nAssertionError: expected '\\u0000\\u0000\\u0000w\\u0000\\u0003\\u0000…' to contain 'client_connection_check_interval\\u000…'\n\nExpected: \"client_connection_check_interval\u000010000\u0000\"\nReceived: \"\u0000\u0000\u0000w\u0000\u0003\u0000\u0000user\u0000admin\u0000database\u0000sqworker_e1e123629650_operator_cli_main\u0000client_encoding\u0000UTF8\u0000application_name\u0000postgres.js\u0000\u0000\"\n\n ❯ test/operator-cli-main.test.ts:157:27\n    155|     expect(readdirSync(rollbackDir)).toEqual([]);\n    156|     expect(relay.sent).toHaveLength(1);\n    157|     expect(relay.sent[0]).toContain(CONNECTION_CHECK_PARAMETER);\n       |                           ^\n    158|   });\n    159| });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/Y5.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  4 passed (4)\n   Start at  12:08:09\n   Duration  5.44s (tests 72%, import 16%, transform 9%, setup 4%)"
+                    }
+                  },
+                  {
+                    "file": "packages/db/test/operator-sql.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-aWD5nF/tree/packages/db\n\n ❯ test/operator-sql.test.ts (3 tests | 3 skipped) 9ms\n\n Test Files  1 failed (1)\n      Tests  3 skipped (3)\n   Start at  12:08:15\n   Duration  3.17s (import 51%, transform 37%, setup 11%, tests 1%, worker 1%)\n\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/operator-sql.test.ts > createOperatorSql\nTypeError: createOperatorSql is not a function\n ❯ test/operator-sql.test.ts:13:11\n     11|\n     12|   beforeAll(() => {\n     13|     sql = createOperatorSql(process.env.DATABASE_URL as string);\n       |           ^\n     14|   });\n     15|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/Y5.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  3 passed (3)\n   Start at  12:08:19\n   Duration  2.96s (import 53%, transform 31%, setup 13%, tests 3%)"
+                    }
+                  },
+                  {
+                    "file": "packages/db/test/repair-with-dump.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "…en every line the repair dumps, and prints the report\nTypeError: runRepairWithDump is not a function\n ❯ test/repair-with-dump.test.ts:42:11\n     40|     const dumpPath = join(dir, 'rollback.csv');\n     41|\n     42|     await runRepairWithDump(database.url, dumpPath, HEADER, async (sql…\n       |           ^\n     43|       await dump.writeDump?.(['1,a', '2,b']);\n     44|       const [row] = await sql<{ one: number }[]>`SELECT 1 AS one`;\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯\n\n FAIL  test/repair-with-dump.test.ts > runRepairWithDump > hands a run without a rollback file no writeDump and creates no file\nTypeError: runRepairWithDump is not a function\n ❯ test/repair-with-dump.test.ts:56:11\n     54|     let seen: unknown = 'unset';\n     55|\n     56|     await runRepairWithDump(database.url, undefined, HEADER, async (_s…\n       |           ^\n     57|       seen = dump.writeDump;\n     58|       return {};\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯\n\n FAIL  test/repair-with-dump.test.ts > runRepairWithDump > stops with a message when the rollback file already exists\nTypeError: runRepairWithDump is not a function\n ❯ test/repair-with-dump.test.ts:66:11\n     64|   it('stops with a message when the rollback file already exists', asy…\n     65|     const dumpPath = join(dir, 'rollback.csv');\n     66|     await runRepairWithDump(database.url, dumpPath, HEADER, async () =…\n       |           ^\n     67|     const error = vi.spyOn(console, 'error').mockImplementation(() => …\n     68|     vi.spyOn(process, 'exit').mockImplementation((code) => {\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯\n\n FAIL  test/repair-with-dump.test.ts > runRepairWithDump > rethrows a rollback file error other than an existing file\nTypeError: runRepairWithDump is not a function\n ❯ test/repair-with-dump.test.ts:86:7\n     84|\n     85|     await expect(\n     86|       runRepairWithDump(database.url, join(dir, 'missing', 'rollback.c…\n       |       ^\n     87|     ).rejects.toMatchObject({ code: 'ENOENT' });\n     88|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/Y5.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  4 passed (4)\n   Start at  12:08:27\n   Duration  4.53s (tests 59%, import 22%, transform 13%, setup 5%)"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest run test/operator-cli-main.test.ts)\n(cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest run test/operator-cli-main.test.ts)\n(cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest run test/operator-cli-main.test.ts)\n(cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest run test/operator-sql.test.ts)\n(cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest run test/operator-sql.test.ts)\n(cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest run test/operator-sql.test.ts)\n(cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest run test/repair-with-dump.test.ts)\n(cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest run test/repair-with-dump.test.ts)\n(cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest run test/repair-with-dump.test.ts)",
+              "output": "…sts 70%, import 16%, transform 11%, setup 4%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest run test/operator-sql.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  3 passed (3)\n   Start at  12:08:51\n   Duration  4.32s (import 51%, transform 33%, setup 13%, tests 2%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest run test/operator-sql.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  3 passed (3)\n   Start at  12:08:56\n   Duration  5.15s (import 48%, transform 42%, setup 8%, tests 2%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest run test/operator-sql.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  3 passed (3)\n   Start at  12:09:01\n   Duration  6.04s (import 58%, transform 31%, setup 9%, tests 2%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest run test/repair-with-dump.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  4 passed (4)\n   Start at  12:09:08\n   Duration  8.32s (tests 52%, import 27%, transform 17%, setup 4%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest run test/repair-with-dump.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  4 passed (4)\n   Start at  12:09:17\n   Duration  4.86s (tests 55%, import 27%, transform 13%, setup 5%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest run test/repair-with-dump.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.4/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  4 passed (4)\n   Start at  12:09:22\n   Duration  4.66s (tests 57%, import 24%, transform 14%, setup 5%)",
+              "details": {
+                "runs": 3,
+                "files": [
+                  "packages/db/test/operator-cli-main.test.ts",
+                  "packages/db/test/operator-sql.test.ts",
+                  "packages/db/test/repair-with-dump.test.ts"
+                ],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 120,
+                  "files": 5
+                },
+                "lines": 70,
+                "moved": 7,
+                "productionFiles": [
+                  "packages/db/src/client.ts",
+                  "packages/db/src/combat/bleed-out-weapon-backfill-cli.ts",
+                  "packages/db/src/combat/non-vehicle-pawn-repair-cli.ts",
+                  "packages/db/src/dossier/reconcile-cli.ts",
+                  "packages/db/src/statistics/server-daily-teamkills-cli.ts"
+                ],
+                "excluded": {
+                  "docs/components/db/configuration.md": "documentation or migration",
+                  "packages/db/test/operator-cli-main.test.ts": "test code",
+                  "packages/db/test/operator-sql.test.ts": "test code",
+                  "packages/db/test/repair-with-dump.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/db\npnpm exec biome check --no-errors-on-unmatched packages/db/src/client.ts packages/db/src/combat/bleed-out-weapon-backfill-cli.ts packages/db/src/combat/non-vehicle-pawn-repair-cli.ts packages/db/src/dossier/reconcile-cli.ts packages/db/src/statistics/server-daily-teamkills-cli.ts packages/db/test/operator-cli-main.test.ts packages/db/test/operator-sql.test.ts packages/db/test/repair-with-dump.test.ts",
+              "output": "$ pnpm turbo run typecheck --filter=@squad/db\n[exit 0]\n\n   • turbo 2.11.7\n   • Packages in scope: @squad/db\n   • Running typecheck in 1 package\n   • Remote caching disabled, using shared worktree cache\n\n@squad/shared-types:build: cache hit, replaying logs 8d77351d70872818\n@squad/shared-types:build: \n@squad/shared-types:build: > @squad/shared-types@0.1.0 build /home/seregatipich/wt/T06.5/packages/shared-types\n@squad/shared-types:build: > tsc -p tsconfig.build.json\n@squad/shared-types:build: \n@squad/shared-config:build: cache hit, replaying logs e37361210c8dacaa\n@squad/shared-config:build: \n@squad/shared-config:build: > @squad/shared-config@0.1.0 build /home/seregatipich/wt/merge-queue/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/db:typecheck: cache miss, executing 86a146178551914b\n@squad/db:typecheck: \n@squad/db:typecheck: > @squad/db@0.1.0 typecheck /home/seregatipich/wt/Y5.4/packages/db\n@squad/db:typecheck: > tsc -p tsconfig.json\n@squad/db:typecheck: \n\n Tasks:    3 successful, 3 total\nCached:    2 cached, 3 total\n  Time:    2.994s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched packages/db/src/client.ts packages/db/src/combat/bleed-out-weapon-backfill-cli.ts packages/db/src/combat/non-vehicle-pawn-repair-cli.ts packages/db/src/dossier/reconcile-cli.ts packages/db/src/statistics/server-daily-teamkills-cli.ts packages/db/test/operator-cli-main.test.ts packages/db/test/operator-sql.test.ts packages/db/test/repair-with-dump.test.ts\n[exit 0]\nChecked 8 files in 14ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3a97b8df697742fdfef2bc5f4c81fa48ccacc5a5",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3a97b8df697742fdfef2bc5f4c81fa48ccacc5a5\n[exit 0]\nbase 3a97b8df6977 (3a97b8df697742fdfef2bc5f4c81fa48ccacc5a5), 5 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "packages/db/src/client.ts",
+                  "packages/db/src/combat/bleed-out-weapon-backfill-cli.ts",
+                  "packages/db/src/combat/non-vehicle-pawn-repair-cli.ts",
+                  "packages/db/src/dossier/reconcile-cli.ts",
+                  "packages/db/src/statistics/server-daily-teamkills-cli.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest related --run src/client.ts src/combat/bleed-out-weapon-backfill-cli.ts src/combat/non-vehicle-pawn-repair-cli.ts src/dossier/reconcile-cli.ts src/statistics/server-daily-teamkills-cli.ts --coverage.enabled --coverage.include=src/client.ts --coverage.include=src/combat/bleed-out-weapon-backfill-cli.ts --coverage.include=src/combat/non-vehicle-pawn-repair-cli.ts --coverage.include=src/dossier/reconcile-cli.ts --coverage.include=src/statistics/server-daily-teamkills-cli.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-tq5MlO --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd packages/db && /home/seregatipich/wt/Y5.4/packages/db/node_modules/.bin/vitest related --run src/client.ts src/combat/bleed-out-weapon-backfill-cli.ts src/combat/non-vehicle-pawn-repair-cli.ts src/dossier/reconcile-cli.ts src/statistics/server-daily-teamkills-cli.ts --coverage.enabled --coverage.include=src/client.ts --coverage.include=src/combat/bleed-out-weapon-backfill-cli.ts --coverage.include=src/combat/non-vehicle-pawn-repair-cli.ts --coverage.include=src/dossier/reconcile-cli.ts --coverage.include=src/statistics/server-daily-teamkills-cli.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-tq5MlO --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.4/packages/db\n      Coverage enabled with v8\n\n\n Test Files  14 passed (14)\n      Tests  110 passed (110)\n   Start at  12:09:50\n   Duration  26.86s (tests 80%, import 17%, setup 2%, transform 1%)",
+              "details": {
+                "files": [
+                  "packages/db/src/client.ts",
+                  "packages/db/src/combat/bleed-out-weapon-backfill-cli.ts",
+                  "packages/db/src/combat/non-vehicle-pawn-repair-cli.ts",
+                  "packages/db/src/dossier/reconcile-cli.ts",
+                  "packages/db/src/statistics/server-daily-teamkills-cli.ts"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3a97b8df697742fdfef2bc5f4c81fa48ccacc5a5..9a906e52a3f465e725aae86da6440cdb8c828f65",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3a97b8df697742fdfef2bc5f4c81fa48ccacc5a5..9a906e52a3f465e725aae86da6440cdb8c828f65\n[exit 0]\n\u001b[90m12:10PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m3 commits scanned.\u001b[0m\n\u001b[90m12:10PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~15975 bytes (15.98 KB) in 314ms\u001b[0m\n\u001b[90m12:10PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
         "review": null,
         "commands": [],
         "outputs": []
@@ -13681,7 +13887,8 @@
       "notes": [
         "Y5.3 review: these CLIs build postgres() without client_connection_check_interval, so Ctrl-C leaves their long statement running; their main() has no test, so the change needs one",
         "budget: four CLI files",
-        "budget: createOperatorSql in client.ts plus one line in each of the four CLIs"
+        "budget: createOperatorSql in client.ts plus one line in each of the four CLIs",
+        "budget: amended after round 1 — gate 8 flagged the duplicated rollback-file block of the two combat CLIs; it moves into runRepairWithDump instead of being kept"
       ]
     },
     {
