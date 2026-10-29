@@ -67,6 +67,8 @@ async function main() {
     statement_timeout: '0',
     lock_timeout: '0',
     idle_in_transaction_session_timeout: '0',
+    // CLIENT_CONNECTION_CHECK_INTERVAL_MS: an interrupted full-chain read ends on the server too.
+    client_connection_check_interval: '10000',
   };
   const sql = postgres(url, {
     max: 1,
