@@ -13989,6 +13989,14 @@
       "text": "a worker killed mid-query left its backend running: the long-job profile has no statement_timeout, and the server never checked for a vanished client; on the stand 47 coplay rebuilds of dead presence-daily instances (one per deploy) ran up to 7h34m and held the load near 50 (verified 2026-10-29, pg_stat_activity); the 47 were cancelled on the stand by hand",
       "date": "2026-10-29",
       "status": "open"
+    },
+    {
+      "id": "D-026",
+      "severity": "high",
+      "where": "apps/workers/src/presence-daily (coplay rebuild)",
+      "text": "the coplay rebuild (WITH new_rows AS ... player_a_id, player_b_id) runs longer than the 10 min tick timeout; runWorker abandons the tick but the statement keeps running (long-job profile, no statement_timeout), and the next tick starts another, so one live presence-daily stacked a new backend every 10 min (09:05-09:45 on the stand, each still running after 30-70 min); not covered by D-025 because the client is alive",
+      "date": "2026-10-29",
+      "status": "open"
     }
   ]
 }
