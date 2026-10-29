@@ -400,6 +400,7 @@ export default function BannedNamesPage() {
         open={modalOpen}
         editingId={editingId}
         initial={modalInitial}
+        canLift={canDelete}
         onClose={() => setModalOpen(false)}
         onSaved={() => void handleSaved()}
       />

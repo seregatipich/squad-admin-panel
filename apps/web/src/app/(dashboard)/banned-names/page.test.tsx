@@ -351,4 +351,35 @@ describe('BannedNamesPage buttons follow the permission flags', () => {
     expect(screen.getByRole('button', { name: 'Изменить' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Удалить' })).toBeNull();
   });
+
+  it('makes the lifting controls of the edit dialog read-only without mod:unban', async () => {
+    stubList({ can_mutate: true, can_delete: false });
+    render(<BannedNamesPage />);
+    await screen.findByText('AdolfHitler');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+    const dialog = await screen.findByRole('dialog');
+
+    expect(within(dialog).getByLabelText('Паттерн')).toBeDisabled();
+    expect(within(dialog).getByLabelText('Тип матчинга')).toBeDisabled();
+    expect(within(dialog).getByLabelText('Действие')).toBeDisabled();
+    expect(within(dialog).getByLabelText('Активно')).toBeDisabled();
+    expect(within(dialog).getByLabelText('Причина')).toBeEnabled();
+    expect(within(dialog).getByText('Нужно право на разбан')).toBeInTheDocument();
+  });
+
+  it('keeps the edit dialog fully editable with mod:unban', async () => {
+    stubList({ can_mutate: true, can_delete: true });
+    render(<BannedNamesPage />);
+    await screen.findByText('AdolfHitler');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+    const dialog = await screen.findByRole('dialog');
+
+    expect(within(dialog).getByLabelText('Паттерн')).toBeEnabled();
+    expect(within(dialog).getByLabelText('Тип матчинга')).toBeEnabled();
+    expect(within(dialog).getByLabelText('Действие')).toBeEnabled();
+    expect(within(dialog).getByLabelText('Активно')).toBeEnabled();
+    expect(within(dialog).queryByText('Нужно право на разбан')).toBeNull();
+  });
 });
