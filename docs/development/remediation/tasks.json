@@ -10005,7 +10005,10 @@
         "docs/operations/deployment.md",
         "docs/components/bridge/**"
       ],
-      "protected_exceptions": [],
+      "protected_exceptions": [
+        "scripts/install-host-bridge.test.ts",
+        "scripts/deploy-stand.test.ts"
+      ],
       "diff_budget": {
         "lines": 150,
         "files": 4
@@ -10022,7 +10025,10 @@
         "commands": [],
         "outputs": []
       },
-      "notes": ["budget: a new sync script plus its installer and deploy call sites"]
+      "notes": [
+        "budget: a new sync script plus its installer and deploy call sites",
+        "round 1 (executor BLOCKED): the installer and deploy tests pin PANEL_COMPOSE_DIR to the checkout; they are protected exceptions for that change, and the sync command is overridable (BRIDGE_INPUTS_SYNC) so no test reaches real sudo"
+      ]
     },
     {
       "id": "T08.3",
@@ -13670,7 +13676,8 @@
         "packages/db/src/statistics/server-daily-teamkills-cli.ts",
         "packages/db/test/**",
         "packages/db/src/client.ts",
-        "docs/components/db/**"
+        "docs/components/db/**",
+        "packages/db/src/operator-sql.ts"
       ],
       "protected_exceptions": [],
       "diff_budget": {
@@ -13888,7 +13895,8 @@
         "Y5.3 review: these CLIs build postgres() without client_connection_check_interval, so Ctrl-C leaves their long statement running; their main() has no test, so the change needs one",
         "budget: four CLI files",
         "budget: createOperatorSql in client.ts plus one line in each of the four CLIs",
-        "budget: amended after round 1 — gate 8 flagged the duplicated rollback-file block of the two combat CLIs; it moves into runRepairWithDump instead of being kept"
+        "budget: amended after round 1 — gate 8 flagged the duplicated rollback-file block of the two combat CLIs; it moves into runRepairWithDump instead of being kept",
+        "review round 1: createOperatorSql moved to operator-sql.ts so the package barrel does not re-export a timeout-free client"
       ]
     },
     {
