@@ -4,7 +4,7 @@
  * already did (`fold`). Pure like `markDone`: each returns a new state and throws
  * {@link TransitionError}; `state.ts` wires them into its CLI.
  */
-import { CI_RUN, requireStatus, type StateFile, TransitionError, withTask } from './state.ts';
+import { CI_RUN, requireStatus, type StateFile, TransitionError, withTask } from './task-core.ts';
 
 /**
  * Closes milestone `id` once every task whose `parent` is `id` is `done`. The milestone takes the

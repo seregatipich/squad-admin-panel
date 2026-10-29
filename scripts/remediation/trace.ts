@@ -2,7 +2,7 @@
  * Logic of the state CLI's `trace` command (plan.md section 3.2): every finding id of
  * `findings.md` must appear in the `sources` of some task. Re-exported from `state.ts`.
  */
-import type { StateFile } from './state.ts';
+import type { StateFile } from './task-core.ts';
 
 const FINDING_ID = /^(A-[A-Z]+-\d+[a-z]?|K-[A-Z]+(?:-\d+)?|#\d+)$/;
 
