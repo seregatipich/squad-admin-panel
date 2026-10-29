@@ -26,7 +26,7 @@ Streaming methods (`BRIDGE_STREAMING_METHODS`): `container_logs_follow`, `depot_
 
 | Code | Meaning |
 |---|---|
-| `forbidden` | Path, image, container name, mode, port or argument rejected by policy (chosen by `errors.Is(validate.ErrForbidden)`, never by error text). |
+| `forbidden` | Path, image, container name, mode, port or argument rejected by policy (chosen by `errors.Is(validate.ErrForbidden)`, never by error text), or a method outside the role of the socket the call arrived on ([roles](README.md#sockets-and-roles)). |
 | `invalid_args` | JSON unmarshal failure, missing required field, unknown param key. |
 | `not_found` | A read (`file_read`, `file_read_stream`) targeted a path that does not exist. |
 | `runtime_error` | External command exited non-zero, OS error, or an over-limit/busy condition. |
@@ -36,7 +36,7 @@ Streaming methods (`BRIDGE_STREAMING_METHODS`): `container_logs_follow`, `depot_
 
 ### Authentication
 
-For every new connection the bridge reads `SO_PEERCRED` and checks the caller's **primary** GID against the `panel` group; others get an error frame and are closed. See [README](README.md#group-membership).
+For every new connection the bridge reads `SO_PEERCRED` and checks the caller's **primary** GID against the `panel` group; others get an error frame and are closed. See [README](README.md#group-membership). Each request is then checked against the role of the socket the connection arrived on; a method outside it answers `forbidden` without running ([README](README.md#sockets-and-roles)).
 
 ### Concurrency and shutdown
 
@@ -151,7 +151,7 @@ The bridge never connects to Redis. It writes one JSON line per event to **stder
 | Kind | Severity | When | Payload |
 |---|---|---|---|
 | `bridge.client.connected` | info | peer passed `auth.ResolvePeer` | `{ uid, pid, user }` |
-| `bridge.client.disconnected` | info (EOF) / warn (untrusted peer) | end of `serveConn` | `{ reason: 'eof' \| 'shutdown' \| 'read_frame_error' \| 'frame_read_timeout' \| 'untrusted_peer', uid, pid, user, err? }` |
+| `bridge.client.disconnected` | info (EOF) / warn (untrusted peer) | end of `serveRoleConn` | `{ reason: 'eof' \| 'shutdown' \| 'read_frame_error' \| 'frame_read_timeout' \| 'untrusted_peer', uid, pid, user, err? }` |
 | `bridge.panic` | fatal | recovered panic in `Dispatcher.Handle` (client still gets an `internal` error frame) | `{ method, request_id, recovered }` |
 | `bridge.signal.sigterm` | info | SIGTERM/SIGINT, before the drain | `{ signal, version }` |
 | `bridge.host_agent_restart` | info | start of the `host_agent_restart` handler | `{ request_id }` |
@@ -160,4 +160,4 @@ These complement the API-side `bridge.client.*` / `bridge.rpc.error` emits from 
 
 ## Adding a new method
 
-Change in the same commit: append to `BRIDGE_METHODS` and add its `BRIDGE_METHOD_POLICY` entry in `bridge-methods.ts`; add the typed wrapper in `bridge-client/src/client.ts`; implement the handler and `validate.*` check behind the `handlers.go` switch. Add a success and a forbidden case to [`apps/api/test/e2e/bridge-rpc.e2e.test.ts`](../../../apps/api/test/e2e/bridge-rpc.e2e.test.ts), and document the method above.
+Change in the same commit: append to `BRIDGE_METHODS` and add its `BRIDGE_METHOD_POLICY` entry, with its `roles`, in `bridge-methods.ts`; grant the same roles in `methodRoles` (`internal/handlers/roles.go`) and classify it in `methodClasses` (`audit.go`); add the typed wrapper in `bridge-client/src/client.ts`; implement the handler and `validate.*` check behind the `handlers.go` switch. Add a success and a forbidden case to [`apps/api/test/e2e/bridge-rpc.e2e.test.ts`](../../../apps/api/test/e2e/bridge-rpc.e2e.test.ts), and document the method above.

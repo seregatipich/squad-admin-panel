@@ -80,6 +80,32 @@ describe('uninstall safety and cleanup boundaries', () => {
     assert.ok(commands.includes('rm|-rf|/usr/local/lib/panel-host-bridge'), commands.join('\n'));
   });
 
+  it('stops, disables and removes every worker role socket and the template unit', () => {
+    const fixture = uninstallFixture();
+    const result = run('/bin/bash', [fixture.script], {
+      env: fixture.env,
+      input: 'y\nn\nn\nn\nn\nn\nn\n',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const commands = logLines(fixture.log);
+    const reload = commands.indexOf('systemctl|daemon-reload');
+    const removed = commands.indexOf('rm|-f|/etc/systemd/system/panel-host-bridge@.socket');
+    assert.ok(removed >= 0 && removed < reload, commands.join('\n'));
+    for (const role of ['log-ingest', 'config-sync', 'metrics-sampler', 'scheduler']) {
+      const stop = commands.indexOf(`systemctl|stop|panel-host-bridge@${role}.socket`);
+      const disable = commands.indexOf(`systemctl|disable|panel-host-bridge@${role}.socket`);
+      assert.ok(
+        stop >= 0 && stop < disable && disable < removed,
+        `${role}: ${commands.join('\n')}`,
+      );
+    }
+    assert.equal(
+      commands.filter((line) => /^systemctl\|(stop|disable)\|panel-host-bridge@/.test(line)).length,
+      8,
+      commands.join('\n'),
+    );
+  });
+
   it('names the backups in the data prompt and keeps them unless separately confirmed', () => {
     const fixture = uninstallFixture();
     const result = run('/bin/bash', [fixture.script], {

@@ -15,6 +15,14 @@
 
 Logs: `sudo journalctl -u panel-host-bridge.service -n 100`, `docker compose logs api --since 2m`.
 
+## Bridge does not start: `systemd passed socket "...", which names no bridge role`
+
+The service was handed a socket whose `FileDescriptorName` is not a role: usually an old `panel-host-bridge.socket` without `FileDescriptorName=api`, or a `Sockets=` entry for a role the binary does not know. Re-run `sudo infrastructure/operations/install-host-bridge.sh` from the same revision as the binary, so units and binary match ([sockets and roles](README.md#sockets-and-roles)). If the error persists after the units match, `sudo systemctl restart panel-host-bridge.socket panel-host-bridge.service` re-reads the socket's name.
+
+## `forbidden` with `method ... is not available on the <role> socket`
+
+The caller connected to a role socket that is not granted that method; the bridge also logged `"msg":"rpc_denied"` with the role and the peer pid (`sudo journalctl -u panel-host-bridge -o cat | jq -c 'select(.msg=="rpc_denied")'`). Either the container mounts the wrong role directory or the method needs granting to that role in both `methodRoles` (`apps/bridge/internal/handlers/roles.go`) and `BRIDGE_METHOD_POLICY` ([table](README.md#sockets-and-roles)).
+
 ## All `forbidden` for legitimate calls
 
 A path/image-allowlist mismatch. `sudo journalctl -u panel-host-bridge.service -n 50 | grep forbidden` shows peer PID/UID, method and the rejected argument; compare with `apps/bridge/internal/validate/` and the [allowlists](api.md#path-allowlists).

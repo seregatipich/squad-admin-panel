@@ -25,6 +25,7 @@ import {
 } from './test-helpers/ops.ts';
 
 const TRY_RESTART = 'systemctl|try-restart|panel-host-bridge.service';
+const WORKER_ROLES = ['log-ingest', 'config-sync', 'metrics-sampler', 'scheduler'];
 const fakeFilesystems: string[] = [];
 
 after(() => {
@@ -83,6 +84,10 @@ function installerFixture({ dataUnderHome = false } = {}): InstallerFixture {
   mkdirSync(deploy, { recursive: true });
   writeFileSync(path.join(deploy, 'panel-host-bridge.service'), '[Service]\nExecStart=/bin/true\n');
   writeFileSync(path.join(deploy, 'panel-host-bridge.socket'), '[Socket]\n');
+  writeFileSync(
+    path.join(deploy, 'panel-host-bridge@.socket'),
+    '[Socket]\nFileDescriptorName=%i\n',
+  );
   writeFileSync(path.join(deploy, 'panel-host-bridge.tmpfiles.conf'), 'd /run/panel-host-bridge\n');
 
   // The checkout files the installer mirrors for the backup RPCs; the env files are each test's.
@@ -230,6 +235,45 @@ describe('install-host-bridge restart decision', () => {
     const { status, stderr, commands } = install();
     assert.equal(status, 0, stderr);
     assert.ok(commands.includes(TRY_RESTART), commands.join('\n'));
+  });
+});
+
+describe('install-host-bridge role sockets (T09.1)', () => {
+  it('installs the template unit and enables and starts one socket per worker role before any restart', () => {
+    const fixture = installerFixture();
+    const template = path.join(fixture.repository, 'apps/bridge/deploy/panel-host-bridge@.socket');
+    for (const result of [fixture.install(), fixture.install()]) {
+      assert.equal(result.status, 0, result.stderr);
+      const { commands } = result;
+      const installed = commands.findIndex(
+        (line) =>
+          line.startsWith(`install|-m|0644|${template}|`) && line.endsWith('/etc/systemd/system/'),
+      );
+      const reloaded = commands.indexOf('systemctl|daemon-reload');
+      assert.ok(installed >= 0 && installed < reloaded, commands.join('\n'));
+      for (const role of WORKER_ROLES) {
+        const started = commands.indexOf(`systemctl|enable|--now|panel-host-bridge@${role}.socket`);
+        assert.ok(started > reloaded, `${role}: ${commands.join('\n')}`);
+        const restart = commands.indexOf(TRY_RESTART);
+        if (restart >= 0) assert.ok(started < restart, `${role}: ${commands.join('\n')}`);
+      }
+      assert.equal(
+        commands.filter((line) => line.startsWith('systemctl|enable|--now|')).length,
+        WORKER_ROLES.length,
+        commands.join('\n'),
+      );
+    }
+  });
+
+  it('installs the template where systemd finds it', () => {
+    const fixture = installerFixture();
+    const { status, stderr } = fixture.install();
+    assert.equal(status, 0, stderr);
+    const installed = path.join(
+      path.dirname(path.dirname(fixture.installedDropIn)),
+      'panel-host-bridge@.socket',
+    );
+    assert.equal(readFileSync(installed, 'utf8'), '[Socket]\nFileDescriptorName=%i\n');
   });
 });
 

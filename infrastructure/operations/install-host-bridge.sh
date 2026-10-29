@@ -9,6 +9,10 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BIN_SRC="${REPO_DIR}/apps/bridge/bin/panel-host-bridge"
 BIN_DST="/usr/local/bin/panel-host-bridge"
 UNIT_DIR="/etc/systemd/system"
+# One panel-host-bridge@<role>.socket per worker role, listening in
+# /run/panel-host-bridge/<role>/; the api keeps panel-host-bridge.socket.
+# Keep in step with roles in apps/bridge/internal/handlers/roles.go.
+WORKER_ROLES=(log-ingest config-sync metrics-sampler scheduler)
 
 log()  { printf '\033[32m[install-host-bridge]\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m[install-host-bridge]\033[0m %s\n' "$*" >&2; }
@@ -131,6 +135,7 @@ UNITS_BEFORE=$(unit_fingerprint)
 log "installing systemd units"
 install -m 0644 "${REPO_DIR}/apps/bridge/deploy/panel-host-bridge.service" "$UNIT_DIR/"
 install -m 0644 "${REPO_DIR}/apps/bridge/deploy/panel-host-bridge.socket"  "$UNIT_DIR/"
+install -m 0644 "${REPO_DIR}/apps/bridge/deploy/panel-host-bridge@.socket" "$UNIT_DIR/"
 
 # tmpfiles snippet — creates the /run/panel-host-bridge runtime directory at
 # boot (root:panel 0750) so that Docker bind-mounts of the directory pick up
@@ -350,6 +355,12 @@ if ! systemctl is-enabled --quiet panel-host-bridge.socket; then
 fi
 systemctl start panel-host-bridge.socket
 log "panel-host-bridge.socket active on /run/panel-host-bridge/bridge.sock"
+# Started before any restart below, so the restarted bridge is handed every
+# role socket.
+for role in "${WORKER_ROLES[@]}"; do
+  systemctl enable --now "panel-host-bridge@${role}.socket"
+done
+log "worker role sockets active: ${WORKER_ROLES[*]}"
 
 # `systemctl start` on the socket unit only ever (re)activates listening —
 # an already-running panel-host-bridge.service keeps whatever binary was
