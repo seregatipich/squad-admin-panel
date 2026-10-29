@@ -17,6 +17,9 @@ afterAll(async () => {
   await h.cleanup();
 }, 60_000);
 
+// The id migration 0092 gave the seeded role_expiring system rule; 0183 deletes the row.
+const FORMER_SYSTEM_RULE_ID = '00000000-0000-7000-8000-000000000170';
+
 // The alert_rules CHECK lists the four types; the API's own enum must refuse every other type
 // first, so a create with one is a 400, never the 500 of a CHECK violation.
 describeIfDb('alert rule type', () => {
@@ -32,4 +35,20 @@ describeIfDb('alert rule type', () => {
       expect(post.statusCode).toBe(400);
     },
   );
+
+  it('has no immutable system rule left: its former id answers 404, not 409', async () => {
+    const put = await h.app.inject({
+      method: 'PUT',
+      url: `/api/v1/alert-rules/${FORMER_SYSTEM_RULE_ID}`,
+      headers: { cookie: ownerCookie, 'content-type': 'application/json' },
+      payload: JSON.stringify({ enabled: false }),
+    });
+    expect(put.statusCode).toBe(404);
+    const del = await h.app.inject({
+      method: 'DELETE',
+      url: `/api/v1/alert-rules/${FORMER_SYSTEM_RULE_ID}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(del.statusCode).toBe(404);
+  });
 });
