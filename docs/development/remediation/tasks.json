@@ -13603,6 +13603,47 @@
       ]
     },
     {
+      "id": "Y5.5",
+      "title": "Coplay rebuild pins a hash anti join and fails fast; presence-daily stops restarting (D-026)",
+      "stage": "Y",
+      "parent": "Y5",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "packages/db/src/coplay/aggregate.ts",
+        "apps/workers/src/presence-daily/index.ts",
+        "packages/worker-kit/src/run-worker.ts",
+        "packages/db/test/coplay-plan-shape.test.ts",
+        "apps/workers/test/presence-daily/**",
+        "docs/components/workers/**",
+        "docs/components/db/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "in_progress",
+      "attempts": 0,
+      "sessions": 1,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "plan reason: fixes discovery D-026 (section 7.1); lease and chunking stay in T17 and T20"
+      ]
+    },
+    {
       "id": "Z0",
       "title": "Traceability: every finding closed by a done task; every baseline issue closed",
       "stage": "Z",
