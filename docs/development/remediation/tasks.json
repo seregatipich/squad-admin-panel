@@ -8140,21 +8140,21 @@
         "apps/api/src/routes/banned-names.ts",
         "apps/api/src/routes/moderation-bulk.ts",
         "apps/api/src/lib/moderation-permission.ts",
-        "apps/api/src/lib/banned-rules.ts",
+        "apps/api/src/lib/ban-rules.ts",
         "packages/shared-config/src/ban-length.ts",
         "packages/shared-config/test/**",
-        "apps/api/test/**",
+        "apps/api/test/integration/ban-rule-permissions.test.ts",
         "docs/components/api/api.md"
       ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 60,
-        "files": 4
+        "lines": 90,
+        "files": 5
       },
       "sources": ["#292"],
-      "status": "todo",
+      "status": "in_progress",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
@@ -8165,7 +8165,8 @@
       },
       "notes": [
         "T10.1 review 2026-10-28: banned-ips.ts and banned-names.ts write never-expiring rules gated only by Squad ban; a ban_length such as 99999y counts as temporary and passes with mod:ban_temp",
-        "budget: two routes, the shared rule upsert and the ban-length cap in shared-config: four production files"
+        "budget: two routes, the shared rule upsert and the ban-length cap in shared-config: four production files",
+        "budget: three route files, the new shared rule upsert, and the ban-length constant: five production files"
       ]
     },
     {
