@@ -228,6 +228,7 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
           weapon: combatEvents.weapon,
           damage: combatEvents.damage,
           attackerKit: combatEvents.attackerKit,
+          victimKit: combatEvents.victimKit,
           victimVehicle: combatEvents.victimVehicle,
           attackerVehicle: combatEvents.attackerVehicle,
           isTeamkill: combatEvents.isTeamkill,
@@ -260,6 +261,7 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
           weapon: row.weapon,
           damage: row.damage,
           attackerKit: row.attackerKit,
+          victimKit: row.victimKit,
           victimVehicle: row.victimVehicle,
           attackerVehicle: row.attackerVehicle,
           isTeamkill: row.isTeamkill,
@@ -333,6 +335,7 @@ const combatEventsRoutes: FastifyPluginAsync = async (app) => {
           weapon: combatEvents.weapon,
           damage: combatEvents.damage,
           attackerKit: combatEvents.attackerKit,
+          victimKit: combatEvents.victimKit,
           victimVehicle: combatEvents.victimVehicle,
           attackerVehicle: combatEvents.attackerVehicle,
           isTeamkill: combatEvents.isTeamkill,
@@ -373,6 +376,7 @@ const CSV_COLUMNS = [
   'weapon',
   'damage',
   'attacker_kit',
+  'victim_kit',
   'is_teamkill',
 ] as const;
 
@@ -389,6 +393,7 @@ interface CsvSourceRow {
   weapon: string | null;
   damage: string | null;
   attackerKit: string | null;
+  victimKit: string | null;
   victimVehicle: string | null;
   attackerVehicle: string | null;
   isTeamkill: boolean;
@@ -410,6 +415,7 @@ function csvRow(row: CsvSourceRow): string {
     row.weapon,
     row.damage,
     row.attackerKit,
+    row.victimKit,
     row.isTeamkill,
   ];
   return cells.map(csvCell).join(',');
