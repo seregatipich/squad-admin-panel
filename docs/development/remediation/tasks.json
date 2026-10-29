@@ -8457,7 +8457,8 @@
         "packages/shared-config/test/**",
         "apps/web/src/lib/me-context.tsx",
         "apps/web/src/lib/me-context.can-ban-nick.test.ts",
-        "apps/web/src/components/BanLengthField.test.tsx"
+        "apps/web/src/components/BanLengthField.test.tsx",
+        "apps/web/src/lib/me-context.test.tsx"
       ],
       "protected_exceptions": [
         "apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx",
@@ -8465,7 +8466,8 @@
         "apps/web/src/components/BanLengthField.test.tsx",
         "apps/web/src/app/(dashboard)/chat/ChatArchive.test.tsx",
         "apps/web/src/app/(dashboard)/chat/page.test.tsx",
-        "apps/web/src/app/(dashboard)/servers/[id]/page.test.tsx"
+        "apps/web/src/app/(dashboard)/servers/[id]/page.test.tsx",
+        "apps/web/src/lib/me-context.test.tsx"
       ],
       "diff_budget": {
         "lines": 570,
@@ -12699,6 +12701,14 @@
       "severity": "low",
       "where": "apps/workers/test/scheduler/deps-persistence.integration.test.ts",
       "text": "'skips a due task during a depot update, records it, and runs it after the update' recorded an extra 'failed' run under the pre-push parallel load (push of 42496958b, 2026-10-29) and passes alone on that head and on origin/dev 3d94c406a, twice each; load-dependent flake of the #211 family",
+      "date": "2026-10-29",
+      "status": "open"
+    },
+    {
+      "id": "D-022",
+      "severity": "low",
+      "where": "apps/api/test/player-role-assign.test.ts",
+      "text": "assigned_by_name was null instead of 'Owner' in a gate 9 coverage run at load average about 33 (T10.2 executor, 2026-10-29); passes alone 17/17; load-dependent flake of the #211 family",
       "date": "2026-10-29",
       "status": "open"
     }
