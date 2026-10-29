@@ -158,7 +158,7 @@ GETs the web client polls (`QUIET_POLLING_ROUTES` in `src/lib/logger.ts`: dashbo
 
 ## Live log WebSocket
 
-`server-logs.ts` uses `app.makeBridgeClient()`, not the shared `app.bridge` (long log-follows were starving sibling calls): `client.stream('container_logs_follow', { name, since:'2m' })` forwards each chunk as a frame, and the WS close calls `client.close()`, which tears down the bridge subprocess on the host (critical).
+`server-logs.ts` uses `app.makeBridgeClient()`, not the shared `app.bridge` (long log-follows were starving sibling calls): `client.containerLogsFollow({ name, tail: backfillLines }, …)` forwards each chunk as a frame, and the WS close calls `client.close()`, which tears down the bridge subprocess on the host (critical).
 
 ## First-owner claim
 

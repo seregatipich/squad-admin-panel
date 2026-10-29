@@ -83,8 +83,13 @@ func ContainerName(name string) error {
 // resume cursor older than this is a corrupt value, not a real log line.
 var logSinceFloor = time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC)
 
-// logSinceFutureSkew is how far ahead of the host clock a cursor may be, to
-// tolerate clock drift between the container that stamped the line and the host.
+// logSinceLongest is the longest accepted value, nanoseconds included; longer
+// forms (extra fraction digits Go would drop) never reach the docker argv.
+const logSinceLongest = "2006-01-02T15:04:05.999999999Z"
+
+// logSinceFutureSkew is how far ahead of the bridge clock a cursor may be: the
+// Docker daemon stamps each line with the same host clock, so the margin only
+// covers the time between stamping a line and checking a cursor built from it.
 const logSinceFutureSkew = time.Minute
 
 // LogSince accepts a `docker logs --since` value only as an RFC 3339 UTC
@@ -92,7 +97,7 @@ const logSinceFutureSkew = time.Minute
 // minute from now. The value reaches the docker argv, so anything else,
 // including relative durations and non-UTC offsets, is ErrForbidden.
 func LogSince(since string) error {
-	if !strings.HasSuffix(since, "Z") {
+	if len(since) > len(logSinceLongest) || !strings.HasSuffix(since, "Z") {
 		return fmt.Errorf("%w: log since %q is not an RFC 3339 UTC timestamp", ErrForbidden, since)
 	}
 	parsed, err := time.Parse(time.RFC3339Nano, since)
