@@ -1,5 +1,5 @@
 import { pathToFileURL } from 'node:url';
-import postgres from 'postgres';
+import { createOperatorSql } from '../client.js';
 import { type ReconcileOptions, reconcileDossierAggregates } from './aggregate.js';
 
 const USAGE = 'usage: dossier:reconcile [--retained-only] [--repair]';
@@ -29,7 +29,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   const options = parseReconcileArgs(process.argv.slice(2));
-  const sql = postgres(url, { max: 1, onnotice: () => undefined });
+  const sql = createOperatorSql(url);
   try {
     console.log(JSON.stringify(await reconcileDossierAggregates(sql, options), null, 2));
   } finally {

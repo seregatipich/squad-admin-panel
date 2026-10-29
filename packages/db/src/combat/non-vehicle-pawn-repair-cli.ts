@@ -1,6 +1,6 @@
 import { open, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import postgres from 'postgres';
+import { createOperatorSql } from '../client.js';
 import { resolveDumpPath } from './bleed-out-weapon-backfill-cli.js';
 import {
   NON_VEHICLE_PAWN_DUMP_HEADER,
@@ -94,7 +94,7 @@ async function main(): Promise<void> {
     process.argv.slice(2),
   );
   const dumpPath = requestedDumpPath ? resolveDumpPath(requestedDumpPath) : undefined;
-  const sql = postgres(url, { max: 1, onnotice: () => undefined });
+  const sql = createOperatorSql(url);
   try {
     // The rollback file is created only once the database answers, so a failed connection leaves
     // no file behind that would make the next attempt with the same name stop at `already exists`.
