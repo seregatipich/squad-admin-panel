@@ -11,7 +11,7 @@ import { eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
-import { upsertBanRule } from '../../src/lib/ban-rules.js';
+import { ruleAuthorName, upsertBanRule } from '../../src/lib/ban-rules.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import type { WorkerRconCommandOutcome } from '../../src/lib/rcon-worker-command.js';
 import { createSession } from '../../src/lib/sessions.js';
@@ -631,5 +631,11 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
 
     expect(rule).toMatchObject({ kind: 'name', created: false, row: { id: existing?.id } });
     expect(await countNameRules('BanRulePermDefaultType')).toBe(1);
+  });
+
+  it('names the author of a rule, and answers null without one or once the author is gone', async () => {
+    expect(await ruleAuthorName(h.db, targetId)).toBe(TARGET_NAME);
+    expect(await ruleAuthorName(h.db, null)).toBeNull();
+    expect(await ruleAuthorName(h.db, uuidv7())).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import type { DatabaseClient } from '@squad/db';
-import { bannedIpRules, bannedNameRules } from '@squad/db/schema';
+import { bannedIpRules, bannedNameRules, players } from '@squad/db/schema';
 import type { PermissionKey } from '@squad/shared-config';
 import { and, eq } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -139,6 +139,51 @@ export function requireUnbanToLift(
  * the handler read it (so the lift check judged a stale row), or `'missing'` when it is gone.
  */
 type RuleUpdateOutcome<Row> = Row | 'changed' | 'missing';
+
+const RULE_UPDATE_FAILURES = {
+  duplicate: { status: 409, error: 'rule_already_exists' },
+  changed: { status: 409, error: 'rule_changed' },
+  missing: { status: 404, error: 'rule_not_found' },
+} as const;
+
+/**
+ * Answers a rule PATCH that wrote nothing: `duplicate` (the new pattern hit the unique key, which
+ * the handler catches) is 409 `rule_already_exists`, `changed` is 409 `rule_changed` and
+ * `missing` (a concurrent DELETE won the race) is 404 `rule_not_found`; the last two come from
+ * {@link updateIpRuleIfUnchanged} and {@link updateNameRuleIfUnchanged}.
+ *
+ * @param reply - The reply to send.
+ * @param outcome - Why nothing was written.
+ * @returns The sent reply.
+ */
+export function sendRuleUpdateFailure(
+  reply: FastifyReply,
+  outcome: keyof typeof RULE_UPDATE_FAILURES,
+): FastifyReply {
+  const failure = RULE_UPDATE_FAILURES[outcome];
+  return reply.code(failure.status).send({ error: failure.error });
+}
+
+/**
+ * The canonical name of a rule's author for a PATCH answer.
+ *
+ * @param db - A database client or transaction.
+ * @param createdBy - The rule's `created_by`.
+ * @returns The name, or `null` for a rule without an author or an author deleted since the rule
+ *   was read.
+ */
+export async function ruleAuthorName(
+  db: Pick<DatabaseClient, 'select'>,
+  createdBy: string | null,
+): Promise<string | null> {
+  if (!createdBy) return null;
+  const [author] = await db
+    .select({ name: players.canonicalName })
+    .from(players)
+    .where(eq(players.id, createdBy))
+    .limit(1);
+  return author?.name ?? null;
+}
 
 type UpdateDb = Pick<DatabaseClient, 'update' | 'select'>;
 

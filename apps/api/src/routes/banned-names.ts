@@ -17,6 +17,8 @@ import {
   banRuleCapabilities,
   requireBanRuleKey,
   requireUnbanToLift,
+  ruleAuthorName,
+  sendRuleUpdateFailure,
   updateNameRuleIfUnchanged,
   upsertBanRule,
 } from '../lib/ban-rules.js';
@@ -249,10 +251,8 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
       });
       if (!rule) return reply.code(500).send({ error: 'insert_failed' });
       if (!rule.created) return reply.code(409).send({ error: 'rule_already_exists' });
-      const inserted = rule.row;
-      reply.code(201);
-      req.auditSnapshots = { targetId: inserted.id, before: null, after: snapshot(inserted) };
-      return serializeRule(toRuleRow(inserted, user.canonicalName));
+      req.auditSnapshots = { targetId: rule.row.id, before: null, after: snapshot(rule.row) };
+      return reply.code(201).send(serializeRule(toRuleRow(rule.row, user.canonicalName)));
     },
   );
 
@@ -298,24 +298,12 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
       if (liftRefusal) return liftRefusal;
 
       const updated = await updateNameRuleIfUnchanged(app.db, existing, updates).catch(
-        (err: unknown) => {
-          if (isUniqueViolation(err)) return 'duplicate' as const;
-          throw err;
-        },
+        (err: unknown) => (isUniqueViolation(err) ? ('duplicate' as const) : Promise.reject(err)),
       );
-      if (updated === 'duplicate') return reply.code(409).send({ error: 'rule_already_exists' });
-      if (updated === 'changed') return reply.code(409).send({ error: 'rule_changed' });
-      // 'missing' means a concurrent DELETE won the race.
-      if (updated === 'missing') return reply.code(404).send({ error: 'rule_not_found' });
+      if (typeof updated === 'string') return sendRuleUpdateFailure(reply, updated);
       req.auditSnapshots = { before: snapshot(existing), after: snapshot(updated) };
-      const authorRows = updated.createdBy
-        ? await app.db
-            .select({ name: players.canonicalName })
-            .from(players)
-            .where(eq(players.id, updated.createdBy))
-            .limit(1)
-        : [];
-      return serializeRule(toRuleRow(updated, authorRows[0]?.name ?? null));
+      const authorName = await ruleAuthorName(app.db, updated.createdBy);
+      return serializeRule(toRuleRow(updated, authorName));
     },
   );
 
