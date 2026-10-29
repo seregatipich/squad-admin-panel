@@ -137,9 +137,9 @@ export function keepDiskManagedSegment(
 }
 
 /**
- * Writes a new config version: dedups against the current tip by sha256, otherwise inserts a
- * `config_versions` row and persists the bytes via `bridge.fileAtomicWrite`, then best-effort
- * pushes the change live via `AdminReloadServerConfig`.
+ * Writes a new config version: dedups against the current tip by sha256, otherwise persists the
+ * bytes via `bridge.fileAtomicWrite` first and inserts the `config_versions` row after, then
+ * best-effort pushes the change live via `AdminReloadServerConfig`.
  *
  * Existence check, tip read, disk write and history insert run under {@link withConfigWriteLock},
  * not in a transaction, so a slow bridge cannot trip `idle_in_transaction_session_timeout`. The disk
