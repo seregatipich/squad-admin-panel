@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
@@ -30,11 +30,12 @@ interface Fixture {
 }
 
 /**
- * A stand checkout with what deploy-stand.sh reads before its first Docker call. `docker` is a
+ * A stand checkout with what deploy-stand.sh reads before its first Docker call, and the
+ * `.release.env` of an earlier release (RELEASE_SHA=previous). `docker` is a
  * logging shim that copies the release file the deploy is about to record into `.release.env`
  * and answers nothing, so a run ends at the first Docker call after the bridge-unit check (the
  * Compose version) and the next run finds a release that changes nothing. The sync override logs its argument and the
- * RELEASE_SHA the mirror would receive (`-` when there is no release file yet).
+ * RELEASE_SHA the mirror would receive.
  */
 function fixture(): Fixture {
   const { root, script } = copyScript('infrastructure/operations/deploy-stand.sh');
@@ -46,6 +47,7 @@ function fixture(): Fixture {
     'infrastructure/caddy/Caddyfile': '{$APP_DOMAIN} {}\n',
     'packages/db/drizzle/0000_init.sql': 'CREATE TABLE t ();\n',
     'bridge.tmpfiles': 'd /run/squad-panel/rnsquadjs 0770 root panel -\n',
+    '.release.env': 'RELEASE_SHA=previous\n',
   };
   for (const [relative, content] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(checkout, relative)), { recursive: true });
@@ -103,7 +105,7 @@ describe('deploy-stand.sh refreshes the bridge mirror of the backup inputs', () 
     assertReachedDocker(result);
     assert.doesNotMatch(result.stderr, /points its backup RPCs at/);
     const commands = logLines(stand.log);
-    assert.equal(commands[0], `sync|${stand.checkout}|-`, commands.join('\n'));
+    assert.equal(commands[0], `sync|${stand.checkout}|previous`, commands.join('\n'));
     assert.ok(commands[1]?.startsWith('docker|'), commands.join('\n'));
   });
 
@@ -117,7 +119,7 @@ describe('deploy-stand.sh refreshes the bridge mirror of the backup inputs', () 
     assert.equal(result.status, 1);
     assert.match(result.stderr, new RegExp(`PANEL_COMPOSE_DIR='${stand.checkout}'`));
     assert.match(result.stderr, new RegExp(`this deploy uses '${MIRROR}'`));
-    assert.deepEqual(logLines(stand.log), [`sync|${stand.checkout}|-`]);
+    assert.deepEqual(logLines(stand.log), [`sync|${stand.checkout}|previous`]);
   });
 
   it('fails the deploy, naming the command, when the sync fails, before the unit check and Docker', async () => {
@@ -130,7 +132,29 @@ describe('deploy-stand.sh refreshes the bridge mirror of the backup inputs', () 
     assert.equal(result.status, 1);
     assert.match(result.stderr, /sync-bridge-inputs .* failed/);
     assert.doesNotMatch(result.stderr, /points its backup RPCs at/);
-    assert.deepEqual(logLines(stand.log), [`sync|${stand.checkout}|-`]);
+    assert.deepEqual(logLines(stand.log), [`sync|${stand.checkout}|previous`]);
+  });
+
+  it('skips the sync before the unit check on a first deploy, which has no .release.env yet', async () => {
+    const stand = fixture();
+    rmSync(path.join(stand.checkout, '.release.env'));
+    const result = await deploy(stand);
+    assertReachedDocker(result);
+    const commands = logLines(stand.log);
+    assert.ok(commands[0]?.startsWith('docker|'), commands.join('\n'));
+    assert.ok(!commands.some((line) => line.startsWith('sync|')), commands.join('\n'));
+  });
+
+  it('only warns when the sync fails on a host whose bridge unit cannot be read', async () => {
+    const stand = fixture();
+    rmSync(stand.unitEnvironment);
+    const result = await deploy(stand, { SYNC_EXIT: '3' });
+    assertReachedDocker(result);
+    assert.match(
+      result.stderr,
+      /sync-bridge-inputs .* failed; no readable panel-host-bridge\.service/,
+    );
+    assert.match(result.stderr, /cannot read the environment of panel-host-bridge\.service/);
   });
 
   it('syncs again once the release file is recorded, so the mirror carries the running release', async () => {

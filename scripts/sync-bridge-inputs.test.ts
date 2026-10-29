@@ -40,9 +40,11 @@ interface SyncFixture {
 
 /**
  * A stand checkout (no `.env`, `.env.stand` and the stand compose file present) holding the
- * script, plus files the mirror must leave out. `install` is a shim that logs its argv and then
- * copies or creates with the requested mode but without the owner, so the test can read both the
- * call and its result; `id -u` answers FAKE_UID (default 0, root).
+ * script, plus files the mirror must leave out. `install -d` and `chown` are shims that log their
+ * argv; `install -d` creates the directory with the requested mode but without the owner, `chown`
+ * does nothing, and `chmod` logs and then runs, so a test reads both the calls and their result.
+ * `cp` swaps the source named by SWAP_TO_SYMLINK for a symlink just before it copies, the race
+ * of an input replaced after the checks. `id -u` answers FAKE_UID (default 0, root).
  */
 function syncFixture(): SyncFixture {
   const { root: checkout, script } = copyScript('infrastructure/operations/sync-bridge-inputs.sh');
@@ -69,7 +71,10 @@ function syncFixture(): SyncFixture {
     mkdirSync(path.dirname(path.join(checkout, relative)), { recursive: true });
     writeFileSync(path.join(checkout, relative), content);
   }
-  const target = path.join(temporaryRoot('squad-bridge-mirror'), 'usr/local/lib/panel/deploy');
+  const target = path.join(
+    temporaryRoot('squad-bridge-mirror'),
+    'usr/local/lib/panel-host-bridge/deploy',
+  );
   const log = path.join(temporaryRoot('squad-sync-log'), 'commands.log');
   const shims = shimDirectory();
   loggingShim(
@@ -82,8 +87,14 @@ function syncFixture(): SyncFixture {
       '  shift',
       'done',
       'if ((directory)); then /bin/mkdir -p "${operands[@]}" && /bin/chmod "$mode" "${operands[@]}"; exit; fi',
-      '/bin/cp "${operands[0]}" "${operands[1]}" && /bin/chmod "$mode" "${operands[1]}"',
+      'exit 64',
     ].join('\n'),
+  );
+  loggingShim(shims, 'chown');
+  loggingShim(shims, 'chmod', 'exec /bin/chmod "$@"');
+  executable(
+    path.join(shims, 'cp'),
+    `if [[ -n "\${SWAP_TO_SYMLINK:-}" && "$2" == */"$SWAP_TO_SYMLINK" ]]; then /bin/rm "$2"; /bin/ln -s /etc/hostname "$2"; fi; exec /bin/cp "$@"`,
   );
   executable(
     path.join(shims, 'id'),
@@ -143,15 +154,17 @@ describe('sync-bridge-inputs.sh: the root-owned mirror of the backup and restore
     assert.equal(result.status, 0, result.stderr);
     for (const relative of STAND_INPUTS) {
       const expected = relative.startsWith('.env') || relative === '.release.env' ? '0600' : '0644';
-      const source = path.join(fixture.checkout, relative);
-      const call = result.commands.find((line) => line.includes(`|${source}|`));
-      assert.ok(call, `${relative} was not installed: ${result.commands.join('\n')}`);
-      const [, ...argv] = call.split('|');
-      assert.deepEqual(argv.slice(0, 7), ['-o', 'root', '-g', 'root', '-m', expected, source]);
-      assert.equal(path.dirname(argv[7] ?? ''), path.dirname(path.join(fixture.target, relative)));
+      const staged = `${path.join(fixture.target, relative)}.sync.`;
+      for (const call of [`chown|root:root|${staged}`, `chmod|${expected}|${staged}`]) {
+        assert.ok(
+          result.commands.some((line) => line.startsWith(call)),
+          `${call}: ${result.commands.join('\n')}`,
+        );
+      }
       assert.equal(mode(path.join(fixture.target, relative)), expected, relative);
     }
     for (const directory of [
+      '..',
       '',
       'infrastructure',
       'infrastructure/docker',
@@ -161,6 +174,12 @@ describe('sync-bridge-inputs.sh: the root-owned mirror of the backup and restore
       assert.ok(
         result.commands.includes(`install|-d|-o|root|-g|root|-m|0755|${absolute}`),
         `${directory || 'the mirror root'}: ${result.commands.join('\n')}`,
+      );
+      assert.ok(
+        result.commands.indexOf(
+          `install|-d|-o|root|-g|root|-m|0755|${path.dirname(fixture.target)}`,
+        ) < result.commands.indexOf(`install|-d|-o|root|-g|root|-m|0755|${fixture.target}`),
+        'the parent of the mirror is created first',
       );
       assert.equal(mode(absolute), '0755', directory);
     }
@@ -226,6 +245,51 @@ describe('sync-bridge-inputs.sh: the root-owned mirror of the backup and restore
       'RELEASE_SHA=two\n',
     );
     assert.deepEqual(tree(fixture.target), first);
+  });
+
+  it('removes what is no longer an input once the new set is in place, such as the .env of a former base install', () => {
+    const fixture = syncFixture();
+    writeFileSync(path.join(fixture.checkout, '.env'), 'POSTGRES_PASSWORD=old-secret\n');
+    assert.equal(fixture.sync().status, 0);
+    assert.ok(files(fixture.target).includes('.env'));
+    mkdirSync(path.join(fixture.target, 'stale'), { recursive: true });
+    writeFileSync(path.join(fixture.target, 'stale/old.yml'), 'services: {}\n');
+    rmSync(path.join(fixture.checkout, '.env'));
+    const result = fixture.sync();
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(tree(fixture.target), [
+      '.env.stand',
+      '.release.env',
+      'infrastructure/',
+      'infrastructure/docker/',
+      'infrastructure/docker/compose.base.yml',
+      'infrastructure/docker/compose.stand.yml',
+      'infrastructure/operations/',
+      'infrastructure/operations/restore.sh',
+    ]);
+  });
+
+  it('refuses an input swapped for a symlink after the checks and keeps the previous mirror', () => {
+    const fixture = syncFixture();
+    assert.equal(fixture.sync().status, 0);
+    const before = tree(fixture.target);
+    const result = fixture.sync({ SWAP_TO_SYMLINK: '.release.env' });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /\.release\.env changed into a symlink/);
+    assert.deepEqual(tree(fixture.target), before);
+    assert.equal(
+      readFileSync(path.join(fixture.target, '.release.env'), 'utf8'),
+      'RELEASE_SHA=one\n',
+    );
+  });
+
+  it('refuses a mirror directory other than …/panel-host-bridge/deploy, which it would prune', () => {
+    const fixture = syncFixture();
+    const elsewhere = path.dirname(fixture.target);
+    const result = fixture.sync({ BRIDGE_INPUTS_DIR: elsewhere });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /must be an absolute path ending in \/panel-host-bridge\/deploy/);
+    assert.deepEqual(result.commands, []);
   });
 
   it('fails on a missing input, naming it, and leaves the previous mirror as it was', () => {

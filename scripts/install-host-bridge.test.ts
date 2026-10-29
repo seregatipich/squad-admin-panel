@@ -371,10 +371,13 @@ describe('install-host-bridge compose target of the backup RPCs (#152)', () => {
       ['infrastructure/operations/restore.sh', '0644'],
     ] as const) {
       const source = path.join(fixture.repository, relative);
-      assert.ok(
-        commands.some((line) => line.startsWith(`install|-o|root|-g|root|-m|${mode}|${source}|`)),
-        commands.join('\n'),
-      );
+      const staged = `${path.join(fixture.mirror, relative)}.sync.`;
+      for (const call of [`chown|root:root|${staged}`, `chmod|${mode}|${staged}`]) {
+        assert.ok(
+          commands.some((line) => line.startsWith(call)),
+          `${call}: ${commands.join('\n')}`,
+        );
+      }
       assert.equal(
         readFileSync(path.join(fixture.mirror, relative), 'utf8'),
         readFileSync(source, 'utf8'),
