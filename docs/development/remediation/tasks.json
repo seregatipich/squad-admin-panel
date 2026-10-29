@@ -7820,12 +7820,13 @@
         "package.json",
         "pnpm-lock.yaml",
         "packages/db/test/postgres-reserved-closed.test.ts",
-        "docs/development/local-development.md"
+        "docs/development/local-development.md",
+        "packages/db/test/config-write-lock.test.ts"
       ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 170,
-        "files": 4
+        "lines": 520,
+        "files": 5
       },
       "sources": ["A-API-5d"],
       "status": "verifying",
@@ -7845,7 +7846,8 @@
         "review round 1: a failed unlock ends the reserved connection instead of returning it, and the work error wins; budget 125/3 for it",
         "review round 2 (orchestrator): a query on a reserved postgres.js connection whose socket closed throws an uncaught TypeError; fixed in the existing postgres@3.4.9 patch (root cause) instead of tracking the close through postgres.js internals in config-versions.ts",
         "escalated 2026-10-29 after review round 3 (stale reserved handle runs on a reconnected slot, porsager/postgres#1199): strongest model",
-        "review round 4: D-018 (queued reserve hangs) folded in, since T06.4 first exposes writeVersion to it; minor fixes listed in the brief; budget 170/4"
+        "review round 4: D-018 (queued reserve hangs) folded in, since T06.4 first exposes writeVersion to it; minor fixes listed in the brief; budget 170/4",
+        "budget: patches/postgres@3.4.9.patch repeats every driver change in the src, cjs/src and cf/src copies with diff context (318 lines for about 30 driver lines per copy); TypeScript is about 150 lines; the counted total is recorded honestly instead of excluding vendored patches from gate 6"
       ]
     },
     {
