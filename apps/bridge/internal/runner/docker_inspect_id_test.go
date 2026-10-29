@@ -20,3 +20,19 @@ func TestDockerInspectReturnsContainerID(t *testing.T) {
 		t.Errorf("id: want 4f1c0e2b9a7d, got %q", res.ID)
 	}
 }
+
+// InspectBatch parses each document like Inspect, so a batch entry carries the
+// id as well; a missing container has none.
+func TestDockerInspectBatchReturnsContainerIDs(t *testing.T) {
+	s := &scriptedRunner{fn: func(args []string) (string, string, int) {
+		return `{"Id":"aa11","Name":"/` + batchA + `","State":{"Status":"running","Running":true}}` + "\n",
+			"error: no such object: " + batchB + "\n", 1
+	}}
+	res, err := NewDocker(s).InspectBatch(context.Background(), []string{batchA, batchB})
+	if err != nil {
+		t.Fatalf("InspectBatch: %v", err)
+	}
+	if res[0].ID != "aa11" || res[1].ID != "" {
+		t.Errorf("ids: want aa11 and empty, got %q and %q", res[0].ID, res[1].ID)
+	}
+}
