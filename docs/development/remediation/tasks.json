@@ -13621,12 +13621,14 @@
         "apps/workers/test/presence-daily/**",
         "docs/components/workers/**",
         "docs/components/db/**",
-        "apps/workers/test/presence-daily/index.test.ts"
+        "apps/workers/test/presence-daily/index.test.ts",
+        "packages/db/src/index.ts",
+        "packages/db/src/coplay/**"
       ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 80,
-        "files": 3
+        "lines": 100,
+        "files": 4
       },
       "sources": [],
       "status": "in_progress",
@@ -13826,7 +13828,8 @@
       },
       "notes": [
         "plan reason: fixes discovery D-026 (section 7.1); lease and chunking stay in T17 and T20",
-        "budget: the explainCoplayWindow test seam and the shared pinCoplayPlan/coplayWindowStatement extraction; 66 measured before the coverage fix"
+        "budget: the explainCoplayWindow test seam and the shared pinCoplayPlan/coplayWindowStatement extraction; 66 measured before the coverage fix",
+        "review round 1: the 540 s cap applies only to the tick (the full rebuild stays uncapped), flake guard, seam off the public API; budget 100/4"
       ]
     },
     {
