@@ -40,11 +40,10 @@ export async function withConfigFileLock<T>(
  * no transaction open; `work` gets a client bound to that connection. Excludes the
  * transaction-level holders of the same key ({@link withConfigFileLock}).
  *
- * A connection that is lost or whose unlock failed is never released to the pool (a live one is
- * terminated through itself so the lock dies with it), and `work`'s error wins over an unlock
- * error. postgres.js crashes the process on a query written to a closed reserved connection, so
- * its close is tracked (as `begin` does) and later statements are refused. No pool query runs
- * while the connection is held, so a pool of any size cannot deadlock.
+ * A connection whose lock or unlock failed is not released: releasing it would hand the next writer a
+ * connection still holding the lock, so its session is ended instead (best effort) and the lock
+ * dies with it. `work`'s error wins over an unlock error. No pool query runs while the connection
+ * is held, so a pool of any size cannot deadlock.
  */
 export async function withConfigWriteLock<T>(
   db: Pick<DatabaseClient, '$client'>,
@@ -52,41 +51,25 @@ export async function withConfigWriteLock<T>(
   work: (lockedDb: Pick<DatabaseClient, 'select' | 'insert'>) => Promise<T>,
 ): Promise<T> {
   const connection = await db.$client.reserve();
-  let lost: Error | undefined;
-  const watchClose = (internal: { onclose?: (err: Error) => void }) => {
-    internal.onclose = (err) => {
-      lost = err;
-    };
-    return true;
-  };
   try {
-    await connection.unsafe('SELECT 1', [], { onexecute: watchClose } as object);
     await connection`SELECT pg_advisory_lock(hashtextextended(${lockName}, 0))`;
   } catch (err) {
-    if (!lost) connection.release();
+    await connection`SELECT pg_terminate_backend(pg_backend_pid())`.catch(() => undefined);
     throw err;
   }
-  const guarded = {
-    options: db.$client.options,
-    unsafe: (query: string, params: unknown[]) => {
-      if (!lost) return connection.unsafe(query, params as never[]);
-      const refused = Promise.reject(lost);
-      return Object.assign(refused, { values: () => refused });
-    },
-  };
   let result: T | undefined;
   let failure: { error: unknown } | undefined;
   try {
-    result = await work(drizzle(guarded as never));
+    // drizzle reads `options` (type parsers) off the client; a reserved connection does not carry it.
+    const bound = Object.assign(connection, { options: db.$client.options });
+    result = await work(drizzle(bound));
   } catch (error) {
     failure = { error };
   }
-  if (lost) throw failure ? failure.error : lost;
   try {
     await connection`SELECT pg_advisory_unlock(hashtextextended(${lockName}, 0))`;
   } catch (unlockError) {
-    if (!lost)
-      await connection`SELECT pg_terminate_backend(pg_backend_pid())`.catch(() => undefined);
+    await connection`SELECT pg_terminate_backend(pg_backend_pid())`.catch(() => undefined);
     throw failure ? failure.error : unlockError;
   }
   connection.release();

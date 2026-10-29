@@ -1,8 +1,21 @@
 diff --git a/cf/src/connection.js b/cf/src/connection.js
-index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..b33a0e320c4638fa3ea563e57d94cc90c530dada 100644
+index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..cba7a3ff8203153bd2c78eda8fb9bb39ca46e734 100644
 --- a/cf/src/connection.js
 +++ b/cf/src/connection.js
-@@ -562,8 +562,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -159,6 +159,12 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     if (terminated)
+       return queryError(q, Errors.connection('CONNECTION_DESTROYED', options))
+ 
++    // A reserved connection keeps its handle after the socket closes; writing to
++    // the null socket threw an uncaught TypeError from a timer. Returning true
++    // keeps the handle from parking later queries in its queue forever.
++    if (!socket)
++      return (queryError(q, Errors.connection('CONNECTION_CLOSED', options, socket)), true)
++
+     if (stream)
+       return queryError(q, Errors.generic('COPY_IN_PROGRESS', 'You cannot execute queries during copy'))
+ 
+@@ -562,8 +568,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        }
  
        if (needsTypes) {
@@ -14,7 +27,7 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..b33a0e320c4638fa3ea563e57d94cc90
        }
  
        initial && !initial.reserve && execute(initial)
-@@ -572,6 +573,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -572,6 +579,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        return
      }
  
@@ -26,7 +39,7 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..b33a0e320c4638fa3ea563e57d94cc90
      while (sent.length && (query = sent.shift()) && (query.active = true, query.cancelled))
        Connection(options).cancel(query.state, query.cancelled.resolve, query.cancelled.reject)
  
-@@ -767,9 +773,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -767,9 +779,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      backend.secret = x.readUInt32BE(9)
    }
  
@@ -38,7 +51,7 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..b33a0e320c4638fa3ea563e57d94cc90
        select b.oid, b.typarray
        from pg_catalog.pg_type a
        left join pg_catalog.pg_type b on b.oid = a.typelem
-@@ -777,6 +783,19 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -777,6 +789,19 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        group by b.oid, b.typarray
        order by b.oid
      `], [], execute)
@@ -59,10 +72,23 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..b33a0e320c4638fa3ea563e57d94cc90
    }
  
 diff --git a/cjs/src/connection.js b/cjs/src/connection.js
-index 07f6716702ac888215c86ad6e0071aaf55ae519c..9b23cb350099b855bcb195200c2a7d628cc8d9e9 100644
+index 07f6716702ac888215c86ad6e0071aaf55ae519c..87e9aebcc202492bf19c231d074a9ba1debe7017 100644
 --- a/cjs/src/connection.js
 +++ b/cjs/src/connection.js
-@@ -560,8 +560,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -157,6 +157,12 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     if (terminated)
+       return queryError(q, Errors.connection('CONNECTION_DESTROYED', options))
+ 
++    // A reserved connection keeps its handle after the socket closes; writing to
++    // the null socket threw an uncaught TypeError from a timer. Returning true
++    // keeps the handle from parking later queries in its queue forever.
++    if (!socket)
++      return (queryError(q, Errors.connection('CONNECTION_CLOSED', options, socket)), true)
++
+     if (stream)
+       return queryError(q, Errors.generic('COPY_IN_PROGRESS', 'You cannot execute queries during copy'))
+ 
+@@ -560,8 +566,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        }
  
        if (needsTypes) {
@@ -74,7 +100,7 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..9b23cb350099b855bcb195200c2a7d62
        }
  
        initial && !initial.reserve && execute(initial)
-@@ -570,6 +571,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -570,6 +577,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        return
      }
  
@@ -86,7 +112,7 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..9b23cb350099b855bcb195200c2a7d62
      while (sent.length && (query = sent.shift()) && (query.active = true, query.cancelled))
        Connection(options).cancel(query.state, query.cancelled.resolve, query.cancelled.reject)
  
-@@ -765,9 +771,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -765,9 +777,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      backend.secret = x.readUInt32BE(9)
    }
  
@@ -98,7 +124,7 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..9b23cb350099b855bcb195200c2a7d62
        select b.oid, b.typarray
        from pg_catalog.pg_type a
        left join pg_catalog.pg_type b on b.oid = a.typelem
-@@ -775,6 +781,19 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -775,6 +787,19 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        group by b.oid, b.typarray
        order by b.oid
      `], [], execute)
@@ -119,10 +145,23 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..9b23cb350099b855bcb195200c2a7d62
    }
  
 diff --git a/src/connection.js b/src/connection.js
-index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..d039cb072118d1ea00439e684f365649732ac36a 100644
+index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..487f2af961d3a022468aef3566d4cf90cff5eb3b 100644
 --- a/src/connection.js
 +++ b/src/connection.js
-@@ -560,8 +560,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -157,6 +157,12 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     if (terminated)
+       return queryError(q, Errors.connection('CONNECTION_DESTROYED', options))
+ 
++    // A reserved connection keeps its handle after the socket closes; writing to
++    // the null socket threw an uncaught TypeError from a timer. Returning true
++    // keeps the handle from parking later queries in its queue forever.
++    if (!socket)
++      return (queryError(q, Errors.connection('CONNECTION_CLOSED', options, socket)), true)
++
+     if (stream)
+       return queryError(q, Errors.generic('COPY_IN_PROGRESS', 'You cannot execute queries during copy'))
+ 
+@@ -560,8 +566,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        }
  
        if (needsTypes) {
@@ -134,7 +173,7 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..d039cb072118d1ea00439e684f365649
        }
  
        initial && !initial.reserve && execute(initial)
-@@ -570,6 +571,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -570,6 +577,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        return
      }
  
@@ -146,7 +185,7 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..d039cb072118d1ea00439e684f365649
      while (sent.length && (query = sent.shift()) && (query.active = true, query.cancelled))
        Connection(options).cancel(query.state, query.cancelled.resolve, query.cancelled.reject)
  
-@@ -765,9 +771,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -765,9 +777,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      backend.secret = x.readUInt32BE(9)
    }
  
@@ -158,7 +197,7 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..d039cb072118d1ea00439e684f365649
        select b.oid, b.typarray
        from pg_catalog.pg_type a
        left join pg_catalog.pg_type b on b.oid = a.typelem
-@@ -775,6 +781,19 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -775,6 +787,19 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        group by b.oid, b.typarray
        order by b.oid
      `], [], execute)
