@@ -7967,9 +7967,9 @@
         "files": 10
       },
       "sources": [],
-      "status": "blocked",
+      "status": "in_progress",
       "attempts": 0,
-      "sessions": 1,
+      "sessions": 2,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
@@ -10768,25 +10768,26 @@
       "depends_on": ["T07.3"],
       "risk": "medium",
       "executor": {
-        "model": "sonnet-5.5",
-        "effort": "medium"
+        "model": "orchestrator",
+        "effort": "high"
       },
       "allowed_paths": [
-        "apps/workers/src/log-ingest/**",
-        "apps/workers/test/log-ingest/**",
-        "packages/db/src/schema/**",
-        "packages/db/drizzle/**",
+        "apps/workers/src/log-ingest/tail.ts",
+        "apps/workers/src/log-ingest/container-cursor.ts",
+        "apps/workers/src/log-ingest/index.ts",
+        "apps/workers/src/log-ingest/ingestor-wiring.ts",
+        "apps/workers/test/log-ingest/resume-context*.test.ts",
         "docs/components/workers/log-ingest/**"
       ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 50,
-        "files": 3
+        "lines": 120,
+        "files": 4
       },
       "sources": ["A-WRK-3"],
-      "status": "todo",
+      "status": "in_progress",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
@@ -10797,7 +10798,8 @@
       },
       "notes": [
         "T07.3 review: resuming at the cursor drops pendingLogins and WoundTracker context (a restart between PostLogin and Join succeeded loses player.connected); chat_messages has no conflict key, so a replay duplicates rows",
-        "2026-10-29: the chat archive part moved to T31.1 (log chat path is dead: 0 rows ever from source=log)"
+        "2026-10-29: the chat archive part moved to T31.1 (log chat path is dead: 0 rows ever from source=log)",
+        "budget: context window in the resume filter, the dial, and muted parser callbacks; index.ts may shed the ingestor wiring into ingestor-wiring.ts"
       ]
     },
     {
