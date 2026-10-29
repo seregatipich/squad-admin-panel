@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BannedNameRule } from '@/components/BannedNameRuleModal';
 import { Table, TableBody } from '@/components/ui';
-import { BannedNameRuleRow, hasRuleActions } from './BannedNameRuleRow';
+import { BannedNameRuleRow } from './BannedNameRuleRow';
 
 afterEach(cleanup);
 
@@ -27,6 +27,7 @@ function renderRow(rule: BannedNameRule, rights: { canMutate: boolean; canDelete
         <BannedNameRuleRow
           rule={rule}
           highlighted={false}
+          showActions={rights.canMutate || rights.canDelete}
           canMutate={rights.canMutate}
           canDelete={rights.canDelete}
           deleting={false}
@@ -54,15 +55,5 @@ describe('BannedNameRuleRow', () => {
 
     expect(row.getByRole('button', { name: 'Удалить' })).toBeTruthy();
     expect(row.queryByRole('button', { name: 'Изменить' })).toBeNull();
-  });
-});
-
-describe('hasRuleActions', () => {
-  it.each([
-    [false, false, false],
-    [true, false, true],
-    [false, true, true],
-  ])('canMutate=%s canDelete=%s -> %s', (canMutate, canDelete, expected) => {
-    expect(hasRuleActions(canMutate, canDelete)).toBe(expected);
   });
 });

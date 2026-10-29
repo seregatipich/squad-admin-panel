@@ -1,5 +1,4 @@
 import { bannedIpRules, players } from '@squad/db/schema';
-import { isUniqueViolation } from '@squad/shared-config';
 import { BANNED_IP_PATTERN_MAX, parseIpPattern } from '@squad/shared-config/banned-ips';
 import { and, desc, eq, ilike, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
@@ -10,7 +9,6 @@ import {
   requireBanRuleKey,
   requireUnbanToLift,
   ruleAuthorName,
-  sendRuleUpdateFailure,
   updateIpRuleIfUnchanged,
   upsertBanRule,
 } from '../lib/ban-rules.js';
@@ -225,10 +223,8 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
       const liftRefusal = requireUnbanToLift(req, reply, existing, updates);
       if (liftRefusal) return liftRefusal;
 
-      const updated = await updateIpRuleIfUnchanged(app.db, existing, updates).catch(
-        (err: unknown) => (isUniqueViolation(err) ? ('duplicate' as const) : Promise.reject(err)),
-      );
-      if (typeof updated === 'string') return sendRuleUpdateFailure(reply, updated);
+      const updated = await updateIpRuleIfUnchanged(app.db, existing, updates);
+      if ('error' in updated) return reply.code(updated.status).send({ error: updated.error });
       req.auditSnapshots = { before: snapshot(existing), after: snapshot(updated) };
       const authorName = await ruleAuthorName(app.db, updated.createdBy);
       return serializeRule(toRuleRow(updated, authorName), canViewIps(req));

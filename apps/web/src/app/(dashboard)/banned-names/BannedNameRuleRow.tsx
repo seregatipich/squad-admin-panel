@@ -4,7 +4,7 @@ import type { BannedNameAction, BannedNameMatchType } from '@squad/shared-config
 import Link from 'next/link';
 import type { BannedNameRule } from '@/components/BannedNameRuleModal';
 import { LocalTime } from '@/components/LocalTime';
-import { Badge, Button, TableRow, Td } from '@/components/ui';
+import { Badge, Button, TableHead, TableRow, Td, Th } from '@/components/ui';
 
 /** Labels of the match types, for the «Тип» column and the type filter of the page. */
 export const MATCH_TYPE_LABELS: Record<BannedNameMatchType, string> = {
@@ -19,11 +19,28 @@ const ACTION_LABELS: Record<BannedNameAction, string> = {
 };
 
 /**
- * Whether the table has the «Действия» column: the caller may edit (`can_mutate`) or delete
- * (`can_delete`) a rule. The skeleton, the header and every row agree on it.
+ * The head of the nick blacklist table; it has the «Действия» column exactly when the rows have
+ * their actions cell.
+ *
+ * @param showActions - The caller may edit or delete (`can_mutate || can_delete`).
  */
-export function hasRuleActions(canMutate: boolean, canDelete: boolean): boolean {
-  return canMutate || canDelete;
+export function BannedNameRulesHead({ showActions }: { showActions: boolean }) {
+  return (
+    <TableHead>
+      <tr>
+        <Th>Паттерн</Th>
+        <Th>Тип</Th>
+        <Th>Действие</Th>
+        <Th>Причина</Th>
+        <Th>Автор</Th>
+        <Th>Добавлен</Th>
+        <Th align="right">Срабатываний</Th>
+        <Th>Журнал</Th>
+        <Th>Статус</Th>
+        {showActions ? <Th>Действия</Th> : null}
+      </tr>
+    </TableHead>
+  );
 }
 
 /** Props of {@link BannedNameRuleRow}. */
@@ -31,6 +48,8 @@ export interface BannedNameRuleRowProps {
   rule: BannedNameRule;
   /** The row the `?rule=` link of the page points at. */
   highlighted: boolean;
+  /** Renders the «Действия» cell: the caller may edit or delete (`can_mutate || can_delete`). */
+  showActions: boolean;
   /** Shows «Изменить»: the list's `can_mutate` (Squad `ban` and `mod:ban_perm`). */
   canMutate: boolean;
   /** Shows «Удалить»: the list's `can_delete` (Squad `ban` and `mod:unban`). */
@@ -42,12 +61,13 @@ export interface BannedNameRuleRowProps {
 }
 
 /**
- * One rule of the nick blacklist table. The «Действия» cell is rendered when the caller may edit
- * or delete, and holds only the buttons of what it may do.
+ * One rule of the nick blacklist table. The «Действия» cell, when shown, holds only the buttons of
+ * what the caller may do.
  */
 export function BannedNameRuleRow({
   rule,
   highlighted,
+  showActions,
   canMutate,
   canDelete,
   deleting,
@@ -91,7 +111,7 @@ export function BannedNameRuleRow({
           <Badge tone="neutral">отключено</Badge>
         )}
       </Td>
-      {hasRuleActions(canMutate, canDelete) ? (
+      {showActions ? (
         <Td align="right" className="whitespace-nowrap">
           <span className="inline-flex items-center gap-2">
             {canMutate ? (

@@ -105,7 +105,6 @@ export function ChatArchive() {
   const serversResource = useApiResource<{ items?: ServerOption[] }>('/api/v1/servers');
   const servers = serversResource.data?.items ?? NO_SERVERS;
 
-  // Visibility of «Забанить ник» derives from /api/v1/me through canBanNick, as in servers/[id]/page.tsx.
   const canBan = canBanNick(useMe().me);
 
   const serverNames = useMemo(() => {

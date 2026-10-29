@@ -101,11 +101,12 @@ async function countNameRules(pattern: string): Promise<number> {
 }
 
 /**
- * Makes a no-argument `select().from(table)` on `h.db` find nothing, the read-back `upsertBanRule`
- * does after `ON CONFLICT DO NOTHING` wrote nothing: as if the existing rule were deleted between
- * the two statements. Every other query reaches the database. Restore the returned spy.
+ * Makes a no-argument `select().from(table)` on `h.db` answer `rows` instead of the database. With
+ * `[]` it is the read-back `upsertBanRule` does after `ON CONFLICT DO NOTHING` finding the rule
+ * deleted in between; with a stale row it is the handler's read of a rule a concurrent request
+ * edited or deleted. Every other query reaches the database. Restore the returned spy.
  */
-function hideRuleReadBack(table: typeof bannedIpRules | typeof bannedNameRules) {
+function hideRuleReadBack(table: typeof bannedIpRules | typeof bannedNameRules, rows: unknown[]) {
   const realSelect = h.db.select.bind(h.db) as (...args: unknown[]) => {
     from: (from: unknown) => unknown;
   };
@@ -114,7 +115,7 @@ function hideRuleReadBack(table: typeof bannedIpRules | typeof bannedNameRules) 
     const realFrom = builder.from.bind(builder);
     builder.from = (from: unknown) =>
       from === table && args.length === 0
-        ? { where: () => ({ limit: async () => [] }) }
+        ? { where: () => ({ limit: async () => rows }) }
         : realFrom(from);
     return builder;
   }) as unknown as typeof h.db.select);
@@ -525,18 +526,7 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
         .update(table as typeof bannedNameRules)
         .set({ pattern: `${pattern}-moved` })
         .where(eq(table.id, rule.id));
-      const realSelect = h.db.select.bind(h.db) as (...args: unknown[]) => {
-        from: (from: unknown) => unknown;
-      };
-      const select = vi.spyOn(h.db, 'select').mockImplementation(((...args: unknown[]) => {
-        const builder = realSelect(...args);
-        const realFrom = builder.from.bind(builder);
-        builder.from = (from: unknown) =>
-          from === table && args.length === 0
-            ? { where: () => ({ limit: async () => [rule] }) }
-            : realFrom(from);
-        return builder;
-      }) as unknown as typeof h.db.select);
+      const select = hideRuleReadBack(table, [rule]);
 
       let res: Awaited<ReturnType<typeof h.app.inject>>;
       try {
@@ -575,7 +565,7 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
       });
       expect(first.statusCode).toBe(201);
 
-      const select = hideRuleReadBack(table);
+      const select = hideRuleReadBack(table, []);
       let res: Awaited<ReturnType<typeof h.app.inject>>;
       try {
         res = await h.app.inject({
@@ -597,7 +587,7 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
     await h.db.insert(bannedNameRules).values({ pattern: TARGET_NAME }).onConflictDoNothing();
     const cookie = await loginAsOwner(h);
 
-    const select = hideRuleReadBack(bannedNameRules);
+    const select = hideRuleReadBack(bannedNameRules, []);
     let res: Awaited<ReturnType<typeof h.app.inject>>;
     try {
       res = await h.app.inject({
@@ -679,18 +669,7 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
       const headers = await sessionWithKeys(['mod:ban_perm']);
       // A concurrent DELETE lands after the handler read the rule: its read still sees the row.
       await h.db.delete(table).where(eq(table.id, rule.id));
-      const realSelect = h.db.select.bind(h.db) as (...args: unknown[]) => {
-        from: (from: unknown) => unknown;
-      };
-      const select = vi.spyOn(h.db, 'select').mockImplementation(((...args: unknown[]) => {
-        const builder = realSelect(...args);
-        const realFrom = builder.from.bind(builder);
-        builder.from = (from: unknown) =>
-          from === table && args.length === 0
-            ? { where: () => ({ limit: async () => [rule] }) }
-            : realFrom(from);
-        return builder;
-      }) as unknown as typeof h.db.select);
+      const select = hideRuleReadBack(table, [rule]);
 
       let res: Awaited<ReturnType<typeof h.app.inject>>;
       try {
