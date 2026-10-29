@@ -246,11 +246,28 @@ fi
 # checkout (see STAND_LAYOUT) to compose.stand.yml and .env.stand,.release.env;
 # PANEL_COMPOSE_FILE and PANEL_COMPOSE_ENV_FILES override either. Both are
 # paths relative to REPO_DIR (the bridge refuses anything else). They go into
-# the drop-in on every run, whichever DATA_DIR branch applies below.
+# the drop-in on every run, whichever DATA_DIR branch applies below. The bridge
+# runs them as root, so PANEL_COMPOSE_DIR is their root-owned copy
+# (sync-bridge-inputs.sh), not this checkout; every stand deploy refreshes it.
 PANEL_COMPOSE_FILE="${PANEL_COMPOSE_FILE:-$DEFAULT_COMPOSE_FILE}"
 PANEL_COMPOSE_ENV_FILES="${PANEL_COMPOSE_ENV_FILES:-$DEFAULT_COMPOSE_ENV_FILES}"
 if [[ "$STAND_LAYOUT" -eq 1 ]]; then
   log "stand checkout (no .env, .env.stand present): backup RPCs target ${PANEL_COMPOSE_FILE} with ${PANEL_COMPOSE_ENV_FILES}"
+fi
+BRIDGE_INPUTS_DIR="/usr/local/lib/panel-host-bridge/deploy"
+# A fresh install has no .env yet: bootstrap.sh writes it after this script and
+# then runs the sync itself.
+missing_env_files=()
+IFS=',' read -r -a compose_env_list <<< "$PANEL_COMPOSE_ENV_FILES"
+for env_file in "${compose_env_list[@]}"; do
+  [[ -f "${REPO_DIR}/${env_file}" ]] || missing_env_files+=("$env_file")
+done
+if [[ ${#missing_env_files[@]} -gt 0 ]]; then
+  warn "${missing_env_files[*]} does not exist yet: the backup RPCs fail until 'sudo infrastructure/operations/sync-bridge-inputs.sh ${REPO_DIR}' or this script runs again"
+else
+  log "mirroring the backup and restore inputs into ${BRIDGE_INPUTS_DIR}"
+  PANEL_COMPOSE_FILE="$PANEL_COMPOSE_FILE" PANEL_COMPOSE_ENV_FILES="$PANEL_COMPOSE_ENV_FILES" BRIDGE_INPUTS_DIR="$BRIDGE_INPUTS_DIR" \
+    bash "${REPO_DIR}/infrastructure/operations/sync-bridge-inputs.sh" "$REPO_DIR"
 fi
 
 log "installing systemd drop-in for data-dir access"
@@ -277,15 +294,15 @@ if [[ "$DATA_UNDER_HOME" -eq 1 ]]; then
 #     flagged server's expiring rotated log under log-archive/ here before the
 #     retention sweep deletes it, so the next snapshot archives it.
 #   - PANEL_COMPOSE_DIR / PANEL_COMPOSE_FILE / PANEL_COMPOSE_ENV_FILES: the
-#     deploy directory, compose file and env files the backup RPCs (snapshots,
-#     run, restore) target. Without PANEL_COMPOSE_DIR they fail closed.
+#     root-owned input mirror, compose file and env files the backup RPCs
+#     (snapshots, run, restore) target. Without PANEL_COMPOSE_DIR they fail closed.
 [Service]
 ProtectHome=no
 CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE
 AmbientCapabilities=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE
 Environment=PANEL_DEPOT_HOST_PATH=${DATA_DIR}/depot
 Environment=PANEL_BACKUP_DUMP_ROOT=${DATA_DIR}/backup-dump
-Environment=PANEL_COMPOSE_DIR=${REPO_DIR}
+Environment=PANEL_COMPOSE_DIR=${BRIDGE_INPUTS_DIR}
 Environment=PANEL_COMPOSE_FILE=${PANEL_COMPOSE_FILE}
 Environment=PANEL_COMPOSE_ENV_FILES=${PANEL_COMPOSE_ENV_FILES}
 ReadWritePaths=${DATA_DIR}/servers
@@ -305,12 +322,12 @@ else
 #     flagged server's expiring rotated log under log-archive/ here before the
 #     retention sweep deletes it, so the next snapshot archives it.
 #   - PANEL_COMPOSE_DIR / PANEL_COMPOSE_FILE / PANEL_COMPOSE_ENV_FILES: the
-#     deploy directory, compose file and env files the backup RPCs (snapshots,
-#     run, restore) target. Without PANEL_COMPOSE_DIR they fail closed.
+#     root-owned input mirror, compose file and env files the backup RPCs
+#     (snapshots, run, restore) target. Without PANEL_COMPOSE_DIR they fail closed.
 [Service]
 Environment=PANEL_DEPOT_HOST_PATH=${DATA_DIR}/depot
 Environment=PANEL_BACKUP_DUMP_ROOT=${DATA_DIR}/backup-dump
-Environment=PANEL_COMPOSE_DIR=${REPO_DIR}
+Environment=PANEL_COMPOSE_DIR=${BRIDGE_INPUTS_DIR}
 Environment=PANEL_COMPOSE_FILE=${PANEL_COMPOSE_FILE}
 Environment=PANEL_COMPOSE_ENV_FILES=${PANEL_COMPOSE_ENV_FILES}
 ReadWritePaths=${DATA_DIR}/servers

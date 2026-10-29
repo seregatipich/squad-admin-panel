@@ -32,8 +32,9 @@ if confirm "Stop + remove panel-host-bridge.service + .socket + binary + drop-in
   rm -rf /run/panel-host-bridge
   rm -f /run/panel-host-bridge.sock  # legacy single-file socket
   rm -f /usr/local/bin/panel-host-bridge
+  rm -rf /usr/local/lib/panel-host-bridge  # the root-owned copy of the backup inputs
   systemctl daemon-reload
-  log "removed bridge daemon, unit, drop-in, socket, tmpfiles"
+  log "removed bridge daemon, unit, drop-in, socket, tmpfiles, backup input copy"
 fi
 
 if confirm "Remove /var/lib/squad-panel symlink?"; then

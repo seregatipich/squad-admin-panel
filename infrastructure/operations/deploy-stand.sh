@@ -60,6 +60,9 @@
 #                     (default /etc/tmpfiles.d/panel-host-bridge.conf)
 #   BRIDGE_UNIT_ENV   a file holding the output of `systemctl show panel-host-bridge
 #                     -p Environment`, read instead of the live unit (tests)
+#   BRIDGE_INPUTS_SYNC
+#                     the command run with the checkout instead of
+#                     `sudo -n infrastructure/operations/sync-bridge-inputs.sh` (tests)
 #   HEALTH_TIMEOUT    seconds to wait for recreated services (default 180)
 #   MIGRATE_LOCK_TIMEOUT_MS
 #                     lock_timeout of the migrator in milliseconds (default 10000, 0
@@ -72,6 +75,9 @@ BACKUP_DIR="${BACKUP_DIR:-$HOME/backups}"
 SECRETS_DIR="${SECRETS_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/squad-admin-panel/secrets}"
 BRIDGE_TMPFILES="${BRIDGE_TMPFILES:-/etc/tmpfiles.d/panel-host-bridge.conf}"
 BRIDGE_UNIT_ENV="${BRIDGE_UNIT_ENV:-}"
+BRIDGE_INPUTS_SYNC="${BRIDGE_INPUTS_SYNC:-}"
+# Where the host bridge reads its backup inputs: the root-owned copy sync_bridge_inputs refreshes.
+bridge_inputs_dir="/usr/local/lib/panel-host-bridge/deploy"
 # How many pre-migration dumps to keep.
 KEPT_BACKUPS=5
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
@@ -285,12 +291,31 @@ db_role_sha="$(printf '%s:%s' "$db_user" "$db_password" | sha256sum | cut -d' ' 
 # across reboots, which its tmpfiles.d snippet says. A host that still has the
 # older snippet (root:root 0755) would lose the api's sidecar config writes
 # after a reboot, so the api stays uid 0 there until the operator re-runs
-# `sudo infrastructure/operations/install-host-bridge.sh` (this deploy cannot: it has no root).
+# `sudo infrastructure/operations/install-host-bridge.sh` (this deploy does not: its
+# only root step is `sudo -n` for sync-bridge-inputs.sh, see sync_bridge_inputs).
 api_uid=1000
 if ! grep -qE '^d /run/squad-panel/rnsquadjs 0770 root panel( |$)' "$BRIDGE_TMPFILES" 2>/dev/null; then
   api_uid=0
   echo "warning: $BRIDGE_TMPFILES does not keep /run/squad-panel/rnsquadjs at root:panel 0770: the api stays uid 0 until the host runs 'sudo infrastructure/operations/install-host-bridge.sh' from this checkout" >&2
 fi
+
+# The host bridge runs the backup RPCs as root from a root-owned copy of this
+# checkout's compose files, env files and restore.sh (bridge_inputs_dir), so each
+# deploy refreshes it, with passwordless `sudo -n` unless it runs as root: before
+# the unit check below, and again once .release.env names the new release. A
+# first deploy has no .release.env yet, which the copy needs, so only the second
+# runs there. Without a readable bridge unit nothing reads the copy, and a failed
+# sync only warns, like the unit check.
+sync_bridge_inputs() {
+  local sync=("$BRIDGE_INPUTS_SYNC")
+  if [[ -z "$BRIDGE_INPUTS_SYNC" ]]; then
+    sync=("$(pwd -P)/infrastructure/operations/sync-bridge-inputs.sh")
+    [[ "$(id -u)" -eq 0 ]] || sync=(sudo -n "${sync[@]}")
+  fi
+  "${sync[@]}" "$(pwd -P)" && return 0
+  [[ -n "$unit_environment" ]] || { echo "warning: '${sync[*]} $(pwd -P)' failed; no readable panel-host-bridge.service uses its copy" >&2; return 0; }
+  fatal "'${sync[*]} $(pwd -P)' failed: the host bridge would run its backup RPCs from stale files"
+}
 
 # The backup RPCs of the host bridge run `docker compose` against the files its
 # unit names (PANEL_COMPOSE_*, written by install-host-bridge.sh). If the unit
@@ -312,17 +337,16 @@ bridge_unit_value() {
 }
 
 unit_environment="$(bridge_unit_environment)"
+[[ ! -f "$RELEASE_FILE" ]] || sync_bridge_inputs
 if [[ -z "$unit_environment" ]]; then
   echo "warning: cannot read the environment of panel-host-bridge.service: not checking where its backup RPCs point" >&2
 else
-  expected_dir="$(pwd -P)"
+  expected_dir="$bridge_inputs_dir"
   unit_dir="$(bridge_unit_value PANEL_COMPOSE_DIR)"
-  unit_dir_physical=""
-  [[ -z "$unit_dir" ]] || unit_dir_physical="$(cd "$unit_dir" 2>/dev/null && pwd -P || true)"
   unit_file="$(bridge_unit_value PANEL_COMPOSE_FILE)"
   unit_env_files="$(bridge_unit_value PANEL_COMPOSE_ENV_FILES)"
   expected_env_files="$ENV_FILE,$RELEASE_FILE"
-  if [[ "$unit_dir_physical" != "$expected_dir" || "$unit_file" != "$COMPOSE_FILE" || "$unit_env_files" != "$expected_env_files" ]]; then
+  if [[ "$unit_dir" != "$expected_dir" || "$unit_file" != "$COMPOSE_FILE" || "$unit_env_files" != "$expected_env_files" ]]; then
     fatal "panel-host-bridge.service points its backup RPCs at PANEL_COMPOSE_DIR='${unit_dir}' PANEL_COMPOSE_FILE='${unit_file}' PANEL_COMPOSE_ENV_FILES='${unit_env_files}', but this deploy uses '${expected_dir}' '${COMPOSE_FILE}' '${expected_env_files}'; run 'sudo infrastructure/operations/install-host-bridge.sh' from this checkout (it picks the stand files when .env is absent)"
   fi
 fi
@@ -373,6 +397,7 @@ trap 'rm -f "$NEXT_FILE"' EXIT
 if [[ -f "$RELEASE_FILE" ]] &&
   cmp -s <(grep -v '^RELEASE_SHA=' "$RELEASE_FILE") <(grep -v '^RELEASE_SHA=' "$NEXT_FILE"); then
   mv -f "$NEXT_FILE" "$RELEASE_FILE"
+  sync_bridge_inputs
   echo "==> ${RELEASE_SHA} changes no image and no configuration: nothing to do (APP_VERSION=${app_version})"
   exit 0
 fi
@@ -588,6 +613,7 @@ if [[ -f "$RELEASE_FILE" ]]; then
   mv -f "$RELEASE_FILE" "$PREVIOUS_FILE"
 fi
 mv -f "$NEXT_FILE" "$RELEASE_FILE"
+sync_bridge_inputs
 
 echo "==> Removing panel images other than the running and the previous release"
 # A rollback further back redeploys that commit through deploy.yml, which
