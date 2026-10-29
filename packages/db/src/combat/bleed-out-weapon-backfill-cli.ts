@@ -2,7 +2,7 @@ import { open, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type postgres from 'postgres';
-import { createOperatorSql } from '../client.js';
+import { createOperatorSql } from '../operator-sql.js';
 import {
   type BleedOutBackfillOptions,
   backfillBleedOutWeapons,
@@ -112,6 +112,8 @@ export interface RepairDumpOption {
  * @param dumpPath - The absolute rollback file, or `undefined` for a run without one.
  * @param header - The rollback file's first line, newline included.
  * @param repair - The repair; it spreads `dump` into its options.
+ * @throws The connection, rollback-file or repair error; exits the process with code 1 instead
+ *   when the rollback file already exists.
  */
 export async function runRepairWithDump(
   url: string,

@@ -50,7 +50,7 @@ describeIfDb('runRepairWithDump', () => {
     expect(JSON.parse(String(vi.mocked(console.log).mock.calls[0]?.[0]))).toEqual({ one: 1 });
   });
 
-  it('hands a run without a rollback file no writeDump and creates no file', async () => {
+  it('hands a run without a rollback file no writeDump', async () => {
     let seen: unknown = 'unset';
 
     await runRepairWithDump(database.url, undefined, HEADER, async (_sql, dump) => {

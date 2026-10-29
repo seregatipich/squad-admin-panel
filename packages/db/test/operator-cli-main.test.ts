@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, type Server, connect as tcpConnect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -109,7 +109,6 @@ describeIfDb('operator CLI main() in dry-run mode', () => {
   let relay: Awaited<ReturnType<typeof startRecordingRelay>>;
   let rollbackDir: string;
   let savedArgv: string[];
-  let savedEnv: NodeJS.ProcessEnv;
   let log: MockInstance<typeof console.log>;
 
   beforeAll(async () => {
@@ -125,7 +124,6 @@ describeIfDb('operator CLI main() in dry-run mode', () => {
 
   beforeEach(async () => {
     savedArgv = process.argv;
-    savedEnv = { ...process.env };
     relay = await startRecordingRelay(new URL(database.url));
     rollbackDir = mkdtempSync(join(tmpdir(), 'operator-cli-main-'));
     log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -136,7 +134,7 @@ describeIfDb('operator CLI main() in dry-run mode', () => {
 
   afterEach(async () => {
     process.argv = savedArgv;
-    process.env = savedEnv;
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
     rmSync(rollbackDir, { recursive: true, force: true });
     await relay.close();
@@ -144,8 +142,8 @@ describeIfDb('operator CLI main() in dry-run mode', () => {
 
   it.each(CASES)('$name runs to its report', async ({ source, load, args, expected }) => {
     process.argv = [process.execPath, fileURLToPath(new URL(source, import.meta.url)), ...args];
-    process.env.DATABASE_URL = relay.url;
-    process.env.INIT_CWD = rollbackDir;
+    vi.stubEnv('DATABASE_URL', relay.url);
+    vi.stubEnv('INIT_CWD', rollbackDir);
 
     await load();
 
@@ -155,5 +153,20 @@ describeIfDb('operator CLI main() in dry-run mode', () => {
     expect(readdirSync(rollbackDir)).toEqual([]);
     expect(relay.sent).toHaveLength(1);
     expect(relay.sent[0]).toContain(CONNECTION_CHECK_PARAMETER);
+  });
+
+  it('writes the non-vehicle-pawns rollback file with its header line', async () => {
+    const source = '../src/combat/non-vehicle-pawn-repair-cli.ts';
+    const args = ['--from', '2026-01', '--to', '2026-02', '--apply', '--dump', 'rollback.csv'];
+    process.argv = [process.execPath, fileURLToPath(new URL(source, import.meta.url)), ...args];
+    vi.stubEnv('DATABASE_URL', relay.url);
+    vi.stubEnv('INIT_CWD', rollbackDir);
+
+    await import('../src/combat/non-vehicle-pawn-repair-cli.js');
+
+    expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toMatchObject({ applied: true });
+    expect(readFileSync(join(rollbackDir, 'rollback.csv'), 'utf8')).toBe(
+      'table,id,occurred_at,old_attacker_vehicle\n',
+    );
   });
 });

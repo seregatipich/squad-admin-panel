@@ -1,5 +1,5 @@
 import { pathToFileURL } from 'node:url';
-import { createOperatorSql } from '../client.js';
+import { createOperatorSql } from '../operator-sql.js';
 import { type ReconcileOptions, reconcileDossierAggregates } from './aggregate.js';
 
 const USAGE = 'usage: dossier:reconcile [--retained-only] [--repair]';
