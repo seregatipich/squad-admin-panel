@@ -252,11 +252,20 @@ describeIfDb('writeVersion holds no transaction across bridge IO', () => {
     expect(diskBytes(id, 'LayerRotation.cfg')).toBe(rows[1]?.content);
   }, 5_000);
 
+  /** Terminates the session holding `lockName` and waits until the server no longer lists it. */
   async function terminateLockHolder(lockName: string): Promise<void> {
-    await h.db.$client`
-      SELECT pg_terminate_backend(pid) FROM pg_locks
+    const [holder] = await h.db.$client<{ pid: number }[]>`
+      SELECT pid FROM pg_locks
        WHERE locktype = 'advisory' AND granted
          AND ((classid::bigint << 32) | objid::bigint) = hashtextextended(${lockName}, 0)`;
+    if (!holder) throw new Error(`no session holds ${lockName}`);
+    await h.db.$client`SELECT pg_terminate_backend(${holder.pid})`;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const rows = await h.db.$client`SELECT 1 FROM pg_stat_activity WHERE pid = ${holder.pid}`;
+      if (rows.length === 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error(`backend ${holder.pid} still listed in pg_stat_activity`);
   }
 
   it('drops a lost connection and lets the next writer reuse its pool slot', async () => {
@@ -269,10 +278,14 @@ describeIfDb('writeVersion holds no transaction across bridge IO', () => {
     const started = new Promise<void>((resolve) => {
       writeStarted = resolve;
     });
+    let resumeWrite!: () => void;
+    const resumed = new Promise<void>((resolve) => {
+      resumeWrite = resolve;
+    });
     const waitingBridge = bridgeWith({
       fileAtomicWrite: async (params) => {
         writeStarted();
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        await resumed;
         return h.bridge.fileAtomicWrite(params);
       },
     });
@@ -289,6 +302,7 @@ describeIfDb('writeVersion holds no transaction across bridge IO', () => {
       );
       await started;
       await terminateLockHolder(lockName);
+      resumeWrite();
       await expect(interrupted).rejects.toThrow();
 
       await writeVersion(

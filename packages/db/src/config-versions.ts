@@ -42,13 +42,16 @@ export async function withConfigFileLock<T>(
  * transaction-level holders of the same key ({@link withConfigFileLock}).
  *
  * The lock is released by `pg_advisory_unlock`, and what happens next depends on the connection:
- * when the server answered (the unlock, or a lock that failed with `55P03`/`57014`) the connection
- * is released to the pool; when it is lost, the handle is dropped, since the dead session took the
- * lock with it and the patched driver never reuses or releases a closed reserved connection
- * (`patches/postgres@3.4.9.patch`). Only a live session whose unlock failed is ended with
- * `pg_terminate_backend` (best effort) and that unlock error is thrown. `work`'s error wins over
- * any unlock error, and a `work` result survives a lost connection, so a committed write is still
- * reported. No pool query runs while the connection is held, so a pool of any size cannot deadlock.
+ * when the server answered (the unlock, or a lock that failed with any server error, a
+ * `PostgresError`) the connection is released to the pool; when it is lost, the handle is dropped,
+ * since the dead session took the lock with it and the patched driver never reuses or releases a
+ * closed reserved connection (`patches/postgres@3.4.9.patch`). A live session whose unlock failed
+ * is ended with `pg_terminate_backend`, which takes the lock with it. Only when that also fails is
+ * the unlock error thrown: the handle is dropped, and its orphaned session keeps the lock until the
+ * session dies. `work`'s error wins over any unlock error; otherwise its result is returned, so a
+ * committed write is still reported. After a failed lock only a lock that is actually held (granted
+ * just before a cancel) is unlocked, so an unlock never logs PostgreSQL's "you don't own a lock"
+ * WARNING. No pool query runs while the connection is held, so a pool of any size cannot deadlock.
  */
 export async function withConfigWriteLock<T>(
   db: Pick<DatabaseClient, '$client'>,
@@ -56,14 +59,19 @@ export async function withConfigWriteLock<T>(
   work: (lockedDb: Pick<DatabaseClient, 'select' | 'insert'>) => Promise<T>,
 ): Promise<T> {
   const connection = await db.$client.reserve();
-  const unlock = async (): Promise<{ error: unknown } | undefined> => {
+  /** Runs `unlock`; resolves the unlock error only when a live session may still hold the lock. */
+  const endLock = async (
+    unlock: () => Promise<unknown>,
+  ): Promise<{ error: unknown } | undefined> => {
     try {
-      await connection`SELECT pg_advisory_unlock(hashtextextended(${lockName}, 0))`;
+      await unlock();
     } catch (error) {
-      if (error instanceof postgres.PostgresError) {
-        await connection`SELECT pg_terminate_backend(pg_backend_pid())`.catch(() => undefined);
-      }
-      return { error };
+      if (!(error instanceof postgres.PostgresError)) return undefined;
+      const ended = await connection`SELECT pg_terminate_backend(pg_backend_pid())`.then(
+        () => true,
+        (terminateError) => !(terminateError instanceof postgres.PostgresError),
+      );
+      return ended ? undefined : { error };
     }
     connection.release();
     return undefined;
@@ -71,7 +79,14 @@ export async function withConfigWriteLock<T>(
   try {
     await connection`SELECT pg_advisory_lock(hashtextextended(${lockName}, 0))`;
   } catch (lockError) {
-    if (lockError instanceof postgres.PostgresError) await unlock();
+    if (lockError instanceof postgres.PostgresError) {
+      await endLock(
+        () => connection`
+          SELECT pg_advisory_unlock(hashtextextended(${lockName}, 0)) FROM pg_locks
+           WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND granted AND objsubid = 1
+             AND ((classid::bigint << 32) | objid::bigint) = hashtextextended(${lockName}, 0)`,
+      );
+    }
     throw lockError;
   }
   let outcome: { ok: true; value: T } | { ok: false; error: unknown };
@@ -82,9 +97,11 @@ export async function withConfigWriteLock<T>(
   } catch (error) {
     outcome = { ok: false, error };
   }
-  const unlockFailure = await unlock();
+  const orphaned = await endLock(
+    () => connection`SELECT pg_advisory_unlock(hashtextextended(${lockName}, 0))`,
+  );
   if (!outcome.ok) throw outcome.error;
-  if (unlockFailure?.error instanceof postgres.PostgresError) throw unlockFailure.error;
+  if (orphaned) throw orphaned.error;
   return outcome.value;
 }
 

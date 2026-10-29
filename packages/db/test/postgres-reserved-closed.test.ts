@@ -7,7 +7,10 @@
  *   reconnected the slot for another client, ran on that other client's session;
  * - `release()` of such a handle gave the pool a connection someone else had reserved;
  * - the error of a query the termination interrupted survived the close and failed the first query
- *   of the slot's next connection.
+ *   of the slot's next connection;
+ * - a `reserve()` waiting for the connection that closed was shifted out of the pool queue and
+ *   never resolved, and a waiting one whose reconnect failed stayed queued and stranded the slot;
+ * - `begin()` ran its `rollback` on its closed connection, writing to the `null` socket.
  *
  * The patched driver rejects every query of a dead reserved handle with `CONNECTION_CLOSED` and
  * makes its `release()` a no-op.
@@ -44,6 +47,14 @@ async function terminate(pid: number): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   throw new Error(`backend ${pid} still listed in pg_stat_activity`);
+}
+
+/** Resolves `promise`, or `'pending'` when it has not settled within `ms`. */
+function within<T>(promise: Promise<T>, ms = 5_000): Promise<T | 'pending'> {
+  return Promise.race([
+    promise,
+    new Promise<'pending'>((resolve) => setTimeout(() => resolve('pending'), ms)),
+  ]);
 }
 
 function outcome(query: Promise<unknown>): Promise<string> {
@@ -143,5 +154,60 @@ describeIfDb('postgres.js reserved connection whose backend was terminated', () 
     const next = await sql.reserve();
     expect(await backendPid(next)).not.toBe(pid);
     next.release();
+  });
+
+  it('resolves a reserve() that waits for the connection whose backend was terminated', async () => {
+    const sql = pool(1);
+    const holder = await sql.reserve();
+    const holderPid = await backendPid(holder);
+    const waiting = sql.reserve();
+
+    await terminate(holderPid);
+
+    const next = await within(waiting);
+    if (next === 'pending') throw new Error('the waiting reserve() never resolved');
+    expect(await backendPid(next)).not.toBe(holderPid);
+    next.release();
+    expect(await within(backendPid(sql))).toBeGreaterThan(0);
+  });
+
+  it('rejects a waiting reserve() whose reconnect fails and serves the next one', async () => {
+    const role = `reserve_reconnect_${process.pid}`;
+    await observer.unsafe(`CREATE ROLE ${role} LOGIN PASSWORD 'reserve-test'`);
+    try {
+      const url = new URL(DATABASE_URL ?? '');
+      url.username = role;
+      url.password = 'reserve-test';
+      const sql = postgres(url.toString(), { max: 1, onnotice: () => undefined });
+      pools.push(sql);
+      const holder = await sql.reserve();
+      const holderPid = await backendPid(holder);
+      const waiting = outcome(sql.reserve());
+
+      await observer.unsafe(`ALTER ROLE ${role} NOLOGIN`);
+      await terminate(holderPid);
+      expect(await within(waiting)).toBe('28000');
+      await observer.unsafe(`ALTER ROLE ${role} LOGIN`);
+
+      const next = await within(sql.reserve());
+      if (next === 'pending') throw new Error('the pool slot was stranded');
+      expect(await backendPid(next)).not.toBe(holderPid);
+      next.release();
+      await sql.end({ timeout: 5 });
+    } finally {
+      await observer.unsafe(`DROP ROLE IF EXISTS ${role}`);
+    }
+  });
+
+  it('keeps begin() from writing its rollback to the closed socket of a terminated backend', async () => {
+    const sql = pool(1);
+
+    const begun = sql.begin(async (tx) => {
+      await tx`select pg_terminate_backend(pg_backend_pid())`.catch(() => undefined);
+      throw new Error('scope failed');
+    });
+
+    expect(await outcome(begun)).not.toBe('resolved');
+    expect(await within(backendPid(sql))).toBeGreaterThan(0);
   });
 });
