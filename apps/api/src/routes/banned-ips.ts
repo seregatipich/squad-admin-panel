@@ -1,11 +1,17 @@
 import { bannedIpRules, players } from '@squad/db/schema';
-import { isUniqueViolation } from '@squad/shared-config';
 import { BANNED_IP_PATTERN_MAX, parseIpPattern } from '@squad/shared-config/banned-ips';
 import { and, desc, eq, ilike, type SQL, sql } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import {
+  banRuleCapabilities,
+  requireBanRuleKey,
+  requireUnbanToLift,
+  ruleAuthorName,
+  updateIpRuleIfUnchanged,
+  upsertBanRule,
+} from '../lib/ban-rules.js';
 import { canViewIps } from '../lib/ip-visibility.js';
 import { requestUser } from '../lib/request-user.js';
 import { containsPattern } from '../lib/sql-like.js';
@@ -72,10 +78,6 @@ function snapshot(row: typeof bannedIpRules.$inferSelect) {
   };
 }
 
-function hasBanPermission(req: FastifyRequest): boolean {
-  return requestUser(req).permissions.squadPermissions.has('ban');
-}
-
 function toRuleRow(row: typeof bannedIpRules.$inferSelect, authorName: string | null): RuleRow {
   return {
     id: row.id,
@@ -106,8 +108,9 @@ const RULE_COLUMNS = {
  * CRUD for `banned_ip_rules`, mirroring `banned-names.ts`. Squad's
  * AdminBan cannot take an IP, so these rules are enforced by
  * worker-log-ingest kicking matching `player.connected` payloads; this API
- * only maintains the rule set. Mutations need the squad `ban` permission —
- * the same gate `banned-names` uses. Patterns are player IPs, so every response
+ * only maintains the rule set. Mutations need the squad `ban` permission plus
+ * `mod:ban_perm` (create, update: a rule never expires) or `mod:unban` (delete) — the same gates
+ * `banned-names` uses. Patterns are player IPs, so every response
  * carries `pattern: null` unless the caller holds `player:view_ips`.
  */
 const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
@@ -146,7 +149,7 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
         total: totalRows[0]?.c ?? 0,
         page,
         page_size,
-        can_mutate: hasBanPermission(req),
+        ...banRuleCapabilities(req),
       };
     },
   );
@@ -161,6 +164,8 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
+      const refusal = requireBanRuleKey(req, reply, 'mod:ban_perm');
+      if (refusal) return refusal;
       const user = requestUser(req);
       const pattern = req.body.pattern;
       if (!parseIpPattern(pattern)) {
@@ -168,28 +173,20 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
           .code(422)
           .send({ error: 'invalid_pattern', detail: 'нужен IPv4/IPv6 адрес или CIDR' });
       }
-      const id = uuidv7();
-      let inserted: typeof bannedIpRules.$inferSelect | undefined;
-      try {
-        const result = await app.db
-          .insert(bannedIpRules)
-          .values({
-            id,
-            pattern,
-            reason: req.body.reason ? req.body.reason : null,
-            isActive: req.body.is_active,
-            createdBy: user.playerId,
-          })
-          .returning();
-        inserted = result[0];
-      } catch (err) {
-        if (isUniqueViolation(err)) return reply.code(409).send({ error: 'rule_already_exists' });
-        throw err;
-      }
-      if (!inserted) return reply.code(500).send({ error: 'insert_failed' });
-      reply.code(201);
-      req.auditSnapshots = { targetId: inserted.id, before: null, after: snapshot(inserted) };
-      return serializeRule(toRuleRow(inserted, user.canonicalName), canViewIps(req));
+      const rule = await upsertBanRule(app.db, {
+        kind: 'ip',
+        values: {
+          pattern,
+          reason: req.body.reason ? req.body.reason : null,
+          isActive: req.body.is_active,
+          createdBy: user.playerId,
+        },
+      });
+      if (!rule) return reply.code(500).send({ error: 'insert_failed' });
+      if (!rule.created) return reply.code(409).send({ error: 'rule_already_exists' });
+      req.auditSnapshots = { targetId: rule.row.id, before: null, after: snapshot(rule.row) };
+      const body = serializeRule(toRuleRow(rule.row, user.canonicalName), canViewIps(req));
+      return reply.code(201).send(body);
     },
   );
 
@@ -203,6 +200,8 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
+      const refusal = requireBanRuleKey(req, reply, 'mod:ban_perm');
+      if (refusal) return refusal;
       const [existing] = await app.db
         .select()
         .from(bannedIpRules)
@@ -221,30 +220,14 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
       if (req.body.reason !== undefined) updates.reason = req.body.reason ? req.body.reason : null;
       if (req.body.is_active !== undefined) updates.isActive = req.body.is_active;
 
-      let updated: typeof bannedIpRules.$inferSelect | undefined = existing;
-      if (Object.keys(updates).length > 0) {
-        try {
-          const result = await app.db
-            .update(bannedIpRules)
-            .set(updates)
-            .where(eq(bannedIpRules.id, req.params.id))
-            .returning();
-          updated = result[0];
-        } catch (err) {
-          if (isUniqueViolation(err)) return reply.code(409).send({ error: 'rule_already_exists' });
-          throw err;
-        }
-      }
-      if (!updated) return reply.code(404).send({ error: 'rule_not_found' });
+      const liftRefusal = requireUnbanToLift(req, reply, existing, updates);
+      if (liftRefusal) return liftRefusal;
+
+      const updated = await updateIpRuleIfUnchanged(app.db, existing, updates);
+      if ('error' in updated) return reply.code(updated.status).send({ error: updated.error });
       req.auditSnapshots = { before: snapshot(existing), after: snapshot(updated) };
-      const authorRows = updated.createdBy
-        ? await app.db
-            .select({ name: players.canonicalName })
-            .from(players)
-            .where(eq(players.id, updated.createdBy))
-            .limit(1)
-        : [];
-      return serializeRule(toRuleRow(updated, authorRows[0]?.name ?? null), canViewIps(req));
+      const authorName = await ruleAuthorName(app.db, updated.createdBy);
+      return serializeRule(toRuleRow(updated, authorName), canViewIps(req));
     },
   );
 
@@ -258,6 +241,8 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
+      const refusal = requireBanRuleKey(req, reply, 'mod:unban');
+      if (refusal) return refusal;
       const [existing] = await app.db
         .select()
         .from(bannedIpRules)

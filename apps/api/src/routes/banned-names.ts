@@ -5,15 +5,21 @@ import {
   BANNED_NAME_NICK_MAX,
   isBannedNameAction,
   isBannedNameMatchType,
-  isUniqueViolation,
   validateBannedNamePattern,
 } from '@squad/shared-config';
 import { findBannedNameRuleMatchBounded } from '@squad/shared-config/bounded-regex';
 import { and, asc, desc, eq, ilike, type SQL, sql } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import {
+  banRuleCapabilities,
+  requireBanRuleKey,
+  requireUnbanToLift,
+  ruleAuthorName,
+  updateNameRuleIfUnchanged,
+  upsertBanRule,
+} from '../lib/ban-rules.js';
 import { idParam } from '../lib/id-param.js';
 import { requestUser } from '../lib/request-user.js';
 import { containsPattern } from '../lib/sql-like.js';
@@ -98,10 +104,6 @@ function snapshot(row: typeof bannedNameRules.$inferSelect) {
   };
 }
 
-function hasBanPermission(req: FastifyRequest): boolean {
-  return requestUser(req).permissions.squadPermissions.has('ban');
-}
-
 const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
   const fast = app.withTypeProvider<ZodTypeProvider>();
 
@@ -148,7 +150,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
         total: totalRows[0]?.c ?? 0,
         page,
         page_size,
-        can_mutate: hasBanPermission(req),
+        ...banRuleCapabilities(req),
       };
     },
   );
@@ -209,7 +211,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
               is_active: matched.is_active,
             }
           : null,
-        can_mutate: hasBanPermission(req),
+        ...banRuleCapabilities(req),
       };
     },
   );
@@ -224,6 +226,8 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
+      const refusal = requireBanRuleKey(req, reply, 'mod:ban_perm');
+      if (refusal) return refusal;
       const user = requestUser(req);
       const pattern = req.body.pattern.trim();
       const matchType = req.body.match_type;
@@ -232,30 +236,21 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(422).send({ error: 'invalid_pattern', detail: validation.error });
       }
       const reason = req.body.reason ? req.body.reason : null;
-      const id = uuidv7();
-      let inserted: typeof bannedNameRules.$inferSelect | undefined;
-      try {
-        const result = await app.db
-          .insert(bannedNameRules)
-          .values({
-            id,
-            pattern,
-            matchType,
-            reason,
-            action: req.body.action,
-            isActive: req.body.is_active,
-            createdBy: user.playerId,
-          })
-          .returning();
-        inserted = result[0];
-      } catch (err) {
-        if (isUniqueViolation(err)) return reply.code(409).send({ error: 'rule_already_exists' });
-        throw err;
-      }
-      if (!inserted) return reply.code(500).send({ error: 'insert_failed' });
-      reply.code(201);
-      req.auditSnapshots = { targetId: inserted.id, before: null, after: snapshot(inserted) };
-      return serializeRule(toRuleRow(inserted, user.canonicalName));
+      const rule = await upsertBanRule(app.db, {
+        kind: 'name',
+        values: {
+          pattern,
+          matchType,
+          reason,
+          action: req.body.action,
+          isActive: req.body.is_active,
+          createdBy: user.playerId,
+        },
+      });
+      if (!rule) return reply.code(500).send({ error: 'insert_failed' });
+      if (!rule.created) return reply.code(409).send({ error: 'rule_already_exists' });
+      req.auditSnapshots = { targetId: rule.row.id, before: null, after: snapshot(rule.row) };
+      return reply.code(201).send(serializeRule(toRuleRow(rule.row, user.canonicalName)));
     },
   );
 
@@ -269,6 +264,8 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
+      const refusal = requireBanRuleKey(req, reply, 'mod:ban_perm');
+      if (refusal) return refusal;
       const existingRows = await app.db
         .select()
         .from(bannedNameRules)
@@ -295,31 +292,14 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
       if (req.body.action !== undefined) updates.action = req.body.action;
       if (req.body.is_active !== undefined) updates.isActive = req.body.is_active;
 
-      let updated: typeof bannedNameRules.$inferSelect | undefined = existing;
-      if (Object.keys(updates).length > 0) {
-        try {
-          const result = await app.db
-            .update(bannedNameRules)
-            .set(updates)
-            .where(eq(bannedNameRules.id, req.params.id))
-            .returning();
-          updated = result[0];
-        } catch (err) {
-          if (isUniqueViolation(err)) return reply.code(409).send({ error: 'rule_already_exists' });
-          throw err;
-        }
-      }
-      // An empty RETURNING means a concurrent DELETE won the race.
-      if (!updated) return reply.code(404).send({ error: 'rule_not_found' });
+      const liftRefusal = requireUnbanToLift(req, reply, existing, updates);
+      if (liftRefusal) return liftRefusal;
+
+      const updated = await updateNameRuleIfUnchanged(app.db, existing, updates);
+      if ('error' in updated) return reply.code(updated.status).send({ error: updated.error });
       req.auditSnapshots = { before: snapshot(existing), after: snapshot(updated) };
-      const authorRows = updated.createdBy
-        ? await app.db
-            .select({ name: players.canonicalName })
-            .from(players)
-            .where(eq(players.id, updated.createdBy))
-            .limit(1)
-        : [];
-      return serializeRule(toRuleRow(updated, authorRows[0]?.name ?? null));
+      const authorName = await ruleAuthorName(app.db, updated.createdBy);
+      return serializeRule(toRuleRow(updated, authorName));
     },
   );
 
@@ -333,6 +313,8 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
+      const refusal = requireBanRuleKey(req, reply, 'mod:unban');
+      if (refusal) return refusal;
       const existingRows = await app.db
         .select()
         .from(bannedNameRules)

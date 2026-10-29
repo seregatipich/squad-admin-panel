@@ -1,11 +1,5 @@
 import { resolveBanEnforcement } from '@squad/db';
-import {
-  bannedIpRules,
-  bannedNameRules,
-  moderationActions,
-  players,
-  servers,
-} from '@squad/db/schema';
+import { moderationActions, players, servers } from '@squad/db/schema';
 import { isValidBanLength } from '@squad/shared-config';
 import { buildBannedIpKickMessage } from '@squad/shared-config/banned-ips';
 import {
@@ -18,6 +12,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { writeAuditEntry } from '../lib/audit.js';
+import { upsertBanRule } from '../lib/ban-rules.js';
 import { hasNoUnresolvedTokens, UNRESOLVED_TOKEN_ERROR } from '../lib/message-tokens.js';
 import {
   type EnforceActionType,
@@ -173,7 +168,7 @@ type ApplyRuleBanOutcome =
  * un-banned; `kick_enqueued`/`rcon_*` land in the ledger context instead of
  * failing the target, because the ban itself is already in force.
  *
- * A duplicate rule (unique `pattern`) is reused — banning a nick/IP that is
+ * A duplicate rule (see `upsertBanRule`) is reused — banning a nick/IP that is
  * already banned is a no-op, not an error.
  */
 async function applyRuleBan(
@@ -186,54 +181,30 @@ async function applyRuleBan(
     return { ok: false, detail: 'pattern_too_long' };
   }
 
-  let ruleId: string;
-  if (params.subject === 'nick') {
-    const [inserted] = await app.db
-      .insert(bannedNameRules)
-      .values({
-        pattern,
-        matchType: 'exact',
-        action: 'kick',
-        reason: params.reason,
-        isActive: true,
-        createdBy: params.actorPlayerId,
-      })
-      .onConflictDoNothing({ target: [bannedNameRules.pattern, bannedNameRules.matchType] })
-      .returning({ id: bannedNameRules.id });
-    if (inserted) {
-      ruleId = inserted.id;
-    } else {
-      const [existing] = await app.db
-        .select({ id: bannedNameRules.id })
-        .from(bannedNameRules)
-        .where(and(eq(bannedNameRules.pattern, pattern), eq(bannedNameRules.matchType, 'exact')))
-        .limit(1);
-      if (!existing) return { ok: false, detail: 'rule_lookup_failed' };
-      ruleId = existing.id;
-    }
-  } else {
-    const [inserted] = await app.db
-      .insert(bannedIpRules)
-      .values({
-        pattern,
-        reason: params.reason,
-        isActive: true,
-        createdBy: params.actorPlayerId,
-      })
-      .onConflictDoNothing({ target: [bannedIpRules.pattern] })
-      .returning({ id: bannedIpRules.id });
-    if (inserted) {
-      ruleId = inserted.id;
-    } else {
-      const [existing] = await app.db
-        .select({ id: bannedIpRules.id })
-        .from(bannedIpRules)
-        .where(eq(bannedIpRules.pattern, pattern))
-        .limit(1);
-      if (!existing) return { ok: false, detail: 'rule_lookup_failed' };
-      ruleId = existing.id;
-    }
-  }
+  const rule =
+    params.subject === 'nick'
+      ? await upsertBanRule(app.db, {
+          kind: 'name',
+          values: {
+            pattern,
+            matchType: 'exact',
+            action: 'kick',
+            reason: params.reason,
+            isActive: true,
+            createdBy: params.actorPlayerId,
+          },
+        })
+      : await upsertBanRule(app.db, {
+          kind: 'ip',
+          values: {
+            pattern,
+            reason: params.reason,
+            isActive: true,
+            createdBy: params.actorPlayerId,
+          },
+        });
+  if (!rule) return { ok: false, detail: 'rule_lookup_failed' };
+  const ruleId = rule.row.id;
 
   const kickTarget = params.identity.eosId ?? params.identity.steamId64;
   let kickEnqueued = false;

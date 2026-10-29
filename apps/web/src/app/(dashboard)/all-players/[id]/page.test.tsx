@@ -486,7 +486,7 @@ describe('player profile page', () => {
   });
 
   it('bans the nick from the popover as an exact kick rule', async () => {
-    stubFetch({ squadPermissions: ['ban'] });
+    stubFetch({ squadPermissions: ['ban'], permissions: ['mod:ban_perm'] });
     await renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Забанить ник' }));
     const dialog = screen.getByRole('dialog', { name: 'Забанить ник «CurrentNick»?' });
@@ -504,6 +504,16 @@ describe('player profile page', () => {
       },
     });
     expect(await screen.findByText('Ник забанен')).toBeTruthy();
+  });
+
+  it.each([
+    { squadPermissions: ['ban'], permissions: ['mod:ban_temp'] },
+    { squadPermissions: [], permissions: ['mod:ban_perm'] },
+  ])('hides «Забанить ник» without both Squad ban and mod:ban_perm', async (scenario) => {
+    stubFetch(scenario);
+    await renderPage();
+
+    expect(screen.queryByRole('button', { name: 'Забанить ник' })).toBeNull();
   });
 
   it('offers the «Админ» activity filter only for a member of the administration', async () => {

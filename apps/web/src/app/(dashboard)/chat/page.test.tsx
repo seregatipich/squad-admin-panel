@@ -58,7 +58,12 @@ function stubFetch(opts: Options = {}): string[] {
       }
       if (url === '/api/v1/me') {
         return Promise.resolve(
-          new Response(JSON.stringify({ squad_permissions: opts.canBan ? ['ban'] : [] })),
+          new Response(
+            JSON.stringify({
+              squad_permissions: opts.canBan ? ['ban'] : [],
+              permissions: opts.canBan ? ['mod:ban_perm'] : [],
+            }),
+          ),
         );
       }
       return Promise.reject(new Error(`unexpected fetch: ${url}`));
