@@ -2541,6 +2541,50 @@
       "notes": ["plan reason: fixes discovery D-017 (section 7.1)"]
     },
     {
+      "id": "H09.11",
+      "title": "State CLI rolls up milestones and folds absorbed subtasks",
+      "stage": "H",
+      "parent": "H09",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "scripts/remediation/state.ts",
+        "scripts/remediation/rollup.ts",
+        "scripts/remediation/trace.ts",
+        "scripts/remediation-rollup.test.ts"
+      ],
+      "protected_exceptions": [
+        "scripts/remediation/state.ts",
+        "scripts/remediation/rollup.ts",
+        "scripts/remediation/trace.ts",
+        "scripts/remediation-rollup.test.ts"
+      ],
+      "diff_budget": {
+        "lines": 120,
+        "files": 3
+      },
+      "sources": [],
+      "status": "in_progress",
+      "attempts": 0,
+      "sessions": 1,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "plan reason: section 7.2 needs every milestone and folded subtask done; done needs a verify, review and merge sha the milestone never has",
+        "budget: two transitions plus moving the trace logic out of state.ts (above 400 lines, must not grow)"
+      ]
+    },
+    {
       "id": "T01",
       "title": "Clan guard and clan tag protection (push 1)",
       "stage": "B",
@@ -9820,7 +9864,7 @@
         "files": 3
       },
       "sources": ["A-WRK-3"],
-      "status": "in_progress",
+      "status": "in_review",
       "attempts": 0,
       "sessions": 1,
       "notes": [
@@ -9829,8 +9873,201 @@
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
-        "review": null,
+        "verify": {
+          "taskId": "T07.4",
+          "base": "3a97b8df697742fdfef2bc5f4c81fa48ccacc5a5",
+          "head": "b8e6907baf56841f6e48fb6b45f7d5f8b08e9c0f",
+          "passed": true,
+          "durationMs": 303753,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/workers/src/log-ingest/ssh-tail.ts",
+                  "apps/workers/src/log-ingest/ssh-source.ts",
+                  "apps/workers/src/log-ingest/index.ts",
+                  "apps/workers/test/log-ingest/ssh-*.test.ts",
+                  "docs/components/workers/log-ingest/**"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 19
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-7NaLbj/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-7NaLbj/tree/apps/workers && /tmp/verify-task-base-7NaLbj/tree/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-source-wiring.integration.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-source-wiring.integration.test.ts)\n(cd /tmp/verify-task-base-7NaLbj/tree/apps/workers && /tmp/verify-task-base-7NaLbj/tree/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-source.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-source.test.ts)\n(cd /tmp/verify-task-base-7NaLbj/tree/apps/workers && /tmp/verify-task-base-7NaLbj/tree/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-tail-gap.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-tail-gap.test.ts)",
+              "output": "…t.ts:163:18\n    161|   it('(a) reports one gap when the reconnect replay starts after the l…\n    162|     const { gaps } = await run([[stamped(STAMP_1), stamped(STAMP_2)], …\n    163|     expect(gaps).toEqual([{ lastLineAt: STAMP_2, firstLineAt: STAMP_LA…\n       |                  ^\n    164|   });\n    165|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯\n\n FAIL  |log-ingest| test/log-ingest/ssh-tail-gap.test.ts > tailSshLog gap detection > (c) skips lines without a Squad timestamp when looking for the first one\nAssertionError: expected [] to deeply equal [ { …(2) } ]\n\n- Expected\n+ Received\n\n- [\n-   {\n-     \"firstLineAt\": \"2026.10.29-08.05.00:000\",\n-     \"lastLineAt\": \"2026.10.29-08.00.01:000\",\n-   },\n- ]\n+ []\n\n ❯ test/log-ingest/ssh-tail-gap.test.ts:184:18\n    182|       ['continuation without a timestamp', stamped(STAMP_LATE)],\n    183|     ]);\n    184|     expect(gaps).toEqual([{ lastLineAt: STAMP_2, firstLineAt: STAMP_LA…\n       |                  ^\n    185|   });\n    186|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯\n\n FAIL  |log-ingest| test/log-ingest/ssh-tail-gap.test.ts > tailSshLog gap detection > (e) checks only the first timestamped line of an attach\nAssertionError: expected [] to deeply equal [ { …(2) } ]\n\n- Expected\n+ Received\n\n- [\n-   {\n-     \"firstLineAt\": \"2026.10.29-08.00.01:000\",\n-     \"lastLineAt\": \"2026.10.29-08.00.00:000\",\n-   },\n- ]\n+ []\n\n ❯ test/log-ingest/ssh-tail-gap.test.ts:197:18\n    195|       [stamped(STAMP_2), stamped(STAMP_LATE), '[2026.10.29-09.00.00:00…\n    196|     ]);\n    197|     expect(gaps).toEqual([{ lastLineAt: STAMP_1, firstLineAt: STAMP_2 …\n       |                  ^\n    198|   });\n    199|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯\n\n\n$ (cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-tail-gap.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.4/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  12:13:11\n   Duration  10.09s (tests 86%, transform 7%, import 5%, setup 2%)",
+              "details": {
+                "tests": [
+                  {
+                    "file": "apps/workers/test/log-ingest/ssh-source-wiring.integration.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-7NaLbj/tree/apps/workers\n\n ❯ |log-ingest| test/log-ingest/ssh-source-wiring.integration.test.ts (0 test)\n\n Test Files  1 failed (1)\n      Tests  no tests\n   Start at  12:12:23\n   Duration  5.70s (setup 82%, transform 16%, worker 3%)\n\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |log-ingest| test/log-ingest/ssh-source-wiring.integration.test.ts [ test/log-ingest/ssh-source-wiring.integration.test.ts ]\nError: Cannot find module '/src/log-ingest/ssh-source.js' imported from /tmp/verify-task-base-7NaLbj/tree/apps/workers/test/log-ingest/ssh-source-wiring.integration.test.ts\n ❯ test/log-ingest/ssh-source-wiring.integration.test.ts:8:1\n      6| import { afterAll, beforeAll, expect, it, vi } from 'vitest';\n      7| import { describeIfDbAndRedis } from '../../../../packages/db/test/hel…\n      8| import { tailSshSource } from '../../src/log-ingest/ssh-source.js';\n       | ^\n      9|\n     10| /**\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T07.4/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  12:12:30\n   Duration  10.96s (tests 33%, transform 32%, import 29%, setup 5%)"
+                    }
+                  },
+                  {
+                    "file": "apps/workers/test/log-ingest/ssh-source.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-7NaLbj/tree/apps/workers\n\n ❯ |log-ingest| test/log-ingest/ssh-source.test.ts (0 test)\n\n Test Files  1 failed (1)\n      Tests  no tests\n   Start at  12:12:42\n   Duration  7.17s (setup 73%, transform 25%, worker 2%)\n\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |log-ingest| test/log-ingest/ssh-source.test.ts [ test/log-ingest/ssh-source.test.ts ]\nError: Cannot find module '/src/log-ingest/ssh-source.js' imported from /tmp/verify-task-base-7NaLbj/tree/apps/workers/test/log-ingest/ssh-source.test.ts\n ❯ test/log-ingest/ssh-source.test.ts:9:1\n      7| import { describeIfDbAndRedis } from '../../../../packages/db/test/hel…\n      8| import type { SshTailSource } from '../../src/log-ingest/manager.js';\n      9| import { tailSshSource } from '../../src/log-ingest/ssh-source.js';\n       | ^\n     10| import { type SshTailParams, tailSshLog } from '../../src/log-ingest/s…\n     11|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T07.4/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  11 passed (11)\n   Start at  12:12:50\n   Duration  8.38s (transform 47%, import 30%, tests 18%, setup 5%)"
+                    }
+                  },
+                  {
+                    "file": "apps/workers/test/log-ingest/ssh-tail-gap.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "…g gap detection > (a) reports one gap when the reconnect replay starts after the last delivered line\nAssertionError: expected [] to deeply equal [ { …(2) } ]\n\n- Expected\n+ Received\n\n- [\n-   {\n-     \"firstLineAt\": \"2026.10.29-08.05.00:000\",\n-     \"lastLineAt\": \"2026.10.29-08.00.01:000\",\n-   },\n- ]\n+ []\n\n ❯ test/log-ingest/ssh-tail-gap.test.ts:163:18\n    161|   it('(a) reports one gap when the reconnect replay starts after the l…\n    162|     const { gaps } = await run([[stamped(STAMP_1), stamped(STAMP_2)], …\n    163|     expect(gaps).toEqual([{ lastLineAt: STAMP_2, firstLineAt: STAMP_LA…\n       |                  ^\n    164|   });\n    165|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯\n\n FAIL  |log-ingest| test/log-ingest/ssh-tail-gap.test.ts > tailSshLog gap detection > (c) skips lines without a Squad timestamp when looking for the first one\nAssertionError: expected [] to deeply equal [ { …(2) } ]\n\n- Expected\n+ Received\n\n- [\n-   {\n-     \"firstLineAt\": \"2026.10.29-08.05.00:000\",\n-     \"lastLineAt\": \"2026.10.29-08.00.01:000\",\n-   },\n- ]\n+ []\n\n ❯ test/log-ingest/ssh-tail-gap.test.ts:184:18\n    182|       ['continuation without a timestamp', stamped(STAMP_LATE)],\n    183|     ]);\n    184|     expect(gaps).toEqual([{ lastLineAt: STAMP_2, firstLineAt: STAMP_LA…\n       |                  ^\n    185|   });\n    186|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯\n\n FAIL  |log-ingest| test/log-ingest/ssh-tail-gap.test.ts > tailSshLog gap detection > (e) checks only the first timestamped line of an attach\nAssertionError: expected [] to deeply equal [ { …(2) } ]\n\n- Expected\n+ Received\n\n- [\n-   {\n-     \"firstLineAt\": \"2026.10.29-08.00.01:000\",\n-     \"lastLineAt\": \"2026.10.29-08.00.00:000\",\n-   },\n- ]\n+ []\n\n ❯ test/log-ingest/ssh-tail-gap.test.ts:197:18\n    195|       [stamped(STAMP_2), stamped(STAMP_LATE), '[2026.10.29-09.00.00:00…\n    196|     ]);\n    197|     expect(gaps).toEqual([{ lastLineAt: STAMP_1, firstLineAt: STAMP_2 …\n       |                  ^\n    198|   });\n    199|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T07.4/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  12:13:11\n   Duration  10.09s (tests 86%, transform 7%, import 5%, setup 2%)"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-source-wiring.integration.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-source-wiring.integration.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-source-wiring.integration.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-source.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-source.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-source.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-tail-gap.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-tail-gap.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-tail-gap.test.ts)",
+              "output": "…s/workers/node_modules/.bin/vitest run test/log-ingest/ssh-source.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.4/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  11 passed (11)\n   Start at  12:13:55\n   Duration  7.83s (transform 40%, import 35%, tests 20%, setup 5%)\n\n\n$ (cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-source.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.4/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  11 passed (11)\n   Start at  12:14:04\n   Duration  13.39s (transform 43%, import 39%, tests 13%, setup 4%)\n\n\n$ (cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-source.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.4/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  11 passed (11)\n   Start at  12:14:19\n   Duration  11.51s (transform 51%, import 28%, tests 17%, setup 4%)\n\n\n$ (cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-tail-gap.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.4/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  12:14:33\n   Duration  15.11s (tests 75%, transform 16%, import 6%, setup 2%)\n\n\n$ (cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-tail-gap.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.4/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  12:14:50\n   Duration  19.49s (tests 63%, transform 21%, import 13%, setup 3%, worker 1%)\n\n\n$ (cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest run test/log-ingest/ssh-tail-gap.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.4/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  7 passed (7)\n   Start at  12:15:12\n   Duration  16.17s (tests 70%, transform 16%, import 10%, setup 3%)",
+              "details": {
+                "runs": 3,
+                "files": [
+                  "apps/workers/test/log-ingest/ssh-source-wiring.integration.test.ts",
+                  "apps/workers/test/log-ingest/ssh-source.test.ts",
+                  "apps/workers/test/log-ingest/ssh-tail-gap.test.ts"
+                ],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 150,
+                  "files": 3
+                },
+                "lines": 141,
+                "moved": 40,
+                "productionFiles": [
+                  "apps/workers/src/log-ingest/index.ts",
+                  "apps/workers/src/log-ingest/ssh-source.ts",
+                  "apps/workers/src/log-ingest/ssh-tail.ts"
+                ],
+                "excluded": {
+                  "apps/workers/test/log-ingest/ssh-source-wiring.integration.test.ts": "test code",
+                  "apps/workers/test/log-ingest/ssh-source.test.ts": "test code",
+                  "apps/workers/test/log-ingest/ssh-tail-gap.test.ts": "test code",
+                  "docs/components/workers/log-ingest/README.md": "documentation or migration",
+                  "docs/components/workers/log-ingest/api.md": "documentation or migration",
+                  "docs/components/workers/log-ingest/flows.md": "documentation or migration"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/workers\npnpm exec biome check --no-errors-on-unmatched apps/workers/src/log-ingest/index.ts apps/workers/src/log-ingest/ssh-source.ts apps/workers/src/log-ingest/ssh-tail.ts apps/workers/test/log-ingest/ssh-source-wiring.integration.test.ts apps/workers/test/log-ingest/ssh-source.test.ts apps/workers/test/log-ingest/ssh-tail-gap.test.ts",
+              "output": "…d/shared-config@0.1.0 build /home/seregatipich/wt/merge-queue/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/bridge-client:build: cache hit, replaying logs 31062bd02f9e360d\n@squad/bridge-client:build: \n@squad/bridge-client:build: > @squad/bridge-client@0.1.0 build /home/seregatipich/wt/merge-queue/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/db:build: cache hit, replaying logs f001bd113952ba88\n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt/Y5.5/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/chat-ingest:build: cache hit, replaying logs 32020a8b3b70cf80\n@squad/chat-ingest:build: \n@squad/chat-ingest:build: > @squad/chat-ingest@0.0.0 build /home/seregatipich/wt/Y5.5/packages/chat-ingest\n@squad/chat-ingest:build: > tsc -p tsconfig.build.json\n@squad/chat-ingest:build: \n@squad/worker-kit:build: cache hit, replaying logs 863680359da7d5f4\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/Y5.5/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/workers:typecheck: cache miss, executing 4835bc8a5ebc2861\n@squad/workers:typecheck: \n@squad/workers:typecheck: > @squad/workers@0.1.0 typecheck /home/seregatipich/wt/T07.4/apps/workers\n@squad/workers:typecheck: > tsc -p tsconfig.json\n@squad/workers:typecheck: \n\n Tasks:    9 successful, 9 total\nCached:    8 cached, 9 total\n  Time:    12.489s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/workers/src/log-ingest/index.ts apps/workers/src/log-ingest/ssh-source.ts apps/workers/src/log-ingest/ssh-tail.ts apps/workers/test/log-ingest/ssh-source-wiring.integration.test.ts apps/workers/test/log-ingest/ssh-source.test.ts apps/workers/test/log-ingest/ssh-tail-gap.test.ts\n[exit 0]\nChecked 6 files in 61ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3a97b8df697742fdfef2bc5f4c81fa48ccacc5a5",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3a97b8df697742fdfef2bc5f4c81fa48ccacc5a5\n[exit 0]\nbase 3a97b8df6977 (3a97b8df697742fdfef2bc5f4c81fa48ccacc5a5), 3 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "apps/workers/src/log-ingest/index.ts",
+                  "apps/workers/src/log-ingest/ssh-source.ts",
+                  "apps/workers/src/log-ingest/ssh-tail.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest related --run src/log-ingest/index.ts src/log-ingest/ssh-source.ts src/log-ingest/ssh-tail.ts --coverage.enabled --coverage.include=src/log-ingest/index.ts --coverage.include=src/log-ingest/ssh-source.ts --coverage.include=src/log-ingest/ssh-tail.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-3yucW6 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd apps/workers && /home/seregatipich/wt/T07.4/apps/workers/node_modules/.bin/vitest related --run src/log-ingest/index.ts src/log-ingest/ssh-source.ts src/log-ingest/ssh-tail.ts --coverage.enabled --coverage.include=src/log-ingest/index.ts --coverage.include=src/log-ingest/ssh-source.ts --coverage.include=src/log-ingest/ssh-tail.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-3yucW6 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 1]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.4/apps/workers\n      Coverage enabled with v8\n\n\n Test Files  6 passed (6)\n      Tests  68 passed (68)\n   Start at  12:16:32\n   Duration  49.19s (tests 78%, import 17%, transform 3%, setup 2%)\n\nERROR: Coverage for functions (60.86%) does not meet \"src/log-ingest/**\" threshold (68%)",
+              "details": {
+                "files": [
+                  "apps/workers/src/log-ingest/index.ts",
+                  "apps/workers/src/log-ingest/ssh-source.ts",
+                  "apps/workers/src/log-ingest/ssh-tail.ts"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3a97b8df697742fdfef2bc5f4c81fa48ccacc5a5..b8e6907baf56841f6e48fb6b45f7d5f8b08e9c0f",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3a97b8df697742fdfef2bc5f4c81fa48ccacc5a5..b8e6907baf56841f6e48fb6b45f7d5f8b08e9c0f\n[exit 0]\n\u001b[90m12:17PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m2 commits scanned.\u001b[0m\n\u001b[90m12:17PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~29843 bytes (29.84 KB) in 617ms\u001b[0m\n\u001b[90m12:17PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       }
@@ -9879,7 +10116,7 @@
     },
     {
       "id": "T07.6",
-      "title": "Parser context survives a log resume; chat archive dedupes replayed lines",
+      "title": "Parser context survives a log resume",
       "stage": "C",
       "parent": "T07",
       "depends_on": ["T07.3"],
@@ -9913,7 +10150,8 @@
         "outputs": []
       },
       "notes": [
-        "T07.3 review: resuming at the cursor drops pendingLogins and WoundTracker context (a restart between PostLogin and Join succeeded loses player.connected); chat_messages has no conflict key, so a replay duplicates rows"
+        "T07.3 review: resuming at the cursor drops pendingLogins and WoundTracker context (a restart between PostLogin and Join succeeded loses player.connected); chat_messages has no conflict key, so a replay duplicates rows",
+        "2026-10-29: the chat archive part moved to T31.1 (log chat path is dead: 0 rows ever from source=log)"
       ]
     },
     {
@@ -11733,6 +11971,44 @@
       "notes": [
         "risk not stated in plan section 6; seeded estimate, the planner confirms it in the brief",
         "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+      ]
+    },
+    {
+      "id": "T31.1",
+      "title": "Remove the log-file chat path (Squad writes no chat to SquadGame.log)",
+      "stage": "G",
+      "parent": "T31",
+      "depends_on": ["T07.6"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/workers/src/log-ingest/**",
+        "apps/workers/test/log-ingest/**",
+        "docs/components/workers/log-ingest/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["K-WRK-2"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "Training check done 2026-10-29 (pre-approved, read-only): 0 ChatMessage lines in all 5 SquadGame*.log of squad2; stand chat_messages: 32112 rows source=rcon, 0 source=log ever. The chat archive dedupe of T07.6 is therefore moot: the path is removed here instead",
+        "pure deletion inside log-ingest; tests of the removed parser go with it and are listed in the brief"
       ]
     },
     {
@@ -13887,7 +14163,11 @@
             }
           ]
         },
-        "review": null,
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
