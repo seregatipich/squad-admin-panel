@@ -5,8 +5,15 @@ import { createLineSplitter } from './line-splitter.js';
 export type TailStopReason = 'aborted' | 'stream-end' | 'stream-error';
 
 /**
+ * The RFC 3339 timestamp `docker logs --timestamps` (the bridge's `container_logs_follow`) puts in
+ * front of every line, and the space after it. The Squad line parser is anchored at the line's
+ * `[`, so the prefix is removed before a line reaches `onLine`.
+ */
+const DOCKER_TIMESTAMP_PREFIX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z ?/;
+
+/**
  * Follows `docker logs -f` of one container through the host bridge and feeds
- * every complete stdout line to `onLine`.
+ * every complete, non-empty stdout line to `onLine`, without Docker's timestamp prefix.
  *
  * The bridge only stops a follow (and kills its `docker logs -f` child) when
  * the connection carrying it closes; the protocol has no per-call cancel. The
@@ -34,7 +41,9 @@ export function tailContainerLogs(params: {
   let bytesThisMinute = 0;
   let linesThisMinute = 0;
   const splitLines = createLineSplitter(
-    (line) => {
+    (framed) => {
+      const line = framed.replace(DOCKER_TIMESTAMP_PREFIX, '');
+      if (line.length === 0) return;
       linesThisMinute++;
       onLine(line);
     },
