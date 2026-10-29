@@ -7835,12 +7835,12 @@
         "files": 8
       },
       "sources": ["A-API-5d"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 2,
       "sessions": 2,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "262a0cde5",
+        "ci_run": "40811640633",
         "verify": {
           "taskId": "T06.4",
           "base": "abce826407eccd204d6606f62a3248cb955b6eef",
@@ -8457,7 +8457,8 @@
         "packages/shared-config/test/**",
         "apps/web/src/lib/me-context.tsx",
         "apps/web/src/lib/me-context.can-ban-nick.test.ts",
-        "apps/web/src/components/BanLengthField.test.tsx"
+        "apps/web/src/components/BanLengthField.test.tsx",
+        "apps/web/src/lib/me-context.test.tsx"
       ],
       "protected_exceptions": [
         "apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx",
@@ -8465,14 +8466,15 @@
         "apps/web/src/components/BanLengthField.test.tsx",
         "apps/web/src/app/(dashboard)/chat/ChatArchive.test.tsx",
         "apps/web/src/app/(dashboard)/chat/page.test.tsx",
-        "apps/web/src/app/(dashboard)/servers/[id]/page.test.tsx"
+        "apps/web/src/app/(dashboard)/servers/[id]/page.test.tsx",
+        "apps/web/src/lib/me-context.test.tsx"
       ],
       "diff_budget": {
         "lines": 570,
         "files": 14
       },
       "sources": ["#292"],
-      "status": "verifying",
+      "status": "in_review",
       "attempts": 1,
       "sessions": 1,
       "evidence": {
@@ -8481,14 +8483,14 @@
         "verify": {
           "taskId": "T10.2",
           "base": "3ad23839ef07dbfea9a9e9ee5d9a4424e976f106",
-          "head": "1c0e83fccdeb58ec90b33a380340e0a0f960e22b",
-          "passed": false,
-          "durationMs": 819732,
+          "head": "1634163211ada501162225f9419d799a0a390b0e",
+          "passed": true,
+          "durationMs": 659949,
           "gates": [
             {
               "id": 1,
               "name": "scope",
-              "status": "fail",
+              "status": "pass",
               "details": {
                 "allowedPaths": [
                   "apps/api/src/routes/banned-ips.ts",
@@ -8512,9 +8514,16 @@
                   "apps/web/src/app/(dashboard)/chat/ChatArchive.tsx",
                   "apps/web/src/app/(dashboard)/chat/*.test.tsx",
                   "apps/web/src/app/(dashboard)/servers/[id]/page.tsx",
-                  "apps/web/src/app/(dashboard)/servers/[id]/*.test.tsx"
+                  "apps/web/src/app/(dashboard)/servers/[id]/*.test.tsx",
+                  "apps/web/src/lib/**",
+                  "apps/web/src/app/(dashboard)/banned-names/*.tsx",
+                  "packages/shared-config/test/**",
+                  "apps/web/src/lib/me-context.tsx",
+                  "apps/web/src/lib/me-context.can-ban-nick.test.ts",
+                  "apps/web/src/components/BanLengthField.test.tsx",
+                  "apps/web/src/lib/me-context.test.tsx"
                 ],
-                "outside": ["packages/shared-config/src/ban-length-max.test.ts"]
+                "outside": []
               }
             },
             {
@@ -8528,7 +8537,8 @@
                   "apps/web/src/components/BanLengthField.test.tsx",
                   "apps/web/src/app/(dashboard)/chat/ChatArchive.test.tsx",
                   "apps/web/src/app/(dashboard)/chat/page.test.tsx",
-                  "apps/web/src/app/(dashboard)/servers/[id]/page.test.tsx"
+                  "apps/web/src/app/(dashboard)/servers/[id]/page.test.tsx",
+                  "apps/web/src/lib/me-context.test.tsx"
                 ],
                 "touched": [],
                 "coverageThresholdChanges": []
@@ -8543,7 +8553,7 @@
                 "excepted": [],
                 "testCases": {
                   "base": 0,
-                  "head": 17
+                  "head": 27
                 }
               }
             },
@@ -8551,8 +8561,8 @@
               "id": 4,
               "name": "fail before, pass after",
               "status": "pass",
-              "command": "(cd /tmp/verify-task-base-hgHAlz/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-hgHAlz/tree/apps/api && /tmp/verify-task-base-hgHAlz/tree/apps/api/node_modules/.bin/vitest run test/integration/ban-rule-permissions.test.ts)\n(cd apps/api && /home/seregatipich/wt/T10.2/apps/api/node_modules/.bin/vitest run test/integration/ban-rule-permissions.test.ts)\n(cd /tmp/verify-task-base-hgHAlz/tree/packages/shared-config && /tmp/verify-task-base-hgHAlz/tree/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)\n(cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)",
-              "output": "…red-config && /tmp/verify-task-base-hgHAlz/tree/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)\n[exit 1]\n\n RUN  v4.1.11 /tmp/verify-task-base-hgHAlz/tree/packages/shared-config\n\n ❯ src/ban-length-max.test.ts (2 tests | 2 failed) 25ms\n     × is a year of days 15ms\n     × matches the expiry of a one-year ban, the longest spelling that stays temporary 5ms\n\n Test Files  1 failed (1)\n      Tests  2 failed (2)\n   Start at  01:00:12\n   Duration  638ms (transform 115ms, setup 0ms, import 148ms, tests 25ms, environment 0ms)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/ban-length-max.test.ts > MAX_TEMPORARY_BAN_DAYS > is a year of days\nAssertionError: expected undefined to be 365 // Object.is equality\n\n- Expected:\n365\n\n+ Received:\nundefined\n\n ❯ src/ban-length-max.test.ts:6:36\n      4| describe('MAX_TEMPORARY_BAN_DAYS', () => {\n      5|   it('is a year of days', () => {\n      6|     expect(MAX_TEMPORARY_BAN_DAYS).toBe(365);\n       |                                    ^\n      7|   });\n      8|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\n\n FAIL  src/ban-length-max.test.ts > MAX_TEMPORARY_BAN_DAYS > matches the expiry of a one-year ban, the longest spelling that stays temporary\nAssertionError: expected 1798761600000 to be NaN // Object.is equality\n\n- Expected\n+ Received\n\n- NaN\n+ 1798761600000\n\n ❯ src/ban-length-max.test.ts:13:31\n     11|     const expiry = parseBanLengthToExpiry('1y', issuedAt);\n     12|\n     13|     expect(expiry?.getTime()).toBe(issuedAt.getTime() + MAX_TEMPORARY_…\n       |                               ^\n     14|   });\n     15| });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)\n[exit 0]\n\n RUN  v4.1.11 /home/seregatipich/wt/T10.2/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  01:00:13\n   Duration  567ms (transform 105ms, setup 0ms, import 141ms, tests 13ms, environment 0ms)",
+              "command": "(cd /tmp/verify-task-base-hFTBd9/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-hFTBd9/tree/apps/api && /tmp/verify-task-base-hFTBd9/tree/apps/api/node_modules/.bin/vitest run test/integration/ban-rule-permissions.test.ts)\n(cd apps/api && /home/seregatipich/wt/T10.2/apps/api/node_modules/.bin/vitest run test/integration/ban-rule-permissions.test.ts)\n(cd /tmp/verify-task-base-hFTBd9/tree/apps/web && /tmp/verify-task-base-hFTBd9/tree/apps/web/node_modules/.bin/vitest run 'src/app/(dashboard)/banned-names/BannedNameRuleRow.test.tsx')\n(cd apps/web && /home/seregatipich/wt/T10.2/apps/web/node_modules/.bin/vitest run 'src/app/(dashboard)/banned-names/BannedNameRuleRow.test.tsx')\n(cd /tmp/verify-task-base-hFTBd9/tree/packages/shared-config && /tmp/verify-task-base-hFTBd9/tree/packages/shared-config/node_modules/.bin/vitest run test/ban-length-max.test.ts)\n(cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run test/ban-length-max.test.ts)",
+              "output": "…config && /tmp/verify-task-base-hFTBd9/tree/packages/shared-config/node_modules/.bin/vitest run test/ban-length-max.test.ts)\n[exit 1]\n\n RUN  v4.1.11 /tmp/verify-task-base-hFTBd9/tree/packages/shared-config\n\n ❯ test/ban-length-max.test.ts (2 tests | 2 failed) 34ms\n     × is a year of days 27ms\n     × matches the expiry of a one-year ban, the longest spelling that stays temporary 4ms\n\n Test Files  1 failed (1)\n      Tests  2 failed (2)\n   Start at  03:50:07\n   Duration  494ms (transform 93ms, setup 0ms, import 118ms, tests 34ms, environment 0ms)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/ban-length-max.test.ts > MAX_TEMPORARY_BAN_DAYS > is a year of days\nAssertionError: expected undefined to be 365 // Object.is equality\n\n- Expected:\n365\n\n+ Received:\nundefined\n\n ❯ test/ban-length-max.test.ts:6:36\n      4| describe('MAX_TEMPORARY_BAN_DAYS', () => {\n      5|   it('is a year of days', () => {\n      6|     expect(MAX_TEMPORARY_BAN_DAYS).toBe(365);\n       |                                    ^\n      7|   });\n      8|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\n\n FAIL  test/ban-length-max.test.ts > MAX_TEMPORARY_BAN_DAYS > matches the expiry of a one-year ban, the longest spelling that stays temporary\nAssertionError: expected 1798761600000 to be NaN // Object.is equality\n\n- Expected\n+ Received\n\n- NaN\n+ 1798761600000\n\n ❯ test/ban-length-max.test.ts:13:31\n     11|     const expiry = parseBanLengthToExpiry('1y', issuedAt);\n     12|\n     13|     expect(expiry?.getTime()).toBe(issuedAt.getTime() + MAX_TEMPORARY_…\n       |                               ^\n     14|   });\n     15| });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run test/ban-length-max.test.ts)\n[exit 0]\n\n RUN  v4.1.11 /home/seregatipich/wt/T10.2/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  03:50:08\n   Duration  414ms (transform 75ms, setup 0ms, import 99ms, tests 19ms, environment 0ms)",
               "details": {
                 "tests": [
                   {
@@ -8560,23 +8570,35 @@
                     "ok": true,
                     "base": {
                       "status": 1,
-                      "output": "…perties omitted from actual)\n\n- Expected\n+ Received\n\n  {\n-   \"can_delete\": true,\n-   \"can_mutate\": false,\n+   \"can_mutate\": true,\n  }\n\n ❯ test/integration/ban-rule-permissions.test.ts:421:28\n    419|\n    420|         expect(res.statusCode).toBe(200);\n    421|         expect(res.json()).toMatchObject({ can_mutate: canMutate, can_…\n       |                            ^\n    422|       }\n    423|     },\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/16]⎯\n\n FAIL  test/integration/ban-rule-permissions.test.ts > ban rule routes require the mod:* key of what they do > reports can_mutate=true and can_delete=true for [ 'mod:ban_perm', 'mod:unban' ] on both lists\nAssertionError: expected { items: [ { …(9) }, …(4) ], …(4) } to match object { can_mutate: true, can_delete: true }\n(4 matching properties omitted from actual)\n\n- Expected\n+ Received\n\n  {\n-   \"can_delete\": true,\n    \"can_mutate\": true,\n  }\n\n ❯ test/integration/ban-rule-permissions.test.ts:421:28\n    419|\n    420|         expect(res.statusCode).toBe(200);\n    421|         expect(res.json()).toMatchObject({ can_mutate: canMutate, can_…\n       |                            ^\n    422|       }\n    423|     },\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/16]⎯\n\n FAIL  test/integration/ban-rule-permissions.test.ts > ban rule routes require the mod:* key of what they do > answers 409 rule_changed on banned-ips when the rule changed after the lift check read it\n FAIL  test/integration/ban-rule-permissions.test.ts > ban rule routes require the mod:* key of what they do > answers 409 rule_changed on banned-names when the rule changed after the lift check read it\nAssertionError: expected 200 to be 409 // Object.is equality\n\n- Expected\n+ Received\n\n- 409\n+ 200\n\n ❯ test/integration/ban-rule-permissions.test.ts:532:30\n    530|       }\n    531|\n    532|       expect(res.statusCode).toBe(409);\n       |                              ^\n    533|       expect(res.json()).toEqual({ error: 'rule_changed' });\n    534|       const [after] = await h.db\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/16]⎯"
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-hFTBd9/tree/apps/api\n\n ❯ test/integration/ban-rule-permissions.test.ts (0 test)\n\n Test Files  1 failed (1)\n      Tests  no tests\n   Start at  03:49:43\n   Duration  4.93s (setup 70%, transform 26%, worker 3%)\n\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/integration/ban-rule-permissions.test.ts [ test/integration/ban-rule-permissions.test.ts ]\nError: Cannot find module '/src/lib/ban-rules.js' imported from /tmp/verify-task-base-hFTBd9/tree/apps/api/test/integration/ban-rule-permissions.test.ts\n ❯ test/integration/ban-rule-permissions.test.ts:14:1\n     12| import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vites…\n     13| import { describeIfDb } from '../../../../packages/db/test/helpers/des…\n     14| import { ruleAuthorName, upsertBanRule } from '../../src/lib/ban-rules…\n       | ^\n     15| import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';\n     16| import type { WorkerRconCommandOutcome } from '../../src/lib/rcon-work…\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
                     },
                     "head": {
                       "status": 0,
-                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T10.2/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  24 passed (24)\n   Start at  00:59:53\n   Duration  17.13s (transform 59%, import 23%, tests 16%, setup 2%)\n\n  Transform  transforming modules took 7.92s · 59% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns"
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T10.2/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  37 passed (37)\n   Start at  03:49:49\n   Duration  12.40s (transform 54%, import 25%, tests 19%, setup 2%)\n\n  Transform  transforming modules took 5.29s · 54% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns"
                     }
                   },
                   {
-                    "file": "packages/shared-config/src/ban-length-max.test.ts",
+                    "file": "apps/web/src/app/(dashboard)/banned-names/BannedNameRuleRow.test.tsx",
                     "ok": true,
                     "base": {
                       "status": 1,
-                      "output": "RUN  v4.1.11 /tmp/verify-task-base-hgHAlz/tree/packages/shared-config\n\n ❯ src/ban-length-max.test.ts (2 tests | 2 failed) 25ms\n     × is a year of days 15ms\n     × matches the expiry of a one-year ban, the longest spelling that stays temporary 5ms\n\n Test Files  1 failed (1)\n      Tests  2 failed (2)\n   Start at  01:00:12\n   Duration  638ms (transform 115ms, setup 0ms, import 148ms, tests 25ms, environment 0ms)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  src/ban-length-max.test.ts > MAX_TEMPORARY_BAN_DAYS > is a year of days\nAssertionError: expected undefined to be 365 // Object.is equality\n\n- Expected:\n365\n\n+ Received:\nundefined\n\n ❯ src/ban-length-max.test.ts:6:36\n      4| describe('MAX_TEMPORARY_BAN_DAYS', () => {\n      5|   it('is a year of days', () => {\n      6|     expect(MAX_TEMPORARY_BAN_DAYS).toBe(365);\n       |                                    ^\n      7|   });\n      8|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\n\n FAIL  src/ban-length-max.test.ts > MAX_TEMPORARY_BAN_DAYS > matches the expiry of a one-year ban, the longest spelling that stays temporary\nAssertionError: expected 1798761600000 to be NaN // Object.is equality\n\n- Expected\n+ Received\n\n- NaN\n+ 1798761600000\n\n ❯ src/ban-length-max.test.ts:13:31\n     11|     const expiry = parseBanLengthToExpiry('1y', issuedAt);\n     12|\n     13|     expect(expiry?.getTime()).toBe(issuedAt.getTime() + MAX_TEMPORARY_…\n       |                               ^\n     14|   });\n     15| });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯"
+                      "output": "…meRuleRow.test.tsx ]\nError: Failed to resolve import \"./BannedNameRuleRow\" from \"src/app/(dashboard)/banned-names/BannedNameRuleRow.test.tsx\". Does the file exist?\n  Plugin: vite:import-analysis\n  File: /tmp/verify-task-base-hFTBd9/tree/apps/web/src/app/(dashboard)/banned-names/BannedNameRuleRow.test.tsx:6:34\n  3  |  import { afterEach, describe, expect, it, vi } from \"vitest\";\n  4  |  import { Table, TableBody } from \"@/components/ui\";\n  5  |  import { BannedNameRuleRow } from \"./BannedNameRuleRow\";\n     |                                     ^\n  6  |  afterEach(cleanup);\n  7  |  const RULE = {\n ❯ TransformPluginContext._formatLog ../../node_modules/.pnpm/vite@6.4.3_@types+node@26.6.4_jiti@2.7.0_lightningcss@1.32.0_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/dep-Dm0c1Wj2.js:42658:41\n ❯ TransformPluginContext.error ../../node_modules/.pnpm/vite@6.4.3_@types+node@26.6.4_jiti@2.7.0_lightningcss@1.32.0_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/dep-Dm0c1Wj2.js:42655:16\n ❯ normalizeUrl ../../node_modules/.pnpm/vite@6.4.3_@types+node@26.6.4_jiti@2.7.0_lightningcss@1.32.0_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/dep-Dm0c1Wj2.js:40634:23\n ❯ ../../node_modules/.pnpm/vite@6.4.3_@types+node@26.6.4_jiti@2.7.0_lightningcss@1.32.0_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/dep-Dm0c1Wj2.js:40753:37\n ❯ TransformPluginContext.transform ../../node_modules/.pnpm/vite@6.4.3_@types+node@26.6.4_jiti@2.7.0_lightningcss@1.32.0_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/dep-Dm0c1Wj2.js:40680:7\n ❯ EnvironmentPluginContainer.transform ../../node_modules/.pnpm/vite@6.4.3_@types+node@26.6.4_jiti@2.7.0_lightningcss@1.32.0_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/dep-Dm0c1Wj2.js:42453:18\n ❯ loadAndTransform ../../node_modules/.pnpm/vite@6.4.3_@types+node@26.6.4_jiti@2.7.0_lightningcss@1.32.0_tsx@4.23.15_yaml@2.9.1/node_modules/vite/dist/node/chunks/dep-Dm0c1Wj2.js:35845:27\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
                     },
                     "head": {
                       "status": 0,
-                      "output": "RUN  v4.1.11 /home/seregatipich/wt/T10.2/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  01:00:13\n   Duration  567ms (transform 105ms, setup 0ms, import 141ms, tests 13ms, environment 0ms)"
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T10.2/apps/web\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  03:50:04\n   Duration  2.20s (transform 43%, environment 24%, import 15%, setup 13%, tests 4%)"
+                    }
+                  },
+                  {
+                    "file": "packages/shared-config/test/ban-length-max.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v4.1.11 /tmp/verify-task-base-hFTBd9/tree/packages/shared-config\n\n ❯ test/ban-length-max.test.ts (2 tests | 2 failed) 34ms\n     × is a year of days 27ms\n     × matches the expiry of a one-year ban, the longest spelling that stays temporary 4ms\n\n Test Files  1 failed (1)\n      Tests  2 failed (2)\n   Start at  03:50:07\n   Duration  494ms (transform 93ms, setup 0ms, import 118ms, tests 34ms, environment 0ms)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/ban-length-max.test.ts > MAX_TEMPORARY_BAN_DAYS > is a year of days\nAssertionError: expected undefined to be 365 // Object.is equality\n\n- Expected:\n365\n\n+ Received:\nundefined\n\n ❯ test/ban-length-max.test.ts:6:36\n      4| describe('MAX_TEMPORARY_BAN_DAYS', () => {\n      5|   it('is a year of days', () => {\n      6|     expect(MAX_TEMPORARY_BAN_DAYS).toBe(365);\n       |                                    ^\n      7|   });\n      8|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\n\n FAIL  test/ban-length-max.test.ts > MAX_TEMPORARY_BAN_DAYS > matches the expiry of a one-year ban, the longest spelling that stays temporary\nAssertionError: expected 1798761600000 to be NaN // Object.is equality\n\n- Expected\n+ Received\n\n- NaN\n+ 1798761600000\n\n ❯ test/ban-length-max.test.ts:13:31\n     11|     const expiry = parseBanLengthToExpiry('1y', issuedAt);\n     12|\n     13|     expect(expiry?.getTime()).toBe(issuedAt.getTime() + MAX_TEMPORARY_…\n       |                               ^\n     14|   });\n     15| });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v4.1.11 /home/seregatipich/wt/T10.2/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  03:50:08\n   Duration  414ms (transform 75ms, setup 0ms, import 99ms, tests 19ms, environment 0ms)"
                     }
                   }
                 ]
@@ -8586,13 +8608,14 @@
               "id": 5,
               "name": "no flakiness",
               "status": "pass",
-              "command": "(cd apps/api && /home/seregatipich/wt/T10.2/apps/api/node_modules/.bin/vitest run test/integration/ban-rule-permissions.test.ts)\n(cd apps/api && /home/seregatipich/wt/T10.2/apps/api/node_modules/.bin/vitest run test/integration/ban-rule-permissions.test.ts)\n(cd apps/api && /home/seregatipich/wt/T10.2/apps/api/node_modules/.bin/vitest run test/integration/ban-rule-permissions.test.ts)\n(cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)\n(cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)\n(cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)",
-              "output": "… 3%)\n\n  Transform  transforming modules took 5.47s · 56% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns\n\n\n$ (cd apps/api && /home/seregatipich/wt/T10.2/apps/api/node_modules/.bin/vitest run test/integration/ban-rule-permissions.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T10.2/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  24 passed (24)\n   Start at  01:00:46\n   Duration  13.70s (transform 58%, import 25%, tests 15%, setup 2%)\n\n  Transform  transforming modules took 6.13s · 58% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)\n[exit 0]\n\n RUN  v4.1.11 /home/seregatipich/wt/T10.2/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  01:01:00\n   Duration  419ms (transform 99ms, setup 0ms, import 135ms, tests 8ms, environment 0ms)\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)\n[exit 0]\n\n RUN  v4.1.11 /home/seregatipich/wt/T10.2/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  01:01:01\n   Duration  412ms (transform 95ms, setup 0ms, import 133ms, tests 9ms, environment 0ms)\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run src/ban-length-max.test.ts)\n[exit 0]\n\n RUN  v4.1.11 /home/seregatipich/wt/T10.2/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  01:01:02\n   Duration  409ms (transform 100ms, setup 0ms, import 141ms, tests 8ms, environment 0ms)",
+              "command": "(cd apps/api && /home/seregatipich/wt/T10.2/apps/api/node_modules/.bin/vitest run test/integration/ban-rule-permissions.test.ts)\n(cd apps/api && /home/seregatipich/wt/T10.2/apps/api/node_modules/.bin/vitest run test/integration/ban-rule-permissions.test.ts)\n(cd apps/api && /home/seregatipich/wt/T10.2/apps/api/node_modules/.bin/vitest run test/integration/ban-rule-permissions.test.ts)\n(cd apps/web && /home/seregatipich/wt/T10.2/apps/web/node_modules/.bin/vitest run 'src/app/(dashboard)/banned-names/BannedNameRuleRow.test.tsx')\n(cd apps/web && /home/seregatipich/wt/T10.2/apps/web/node_modules/.bin/vitest run 'src/app/(dashboard)/banned-names/BannedNameRuleRow.test.tsx')\n(cd apps/web && /home/seregatipich/wt/T10.2/apps/web/node_modules/.bin/vitest run 'src/app/(dashboard)/banned-names/BannedNameRuleRow.test.tsx')\n(cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run test/ban-length-max.test.ts)\n(cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run test/ban-length-max.test.ts)\n(cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run test/ban-length-max.test.ts)",
+              "output": "… 03:50:46\n   Duration  2.40s (transform 42%, environment 26%, setup 15%, import 13%, tests 3%)\n\n\n$ (cd apps/web && /home/seregatipich/wt/T10.2/apps/web/node_modules/.bin/vitest run 'src/app/(dashboard)/banned-names/BannedNameRuleRow.test.tsx')\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T10.2/apps/web\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  03:50:50\n   Duration  1.96s (transform 40%, environment 29%, import 13%, setup 13%, tests 4%)\n\n\n$ (cd apps/web && /home/seregatipich/wt/T10.2/apps/web/node_modules/.bin/vitest run 'src/app/(dashboard)/banned-names/BannedNameRuleRow.test.tsx')\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T10.2/apps/web\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  03:50:52\n   Duration  2.20s (transform 44%, environment 25%, import 13%, setup 12%, tests 6%, worker 1%)\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run test/ban-length-max.test.ts)\n[exit 0]\n\n RUN  v4.1.11 /home/seregatipich/wt/T10.2/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  03:50:55\n   Duration  407ms (transform 111ms, setup 0ms, import 134ms, tests 24ms, environment 0ms)\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run test/ban-length-max.test.ts)\n[exit 0]\n\n RUN  v4.1.11 /home/seregatipich/wt/T10.2/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  03:50:56\n   Duration  431ms (transform 112ms, setup 0ms, import 141ms, tests 10ms, environment 0ms)\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest run test/ban-length-max.test.ts)\n[exit 0]\n\n RUN  v4.1.11 /home/seregatipich/wt/T10.2/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  03:50:57\n   Duration  497ms (transform 108ms, setup 0ms, import 133ms, tests 7ms, environment 0ms)",
               "details": {
                 "runs": 3,
                 "files": [
                   "apps/api/test/integration/ban-rule-permissions.test.ts",
-                  "packages/shared-config/src/ban-length-max.test.ts"
+                  "apps/web/src/app/(dashboard)/banned-names/BannedNameRuleRow.test.tsx",
+                  "packages/shared-config/test/ban-length-max.test.ts"
                 ],
                 "failures": []
               }
@@ -8600,14 +8623,14 @@
             {
               "id": 6,
               "name": "diff budget",
-              "status": "fail",
+              "status": "pass",
               "details": {
                 "budget": {
-                  "lines": 175,
-                  "files": 11
+                  "lines": 570,
+                  "files": 14
                 },
-                "lines": 314,
-                "moved": 44,
+                "lines": 544,
+                "moved": 90,
                 "productionFiles": [
                   "apps/api/src/lib/ban-rules.ts",
                   "apps/api/src/lib/moderation-permission.ts",
@@ -8615,23 +8638,27 @@
                   "apps/api/src/routes/banned-names.ts",
                   "apps/api/src/routes/moderation-bulk.ts",
                   "apps/web/src/app/(dashboard)/all-players/[id]/page.tsx",
+                  "apps/web/src/app/(dashboard)/banned-names/BannedNameRuleRow.tsx",
                   "apps/web/src/app/(dashboard)/banned-names/page.tsx",
                   "apps/web/src/app/(dashboard)/chat/ChatArchive.tsx",
                   "apps/web/src/app/(dashboard)/servers/[id]/page.tsx",
                   "apps/web/src/components/BanLengthField.tsx",
                   "apps/web/src/components/BannedNameRuleModal.tsx",
+                  "apps/web/src/lib/me-context.tsx",
                   "packages/shared-config/src/ban-length.ts"
                 ],
                 "excluded": {
                   "apps/api/test/integration/ban-rule-permissions.test.ts": "test code",
                   "apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx": "test code",
+                  "apps/web/src/app/(dashboard)/banned-names/BannedNameRuleRow.test.tsx": "test code",
                   "apps/web/src/app/(dashboard)/banned-names/page.test.tsx": "test code",
                   "apps/web/src/app/(dashboard)/chat/ChatArchive.test.tsx": "test code",
                   "apps/web/src/app/(dashboard)/chat/page.test.tsx": "test code",
                   "apps/web/src/app/(dashboard)/servers/[id]/page.test.tsx": "test code",
                   "apps/web/src/components/BanLengthField.test.tsx": "test code",
+                  "apps/web/src/lib/me-context.test.tsx": "test code",
                   "docs/components/api/api.md": "documentation or migration",
-                  "packages/shared-config/src/ban-length-max.test.ts": "test code"
+                  "packages/shared-config/test/ban-length-max.test.ts": "test code"
                 }
               }
             },
@@ -8639,8 +8666,8 @@
               "id": 7,
               "name": "typecheck and biome",
               "status": "pass",
-              "command": "pnpm turbo run typecheck --filter=@squad/api --filter=@squad/shared-config --filter=@squad/web\npnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/ban-rules.ts apps/api/src/lib/moderation-permission.ts apps/api/src/routes/banned-ips.ts apps/api/src/routes/banned-names.ts apps/api/src/routes/moderation-bulk.ts apps/api/test/integration/ban-rule-permissions.test.ts 'apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx' 'apps/web/src/app/(dashboard)/all-players/[id]/page.tsx' 'apps/web/src/app/(dashboard)/banned-names/page.test.tsx' 'apps/web/src/app/(dashboard)/banned-names/page.tsx' 'apps/web/src/app/(dashboard)/chat/ChatArchive.test.tsx' 'apps/web/src/app/(dashboard)/chat/ChatArchive.tsx' 'apps/web/src/app/(dashboard)/chat/page.test.tsx' 'apps/web/src/app/(dashboard)/servers/[id]/page.test.tsx' 'apps/web/src/app/(dashboard)/servers/[id]/page.tsx' apps/web/src/components/BanLengthField.test.tsx apps/web/src/components/BanLengthField.tsx apps/web/src/components/BannedNameRuleModal.tsx packages/shared-config/src/ban-length-max.test.ts packages/shared-config/src/ban-length.ts",
-              "output": "…config.build.json\n@squad/db:build: \n@squad/worker-kit:build: cache hit, replaying logs 3c12dc948220e1fd\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/T10.2/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/api:typecheck: cache miss, executing 0a723b8ff84874b4\n@squad/api:typecheck: \n@squad/api:typecheck: > @squad/api@0.1.0 typecheck /home/seregatipich/wt/T10.2/apps/api\n@squad/api:typecheck: > tsc -p tsconfig.json\n@squad/api:typecheck: \n@squad/web:typecheck: \n@squad/web:typecheck: > @squad/web@0.1.0 typecheck /home/seregatipich/wt/T10.2/apps/web\n@squad/web:typecheck: > next typegen && tsc --noEmit\n@squad/web:typecheck: \n@squad/web:typecheck: Generating route types...\n@squad/web:typecheck: ✓ Types generated successfully\n\n Tasks:    10 successful, 10 total\nCached:    8 cached, 10 total\n  Time:    16.202s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/ban-rules.ts apps/api/src/lib/moderation-permission.ts apps/api/src/routes/banned-ips.ts apps/api/src/routes/banned-names.ts apps/api/src/routes/moderation-bulk.ts apps/api/test/integration/ban-rule-permissions.test.ts 'apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx' 'apps/web/src/app/(dashboard)/all-players/[id]/page.tsx' 'apps/web/src/app/(dashboard)/banned-names/page.test.tsx' 'apps/web/src/app/(dashboard)/banned-names/page.tsx' 'apps/web/src/app/(dashboard)/chat/ChatArchive.test.tsx' 'apps/web/src/app/(dashboard)/chat/ChatArchive.tsx' 'apps/web/src/app/(dashboard)/chat/page.test.tsx' 'apps/web/src/app/(dashboard)/servers/[id]/page.test.tsx' 'apps/web/src/app/(dashboard)/servers/[id]/page.tsx' apps/web/src/components/BanLengthField.test.tsx apps/web/src/components/BanLengthField.tsx apps/web/src/components/BannedNameRuleModal.tsx packages/shared-config/src/ban-length-max.test.ts packages/shared-config/src/ban-length.ts\n[exit 0]\nChecked 20 files in 204ms. No fixes applied.",
+              "command": "pnpm turbo run typecheck --filter=@squad/api --filter=@squad/shared-config --filter=@squad/web\npnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/ban-rules.ts apps/api/src/lib/moderation-permission.ts apps/api/src/routes/banned-ips.ts apps/api/src/routes/banned-names.ts apps/api/src/routes/moderation-bulk.ts apps/api/test/integration/ban-rule-permissions.test.ts 'apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx' 'apps/web/src/app/(dashboard)/all-players/[id]/page.tsx' 'apps/web/src/app/(dashboard)/banned-names/BannedNameRuleRow.test.tsx' 'apps/web/src/app/(dashboard)/banned-names/BannedNameRuleRow.tsx' 'apps/web/src/app/(dashboard)/banned-names/page.test.tsx' 'apps/web/src/app/(dashboard)/banned-names/page.tsx' 'apps/web/src/app/(dashboard)/chat/ChatArchive.test.tsx' 'apps/web/src/app/(dashboard)/chat/ChatArchive.tsx' 'apps/web/src/app/(dashboard)/chat/page.test.tsx' 'apps/web/src/app/(dashboard)/servers/[id]/page.test.tsx' 'apps/web/src/app/(dashboard)/servers/[id]/page.tsx' apps/web/src/components/BanLengthField.test.tsx apps/web/src/components/BanLengthField.tsx apps/web/src/components/BannedNameRuleModal.tsx apps/web/src/lib/me-context.test.tsx apps/web/src/lib/me-context.tsx packages/shared-config/src/ban-length.ts packages/shared-config/test/ban-length-max.test.ts",
+              "output": "…me/seregatipich/wt/T10.2/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/worker-kit:build: cache hit, replaying logs 3c12dc948220e1fd\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/T10.2/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/api:typecheck: cache hit, replaying logs 10fd8e029bfed470\n@squad/api:typecheck: \n@squad/api:typecheck: > @squad/api@0.1.0 typecheck /home/seregatipich/wt/T10.2/apps/api\n@squad/api:typecheck: > tsc -p tsconfig.json\n@squad/api:typecheck: \n\n Tasks:    10 successful, 10 total\nCached:    10 cached, 10 total\n  Time:    91ms >>> FULL TURBO\n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/api/src/lib/ban-rules.ts apps/api/src/lib/moderation-permission.ts apps/api/src/routes/banned-ips.ts apps/api/src/routes/banned-names.ts apps/api/src/routes/moderation-bulk.ts apps/api/test/integration/ban-rule-permissions.test.ts 'apps/web/src/app/(dashboard)/all-players/[id]/page.test.tsx' 'apps/web/src/app/(dashboard)/all-players/[id]/page.tsx' 'apps/web/src/app/(dashboard)/banned-names/BannedNameRuleRow.test.tsx' 'apps/web/src/app/(dashboard)/banned-names/BannedNameRuleRow.tsx' 'apps/web/src/app/(dashboard)/banned-names/page.test.tsx' 'apps/web/src/app/(dashboard)/banned-names/page.tsx' 'apps/web/src/app/(dashboard)/chat/ChatArchive.test.tsx' 'apps/web/src/app/(dashboard)/chat/ChatArchive.tsx' 'apps/web/src/app/(dashboard)/chat/page.test.tsx' 'apps/web/src/app/(dashboard)/servers/[id]/page.test.tsx' 'apps/web/src/app/(dashboard)/servers/[id]/page.tsx' apps/web/src/components/BanLengthField.test.tsx apps/web/src/components/BanLengthField.tsx apps/web/src/components/BannedNameRuleModal.tsx apps/web/src/lib/me-context.test.tsx apps/web/src/lib/me-context.tsx packages/shared-config/src/ban-length.ts packages/shared-config/test/ban-length-max.test.ts\n[exit 0]\nChecked 24 files in 200ms. No fixes applied.",
               "details": {
                 "failed": []
               }
@@ -8648,9 +8675,9 @@
             {
               "id": 8,
               "name": "quality ratchet",
-              "status": "fail",
+              "status": "pass",
               "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3ad23839ef07dbfea9a9e9ee5d9a4424e976f106",
-              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3ad23839ef07dbfea9a9e9ee5d9a4424e976f106\n[exit 1]\nbase 3ad23839ef07 (3ad23839ef07dbfea9a9e9ee5d9a4424e976f106), 12 measured files changed\nquality ratchet: 12 regression(s)\n  [complexity] complexity rose: apps/api/src/routes/banned-ips.ts::async (req, reply) => { (28 -> 45)\n  [complexity] complexity rose: apps/api/src/routes/banned-names.ts::async (req, reply) => { (40 -> 59)\n  [complexity] complexity rose: apps/web/src/app/(dashboard)/all-players/[id]/page.tsx::export default function PlayerDetail({ params }: { params: Promise<{ id: string }> }) { (16 -> 17)\n  [complexity] complexity rose: apps/web/src/app/(dashboard)/banned-names/page.tsx::export default function BannedNamesPage() { (35 -> 37)\n  [complexity] complexity rose: apps/web/src/app/(dashboard)/banned-names/page.tsx::{rows.map((rule) => { (22 -> 33)\n  [complexity] complexity rose: apps/web/src/app/(dashboard)/chat/ChatArchive.tsx::export function ChatArchive() { (33 -> 34)\n  [complexity] complexity rose: apps/web/src/app/(dashboard)/servers/[id]/page.tsx::export default function ServerDetail({ params }: { params: Promise<{ id: string }> }) { (44 -> 45)\n  [duplication] apps/api/src/routes/banned-ips.ts and apps/api/src/routes/banned-names.ts share a new 11-line block\n  [duplication] apps/api/src/routes/banned-ips.ts and apps/api/src/routes/banned-names.ts share a new 19-line block\n  [long-file] apps/web/src/app/(dashboard)/banned-names/page.tsx is above 400 lines and grew (416 -> 426)\n  [long-file] apps/web/src/app/(dashboard)/chat/ChatArchive.tsx is above 400 lines and grew (488 -> 490)\n  [long-file] apps/web/src/app/(dashboard)/servers/[id]/page.tsx is above 400 lines and grew (430 -> 431)",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3ad23839ef07dbfea9a9e9ee5d9a4424e976f106\n[exit 0]\nbase 3ad23839ef07 (3ad23839ef07dbfea9a9e9ee5d9a4424e976f106), 14 measured files changed\nquality ratchet: no regression",
               "details": {
                 "files": [
                   "apps/api/src/lib/ban-rules.ts",
@@ -8659,11 +8686,13 @@
                   "apps/api/src/routes/banned-names.ts",
                   "apps/api/src/routes/moderation-bulk.ts",
                   "apps/web/src/app/(dashboard)/all-players/[id]/page.tsx",
+                  "apps/web/src/app/(dashboard)/banned-names/BannedNameRuleRow.tsx",
                   "apps/web/src/app/(dashboard)/banned-names/page.tsx",
                   "apps/web/src/app/(dashboard)/chat/ChatArchive.tsx",
                   "apps/web/src/app/(dashboard)/servers/[id]/page.tsx",
                   "apps/web/src/components/BanLengthField.tsx",
                   "apps/web/src/components/BannedNameRuleModal.tsx",
+                  "apps/web/src/lib/me-context.tsx",
                   "packages/shared-config/src/ban-length.ts"
                 ]
               }
@@ -8671,9 +8700,9 @@
             {
               "id": 9,
               "name": "diff coverage",
-              "status": "fail",
-              "command": "(cd apps/api && /home/seregatipich/wt/T10.2/apps/api/node_modules/.bin/vitest related --run src/lib/ban-rules.ts src/lib/moderation-permission.ts src/routes/banned-ips.ts src/routes/banned-names.ts src/routes/moderation-bulk.ts --coverage.enabled --coverage.include=src/lib/ban-rules.ts --coverage.include=src/lib/moderation-permission.ts --coverage.include=src/routes/banned-ips.ts --coverage.include=src/routes/banned-names.ts --coverage.include=src/routes/moderation-bulk.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-ND7Wbt --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd apps/web && /home/seregatipich/wt/T10.2/apps/web/node_modules/.bin/vitest related --run 'src/app/(dashboard)/all-players/[id]/page.tsx' 'src/app/(dashboard)/banned-names/page.tsx' 'src/app/(dashboard)/chat/ChatArchive.tsx' 'src/app/(dashboard)/servers/[id]/page.tsx' src/components/BanLengthField.tsx src/components/BannedNameRuleModal.tsx --coverage.enabled '--coverage.include=src/app/(dashboard)/all-players/[id]/page.tsx' '--coverage.include=src/app/(dashboard)/banned-names/page.tsx' '--coverage.include=src/app/(dashboard)/chat/ChatArchive.tsx' '--coverage.include=src/app/(dashboard)/servers/[id]/page.tsx' --coverage.include=src/components/BanLengthField.tsx --coverage.include=src/components/BannedNameRuleModal.tsx --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-SRBH5Q --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest related --run src/ban-length.ts --coverage.enabled --coverage.include=src/ban-length.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-X4Zm23 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
-              "output": "…board)/all-players/[id]/page.tsx' 'src/app/(dashboard)/banned-names/page.tsx' 'src/app/(dashboard)/chat/ChatArchive.tsx' 'src/app/(dashboard)/servers/[id]/page.tsx' src/components/BanLengthField.tsx src/components/BannedNameRuleModal.tsx --coverage.enabled '--coverage.include=src/app/(dashboard)/all-players/[id]/page.tsx' '--coverage.include=src/app/(dashboard)/banned-names/page.tsx' '--coverage.include=src/app/(dashboard)/chat/ChatArchive.tsx' '--coverage.include=src/app/(dashboard)/servers/[id]/page.tsx' --coverage.include=src/components/BanLengthField.tsx --coverage.include=src/components/BannedNameRuleModal.tsx --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-SRBH5Q --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T10.2/apps/web\n      Coverage enabled with v8\n\n\n Test Files  16 passed (16)\n      Tests  263 passed (263)\n   Start at  01:12:07\n   Duration  44.98s (tests 48%, environment 19%, import 12%, setup 11%, transform 8%, worker 2%)\n\n    Isolate  16 workers spawned · ~1.82s startup each (spawn + environment, per file)\n             at least ~7.90s faster with isolate: false — reuses workers across files instead of one per file\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest related --run src/ban-length.ts --coverage.enabled --coverage.include=src/ban-length.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-X4Zm23 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v4.1.11 /home/seregatipich/wt/T10.2/packages/shared-config\n      Coverage enabled with v8\n\n\n Test Files  3 passed (3)\n      Tests  45 passed (45)\n   Start at  01:12:55\n   Duration  1.62s (transform 92ms, setup 0ms, import 782ms, tests 70ms, environment 1ms)",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/T10.2/apps/api/node_modules/.bin/vitest related --run src/lib/ban-rules.ts src/lib/moderation-permission.ts src/routes/banned-ips.ts src/routes/banned-names.ts src/routes/moderation-bulk.ts --coverage.enabled --coverage.include=src/lib/ban-rules.ts --coverage.include=src/lib/moderation-permission.ts --coverage.include=src/routes/banned-ips.ts --coverage.include=src/routes/banned-names.ts --coverage.include=src/routes/moderation-bulk.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-MB60Ru --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd apps/web && /home/seregatipich/wt/T10.2/apps/web/node_modules/.bin/vitest related --run 'src/app/(dashboard)/all-players/[id]/page.tsx' 'src/app/(dashboard)/banned-names/BannedNameRuleRow.tsx' 'src/app/(dashboard)/banned-names/page.tsx' 'src/app/(dashboard)/chat/ChatArchive.tsx' 'src/app/(dashboard)/servers/[id]/page.tsx' src/components/BanLengthField.tsx src/components/BannedNameRuleModal.tsx src/lib/me-context.tsx --coverage.enabled '--coverage.include=src/app/(dashboard)/all-players/[id]/page.tsx' '--coverage.include=src/app/(dashboard)/banned-names/BannedNameRuleRow.tsx' '--coverage.include=src/app/(dashboard)/banned-names/page.tsx' '--coverage.include=src/app/(dashboard)/chat/ChatArchive.tsx' '--coverage.include=src/app/(dashboard)/servers/[id]/page.tsx' --coverage.include=src/components/BanLengthField.tsx --coverage.include=src/components/BannedNameRuleModal.tsx --coverage.include=src/lib/me-context.tsx --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-yFeovy --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest related --run src/ban-length.ts --coverage.enabled --coverage.include=src/ban-length.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-WtoyWu --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "…vers/[id]/page.tsx' src/components/BanLengthField.tsx src/components/BannedNameRuleModal.tsx src/lib/me-context.tsx --coverage.enabled '--coverage.include=src/app/(dashboard)/all-players/[id]/page.tsx' '--coverage.include=src/app/(dashboard)/banned-names/BannedNameRuleRow.tsx' '--coverage.include=src/app/(dashboard)/banned-names/page.tsx' '--coverage.include=src/app/(dashboard)/chat/ChatArchive.tsx' '--coverage.include=src/app/(dashboard)/servers/[id]/page.tsx' --coverage.include=src/components/BanLengthField.tsx --coverage.include=src/components/BannedNameRuleModal.tsx --coverage.include=src/lib/me-context.tsx --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-yFeovy --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T10.2/apps/web\n      Coverage enabled with v8\n\n\n Test Files  84 passed (84)\n      Tests  1148 passed (1148)\n   Start at  03:58:44\n   Duration  102.98s (tests 48%, environment 19%, import 13%, setup 11%, transform 5%, worker 3%)\n\n    Isolate  84 workers spawned · ~857ms startup each (spawn + environment, per file)\n             at least ~23.14s faster with isolate: false — reuses workers across files instead of one per file\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/vitest related --run src/ban-length.ts --coverage.enabled --coverage.include=src/ban-length.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-WtoyWu --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v4.1.11 /home/seregatipich/wt/T10.2/packages/shared-config\n      Coverage enabled with v8\n\n\n Test Files  3 passed (3)\n      Tests  45 passed (45)\n   Start at  04:00:28\n   Duration  763ms (transform 54ms, setup 0ms, import 417ms, tests 51ms, environment 1ms)",
               "details": {
                 "files": [
                   "apps/api/src/lib/ban-rules.ts",
@@ -8682,45 +8711,16 @@
                   "apps/api/src/routes/banned-names.ts",
                   "apps/api/src/routes/moderation-bulk.ts",
                   "apps/web/src/app/(dashboard)/all-players/[id]/page.tsx",
+                  "apps/web/src/app/(dashboard)/banned-names/BannedNameRuleRow.tsx",
                   "apps/web/src/app/(dashboard)/banned-names/page.tsx",
                   "apps/web/src/app/(dashboard)/chat/ChatArchive.tsx",
                   "apps/web/src/app/(dashboard)/servers/[id]/page.tsx",
                   "apps/web/src/components/BanLengthField.tsx",
                   "apps/web/src/components/BannedNameRuleModal.tsx",
+                  "apps/web/src/lib/me-context.tsx",
                   "packages/shared-config/src/ban-length.ts"
                 ],
-                "uncovered": [
-                  {
-                    "file": "apps/api/src/lib/ban-rules.ts",
-                    "lines": [69, 84],
-                    "branches": [65, 69, 84]
-                  },
-                  {
-                    "file": "apps/api/src/routes/banned-ips.ts",
-                    "lines": [179],
-                    "branches": [179, null]
-                  },
-                  {
-                    "file": "apps/api/src/routes/banned-names.ts",
-                    "lines": [244],
-                    "branches": [244, null]
-                  },
-                  {
-                    "file": "apps/api/src/routes/moderation-bulk.ts",
-                    "lines": [206],
-                    "branches": [206]
-                  },
-                  {
-                    "file": "apps/web/src/app/(dashboard)/all-players/[id]/page.tsx",
-                    "lines": [],
-                    "branches": [135]
-                  },
-                  {
-                    "file": "apps/web/src/components/BanLengthField.tsx",
-                    "lines": [],
-                    "branches": [165]
-                  }
-                ]
+                "uncovered": []
               }
             },
             {
@@ -8728,7 +8728,7 @@
               "name": "mutation",
               "status": "pass",
               "command": "(cd packages/shared-config && /home/seregatipich/wt/T10.2/packages/shared-config/node_modules/.bin/stryker run --mutate src/ban-length.ts:13-20 --reporters json,clear-text)",
-              "output": "… back to ban_length plus created_at when the row has no expires_at (covered 0)\n      ✘ resolveBanExpiry and isBanInForce treats null expires_at as permanent (covered 0)\n      ✘ resolveBanExpiry and isBanInForce treats numeric expires_at as permanent (covered 0)\n      ✘ resolveBanExpiry and isBanInForce treats unparseable expires_at as permanent (covered 0)\n      ✘ resolveBanExpiry and isBanInForce treats no ban_length at all as permanent (covered 0)\n      ✘ resolveBanExpiry and isBanInForce treats permanent ban_length as permanent (covered 0)\n      ✘ resolveBanExpiry and isBanInForce is in force strictly before the expiry and not at or after it (covered 0)\n      ✘ resolveBanExpiry and isBanInForce reads an expired 1d ban written before expires_at existed as not in force (covered 0)\n  test/index.test.ts\n    ✘ shared-config index re-exports re-exports every runtime export of every source module, as the same binding (covered 0)\n    ✘ shared-config index re-exports keeps the contract values other packages and the sidecar depend on (covered 0)\n\nRan NaN tests per mutant on average.\n----------|------------------|----------|-----------|------------|----------|----------|\n          | % Mutation score |          |           |            |          |          |\nFile      |  total | covered | # killed | # timeout | # survived | # no cov | # errors |\n----------|--------|---------|----------|-----------|------------|----------|----------|\nAll files |    n/a |     n/a |        0 |         0 |          0 |        0 |        0 |\n----------|--------|---------|----------|-----------|------------|----------|----------|\n\u001b[32m01:13:07 (2891027) INFO MutationTestReportHelper\u001b[39m Final mutation score of NaN is greater than or equal to break threshold 70\n\u001b[32m01:13:07 (2891027) INFO JsonReporter\u001b[39m Your report can be found at: file:///home/seregatipich/wt/T10.2/packages/shared-config/reports/mutation/mutation.json\n\u001b[32m01:13:07 (2891027) INFO MutationTestExecutor\u001b[39m Done in 7 seconds.",
+              "output": "…e treats numeric expires_at as permanent (covered 0)\n    ✘ resolveBanExpiry and isBanInForce treats unparseable expires_at as permanent (covered 0)\n    ✘ resolveBanExpiry and isBanInForce treats no ban_length at all as permanent (covered 0)\n    ✘ resolveBanExpiry and isBanInForce treats permanent ban_length as permanent (covered 0)\n    ✘ resolveBanExpiry and isBanInForce is in force strictly before the expiry and not at or after it (covered 0)\n    ✘ resolveBanExpiry and isBanInForce reads an expired 1d ban written before expires_at existed as not in force (covered 0)\n  test\n    ban-length-max.test.ts\n      ✘ MAX_TEMPORARY_BAN_DAYS is a year of days (covered 0)\n      ✘ MAX_TEMPORARY_BAN_DAYS matches the expiry of a one-year ban, the longest spelling that stays temporary (covered 0)\n    index.test.ts\n      ✘ shared-config index re-exports re-exports every runtime export of every source module, as the same binding (covered 0)\n      ✘ shared-config index re-exports keeps the contract values other packages and the sidecar depend on (covered 0)\n\nRan NaN tests per mutant on average.\n----------|------------------|----------|-----------|------------|----------|----------|\n          | % Mutation score |          |           |            |          |          |\nFile      |  total | covered | # killed | # timeout | # survived | # no cov | # errors |\n----------|--------|---------|----------|-----------|------------|----------|----------|\nAll files |    n/a |     n/a |        0 |         0 |          0 |        0 |        0 |\n----------|--------|---------|----------|-----------|------------|----------|----------|\n\u001b[32m04:00:36 (3686769) INFO JsonReporter\u001b[39m Your report can be found at: file:///home/seregatipich/wt/T10.2/packages/shared-config/reports/mutation/mutation.json\n\u001b[32m04:00:36 (3686769) INFO MutationTestReportHelper\u001b[39m Final mutation score of NaN is greater than or equal to break threshold 70\n\u001b[32m04:00:36 (3686769) INFO MutationTestExecutor\u001b[39m Done in 5 seconds.",
               "details": {
                 "mutate": [
                   {
@@ -8743,12 +8743,16 @@
               "id": 11,
               "name": "secrets",
               "status": "pass",
-              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3ad23839ef07dbfea9a9e9ee5d9a4424e976f106..1c0e83fccdeb58ec90b33a380340e0a0f960e22b",
-              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3ad23839ef07dbfea9a9e9ee5d9a4424e976f106..1c0e83fccdeb58ec90b33a380340e0a0f960e22b\n[exit 0]\n\u001b[90m1:13AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m6 commits scanned.\u001b[0m\n\u001b[90m1:13AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~61611 bytes (61.61 KB) in 771ms\u001b[0m\n\u001b[90m1:13AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3ad23839ef07dbfea9a9e9ee5d9a4424e976f106..1634163211ada501162225f9419d799a0a390b0e",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3ad23839ef07dbfea9a9e9ee5d9a4424e976f106..1634163211ada501162225f9419d799a0a390b0e\n[exit 0]\n\u001b[90m4:00AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m12 commits scanned.\u001b[0m\n\u001b[90m4:00AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~96305 bytes (96.31 KB) in 506ms\u001b[0m\n\u001b[90m4:00AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
             }
           ]
         },
-        "review": null,
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
@@ -8828,12 +8832,12 @@
         "files": 3
       },
       "sources": ["A-WRK-3"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 2,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "8371471fc",
+        "ci_run": "40811640633",
         "verify": {
           "taskId": "T07.1",
           "base": "3d94c406a65d87d7a9bbb1f708b0682e7d07507d",
@@ -12674,9 +12678,9 @@
       "id": "D-018",
       "severity": "medium",
       "where": "patches/postgres@3.4.9.patch (postgres.js reserve)",
-      "text": "a reserve() waiting for a pool connection hangs forever when the connection it waits for closes first: onclose hands the queued reserve to connect(c, initial) and a reserve initial is never resolved; reproduced with a max-1 pool (T06.4 escalated executor, 2026-10-29); writeVersion now reserves on the request path, so an exhausted pool plus a dying connection can hang a config save",
+      "text": "a reserve() waiting for a pool connection hangs forever when the connection it waits for closes first: onclose hands the queued reserve to connect(c, initial) and a reserve initial is never resolved; reproduced with a max-1 pool (T06.4 escalated executor, 2026-10-29); writeVersion now reserves on the request path, so an exhausted pool plus a dying connection can hang a config save — closed: fixed by T06.4 (patch: a queued reserve stays queued while it drives the reconnect), ci 40811640633 green on 6d984f55a",
       "date": "2026-10-29",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-019",
@@ -12690,15 +12694,23 @@
       "id": "D-020",
       "severity": "high",
       "where": "apps/workers/src/log-ingest/tail.ts",
-      "text": "container servers produced no log-derived events: the bridge follows docker logs --timestamps, every line starts with Docker's RFC 3339 timestamp, and parseLine is anchored at '['; a real privet line parses to null with the prefix and to LogSquadOnlineServices without it; privet has 0 match, player or combat events in the stand DB (verified 2026-10-29)",
+      "text": "container servers produced no log-derived events: the bridge follows docker logs --timestamps, every line starts with Docker's RFC 3339 timestamp, and parseLine is anchored at '['; a real privet line parses to null with the prefix and to LogSquadOnlineServices without it; privet has 0 match, player or combat events in the stand DB (verified 2026-10-29) — closed: fixed by T07.1, ci 40811640633 green on 6d984f55a; stand run: privet started, parser_error samples now begin with [ (9 of about 6 300 lines unparsed, engine lines without a category)",
       "date": "2026-10-29",
-      "status": "open"
+      "status": "closed"
     },
     {
       "id": "D-021",
       "severity": "low",
       "where": "apps/workers/test/scheduler/deps-persistence.integration.test.ts",
       "text": "'skips a due task during a depot update, records it, and runs it after the update' recorded an extra 'failed' run under the pre-push parallel load (push of 42496958b, 2026-10-29) and passes alone on that head and on origin/dev 3d94c406a, twice each; load-dependent flake of the #211 family",
+      "date": "2026-10-29",
+      "status": "open"
+    },
+    {
+      "id": "D-022",
+      "severity": "low",
+      "where": "apps/api/test/player-role-assign.test.ts",
+      "text": "assigned_by_name was null instead of 'Owner' in a gate 9 coverage run at load average about 33 (T10.2 executor, 2026-10-29); passes alone 17/17; load-dependent flake of the #211 family",
       "date": "2026-10-29",
       "status": "open"
     }
