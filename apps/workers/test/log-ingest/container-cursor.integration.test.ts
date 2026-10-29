@@ -38,7 +38,9 @@ const harness = vi.hoisted(() => ({
     send: (text: string) => void;
     end: () => void;
   }>,
-  /** `State.StartedAt` the fake `container_inspect` reports, per container name. */
+  /** `id` the fake `container_inspect` reports per container name; `null` is sent as no id at all. */
+  containerIds: new Map<string, string | null>(),
+  /** `State.StartedAt` the fake `container_inspect` reports per container name. */
   startedAt: new Map<string, string>(),
   /** Bridge error code a dial with `since` fails with, as a bridge build that refuses `since` does. */
   refuseSinceWith: undefined as string | undefined,
@@ -57,9 +59,13 @@ vi.mock('@squad/bridge-client', () => ({
     });
     return {
       close: vi.fn(async () => release()),
-      containerInspect: vi.fn(async ({ name }: { name: string }) => ({
-        started_at: harness.startedAt.get(name) ?? 'run-1',
-      })),
+      containerInspect: vi.fn(async ({ name }: { name: string }) => {
+        const id = harness.containerIds.get(name) ?? 'id-1';
+        return {
+          ...(id === null ? {} : { id }),
+          started_at: harness.startedAt.get(name) ?? 'start-1',
+        };
+      }),
       squadLogRetentionSweep: vi.fn().mockResolvedValue({
         retention_days: 10,
         cutoff: '2026-06-27T12:00:00Z',
@@ -215,6 +221,7 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
   beforeEach(() => {
     harness.follows.length = 0;
     harness.diagEmit.mockClear();
+    harness.containerIds.clear();
     harness.startedAt.clear();
     harness.refuseSinceWith = undefined;
     harness.failFollowWith = undefined;
@@ -316,11 +323,65 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
     await stopSession?.();
   }, 60_000);
 
-  it('ignores a cursor of an earlier run of the container: first-dial tail, no gap, cursor replaced', async () => {
+  it('keeps the cursor across a docker restart: same container id, new started_at', async () => {
     const serverId = await createServer();
     await deliverThreeLinesAndStop(serverId);
     harness.follows.length = 0;
-    harness.startedAt.set(`squad-${serverId}`, 'run-2');
+    harness.startedAt.set(`squad-${serverId}`, 'start-2');
+
+    await startSession();
+    const resumed = await nextFollow(serverId, 0);
+    await stopSession?.();
+
+    expect(resumed.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T3 });
+  }, 90_000);
+
+  it.each([
+    ['empty', ''],
+    ['missing', null],
+  ])(
+    'uses the stored cursor without an identity check when the bridge id is %s',
+    async (_case, id) => {
+      const serverId = await createServer();
+      await deliverThreeLinesAndStop(serverId);
+      harness.follows.length = 0;
+      harness.containerIds.set(`squad-${serverId}`, id);
+
+      await startSession();
+      const resumed = await nextFollow(serverId, 0);
+      resumed.send(stopLine(T4, '2026.10.29-10.00.04:400'));
+      await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(4), { timeout: 8000 });
+      await stopSession?.();
+
+      expect(resumed.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T3 });
+      const [stored] = await db
+        .select()
+        .from(containerLogCursors)
+        .where(eq(containerLogCursors.serverId, serverId));
+      expect(stored).toMatchObject({ lastLineAt: T4, containerId: '' });
+    },
+    90_000,
+  );
+
+  it('uses a stored cursor with an unknown id once the bridge reports an id', async () => {
+    const serverId = await createServer();
+    harness.containerIds.set(`squad-${serverId}`, null);
+    await deliverThreeLinesAndStop(serverId);
+    harness.follows.length = 0;
+    harness.containerIds.set(`squad-${serverId}`, 'id-1');
+
+    await startSession();
+    const resumed = await nextFollow(serverId, 0);
+    await stopSession?.();
+
+    expect(resumed.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T3 });
+  }, 90_000);
+
+  it('ignores the cursor of a recreated container: first-dial tail, no gap, cursor replaced', async () => {
+    const serverId = await createServer();
+    await deliverThreeLinesAndStop(serverId);
+    harness.follows.length = 0;
+    harness.containerIds.set(`squad-${serverId}`, 'id-2');
 
     await startSession();
     const resumed = await nextFollow(serverId, 0);
@@ -334,7 +395,7 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
       .select()
       .from(containerLogCursors)
       .where(eq(containerLogCursors.serverId, serverId));
-    expect(stored).toMatchObject({ lastLineAt: T4, containerStartedAt: 'run-2' });
+    expect(stored).toMatchObject({ lastLineAt: T4, containerId: 'id-2' });
   }, 90_000);
 
   it.each(['invalid_args', 'forbidden'])(
@@ -363,7 +424,7 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
     90_000,
   );
 
-  it('moves the stored cursor forward only, except for another run of the container', async () => {
+  it('moves the stored cursor forward only, except for another container', async () => {
     const serverId = await createServer();
     const stored = async () =>
       (
@@ -372,16 +433,16 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
           .from(containerLogCursors)
           .where(eq(containerLogCursors.serverId, serverId))
       )[0];
-    const save = (lastLineAt: string, containerStartedAt: string) =>
-      saveContainerCursor(db, { serverId, lastLineAt, containerStartedAt });
+    const save = (lastLineAt: string, containerId: string) =>
+      saveContainerCursor(db, { serverId, lastLineAt, containerId });
 
-    await save(T3, 'run-1');
-    await save(T1, 'run-1');
-    expect(await stored()).toMatchObject({ lastLineAt: T3, containerStartedAt: 'run-1' });
-    await save(T4, 'run-1');
+    await save(T3, 'id-1');
+    await save(T1, 'id-1');
+    expect(await stored()).toMatchObject({ lastLineAt: T3, containerId: 'id-1' });
+    await save(T4, 'id-1');
     expect(await stored()).toMatchObject({ lastLineAt: T4 });
-    await save(T1, 'run-2');
-    expect(await stored()).toMatchObject({ lastLineAt: T1, containerStartedAt: 'run-2' });
+    await save(T1, 'id-2');
+    expect(await stored()).toMatchObject({ lastLineAt: T1, containerId: 'id-2' });
   });
 
   it('keeps the tail alive when the cursor cannot be written, and stores it once it can', async () => {

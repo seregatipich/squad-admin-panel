@@ -1,5 +1,5 @@
 {
-  "id": "527287b2-7d61-4b17-a410-e2566cbc6adf",
+  "id": "d05d98de-56ca-469e-8d53-eea4e795bd1e",
   "prevId": "d79420c8-80aa-4f85-a9ef-a1200361c823",
   "version": "7",
   "dialect": "postgresql",
@@ -2613,8 +2613,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "container_started_at": {
-          "name": "container_started_at",
+        "container_id": {
+          "name": "container_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
