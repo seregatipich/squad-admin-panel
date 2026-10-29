@@ -4,8 +4,8 @@
 # and restore.sh) to BRIDGE_INPUTS_DIR (default /usr/local/lib/panel-host-bridge/deploy,
 # the bridge's PANEL_COMPOSE_DIR) at the same relative paths, root-owned. Only root
 # refreshes it, at install and deploy time, so an edit the deploy user makes to the
-# checkout between two syncs does not reach the bridge; the bridge itself does not check
-# owners yet (T08.3). PANEL_COMPOSE_FILE and PANEL_COMPOSE_ENV_FILES default as in
+# checkout between two syncs does not reach the bridge, and the bridge refuses a compose
+# dir that is not root-owned throughout (fsx.RequireRootOwnedTree). PANEL_COMPOSE_FILE and PANEL_COMPOSE_ENV_FILES default as in
 # install-host-bridge.sh. Every input is checked before anything is written; each file is
 # renamed into place, and files that are no longer inputs are removed afterwards, so a
 # failed run leaves the previous mirror. Run by install-host-bridge.sh, bootstrap.sh and
