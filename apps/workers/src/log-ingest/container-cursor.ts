@@ -9,11 +9,11 @@ import { padDockerTimestamp, tailContainerLogs } from './tail.js';
 const CURSOR_FLUSH_INTERVAL_MS = 5_000;
 
 /**
- * The cursor write each server's latest tail has in flight. A replacement tail (the manager aborts
- * a tail and dials its successor in one reconcile) awaits it before reading the cursor, so it
- * resumes from the last line the stopped tail handed over instead of an older stored one.
+ * The cursor writes in flight. A replacement tail (the manager aborts a tail and dials its
+ * successor in one reconcile) waits for them before it reads the cursor, so it resumes from the
+ * last line the stopped tail handed over instead of an older stored one. Writes never reject.
  */
-const pendingWrites = new Map<string, Promise<void>>();
+const pendingWrites = new Set<Promise<void>>();
 
 /** Bridge error codes of a bridge build that refuses `since`: the dial is retried without it. */
 const SINCE_REFUSED_CODES = new Set(['forbidden', 'invalid_args']);
@@ -101,10 +101,8 @@ export function tailContainerWithCursor(
         storedLineAt = undefined;
         log.warn({ err: err.message, serverId }, 'container log cursor write failed');
       })
-      .finally(() => {
-        if (pendingWrites.get(serverId) === write) pendingWrites.delete(serverId);
-      });
-    pendingWrites.set(serverId, write);
+      .finally(() => pendingWrites.delete(write));
+    pendingWrites.add(write);
     void track(write);
   };
   const flushTimer = setInterval(flush, flushIntervalMs ?? CURSOR_FLUSH_INTERVAL_MS);
@@ -125,7 +123,7 @@ export function tailContainerWithCursor(
       log.warn({ err: (err as Error).message, serverId }, 'container inspect failed; id unknown');
     }
     try {
-      await pendingWrites.get(serverId);
+      await Promise.all(pendingWrites);
       const [row] = await db
         .select()
         .from(containerLogCursors)
