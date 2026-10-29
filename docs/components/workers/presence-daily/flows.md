@@ -21,7 +21,7 @@ Earlier days are never rewritten by the tick; a session crossing midnight is spl
 
 ## Co-play full rebuild
 
-`recomputeCoplayForAllSessions` takes the earliest session start and latest end (or `now`) and recomputes `player_coplay` for every day in between in one transaction; 0 when there are no sessions. Emits `coplay.full_rebuild_ok` (`rows`) or logs and emits `coplay.full_rebuild_failed`; the worker then continues to its first tick.
+`recomputeCoplayForAllSessions` takes the earliest session start and latest end (or `now`) and recomputes `player_coplay` for every day in between in one transaction without the 540 s statement cap of the tick (merge joins stay off); 0 when there are no sessions. Emits `coplay.full_rebuild_ok` (`rows`) or logs and emits `coplay.full_rebuild_failed`; the worker then continues to its first tick.
 
 ## Overlap
 

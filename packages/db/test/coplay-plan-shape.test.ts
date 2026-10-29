@@ -35,6 +35,19 @@ beforeAll(async () => {
     INSERT INTO players (canonical_name, canonical_name_normalized)
     SELECT 'p' || n, 'p' || n FROM generate_series(1, ${NEW_DAY_PLAYERS}) AS n
   `;
+  // An auto-analyze between seeding and EXPLAIN would refresh the statistics the test relies on.
+  await sql`
+    DO $$
+    DECLARE rel regclass;
+    BEGIN
+      FOR rel IN
+        SELECT c.oid FROM pg_class c
+        WHERE c.relkind = 'r' AND c.relname ~ '^(player_sessions|player_coplay)(_|$)'
+      LOOP
+        EXECUTE format('ALTER TABLE %s SET (autovacuum_enabled = false)', rel);
+      END LOOP;
+    END $$
+  `;
   await seedDay(SEEDED_DAY, PLAYERS);
   await recomputeCoplayWindow(sql, { fromDay: SEEDED_DAY, toDay: SEEDED_DAY });
   await sql`ANALYZE player_sessions`;
@@ -63,5 +76,23 @@ describeIfDb('coplay rebuild plan shape', () => {
       /Merge (Anti |Semi |Left |Right |Full )?Join/.test(line),
     );
     expect(mergeJoins).toEqual([]);
+  });
+
+  // `recomputeCoplayWindow` and `explainCoplayWindow` share `pinCoplayPlan`, so the plan asserted
+  // above is the plan the rebuild runs; the timeout pin is asserted on the rebuild itself below.
+  it('cancels a rebuild that exceeds the statement timeout', async () => {
+    const error = await recomputeCoplayWindow(sql, {
+      fromDay: SEEDED_DAY,
+      toDay: SEEDED_DAY,
+      statementTimeout: '1ms',
+    }).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ code: '57014' });
+  });
+
+  it('completes under the default statement timeout', async () => {
+    const written = await recomputeCoplayWindow(sql, { fromDay: SEEDED_DAY, toDay: SEEDED_DAY });
+
+    expect(written).toBeGreaterThan(0);
   });
 });
