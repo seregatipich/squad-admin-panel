@@ -1224,8 +1224,9 @@ type composeTarget struct {
 // rather than running `docker compose` against an unexpected file.
 //
 // The directory then goes through ComposeTreeCheck, or defaultComposeTreeCheck
-// (fsx.RequireRootOwnedTree) when that is nil: it and its ancestors and everything below it must be owned
-// by root, not group- or world-writable and free of symlinks. The bridge runs
+// (fsx.RequireRootOwnedTree) when that is nil: it, its ancestors and
+// everything below it must be owned by root, not group- or world-writable
+// and free of symlinks. The bridge runs
 // as root and executes restore.sh and the compose files (with whatever they
 // `extends`) from this tree, so a file an unprivileged user can change would
 // be a privilege escalation (finding A-BR-2). A failing check is ErrForbidden
