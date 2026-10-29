@@ -1,6 +1,6 @@
 # `bridge` — host daemon
 
-The only privileged component: a Go binary listening on `/run/panel-host-bridge/bridge.sock` (systemd socket-activated, `0660 root:panel`) and the sole holder of the Docker socket. Containers reach it through the bind-mounted socket via [`bridge-client`](../bridge-client/README.md); the API decorates Fastify with `app.bridge` (singleton) and `app.makeBridgeClient()` (dedicated connection per WebSocket).
+The only privileged component: a Go binary listening on `/run/panel-host-bridge/bridge.sock` and one socket per worker role (systemd socket-activated, `0660 root:panel`; see [Sockets and roles](#sockets-and-roles)) and the sole holder of the Docker socket. Containers reach it through the bind-mounted socket via [`bridge-client`](../bridge-client/README.md); the API decorates Fastify with `app.bridge` (singleton) and `app.makeBridgeClient()` (dedicated connection per WebSocket).
 
 Does: compose `docker run` from structured params (never raw flags), read/write files under hard-allowlisted roots, manage `ufw` rules, run `depot_update`, restic backup/restore, disk usage and log retention, expose host metrics. Does not: run `apt`/`systemctl`/`steamcmd` itself (host apt installs happen once via [`infrastructure/operations/install-host-bridge.sh`](../../../infrastructure/operations/install-host-bridge.sh); see [decisions](../../architecture/decisions.md#one-docker-container-per-squad-server)), mediate per-user auth (`panel` group membership is a coarse capability; authorisation lives in the API), or parse Squad logs / talk RCON (worker concerns).
 
@@ -9,9 +9,9 @@ The RPC reference (wire format, error codes, every method, allowlists, diag even
 ## Code
 
 - Entrypoint [`apps/bridge/cmd/panel-host-bridge/main.go`](../../../apps/bridge/cmd/panel-host-bridge/main.go); handlers and dispatch in `apps/bridge/internal/handlers/`; validators in `apps/bridge/internal/validate/`; fake runner for tests `internal/runner/runnertest`.
-- systemd unit [`panel-host-bridge.service`](../../../apps/bridge/deploy/panel-host-bridge.service) and socket unit; build `apps/bridge/Makefile` (CGO disabled, stripped).
+- systemd unit [`panel-host-bridge.service`](../../../apps/bridge/deploy/panel-host-bridge.service), the api socket unit and the worker socket template [`panel-host-bridge@.socket`](../../../apps/bridge/deploy/panel-host-bridge@.socket); build `apps/bridge/Makefile` (CGO disabled, stripped).
 - Dependencies: `github.com/coreos/go-systemd/v22` (socket activation), `golang.org/x/sys` (`SO_PEERCRED`); on the host Docker Engine (called via `os/exec`) and `ufw`.
-- Callers: `api` (everything privileged), `worker-rcon` (`container_inspect`), `worker-log-ingest` (`container_logs_follow`), `worker-metrics-sampler`. Method names are shared with [`shared-config`](../shared-config/README.md).
+- Callers: `api` (everything privileged), `worker-log-ingest`, `worker-config-sync`, `worker-metrics-sampler`, `worker-scheduler`, each limited to its role ([Sockets and roles](#sockets-and-roles)). Method names are shared with [`shared-config`](../shared-config/README.md).
 
 ## Configuration
 
@@ -23,7 +23,23 @@ Allowlists are compiled in; the few env vars the daemon reads (`PANEL_BRIDGE_SOC
 
 ### systemd unit
 
-[`panel-host-bridge.service`](../../../apps/bridge/deploy/panel-host-bridge.service): `Type=notify`; `ProtectHome=yes` in the unit (the installer drop-in sets `ProtectHome=no` when `DATA_DIR` is under `/home`, as on the stand; harmless docker-CLI warnings about `/root/.docker/config.json` are expected); `ReadWritePaths=` only `/var/lib/squad-panel`, `/run`, `/var/log/panel-host-bridge`. `CapabilityBoundingSet=CAP_NET_ADMIN CAP_CHOWN CAP_FOWNER`: `CAP_NET_ADMIN` for `ufw`; `CAP_CHOWN`+`CAP_FOWNER` so `container_run_rnsquadjs` can hand the sidecar tree to uid 1001 / `root:panel` and re-assert modes on inodes it does not own ([tree](api.md#rnsquadjs-sidecar-config-tree)). The installer drop-in adds `CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE` (drop-ins only add). At startup the bridge logs an error naming any missing required capability from its `CapBnd`, so an older unit shows up in `journalctl -u panel-host-bridge` instead of as `chown sidecar dir "sock": operation not permitted`. **After changing the unit, re-run `infrastructure/operations/install-host-bridge.sh`** (reinstalls unit, reloads systemd, restarts when binary/unit/drop-in changed; the sandbox applies only at process start). Socket unit [`panel-host-bridge.socket`](../../../apps/bridge/deploy/panel-host-bridge.socket): `SocketMode=0660`, `SocketGroup=panel`. Target `systemd-analyze security` score is below 3.0 (offline score 2.7 OK).
+[`panel-host-bridge.service`](../../../apps/bridge/deploy/panel-host-bridge.service): `Type=notify`; `ProtectHome=yes` in the unit (the installer drop-in sets `ProtectHome=no` when `DATA_DIR` is under `/home`, as on the stand; harmless docker-CLI warnings about `/root/.docker/config.json` are expected); `ReadWritePaths=` only `/var/lib/squad-panel`, `/run`, `/var/log/panel-host-bridge`. `CapabilityBoundingSet=CAP_NET_ADMIN CAP_CHOWN CAP_FOWNER`: `CAP_NET_ADMIN` for `ufw`; `CAP_CHOWN`+`CAP_FOWNER` so `container_run_rnsquadjs` can hand the sidecar tree to uid 1001 / `root:panel` and re-assert modes on inodes it does not own ([tree](api.md#rnsquadjs-sidecar-config-tree)). The installer drop-in adds `CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE` (drop-ins only add). At startup the bridge logs an error naming any missing required capability from its `CapBnd`, so an older unit shows up in `journalctl -u panel-host-bridge` instead of as `chown sidecar dir "sock": operation not permitted`. **After changing the unit, re-run `infrastructure/operations/install-host-bridge.sh`** (reinstalls unit, reloads systemd, restarts when binary/unit/drop-in changed; the sandbox applies only at process start). Socket units [`panel-host-bridge.socket`](../../../apps/bridge/deploy/panel-host-bridge.socket) and [`panel-host-bridge@.socket`](../../../apps/bridge/deploy/panel-host-bridge@.socket): `SocketMode=0660`, `SocketGroup=panel`; the service lists all five sockets in `Sockets=` and `After=`. Target `systemd-analyze security` score is below 3.0 (offline score 2.7 OK).
+
+### Sockets and roles
+
+The bridge serves five sockets, one per consumer role, and answers on each only the methods of its role. The role is the socket's systemd `FileDescriptorName`, read with `activation.ListenersWithNames()` (`pickListeners` in `main.go`): never something the caller sends, and never the peer uid (every worker runs as uid 1000). A known method outside the role answers `forbidden` (`method <m> is not available on the <role> socket`) before any handler runs (`handlers.Authorize`, `internal/handlers/roles.go`) and leaves an [`rpc_denied`](#request-audit-log) record; an unknown method keeps its `invalid_args`. `SO_PEERCRED` and the `panel` group check still run first on every connection. The bridge refuses to start (logs `listen` and exits 1) when systemd hands it a socket whose name is not a role, so a misnamed unit cannot serve a guessed method set. Without socket activation (development) it listens on `PANEL_BRIDGE_SOCK` as the `api` role.
+
+| Role | Socket unit | Path | Methods |
+|---|---|---|---|
+| `api` | `panel-host-bridge.socket` (`FileDescriptorName=api`) | `/run/panel-host-bridge/bridge.sock` | every method except `container_start`, `container_stats_batch`, `squad_log_retention_sweep` |
+| `log-ingest` | `panel-host-bridge@log-ingest.socket` | `/run/panel-host-bridge/log-ingest/bridge.sock` | `ping`, `container_inspect`, `container_logs_follow`, `squad_log_retention_sweep` |
+| `config-sync` | `panel-host-bridge@config-sync.socket` | `/run/panel-host-bridge/config-sync/bridge.sock` | `ping`, `file_read`, `file_atomic_write` |
+| `metrics-sampler` | `panel-host-bridge@metrics-sampler.socket` | `/run/panel-host-bridge/metrics-sampler/bridge.sock` | `ping`, `container_stats_batch`, `host_metrics` |
+| `scheduler` | `panel-host-bridge@scheduler.socket` | `/run/panel-host-bridge/scheduler/bridge.sock` | `ping`, `container_inspect`, `container_stop`, `container_start` |
+
+Each worker socket sits alone in its own `root:panel 0750` directory (tmpfiles snippet), so a worker can bind-mount just that directory at `/run/panel-host-bridge` and keep `BRIDGE_SOCKET=/run/panel-host-bridge/bridge.sock`. Until the compose files do that, every container still mounts the whole directory and connects to `bridge.sock`, the `api` socket. The grant table is `methodRoles` in Go and the `roles` of `BRIDGE_METHOD_POLICY` in [`bridge-methods.ts`](../../../packages/shared-config/src/bridge-methods.ts); `packages/shared-config/test/bridge-roles-parity.test.ts` fails when they differ, and `cmd/panel-host-bridge/roles_test.go::TestDeploy_OneSocketPerRole` fails when the units, the tmpfiles snippet or the install and uninstall scripts name other roles. `install-host-bridge.sh` installs the template and runs `systemctl enable --now panel-host-bridge@<role>.socket` for every worker role before it decides on the restart; `uninstall.sh` stops, disables and removes them.
+
+The binary and the units go together: a bridge from before the roles takes only the first socket systemd passes (possibly a worker one), and this bridge refuses to start under the old `panel-host-bridge.socket`, whose descriptor is named after the unit instead of `api`. Install and roll back with `install-host-bridge.sh` of the same revision, never the binary alone.
 
 ### Filesystem layout
 
@@ -59,10 +75,10 @@ sudo systemctl restart panel-host-bridge.service
 
 ## Request audit log
 
-Every RPC that changes host state writes two INFO records with `"msg":"rpc"` to the journal (`apps/bridge/internal/handlers/audit.go`, called from `serveConn`, where the SO_PEERCRED identity is known): `"phase":"start"` before the handler runs, so a crash or kill mid-call still leaves a trace, and `"phase":"done"` with the `outcome` and `duration_ms`. Read-only methods and unknown methods are not logged. Example (`directory_delete`, formatted):
+Every RPC that changes host state writes two INFO records with `"msg":"rpc"` to the journal (`apps/bridge/internal/handlers/audit.go`, called from `serveRoleConn`, where the SO_PEERCRED identity and the socket's role are known): `"phase":"start"` before the handler runs, so a crash or kill mid-call still leaves a trace, and `"phase":"done"` with the `outcome` and `duration_ms`. Read-only methods and unknown methods are not logged. Example (`directory_delete`, formatted):
 
 ```json
-{"time":"2026-10-20T12:00:01Z","level":"INFO","msg":"rpc","phase":"done","outcome":"ok","duration_ms":4,"request_id":"c0ffee","method":"directory_delete","class":"destructive","peer_uid":1000,"peer_pid":4242,"peer_user":"operator","target":"/var/lib/squad-panel/configs/019dbaa5-1234-7abc-8def-0123456789ab"}
+{"time":"2026-10-20T12:00:01Z","level":"INFO","msg":"rpc","phase":"done","outcome":"ok","duration_ms":4,"request_id":"c0ffee","method":"directory_delete","class":"destructive","role":"api","peer_uid":1000,"peer_pid":4242,"peer_user":"operator","target":"/var/lib/squad-panel/configs/019dbaa5-1234-7abc-8def-0123456789ab"}
 ```
 
 | Field | Meaning |
@@ -70,6 +86,7 @@ Every RPC that changes host state writes two INFO records with `"msg":"rpc"` to 
 | `phase` | `start` or `done` (`done` only carries `outcome` and `duration_ms`) |
 | `outcome` | `ok`, or the RPC error code: `forbidden`, `invalid_args`, `not_found`, `runtime_error`, `timeout`, `internal`. A `done` record that never appears means the daemon died mid-call |
 | `class` | `destructive` or `mutating` |
+| `role` | The role of the socket the call arrived on ([Sockets and roles](#sockets-and-roles)) |
 | `peer_uid`, `peer_pid`, `peer_user` | The caller, from `SO_PEERCRED`. Map the pid to a container with `cat /proc/<pid>/cgroup` while it is alive |
 | `request_id` | Ties the two records (and the client's own log) together |
 | `target` | What the call acts on; never content (see below) |
@@ -93,11 +110,18 @@ Classification (the list is enforced by `audit_test.go`, which fails when a meth
 
 A target has control characters replaced by `?` and is cut at 200 characters. A request is logged even when the bridge then rejects it (`"outcome":"forbidden"`), which shows attempts outside the allowlists. A new RPC method must be added to `methodClasses` in `audit.go` (see the [allowlist invariant](../../development/conventions.md#bridge-method-allowlist-invariant)).
 
+A call refused because its method is outside the socket's role never reaches the handler and is not written as `rpc`; instead it leaves one WARN record with `"msg":"rpc_denied"` and `request_id`, `method`, `role`, `peer_uid`, `peer_pid`, `peer_user`, for every method, read-only ones included, so a container probing for methods outside its role shows up:
+
+```json
+{"time":"2026-10-29T12:00:01Z","level":"WARN","msg":"rpc_denied","request_id":"c0ffee","method":"backup_restore","role":"metrics-sampler","peer_uid":1000,"peer_pid":4242,"peer_user":"panel"}
+```
+
 Read it:
 
 ```bash
 sudo journalctl -u panel-host-bridge -o cat | jq -c 'select(.msg=="rpc")'
 sudo journalctl -u panel-host-bridge -o cat --since "2026-10-19 00:00" | jq -c 'select(.msg=="rpc" and .class=="destructive")'
+sudo journalctl -u panel-host-bridge -o cat | jq -c 'select(.msg=="rpc_denied")'
 ```
 
 ## Flows
@@ -110,6 +134,6 @@ sudo journalctl -u panel-host-bridge -o cat --since "2026-10-19 00:00" | jq -c '
 
 ## Testing
 
-Go unit tests: `cd apps/bridge && go vet ./... && go test -race -count=1 ./...` (Linux only; also `gofmt -l -s .` must print nothing and CI runs `govulncheck ./...`). They cover validators, wire framing, the request audit log (`handlers/audit_test.go`, `serveconn_test.go`), peer-cred rejection, error mapping, cancel frames / shutdown drain / request limit (`cmd/panel-host-bridge/resilience_test.go`), `directory_delete` and `panel_disk_usage` with stubbed `du`/`statfs`/`docker`. Filesystem-touching tests never use the real `/var/lib/squad-panel`: they point the unexported `panelDirRoots` at `t.TempDir()` via `useTempPanelDirRoots`, and `TestPanelDirRoots_ProductionDefaultsAreTheAllowlistedRoots` pins the production roots.
+Go unit tests: `cd apps/bridge && go vet ./... && go test -race -count=1 ./...` (Linux only; also `gofmt -l -s .` must print nothing and CI runs `govulncheck ./...`). They cover validators, wire framing, the request audit log (`handlers/audit_test.go`, `serveconn_test.go`), the role check and role sockets (`handlers/roles_test.go`, `cmd/panel-host-bridge/roles_test.go`, which also starts the test binary with real socket-activation descriptors), peer-cred rejection, error mapping, cancel frames / shutdown drain / request limit (`cmd/panel-host-bridge/resilience_test.go`), `directory_delete` and `panel_disk_usage` with stubbed `du`/`statfs`/`docker`. Filesystem-touching tests never use the real `/var/lib/squad-panel`: they point the unexported `panelDirRoots` at `t.TempDir()` via `useTempPanelDirRoots`, and `TestPanelDirRoots_ProductionDefaultsAreTheAllowlistedRoots` pins the production roots.
 
 API-side tests inline a fake bridge per file (`apps/api/test/install-ws.test.ts`, `server-logs.test.ts`, `bridge-heartbeat.test.ts`). The live-socket e2e [`bridge-rpc.e2e.test.ts`](../../../apps/api/test/e2e/bridge-rpc.e2e.test.ts) (`pnpm --filter @squad/api test:e2e`, needs a live bridge, Docker and `PANEL_TEST_URL`/`PANEL_TEST_COOKIE`) covers success and forbidden paths per method. Operator smoke after install: `sg panel -c 'bash infrastructure/operations/verify-bridge.sh'`. Not automated: a real `depot_update` (needs Steam egress and ~25 min; CI stubs the image) and `host_agent_restart` (would kill the test connection). See [testing.md](../../development/testing.md).

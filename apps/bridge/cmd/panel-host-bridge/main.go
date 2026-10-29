@@ -43,15 +43,18 @@ func main() {
 	slog.SetDefault(log)
 	handlers.Version = Version
 
-	listener, err := pickListener()
+	listeners, err := pickListeners()
 	if err != nil {
 		log.Error("listen", "err", err)
 		os.Exit(1)
 	}
-	log.Info("panel-host-bridge listening",
-		"version", Version,
-		"addr", listener.Addr().String(),
-	)
+	for _, listener := range listeners {
+		log.Info("panel-host-bridge listening",
+			"version", Version,
+			"role", string(listener.role),
+			"addr", listener.Addr().String(),
+		)
+	}
 
 	if missing, err := capabilityDrift(); err != nil {
 		log.Warn("cannot verify capabilities", "err", err)
@@ -97,12 +100,14 @@ func main() {
 		// connection has drained, so the unit reports "deactivating" while it
 		// waits instead of looking healthy.
 		_, _ = daemon.SdNotify(false, daemon.SdNotifyStopping)
-		_ = listener.Close()
+		for _, listener := range listeners {
+			_ = listener.Close()
+		}
 		close(drain)
 		time.AfterFunc(shutdownDrainTimeout, hardStop)
 	}()
 
-	serve(listener, log, disp, drain, hardCtx, shutdownHardStopGrace)
+	serveRoles(listeners, log, disp, drain, hardCtx, shutdownHardStopGrace)
 }
 
 // shutdownDrainTimeout bounds how long in-flight requests may keep running
@@ -113,35 +118,54 @@ const shutdownDrainTimeout = 20 * time.Second
 // for handlers that do not return promptly on cancellation.
 const shutdownHardStopGrace = 5 * time.Second
 
-// serve accepts connections on listener until it is closed and serves each
-// one with serveConn(hardCtx, drain, ...). It then waits for the connections
-// to finish: without limit until hardCtx is cancelled, and for at most
-// hardStopGrace after that, so a handler that ignores cancellation cannot
-// keep the process alive. Goroutines still running when it returns die with
-// the process.
+// roleListener is a listening socket and the consumer role it serves.
+type roleListener struct {
+	net.Listener
+	role handlers.Role
+}
+
+// serve serves listener as the api socket; see serveRoles.
 func serve(listener net.Listener, log *slog.Logger, disp *handlers.Dispatcher, drain <-chan struct{}, hardCtx context.Context, hardStopGrace time.Duration) {
-	var conns sync.WaitGroup
-	for {
-		conn, err := listener.Accept()
-		if err != nil {
-			if errors.Is(err, net.ErrClosed) {
-				break
-			}
-			log.Warn("accept", "err", err)
-			continue
-		}
-		unix, ok := conn.(*net.UnixConn)
-		if !ok {
-			log.Warn("unexpected conn type", "type", fmt.Sprintf("%T", conn))
-			_ = conn.Close()
-			continue
-		}
-		conns.Add(1)
+	serveRoles([]roleListener{{Listener: listener, role: handlers.RoleAPI}}, log, disp, drain, hardCtx, hardStopGrace)
+}
+
+// serveRoles accepts connections on every listener until all of them are
+// closed and serves each connection with serveRoleConn(hardCtx, drain, ...)
+// for the role of the listener it arrived on. It then waits for the
+// connections to finish: without limit until hardCtx is cancelled, and for at
+// most hardStopGrace after that, so a handler that ignores cancellation
+// cannot keep the process alive. Goroutines still running when it returns die
+// with the process.
+func serveRoles(listeners []roleListener, log *slog.Logger, disp *handlers.Dispatcher, drain <-chan struct{}, hardCtx context.Context, hardStopGrace time.Duration) {
+	var conns, accepting sync.WaitGroup
+	for _, listener := range listeners {
+		accepting.Add(1)
 		go func() {
-			defer conns.Done()
-			serveConn(hardCtx, drain, log, unix, disp)
+			defer accepting.Done()
+			for {
+				conn, err := listener.Accept()
+				if err != nil {
+					if errors.Is(err, net.ErrClosed) {
+						return
+					}
+					log.Warn("accept", "err", err, "role", string(listener.role))
+					continue
+				}
+				unix, ok := conn.(*net.UnixConn)
+				if !ok {
+					log.Warn("unexpected conn type", "type", fmt.Sprintf("%T", conn))
+					_ = conn.Close()
+					continue
+				}
+				conns.Add(1)
+				go func() {
+					defer conns.Done()
+					serveRoleConn(hardCtx, drain, log, unix, disp, listener.role)
+				}()
+			}
 		}()
 	}
+	accepting.Wait()
 
 	finished := make(chan struct{})
 	go func() {
@@ -160,13 +184,33 @@ func serve(listener net.Listener, log *slog.Logger, disp *handlers.Dispatcher, d
 	}
 }
 
-func pickListener() (net.Listener, error) {
-	listeners, err := activation.Listeners()
+// listenersWithNames returns the sockets systemd passed, keyed by their
+// FileDescriptorName. A variable so tests can hand pickListeners named
+// sockets without systemd.
+var listenersWithNames = activation.ListenersWithNames
+
+// pickListeners returns the sockets systemd passed, each tagged with the role
+// its FileDescriptorName names, or, without socket activation, the
+// development fallback socket as the only listener, with role api. It fails
+// when systemd passes a socket whose name is not a role, so a misnamed unit
+// stops the bridge instead of serving with a guessed set of methods.
+func pickListeners() ([]roleListener, error) {
+	named, err := listenersWithNames()
 	if err != nil {
 		return nil, fmt.Errorf("systemd activation: %w", err)
 	}
-	if len(listeners) >= 1 {
-		return listeners[0], nil
+	if len(named) > 0 {
+		var tagged []roleListener
+		for name, listeners := range named {
+			role, ok := handlers.ParseRole(name)
+			if !ok {
+				return nil, fmt.Errorf("systemd passed socket %q, which names no bridge role (known: %v)", name, handlers.Roles())
+			}
+			for _, listener := range listeners {
+				tagged = append(tagged, roleListener{Listener: listener, role: role})
+			}
+		}
+		return tagged, nil
 	}
 	// Fallback for local development, when no .socket unit handed us a
 	// listener. Production always runs socket-activated.
@@ -195,7 +239,7 @@ func pickListener() (net.Listener, error) {
 			_ = os.Chown(sock, -1, gid)
 		}
 	}
-	return l, nil
+	return []roleListener{{Listener: l, role: handlers.RoleAPI}}, nil
 }
 
 // removeStaleSocket clears a socket file left behind by a previous bridge
@@ -281,8 +325,16 @@ func readRequestFrame(conn net.Conn, reader *bufio.Reader, draining *atomic.Bool
 	return payload, err
 }
 
-// serveConn authenticates one client connection via SO_PEERCRED and then
+// serveConn serves conn as a connection of the api socket; see serveRoleConn.
+func serveConn(ctx context.Context, drain <-chan struct{}, log *slog.Logger, conn *net.UnixConn, disp *handlers.Dispatcher) {
+	serveRoleConn(ctx, drain, log, conn, disp, handlers.RoleAPI)
+}
+
+// serveRoleConn authenticates one client connection via SO_PEERCRED and then
 // dispatches its requests until the client disconnects or ctx is cancelled.
+// role is the role of the socket the connection arrived on: a request for a
+// method outside it is answered forbidden without reaching a handler (see
+// handlers.Authorize).
 // A panic while serving one connection is recovered and logged so it cannot
 // take down the root daemon and every other in-flight operation with it.
 //
@@ -292,7 +344,7 @@ func readRequestFrame(conn net.Conn, reader *bufio.Reader, draining *atomic.Bool
 // on their own), and the other in-flight requests run to completion (or
 // until ctx is cancelled) and still get their responses before the
 // connection closes. A nil drain never fires.
-func serveConn(ctx context.Context, drain <-chan struct{}, log *slog.Logger, conn *net.UnixConn, disp *handlers.Dispatcher) {
+func serveRoleConn(ctx context.Context, drain <-chan struct{}, log *slog.Logger, conn *net.UnixConn, disp *handlers.Dispatcher, role handlers.Role) {
 	defer conn.Close()
 	defer func() {
 		if r := recover(); r != nil {
@@ -457,6 +509,10 @@ func serveConn(ctx context.Context, drain <-chan struct{}, log *slog.Logger, con
 			writeResp(rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError, "bridge is shutting down"))
 			continue
 		}
+		if denied, ok := handlers.Authorize(log, peer, role, &req); !ok {
+			writeResp(denied)
+			continue
+		}
 		reqCtx, finish, ok := requests.start(connCtx, &req)
 		if !ok {
 			writeResp(rpc.NewErrorResponse(req.ID, rpc.CodeRuntimeError,
@@ -476,7 +532,7 @@ func serveConn(ctx context.Context, drain <-chan struct{}, log *slog.Logger, con
 			// this response must not be refused as busy.
 			resp := func() rpc.Response {
 				defer finish()
-				return handlers.Audited(log, peer, &req, func() rpc.Response {
+				return handlers.Audited(log, peer, role, &req, func() rpc.Response {
 					return disp.Handle(reqCtx, &req, writeStream)
 				})
 			}()

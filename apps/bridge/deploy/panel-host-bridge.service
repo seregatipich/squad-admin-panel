@@ -2,7 +2,7 @@
 Description=panel-host-bridge privileged daemon (squad-admin-panel)
 Documentation=https://github.com/seregatipich/squad-admin-panel
 Requires=panel-host-bridge.socket
-After=panel-host-bridge.socket network.target docker.service
+After=panel-host-bridge.socket panel-host-bridge@log-ingest.socket panel-host-bridge@config-sync.socket panel-host-bridge@metrics-sampler.socket panel-host-bridge@scheduler.socket network.target docker.service
 # Crash-loop guard: give up after 5 failed starts within 120 s. These are
 # [Unit] keys; under [Service] systemd ignores them and falls back to 10 s.
 StartLimitIntervalSec=120
@@ -10,6 +10,10 @@ StartLimitBurst=5
 
 [Service]
 Type=notify
+# The api socket and one socket per worker role. Listing them replaces the
+# default of passing only panel-host-bridge.socket; the bridge refuses to
+# start when it is handed a socket whose FileDescriptorName is not a role.
+Sockets=panel-host-bridge.socket panel-host-bridge@log-ingest.socket panel-host-bridge@config-sync.socket panel-host-bridge@metrics-sampler.socket panel-host-bridge@scheduler.socket
 ExecStart=/usr/local/bin/panel-host-bridge
 User=root
 Restart=on-failure

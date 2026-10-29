@@ -21,12 +21,17 @@ if [[ "$(id -u)" -ne 0 ]]; then
   die "Run as root (sudo ./infrastructure/operations/uninstall.sh)."
 fi
 
-if confirm "Stop + remove panel-host-bridge.service + .socket + binary + drop-in?"; then
+if confirm "Stop + remove panel-host-bridge.service + sockets + binary + drop-in?"; then
   systemctl stop panel-host-bridge.service 2>/dev/null || true
   systemctl stop panel-host-bridge.socket 2>/dev/null || true
   systemctl disable panel-host-bridge.socket 2>/dev/null || true
+  for role in log-ingest config-sync metrics-sampler scheduler; do
+    systemctl stop "panel-host-bridge@${role}.socket" 2>/dev/null || true
+    systemctl disable "panel-host-bridge@${role}.socket" 2>/dev/null || true
+  done
   rm -f /etc/systemd/system/panel-host-bridge.service
   rm -f /etc/systemd/system/panel-host-bridge.socket
+  rm -f /etc/systemd/system/panel-host-bridge@.socket
   rm -rf /etc/systemd/system/panel-host-bridge.service.d
   rm -f /etc/tmpfiles.d/panel-host-bridge.conf
   rm -rf /run/panel-host-bridge

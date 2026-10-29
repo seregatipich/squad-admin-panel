@@ -24,7 +24,7 @@ func auditRecords(t *testing.T, req rpc.Request, resp rpc.Response) (records []m
 	t.Helper()
 	var buf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&buf, nil))
-	got := Audited(log, testPeer, &req, func() rpc.Response { return resp })
+	got := Audited(log, testPeer, "scheduler", &req, func() rpc.Response { return resp })
 	if got.OK != resp.OK {
 		t.Fatalf("Audited changed the response: %+v", got)
 	}
@@ -97,7 +97,7 @@ func TestAudited_LogsEveryStateChangingMethodOnceAtStartAndOnceAtEnd(t *testing.
 			for _, rec := range records {
 				want := map[string]any{
 					"level": "INFO", "msg": "rpc", "request_id": "req-1", "method": tc.method,
-					"class": string(tc.class), "peer_uid": float64(1000), "peer_pid": float64(4242),
+					"class": string(tc.class), "role": "scheduler", "peer_uid": float64(1000), "peer_pid": float64(4242),
 					"peer_user": "operator", "target": tc.target,
 				}
 				for key, value := range want {
@@ -146,7 +146,7 @@ func TestAudited_StartIsLoggedBeforeTheHandlerRuns(t *testing.T) {
 	var buf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&buf, nil))
 	req := request(t, "directory_delete", map[string]any{"path": dirPath})
-	Audited(log, testPeer, &req, func() rpc.Response {
+	Audited(log, testPeer, RoleAPI, &req, func() rpc.Response {
 		if !strings.Contains(buf.String(), `"phase":"start"`) {
 			t.Error("the start record must be written before the handler runs")
 		}
