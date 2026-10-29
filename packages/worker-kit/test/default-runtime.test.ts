@@ -101,6 +101,7 @@ describe('startWorker default runtime', () => {
             statement_timeout: '600000',
             lock_timeout: '60000',
             idle_in_transaction_session_timeout: '600000',
+            client_connection_check_interval: '10000',
           },
         },
       },
