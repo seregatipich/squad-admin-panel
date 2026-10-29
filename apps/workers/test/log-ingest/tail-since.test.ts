@@ -74,4 +74,42 @@ describe('container tail resume cursor', () => {
     ]);
     expect(lines.map(([line]) => line)).toEqual([SQUAD_LINE, 'first', 'second']);
   });
+
+  it('drops lines older than the cursor and reports no gap when the bridge ignored since', async () => {
+    const { lines, gaps } = await run(
+      '2026-10-29T10:00:00.5Z old one\n2026-10-29T10:00:00.9Z old two\n2026-10-29T10:00:03Z fresh\n',
+      '2026-10-29T10:00:01.1Z',
+    );
+    expect(gaps).toEqual([]);
+    expect(lines).toEqual([['fresh', '2026-10-29T10:00:03Z']]);
+  });
+
+  it('skips the cursor line after older lines without a gap', async () => {
+    const { lines, gaps } = await run(
+      '2026-10-29T10:00:00.5Z old\n2026-10-29T10:00:01.1Z cursor\n2026-10-29T10:00:02Z next\n',
+      '2026-10-29T10:00:01.1Z',
+    );
+    expect(gaps).toEqual([]);
+    expect(lines.map(([line]) => line)).toEqual(['next']);
+  });
+
+  it('hands the bridge error code of a refused follow to onStopped', async () => {
+    const stopped = await new Promise((resolve) => {
+      tailContainerLogs({
+        openBridge: () =>
+          ({
+            containerLogsFollow: async () => {
+              throw Object.assign(new Error('bad since'), { code: 'invalid_args' });
+            },
+            close: async () => undefined,
+          }) as never,
+        name: 'squad-since',
+        log,
+        since: '2026-10-29T10:00:01.1Z',
+        onLine: () => undefined,
+        onStopped: resolve,
+      });
+    });
+    expect(stopped).toEqual({ reason: 'stream-error', error: 'bad since', code: 'invalid_args' });
+  });
 });
