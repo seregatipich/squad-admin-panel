@@ -9355,12 +9355,12 @@
         "files": 3
       },
       "sources": ["A-WRK-3"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "2342b8074",
+        "ci_run": "40840884483",
         "verify": {
           "taskId": "T07.2b",
           "base": "3886422b4ec4074dde9780479aa0bcdc39a59f58",
@@ -9552,7 +9552,7 @@
         "files": 7
       },
       "sources": ["A-WRK-3"],
-      "status": "in_progress",
+      "status": "verifying",
       "attempts": 1,
       "sessions": 1,
       "evidence": {
