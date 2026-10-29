@@ -1,4 +1,5 @@
 import type { BridgeStreamFrame } from '@squad/bridge-client';
+import { splitDockerTimestamp } from '@squad/bridge-client/docker-log-line';
 import { servers } from '@squad/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
@@ -18,12 +19,27 @@ export const LOG_STREAMS_PER_CALLER = 4;
 const LOG_STREAMS_TOTAL = 32;
 
 /**
+ * Splits one container log line into its message and the time to show for it: Docker's own
+ * timestamp when the line carries a valid one, otherwise `receivedAt`.
+ */
+function parseLogLine(line: string, receivedAt: string): { ts: string; message: string } {
+  const { timestamp, text } = splitDockerTimestamp(line);
+  const dockerTime = timestamp === undefined ? Number.NaN : Date.parse(timestamp);
+  return {
+    ts: Number.isNaN(dockerTime) ? receivedAt : new Date(dockerTime).toISOString(),
+    message: text,
+  };
+}
+
+/**
  * Live Squad-server log stream. Attaches to the server's Docker container
  * via `container_logs_follow` on the bridge and forwards each line as a
  * JSON frame to the WebSocket client.
  *
  * Protocol (server → client):
  *   {"ts": ISO, "stream": "stdout"|"stderr", "message": string}
+ *     `message` has Docker's `--timestamps` prefix removed; `ts` is the Docker time when the
+ *     line carried one, otherwise the time the API received the frame.
  *   {"error": string}          — terminal
  *   {"done": true}             — follow ended cleanly
  *
@@ -133,13 +149,14 @@ const serverLogsRoutes: FastifyPluginAsync = async (app) => {
                 if (closed) return;
                 const text =
                   typeof frame.data === 'string' ? frame.data : JSON.stringify(frame.data);
-                const ts = new Date().toISOString();
+                const receivedAt = new Date().toISOString();
                 for (const line of text.split(/\r?\n/)) {
-                  if (line.length === 0) continue;
+                  const { ts, message } = parseLogLine(line, receivedAt);
+                  if (message.length === 0) continue;
                   safeSend({
                     ts,
                     stream: frame.stream === 'stderr' ? 'stderr' : 'stdout',
-                    message: line,
+                    message,
                   });
                 }
               },
