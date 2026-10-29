@@ -107,7 +107,7 @@ func main() {
 		time.AfterFunc(shutdownDrainTimeout, hardStop)
 	}()
 
-	serveRoles(listeners, log, disp, drain, hardCtx, shutdownHardStopGrace)
+	serve(listeners, log, disp, drain, hardCtx, shutdownHardStopGrace)
 }
 
 // shutdownDrainTimeout bounds how long in-flight requests may keep running
@@ -124,19 +124,14 @@ type roleListener struct {
 	role handlers.Role
 }
 
-// serve serves listener as the api socket; see serveRoles.
-func serve(listener net.Listener, log *slog.Logger, disp *handlers.Dispatcher, drain <-chan struct{}, hardCtx context.Context, hardStopGrace time.Duration) {
-	serveRoles([]roleListener{{Listener: listener, role: handlers.RoleAPI}}, log, disp, drain, hardCtx, hardStopGrace)
-}
-
-// serveRoles accepts connections on every listener until all of them are
-// closed and serves each connection with serveRoleConn(hardCtx, drain, ...)
+// serve accepts connections on every listener until all of them are
+// closed and serves each connection with serveConn(hardCtx, drain, ...)
 // for the role of the listener it arrived on. It then waits for the
 // connections to finish: without limit until hardCtx is cancelled, and for at
 // most hardStopGrace after that, so a handler that ignores cancellation
 // cannot keep the process alive. Goroutines still running when it returns die
 // with the process.
-func serveRoles(listeners []roleListener, log *slog.Logger, disp *handlers.Dispatcher, drain <-chan struct{}, hardCtx context.Context, hardStopGrace time.Duration) {
+func serve(listeners []roleListener, log *slog.Logger, disp *handlers.Dispatcher, drain <-chan struct{}, hardCtx context.Context, hardStopGrace time.Duration) {
 	var conns, accepting sync.WaitGroup
 	for _, listener := range listeners {
 		accepting.Add(1)
@@ -160,7 +155,7 @@ func serveRoles(listeners []roleListener, log *slog.Logger, disp *handlers.Dispa
 				conns.Add(1)
 				go func() {
 					defer conns.Done()
-					serveRoleConn(hardCtx, drain, log, unix, disp, listener.role)
+					serveConn(hardCtx, drain, log, unix, disp, listener.role)
 				}()
 			}
 		}()
@@ -325,12 +320,7 @@ func readRequestFrame(conn net.Conn, reader *bufio.Reader, draining *atomic.Bool
 	return payload, err
 }
 
-// serveConn serves conn as a connection of the api socket; see serveRoleConn.
-func serveConn(ctx context.Context, drain <-chan struct{}, log *slog.Logger, conn *net.UnixConn, disp *handlers.Dispatcher) {
-	serveRoleConn(ctx, drain, log, conn, disp, handlers.RoleAPI)
-}
-
-// serveRoleConn authenticates one client connection via SO_PEERCRED and then
+// serveConn authenticates one client connection via SO_PEERCRED and then
 // dispatches its requests until the client disconnects or ctx is cancelled.
 // role is the role of the socket the connection arrived on: a request for a
 // method outside it is answered forbidden without reaching a handler (see
@@ -344,7 +334,7 @@ func serveConn(ctx context.Context, drain <-chan struct{}, log *slog.Logger, con
 // on their own), and the other in-flight requests run to completion (or
 // until ctx is cancelled) and still get their responses before the
 // connection closes. A nil drain never fires.
-func serveRoleConn(ctx context.Context, drain <-chan struct{}, log *slog.Logger, conn *net.UnixConn, disp *handlers.Dispatcher, role handlers.Role) {
+func serveConn(ctx context.Context, drain <-chan struct{}, log *slog.Logger, conn *net.UnixConn, disp *handlers.Dispatcher, role handlers.Role) {
 	defer conn.Close()
 	defer func() {
 		if r := recover(); r != nil {
