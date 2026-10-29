@@ -13,7 +13,13 @@ import { and, asc, desc, eq, ilike, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { banRuleCapabilities, requireBanRuleKey, upsertBanRule } from '../lib/ban-rules.js';
+import {
+  banRuleCapabilities,
+  requireBanRuleKey,
+  requireUnbanToLift,
+  updateNameRuleIfUnchanged,
+  upsertBanRule,
+} from '../lib/ban-rules.js';
 import { idParam } from '../lib/id-param.js';
 import { requestUser } from '../lib/request-user.js';
 import { containsPattern } from '../lib/sql-like.js';
@@ -288,50 +294,19 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
       if (req.body.action !== undefined) updates.action = req.body.action;
       if (req.body.is_active !== undefined) updates.isActive = req.body.is_active;
 
-      // An edit that stops the rule from catching what it caught lifts a ban like DELETE does.
-      const liftsBan =
-        (updates.pattern !== undefined && updates.pattern !== existing.pattern) ||
-        (updates.matchType !== undefined && updates.matchType !== existing.matchType) ||
-        (updates.isActive === false && existing.isActive) ||
-        (updates.action === 'alert' && existing.action !== 'alert');
-      if (liftsBan) {
-        const unbanRefusal = requireBanRuleKey(req, reply, 'mod:unban');
-        if (unbanRefusal) return unbanRefusal;
-      }
+      const liftRefusal = requireUnbanToLift(req, reply, existing, updates);
+      if (liftRefusal) return liftRefusal;
 
-      let updated: typeof bannedNameRules.$inferSelect | undefined = existing;
-      if (Object.keys(updates).length > 0) {
-        try {
-          const result = await app.db
-            .update(bannedNameRules)
-            .set(updates)
-            .where(
-              and(
-                eq(bannedNameRules.id, req.params.id),
-                eq(bannedNameRules.isActive, existing.isActive),
-                eq(bannedNameRules.pattern, existing.pattern),
-                eq(bannedNameRules.matchType, existing.matchType),
-                eq(bannedNameRules.action, existing.action),
-              ),
-            )
-            .returning();
-          updated = result[0];
-          // The lift check above judged `existing`; a row edited since then must be judged again.
-          if (!updated) {
-            const [current] = await app.db
-              .select({ id: bannedNameRules.id })
-              .from(bannedNameRules)
-              .where(eq(bannedNameRules.id, req.params.id))
-              .limit(1);
-            if (current) return reply.code(409).send({ error: 'rule_changed' });
-          }
-        } catch (err) {
-          if (isUniqueViolation(err)) return reply.code(409).send({ error: 'rule_already_exists' });
+      const updated = await updateNameRuleIfUnchanged(app.db, existing, updates).catch(
+        (err: unknown) => {
+          if (isUniqueViolation(err)) return 'duplicate' as const;
           throw err;
-        }
-      }
-      // An empty RETURNING means a concurrent DELETE won the race.
-      if (!updated) return reply.code(404).send({ error: 'rule_not_found' });
+        },
+      );
+      if (updated === 'duplicate') return reply.code(409).send({ error: 'rule_already_exists' });
+      if (updated === 'changed') return reply.code(409).send({ error: 'rule_changed' });
+      // 'missing' means a concurrent DELETE won the race.
+      if (updated === 'missing') return reply.code(404).send({ error: 'rule_not_found' });
       req.auditSnapshots = { before: snapshot(existing), after: snapshot(updated) };
       const authorRows = updated.createdBy
         ? await app.db

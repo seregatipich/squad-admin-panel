@@ -5,7 +5,13 @@ import { and, desc, eq, ilike, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { banRuleCapabilities, requireBanRuleKey, upsertBanRule } from '../lib/ban-rules.js';
+import {
+  banRuleCapabilities,
+  requireBanRuleKey,
+  requireUnbanToLift,
+  updateIpRuleIfUnchanged,
+  upsertBanRule,
+} from '../lib/ban-rules.js';
 import { canViewIps } from '../lib/ip-visibility.js';
 import { requestUser } from '../lib/request-user.js';
 import { containsPattern } from '../lib/sql-like.js';
@@ -215,45 +221,18 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
       if (req.body.reason !== undefined) updates.reason = req.body.reason ? req.body.reason : null;
       if (req.body.is_active !== undefined) updates.isActive = req.body.is_active;
 
-      // An edit that stops the rule from catching what it caught lifts a ban like DELETE does.
-      const liftsBan =
-        (updates.pattern !== undefined && updates.pattern !== existing.pattern) ||
-        (updates.isActive === false && existing.isActive);
-      if (liftsBan) {
-        const unbanRefusal = requireBanRuleKey(req, reply, 'mod:unban');
-        if (unbanRefusal) return unbanRefusal;
-      }
+      const liftRefusal = requireUnbanToLift(req, reply, existing, updates);
+      if (liftRefusal) return liftRefusal;
 
-      let updated: typeof bannedIpRules.$inferSelect | undefined = existing;
-      if (Object.keys(updates).length > 0) {
-        try {
-          const result = await app.db
-            .update(bannedIpRules)
-            .set(updates)
-            .where(
-              and(
-                eq(bannedIpRules.id, req.params.id),
-                eq(bannedIpRules.isActive, existing.isActive),
-                eq(bannedIpRules.pattern, existing.pattern),
-              ),
-            )
-            .returning();
-          updated = result[0];
-          // The lift check above judged `existing`; a row edited since then must be judged again.
-          if (!updated) {
-            const [current] = await app.db
-              .select({ id: bannedIpRules.id })
-              .from(bannedIpRules)
-              .where(eq(bannedIpRules.id, req.params.id))
-              .limit(1);
-            if (current) return reply.code(409).send({ error: 'rule_changed' });
-          }
-        } catch (err) {
-          if (isUniqueViolation(err)) return reply.code(409).send({ error: 'rule_already_exists' });
+      const updated = await updateIpRuleIfUnchanged(app.db, existing, updates).catch(
+        (err: unknown) => {
+          if (isUniqueViolation(err)) return 'duplicate' as const;
           throw err;
-        }
-      }
-      if (!updated) return reply.code(404).send({ error: 'rule_not_found' });
+        },
+      );
+      if (updated === 'duplicate') return reply.code(409).send({ error: 'rule_already_exists' });
+      if (updated === 'changed') return reply.code(409).send({ error: 'rule_changed' });
+      if (updated === 'missing') return reply.code(404).send({ error: 'rule_not_found' });
       req.auditSnapshots = { before: snapshot(existing), after: snapshot(updated) };
       const authorRows = updated.createdBy
         ? await app.db

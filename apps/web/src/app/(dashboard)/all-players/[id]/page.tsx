@@ -6,7 +6,7 @@ import 'flag-icons/css/flag-icons.min.css';
 import { use } from 'react';
 import { Button, InlineBanner, PageContainer, PageHeader, Skeleton } from '@/components/ui';
 import { describeLoadError } from '@/lib/load-error';
-import { hasPermission, useMe } from '@/lib/me-context';
+import { canBanNick, hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource, useCachedResource } from '@/lib/use-polled-resource';
 import { isUuid } from '@/lib/uuid';
 import { ActivityCard } from './ActivityCard';
@@ -131,9 +131,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
         }}
         banLine={actionRows ? activeBanLine(actionRows) : null}
         permissions={me?.permissions ?? []}
-        canBanNick={
-          (me?.squad_permissions?.includes('ban') ?? false) && hasPermission(me, 'mod:ban_perm')
-        }
+        canBanNick={canBanNick(me)}
         canUnban={hasPermission(me, 'mod:unban')}
         onModerationChanged={() => void actions.refresh()}
       />
