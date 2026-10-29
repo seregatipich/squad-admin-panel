@@ -1,17 +1,9 @@
 import type { BridgeClient } from '@squad/bridge-client';
+import { splitDockerTimestamp } from '@squad/bridge-client/docker-log-line';
 import type { Logger } from 'pino';
 import { createLineSplitter } from './line-splitter.js';
 
 export type TailStopReason = 'aborted' | 'stream-end' | 'stream-error';
-
-/**
- * The RFC 3339 timestamp `docker logs --timestamps` (the bridge's `container_logs_follow`) puts in
- * front of every line, and the space after it: UTC (`Z`) from the json-file driver, an offset from a
- * driver that reports local time. The Squad line parser is anchored at the line's `[`, so the
- * prefix is removed before a line reaches `onLine`.
- */
-const DOCKER_TIMESTAMP_PREFIX =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})) ?/;
 
 /** Lines a stale cursor may replay: bounds the history a `since` dial asks the bridge for. */
 const RESUME_TAIL_LINES = 5000;
@@ -97,10 +89,9 @@ export function tailContainerLogs(params: {
   const deliverResumed = createResumeFilter(since, onGap);
   const splitLines = createLineSplitter(
     (framed) => {
-      const dockerTs = DOCKER_TIMESTAMP_PREFIX.exec(framed)?.[1];
+      const { timestamp: dockerTs, text: line } = splitDockerTimestamp(framed);
       const utcTs = dockerTs?.endsWith('Z') ? dockerTs : undefined;
       if (utcTs !== undefined && !deliverResumed(utcTs)) return;
-      const line = framed.replace(DOCKER_TIMESTAMP_PREFIX, '');
       if (line.length === 0) return;
       linesThisMinute++;
       if (utcTs === undefined) onLine(line);
