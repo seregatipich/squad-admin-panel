@@ -2570,12 +2570,12 @@
         "files": 4
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "05e4b2719",
+        "ci_run": "40877737110",
         "verify": {
           "taskId": "H09.11",
           "base": "8bc8cd31c662c4d722de79fd58c558a83fa6de39",
@@ -2779,18 +2779,21 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
       "sessions": 0,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "9d9657592",
+        "ci_run": "40877737110",
         "verify": null,
         "review": null,
         "commands": [],
         "outputs": []
       },
-      "notes": ["plan reason: Decision 1 (R1)"]
+      "notes": [
+        "plan reason: Decision 1 (R1)",
+        "rolled up from: T01.1, T01.2, T01.3, T01.4, T01.5, T01.6"
+      ]
     },
     {
       "id": "T01.1",
@@ -4058,18 +4061,18 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
       "sessions": 0,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "434e0b78b",
+        "ci_run": "40877737110",
         "verify": null,
         "review": null,
         "commands": [],
         "outputs": []
       },
-      "notes": ["plan reason: Decision 1 (R1)"]
+      "notes": ["plan reason: Decision 1 (R1)", "rolled up from: T02.1, T02.2, T02.3, T02.4, T02.5"]
     },
     {
       "id": "T02.1",
@@ -5190,19 +5193,20 @@
         "files": 3
       },
       "sources": ["K-WRK-2"],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
       "sessions": 0,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "399e3aaa6",
+        "ci_run": "40877737110",
         "verify": null,
         "review": null,
         "commands": [],
         "outputs": []
       },
       "notes": [
-        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time",
+        "rolled up from: T03.1, T03.2, T03.3, T03.4, T03.5, T03.6, T03.8, T03.9, T03.10, T03.11, T03.7"
       ]
     },
     {
@@ -5228,12 +5232,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
       "sessions": 0,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "cc69f58be",
+        "ci_run": "40750800601",
         "verify": null,
         "review": null,
         "commands": [],
@@ -5241,7 +5245,8 @@
       },
       "notes": [
         "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time",
-        "folded into T03.2: the helpers move with the removal"
+        "folded into T03.2: the helpers move with the removal",
+        "folded into T03.2"
       ]
     },
     {
@@ -7759,12 +7764,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "1cca930d4",
+        "ci_run": "40877737110",
         "verify": {
           "taskId": "T05.0",
           "base": "8bc8cd31c662c4d722de79fd58c558a83fa6de39",
@@ -8055,18 +8060,18 @@
         "files": 3
       },
       "sources": ["A-API-5c"],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
       "sessions": 0,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "5397c5633",
+        "ci_run": "40877737110",
         "verify": null,
         "review": null,
         "commands": [],
         "outputs": []
       },
-      "notes": []
+      "notes": ["rolled up from: T06.1, T06.4, T06.5"]
     },
     {
       "id": "T06.1",
@@ -8806,19 +8811,20 @@
         "files": 3
       },
       "sources": ["K-API-9", "#292"],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
       "sessions": 0,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "1e61c2777",
+        "ci_run": "40877737110",
         "verify": null,
         "review": null,
         "commands": [],
         "outputs": []
       },
       "notes": [
-        "T10.2 scope from the T10.1 review: routes/banned-ips.ts POST/PATCH/DELETE and routes/banned-names.ts POST/PATCH/DELETE check only Squad ban; their rules never expire, so they require mod:ban_perm (requiredModerationPermission with banSubject nick/ip, decided in T10.1 review round 1) together with the one-upsertRule unification"
+        "T10.2 scope from the T10.1 review: routes/banned-ips.ts POST/PATCH/DELETE and routes/banned-names.ts POST/PATCH/DELETE check only Squad ban; their rules never expire, so they require mod:ban_perm (requiredModerationPermission with banSubject nick/ip, decided in T10.1 review round 1) together with the one-upsertRule unification",
+        "rolled up from: T10.1, T10.2"
       ]
     },
     {
@@ -10319,15 +10325,15 @@
         "files": 3
       },
       "sources": ["A-WRK-3"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "notes": [
         "budget: the SSH branch moves out of index.ts (above 400 lines, must not grow) into ssh-source.ts; moved lines count"
       ],
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "0a393b3fc",
+        "ci_run": "40877737110",
         "verify": {
           "taskId": "T07.4",
           "base": "3a97b8df697742fdfef2bc5f4c81fa48ccacc5a5",
@@ -10553,7 +10559,7 @@
         "files": 5
       },
       "sources": ["A-WRK-3"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "notes": [
@@ -10562,8 +10568,8 @@
         "budget: amended to 5 files — the subpath export in packages/bridge-client/package.json is the fifth"
       ],
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "0d6d30689",
+        "ci_run": "40877737110",
         "verify": {
           "taskId": "T07.5",
           "base": "8bc8cd31c662c4d722de79fd58c558a83fa6de39",
@@ -11103,12 +11109,12 @@
         "files": 3
       },
       "sources": ["A-BR-2"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 2,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "809bc19f2",
+        "ci_run": "40877737110",
         "verify": {
           "taskId": "T08.3",
           "base": "8bc8cd31c662c4d722de79fd58c558a83fa6de39",
@@ -14972,12 +14978,12 @@
         "files": 5
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "8bc8cd31c",
+        "ci_run": "40877737110",
         "verify": {
           "taskId": "Y5.4",
           "base": "3a97b8df697742fdfef2bc5f4c81fa48ccacc5a5",
