@@ -10901,12 +10901,12 @@
         "files": 5
       },
       "sources": ["A-BR-2"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 2,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "eb6bba591",
+        "ci_run": "40881322835",
         "verify": {
           "taskId": "T08.2",
           "base": "809bc19f25d8c85258da7646fbe9073d72542ea4",
