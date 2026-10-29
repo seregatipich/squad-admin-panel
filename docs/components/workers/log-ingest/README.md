@@ -20,7 +20,7 @@ Mount or scan the saved tree directly (retention is a bridge RPC), send RCON com
 
 ## Code location
 
-`apps/workers/src/log-ingest/`: `index.ts` (`runWorker` spec: the reconcile tick, the two stream-consumer loops, cleanup), `manager.ts` (`TailManager`), `tail.ts` (bridge to line buffer), `ssh-tail.ts`, `retention.ts`, `publish.ts` (XADD + dedup key), `parser/` (prefix parser, patterns, `LogIngestor`, `ban.ts`), plus feature directories (`alerts`, `ban-observation`, `combat`, `match`, `match-roster`, `chat`, `automation`, `geoip`, ...). Tests in `test/log-ingest/`.
+`apps/workers/src/log-ingest/`: `index.ts` (`runWorker` spec: the reconcile tick, the two stream-consumer loops, cleanup), `manager.ts` (`TailManager`), `tail.ts` (bridge to line buffer), `container-cursor.ts` (container tail resume cursor), `ssh-tail.ts` (SSH `tail -F` session and reconnect gap check), `ssh-source.ts` (SSH tail wiring: status, diag, host-key pin), `retention.ts`, `publish.ts` (XADD + dedup key), `parser/` (prefix parser, patterns, `LogIngestor`, `ban.ts`), plus feature directories (`alerts`, `ban-observation`, `combat`, `match`, `match-roster`, `chat`, `automation`, `geoip`, ...). Tests in `test/log-ingest/`.
 
 ## Dependencies
 

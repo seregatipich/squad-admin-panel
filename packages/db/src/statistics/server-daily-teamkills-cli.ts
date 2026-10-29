@@ -1,5 +1,5 @@
 import { pathToFileURL } from 'node:url';
-import postgres from 'postgres';
+import { createOperatorSql } from '../operator-sql.js';
 import { recomputeServerDailyTeamkills } from './daily.js';
 
 const USAGE = 'usage: server-daily-teamkills [--from YYYY-MM-DD] [--to YYYY-MM-DD]';
@@ -44,7 +44,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   const requested = parseTeamkillBackfillArgs(process.argv.slice(2));
-  const sql = postgres(url, { max: 1, onnotice: () => undefined });
+  const sql = createOperatorSql(url);
   try {
     const [stored] = await sql<{ first_day: string | null; last_day: string | null }[]>`
       SELECT MIN(day)::text AS first_day, MAX(day)::text AS last_day FROM server_daily_stats
