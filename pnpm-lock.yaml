@@ -15,7 +15,7 @@ overrides:
 
 patchedDependencies:
   postgres@3.4.9:
-    hash: w3hety4b5lnsnccxfw354sgupa
+    hash: wymuo7s6xqh3c3qn3alz53dbmi
     path: patches/postgres@3.4.9.patch
 
 importers:
@@ -51,7 +51,7 @@ importers:
         version: 2.1.16
       postgres:
         specifier: ^3.4.5
-        version: 3.4.9(patch_hash=w3hety4b5lnsnccxfw354sgupa)
+        version: 3.4.9(patch_hash=wymuo7s6xqh3c3qn3alz53dbmi)
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -120,7 +120,7 @@ importers:
         version: 9.0.0
       drizzle-orm:
         specifier: ^0.45.3
-        version: 0.45.3(@opentelemetry/api@1.9.1)(gel@2.2.0)(postgres@3.4.9(patch_hash=w3hety4b5lnsnccxfw354sgupa))
+        version: 0.45.3(@opentelemetry/api@1.9.1)(gel@2.2.0)(postgres@3.4.9(patch_hash=wymuo7s6xqh3c3qn3alz53dbmi))
       fastify:
         specifier: ^5.12.5
         version: 5.12.5
@@ -138,7 +138,7 @@ importers:
         version: 10.4.0
       postgres:
         specifier: ^3.4.5
-        version: 3.4.9(patch_hash=w3hety4b5lnsnccxfw354sgupa)
+        version: 3.4.9(patch_hash=wymuo7s6xqh3c3qn3alz53dbmi)
       ssh2:
         specifier: 1.17.0
         version: 1.17.0
@@ -292,7 +292,7 @@ importers:
         version: link:../../packages/worker-kit
       drizzle-orm:
         specifier: ^0.45.3
-        version: 0.45.3(@opentelemetry/api@1.9.1)(gel@2.2.0)(postgres@3.4.9(patch_hash=w3hety4b5lnsnccxfw354sgupa))
+        version: 0.45.3(@opentelemetry/api@1.9.1)(gel@2.2.0)(postgres@3.4.9(patch_hash=wymuo7s6xqh3c3qn3alz53dbmi))
       ioredis:
         specifier: ^6.0.0
         version: 6.0.0
@@ -301,7 +301,7 @@ importers:
         version: 10.4.0
       postgres:
         specifier: ^3.4.5
-        version: 3.4.9(patch_hash=w3hety4b5lnsnccxfw354sgupa)
+        version: 3.4.9(patch_hash=wymuo7s6xqh3c3qn3alz53dbmi)
       ssh2:
         specifier: 1.17.0
         version: 1.17.0
@@ -382,7 +382,7 @@ importers:
         version: link:../shared-config
       drizzle-orm:
         specifier: ^0.45.3
-        version: 0.45.3(@opentelemetry/api@1.9.1)(gel@2.2.0)(postgres@3.4.9(patch_hash=w3hety4b5lnsnccxfw354sgupa))
+        version: 0.45.3(@opentelemetry/api@1.9.1)(gel@2.2.0)(postgres@3.4.9(patch_hash=wymuo7s6xqh3c3qn3alz53dbmi))
       uuid:
         specifier: ^14.0.2
         version: 14.0.2
@@ -404,13 +404,13 @@ importers:
         version: link:../shared-config
       drizzle-orm:
         specifier: ^0.45.3
-        version: 0.45.3(@opentelemetry/api@1.9.1)(gel@2.2.0)(postgres@3.4.9(patch_hash=w3hety4b5lnsnccxfw354sgupa))
+        version: 0.45.3(@opentelemetry/api@1.9.1)(gel@2.2.0)(postgres@3.4.9(patch_hash=wymuo7s6xqh3c3qn3alz53dbmi))
       maxmind:
         specifier: ^5.0.7
         version: 5.0.7
       postgres:
         specifier: ^3.4.5
-        version: 3.4.9(patch_hash=w3hety4b5lnsnccxfw354sgupa)
+        version: 3.4.9(patch_hash=wymuo7s6xqh3c3qn3alz53dbmi)
       uuid:
         specifier: ^14.0.2
         version: 14.0.2
@@ -538,7 +538,7 @@ importers:
         version: link:../shared-types
       drizzle-orm:
         specifier: ^0.45.3
-        version: 0.45.3(@opentelemetry/api@1.9.1)(gel@2.2.0)(postgres@3.4.9(patch_hash=w3hety4b5lnsnccxfw354sgupa))
+        version: 0.45.3(@opentelemetry/api@1.9.1)(gel@2.2.0)(postgres@3.4.9(patch_hash=wymuo7s6xqh3c3qn3alz53dbmi))
       ioredis:
         specifier: ^6.0.0
         version: 6.0.0
@@ -547,7 +547,7 @@ importers:
         version: 10.4.0
       postgres:
         specifier: ^3.4.5
-        version: 3.4.9(patch_hash=w3hety4b5lnsnccxfw354sgupa)
+        version: 3.4.9(patch_hash=wymuo7s6xqh3c3qn3alz53dbmi)
     devDependencies:
       '@types/node':
         specifier: ^26.6.4
@@ -6142,11 +6142,11 @@ snapshots:
       esbuild: 0.25.12
       tsx: 4.23.15
 
-  drizzle-orm@0.45.3(@opentelemetry/api@1.9.1)(gel@2.2.0)(postgres@3.4.9(patch_hash=w3hety4b5lnsnccxfw354sgupa)):
+  drizzle-orm@0.45.3(@opentelemetry/api@1.9.1)(gel@2.2.0)(postgres@3.4.9(patch_hash=wymuo7s6xqh3c3qn3alz53dbmi)):
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
       gel: 2.2.0
-      postgres: 3.4.9(patch_hash=w3hety4b5lnsnccxfw354sgupa)
+      postgres: 3.4.9(patch_hash=wymuo7s6xqh3c3qn3alz53dbmi)
 
   dunder-proto@1.0.1:
     dependencies:
@@ -7121,7 +7121,7 @@ snapshots:
       picocolors: 1.1.1
       source-map-js: 1.2.2
 
-  postgres@3.4.9(patch_hash=w3hety4b5lnsnccxfw354sgupa): {}
+  postgres@3.4.9(patch_hash=wymuo7s6xqh3c3qn3alz53dbmi): {}
 
   prelude-ls@1.2.1: {}
 
