@@ -186,6 +186,11 @@ export interface ContainerControlParams {
 }
 
 export interface ContainerInspectResult {
+  /**
+   * Docker's container Id: stable across restarts, new when the container is
+   * recreated. Bridge builds before it never sent it, so it may be missing.
+   */
+  id?: string;
   name: string;
   state: string;
   running: boolean;
