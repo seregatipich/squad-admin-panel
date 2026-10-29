@@ -20,7 +20,7 @@ let port: number;
 
 // Shared handle to the fake bridge so the test can drive "frames" after
 // the WebSocket connects.
-let pushFrame: (data: string, stream?: 'stdout' | 'stderr') => void;
+let pushFrame: ((data: string, stream?: 'stdout' | 'stderr') => void) | undefined;
 let resolveFollow: () => void;
 
 beforeAll(async () => {
@@ -82,6 +82,8 @@ async function waitFor(pred: () => boolean, timeoutMs = 2000) {
 
 async function collectFrames(push: () => void, expected: number) {
   const received: Array<{ ts?: string; message?: string }> = [];
+  // The previous socket's follow left its closure here; wait for this socket's own.
+  pushFrame = undefined;
   const ws = new WebSocket(`ws://127.0.0.1:${port}/api/v1/servers/${testId}/logs/ws?lines=0`);
   ws.on('message', (raw) => received.push(JSON.parse(raw.toString())));
   await new Promise<void>((resolve) => ws.on('open', () => resolve()));
@@ -97,7 +99,7 @@ describe('/api/v1/servers/:id/logs/ws Docker timestamps', () => {
   it('strips the Docker prefix and stamps each line with Docker time', async () => {
     const frames = await collectFrames(
       () =>
-        pushFrame(
+        pushFrame?.(
           '2026-10-29T08:00:00.123456789Z [2026.10.29-08.00.00:123][ 1]LogSquad: x\n2026-10-29T08:00:01.5Z second',
         ),
       2,
@@ -114,7 +116,10 @@ describe('/api/v1/servers/:id/logs/ws Docker timestamps', () => {
 
   it('skips a prefix-only line and keeps the receive time for an unprefixed frame', async () => {
     const before = Date.now();
-    const frames = await collectFrames(() => pushFrame('2026-10-29T08:00:02Z\nno prefix here'), 1);
+    const frames = await collectFrames(
+      () => pushFrame?.('2026-10-29T08:00:02Z\nno prefix here'),
+      1,
+    );
     const after = Date.now();
     expect(frames[0]?.message).toBe('no prefix here');
     const receivedAt = Date.parse(frames[0]?.ts ?? '');
