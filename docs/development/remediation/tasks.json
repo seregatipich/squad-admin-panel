@@ -13620,7 +13620,8 @@
         "packages/db/test/coplay-plan-shape.test.ts",
         "apps/workers/test/presence-daily/**",
         "docs/components/workers/**",
-        "docs/components/db/**"
+        "docs/components/db/**",
+        "apps/workers/test/presence-daily/index.test.ts"
       ],
       "protected_exceptions": [],
       "diff_budget": {
@@ -13628,7 +13629,7 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_progress",
+      "status": "verifying",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
