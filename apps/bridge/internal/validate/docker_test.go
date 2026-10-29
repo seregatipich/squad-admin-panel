@@ -3,6 +3,7 @@ package validate
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestContainerName(t *testing.T) {
@@ -237,6 +238,35 @@ func TestMultihome(t *testing.T) {
 		}
 		if !errors.Is(err, ErrInvalidArgs) {
 			t.Errorf("Multihome(%q) err %v is not ErrInvalidArgs", bad, err)
+		}
+	}
+}
+
+func TestLogSince(t *testing.T) {
+	cases := []struct {
+		name  string
+		since string
+		want  bool
+	}{
+		{"nanosecond precision", "2026-10-29T04:01:36.555123456Z", true},
+		{"whole seconds", "2026-10-29T04:01:36Z", true},
+		{"2020 lower bound", "2020-01-01T00:00:00Z", true},
+		{"one minute ahead", time.Now().Add(30 * time.Second).UTC().Format(time.RFC3339Nano), true},
+		{"non-UTC offset", "2026-10-29T07:01:36+03:00", false},
+		{"explicit zero offset", "2026-10-29T04:01:36+00:00", false},
+		{"free text", "yesterday", false},
+		{"empty", "", false},
+		{"before 2020", "2019-12-31T23:59:59Z", false},
+		{"two minutes ahead", time.Now().Add(2 * time.Minute).UTC().Format(time.RFC3339Nano), false},
+		{"flag injection", "2026-10-29T04:01:36Z --follow", false},
+	}
+	for _, c := range cases {
+		err := LogSince(c.since)
+		if c.want && err != nil {
+			t.Errorf("%s: LogSince(%q) = %v, want ok", c.name, c.since, err)
+		}
+		if !c.want && !errors.Is(err, ErrForbidden) {
+			t.Errorf("%s: LogSince(%q) = %v, want ErrForbidden", c.name, c.since, err)
 		}
 	}
 }
