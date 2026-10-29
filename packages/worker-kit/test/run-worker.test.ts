@@ -159,6 +159,7 @@ describe('startWorker resources', () => {
         statement_timeout: '600000',
         lock_timeout: '60000',
         idle_in_transaction_session_timeout: '600000',
+        client_connection_check_interval: '10000',
       },
     });
     expect(h.createRedis).toHaveBeenCalledWith('redis://cache/0', h.log, 5_000);
@@ -192,6 +193,7 @@ describe('startWorker resources', () => {
         statement_timeout: '600000',
         lock_timeout: '60000',
         idle_in_transaction_session_timeout: '600000',
+        client_connection_check_interval: '10000',
       },
     });
     expect(h.createDatabase).not.toHaveBeenCalled();
@@ -220,6 +222,7 @@ describe('startWorker resources', () => {
         statement_timeout: '0',
         lock_timeout: 5000,
         idle_in_transaction_session_timeout: '600000',
+        client_connection_check_interval: '10000',
       },
     });
   });
