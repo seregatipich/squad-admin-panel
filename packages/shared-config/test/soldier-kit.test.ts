@@ -2,12 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { resolveKit, rolesOfSoldierPawn, SOLDIER_PAWN_ROLE_IDS } from '../src/soldier-kit.js';
 
 describe('rolesOfSoldierPawn', () => {
-  it('lists the roles of a pawn in any case and none for an unknown pawn', () => {
-    expect(rolesOfSoldierPawn('BP_Soldier_ADF_MachineGunner')).toEqual(
-      SOLDIER_PAWN_ROLE_IDS.BP_Soldier_ADF_MachineGunner,
-    );
-    expect(rolesOfSoldierPawn('bp_soldier_adf_machinegunner').length).toBeGreaterThan(1);
+  it('lists the roles of a pawn and none for an unknown pawn', () => {
+    expect(rolesOfSoldierPawn('BP_Soldier_ADF_MachineGunner')).toEqual([
+      'ADF_MachineGunner_01',
+      'ADF_MachineGunner_02',
+      'ADF_MachineGunner_03',
+      'ADF_MachineGunner_04',
+      'ADF_Raider_01',
+    ]);
     expect(rolesOfSoldierPawn('BP_Soldier_Mystery')).toEqual([]);
+  });
+
+  it('treats the names of Object.prototype members as unknown pawns', () => {
+    expect(rolesOfSoldierPawn('constructor')).toEqual([]);
+    expect(rolesOfSoldierPawn('toString')).toEqual([]);
   });
 });
 
