@@ -171,10 +171,7 @@ export class LogIngestor {
     onLineFamily?: ((report: LineFamilyReport) => void) | undefined;
     /** Clock of the canary's once-an-hour report of a healthy window, in epoch milliseconds; `Date.now` by default. */
     now?: (() => number) | undefined;
-    /**
-     * True while the caller replays lines it already processed (see `createPrimableIngestor`): the
-     * canary then counts nothing, so a replay neither fills a window twice nor uses up a report.
-     */
+    /** True while the caller replays lines it already processed: the canary then counts none. */
     isPriming?: (() => boolean) | undefined;
   }) {
     this.serverId = params.serverId;
@@ -190,16 +187,8 @@ export class LogIngestor {
     const canary = params.onLineFamily
       ? new LineFamilyCanary(params.onLineFamily, undefined, params.now)
       : null;
-    const isPriming = params.isPriming;
-    this.lineFamilies = canary && {
-      record: (family, matched) => {
-        if (!isPriming?.()) canary.record(family, matched);
-      },
-    };
-    const lineFamilies = this.lineFamilies;
-    this.vehicleDestroy = new VehicleDestroyDetector(
-      lineFamilies ? (family, matched) => lineFamilies.record(family, matched) : null,
-    );
+    this.lineFamilies = canary && { record: (f, m) => params.isPriming?.() || canary.record(f, m) };
+    this.vehicleDestroy = new VehicleDestroyDetector(this.lineFamilies?.record ?? null);
   }
 
   ingest(line: string): EventEnvelope[] {
