@@ -89,16 +89,30 @@ type DockerRunner struct {
 	// runs infrastructure/docker/compose.stand.yml with .env.stand,.release.env.
 	ComposeDir string
 	// ComposeTreeCheck vets ComposeDir before a backup RPC runs anything from
-	// it (see composeTarget). NewDocker, the only production constructor, sets
-	// it to fsx.RequireRootOwnedTree; nil skips the check, which only tests
-	// that build a DockerRunner literal against a fake runner rely on.
+	// it (see composeTarget). Nil means defaultComposeTreeCheck, never "no
+	// check", so a runner built without NewDocker still fails closed.
 	ComposeTreeCheck func(dir string) error
 }
 
-// NewDocker returns the production DockerRunner: the docker CLI on PATH run
-// through r, with the root-owned check on the backup compose dir (A-BR-2).
+// defaultComposeTreeCheck is the compose-dir check of every DockerRunner
+// whose ComposeTreeCheck is nil: fsx.RequireRootOwnedTree (A-BR-2). Only
+// tests replace it, through SetComposeTreeCheckForTest.
+var defaultComposeTreeCheck = fsx.RequireRootOwnedTree
+
+// SetComposeTreeCheckForTest replaces defaultComposeTreeCheck and returns a
+// func that restores the previous one. Test-only: it exists for the TestMain
+// of packages whose tests drive the backup RPCs against compose dirs that do
+// not exist (internal/runner, internal/handlers); production code never calls
+// it. Not safe for concurrent use with a running backup RPC: call it from
+// TestMain or a non-parallel test.
+func SetComposeTreeCheckForTest(check func(dir string) error) (restore func()) {
+	previous := defaultComposeTreeCheck
+	defaultComposeTreeCheck = check
+	return func() { defaultComposeTreeCheck = previous }
+}
+
 func NewDocker(r Runner) *DockerRunner {
-	return &DockerRunner{Bin: "docker", R: r, ComposeTreeCheck: fsx.RequireRootOwnedTree}
+	return &DockerRunner{Bin: "docker", R: r}
 }
 
 type ContainerRunSpec struct {
@@ -1209,8 +1223,8 @@ type composeTarget struct {
 // list entry) is a policy error (ErrForbidden), so the RPC fails closed
 // rather than running `docker compose` against an unexpected file.
 //
-// The directory then goes through ComposeTreeCheck (fsx.RequireRootOwnedTree
-// in production): it and its ancestors and everything below it must be owned
+// The directory then goes through ComposeTreeCheck, or defaultComposeTreeCheck
+// (fsx.RequireRootOwnedTree) when that is nil: it and its ancestors and everything below it must be owned
 // by root, not group- or world-writable and free of symlinks. The bridge runs
 // as root and executes restore.sh and the compose files (with whatever they
 // `extends`) from this tree, so a file an unprivileged user can change would
@@ -1245,10 +1259,12 @@ func (d *DockerRunner) composeTarget() (composeTarget, error) {
 	for _, rel := range strings.Split(envList, ",") {
 		target.envFiles = append(target.envFiles, filepath.Join(dir, rel))
 	}
-	if d.ComposeTreeCheck != nil {
-		if err := d.ComposeTreeCheck(dir); err != nil {
-			return composeTarget{}, fmt.Errorf("compose directory: %w", err)
-		}
+	check := d.ComposeTreeCheck
+	if check == nil {
+		check = defaultComposeTreeCheck
+	}
+	if err := check(dir); err != nil {
+		return composeTarget{}, fmt.Errorf("compose directory: %w", err)
 	}
 	return target, nil
 }
