@@ -252,6 +252,55 @@ describeIfDb('writeVersion holds no transaction across bridge IO', () => {
     expect(diskBytes(id, 'LayerRotation.cfg')).toBe(rows[1]?.content);
   }, 5_000);
 
+  async function terminateLockHolder(lockName: string): Promise<void> {
+    await h.db.$client`
+      SELECT pg_terminate_backend(pid) FROM pg_locks
+       WHERE locktype = 'advisory' AND granted
+         AND ((classid::bigint << 32) | objid::bigint) = hashtextextended(${lockName}, 0)`;
+  }
+
+  it('does not return a connection with a failed unlock to the pool', async () => {
+    const id = await seedServer('lock-connection-lost');
+    const lockName = configFileLockName(id, 'LayerRotation.cfg');
+    let writeStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      writeStarted = resolve;
+    });
+    const waitingBridge = bridgeWith({
+      fileAtomicWrite: async (params) => {
+        writeStarted();
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        return h.bridge.fileAtomicWrite(params);
+      },
+    });
+
+    const interrupted = writeVersion(
+      appWith(h.db, waitingBridge),
+      id,
+      'LayerRotation.cfg',
+      'Layer1\n',
+      null,
+      null,
+      null,
+    );
+    await started;
+    await terminateLockHolder(lockName);
+    await expect(interrupted).rejects.toThrow();
+
+    await writeVersion(
+      appWith(h.db, h.bridge),
+      id,
+      'LayerRotation.cfg',
+      'Layer2\n',
+      null,
+      null,
+      null,
+    );
+    const rows = await versionRows(id, 'LayerRotation.cfg');
+    expect(rows.map((row) => row.content)).toEqual(['Layer1\n', 'Layer2\n']);
+    await expect(h.db.execute(sql`SELECT 1 AS ok`)).resolves.toBeDefined();
+  }, 15_000);
+
   it('releases the lock when the write throws', async () => {
     const id = await seedServer('lock-released');
     const failingBridge = bridgeWith({
