@@ -8,6 +8,13 @@ import { padDockerTimestamp, tailContainerLogs } from './tail.js';
 /** How often the latest cursor of a tail is written while lines flow. */
 const CURSOR_FLUSH_INTERVAL_MS = 5_000;
 
+/**
+ * The cursor write each server's latest tail has in flight. A replacement tail (the manager aborts
+ * a tail and dials its successor in one reconcile) awaits it before reading the cursor, so it
+ * resumes from the last line the stopped tail handed over instead of an older stored one.
+ */
+const pendingWrites = new Map<string, Promise<void>>();
+
 /** Bridge error codes of a bridge build that refuses `since`: the dial is retried without it. */
 const SINCE_REFUSED_CODES = new Set(['forbidden', 'invalid_args']);
 
@@ -25,11 +32,14 @@ export interface ContainerCursorDeps {
   inspect: (name: string) => Promise<{ id?: string }>;
   /** Registers background work so shutdown waits for it before closing the database. */
   track: <T>(work: Promise<T>) => Promise<T>;
+  /** Cursor write cadence in milliseconds; defaults to 5 s. Tests shorten it. */
+  flushIntervalMs?: number;
 }
 
 /**
- * Stores a cursor. The cursor only moves forward for one container; a different `containerId`
- * replaces it, because the old value describes another log.
+ * Stores a cursor. The cursor only moves forward for one container; a different non-empty
+ * `containerId` replaces it, because the old value describes another log. An empty id is unknown
+ * and counts as the same container, so a late write with `''` cannot move the cursor back.
  */
 export async function saveContainerCursor(
   db: DatabaseClient,
@@ -42,7 +52,7 @@ export async function saveContainerCursor(
     .onConflictDoUpdate({
       target: containerLogCursors.serverId,
       set: { lastLineAt, containerId, updatedAt: new Date() },
-      setWhere: sql`excluded.last_line_at > ${containerLogCursors.lastLineAt} OR excluded.container_id <> ${containerLogCursors.containerId}`,
+      setWhere: sql`excluded.last_line_at > ${containerLogCursors.lastLineAt} OR (excluded.container_id <> '' AND ${containerLogCursors.containerId} <> '' AND excluded.container_id <> ${containerLogCursors.containerId})`,
     });
 }
 
@@ -66,7 +76,7 @@ export function tailContainerWithCursor(
   deps: ContainerCursorDeps,
   params: { serverId: string; onLine: (line: string) => void; onDead: () => void },
 ): () => void {
-  const { db, log, diag, openBridge, inspect, track } = deps;
+  const { db, log, diag, openBridge, inspect, track, flushIntervalMs } = deps;
   const { serverId, onLine, onDead } = params;
   const container = `squad-${serverId}`;
   const emit = (
@@ -86,14 +96,18 @@ export function tailContainerWithCursor(
     const lastLineAt = latestLineAt;
     if (lastLineAt === undefined || lastLineAt === storedLineAt) return;
     storedLineAt = lastLineAt;
-    void track(
-      saveContainerCursor(db, { serverId, lastLineAt, containerId }).catch((err: Error) => {
+    const write = saveContainerCursor(db, { serverId, lastLineAt, containerId })
+      .catch((err: Error) => {
         storedLineAt = undefined;
         log.warn({ err: err.message, serverId }, 'container log cursor write failed');
-      }),
-    );
+      })
+      .finally(() => {
+        if (pendingWrites.get(serverId) === write) pendingWrites.delete(serverId);
+      });
+    pendingWrites.set(serverId, write);
+    void track(write);
   };
-  const flushTimer = setInterval(flush, CURSOR_FLUSH_INTERVAL_MS);
+  const flushTimer = setInterval(flush, flushIntervalMs ?? CURSOR_FLUSH_INTERVAL_MS);
 
   const forgetCursor = () =>
     db
@@ -111,6 +125,7 @@ export function tailContainerWithCursor(
       log.warn({ err: (err as Error).message, serverId }, 'container inspect failed; id unknown');
     }
     try {
+      await pendingWrites.get(serverId);
       const [row] = await db
         .select()
         .from(containerLogCursors)
@@ -150,6 +165,11 @@ export function tailContainerWithCursor(
       onStopped: ({ reason, error, code }) => {
         if (since !== undefined && SINCE_REFUSED_CODES.has(code ?? '')) {
           log.warn({ serverId, code }, 'bridge refused since; dialling without the stored cursor');
+          emit('tail.stopped', 'info', `tail stopped for ${container} (since_refused)`, {
+            container,
+            reason: 'since_refused',
+            code,
+          });
           void track(forgetCursor());
           dial(undefined);
           return;
