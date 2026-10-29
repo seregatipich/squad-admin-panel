@@ -831,6 +831,9 @@ func (d *DockerRunner) Rm(ctx context.Context, name string) error {
 }
 
 type InspectResult struct {
+	// ID is docker's container Id: stable across restarts of the container,
+	// new when it is recreated. Empty for a container that does not exist.
+	ID         string `json:"id"`
 	Name       string `json:"name"`
 	State      string `json:"state"`
 	Running    bool   `json:"running"`
@@ -870,6 +873,7 @@ func (d *DockerRunner) Inspect(ctx context.Context, name string) (*InspectResult
 // parseInspect decodes one `docker inspect --format={{json .}}` document.
 func parseInspect(doc string) (*InspectResult, error) {
 	var raw struct {
+		ID    string `json:"Id"`
 		Name  string `json:"Name"`
 		State struct {
 			Status     string `json:"Status"`
@@ -891,6 +895,7 @@ func parseInspect(doc string) (*InspectResult, error) {
 		return nil, fmt.Errorf("parse inspect: %w", err)
 	}
 	return &InspectResult{
+		ID:         raw.ID,
 		Name:       strings.TrimPrefix(raw.Name, "/"),
 		State:      raw.State.Status,
 		Running:    raw.State.Running,
