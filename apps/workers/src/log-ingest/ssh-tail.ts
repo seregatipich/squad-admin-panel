@@ -45,13 +45,14 @@ function findGap(lastLineAt: string | null, firstLineAt: string): SshTailGap | n
  */
 function createGapTracker(onGap: ((gap: SshTailGap) => void) | undefined) {
   let lastLineAt: string | null = null;
-  let attachedBefore = false;
   let checkNextTimestamp = false;
   return {
-    /** Call when a session attached; the next timestamped line is then compared with the last one. */
+    /**
+     * Call when a session attached; its first timestamped line is then compared with the newest
+     * one so far (on the first attach there is none, so nothing is reported).
+     */
     attached(): void {
-      checkNextTimestamp = attachedBefore;
-      attachedBefore = true;
+      checkNextTimestamp = true;
     },
     /** Call for every delivered line, before it is handed on. */
     observe(line: string): void {

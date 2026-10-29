@@ -171,6 +171,11 @@ describe('tailSshLog gap detection', () => {
     expect(gaps).toEqual([]);
   });
 
+  it('reports nothing when the replay starts exactly at the last delivered line', async () => {
+    const { gaps } = await run([[stamped(STAMP_1), stamped(STAMP_2)], [stamped(STAMP_2)]]);
+    expect(gaps).toEqual([]);
+  });
+
   it('(c) skips lines without a Squad timestamp when looking for the first one', async () => {
     const { gaps } = await run([
       [stamped(STAMP_1), stamped(STAMP_2)],

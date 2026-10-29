@@ -207,7 +207,7 @@ describeIfDbAndRedis('tailSshSource host key pin against Postgres', () => {
     return row?.fingerprint;
   }
 
-  function startFor(serverId: string, host = '203.0.113.7') {
+  function startFor(serverId: string, host = '203.0.113.7', port = 2222) {
     return tailSshSource(
       {
         db,
@@ -215,7 +215,7 @@ describeIfDbAndRedis('tailSshSource host key pin against Postgres', () => {
         log: makeLogger() as never,
         diag: { emit: vi.fn().mockResolvedValue(undefined) } as unknown as Diag,
       },
-      { serverId, source: makeSource({ host }), onLine: vi.fn() },
+      { serverId, source: makeSource({ host, port }), onLine: vi.fn() },
     );
   }
 
@@ -240,6 +240,15 @@ describeIfDbAndRedis('tailSshSource host key pin against Postgres', () => {
     const serverId = await createSource(null);
     const stop = startFor(serverId, '198.51.100.9');
     tailParams.onHostKey?.('SHA256:stale');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(await pinned(serverId)).toBeNull();
+    stop();
+  });
+
+  it('does not pin the key of a port the source no longer points at', async () => {
+    const serverId = await createSource(null);
+    const stop = startFor(serverId, '203.0.113.7', 2200);
+    tailParams.onHostKey?.('SHA256:stale-port');
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(await pinned(serverId)).toBeNull();
     stop();
