@@ -9168,12 +9168,12 @@
         "files": 4
       },
       "sources": ["A-WRK-3"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 1,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "ae2da9c94",
+        "ci_run": "40828848124",
         "verify": {
           "taskId": "T07.2",
           "base": "be703d7c0310d7f8d81263185c009f3286e6222c",
@@ -9330,6 +9330,509 @@
         "bridge change: install on the stand by hand after merge (backup the binary first); old bridges ignore since (lenient decode)",
         "budget: handler, runner, validation and the TS type: four production files",
         "the existing TestLogsFollowAlwaysBoundsBackfill call gains the new since argument; assertions unchanged"
+      ]
+    },
+    {
+      "id": "T07.7",
+      "title": "container_inspect returns the container id",
+      "stage": "C",
+      "parent": "T07",
+      "depends_on": ["T07.2"],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "apps/bridge/internal/runner/docker.go",
+        "apps/bridge/internal/runner/docker_inspect_id_test.go",
+        "packages/bridge-client/src/types.ts",
+        "docs/components/bridge/api.md"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WRK-3"],
+      "status": "done",
+      "attempts": 0,
+      "sessions": 1,
+      "evidence": {
+        "merge_sha": "2342b8074",
+        "ci_run": "40840884483",
+        "verify": {
+          "taskId": "T07.2b",
+          "base": "3886422b4ec4074dde9780479aa0bcdc39a59f58",
+          "head": "2b483de5c13ab055ca0bf48b9a69092fbdd1c59c",
+          "passed": true,
+          "durationMs": 43734,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/bridge/internal/runner/docker.go",
+                  "apps/bridge/internal/runner/docker_inspect_id_test.go",
+                  "packages/bridge-client/src/types.ts",
+                  "docs/components/bridge/api.md"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 2
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-Pvz5SV/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-Pvz5SV/tree/apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)\n(cd apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)",
+              "output": "…ded 0, added 0\nPackages: +633\n++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\nProgress: resolved 633, reused 492, downloaded 0, added 0\nProgress: resolved 633, reused 630, downloaded 0, added 409\nProgress: resolved 633, reused 630, downloaded 0, added 633, done\n\ndevDependencies:\n+ @anthropic-ai/sdk 0.131.0\n+ @biomejs/biome 2.2.0\n+ @fast-check/vitest 0.5.0\n+ @types/node 26.6.4\n+ @vitest/coverage-v8 5.0.3\n+ eslint 10.12.0\n+ jscpd 5.4.2\n+ knip 6.43.0\n+ lefthook 2.1.16\n+ postgres 3.4.9\n+ tsx 4.23.15\n+ turbo 2.11.7\n+ typescript 5.9.3\n+ typescript-eslint 8.71.1\n+ vitest 5.0.3\n+ yaml 2.9.1\n\nDone in 4.3s\n\n$ (cd /tmp/verify-task-base-Pvz5SV/tree/apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)\n[exit 1]\nFAIL\tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner [build failed]\nFAIL\n# github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner [github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner.test]\ninternal/runner/docker_inspect_id_test.go:19:9: res.ID undefined (type *InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:20:49: res.ID undefined (type *InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:35:12: res[0].ID undefined (type InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:35:35: res[1].ID undefined (type InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:36:62: res[0].ID undefined (type InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:36:73: res[1].ID undefined (type InspectResult has no field or method ID)\n\n$ (cd apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.005s",
+              "details": {
+                "tests": [
+                  {
+                    "file": "apps/bridge/internal/runner/docker_inspect_id_test.go",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "FAIL\tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner [build failed]\nFAIL\n# github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner [github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner.test]\ninternal/runner/docker_inspect_id_test.go:19:9: res.ID undefined (type *InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:20:49: res.ID undefined (type *InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:35:12: res[0].ID undefined (type InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:35:35: res[1].ID undefined (type InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:36:62: res[0].ID undefined (type InspectResult has no field or method ID)\ninternal/runner/docker_inspect_id_test.go:36:73: res[1].ID undefined (type InspectResult has no field or method ID)"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "ok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.005s"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)\n(cd apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)\n(cd apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)",
+              "output": "$ (cd apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.005s\n\n$ (cd apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.009s\n\n$ (cd apps/bridge && go test -count=1 -run '^(TestDockerInspectReturnsContainerID|TestDockerInspectBatchReturnsContainerIDs)$' ./internal/runner)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.005s",
+              "details": {
+                "runs": 3,
+                "files": ["apps/bridge/internal/runner/docker_inspect_id_test.go"],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 10,
+                "moved": 0,
+                "productionFiles": [
+                  "apps/bridge/internal/runner/docker.go",
+                  "packages/bridge-client/src/types.ts"
+                ],
+                "excluded": {
+                  "apps/bridge/internal/runner/docker_inspect_id_test.go": "test code",
+                  "docs/components/bridge/api.md": "documentation or migration"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/bridge-client\npnpm exec biome check --no-errors-on-unmatched packages/bridge-client/src/types.ts\n(cd apps/bridge && go vet ./...)\n(cd apps/bridge && go test -race -count=1 ./...)",
+              "output": "…\n@squad/shared-types:build: > @squad/shared-types@0.1.0 build /home/seregatipich/wt/T06.5/packages/shared-types\n@squad/shared-types:build: > tsc -p tsconfig.build.json\n@squad/shared-types:build: \n@squad/shared-config:build: cache hit, replaying logs e37361210c8dacaa\n@squad/shared-config:build: \n@squad/shared-config:build: > @squad/shared-config@0.1.0 build /home/seregatipich/wt/merge-queue/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/bridge-client:typecheck: cache hit, replaying logs f05829ec5a331ccb\n@squad/bridge-client:typecheck: \n@squad/bridge-client:typecheck: > @squad/bridge-client@0.1.0 typecheck /home/seregatipich/wt/T07.2b/packages/bridge-client\n@squad/bridge-client:typecheck: > tsc -p tsconfig.json\n@squad/bridge-client:typecheck: \n\n Tasks:    3 successful, 3 total\nCached:    3 cached, 3 total\n  Time:    76ms >>> FULL TURBO\n\n\n$ pnpm exec biome check --no-errors-on-unmatched packages/bridge-client/src/types.ts\n[exit 0]\nChecked 1 file in 24ms. No fixes applied.\n\n$ (cd apps/bridge && go vet ./...)\n[exit 0]\n\n$ (cd apps/bridge && go test -race -count=1 ./...)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/cmd/panel-host-bridge\t2.891s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/auth\t1.046s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/fsx\t2.400s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/handlers\t1.638s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/metrics\t1.167s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/rpc\t1.037s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t1.964s\n?   \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest\t[no test files]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/sysd\t1.030s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate\t1.029s",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3886422b4ec4074dde9780479aa0bcdc39a59f58",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3886422b4ec4074dde9780479aa0bcdc39a59f58\n[exit 0]\nbase 3886422b4ec4 (3886422b4ec4074dde9780479aa0bcdc39a59f58), 1 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": ["packages/bridge-client/src/types.ts"]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/bridge && go test -count=1 -coverprofile=/tmp/verify-task-go-coverage-45gW49/cover.out ./internal/runner)",
+              "output": "$ (cd apps/bridge && go test -count=1 -coverprofile=/tmp/verify-task-go-coverage-45gW49/cover.out ./internal/runner)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.843s\tcoverage: 85.1% of statements",
+              "details": {
+                "files": ["apps/bridge/internal/runner/docker.go"],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3886422b4ec4074dde9780479aa0bcdc39a59f58..2b483de5c13ab055ca0bf48b9a69092fbdd1c59c",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3886422b4ec4074dde9780479aa0bcdc39a59f58..2b483de5c13ab055ca0bf48b9a69092fbdd1c59c\n[exit 0]\n\u001b[90m8:09AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m2 commits scanned.\u001b[0m\n\u001b[90m8:09AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~2780 bytes (2.78 KB) in 465ms\u001b[0m\n\u001b[90m8:09AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "T07.3 needs a container identity that survives restarts; inspect had none (started_at changes on restart). Bridge change: reinstall on the stand after merge"
+      ]
+    },
+    {
+      "id": "T07.3",
+      "title": "Container tails resume from a stored cursor and report gaps",
+      "stage": "C",
+      "parent": "T07",
+      "depends_on": ["T07.2"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/workers/src/log-ingest/tail.ts",
+        "apps/workers/src/log-ingest/index.ts",
+        "packages/db/src/schema/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/container-log-cursors*.test.ts",
+        "apps/workers/test/log-ingest/container-cursor.integration.test.ts",
+        "docs/components/workers/log-ingest/**",
+        "docs/components/db/data-model.md",
+        "docs/operations/migrations.md",
+        "apps/workers/test/log-ingest/tail-since.test.ts",
+        "apps/workers/src/log-ingest/container-cursor.ts",
+        "apps/workers/test/log-ingest/container-cursor*.test.ts"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 310,
+        "files": 7
+      },
+      "sources": ["A-WRK-3"],
+      "status": "in_review",
+      "attempts": 2,
+      "sessions": 2,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": {
+          "taskId": "T07.3",
+          "base": "2342b80741159f5ea8b6cd2736298938b87d4a0f",
+          "head": "9034112914f77c5bf1c61d2c5aa459ba813a1787",
+          "passed": true,
+          "durationMs": 312485,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/workers/src/log-ingest/tail.ts",
+                  "apps/workers/src/log-ingest/index.ts",
+                  "packages/db/src/schema/**",
+                  "packages/db/drizzle/**",
+                  "packages/db/test/container-log-cursors*.test.ts",
+                  "apps/workers/test/log-ingest/container-cursor.integration.test.ts",
+                  "docs/components/workers/log-ingest/**",
+                  "docs/components/db/data-model.md",
+                  "docs/operations/migrations.md",
+                  "apps/workers/test/log-ingest/tail-since.test.ts",
+                  "apps/workers/src/log-ingest/container-cursor.ts",
+                  "apps/workers/test/log-ingest/container-cursor*.test.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 27
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-DWc42j/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-DWc42j/tree/apps/workers && /tmp/verify-task-base-DWc42j/tree/apps/workers/node_modules/.bin/vitest run test/log-ingest/container-cursor.integration.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/container-cursor.integration.test.ts)\n(cd /tmp/verify-task-base-DWc42j/tree/apps/workers && /tmp/verify-task-base-DWc42j/tree/apps/workers/node_modules/.bin/vitest run test/log-ingest/container-cursor.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/container-cursor.test.ts)\n(cd /tmp/verify-task-base-DWc42j/tree/apps/workers && /tmp/verify-task-base-DWc42j/tree/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-since.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-since.test.ts)\n(cd /tmp/verify-task-base-DWc42j/tree/packages/db && /tmp/verify-task-base-DWc42j/tree/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)\n(cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)",
+              "output": "…/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-since.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  8 passed (8)\n   Start at  09:30:30\n   Duration  2.26s (setup 58%, transform 25%, tests 12%, import 3%, worker 2%)\n\n\n$ (cd /tmp/verify-task-base-DWc42j/tree/packages/db && /tmp/verify-task-base-DWc42j/tree/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)\n[exit 1]\n\n RUN  v5.0.3 /tmp/verify-task-base-DWc42j/tree/packages/db\n\n ❯ test/container-log-cursors.migration.test.ts (1 test | 1 failed) 2081ms\n   ❯ migration 0180 container_log_cursors (1)\n     × creates the table, keeps the nanosecond text and follows a deleted server 2078ms\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  09:30:33\n   Duration  4.32s (tests 91%, setup 7%, transform 2%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/container-log-cursors.migration.test.ts > migration 0180 container_log_cursors > creates the table, keeps the nanosecond text and follows a deleted server\nError: migration 0180_container_log_cursors is not in the journal\n ❯ truncatedMigrationsFolder test/helpers/isolated-database.ts:108:11\n    106|   if (lastIndex === -1) {\n    107|     await rm(folder, { recursive: true, force: true });\n    108|     throw new Error(`migration ${lastTag} is not in the journal`);\n       |           ^\n    109|   }\n    110|   journal.entries = journal.entries.slice(0, lastIndex + 1);\n ❯ migrateThrough test/helpers/isolated-database.ts:130:21\n ❯ test/container-log-cursors.migration.test.ts:24:7\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n$ (cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  09:30:37\n   Duration  4.57s (tests 92%, setup 6%, transform 1%)",
+              "details": {
+                "tests": [
+                  {
+                    "file": "apps/workers/test/log-ingest/container-cursor.integration.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-DWc42j/tree/apps/workers\n\n ❯ |log-ingest| test/log-ingest/container-cursor.integration.test.ts (0 test)\n\n Test Files  1 failed (1)\n      Tests  no tests\n   Start at  09:29:35\n   Duration  4.10s (setup 82%, transform 16%, worker 2%)\n\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |log-ingest| test/log-ingest/container-cursor.integration.test.ts [ test/log-ingest/container-cursor.integration.test.ts ]\nError: Cannot find module '/src/log-ingest/container-cursor.js' imported from /tmp/verify-task-base-DWc42j/tree/apps/workers/test/log-ingest/container-cursor.integration.test.ts\n ❯ test/log-ingest/container-cursor.integration.test.ts:16:1\n     14| import { describeIfDbAndRedis } from '../../../../packages/db/test/hel…\n     15| import { createIsolatedPackageTestDatabase } from '../../../../package…\n     16| import {\n       | ^\n     17|   saveContainerCursor,\n     18|   tailContainerWithCursor,\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T07.3/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  19 passed (19)\n   Start at  09:29:39\n   Duration  39.08s (tests 95%, transform 3%, import 2%)"
+                    }
+                  },
+                  {
+                    "file": "apps/workers/test/log-ingest/container-cursor.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-DWc42j/tree/apps/workers\n\n ❯ |log-ingest| test/log-ingest/container-cursor.test.ts (0 test)\n\n Test Files  1 failed (1)\n      Tests  no tests\n   Start at  09:30:19\n   Duration  2.92s (setup 89%, transform 10%, worker 2%)\n\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |log-ingest| test/log-ingest/container-cursor.test.ts [ test/log-ingest/container-cursor.test.ts ]\nError: Cannot find module '../../src/log-ingest/container-cursor.js' imported from /tmp/verify-task-base-DWc42j/tree/apps/workers/test/log-ingest/container-cursor.test.ts\n ❯ test/log-ingest/container-cursor.test.ts:2:1\n      1| import { describe, expect, it, vi } from 'vitest';\n      2| import { tailContainerWithCursor } from '../../src/log-ingest/containe…\n       | ^\n      3|\n      4| function deferred() {\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T07.3/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  09:30:23\n   Duration  3.68s (transform 53%, import 38%, setup 8%)"
+                    }
+                  },
+                  {
+                    "file": "apps/workers/test/log-ingest/tail-since.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "…0-29T10:…\n     74|     ]);\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯\n\n FAIL  |log-ingest| test/log-ingest/tail-since.test.ts > container tail resume cursor > drops lines older than the cursor and reports no gap when the bridge ignored since\nAssertionError: expected [ [ 'old one', undefined ], …(2) ] to deeply equal [ [ 'fresh', '2026-10-29T10:00:03Z' ] ]\n\n- Expected\n+ Received\n\n  [\n    [\n+     \"old one\",\n+     undefined,\n+   ],\n+   [\n+     \"old two\",\n+     undefined,\n+   ],\n+   [\n      \"fresh\",\n-     \"2026-10-29T10:00:03Z\",\n+     undefined,\n    ],\n  ]\n\n ❯ test/log-ingest/tail-since.test.ts:84:19\n     82|     );\n     83|     expect(gaps).toEqual([]);\n     84|     expect(lines).toEqual([['fresh', '2026-10-29T10:00:03Z']]);\n       |                   ^\n     85|   });\n     86|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯\n\n FAIL  |log-ingest| test/log-ingest/tail-since.test.ts > container tail resume cursor > skips the cursor line after older lines without a gap\nAssertionError: expected [ 'old', 'cursor', 'next' ] to deeply equal [ 'next' ]\n\n- Expected\n+ Received\n\n  [\n+   \"old\",\n+   \"cursor\",\n    \"next\",\n  ]\n\n ❯ test/log-ingest/tail-since.test.ts:93:41\n     91|     );\n     92|     expect(gaps).toEqual([]);\n     93|     expect(lines.map(([line]) => line)).toEqual(['next']);\n       |                                         ^\n     94|   });\n     95|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯\n\n FAIL  |log-ingest| test/log-ingest/tail-since.test.ts > container tail resume cursor > hands the bridge error code of a refused follow to onStopped\nAssertionError: expected { reason: 'stream-error', …(1) } to deeply equal { reason: 'stream-error', …(2) }\n\n- Expected\n+ Received\n\n  {\n-   \"code\": \"invalid_args\",\n    \"error\": \"bad since\",\n    \"reason\": \"stream-error\",\n  }\n\n ❯ test/log-ingest/tail-since.test.ts:113:21\n    111|       });\n    112|     });\n    113|     expect(stopped).toEqual({ reason: 'stream-error', error: 'bad sinc…\n       |                     ^\n    114|   });\n    115| });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T07.3/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  8 passed (8)\n   Start at  09:30:30\n   Duration  2.26s (setup 58%, transform 25%, tests 12%, import 3%, worker 2%)"
+                    }
+                  },
+                  {
+                    "file": "packages/db/test/container-log-cursors.migration.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-DWc42j/tree/packages/db\n\n ❯ test/container-log-cursors.migration.test.ts (1 test | 1 failed) 2081ms\n   ❯ migration 0180 container_log_cursors (1)\n     × creates the table, keeps the nanosecond text and follows a deleted server 2078ms\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  09:30:33\n   Duration  4.32s (tests 91%, setup 7%, transform 2%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/container-log-cursors.migration.test.ts > migration 0180 container_log_cursors > creates the table, keeps the nanosecond text and follows a deleted server\nError: migration 0180_container_log_cursors is not in the journal\n ❯ truncatedMigrationsFolder test/helpers/isolated-database.ts:108:11\n    106|   if (lastIndex === -1) {\n    107|     await rm(folder, { recursive: true, force: true });\n    108|     throw new Error(`migration ${lastTag} is not in the journal`);\n       |           ^\n    109|   }\n    110|   journal.entries = journal.entries.slice(0, lastIndex + 1);\n ❯ migrateThrough test/helpers/isolated-database.ts:130:21\n ❯ test/container-log-cursors.migration.test.ts:24:7\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T07.3/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  09:30:37\n   Duration  4.57s (tests 92%, setup 6%, transform 1%)"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/container-cursor.integration.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/container-cursor.integration.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/container-cursor.integration.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/container-cursor.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/container-cursor.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/container-cursor.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-since.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-since.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-since.test.ts)\n(cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)\n(cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)\n(cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)",
+              "output": "…/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-since.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  8 passed (8)\n   Start at  09:32:56\n   Duration  2.34s (setup 61%, transform 24%, tests 10%, import 3%, worker 2%)\n\n\n$ (cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-since.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  8 passed (8)\n   Start at  09:32:59\n   Duration  2.23s (setup 60%, transform 24%, tests 10%, import 3%, worker 2%)\n\n\n$ (cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-since.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  8 passed (8)\n   Start at  09:33:01\n   Duration  2.33s (setup 60%, transform 28%, tests 8%, import 2%, worker 2%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  09:33:04\n   Duration  5.01s (tests 92%, setup 6%, transform 1%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  09:33:10\n   Duration  4.27s (tests 92%, setup 6%, transform 2%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest run test/container-log-cursors.migration.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  09:33:14\n   Duration  4.11s (tests 91%, setup 7%, transform 2%)",
+              "details": {
+                "runs": 3,
+                "files": [
+                  "apps/workers/test/log-ingest/container-cursor.integration.test.ts",
+                  "apps/workers/test/log-ingest/container-cursor.test.ts",
+                  "apps/workers/test/log-ingest/tail-since.test.ts",
+                  "packages/db/test/container-log-cursors.migration.test.ts"
+                ],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 310,
+                  "files": 7
+                },
+                "lines": 305,
+                "moved": 4,
+                "productionFiles": [
+                  "apps/workers/src/log-ingest/container-cursor.ts",
+                  "apps/workers/src/log-ingest/index.ts",
+                  "apps/workers/src/log-ingest/tail.ts",
+                  "packages/db/src/schema/container-log-cursors.ts",
+                  "packages/db/src/schema/index.ts"
+                ],
+                "excluded": {
+                  "apps/workers/test/log-ingest/container-cursor.integration.test.ts": "test code",
+                  "apps/workers/test/log-ingest/container-cursor.test.ts": "test code",
+                  "apps/workers/test/log-ingest/tail-since.test.ts": "test code",
+                  "docs/components/db/data-model.md": "documentation or migration",
+                  "docs/components/workers/log-ingest/README.md": "documentation or migration",
+                  "docs/components/workers/log-ingest/api.md": "documentation or migration",
+                  "docs/components/workers/log-ingest/data-model.md": "documentation or migration",
+                  "docs/components/workers/log-ingest/flows.md": "documentation or migration",
+                  "docs/operations/migrations.md": "documentation or migration",
+                  "packages/db/drizzle/0180_container_log_cursors.sql": "documentation or migration",
+                  "packages/db/drizzle/meta/0165_snapshot.json": "documentation or migration",
+                  "packages/db/drizzle/meta/_journal.json": "documentation or migration",
+                  "packages/db/test/container-log-cursors.migration.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/db --filter=@squad/workers\npnpm exec biome check --no-errors-on-unmatched apps/workers/src/log-ingest/container-cursor.ts apps/workers/src/log-ingest/index.ts apps/workers/src/log-ingest/tail.ts apps/workers/test/log-ingest/container-cursor.integration.test.ts apps/workers/test/log-ingest/container-cursor.test.ts apps/workers/test/log-ingest/tail-since.test.ts packages/db/drizzle/meta/0165_snapshot.json packages/db/drizzle/meta/_journal.json packages/db/src/schema/container-log-cursors.ts packages/db/src/schema/index.ts packages/db/test/container-log-cursors.migration.test.ts",
+              "output": "…/bridge-client:build: \n@squad/bridge-client:build: > @squad/bridge-client@0.1.0 build /home/seregatipich/wt/merge-queue/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/db:build: cache hit, replaying logs 724f6823e533548e\n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt/T07.3/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/chat-ingest:build: cache hit, replaying logs 4d983b1bae66360c\n@squad/chat-ingest:build: \n@squad/chat-ingest:build: > @squad/chat-ingest@0.0.0 build /home/seregatipich/wt/T07.3/packages/chat-ingest\n@squad/chat-ingest:build: > tsc -p tsconfig.build.json\n@squad/chat-ingest:build: \n@squad/worker-kit:build: cache hit, replaying logs d0e90618414998c2\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/T07.3/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/workers:typecheck: cache hit, replaying logs 3a088eae510b6318\n@squad/workers:typecheck: \n@squad/workers:typecheck: > @squad/workers@0.1.0 typecheck /home/seregatipich/wt/T07.3/apps/workers\n@squad/workers:typecheck: > tsc -p tsconfig.json\n@squad/workers:typecheck: \n\n Tasks:    10 successful, 10 total\nCached:    10 cached, 10 total\n  Time:    40ms >>> FULL TURBO\n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/workers/src/log-ingest/container-cursor.ts apps/workers/src/log-ingest/index.ts apps/workers/src/log-ingest/tail.ts apps/workers/test/log-ingest/container-cursor.integration.test.ts apps/workers/test/log-ingest/container-cursor.test.ts apps/workers/test/log-ingest/tail-since.test.ts packages/db/drizzle/meta/0165_snapshot.json packages/db/drizzle/meta/_journal.json packages/db/src/schema/container-log-cursors.ts packages/db/src/schema/index.ts packages/db/test/container-log-cursors.migration.test.ts\n[exit 0]\nChecked 11 files in 81ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 2342b80741159f5ea8b6cd2736298938b87d4a0f",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 2342b80741159f5ea8b6cd2736298938b87d4a0f\n[exit 0]\nbase 2342b8074115 (2342b80741159f5ea8b6cd2736298938b87d4a0f), 5 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "apps/workers/src/log-ingest/container-cursor.ts",
+                  "apps/workers/src/log-ingest/index.ts",
+                  "apps/workers/src/log-ingest/tail.ts",
+                  "packages/db/src/schema/container-log-cursors.ts",
+                  "packages/db/src/schema/index.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest related --run src/log-ingest/container-cursor.ts src/log-ingest/index.ts src/log-ingest/tail.ts --coverage.enabled --coverage.include=src/log-ingest/container-cursor.ts --coverage.include=src/log-ingest/index.ts --coverage.include=src/log-ingest/tail.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-cJAWEY --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest related --run src/schema/container-log-cursors.ts src/schema/index.ts --coverage.enabled --coverage.include=src/schema/container-log-cursors.ts --coverage.include=src/schema/index.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-2i1qSS --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd apps/workers && /home/seregatipich/wt/T07.3/apps/workers/node_modules/.bin/vitest related --run src/log-ingest/container-cursor.ts src/log-ingest/index.ts src/log-ingest/tail.ts --coverage.enabled --coverage.include=src/log-ingest/container-cursor.ts --coverage.include=src/log-ingest/index.ts --coverage.include=src/log-ingest/tail.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-cJAWEY --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 1]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/apps/workers\n      Coverage enabled with v8\n\n\n Test Files  6 passed (6)\n      Tests  68 passed (68)\n   Start at  09:33:38\n   Duration  38.75s (tests 89%, import 8%, setup 2%, transform 1%)\n\nERROR: Coverage for functions (54.25%) does not meet \"src/log-ingest/**\" threshold (68%)\n\n$ (cd packages/db && /home/seregatipich/wt/T07.3/packages/db/node_modules/.bin/vitest related --run src/schema/container-log-cursors.ts src/schema/index.ts --coverage.enabled --coverage.include=src/schema/container-log-cursors.ts --coverage.include=src/schema/index.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-2i1qSS --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.3/packages/db\n      Coverage enabled with v8\n\n\n Test Files  25 passed (25)\n      Tests  220 passed (220)\n   Start at  09:34:18\n   Duration  24.46s (tests 63%, import 33%, setup 3%, worker 1%, transform 1%)",
+              "details": {
+                "files": [
+                  "apps/workers/src/log-ingest/container-cursor.ts",
+                  "apps/workers/src/log-ingest/index.ts",
+                  "apps/workers/src/log-ingest/tail.ts",
+                  "packages/db/src/schema/container-log-cursors.ts",
+                  "packages/db/src/schema/index.ts"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 2342b80741159f5ea8b6cd2736298938b87d4a0f..9034112914f77c5bf1c61d2c5aa459ba813a1787",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 2342b80741159f5ea8b6cd2736298938b87d4a0f..9034112914f77c5bf1c61d2c5aa459ba813a1787\n[exit 0]\n\u001b[90m9:34AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m10 commits scanned.\u001b[0m\n\u001b[90m9:34AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~370229 bytes (370.23 KB) in 426ms\u001b[0m\n\u001b[90m9:34AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 1,
+          "findings": ["unknown id keeps the stored one"]
+        },
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "budget: schema, schema index, tail.ts, index.ts and the generated migration: five files",
+        "review round 1: pending-resume drop of older lines, refused since, container identity, monotonic upsert, DB error tests, cursor module; budget 200/7",
+        "budget: the cursor module with its documented gap, refusal and identity rules is about 170 lines; 300 measured cap after the container id switch",
+        "budget: the last review fix (an unknown id keeps the stored one) added 5 lines: 305 measured"
+      ]
+    },
+    {
+      "id": "T07.6",
+      "title": "Parser context survives a log resume; chat archive dedupes replayed lines",
+      "stage": "C",
+      "parent": "T07",
+      "depends_on": ["T07.3"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/workers/src/log-ingest/**",
+        "apps/workers/test/log-ingest/**",
+        "packages/db/src/schema/**",
+        "packages/db/drizzle/**",
+        "docs/components/workers/log-ingest/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": ["A-WRK-3"],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "T07.3 review: resuming at the cursor drops pendingLogins and WoundTracker context (a restart between PostLogin and Join succeeded loses player.connected); chat_messages has no conflict key, so a replay duplicates rows"
       ]
     },
     {
@@ -12855,6 +13358,251 @@
       "notes": ["plan reason: fixes discovery D-023 (section 7.1); test-only, no runtime check"]
     },
     {
+      "id": "Y5.3",
+      "title": "Every session ends a statement whose client vanished (D-025)",
+      "stage": "Y",
+      "parent": "Y5",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "packages/db/src/client.ts",
+        "apps/workers/src/diag-flush/index.ts",
+        "packages/db/test/client-connection-check.test.ts",
+        "packages/db/test/session-timeouts.test.ts",
+        "packages/worker-kit/test/run-worker.test.ts",
+        "packages/worker-kit/test/default-runtime.test.ts",
+        "docs/components/db/configuration.md",
+        "scripts/verify-audit-chain.ts"
+      ],
+      "protected_exceptions": [
+        "packages/db/test/session-timeouts.test.ts",
+        "packages/worker-kit/test/run-worker.test.ts",
+        "packages/worker-kit/test/default-runtime.test.ts"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "in_review",
+      "attempts": 1,
+      "sessions": 1,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": {
+          "taskId": "Y5.3",
+          "base": "2342b80741159f5ea8b6cd2736298938b87d4a0f",
+          "head": "1197e7e0822abc1ce4d6d1571dbfcb66ee19fde5",
+          "passed": true,
+          "durationMs": 164448,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "packages/db/src/client.ts",
+                  "apps/workers/src/diag-flush/index.ts",
+                  "packages/db/test/client-connection-check.test.ts",
+                  "packages/db/test/session-timeouts.test.ts",
+                  "packages/worker-kit/test/run-worker.test.ts",
+                  "packages/worker-kit/test/default-runtime.test.ts",
+                  "docs/components/db/configuration.md",
+                  "scripts/verify-audit-chain.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "packages/db/test/session-timeouts.test.ts",
+                  "packages/worker-kit/test/run-worker.test.ts",
+                  "packages/worker-kit/test/default-runtime.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 1
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-xPoOgW/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-xPoOgW/tree/packages/db && /tmp/verify-task-base-xPoOgW/tree/packages/db/node_modules/.bin/vitest run test/client-connection-check.test.ts)\n(cd packages/db && /home/seregatipich/wt/Y5.3/packages/db/node_modules/.bin/vitest run test/client-connection-check.test.ts)",
+              "output": "…Progress: resolved 633, reused 630, downloaded 0, added 633, done\n\ndevDependencies:\n+ @anthropic-ai/sdk 0.131.0\n+ @biomejs/biome 2.2.0\n+ @fast-check/vitest 0.5.0\n+ @types/node 26.6.4\n+ @vitest/coverage-v8 5.0.3\n+ eslint 10.12.0\n+ jscpd 5.4.2\n+ knip 6.43.0\n+ lefthook 2.1.16\n+ postgres 3.4.9\n+ tsx 4.23.15\n+ turbo 2.11.7\n+ typescript 5.9.3\n+ typescript-eslint 8.71.1\n+ vitest 5.0.3\n+ yaml 2.9.1\n\nDone in 2.6s\n\n$ (cd /tmp/verify-task-base-xPoOgW/tree/packages/db && /tmp/verify-task-base-xPoOgW/tree/packages/db/node_modules/.bin/vitest run test/client-connection-check.test.ts)\n[exit 1]\n\n RUN  v5.0.3 /tmp/verify-task-base-xPoOgW/tree/packages/db\n\n ❯ test/client-connection-check.test.ts (1 test | 1 failed) 26071ms\n   ❯ createDatabaseClient and a client that vanishes mid-query (1)\n     × ends the statement of a client whose connection is gone 26068ms\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  09:25:28\n   Duration  29.62s (tests 95%, transform 2%, import 2%, setup 1%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/client-connection-check.test.ts > createDatabaseClient and a client that vanishes mid-query > ends the statement of a client whose connection is gone\nAssertionError: expected 1 to be +0 // Object.is equality\n\n- Expected\n+ Received\n\n- 0\n+ 1\n\n ❯ vi.waitFor.timeout test/client-connection-check.test.ts:72:83\n     70|       });\n     71|       relay.cut();\n     72|       await vi.waitFor(async () => expect(await activeBackends(observe…\n       |                                                                                   ^\n     73|         timeout: 25_000,\n     74|         interval: 500,\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n$ (cd packages/db && /home/seregatipich/wt/Y5.3/packages/db/node_modules/.bin/vitest run test/client-connection-check.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.3/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  09:25:58\n   Duration  14.90s (tests 90%, import 6%, transform 3%, setup 1%)",
+              "details": {
+                "tests": [
+                  {
+                    "file": "packages/db/test/client-connection-check.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-xPoOgW/tree/packages/db\n\n ❯ test/client-connection-check.test.ts (1 test | 1 failed) 26071ms\n   ❯ createDatabaseClient and a client that vanishes mid-query (1)\n     × ends the statement of a client whose connection is gone 26068ms\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  09:25:28\n   Duration  29.62s (tests 95%, transform 2%, import 2%, setup 1%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/client-connection-check.test.ts > createDatabaseClient and a client that vanishes mid-query > ends the statement of a client whose connection is gone\nAssertionError: expected 1 to be +0 // Object.is equality\n\n- Expected\n+ Received\n\n- 0\n+ 1\n\n ❯ vi.waitFor.timeout test/client-connection-check.test.ts:72:83\n     70|       });\n     71|       relay.cut();\n     72|       await vi.waitFor(async () => expect(await activeBackends(observe…\n       |                                                                                   ^\n     73|         timeout: 25_000,\n     74|         interval: 500,\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/Y5.3/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  09:25:58\n   Duration  14.90s (tests 90%, import 6%, transform 3%, setup 1%)"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd packages/db && /home/seregatipich/wt/Y5.3/packages/db/node_modules/.bin/vitest run test/client-connection-check.test.ts)\n(cd packages/db && /home/seregatipich/wt/Y5.3/packages/db/node_modules/.bin/vitest run test/client-connection-check.test.ts)\n(cd packages/db && /home/seregatipich/wt/Y5.3/packages/db/node_modules/.bin/vitest run test/client-connection-check.test.ts)",
+              "output": "$ (cd packages/db && /home/seregatipich/wt/Y5.3/packages/db/node_modules/.bin/vitest run test/client-connection-check.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.3/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  09:26:14\n   Duration  14.13s (tests 91%, import 4%, transform 3%, setup 1%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/Y5.3/packages/db/node_modules/.bin/vitest run test/client-connection-check.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.3/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  09:26:29\n   Duration  16.25s (tests 83%, import 8%, transform 8%, setup 2%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/Y5.3/packages/db/node_modules/.bin/vitest run test/client-connection-check.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.3/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  09:26:46\n   Duration  17.06s (tests 83%, import 9%, transform 6%, setup 2%)",
+              "details": {
+                "runs": 3,
+                "files": ["packages/db/test/client-connection-check.test.ts"],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 16,
+                "moved": 0,
+                "productionFiles": ["packages/db/src/client.ts", "scripts/verify-audit-chain.ts"],
+                "excluded": {
+                  "docs/components/db/configuration.md": "documentation or migration",
+                  "packages/db/test/client-connection-check.test.ts": "test code",
+                  "packages/db/test/session-timeouts.test.ts": "test code",
+                  "packages/worker-kit/test/default-runtime.test.ts": "test code",
+                  "packages/worker-kit/test/run-worker.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/db --filter=@squad/worker-kit\npnpm run typecheck:scripts\npnpm exec biome check --no-errors-on-unmatched packages/db/src/client.ts packages/db/test/client-connection-check.test.ts packages/db/test/session-timeouts.test.ts packages/worker-kit/test/default-runtime.test.ts packages/worker-kit/test/run-worker.test.ts scripts/verify-audit-chain.ts",
+              "output": "…/packages/diag\n@squad/diag:build: > tsc -p tsconfig.build.json\n@squad/diag:build: \n@squad/shared-types:build: cache hit, replaying logs 8d77351d70872818\n@squad/shared-types:build: \n@squad/shared-types:build: > @squad/shared-types@0.1.0 build /home/seregatipich/wt/T06.5/packages/shared-types\n@squad/shared-types:build: > tsc -p tsconfig.build.json\n@squad/shared-types:build: \n@squad/shared-config:build: cache hit, replaying logs e37361210c8dacaa\n@squad/shared-config:build: \n@squad/shared-config:build: > @squad/shared-config@0.1.0 build /home/seregatipich/wt/merge-queue/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/db:build: cache miss, executing d5bc64877568f3a8\n@squad/db:typecheck: cache miss, executing abbba3784089c510\n@squad/db:typecheck: \n@squad/db:typecheck: > @squad/db@0.1.0 typecheck /home/seregatipich/wt/Y5.3/packages/db\n@squad/db:typecheck: > tsc -p tsconfig.json\n@squad/db:typecheck: \n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt/Y5.3/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/worker-kit:typecheck: cache miss, executing d26f79024dd5d821\n@squad/worker-kit:typecheck: \n@squad/worker-kit:typecheck: > @squad/worker-kit@0.1.0 typecheck /home/seregatipich/wt/Y5.3/packages/worker-kit\n@squad/worker-kit:typecheck: > tsc -p tsconfig.json\n@squad/worker-kit:typecheck: \n\n Tasks:    6 successful, 6 total\nCached:    3 cached, 6 total\n  Time:    12.517s \n\n\n$ pnpm run typecheck:scripts\n[exit 0]\n\n> squad-admin-panel@0.1.0-p0 typecheck:scripts /home/seregatipich/wt/Y5.3\n> tsc -p scripts/tsconfig.json\n\n\n$ pnpm exec biome check --no-errors-on-unmatched packages/db/src/client.ts packages/db/test/client-connection-check.test.ts packages/db/test/session-timeouts.test.ts packages/worker-kit/test/default-runtime.test.ts packages/worker-kit/test/run-worker.test.ts scripts/verify-audit-chain.ts\n[exit 0]\nChecked 6 files in 54ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 2342b80741159f5ea8b6cd2736298938b87d4a0f",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 2342b80741159f5ea8b6cd2736298938b87d4a0f\n[exit 0]\nbase 2342b8074115 (2342b80741159f5ea8b6cd2736298938b87d4a0f), 1 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": ["packages/db/src/client.ts"]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd packages/db && /home/seregatipich/wt/Y5.3/packages/db/node_modules/.bin/vitest related --run src/client.ts --coverage.enabled --coverage.include=src/client.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-WDgey3 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd packages/db && /home/seregatipich/wt/Y5.3/packages/db/node_modules/.bin/vitest related --run src/client.ts --coverage.enabled --coverage.include=src/client.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-WDgey3 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.3/packages/db\n      Coverage enabled with v8\n\n\n Test Files  8 passed (8)\n      Tests  75 passed (75)\n   Start at  09:27:44\n   Duration  24.99s (tests 82%, import 15%, setup 2%, transform 1%)",
+              "details": {
+                "files": ["packages/db/src/client.ts"],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 2342b80741159f5ea8b6cd2736298938b87d4a0f..1197e7e0822abc1ce4d6d1571dbfcb66ee19fde5",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 2342b80741159f5ea8b6cd2736298938b87d4a0f..1197e7e0822abc1ce4d6d1571dbfcb66ee19fde5\n[exit 0]\n\u001b[90m9:28AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m2 commits scanned.\u001b[0m\n\u001b[90m9:28AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~6793 bytes (6.79 KB) in 229ms\u001b[0m\n\u001b[90m9:28AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "plan reason: fixes discovery D-025 (section 7.1); the existing exact-match expectations of the session parameters gain the new key, no assertion removed"
+      ]
+    },
+    {
+      "id": "Y5.4",
+      "title": "Operator CLIs of @squad/db check for a vanished client (with tests of their main)",
+      "stage": "Y",
+      "parent": "Y5",
+      "depends_on": ["Y5.3"],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "packages/db/src/dossier/reconcile-cli.ts",
+        "packages/db/src/combat/bleed-out-weapon-backfill-cli.ts",
+        "packages/db/src/combat/non-vehicle-pawn-repair-cli.ts",
+        "packages/db/src/statistics/server-daily-teamkills-cli.ts",
+        "packages/db/test/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 50,
+        "files": 4
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "Y5.3 review: these CLIs build postgres() without client_connection_check_interval, so Ctrl-C leaves their long statement running; their main() has no test, so the change needs one",
+        "budget: four CLI files"
+      ]
+    },
+    {
       "id": "Z0",
       "title": "Traceability: every finding closed by a done task; every baseline issue closed",
       "stage": "Z",
@@ -13225,6 +13973,22 @@
       "text": "'writes a system row the trigger hashes into the chain' read the second insert's row as the first (actor_ip, before, after, status, duration null; id 10) on master ci 40819530679 attempt 1 at be703d7c0, the first master run with the begin() dead-scope patch (T06.5); green on the job rerun (attempt 2) and 8 of 8 alone; root-cause investigation running — closed: root cause was the test itself (ORDER BY id resolved to the id::text output column, so 10 sorted before 9); fixed by Y5.2, ci 40827366272 green on 66230d9f5",
       "date": "2026-10-29",
       "status": "closed"
+    },
+    {
+      "id": "D-024",
+      "severity": "low",
+      "where": "apps/workers/test/log-ingest/index-wiring.integration.test.ts",
+      "text": "'an RCON ban recorded as ban.observed' failed once in a gate 9 coverage run at load average about 51 (T07.3 executor, 2026-10-29); passes 3 of 3 alone and on the rerun; load-dependent flake of the #211 family",
+      "date": "2026-10-29",
+      "status": "open"
+    },
+    {
+      "id": "D-025",
+      "severity": "high",
+      "where": "packages/db/src/client.ts",
+      "text": "a worker killed mid-query left its backend running: the long-job profile has no statement_timeout, and the server never checked for a vanished client; on the stand 47 coplay rebuilds of dead presence-daily instances (one per deploy) ran up to 7h34m and held the load near 50 (verified 2026-10-29, pg_stat_activity); the 47 were cancelled on the stand by hand",
+      "date": "2026-10-29",
+      "status": "open"
     }
   ]
 }
