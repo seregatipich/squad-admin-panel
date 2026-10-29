@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {
   appendFileSync,
+  copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -17,6 +19,7 @@ import {
   executable,
   loggingShim,
   logLines,
+  REPOSITORY_ROOT,
   run,
   shimDirectory,
 } from './test-helpers/ops.ts';
@@ -32,6 +35,8 @@ interface InstallerFixture {
   repository: string;
   binarySource: string;
   installedDropIn: string;
+  /** The fake filesystem's copy of the bridge's mirror of the backup inputs. */
+  mirror: string;
   /** Runs the installer to the end and returns the logged host commands. */
   install(options?: { sudoUser?: string; env?: NodeJS.ProcessEnv }): {
     status: number | null;
@@ -61,6 +66,10 @@ function installerFixture({ dataUnderHome = false } = {}): InstallerFixture {
       '"/usr/local/bin/panel-host-bridge"',
       `"${filesystem}/usr/local/bin/panel-host-bridge"`,
     )
+    .replaceAll(
+      '"/usr/local/lib/panel-host-bridge/deploy"',
+      `"${filesystem}/usr/local/lib/panel-host-bridge/deploy"`,
+    )
     .replaceAll('/var/lib/squad-panel', `${filesystem}/var/lib/squad-panel`)
     .replaceAll('/run/panel-host-bridge.sock', `${filesystem}/run/panel-host-bridge.sock`);
   // The fixture lives under /tmp; this makes the /home branch of the drop-in apply to it.
@@ -75,6 +84,18 @@ function installerFixture({ dataUnderHome = false } = {}): InstallerFixture {
   writeFileSync(path.join(deploy, 'panel-host-bridge.service'), '[Service]\nExecStart=/bin/true\n');
   writeFileSync(path.join(deploy, 'panel-host-bridge.socket'), '[Socket]\n');
   writeFileSync(path.join(deploy, 'panel-host-bridge.tmpfiles.conf'), 'd /run/panel-host-bridge\n');
+
+  // The checkout files the installer mirrors for the backup RPCs; the env files are each test's.
+  mkdirSync(path.join(repository, 'infrastructure/docker'), { recursive: true });
+  for (const compose of ['compose.yml', 'compose.base.yml']) {
+    writeFileSync(path.join(repository, 'infrastructure/docker', compose), 'services: {}\n');
+  }
+  for (const script of ['sync-bridge-inputs.sh', 'restore.sh']) {
+    copyFileSync(
+      path.join(REPOSITORY_ROOT, 'infrastructure/operations', script),
+      path.join(repository, 'infrastructure/operations', script),
+    );
+  }
 
   const binarySource = path.join(repository, 'apps/bridge/bin/panel-host-bridge');
   mkdirSync(path.dirname(binarySource), { recursive: true });
@@ -115,6 +136,7 @@ function installerFixture({ dataUnderHome = false } = {}): InstallerFixture {
     'install',
     [
       'destination="${*: -1}"; source="${*: -2:1}"',
+      `if [[ "$1" == -d && "$destination" == "${filesystem}"/* ]]; then /bin/mkdir -p "$destination"; exit 0; fi`,
       `if [[ "$destination" == "${filesystem}"/* ]]; then`,
       '  if [[ -d "$destination" || "$destination" == */ ]]; then destination="${destination%/}/$(basename "$source")"; fi',
       '  /bin/mkdir -p "$(dirname "$destination")" && /bin/cp "$source" "$destination"',
@@ -151,6 +173,7 @@ function installerFixture({ dataUnderHome = false } = {}): InstallerFixture {
       filesystem,
       'etc/systemd/system/panel-host-bridge.service.d/install.conf',
     ),
+    mirror: path.join(filesystem, 'usr/local/lib/panel-host-bridge/deploy'),
     install({ sudoUser = '', env = {} } = {}) {
       const log = path.join(repository, 'commands.log');
       writeFileSync(log, '');
@@ -276,6 +299,7 @@ describe('install-host-bridge compose target of the backup RPCs (#152)', () => {
     writeFileSync(path.join(fixture.repository, 'infrastructure/docker/compose.stand.yml'), '');
     const envFile = path.join(fixture.repository, '.env.stand');
     writeFileSync(envFile, 'PANEL_GID=987\nJOURNAL_GID=4\nDATA_DIR=./data\n');
+    writeFileSync(path.join(fixture.repository, '.release.env'), 'RELEASE_SHA=one\n');
     return envFile;
   }
 
@@ -290,7 +314,7 @@ describe('install-host-bridge compose target of the backup RPCs (#152)', () => {
       assert.equal(status, 0, stderr);
       const dropIn = readFileSync(fixture.installedDropIn, 'utf8').split('\n');
       assert.ok(
-        dropIn.includes(`Environment=PANEL_COMPOSE_DIR=${fixture.repository}`),
+        dropIn.includes(`Environment=PANEL_COMPOSE_DIR=${fixture.mirror}`),
         dropIn.join('\n'),
       );
       for (const line of BASE) assert.ok(dropIn.includes(line), dropIn.join('\n'));
@@ -303,7 +327,7 @@ describe('install-host-bridge compose target of the backup RPCs (#152)', () => {
       assert.equal(status, 0, stderr);
       const dropIn = readFileSync(fixture.installedDropIn, 'utf8').split('\n');
       assert.ok(
-        dropIn.includes(`Environment=PANEL_COMPOSE_DIR=${fixture.repository}`),
+        dropIn.includes(`Environment=PANEL_COMPOSE_DIR=${fixture.mirror}`),
         dropIn.join('\n'),
       );
       for (const line of STAND) assert.ok(dropIn.includes(line), dropIn.join('\n'));
@@ -333,6 +357,52 @@ describe('install-host-bridge compose target of the backup RPCs (#152)', () => {
     assert.equal(status, 0, stderr);
     const dropIn = readFileSync(fixture.installedDropIn, 'utf8').split('\n');
     for (const line of BASE) assert.ok(dropIn.includes(line), dropIn.join('\n'));
+  });
+
+  it('mirrors the inputs of a stand checkout root-owned before it writes the drop-in', () => {
+    const fixture = installerFixture();
+    standCheckout(fixture);
+    const { status, stderr, commands } = fixture.install();
+    assert.equal(status, 0, stderr);
+    for (const [relative, mode] of [
+      ['.env.stand', '0600'],
+      ['.release.env', '0600'],
+      ['infrastructure/docker/compose.stand.yml', '0644'],
+      ['infrastructure/operations/restore.sh', '0644'],
+    ] as const) {
+      const source = path.join(fixture.repository, relative);
+      assert.ok(
+        commands.some((line) => line.startsWith(`install|-o|root|-g|root|-m|${mode}|${source}|`)),
+        commands.join('\n'),
+      );
+      assert.equal(
+        readFileSync(path.join(fixture.mirror, relative), 'utf8'),
+        readFileSync(source, 'utf8'),
+      );
+    }
+  });
+
+  it('writes the drop-in but leaves the mirror for later when an env file does not exist yet', () => {
+    const fixture = installerFixture();
+    const { status, stderr } = fixture.install();
+    assert.equal(status, 0, stderr);
+    assert.match(stderr, /\.env does not exist yet.*sync-bridge-inputs\.sh/);
+    assert.equal(existsSync(fixture.mirror), false);
+    const dropIn = readFileSync(fixture.installedDropIn, 'utf8').split('\n');
+    assert.ok(
+      dropIn.includes(`Environment=PANEL_COMPOSE_DIR=${fixture.mirror}`),
+      dropIn.join('\n'),
+    );
+  });
+
+  it('stops before the drop-in when the mirror cannot be built', () => {
+    const fixture = installerFixture();
+    standCheckout(fixture);
+    rmSync(path.join(fixture.repository, 'infrastructure/operations/restore.sh'));
+    const { status, stderr } = fixture.install();
+    assert.equal(status, 1);
+    assert.match(stderr, /infrastructure\/operations\/restore\.sh/);
+    assert.equal(existsSync(fixture.installedDropIn), false);
   });
 
   it('keeps the base layout when .env exists next to .env.stand', () => {
