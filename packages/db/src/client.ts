@@ -104,7 +104,19 @@ export function migrationSessionTimeouts(env: NodeJS.ProcessEnv): SessionTimeout
 }
 
 /**
- * Renders {@link SessionTimeouts} as postgres.js `connection` parameters. They
+ * How often, in milliseconds, the server checks that the client of a running statement is still
+ * connected (`client_connection_check_interval`: PostgreSQL 14+ on Linux, 15+ also on macOS and
+ * BSD; a server that cannot check refuses a nonzero value, so a connection to Postgres on Windows
+ * fails, and the panel only runs Postgres in Linux containers). A process that dies
+ * mid-query (a deploy recreating a worker container) otherwise leaves its backend running the
+ * statement until it finishes, which for the long jobs (no `statement_timeout`) took hours and
+ * piled up on every deploy (D-025).
+ */
+export const CLIENT_CONNECTION_CHECK_INTERVAL_MS = 10_000;
+
+/**
+ * Renders {@link SessionTimeouts} as postgres.js `connection` parameters, plus
+ * {@link CLIENT_CONNECTION_CHECK_INTERVAL_MS}, which every session gets. They
  * travel in the startup packet, so they apply to every pooled connection
  * from its first statement and override role/database defaults; a single
  * transaction can still override them with `SET LOCAL`.
@@ -121,6 +133,7 @@ export function sessionTimeoutParameters(timeouts: SessionTimeouts): Record<stri
     statement_timeout: String(timeouts.statementTimeoutMs),
     lock_timeout: String(timeouts.lockTimeoutMs),
     idle_in_transaction_session_timeout: String(timeouts.idleInTransactionSessionTimeoutMs),
+    client_connection_check_interval: String(CLIENT_CONNECTION_CHECK_INTERVAL_MS),
   };
 }
 

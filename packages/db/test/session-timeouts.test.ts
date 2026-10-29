@@ -51,6 +51,7 @@ it('renders the timeouts as string startup parameters, so a disabling 0 is still
     statement_timeout: '0',
     lock_timeout: '0',
     idle_in_transaction_session_timeout: '600000',
+    client_connection_check_interval: '10000',
   });
 });
 
