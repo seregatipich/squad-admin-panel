@@ -31,7 +31,11 @@ vi.mock('@/components/LogConsole', () => ({
   },
 }));
 vi.mock('@/components/ServerLogFiles', () => ({ ServerLogFiles: () => null }));
-vi.mock('./ChatPanel', () => ({ ChatPanel: () => <section aria-label="Чат сервера" /> }));
+vi.mock('./ChatPanel', () => ({
+  ChatPanel: ({ canBan }: { canBan?: boolean }) => (
+    <section aria-label="Чат сервера" data-can-ban={String(canBan)} />
+  ),
+}));
 vi.mock('./live-players', () => ({
   LivePlayers: () => <section aria-label="Игроки онлайн" />,
 }));
@@ -70,12 +74,13 @@ function stubServerFetch(
   status = 'stopped',
   extra: Record<string, unknown> = {},
   permissions: string[] = [],
+  squadPermissions: string[] = [],
 ) {
   const fetchMock = vi.fn(async (url: string) => {
     if (url === '/api/v1/me') {
       return {
         ok: true,
-        json: async () => ({ squad_permissions: [], permissions }),
+        json: async () => ({ squad_permissions: squadPermissions, permissions }),
       } as Response;
     }
     if (url === `/api/v1/servers/${SERVER_ID}`) {
@@ -458,6 +463,19 @@ describe('ServerDetailPage — панель чата', () => {
     stubServerFetch('stopped', {}, ['server:view', 'events:view']);
     await renderPage();
     expect(await screen.findByRole('region', { name: 'Чат сервера' })).toBeInTheDocument();
+  });
+
+  it('offers the nickname ban in the chat only with Squad ban and mod:ban_perm', async () => {
+    stubServerFetch('stopped', {}, ['events:view', 'mod:ban_temp'], ['ban']);
+    await renderPage();
+    const tempOnly = await screen.findByRole('region', { name: 'Чат сервера' });
+    expect(tempOnly).toHaveAttribute('data-can-ban', 'false');
+    cleanup();
+
+    stubServerFetch('stopped', {}, ['events:view', 'mod:ban_perm'], ['ban']);
+    await renderPage();
+    const permanent = await screen.findByRole('region', { name: 'Чат сервера' });
+    expect(permanent).toHaveAttribute('data-can-ban', 'true');
   });
 });
 

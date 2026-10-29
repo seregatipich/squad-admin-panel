@@ -321,7 +321,7 @@ export function BannedNameRuleModal({
 
 /**
  * Self-contained «Забанить ник» button for surfaces that only *create* a rule from a nickname (live roster, chat viewers): hidden
- * without the `ban` squad permission, opens {@link BannedNameRuleModal} prefilled with `pattern: nick, match_type: 'exact'`.
+ * unless `canBan` is set; callers pass the Squad `ban` permission together with `mod:ban_perm` (a nick rule never expires). Opens {@link BannedNameRuleModal} prefilled with `pattern: nick, match_type: 'exact'`.
  *
  * `className` полностью заменяет оформление: кнопка встраивается в чужие строки, и вид задаёт вмещающая строка; штатное — `Button size="sm"`.
  */

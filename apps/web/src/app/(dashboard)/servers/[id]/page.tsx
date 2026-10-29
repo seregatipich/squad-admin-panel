@@ -169,7 +169,8 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
   const canChangeMap =
     (me?.squad_permissions?.includes('changemap') ?? false) &&
     hasPermission(me, 'server:change_map');
-  const canBan = me?.squad_permissions?.includes('ban') ?? false;
+  const canBan =
+    (me?.squad_permissions?.includes('ban') ?? false) && hasPermission(me, 'mod:ban_perm');
   // Лента чата читается через `GET /api/v1/chat/messages` и WS, обе требуют `events:view`.
   const canViewChat = hasPermission(me, 'events:view');
   const canDownloadLogs = hasPermission(me, 'server:download_logs');

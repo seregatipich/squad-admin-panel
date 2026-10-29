@@ -35,7 +35,7 @@ const MESSAGES_RESPONSE = {
   next_cursor: null,
 };
 
-function mockFetch(opts: { canBan: boolean }) {
+function mockFetch(opts: { canBan: boolean; permissions?: string[] }) {
   return vi.fn((input: RequestInfo | URL) => {
     const url = typeof input === 'string' ? input : input.toString();
     if (url.startsWith('/api/v1/chat/messages')) {
@@ -46,9 +46,15 @@ function mockFetch(opts: { canBan: boolean }) {
     }
     if (url === '/api/v1/me') {
       return Promise.resolve(
-        new Response(JSON.stringify({ squad_permissions: opts.canBan ? ['ban'] : [] }), {
-          status: 200,
-        }),
+        new Response(
+          JSON.stringify({
+            squad_permissions: opts.canBan ? ['ban'] : [],
+            permissions: opts.permissions ?? (opts.canBan ? ['mod:ban_perm'] : []),
+          }),
+          {
+            status: 200,
+          },
+        ),
       );
     }
     return Promise.reject(new Error(`unexpected fetch: ${url}`));
@@ -65,6 +71,13 @@ afterEach(() => {
 describe('ChatArchive — BANNAME-3 ban button gating + prefill', () => {
   it('hides the «Забанить ник» button without the ban squad permission', async () => {
     vi.stubGlobal('fetch', mockFetch({ canBan: false }));
+    render(<ChatArchive />);
+    await screen.findByText('Alpha');
+    expect(screen.queryByRole('button', { name: /забанить ник/i })).not.toBeInTheDocument();
+  });
+
+  it('hides the «Забанить ник» button with Squad ban but only mod:ban_temp', async () => {
+    vi.stubGlobal('fetch', mockFetch({ canBan: true, permissions: ['mod:ban_temp'] }));
     render(<ChatArchive />);
     await screen.findByText('Alpha');
     expect(screen.queryByRole('button', { name: /забанить ник/i })).not.toBeInTheDocument();
