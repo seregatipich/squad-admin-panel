@@ -9168,7 +9168,7 @@
         "files": 4
       },
       "sources": ["A-WRK-3"],
-      "status": "verifying",
+      "status": "in_review",
       "attempts": 1,
       "sessions": 1,
       "evidence": {
@@ -9177,9 +9177,9 @@
         "verify": {
           "taskId": "T07.2",
           "base": "be703d7c0310d7f8d81263185c009f3286e6222c",
-          "head": "0664a960b2e1cc8d6ce4f3f4bb78ed4f214f139f",
-          "passed": false,
-          "durationMs": 41484,
+          "head": "76c5937c4f96d49670c84e231297f5bb89ddcff5",
+          "passed": true,
+          "durationMs": 46824,
           "gates": [
             {
               "id": 1,
@@ -9190,7 +9190,9 @@
                   "apps/bridge/internal/handlers/**",
                   "apps/bridge/internal/runner/**",
                   "apps/bridge/internal/validate/**",
-                  "packages/bridge-client/src/types.ts"
+                  "packages/bridge-client/src/types.ts",
+                  "docs/components/bridge/api.md",
+                  "docs/components/api/flows.md"
                 ],
                 "outside": []
               }
@@ -9247,7 +9249,7 @@
                   "lines": 60,
                   "files": 4
                 },
-                "lines": 51,
+                "lines": 58,
                 "moved": 0,
                 "productionFiles": [
                   "apps/bridge/internal/handlers/container.go",
@@ -9258,7 +9260,9 @@
                 "excluded": {
                   "apps/bridge/internal/handlers/logframes_test.go": "test code",
                   "apps/bridge/internal/runner/docker_hardening_test.go": "test code",
-                  "apps/bridge/internal/validate/docker_test.go": "test code"
+                  "apps/bridge/internal/validate/docker_test.go": "test code",
+                  "docs/components/api/flows.md": "documentation or migration",
+                  "docs/components/bridge/api.md": "documentation or migration"
                 }
               }
             },
@@ -9267,7 +9271,7 @@
               "name": "typecheck and biome",
               "status": "pass",
               "command": "pnpm turbo run typecheck --filter=@squad/bridge-client\npnpm exec biome check --no-errors-on-unmatched packages/bridge-client/src/types.ts\n(cd apps/bridge && go vet ./...)\n(cd apps/bridge && go test -race -count=1 ./...)",
-              "output": "…\n@squad/shared-types:build: > @squad/shared-types@0.1.0 build /home/seregatipich/wt/T06.5/packages/shared-types\n@squad/shared-types:build: > tsc -p tsconfig.build.json\n@squad/shared-types:build: \n@squad/shared-config:build: cache hit, replaying logs e37361210c8dacaa\n@squad/shared-config:build: \n@squad/shared-config:build: > @squad/shared-config@0.1.0 build /home/seregatipich/wt/merge-queue/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/bridge-client:typecheck: cache hit, replaying logs 7858f542fe741349\n@squad/bridge-client:typecheck: \n@squad/bridge-client:typecheck: > @squad/bridge-client@0.1.0 typecheck /home/seregatipich/wt/T07.2/packages/bridge-client\n@squad/bridge-client:typecheck: > tsc -p tsconfig.json\n@squad/bridge-client:typecheck: \n\n Tasks:    3 successful, 3 total\nCached:    3 cached, 3 total\n  Time:    507ms >>> FULL TURBO\n\n\n$ pnpm exec biome check --no-errors-on-unmatched packages/bridge-client/src/types.ts\n[exit 0]\nChecked 1 file in 42ms. No fixes applied.\n\n$ (cd apps/bridge && go vet ./...)\n[exit 0]\n\n$ (cd apps/bridge && go test -race -count=1 ./...)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/cmd/panel-host-bridge\t2.999s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/auth\t1.024s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/fsx\t2.329s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/handlers\t1.805s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/metrics\t1.319s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/rpc\t1.052s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t1.919s\n?   \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest\t[no test files]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/sysd\t1.049s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate\t1.037s",
+              "output": "…red-types:build: \n@squad/shared-types:build: > @squad/shared-types@0.1.0 build /home/seregatipich/wt/T06.5/packages/shared-types\n@squad/shared-types:build: > tsc -p tsconfig.build.json\n@squad/shared-types:build: \n@squad/shared-config:build: cache hit, replaying logs e37361210c8dacaa\n@squad/shared-config:build: \n@squad/shared-config:build: > @squad/shared-config@0.1.0 build /home/seregatipich/wt/merge-queue/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/bridge-client:typecheck: cache miss, executing ce1f047db0acdbb2\n@squad/bridge-client:typecheck: \n@squad/bridge-client:typecheck: > @squad/bridge-client@0.1.0 typecheck /home/seregatipich/wt/T07.2/packages/bridge-client\n@squad/bridge-client:typecheck: > tsc -p tsconfig.json\n@squad/bridge-client:typecheck: \n\n Tasks:    3 successful, 3 total\nCached:    2 cached, 3 total\n  Time:    4.735s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched packages/bridge-client/src/types.ts\n[exit 0]\nChecked 1 file in 12ms. No fixes applied.\n\n$ (cd apps/bridge && go vet ./...)\n[exit 0]\n\n$ (cd apps/bridge && go test -race -count=1 ./...)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/cmd/panel-host-bridge\t2.957s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/auth\t1.078s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/fsx\t2.528s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/handlers\t1.684s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/metrics\t1.201s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/rpc\t1.047s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t1.978s\n?   \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest\t[no test files]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/sysd\t1.142s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate\t1.034s",
               "details": {
                 "failed": []
               }
@@ -9285,22 +9289,16 @@
             {
               "id": 9,
               "name": "diff coverage",
-              "status": "fail",
-              "command": "(cd apps/bridge && go test -count=1 -coverprofile=/tmp/verify-task-go-coverage-USCmaI/cover.out ./internal/handlers ./internal/runner ./internal/validate)",
-              "output": "$ (cd apps/bridge && go test -count=1 -coverprofile=/tmp/verify-task-go-coverage-USCmaI/cover.out ./internal/handlers ./internal/runner ./internal/validate)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/handlers\t0.439s\tcoverage: 77.0% of statements\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.857s\tcoverage: 85.1% of statements\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate\t0.031s\tcoverage: 94.0% of statements",
+              "status": "pass",
+              "command": "(cd apps/bridge && go test -count=1 -coverprofile=/tmp/verify-task-go-coverage-xOGXJd/cover.out ./internal/handlers ./internal/runner ./internal/validate)",
+              "output": "$ (cd apps/bridge && go test -count=1 -coverprofile=/tmp/verify-task-go-coverage-xOGXJd/cover.out ./internal/handlers ./internal/runner ./internal/validate)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/handlers\t0.488s\tcoverage: 77.0% of statements\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.847s\tcoverage: 85.1% of statements\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate\t0.017s\tcoverage: 94.6% of statements",
               "details": {
                 "files": [
                   "apps/bridge/internal/handlers/container.go",
                   "apps/bridge/internal/runner/docker.go",
                   "apps/bridge/internal/validate/docker.go"
                 ],
-                "uncovered": [
-                  {
-                    "file": "apps/bridge/internal/validate/docker.go",
-                    "lines": [99, 100, 101],
-                    "branches": []
-                  }
-                ]
+                "uncovered": []
               }
             },
             {
@@ -9315,12 +9313,16 @@
               "id": 11,
               "name": "secrets",
               "status": "pass",
-              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts be703d7c0310d7f8d81263185c009f3286e6222c..0664a960b2e1cc8d6ce4f3f4bb78ed4f214f139f",
-              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts be703d7c0310d7f8d81263185c009f3286e6222c..0664a960b2e1cc8d6ce4f3f4bb78ed4f214f139f\n[exit 0]\n\u001b[90m6:09AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m1 commits scanned.\u001b[0m\n\u001b[90m6:09AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~6379 bytes (6.38 KB) in 436ms\u001b[0m\n\u001b[90m6:09AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts be703d7c0310d7f8d81263185c009f3286e6222c..76c5937c4f96d49670c84e231297f5bb89ddcff5",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts be703d7c0310d7f8d81263185c009f3286e6222c..76c5937c4f96d49670c84e231297f5bb89ddcff5\n[exit 0]\n\u001b[90m6:12AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m3 commits scanned.\u001b[0m\n\u001b[90m6:12AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~8744 bytes (8.74 KB) in 500ms\u001b[0m\n\u001b[90m6:12AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
             }
           ]
         },
-        "review": null,
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
