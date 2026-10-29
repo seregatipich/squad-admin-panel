@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -241,4 +242,41 @@ func (r *pipeProbeRunner) Stream(
 	r.stdoutWired = onStdout != nil
 	r.stderrWired = onStderr != nil
 	return 0, nil
+}
+
+// since is forwarded to `docker logs --since`; an invalid one fails the call
+// before docker runs.
+func TestContainerLogsFollow_ForwardsSince(t *testing.T) {
+	const name = "squad-019dbaa5-1234-7abc-8def-0123456789ab"
+	run := func(since string) (rpc.Response, []runnertest.FakeCall) {
+		f := &runnertest.Fake{}
+		d := &Dispatcher{Docker: runner.NewDocker(f)}
+		params, _ := json.Marshal(map[string]any{"name": name, "tail": 50, "since": since})
+		resp := d.Handle(context.Background(),
+			&rpc.Request{ID: "req-since", Method: "container_logs_follow", Params: params},
+			func(rpc.StreamFrame) {})
+		return resp, f.Calls
+	}
+
+	t.Run("container_logs_follow forwards since", func(t *testing.T) {
+		since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339Nano)
+		resp, calls := run(since)
+		if !resp.OK {
+			t.Fatalf("expected success, got %+v", resp.Error)
+		}
+		want := []string{"logs", "--follow", "--timestamps", "--since", since, "--tail", "50", name}
+		if len(calls) != 1 || !reflect.DeepEqual(calls[0].Args, want) {
+			t.Fatalf("want argv %v, got %+v", want, calls)
+		}
+	})
+
+	t.Run("container_logs_follow rejects an invalid since", func(t *testing.T) {
+		resp, calls := run("yesterday")
+		if resp.OK {
+			t.Fatal("expected failure for an invalid since")
+		}
+		if len(calls) != 0 {
+			t.Fatalf("docker must not run, got %+v", calls)
+		}
+	})
 }

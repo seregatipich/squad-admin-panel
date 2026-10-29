@@ -200,10 +200,12 @@ func (d *Dispatcher) containerStatsBatch(ctx context.Context, req *rpc.Request) 
 // containerLogsParams is the container_logs_follow payload. DropStderr skips
 // the container's stderr instead of streaming it: the bridge reads and
 // discards that pipe, saving a frame encoding and a socket write per chunk for
-// a caller that only parses stdout.
+// a caller that only parses stdout. Since, when set, is an RFC 3339 UTC
+// timestamp to resume from (validate.LogSince); Tail still bounds the replay.
 type containerLogsParams struct {
 	Name       string `json:"name"`
 	Tail       int    `json:"tail,omitempty"`
+	Since      string `json:"since,omitempty"`
 	DropStderr bool   `json:"drop_stderr,omitempty"`
 }
 
@@ -252,7 +254,7 @@ func (d *Dispatcher) containerLogsFollow(
 	if p.DropStderr {
 		onStderr = nil
 	}
-	exit, err := d.Docker.LogsFollow(ctx, p.Name, p.Tail, pushStdout, onStderr)
+	exit, err := d.Docker.LogsFollow(ctx, p.Name, p.Tail, p.Since, pushStdout, onStderr)
 	finishStdout()
 	finishStderr()
 	if err != nil {

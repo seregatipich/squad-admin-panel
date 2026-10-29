@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 const (
@@ -74,6 +75,32 @@ func ContainerName(name string) error {
 	if !serverContainerRegex.MatchString(name) && !depotJobRegex.MatchString(name) &&
 		!rnsquadjsContainerRegex.MatchString(name) {
 		return fmt.Errorf("%w: container name %q does not match allowed pattern", ErrForbidden, name)
+	}
+	return nil
+}
+
+// logSinceFloor is the earliest `docker logs --since` the bridge accepts; a
+// resume cursor older than this is a corrupt value, not a real log line.
+var logSinceFloor = time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+// logSinceFutureSkew is how far ahead of the host clock a cursor may be, to
+// tolerate clock drift between the container that stamped the line and the host.
+const logSinceFutureSkew = time.Minute
+
+// LogSince accepts a `docker logs --since` value only as an RFC 3339 UTC
+// timestamp (the `--timestamps` form, "Z" suffix) between 2020-01-01 and one
+// minute from now. The value reaches the docker argv, so anything else,
+// including relative durations and non-UTC offsets, is ErrForbidden.
+func LogSince(since string) error {
+	if !strings.HasSuffix(since, "Z") {
+		return fmt.Errorf("%w: log since %q is not an RFC 3339 UTC timestamp", ErrForbidden, since)
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, since)
+	if err != nil {
+		return fmt.Errorf("%w: log since %q is not an RFC 3339 UTC timestamp", ErrForbidden, since)
+	}
+	if parsed.Before(logSinceFloor) || parsed.After(time.Now().Add(logSinceFutureSkew)) {
+		return fmt.Errorf("%w: log since %q is outside the accepted range", ErrForbidden, since)
 	}
 	return nil
 }
