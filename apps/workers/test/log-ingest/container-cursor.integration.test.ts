@@ -1,0 +1,291 @@
+import { randomUUID } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import {
+  containerLogCursors,
+  createDatabaseClient,
+  events,
+  serverSettings,
+  servers,
+} from '@squad/db';
+import { runWorker, startWorker, type WorkerSpec } from '@squad/worker-kit';
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
+
+/**
+ * Starts the real log-ingest worker against real Postgres and Redis with a fake host bridge, and
+ * restarts it to check that a container tail resumes from the cursor it stored (finding A-WRK-3):
+ * the first dial reads the last 100 lines, a later one asks for everything `since` the last
+ * processed line, replays that line without ingesting it twice and reports a gap when the stream
+ * resumes later than the cursor.
+ */
+interface FollowCall {
+  name: string;
+  params: { name: string; tail?: number; since?: string };
+}
+
+interface OpenFollow {
+  send: (text: string) => void;
+}
+
+const harness = vi.hoisted(() => ({
+  follows: [] as Array<{
+    name: string;
+    params: { name: string; tail?: number; since?: string };
+    send: (text: string) => void;
+  }>,
+  diagEmit: vi.fn().mockResolvedValue(undefined),
+  persistCalls: vi.fn(),
+  log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() },
+}));
+
+vi.mock('@squad/bridge-client', () => ({
+  BridgeClient: vi.fn(function BridgeClient() {
+    let release: () => void = () => undefined;
+    const closed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return {
+      close: vi.fn(async () => release()),
+      squadLogRetentionSweep: vi.fn().mockResolvedValue({
+        retention_days: 10,
+        cutoff: '2026-06-27T12:00:00Z',
+        servers_scanned: 0,
+        log_dirs_scanned: 0,
+        files_scanned: 0,
+        deleted_count: 0,
+        deleted_bytes: 0,
+        error_count: 0,
+        errors: [],
+      }),
+      containerLogsFollow: vi.fn(
+        async (
+          params: FollowCall['params'],
+          onFrame: (frame: { stream: string; data: string }) => void,
+        ) => {
+          harness.follows.push({
+            name: params.name,
+            params,
+            send: (text) => onFrame({ stream: 'stdout', data: text }),
+          });
+          await closed;
+        },
+      ),
+    };
+  }),
+}));
+vi.mock('../../src/log-ingest/geoip/provider.js', () => ({
+  GeoIpProvider: vi.fn(function GeoIpProvider() {
+    return {
+      refreshIfDue: vi.fn().mockResolvedValue(false),
+      getLookup: vi.fn().mockResolvedValue(null),
+    };
+  }),
+}));
+vi.mock('@squad/shared-config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@squad/shared-config')>()),
+  startHeartbeat: vi.fn(() => vi.fn()),
+}));
+vi.mock('@squad/diag', () => ({
+  createDiag: vi.fn(() => ({ emit: harness.diagEmit })),
+}));
+vi.mock('@squad/worker-kit', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@squad/worker-kit')>()),
+  runWorker: vi.fn(),
+}));
+vi.mock('../../src/log-ingest/event-store.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/log-ingest/event-store.js')>();
+  return {
+    ...original,
+    persistIsNewEvent: vi.fn((...args: Parameters<typeof original.persistIsNewEvent>) => {
+      harness.persistCalls();
+      return original.persistIsNewEvent(...args);
+    }),
+  };
+});
+
+/** A line that parses to exactly one `server.stopped` event, with the Docker timestamp in front. */
+function stopLine(dockerTs: string, gameStamp: string): string {
+  return `${dockerTs} [${gameStamp}][1]LogCore: FUnixPlatformMisc::RequestExit(bForce=false, ReturnCode=0)\n`;
+}
+
+const T1 = '2026-10-29T10:00:01.100000000Z';
+const T2 = '2026-10-29T10:00:02.200000000Z';
+const T3 = '2026-10-29T10:00:03.300000000Z';
+const T4 = '2026-10-29T10:00:04.400000000Z';
+
+describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redis', () => {
+  const db = createDatabaseClient(process.env.DATABASE_URL as string);
+  const serverIds: string[] = [];
+  let spec: WorkerSpec;
+  let stopSession: (() => Promise<void>) | undefined;
+
+  async function createServer(): Promise<string> {
+    const id = randomUUID();
+    serverIds.push(id);
+    await db
+      .insert(servers)
+      .values({ id, displayName: `cursor ${id}`, slug: `cursor-${id}`, status: 'running' });
+    await db.insert(serverSettings).values({
+      serverId: id,
+      installPath: `/srv/${id}`,
+      gamePort: 7787,
+      queryPort: 27165,
+      beaconPort: 15000,
+      rconPort: 21114,
+    });
+    return id;
+  }
+
+  /** Starts the worker once; the returned stop sends SIGTERM and waits for the clean exit. */
+  async function startSession(): Promise<void> {
+    const signals = new EventEmitter();
+    const exit = vi.fn();
+    await startWorker(
+      { ...spec, log: harness.log as never },
+      { signalTarget: signals as never, exit },
+    );
+    stopSession = async () => {
+      signals.emit('SIGTERM', 'SIGTERM');
+      await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0), { timeout: 15_000 });
+      stopSession = undefined;
+    };
+  }
+
+  async function nextFollow(
+    serverId: string,
+    alreadySeen: number,
+  ): Promise<OpenFollow & FollowCall> {
+    const name = `squad-${serverId}`;
+    await vi.waitFor(
+      () => expect(harness.follows.filter((f) => f.name === name)).toHaveLength(alreadySeen + 1),
+      { timeout: 10_000 },
+    );
+    const follow = harness.follows.filter((f) => f.name === name)[alreadySeen];
+    if (!follow) throw new Error('follow missing');
+    return follow;
+  }
+
+  const eventCount = async (serverId: string) =>
+    (await db.select().from(events).where(eq(events.serverId, serverId))).length;
+  const gapEmits = () =>
+    harness.diagEmit.mock.calls.filter(([e]) => e.kind === 'log_ingest.gap').map(([e]) => e);
+
+  /** First session: delivers T1..T3 and stops, which flushes the cursor. */
+  async function deliverThreeLinesAndStop(serverId: string): Promise<void> {
+    await startSession();
+    const first = await nextFollow(serverId, 0);
+    first.send(stopLine(T1, '2026.10.29-10.00.01:100'));
+    first.send(stopLine(T2, '2026.10.29-10.00.02:200'));
+    first.send(stopLine(T3, '2026.10.29-10.00.03:300'));
+    await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(3), { timeout: 8000 });
+    await stopSession?.();
+  }
+
+  beforeAll(async () => {
+    delete process.env.APP_ENCRYPTION_KEY;
+    delete process.env.GEOIP_DB_PATH;
+    await import('../../src/log-ingest/index.js');
+    spec = vi.mocked(runWorker).mock.calls.at(-1)?.[0] as WorkerSpec;
+  }, 30_000);
+
+  beforeEach(() => {
+    harness.follows.length = 0;
+    harness.diagEmit.mockClear();
+    harness.persistCalls.mockClear();
+  });
+
+  afterAll(async () => {
+    await stopSession?.();
+    for (const id of serverIds) await db.delete(events).where(eq(events.serverId, id));
+    for (const id of serverIds) await db.delete(servers).where(eq(servers.id, id));
+    await db.$client.end();
+  }, 30_000);
+
+  it('(a) dials the last 100 lines, without since, when no cursor is stored', async () => {
+    const serverId = await createServer();
+    await startSession();
+
+    const first = await nextFollow(serverId, 0);
+
+    expect(first.params).toEqual({ name: `squad-${serverId}`, tail: 100 });
+    await stopSession?.();
+  }, 60_000);
+
+  it('(b) resumes with since the last processed line after a restart', async () => {
+    const serverId = await createServer();
+    await deliverThreeLinesAndStop(serverId);
+    harness.follows.length = 0;
+
+    await startSession();
+    const resumed = await nextFollow(serverId, 0);
+
+    expect(resumed.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T3 });
+    const [stored] = await db
+      .select()
+      .from(containerLogCursors)
+      .where(eq(containerLogCursors.serverId, serverId));
+    expect(stored?.lastLineAt).toBe(T3);
+    await stopSession?.();
+  }, 90_000);
+
+  it('(c) reports no gap and ingests the replayed cursor line once when the stream resumes at it', async () => {
+    const serverId = await createServer();
+    await deliverThreeLinesAndStop(serverId);
+    harness.follows.length = 0;
+    harness.persistCalls.mockClear();
+
+    await startSession();
+    const resumed = await nextFollow(serverId, 0);
+    resumed.send(stopLine(T3, '2026.10.29-10.00.03:300'));
+    resumed.send(stopLine(T4, '2026.10.29-10.00.04:400'));
+    await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(4), { timeout: 8000 });
+
+    expect(harness.persistCalls).toHaveBeenCalledTimes(1);
+    expect(gapEmits()).toEqual([]);
+    await stopSession?.();
+  }, 90_000);
+
+  it('(d) emits one log_ingest.gap when the stream resumes later than the cursor', async () => {
+    const serverId = await createServer();
+    await deliverThreeLinesAndStop(serverId);
+    harness.follows.length = 0;
+
+    await startSession();
+    const resumed = await nextFollow(serverId, 0);
+    resumed.send(stopLine(T4, '2026.10.29-10.00.04:400'));
+    resumed.send(stopLine('2026-10-29T10:00:05.500000000Z', '2026.10.29-10.00.05:500'));
+    await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(5), { timeout: 8000 });
+
+    expect(gapEmits()).toEqual([
+      expect.objectContaining({
+        component: 'worker-log-ingest',
+        kind: 'log_ingest.gap',
+        severity: 'warn',
+        serverId,
+        payload: { container: `squad-${serverId}`, cursor: T3, first_line_at: T4 },
+      }),
+    ]);
+    await stopSession?.();
+  }, 90_000);
+
+  it('(e) stores the cursor while lines flow, without waiting for the tail to stop', async () => {
+    const serverId = await createServer();
+    await startSession();
+    const first = await nextFollow(serverId, 0);
+
+    first.send(stopLine(T1, '2026.10.29-10.00.01:100'));
+
+    await vi.waitFor(
+      async () => {
+        const [stored] = await db
+          .select()
+          .from(containerLogCursors)
+          .where(eq(containerLogCursors.serverId, serverId));
+        expect(stored?.lastLineAt).toBe(T1);
+      },
+      { timeout: 10_000, interval: 250 },
+    );
+    await stopSession?.();
+  }, 60_000);
+});
