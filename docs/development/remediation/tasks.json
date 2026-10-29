@@ -9553,7 +9553,7 @@
       },
       "sources": ["A-WRK-3"],
       "status": "verifying",
-      "attempts": 1,
+      "attempts": 2,
       "sessions": 1,
       "evidence": {
         "merge_sha": null,
@@ -13711,6 +13711,14 @@
       "text": "'writes a system row the trigger hashes into the chain' read the second insert's row as the first (actor_ip, before, after, status, duration null; id 10) on master ci 40819530679 attempt 1 at be703d7c0, the first master run with the begin() dead-scope patch (T06.5); green on the job rerun (attempt 2) and 8 of 8 alone; root-cause investigation running — closed: root cause was the test itself (ORDER BY id resolved to the id::text output column, so 10 sorted before 9); fixed by Y5.2, ci 40827366272 green on 66230d9f5",
       "date": "2026-10-29",
       "status": "closed"
+    },
+    {
+      "id": "D-024",
+      "severity": "low",
+      "where": "apps/workers/test/log-ingest/index-wiring.integration.test.ts",
+      "text": "'an RCON ban recorded as ban.observed' failed once in a gate 9 coverage run at load average about 51 (T07.3 executor, 2026-10-29); passes 3 of 3 alone and on the rerun; load-dependent flake of the #211 family",
+      "date": "2026-10-29",
+      "status": "open"
     }
   ]
 }
