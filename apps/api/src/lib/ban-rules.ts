@@ -30,19 +30,25 @@ export type BanRuleResult =
  *
  * @param db - A database client or transaction.
  * @param rule - Which table to write and the column values (the id is generated here).
- * @returns The full row, and `created: false` when an equal rule already existed.
- * @throws Error when the insert wrote nothing and the existing rule is gone too (deleted in between).
+ * @returns The full row, and `created: false` when an equal rule already existed; `null` when the
+ *   insert wrote nothing and the existing rule is gone too (deleted in between).
  */
 export async function upsertBanRule(
   db: UpsertDb,
   rule: Extract<BanRuleInput, { kind: 'name' }>,
-): Promise<Extract<BanRuleResult, { kind: 'name' }>>;
+): Promise<Extract<BanRuleResult, { kind: 'name' }> | null>;
 export async function upsertBanRule(
   db: UpsertDb,
   rule: Extract<BanRuleInput, { kind: 'ip' }>,
-): Promise<Extract<BanRuleResult, { kind: 'ip' }>>;
-export async function upsertBanRule(db: UpsertDb, rule: BanRuleInput): Promise<BanRuleResult>;
-export async function upsertBanRule(db: UpsertDb, rule: BanRuleInput): Promise<BanRuleResult> {
+): Promise<Extract<BanRuleResult, { kind: 'ip' }> | null>;
+export async function upsertBanRule(
+  db: UpsertDb,
+  rule: BanRuleInput,
+): Promise<BanRuleResult | null>;
+export async function upsertBanRule(
+  db: UpsertDb,
+  rule: BanRuleInput,
+): Promise<BanRuleResult | null> {
   if (rule.kind === 'name') {
     const [inserted] = await db
       .insert(bannedNameRules)
@@ -60,7 +66,7 @@ export async function upsertBanRule(db: UpsertDb, rule: BanRuleInput): Promise<B
         ),
       )
       .limit(1);
-    if (!existing) throw new Error(`banned_name_rules row for ${rule.values.pattern} vanished`);
+    if (!existing) return null;
     return { kind: 'name', row: existing, created: false };
   }
 
@@ -75,7 +81,7 @@ export async function upsertBanRule(db: UpsertDb, rule: BanRuleInput): Promise<B
     .from(bannedIpRules)
     .where(eq(bannedIpRules.pattern, rule.values.pattern))
     .limit(1);
-  if (!existing) throw new Error(`banned_ip_rules row for ${rule.values.pattern} vanished`);
+  if (!existing) return null;
   return { kind: 'ip', row: existing, created: false };
 }
 

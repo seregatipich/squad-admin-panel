@@ -1,4 +1,5 @@
 import { bannedIpRules, players } from '@squad/db/schema';
+import { isUniqueViolation } from '@squad/shared-config';
 import { BANNED_IP_PATTERN_MAX, parseIpPattern } from '@squad/shared-config/banned-ips';
 import { and, desc, eq, ilike, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
@@ -170,7 +171,7 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
           .code(422)
           .send({ error: 'invalid_pattern', detail: 'нужен IPv4/IPv6 адрес или CIDR' });
       }
-      const { row: inserted, created } = await upsertBanRule(app.db, {
+      const rule = await upsertBanRule(app.db, {
         kind: 'ip',
         values: {
           pattern,
@@ -179,7 +180,9 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
           createdBy: user.playerId,
         },
       });
-      if (!created) return reply.code(409).send({ error: 'rule_already_exists' });
+      if (!rule) return reply.code(500).send({ error: 'insert_failed' });
+      if (!rule.created) return reply.code(409).send({ error: 'rule_already_exists' });
+      const inserted = rule.row;
       reply.code(201);
       req.auditSnapshots = { targetId: inserted.id, before: null, after: snapshot(inserted) };
       return serializeRule(toRuleRow(inserted, user.canonicalName), canViewIps(req));
@@ -216,23 +219,19 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
       if (req.body.reason !== undefined) updates.reason = req.body.reason ? req.body.reason : null;
       if (req.body.is_active !== undefined) updates.isActive = req.body.is_active;
 
-      if (updates.pattern !== undefined && updates.pattern !== existing.pattern) {
-        const [taken] = await app.db
-          .select({ id: bannedIpRules.id })
-          .from(bannedIpRules)
-          .where(eq(bannedIpRules.pattern, updates.pattern))
-          .limit(1);
-        if (taken) return reply.code(409).send({ error: 'rule_already_exists' });
-      }
-
       let updated: typeof bannedIpRules.$inferSelect | undefined = existing;
       if (Object.keys(updates).length > 0) {
-        const result = await app.db
-          .update(bannedIpRules)
-          .set(updates)
-          .where(eq(bannedIpRules.id, req.params.id))
-          .returning();
-        updated = result[0];
+        try {
+          const result = await app.db
+            .update(bannedIpRules)
+            .set(updates)
+            .where(eq(bannedIpRules.id, req.params.id))
+            .returning();
+          updated = result[0];
+        } catch (err) {
+          if (isUniqueViolation(err)) return reply.code(409).send({ error: 'rule_already_exists' });
+          throw err;
+        }
       }
       if (!updated) return reply.code(404).send({ error: 'rule_not_found' });
       req.auditSnapshots = { before: snapshot(existing), after: snapshot(updated) };
