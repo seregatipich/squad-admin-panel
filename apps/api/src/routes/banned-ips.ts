@@ -2,10 +2,10 @@ import { bannedIpRules, players } from '@squad/db/schema';
 import { isUniqueViolation } from '@squad/shared-config';
 import { BANNED_IP_PATTERN_MAX, parseIpPattern } from '@squad/shared-config/banned-ips';
 import { and, desc, eq, ilike, type SQL, sql } from 'drizzle-orm';
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { requireBanRuleKey, upsertBanRule } from '../lib/ban-rules.js';
+import { banRuleCapabilities, requireBanRuleKey, upsertBanRule } from '../lib/ban-rules.js';
 import { canViewIps } from '../lib/ip-visibility.js';
 import { requestUser } from '../lib/request-user.js';
 import { containsPattern } from '../lib/sql-like.js';
@@ -70,10 +70,6 @@ function snapshot(row: typeof bannedIpRules.$inferSelect) {
     created_by: row.createdBy,
     hit_count: row.hitCount,
   };
-}
-
-function hasBanPermission(req: FastifyRequest): boolean {
-  return requestUser(req).permissions.squadPermissions.has('ban');
 }
 
 function toRuleRow(row: typeof bannedIpRules.$inferSelect, authorName: string | null): RuleRow {
@@ -147,7 +143,7 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
         total: totalRows[0]?.c ?? 0,
         page,
         page_size,
-        can_mutate: hasBanPermission(req),
+        ...banRuleCapabilities(req),
       };
     },
   );
@@ -218,6 +214,15 @@ const bannedIpsRoutes: FastifyPluginAsync = async (app) => {
       }
       if (req.body.reason !== undefined) updates.reason = req.body.reason ? req.body.reason : null;
       if (req.body.is_active !== undefined) updates.isActive = req.body.is_active;
+
+      // An edit that stops the rule from catching what it caught lifts a ban like DELETE does.
+      const liftsBan =
+        (updates.pattern !== undefined && updates.pattern !== existing.pattern) ||
+        (updates.isActive === false && existing.isActive);
+      if (liftsBan) {
+        const unbanRefusal = requireBanRuleKey(req, reply, 'mod:unban');
+        if (unbanRefusal) return unbanRefusal;
+      }
 
       let updated: typeof bannedIpRules.$inferSelect | undefined = existing;
       if (Object.keys(updates).length > 0) {

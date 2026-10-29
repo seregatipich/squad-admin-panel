@@ -105,3 +105,24 @@ export function requireBanRuleKey(
   reply.code(403);
   return { error: 'forbidden', required: key };
 }
+
+/**
+ * What the caller may do with the rule routes, for the list responses: `can_mutate` (create and
+ * edit) needs Squad `ban` and `mod:ban_perm`, `can_delete` needs Squad `ban` and `mod:unban`. The
+ * web shows the matching buttons from these flags, so they mirror what {@link requireBanRuleKey}
+ * enforces.
+ *
+ * @param req - The request of an authenticated route.
+ * @returns The `can_mutate` and `can_delete` flags of the response.
+ */
+export function banRuleCapabilities(req: FastifyRequest): {
+  can_mutate: boolean;
+  can_delete: boolean;
+} {
+  const { permissions, squadPermissions } = requestUser(req).permissions;
+  const hasBan = squadPermissions.has('ban');
+  return {
+    can_mutate: hasBan && permissions.has('mod:ban_perm'),
+    can_delete: hasBan && permissions.has('mod:unban'),
+  };
+}
