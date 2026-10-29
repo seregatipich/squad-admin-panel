@@ -8828,12 +8828,157 @@
       "sources": ["A-WRK-3"],
       "status": "verifying",
       "attempts": 0,
-      "sessions": 1,
+      "sessions": 2,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
-        "review": null,
+        "verify": {
+          "taskId": "T07.1",
+          "base": "3d94c406a65d87d7a9bbb1f708b0682e7d07507d",
+          "head": "9fee0cc64a1aeb655b87c830a3868af072d61e64",
+          "passed": true,
+          "durationMs": 125813,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/workers/src/log-ingest/tail.ts",
+                  "apps/workers/test/log-ingest/tail-docker-timestamp.test.ts"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 2
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-zjTs0f/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-zjTs0f/tree/apps/workers && /tmp/verify-task-base-zjTs0f/tree/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-docker-timestamp.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-docker-timestamp.test.ts)",
+              "output": "…ser reads it\nAssertionError: expected '2026-10-25T22:03:37.152080971Z [2026.…' to be '[2026.10.25-22.03.37:115][991]LogSqua…' // Object.is equality\n\nExpected: \"[2026.10.25-22.03.37:115][991]LogSquadOnlineServices: Icmp ping failed, FIcmpEchoResult: 4, Reported Ping: -1.000000\"\nReceived: \"2026-10-25T22:03:37.152080971Z [2026.10.25-22.03.37:115][991]LogSquadOnlineServices: Icmp ping failed, FIcmpEchoResult: 4, Reported Ping: -1.000000\"\n\n ❯ test/log-ingest/tail-docker-timestamp.test.ts:35:18\n     33|   it('hands the Squad line without the Docker timestamp, so the parser…\n     34|     const [line] = await linesOf(`${DOCKER_LINE}\\n`);\n     35|     expect(line).toBe(SQUAD_LINE);\n       |                  ^\n     36|     expect(parseLine(line ?? '')?.category).toBe('LogSquadOnlineServic…\n     37|   });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\n\n FAIL  |log-ingest| test/log-ingest/tail-docker-timestamp.test.ts > container tail and Docker log timestamps > keeps a line without a Docker timestamp and a blank Docker line as they are\nAssertionError: expected [ …(2) ] to deeply equal [ Array(1) ]\n\n- Expected\n+ Received\n\n  [\n    \"[2026.10.25-22.03.37:115][991]LogSquadOnlineServices: Icmp ping failed, FIcmpEchoResult: 4, Reported Ping: -1.000000\",\n+   \"2026-10-26T16:24:07.376729394Z \",\n  ]\n\n ❯ test/log-ingest/tail-docker-timestamp.test.ts:41:19\n     39|   it('keeps a line without a Docker timestamp and a blank Docker line …\n     40|     const lines = await linesOf(`${SQUAD_LINE}\\n2026-10-26T16:24:07.37…\n     41|     expect(lines).toEqual([SQUAD_LINE]);\n       |                   ^\n     42|   });\n     43| });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯\n\n\n$ (cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-docker-timestamp.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.1/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  02:44:03\n   Duration  5.39s (setup 57%, transform 33%, tests 4%, import 3%, worker 2%)",
+              "details": {
+                "tests": [
+                  {
+                    "file": "apps/workers/test/log-ingest/tail-docker-timestamp.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "…\n Test Files  1 failed (1)\n      Tests  2 failed (2)\n   Start at  02:43:58\n   Duration  4.11s (setup 53%, transform 36%, tests 7%, import 2%, worker 1%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |log-ingest| test/log-ingest/tail-docker-timestamp.test.ts > container tail and Docker log timestamps > hands the Squad line without the Docker timestamp, so the parser reads it\nAssertionError: expected '2026-10-25T22:03:37.152080971Z [2026.…' to be '[2026.10.25-22.03.37:115][991]LogSqua…' // Object.is equality\n\nExpected: \"[2026.10.25-22.03.37:115][991]LogSquadOnlineServices: Icmp ping failed, FIcmpEchoResult: 4, Reported Ping: -1.000000\"\nReceived: \"2026-10-25T22:03:37.152080971Z [2026.10.25-22.03.37:115][991]LogSquadOnlineServices: Icmp ping failed, FIcmpEchoResult: 4, Reported Ping: -1.000000\"\n\n ❯ test/log-ingest/tail-docker-timestamp.test.ts:35:18\n     33|   it('hands the Squad line without the Docker timestamp, so the parser…\n     34|     const [line] = await linesOf(`${DOCKER_LINE}\\n`);\n     35|     expect(line).toBe(SQUAD_LINE);\n       |                  ^\n     36|     expect(parseLine(line ?? '')?.category).toBe('LogSquadOnlineServic…\n     37|   });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\n\n FAIL  |log-ingest| test/log-ingest/tail-docker-timestamp.test.ts > container tail and Docker log timestamps > keeps a line without a Docker timestamp and a blank Docker line as they are\nAssertionError: expected [ …(2) ] to deeply equal [ Array(1) ]\n\n- Expected\n+ Received\n\n  [\n    \"[2026.10.25-22.03.37:115][991]LogSquadOnlineServices: Icmp ping failed, FIcmpEchoResult: 4, Reported Ping: -1.000000\",\n+   \"2026-10-26T16:24:07.376729394Z \",\n  ]\n\n ❯ test/log-ingest/tail-docker-timestamp.test.ts:41:19\n     39|   it('keeps a line without a Docker timestamp and a blank Docker line …\n     40|     const lines = await linesOf(`${SQUAD_LINE}\\n2026-10-26T16:24:07.37…\n     41|     expect(lines).toEqual([SQUAD_LINE]);\n       |                   ^\n     42|   });\n     43| });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/T07.1/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  02:44:03\n   Duration  5.39s (setup 57%, transform 33%, tests 4%, import 3%, worker 2%)"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-docker-timestamp.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-docker-timestamp.test.ts)\n(cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-docker-timestamp.test.ts)",
+              "output": "$ (cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-docker-timestamp.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.1/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  02:44:11\n   Duration  7.09s (setup 59%, transform 32%, worker 4%, import 3%, tests 2%, environment 1%)\n\n\n$ (cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-docker-timestamp.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.1/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  02:44:20\n   Duration  5.87s (setup 53%, transform 40%, import 3%, tests 2%, worker 1%)\n\n\n$ (cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest run test/log-ingest/tail-docker-timestamp.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.1/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  02:44:27\n   Duration  5.28s (setup 58%, transform 31%, tests 6%, import 4%, worker 2%)",
+              "details": {
+                "runs": 3,
+                "files": ["apps/workers/test/log-ingest/tail-docker-timestamp.test.ts"],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 11,
+                "moved": 0,
+                "productionFiles": ["apps/workers/src/log-ingest/tail.ts"],
+                "excluded": {
+                  "apps/workers/test/log-ingest/tail-docker-timestamp.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/workers\npnpm exec biome check --no-errors-on-unmatched apps/workers/src/log-ingest/tail.ts apps/workers/test/log-ingest/tail-docker-timestamp.test.ts",
+              "output": "…ient@0.1.0 build /home/seregatipich/wt-kits/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/diag:build: cache hit, replaying logs e92e74e05749bc48\n@squad/diag:build: \n@squad/diag:build: > @squad/diag@0.0.0 build /home/seregatipich/wt/merge-queue/packages/diag\n@squad/diag:build: > tsc -p tsconfig.build.json\n@squad/diag:build: \n@squad/steam-api:build: cache hit, replaying logs a791ed200087a578\n@squad/steam-api:build: \n@squad/steam-api:build: > @squad/steam-api@0.1.0 build /home/seregatipich/wt-kits/packages/steam-api\n@squad/steam-api:build: > tsc -p tsconfig.build.json\n@squad/steam-api:build: \n@squad/db:build: cache hit, replaying logs 27015860b833fdbf\n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt-kits/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/worker-kit:build: cache hit, replaying logs 3a347d782b2b4061\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt-kits/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/chat-ingest:build: cache hit, replaying logs 97f095ab319fa3c6\n@squad/chat-ingest:build: \n@squad/chat-ingest:build: > @squad/chat-ingest@0.0.0 build /home/seregatipich/wt-kits/packages/chat-ingest\n@squad/chat-ingest:build: > tsc -p tsconfig.build.json\n@squad/chat-ingest:build: \n@squad/workers:typecheck: cache miss, executing f49902426a38e9ba\n@squad/workers:typecheck: \n@squad/workers:typecheck: > @squad/workers@0.1.0 typecheck /home/seregatipich/wt/T07.1/apps/workers\n@squad/workers:typecheck: > tsc -p tsconfig.json\n@squad/workers:typecheck: \n\n Tasks:    9 successful, 9 total\nCached:    8 cached, 9 total\n  Time:    8.981s \n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/workers/src/log-ingest/tail.ts apps/workers/test/log-ingest/tail-docker-timestamp.test.ts\n[exit 0]\nChecked 2 files in 28ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3d94c406a65d87d7a9bbb1f708b0682e7d07507d",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 3d94c406a65d87d7a9bbb1f708b0682e7d07507d\n[exit 0]\nbase 3d94c406a65d (3d94c406a65d87d7a9bbb1f708b0682e7d07507d), 1 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": ["apps/workers/src/log-ingest/tail.ts"]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest related --run src/log-ingest/tail.ts --coverage.enabled --coverage.include=src/log-ingest/tail.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-Iy19PF --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd apps/workers && /home/seregatipich/wt/T07.1/apps/workers/node_modules/.bin/vitest related --run src/log-ingest/tail.ts --coverage.enabled --coverage.include=src/log-ingest/tail.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-Iy19PF --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 1]\n\n RUN  v5.0.3 /home/seregatipich/wt/T07.1/apps/workers\n      Coverage enabled with v8\n\n\n Test Files  3 passed (3)\n      Tests  36 passed (36)\n   Start at  02:45:34\n   Duration  20.19s (tests 76%, import 14%, setup 6%, transform 3%, worker 1%)\n\nERROR: Coverage for functions (66.66%) does not meet \"src/log-ingest/**\" threshold (68%)\nERROR: Coverage for branches (62.5%) does not meet \"src/log-ingest/**\" threshold (74%)",
+              "details": {
+                "files": ["apps/workers/src/log-ingest/tail.ts"],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3d94c406a65d87d7a9bbb1f708b0682e7d07507d..9fee0cc64a1aeb655b87c830a3868af072d61e64",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 3d94c406a65d87d7a9bbb1f708b0682e7d07507d..9fee0cc64a1aeb655b87c830a3868af072d61e64\n[exit 0]\n\u001b[90m2:45AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m1 commits scanned.\u001b[0m\n\u001b[90m2:45AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~2333 bytes (2.33 KB) in 540ms\u001b[0m\n\u001b[90m2:45AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": false,
+          "rounds": 1,
+          "findings": ["review minors: offset suffix and timestamp cases"]
+        },
         "commands": [],
         "outputs": []
       },
