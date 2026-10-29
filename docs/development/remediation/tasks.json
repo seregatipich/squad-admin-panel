@@ -7578,11 +7578,51 @@
       ]
     },
     {
-      "id": "T05.1",
-      "title": "Drop the schema of the removed features (migration 0181)",
+      "id": "T05.0",
+      "title": "Empty expiry_notifications and stop the journal prune from reading it (migration 0181)",
       "stage": "B",
       "parent": "T05",
-      "depends_on": ["T01", "T02", "T03"],
+      "depends_on": ["T02"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "packages/db/drizzle/**",
+        "packages/db/test/empty-expiry-notifications.migration.test.ts",
+        "apps/workers/src/event-partition/retention.ts",
+        "apps/workers/test/event-partition/journal-retention.test.ts",
+        "docs/operations/migrations.md"
+      ],
+      "protected_exceptions": ["apps/workers/test/event-partition/journal-retention.test.ts"],
+      "diff_budget": {
+        "lines": 40,
+        "files": 3
+      },
+      "sources": [],
+      "status": "in_progress",
+      "attempts": 0,
+      "sessions": 1,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "plan reason: T05.1 BLOCKED — retention.ts:64 on master still reads expiry_notifications; this push-1 step must reach master before the table is dropped",
+        "the FK expiry_notifications.alert_event_id is ON DELETE NO ACTION (stand pg_constraint confdeltype n), hence the DELETE"
+      ]
+    },
+    {
+      "id": "T05.1",
+      "title": "Drop the schema of the removed features (migration 0182)",
+      "stage": "B",
+      "parent": "T05",
+      "depends_on": ["T05.0"],
       "risk": "medium",
       "executor": {
         "model": "orchestrator",
@@ -7605,13 +7645,13 @@
         "apps/api/test/integration/chat-settings-removed.test.ts"
       ],
       "diff_budget": {
-        "lines": 50,
-        "files": 3
+        "lines": 220,
+        "files": 10
       },
       "sources": [],
-      "status": "todo",
+      "status": "blocked",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
@@ -7622,12 +7662,14 @@
       },
       "notes": [
         "plan reason: push 2 of Decision 1 removals (plan T05); stand dump taken by the orchestrator before the merge",
-        "pure deletion plus one migration; existing tests that pin dropped objects are listed in the executor report"
+        "pure deletion plus one migration; existing tests that pin dropped objects are listed in the executor report",
+        "round 1: needs T05.0 promoted to master; migration renumbered 0182; budget for migration, test, doc, code removals and pinned tests",
+        "blocked: waits for T05.0 on master (expiry_notifications still read by the prune on master)"
       ]
     },
     {
       "id": "T05.2",
-      "title": "Drop the role_expiring system rule and its immutability guard (migration 0182)",
+      "title": "Drop the role_expiring system rule and its immutability guard (migration 0183)",
       "stage": "B",
       "parent": "T05",
       "depends_on": ["T05.1"],
@@ -7656,8 +7698,8 @@
         "apps/web/src/app/(dashboard)/settings/alerts/page.test.tsx"
       ],
       "diff_budget": {
-        "lines": 50,
-        "files": 3
+        "lines": 220,
+        "files": 10
       },
       "sources": [],
       "status": "todo",
@@ -7673,7 +7715,8 @@
       },
       "notes": [
         "plan reason: plan T05, the seeded role_expiring rule and the system-rule mechanism it alone used",
-        "pure deletion plus one migration"
+        "pure deletion plus one migration",
+        "migration renumbered 0183"
       ]
     },
     {
@@ -15067,6 +15110,22 @@
       "text": "the coplay rebuild (WITH new_rows AS ... player_a_id, player_b_id) runs longer than the 10 min tick timeout; runWorker abandons the tick but the statement keeps running (long-job profile, no statement_timeout), and the next tick starts another, so one live presence-daily stacked a new backend every 10 min (09:05-09:45 on the stand, each still running after 30-70 min); not covered by D-025 because the client is alive — closed: root cause stale statistics on player_sessions_2026_10 flipped the removed anti join to a quadratic Merge Anti Join (EXPLAIN, measured 1.67 s with merge joins off); fixed by Y5.5, ci 40859957900 green on 3a97b8df6; stand after the deploy: coplay.run_ok in 10 s, 0 restarts, no stale backends, load 1.6; leases stay in T17 and per-day catch-up in T20",
       "date": "2026-10-29",
       "status": "closed"
+    },
+    {
+      "id": "D-027",
+      "severity": "medium",
+      "where": "infrastructure/operations/restore.sh:179",
+      "text": "T08.3 review: root acts on DATA_DIR/backup-dump outside the root-owned mirror. restore.sh runs rm -rf \"$DATA_DIR/backup-dump/restore\" as root and the backup container (host uid 0) chmods and writes into the bind-mounted ${DATA_DIR}/backup-dump; DATA_DIR's parent is owned by the deploy user, who can swap backup-dump for a symlink. Not an escalation on the stand (that user has docker and sudo), one on an install whose data owner is unprivileged",
+      "date": "2026-10-29",
+      "status": "open"
+    },
+    {
+      "id": "D-028",
+      "severity": "low",
+      "where": "docs/development/remediation/briefs/T05.1.md",
+      "text": "issue #317 filed for D-027; T05.1 brief missed apps/workers retention.ts reading expiry_notifications (fixed by adding T05.0)",
+      "date": "2026-10-29",
+      "status": "open"
     }
   ]
 }
