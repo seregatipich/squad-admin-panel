@@ -28,6 +28,7 @@ interface FollowCall {
 
 interface OpenFollow {
   send: (text: string) => void;
+  end: () => void;
 }
 
 const harness = vi.hoisted(() => ({
@@ -470,8 +471,11 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
 
   it('reports a stream that ended on its own and one that failed, with their reasons', async () => {
     const endedId = await createServer();
+    await deliverThreeLinesAndStop(endedId);
+    harness.follows.length = 0;
     await startSession();
     const ended = await nextFollow(endedId, 0);
+    expect(ended.params.since).toBe(T3);
     ended.end();
     await vi.waitFor(
       () =>

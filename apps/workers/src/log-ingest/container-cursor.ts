@@ -137,7 +137,7 @@ export function tailContainerWithCursor(
         ),
       onStarted: () => emit('tail.started', 'info', `tail started for ${container}`, { container }),
       onStopped: ({ reason, error, code }) => {
-        if (since !== undefined && !aborted && SINCE_REFUSED_CODES.has(code ?? '')) {
+        if (since !== undefined && SINCE_REFUSED_CODES.has(code ?? '')) {
           log.warn({ serverId, code }, 'bridge refused since; dialling without the stored cursor');
           void track(forgetCursor());
           dial(undefined);
