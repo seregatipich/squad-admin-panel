@@ -17,7 +17,15 @@ export interface RecomputeCoplayInput {
   /** Inclusive last UTC day (YYYY-MM-DD) whose buckets are rebuilt. */
   toDay: string;
   now?: Date;
+  /**
+   * Postgres `statement_timeout` for the rebuild, e.g. `'540s'`; `'0'` removes the cap.
+   * Defaults to {@link COPLAY_STATEMENT_TIMEOUT}.
+   */
+  statementTimeout?: string;
 }
+
+/** Cap on one rebuild statement, so a bad plan fails fast instead of running for hours (D-026). */
+const COPLAY_STATEMENT_TIMEOUT = '540s';
 
 /**
  * Rebuild the `player_coplay` daily buckets for every day in `[fromDay, toDay]`.
@@ -29,26 +37,91 @@ export interface RecomputeCoplayInput {
  * stored buckets (unchanged rows are left alone), so the operation is idempotent: recomputing a single day (the nightly increment)
  * yields exactly the same rows as a full-window rebuild.
  *
+ * `SET LOCAL` (see {@link pinCoplayPlan}) is safe only because `sql` is the root client, so
+ * `sql.begin` opens a real transaction; a `TransactionSql` would make it a savepoint and the
+ * settings would leak into the outer transaction.
+ *
  * @returns the number of `player_coplay` rows written.
  */
 export async function recomputeCoplayWindow(
   sql: postgres.Sql,
   input: RecomputeCoplayInput,
 ): Promise<number> {
-  const now = input.now ?? new Date();
-  const fromDayNumber = dayNumberFromKey(input.fromDay);
-  const toDayNumber = dayNumberFromKey(input.toDay);
-  if (toDayNumber < fromDayNumber) return 0;
-
-  const windowStartEpoch = fromDayNumber * DAY_SECONDS;
-  const windowEndEpoch = (toDayNumber + 1) * DAY_SECONDS;
+  const window = coplayWindow(input);
+  if (!window) return 0;
 
   // The window's buckets are reconciled, not deleted and re-inserted: a bucket
   // whose values did not change is not rewritten (the settled yesterday, every
   // hour), one that changed is updated in place, and one the session data no
   // longer produces is deleted. This avoids a day-sized burst of dead tuples per hour.
   return sql.begin(async (tx) => {
-    const [result] = await tx`
+    await pinCoplayPlan(tx, input.statementTimeout);
+    const [result] = await coplayWindowStatement(tx, window);
+    return Number(result.written);
+  });
+}
+
+/**
+ * Test seam, not re-exported from the package barrel: plans the statement
+ * {@link recomputeCoplayWindow} would run for the window, inside the same pinned transaction
+ * (both call {@link pinCoplayPlan}), without executing it.
+ *
+ * @returns the lines of the `EXPLAIN` output, or an empty list for an empty window.
+ */
+export async function explainCoplayWindow(
+  sql: postgres.Sql,
+  input: RecomputeCoplayInput,
+): Promise<string[]> {
+  const window = coplayWindow(input);
+  if (!window) return [];
+
+  return sql.begin(async (tx) => {
+    await pinCoplayPlan(tx, input.statementTimeout);
+    const rows = await tx`EXPLAIN ${coplayWindowStatement(tx, window)}`;
+    return rows.map((row) => String(row['QUERY PLAN']));
+  });
+}
+
+interface CoplayWindow {
+  fromDay: string;
+  toDay: string;
+  fromDayNumber: number;
+  toDayNumber: number;
+  now: Date;
+}
+
+function coplayWindow(input: RecomputeCoplayInput): CoplayWindow | null {
+  const fromDayNumber = dayNumberFromKey(input.fromDay);
+  const toDayNumber = dayNumberFromKey(input.toDay);
+  if (toDayNumber < fromDayNumber) return null;
+  return {
+    fromDay: input.fromDay,
+    toDay: input.toDay,
+    fromDayNumber,
+    toDayNumber,
+    now: input.now ?? new Date(),
+  };
+}
+
+/**
+ * Pins the rebuild's plan and caps its run time for the current transaction.
+ * Stale statistics on a freshly rotated `player_sessions` partition turned the `removed`
+ * anti join into a quadratic Merge Anti Join that ran for hours (D-026): merge joins are
+ * off, and a plan that is slow anyway is cancelled after `statementTimeout` instead of running on.
+ */
+async function pinCoplayPlan(
+  tx: postgres.TransactionSql,
+  statementTimeout: string = COPLAY_STATEMENT_TIMEOUT,
+): Promise<void> {
+  await tx`SET LOCAL enable_mergejoin = off`;
+  await tx`SELECT set_config('statement_timeout', ${statementTimeout}, true)`;
+}
+
+function coplayWindowStatement(tx: postgres.TransactionSql, window: CoplayWindow) {
+  const { fromDay, toDay, fromDayNumber, toDayNumber, now } = window;
+  const windowStartEpoch = fromDayNumber * DAY_SECONDS;
+  const windowEndEpoch = (toDayNumber + 1) * DAY_SECONDS;
+  return tx<[{ written: number }]>`
       WITH new_rows AS (
       SELECT
         seg.player_a_id,
@@ -121,8 +194,8 @@ export async function recomputeCoplayWindow(
       ),
       removed AS (
         DELETE FROM player_coplay pc
-        WHERE pc.window_start >= ${input.fromDay}::date
-          AND pc.window_start <= ${input.toDay}::date
+        WHERE pc.window_start >= ${fromDay}::date
+          AND pc.window_start <= ${toDay}::date
           AND NOT EXISTS (
             SELECT 1 FROM new_rows n
             WHERE n.player_a_id = pc.player_a_id
@@ -133,10 +206,7 @@ export async function recomputeCoplayWindow(
         RETURNING 1
       )
       SELECT count(*)::int AS written FROM new_rows
-    `;
-
-    return Number(result?.written ?? 0);
-  });
+  `;
 }
 
 /**
@@ -171,6 +241,7 @@ export async function recomputeCoplayForAllSessions(
     fromDay: utcDayKey(new Date(range.min_at)),
     toDay: utcDayKey(new Date(range.max_at)),
     now,
+    statementTimeout: '0',
   });
 }
 
