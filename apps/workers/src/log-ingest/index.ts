@@ -1,12 +1,6 @@
 import { BridgeClient } from '@squad/bridge-client';
 import { ChatFlagDetector, handleChat, PlayerIdCache } from '@squad/chat-ingest';
-import {
-  containerLogCursors,
-  createMmdbLookup,
-  serverLogSources,
-  serverSettings,
-  servers,
-} from '@squad/db';
+import { createMmdbLookup, serverLogSources, serverSettings, servers } from '@squad/db';
 import {
   BRIDGE_SOCKET_DISABLED,
   decryptString,
@@ -30,6 +24,7 @@ import { CombatBatcher, flushCombatLines } from './combat/batcher.js';
 import { summarizeDrops } from './combat/drop-summary.js';
 import { CombatLookups } from './combat/lookups.js';
 import { enforceOnNewEvent } from './connect-enforcement.js';
+import { tailContainerWithCursor } from './container-cursor.js';
 import { dropCutoverServers } from './cutover.js';
 import { persistIsNewEvent } from './event-store.js';
 import { ExternalBanCache } from './external-ban/cache.js';
@@ -50,7 +45,6 @@ import { publish } from './publish.js';
 import { publishRconRefreshHint } from './rcon-hint.js';
 import { scheduleLogRetentionSweep } from './retention.js';
 import { tailSshLog } from './ssh-tail.js';
-import { tailContainerLogs } from './tail.js';
 import { listContainerTailTargets } from './tail-targets.js';
 import { WorkTracker } from './work-tracker.js';
 
@@ -62,9 +56,6 @@ const RECONCILE_INTERVAL_MS = 15_000;
 
 /** Pause between iterations of a stream consumer loop: the longest blocking read (`DEFAULT_BLOCK_MS`). */
 const CONSUMER_ITERATION_MS = 1_000;
-
-/** How often the latest container log cursor of a tail is written while lines flow. */
-const CURSOR_FLUSH_INTERVAL_MS = 5_000;
 
 /** Longest shutdown waits for queued match/combat work; the container grace period is 30 s. */
 const SHUTDOWN_DRAIN_MS = 10_000;
@@ -179,6 +170,7 @@ function setup({
   // Match/combat work runs behind each tail's queues; shutdown
   // waits for it so it does not meet a closed Redis connection.
   const inFlightWork = new WorkTracker();
+  const track = <T>(work: Promise<T>) => inFlightWork.track(work);
   const enforcement = {
     db,
     redis,
@@ -186,7 +178,7 @@ function setup({
     bannedNameCache,
     bannedIpCache,
     externalBanCache,
-    track: <T>(work: Promise<T>) => inFlightWork.track(work),
+    track,
   };
 
   const manager = new TailManager((wanted, onDead) => {
@@ -433,110 +425,10 @@ function setup({
         },
       };
     }
-    const container = `squad-${serverId}`;
-    // The Docker timestamp of the last line handed to `onLine`, written to Postgres every
-    // CURSOR_FLUSH_INTERVAL_MS and when the tail stops. A crash replays at most that window, which
-    // the deterministic event ids dedupe. A failed read or write never stops the tail.
-    let latestLineAt: string | undefined;
-    let storedLineAt: string | undefined;
-    const flushCursor = () => {
-      const lastLineAt = latestLineAt;
-      if (lastLineAt === undefined || lastLineAt === storedLineAt) return;
-      storedLineAt = lastLineAt;
-      void inFlightWork.track(
-        db
-          .insert(containerLogCursors)
-          .values({ serverId, lastLineAt })
-          .onConflictDoUpdate({
-            target: containerLogCursors.serverId,
-            set: { lastLineAt, updatedAt: new Date() },
-          })
-          .catch((err) => {
-            storedLineAt = undefined;
-            log.warn(
-              { err: (err as Error).message, serverId },
-              'container log cursor write failed',
-            );
-          }),
-      );
-    };
-    const flushTimer = setInterval(flushCursor, CURSOR_FLUSH_INTERVAL_MS);
-    let stopTail: (() => void) | undefined;
-    let abortedBeforeDial = false;
-    void inFlightWork.track(
-      db
-        .select({ lastLineAt: containerLogCursors.lastLineAt })
-        .from(containerLogCursors)
-        .where(eq(containerLogCursors.serverId, serverId))
-        .then(([row]) => row?.lastLineAt)
-        .catch((err) => {
-          log.warn(
-            { err: (err as Error).message, serverId },
-            'container log cursor read failed; tail starts without since',
-          );
-          return undefined;
-        })
-        .then((since) => {
-          if (abortedBeforeDial) return;
-          storedLineAt = since;
-          stopTail = tailContainerLogs({
-            // One connection per tail: closing it is how the bridge stops the follow.
-            openBridge,
-            log,
-            name: container,
-            since,
-            onLine: (line, dockerTs) => {
-              onLine(line);
-              if (dockerTs) latestLineAt = dockerTs;
-            },
-            onGap: ({ cursor, firstLineAt }) => {
-              void diag.emit({
-                component: 'worker-log-ingest',
-                kind: 'log_ingest.gap',
-                severity: 'warn',
-                serverId,
-                message: `log lines lost for ${container}: resumed at ${firstLineAt}, cursor was ${cursor}`,
-                payload: { container, cursor, first_line_at: firstLineAt },
-              });
-            },
-            onStarted: () => {
-              void diag.emit({
-                component: 'worker-log-ingest',
-                kind: 'tail.started',
-                severity: 'info',
-                serverId,
-                message: `tail started for ${container}`,
-                payload: { container },
-              });
-            },
-            onStopped: ({ reason, error }) => {
-              clearInterval(flushTimer);
-              flushCursor();
-              // A stream that ended on its own (bridge restart, socket drop, Docker
-              // restarting the container) must be re-dialled by the next reconcile.
-              if (reason !== 'aborted') onDead();
-              void diag.emit({
-                component: 'worker-log-ingest',
-                kind: 'tail.stopped',
-                severity: 'info',
-                serverId,
-                message: `tail stopped for ${container} (${reason})`,
-                payload: {
-                  container,
-                  reason,
-                  ...(error ? { error } : {}),
-                },
-              });
-            },
-          });
-        }),
+    const abort = tailContainerWithCursor(
+      { db, log, diag, openBridge, inspect: (name) => bridge.containerInspect({ name }), track },
+      { serverId, onLine, onDead },
     );
-    const abort = () => {
-      abortedBeforeDial = true;
-      clearInterval(flushTimer);
-      stopTail?.();
-      flushCursor();
-    };
     return { abort };
   }, diag);
 

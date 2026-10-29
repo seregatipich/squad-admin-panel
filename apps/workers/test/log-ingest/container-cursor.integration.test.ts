@@ -8,9 +8,11 @@ import {
   servers,
 } from '@squad/db';
 import { runWorker, startWorker, type WorkerSpec } from '@squad/worker-kit';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
+import { createIsolatedPackageTestDatabase } from '../../../../packages/db/test/helpers/isolated-database.js';
+import { saveContainerCursor } from '../../src/log-ingest/container-cursor.js';
 
 /**
  * Starts the real log-ingest worker against real Postgres and Redis with a fake host bridge, and
@@ -34,6 +36,10 @@ const harness = vi.hoisted(() => ({
     params: { name: string; tail?: number; since?: string };
     send: (text: string) => void;
   }>,
+  /** `State.StartedAt` the fake `container_inspect` reports, per container name. */
+  startedAt: new Map<string, string>(),
+  /** Bridge error code a dial with `since` fails with, as a bridge build that refuses `since` does. */
+  refuseSinceWith: undefined as string | undefined,
   diagEmit: vi.fn().mockResolvedValue(undefined),
   persistCalls: vi.fn(),
   log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() },
@@ -47,6 +53,9 @@ vi.mock('@squad/bridge-client', () => ({
     });
     return {
       close: vi.fn(async () => release()),
+      containerInspect: vi.fn(async ({ name }: { name: string }) => ({
+        started_at: harness.startedAt.get(name) ?? 'run-1',
+      })),
       squadLogRetentionSweep: vi.fn().mockResolvedValue({
         retention_days: 10,
         cutoff: '2026-06-27T12:00:00Z',
@@ -68,6 +77,11 @@ vi.mock('@squad/bridge-client', () => ({
             params,
             send: (text) => onFrame({ stream: 'stdout', data: text }),
           });
+          if (params.since && harness.refuseSinceWith) {
+            throw Object.assign(new Error('since is not supported'), {
+              code: harness.refuseSinceWith,
+            });
+          }
           await closed;
         },
       ),
@@ -120,13 +134,13 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
   let spec: WorkerSpec;
   let stopSession: (() => Promise<void>) | undefined;
 
-  async function createServer(): Promise<string> {
+  async function createServer(target: typeof db = db): Promise<string> {
     const id = randomUUID();
-    serverIds.push(id);
-    await db
+    if (target === db) serverIds.push(id);
+    await target
       .insert(servers)
       .values({ id, displayName: `cursor ${id}`, slug: `cursor-${id}`, status: 'running' });
-    await db.insert(serverSettings).values({
+    await target.insert(serverSettings).values({
       serverId: id,
       installPath: `/srv/${id}`,
       gamePort: 7787,
@@ -138,12 +152,12 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
   }
 
   /** Starts the worker once; the returned stop sends SIGTERM and waits for the clean exit. */
-  async function startSession(): Promise<void> {
+  async function startSession(databaseUrl = process.env.DATABASE_URL): Promise<void> {
     const signals = new EventEmitter();
     const exit = vi.fn();
     await startWorker(
       { ...spec, log: harness.log as never },
-      { signalTarget: signals as never, exit },
+      { signalTarget: signals as never, exit, env: { ...process.env, DATABASE_URL: databaseUrl } },
     );
     stopSession = async () => {
       signals.emit('SIGTERM', 'SIGTERM');
@@ -158,7 +172,8 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
   ): Promise<OpenFollow & FollowCall> {
     const name = `squad-${serverId}`;
     await vi.waitFor(
-      () => expect(harness.follows.filter((f) => f.name === name)).toHaveLength(alreadySeen + 1),
+      () =>
+        expect(harness.follows.filter((f) => f.name === name).length).toBeGreaterThan(alreadySeen),
       { timeout: 10_000 },
     );
     const follow = harness.follows.filter((f) => f.name === name)[alreadySeen];
@@ -192,6 +207,9 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
   beforeEach(() => {
     harness.follows.length = 0;
     harness.diagEmit.mockClear();
+    harness.startedAt.clear();
+    harness.refuseSinceWith = undefined;
+    harness.log.warn.mockClear();
     harness.persistCalls.mockClear();
   });
 
@@ -288,4 +306,157 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
     );
     await stopSession?.();
   }, 60_000);
+
+  it('ignores a cursor of an earlier run of the container: first-dial tail, no gap, cursor replaced', async () => {
+    const serverId = await createServer();
+    await deliverThreeLinesAndStop(serverId);
+    harness.follows.length = 0;
+    harness.startedAt.set(`squad-${serverId}`, 'run-2');
+
+    await startSession();
+    const resumed = await nextFollow(serverId, 0);
+    resumed.send(stopLine(T4, '2026.10.29-10.00.04:400'));
+    await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(4), { timeout: 8000 });
+    await stopSession?.();
+
+    expect(resumed.params).toEqual({ name: `squad-${serverId}`, tail: 100 });
+    expect(gapEmits()).toEqual([]);
+    const [stored] = await db
+      .select()
+      .from(containerLogCursors)
+      .where(eq(containerLogCursors.serverId, serverId));
+    expect(stored).toMatchObject({ lastLineAt: T4, containerStartedAt: 'run-2' });
+  }, 90_000);
+
+  it.each(['invalid_args', 'forbidden'])(
+    'dials again without the cursor when the bridge refuses since with %s',
+    async (code) => {
+      const serverId = await createServer();
+      await deliverThreeLinesAndStop(serverId);
+      harness.follows.length = 0;
+      harness.refuseSinceWith = code;
+
+      await startSession();
+      const refused = await nextFollow(serverId, 0);
+      const redial = await nextFollow(serverId, 1);
+      redial.send(stopLine(T4, '2026.10.29-10.00.04:400'));
+      await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(4), { timeout: 8000 });
+      await stopSession?.();
+
+      expect(refused.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T3 });
+      expect(redial.params).toEqual({ name: `squad-${serverId}`, tail: 100 });
+      expect(harness.log.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ serverId, code }),
+        expect.stringContaining('bridge refused since'),
+      );
+      expect(gapEmits()).toEqual([]);
+    },
+    90_000,
+  );
+
+  it('moves the stored cursor forward only, except for another run of the container', async () => {
+    const serverId = await createServer();
+    const stored = async () =>
+      (
+        await db
+          .select()
+          .from(containerLogCursors)
+          .where(eq(containerLogCursors.serverId, serverId))
+      )[0];
+    const save = (lastLineAt: string, containerStartedAt: string) =>
+      saveContainerCursor(db, { serverId, lastLineAt, containerStartedAt });
+
+    await save(T3, 'run-1');
+    await save(T1, 'run-1');
+    expect(await stored()).toMatchObject({ lastLineAt: T3, containerStartedAt: 'run-1' });
+    await save(T4, 'run-1');
+    expect(await stored()).toMatchObject({ lastLineAt: T4 });
+    await save(T1, 'run-2');
+    expect(await stored()).toMatchObject({ lastLineAt: T1, containerStartedAt: 'run-2' });
+  });
+
+  it('keeps the tail alive when the cursor cannot be written, and stores it once it can', async () => {
+    const serverId = await createServer();
+    const guard = `block_cursor_${serverId.replaceAll('-', '_')}`;
+    await db.execute(
+      sql.raw(`CREATE FUNCTION ${guard}() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.server_id = '${serverId}' THEN RAISE EXCEPTION 'cursor write blocked'; END IF;
+          RETURN NEW;
+        END $$`),
+    );
+    await db.execute(
+      sql.raw(`CREATE TRIGGER ${guard} BEFORE INSERT OR UPDATE ON container_log_cursors
+        FOR EACH ROW EXECUTE FUNCTION ${guard}()`),
+    );
+    try {
+      await startSession();
+      const follow = await nextFollow(serverId, 0);
+      follow.send(stopLine(T1, '2026.10.29-10.00.01:100'));
+      await vi.waitFor(
+        () =>
+          expect(harness.log.warn).toHaveBeenCalledWith(
+            expect.objectContaining({
+              serverId,
+              err: expect.stringContaining('container_log_cursors'),
+            }),
+            'container log cursor write failed',
+          ),
+        { timeout: 12_000 },
+      );
+
+      follow.send(stopLine(T2, '2026.10.29-10.00.02:200'));
+      await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(2), { timeout: 8000 });
+      await db.execute(sql.raw(`DROP TRIGGER ${guard} ON container_log_cursors`));
+      await vi.waitFor(
+        async () => {
+          const [row] = await db
+            .select()
+            .from(containerLogCursors)
+            .where(eq(containerLogCursors.serverId, serverId));
+          expect(row?.lastLineAt).toBe(T2);
+        },
+        { timeout: 12_000, interval: 250 },
+      );
+    } finally {
+      await db.execute(sql.raw(`DROP TRIGGER IF EXISTS ${guard} ON container_log_cursors`));
+      await db.execute(sql.raw(`DROP FUNCTION IF EXISTS ${guard}()`));
+      await stopSession?.();
+    }
+  }, 90_000);
+
+  it('dials the last 100 lines and keeps the tail alive when the cursor cannot be read', async () => {
+    const isolated = await createIsolatedPackageTestDatabase(
+      process.env.DATABASE_URL as string,
+      'workers_cursor_read',
+    );
+    const isolatedDb = createDatabaseClient(isolated.url);
+    try {
+      const serverId = await createServer(isolatedDb);
+      await isolatedDb.execute(
+        sql.raw('ALTER TABLE container_log_cursors RENAME TO container_log_cursors_gone'),
+      );
+
+      await startSession(isolated.url);
+      const follow = await nextFollow(serverId, 0);
+      follow.send(stopLine(T1, '2026.10.29-10.00.01:100'));
+      await vi.waitFor(
+        async () =>
+          expect(
+            (await isolatedDb.select().from(events).where(eq(events.serverId, serverId))).length,
+          ).toBe(1),
+        { timeout: 8000 },
+      );
+
+      expect(follow.params).toEqual({ name: `squad-${serverId}`, tail: 100 });
+      expect(harness.log.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ serverId }),
+        'container log cursor unavailable; tail starts without since',
+      );
+    } finally {
+      await stopSession?.();
+      await isolatedDb.$client.end();
+      await isolated.drop();
+    }
+  }, 90_000);
 });
