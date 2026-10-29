@@ -19,6 +19,54 @@ interface SshTailStatus {
   hostKeyFingerprint: string | null;
 }
 
+const SQUAD_LINE_TIMESTAMP = /^\[(\d{4}\.\d{2}\.\d{2}-\d{2}\.\d{2}\.\d{2}:\d{3})\]/;
+
+type SshTailGap = { lastLineAt: string; firstLineAt: string };
+
+/** The Squad timestamp a log line starts with, or null for a line without one (a continuation). */
+function squadLineTimestamp(line: string): string | null {
+  return SQUAD_LINE_TIMESTAMP.exec(line)?.[1] ?? null;
+}
+
+/**
+ * Whether the first timestamped line after a reconnect proves a loss. The timestamp format is
+ * fixed-width, so string order is time order: a replay that reaches back to `lastLineAt` or earlier
+ * lost nothing, one that starts later did.
+ */
+function findGap(lastLineAt: string | null, firstLineAt: string): SshTailGap | null {
+  if (lastLineAt === null || firstLineAt <= lastLineAt) return null;
+  return { lastLineAt, firstLineAt };
+}
+
+/**
+ * Remembers the newest Squad timestamp delivered, across reconnects, and reports a gap for the
+ * first timestamped line of every attach after the first. In memory only: a worker restart starts
+ * with nothing to compare against.
+ */
+function createGapTracker(onGap: ((gap: SshTailGap) => void) | undefined) {
+  let lastLineAt: string | null = null;
+  let attachedBefore = false;
+  let checkNextTimestamp = false;
+  return {
+    /** Call when a session attached; the next timestamped line is then compared with the last one. */
+    attached(): void {
+      checkNextTimestamp = attachedBefore;
+      attachedBefore = true;
+    },
+    /** Call for every delivered line, before it is handed on. */
+    observe(line: string): void {
+      const timestamp = squadLineTimestamp(line);
+      if (timestamp === null) return;
+      if (checkNextTimestamp) {
+        checkNextTimestamp = false;
+        const gap = findGap(lastLineAt, timestamp);
+        if (gap) onGap?.(gap);
+      }
+      if (lastLineAt === null || timestamp > lastLineAt) lastLineAt = timestamp;
+    },
+  };
+}
+
 export interface SshTailParams {
   serverId: string;
   host: string;
@@ -37,6 +85,12 @@ export interface SshTailParams {
   onStatus?: (status: SshTailStatus) => void;
   /** Called once with the fingerprint pinned on first use (only when `expectedHostKeyFingerprint` is null). */
   onHostKey?: (fingerprint: string) => void;
+  /**
+   * Called once per reconnect when lines written during the outage were lost: the first
+   * timestamped line after the reconnect is later than the last one delivered before it.
+   * `lastLineAt` and `firstLineAt` are Squad timestamps (`YYYY.MM.DD-HH.MM.SS:mmm`).
+   */
+  onGap?: (gap: { lastLineAt: string; firstLineAt: string }) => void;
   /** Lines replayed from the end of the file on (re)connect. */
   tailLines?: number;
   initialBackoffMs?: number;
@@ -70,8 +124,19 @@ export function tailCommand(logPath: string, lines: number): string {
  * a stop function; after it is called no further callbacks fire.
  */
 export function tailSshLog(params: SshTailParams): () => void {
-  const { serverId, host, port, username, privateKey, logPath, log, onLine, onStatus, onHostKey } =
-    params;
+  const {
+    serverId,
+    host,
+    port,
+    username,
+    privateKey,
+    logPath,
+    log,
+    onLine,
+    onStatus,
+    onHostKey,
+    onGap,
+  } = params;
   const tailLines = params.tailLines ?? 200;
   const initialBackoff = params.initialBackoffMs ?? 1_000;
   const maxBackoff = params.maxBackoffMs ?? 60_000;
@@ -87,6 +152,7 @@ export function tailSshLog(params: SshTailParams): () => void {
   // Why the previous attempt failed; kept across the next attempt so a persistent failure
   // (a rejected key, a wrong path) stays visible instead of flashing back to "connecting".
   let lastFailure: string | null = null;
+  const gaps = createGapTracker(onGap);
 
   const report = (state: SshTailState, error: string | null) => {
     if (aborted) return;
@@ -115,7 +181,11 @@ export function tailSshLog(params: SshTailParams): () => void {
     const client = new Client();
     conn = client;
     let settled = false;
-    const splitLines = createLineSplitter(onLine, () =>
+    const deliver = (line: string) => {
+      gaps.observe(line);
+      onLine(line);
+    };
+    const splitLines = createLineSplitter(deliver, () =>
       log.warn({ serverId }, 'ssh tail line exceeded limit, discarded'),
     );
     let hostKeyRejected: string | null = null;
@@ -138,6 +208,7 @@ export function tailSshLog(params: SshTailParams): () => void {
         lastFailure = null;
         log.info({ serverId, host, port, logPath }, 'ssh tail attached');
         report('connected', null);
+        gaps.attached();
         // A multi-byte character can straddle two network chunks; the decoder
         // holds the partial bytes back instead of turning them into U+FFFD.
         const decoder = new StringDecoder('utf8');
