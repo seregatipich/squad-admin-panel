@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { RuleRowControls } from '@/components/RuleRowControls';
 import {
   AlertDialog,
   Badge,
@@ -13,13 +14,11 @@ import {
   EmptyState,
   FieldRow,
   GroupedRow,
-  IconButton,
   InlineBanner,
   PageHeader,
   Select,
   Skeleton,
   SkeletonTable,
-  Switch,
   Table,
   TableBody,
   TableHead,
@@ -27,7 +26,6 @@ import {
   Td,
   TextInput,
   Th,
-  TrashIcon,
 } from '@/components/ui';
 import { apiSend } from '@/lib/api';
 import { describeKnownError } from '@/lib/api-error-text';
@@ -441,26 +439,14 @@ export default function AlertsPage() {
                       </span>
                     }
                     control={
-                      <>
-                        <span className="text-xs text-ink-3">
-                          {rule.enabled ? 'Включено' : 'Выключено'}
-                        </span>
-                        <Switch
-                          label={`Включить правило ${rule.name}`}
-                          checked={rule.enabled}
-                          disabled={!canManage || busyId === rule.id}
-                          onChange={(next) => void setRuleEnabled(rule, next)}
-                        />
-                        {canManage ? (
-                          <IconButton
-                            icon={<TrashIcon />}
-                            label={`Удалить правило ${rule.name}`}
-                            tone="destructive"
-                            disabled={busyId === rule.id}
-                            onClick={() => setPendingDelete(rule)}
-                          />
-                        ) : null}
-                      </>
+                      <RuleRowControls
+                        name={rule.name}
+                        enabled={rule.enabled}
+                        canManage={canManage}
+                        busy={busyId === rule.id}
+                        onToggle={(next) => void setRuleEnabled(rule, next)}
+                        onDelete={() => setPendingDelete(rule)}
+                      />
                     }
                   />
                 ))}
