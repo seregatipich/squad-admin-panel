@@ -11918,6 +11918,14 @@
       "text": "fileAt used git show <sha>:<path>, which exits 0 with empty output for a missing path containing brackets, so gate 2 took a new test file under app/(dashboard)/servers/[id]/ as an existing protected one (T10.1 verify 2026-10-28) — closed: fixed by H09.10, ci 40790150984 green on 3ad23839e",
       "date": "2026-10-28",
       "status": "closed"
+    },
+    {
+      "id": "D-018",
+      "severity": "medium",
+      "where": "patches/postgres@3.4.9.patch (postgres.js reserve)",
+      "text": "a reserve() waiting for a pool connection hangs forever when the connection it waits for closes first: onclose hands the queued reserve to connect(c, initial) and a reserve initial is never resolved; reproduced with a max-1 pool (T06.4 escalated executor, 2026-10-29); writeVersion now reserves on the request path, so an exhausted pool plus a dying connection can hang a config save",
+      "date": "2026-10-29",
+      "status": "open"
     }
   ]
 }
