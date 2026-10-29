@@ -136,6 +136,8 @@ ALTER TABLE servers VALIDATE CONSTRAINT servers_deleted_not_live_chk;
 
 **`0179_combat_events_victim_kit`** adds the nullable `combat_events.victim_kit` column (`ADD COLUMN IF NOT EXISTS`, on the partitioned parent, so every partition gets it). log-ingest writes the kit of the victim there and now fills `attacker_kit` too; the previous release neither reads nor writes `victim_kit`, so a rollback runs against the new schema unchanged.
 
+**`0180_container_log_cursors`** (T07.3) creates the `container_log_cursors` table (`server_id` primary key, `ON DELETE CASCADE` with `servers`; `last_line_at`, `container_id`, `updated_at`), the resume point of the container log tail in worker-log-ingest. A new table only the new worker reads, so the previous release runs against the migrated database unchanged and a rollback just ignores it.
+
 ## Schema scheduled for removal
 
 `processed_events` (table and `processed_events_processed_at_idx`): nothing writes or prunes it any more; it stays because the previous release still reads and prunes it. Drop it in the release after next.

@@ -24,6 +24,7 @@ import { CombatBatcher, flushCombatLines } from './combat/batcher.js';
 import { summarizeDrops } from './combat/drop-summary.js';
 import { CombatLookups } from './combat/lookups.js';
 import { enforceOnNewEvent } from './connect-enforcement.js';
+import { tailContainerWithCursor } from './container-cursor.js';
 import { dropCutoverServers } from './cutover.js';
 import { persistIsNewEvent } from './event-store.js';
 import { ExternalBanCache } from './external-ban/cache.js';
@@ -44,7 +45,6 @@ import { publish } from './publish.js';
 import { publishRconRefreshHint } from './rcon-hint.js';
 import { scheduleLogRetentionSweep } from './retention.js';
 import { tailSshLog } from './ssh-tail.js';
-import { tailContainerLogs } from './tail.js';
 import { listContainerTailTargets } from './tail-targets.js';
 import { WorkTracker } from './work-tracker.js';
 
@@ -170,6 +170,7 @@ function setup({
   // Match/combat work runs behind each tail's queues; shutdown
   // waits for it so it does not meet a closed Redis connection.
   const inFlightWork = new WorkTracker();
+  const track = <T>(work: Promise<T>) => inFlightWork.track(work);
   const enforcement = {
     db,
     redis,
@@ -177,7 +178,7 @@ function setup({
     bannedNameCache,
     bannedIpCache,
     externalBanCache,
-    track: <T>(work: Promise<T>) => inFlightWork.track(work),
+    track,
   };
 
   const manager = new TailManager((wanted, onDead) => {
@@ -424,40 +425,10 @@ function setup({
         },
       };
     }
-    const abort = tailContainerLogs({
-      // One connection per tail: closing it is how the bridge stops the follow.
-      openBridge,
-      log,
-      name: `squad-${serverId}`,
-      onLine,
-      onStarted: () => {
-        void diag.emit({
-          component: 'worker-log-ingest',
-          kind: 'tail.started',
-          severity: 'info',
-          serverId,
-          message: `tail started for squad-${serverId}`,
-          payload: { container: `squad-${serverId}` },
-        });
-      },
-      onStopped: ({ reason, error }) => {
-        // A stream that ended on its own (bridge restart, socket drop, Docker
-        // restarting the container) must be re-dialled by the next reconcile.
-        if (reason !== 'aborted') onDead();
-        void diag.emit({
-          component: 'worker-log-ingest',
-          kind: 'tail.stopped',
-          severity: 'info',
-          serverId,
-          message: `tail stopped for squad-${serverId} (${reason})`,
-          payload: {
-            container: `squad-${serverId}`,
-            reason,
-            ...(error ? { error } : {}),
-          },
-        });
-      },
-    });
+    const abort = tailContainerWithCursor(
+      { db, log, diag, openBridge, inspect: (name) => bridge.containerInspect({ name }), track },
+      { serverId, onLine, onDead },
+    );
     return { abort };
   }, diag);
 
