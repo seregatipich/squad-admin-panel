@@ -115,6 +115,17 @@ describe('BanLengthField without mod:ban_perm', () => {
     expect(seen.at(-1)).toBe('52w');
   });
 
+  it('takes 1 as the amount when the unit changes while the amount is empty', () => {
+    const seen: string[] = [];
+    render(<Harness initial="2d" canBanPerm={false} onValue={(value) => seen.push(value)} />);
+
+    fireEvent.change(screen.getByLabelText(AMOUNT), { target: { value: '' } });
+    expect(seen.at(-1)).toBe('');
+    fireEvent.change(screen.getByLabelText(UNIT), { target: { value: 'w' } });
+
+    expect(seen.at(-1)).toBe('1w');
+  });
+
   it('does not cap the amount for a role with mod:ban_perm', () => {
     const seen: string[] = [];
     render(<Harness initial="2d" onValue={(value) => seen.push(value)} />);

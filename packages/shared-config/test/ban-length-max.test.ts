@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_TEMPORARY_BAN_DAYS, parseBanLengthToExpiry } from './ban-length.js';
+import { MAX_TEMPORARY_BAN_DAYS, parseBanLengthToExpiry } from '../src/ban-length.js';
 
 describe('MAX_TEMPORARY_BAN_DAYS', () => {
   it('is a year of days', () => {

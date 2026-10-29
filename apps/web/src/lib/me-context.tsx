@@ -113,6 +113,17 @@ export function hasPermission(
 }
 
 /**
+ * Whether `me` may ban a nick: Squad `ban` plus `mod:ban_perm`, because a nick rule never
+ * expires. Mirrors the API gate of `POST /api/v1/banned-names` (`apps/api/src/lib/ban-rules.ts`).
+ * `false` while there is no answer yet.
+ *
+ * @param me The operator from {@link useMe}, or `null` before the answer.
+ */
+export function canBanNick(me: Pick<Me, 'permissions' | 'squad_permissions'> | null): boolean {
+  return (me?.squad_permissions?.includes('ban') ?? false) && hasPermission(me, 'mod:ban_perm');
+}
+
+/**
  * {@link hasPermission} for the current operator, for a component that checks
  * one key. A component checking several calls {@link useMe} once instead:
  * outside a provider every `useMe()` makes its own request.

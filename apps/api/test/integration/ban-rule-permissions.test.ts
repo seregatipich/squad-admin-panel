@@ -11,6 +11,7 @@ import { eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
+import { upsertBanRule } from '../../src/lib/ban-rules.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import type { WorkerRconCommandOutcome } from '../../src/lib/rcon-worker-command.js';
 import { createSession } from '../../src/lib/sessions.js';
@@ -97,6 +98,26 @@ async function countNameRules(pattern: string): Promise<number> {
     .from(bannedNameRules)
     .where(eq(bannedNameRules.pattern, pattern));
   return rows.length;
+}
+
+/**
+ * Makes a no-argument `select().from(table)` on `h.db` find nothing, the read-back `upsertBanRule`
+ * does after `ON CONFLICT DO NOTHING` wrote nothing: as if the existing rule were deleted between
+ * the two statements. Every other query reaches the database. Restore the returned spy.
+ */
+function hideRuleReadBack(table: typeof bannedIpRules | typeof bannedNameRules) {
+  const realSelect = h.db.select.bind(h.db) as (...args: unknown[]) => {
+    from: (from: unknown) => unknown;
+  };
+  return vi.spyOn(h.db, 'select').mockImplementation(((...args: unknown[]) => {
+    const builder = realSelect(...args);
+    const realFrom = builder.from.bind(builder);
+    builder.from = (from: unknown) =>
+      from === table && args.length === 0
+        ? { where: () => ({ limit: async () => [] }) }
+        : realFrom(from);
+    return builder;
+  }) as unknown as typeof h.db.select);
 }
 
 function bulkPayload(overrides: Record<string, unknown>): string {
@@ -538,4 +559,77 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
       expect(after).toMatchObject({ pattern: `${pattern}-moved`, isActive: true });
     },
   );
+
+  it.each([
+    { url: '/api/v1/banned-ips', table: bannedIpRules, pattern: '203.0.113.210' },
+    { url: '/api/v1/banned-names', table: bannedNameRules, pattern: 'BanRulePermVanished' },
+  ])(
+    'answers 500 insert_failed on POST $url when the conflicting rule is gone before the read-back',
+    async ({ url, table, pattern }) => {
+      const headers = await sessionWithKeys(['mod:ban_perm']);
+      const first = await h.app.inject({
+        method: 'POST',
+        url,
+        headers,
+        payload: JSON.stringify({ pattern }),
+      });
+      expect(first.statusCode).toBe(201);
+
+      const select = hideRuleReadBack(table);
+      let res: Awaited<ReturnType<typeof h.app.inject>>;
+      try {
+        res = await h.app.inject({
+          method: 'POST',
+          url,
+          headers,
+          payload: JSON.stringify({ pattern }),
+        });
+      } finally {
+        select.mockRestore();
+      }
+
+      expect(res.statusCode).toBe(500);
+      expect(res.json()).toEqual({ error: 'insert_failed' });
+    },
+  );
+
+  it('fails a bulk nick ban with rule_lookup_failed when the conflicting rule is gone before the read-back', async () => {
+    await h.db.insert(bannedNameRules).values({ pattern: TARGET_NAME }).onConflictDoNothing();
+    const cookie = await loginAsOwner(h);
+
+    const select = hideRuleReadBack(bannedNameRules);
+    let res: Awaited<ReturnType<typeof h.app.inject>>;
+    try {
+      res = await h.app.inject({
+        method: 'POST',
+        url: '/api/v1/moderation-actions/bulk',
+        headers: { cookie, 'content-type': 'application/json' },
+        payload: bulkPayload({ ban_length: '0', ban_subject: 'nick' }),
+      });
+    } finally {
+      select.mockRestore();
+    }
+
+    expect(res.json()).toMatchObject({
+      applied: 0,
+      failed: 1,
+      results: [{ player_id: targetId, status: 'failed', detail: 'rule_lookup_failed' }],
+    });
+    expect(await countNameRules(TARGET_NAME)).toBe(1);
+  });
+
+  it('finds an existing exact nick rule when the insert leaves match_type to the column default', async () => {
+    const [existing] = await h.db
+      .insert(bannedNameRules)
+      .values({ pattern: 'BanRulePermDefaultType' })
+      .returning();
+
+    const rule = await upsertBanRule(h.db, {
+      kind: 'name',
+      values: { pattern: 'BanRulePermDefaultType', reason: 'again' },
+    });
+
+    expect(rule).toMatchObject({ kind: 'name', created: false, row: { id: existing?.id } });
+    expect(await countNameRules('BanRulePermDefaultType')).toBe(1);
+  });
 });
