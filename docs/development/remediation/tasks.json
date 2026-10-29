@@ -12500,6 +12500,43 @@
       ]
     },
     {
+      "id": "Y5.2",
+      "title": "The audit-chain tests sort by audit_log.id, not by the id::text column (D-023)",
+      "stage": "Y",
+      "parent": "Y5",
+      "depends_on": [],
+      "risk": "low",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "packages/db/test/audit-append.test.ts",
+        "packages/db/test/schema-integrity.migration.test.ts"
+      ],
+      "protected_exceptions": [
+        "packages/db/test/audit-append.test.ts",
+        "packages/db/test/schema-integrity.migration.test.ts"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "verifying",
+      "attempts": 0,
+      "sessions": 1,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": ["plan reason: fixes discovery D-023 (section 7.1); test-only, no runtime check"]
+    },
+    {
       "id": "Z0",
       "title": "Traceability: every finding closed by a done task; every baseline issue closed",
       "stage": "Z",
