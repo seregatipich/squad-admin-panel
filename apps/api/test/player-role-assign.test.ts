@@ -4,7 +4,7 @@ import { and, sql as drizzleSql, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { v7 as uuidv7 } from 'uuid';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../packages/db/test/helpers/describe-if.js';
 import {
   invalidatePermissionCache,
@@ -18,6 +18,26 @@ import {
   loginAsOwner,
   makeFakeBridge,
 } from './integration/harness.js';
+
+// Postpones every audit insert on demand, so a GET right after the PUT meets a late audit write.
+const auditWrite = vi.hoisted(() => ({ delayMs: 0 }));
+
+vi.mock('../src/lib/audit.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/lib/audit.js')>();
+  return {
+    ...actual,
+    writeAuditEntry: async (...args: Parameters<typeof actual.writeAuditEntry>) => {
+      if (auditWrite.delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, auditWrite.delayMs));
+      }
+      return actual.writeAuditEntry(...args);
+    },
+  };
+});
+
+afterEach(() => {
+  auditWrite.delayMs = 0;
+});
 
 let sql: ReturnType<typeof postgres>;
 let db: ReturnType<typeof drizzle<typeof schema>>;
@@ -453,6 +473,7 @@ describeIfDb('PUT /api/v1/players/:playerId/role — HTTP integration', () => {
 
   it('tells on GET role when and by whom the current role was assigned', async () => {
     const cookie = await loginAsOwner(h);
+    auditWrite.delayMs = 400;
     const [viewerRole] = await h.db
       .select({ id: roles.id })
       .from(roles)
@@ -499,6 +520,11 @@ describeIfDb('PUT /api/v1/players/:playerId/role — HTTP integration', () => {
     ).role;
     expect(role.assigned_by_name).toBe(owner?.name);
     expect(new Date(role.assigned_at ?? 0).getTime()).toBeGreaterThanOrEqual(startedAt - 1000);
+
+    const auditRows = await h.db.execute<{ c: number }>(
+      drizzleSql`SELECT count(*)::int AS c FROM audit_log WHERE action_type = 'player.role.assign' AND target_id = ${target.id}`,
+    );
+    expect(auditRows[0]?.c).toBe(1);
   });
 
   it('returns 404 when role_id does not exist', async () => {
