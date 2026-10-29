@@ -8145,12 +8145,19 @@
         "packages/shared-config/src/ban-length.ts",
         "packages/shared-config/test/**",
         "apps/api/test/integration/ban-rule-permissions.test.ts",
-        "docs/components/api/api.md"
+        "docs/components/api/api.md",
+        "apps/web/src/app/(dashboard)/banned-names/**",
+        "apps/web/src/app/(dashboard)/banned-ips/**",
+        "apps/web/src/app/(dashboard)/all-players/[id]/page.tsx",
+        "apps/web/src/app/(dashboard)/all-players/[id]/ProfileHeader.tsx",
+        "apps/web/src/app/(dashboard)/all-players/[id]/*.test.tsx",
+        "apps/web/src/components/BanLengthField.tsx",
+        "apps/web/src/components/BanLengthField.test.tsx"
       ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 90,
-        "files": 5
+        "lines": 150,
+        "files": 8
       },
       "sources": ["#292"],
       "status": "verifying",
@@ -8167,7 +8174,8 @@
       "notes": [
         "T10.1 review 2026-10-28: banned-ips.ts and banned-names.ts write never-expiring rules gated only by Squad ban; a ban_length such as 99999y counts as temporary and passes with mod:ban_temp",
         "budget: two routes, the shared rule upsert and the ban-length cap in shared-config: four production files",
-        "budget: three route files, the new shared rule upsert, and the ban-length constant: five production files"
+        "budget: three route files, the new shared rule upsert, and the ban-length constant: five production files",
+        "review round 1: the web gates the rule buttons on the new keys; a PATCH that deactivates a rule or changes its pattern needs mod:unban; BanLengthField caps a custom length at 365 days without mod:ban_perm; budget 150/8"
       ]
     },
     {
