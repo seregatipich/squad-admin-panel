@@ -20,6 +20,11 @@ interface ClanPrioritySqlRow extends Record<string, unknown> {
   clan_name: string;
 }
 
+/** Name of the advisory lock that serializes every Panel `Admins.cfg` writer of one server. */
+export function adminsCfgLockName(serverId: string): string {
+  return `admins-cfg-sync:${serverId}`;
+}
+
 /** Serialize every Panel Admins.cfg writer for one server across processes. */
 export async function withAdminsCfgServerLock<T>(
   db: Pick<DatabaseClient, 'transaction'>,
@@ -28,7 +33,7 @@ export async function withAdminsCfgServerLock<T>(
 ): Promise<T> {
   return db.transaction(async (tx) => {
     await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended('admins-cfg-sync:' || ${serverId}, 0))`,
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${adminsCfgLockName(serverId)}, 0))`,
     );
     return work(tx);
   });
