@@ -29,6 +29,7 @@ import { dropCutoverServers } from './cutover.js';
 import { persistIsNewEvent } from './event-store.js';
 import { ExternalBanCache } from './external-ban/cache.js';
 import { GeoIpProvider } from './geoip/provider.js';
+import { createPrimableIngestor } from './ingestor-wiring.js';
 import { TailManager, type TailWanted } from './manager.js';
 import {
   closeLogLostMatches,
@@ -38,7 +39,6 @@ import {
 } from './match/log-lost.js';
 import { DEFAULT_SEED_ONLINE_THRESHOLD, handleMatchCommand } from './match/store.js';
 import { handleMatchClose } from './match-roster/store.js';
-import { LogIngestor } from './parser/ingest.js';
 import { handlePlayerConnected } from './player-identity/store.js';
 import { publish } from './publish.js';
 import { publishRconRefreshHint } from './rcon-hint.js';
@@ -209,53 +209,9 @@ function setup({
       onFlushError: (err) =>
         log.error({ err: (err as Error).message, serverId }, 'combat batch flush failed'),
     });
-    const ingestor = new LogIngestor({
+    const { ingestor, prime } = createPrimableIngestor(diag, {
       serverId,
       beaconPort,
-      onParseError: (report) => {
-        void diag.emit({
-          component: 'worker-log-ingest',
-          kind: 'parser_error',
-          severity: 'warn',
-          serverId,
-          message: report.errorMessage,
-          payload: {
-            lineSample: report.lineSample,
-            regex: report.regex,
-            errorMessage: report.errorMessage,
-          },
-        });
-      },
-      onLineFamily: (report) => {
-        void diag.emit({
-          component: 'worker-log-ingest',
-          kind: 'parser.line_family',
-          severity: report.matched * 2 >= report.seen ? 'info' : 'warn',
-          serverId,
-          message: `${report.family}: ${report.matched} of ${report.seen} lines read${report.recovered ? ' (recovered)' : ''}`,
-          payload: {
-            family: report.family,
-            seen: report.seen,
-            matched: report.matched,
-            ...(report.recovered ? { recovered: true } : {}),
-          },
-        });
-      },
-      onSquadFatal: (report) => {
-        void diag.emit({
-          component: 'worker-log-ingest',
-          kind: 'squad.log.fatal',
-          severity: 'fatal',
-          serverId,
-          message: report.message.slice(0, 200),
-          payload: {
-            ts: report.ts,
-            file: report.file,
-            line: report.line,
-            raw: report.raw.slice(0, 500),
-          },
-        });
-      },
       onMatch: (command) => {
         // The open match changes under the combat lines' cached lookup; drop it
         // before and after the match rows are written.
@@ -375,7 +331,7 @@ function setup({
     }
     const abort = tailContainerWithCursor(
       { db, log, diag, openBridge, inspect: (name) => bridge.containerInspect({ name }), track },
-      { serverId, onLine, onDead },
+      { serverId, onLine, onContextLine: prime, onDead },
     );
     return { abort };
   }, diag);
