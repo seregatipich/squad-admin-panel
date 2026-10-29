@@ -12,8 +12,8 @@ StartLimitBurst=5
 Type=notify
 # The api socket and one socket per worker role. The worker sockets name this
 # service in Service=, so systemd hands their descriptors over even without
-# this line; listing them states the full set and orders the service after
-# them. The bridge refuses to start when it is handed a socket whose
+# this line; listing them states the full set, orders the service after them
+# and pulls them in (Wants=), so a start of the service starts them too. The bridge refuses to start when it is handed a socket whose
 # FileDescriptorName is not a role. A bridge from before the roles takes only
 # the first descriptor, which may be a worker socket: roll back by disabling
 # the worker sockets first (docs/components/bridge/README.md).

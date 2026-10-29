@@ -45,9 +45,12 @@ The binary and the units go together: this bridge refuses to start under the old
 sudo systemctl disable --now panel-host-bridge@{log-ingest,config-sync,metrics-sampler,scheduler}.socket
 sudo rm /etc/systemd/system/panel-host-bridge@.socket
 sudo systemctl daemon-reload
+systemctl list-sockets | grep panel-host-bridge   # only bridge.sock; otherwise repeat the first line
 # then, in a checkout of the old revision:
 sudo infrastructure/operations/install-host-bridge.sh
 ```
+
+A bridge restart between the first line and `daemon-reload` starts the role sockets again (`Sockets=` pulls them in), which is what the check catches.
 
 ### Filesystem layout
 

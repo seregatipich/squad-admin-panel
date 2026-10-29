@@ -374,10 +374,10 @@ for role in "${WORKER_ROLES[@]}"; do
   fi
 done
 if [[ "$ROLE_SOCKETS_STARTED" -eq 1 ]]; then
-  if systemctl is-active --quiet panel-host-bridge.service; then
-    log "stopping panel-host-bridge.service to start the worker role sockets"
-    systemctl stop panel-host-bridge.service
-  fi
+  # Unconditional: a service that is activating or draining also makes the
+  # socket start fail, and stopping an inactive service is a no-op.
+  log "stopping panel-host-bridge.service to start the worker role sockets"
+  systemctl stop panel-host-bridge.service
   for role in "${WORKER_ROLES[@]}"; do
     systemctl start "panel-host-bridge@${role}.socket"
   done
