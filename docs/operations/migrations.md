@@ -138,6 +138,8 @@ ALTER TABLE servers VALIDATE CONSTRAINT servers_deleted_not_live_chk;
 
 **`0180_container_log_cursors`** (T07.3) creates the `container_log_cursors` table (`server_id` primary key, `ON DELETE CASCADE` with `servers`; `last_line_at`, `container_id`, `updated_at`), the resume point of the container log tail in worker-log-ingest. A new table only the new worker reads, so the previous release runs against the migrated database unchanged and a rollback just ignores it.
 
+**`0181_empty_expiry_notifications`** (T05.0) runs `DELETE FROM expiry_notifications;`. The table is retired (0176) and its foreign key to `alert_events` is `ON DELETE NO ACTION`, so a leftover row would block the journal prune of that alert event once worker-event-partition stops filtering on it, which this release does. T05.1 drops the table in a later release. The previous release only filters the prune on the table, so a rollback runs against the emptied table unchanged.
+
 ## Schema scheduled for removal
 
 `processed_events` (table and `processed_events_processed_at_idx`): nothing writes or prunes it any more; it stays because the previous release still reads and prunes it. Drop it in the release after next.
