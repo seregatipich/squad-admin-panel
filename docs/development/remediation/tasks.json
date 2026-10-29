@@ -7824,17 +7824,19 @@
         "packages/db/test/config-write-lock.test.ts",
         "apps/api/src/lib/server-configs/reload.ts",
         "packages/db/test/admins-cfg-lock.test.ts",
-        "apps/api/test/server-config-reload.test.ts"
+        "apps/api/test/server-config-reload.test.ts",
+        "apps/api/src/routes/server-configs.ts",
+        "apps/web/src/app/(dashboard)/servers/[id]/configs/config-model.ts"
       ],
       "protected_exceptions": [],
       "diff_budget": {
         "lines": 560,
-        "files": 6
+        "files": 8
       },
       "sources": ["A-API-5d"],
-      "status": "in_review",
+      "status": "verifying",
       "attempts": 2,
-      "sessions": 1,
+      "sessions": 2,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
@@ -8071,7 +8073,11 @@
             }
           ]
         },
-        "review": null,
+        "review": {
+          "approved": false,
+          "rounds": 1,
+          "findings": ["round 5 review: two stale comments"]
+        },
         "commands": [],
         "outputs": []
       },
