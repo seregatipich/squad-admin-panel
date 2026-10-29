@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { createOperatorSql } from '../src/client.js';
 import { describeIfDb } from './helpers/describe-if.js';
 
@@ -30,5 +30,15 @@ describeIfDb('createOperatorSql', () => {
     ]);
     expect(first[0]?.pid).toBeTypeOf('number');
     expect(second[0]?.pid).toBe(first[0]?.pid);
+  });
+
+  it('keeps server notices out of the JSON report the CLIs print to stdout', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      await sql`DO $$ BEGIN RAISE NOTICE 'operator-sql notice'; END $$`;
+      expect(log).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+    }
   });
 });
