@@ -9552,12 +9552,12 @@
         "files": 7
       },
       "sources": ["A-WRK-3"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 2,
       "sessions": 2,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "8f5be19ff",
+        "ci_run": "40851828107",
         "verify": {
           "taskId": "T07.3",
           "base": "2342b80741159f5ea8b6cd2736298938b87d4a0f",
@@ -13388,12 +13388,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 1,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "4a4ce0e1b",
+        "ci_run": "40851828107",
         "verify": {
           "taskId": "Y5.3",
           "base": "2342b80741159f5ea8b6cd2736298938b87d4a0f",
@@ -13600,6 +13600,241 @@
       "notes": [
         "Y5.3 review: these CLIs build postgres() without client_connection_check_interval, so Ctrl-C leaves their long statement running; their main() has no test, so the change needs one",
         "budget: four CLI files"
+      ]
+    },
+    {
+      "id": "Y5.5",
+      "title": "Coplay rebuild pins a hash anti join and fails fast; presence-daily stops restarting (D-026)",
+      "stage": "Y",
+      "parent": "Y5",
+      "depends_on": [],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "packages/db/src/coplay/aggregate.ts",
+        "apps/workers/src/presence-daily/index.ts",
+        "packages/worker-kit/src/run-worker.ts",
+        "packages/db/test/coplay-plan-shape.test.ts",
+        "apps/workers/test/presence-daily/**",
+        "docs/components/workers/**",
+        "docs/components/db/**",
+        "apps/workers/test/presence-daily/index.test.ts",
+        "packages/db/src/index.ts",
+        "packages/db/src/coplay/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 100,
+        "files": 4
+      },
+      "sources": [],
+      "status": "in_review",
+      "attempts": 1,
+      "sessions": 1,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": {
+          "taskId": "Y5.5",
+          "base": "0670e257ea53b38c0b1a61fca73c41ffc9988985",
+          "head": "4900b0d2ba9c409d9753229f42d435d46d7e4755",
+          "passed": true,
+          "durationMs": 88454,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "packages/db/src/coplay/aggregate.ts",
+                  "apps/workers/src/presence-daily/index.ts",
+                  "packages/worker-kit/src/run-worker.ts",
+                  "packages/db/test/coplay-plan-shape.test.ts",
+                  "apps/workers/test/presence-daily/**",
+                  "docs/components/workers/**",
+                  "docs/components/db/**",
+                  "apps/workers/test/presence-daily/index.test.ts",
+                  "packages/db/src/index.ts",
+                  "packages/db/src/coplay/**"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 6
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-HZ9Hgz/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-HZ9Hgz/tree/apps/workers && /tmp/verify-task-base-HZ9Hgz/tree/apps/workers/node_modules/.bin/vitest run test/presence-daily/index.test.ts)\n(cd apps/workers && /home/seregatipich/wt/Y5.5/apps/workers/node_modules/.bin/vitest run test/presence-daily/index.test.ts)\n(cd /tmp/verify-task-base-HZ9Hgz/tree/packages/db && /tmp/verify-task-base-HZ9Hgz/tree/packages/db/node_modules/.bin/vitest run test/coplay-plan-shape.test.ts)\n(cd packages/db && /home/seregatipich/wt/Y5.5/packages/db/node_modules/.bin/vitest run test/coplay-plan-shape.test.ts)",
+              "output": "…lan for an empty window 0ms\n\n Test Files  1 failed (1)\n      Tests  3 failed | 2 passed (5)\n   Start at  10:36:17\n   Duration  9.55s (tests 98%, setup 2%, transform 1%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/coplay-plan-shape.test.ts > coplay rebuild plan shape > uses no merge join when the newest day has no statistics\nTypeError: explainCoplayWindow is not a function\n ❯ test/coplay-plan-shape.test.ts:69:24\n     67| describeIfDb('coplay rebuild plan shape', () => {\n     68|   it('uses no merge join when the newest day has no statistics', async…\n     69|     const plan = await explainCoplayWindow(sql, {\n       |                        ^\n     70|       fromDay: SEEDED_DAY,\n     71|       toDay: UNANALYZED_DAY,\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯\n\n FAIL  test/coplay-plan-shape.test.ts > coplay rebuild plan shape > cancels a rebuild that exceeds the statement timeout\nAssertionError: expected 79800 to match object { code: '57014' }\n\n- Expected:\n{\n  \"code\": \"57014\",\n}\n\n+ Received:\n79800\n\n ❯ test/coplay-plan-shape.test.ts:90:19\n     88|     }).catch((caught: unknown) => caught);\n     89|\n     90|     expect(error).toMatchObject({ code: '57014' });\n       |                   ^\n     91|   });\n     92|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯\n\n FAIL  test/coplay-plan-shape.test.ts > explainCoplayWindow returns no plan for an empty window\nTypeError: explainCoplayWindow is not a function\n ❯ test/coplay-plan-shape.test.ts:118:16\n    116|\n    117| it('explainCoplayWindow returns no plan for an empty window', async ()…\n    118|   await expect(explainCoplayWindow(unusedSql, EMPTY_WINDOW)).resolves.…\n       |                ^\n    119| });\n    120|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯\n\n\n$ (cd packages/db && /home/seregatipich/wt/Y5.5/packages/db/node_modules/.bin/vitest run test/coplay-plan-shape.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.5/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  5 passed (5)\n   Start at  10:36:26\n   Duration  8.01s (tests 97%, setup 2%, transform 1%)",
+              "details": {
+                "tests": [
+                  {
+                    "file": "apps/workers/test/presence-daily/index.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-HZ9Hgz/tree/apps/workers\n\n ❯ |presence-daily| test/presence-daily/index.test.ts (1 test | 1 failed) 21ms\n   × declares the hourly tick as skip-on-overlap and non-fatal on the first run 20ms\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  10:36:12\n   Duration  1.68s (transform 52%, import 46%, tests 1%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |presence-daily| test/presence-daily/index.test.ts > declares the hourly tick as skip-on-overlap and non-fatal on the first run\nAssertionError: expected { intervalMs: 3600000, …(3) } to match object { overlap: 'skip', …(1) }\n(3 matching properties omitted from actual)\n\n- Expected\n+ Received\n\n  {\n-   \"firstRunFailure\": \"log\",\n-   \"overlap\": \"skip\",\n+   \"overlap\": \"allow\",\n  }\n\n ❯ test/presence-daily/index.test.ts:23:27\n     21|\n     22|   expect(plan.ticks).toHaveLength(1);\n     23|   expect(plan.ticks?.[0]).toMatchObject({ overlap: 'skip', firstRunFai…\n       |                           ^\n     24| });\n     25|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/Y5.5/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  10:36:15\n   Duration  1.65s (transform 52%, import 46%, tests 1%, setup 1%)"
+                    }
+                  },
+                  {
+                    "file": "packages/db/test/coplay-plan-shape.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "…/tmp/verify-task-base-HZ9Hgz/tree/packages/db\n\n ❯ test/coplay-plan-shape.test.ts (5 tests | 3 failed) 7537ms\n   ❯ coplay rebuild plan shape (3)\n     × uses no merge join when the newest day has no statistics 4ms\n     × cancels a rebuild that exceeds the statement timeout 1507ms\n   × explainCoplayWindow returns no plan for an empty window 0ms\n\n Test Files  1 failed (1)\n      Tests  3 failed | 2 passed (5)\n   Start at  10:36:17\n   Duration  9.55s (tests 98%, setup 2%, transform 1%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/coplay-plan-shape.test.ts > coplay rebuild plan shape > uses no merge join when the newest day has no statistics\nTypeError: explainCoplayWindow is not a function\n ❯ test/coplay-plan-shape.test.ts:69:24\n     67| describeIfDb('coplay rebuild plan shape', () => {\n     68|   it('uses no merge join when the newest day has no statistics', async…\n     69|     const plan = await explainCoplayWindow(sql, {\n       |                        ^\n     70|       fromDay: SEEDED_DAY,\n     71|       toDay: UNANALYZED_DAY,\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯\n\n FAIL  test/coplay-plan-shape.test.ts > coplay rebuild plan shape > cancels a rebuild that exceeds the statement timeout\nAssertionError: expected 79800 to match object { code: '57014' }\n\n- Expected:\n{\n  \"code\": \"57014\",\n}\n\n+ Received:\n79800\n\n ❯ test/coplay-plan-shape.test.ts:90:19\n     88|     }).catch((caught: unknown) => caught);\n     89|\n     90|     expect(error).toMatchObject({ code: '57014' });\n       |                   ^\n     91|   });\n     92|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯\n\n FAIL  test/coplay-plan-shape.test.ts > explainCoplayWindow returns no plan for an empty window\nTypeError: explainCoplayWindow is not a function\n ❯ test/coplay-plan-shape.test.ts:118:16\n    116|\n    117| it('explainCoplayWindow returns no plan for an empty window', async ()…\n    118|   await expect(explainCoplayWindow(unusedSql, EMPTY_WINDOW)).resolves.…\n       |                ^\n    119| });\n    120|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/Y5.5/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  5 passed (5)\n   Start at  10:36:26\n   Duration  8.01s (tests 97%, setup 2%, transform 1%)"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd apps/workers && /home/seregatipich/wt/Y5.5/apps/workers/node_modules/.bin/vitest run test/presence-daily/index.test.ts)\n(cd apps/workers && /home/seregatipich/wt/Y5.5/apps/workers/node_modules/.bin/vitest run test/presence-daily/index.test.ts)\n(cd apps/workers && /home/seregatipich/wt/Y5.5/apps/workers/node_modules/.bin/vitest run test/presence-daily/index.test.ts)\n(cd packages/db && /home/seregatipich/wt/Y5.5/packages/db/node_modules/.bin/vitest run test/coplay-plan-shape.test.ts)\n(cd packages/db && /home/seregatipich/wt/Y5.5/packages/db/node_modules/.bin/vitest run test/coplay-plan-shape.test.ts)\n(cd packages/db && /home/seregatipich/wt/Y5.5/packages/db/node_modules/.bin/vitest run test/coplay-plan-shape.test.ts)",
+              "output": "$ (cd apps/workers && /home/seregatipich/wt/Y5.5/apps/workers/node_modules/.bin/vitest run test/presence-daily/index.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.5/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  10:36:36\n   Duration  1.74s (transform 47%, import 44%, tests 9%)\n\n\n$ (cd apps/workers && /home/seregatipich/wt/Y5.5/apps/workers/node_modules/.bin/vitest run test/presence-daily/index.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.5/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  10:36:38\n   Duration  1.62s (transform 52%, import 47%, tests 1%)\n\n\n$ (cd apps/workers && /home/seregatipich/wt/Y5.5/apps/workers/node_modules/.bin/vitest run test/presence-daily/index.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.5/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  10:36:40\n   Duration  1.62s (transform 51%, import 47%, tests 1%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/Y5.5/packages/db/node_modules/.bin/vitest run test/coplay-plan-shape.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.5/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  5 passed (5)\n   Start at  10:36:42\n   Duration  8.02s (tests 97%, setup 2%, transform 1%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/Y5.5/packages/db/node_modules/.bin/vitest run test/coplay-plan-shape.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.5/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  5 passed (5)\n   Start at  10:36:50\n   Duration  8.01s (tests 97%, setup 2%, transform 1%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/Y5.5/packages/db/node_modules/.bin/vitest run test/coplay-plan-shape.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.5/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  5 passed (5)\n   Start at  10:36:58\n   Duration  7.98s (tests 97%, setup 2%, transform 1%)",
+              "details": {
+                "runs": 3,
+                "files": [
+                  "apps/workers/test/presence-daily/index.test.ts",
+                  "packages/db/test/coplay-plan-shape.test.ts"
+                ],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 100,
+                  "files": 4
+                },
+                "lines": 92,
+                "moved": 4,
+                "productionFiles": [
+                  "apps/workers/src/presence-daily/index.ts",
+                  "packages/db/src/coplay/aggregate.ts",
+                  "packages/db/src/index.ts",
+                  "packages/worker-kit/src/run-worker.ts"
+                ],
+                "excluded": {
+                  "apps/workers/test/presence-daily/index.test.ts": "test code",
+                  "docs/components/workers/presence-daily/configuration.md": "documentation or migration",
+                  "docs/components/workers/presence-daily/flows.md": "documentation or migration",
+                  "docs/components/workers/presence-daily/testing.md": "documentation or migration",
+                  "docs/components/workers/presence-daily/troubleshooting.md": "documentation or migration",
+                  "packages/db/test/coplay-plan-shape.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/db --filter=@squad/worker-kit --filter=@squad/workers\npnpm exec biome check --no-errors-on-unmatched apps/workers/src/presence-daily/index.ts apps/workers/test/presence-daily/index.test.ts packages/db/src/coplay/aggregate.ts packages/db/src/index.ts packages/db/test/coplay-plan-shape.test.ts packages/worker-kit/src/run-worker.ts",
+              "output": "…nt:build: \n@squad/bridge-client:build: > @squad/bridge-client@0.1.0 build /home/seregatipich/wt/merge-queue/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/db:build: cache hit, replaying logs f001bd113952ba88\n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt/Y5.5/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/worker-kit:typecheck: cache hit, replaying logs 70a99e6fa6f2e453\n@squad/worker-kit:typecheck: \n@squad/worker-kit:typecheck: > @squad/worker-kit@0.1.0 typecheck /home/seregatipich/wt/Y5.5/packages/worker-kit\n@squad/worker-kit:typecheck: > tsc -p tsconfig.json\n@squad/worker-kit:typecheck: \n@squad/chat-ingest:build: cache hit, replaying logs 32020a8b3b70cf80\n@squad/chat-ingest:build: \n@squad/chat-ingest:build: > @squad/chat-ingest@0.0.0 build /home/seregatipich/wt/Y5.5/packages/chat-ingest\n@squad/chat-ingest:build: > tsc -p tsconfig.build.json\n@squad/chat-ingest:build: \n@squad/worker-kit:build: cache hit, replaying logs 863680359da7d5f4\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/Y5.5/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/workers:typecheck: cache hit, replaying logs 3aac4c73b89543b2\n@squad/workers:typecheck: \n@squad/workers:typecheck: > @squad/workers@0.1.0 typecheck /home/seregatipich/wt/Y5.5/apps/workers\n@squad/workers:typecheck: > tsc -p tsconfig.json\n@squad/workers:typecheck: \n\n Tasks:    11 successful, 11 total\nCached:    11 cached, 11 total\n  Time:    92ms >>> FULL TURBO\n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/workers/src/presence-daily/index.ts apps/workers/test/presence-daily/index.test.ts packages/db/src/coplay/aggregate.ts packages/db/src/index.ts packages/db/test/coplay-plan-shape.test.ts packages/worker-kit/src/run-worker.ts\n[exit 0]\nChecked 6 files in 16ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 0670e257ea53b38c0b1a61fca73c41ffc9988985",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed 0670e257ea53b38c0b1a61fca73c41ffc9988985\n[exit 0]\nbase 0670e257ea53 (0670e257ea53b38c0b1a61fca73c41ffc9988985), 4 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "apps/workers/src/presence-daily/index.ts",
+                  "packages/db/src/coplay/aggregate.ts",
+                  "packages/db/src/index.ts",
+                  "packages/worker-kit/src/run-worker.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/workers && /home/seregatipich/wt/Y5.5/apps/workers/node_modules/.bin/vitest related --run src/presence-daily/index.ts --coverage.enabled --coverage.include=src/presence-daily/index.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-cwUfVE --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/db && /home/seregatipich/wt/Y5.5/packages/db/node_modules/.bin/vitest related --run src/coplay/aggregate.ts src/index.ts --coverage.enabled --coverage.include=src/coplay/aggregate.ts --coverage.include=src/index.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-y7zXPz --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/worker-kit && /home/seregatipich/wt/Y5.5/packages/worker-kit/node_modules/.bin/vitest related --run src/run-worker.ts --coverage.enabled --coverage.include=src/run-worker.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-z8cLiY --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd apps/workers && /home/seregatipich/wt/Y5.5/apps/workers/node_modules/.bin/vitest related --run src/presence-daily/index.ts --coverage.enabled --coverage.include=src/presence-daily/index.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-cwUfVE --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.5/apps/workers\n      Coverage enabled with v8\n\n\n Test Files  2 passed (2)\n      Tests  9 passed (9)\n   Start at  10:37:25\n   Duration  1.15s (import 82%, transform 14%, worker 2%, tests 1%, setup 1%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/Y5.5/packages/db/node_modules/.bin/vitest related --run src/coplay/aggregate.ts src/index.ts --coverage.enabled --coverage.include=src/coplay/aggregate.ts --coverage.include=src/index.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-y7zXPz --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.5/packages/db\n      Coverage enabled with v8\n\n\n Test Files  3 passed (3)\n      Tests  33 passed (33)\n   Start at  10:37:27\n   Duration  8.17s (tests 93%, setup 6%, worker 1%)\n\n\n$ (cd packages/worker-kit && /home/seregatipich/wt/Y5.5/packages/worker-kit/node_modules/.bin/vitest related --run src/run-worker.ts --coverage.enabled --coverage.include=src/run-worker.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-z8cLiY --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/Y5.5/packages/worker-kit\n      Coverage enabled with v8\n\n\n Test Files  3 passed (3)\n      Tests  97 passed (97)\n   Start at  10:37:36\n   Duration  1.43s (import 82%, transform 11%, tests 5%, worker 2%)",
+              "details": {
+                "files": [
+                  "apps/workers/src/presence-daily/index.ts",
+                  "packages/db/src/coplay/aggregate.ts",
+                  "packages/db/src/index.ts",
+                  "packages/worker-kit/src/run-worker.ts"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 0670e257ea53b38c0b1a61fca73c41ffc9988985..4900b0d2ba9c409d9753229f42d435d46d7e4755",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 0670e257ea53b38c0b1a61fca73c41ffc9988985..4900b0d2ba9c409d9753229f42d435d46d7e4755\n[exit 0]\n\u001b[90m10:37AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m3 commits scanned.\u001b[0m\n\u001b[90m10:37AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~12994 bytes (12.99 KB) in 218ms\u001b[0m\n\u001b[90m10:37AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "plan reason: fixes discovery D-026 (section 7.1); lease and chunking stay in T17 and T20",
+        "budget: the explainCoplayWindow test seam and the shared pinCoplayPlan/coplayWindowStatement extraction; 66 measured before the coverage fix",
+        "review round 1: the 540 s cap applies only to the tick (the full rebuild stays uncapped), flake guard, seam off the public API; budget 100/4",
+        "re-review minor not taken: a test that the full rebuild passes statementTimeout 0 needed a whole rebuild under a session cap, about 20 s per run on the loaded host; the rule is one literal argument in the only full-rebuild call"
       ]
     },
     {
@@ -13986,7 +14221,15 @@
       "id": "D-025",
       "severity": "high",
       "where": "packages/db/src/client.ts",
-      "text": "a worker killed mid-query left its backend running: the long-job profile has no statement_timeout, and the server never checked for a vanished client; on the stand 47 coplay rebuilds of dead presence-daily instances (one per deploy) ran up to 7h34m and held the load near 50 (verified 2026-10-29, pg_stat_activity); the 47 were cancelled on the stand by hand",
+      "text": "a worker killed mid-query left its backend running: the long-job profile has no statement_timeout, and the server never checked for a vanished client; on the stand 47 coplay rebuilds of dead presence-daily instances (one per deploy) ran up to 7h34m and held the load near 50 (verified 2026-10-29, pg_stat_activity); the 47 were cancelled on the stand by hand — closed: fixed by Y5.3, ci 40851828107 green on 0670e257e; the CLIs follow in Y5.4",
+      "date": "2026-10-29",
+      "status": "closed"
+    },
+    {
+      "id": "D-026",
+      "severity": "high",
+      "where": "apps/workers/src/presence-daily (coplay rebuild)",
+      "text": "the coplay rebuild (WITH new_rows AS ... player_a_id, player_b_id) runs longer than the 10 min tick timeout; runWorker abandons the tick but the statement keeps running (long-job profile, no statement_timeout), and the next tick starts another, so one live presence-daily stacked a new backend every 10 min (09:05-09:45 on the stand, each still running after 30-70 min); not covered by D-025 because the client is alive",
       "date": "2026-10-29",
       "status": "open"
     }
