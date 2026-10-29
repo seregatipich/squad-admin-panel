@@ -7578,6 +7578,105 @@
       ]
     },
     {
+      "id": "T05.1",
+      "title": "Drop the schema of the removed features (migration 0181)",
+      "stage": "B",
+      "parent": "T05",
+      "depends_on": ["T01", "T02", "T03"],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**",
+        "packages/shared-types/src/**",
+        "packages/shared-types/test/**",
+        "apps/api/src/routes/integrations-discord/**",
+        "apps/api/src/routes/server-settings*.ts",
+        "apps/api/test/**",
+        "docs/operations/migrations.md",
+        "docs/components/**"
+      ],
+      "protected_exceptions": [
+        "packages/db/test/schema-ddl-parity.test.ts",
+        "apps/api/test/integration/chat-settings-removed.test.ts"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "plan reason: push 2 of Decision 1 removals (plan T05); stand dump taken by the orchestrator before the merge",
+        "pure deletion plus one migration; existing tests that pin dropped objects are listed in the executor report"
+      ]
+    },
+    {
+      "id": "T05.2",
+      "title": "Drop the role_expiring system rule and its immutability guard (migration 0182)",
+      "stage": "B",
+      "parent": "T05",
+      "depends_on": ["T05.1"],
+      "risk": "medium",
+      "executor": {
+        "model": "orchestrator",
+        "effort": "high"
+      },
+      "allowed_paths": [
+        "packages/db/src/**",
+        "packages/db/drizzle/**",
+        "packages/db/test/**",
+        "packages/shared-types/src/**",
+        "packages/shared-types/test/**",
+        "apps/api/src/**",
+        "apps/api/test/**",
+        "apps/web/src/app/(dashboard)/settings/alerts/**",
+        "apps/workers/test/ban-sync/sync-persistence.integration.test.ts",
+        "docs/**"
+      ],
+      "protected_exceptions": [
+        "apps/api/test/integration/role-expiry-reminders.test.ts",
+        "apps/api/test/lib/live-event-access.test.ts",
+        "apps/api/test/session-forced-logout.test.ts",
+        "apps/workers/test/ban-sync/sync-persistence.integration.test.ts",
+        "apps/web/src/app/(dashboard)/settings/alerts/page.test.tsx"
+      ],
+      "diff_budget": {
+        "lines": 50,
+        "files": 3
+      },
+      "sources": [],
+      "status": "todo",
+      "attempts": 0,
+      "sessions": 0,
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      },
+      "notes": [
+        "plan reason: plan T05, the seeded role_expiring rule and the system-rule mechanism it alone used",
+        "pure deletion plus one migration"
+      ]
+    },
+    {
       "id": "T06",
       "title": "Server delete without a transaction across bridge IO",
       "stage": "C",
@@ -10095,15 +10194,16 @@
       "protected_exceptions": [],
       "diff_budget": {
         "lines": 70,
-        "files": 4
+        "files": 5
       },
       "sources": ["A-WRK-3"],
-      "status": "in_progress",
+      "status": "verifying",
       "attempts": 0,
       "sessions": 1,
       "notes": [
         "budget: one shared helper plus its three call sites (workers tail, API route, package index)",
-        "round 1: container-cursor.integration.test.ts mocks @squad/bridge-client with a factory; the helper ships as the subpath @squad/bridge-client/docker-log-line so client mocks do not hide it"
+        "round 1: container-cursor.integration.test.ts mocks @squad/bridge-client with a factory; the helper ships as the subpath @squad/bridge-client/docker-log-line so client mocks do not hide it",
+        "budget: amended to 5 files — the subpath export in packages/bridge-client/package.json is the fifth"
       ],
       "evidence": {
         "merge_sha": null,
@@ -10286,13 +10386,171 @@
         "files": 3
       },
       "sources": ["A-BR-2"],
-      "status": "todo",
+      "status": "in_review",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
+        "verify": {
+          "taskId": "T08.3",
+          "base": "8bc8cd31c662c4d722de79fd58c558a83fa6de39",
+          "head": "1cb9edbc1e88921483bb323a49b4d2d31573f08c",
+          "passed": true,
+          "durationMs": 11202,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": ["apps/bridge/**"],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 16
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-HV2KMJ/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-HV2KMJ/tree/apps/bridge && go test -count=1 -run '^(TestRequireOwnedTreeAcceptsTrustedTree|TestRequireOwnedTreeRefusesUntrustedOwnerNamingFirstPath|TestRequireOwnedTreeRefusesGroupWritableFile|TestRequireOwnedTreeRefusesWorldWritableFile|TestRequireOwnedTreeRefusesGroupWritableAncestor|TestRequireOwnedTreeRefusesSymlinkInTree|TestRequireOwnedTreeRefusesSymlinkedDir|TestRequireOwnedTreeRefusesSymlinkInAncestors|TestRequireOwnedTreeRefusesMissingDir|TestRequireOwnedTreeRefusesMissingAncestor|TestRequireOwnedTreeRefusesDirOutsideTop|TestRequireRootOwnedTreeRefusesTestTempTree|TestRequireRootOwnedTreeRefusesRelativeDir|TestRequireOwnedTreeRefusesUnlistableSubdir)$' ./internal/fsx)\n(cd apps/bridge && go test -count=1 -run '^(TestRequireOwnedTreeAcceptsTrustedTree|TestRequireOwnedTreeRefusesUntrustedOwnerNamingFirstPath|TestRequireOwnedTreeRefusesGroupWritableFile|TestRequireOwnedTreeRefusesWorldWritableFile|TestRequireOwnedTreeRefusesGroupWritableAncestor|TestRequireOwnedTreeRefusesSymlinkInTree|TestRequireOwnedTreeRefusesSymlinkedDir|TestRequireOwnedTreeRefusesSymlinkInAncestors|TestRequireOwnedTreeRefusesMissingDir|TestRequireOwnedTreeRefusesMissingAncestor|TestRequireOwnedTreeRefusesDirOutsideTop|TestRequireRootOwnedTreeRefusesTestTempTree|TestRequireRootOwnedTreeRefusesRelativeDir|TestRequireOwnedTreeRefusesUnlistableSubdir)$' ./internal/fsx)\n(cd /tmp/verify-task-base-HV2KMJ/tree/apps/bridge && go test -count=1 -run '^(TestBackupRPCsRefuseComposeDirThatIsNotRootOwned|TestBackupRPCsCheckTheComposeDir)$' ./internal/runner)\n(cd apps/bridge && go test -count=1 -run '^(TestBackupRPCsRefuseComposeDirThatIsNotRootOwned|TestBackupRPCsCheckTheComposeDir)$' ./internal/runner)",
+              "output": "…ed: requireOwnedTree\ninternal/fsx/root_owned_test.go:100:28: undefined: requireOwnedTree\ninternal/fsx/root_owned_test.go:109:28: undefined: requireOwnedTree\ninternal/fsx/root_owned_test.go:119:28: undefined: requireOwnedTree\ninternal/fsx/root_owned_test.go:125:28: undefined: requireOwnedTree\ninternal/fsx/root_owned_test.go:131:28: undefined: requireOwnedTree\ninternal/fsx/root_owned_test.go:131:28: too many errors\n\n$ (cd apps/bridge && go test -count=1 -run '^(TestRequireOwnedTreeAcceptsTrustedTree|TestRequireOwnedTreeRefusesUntrustedOwnerNamingFirstPath|TestRequireOwnedTreeRefusesGroupWritableFile|TestRequireOwnedTreeRefusesWorldWritableFile|TestRequireOwnedTreeRefusesGroupWritableAncestor|TestRequireOwnedTreeRefusesSymlinkInTree|TestRequireOwnedTreeRefusesSymlinkedDir|TestRequireOwnedTreeRefusesSymlinkInAncestors|TestRequireOwnedTreeRefusesMissingDir|TestRequireOwnedTreeRefusesMissingAncestor|TestRequireOwnedTreeRefusesDirOutsideTop|TestRequireRootOwnedTreeRefusesTestTempTree|TestRequireRootOwnedTreeRefusesRelativeDir|TestRequireOwnedTreeRefusesUnlistableSubdir)$' ./internal/fsx)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/fsx\t0.008s\n\n$ (cd /tmp/verify-task-base-HV2KMJ/tree/apps/bridge && go test -count=1 -run '^(TestBackupRPCsRefuseComposeDirThatIsNotRootOwned|TestBackupRPCsCheckTheComposeDir)$' ./internal/runner)\n[exit 1]\nFAIL\tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner [build failed]\nFAIL\n# github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner [github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner.test]\ninternal/runner/backup_inputs_test.go:70:4: d.ComposeTreeCheck undefined (type *DockerRunner has no field or method ComposeTreeCheck)\n\n$ (cd apps/bridge && go test -count=1 -run '^(TestBackupRPCsRefuseComposeDirThatIsNotRootOwned|TestBackupRPCsCheckTheComposeDir)$' ./internal/runner)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.004s",
+              "details": {
+                "tests": [
+                  {
+                    "file": "apps/bridge/internal/fsx/root_owned_test.go",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "FAIL\tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/fsx [build failed]\nFAIL\n# github.com/seregatipich/squad-admin-panel/apps/bridge/internal/fsx [github.com/seregatipich/squad-admin-panel/apps/bridge/internal/fsx.test]\ninternal/fsx/root_owned_test.go:57:12: undefined: requireOwnedTree\ninternal/fsx/root_owned_test.go:64:9: undefined: requireOwnedTree\ninternal/fsx/root_owned_test.go:74:28: undefined: requireOwnedTree\ninternal/fsx/root_owned_test.go:83:28: undefined: requireOwnedTree\ninternal/fsx/root_owned_test.go:91:28: undefined: requireOwnedTree\ninternal/fsx/root_owned_test.go:100:28: undefined: requireOwnedTree\ninternal/fsx/root_owned_test.go:109:28: undefined: requireOwnedTree\ninternal/fsx/root_owned_test.go:119:28: undefined: requireOwnedTree\ninternal/fsx/root_owned_test.go:125:28: undefined: requireOwnedTree\ninternal/fsx/root_owned_test.go:131:28: undefined: requireOwnedTree\ninternal/fsx/root_owned_test.go:131:28: too many errors"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "ok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/fsx\t0.008s"
+                    }
+                  },
+                  {
+                    "file": "apps/bridge/internal/runner/backup_inputs_test.go",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "FAIL\tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner [build failed]\nFAIL\n# github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner [github.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner.test]\ninternal/runner/backup_inputs_test.go:70:4: d.ComposeTreeCheck undefined (type *DockerRunner has no field or method ComposeTreeCheck)"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "ok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.004s"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd apps/bridge && go test -count=1 -run '^(TestRequireOwnedTreeAcceptsTrustedTree|TestRequireOwnedTreeRefusesUntrustedOwnerNamingFirstPath|TestRequireOwnedTreeRefusesGroupWritableFile|TestRequireOwnedTreeRefusesWorldWritableFile|TestRequireOwnedTreeRefusesGroupWritableAncestor|TestRequireOwnedTreeRefusesSymlinkInTree|TestRequireOwnedTreeRefusesSymlinkedDir|TestRequireOwnedTreeRefusesSymlinkInAncestors|TestRequireOwnedTreeRefusesMissingDir|TestRequireOwnedTreeRefusesMissingAncestor|TestRequireOwnedTreeRefusesDirOutsideTop|TestRequireRootOwnedTreeRefusesTestTempTree|TestRequireRootOwnedTreeRefusesRelativeDir|TestRequireOwnedTreeRefusesUnlistableSubdir)$' ./internal/fsx)\n(cd apps/bridge && go test -count=1 -run '^(TestRequireOwnedTreeAcceptsTrustedTree|TestRequireOwnedTreeRefusesUntrustedOwnerNamingFirstPath|TestRequireOwnedTreeRefusesGroupWritableFile|TestRequireOwnedTreeRefusesWorldWritableFile|TestRequireOwnedTreeRefusesGroupWritableAncestor|TestRequireOwnedTreeRefusesSymlinkInTree|TestRequireOwnedTreeRefusesSymlinkedDir|TestRequireOwnedTreeRefusesSymlinkInAncestors|TestRequireOwnedTreeRefusesMissingDir|TestRequireOwnedTreeRefusesMissingAncestor|TestRequireOwnedTreeRefusesDirOutsideTop|TestRequireRootOwnedTreeRefusesTestTempTree|TestRequireRootOwnedTreeRefusesRelativeDir|TestRequireOwnedTreeRefusesUnlistableSubdir)$' ./internal/fsx)\n(cd apps/bridge && go test -count=1 -run '^(TestRequireOwnedTreeAcceptsTrustedTree|TestRequireOwnedTreeRefusesUntrustedOwnerNamingFirstPath|TestRequireOwnedTreeRefusesGroupWritableFile|TestRequireOwnedTreeRefusesWorldWritableFile|TestRequireOwnedTreeRefusesGroupWritableAncestor|TestRequireOwnedTreeRefusesSymlinkInTree|TestRequireOwnedTreeRefusesSymlinkedDir|TestRequireOwnedTreeRefusesSymlinkInAncestors|TestRequireOwnedTreeRefusesMissingDir|TestRequireOwnedTreeRefusesMissingAncestor|TestRequireOwnedTreeRefusesDirOutsideTop|TestRequireRootOwnedTreeRefusesTestTempTree|TestRequireRootOwnedTreeRefusesRelativeDir|TestRequireOwnedTreeRefusesUnlistableSubdir)$' ./internal/fsx)\n(cd apps/bridge && go test -count=1 -run '^(TestBackupRPCsRefuseComposeDirThatIsNotRootOwned|TestBackupRPCsCheckTheComposeDir)$' ./internal/runner)\n(cd apps/bridge && go test -count=1 -run '^(TestBackupRPCsRefuseComposeDirThatIsNotRootOwned|TestBackupRPCsCheckTheComposeDir)$' ./internal/runner)\n(cd apps/bridge && go test -count=1 -run '^(TestBackupRPCsRefuseComposeDirThatIsNotRootOwned|TestBackupRPCsCheckTheComposeDir)$' ./internal/runner)",
+              "output": "…pWritableAncestor|TestRequireOwnedTreeRefusesSymlinkInTree|TestRequireOwnedTreeRefusesSymlinkedDir|TestRequireOwnedTreeRefusesSymlinkInAncestors|TestRequireOwnedTreeRefusesMissingDir|TestRequireOwnedTreeRefusesMissingAncestor|TestRequireOwnedTreeRefusesDirOutsideTop|TestRequireRootOwnedTreeRefusesTestTempTree|TestRequireRootOwnedTreeRefusesRelativeDir|TestRequireOwnedTreeRefusesUnlistableSubdir)$' ./internal/fsx)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/fsx\t0.008s\n\n$ (cd apps/bridge && go test -count=1 -run '^(TestRequireOwnedTreeAcceptsTrustedTree|TestRequireOwnedTreeRefusesUntrustedOwnerNamingFirstPath|TestRequireOwnedTreeRefusesGroupWritableFile|TestRequireOwnedTreeRefusesWorldWritableFile|TestRequireOwnedTreeRefusesGroupWritableAncestor|TestRequireOwnedTreeRefusesSymlinkInTree|TestRequireOwnedTreeRefusesSymlinkedDir|TestRequireOwnedTreeRefusesSymlinkInAncestors|TestRequireOwnedTreeRefusesMissingDir|TestRequireOwnedTreeRefusesMissingAncestor|TestRequireOwnedTreeRefusesDirOutsideTop|TestRequireRootOwnedTreeRefusesTestTempTree|TestRequireRootOwnedTreeRefusesRelativeDir|TestRequireOwnedTreeRefusesUnlistableSubdir)$' ./internal/fsx)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/fsx\t0.007s\n\n$ (cd apps/bridge && go test -count=1 -run '^(TestBackupRPCsRefuseComposeDirThatIsNotRootOwned|TestBackupRPCsCheckTheComposeDir)$' ./internal/runner)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.004s\n\n$ (cd apps/bridge && go test -count=1 -run '^(TestBackupRPCsRefuseComposeDirThatIsNotRootOwned|TestBackupRPCsCheckTheComposeDir)$' ./internal/runner)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.004s\n\n$ (cd apps/bridge && go test -count=1 -run '^(TestBackupRPCsRefuseComposeDirThatIsNotRootOwned|TestBackupRPCsCheckTheComposeDir)$' ./internal/runner)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.004s",
+              "details": {
+                "runs": 3,
+                "files": [
+                  "apps/bridge/internal/fsx/root_owned_test.go",
+                  "apps/bridge/internal/runner/backup_inputs_test.go"
+                ],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 120,
+                  "files": 3
+                },
+                "lines": 101,
+                "moved": 0,
+                "productionFiles": [
+                  "apps/bridge/internal/fsx/root_owned.go",
+                  "apps/bridge/internal/runner/docker.go"
+                ],
+                "excluded": {
+                  "apps/bridge/internal/fsx/root_owned_test.go": "test code",
+                  "apps/bridge/internal/runner/backup_inputs_test.go": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "(cd apps/bridge && go vet ./...)\n(cd apps/bridge && go test -race -count=1 ./...)",
+              "output": "$ (cd apps/bridge && go vet ./...)\n[exit 0]\n\n$ (cd apps/bridge && go test -race -count=1 ./...)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/cmd/panel-host-bridge\t2.739s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/auth\t1.016s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/fsx\t2.548s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/handlers\t1.384s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/metrics\t1.062s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/rpc\t1.019s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t1.855s\n?   \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner/runnertest\t[no test files]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/sysd\t1.013s\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/validate\t1.016s",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no measured source file or package.json changed"
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/bridge && go test -count=1 -coverprofile=/tmp/verify-task-go-coverage-LM3kr0/cover.out ./internal/fsx ./internal/runner)",
+              "output": "$ (cd apps/bridge && go test -count=1 -coverprofile=/tmp/verify-task-go-coverage-LM3kr0/cover.out ./internal/fsx ./internal/runner)\n[exit 0]\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/fsx\t1.324s\tcoverage: 76.7% of statements\nok  \tgithub.com/seregatipich/squad-admin-panel/apps/bridge/internal/runner\t0.823s\tcoverage: 85.1% of statements",
+              "details": {
+                "files": [
+                  "apps/bridge/internal/fsx/root_owned.go",
+                  "apps/bridge/internal/runner/docker.go"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 8bc8cd31c662c4d722de79fd58c558a83fa6de39..1cb9edbc1e88921483bb323a49b4d2d31573f08c",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 8bc8cd31c662c4d722de79fd58c558a83fa6de39..1cb9edbc1e88921483bb323a49b4d2d31573f08c\n[exit 0]\n\u001b[90m12:30PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m1 commits scanned.\u001b[0m\n\u001b[90m12:30PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~13141 bytes (13.14 KB) in 212ms\u001b[0m\n\u001b[90m12:30PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
         "review": null,
         "commands": [],
         "outputs": []
