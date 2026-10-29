@@ -13657,17 +13657,19 @@
         "packages/db/src/combat/bleed-out-weapon-backfill-cli.ts",
         "packages/db/src/combat/non-vehicle-pawn-repair-cli.ts",
         "packages/db/src/statistics/server-daily-teamkills-cli.ts",
-        "packages/db/test/**"
+        "packages/db/test/**",
+        "packages/db/src/client.ts",
+        "docs/components/db/**"
       ],
       "protected_exceptions": [],
       "diff_budget": {
-        "lines": 50,
-        "files": 4
+        "lines": 60,
+        "files": 5
       },
       "sources": [],
-      "status": "todo",
+      "status": "in_progress",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
@@ -13678,7 +13680,8 @@
       },
       "notes": [
         "Y5.3 review: these CLIs build postgres() without client_connection_check_interval, so Ctrl-C leaves their long statement running; their main() has no test, so the change needs one",
-        "budget: four CLI files"
+        "budget: four CLI files",
+        "budget: createOperatorSql in client.ts plus one line in each of the four CLIs"
       ]
     },
     {
