@@ -96,7 +96,7 @@ audit: config.write with before/after sha256 (content never recorded; Rcon.cfg h
 **Failure modes.**
 
 - Step 3 fails (path forbidden, disk full, bridge down): bridge error returned (typically 500); no DB row, no audit row.
-- Step 4 fails after step 3 (DB unreachable): disk has the new content but no `config_versions` row; there is **no rollback**. The next successful save builds a normal lineage from the previous row, so the state is benign and self-heals.
+- Step 4 fails after step 3 (DB unreachable): disk has the new content but no `config_versions` row; there is **no rollback**. The next save first records the unrecorded disk bytes as a `system` snapshot version, then builds a normal lineage on top of it, so nothing is lost and the state self-heals.
 - Step 5 fails or is skipped: reported in `reload`; the audit row is still written. The UI suggests a manual restart for `requires_restart` files.
 
 ## Status reconciler
