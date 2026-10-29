@@ -36,6 +36,18 @@ describe('container tail and Docker log timestamps', () => {
     expect(parseLine(line ?? '')?.category).toBe('LogSquadOnlineServices');
   });
 
+  it.each([
+    ['a short fraction', '2026-10-25T22:03:37.15Z '],
+    ['no fraction', '2026-10-25T22:03:37Z '],
+    ['a local-time offset', '2026-10-25T22:03:37.152080971+03:00 '],
+  ])('strips a Docker timestamp with %s', async (_case, prefix) => {
+    expect(await linesOf(`${prefix}${SQUAD_LINE}\n`)).toEqual([SQUAD_LINE]);
+  });
+
+  it('drops a Docker timestamp with nothing after it, with or without the space', async () => {
+    expect(await linesOf('2026-10-25T22:03:37Z\n2026-10-25T22:03:38Z \n')).toEqual([]);
+  });
+
   it('keeps a line without a Docker timestamp and a blank Docker line as they are', async () => {
     const lines = await linesOf(`${SQUAD_LINE}\n2026-10-26T16:24:07.376729394Z \n`);
     expect(lines).toEqual([SQUAD_LINE]);
