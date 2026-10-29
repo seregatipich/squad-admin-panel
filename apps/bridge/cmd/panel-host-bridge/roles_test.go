@@ -75,11 +75,11 @@ func roleSession(t *testing.T, role handlers.Role) (client *net.UnixConn, fake *
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		serveRoleConn(context.Background(), nil, slog.New(slog.NewJSONHandler(&logs, nil)), server, disp, role)
+		serveConn(context.Background(), nil, slog.New(slog.NewJSONHandler(&logs, nil)), server, disp, role)
 	}()
 	records = func() []map[string]any {
 		_ = client.Close()
-		waitSignal(t, done, "serveRoleConn to return")
+		waitSignal(t, done, "serveConn to return")
 		var out []map[string]any
 		for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
 			var rec map[string]any
@@ -187,7 +187,7 @@ func TestServeRoleConn_UnknownMethodKeepsInvalidArgs(t *testing.T) {
 	}
 }
 
-// serveRoles accepts on every listener and answers each connection with the
+// serve accepts on every listener and answers each connection with the
 // role of the listener it arrived on.
 func TestServeRoles_ServesEachListenerWithItsRole(t *testing.T) {
 	trustCurrentUser(t)
@@ -210,7 +210,7 @@ func TestServeRoles_ServesEachListenerWithItsRole(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		serveRoles([]roleListener{api, logIngest}, discardLog(), disp, drain, hardCtx, time.Second)
+		serve([]roleListener{api, logIngest}, discardLog(), disp, drain, hardCtx, time.Second)
 	}()
 
 	dial := func(path string) net.Conn {
@@ -241,7 +241,7 @@ func TestServeRoles_ServesEachListenerWithItsRole(t *testing.T) {
 	_ = api.Close()
 	_ = logIngest.Close()
 	close(drain)
-	waitSignal(t, done, "serveRoles to return once every listener closed and drained")
+	waitSignal(t, done, "serve to return once every listener closed and drained")
 }
 
 // stubActivation makes pickListeners see the named sockets as if systemd had
@@ -572,10 +572,10 @@ func TestServeRoles_SkipsAcceptErrorsAndNonUnixConnections(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		serveRoles([]roleListener{{Listener: &scriptedListener{results: results}, role: "scheduler"}},
+		serve([]roleListener{{Listener: &scriptedListener{results: results}, role: "scheduler"}},
 			slog.New(slog.NewJSONHandler(&logs, nil)), &handlers.Dispatcher{}, nil, context.Background(), time.Second)
 	}()
-	waitSignal(t, done, "serveRoles to return once the listener reports closed")
+	waitSignal(t, done, "serve to return once the listener reports closed")
 
 	_ = pipeClient.SetWriteDeadline(time.Now().Add(time.Second))
 	if _, err := pipeClient.Write([]byte{0}); !errors.Is(err, io.ErrClosedPipe) {
