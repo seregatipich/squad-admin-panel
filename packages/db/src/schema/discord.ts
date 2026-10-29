@@ -20,7 +20,6 @@ export const DISCORD_EVENT_TYPES = [
   'kick',
   'warn',
   'admin_login',
-  'player_report',
   'match_ended',
   'map_changed',
   'marked_player_joined',
