@@ -9156,13 +9156,17 @@
         "apps/bridge/internal/validate/**",
         "packages/bridge-client/src/types.ts"
       ],
-      "protected_exceptions": [],
+      "protected_exceptions": [
+        "apps/bridge/internal/runner/docker_hardening_test.go",
+        "apps/bridge/internal/handlers/logframes_test.go",
+        "apps/bridge/internal/validate/docker_test.go"
+      ],
       "diff_budget": {
         "lines": 60,
         "files": 4
       },
       "sources": ["A-WRK-3"],
-      "status": "in_progress",
+      "status": "verifying",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
@@ -9175,7 +9179,8 @@
       },
       "notes": [
         "bridge change: install on the stand by hand after merge (backup the binary first); old bridges ignore since (lenient decode)",
-        "budget: handler, runner, validation and the TS type: four production files"
+        "budget: handler, runner, validation and the TS type: four production files",
+        "the existing TestLogsFollowAlwaysBoundsBackfill call gains the new since argument; assertions unchanged"
       ]
     },
     {
