@@ -52,9 +52,6 @@ export const serverSettingsUpdate = z
       .max(SERVER_PIDS_LIMIT_MAX)
       .nullable()
       .optional(),
-    // Accepted and ignored so an old web bundle still saves; removed in T05.
-    chat_commands_enabled: z.boolean().optional(),
-    rules_text: z.string().max(300).nullable().optional(),
     // When true, rotated logs expiring under the retention sweep are copied into the restic
     // backup staging tree before deletion.
     archive_logs_to_backup: z.boolean().optional(),

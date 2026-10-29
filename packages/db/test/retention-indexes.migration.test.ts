@@ -30,11 +30,14 @@ async function indexNames(): Promise<Set<string>> {
 describeIfDb('migration 0151 retention indexes', () => {
   it.each([
     'player_coplay_window_start_idx',
-    'chat_command_invocations_created_at_idx',
     'scheduled_task_runs_executed_at_idx',
     'admins_cfg_sync_outbox_relayed_idx',
   ])('creates %s', async (name) => {
     expect((await indexNames()).has(name)).toBe(true);
+  });
+
+  it('loses chat_command_invocations_created_at_idx with its table in migration 0182', async () => {
+    expect((await indexNames()).has('chat_command_invocations_created_at_idx')).toBe(false);
   });
 
   it('serves the player_coplay window delete from its window_start index', async () => {

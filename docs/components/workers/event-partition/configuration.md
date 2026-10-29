@@ -27,7 +27,7 @@ Read once at startup by `loadRetentionConfig` (`src/retention-config.ts`); an un
 | `COMBAT_EVENTS_RETENTION_MONTHS` | `0` (keep) | 0-1200 | same for `combat_events` |
 | `PLAYER_SESSIONS_RETENTION_MONTHS` | `0` (keep) | 0-1200 | same for `player_sessions` |
 
-Rows still referenced are kept: an `alert_events` row an `expiry_notifications` row points at, and a `media_upload_tokens` row a `media_files` row points at (NO ACTION foreign keys). Journal-table statements delete (or clear) in batches of 5 000 rows (`RETENTION_BATCH_SIZE`; a statement affecting fewer rows ends the loop) once per hourly tick, and are idempotent, so an interrupted run resumes on the next tick.
+Rows still referenced are kept: a `media_upload_tokens` row a `media_files` row points at (NO ACTION foreign key). Journal-table statements delete (or clear) in batches of 5 000 rows (`RETENTION_BATCH_SIZE`; a statement affecting fewer rows ends the loop) once per hourly tick, and are idempotent, so an interrupted run resumes on the next tick.
 
 ## Constants (not env-configurable; change in code)
 
