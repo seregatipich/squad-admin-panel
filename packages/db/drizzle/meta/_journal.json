@@ -1170,6 +1170,13 @@
       "when": 1793277501398,
       "tag": "0181_empty_expiry_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 167,
+      "version": "7",
+      "when": 1793280078870,
+      "tag": "0182_drop_retired_feature_schema",
+      "breakpoints": true
     }
   ]
 }
