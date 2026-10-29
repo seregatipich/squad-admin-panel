@@ -82,8 +82,11 @@ describeIfDb('postgres.js begin() whose backend was terminated', () => {
           await terminate(await backendPid(tx));
           terminated.fire();
           await otherInserted.wait;
+          // The commit case sends nothing more, so the scope's own `commit` is what meets the dead
+          // flag; a stale statement would fail the scope and turn its ending into a rollback.
+          if (ending === 'commit') return;
           staleAnswer = await backendPid(tx).catch((error: { code?: string }) => error.code ?? '');
-          if (ending === 'rollback') throw new Error('scope failed');
+          throw new Error('scope failed');
         } finally {
           scopeReturned.fire();
         }
@@ -110,7 +113,7 @@ describeIfDb('postgres.js begin() whose backend was terminated', () => {
       await otherProbed.wait;
       expect(await deadOutcome).toBe('CONNECTION_CLOSED');
       expect(staleAnswer).not.toBe(otherPid);
-      expect(staleAnswer).toBe('CONNECTION_CLOSED');
+      expect(staleAnswer).toBe(ending === 'commit' ? 'not run' : 'CONNECTION_CLOSED');
       expect(await committedRows()).toBe(0);
 
       otherMayCommit.fire();
