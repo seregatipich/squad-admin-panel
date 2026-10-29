@@ -29,7 +29,6 @@ import { dropCutoverServers } from './cutover.js';
 import { persistIsNewEvent } from './event-store.js';
 import { ExternalBanCache } from './external-ban/cache.js';
 import { GeoIpProvider } from './geoip/provider.js';
-import { startLogSourceStatus } from './log-source-status.js';
 import { TailManager, type TailWanted } from './manager.js';
 import {
   closeLogLostMatches,
@@ -44,7 +43,7 @@ import { handlePlayerConnected } from './player-identity/store.js';
 import { publish } from './publish.js';
 import { publishRconRefreshHint } from './rcon-hint.js';
 import { scheduleLogRetentionSweep } from './retention.js';
-import { tailSshLog } from './ssh-tail.js';
+import { tailSshSource } from './ssh-source.js';
 import { listContainerTailTargets } from './tail-targets.js';
 import { WorkTracker } from './work-tracker.js';
 
@@ -368,62 +367,11 @@ function setup({
       }
     };
     if (wanted.source.kind === 'ssh') {
-      const src = wanted.source;
-      const status = startLogSourceStatus(redis, serverId, src.hostKeyFingerprint, log);
-      const abort = tailSshLog({
-        serverId,
-        host: src.host,
-        port: src.port,
-        username: src.username,
-        privateKey: src.privateKey,
-        logPath: src.logPath,
-        expectedHostKeyFingerprint: src.hostKeyFingerprint,
-        log,
-        onLine: (line) => {
-          onLine(line);
-          status.recordLine();
-        },
-        onStatus: (tailStatus) => {
-          status.report(tailStatus);
-          void diag.emit({
-            component: 'worker-log-ingest',
-            kind: tailStatus.state === 'connected' ? 'tail.started' : 'tail.stopped',
-            severity: tailStatus.state === 'error' ? 'warn' : 'info',
-            serverId,
-            message: `ssh tail ${tailStatus.state} for ${src.username}@${src.host}:${src.port}${tailStatus.error ? ` (${tailStatus.error})` : ''}`,
-            payload: {
-              source: 'ssh',
-              host: src.host,
-              port: src.port,
-              ...(tailStatus.error ? { error: tailStatus.error } : {}),
-            },
-          });
-        },
-        onHostKey: (fingerprint) => {
-          // Trust on first use: pin the fingerprint so a later host-key change is refused.
-          // Only an empty pin for the host this tail actually connected to is written, so a
-          // tail still running against a replaced ssh_host cannot pin the old host's key.
-          db.update(serverLogSources)
-            .set({ hostKeyFingerprint: fingerprint, updatedAt: new Date() })
-            .where(
-              and(
-                eq(serverLogSources.serverId, serverId),
-                isNull(serverLogSources.hostKeyFingerprint),
-                eq(serverLogSources.sshHost, src.host),
-                eq(serverLogSources.sshPort, src.port),
-              ),
-            )
-            .catch((err) =>
-              log.warn({ err: (err as Error).message, serverId }, 'host key pin failed'),
-            );
-        },
-      });
-      return {
-        abort: () => {
-          abort();
-          status.stop();
-        },
-      };
+      const abort = tailSshSource(
+        { db, redis, log, diag },
+        { serverId, source: wanted.source, onLine },
+      );
+      return { abort };
     }
     const abort = tailContainerWithCursor(
       { db, log, diag, openBridge, inspect: (name) => bridge.containerInspect({ name }), track },
