@@ -745,4 +745,35 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
       expect(after?.reason).toBeNull();
     },
   );
+
+  it.each(['banned-ips', 'banned-names'] as const)(
+    'answers 409 rule_already_exists on a %s PATCH to a pattern another rule holds',
+    async (path) => {
+      const [taken, moving] =
+        path === 'banned-ips'
+          ? ['203.0.113.214', '203.0.113.215']
+          : ['BanRulePermTaken', 'BanRulePermMoving'];
+      const table = path === 'banned-ips' ? bannedIpRules : bannedNameRules;
+      await h.db.insert(table as typeof bannedNameRules).values({ pattern: taken });
+      const [rule] = await h.db
+        .insert(table as typeof bannedNameRules)
+        .values({ pattern: moving })
+        .returning();
+
+      const res = await h.app.inject({
+        method: 'PATCH',
+        url: `/api/v1/${path}/${rule?.id}`,
+        headers: await sessionWithKeys(['mod:ban_perm', 'mod:unban']),
+        payload: JSON.stringify({ pattern: taken }),
+      });
+
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({ error: 'rule_already_exists' });
+      const [after] = await h.db
+        .select()
+        .from(table as typeof bannedNameRules)
+        .where(eq(table.id, rule?.id ?? ''));
+      expect(after?.pattern).toBe(moving);
+    },
+  );
 });
