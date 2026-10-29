@@ -1,6 +1,13 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { combatEvents, createDatabaseClient, events, serverSettings, servers } from '@squad/db';
+import {
+  combatEvents,
+  createDatabaseClient,
+  events,
+  players,
+  serverSettings,
+  servers,
+} from '@squad/db';
 import { runWorker, startWorker, type WorkerSpec } from '@squad/worker-kit';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -133,8 +140,9 @@ vi.mock('@squad/chat-ingest', async (importOriginal) => {
   };
 });
 
-const EOS = '0002aaaa0002aaaa0002aaaa0002aaaa';
-const STEAM = '76561198000000001';
+/** Ids of this run only: the connect creates a player row, which other files' fixtures must not meet. */
+const EOS = randomBytes(16).toString('hex');
+const STEAM = `7656119${String(randomInt(1e9, 1e10))}`;
 const IDS_OPEN = `(Online IDs: EOS: ${EOS} steam: ${STEAM}`;
 const MAP =
   '/Game/Maps/Jensens_Range/Gameplay_Layers/Jensens_Range_WPMC-TLF.Jensens_Range_WPMC-TLF';
@@ -257,6 +265,7 @@ describeIfDbAndRedis('log-ingest resume rebuilds parser context before the curso
     for (const id of serverIds) await db.delete(combatEvents).where(eq(combatEvents.serverId, id));
     for (const id of serverIds) await db.delete(events).where(eq(events.serverId, id));
     for (const id of serverIds) await db.delete(servers).where(eq(servers.id, id));
+    await db.delete(players).where(eq(players.eosId, EOS));
     await db.$client.end();
   }, 30_000);
 
