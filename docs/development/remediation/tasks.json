@@ -9797,6 +9797,85 @@
       ]
     },
     {
+      "id": "T07.4",
+      "title": "SSH tail reports lines lost across a reconnect",
+      "stage": "C",
+      "parent": "T07",
+      "depends_on": ["T07.3"],
+      "risk": "medium",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "apps/workers/src/log-ingest/ssh-tail.ts",
+        "apps/workers/src/log-ingest/ssh-source.ts",
+        "apps/workers/src/log-ingest/index.ts",
+        "apps/workers/test/log-ingest/ssh-*.test.ts",
+        "docs/components/workers/log-ingest/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 150,
+        "files": 3
+      },
+      "sources": ["A-WRK-3"],
+      "status": "in_progress",
+      "attempts": 0,
+      "sessions": 1,
+      "notes": [
+        "budget: the SSH branch moves out of index.ts (above 400 lines, must not grow) into ssh-source.ts; moved lines count"
+      ],
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      }
+    },
+    {
+      "id": "T07.5",
+      "title": "Live log view strips the Docker prefix and uses its timestamp",
+      "stage": "C",
+      "parent": "T07",
+      "depends_on": ["T07.3"],
+      "risk": "low",
+      "executor": {
+        "model": "sonnet-5.5",
+        "effort": "medium"
+      },
+      "allowed_paths": [
+        "packages/bridge-client/src/**",
+        "packages/bridge-client/test/**",
+        "apps/api/src/routes/server-logs.ts",
+        "apps/api/test/server-logs-*.test.ts",
+        "apps/workers/src/log-ingest/tail.ts",
+        "docs/**"
+      ],
+      "protected_exceptions": [],
+      "diff_budget": {
+        "lines": 70,
+        "files": 4
+      },
+      "sources": ["A-WRK-3"],
+      "status": "in_progress",
+      "attempts": 0,
+      "sessions": 1,
+      "notes": [
+        "budget: one shared helper plus its three call sites (workers tail, API route, package index)"
+      ],
+      "evidence": {
+        "merge_sha": null,
+        "ci_run": null,
+        "verify": null,
+        "review": null,
+        "commands": [],
+        "outputs": []
+      }
+    },
+    {
       "id": "T07.6",
       "title": "Parser context survives a log resume; chat archive dedupes replayed lines",
       "stage": "C",
