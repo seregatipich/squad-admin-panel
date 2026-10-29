@@ -48,6 +48,13 @@ export interface ParsedCombat {
    */
   attackerPawn: string | null;
   /**
+   * The soldier pawn class the attacker last spawned as (`BP_Soldier_RU_Medic`), from the possess lines;
+   * `null` when no possess line of the attacker was seen since the ingest started.
+   */
+  attackerSoldier?: string | null;
+  /** The soldier pawn class the victim last spawned as; see {@link ParsedCombat.attackerSoldier}. */
+  victimSoldier?: string | null;
+  /**
    * The weapon a death is credited to when `weapon` is the victim's own pawn class: the weapon of the
    * wound that downed the victim (#184). `weapon` keeps the raw `caused by` token so event ids and
    * replays do not change.
@@ -87,6 +94,11 @@ export interface ParsedPossess {
    * every other line (#288).
    */
   pawn: string | null;
+  /**
+   * The soldier pawn class of a plain possess line (`BP_Soldier_RU_Medic`, without `_C` and the instance
+   * number): the kit the player spawned as. `null` for every other line.
+   */
+  soldier: string | null;
   /**
    * Identifies the seat of an `Entered Vehicle` / `Exited Vehicle` line (`BP_M1A2#1`: hull blueprint and
    * seat number), `null` on every other line. Squad writes the possess of the next pawn before the
@@ -337,6 +349,7 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
       identity: buildIdentity(entered.groups.name ?? '', entered.groups.ids),
       vehicle: isVehicle ? hull : null,
       pawn: isVehicle ? null : hull,
+      soldier: null,
       seat: seatKey(hull, entered.groups.seat),
       seatActor: seatActorOf(parsed.message),
       plainUnpossess: false,
@@ -348,6 +361,7 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
       identity: buildIdentity(exited.groups.name ?? '', exited.groups.ids),
       vehicle: null,
       pawn: null,
+      soldier: null,
       seat: seatKey(hullBlueprint(exited.groups.asset ?? ''), exited.groups.seat),
       seatActor: seatActorOf(parsed.message),
       plainUnpossess: false,
@@ -362,6 +376,7 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
       identity: buildIdentity(enter.groups.name ?? '', enter.groups.ids),
       vehicle: isVehicle ? pawn : null,
       pawn: isSoldier || isVehicle || !pawn ? null : pawn,
+      soldier: isSoldier ? pawn : null,
       seat: null,
       seatActor: null,
       plainUnpossess: false,
@@ -373,6 +388,7 @@ export function parsePossess(parsed: LogLine): ParsedPossess | null {
       identity: buildIdentity(leave.groups.name ?? '', leave.groups.ids),
       vehicle: null,
       pawn: null,
+      soldier: null,
       seat: null,
       seatActor: null,
       plainUnpossess: true,
@@ -444,6 +460,8 @@ export interface RosterTeamMember {
   steam_id64?: string | null;
   name?: string | null;
   team_id?: number | null;
+  /** The `ListPlayers` role (`RU_Medic_01`). */
+  role?: string | null;
 }
 
 export interface TeamIndex {

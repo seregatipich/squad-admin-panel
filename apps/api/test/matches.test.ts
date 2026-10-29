@@ -128,6 +128,8 @@ async function seedCombatEvent(
     attackerPlayerId?: string | null;
     victimPlayerId?: string | null;
     weapon?: string | null;
+    attackerKit?: string | null;
+    victimKit?: string | null;
     isTeamkill?: boolean;
   },
 ): Promise<void> {
@@ -138,6 +140,8 @@ async function seedCombatEvent(
     attackerPlayerId: opts.attackerPlayerId ?? null,
     victimPlayerId: opts.victimPlayerId ?? null,
     weapon: opts.weapon ?? null,
+    attackerKit: opts.attackerKit ?? null,
+    victimKit: opts.victimKit ?? null,
     isTeamkill: opts.isTeamkill ?? false,
   });
 }
@@ -476,6 +480,8 @@ describeIfDb('matches API (MATCH-4)', () => {
       attackerPlayerId: alice,
       victimPlayerId: carol,
       weapon: 'BP_AK74',
+      attackerKit: 'RU_Rifleman_01',
+      victimKit: 'RU_Medic_01',
       isTeamkill: true,
     });
     await seedCombatEvent(h.db, {
@@ -527,6 +533,8 @@ describeIfDb('matches API (MATCH-4)', () => {
         event_type: string;
         occurred_at: string;
         weapon: string | null;
+        attacker_kit: string | null;
+        victim_kit: string | null;
         is_teamkill: boolean;
         attacker: { player_id: string; current_name: string | null } | null;
         victim: { player_id: string; current_name: string | null } | null;
@@ -562,6 +570,8 @@ describeIfDb('matches API (MATCH-4)', () => {
       event_type: 'death',
       occurred_at: '2026-05-21T10:10:00.000Z',
       weapon: 'BP_AK74',
+      attacker_kit: 'RU_Rifleman_01',
+      victim_kit: 'RU_Medic_01',
       is_teamkill: true,
       attacker: { player_id: alice, current_name: 'AliceRoster' },
       victim: { player_id: carol, current_name: 'CarolRoster' },

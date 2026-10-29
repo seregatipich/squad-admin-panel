@@ -134,6 +134,8 @@ ALTER TABLE servers VALIDATE CONSTRAINT servers_deleted_not_live_chk;
 
 **`0178_server_deleting_at`** (T06.1) adds the nullable `servers.deleting_at` column, the claim `softDeleteServer` takes (a conditional `UPDATE`, valid for 10 minutes) so a server delete no longer holds a transaction open across bridge calls. It only adds a column with no default, so the previous release keeps working. Rolling back needs no step.
 
+**`0179_combat_events_victim_kit`** adds the nullable `combat_events.victim_kit` column (`ADD COLUMN IF NOT EXISTS`, on the partitioned parent, so every partition gets it). log-ingest writes the kit of the victim there and now fills `attacker_kit` too; the previous release neither reads nor writes `victim_kit`, so a rollback runs against the new schema unchanged.
+
 ## Schema scheduled for removal
 
 `processed_events` (table and `processed_events_processed_at_idx`): nothing writes or prunes it any more; it stays because the previous release still reads and prunes it. Drop it in the release after next.

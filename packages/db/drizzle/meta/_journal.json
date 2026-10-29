@@ -1149,6 +1149,13 @@
       "when": 1793223874601,
       "tag": "0178_server_deleting_at",
       "breakpoints": true
+    },
+    {
+      "idx": 164,
+      "version": "7",
+      "when": 1793232741900,
+      "tag": "0179_combat_events_victim_kit",
+      "breakpoints": true
     }
   ]
 }

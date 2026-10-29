@@ -51,6 +51,7 @@ export const combatEvents = pgTable(
     weapon: text('weapon'),
     damage: numeric('damage'),
     attackerKit: text('attacker_kit'),
+    victimKit: text('victim_kit'),
     isTeamkill: boolean('is_teamkill').notNull().default(false),
     occurredAt: timestamp('occurred_at', { withTimezone: true, mode: 'date' }).notNull(),
   },

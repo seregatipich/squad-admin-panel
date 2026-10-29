@@ -35,6 +35,7 @@ import {
   type SortDir,
   shortServerLabel,
 } from './helpers';
+import { KitBadge } from './KitBadge';
 
 /** Tailwind's `md` breakpoint: from here up the events are a table, below it a card list. */
 const DESKTOP_QUERY = '(min-width: 768px)';
@@ -66,6 +67,16 @@ function PlayerLink({ player }: { player: CombatPlayer | null }) {
     );
   }
   return <span className="text-ink-3">{label}</span>;
+}
+
+/** The player and, next to them, the kit they had at that moment. */
+function PlayerWithKit({ player, kit }: { player: CombatPlayer | null; kit: string | null }) {
+  return (
+    <span className="inline-flex items-center gap-2">
+      <PlayerLink player={player} />
+      <KitBadge kit={kit} />
+    </span>
+  );
 }
 
 /** «TK» — принятое в Squad сокращение тимкилла, поэтому остаётся как есть. */
@@ -195,10 +206,10 @@ export function CombatTable({
                 </Td>
               ) : null}
               <Td className="whitespace-nowrap">
-                <PlayerLink player={row.attacker} />
+                <PlayerWithKit player={row.attacker} kit={row.attackerKit} />
               </Td>
               <Td className="whitespace-nowrap">
-                <PlayerLink player={row.victim} />
+                <PlayerWithKit player={row.victim} kit={row.victimKit} />
               </Td>
               <Td>
                 <span className="flex items-center gap-2 text-xs">
@@ -229,11 +240,11 @@ export function CombatTable({
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <PlayerLink player={row.attacker} />
+              <PlayerWithKit player={row.attacker} kit={row.attackerKit} />
               <span aria-hidden="true" className="text-ink-3">
                 →
               </span>
-              <PlayerLink player={row.victim} />
+              <PlayerWithKit player={row.victim} kit={row.victimKit} />
               {row.isTeamkill ? <TeamkillBadge /> : null}
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-ink-3">

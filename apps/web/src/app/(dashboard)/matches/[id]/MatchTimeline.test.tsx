@@ -30,6 +30,7 @@ function event(overrides: Partial<MatchTimelineEvent> = {}): MatchTimelineEvent 
     attacker_vehicle: overrides.attacker_vehicle === undefined ? null : overrides.attacker_vehicle,
     victim_vehicle: overrides.victim_vehicle === undefined ? null : overrides.victim_vehicle,
     attacker_kit: overrides.attacker_kit === undefined ? null : overrides.attacker_kit,
+    victim_kit: overrides.victim_kit === undefined ? null : overrides.victim_kit,
     is_teamkill: overrides.is_teamkill ?? false,
     attacker:
       overrides.attacker === undefined
@@ -58,6 +59,21 @@ describe('MatchTimeline', () => {
     expect(html).toContain('href="/all-players/attacker-1"');
     expect(html).toContain('href="/all-players/victim-1"');
     expect(html).toContain('href="/combat-log?server=srv-1"');
+  });
+
+  it('shows the kit of each side next to the player', () => {
+    const html = renderToStaticMarkup(
+      <MatchTimeline
+        events={[event({ attacker_kit: 'RGF_SL_01', victim_kit: 'RGF_Medic_01' })]}
+        startedAt="2026-07-04T10:00:00.000Z"
+        combatLogHref="/combat-log"
+      />,
+    );
+
+    expect(html).toContain('title="Кит: RGF_SL_01"');
+    expect(html).toContain('src="/kits/squadleader.png"');
+    expect(html).toContain('title="Кит: RGF_Medic_01"');
+    expect(html).toContain('src="/kits/medic.png"');
   });
 
   it('renders a clear empty state for no events', () => {

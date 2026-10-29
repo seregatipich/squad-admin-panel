@@ -65,6 +65,10 @@ The one Postgres error classifier for the API and the workers. drizzle-orm wraps
 - `pgErrorDetails(err)`: `{ code?, constraint? }` of the first error in the chain that carries a `code`.
 - `PG_UNIQUE_VIOLATION`, `PG_FOREIGN_KEY_VIOLATION`, `PG_CHECK_VIOLATION`: the SQLSTATEs.
 
+## `soldier-kit.ts` and `soldier-roles.ts`
+
+`SOLDIER_PAWN_ROLE_IDS` (generated, see [game-assets.md](../web/game-assets.md#kit-icons)) maps a soldier pawn class to the `ListPlayers` role ids that spawn as it. `rolesOfSoldierPawn(pawn)` looks a class up in any case; `resolveKit(pawn, rosterRole)` picks the kit stored on a combat row: [log-ingest flows](../workers/log-ingest/flows.md#kits-of-the-attacker-and-the-victim). Exported from the package root and from `@squad/shared-config/soldier-kit` (the web UI imports the subpath).
+
 ## `rcon-host.ts`
 
 `resolveRconHost(credsHost, env?)` resolves the RCON host: explicit credential value, else `RCON_HOST_DEFAULT`, else `127.0.0.1`; an empty string counts as unset. The API (Compose bridge network) uses `host.docker.internal`; worker-rcon (`--network host`) uses `127.0.0.1`.

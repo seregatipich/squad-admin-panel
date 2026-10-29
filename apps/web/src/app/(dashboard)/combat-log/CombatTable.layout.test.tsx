@@ -13,6 +13,7 @@ const ROWS: CombatApiRow[] = [
     weapon: 'BP_BTR4_AFU',
     damage: '100',
     attackerKit: null,
+    victimKit: null,
     isTeamkill: false,
     occurredAt: '2026-07-23T10:00:00.000Z',
     attacker: { player_id: 'p1', current_name: 'Атакующий' },
@@ -128,5 +129,39 @@ describe('CombatTable layout', () => {
 
     expect(container.querySelector('img')).toHaveAttribute('src', '/vehicles/map_ifv.webp');
     expect(screen.getByText('BP_BTR4_AFU')).toBeInTheDocument();
+  });
+
+  it('shows the kit of the attacker and of the victim next to their names, on both layouts', () => {
+    for (const wide of [true, false]) {
+      stubViewport(wide);
+      const { container, unmount } = render(
+        <CombatTable
+          rows={[
+            {
+              ...ROWS[0]!,
+              weapon: null,
+              attackerKit: 'RGF_Medic_01',
+              victimKit: 'BP_Soldier_ADF_MachineGunner',
+            },
+          ]}
+          loading={false}
+          failed={false}
+          filtersApplied={false}
+          onReset={() => {}}
+          showServer={false}
+          serverNames={new Map()}
+          logSourceServers={[]}
+          damageVisible={true}
+          damageSort="desc"
+          onToggleDamageSort={() => {}}
+        />,
+      );
+
+      expect(screen.getByText('Medic')).toHaveAttribute('title', 'Кит: RGF_Medic_01');
+      expect(screen.getByText('MachineGunner / Raider')).toBeInTheDocument();
+      const kitIcons = [...container.querySelectorAll('img')].map((img) => img.getAttribute('src'));
+      expect(kitIcons).toEqual(['/kits/medic.png']);
+      unmount();
+    }
   });
 });

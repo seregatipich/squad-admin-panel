@@ -84,6 +84,11 @@
       "development": "./src/log-stream.ts",
       "default": "./dist/log-stream.js"
     },
+    "./soldier-kit": {
+      "types": "./dist/soldier-kit.d.ts",
+      "development": "./src/soldier-kit.ts",
+      "default": "./dist/soldier-kit.js"
+    },
     "./vehicle-catalog": {
       "types": "./dist/vehicle-catalog.d.ts",
       "development": "./src/vehicle-catalog.ts",
