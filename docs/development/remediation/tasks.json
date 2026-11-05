@@ -7931,6 +7931,7 @@
         "outputs": []
       },
       "notes": [
+        "budget: 40 lines across 3 files, as set in the T05.0 brief (below the default 50): a one-statement migration, its test and one line removed from retention.ts",
         "plan reason: T05.1 BLOCKED — retention.ts:64 on master still reads expiry_notifications; this push-1 step must reach master before the table is dropped",
         "the FK expiry_notifications.alert_event_id is ON DELETE NO ACTION (stand pg_constraint confdeltype n), hence the DELETE"
       ]
@@ -8172,6 +8173,7 @@
         "outputs": []
       },
       "notes": [
+        "budget: 220 lines across 10 files = pure deletion plus one migration, its test, the doc note and the pinned-test updates (T05.1 brief)",
         "plan reason: push 2 of Decision 1 removals (plan T05); stand dump taken by the orchestrator before the merge",
         "pure deletion plus one migration; existing tests that pin dropped objects are listed in the executor report",
         "round 1: needs T05.0 promoted to master; migration renumbered 0182; budget for migration, test, doc, code removals and pinned tests",
@@ -8226,6 +8228,7 @@
         "outputs": []
       },
       "notes": [
+        "budget: 220 lines across 10 files = pure deletion plus one migration (T05.2 brief)",
         "plan reason: plan T05, the seeded role_expiring rule and the system-rule mechanism it alone used",
         "pure deletion plus one migration",
         "migration renumbered 0183"
