@@ -82,6 +82,7 @@ The run never stops to ask. Every owner decision and approval is collected here 
 - **Owner.** Answers Section 2 before launch; receives the final report.
 
 ### 3.2 State files (in the repository, committed with each merge)
+Record the state once per merge, in one commit that rides with the code it describes; a status change that has no code to ride with waits locally for the next merge. The pre-push `commit-hygiene` check refuses several state-only commits and a state-only push to `dev` ([agent-harness.md](../agent-harness.md)); `COMMIT_HYGIENE_ALLOW_STATE_ONLY=1` is for a final handoff.
 - `docs/development/remediation/plan.md` — this document.
 - `docs/development/remediation/tasks.json` — one entry per milestone and subtask: `id, title, stage, depends_on, risk, executor_model, allowed_paths, protected_exceptions, diff_budget, status, attempts, sessions, evidence{merge_sha, ci_run, commands[], outputs[]}, reviewer_findings, discoveries[]`, plus the `preflight` block. JSON, because agents overwrite it less than Markdown (Anthropic, Effective harnesses, 2025-11-26). Only the orchestrator writes `status` and `evidence`.
 - `docs/development/remediation/progress.md` — append-only log: date, task, files touched, commands, result, next step. Handoffs go through it, never through compaction (Factory 2025; ACE 2510.04618).

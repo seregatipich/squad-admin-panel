@@ -25,6 +25,12 @@ pre-push:
       use_stdin: true
       priority: 1
       run: bash scripts/git-guard.sh check-push origin origin
+    commit-hygiene:
+      # Refuses fixup!/squash!/wip commits and progress-only commits on a push
+      # that updates dev (scripts/commit-hygiene.sh); other pushes pass.
+      use_stdin: true
+      priority: 2
+      run: bash scripts/commit-hygiene.sh
     checklist:
       # The light local pre-check a dev push gets before it deploys the
       # stand: biome, gitleaks, typecheck and tests of what changed since
@@ -34,7 +40,7 @@ pre-push:
       # pushes and the dev→master promotion skip it. Bypass in an emergency with `git push --no-verify`.
       # Knobs: FULL=1 (the full gate: build, test:cov, mutation tests),
       # SKIP_BUILD=1 (with FULL=1), PREPUSH_TURBO_CONCURRENCY (default 2).
-      priority: 2
+      priority: 3
       # Receives the pushed refspecs so it can skip pushes that are not dev.
       use_stdin: true
       run: bash scripts/pre-push-checklist.sh
