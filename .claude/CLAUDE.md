@@ -35,6 +35,8 @@ The whole loop is: branch, implement with tests, merge into `dev`, push, promote
    A red deploy or red `ci` is fixed forward on `dev` and promoted again.
 5. Delete the merged work branch.
 
+**Commits: few, whole, checked before they exist.** One commit per logical change, made after the affected tests, `typecheck` and Biome pass locally; a follow-up correction to an unpushed commit is `git commit --amend` (or `git reset --soft <base>` and one new commit), never a `fixup!`/`wip` commit. Progress and bookkeeping files ride with the code they describe: at most one state-only commit per push, and never a push of state alone. The `commit-hygiene` pre-push check enforces this ([agent-harness.md](../docs/development/agent-harness.md)).
+
 **Several tasks in one session: batch the promotion.** Merge and push each task to `dev` as it is ready, but promote and run `verify-done.sh --wait` once for the batch — `ci` cancels superseded `master` runs anyway, so a promotion per task only buys cancelled runs. Every task in the batch is done when the verification of the final tip passes.
 
 ## Testing policy (MANDATORY)
@@ -118,7 +120,7 @@ pnpm --filter <pkg> exec vitest run <path>        # one test file (add -t '<name
 pnpm turbo run test:unit                          # only the suites that need no Postgres/Redis
 pnpm test:cov                                     # the full JS suite with coverage (what ci's test job runs)
 pnpm test:scripts                                 # every scripts/*.test.ts: ops scripts, compose/Dockerfile/toolchain contracts; needs DB + Redis URLs
-bash scripts/test-repo-contracts.sh               # git-harness shell suites (branch guard, verify-done, pre-push, migration lint); needs gitleaks
+bash scripts/test-repo-contracts.sh               # git-harness shell suites (branch guard, commit hygiene, verify-done, pre-push, migration lint); needs gitleaks
 pnpm --filter @squad/api test:e2e                 # live panel only (PANEL_TEST_URL, PANEL_TEST_COOKIE)
 pnpm db:generate <slug> [--custom]                # new migration from a schema edit (or an empty one for hand-written DDL); see docs/operations/migrations.md
 pnpm db:migrate                                   # apply the SQL migrations
