@@ -85,12 +85,13 @@ x-panel-env: &panel-env
 # never `group_add: [<panel-gid>]`, otherwise every RPC fails with `rejected
 # untrusted peer`. The uid is the image's unprivileged `node` user (1000). The
 # runtime directory is mounted, not the socket file, so a bridge restart does
-# not strand the container on the old inode. See
+# not strand the container on the old inode. Each worker mounts only the
+# directory of its own role (`/run/panel-host-bridge/<role>`, the socket of that
+# role inside), at the same path, so it can neither see nor call another role's
+# socket. See docs/components/bridge/README.md#sockets-and-roles and
 # docs/components/bridge/troubleshooting.md.
 x-bridge-client: &bridge-client
   user: "1000:${PANEL_GID:-987}"
-  volumes:
-    - /run/panel-host-bridge:/run/panel-host-bridge
 
 x-needs-postgres: &needs-postgres
   postgres:
@@ -313,7 +314,7 @@ services:
       ALERT_VAPID_PUBLIC_KEY: ${ALERT_VAPID_PUBLIC_KEY:-}
       ALERT_VAPID_PRIVATE_KEY: ${ALERT_VAPID_PRIVATE_KEY:-}
     volumes:
-      - /run/panel-host-bridge:/run/panel-host-bridge
+      - /run/panel-host-bridge/log-ingest:/run/panel-host-bridge
       - ${GEOIP_DB_DIR:-/var/lib/squad-panel/geoip}:/geoip:ro
       # GeoLite2 database downloaded once GeoIP is enabled in the panel.
       - geoip_data:/var/lib/panel-geoip
@@ -322,6 +323,8 @@ services:
   worker-config-sync:
     <<: [*worker, *bridge-client]
     networks: [data]
+    volumes:
+      - /run/panel-host-bridge/config-sync:/run/panel-host-bridge
     environment:
       <<: *panel-env
       PANEL_BRIDGE_SOCKET: /run/panel-host-bridge/bridge.sock
@@ -499,6 +502,8 @@ services:
   worker-metrics-sampler:
     <<: [*worker, *bridge-client]
     networks: [data]
+    volumes:
+      - /run/panel-host-bridge/metrics-sampler:/run/panel-host-bridge
     environment:
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       BRIDGE_SOCKET: /run/panel-host-bridge/bridge.sock
@@ -516,6 +521,8 @@ services:
   worker-scheduler:
     <<: [*worker, *bridge-client]
     networks: [data]
+    volumes:
+      - /run/panel-host-bridge/scheduler:/run/panel-host-bridge
     # Waits up to 120 s for a running tick before it exits.
     stop_grace_period: 130s
     environment:
