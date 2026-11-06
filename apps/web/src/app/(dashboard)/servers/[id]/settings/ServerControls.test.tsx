@@ -99,7 +99,7 @@ describe('ServerControls', () => {
     expect(await screen.findByRole('button', { name: 'Старт' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Стоп' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Рестарт' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: 'Обновить игру' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Обновить Squad' })).not.toBeInTheDocument();
   });
 
   it('shows a network failure instead of leaking an unhandled rejection', async () => {
@@ -188,7 +188,7 @@ describe('ServerControls', () => {
   it('offers the game update for a freshly installed (ready) server and blocks start while installing', async () => {
     stubFetch('ready');
     await renderControls();
-    expect(await screen.findByRole('button', { name: 'Обновить игру' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Обновить Squad' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Старт' })).toBeEnabled();
     cleanup();
 
@@ -208,7 +208,7 @@ describe('ServerControls', () => {
     });
     await renderControls();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Обновить игру' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Обновить Squad' }));
 
     await waitFor(() => expect(updateCalled).toBe(true));
     await waitFor(() => expect(latestProgressModalProps?.open).toBe(true));
@@ -219,7 +219,7 @@ describe('ServerControls', () => {
     await waitFor(() =>
       expect(screen.queryByText('Обновление... (открыть лог)')).not.toBeInTheDocument(),
     );
-    expect(await screen.findByRole('button', { name: 'Обновить игру' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Обновить Squad' })).toBeInTheDocument();
   });
 
   // The depot is shared by every server, so the API refuses the update while another is live; the operator must learn why in Russian.
@@ -236,7 +236,7 @@ describe('ServerControls', () => {
     await renderControls();
 
     await act(async () => {
-      fireEvent.click(await screen.findByRole('button', { name: 'Обновить игру' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Обновить Squad' }));
     });
 
     expect(
@@ -260,7 +260,7 @@ describe('ServerControls', () => {
     await renderControls();
 
     await act(async () => {
-      fireEvent.click(await screen.findByRole('button', { name: 'Обновить игру' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Обновить Squad' }));
     });
 
     await waitFor(() => expect(latestProgressModalProps?.open).toBe(true));
@@ -302,7 +302,7 @@ describe('ServerControls', () => {
     await renderControls();
 
     expect(await screen.findByText(/Внешний сервер: запуск и остановка/)).toBeInTheDocument();
-    for (const name of ['Старт', 'Стоп', 'Рестарт', 'Обновить игру']) {
+    for (const name of ['Старт', 'Стоп', 'Рестарт', 'Обновить Squad']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
     expect(screen.getByRole('button', { name: /Опасная зона/ })).toBeInTheDocument();
@@ -433,7 +433,7 @@ describe('ServerControls — подтверждение, права и уста�
     await renderControls();
 
     expect(await screen.findByRole('button', { name: 'Старт' })).toBeInTheDocument();
-    for (const name of ['Стоп', 'Рестарт', 'Обновить игру', 'Принудительная остановка']) {
+    for (const name of ['Стоп', 'Рестарт', 'Обновить Squad', 'Принудительная остановка']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
     expect(screen.queryByRole('button', { name: /Опасная зона/ })).not.toBeInTheDocument();

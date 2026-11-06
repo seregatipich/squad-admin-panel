@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
+
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
@@ -15,8 +17,13 @@ vi.mock('@/lib/dal', () => ({ requireSession: vi.fn() }));
 vi.mock('@/lib/api', () => ({ apiFetch: vi.fn() }));
 vi.mock('@/components/ForcedLogout', () => ({ ForcedLogout: () => null }));
 vi.mock('@/components/connection-banner', () => ({ ConnectionBanner: () => null }));
-vi.mock('@/components/TopNav', () => ({
-  TopNav: () => <a href="/dashboard">Дашборд</a>,
+vi.mock('@/components/DashboardShell', () => ({
+  DashboardShell: ({ children }: { children: ReactNode }) => (
+    <>
+      <a href="/dashboard">Панель</a>
+      {children}
+    </>
+  ),
 }));
 vi.mock('@/components/CommandPalette', () => ({ CommandPalette: () => null }));
 

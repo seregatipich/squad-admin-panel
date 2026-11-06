@@ -52,6 +52,16 @@ describe('Modal', () => {
     expect(dialog.className).toContain('h-fit');
   });
 
+  it('expands mobileFullscreen center modals to the viewport on small screens', () => {
+    renderModal({ mobileFullscreen: true });
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.className).toContain('max-sm:h-dvh');
+    expect(dialog.className).toContain('max-sm:max-w-none');
+    expect(dialog.className).toContain('max-sm:rounded-none');
+    const body = dialog.querySelector('.max-sm\\:flex.max-sm\\:flex-col');
+    expect(body).not.toBeNull();
+  });
+
   it('positions position="end" as a right-edge full-height drawer', () => {
     // Контракт классов карточки-доки: панель прижата к правому краю на всю
     // высоту; data-position — якорь keyframes выезда в globals.css.

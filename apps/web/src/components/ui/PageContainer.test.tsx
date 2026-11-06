@@ -44,7 +44,7 @@ describe('PageContainer', () => {
     expect(container.firstElementChild?.classList).toContain(EXPECTED_WIDTH.full);
   });
 
-  it('centres every variant but full, which the layout already centres', () => {
+  it('centres every variant but full, which the shell column already centres', () => {
     const { container: full } = render(
       <PageContainer width="full">
         <p>full</p>

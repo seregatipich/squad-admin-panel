@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
@@ -21,8 +22,8 @@ vi.mock('@/lib/api', () => ({
 vi.mock('@/components/connection-banner', () => ({
   ConnectionBanner: () => null,
 }));
-vi.mock('@/components/TopNav', () => ({
-  TopNav: () => null,
+vi.mock('@/components/DashboardShell', () => ({
+  DashboardShell: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('@/components/CommandPalette', () => ({
   CommandPalette: () => null,

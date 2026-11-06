@@ -1,5 +1,5 @@
 /**
- * Layout for anonymous, no-session public pages: no `TopNav`, no `requireSession()`, no `/api/v1/setup/status`.
+ * Layout for anonymous, no-session public pages: no `DashboardShell`, no `requireSession()`, no `/api/v1/setup/status`.
  * Вертикальные поля задаёт только этот `<main>`; страницы выбирают лишь ширину через `PageContainer`.
  */
 export default function PublicLayout({ children }: { children: React.ReactNode }) {

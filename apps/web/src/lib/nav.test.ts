@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ru } from '@/i18n/dictionaries/ru';
-import { activeNavGroupLabel, flattenNavItems, isNavHrefActive, NAV_GROUPS } from './nav';
+import {
+  activeNavGroupLabel,
+  flattenNavItems,
+  isNavHrefActive,
+  NAV_GROUPS,
+  visibleNavGroups,
+} from './nav';
 
 describe('NAV_GROUPS', () => {
   it.each([
@@ -16,7 +22,7 @@ describe('NAV_GROUPS', () => {
   it('contains the dashboard as the first item', () => {
     expect(NAV_GROUPS[0]?.items[0]).toEqual({
       href: '/dashboard',
-      label: 'Дашборд',
+      label: 'Панель',
       labelKey: 'nav.dashboard',
     });
   });
@@ -143,6 +149,27 @@ describe('NAV_GROUPS', () => {
         }
       }
     }
+  });
+});
+
+describe('visibleNavGroups', () => {
+  it('drops pages the session cannot open, and sections that become empty', () => {
+    const groups = visibleNavGroups(NAV_GROUPS, []);
+    const hrefs = flattenNavItems(groups).map((item) => item.href);
+
+    expect(hrefs).toContain('/dashboard');
+    expect(hrefs).toContain('/audit');
+    expect(hrefs).not.toContain('/servers');
+    expect(hrefs).not.toContain('/logs');
+    expect(groups.some((group) => group.label === 'Серверы')).toBe(false);
+  });
+
+  it('keeps a nested page only when its own permission is held', () => {
+    const hrefs = flattenNavItems(visibleNavGroups(NAV_GROUPS, ['host:view'])).map(
+      (item) => item.href,
+    );
+    expect(hrefs).toContain('/logs');
+    expect(hrefs).not.toContain('/servers');
   });
 });
 

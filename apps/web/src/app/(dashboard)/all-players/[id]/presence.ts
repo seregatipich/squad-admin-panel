@@ -47,6 +47,13 @@ const MODE_LABELS: Record<SessionMode, string> = {
   seed: 'Сид',
 };
 
+export const MODE_HEX: Record<SessionMode, string> = {
+  online: '#5fa377',
+  boost: '#c99a3e',
+  queue: '#3ecf8e',
+  seed: '#8a86a6',
+};
+
 export function utcDayKey(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }

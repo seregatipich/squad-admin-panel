@@ -1,7 +1,7 @@
 /*
  * Player profile (/all-players/<id>), ported 1:1 from the approved static mockup
  * (dark theme, tokens: bg #0B0C0B, card #111311, border #232623, text #ECEEEA / #9AA096 / #868C82,
- * accent #9CB574, green #9CD28A, red #D8605C, amber #E0BC55; Geist / Geist Mono; 13px text, 20px name).
+ * accent #9CB574, green #9CD28A, red #D8605C, amber #E0BC55; Mabry Pro / JetBrains Mono; 13px text, 20px name).
  * Class names follow the mockup so the two stay comparable; every rule is scoped under `.root`.
  */
 /*
@@ -26,7 +26,7 @@
 }
 .root {
   color: #eceeea;
-  font-family: "Geist Variable", system-ui, sans-serif;
+  font-family: "Mabry Pro", system-ui, sans-serif;
   font-size: 13px;
   line-height: 1.45;
   display: flex;
@@ -89,7 +89,7 @@
   color: #9aa096;
 }
 .mono {
-  font-family: "Geist Mono Variable", ui-monospace, monospace;
+  font-family: "JetBrains Mono Variable", ui-monospace, monospace;
 }
 .b {
   display: inline-flex;
@@ -103,7 +103,7 @@
   background: #111311;
   color: #eceeea;
   font:
-    500 13px "Geist Variable",
+    500 13px "Mabry Pro",
     system-ui,
     sans-serif;
   cursor: pointer;
@@ -145,7 +145,7 @@
   background: none;
   color: #9cb574;
   font:
-    500 13px "Geist Variable",
+    500 13px "Mabry Pro",
     system-ui,
     sans-serif;
   cursor: pointer;
@@ -168,7 +168,7 @@
   background: #0d0f0d;
   color: #eceeea;
   font:
-    400 13px "Geist Variable",
+    400 13px "Mabry Pro",
     system-ui,
     sans-serif;
 }
@@ -298,7 +298,7 @@
 .meta b {
   font-weight: 400;
   color: #d5d9d0;
-  font-family: "Geist Mono Variable", ui-monospace, monospace;
+  font-family: "JetBrains Mono Variable", ui-monospace, monospace;
   margin-left: 3px;
 }
 .root .nk {
@@ -365,7 +365,7 @@
   background: #0d0f0d;
   color: #eceeea;
   font:
-    400 13px "Geist Mono Variable",
+    400 13px "JetBrains Mono Variable",
     ui-monospace,
     monospace;
   text-align: left;
@@ -829,7 +829,7 @@ table.chat {
   background: none;
   color: #eceeea;
   font:
-    500 13px "Geist Variable",
+    500 13px "Mabry Pro",
     system-ui,
     sans-serif;
   text-align: left;
@@ -915,7 +915,7 @@ table.chat {
   background: none;
   color: #9aa096;
   font:
-    500 13px "Geist Variable",
+    500 13px "Mabry Pro",
     system-ui,
     sans-serif;
   cursor: pointer;
@@ -939,7 +939,7 @@ table.chat {
 }
 .psum b {
   font:
-    500 13px "Geist Mono Variable",
+    500 13px "JetBrains Mono Variable",
     ui-monospace,
     monospace;
   color: #eceeea;

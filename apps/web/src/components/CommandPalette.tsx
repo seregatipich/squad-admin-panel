@@ -171,8 +171,15 @@ export function CommandPalette({ permissions }: { permissions: string[] }) {
   const activeId = `${listId}-option-${selectedIndex}`;
 
   return (
-    <Modal open onClose={close} title="Командная панель" closeLabel="Закрыть" size="md">
-      <div className="space-y-3">
+    <Modal
+      open
+      onClose={close}
+      title="Командная панель"
+      closeLabel="Закрыть"
+      size="md"
+      mobileFullscreen
+    >
+      <div className="space-y-3 max-sm:flex max-sm:min-h-0 max-sm:flex-1 max-sm:flex-col">
         <TextInput
           ref={inputRef}
           value={query}
@@ -194,7 +201,7 @@ export function CommandPalette({ permissions }: { permissions: string[] }) {
           id={listId}
           role="listbox"
           aria-label="Результаты"
-          className="max-h-96 overflow-auto py-2"
+          className="max-h-96 overflow-auto py-2 max-sm:min-h-0 max-sm:max-h-none max-sm:flex-1"
         >
           {sections.length === 0 ? (
             <p className="px-4 py-3 text-xs text-ink-3">Ничего не найдено.</p>

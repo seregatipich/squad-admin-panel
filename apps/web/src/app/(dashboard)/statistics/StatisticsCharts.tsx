@@ -12,6 +12,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { CHART_AXIS, CHART_BORDER, CHART_GRID, CHART_SURFACE } from '@/lib/chart-tokens';
 import { serverColor } from '@/lib/server-color';
 import { chartRows, type StatisticsSeries } from './helpers';
 
@@ -20,11 +21,11 @@ export interface ChartServer {
   display_name: string;
 }
 
-const AXIS = '#8c9792';
-const GRID = '#242a27';
+const AXIS = CHART_AXIS;
+const GRID = CHART_GRID;
 const TOOLTIP_STYLE = {
-  background: '#121514',
-  border: '1px solid #242a27',
+  background: CHART_SURFACE,
+  border: `1px solid ${CHART_BORDER}`,
   borderRadius: 6,
   fontSize: 12,
 };

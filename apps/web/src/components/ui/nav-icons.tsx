@@ -113,18 +113,39 @@ const BY_GROUP: Record<string, Entry> = {
   Настройки: [CogIcon, 'emerald'],
 };
 
-function render(entry: Entry | undefined, className: string) {
+/**
+ * Вложенные разделы боковой панели — у них нет своего адреса, только `label`.
+ * В свёрнутом рельсе видна только иконка, поэтому каждый такой раздел обязан её иметь.
+ */
+const BY_SECTION: Record<string, Entry> = {
+  Статистика: [BarChartIcon, 'amber'],
+  Разбор: [CrosshairIcon, 'amber'],
+  Панель: [CogIcon, 'emerald'],
+  Модерация: [ShieldIcon, 'emerald'],
+  Игра: [SwordsIcon, 'emerald'],
+  Автоматика: [BoltIcon, 'emerald'],
+};
+
+function render(entry: Entry | undefined, className: string, colored: boolean) {
   if (!entry) return null;
   const [Glyph, tone] = entry;
-  return <Glyph className={`${className} ${TONE_CLASS[tone]}`} />;
+  return <Glyph className={colored ? `${className} ${TONE_CLASS[tone]}` : className} />;
 }
 
-/** Значок страницы по её адресу; `null` для адреса без значка. */
-export function navPageIcon(href: string | undefined, className = 'size-4') {
-  return href ? render(BY_HREF[href], className) : null;
+/**
+ * Значок страницы по её адресу; `null` для адреса без значка.
+ * `colored` выключен в боковой панели: там значок наследует цвет пункта.
+ */
+export function navPageIcon(href: string | undefined, className = 'size-4', colored = true) {
+  return href ? render(BY_HREF[href], className, colored) : null;
 }
 
 /** Значок раздела верхней панели по `label` группы; `null` для безымянной группы. */
 export function navGroupIcon(groupLabel: string | undefined, className = 'size-[18px]') {
-  return groupLabel ? render(BY_GROUP[groupLabel], className) : null;
+  return groupLabel ? render(BY_GROUP[groupLabel], className, true) : null;
+}
+
+/** Значок вложенного раздела боковой панели; `null`, если для подписи значка нет. */
+export function navSectionIcon(label: string | undefined, className = 'size-4', colored = false) {
+  return label ? render(BY_SECTION[label], className, colored) : null;
 }

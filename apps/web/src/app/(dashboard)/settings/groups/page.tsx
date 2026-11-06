@@ -99,7 +99,7 @@ const ACCESS_FLAGS: ReadonlyArray<{ key: FlagKey; label: string; description?: s
   {
     key: 'can_manage_media',
     label: 'Может управлять медиа',
-    description: 'Чужие записи и ссылки на них, публикации и настройки публикации медиа.',
+    description: 'Чужие записи и ссылки на них, таймкоды к записям.',
   },
 ];
 

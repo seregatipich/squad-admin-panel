@@ -1,11 +1,57 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+/*
+ ---break---
+ */
+@custom-variant dark (&:is(.dark *));
+
+/* Self-hosted: the panel renders the same offline and on a LAN-only host. */
+@font-face {
+  font-family: "Mabry Pro";
+  src: url("../fonts/MabryPro-Light.woff2") format("woff2");
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Mabry Pro";
+  src: url("../fonts/MabryPro-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Mabry Pro";
+  src: url("../fonts/MabryPro-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Mabry Pro";
+  src: url("../fonts/MabryPro-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Mabry Pro";
+  src: url("../fonts/MabryPro-Black.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
 
 /*
- * Design tokens — quiet night ops-centre: a dark room where only the data
- * glows. ~85% neutral darks with a cold green-grey undertone, ~10% muted
- * olive accent (#7f9a6b), ~5% signal colours (red, amber, green), all
- * desaturated — no neon, no pure saturated hues. Flat panels separated by
- * tone and a 1px hairline, not by shadow; 4–6px radii; red is a signal only.
+ * Design tokens — Supabase studio, dark. Surfaces are neutral charcoal
+ * (page #121212, panel #1c1c1c, raised #242424) separated by a 1px hairline.
+ * The brand green (#3ecf8e) marks links, the current section and primary
+ * actions. Amber and red stay signals. Radii stay tight (4–6px).
  *
  * Two layers live here and both are load-bearing:
  *
@@ -13,100 +59,97 @@
  *    `warn` / `crit`). New chrome is written against these.
  * 2. Overrides of Tailwind's stock palette. The panel has ~6200 colour classes
  *    across 79 pages written against `neutral` / `sky` / `emerald` / `amber` /
- *    `red`; re-pointing those ramps at the ops-centre values restyles every page at
+ *    `red`; re-pointing those ramps at the studio palette restyles every page at
  *    once and keeps each page's class strings — and the tests asserting on
  *    them — intact. The two layers resolve to the same colours, so a page that
  *    still says `bg-neutral-900` and a component that says `bg-surface` paint
  *    identically.
  *
- * Surfaces are near-black rather than pure #000: text is #E4E8E5, never pure
+ * Surfaces are charcoal rather than pure #000: text is #fafafa, never pure
  * white, so a monitor watched for a whole shift stays comfortable.
  *
- * Saturation means system state, never decoration: olive is "you can act on
- * this / this is selected", green / amber / red are "the system is in this
- * state", and the remaining muted slate hues exist only to keep categorical
- * series (chart lines, role colours) apart.
+ * Saturation means system state, never decoration: the brand green is "you can
+ * act on this / this is selected", amber and red are "the system is in this
+ * state", and the remaining muted hues exist only to keep categorical series
+ * (chart lines, role colours) apart.
  */
 @theme {
   /* ---- Semantic surfaces: page, panel, raised ---- */
-  --color-bg: #0b0d0c;
-  --color-surface: #121514;
-  --color-raised: #171b19;
+  --color-bg: #121212;
+  --color-surface: #1c1c1c;
+  --color-raised: #242424;
 
   /* Borders — hairline; line-2 for hover / active */
-  --color-line: #242a27;
-  --color-line-2: #33403a;
+  --color-line: #2e2e2e;
+  --color-line-2: #3f3f3f;
   /* Border of text fields, selects and textareas. A field's edge is the only
      thing that shows where to type, so it must reach 3:1 against the page and
      panel surfaces (WCAG 1.4.11); the hairline above sits at about 1.3:1. Derived
      from the tertiary text so it follows the palette. */
-  --color-line-field: color-mix(in srgb, var(--color-ink-3) 72%, var(--color-bg));
+  --color-line-field: color-mix(in srgb, var(--color-ink-3) 85%, var(--color-bg));
 
   /* Text: primary, secondary, tertiary, disabled */
-  --color-ink: #ecefec;
-  --color-ink-2: #b8c4bd;
-  --color-ink-3: #a2ada7;
-  --color-ink-4: #7b857f;
+  --color-ink: #fafafa;
+  --color-ink-2: #d4d4d4;
+  --color-ink-3: #a3a3a3;
+  --color-ink-4: #909090;
 
-  /* Muted tactical olive and its selected-state wash */
-  --color-accent: #8fae78;
-  --color-accent-dim: rgb(143 174 120 / 0.14);
+  /* Supabase brand green for links and the current section, plus its wash */
+  --color-accent: #3ecf8e;
+  --color-accent-dim: rgb(62 207 142 / 0.16);
 
   /* Signal colours — muted green · amber · red */
-  --color-good: #6fb182;
-  --color-warn: #d4a94c;
-  --color-crit: #cd5149;
+  --color-good: #6fbf8a;
+  --color-warn: #e0b15c;
+  --color-crit: #e06a64;
 
   /*
    * Текст поверх собственной подложки тона (`bg-accent-dim`, `bg-warn/10`, …).
-   *
-   * Сам токен состояния на такой подложке садится до 4.01:1 (accent) и 3.98:1
-   * (crit) над карточкой и не проходит AA для 11px — а метка размером меньше
-   * 11px в панели не существует. Ступень светлее даёт 4.96–6.55 на всех
-   * четырёх тонах, поэтому надпись на плашке берёт её, а не сам токен.
+   * Надпись на плашке берёт ступень светлее, а не сам токен: так мелкий текст
+   * держит 4.5:1 на странице, панели и приподнятом слое.
    */
-  --color-accent-ink: #a0b88c;
-  --color-good-ink: #86be98;
-  --color-warn-ink: #ddb766;
-  --color-crit-ink: #e0766e;
+  --color-accent-ink: #9ae8c4;
+  --color-good-ink: #98d7ad;
+  --color-warn-ink: #efcb8a;
+  --color-crit-ink: #f0a29c;
 
   /* ---- Stock ramps, re-pointed ----------------------------------- */
 
   /* neutral — the surface and label ramp. 950/900/800 are the three
      elevations, 700/600 the separators, 500 and up the text levels. */
-  --color-neutral-50: #f1f4f2;
-  --color-neutral-100: #e4e8e5;
-  --color-neutral-200: #d0d6d2;
-  --color-neutral-300: #bac3be;
-  --color-neutral-400: #a3aea8;
-  --color-neutral-500: #8c9792;
-  --color-neutral-600: #5a645f;
-  --color-neutral-700: #33403a;
-  --color-neutral-800: #242a27;
-  --color-neutral-900: #121514;
-  --color-neutral-950: #0b0d0c;
+  --color-neutral-50: #fafafa;
+  --color-neutral-100: #e5e5e5;
+  --color-neutral-200: #d4d4d4;
+  --color-neutral-300: #a3a3a3;
+  --color-neutral-400: #909090;
+  --color-neutral-500: #737373;
+  --color-neutral-600: #525252;
+  --color-neutral-700: #3f3f3f;
+  --color-neutral-800: #2e2e2e;
+  --color-neutral-900: #1c1c1c;
+  --color-neutral-950: #121212;
 
-  --color-zinc-800: #242a27;
-  --color-zinc-900: #121514;
+  --color-zinc-800: #2e2e2e;
+  --color-zinc-900: #1c1c1c;
 
-  /* sky / blue — re-pointed at the olive accent: pages that say `sky`
-     (links, selected, info) get the single accent hue, not a second one. */
-  --color-sky-50: #f0f4ec;
-  --color-sky-100: #dde6d5;
-  --color-sky-200: #c3d2b6;
-  --color-sky-300: #a0b88c;
-  --color-sky-400: #7f9a6b;
-  --color-sky-500: #6b855a;
-  --color-sky-600: #587049;
-  --color-sky-700: #465a3a;
-  --color-sky-800: #34432c;
-  --color-sky-900: #1f281b;
-  --color-sky-950: #151b13;
+  /* sky / blue — the brand green. Pages that say `sky` (links, selected,
+     info) stay on this one hue. */
+  --color-sky-50: #e8faf1;
+  --color-sky-100: #c6f3dc;
+  --color-sky-200: #9ae8c4;
+  --color-sky-300: #6dddab;
+  --color-sky-400: #3ecf8e;
+  --color-sky-500: #24b876;
+  --color-sky-600: #1a9660;
+  --color-sky-700: #15764c;
+  --color-sky-800: #125c3d;
+  --color-sky-900: #0e3f2b;
+  --color-sky-950: #08281c;
 
-  --color-blue-200: #c3d2b6;
-  --color-blue-500: #6b855a;
-  --color-blue-700: #465a3a;
-  --color-blue-900: #1f281b;
+  --color-blue-200: #9ae8c4;
+  --color-blue-500: #24b876;
+  --color-blue-700: #15764c;
+  --color-blue-900: #0e3f2b;
 
   /* emerald / green — muted signal green */
   --color-emerald-50: #eaf3ed;
@@ -193,7 +236,7 @@
   --color-lime-500: #8fa878;
 
   /* ---- Type ------------------------------------------------------- */
-  --font-sans: "Inter Variable", Inter, system-ui, "Segoe UI", sans-serif;
+  --font-sans: "Mabry Pro", system-ui, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", monospace;
 
   /* Small, strict radii: panels 6px, controls 4px, badges and tags 3px.
@@ -234,8 +277,8 @@
 
 @layer base {
   :root {
-    /* Height of the sticky top navigation. */
-    --nav-h: 60px;
+    /* Height of the sticky shell header. */
+    --nav-h: 48px;
 
     /* Height of all sticky chrome. Table headers offset by this rather than by a literal
        46px, so nothing pinned underneath can drift out from under the bar. */
@@ -250,11 +293,11 @@
     overscroll-behavior-y: none;
     /* Kit icons in public/kits are black glyphs; the panel is dark, so they are inverted to white. */
     --kit-icon-filter: invert(1);
+    @apply font-sans;
   }
 
   body {
     @apply bg-bg text-ink font-sans text-sm leading-[1.45] antialiased;
-    font-feature-settings: "cv11", "ss01";
   }
 
   /* Identifiers, addresses, timestamps and log lines read as data. */
@@ -328,15 +371,18 @@
     background: var(--color-ink-4);
     background-clip: content-box;
   }
+  * {
+    @apply border-border outline-ring/50;
+  }
 }
 
-/* Phones: the bar is 56px there (see TopNav), so the pinned chrome offsets
+/* Phones: the header is 48px, so the pinned chrome offsets
    follow it; the page never scrolls sideways — a table wider than the screen
    scrolls inside itself instead. `clip` (not `hidden`) keeps sticky headers
    working because it does not create a scroll container. */
 @media (max-width: 639px) {
   :root {
-    --nav-h: 56px;
+    --nav-h: 48px;
   }
 
   body {
@@ -425,8 +471,8 @@ body.permach-shake {
 /* Faint coordinate grid at 3–4% opacity for a single zone (page header). */
 .coord-grid {
   background-image:
-    linear-gradient(to right, rgb(228 232 229 / 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(228 232 229 / 0.035) 1px, transparent 1px);
+    linear-gradient(to right, rgb(244 244 245 / 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(244 244 245 / 0.04) 1px, transparent 1px);
   background-size: 24px 24px;
 }
 
@@ -503,4 +549,150 @@ dialog[data-position="end"][open] {
 
 dialog[open]::backdrop {
   animation: backdrop-fade 160ms ease-out;
+}
+/*
+ ---break---
+ */
+@theme inline {
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+}
+/*
+ ---break---
+ */
+:root,
+.dark {
+  --background: #121212;
+  --foreground: #fafafa;
+  --card: #1c1c1c;
+  --card-foreground: #fafafa;
+  --popover: #242424;
+  --popover-foreground: #fafafa;
+  --primary: #3ecf8e;
+  --primary-foreground: #121212;
+  --secondary: #242424;
+  --secondary-foreground: #fafafa;
+  --muted: #242424;
+  --muted-foreground: #a3a3a3;
+  --accent: #2e2e2e;
+  --accent-foreground: #fafafa;
+  --destructive: #e06a64;
+  --border: #2e2e2e;
+  --input: #3f3f3f;
+  --ring: #3ecf8e;
+  --chart-1: #3ecf8e;
+  --chart-2: #6fbf8a;
+  --chart-3: #e0b15c;
+  --chart-4: #a3a3a3;
+  --chart-5: #e06a64;
+  --radius: 0.375rem;
+  --sidebar: #171717;
+  --sidebar-foreground: #fafafa;
+  --sidebar-primary: #3ecf8e;
+  --sidebar-primary-foreground: #121212;
+  --sidebar-accent: #242424;
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-border: #2e2e2e;
+  --sidebar-ring: #3ecf8e;
+}
+
+/*
+ * Day palette. The night values above stay on `<html class="dark">` (the
+ * default). Dropping that class — the theme control in the shell header —
+ * repoints the same roles: light surfaces, dark text, the brand green darkened
+ * so links still clear the page. Stock `neutral` steps flip with them, so a
+ * page that says `bg-neutral-950` becomes the light page without a class edit.
+ * Kit glyphs are black, so the dark-mode invert comes off.
+ */
+html:not(.dark) {
+  color-scheme: light;
+  --kit-icon-filter: none;
+
+  --color-bg: #f4f4f5;
+  --color-surface: #ffffff;
+  --color-raised: #e8e8ec;
+  --color-line: #d0d0d6;
+  --color-line-2: #b4b4bc;
+  --color-ink: #18181b;
+  --color-ink-2: #3f3f46;
+  --color-ink-3: #52525b;
+  --color-ink-4: #5c5c66;
+  --color-accent: #0f6e45;
+  --color-accent-dim: rgb(15 110 69 / 0.12);
+  --color-good: #1f7a45;
+  --color-warn: #8a5a10;
+  --color-crit: #e06a64;
+  --color-accent-ink: #0a5c38;
+  --color-good-ink: #166534;
+  --color-warn-ink: #7a4e0c;
+  --color-crit-ink: #9f1d14;
+
+  --color-neutral-50: #18181b;
+  --color-neutral-100: #27272a;
+  --color-neutral-200: #3f3f46;
+  --color-neutral-300: #52525b;
+  --color-neutral-400: #5c5c66;
+  --color-neutral-500: #71717a;
+  --color-neutral-600: #a1a1aa;
+  --color-neutral-700: #d4d4d8;
+  --color-neutral-800: #e4e4e7;
+  --color-neutral-900: #ffffff;
+  --color-neutral-950: #f4f4f5;
+  --color-zinc-800: #e4e4e7;
+  --color-zinc-900: #ffffff;
+
+  --background: #f4f4f5;
+  --foreground: #18181b;
+  --card: #ffffff;
+  --card-foreground: #18181b;
+  --popover: #ffffff;
+  --popover-foreground: #18181b;
+  --primary: #3ecf8e;
+  --primary-foreground: #121212;
+  --secondary: #e8e8ec;
+  --secondary-foreground: #18181b;
+  --muted: #e8e8ec;
+  --muted-foreground: #52525b;
+  --accent: #e4e4e8;
+  --accent-foreground: #18181b;
+  --destructive: #c2453d;
+  --border: #d0d0d6;
+  --input: #b4b4bc;
+  --ring: #0f6e45;
+  --sidebar: #f7f7f8;
+  --sidebar-foreground: #18181b;
+  --sidebar-primary: #0f6e45;
+  --sidebar-primary-foreground: #f4f4f5;
+  --sidebar-accent: #e8e8ec;
+  --sidebar-accent-foreground: #18181b;
+  --sidebar-border: #d0d0d6;
+  --sidebar-ring: #0f6e45;
 }

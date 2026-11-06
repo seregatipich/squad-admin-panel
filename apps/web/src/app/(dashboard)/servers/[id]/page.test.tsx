@@ -164,7 +164,7 @@ describe('ServerDetailPage', () => {
     expect(screen.queryByText(/до live/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Steam/)).not.toBeInTheDocument();
     expect(screen.queryByText(/обновлено/)).not.toBeInTheDocument();
-    for (const name of ['Старт', 'Стоп', 'Рестарт', 'Обновить игру', /Опасная зона/]) {
+    for (const name of ['Старт', 'Стоп', 'Рестарт', 'Обновить Squad', /Опасная зона/]) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
   });
@@ -309,7 +309,7 @@ describe('ServerDetailPage — внешний сервер', () => {
     expect(screen.queryByRole('button', { name: 'Старт' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Стоп' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Рестарт' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Обновить игру' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Обновить Squad' })).not.toBeInTheDocument();
     expect(screen.queryByText('CPU')).not.toBeInTheDocument();
     expect(screen.queryByText('Порт маяка')).not.toBeInTheDocument();
     expect(wsCtor).not.toHaveBeenCalled();

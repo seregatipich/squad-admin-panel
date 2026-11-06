@@ -93,7 +93,7 @@ const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const ONLINE_COLOR = '#5fa377';
 const BOOST_COLOR = '#c99a3e';
 const PEAK_COLOR = '#c99a3e';
-const PRIMETIME_BAR_COLOR = '#7f9a6b';
+const PRIMETIME_BAR_COLOR = '#3ecf8e';
 const DAY_MS = 86_400_000;
 
 function todayUtcDay(): string {

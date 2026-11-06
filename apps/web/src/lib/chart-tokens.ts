@@ -7,17 +7,17 @@
  */
 
 /** Оси, сетка и подписи — нейтральный слой под данными. */
-export const CHART_AXIS = '#8c9792';
-export const CHART_GRID = '#242a27';
-export const CHART_FRAME = '#33403a';
-export const CHART_SURFACE = '#121514';
-export const CHART_BORDER = '#242a27';
+export const CHART_AXIS = '#737373';
+export const CHART_GRID = '#2e2e2e';
+export const CHART_FRAME = '#3f3f3f';
+export const CHART_SURFACE = '#1c1c1c';
+export const CHART_BORDER = '#2e2e2e';
 
 /**
  * Подсветка выбранного столбца: цвет текста (`ink`) с почти нулевой
  * непрозрачностью — лёгкая вуаль поверх фона, не спорящая с данными.
  */
-export const CHART_HOVER = '#ecefec';
+export const CHART_HOVER = '#fafafa';
 export const CHART_HOVER_OPACITY = 0.04;
 
 /**
@@ -27,12 +27,12 @@ export const CHART_HOVER_OPACITY = 0.04;
  * «всё хорошо», она значит «это CPU». Оценку даёт порог на шкале, а не оттенок.
  */
 export const CHART_SERIES = {
-  cpu: '#6fb182',
-  ram: '#8fae78',
+  cpu: '#6fbf8a',
+  ram: '#3ecf8e',
   disk: '#8a86a6',
   memory: '#8a86a6',
-  rx: '#8fae78',
-  tx: '#d4a94c',
+  rx: '#3ecf8e',
+  tx: '#e0b15c',
 } as const;
 
 /** Заливка области под линией: данные читаются, фон не спорит с сеткой. */
