@@ -598,6 +598,31 @@ describe('state.ts CLI', () => {
     assert.equal(formatted.stdout, written);
   });
 
+  it('keeps writing a state file larger than Biome’s default 1 MiB size limit', () => {
+    const file = scratchTasksFile();
+    const state = readJson<StateFile>(file);
+    state.tasks[0]?.notes.push('x'.repeat(1_200_000));
+    writeFileSync(file, JSON.stringify(state, null, 2));
+    const result = runCli(['start', 'H01.1', '--file', file]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      readJson<StateFile>(file).tasks.find((entry) => entry.id === 'H01.1')?.status,
+      'in_progress',
+    );
+  });
+
+  it('refuses to write when Biome skips the state for its size, and leaves the file unchanged', () => {
+    const file = scratchTasksFile();
+    const state = readJson<StateFile>(file);
+    state.tasks[0]?.notes.push('x'.repeat(9_000_000));
+    writeFileSync(file, JSON.stringify(state, null, 2));
+    const before = readFileSync(file, 'utf8');
+    const result = runCli(['start', 'H01.1', '--file', file]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /biome format returned nothing/);
+    assert.equal(readFileSync(file, 'utf8'), before);
+  });
+
   it('exits 2 with a message on an illegal transition and leaves the file unchanged', () => {
     const file = scratchTasksFile();
     const before = readFileSync(file, 'utf8');

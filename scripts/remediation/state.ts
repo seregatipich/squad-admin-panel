@@ -269,16 +269,22 @@ function loadState(file: string): StateFile {
  * Formats the state with the repository's Biome, so a committed `tasks.json` passes the Biome
  * pre-commit check (Biome collapses short arrays that `JSON.stringify` expands).
  *
- * @throws Error when Biome is missing (run `pnpm install`) or rejects the document.
+ * @throws Error when Biome is missing (run `pnpm install`), rejects the document, or skips it: above
+ * `files.maxSize` in `biome.json` it prints nothing and still exits 0.
  */
 function formatState(state: StateFile): string {
   const result = spawnSync(BIOME, ['format', '--stdin-file-path', 'tasks.json'], {
     cwd: REPOSITORY_ROOT,
     input: JSON.stringify(state, null, 2),
     encoding: 'utf8',
+    // The default 1 MiB stdout buffer is smaller than the state file grows to.
+    maxBuffer: 64 * 1024 * 1024,
   });
   if (result.status !== 0) {
     throw new Error(`biome format failed: ${result.error?.message ?? result.stderr}`);
+  }
+  if (result.stdout === '') {
+    throw new Error(`biome format returned nothing (above files.maxSize?): ${result.stderr}`);
   }
   return result.stdout;
 }
