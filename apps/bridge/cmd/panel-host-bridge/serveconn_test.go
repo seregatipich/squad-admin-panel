@@ -95,7 +95,7 @@ func TestServeConn_ClientDisconnectCancelsStreamingRPC(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		serveConn(context.Background(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)), server, disp)
+		serveConn(context.Background(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)), server, disp, handlers.RoleAPI)
 	}()
 
 	params, _ := json.Marshal(map[string]any{"name": "squad-019dbaa5-1234-7abc-8def-0123456789ab", "tail": 10})
@@ -139,7 +139,7 @@ func TestServeConn_PeerResolutionFailureDoesNotPanic(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		serveConn(context.Background(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)), server, disp)
+		serveConn(context.Background(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)), server, disp, handlers.RoleAPI)
 	}()
 	select {
 	case <-done:
@@ -164,7 +164,7 @@ func TestServeConn_LogsDestructiveRPCWithPeerIdentity(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		serveConn(context.Background(), nil, slog.New(slog.NewJSONHandler(&logs, nil)), server, disp)
+		serveConn(context.Background(), nil, slog.New(slog.NewJSONHandler(&logs, nil)), server, disp, handlers.RoleAPI)
 	}()
 
 	name := "squad-019dbaa5-1234-7abc-8def-0123456789ab"
@@ -201,7 +201,7 @@ func TestServeConn_LogsDestructiveRPCWithPeerIdentity(t *testing.T) {
 		t.Fatalf("want a start and a done rpc record for container_rm only, got %v", rpcRecords)
 	}
 	for _, rec := range rpcRecords {
-		if rec["method"] != "container_rm" || rec["target"] != name || rec["peer_user"] != current.Username ||
+		if rec["method"] != "container_rm" || rec["target"] != name || rec["role"] != "api" || rec["peer_user"] != current.Username ||
 			rec["peer_uid"] != float64(os.Getuid()) || rec["peer_pid"] != float64(os.Getpid()) {
 			t.Errorf("unexpected record: %v", rec)
 		}
