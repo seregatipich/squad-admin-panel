@@ -36,6 +36,7 @@ apps/web/public/monaco/
 # Playwright artifacts
 apps/web/playwright-report/
 apps/web/test-results/
+apps/web/.playwright-dev-session/
 
 # Git worktrees
 .worktrees/
@@ -43,6 +44,8 @@ apps/web/test-results/
 # Runtime state (postgres/redis/caddy/depot/backups/servers) — created by
 # install-host-bridge.sh + docker-compose bind-mounts, never source.
 /data/
+# Legacy local bind mounts from pre-infrastructure/docker layouts (never commit).
+/docker/
 
 # Stryker mutation testing
 .stryker-tmp/
@@ -77,6 +80,8 @@ apps/web/CLAUDE.md
 
 # Python bytecode (scripts/client-assets runs under python3).
 __pycache__/
+# C# build output from a local SquadExtract run.
+scripts/client-assets/SquadExtract/obj/
 
 # Tool state that lands in the checkout when XDG_STATE_HOME points here (gh device-id).
 /.local/
