@@ -135,7 +135,7 @@ func startServeConn(t *testing.T, ctx context.Context, drain <-chan struct{}, fa
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		serveConn(ctx, drain, discardLog(), server, disp)
+		serveConn(ctx, drain, discardLog(), server, disp, handlers.RoleAPI)
 	}()
 	return servedConn{client: client, done: done}
 }
@@ -368,7 +368,7 @@ func TestServe_ReturnsAfterGraceWhenHandlerIgnoresCancellation(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		serve(listener, discardLog(), disp, drain, hardCtx, 200*time.Millisecond)
+		serve([]roleListener{{Listener: listener, role: handlers.RoleAPI}}, discardLog(), disp, drain, hardCtx, 200*time.Millisecond)
 	}()
 
 	client, err := net.Dial("unix", path)
@@ -407,7 +407,7 @@ func TestServe_ReturnsPromptlyWhenConnectionsFinish(t *testing.T) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		serve(listener, discardLog(), disp, drain, hardCtx, time.Hour)
+		serve([]roleListener{{Listener: listener, role: handlers.RoleAPI}}, discardLog(), disp, drain, hardCtx, time.Hour)
 	}()
 	client, err := net.Dial("unix", path)
 	if err != nil {

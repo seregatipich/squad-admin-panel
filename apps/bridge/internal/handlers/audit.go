@@ -82,10 +82,11 @@ const maxAuditTargetRunes = 200
 // and phase "done" with the outcome ("ok" or the RPC error code) and the
 // duration. Read-only and unknown methods are not logged.
 //
-// The records carry the peer identity resolved from SO_PEERCRED, the method,
-// the request id and a target built by auditTarget. They never carry file
-// content, environment values, comments or any other request payload.
-func Audited(log *slog.Logger, peer *auth.Peer, req *rpc.Request, handle func() rpc.Response) rpc.Response {
+// The records carry the peer identity resolved from SO_PEERCRED, the role of
+// the socket the call arrived on, the method, the request id and a target
+// built by auditTarget. They never carry file content, environment values,
+// comments or any other request payload.
+func Audited(log *slog.Logger, peer *auth.Peer, role Role, req *rpc.Request, handle func() rpc.Response) rpc.Response {
 	class, known := ClassOf(req.Method)
 	if !known || class == ClassReadOnly {
 		return handle()
@@ -94,6 +95,7 @@ func Audited(log *slog.Logger, peer *auth.Peer, req *rpc.Request, handle func() 
 		"request_id", req.ID,
 		"method", req.Method,
 		"class", string(class),
+		"role", string(role),
 		"peer_uid", peer.UID,
 		"peer_pid", peer.PID,
 		"peer_user", peer.User,

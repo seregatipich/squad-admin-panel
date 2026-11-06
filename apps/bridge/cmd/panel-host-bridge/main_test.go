@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/handlers"
 	"github.com/seregatipich/squad-admin-panel/apps/bridge/internal/rpc"
 )
 
@@ -62,13 +63,20 @@ func TestWatchdogExitsOnCancel(t *testing.T) {
 func TestPickListenerFallback(t *testing.T) {
 	sock := t.TempDir() + "/test-bridge.sock"
 	t.Setenv("PANEL_BRIDGE_SOCK", sock)
-	l, err := pickListener()
+	listeners, err := pickListeners()
 	if err != nil {
-		t.Fatalf("pickListener: %v", err)
+		t.Fatalf("pickListeners: %v", err)
 	}
+	if len(listeners) != 1 {
+		t.Fatalf("want the one fallback listener, got %d", len(listeners))
+	}
+	l := listeners[0]
 	defer l.Close()
 	if l.Addr().String() != sock {
 		t.Fatalf("addr=%q want %q", l.Addr().String(), sock)
+	}
+	if l.role != handlers.RoleAPI {
+		t.Fatalf("fallback role=%q want %q", l.role, handlers.RoleAPI)
 	}
 }
 
@@ -99,9 +107,9 @@ func TestPickListenerFallback_RefusesToStealLiveSocket(t *testing.T) {
 	defer live.Close()
 	t.Setenv("PANEL_BRIDGE_SOCK", sock)
 
-	if l, err := pickListener(); err == nil {
-		_ = l.Close()
-		t.Fatal("pickListener must refuse a socket path another listener is serving")
+	if listeners, err := pickListeners(); err == nil {
+		_ = listeners[0].Close()
+		t.Fatal("pickListeners must refuse a socket path another listener is serving")
 	}
 	conn, err := net.Dial("unix", sock)
 	if err != nil {
@@ -120,11 +128,11 @@ func TestPickListenerFallback_ReplacesStaleSocketFile(t *testing.T) {
 	_ = stale.Close()
 	t.Setenv("PANEL_BRIDGE_SOCK", sock)
 
-	l, err := pickListener()
+	listeners, err := pickListeners()
 	if err != nil {
-		t.Fatalf("pickListener over a stale socket file: %v", err)
+		t.Fatalf("pickListeners over a stale socket file: %v", err)
 	}
-	_ = l.Close()
+	_ = listeners[0].Close()
 }
 
 // The fallback socket must never be reachable by other users, not even in
@@ -135,11 +143,11 @@ func TestPickListenerFallback_CreatesSocketWithoutOtherAccess(t *testing.T) {
 	prev := syscall.Umask(0)
 	defer syscall.Umask(prev)
 
-	l, err := pickListener()
+	listeners, err := pickListeners()
 	if err != nil {
-		t.Fatalf("pickListener: %v", err)
+		t.Fatalf("pickListeners: %v", err)
 	}
-	defer l.Close()
+	defer listeners[0].Close()
 	st, err := os.Stat(sock)
 	if err != nil {
 		t.Fatalf("stat: %v", err)

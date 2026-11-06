@@ -22,6 +22,7 @@ install: build
 	install -m 0755 $(BIN) /usr/local/bin/panel-host-bridge
 	install -m 0644 deploy/panel-host-bridge.service /etc/systemd/system/panel-host-bridge.service
 	install -m 0644 deploy/panel-host-bridge.socket  /etc/systemd/system/panel-host-bridge.socket
+	install -m 0644 deploy/panel-host-bridge@.socket /etc/systemd/system/panel-host-bridge@.socket
 	systemctl daemon-reload
 
 clean:
