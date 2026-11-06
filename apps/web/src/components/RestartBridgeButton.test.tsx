@@ -127,8 +127,10 @@ describe('RestartBridgeButton', () => {
         ).toBeInTheDocument(),
       { timeout: 5000 },
     );
-    act(() => {
-      vi.advanceTimersByTime(8_000);
+    // The reset timer is created in a passive effect that may run after the text is committed:
+    // the async advance yields so that effect runs before the clock moves.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8_000);
     });
     expect(
       screen.queryByText('Агент перезапускается. Ожидание подключения…'),
