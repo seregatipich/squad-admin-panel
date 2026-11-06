@@ -2,7 +2,6 @@ import { redirect } from 'next/navigation';
 import { CommandPalette } from '@/components/CommandPalette';
 import { ConnectionBanner } from '@/components/connection-banner';
 import { ForcedLogout } from '@/components/ForcedLogout';
-import { ServerBar } from '@/components/ServerBar';
 import { MAIN_CONTENT_ID, SkipToContent } from '@/components/SkipToContent';
 import { TopNav } from '@/components/TopNav';
 import { ToastRegion } from '@/components/ui/ToastRegion';
@@ -47,7 +46,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <ConnectionBanner />
       </ToastRegion>
       <TopNav permissions={me.permissions} displayName={me.canonical_name} groups={NAV_GROUPS} />
-      <ServerBar />
       <CommandPalette permissions={me.permissions} />
       <main
         id={MAIN_CONTENT_ID}
