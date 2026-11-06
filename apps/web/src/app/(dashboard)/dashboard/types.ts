@@ -79,10 +79,21 @@ export interface AuditRow {
   id: string;
   created_at: string;
   actor_kind: string;
+  /**
+   * Ник игрока из `players.canonical_name`, когда действие сделал пользователь.
+   * У автоматики (`actor_kind: system`) здесь `null`: имя подсистемы лежит в `actor_system_label`.
+   */
+  actor_name?: string | null;
+  actor_player_id?: string | null;
+  actor_token_id?: string | null;
+  actor_system_label?: string | null;
+  /** Дополнительные факты записи. Журнал читает только короткие строковые поля. */
+  context?: Record<string, unknown> | null;
   action_type: string;
   target_type: string | null;
   target_id: string | null;
   status_code: number | null;
+  duration_ms?: number | null;
 }
 
 export interface ReadyCheck {
