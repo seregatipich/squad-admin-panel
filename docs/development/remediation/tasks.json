@@ -874,12 +874,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
       "sessions": 0,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "9a041b43c506345c299d3cad9697ef7a488628a4",
+        "ci_run": "42235598684",
         "verify": null,
         "review": null,
         "commands": [],
@@ -887,7 +887,8 @@
       },
       "notes": [
         "plan reason: section 7.1 discovery protocol",
-        "plan reason: fixes discovery D-001, D-003 (section 7.1)"
+        "plan reason: fixes discovery D-001, D-003 (section 7.1)",
+        "rolled up from: H09.1, H09.2, H09.3, H09.4, H09.5, H09.6, H09.7, H09.8, H09.9, H09.10, H09.11, H09.12"
       ]
     },
     {
@@ -2769,12 +2770,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 1,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "9a041b43c506345c299d3cad9697ef7a488628a4",
+        "ci_run": "42235598684",
         "verify": {
           "taskId": "H09.12",
           "base": "9e97143dd832879ed0eb5d21e178ad1789fd3c3a",
@@ -7890,12 +7891,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
       "sessions": 0,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "434ab40eecaa36a973ea75c4c933092dd08425d4",
+        "ci_run": "42235598684",
         "verify": null,
         "review": null,
         "commands": [],
@@ -7905,7 +7906,8 @@
         "plan reason: push 2 of Decision 1 removals; depends on T01–T03 promoted and one later stage (C) deployed",
         "T02.5 review: alert-rules.ts comment \"(mirrors the live-bus frame gating)\" is stale; apps/api/test/session-forced-logout.test.ts role-alert half of the token-narrowing case is vacuous (canAssignRoles no longer gates live alerts) — rewrite it when the role_expiring filter goes",
         "T03.3: remove the accepted-and-ignored chat_commands_enabled / rules_text keys from the server-settings PUT schema; T03.6: remove the optional report_id from moderationActionPayload; T03.6: narrow packages/db DISCORD_EVENT_TYPES (drop player_report) with its CHECK after deleting stored player_report webhook/template rows",
-        "T03.9: remove the schema-ddl-parity allowlist entry for moderation_actions.moderation_actions_report_idx when the column and index are dropped"
+        "T03.9: remove the schema-ddl-parity allowlist entry for moderation_actions.moderation_actions_report_idx when the column and index are dropped",
+        "rolled up from: T05.0, T05.1, T05.2"
       ]
     },
     {
@@ -8142,12 +8144,12 @@
         "files": 10
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 3,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "aa455355f",
+        "ci_run": "42235598684",
         "verify": {
           "taskId": "T05.1",
           "base": "05e4b2719762465c7641deac3dd59b25aaf56385",
@@ -8387,12 +8389,12 @@
         "files": 12
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 2,
       "sessions": 2,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "434ab40eecaa36a973ea75c4c933092dd08425d4",
+        "ci_run": "42235598684",
         "verify": {
           "taskId": "T05.2",
           "base": "9e97143dd832879ed0eb5d21e178ad1789fd3c3a",
@@ -10041,12 +10043,12 @@
         "files": 3
       },
       "sources": ["A-WRK-3"],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
       "sessions": 0,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "95a57f2c4368111de0c737d4e7b2c07e6b69b174",
+        "ci_run": "42235598684",
         "verify": null,
         "review": null,
         "commands": [],
@@ -10055,7 +10057,8 @@
       "notes": [
         "bridge deploy by hand; P3a: no production action",
         "the stand bridge binary (/usr/local/bin/panel-host-bridge, built 2026-10-26) and the stand checkout /home/seregatipich/apps/squad-admin-panel (git c048ddcd) are not refreshed by the deploy; a bridge change needs a manual install from an up-to-date checkout (backup the binary and drop-ins first)",
-        "T07.1 review 2026-10-29: the live log view (apps/api/src/routes/server-logs.ts:116) forwards the Docker-timestamped line as message and stamps every line with the receive time; strip the prefix there and use the Docker timestamp as ts in the cursor subtask"
+        "T07.1 review 2026-10-29: the live log view (apps/api/src/routes/server-logs.ts:116) forwards the Docker-timestamped line as message and stamps every line with the receive time; strip the prefix there and use the Docker timestamp as ts in the cursor subtask",
+        "rolled up from: T07.1, T07.2, T07.7, T07.3, T07.4, T07.5, T07.6"
       ]
     },
     {
@@ -11387,12 +11390,12 @@
         "files": 6
       },
       "sources": ["A-WRK-3"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 1,
       "sessions": 2,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "95a57f2c4368111de0c737d4e7b2c07e6b69b174",
+        "ci_run": "42235598684",
         "verify": {
           "taskId": "T07.6",
           "base": "9e97143dd832879ed0eb5d21e178ad1789fd3c3a",
@@ -11663,19 +11666,20 @@
         "files": 3
       },
       "sources": ["A-BR-2"],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
       "sessions": 0,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "403c745f4",
+        "ci_run": "42235598684",
         "verify": null,
         "review": null,
         "commands": [],
         "outputs": []
       },
       "notes": [
-        "the stand bridge binary (/usr/local/bin/panel-host-bridge, built 2026-10-26) and the stand checkout /home/seregatipich/apps/squad-admin-panel (git c048ddcd) are not refreshed by the deploy; a bridge change needs a manual install from an up-to-date checkout (backup the binary and drop-ins first)"
+        "the stand bridge binary (/usr/local/bin/panel-host-bridge, built 2026-10-26) and the stand checkout /home/seregatipich/apps/squad-admin-panel (git c048ddcd) are not refreshed by the deploy; a bridge change needs a manual install from an up-to-date checkout (backup the binary and drop-ins first)",
+        "rolled up from: T08.1, T08.2, T08.3, T08.4"
       ]
     },
     {
@@ -12174,12 +12178,12 @@
         "files": 3
       },
       "sources": ["A-BR-2"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "403c745f4",
+        "ci_run": "42235598684",
         "verify": {
           "taskId": "T08.4",
           "base": "eb6bba59160d5d3d7c670271f0d773e7935116d7",
@@ -12382,12 +12386,12 @@
         "files": 12
       },
       "sources": ["A-BR-1", "A-BR-9"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 2,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "e6489c334de72fe254a7f9decfd1c1749c40c1d0",
+        "ci_run": "42235598684",
         "verify": {
           "taskId": "T09.1",
           "base": "9e97143dd832879ed0eb5d21e178ad1789fd3c3a",
@@ -12645,27 +12649,148 @@
         "model": "orchestrator",
         "effort": "high"
       },
-      "allowed_paths": ["infrastructure/docker/**", "scripts/*.test.ts", "docs/**"],
-      "protected_exceptions": [],
+      "allowed_paths": ["infrastructure/docker/**", "scripts/infra.test.ts", "docs/**"],
+      "protected_exceptions": ["scripts/infra.test.ts"],
       "diff_budget": {
         "lines": 80,
-        "files": 4
+        "files": 5
       },
       "sources": ["A-BR-1", "A-BR-9"],
-      "status": "todo",
+      "status": "in_review",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
-        "review": null,
+        "verify": {
+          "taskId": "T09.2",
+          "base": "d108f1fa408e05df37928ccb9e06c860944d3ac8",
+          "head": "7dddaa009f460d95a4167204a29fd0f291a315aa",
+          "passed": true,
+          "durationMs": 6831,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": ["infrastructure/docker/**", "scripts/infra.test.ts", "docs/**"],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": ["scripts/infra.test.ts"],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 80,
+                  "files": 5
+                },
+                "lines": 10,
+                "moved": 1,
+                "productionFiles": ["infrastructure/docker/compose.base.yml"],
+                "excluded": {
+                  "docs/architecture/security.md": "documentation or migration",
+                  "docs/components/bridge/README.md": "documentation or migration",
+                  "scripts/infra.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm run typecheck:scripts\npnpm exec biome check --no-errors-on-unmatched scripts/infra.test.ts",
+              "output": "$ pnpm run typecheck:scripts\n[exit 0]\n\n> squad-admin-panel@0.1.0-p0 typecheck:scripts /home/seregatipich/wt/T09.2\n> tsc -p scripts/tsconfig.json\n\n\n$ pnpm exec biome check --no-errors-on-unmatched scripts/infra.test.ts\n[exit 0]\nChecked 1 file in 49ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no measured source file or package.json changed"
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no production source file under src/ or apps/bridge changed"
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts d108f1fa408e05df37928ccb9e06c860944d3ac8..7dddaa009f460d95a4167204a29fd0f291a315aa",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts d108f1fa408e05df37928ccb9e06c860944d3ac8..7dddaa009f460d95a4167204a29fd0f291a315aa\n[exit 0]\n\u001b[90m3:14PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m1 commits scanned.\u001b[0m\n\u001b[90m3:14PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~4594 bytes (4.59 KB) in 225ms\u001b[0m\n\u001b[90m3:14PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
       "notes": [
         "plan reason: second half of T09; lands after the T09.1 bridge is installed on the stand",
-        "budget: 80 lines / 4 files: one long-form bind mount per bridge client in compose and its contract test"
+        "budget: 80 lines / 4 files: one long-form bind mount per bridge client in compose and its contract test",
+        "budget: 80 lines / 5 files: compose.base.yml (four role mounts), the infra contract test, three docs"
       ]
     },
     {
@@ -13297,12 +13422,12 @@
         "files": 3
       },
       "sources": ["#316"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "dfa9677e29431582e9d34b801bbb14907c38fe2b",
+        "ci_run": "42235598684",
         "verify": {
           "taskId": "T14.5",
           "base": "9e97143dd832879ed0eb5d21e178ad1789fd3c3a",
@@ -16894,12 +17019,12 @@
         "files": 3
       },
       "sources": ["#310"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "f21dfc8a205bfbf94846c838eaa0467ae6921e14",
+        "ci_run": "42235598684",
         "verify": {
           "taskId": "Y5.6",
           "base": "9e97143dd832879ed0eb5d21e178ad1789fd3c3a",
@@ -17053,12 +17178,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "95ad0aeb08358eeae78475baf431e7a603292dde",
+        "ci_run": "42235598684",
         "verify": {
           "taskId": "Y5.7",
           "base": "9e97143dd832879ed0eb5d21e178ad1789fd3c3a",
@@ -17217,12 +17342,12 @@
         "files": 3
       },
       "sources": [],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "7df042d025c5f325c01ef335dca9997f1253a8d7",
+        "ci_run": "42235598684",
         "verify": {
           "taskId": "Y5.8",
           "base": "a5d5a2eade6748aa6e10eab2dc58f2ba2e7261e4",
