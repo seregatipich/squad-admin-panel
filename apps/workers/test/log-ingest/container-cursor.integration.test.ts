@@ -145,6 +145,9 @@ const T1 = '2026-10-29T10:00:01.100000000Z';
 const T2 = '2026-10-29T10:00:02.200000000Z';
 const T3 = '2026-10-29T10:00:03.300000000Z';
 const T4 = '2026-10-29T10:00:04.400000000Z';
+/** What a resumed dial asks for: ten minutes of parser context before the cursor. */
+const T2_CONTEXT = '2026-10-29T09:50:02.200000000Z';
+const T3_CONTEXT = '2026-10-29T09:50:03.300000000Z';
 
 describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redis', () => {
   const db = createDatabaseClient(process.env.DATABASE_URL as string);
@@ -278,7 +281,7 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
     await startSession();
     const resumed = await nextFollow(serverId, 0);
 
-    expect(resumed.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T3 });
+    expect(resumed.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T3_CONTEXT });
     const [stored] = await db
       .select()
       .from(containerLogCursors)
@@ -350,7 +353,7 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
     const resumed = await nextFollow(serverId, 0);
     await stopSession?.();
 
-    expect(resumed.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T3 });
+    expect(resumed.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T3_CONTEXT });
   }, 90_000);
 
   it.each([
@@ -370,7 +373,7 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
       await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(4), { timeout: 20_000 });
       await stopSession?.();
 
-      expect(resumed.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T3 });
+      expect(resumed.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T3_CONTEXT });
       const [stored] = await db
         .select()
         .from(containerLogCursors)
@@ -392,7 +395,7 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
     const resumed = await nextFollow(serverId, 0);
     await stopSession?.();
 
-    expect(resumed.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T3 });
+    expect(resumed.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T3_CONTEXT });
   }, 90_000);
 
   it('ignores the cursor of a recreated container: first-dial tail, no gap, cursor replaced', async () => {
@@ -432,7 +435,7 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
       await vi.waitFor(async () => expect(await eventCount(serverId)).toBe(4), { timeout: 20_000 });
       await stopSession?.();
 
-      expect(refused.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T3 });
+      expect(refused.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T3_CONTEXT });
       expect(redial.params).toEqual({ name: `squad-${serverId}`, tail: 100 });
       expect(harness.log.warn).toHaveBeenCalledWith(
         expect.objectContaining({ serverId, code }),
@@ -558,7 +561,7 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
       const second = await nextFollow(serverId, 1);
       stopSecond();
 
-      expect(second.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T2 });
+      expect(second.params).toEqual({ name: `squad-${serverId}`, tail: 5000, since: T2_CONTEXT });
     } finally {
       await db.execute(sql.raw(`DROP TRIGGER IF EXISTS ${guard} ON container_log_cursors`));
       await db.execute(sql.raw(`DROP FUNCTION IF EXISTS ${guard}()`));
@@ -606,7 +609,7 @@ describeIfDbAndRedis('log-ingest container tail cursor against Postgres and Redi
     harness.follows.length = 0;
     await startSession();
     const ended = await nextFollow(endedId, 0);
-    expect(ended.params.since).toBe(T3);
+    expect(ended.params.since).toBe(T3_CONTEXT);
     ended.end();
     await vi.waitFor(
       () =>

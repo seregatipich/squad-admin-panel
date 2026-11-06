@@ -50,9 +50,11 @@ describe('container tail resume cursor', () => {
     ]);
   });
 
-  it('dials 5000 lines since the cursor', async () => {
+  it('dials 5000 lines since ten minutes before the cursor', async () => {
     const { dials } = await run('', '2026-10-29T10:00:01.1Z');
-    expect(dials).toEqual([{ name: 'squad-since', tail: 5000, since: '2026-10-29T10:00:01.1Z' }]);
+    expect(dials).toEqual([
+      { name: 'squad-since', tail: 5000, since: '2026-10-29T09:50:01.100000000Z' },
+    ]);
   });
 
   it('skips the replayed cursor line without a gap, comparing trimmed fractions as numbers', async () => {
