@@ -1,6 +1,5 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import {
-  chatMessages,
   createDatabaseClient,
   events,
   externalBanSources,
@@ -25,8 +24,8 @@ import { LogFeedMonitor } from '../../src/log-ingest/match/log-lost.js';
  * runner) against real Postgres and Redis and
  * feeds log lines through the `onLine` callback of the tail it attaches, which
  * is the per-server pipeline `index.ts` wires: parser -> `events` row ->
- * Redis stream -> rcon refresh hint -> player identity, plus the chat and
- * match handlers. Only the transports are replaced: the bridge, the container
+ * Redis stream -> rcon refresh hint -> player identity, plus the match
+ * handlers. Only the transports are replaced: the bridge, the container
  * log follow, GeoIP downloads, the heartbeat and the logger.
  */
 interface CapturedTail {
@@ -218,7 +217,6 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
       process.emit('SIGTERM', 'SIGTERM');
       await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(0), { timeout: 15_000 });
     }
-    await db.delete(chatMessages).where(eq(chatMessages.serverId, liveId));
     await db.delete(externalBanSources).where(eq(externalBanSources.id, externalBanSourceId));
     await db.delete(events).where(inArray(events.serverId, allServerIds));
     await db.delete(servers).where(inArray(servers.id, allServerIds));
@@ -311,23 +309,6 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
 
     expect(await eventRows('player.connected')).toHaveLength(1);
     expect(await streamLength()).toBe(1);
-  });
-
-  it('archives a chat message of the connected player and claims its reaction once', async () => {
-    const message = `hello from the wiring test ${randomUUID()}`;
-    feed(
-      `[2026.04.23-11.31.00:000][10]LogSquad: ChatMessage: ${steam} [Online IDs: EOS: ${eos} steam: ${steam}] ${playerName} : ChatAll : ${message}`,
-    );
-
-    const rows = await waitFor(
-      () =>
-        db
-          .select()
-          .from(chatMessages)
-          .where(and(eq(chatMessages.serverId, liveId), eq(chatMessages.message, message))),
-      (found) => found.length === 1,
-    );
-    expect(rows[0]).toMatchObject({ scope: 'all', source: 'log' });
   });
 
   it('assembles a match from the world, state-change and end lines', async () => {
