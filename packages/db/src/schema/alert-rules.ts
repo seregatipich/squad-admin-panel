@@ -3,11 +3,9 @@ import { boolean, check, index, jsonb, pgTable, text, timestamp, uuid } from 'dr
 import { players } from './players.js';
 
 /**
- * The seeded, immutable `role_expiring` system alert rule. The API rejects PUT/DELETE on it with
- * 409 `system_rule_immutable`; T05 deletes it.
+ * Operator-managed alert rules (`/api/v1/alert-rules`). `alert_rules_type_chk` mirrors the types
+ * the API accepts; migration 0183 removed the seeded VIP-expiry system rule and its type.
  */
-export const ROLE_EXPIRY_ALERT_RULE_ID = '00000000-0000-7000-8000-000000000170';
-
 export const alertRules = pgTable(
   'alert_rules',
   {
@@ -24,7 +22,7 @@ export const alertRules = pgTable(
   (table) => [
     check(
       'alert_rules_type_chk',
-      sql`${table.type} IN ('server_crashed','unusual_activity','admin_login_new_ip','custom','role_expiring')`,
+      sql`${table.type} IN ('server_crashed','unusual_activity','admin_login_new_ip','custom')`,
     ),
     index('alert_rules_enabled_idx').on(table.enabled),
   ],

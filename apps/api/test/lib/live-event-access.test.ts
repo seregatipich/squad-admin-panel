@@ -130,12 +130,10 @@ describe('canReceiveLiveEvent', () => {
       expect(canReceiveLiveEvent(event, viewer(['trigger:view']))).toBe(true);
     });
 
-    it('gates role_expiring and subscription_expired alerts by trigger:view like any rule alert', () => {
-      for (const kind of ['role_expiring', 'subscription_expired']) {
-        const event = alert({ event_kind: kind, player_id: OTHER_PLAYER_ID });
-        expect(canReceiveLiveEvent(event, viewer(['trigger:view']))).toBe(true);
-        expect(canReceiveLiveEvent(event, viewer([]))).toBe(false);
-      }
+    it('gates a subscription_expired alert by trigger:view like any rule alert', () => {
+      const event = alert({ event_kind: 'subscription_expired', player_id: OTHER_PLAYER_ID });
+      expect(canReceiveLiveEvent(event, viewer(['trigger:view']))).toBe(true);
+      expect(canReceiveLiveEvent(event, viewer([]))).toBe(false);
     });
   });
 });

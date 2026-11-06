@@ -20,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { mintApiToken } from '../src/lib/api-tokens.js';
 import diagPlugin from '../src/lib/diag.js';
-import { invalidatePermissionCache } from '../src/lib/rbac.js';
+import { invalidatePermissionCache, loadRolePermissions } from '../src/lib/rbac.js';
 import { createSession, revokeAllForPlayer, revokeSession } from '../src/lib/sessions.js';
 import authPlugin, { SESSION_COOKIE } from '../src/plugins/auth.js';
 import liveBusPlugin, { type LiveEvent } from '../src/plugins/live-bus.js';
@@ -503,9 +503,11 @@ describe('server-side close of live sockets on revocation (#12)', () => {
       await waitFor(() => sock.closeCode() === 4001);
     });
 
-    it('keeps an API-token socket’s combat and role-alert filters narrowed to the token across revalidations', async () => {
+    it('keeps an API-token socket’s combat and alert filters narrowed to the token across revalidations', async () => {
       const combatRoleId = await createPanelRole(h.db);
-      await h.db.update(roles).set({ canAssignRoles: true }).where(eq(roles.id, combatRoleId));
+      // The role grants trigger:view, the gate of alert.triggered frames; the token below does not.
+      const rolePermissions = await loadRolePermissions(h.db, combatRoleId);
+      expect(rolePermissions?.permissions.has('trigger:view')).toBe(true);
       const player = await seedAuthedPlayer(h.db, h.redis, testSteamId(12016), combatRoleId);
       invalidatePermissionCache(player.playerId);
       const minted = mintApiToken();
@@ -520,7 +522,7 @@ describe('server-side close of live sockets on revocation (#12)', () => {
       await subscribeTo(sock, ['combat.event']);
       const selectSpy = vi.spyOn(h.db, 'select');
       // Several revalidation ticks: each reloads the owner's role, which does
-      // hold combat_view and can_assign_roles — the token delegates neither.
+      // hold combat_view and trigger:view — the token delegates neither.
       // Every tick queries the database and a tick only starts once the
       // previous one finished, so repeated queries mean completed ticks.
       await vi.waitFor(() => expect(selectSpy.mock.calls.length).toBeGreaterThanOrEqual(6), 5_000);
@@ -530,7 +532,7 @@ describe('server-side close of live sockets on revocation (#12)', () => {
       h.app.liveBus.publish({
         type: 'alert.triggered',
         ts: new Date().toISOString(),
-        data: { event_kind: 'role_expiring', player_id: player.playerId },
+        data: { event_kind: 'admin_login_new_ip', rule_id: uuidv7() },
       } as unknown as LiveEvent);
       h.app.liveBus.publish(broadcastMarker('ws-token-narrowing-marker'));
       await waitFor(() =>
