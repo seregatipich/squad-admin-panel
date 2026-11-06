@@ -234,15 +234,11 @@
 
 @layer base {
   :root {
-    /* Height of the sticky top navigation. The server strip pins to this. */
+    /* Height of the sticky top navigation. */
     --nav-h: 60px;
 
-    /* Height of *all* sticky chrome — the bar, plus the server strip when a
-       page shows one. Table headers offset by this rather than by a literal
-       46px, so nothing pinned underneath can drift out from under the bar.
-       `ServerBar` overwrites it while it is mounted, because the strip wraps
-       onto a second row once there are enough servers and its height is
-       therefore not a constant. */
+    /* Height of all sticky chrome. Table headers offset by this rather than by a literal
+       46px, so nothing pinned underneath can drift out from under the bar. */
     --chrome-h: var(--nav-h);
   }
 

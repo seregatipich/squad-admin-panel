@@ -98,8 +98,6 @@ export const ru = {
   'nav.mainNav': 'Основная навигация',
   'nav.search': 'Поиск по панели',
   'nav.userMenu': 'Меню пользователя',
-  'nav.serverSwitcher': 'Переключатель серверов',
-  'nav.addServer': 'Сервер',
 
   'login.heading': 'Squad Admin Panel',
   'login.error.logoutFailed':
