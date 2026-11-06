@@ -1,6 +1,7 @@
 import type { DatabaseClient } from '@squad/db';
-import { players, roles, servers } from '@squad/db/schema';
-import { sql } from 'drizzle-orm';
+import { combatEvents, players, roles, servers } from '@squad/db/schema';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../packages/db/test/helpers/describe-if.js';
@@ -293,7 +294,7 @@ describeIfDb('combat-events API (COMBAT-3)', () => {
     expect(body.rows[0]?.attacker?.current_name).toBe('FieldMedic');
   });
 
-  it('paginates deep via keyset with correct ordering and no gaps, each page < 500ms', async () => {
+  it('paginates deep via keyset with correct ordering and no gaps', async () => {
     const seen: number[] = [];
     let cursor: string | null = null;
     let pages = 0;
@@ -302,10 +303,7 @@ describeIfDb('combat-events API (COMBAT-3)', () => {
 
     do {
       const qs = `?serverId=${serverA}&limit=200${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
-      const started = performance.now();
       const body: ListResponse = await list(qs);
-      const elapsed = performance.now() - started;
-      expect(elapsed).toBeLessThan(500);
 
       for (const row of body.rows) {
         const at = new Date(row.occurredAt).getTime();
@@ -322,6 +320,57 @@ describeIfDb('combat-events API (COMBAT-3)', () => {
 
     expect(seen).toHaveLength(4000);
     expect(new Set(seen).size).toBe(4000);
+  });
+
+  it('reads a deep keyset page through an index in keyset order, without a sort or a scan', async () => {
+    const cursorAt = BASE.toISOString();
+    const cursorId = '1000000';
+    const attacker = alias(players, 'attacker');
+    const victim = alias(players, 'victim');
+    // Mirrors the page query of GET /api/v1/combat-events (src/routes/combat-events.ts) for
+    // `serverId` + `limit=200` + `cursor`: same select list, joins, keyset predicate, order, limit.
+    const pageQuery = h.db
+      .select({
+        id: combatEvents.id,
+        eventType: combatEvents.eventType,
+        serverId: combatEvents.serverId,
+        matchId: combatEvents.matchUuid,
+        weapon: combatEvents.weapon,
+        damage: combatEvents.damage,
+        attackerKit: combatEvents.attackerKit,
+        victimKit: combatEvents.victimKit,
+        victimVehicle: combatEvents.victimVehicle,
+        attackerVehicle: combatEvents.attackerVehicle,
+        isTeamkill: combatEvents.isTeamkill,
+        occurredAt: combatEvents.occurredAt,
+        attackerId: combatEvents.attackerPlayerId,
+        attackerName: attacker.canonicalName,
+        victimId: combatEvents.victimPlayerId,
+        victimName: victim.canonicalName,
+      })
+      .from(combatEvents)
+      .leftJoin(attacker, eq(attacker.id, combatEvents.attackerPlayerId))
+      .leftJoin(victim, eq(victim.id, combatEvents.victimPlayerId))
+      .where(
+        and(
+          inArray(combatEvents.serverId, [serverA]),
+          sql`(${combatEvents.occurredAt}, ${combatEvents.id}) < (${cursorAt}::timestamptz, ${cursorId}::bigint)`,
+        ),
+      )
+      .orderBy(desc(combatEvents.occurredAt), desc(combatEvents.id))
+      .limit(200);
+
+    await h.db.transaction(async (tx) => {
+      await tx.execute(sql`ANALYZE combat_events`);
+      await tx.execute(sql`SET LOCAL enable_seqscan = off`);
+      const planRows = (await tx.execute(
+        sql`EXPLAIN (FORMAT TEXT) ${pageQuery}`,
+      )) as unknown as Array<{ 'QUERY PLAN': string }>;
+      const plan = planRows.map((row) => row['QUERY PLAN']).join('\n');
+      expect(plan).toContain('_occurred_at_id_idx');
+      expect(plan).not.toMatch(/Sort\s+\(/);
+      expect(plan).not.toContain('Seq Scan on combat_events');
+    });
   });
 
   it.each(['desc', 'asc'] as const)(
