@@ -24,9 +24,6 @@ vi.mock('@/components/connection-banner', () => ({
 vi.mock('@/components/TopNav', () => ({
   TopNav: () => null,
 }));
-vi.mock('@/components/ServerBar', () => ({
-  ServerBar: () => null,
-}));
 vi.mock('@/components/CommandPalette', () => ({
   CommandPalette: () => null,
 }));

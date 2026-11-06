@@ -18,7 +18,6 @@ vi.mock('@/components/connection-banner', () => ({ ConnectionBanner: () => null 
 vi.mock('@/components/TopNav', () => ({
   TopNav: () => <a href="/dashboard">Дашборд</a>,
 }));
-vi.mock('@/components/ServerBar', () => ({ ServerBar: () => null }));
 vi.mock('@/components/CommandPalette', () => ({ CommandPalette: () => null }));
 
 import { apiFetch } from '@/lib/api';
