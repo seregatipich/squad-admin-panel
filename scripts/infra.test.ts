@@ -348,7 +348,16 @@ for (const file of COMPOSE_FILES) {
       assert.equal(render(file, { ...variables, API_UID: '0' }).services.api?.user, '0:986');
     });
 
-    it('reaches the bridge through the runtime directory with the panel group as primary GID', () => {
+    it('reaches the bridge through its own role directory with the panel group as primary GID', () => {
+      // The api keeps the whole runtime directory (its socket is bridge.sock in it); every worker
+      // mounts only the directory of its role, at the same path, so it cannot reach another role.
+      const mountSource: Record<string, string> = {
+        api: '/run/panel-host-bridge',
+        'worker-config-sync': '/run/panel-host-bridge/config-sync',
+        'worker-log-ingest': '/run/panel-host-bridge/log-ingest',
+        'worker-metrics-sampler': '/run/panel-host-bridge/metrics-sampler',
+        'worker-scheduler': '/run/panel-host-bridge/scheduler',
+      };
       const consumers = entries.filter(([, service]) =>
         (service.volumes ?? []).some((volume) => volume.target === '/run/panel-host-bridge'),
       );
@@ -364,8 +373,11 @@ for (const file of COMPOSE_FILES) {
         assert.match(service.user ?? '', /^\d+:986$/, name);
         assert.equal(service.group_add, undefined, name);
         // A bind of the socket file pins its inode; a bridge restart would orphan the client.
-        const mount = service.volumes?.find((volume) => volume.target === '/run/panel-host-bridge');
-        assert.equal(mount?.source, '/run/panel-host-bridge', `${name} must mount the directory`);
+        const mounts = (service.volumes ?? []).filter(
+          (volume) => volume.target === '/run/panel-host-bridge',
+        );
+        assert.equal(mounts.length, 1, `${name} must mount the bridge directory once`);
+        assert.equal(mounts[0]?.source, mountSource[name], `${name} must mount its role directory`);
       }
     });
 
