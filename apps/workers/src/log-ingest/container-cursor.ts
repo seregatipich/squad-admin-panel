@@ -3,7 +3,7 @@ import { containerLogCursors, type DatabaseClient } from '@squad/db';
 import type { Diag } from '@squad/diag';
 import { eq, sql } from 'drizzle-orm';
 import type { Logger } from 'pino';
-import { padDockerTimestamp, tailContainerLogs } from './tail.js';
+import { isResumableCursor, padDockerTimestamp, tailContainerLogs } from './tail.js';
 
 /** How often the latest cursor of a tail is written while lines flow. */
 const CURSOR_FLUSH_INTERVAL_MS = 5_000;
@@ -63,26 +63,38 @@ export async function saveContainerCursor(
 
 /**
  * Follows the container log of one panel-hosted server and resumes it from the last line a
- * previous tail processed: reads the stored cursor, dials with `since`, reports a gap, and stores
- * the newest line's Docker timestamp every 5 s while lines flow and when the tail stops.
+ * previous tail processed: reads the stored cursor, dials with `since`, hands the replayed lines up
+ * to the cursor to `onContextLine` (they never move the cursor), reports a gap, and stores the
+ * newest line's Docker timestamp every 5 s while lines flow and when the tail stops.
  *
  * The cursor is the timestamp of the last line handed to `onLine`, not of the last line whose side
  * effects committed, so work in flight when the worker dies is not redone (at most once). The
  * cursor is ignored (first-dial `tail: 100`, no gap) when the container was recreated (its
  * non-empty Docker id differs from a non-empty stored one), when the cursor cannot be read, and
- * after a bridge that refuses `since`. A `docker restart` keeps the id, so the cursor survives it.
+ * after a bridge that refuses `since`. A cursor that does not parse or lies more than a minute
+ * ahead of the clock is unusable: it is deleted (the cursor only moves forward, so a future one
+ * would block every write) and the tail dials without it. A `docker restart` keeps the id, so the
+ * cursor survives it.
  * An empty or missing id is unknown: the stored cursor is used without the identity check and a
  * stored id is kept (`''` only when none was known). A database error is logged and never stops the tail.
  *
+ * @param params.onContextLine receives the lines of a resume's context window, which a previous
+ *   tail already handed to `onLine`: they may rebuild state but must cause no side effect. Without
+ *   it they are dropped.
  * @param params.onDead called when the stream ended on its own, so the next reconcile redials.
  * @returns a stop function; it also stores the cursor.
  */
 export function tailContainerWithCursor(
   deps: ContainerCursorDeps,
-  params: { serverId: string; onLine: (line: string) => void; onDead: () => void },
+  params: {
+    serverId: string;
+    onLine: (line: string) => void;
+    onContextLine?: (line: string) => void;
+    onDead: () => void;
+  },
 ): () => void {
   const { db, log, diag, openBridge, inspect, track, flushIntervalMs } = deps;
-  const { serverId, onLine, onDead } = params;
+  const { serverId, onLine, onContextLine, onDead } = params;
   const container = `squad-${serverId}`;
   const emit = (
     kind: string,
@@ -136,7 +148,11 @@ export function tailContainerWithCursor(
       if (!row) return undefined;
       const recreated =
         containerId !== '' && row.containerId !== '' && row.containerId !== containerId;
-      return recreated ? undefined : row.lastLineAt;
+      if (recreated) return undefined;
+      if (isResumableCursor(row.lastLineAt)) return row.lastLineAt;
+      log.warn({ serverId, cursor: row.lastLineAt }, 'container log cursor unusable; forgotten');
+      void track(forgetCursor());
+      return undefined;
     } catch (err) {
       log.warn(
         { err: (err as Error).message, serverId },
@@ -153,6 +169,7 @@ export function tailContainerWithCursor(
       log,
       name: container,
       since,
+      onContextLine,
       onLine: (line, dockerTs) => {
         onLine(line);
         if (dockerTs) latestLineAt = padDockerTimestamp(dockerTs);
