@@ -16,6 +16,7 @@ import { publishAdminsCfgSyncForAllServers } from '../lib/admins-cfg-sync.js';
 import { publishDiscordRoleSync } from '../lib/discord-role-sync.js';
 import { playerSearchMatch } from '../lib/player-search.js';
 import { invalidatePermissionCache } from '../lib/rbac.js';
+import { auditRequestInTransaction } from '../lib/request-audit.js';
 import { requestUser } from '../lib/request-user.js';
 import { checkRoleAssignment } from '../lib/role-hierarchy.js';
 import { revokeAllForPlayer } from '../lib/sessions.js';
@@ -473,11 +474,10 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
           enqueued_at: new Date().toISOString(),
           request_id: req.id,
         });
+        await auditRequestInTransaction(tx, req, reply);
       });
       invalidatePermissionCache(playerId);
-      // Published after the commit so worker-discord re-derives
-      // this player's Discord roles within seconds. Best-effort — the worker's
-      // hourly reconcile is the durability backstop.
+      // After the commit: worker-discord re-derives Discord roles; the hourly reconcile backstops a miss.
       await publishDiscordRoleSync(
         app.redis,
         playerId,
