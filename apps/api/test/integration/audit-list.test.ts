@@ -259,6 +259,37 @@ describe('GET /api/v1/audit — total and keyset pagination', () => {
   });
 });
 
+describe('GET /api/v1/audit — actor name', () => {
+  it('actorName is the player nick for a person and null for the panel', async () => {
+    const playerId = randomUUID();
+    await h.db.insert(players).values({
+      id: playerId,
+      steamId64: testSteamId(613201),
+      canonicalName: 'Kot_31',
+      canonicalNameNormalized: 'kot_31',
+    });
+    await h.db.execute(sql`
+      INSERT INTO audit_log (actor_kind, actor_player_id, action_type, row_hash)
+      VALUES ('steam', ${playerId}::uuid, 'test.actor_name', ''::bytea)
+    `);
+
+    const named = await list('page_size=1');
+    expect(named.items[0]).toMatchObject({
+      action_type: 'test.actor_name',
+      actor_kind: 'steam',
+      actor_name: 'Kot_31',
+    });
+
+    await appendAuditRows(1);
+    const system = await list('page_size=1');
+    expect(system.items[0]).toMatchObject({
+      action_type: 'test.audit_list',
+      actor_kind: 'system',
+      actor_name: null,
+    });
+  });
+});
+
 // Last: it grows the log past the exact-count cap for good.
 describe('GET /api/v1/audit — cached estimate', () => {
   it('keeps the estimate flag with the cached total', async () => {
