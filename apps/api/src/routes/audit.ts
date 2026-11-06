@@ -1,6 +1,6 @@
 import { setImmediate } from 'node:timers/promises';
-import { auditLog } from '@squad/db/schema';
-import { desc, lt, sql } from 'drizzle-orm';
+import { auditLog, players } from '@squad/db/schema';
+import { desc, eq, lt, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -116,7 +116,8 @@ const auditRoutes: FastifyPluginAsync = async (app) => {
    * Lists audit rows newest first. Returns `{ items, total, total_is_estimate,
    * page, page_size, next_cursor }`: `next_cursor` is the last item's id when
    * more rows follow (pass it back as `cursor` for an OFFSET-free next page),
-   * else `null`; see {@link auditTotal} for `total`. `actor_ip` is `null`
+   * else `null`; see {@link auditTotal} for `total`. `actor_name` is the player's
+   * canonical name when a person did it, otherwise `null`. `actor_ip` is `null`
    * unless the caller also holds `player:view_ips`, like every other IP read.
    */
   fast.get(
@@ -135,6 +136,7 @@ const auditRoutes: FastifyPluginAsync = async (app) => {
           actor_player_id: auditLog.actorPlayerId,
           actor_token_id: auditLog.actorTokenId,
           actor_system_label: auditLog.actorSystemLabel,
+          actor_name: players.canonicalName,
           actor_ip: auditLog.actorIp,
           action_type: auditLog.actionType,
           target_type: auditLog.targetType,
@@ -146,6 +148,7 @@ const auditRoutes: FastifyPluginAsync = async (app) => {
           row_hash: sql<string>`encode(${auditLog.rowHash}, 'hex')`,
         })
         .from(auditLog)
+        .leftJoin(players, eq(players.id, auditLog.actorPlayerId))
         .where(cursor === undefined ? undefined : lt(auditLog.id, BigInt(cursor)))
         .orderBy(desc(auditLog.id))
         .limit(page_size + 1)
@@ -156,6 +159,7 @@ const auditRoutes: FastifyPluginAsync = async (app) => {
         ...r,
         id: String(r.id),
         actor_player_id: r.actor_player_id ?? null,
+        actor_name: r.actor_name ?? null,
         actor_ip: showIps ? r.actor_ip : null,
       }));
       const { total, isEstimate } = await auditTotal();
