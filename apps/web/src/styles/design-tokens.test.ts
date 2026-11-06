@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -10,18 +10,31 @@ function token(name: string): string {
   return match[1]!.trim().toLowerCase();
 }
 
-describe('токены ops-center', () => {
+describe('токены night console', () => {
   it.each([
-    ['color-bg', '#0b0d0c'],
-    ['color-surface', '#121514'],
-    ['color-raised', '#171b19'],
-    ['color-line', '#242a27'],
-    ['color-line-2', '#33403a'],
-    ['color-ink', '#ecefec'],
-    ['color-accent', '#8fae78'],
-    ['color-crit', '#cd5149'],
+    ['color-bg', '#121212'],
+    ['color-surface', '#1c1c1c'],
+    ['color-raised', '#242424'],
+    ['color-line', '#2e2e2e'],
+    ['color-line-2', '#3f3f3f'],
+    ['color-ink', '#fafafa'],
+    ['color-accent', '#3ecf8e'],
+    ['color-crit', '#e06a64'],
   ])('--%s = %s', (name, value) => {
     expect(token(name)).toBe(value);
+  });
+
+  it('интерфейс набран Mabry Pro, файлы шрифта лежат в репозитории', () => {
+    expect(token('font-sans')).toContain('"mabry pro"');
+    expect(css).toContain('MabryPro-Regular.woff2');
+    expect(
+      existsSync(fileURLToPath(new URL('../fonts/MabryPro-Regular.woff2', import.meta.url))),
+    ).toBe(true);
+    for (const weight of ['Light', 'Medium', 'Bold', 'Black']) {
+      expect(
+        existsSync(fileURLToPath(new URL(`../fonts/MabryPro-${weight}.woff2`, import.meta.url))),
+      ).toBe(true);
+    }
   });
 
   it('радиусы малые: панель 6px, контрол 4px, метка 3px', () => {
@@ -98,5 +111,55 @@ describe('контраст палитры (WCAG 2.2)', () => {
   // 1.4.11: the edge of a text field is the only cue to where to type.
   it.each(SURFACES)('рамка поля --color-line-field держит 3:1 на --%s', (surface) => {
     expect(contrast(lineField(), hex(surface))).toBeGreaterThanOrEqual(3);
+  });
+});
+
+function lightBlock(): string {
+  const match = css.match(/html:not\(\.dark\) \{([\s\S]*?)\n\}/);
+  if (!match?.[1]) throw new Error('нет дневной палитры html:not(.dark)');
+  return match[1];
+}
+
+function lightToken(name: string): string {
+  const match = lightBlock().match(new RegExp(`--${name}:\\s*([^;]+);`));
+  if (!match) throw new Error(`дневной токен --${name} не найден`);
+  return match[1]!.trim().toLowerCase();
+}
+
+function lightHex(name: string): Rgb {
+  const value = lightToken(name);
+  if (!/^#[0-9a-f]{6}$/.test(value)) throw new Error(`--${name} is not a #rrggbb colour: ${value}`);
+  return [1, 3, 5].map((offset) =>
+    Number.parseInt(value.slice(offset, offset + 2), 16),
+  ) as unknown as Rgb;
+}
+
+describe('дневная палитра', () => {
+  it('перекрашивает страницу и текст, не трогая ночные токены в @theme', () => {
+    expect(lightToken('color-bg')).toBe('#f4f4f5');
+    expect(lightToken('color-ink')).toBe('#18181b');
+    expect(lightToken('color-accent')).toBe('#0f6e45');
+    expect(token('color-bg')).toBe('#121212');
+  });
+
+  it.each([
+    'color-ink',
+    'color-ink-2',
+    'color-ink-3',
+    'color-ink-4',
+    'color-accent',
+    'color-accent-ink',
+    'color-good-ink',
+    'color-warn-ink',
+    'color-crit-ink',
+  ])('текст --%s держит 4.5:1 на светлых поверхностях', (text) => {
+    for (const surface of SURFACES) {
+      expect(contrast(lightHex(text), lightHex(surface)), surface).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('надпись на заливке акцента и критического цвета остаётся читаемой', () => {
+    expect(contrast(lightHex('color-bg'), lightHex('color-accent'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(lightHex('color-ink'), lightHex('color-crit'))).toBeGreaterThanOrEqual(4.5);
   });
 });

@@ -1,7 +1,5 @@
 'use client';
 
-import '@fontsource-variable/geist';
-import '@fontsource-variable/geist-mono';
 import 'flag-icons/css/flag-icons.min.css';
 import { use } from 'react';
 import { Button, InlineBanner, PageContainer, PageHeader, Skeleton } from '@/components/ui';

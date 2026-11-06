@@ -713,6 +713,10 @@ describe('media flag (#157)', () => {
 
     const flag = await screen.findByRole('switch', { name: 'Может управлять медиа' });
     expect(flag).toHaveAttribute('aria-checked', 'false');
+    expect(
+      screen.getByText('Чужие записи и ссылки на них, таймкоды к записям.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/публикации медиа/)).not.toBeInTheDocument();
     fakeAutosaveClock();
     fireEvent.click(flag);
 

@@ -1,15 +1,18 @@
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { CommandPalette } from '@/components/CommandPalette';
 import { ConnectionBanner } from '@/components/connection-banner';
+import { DashboardShell } from '@/components/DashboardShell';
 import { ForcedLogout } from '@/components/ForcedLogout';
 import { MAIN_CONTENT_ID, SkipToContent } from '@/components/SkipToContent';
-import { TopNav } from '@/components/TopNav';
 import { ToastRegion } from '@/components/ui/ToastRegion';
 import { apiFetch } from '@/lib/api';
 import { requireSession } from '@/lib/dal';
 import { parseSetupStatus } from '@/lib/json-guards';
 import { MeProvider } from '@/lib/me-context';
 import { NAV_GROUPS } from '@/lib/nav';
+import { shellContentClass } from '@/lib/shell-layout';
+import { parseTheme, THEME_COOKIE } from '@/lib/theme';
 
 /**
  * `true` unless the API says the first-run setup is unfinished. Never rejects:
@@ -25,7 +28,11 @@ async function isSetupCompleted(): Promise<boolean> {
 }
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const [me, setupCompleted] = await Promise.all([requireSession(), isSetupCompleted()]);
+  const [me, setupCompleted, theme] = await Promise.all([
+    requireSession(),
+    isSetupCompleted(),
+    cookies().then((jar) => parseTheme(jar.get(THEME_COOKIE)?.value)),
+  ]);
 
   // A session is possible without `panel_access` (`GET /api/v1/me` is `selfService`), and
   // every panel-gated route answers 401 for such a player. An empty permission set proves the
@@ -45,15 +52,21 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <ToastRegion>
         <ConnectionBanner />
       </ToastRegion>
-      <TopNav permissions={me.permissions} displayName={me.canonical_name} groups={NAV_GROUPS} />
       <CommandPalette permissions={me.permissions} />
-      <main
-        id={MAIN_CONTENT_ID}
-        tabIndex={-1}
-        className="mx-auto w-full max-w-[1600px] space-y-5 px-3 pb-8 pt-4 outline-none sm:space-y-6 sm:px-6 sm:pt-6"
+      <DashboardShell
+        permissions={me.permissions}
+        displayName={me.canonical_name}
+        theme={theme}
+        groups={NAV_GROUPS}
       >
-        <MeProvider initialMe={me}>{children}</MeProvider>
-      </main>
+        <main
+          id={MAIN_CONTENT_ID}
+          tabIndex={-1}
+          className={`${shellContentClass} min-w-0 space-y-5 pb-8 pt-4 outline-none sm:space-y-6 sm:pt-6`}
+        >
+          <MeProvider initialMe={me}>{children}</MeProvider>
+        </main>
+      </DashboardShell>
     </div>
   );
 }

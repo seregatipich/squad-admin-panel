@@ -78,10 +78,25 @@ describe('PageHeader', () => {
     );
   });
 
+  it('omits the visible title when hideTitle is set', () => {
+    render(
+      <PageHeader
+        hideTitle
+        actions={
+          <button type="button" onClick={() => {}}>
+            Обновить
+          </button>
+        }
+      />,
+    );
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Обновить' })).toBeInTheDocument();
+  });
+
   it('renders the status slot next to the title and the actions on the right', () => {
     render(
       <PageHeader
-        title="Дашборд"
+        title="Панель"
         status={<span>в эфире</span>}
         actions={
           <button type="button" onClick={() => {}}>

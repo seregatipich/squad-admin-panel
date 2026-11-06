@@ -1,12 +1,12 @@
-# Panel design system — quiet night ops-centre
+# Panel design system
 
-A dark room where only the data glows: about 85% neutral darks with a green-grey undertone, 10% muted olive accent (`#7f9a6b`), 5% desaturated signal colours (red `#c2453d`, amber, green); no neon. Discipline (grid, monospaced figures, caps labels, hairlines) carries the look. Flat panels, 1px borders, 4-6px radii, no shadows except on floating layers. The operator reads wide tables and launches server actions for a whole shift with mouse and keyboard.
+Dark surfaces follow Supabase Studio: page `#121212`, panel `#1c1c1c`, raised `#242424`, hairline `#2e2e2e`. The brand green `#3ecf8e` is the accent (links, the current section, primary buttons). Amber and red stay signals. In the light theme the same green is darkened to `#0f6e45` so text and fills clear the page. Discipline (grid, monospaced figures, caps labels, hairlines) carries the look. Flat panels, 1px borders, 4-6px radii, no shadows except on floating layers. The operator reads wide tables and launches server actions for a whole shift with mouse and keyboard.
 
 Tokens live in [`apps/web/src/styles/globals.css`](../../../apps/web/src/styles/globals.css); this document says **how** to use them and is the source of truth for new markup. The primitives implementing it are in `apps/web/src/components/ui/` (`PageContainer`/`PageHeader`, `Card*`, `Button`/`ButtonLink`/`IconButton`, `Table*`/`SortableTh`, `Toolbar`/`SearchField`/`Pagination`, `EmptyState`/`Skeleton*`/`InlineBanner`, `Modal`/`AlertDialog`, `Field` controls, `GroupedList`, `SegmentedControl`/`SegmentedNav`/`Menu`, `Badge`/`StatusBadge`/`StatusDot`/`StatTile`/`DateTime`). Compose new UI from them rather than hand-written utility strings. Primitives never read the translation dictionary; all strings, `aria-label` included, arrive as props. The UI is Russian-only.
 
 ## 1. Typography
 
-Base font 13px (`body`), five levels. Sans Inter, mono JetBrains Mono (self-hosted).
+Base font 13px (`body`), five levels. Sans Mabry Pro, mono JetBrains Mono (both self-hosted; Mabry Pro as `woff2` under `apps/web/src/fonts`).
 
 | Role | Classes | Where |
 |---|---|---|
@@ -23,7 +23,7 @@ Nothing below 11px (`text-2xs`). Capitals only for utility labels («СЕРВЕ�
 
 - 8-point grid: allowed gaps `gap-1 gap-2 gap-3 gap-4 gap-6 gap-8`. The one exception is `gap-1.5` inside a single row group (icon + caption); not in page markup or between cards.
 - Between page blocks `space-y-4` (set only by `PageContainer`; pages add no `py-*`/`pb-20`); between cards `gap-4`; inside a card `p-4` (dense `p-3`); caption to value `gap-1`.
-- **No horizontal scrolling in navigation.** Whatever does not fit goes into the «Ещё» menu (`fitNavEntries`, `src/lib/nav-overflow.ts`, space for the button reserved up front). Horizontal scroll is acceptable only for content (wide table, code, log).
+- **No horizontal scrolling in navigation.** The shell sidebar collapses to icons, then to a sheet under 768px (`DashboardShell`). Horizontal scroll is acceptable only for content (wide table, code, log).
 - Content width via `PageContainer width`: `full` (default, `max-w-[1600px]`: tables, dashboards), `wide` (`max-w-6xl`: list + details), `reading` (`max-w-3xl`: settings), `form` (`max-w-xl`: one form, wizard).
 
 ## 3. Surfaces, borders, radii
@@ -35,7 +35,7 @@ Nothing below 11px (`text-2xs`). Capitals only for utility labels («СЕРВЕ�
 
 ## 4. Colour
 
-Colour means state. `accent` = clickable/selection; `good` / `warn` / `crit` = system state. `crit` as a button background only for an irreversible destructive action; ordinary «Удалить фильтр», «Завершить сессию», «Отмена» are secondary. Remaining hues exist only to tell categories apart (chart series, role colours) and are declared as named constants with a comment saying why. Stock Tailwind scales (`neutral-800`, `sky-300`) are not used in new markup except for genuinely categorical hues (`RoleColorDot`, chart shares). **Text on a tinted background uses `accent-ink` / `good-ink` / `warn-ink` / `crit-ink`** (4.96-6.55:1); the bare tokens drop to about 4:1 and fail AA at 11px. Never colour alone: duplicate state with text or an icon.
+Colour means state. `accent` (`#3ecf8e`, light theme `#0f6e45`) = clickable/selection; `good` / `warn` / `crit` = system state. `crit` as a button background only for an irreversible destructive action; ordinary «Удалить фильтр», «Завершить сессию», «Отмена» are secondary. Remaining hues exist only to tell categories apart (chart series, role colours) and are declared as named constants with a comment saying why. Stock Tailwind scales (`neutral-800`, `sky-300`) are not used in new markup except for genuinely categorical hues (`RoleColorDot`, chart shares). **Text on a tinted background uses `accent-ink` / `good-ink` / `warn-ink` / `crit-ink`** so the label keeps 4.5:1 on every surface. Never colour alone: duplicate state with text or an icon.
 
 ## 5. Controls
 

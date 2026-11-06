@@ -4,13 +4,13 @@
  */
 
 /**
- * Chart palette, ordered. Muted ops-centre hues (olive accent first, then
- * steel, amber, slate), so a series line matches the accent and state colours
- * the rest of the panel paints with instead of sitting next to them in a
- * different family. No saturated or neon tones.
+ * Chart palette, ordered. Brand green first, then steel, amber and slate,
+ * so a series line matches the accent and state colours
+ * the rest of the panel paints with. Later swatches stay muted so a series
+ * stays apart from the brand green.
  */
 export const SERVER_COLORS = [
-  '#7f9a6b',
+  '#3ecf8e',
   '#6c8fa3',
   '#c99a3e',
   '#b07686',

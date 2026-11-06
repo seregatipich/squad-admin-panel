@@ -3,8 +3,8 @@ import { MAIN_CONTENT_ID, SkipToContent } from '@/components/SkipToContent';
 import { requireSession } from '@/lib/dal';
 
 /**
- * Layout for the self-service tier: a real session is required, panel access is NOT. Deliberately renders no `TopNav`,
- * `CommandPalette` or live-bus widgets — each calls a panel-gated route a `self_service` session cannot reach.
+ * Layout for the self-service tier: a real session is required, panel access is NOT. Deliberately renders no
+ * `DashboardShell`, `CommandPalette` or live-bus widgets — each calls a panel-gated route a `self_service` session cannot reach.
  * Distinct from `(dashboard)` (panel shell) and `(public)` (no session).
  *
  * Оболочка повторяет каркас панели (полоса 46px, поверхности, поля страницы); ширину выбирает страница через `PageContainer`.

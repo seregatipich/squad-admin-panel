@@ -31,10 +31,7 @@ export default function SettingsIndexPage() {
 
   return (
     <>
-      <PageHeader
-        title="Настройки"
-        subtitle="Панель, модерация, игровые правила, автоматика и интеграции."
-      />
+      <PageHeader title="Настройки" subtitle="Панель, модерация, игра, автоматика и интеграции." />
 
       {me === null ? (
         <Skeleton variant="card" count={4} label="Загрузка списка настроек" />

@@ -43,6 +43,7 @@ describe('CommandPalette', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Командная панель' });
     expect(dialog).toBeInTheDocument();
+    expect(dialog.className).toContain('max-sm:h-dvh');
 
     const field = screen.getByRole('combobox', { name: 'Командная панель: поиск' });
     await waitFor(() => expect(field).toHaveFocus());

@@ -12,7 +12,7 @@ import {
 import type { NavGroup } from './nav';
 
 const GROUPS: NavGroup[] = [
-  { items: [{ href: '/dashboard', label: 'Дашборд' }] },
+  { items: [{ href: '/dashboard', label: 'Панель' }] },
   {
     label: 'Управление',
     items: [

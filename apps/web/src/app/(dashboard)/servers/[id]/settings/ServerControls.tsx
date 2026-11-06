@@ -220,12 +220,16 @@ export function ServerControls({ serverId }: { serverId: string }) {
               ) : null}
               {can('server:update') &&
               (server.status === 'stopped' || server.status === 'ready' || updateRunning) ? (
-                <Button onClick={() => void startUpdate()} disabled={acting !== null}>
+                <Button
+                  onClick={() => void startUpdate()}
+                  disabled={acting !== null}
+                  title="Обновить Squad через SteamCMD"
+                >
                   {acting === 'update'
                     ? 'Запуск обновления...'
                     : updateRunning
                       ? 'Обновление... (открыть лог)'
-                      : 'Обновить игру'}
+                      : 'Обновить Squad'}
                 </Button>
               ) : null}
             </div>
@@ -257,7 +261,7 @@ export function ServerControls({ serverId }: { serverId: string }) {
         open={updateModalOpen}
         onOpenChange={setUpdateModalOpen}
         wsUrl="/api/v1/depot/progress/ws"
-        title="Обновление игры"
+        title="Обновление Squad"
         onDone={() => {
           setUpdateRunning(false);
           void refresh();

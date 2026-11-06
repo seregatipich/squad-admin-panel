@@ -1,14 +1,13 @@
 /**
  * Single source of truth for the panel's page navigation tree.
  *
- * Shared by {@link TopNav} (renders the top bar and its dropdowns) and
- * {@link CommandPalette} (flattens it into a searchable "Pages" section), so a
- * new page only needs to be added here once.
+ * Shared by {@link DashboardShell} (the sidebar) and {@link CommandPalette}
+ * (flattens it into a searchable "Pages" section), so a new page only needs to
+ * be added here once.
  *
- * The tree is read as a top bar: every {@link NavGroup} is one bar entry. A
- * group with no `label` contributes its items as direct links in the bar; a
- * labeled group becomes a dropdown, and one whose items carry `children`
- * becomes a mega-menu with a column per child group.
+ * The tree is read as a sidebar: every {@link NavGroup} is one section. A
+ * group with no `label` contributes its items as direct links; a labeled
+ * group is a section, and an item that carries `children` is a nested group.
  */
 
 import { ru } from '@/i18n/dictionaries/ru';
@@ -23,7 +22,7 @@ type NavLabelKey = Extract<TranslationKey, `nav.${string}`>;
  *
  * `label` and `hint` are the Russian texts (also the CommandPalette search/display text); they
  * are read from the `ru` dictionary by `labelKey`/`hintKey`, so a text exists only there. The
- * keys are what the localized bar renders through the translator.
+ * keys are what the localized shell renders through the translator.
  */
 export interface NavItem {
   /** Omitted for a column header rendered via `children` — it has no page of its own. */
@@ -39,7 +38,7 @@ export interface NavItem {
   children?: NavItem[];
 }
 
-/** One entry in the top bar: a direct link set (no `label`) or a dropdown. */
+/** One sidebar section: a direct link set (no `label`) or a labeled group. */
 export interface NavGroup {
   label?: string;
   labelKey?: NavLabelKey;
@@ -347,6 +346,32 @@ export const NAV_GROUPS: NavGroup[] = RAW_NAV_GROUPS.map((group) => ({
   ...(group.labelKey ? { labelKey: group.labelKey, label: ru[group.labelKey] } : {}),
   items: group.items.map(resolveItem),
 }));
+
+/**
+ * Drops items the session cannot open. A column whose children are all hidden
+ * disappears with them, and a section with nothing left to show is omitted.
+ */
+export function visibleNavItem(item: NavItem, permissions: readonly string[]): NavItem | null {
+  if (item.permission && !permissions.includes(item.permission)) return null;
+  if (!item.children) return item;
+  const children = item.children
+    .map((child) => visibleNavItem(child, permissions))
+    .filter((child): child is NavItem => child !== null);
+  return children.length > 0 ? { ...item, children } : null;
+}
+
+/** {@link visibleNavItem} applied to a whole tree. */
+export function visibleNavGroups(
+  groups: readonly NavGroup[],
+  permissions: readonly string[],
+): NavGroup[] {
+  return groups.flatMap((group) => {
+    const items = group.items
+      .map((item) => visibleNavItem(item, permissions))
+      .filter((item): item is NavItem => item !== null);
+    return items.length > 0 ? [{ ...group, items }] : [];
+  });
+}
 
 export function flattenNavItems(groups: NavGroup[]): NavItem[] {
   return groups.flatMap((group) =>

@@ -7,7 +7,7 @@ export default function NotFound() {
       <EmptyState
         title="Страница не найдена"
         description="Адрес больше не существует или ссылка устарела."
-        action={<ButtonLink href="/dashboard">На дашборд</ButtonLink>}
+        action={<ButtonLink href="/dashboard">На панель</ButtonLink>}
       />
     </PageContainer>
   );

@@ -91,7 +91,7 @@ export default function MonitoringPage({ params }: { params: Promise<{ id: strin
             points={points.map((p) => ({ timestamp: p.timestamp, value: p.cpu_percent }))}
             label="CPU"
             unit="%"
-            color="#7f9a6b"
+            color={CHART_SERIES.cpu}
             maxY={100}
             formatValue={(v) => `${v.toFixed(1)}`}
           />

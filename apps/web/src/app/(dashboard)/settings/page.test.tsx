@@ -39,7 +39,11 @@ describe('SettingsIndexPage', () => {
     stubMe(ALL_PERMISSIONS);
     render(<SettingsIndexPage />);
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Панель' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Настройки' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Панель, модерация, игра, автоматика и интеграции.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Панель' })).toBeInTheDocument();
     for (const column of ['Модерация', 'Игра', 'Автоматика']) {
       expect(screen.getByRole('heading', { level: 2, name: column })).toBeInTheDocument();
     }

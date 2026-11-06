@@ -23,7 +23,7 @@ describe('набор значков', () => {
     // он не должен попадать в дерево доступности.
     expect(svg).toHaveAttribute('aria-hidden', 'true');
     expect(svg).toHaveAttribute('stroke', 'currentColor');
-    expect(svg).toHaveAttribute('viewBox', '0 0 16 16');
+    expect(svg).toHaveAttribute('viewBox', '0 0 24 24');
     expect(svg?.querySelector('path, circle, rect')).not.toBeNull();
   });
 
