@@ -1,5 +1,5 @@
-import { alertEvents, alertRules, ROLE_EXPIRY_ALERT_RULE_ID } from '@squad/db/schema';
-import { and, desc, eq, isNull, ne, or } from 'drizzle-orm';
+import { alertEvents, alertRules } from '@squad/db/schema';
+import { desc, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
@@ -7,8 +7,7 @@ import { z } from 'zod';
 import { idParam } from '../lib/id-param.js';
 import { requestUser } from '../lib/request-user.js';
 
-// `role_expiring` is deliberately NOT creatable here: the one system rule is seeded by a migration
-// and its events are produced by worker-role-expirer's reminder tick.
+// Mirrors the alert_rules_type_chk DB constraint (packages/db/src/schema/alert-rules.ts).
 const ALERT_RULE_TYPES = [
   'server_crashed',
   'unusual_activity',
@@ -196,9 +195,6 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      if (req.params.id === ROLE_EXPIRY_ALERT_RULE_ID) {
-        return reply.code(409).send({ error: 'system_rule_immutable' });
-      }
       const [current] = await app.db
         .select({ type: alertRules.type })
         .from(alertRules)
@@ -235,9 +231,6 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
       },
     },
     async (req, reply) => {
-      if (req.params.id === ROLE_EXPIRY_ALERT_RULE_ID) {
-        return reply.code(409).send({ error: 'system_rule_immutable' });
-      }
       const deleted = await app.db
         .delete(alertRules)
         .where(eq(alertRules.id, req.params.id))
@@ -254,20 +247,10 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
       config: { permissions: ['trigger:view'], audit: false },
     },
     async (req) => {
-      // `role_expiring` reminders are admin-audience alerts: hidden unless the
-      // caller holds can_assign_roles (mirrors the live-bus frame gating).
-      const canAssignRoles = requestUser(req).permissions.canAssignRoles;
       // `admin_login_new_ip` alerts record the admin's address; it is
       // an IP like any other and stays behind player:view_ips.
       const canViewIps = requestUser(req).permissions.permissions.has('player:view_ips');
       const ruleFilter = req.query.rule_id ? eq(alertEvents.ruleId, req.query.rule_id) : undefined;
-      const visibilityFilter = canAssignRoles
-        ? undefined
-        : or(isNull(alertRules.type), ne(alertRules.type, 'role_expiring'));
-      const conditions =
-        ruleFilter && visibilityFilter
-          ? and(ruleFilter, visibilityFilter)
-          : (ruleFilter ?? visibilityFilter);
       const rows = await app.db
         .select({
           id: alertEvents.id,
@@ -281,7 +264,7 @@ const alertRulesRoutes: FastifyPluginAsync = async (app) => {
         })
         .from(alertEvents)
         .leftJoin(alertRules, eq(alertEvents.ruleId, alertRules.id))
-        .where(conditions)
+        .where(ruleFilter)
         .orderBy(desc(alertEvents.triggeredAt))
         .limit(req.query.limit);
       return rows.map((row) => {

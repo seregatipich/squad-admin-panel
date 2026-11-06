@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { RuleRowControls } from '@/components/RuleRowControls';
 import {
   AlertDialog,
   Badge,
@@ -12,13 +13,11 @@ import {
   EmptyState,
   FieldRow,
   GroupedRow,
-  IconButton,
   InlineBanner,
   PageHeader,
   Select,
   Skeleton,
   SkeletonTable,
-  Switch,
   Table,
   TableBody,
   TableHead,
@@ -27,7 +26,6 @@ import {
   Textarea,
   TextInput,
   Th,
-  TrashIcon,
 } from '@/components/ui';
 import { ApiError, apiFetch, apiResult, apiSend } from '@/lib/api';
 import { formatDateOrDash } from '@/lib/format';
@@ -584,24 +582,14 @@ export default function AutomationPage() {
                             Тест
                           </Button>
                         ) : null}
-                        <span className="text-xs text-ink-3">
-                          {rule.enabled ? 'Включено' : 'Выключено'}
-                        </span>
-                        <Switch
-                          label={`Включить правило ${rule.name}`}
-                          checked={rule.enabled}
-                          disabled={!canManage || busyId === rule.id}
-                          onChange={(next) => void setRuleEnabled(rule, next)}
+                        <RuleRowControls
+                          name={rule.name}
+                          enabled={rule.enabled}
+                          canManage={canManage}
+                          busy={busyId === rule.id}
+                          onToggle={(next) => void setRuleEnabled(rule, next)}
+                          onDelete={() => setPendingDelete(rule)}
                         />
-                        {canManage ? (
-                          <IconButton
-                            icon={<TrashIcon />}
-                            label={`Удалить правило ${rule.name}`}
-                            tone="destructive"
-                            disabled={busyId === rule.id}
-                            onClick={() => setPendingDelete(rule)}
-                          />
-                        ) : null}
                       </>
                     }
                   />

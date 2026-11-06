@@ -192,18 +192,12 @@ describe('AlertsPage', () => {
   );
 
   it(
-    'shows a system rule as immutable: no active switch and no delete button',
+    'shows a rule type the form does not offer as its raw value',
     async () => {
-      mockFetch({
-        rules: [{ ...RULE, id: 'rule-sys', name: 'Истечение VIP', type: 'role_expiring' }],
-      });
+      mockFetch({ rules: [{ ...RULE, type: 'retired_type' }], events: [] });
       render(<AlertsPage />);
 
-      expect(
-        await screen.findByRole('switch', { name: 'Включить правило Истечение VIP' }),
-      ).toBeDisabled();
-      expect(screen.getByText('Системное')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Удалить правило Истечение VIP' })).toBeNull();
+      expect(await screen.findByText('retired_type')).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
