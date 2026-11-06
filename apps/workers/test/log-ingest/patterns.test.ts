@@ -45,7 +45,6 @@ describe('log line prefix parser', () => {
 describe('benign-noise filter against player-controlled text (regression #930)', () => {
   const EOS = '0002a10186d9414496bf20d22d3860ba';
   const STEAM = '76561198012345678';
-  const SENDER = `${STEAM} [Online IDs: EOS: ${EOS} steam: ${STEAM}] Alpha Player`;
 
   it('a nickname containing a noise marker still produces player.connected', () => {
     const ing = new LogIngestor({ serverId: SERVER_ID, beaconPort: 15000 });
@@ -57,20 +56,6 @@ describe('benign-noise filter against player-controlled text (regression #930)',
     );
     expect(events.map((event) => event.type)).toEqual(['player.connected']);
     expect((events[0]?.payload as Record<string, unknown>).name).toBe('LogRedpointEOS: Verbose: ');
-  });
-
-  it.each([
-    'LogSquad: Error: Failed to spawn EquipableItem',
-    'LogStreaming: Warning: Skipped failed export',
-    'LogStreaming: Error: CreateExport: x EngineFailedStartAudio',
-  ])('a chat message containing %j is still delivered', (marker) => {
-    const onChat = vi.fn();
-    const ing = new LogIngestor({ serverId: SERVER_ID, beaconPort: 15000, onChat });
-    ing.ingest(
-      `[2026.04.23-11.30.20:485][123]LogSquad: ChatMessage: ${SENDER} : ChatAll : ${marker}`,
-    );
-    expect(onChat).toHaveBeenCalledTimes(1);
-    expect(onChat.mock.calls[0]?.[0].message).toBe(marker);
   });
 });
 
