@@ -14,6 +14,37 @@ vi.mock('@/components/LogConsole', () => ({ LogConsole: () => null }));
 
 import NewServerPage from './page';
 
+function clickNext() {
+  fireEvent.click(screen.getByRole('button', { name: 'Далее' }));
+}
+
+function fillName(value: string) {
+  fireEvent.change(screen.getByLabelText(/^Название/), { target: { value } });
+}
+
+function chooseExternal() {
+  fireEvent.click(screen.getByRole('radio', { name: /Подключить существующий/ }));
+}
+
+/** Установка: способ → имя → сеть → проверка. Порты остаются значениями по умолчанию. */
+function reachInstallReview(name = 'Новый') {
+  clickNext();
+  fillName(name);
+  clickNext();
+  clickNext();
+}
+
+/** Внешний сервер до кнопки «Подключить». Адрес и пароль задаются на шаге сети. */
+function reachExternalReview(name: string, host: string, password: string) {
+  chooseExternal();
+  clickNext();
+  fillName(name);
+  clickNext();
+  fireEvent.change(screen.getByLabelText(/^Адрес RCON/), { target: { value: host } });
+  fireEvent.change(screen.getByLabelText(/^Пароль RCON/), { target: { value: password } });
+  clickNext();
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -27,25 +58,55 @@ describe('NewServerPage', () => {
     expect(typeof NewServerPage).toBe('function');
   });
 
-  it('поля мастера подписаны по-русски и связаны с подписями', () => {
+  it('ведёт по шагам и подписывает поля по-русски', () => {
     render(<NewServerPage />);
 
     const headings = screen.getAllByRole('heading', { level: 1 });
     expect(headings).toHaveLength(1);
-    expect(headings[0]).toHaveTextContent('Установка нового Squad-сервера');
+    expect(headings[0]).toHaveTextContent('Как добавить сервер?');
+    expect(screen.getByRole('progressbar', { name: 'Прогресс создания сервера' })).toHaveAttribute(
+      'aria-valuenow',
+      '1',
+    );
+    expect(screen.queryByLabelText(/^Название/)).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Установить на этом хосте/ })).toBeChecked();
 
+    clickNext();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Как назвать сервер?');
     expect(screen.getByLabelText(/^Название/)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Идентификатор/)).toBeInTheDocument();
     expect(screen.queryByLabelText(/^Slug/)).not.toBeInTheDocument();
+
+    fillName('Новый');
+    clickNext();
+    expect(screen.getByLabelText('Game (UDP)')).toBeInTheDocument();
+    clickNext();
     expect(screen.getByRole('button', { name: 'Установить' })).toHaveAttribute('type', 'submit');
+    expect(screen.getByText('7787')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'К списку серверов' })).toHaveAttribute(
       'href',
       '/servers',
     );
   });
 
+  it('не пускает дальше без названия и возвращает к имени со сводки', () => {
+    render(<NewServerPage />);
+    clickNext();
+    clickNext();
+
+    expect(screen.getByText(/Название обязательно/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Как назвать сервер?');
+
+    fillName('Мой сервер');
+    clickNext();
+    clickNext();
+    fireEvent.click(screen.getByRole('button', { name: 'Изменить имя' }));
+    expect(screen.getByLabelText(/^Название/)).toHaveValue('Мой сервер');
+  });
+
   it('идентификатор выводится из названия, пока его не правили руками', () => {
     render(<NewServerPage />);
+    clickNext();
 
     fireEvent.change(screen.getByLabelText(/^Название/), { target: { value: 'My Squad' } });
     const slug = screen.getByLabelText(/^Идентификатор/);
@@ -67,7 +128,7 @@ describe('NewServerPage', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
     render(<NewServerPage />);
-    fireEvent.change(screen.getByLabelText(/^Название/), { target: { value: 'Новый' } });
+    reachInstallReview();
     fireEvent.click(screen.getByRole('button', { name: 'Установить' }));
 
     expect(await screen.findByText(/идёт обновление файлов игры/)).toBeInTheDocument();
@@ -104,7 +165,7 @@ describe('NewServerPage — сокет прогресса установки (#6
       ),
     );
     const view = render(<NewServerPage />);
-    fireEvent.change(screen.getByLabelText(/^Название/), { target: { value: 'Новый' } });
+    reachInstallReview();
     fireEvent.click(screen.getByRole('button', { name: 'Установить' }));
     await waitFor(() => expect(FakeSocket.instances).toHaveLength(1));
     return view;
@@ -124,24 +185,23 @@ describe('NewServerPage — сокет прогресса установки (#6
 });
 
 describe('NewServerPage — подключение существующего сервера', () => {
-  function switchToExternal() {
-    fireEvent.click(screen.getByRole('tab', { name: 'Подключить существующий' }));
-  }
-
-  it('по умолчанию открыт мастер установки, а внешний режим переключается сегментом', () => {
+  it('по умолчанию выбран шаг установки, а внешний режим открывает свой шаг сети', () => {
     render(<NewServerPage />);
-    expect(screen.getByRole('tablist', { name: 'Способ добавления сервера' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Способ добавления сервера' })).toBeInTheDocument();
     expect(screen.queryByLabelText(/^Адрес RCON/)).not.toBeInTheDocument();
 
-    switchToExternal();
+    chooseExternal();
+    clickNext();
+    fillName('Внешний');
+    clickNext();
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'Подключение существующего сервера',
+      'Как подключиться по RCON?',
     );
     expect(screen.getByLabelText(/^Адрес RCON/)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Пароль RCON/)).toHaveAttribute('type', 'password');
     expect(screen.getByLabelText(/^Порт запросов/)).toHaveValue(27165);
-    expect(screen.getByRole('button', { name: 'Подключить' })).toHaveAttribute('type', 'submit');
+    expect(screen.queryByRole('button', { name: 'Подключить' })).not.toBeInTheDocument();
     // Портов маяка у внешнего сервера нет — панель его не запускает.
     expect(screen.queryByLabelText(/^Beacon/)).not.toBeInTheDocument();
   });
@@ -156,11 +216,7 @@ describe('NewServerPage — подключение существующего с
     );
     vi.stubGlobal('fetch', fetchMock);
     render(<NewServerPage />);
-    switchToExternal();
-
-    fireEvent.change(screen.getByLabelText(/^Название/), { target: { value: 'RAAS/AAS #1' } });
-    fireEvent.change(screen.getByLabelText(/^Адрес RCON/), { target: { value: '203.0.113.10' } });
-    fireEvent.change(screen.getByLabelText(/^Пароль RCON/), { target: { value: 's3cret' } });
+    reachExternalReview('RAAS/AAS #1', '203.0.113.10', 's3cret');
     fireEvent.click(screen.getByRole('button', { name: 'Подключить' }));
 
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/servers/srv-ext'));
@@ -190,10 +246,7 @@ describe('NewServerPage — подключение существующего с
       ),
     );
     render(<NewServerPage />);
-    switchToExternal();
-    fireEvent.change(screen.getByLabelText(/^Название/), { target: { value: 'Dup' } });
-    fireEvent.change(screen.getByLabelText(/^Адрес RCON/), { target: { value: 'h' } });
-    fireEvent.change(screen.getByLabelText(/^Пароль RCON/), { target: { value: 'p' } });
+    reachExternalReview('Dup', 'h', 'p');
     fireEvent.click(screen.getByRole('button', { name: 'Подключить' }));
 
     expect(await screen.findByText(/идентификатор уже занят/)).toBeInTheDocument();
@@ -208,10 +261,7 @@ describe('NewServerPage — подключение существующего с
       }),
     );
     render(<NewServerPage />);
-    switchToExternal();
-    fireEvent.change(screen.getByLabelText(/^Название/), { target: { value: 'Net' } });
-    fireEvent.change(screen.getByLabelText(/^Адрес RCON/), { target: { value: 'h' } });
-    fireEvent.change(screen.getByLabelText(/^Пароль RCON/), { target: { value: 'p' } });
+    reachExternalReview('Net', 'h', 'p');
     fireEvent.click(screen.getByRole('button', { name: 'Подключить' }));
 
     expect(
@@ -232,7 +282,7 @@ describe('NewServerPage — сбой сети при установке', () => 
       }),
     );
     render(<NewServerPage />);
-    fireEvent.change(screen.getByLabelText(/^Название/), { target: { value: 'Новый' } });
+    reachInstallReview();
     fireEvent.click(screen.getByRole('button', { name: 'Установить' }));
 
     expect(
@@ -249,9 +299,11 @@ describe('NewServerPage — проверка полей и сообщения о
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     render(<NewServerPage />);
-    fireEvent.change(screen.getByLabelText(/^Название/), { target: { value: 'Новый' } });
+    clickNext();
+    fillName('Новый');
+    clickNext();
     fireEvent.change(screen.getByLabelText('Game (UDP)'), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Установить' }));
+    clickNext();
 
     expect(screen.getByText('«Game (UDP)»: поле не заполнено.')).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -261,8 +313,9 @@ describe('NewServerPage — проверка полей и сообщения о
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     render(<NewServerPage />);
+    clickNext();
     fireEvent.change(screen.getByLabelText(/^Название/), { target: { value: 'My "Squad"' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Установить' }));
+    clickNext();
 
     expect(
       screen.getByText('Название не должно содержать кавычек и переводов строки.'),
@@ -286,7 +339,7 @@ describe('NewServerPage — проверка полей и сообщения о
       ),
     );
     render(<NewServerPage />);
-    fireEvent.change(screen.getByLabelText(/^Название/), { target: { value: 'Новый' } });
+    reachInstallReview();
     fireEvent.click(screen.getByRole('button', { name: 'Установить' }));
 
     expect(
