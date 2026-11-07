@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ push: vi.fn(), refresh: vi.fn() })),
+  useRouter: vi.fn(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() })),
   usePathname: vi.fn(() => '/statistics'),
   useSearchParams: vi.fn(() => new URLSearchParams()),
 }));
@@ -182,6 +182,10 @@ afterEach(() => {
   (URL as unknown as { revokeObjectURL?: unknown }).revokeObjectURL = undefined;
 });
 
+function pickPeriod(label: string) {
+  fireEvent.click(screen.getByRole('tab', { name: label }));
+}
+
 async function mount(node: ReactElement) {
   await act(async () => {
     render(node);
@@ -261,7 +265,7 @@ describe('StatisticsBrowser — branch coverage', () => {
     fetchMock.mockClear();
 
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('Период'), { target: { value: 'custom' } });
+      pickPeriod('Произвольно');
     });
     await act(async () => {
       fireEvent.change(screen.getByLabelText('Начало периода'), {
@@ -283,7 +287,7 @@ describe('StatisticsBrowser — branch coverage', () => {
     await screen.findByText('Население');
 
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('Период'), { target: { value: 'custom' } });
+      pickPeriod('Произвольно');
     });
 
     expect(screen.getByText('Укажите начало и конец периода.')).toBeInTheDocument();
@@ -293,7 +297,7 @@ describe('StatisticsBrowser — branch coverage', () => {
     await mount(<StatisticsBrowser />);
     await screen.findByText('Население');
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('Период'), { target: { value: 'custom' } });
+      pickPeriod('Произвольно');
     });
     await act(async () => {
       fireEvent.change(screen.getByLabelText('Начало периода'), {
@@ -339,73 +343,44 @@ describe('StatisticsBrowser — branch coverage', () => {
     expect(csv.getAttribute('href')).toContain('/api/v1/statistics?from=');
   });
 
-  it('opens the server dropdown and toggles a server on and off', async () => {
+  it('filters the request to one server and records that server in the address', async () => {
+    const { useRouter } = await import('next/navigation');
+    const replace = vi.fn();
+    vi.mocked(useRouter).mockReturnValue({
+      push: vi.fn(),
+      replace,
+      refresh: vi.fn(),
+    } as unknown as ReturnType<typeof useRouter>);
     await mount(<StatisticsBrowser />);
     await screen.findByText('Население');
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Все серверы' }));
+      fireEvent.change(screen.getByLabelText('Сервер'), { target: { value: SERVER_A } });
     });
-    const boxes = screen.getAllByRole('checkbox');
-    expect(boxes).toHaveLength(2);
 
-    await act(async () => {
-      fireEvent.click(boxes[0] as HTMLElement);
+    expect(replace).toHaveBeenCalledWith(`/statistics?server=${SERVER_A}&days=30`, {
+      scroll: false,
     });
-    expect(await screen.findByRole('button', { name: 'Серверов: 1' })).toBeInTheDocument();
-
     await act(async () => {
-      fireEvent.click(screen.getAllByRole('checkbox')[0] as HTMLElement);
+      fireEvent.change(screen.getByLabelText('Сервер'), { target: { value: '' } });
     });
-    expect(await screen.findByRole('button', { name: 'Все серверы' })).toBeInTheDocument();
+    expect(replace).toHaveBeenCalledWith('/statistics?days=30', { scroll: false });
   });
 
-  it('closes the server dropdown on an outside click and on Escape', async () => {
-    await mount(<StatisticsBrowser />);
-    await screen.findByText('Население');
-    const openDropdown = async () => {
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: 'Все серверы' }));
-      });
-    };
-
-    await openDropdown();
-    expect(screen.getAllByRole('checkbox')).toHaveLength(2);
-    await act(async () => {
-      fireEvent.pointerDown(document.body);
-    });
-    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
-
-    await openDropdown();
-    await act(async () => {
-      fireEvent.pointerDown(screen.getAllByRole('checkbox')[0] as HTMLElement);
-    });
-    expect(screen.getAllByRole('checkbox')).toHaveLength(2);
-
-    await act(async () => {
-      fireEvent.keyDown(document, { key: 'Escape' });
-    });
-    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
-  });
-
-  it('renders the empty-dropdown branch when no server is available', async () => {
+  it('keeps the server select usable when the server list is empty or fails', async () => {
     serversResponse = { status: 200, body: { items: [] } };
     await mount(<StatisticsBrowser />);
     await screen.findByText('Население');
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Все серверы' }));
-    });
-    expect(screen.getByText('Серверов нет.')).toBeInTheDocument();
-  });
+    const select = screen.getByLabelText('Сервер');
+    expect(select).toHaveDisplayValue('Все серверы');
+    expect(select.querySelectorAll('option')).toHaveLength(1);
 
-  it('tolerates a failing server list', async () => {
+    cleanup();
     serversResponse = { status: 500, body: {} };
+    installFetch();
     await mount(<StatisticsBrowser />);
     expect(await screen.findByText('Население')).toBeInTheDocument();
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Все серверы' }));
-    });
-    expect(screen.getByText('Серверов нет.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Сервер')).toHaveDisplayValue('Все серверы');
   });
 
   it('reveals the custom date inputs only for the custom preset', async () => {
@@ -414,7 +389,7 @@ describe('StatisticsBrowser — branch coverage', () => {
     expect(screen.queryByLabelText('Начало периода')).not.toBeInTheDocument();
 
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('Период'), { target: { value: 'custom' } });
+      pickPeriod('Произвольно');
     });
     expect(screen.getByLabelText('Начало периода')).toBeInTheDocument();
     expect(screen.getByLabelText('Конец периода')).toBeInTheDocument();
@@ -438,7 +413,7 @@ describe('StatisticsBrowser — branch coverage', () => {
     ).length;
 
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('Период'), { target: { value: 'week' } });
+      pickPeriod('Неделя');
     });
 
     const after = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.filter((call) =>
@@ -505,10 +480,10 @@ describe('StatisticsBrowser — branch coverage', () => {
     // Two rapid preset changes fire two more overlapping requests (index 1,
     // the older "week" request, then index 2, the newer "today" request).
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('Период'), { target: { value: 'week' } });
+      pickPeriod('Неделя');
     });
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('Период'), { target: { value: 'today' } });
+      pickPeriod('Сегодня');
     });
     expect(pendingStats).toHaveLength(3);
 
@@ -525,9 +500,10 @@ describe('StatisticsBrowser — branch coverage', () => {
       population: { ...FULL.population, avg_online: series(100, 50) },
     };
     function avgOnlineKpiText() {
-      const card = screen.getByText('Средний онлайн за день').closest('section');
+      const heading = screen.getByRole('heading', { name: 'Средний онлайн за день' });
+      const card = heading.closest('section');
       expect(card).not.toBeNull();
-      return (card as HTMLElement).querySelector('figcaption span:last-child')?.textContent ?? '';
+      return card?.textContent?.match(/Среднее [\d ]+ · Максимум [\d ]+/)?.[0] ?? '';
     }
 
     // The newer ("today") request resolves first…

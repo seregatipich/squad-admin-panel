@@ -2,6 +2,7 @@
 
 import type { LogSourceSummary } from '@squad/shared-types';
 import dynamic from 'next/dynamic';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DownloadLink } from '@/components/DownloadLink';
 import {
@@ -11,20 +12,26 @@ import {
 } from '@/components/LogSourceNotice';
 import {
   Button,
+  ButtonLink,
   Card,
-  Checkbox,
+  CardBody,
+  CardGrid,
+  CardHeader,
   EmptyState,
   InlineBanner,
   PageContainer,
   PageHeader,
+  SegmentedControl,
   Select,
   Skeleton,
+  StatTile,
   TextInput,
   Toolbar,
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { serverColor } from '@/lib/server-color';
 import { useApiResource } from '@/lib/use-polled-resource';
+import { RANKED_FILL, RankedBars } from '../dashboard/analytics-charts';
 import {
   buildStatisticsQuery,
   customRangeProblem,
@@ -42,8 +49,8 @@ import {
   stackedTotal,
   weekdayLabel,
 } from './helpers';
+import { MatchAnalytics } from './MatchAnalytics';
 
-const SELECTION_DEBOUNCE_MS = 300;
 const REVOKE_URL_DELAY_MS = 10_000;
 // Statistics aggregate a whole date range, heavier than the panel's usual reads.
 const STATISTICS_TIMEOUT_MS = 30_000;
@@ -58,7 +65,7 @@ const ModesDoughnut = dynamic(() => import('./StatisticsCharts').then((mod) => m
 });
 
 function ChartSkeleton() {
-  return <div aria-hidden="true" className="h-[220px] animate-pulse rounded-ctl bg-raised" />;
+  return <Skeleton variant="card" label="Загружаем график" />;
 }
 
 interface ServerOption {
@@ -70,7 +77,55 @@ interface ServersResponse {
   items: Array<{ id: string; display_name: string; log_source?: LogSourceSummary | null }>;
 }
 
-export function StatisticsBrowser() {
+function presetFromSearch(search: { get(name: string): string | null }): RangePreset {
+  const days = search.get('days');
+  if (days === '7') return 'week';
+  if (days === '30') return '30days';
+  if (days === '90') return '90days';
+  if (days === 'custom') return 'custom';
+  return '30days';
+}
+
+/** Address of the current server and period, so the header trail can name the server. */
+function statisticsHref(params: {
+  serverId: string;
+  preset: RangePreset;
+  from: string;
+  to: string;
+}): string {
+  const query = new URLSearchParams();
+  if (params.serverId) query.set('server', params.serverId);
+  const days =
+    params.preset === 'week'
+      ? '7'
+      : params.preset === '30days'
+        ? '30'
+        : params.preset === '90days'
+          ? '90'
+          : params.preset === 'custom'
+            ? 'custom'
+            : null;
+  if (days) query.set('days', days);
+  if (params.preset === 'custom') {
+    if (params.from) query.set('from', params.from);
+    if (params.to) query.set('to', params.to);
+  }
+  const suffix = query.toString();
+  return suffix ? `/statistics?${suffix}` : '/statistics';
+}
+
+export function StatisticsBrowser({
+  canViewEvents = true,
+  canViewAnalytics = false,
+}: {
+  /** Daily series from `GET /api/v1/statistics` (`events:view`). */
+  canViewEvents?: boolean;
+  /** Match summary from `GET /api/v1/analytics/dashboard` (`server:view`). */
+  canViewAnalytics?: boolean;
+} = {}) {
+  const router = useRouter();
+  const search = useSearchParams();
+  const urlServer = search.get('server') ?? '';
   const serversResource = useApiResource<ServersResponse>('/api/v1/servers');
   const servers = useMemo<ServerOption[]>(
     () =>
@@ -80,23 +135,20 @@ export function StatisticsBrowser() {
       })),
     [serversResource.data],
   );
-  const [selected, setSelected] = useState<string[]>([]);
-  const [committed, setCommitted] = useState<string[]>([]);
+  const [serverId, setServerId] = useState(urlServer);
+  const serverFilter = useMemo(() => (serverId ? [serverId] : []), [serverId]);
   const logSourceServers = useMemo(
-    () => scopeLogSources(toLogSourceServers(serversResource.data?.items), committed),
-    [serversResource.data, committed],
+    () => scopeLogSources(toLogSourceServers(serversResource.data?.items), serverFilter),
+    [serversResource.data, serverFilter],
   );
-  const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [preset, setPreset] = useState<RangePreset>('30days');
-  const [customFrom, setCustomFrom] = useState('');
-  const [customTo, setCustomTo] = useState('');
+  const [preset, setPreset] = useState<RangePreset>(() => presetFromSearch(search));
+  const [customFrom, setCustomFrom] = useState(search.get('from') ?? '');
+  const [customTo, setCustomTo] = useState(search.get('to') ?? '');
   const [data, setData] = useState<StatisticsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Guards against out-of-order responses: each `load()` gets the next id and a response is applied only if no newer call started.
   const requestIdRef = useRef(0);
-  const dropdownRef = useRef<HTMLDivElement | null>(null);
 
   // `presetRange` reads the clock; computing it in render would make server and client HTML disagree (hydration mismatch), so it is read after mount.
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
@@ -114,50 +166,25 @@ export function StatisticsBrowser() {
     setRange(presetRange(preset, new Date(), customFrom, customTo));
   }, [preset, customFrom, customTo, rangeProblem]);
 
-  // Клик вне списка и Escape закрывают его, иначе выбор серверов не применится.
+  // The header switcher writes `?server=` without going through this select.
   useEffect(() => {
-    if (!dropdownOpen) return;
-    const closeOnOutsidePointer = (event: PointerEvent) => {
-      if (!dropdownRef.current?.contains(event.target as Node)) setDropdownOpen(false);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setDropdownOpen(false);
-    };
-    document.addEventListener('pointerdown', closeOnOutsidePointer);
-    document.addEventListener('keydown', closeOnEscape);
-    return () => {
-      document.removeEventListener('pointerdown', closeOnOutsidePointer);
-      document.removeEventListener('keydown', closeOnEscape);
-    };
-  }, [dropdownOpen]);
+    setServerId(urlServer);
+  }, [urlServer]);
 
-  // The selection is committed when the dropdown closes, then debounced, so a
-  // burst of checkbox clicks collapses into a single request.
-  useEffect(() => {
-    if (dropdownOpen) return;
-    if (commitTimer.current) clearTimeout(commitTimer.current);
-    commitTimer.current = setTimeout(
-      () =>
-        setCommitted((current) => {
-          const unchanged =
-            current.length === selected.length &&
-            current.every((serverId, index) => serverId === selected[index]);
-          return unchanged ? current : selected;
-        }),
-      SELECTION_DEBOUNCE_MS,
-    );
-    return () => {
-      if (commitTimer.current) clearTimeout(commitTimer.current);
-    };
-  }, [dropdownOpen, selected]);
+  const replaceAddress = useCallback(
+    (next: { serverId: string; preset: RangePreset; from: string; to: string }) => {
+      router.replace(statisticsHref(next), { scroll: false });
+    },
+    [router],
+  );
 
   const load = useCallback(async () => {
-    if (!range) return;
+    if (!canViewEvents || !range) return;
     const requestId = ++requestIdRef.current;
     setLoading(true);
     setError(null);
     try {
-      const query = buildStatisticsQuery({ from: range.from, to: range.to, servers: committed });
+      const query = buildStatisticsQuery({ from: range.from, to: range.to, servers: serverFilter });
       const body = await apiFetch<StatisticsResponse>(`/api/v1/statistics${query}`, {
         timeoutMs: STATISTICS_TIMEOUT_MS,
       });
@@ -169,7 +196,7 @@ export function StatisticsBrowser() {
     } finally {
       if (requestIdRef.current === requestId) setLoading(false);
     }
-  }, [range, committed]);
+  }, [range, serverFilter, canViewEvents]);
 
   useEffect(() => {
     void load();
@@ -178,7 +205,7 @@ export function StatisticsBrowser() {
   const csvHref = `/api/v1/statistics${buildStatisticsQuery({
     from: range?.from,
     to: range?.to,
-    servers: committed,
+    servers: serverFilter,
     format: 'csv',
   })}`;
 
@@ -198,63 +225,74 @@ export function StatisticsBrowser() {
 
   const knownServerIds = useMemo(() => servers.map((s) => s.id), [servers]);
   const chartServers = data?.servers ?? [];
-  const selectionLabel = selected.length === 0 ? 'Все серверы' : `Серверов: ${selected.length}`;
 
-  const toggleServer = (id: string) => {
-    setSelected((current) =>
-      current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id],
-    );
+  const chooseServer = (next: string) => {
+    setServerId(next);
+    replaceAddress({ serverId: next, preset, from: customFrom, to: customTo });
   };
+
+  const choosePreset = (next: RangePreset) => {
+    setPreset(next);
+    replaceAddress({ serverId, preset: next, from: customFrom, to: customTo });
+  };
+
+  const windowLabel = data ? `Данные за период: ${effectiveWindowLabel(data)}` : undefined;
 
   return (
     <PageContainer>
-      <PageHeader title="Статистика" />
+      <PageHeader
+        title="Статистика"
+        subtitle={windowLabel}
+        actions={
+          canViewEvents ? (
+            <>
+              {range ? (
+                <DownloadLink href={csvHref} download>
+                  CSV
+                </DownloadLink>
+              ) : (
+                <Button size="sm" disabled>
+                  CSV
+                </Button>
+              )}
+              <Button size="sm" onClick={exportJson} disabled={!data}>
+                JSON
+              </Button>
+            </>
+          ) : undefined
+        }
+      />
 
       <Toolbar
+        summary={loading ? 'Обновляем…' : undefined}
         filters={
           <>
-            <div ref={dropdownRef} className="relative">
-              <Button onClick={() => setDropdownOpen((open) => !open)} aria-expanded={dropdownOpen}>
-                {selectionLabel}
-              </Button>
-              {dropdownOpen ? (
-                <div className="absolute z-10 mt-1 max-h-64 w-56 overflow-y-auto rounded-card border border-line bg-surface p-2">
-                  {servers.length === 0 ? (
-                    <p className="px-1 py-2 text-xs text-ink-3">Серверов нет.</p>
-                  ) : (
-                    servers.map((server) => (
-                      <Checkbox
-                        key={server.id}
-                        checked={selected.includes(server.id)}
-                        onChange={() => toggleServer(server.id)}
-                        label={
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span
-                              aria-hidden="true"
-                              className="h-2 w-2 shrink-0 rounded-sm"
-                              style={{ background: serverColor(server.id, knownServerIds) }}
-                            />
-                            <span className="truncate">{server.display_name}</span>
-                          </span>
-                        }
-                      />
-                    ))
-                  )}
-                </div>
-              ) : null}
+            <div className="w-56">
+              <Select
+                aria-label="Сервер"
+                size="sm"
+                value={serverId}
+                onChange={(event) => chooseServer(event.target.value)}
+              >
+                <option value="">Все серверы</option>
+                {servers.map((server) => (
+                  <option key={server.id} value={server.id}>
+                    {server.display_name}
+                  </option>
+                ))}
+              </Select>
             </div>
 
-            <Select
-              aria-label="Период"
+            <SegmentedControl
+              ariaLabel="Период"
+              size="sm"
               value={preset}
-              onChange={(e) => setPreset(e.target.value as RangePreset)}
-            >
-              {RANGE_PRESETS.map((entry) => (
-                <option key={entry.value} value={entry.value}>
-                  {entry.label}
-                </option>
-              ))}
-            </Select>
+              onChange={(value) => choosePreset(value as RangePreset)}
+              items={RANGE_PRESETS.map((entry) => ({
+                value: entry.value,
+                label: entry.label,
+              }))}
+            />
 
             {preset === 'custom' ? (
               <>
@@ -262,37 +300,31 @@ export function StatisticsBrowser() {
                   type="date"
                   aria-label="Начало периода"
                   value={customFrom}
-                  onChange={(e) => setCustomFrom(e.target.value)}
+                  onChange={(e) => {
+                    const from = e.target.value;
+                    setCustomFrom(from);
+                    replaceAddress({ serverId, preset, from, to: customTo });
+                  }}
                 />
                 <TextInput
                   type="date"
                   aria-label="Конец периода"
                   value={customTo}
-                  onChange={(e) => setCustomTo(e.target.value)}
+                  onChange={(e) => {
+                    const to = e.target.value;
+                    setCustomTo(to);
+                    replaceAddress({ serverId, preset, from: customFrom, to });
+                  }}
                 />
               </>
             ) : null}
-          </>
-        }
-        actions={
-          <>
-            {range ? (
-              <DownloadLink href={csvHref} download>
-                CSV
-              </DownloadLink>
-            ) : (
-              <Button disabled>CSV</Button>
-            )}
-            <Button onClick={exportJson} disabled={!data}>
-              JSON
-            </Button>
           </>
         }
       />
 
       {rangeProblem ? (
         <InlineBanner tone="warn" title="Период не выбран" description={rangeProblem} />
-      ) : error ? (
+      ) : !canViewEvents ? null : error ? (
         <InlineBanner
           tone="crit"
           title="Не удалось загрузить статистику"
@@ -322,8 +354,33 @@ export function StatisticsBrowser() {
           </Card>
         )
       ) : (
-        <div className="space-y-6">
-          <p className="text-xs text-ink-3">Данные за период: {effectiveWindowLabel(data)}</p>
+        <div className="space-y-4">
+          <CardGrid cols={4}>
+            <StatTile
+              size="sm"
+              label="Средний онлайн"
+              value={formatMetric(data.population.avg_online.kpi.avg)}
+              hint={`Максимум ${formatMetric(data.population.avg_online.kpi.max)}`}
+            />
+            <StatTile
+              size="sm"
+              label="Пик онлайна"
+              value={formatMetric(data.population.peak_online.kpi.max)}
+              hint="Самый высокий день"
+            />
+            <StatTile
+              size="sm"
+              label="Матчей"
+              value={formatMetric(data.matches.by_day.kpi.total)}
+              hint={`В среднем ${formatMetric(data.matches.by_day.kpi.avg)} в день`}
+            />
+            <StatTile
+              size="sm"
+              label="Новых игроков"
+              value={formatMetric(data.community.new_players.kpi.total)}
+              hint={`В среднем ${formatMetric(data.community.new_players.kpi.avg)} в день`}
+            />
+          </CardGrid>
           <ServerLegend servers={chartServers} knownServerIds={knownServerIds} />
 
           <Block title="Население">
@@ -376,17 +433,17 @@ export function StatisticsBrowser() {
               labelOf={dayLabel}
               drill="events"
             />
-            <Card as="section" padding="sm">
-              <figure>
-                <figcaption className="text-[13px] font-semibold text-ink">Режимы</figcaption>
+            <Card as="section" padding="none">
+              <CardHeader title="Режимы" headingLevel={3} />
+              <CardBody>
                 {data.matches.modes.length === 0 ? (
                   <EmptyState title="Нет данных." />
                 ) : (
                   <ModesDoughnut modes={data.matches.modes} />
                 )}
-              </figure>
+              </CardBody>
             </Card>
-            <RankedBars title="Топ боевых карт" rows={data.matches.maps} />
+            <MapRanks rows={data.matches.maps} />
           </Block>
 
           <Block title="Сообщество">
@@ -446,6 +503,10 @@ export function StatisticsBrowser() {
           </Block>
         </div>
       )}
+
+      {canViewAnalytics && !rangeProblem ? (
+        <MatchAnalytics serverId={serverId} range={range} />
+      ) : null}
     </PageContainer>
   );
 }
@@ -456,10 +517,12 @@ function dayLabel(key: string): string {
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="space-y-3">
-      <h2 className="text-[17px] font-semibold text-ink">{title}</h2>
-      <div className="grid gap-4 xl:grid-cols-2">{children}</div>
-    </section>
+    <Card as="section" padding="none">
+      <CardHeader title={title} />
+      <CardBody>
+        <CardGrid cols={2}>{children}</CardGrid>
+      </CardBody>
+    </Card>
   );
 }
 
@@ -490,8 +553,9 @@ function ServerLegend({
 }
 
 /*
- * Мемоизирован: открытие списка серверов и клики по чекбоксам меняют только состояние
- * родителя, а пропсы карточек (серия, серверы, модульные `labelOf`) остаются теми же.
+ * Мемоизирован: смена сервера и периода меняет данные карточки только когда
+ * приходит новый ответ, а пропсы (серия, серверы, модульные `labelOf`) до
+ * этого остаются теми же.
  */
 const ChartCard = memo(function ChartCard({
   title,
@@ -517,16 +581,14 @@ const ChartCard = memo(function ChartCard({
   // biome-ignore lint/correctness/useExhaustiveDependencies: сбрасываем при каждой новой серии
   useEffect(() => setDrillHref(null), [series]);
 
+  const kpi = `Среднее ${formatMetric(series.kpi.avg)} · Максимум ${formatMetric(series.kpi.max)}${
+    additive ? ` · Всего ${formatMetric(stackedTotal(series))}` : ''
+  }`;
+
   return (
-    <Card as="section" padding="sm">
-      <figure>
-        <figcaption className="flex flex-wrap items-baseline justify-between gap-2">
-          <span className="text-[13px] font-semibold text-ink">{title}</span>
-          <span className="text-xs tabular-nums text-ink-3">
-            Среднее {formatMetric(series.kpi.avg)} · Максимум {formatMetric(series.kpi.max)}
-            {additive ? ` · Всего ${formatMetric(stackedTotal(series))}` : null}
-          </span>
-        </figcaption>
+    <Card as="section" padding="none">
+      <CardHeader headingLevel={3} title={title} description={kpi} />
+      <CardBody className="space-y-2">
         {series.totals.length === 0 || servers.length === 0 ? (
           <EmptyState title="Нет данных." />
         ) : (
@@ -544,53 +606,28 @@ const ChartCard = memo(function ChartCard({
           />
         )}
         {drillHref ? (
-          <a
-            href={drillHref}
-            className="mt-2 inline-block text-xs text-accent no-underline hover:brightness-110"
-          >
+          <ButtonLink href={drillHref} variant="plain" size="sm">
             Открыть выбранный срез →
-          </a>
+          </ButtonLink>
         ) : null}
-      </figure>
+      </CardBody>
     </Card>
   );
 });
 
-function RankedBars({
-  title,
-  rows,
-}: {
-  title: string;
-  rows: Array<{ map: string; matches: number }>;
-}) {
+function MapRanks({ rows }: { rows: Array<{ map: string; matches: number }> }) {
   const max = Math.max(1, ...rows.map((row) => row.matches));
   return (
-    <Card as="section" padding="sm">
-      <figure>
-        <figcaption className="text-[13px] font-semibold text-ink">{title}</figcaption>
-        {rows.length === 0 ? (
-          <EmptyState title="Нет данных." />
-        ) : (
-          <ul className="mt-2 space-y-1.5">
-            {rows.slice(0, 12).map((row) => (
-              <li key={row.map} className="flex items-center gap-2">
-                <span className="w-32 shrink-0 truncate text-xs text-ink-2" title={row.map}>
-                  {row.map}
-                </span>
-                <span aria-hidden="true" className="flex h-4 flex-1 items-center rounded bg-raised">
-                  <span
-                    className="h-4 rounded bg-accent/80"
-                    style={{ width: `${Math.max(4, Math.round((row.matches / max) * 100))}%` }}
-                  />
-                </span>
-                <span className="w-8 shrink-0 text-right text-xs tabular-nums text-ink-2">
-                  {row.matches}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </figure>
+    <Card as="section" padding="none">
+      <CardHeader title="Топ боевых карт" headingLevel={3} count={rows.length || undefined} />
+      <CardBody>
+        <RankedBars
+          title=""
+          rows={rows.slice(0, 12).map((row) => ({ label: row.map, value: row.matches }))}
+          max={max}
+          fill={RANKED_FILL.maps}
+        />
+      </CardBody>
     </Card>
   );
 }

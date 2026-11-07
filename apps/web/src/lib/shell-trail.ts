@@ -47,9 +47,22 @@ export interface ShellTrail {
   serverId: string | null;
 }
 
-/** Whether the header should offer the server switcher on `pathname`. */
-export function inServerContext(pathname: string): boolean {
-  return serverIdFromPath(pathname) !== null;
+/**
+ * Server named by the address. A server page carries the id in the path;
+ * `/statistics?server=<id>` carries it in the query, and that page then uses
+ * the same header trail as a server section.
+ */
+export function serverIdFromLocation(pathname: string, search = ''): string | null {
+  const fromPath = serverIdFromPath(pathname);
+  if (fromPath) return fromPath;
+  if (pathname !== '/statistics') return null;
+  const id = new URLSearchParams(search.replace(/^\?/, '')).get('server');
+  return id || null;
+}
+
+/** Whether the header should offer the server switcher for this address. */
+export function inServerContext(pathname: string, search = ''): boolean {
+  return serverIdFromLocation(pathname, search) !== null;
 }
 
 /**
@@ -106,16 +119,33 @@ function sectionLabel(pathname: string, serverId: string): string | null {
 
 /**
  * Breadcrumb for `pathname`. `groups` is the same tree the sidebar renders.
+ * `search` is the query string (`server`, without a leading `?`): on
+ * `/statistics` a chosen server replaces the tools trail with
+ * «Серверы / сервер / Статистика».
  */
-export function shellTrail(pathname: string, groups: readonly NavGroup[] = NAV_GROUPS): ShellTrail {
-  const serverId = serverIdFromPath(pathname);
-  if (serverId) {
+export function shellTrail(
+  pathname: string,
+  groups: readonly NavGroup[] = NAV_GROUPS,
+  search = '',
+): ShellTrail {
+  const pathServerId = serverIdFromPath(pathname);
+  if (pathServerId) {
     const servers = groups.find((group) => group.labelKey === 'nav.group.servers');
-    const section = sectionLabel(pathname, serverId);
+    const section = sectionLabel(pathname, pathServerId);
     return {
       leading: [{ label: servers?.label ?? t('nav.group.servers'), href: '/servers' }],
       trailing: section ? [{ label: section }] : [],
-      serverId,
+      serverId: pathServerId,
+    };
+  }
+
+  const statisticsServerId = serverIdFromLocation(pathname, search);
+  if (statisticsServerId) {
+    const servers = groups.find((group) => group.labelKey === 'nav.group.servers');
+    return {
+      leading: [{ label: servers?.label ?? t('nav.group.servers'), href: '/servers' }],
+      trailing: [{ label: t('nav.statistics') }],
+      serverId: statisticsServerId,
     };
   }
 

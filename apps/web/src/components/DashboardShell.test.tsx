@@ -5,8 +5,10 @@ import { navSectionIcon } from '@/components/ui/nav-icons';
 import { NAV_GROUPS } from '@/lib/nav';
 
 const mockUsePathname = vi.fn(() => '/dashboard');
+const mockUseSearchParams = vi.fn(() => new URLSearchParams());
 vi.mock('next/navigation', () => ({
   usePathname: () => mockUsePathname(),
+  useSearchParams: () => mockUseSearchParams(),
 }));
 const mockUseIsMobile = vi.fn(() => false);
 vi.mock('@/hooks/use-mobile', () => ({
@@ -27,6 +29,7 @@ import { DashboardShell } from './DashboardShell';
 afterEach(() => {
   cleanup();
   mockUsePathname.mockReturnValue('/dashboard');
+  mockUseSearchParams.mockReturnValue(new URLSearchParams());
   mockUseIsMobile.mockReturnValue(false);
 });
 
@@ -171,6 +174,20 @@ describe('DashboardShell', () => {
     expect(within(trail).getByText('Мониторинг')).toHaveAttribute('aria-current', 'page');
   });
 
+  it('names a chosen statistics server between Серверы and Статистика', () => {
+    mockUsePathname.mockReturnValue('/statistics');
+    mockUseSearchParams.mockReturnValue(new URLSearchParams('server=abc'));
+    renderShell(['server:view', 'events:view']);
+
+    const trail = screen.getByRole('navigation', { name: 'Вы здесь' });
+    expect(within(trail).getByRole('link', { name: 'Серверы' })).toHaveAttribute(
+      'href',
+      '/servers',
+    );
+    expect(within(trail).getByText('Статистика')).toHaveAttribute('aria-current', 'page');
+    expect(within(trail).queryByText('Инструменты')).not.toBeInTheDocument();
+  });
+
   it('spans the header across the viewport and keeps the wordmark above the sidebar', () => {
     renderShell([]);
 
@@ -249,6 +266,32 @@ describe('DashboardShell', () => {
       'hidden',
       'lg:inline',
     );
+  });
+
+  it('closes the mobile sidebar when a page is chosen and when the route changes', () => {
+    mockUseIsMobile.mockReturnValue(true);
+    const view = renderShell(['server:view']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть меню' }));
+    const sheet = () => document.querySelector('[data-slot="sidebar"][data-mobile="true"]');
+    expect(sheet()).toHaveAttribute('data-open');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Статистика' }));
+    expect(sheet()).toHaveAttribute('data-open');
+    expect(screen.getByRole('link', { name: 'Лидерборды' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Все серверы' }));
+    expect(sheet()).not.toHaveAttribute('data-open');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть меню' }));
+    expect(sheet()).toHaveAttribute('data-open');
+    mockUsePathname.mockReturnValue('/servers');
+    view.rerender(
+      <DashboardShell permissions={['server:view']} displayName="Alice" groups={NAV_GROUPS}>
+        <p>страница</p>
+      </DashboardShell>,
+    );
+    expect(sheet()).not.toHaveAttribute('data-open');
   });
 
   it('keeps the server switcher in the narrow trail and drops the parent crumb', () => {

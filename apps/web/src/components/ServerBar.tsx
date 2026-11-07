@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef } from 'react';
 import { BreadcrumbItem, BreadcrumbSeparator } from '@/components/shadcn/breadcrumb';
 import { Button } from '@/components/shadcn/button';
@@ -16,7 +16,7 @@ import {
 } from '@/components/shadcn/dropdown-menu';
 import { CheckIcon, ChevronDownIcon, PlusIcon } from '@/components/ui/icons';
 import { t } from '@/i18n/translate';
-import { inServerContext, serverIdFromPath } from '@/lib/shell-trail';
+import { serverIdFromLocation } from '@/lib/shell-trail';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
 
@@ -59,8 +59,9 @@ function Slash() {
  * The server switcher as one breadcrumb crumb: the open server, or «Сервер»
  * when the page is not a single server. The menu lists every server.
  *
- * It sits in the shell header on the dashboard (shortcut into a server) and on
- * `/servers/:id/...` ({@link inServerContext}). Trigger and menu show only the
+ * It sits in the shell header on `/servers/:id/...` and on `/statistics` once
+ * one server is chosen. On statistics the menu stays on `/statistics` and only
+ * changes `server`. Trigger and menu show only the
  * name (and status dot); player counts live on server pages, not here.
  *
  * Live updates are cheap on purpose, because the switcher is mounted in the
@@ -72,10 +73,21 @@ function Slash() {
  * empty but crumbs sit on both sides, the leading slash stays so the trail
  * does not run together.
  */
+/** Where the switcher opens `serverId`, keeping the current section. */
+function switcherHref(pathname: string, search: string, serverId: string): string {
+  if (pathname === '/statistics') {
+    const query = new URLSearchParams(search);
+    query.set('server', serverId);
+    return `/statistics?${query.toString()}`;
+  }
+  return `/servers/${serverId}`;
+}
+
 export function ServerBar({ lead = false, trail = false }: { lead?: boolean; trail?: boolean }) {
   const pathname = usePathname() ?? '';
-  const inContext = inServerContext(pathname);
-  const serverId = serverIdFromPath(pathname);
+  const search = useSearchParams().toString();
+  const serverId = serverIdFromLocation(pathname, search);
+  const inContext = serverId !== null;
 
   const inContextRef = useRef(inContext);
   inContextRef.current = inContext;
@@ -151,7 +163,7 @@ export function ServerBar({ lead = false, trail = false }: { lead?: boolean; tra
                 return (
                   <DropdownMenuItem
                     key={server.id}
-                    render={<Link href={`/servers/${server.id}`} />}
+                    render={<Link href={switcherHref(pathname, search, server.id)} />}
                     aria-current={isActive ? 'page' : undefined}
                   >
                     <span

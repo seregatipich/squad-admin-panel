@@ -27,6 +27,15 @@ describe('shellTrail', () => {
     });
   });
 
+  it('names one statistics server the way a server section is named', () => {
+    expect(shellTrail('/statistics', NAV_GROUPS, 'server=abc')).toEqual({
+      leading: [{ label: 'Серверы', href: '/servers' }],
+      trailing: [{ label: 'Статистика' }],
+      serverId: 'abc',
+    });
+    expect(shellTrail('/statistics', NAV_GROUPS, '?server=abc').serverId).toBe('abc');
+  });
+
   it('keeps a column that has no page of its own', () => {
     expect(shellTrail('/settings/integrations/discord', NAV_GROUPS)).toEqual({
       leading: [
@@ -83,6 +92,7 @@ describe('inServerContext', () => {
     expect(inServerContext('/dashboard')).toBe(false);
     expect(inServerContext('/servers/abc/configs')).toBe(true);
     expect(inServerContext('/statistics')).toBe(false);
+    expect(inServerContext('/statistics', 'server=abc')).toBe(true);
     expect(inServerContext('/chat')).toBe(false);
     expect(inServerContext('/servers')).toBe(false);
     expect(inServerContext('/settings/account')).toBe(false);

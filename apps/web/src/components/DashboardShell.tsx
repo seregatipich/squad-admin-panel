@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { type CSSProperties, Fragment, type ReactNode, useEffect, useState } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { type CSSProperties, Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { logout } from '@/components/LogoutButton';
 import { ServerBar } from '@/components/ServerBar';
 import { Avatar, AvatarFallback } from '@/components/shadcn/avatar';
@@ -93,17 +93,24 @@ function PageLink({
   hrefs: readonly string[];
   nested?: boolean;
 }) {
+  const { isMobile, setOpenMobile } = useSidebar();
   const label = itemLabel(item);
   const active = isCurrentPage(pathname, item.href, hrefs);
   const icon = navPageIcon(item.href, 'size-4', false);
+  const link = (
+    <Link
+      href={item.href ?? '#'}
+      aria-current={active ? 'page' : undefined}
+      onClick={() => {
+        if (isMobile) setOpenMobile(false);
+      }}
+    />
+  );
 
   if (nested) {
     return (
       <SidebarMenuSubItem>
-        <SidebarMenuSubButton
-          render={<Link href={item.href ?? '#'} aria-current={active ? 'page' : undefined} />}
-          isActive={active}
-        >
+        <SidebarMenuSubButton render={link} isActive={active}>
           {icon}
           <span>{label}</span>
         </SidebarMenuSubButton>
@@ -113,11 +120,7 @@ function PageLink({
 
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton
-        render={<Link href={item.href ?? '#'} aria-current={active ? 'page' : undefined} />}
-        isActive={active}
-        tooltip={label}
-      >
+      <SidebarMenuButton render={link} isActive={active} tooltip={label}>
         {icon}
         <span>{label}</span>
       </SidebarMenuButton>
@@ -313,6 +316,16 @@ function ThemeToggle({ theme }: { theme: PanelTheme }) {
 
 function AppSidebar({ permissions, groups }: { permissions: string[]; groups: NavGroup[] }) {
   const pathname = usePathname() ?? '';
+  const { setOpenMobile } = useSidebar();
+  const seenPath = useRef(pathname);
+
+  // Client navigations do not remount the sheet. Drop it when the route
+  // changes, including a transition that did not start from a sidebar link.
+  useEffect(() => {
+    if (seenPath.current === pathname) return;
+    seenPath.current = pathname;
+    setOpenMobile(false);
+  }, [pathname, setOpenMobile]);
 
   return (
     <Sidebar collapsible="icon">
@@ -458,7 +471,7 @@ function ShellHeader({
   theme: PanelTheme;
 }) {
   const pathname = usePathname() ?? '';
-  const trail = shellTrail(pathname, groups);
+  const trail = shellTrail(pathname, groups, useSearchParams().toString());
   const { isMobile, state } = useSidebar();
   const collapsedRail = !isMobile && state === 'collapsed';
   const compactViewport = useCompactTrail();
