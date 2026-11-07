@@ -72,30 +72,15 @@ function installFetch() {
   );
 }
 
-let createObjectURLMock: ReturnType<typeof vi.fn>;
-let revokeObjectURLMock: ReturnType<typeof vi.fn>;
-
 beforeEach(() => {
   analyticsResponse = { status: 200, body: ANALYTICS };
   installFetch();
-  createObjectURLMock = vi.fn(() => 'blob:mock');
-  revokeObjectURLMock = vi.fn();
-  (URL as unknown as { createObjectURL: unknown }).createObjectURL = createObjectURLMock;
-  (URL as unknown as { revokeObjectURL: unknown }).revokeObjectURL = revokeObjectURLMock;
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-    this: HTMLAnchorElement,
-  ) {
-    // The anchor must be attached to the document at click time (some browsers skip a detached download).
-    expect(document.body.contains(this)).toBe(true);
-  });
 });
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  (URL as unknown as { createObjectURL?: unknown }).createObjectURL = undefined;
-  (URL as unknown as { revokeObjectURL?: unknown }).revokeObjectURL = undefined;
 });
 
 async function mount(node: ReactElement) {
@@ -108,6 +93,15 @@ describe('AnalyticsPanel — branch coverage', () => {
   it('renders the full dashboard once the post-mount range is set and data loads', async () => {
     await mount(<AnalyticsPanel servers={SERVERS} />);
     expect(await screen.findByText('Матчей')).toBeInTheDocument();
+    const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    const requested = String(fetchMock.mock.calls[0]?.[0]);
+    expect(requested).toContain('limit=5');
+    expect(screen.getByRole('link', { name: 'Вся аналитика →' })).toHaveAttribute(
+      'href',
+      '/statistics?days=7',
+    );
+    expect(screen.queryByRole('button', { name: 'CSV' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'JSON' })).not.toBeInTheDocument();
     expect(screen.getByText('Популярные карты')).toBeInTheDocument();
     expect(screen.getByText('Yehorivka')).toBeInTheDocument();
     expect(screen.getByText(/Исходы матчей \(20\)/)).toBeInTheDocument();
@@ -142,68 +136,44 @@ describe('AnalyticsPanel — branch coverage', () => {
     expect(await screen.findByText('Матчей')).toBeInTheDocument();
   });
 
-  it('exports JSON when data is present', async () => {
+  it('points the analytics link at the selected server and period', async () => {
     await mount(<AnalyticsPanel servers={SERVERS} />);
     await screen.findByText('Матчей');
-    act(() => {
-      fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
-    });
-    expect(createObjectURLMock).toHaveBeenCalledTimes(1);
-    // Regression: revoking in the same tick as click() risks an empty download in some browsers.
-    expect(revokeObjectURLMock).not.toHaveBeenCalled();
-    // The revoke is deferred to a timer; flush it before afterEach tears down the URL mocks.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(revokeObjectURLMock).toHaveBeenCalledWith('blob:mock');
-  });
-});
-
-describe('AnalyticsPanel — CSV link follows the data on screen', () => {
-  it('is disabled while the changed server loads and then targets that server', async () => {
-    let releaseSecond: (response: Response) => void = () => {};
-    let analyticsCalls = 0;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((input: string) => {
-        if (!String(input).startsWith('/api/v1/analytics/dashboard')) {
-          return Promise.resolve(new Response('nf', { status: 404 }));
-        }
-        analyticsCalls += 1;
-        if (analyticsCalls === 2) {
-          return new Promise<Response>((resolve) => {
-            releaseSecond = resolve;
-          });
-        }
-        return Promise.resolve(new Response(JSON.stringify(ANALYTICS), { status: 200 }));
-      }),
-    );
-    await mount(<AnalyticsPanel servers={SERVERS} />);
-    const firstLink = await screen.findByRole('link', { name: 'CSV' });
-    expect(firstLink.getAttribute('href')).not.toContain('server_id=');
 
     const serverId = SERVERS[0]?.id ?? '';
     await act(async () => {
       fireEvent.change(screen.getByLabelText('Сервер'), { target: { value: serverId } });
     });
-
-    expect(screen.queryByRole('link', { name: 'CSV' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'CSV' })).toBeDisabled();
+    expect(screen.getByRole('link', { name: 'Вся аналитика →' })).toHaveAttribute(
+      'href',
+      `/statistics?server=${serverId}&days=7`,
+    );
 
     await act(async () => {
-      releaseSecond(new Response(JSON.stringify(ANALYTICS), { status: 200 }));
+      fireEvent.click(screen.getByRole('tab', { name: '30 дней' }));
     });
-    const secondLink = await screen.findByRole('link', { name: 'CSV' });
-    expect(secondLink.getAttribute('href')).toContain(`server_id=${serverId}`);
+    expect(screen.getByRole('link', { name: 'Вся аналитика →' })).toHaveAttribute(
+      'href',
+      `/statistics?server=${serverId}&days=30`,
+    );
+    expect(screen.getByRole('link', { name: 'Все карты и слои →' })).toHaveAttribute(
+      'href',
+      `/statistics?server=${serverId}&days=30`,
+    );
   });
+});
 
-  it('is disabled after a failed load instead of exporting a window nobody sees', async () => {
+describe('AnalyticsPanel — a failed load keeps the drill-down and names the error', () => {
+  it('still offers the analytics page after a failed load', async () => {
     analyticsResponse = { status: 500, body: {} };
     await mount(<AnalyticsPanel servers={SERVERS} />);
     await screen.findByText('Сервер вернул ошибку (код 500).');
 
+    expect(screen.getByRole('link', { name: 'Вся аналитика →' })).toHaveAttribute(
+      'href',
+      '/statistics?days=7',
+    );
     expect(screen.queryByRole('link', { name: 'CSV' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'CSV' })).toBeDisabled();
   });
 
   it('names a missing permission instead of a bare status', async () => {

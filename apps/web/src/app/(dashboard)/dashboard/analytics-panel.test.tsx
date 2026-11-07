@@ -59,12 +59,12 @@ describe('AnalyticsPanel — ANALYTICS-538 out-of-order responses', () => {
 
     // The latest request resolves first, the stale one after it: an out-of-order race.
     deferreds[1]?.resolve(analyticsBody(222));
-    await screen.findByText('222');
+    await screen.findByText((_, node) => node?.textContent === '222');
     deferreds[0]?.resolve(analyticsBody(111));
 
     // The stale response must never overwrite the latest one.
     await new Promise((r) => setTimeout(r, 0));
-    expect(screen.queryByText('111')).not.toBeInTheDocument();
-    expect(screen.getByText('222')).toBeInTheDocument();
+    expect(screen.queryByText((_, node) => node?.textContent === '111')).not.toBeInTheDocument();
+    expect(screen.getAllByText((_, node) => node?.textContent === '222').length).toBeGreaterThan(0);
   });
 });
