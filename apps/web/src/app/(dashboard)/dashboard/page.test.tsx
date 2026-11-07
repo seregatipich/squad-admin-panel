@@ -388,7 +388,9 @@ describe('DashboardPage', () => {
     expect(column).toBe(activity?.parentElement?.parentElement);
     expect(column?.className).toContain('lg:col-span-8');
     const analytics = screen.getByRole('heading', { name: 'Аналитика' }).closest('section');
-    expect(analytics?.parentElement?.parentElement).toBe(column);
+    expect(column?.contains(analytics)).toBe(false);
+    expect(analytics?.parentElement?.className).toContain('lg:col-span-12');
+    expect(analytics?.parentElement?.parentElement).toBe(column?.parentElement);
   });
 
   /*
@@ -583,7 +585,53 @@ describe('DashboardPage', () => {
     });
   });
 
-  it('shows every worker with a heartbeat, not only the hardcoded four', async () => {
+  it('keeps core services visible and folds healthy workers, including ones outside the hardcoded four', async () => {
+    stubFetch({
+      '/api/v1/health/workers': {
+        body: {
+          items: [
+            { name: 'rcon', age_ms: 1000, pid: 1, status: 'ok' },
+            { name: 'log-ingest', age_ms: 1000, pid: 2, status: 'ok' },
+            { name: 'audit-archiver', age_ms: 1000, pid: 3, status: 'ok' },
+            { name: 'event-partition', age_ms: 1000, pid: 4, status: 'ok' },
+            {
+              name: 'scheduler',
+              age_ms: 1000,
+              pid: 5,
+              status: 'ok',
+              started_at: '2026-08-22T10:00:00.000Z',
+            },
+          ],
+        },
+      },
+    });
+    await renderDashboard();
+
+    // 3 службы + 4 ожидаемых воркера + scheduler. Без scheduler было бы «7 из 7».
+    expect(screen.getByText('8 из 8 здоровы')).toBeInTheDocument();
+    expect(screen.getByText('PostgreSQL')).toBeInTheDocument();
+    expect(screen.getByText('Redis')).toBeInTheDocument();
+    expect(screen.getByText('panel-host-bridge')).toBeInTheDocument();
+    expect(screen.queryByText(/RTT/)).not.toBeInTheDocument();
+    expect(screen.queryByText('worker-scheduler')).not.toBeInTheDocument();
+
+    const toggle = screen.getByRole('button', { name: /5 воркеров/ });
+    expect(toggle).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(toggle.querySelector('svg')).not.toBeNull();
+    // Диалог живёт внутри строки, а не рядом с ней в `space-y`, иначе карточка прибавляет отступ.
+    expect(toggle.parentElement?.className ?? '').not.toContain('space-y-3');
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+    const dialog = screen.getByRole('dialog', { name: 'Воркеры' });
+    expect(within(dialog).getByText('worker-scheduler')).toBeInTheDocument();
+    expect(within(dialog).getByText('worker-rcon')).toBeInTheDocument();
+    expect(within(dialog).getByText('5')).toBeInTheDocument();
+    expect(within(dialog).getByText('Запущен')).toBeInTheDocument();
+    expect(within(dialog).getAllByText('1с назад').length).toBeGreaterThan(0);
+  });
+
+  it('lists a failing worker and keeps the healthy ones folded', async () => {
     stubFetch({
       '/api/v1/health/workers': {
         body: {
@@ -596,9 +644,14 @@ describe('DashboardPage', () => {
     });
     await renderDashboard();
 
-    expect(screen.getByText('worker-rcon')).toBeInTheDocument();
-    expect(screen.getByText('worker-scheduler')).toBeInTheDocument();
+    expect(screen.getByText('PostgreSQL')).toBeInTheDocument();
     expect(screen.getByText('worker-log-ingest')).toBeInTheDocument();
+    expect(screen.queryByText('worker-rcon')).not.toBeInTheDocument();
+    expect(screen.queryByText('worker-scheduler')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /2 воркера/ })).toHaveAttribute(
+      'aria-haspopup',
+      'dialog',
+    );
   });
 });
 

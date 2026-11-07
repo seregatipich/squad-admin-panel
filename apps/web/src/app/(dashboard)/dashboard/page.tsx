@@ -103,9 +103,8 @@ export default function DashboardPage() {
     <PageContainer>
       <FleetStatus focus={focus} />
 
-      {/* Колонки независимы и выровнены по верху. Аналитика стоит в левой колонке
-          сразу под журналом, иначе под коротким журналом остаётся пустота рядом
-          с длинным списком соединений. */}
+      {/* Колонки независимы и выровнены по верху. Аналитика занимает всю ширину
+          сетки следующей строкой. */}
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-12">
         <div className="contents lg:col-span-8 lg:flex lg:flex-col lg:gap-4">
           <div className="order-1 min-w-0 lg:order-none">
@@ -126,11 +125,6 @@ export default function DashboardPage() {
               onFilter={setActivityFilter}
             />
           </div>
-          {canViewServerAnalytics ? (
-            <div className="order-5 min-w-0 lg:order-none">
-              <MemoAnalyticsPanel servers={analyticsServers} />
-            </div>
-          ) : null}
         </div>
         <div className="contents lg:col-span-4 lg:flex lg:flex-col lg:gap-4">
           <div className="order-2 min-w-0 lg:order-none">
@@ -150,11 +144,15 @@ export default function DashboardPage() {
               rows={connectionRows}
               healthyCount={connectionsHealthy}
               totalCount={connectionRows.length}
-              bridgeConnected={bridge?.connected ?? false}
               workersError={workersError}
             />
           </div>
         </div>
+        {canViewServerAnalytics ? (
+          <div className="order-5 min-w-0 lg:col-span-12 lg:order-none">
+            <MemoAnalyticsPanel servers={analyticsServers} />
+          </div>
+        ) : null}
       </div>
 
       <DiskBreakdownModal

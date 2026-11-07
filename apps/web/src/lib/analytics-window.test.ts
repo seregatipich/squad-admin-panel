@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ANALYTICS_WINDOW_PRESETS,
   analyticsWindowRange,
+  buildAnalyticsHref,
   buildAnalyticsWindowQuery,
   formatTrendDay,
   maxOrOne,
@@ -17,6 +18,15 @@ describe('analytics-window', () => {
     expect(buildAnalyticsWindowQuery({ serverId: null })).toBe('');
     expect(buildAnalyticsWindowQuery({ serverId: 's1', from: 'a', to: 'b', format: 'csv' })).toBe(
       '?server_id=s1&from=a&to=b&format=csv',
+    );
+    expect(buildAnalyticsWindowQuery({ limit: 50 })).toBe('?limit=50');
+  });
+
+  it('builds the dashboard drill-down link with the server and the preset', () => {
+    expect(buildAnalyticsHref({ windowDays: 7 })).toBe('/statistics?days=7');
+    expect(buildAnalyticsHref({ serverId: null, windowDays: 30 })).toBe('/statistics?days=30');
+    expect(buildAnalyticsHref({ serverId: 's1', windowDays: 90 })).toBe(
+      '/statistics?server=s1&days=90',
     );
   });
 

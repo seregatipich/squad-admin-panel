@@ -16,7 +16,26 @@ export interface AnalyticsQueryParams {
   from?: string;
   to?: string;
   format?: 'json' | 'csv';
+  /** Caps popular maps and layers. Omitted: the API's own default. */
+  limit?: number;
 }
+
+/**
+ * How `useAnalyticsWindow` picks the `from`/`to` it sends.
+ *
+ * `rolling` is the last `windowDays` ending now. `fixed` is an explicit pair
+ * (a custom range). `invalid` sends nothing: the caller explains why first.
+ */
+export type AnalyticsRangeMode =
+  | { readonly kind: 'rolling' }
+  | { readonly kind: 'fixed'; readonly from: string; readonly to: string }
+  | { readonly kind: 'invalid' };
+
+/** Stable `rolling` mode, so a hook dependency does not change every render. */
+export const ANALYTICS_RANGE_ROLLING: AnalyticsRangeMode = { kind: 'rolling' };
+
+/** Stable `invalid` mode: a custom range the API would quietly rewrite. */
+export const ANALYTICS_RANGE_INVALID: AnalyticsRangeMode = { kind: 'invalid' };
 
 /**
  * Builds the query string of an analytics endpoint.
@@ -29,8 +48,26 @@ export function buildAnalyticsWindowQuery(params: AnalyticsQueryParams): string 
   if (params.from) query.set('from', params.from);
   if (params.to) query.set('to', params.to);
   if (params.format) query.set('format', params.format);
+  if (params.limit !== undefined) query.set('limit', String(params.limit));
   const suffix = query.toString();
   return suffix ? `?${suffix}` : '';
+}
+
+/**
+ * Link from the dashboard overview to `/statistics`, carrying the server and
+ * the preset the operator is looking at.
+ *
+ * @param serverId Selected server, or empty for every server.
+ * @param windowDays Preset length in days (7, 30 or 90).
+ */
+export function buildAnalyticsHref(params: {
+  serverId?: string | null;
+  windowDays: number;
+}): string {
+  const query = new URLSearchParams();
+  if (params.serverId) query.set('server', params.serverId);
+  query.set('days', String(params.windowDays));
+  return `/statistics?${query.toString()}`;
 }
 
 /** The `[now - days, now]` window as ISO timestamps. */

@@ -1,9 +1,10 @@
 'use client';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { DownloadLink } from '@/components/DownloadLink';
-import { Button, Select, Toolbar } from '@/components/ui';
+import { SegmentedControl, Select, Toolbar } from '@/components/ui';
 import {
+  ANALYTICS_RANGE_ROLLING,
   ANALYTICS_WINDOW_PRESETS,
+  type AnalyticsRangeMode,
   analyticsWindowRange,
   buildAnalyticsWindowQuery,
 } from '@/lib/analytics-window';
@@ -23,6 +24,20 @@ const ANALYTICS_TIMEOUT_MS = 30_000;
 
 /** Hours of the day marked on the 24-bar hourly charts. */
 export const AXIS_HOURS = [0, 6, 12, 18];
+
+export interface AnalyticsWindowOptions {
+  /** Initially selected window length in days. */
+  defaultDays: number;
+  /** Initially selected server; empty means every server. */
+  initialServerId?: string;
+  /** Popular-maps/layers cap sent with every request. */
+  limit?: number;
+  /**
+   * `rolling` (the default) uses `windowDays` ending now. `fixed` sends the
+   * given bounds. `invalid` does not request anything.
+   */
+  rangeMode?: AnalyticsRangeMode;
+}
 
 export interface AnalyticsWindow<T> {
   serverId: string;
@@ -44,22 +59,26 @@ export interface AnalyticsWindow<T> {
 }
 
 /**
- * Loads an analytics endpoint for a server and a rolling window and owns the state both
- * analytics panels share.
+ * Loads an analytics endpoint for a server and a window.
  *
- * `analyticsWindowRange()` reads the clock, so it is recomputed on every `load()` (mount,
- * server/period change, "Повторить"): otherwise a retry would replay a stale `to`, and the CSV
- * link too. `range` is committed only after a successful load, past the first client render, so
- * server HTML and the initial client render agree.
+ * `analyticsWindowRange()` reads the clock, so a rolling window is recomputed on every `load()`
+ * (mount, server/period change, "Повторить"): otherwise a retry would replay a stale `to`.
+ * `range` is committed only after a successful load, past the first client render, so server HTML
+ * and the initial client render agree.
  *
  * A request counter drops the response of any request that is no longer the newest; `loading`
- * clears only when the newest request settles.
+ * clears only when the newest request settles. An `invalid` range cancels the in-flight request
+ * and clears the previous payload instead of showing a window the operator did not ask for.
  *
  * @param endpoint API path without a query string, e.g. `/api/v1/analytics/dashboard`.
- * @param defaultDays Initially selected window length in days.
  */
-export function useAnalyticsWindow<T>(endpoint: string, defaultDays: number): AnalyticsWindow<T> {
-  const [serverId, setServerId] = useState<string>('');
+export function useAnalyticsWindow<T>(
+  endpoint: string,
+  options: AnalyticsWindowOptions,
+): AnalyticsWindow<T> {
+  const { defaultDays, limit, rangeMode = ANALYTICS_RANGE_ROLLING } = options;
+  const initialServerId = options.initialServerId ?? '';
+  const [serverId, setServerId] = useState<string>(initialServerId);
   const [windowDays, setWindowDays] = useState<number>(defaultDays);
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(false);
@@ -72,7 +91,18 @@ export function useAnalyticsWindow<T>(endpoint: string, defaultDays: number): An
   const requestRef = useRef(0);
 
   const load = useCallback(async () => {
-    const freshRange = analyticsWindowRange(windowDays);
+    if (rangeMode.kind === 'invalid') {
+      requestRef.current += 1;
+      setData(null);
+      setApplied(null);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+    const freshRange =
+      rangeMode.kind === 'fixed'
+        ? { from: rangeMode.from, to: rangeMode.to }
+        : analyticsWindowRange(windowDays);
     const requestId = ++requestRef.current;
     setLoading(true);
     setError(null);
@@ -81,6 +111,7 @@ export function useAnalyticsWindow<T>(endpoint: string, defaultDays: number): An
         serverId: serverId || null,
         from: freshRange.from,
         to: freshRange.to,
+        limit,
       });
       const body = await apiFetch<T>(`${endpoint}${query}`, { timeoutMs: ANALYTICS_TIMEOUT_MS });
       if (requestRef.current !== requestId) return;
@@ -96,7 +127,7 @@ export function useAnalyticsWindow<T>(endpoint: string, defaultDays: number): An
     } finally {
       if (requestRef.current === requestId) setLoading(false);
     }
-  }, [endpoint, serverId, windowDays]);
+  }, [endpoint, serverId, windowDays, limit, rangeMode]);
 
   useEffect(() => {
     void load();
@@ -109,6 +140,7 @@ export function useAnalyticsWindow<T>(endpoint: string, defaultDays: number): An
         from: applied.from,
         to: applied.to,
         format: 'csv',
+        limit,
       })}`
     : null;
 
@@ -144,18 +176,15 @@ export function useAnalyticsWindow<T>(endpoint: string, defaultDays: number): An
   };
 }
 
-/** Server and period selects plus the CSV/JSON export actions shared by the analytics panels. */
+/** Server select and the 7/30/90 day switch shared by the dashboard overview. */
 export function AnalyticsToolbar<T>({
   servers,
   window: state,
-  jsonFileName,
 }: {
   servers: AnalyticsServerOption[];
   window: AnalyticsWindow<T>;
-  jsonFileName: string;
 }) {
   const serverSelectId = useId();
-  const windowSelectId = useId();
   return (
     <Toolbar
       filters={
@@ -163,7 +192,7 @@ export function AnalyticsToolbar<T>({
           <label className="sr-only" htmlFor={serverSelectId}>
             Сервер
           </label>
-          <div className="w-44">
+          <div className="w-56">
             <Select
               id={serverSelectId}
               size="sm"
@@ -178,42 +207,19 @@ export function AnalyticsToolbar<T>({
               ))}
             </Select>
           </div>
-          <label className="sr-only" htmlFor={windowSelectId}>
-            Период
-          </label>
-          <div className="w-28">
-            <Select
-              id={windowSelectId}
-              size="sm"
-              value={state.windowDays}
-              onChange={(e) => state.setWindowDays(Number(e.target.value))}
-            >
-              {ANALYTICS_WINDOW_PRESETS.map((preset) => (
-                <option key={preset.days} value={preset.days}>
-                  {preset.label}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <SegmentedControl
+            ariaLabel="Период"
+            size="sm"
+            value={String(state.windowDays)}
+            onChange={(value) => state.setWindowDays(Number(value))}
+            items={ANALYTICS_WINDOW_PRESETS.map((preset) => ({
+              value: String(preset.days),
+              label: preset.label,
+            }))}
+          />
         </>
       }
       summary={state.loading ? 'Обновляем…' : undefined}
-      actions={
-        <>
-          {state.csvHref && !state.error && !state.loading ? (
-            <DownloadLink href={state.csvHref} size="sm" download>
-              CSV
-            </DownloadLink>
-          ) : (
-            <Button size="sm" disabled>
-              CSV
-            </Button>
-          )}
-          <Button size="sm" onClick={() => state.exportJson(jsonFileName)} disabled={!state.data}>
-            JSON
-          </Button>
-        </>
-      }
     />
   );
 }
