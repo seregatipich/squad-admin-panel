@@ -18,8 +18,10 @@ import {
   PageHeader,
   PlusIcon,
   SearchField,
+  SegmentedControl,
   Select,
   Skeleton,
+  StatTile,
   StatusDot,
   type StatusState,
   Toolbar,
@@ -102,6 +104,14 @@ const STATUS_STATE: Record<string, StatusState> = {
   installing: 'warn',
 };
 
+/** Точка на тёмной миниатюре: класс целиком, чтобы Tailwind его увидел. */
+const STATUS_DOT: Record<StatusState, string> = {
+  good: 'bg-good',
+  warn: 'bg-warn',
+  crit: 'bg-crit',
+  idle: 'bg-white/70',
+};
+
 /** Состояние соединения RCON. Само слово «RCON» — технический идентификатор. */
 const RCON_LABEL: Record<string, string> = {
   connected: 'подключён',
@@ -146,6 +156,15 @@ const STATUS_EDGE: Record<string, string> = {
   installing: 'shadow-[inset_4px_0_0_var(--color-warn)]',
 };
 
+/** Группа для переключателя списка: как Live / Stopped у Modal, плюс «внимание» для установки и сбоев. */
+type StatusGroup = 'all' | 'live' | 'idle' | 'attention';
+
+function statusGroup(status: string): Exclude<StatusGroup, 'all'> {
+  if (status === 'running') return 'live';
+  if (status === 'stopped' || status === 'ready') return 'idle';
+  return 'attention';
+}
+
 export default function ServersPage() {
   const {
     data,
@@ -162,6 +181,7 @@ export default function ServersPage() {
   } | null>(null);
   const { can } = useServerPermissions();
   const [tagFilter, setTagFilter] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<StatusGroup>('all');
 
   const onStatus = useCallback(
     (event: { data: { server_id: string; status: string } }) => {
@@ -256,7 +276,7 @@ export default function ServersPage() {
     return Array.from(new Set(data.items.flatMap((s) => s.tags ?? [])));
   }, [data]);
 
-  const rows = useMemo(() => {
+  const matched = useMemo(() => {
     if (!data) return [];
     let filtered = data.items;
     if (tagFilter) {
@@ -271,6 +291,17 @@ export default function ServersPage() {
         s.id.toLowerCase().includes(needle),
     );
   }, [data, q, tagFilter]);
+
+  const rows = useMemo(() => {
+    if (statusFilter === 'all') return matched;
+    return matched.filter((server) => statusGroup(server.status) === statusFilter);
+  }, [matched, statusFilter]);
+
+  const groupCount = useMemo(() => {
+    const counts = { live: 0, idle: 0, attention: 0 };
+    for (const server of matched) counts[statusGroup(server.status)] += 1;
+    return counts;
+  }, [matched]);
 
   async function runAction(id: string, action: LifecycleAction) {
     setActingId(`${id}:${action}`);
@@ -315,10 +346,11 @@ export default function ServersPage() {
     setPendingConfirm({ server, action });
   }
 
-  const filtered = q.trim() !== '' || tagFilter !== null;
+  const filtered = q.trim() !== '' || tagFilter !== null || statusFilter !== 'all';
   const resetFilters = () => {
     setQ('');
     setTagFilter(null);
+    setStatusFilter('all');
   };
 
   const searchField = (
@@ -348,21 +380,18 @@ export default function ServersPage() {
     ) : undefined;
 
   const summary = data ? `Показано: ${rows.length} из ${data.total}` : undefined;
-  const runningCount = rows.filter((server) => server.status === 'running').length;
-  const playersOnline = rows.reduce((sum, server) => sum + (onlinePlayers(server) ?? 0), 0);
+  const fleet = data?.items ?? [];
+  const runningCount = fleet.filter((server) => server.status === 'running').length;
+  const playersOnline = fleet.reduce((sum, server) => sum + (onlinePlayers(server) ?? 0), 0);
+  const attentionCount = fleet.filter(
+    (server) => statusGroup(server.status) === 'attention',
+  ).length;
 
   return (
     <PageContainer>
       <PageHeader
         title="Серверы"
-        meta={
-          data ? (
-            <>
-              <span>работают: {runningCount}</span>
-              <span>игроков на серверах: {playersOnline}</span>
-            </>
-          ) : null
-        }
+        subtitle="Состояние, карта и слоты каждого сервера."
         actions={
           <ButtonLink href="/servers/new" variant="primary">
             <PlusIcon />
@@ -370,6 +399,45 @@ export default function ServersPage() {
           </ButtonLink>
         }
       />
+
+      {data ? (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatTile
+            size="sm"
+            label="Всего"
+            value={fleet.length}
+            tone="neutral"
+            tint={statusFilter === 'all' ? 'indigo' : undefined}
+            onClick={() => setStatusFilter('all')}
+            actionLabel={`Показать все серверы, ${fleet.length}`}
+          />
+          <StatTile
+            size="sm"
+            label="Работают"
+            value={runningCount}
+            tone="good"
+            tint={statusFilter === 'live' ? 'emerald' : undefined}
+            onClick={() => setStatusFilter('live')}
+            actionLabel={`Показать работающие серверы, ${runningCount}`}
+          />
+          <StatTile
+            size="sm"
+            label="Игроки онлайн"
+            value={playersOnline}
+            tone="accent"
+            hint="только на работающих"
+          />
+          <StatTile
+            size="sm"
+            label="Внимание"
+            value={attentionCount}
+            tone={attentionCount > 0 ? 'crit' : 'neutral'}
+            tint={statusFilter === 'attention' ? 'amber' : undefined}
+            onClick={() => setStatusFilter('attention')}
+            actionLabel={`Показать серверы, требующие внимания, ${attentionCount}`}
+          />
+        </div>
+      ) : null}
 
       {actionErr && <InlineBanner tone="crit" title={actionErr} />}
 
@@ -402,21 +470,35 @@ export default function ServersPage() {
         <Toolbar search={searchField} filters={tagSelect} summary={summary} />
       )}
 
+      {data ? (
+        <SegmentedControl
+          ariaLabel="Состояние серверов"
+          value={statusFilter}
+          onChange={(value) => setStatusFilter(value as StatusGroup)}
+          items={[
+            { value: 'all', label: 'Все', badge: matched.length },
+            { value: 'live', label: 'Работают', badge: groupCount.live },
+            { value: 'idle', label: 'Остановлены', badge: groupCount.idle },
+            { value: 'attention', label: 'Внимание', badge: groupCount.attention },
+          ]}
+        />
+      ) : null}
+
       {!data ? (
         /* Список не загрузился — под полосой ошибки не место приглашению
            «установите первый сервер»: серверы, возможно, есть. */
         err ? null : (
-          <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <ul className="overflow-hidden rounded-card border border-line bg-surface">
             {[0, 1, 2].map((i) => (
-              <li key={i} className="rounded-card border border-line bg-surface">
-                <Skeleton variant="card" className="rounded-b-none" />
-                <div className="space-y-2 p-4">
+              <li key={i} className="flex gap-3 border-b border-line p-3 last:border-b-0">
+                <Skeleton variant="card" className="h-16 w-28 shrink-0 rounded-ctl" />
+                <div className="flex flex-1 flex-col justify-center gap-2">
                   <Skeleton
                     variant="text"
-                    width="60%"
+                    width="40%"
                     label={i === 0 ? 'Загружается список серверов' : undefined}
                   />
-                  <Skeleton variant="text" width="35%" />
+                  <Skeleton variant="text" width="24%" />
                 </div>
               </li>
             ))}
@@ -444,9 +526,12 @@ export default function ServersPage() {
           )}
         </Card>
       ) : (
-        /* Крупные карточки вместо таблицы: пейзаж карты и противостояние
-           фракций читаются без захода на страницу сервера. */
-        <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Серверы">
+        /* Плотный список, как таблица сервисов Render: миниатюра карты,
+           состояние и действия в одной строке. */
+        <ul
+          className="overflow-hidden rounded-card border border-line bg-surface"
+          aria-label="Серверы"
+        >
           {rows.map((row) => (
             <ServerListCard
               key={row.id}
@@ -484,7 +569,7 @@ export default function ServersPage() {
   );
 }
 
-/** Одна карточка сервера: пейзаж карты, «кто против кого» с флагами, шкала заполнения и действия жизненного цикла. */
+/** Строка списка: миниатюра карты, имя, слоты и действия — как строка сервиса в Render. */
 function ServerListCard({
   server,
   actingId,
@@ -509,139 +594,128 @@ function ServerListCard({
 
   return (
     <li
-      className={`flex flex-col overflow-hidden rounded-card border border-line bg-surface transition-colors hover:border-line-2 ${
+      className={`border-b border-line transition-colors last:border-b-0 hover:bg-raised/40 ${
         STATUS_EDGE[server.status] ?? ''
       }`}
     >
-      <Link href={`/servers/${server.id}`} className="block no-underline">
-        {/* Видимые подписи (карта, статус) остаются частью имени ссылки (WCAG 2.5.3):
-            aria-label заменил бы их, поэтому имя сервера добавлено скрытым текстом. */}
-        <span className="sr-only">{`Сервер ${server.display_name}: `}</span>
-        <MapArt map={server.a2s_status?.map} className="h-36 w-full">
-          {/* Градиент для читаемости подписей поверх пейзажа. */}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-          <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
-            <div className="min-w-0">
-              <p className="truncate text-base font-semibold text-white">
-                {mapName ?? 'Карта не выбрана'}
-              </p>
-              {gamemode ? (
-                <p className="text-xs font-medium uppercase tracking-[0.08em] text-white/70">
-                  {gamemode}
+      <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
+        <Link
+          href={`/servers/${server.id}`}
+          className="relative block h-20 w-full shrink-0 overflow-hidden rounded-ctl no-underline sm:h-16 sm:w-36"
+        >
+          {/* Видимые подписи (карта, статус) остаются частью имени ссылки (WCAG 2.5.3):
+              aria-label заменил бы их, поэтому имя сервера добавлено скрытым текстом. */}
+          <span className="sr-only">{`Сервер ${server.display_name}: `}</span>
+          <MapArt map={server.a2s_status?.map} className="h-full w-full">
+            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-black/10" />
+            <div className="absolute inset-0 flex flex-col justify-between p-2">
+              <span className="inline-flex w-fit items-center gap-1.5 rounded-sm bg-black/55 px-1.5 py-0.5 text-2xs font-semibold text-white backdrop-blur-sm">
+                <span
+                  aria-hidden
+                  className={`size-1.5 rounded-full ${
+                    STATUS_DOT[STATUS_STATE[server.status] ?? 'idle']
+                  }`}
+                />
+                {STATUS_LABEL[server.status] ?? server.status}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-white">
+                  {mapName ?? 'Карта не выбрана'}
                 </p>
-              ) : null}
+                {gamemode ? (
+                  <p className="truncate text-2xs font-medium uppercase tracking-[0.08em] text-white/70">
+                    {gamemode}
+                  </p>
+                ) : null}
+              </div>
             </div>
-            <span
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-sm px-2 py-1 text-xs font-semibold backdrop-blur-sm ${
-                isLive ? 'bg-good/25 text-white' : 'bg-black/40 text-white/80'
-              }`}
-            >
-              <StatusDot
-                state={STATUS_STATE[server.status] ?? 'idle'}
-                label={STATUS_LABEL[server.status] ?? server.status}
-                size="sm"
-              />
-            </span>
-          </div>
-        </MapArt>
-      </Link>
+          </MapArt>
+        </Link>
 
-      <div className="flex flex-1 flex-col gap-3 p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <Link
-              href={`/servers/${server.id}`}
-              className="block truncate text-base font-semibold text-ink no-underline hover:text-accent"
-            >
-              {server.display_name}
-            </Link>
-            <p className="flex flex-wrap items-center gap-2 font-mono text-2xs text-ink-3">
-              {server.slug}
-              {server.runtime === 'external' ? (
-                <Badge tone="accent" size="sm" title="Размещён вне панели; управление через RCON">
-                  внешний
-                </Badge>
-              ) : null}
-              <LogSourceBadge logSource={server.log_source} />
-            </p>
-          </div>
-          <span className="inline-flex shrink-0 items-center gap-1.5 text-base font-semibold tabular-nums text-ink">
-            <UsersIcon className="size-5 text-ink-3" />
-            {isLive ? `${players ?? '—'}${maxPlayers ? `/${maxPlayers}` : ''}` : '—'}
-          </span>
-        </div>
-
-        {isLive && (team1 || team2) ? (
-          <div className="flex items-center justify-between gap-2 rounded-ctl border border-line bg-raised px-3 py-2">
-            <span className="flex min-w-0 items-center gap-2">
-              <FactionFlag faction={team1} className="h-4 w-7" />
-              <span
-                className="truncate text-[13px] font-medium text-ink-2"
-                title={team1 ?? undefined}
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <Link
+                href={`/servers/${server.id}`}
+                className="block truncate text-base font-semibold text-ink no-underline hover:text-accent"
               >
-                {team1 ?? '—'}
-              </span>
-            </span>
-            <span className="shrink-0 font-mono text-xs font-semibold text-ink-4">VS</span>
-            <span className="flex min-w-0 items-center gap-2">
-              <span
-                className="truncate text-[13px] font-medium text-ink-2"
-                title={team2 ?? undefined}
-              >
-                {team2 ?? '—'}
-              </span>
-              <FactionFlag faction={team2} className="h-4 w-7" />
+                {server.display_name}
+              </Link>
+              <p className="flex flex-wrap items-center gap-2 font-mono text-2xs text-ink-3">
+                {server.slug}
+                {server.runtime === 'external' ? (
+                  <Badge tone="accent" size="sm" title="Размещён вне панели; управление через RCON">
+                    внешний
+                  </Badge>
+                ) : null}
+                <LogSourceBadge logSource={server.log_source} />
+              </p>
+            </div>
+            <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold tabular-nums text-ink">
+              <UsersIcon className="size-4 text-ink-3" />
+              {isLive ? `${players ?? '—'}${maxPlayers ? `/${maxPlayers}` : ''}` : '—'}
             </span>
           </div>
-        ) : null}
 
-        {fillPct !== null ? (
-          <div
-            role="img"
-            aria-label={`Заполнено ${players} из ${maxPlayers} слотов`}
-            className="h-1.5 overflow-hidden rounded-full bg-raised"
-          >
+          {isLive && (team1 || team2) ? (
+            <div className="flex items-center gap-2 text-[13px] text-ink-2">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <FactionFlag faction={team1} className="h-3.5 w-6" />
+                <span className="truncate font-medium" title={team1 ?? undefined}>
+                  {team1 ?? '—'}
+                </span>
+              </span>
+              <span className="shrink-0 font-mono text-2xs font-semibold text-ink-4">VS</span>
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate font-medium" title={team2 ?? undefined}>
+                  {team2 ?? '—'}
+                </span>
+                <FactionFlag faction={team2} className="h-3.5 w-6" />
+              </span>
+            </div>
+          ) : null}
+
+          {fillPct !== null ? (
             <div
-              className={`h-full rounded-full transition-[width] duration-500 ${
-                fillPct >= 95 ? 'bg-crit' : fillPct >= 75 ? 'bg-warn' : 'bg-accent'
-              }`}
-              style={{ width: `${fillPct}%` }}
-            />
-          </div>
-        ) : null}
+              role="img"
+              aria-label={`Заполнено ${players} из ${maxPlayers} слотов`}
+              className="h-1 overflow-hidden rounded-full bg-raised"
+            >
+              <div
+                className={`h-full rounded-full transition-[width] duration-500 ${
+                  fillPct >= 95 ? 'bg-crit' : fillPct >= 75 ? 'bg-warn' : 'bg-accent'
+                }`}
+                style={{ width: `${fillPct}%` }}
+              />
+            </div>
+          ) : null}
 
-        {(server.tags ?? []).length > 0 ? (
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-ink-3">
             {(server.tags ?? []).map((tag) => (
               <Badge key={tag} size="sm">
                 {tag}
               </Badge>
             ))}
+            {server.rcon_state ? (
+              <StatusDot
+                state={server.rcon_state === 'connected' ? 'good' : 'idle'}
+                label={`RCON: ${RCON_LABEL[server.rcon_state] ?? server.rcon_state}`}
+                size="sm"
+              />
+            ) : null}
+            {server.last_poll_at ? (
+              <span>опрос {formatClock(server.last_poll_at) ?? '—'}</span>
+            ) : null}
+            {server.seeding?.state === 'seeding' ? (
+              <span className="font-medium text-warn-ink">
+                Сидинг {formatSeedProgress(server.seeding.current_players, server.seeding.live_at)}
+              </span>
+            ) : null}
           </div>
-        ) : null}
-
-        <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-ink-3">
-          {server.rcon_state ? (
-            <StatusDot
-              state={server.rcon_state === 'connected' ? 'good' : 'idle'}
-              label={`RCON: ${RCON_LABEL[server.rcon_state] ?? server.rcon_state}`}
-              size="sm"
-            />
-          ) : null}
-          {server.last_poll_at ? (
-            <span>опрос {formatClock(server.last_poll_at) ?? '—'}</span>
-          ) : null}
-          {server.seeding?.state === 'seeding' ? (
-            <span className="font-medium text-warn-ink">
-              Сидинг {formatSeedProgress(server.seeding.current_players, server.seeding.live_at)}
-            </span>
-          ) : null}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-line pt-3">
+        <div className="flex shrink-0 items-center justify-end sm:border-l sm:border-line sm:pl-3">
           {server.runtime === 'external' ? (
-            // Жизненный цикл внешнего сервера панели не принадлежит —
-            // кнопок пуска и остановки у него нет.
             <ButtonLink href={`/servers/${server.id}`} size="sm" variant="plain">
               Открыть
             </ButtonLink>

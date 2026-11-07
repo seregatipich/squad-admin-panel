@@ -24,7 +24,7 @@ Nothing below 11px (`text-2xs`). Capitals only for utility labels («СЕРВЕ�
 - 8-point grid: allowed gaps `gap-1 gap-2 gap-3 gap-4 gap-6 gap-8`. The one exception is `gap-1.5` inside a single row group (icon + caption); not in page markup or between cards.
 - Between page blocks `space-y-4` (set only by `PageContainer`; pages add no `py-*`/`pb-20`); between cards `gap-4`; inside a card `p-4` (dense `p-3`); caption to value `gap-1`.
 - **No horizontal scrolling in navigation.** The shell sidebar collapses to icons, then to a sheet under 768px (`DashboardShell`). Horizontal scroll is acceptable only for content (wide table, code, log).
-- Content width via `PageContainer width`: `full` (default, `max-w-[1600px]`: tables, dashboards), `wide` (`max-w-6xl`: list + details), `reading` (`max-w-3xl`: settings), `form` (`max-w-xl`: one form, wizard).
+- Content width via `PageContainer width`: `full` (default, `max-w-[1600px]`: tables, dashboards), `wide` (`max-w-6xl`: list + details), `reading` (`max-w-3xl`: settings and a multi-step wizard), `form` (`max-w-xl`: one short form — login, setup, restore).
 
 ## 3. Surfaces, borders, radii
 

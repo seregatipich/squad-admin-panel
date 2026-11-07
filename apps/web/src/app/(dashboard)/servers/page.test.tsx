@@ -385,8 +385,25 @@ describe('ServersPage — сводка и состояние на карточк
       },
     ]);
     await renderPage();
-    expect(await screen.findByText('работают: 2')).toBeTruthy();
-    expect(screen.getByText('игроков на серверах: 52')).toBeTruthy();
+    expect(
+      await screen.findByRole('button', { name: 'Показать работающие серверы, 2' }),
+    ).toBeTruthy();
+    expect(screen.getByText('52')).toBeTruthy();
+    expect(screen.queryByText('151')).not.toBeInTheDocument();
+  });
+
+  it('переключатель «Остановлены» оставляет только стоящие серверы', async () => {
+    mockServersFetch([
+      makeServer({ id: 'srv-1', display_name: 'EU Main', tags: [] }),
+      { ...makeServer({ id: 'srv-2', display_name: 'NA Main', tags: [] }), status: 'stopped' },
+    ]);
+    await renderPage();
+    await screen.findByText('EU Main');
+
+    fireEvent.click(screen.getByRole('tab', { name: /Остановлены/ }));
+
+    expect(screen.queryByText('EU Main')).not.toBeInTheDocument();
+    expect(screen.getByText('NA Main')).toBeInTheDocument();
   });
 
   it('ставит работающему серверу полосу состояния, а остановленному нет', async () => {
