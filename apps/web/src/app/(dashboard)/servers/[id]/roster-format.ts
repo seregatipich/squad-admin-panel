@@ -89,17 +89,40 @@ export function squadLabel(squadId: number | null): string {
 }
 
 /**
+ * Short kit names shown in the roster badge. Squad's role id may be
+ * `CAF_SL_01`, `USA_SquadLeader_01` or the plain string «Squad Leader».
+ */
+const KIT_SHORT_LABELS: Record<string, string> = {
+  leadcrewman: 'SL',
+  leadpilot: 'SL',
+  sl: 'SL',
+  slcrewman: 'SL',
+  slpilot: 'SL',
+  squadleader: 'SL',
+};
+
+/**
  * The kit a player runs, cut out of Squad's role id: `USA_Rifleman_01` →
- * «Rifleman», `CAF_SL_01` → «SL». The leading faction and the trailing variant
- * number carry nothing the row does not already show.
+ * «Rifleman», `CAF_SL_01` / `USA_SquadLeader_01` / «Squad Leader» → «SL».
+ * The leading faction and the trailing variant number carry nothing the row
+ * does not already show.
  */
 export function kitLabel(role: string | null): string | null {
+  const parts = kitNameParts(role);
+  if (parts === null) return null;
+  const slug = parts.join('').toLowerCase();
+  return KIT_SHORT_LABELS[slug] ?? parts.join(' ');
+}
+
+function kitNameParts(role: string | null): string[] | null {
   if (!role) return null;
-  const parts = role.split('_').filter((part) => part.length > 0);
+  const parts = (role.includes('_') ? role.split('_') : role.trim().split(/\s+/)).filter(
+    (part) => part.length > 0,
+  );
   if (parts.length === 0) return null;
-  if (parts.length > 1) parts.shift();
+  if (role.includes('_') && parts.length > 1) parts.shift();
   if (parts.length > 1 && /^\d+$/.test(parts[parts.length - 1] ?? '')) parts.pop();
-  return parts.join(' ');
+  return parts.length === 0 ? null : parts;
 }
 
 /**

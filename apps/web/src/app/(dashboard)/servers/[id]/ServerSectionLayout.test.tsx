@@ -76,6 +76,8 @@ describe('ServerSectionLayout', () => {
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Squad EU #1'),
     );
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.queryByText(SERVER_ID)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Все серверы' })).not.toBeInTheDocument();
   });
 
   it('keeps a placeholder heading and still renders the subsection when the name cannot be loaded', async () => {

@@ -446,7 +446,7 @@ export function Menu({
   return (
     <div
       ref={rootRef}
-      className={isBare ? 'relative inline-flex min-w-0' : 'relative inline-block'}
+      className={isBare ? 'relative flex min-w-0 max-w-full flex-1' : 'relative inline-block'}
     >
       <button
         ref={triggerRef}

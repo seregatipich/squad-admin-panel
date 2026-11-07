@@ -248,4 +248,22 @@ describe('ChatPanel — канал', () => {
     expect(await screen.findByText('первая реплика')).toBeInTheDocument();
     expect(screen.queryByText('Не удалось загрузить историю чата')).not.toBeInTheDocument();
   });
+
+  it('на узкой ленте открывает сообщение тапом и сообщает о живой строке', async () => {
+    const onSelect = vi.fn();
+    const onLive = vi.fn();
+    render(
+      <ChatPanel
+        serverId="srv-1"
+        variant="stream"
+        onSelectMessage={onSelect}
+        onLiveMessage={onLive}
+      />,
+    );
+    const row = await screen.findByRole('button', { name: /первая реплика/ });
+    fireEvent.click(row);
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ message: 'первая реплика' }));
+    pushLive(liveMessage('ChatAll', 'live-9', 'свежая строка'));
+    expect(onLive).toHaveBeenCalledOnce();
+  });
 });

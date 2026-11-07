@@ -1,14 +1,18 @@
 'use client';
 
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { use } from 'react';
+import { use, useState } from 'react';
 import {
   Badge,
+  BottomSheet,
+  Button,
   PageContainer,
   PageHeader,
   SegmentedNav,
   type SegmentedNavItem,
 } from '@/components/ui';
+import { isSegmentActive } from '@/components/ui/SegmentedNav';
 import { useApiResource } from '@/lib/use-polled-resource';
 
 /**
@@ -62,6 +66,7 @@ export default function ServerSectionLayout({
 }) {
   const { id } = use(params);
   const pathname = usePathname();
+  const [sectionsOpen, setSectionsOpen] = useState(false);
   // Имя — украшение шапки: при ошибке запроса остаётся запасной заголовок, а
   // содержимое подраздела грузится независимо и само сообщит об ошибке.
   const { data: serverBody } = useApiResource<Partial<ServerNameResponse>>(`/api/v1/servers/${id}`);
@@ -84,25 +89,50 @@ export default function ServerSectionLayout({
   // краю (§3). Обзор получает `full` — живой состав в две колонки; настройки и журналы
   // остаются в читаемой `wide`.
   const isOverview = pathname === `/servers/${id}`;
+  const current = items.reduce<(typeof items)[number] | null>((best, item) => {
+    if (!isSegmentActive(pathname, item.href)) return best;
+    if (!best || item.href.length > best.href.length) return item;
+    return best;
+  }, null);
   return (
     <PageContainer width={isOverview ? 'full' : 'wide'}>
       <div className="space-y-2">
         <PageHeader
           title={name ?? FALLBACK_TITLE}
-          backHref="/servers"
-          backLabel="Все серверы"
           meta={
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="font-mono">{id}</span>
-              {isExternal ? (
-                <Badge tone="accent" size="sm" title="Размещён вне панели; управление через RCON">
-                  внешний
-                </Badge>
-              ) : null}
-            </span>
+            isExternal ? (
+              <Badge tone="accent" size="sm" title="Размещён вне панели; управление через RCON">
+                внешний
+              </Badge>
+            ) : undefined
           }
         />
-        <SegmentedNav items={items} pathname={pathname} ariaLabel="Разделы сервера" />
+        <div className="lg:hidden">
+          <Button variant="secondary" onClick={() => setSectionsOpen(true)}>
+            {`Раздел: ${current?.label ?? 'Обзор'}`}
+          </Button>
+          <BottomSheet open={sectionsOpen} onOpenChange={setSectionsOpen} title="Разделы сервера">
+            {sectionsOpen ? (
+              <ul className="flex flex-col">
+                {items.map((item) => (
+                  <li key={item.href} className="border-b border-line last:border-b-0">
+                    <Link
+                      href={item.href}
+                      aria-current={item.href === current?.href ? 'page' : undefined}
+                      className="block px-1 py-3 text-sm text-ink"
+                      onClick={() => setSectionsOpen(false)}
+                    >
+                      {item.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </BottomSheet>
+        </div>
+        <div className="hidden lg:block">
+          <SegmentedNav items={items} pathname={pathname} ariaLabel="Разделы сервера" />
+        </div>
       </div>
       {children}
     </PageContainer>

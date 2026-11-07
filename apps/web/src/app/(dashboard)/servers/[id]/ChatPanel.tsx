@@ -66,14 +66,25 @@ function asFilterScope(value: string): ChatFilterScope | null {
 export const ChatPanel = memo(function ChatPanel({
   serverId,
   canBan = false,
+  variant = 'panel',
+  listClassName,
+  onSelectMessage,
+  onLiveMessage,
 }: {
   serverId: string;
   canBan?: boolean;
+  /** `stream` — лента телефона: строка целиком нажимается, бан уходит в лист. */
+  variant?: 'panel' | 'stream';
+  listClassName?: string;
+  onSelectMessage?: (message: ChatMessage) => void;
+  onLiveMessage?: (message: ChatMessage) => void;
 }) {
   const [scope, setScope] = useState<ChatFilterScope | null>(null);
   const [liveMessages, setLiveMessages] = useState<ChatMessage[]>([]);
+  const [pendingNew, setPendingNew] = useState(false);
   const state = useLiveBusState();
   const listRef = useRef<HTMLDivElement>(null);
+  const stuckToBottom = useRef(true);
   const history = useApiResource<ChatHistoryBody>(chatHistoryPath(serverId, scope), {
     parse: parseHistory,
   });
@@ -82,8 +93,9 @@ export const ChatPanel = memo(function ChatPanel({
     (event: Extract<LiveEvent, { type: 'chat.message' }>) => {
       if (!isInChannel(event.data, scope)) return;
       setLiveMessages((prev) => appendChatMessage(prev, event.data, { serverId }));
+      onLiveMessage?.(event.data);
     },
-    [serverId, scope],
+    [serverId, scope, onLiveMessage],
   );
   useLiveSubscription('chat.message', onChat);
 
@@ -98,8 +110,14 @@ export const ChatPanel = memo(function ChatPanel({
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll follows the last message id, not its own use inside the effect
   useEffect(() => {
     const node = listRef.current;
-    if (node) node.scrollTop = node.scrollHeight;
-  }, [lastMessageId]);
+    if (!node) return;
+    if (variant === 'panel' || stuckToBottom.current) {
+      node.scrollTop = node.scrollHeight;
+      setPendingNew(false);
+    } else {
+      setPendingNew(true);
+    }
+  }, [lastMessageId, variant]);
 
   const connected = state === 'open';
   const historyLoading = history.loading && messages.length === 0;
@@ -144,12 +162,42 @@ export const ChatPanel = memo(function ChatPanel({
           />
         </div>
       ) : null}
-      <div ref={listRef} aria-busy={historyLoading} className="max-h-96 overflow-y-auto px-4 py-3">
-        {historyLoading ? (
-          <p className="text-xs text-ink-3">Загружаем историю чата…</p>
-        ) : (
-          <ChatMessageList messages={messages} canBan={canBan} scope={scope} />
-        )}
+      <div className="relative">
+        <div
+          ref={listRef}
+          aria-busy={historyLoading}
+          onScroll={() => {
+            const node = listRef.current;
+            if (!node) return;
+            stuckToBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 48;
+          }}
+          className={`overflow-y-auto px-4 py-3 ${listClassName ?? 'max-h-96'}`}
+        >
+          {historyLoading ? (
+            <p className="text-xs text-ink-3">Загружаем историю чата…</p>
+          ) : (
+            <ChatMessageList
+              messages={messages}
+              canBan={canBan && !onSelectMessage}
+              scope={scope}
+              {...(onSelectMessage ? { onSelectMessage } : {})}
+            />
+          )}
+        </div>
+        {pendingNew ? (
+          <Button
+            size="sm"
+            className="absolute bottom-3 left-1/2 -translate-x-1/2"
+            onClick={() => {
+              const node = listRef.current;
+              if (node) node.scrollTop = node.scrollHeight;
+              stuckToBottom.current = true;
+              setPendingNew(false);
+            }}
+          >
+            Новые сообщения
+          </Button>
+        ) : null}
       </div>
     </Card>
   );
@@ -159,11 +207,13 @@ export function ChatMessageList({
   messages,
   canBan = false,
   scope = null,
+  onSelectMessage,
 }: {
   messages: ChatMessage[];
   canBan?: boolean;
   /** Выбранный канал: пустой список при фильтре объясняется иначе, чем пустой чат. */
   scope?: ChatFilterScope | null;
+  onSelectMessage?: (message: ChatMessage) => void;
 }) {
   if (messages.length === 0 && scope !== null) {
     return (
@@ -186,18 +236,31 @@ export function ChatMessageList({
   return (
     <ul className="space-y-1.5">
       {messages.map((message) => (
-        <ChatRow key={message.id} message={message} canBan={canBan} />
+        <ChatRow
+          key={message.id}
+          message={message}
+          canBan={canBan}
+          {...(onSelectMessage ? { onSelect: onSelectMessage } : {})}
+        />
       ))}
     </ul>
   );
 }
 
-function ChatRow({ message, canBan }: { message: ChatMessage; canBan: boolean }) {
+function ChatRow({
+  message,
+  canBan,
+  onSelect,
+}: {
+  message: ChatMessage;
+  canBan: boolean;
+  onSelect?: (message: ChatMessage) => void;
+}) {
   const meta = channelMeta(message.channel);
   const href = playerHref(message);
-  return (
-    <li className="flex items-baseline gap-2 text-[13px]">
-      <span className="w-16 shrink-0 font-mono text-2xs text-ink-3">
+  const body = (
+    <>
+      <span className="w-14 shrink-0 font-mono text-2xs text-ink-3">
         {formatChatTime(message.ts)}
       </span>
       <span className="shrink-0">
@@ -205,19 +268,37 @@ function ChatRow({ message, canBan }: { message: ChatMessage; canBan: boolean })
           {meta.label}
         </Badge>
       </span>
-      {href ? (
+      {href && !onSelect ? (
         <Link href={href} className="shrink-0 font-medium text-accent">
           {message.player_name}
         </Link>
       ) : (
         <span className="shrink-0 font-medium text-ink">{message.player_name}</span>
       )}
-      <span className="break-words text-ink-2">{message.message}</span>
-      <BanNickButton
-        nick={message.player_name}
-        canBan={canBan}
-        className="ml-auto h-6 shrink-0 rounded-ctl px-1.5 text-2xs text-ink-3 transition-colors hover:bg-crit/15 hover:text-crit"
-      />
-    </li>
+      <span className="min-w-0 flex-1 basis-40 break-words text-ink-2 [overflow-wrap:anywhere]">
+        {message.message}
+      </span>
+      {canBan ? (
+        <BanNickButton
+          nick={message.player_name}
+          canBan={canBan}
+          className="ml-auto h-6 shrink-0 rounded-ctl px-1.5 text-2xs text-ink-3 transition-colors hover:bg-crit/15 hover:text-crit"
+        />
+      ) : null}
+    </>
   );
+  if (onSelect) {
+    return (
+      <li>
+        <button
+          type="button"
+          onClick={() => onSelect(message)}
+          className="flex w-full flex-wrap items-baseline gap-x-2 gap-y-0.5 text-left text-[13px]"
+        >
+          {body}
+        </button>
+      </li>
+    );
+  }
+  return <li className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[13px]">{body}</li>;
 }

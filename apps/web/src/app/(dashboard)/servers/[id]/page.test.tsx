@@ -50,6 +50,28 @@ vi.mock('@/lib/ws-backoff', () => ({ nextBackoffMs: vi.fn(() => 1000) }));
 
 import ServerDetailPage from './page';
 
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: String(query).includes('min-width: 1024px'),
+    media: query,
+    onchange: null,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    dispatchEvent: () => false,
+  }));
+});
+
+async function openContainerLogs() {
+  const toggle = screen.queryByRole('button', { name: /Логи контейнера/ });
+  if (toggle?.getAttribute('aria-expanded') === 'false') {
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+  }
+}
+
 const SERVER_ID = '019dbac8-ceb0-77ab-859b-bfa9a282ee2c';
 
 function serverResponseFixture(status: string, extra: Record<string, unknown> = {}) {
@@ -169,7 +191,7 @@ describe('ServerDetailPage', () => {
     }
   });
 
-  it('shows an unanswered A2S query as a warning beside a connected RCON, not as an offline server', async () => {
+  it('does not repeat address, ports or A2S status on the overview', async () => {
     stubServerFetch('running', {
       settings: {
         game_port: 7787,
@@ -195,11 +217,13 @@ describe('ServerDetailPage', () => {
     });
 
     await screen.findByRole('region', { name: 'Игроки онлайн' });
-    expect(screen.getByText('подключён')).toBeInTheDocument();
-    expect(screen.getByText('запрос не отвечает')).toBeInTheDocument();
-    expect(screen.getByText(/последний ответ:/)).toBeInTheDocument();
-    expect(screen.queryByText('нет связи')).not.toBeInTheDocument();
-    expect(screen.queryByText('скрыт в списке серверов')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Подключение' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Игровой порт')).not.toBeInTheDocument();
+    expect(screen.queryByText('Порт запросов')).not.toBeInTheDocument();
+    expect(screen.queryByText('Порт RCON')).not.toBeInTheDocument();
+    expect(screen.queryByText('подключён')).not.toBeInTheDocument();
+    expect(screen.queryByText('запрос не отвечает')).not.toBeInTheDocument();
+    expect(screen.queryByText(/последний ответ:/)).not.toBeInTheDocument();
   });
 
   it('не показывает ряд плиток со сводкой (игроки, тикрейт, CPU/RAM)', async () => {
@@ -278,7 +302,7 @@ describe('ServerDetailPage — внешний сервер', () => {
     };
   }
 
-  it('прячет управление контейнером и лог, показывает адрес RCON', async () => {
+  it('прячет управление контейнером, лог и адрес из шапки', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
@@ -305,7 +329,9 @@ describe('ServerDetailPage — внешний сервер', () => {
       );
     });
 
-    expect(await screen.findByText('203.0.113.10')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Игроки онлайн' })).toBeInTheDocument();
+    expect(screen.queryByText('203.0.113.10:7787')).not.toBeInTheDocument();
+    expect(screen.queryByText('работает')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Старт' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Стоп' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Рестарт' })).not.toBeInTheDocument();
@@ -317,14 +343,14 @@ describe('ServerDetailPage — внешний сервер', () => {
 });
 
 describe('ServerDetailPage — состояние источника логов', () => {
-  const BADGES = [
-    ['not_configured', 'логи не подключены'],
-    ['disabled', 'логи отключены'],
-    ['no_report', 'нет отчёта'],
-    ['connecting', 'подключение'],
-    ['connected', 'читается'],
-    ['error', 'ошибка'],
-    ['stale', 'нет новых строк'],
+  const BADGE_LABELS = [
+    'логи не подключены',
+    'логи отключены',
+    'нет отчёта',
+    'подключение',
+    'читается',
+    'ошибка',
+    'нет новых строк',
   ] as const;
 
   async function renderWith(logSource: unknown) {
@@ -339,19 +365,15 @@ describe('ServerDetailPage — состояние источника логов'
         </Suspense>,
       );
     });
-    await screen.findByText('Test Server');
+    await screen.findByRole('region', { name: 'Игроки онлайн' });
   }
 
-  it.each(BADGES)('показывает бейдж состояния %s', async (state, text) => {
-    await renderWith({ state, last_line_at: null, error: null });
+  it('не показывает бейдж источника логов в шапке', async () => {
+    await renderWith({ state: 'connected', last_line_at: null, error: null });
 
-    expect(screen.getByText(text)).toBeInTheDocument();
-  });
-
-  it('не показывает бейдж серверу без источника логов', async () => {
-    await renderWith(null);
-
-    expect(screen.queryByText('читается')).not.toBeInTheDocument();
+    for (const text of BADGE_LABELS) {
+      expect(screen.queryByText(text)).not.toBeInTheDocument();
+    }
   });
 });
 
@@ -375,7 +397,7 @@ describe('ServerDetailPage — карта в шапке', () => {
         </Suspense>,
       );
     });
-    await screen.findByText('Test Server');
+    await screen.findByRole('region', { name: 'Состояние матча' });
   }
 
   it('shows the map from the A2S answer when RCON reports none (external server)', async () => {
@@ -524,6 +546,7 @@ describe('ServerDetailPage — живой лог контейнера (#1239)', 
   it('открывает поток лога с правом server:download_logs', async () => {
     const wsCtor = stubWithPermissions(['server:download_logs']);
     await renderPage();
+    await openContainerLogs();
     expect(wsCtor).toHaveBeenCalledWith(
       expect.stringContaining(`/api/v1/servers/${SERVER_ID}/logs/ws`),
     );
@@ -580,6 +603,7 @@ describe('ServerDetailPage — поток журнала контейнера', 
       );
     });
     await screen.findByRole('region', { name: 'Игроки онлайн' });
+    await openContainerLogs();
 
     const first = FakeLogSocket.instances[0];
     if (!first) throw new Error('no WebSocket instance opened');
@@ -626,6 +650,7 @@ describe('ServerDetailPage — поток журнала контейнера', 
       );
     });
     await screen.findByRole('region', { name: 'Игроки онлайн' });
+    await openContainerLogs();
 
     const stale = FakeLogSocket.instances[0];
     if (!stale) throw new Error('no WebSocket instance opened');
@@ -672,6 +697,7 @@ describe('ServerDetailPage — поток журнала контейнера', 
       );
     });
     await screen.findByRole('region', { name: 'Игроки онлайн' });
+    await openContainerLogs();
     const socket = FakeLogSocket.instances[0];
     if (!socket) throw new Error('no WebSocket instance opened');
     await act(async () => {
@@ -704,6 +730,7 @@ describe('ServerDetailPage — поток журнала контейнера', 
       );
     });
     await screen.findByRole('region', { name: 'Игроки онлайн' });
+    await openContainerLogs();
     const socket = FakeLogSocket.instances[0];
     if (!socket) throw new Error('no WebSocket instance opened');
     await act(async () => {
@@ -730,6 +757,7 @@ describe('ServerDetailPage — поток журнала контейнера', 
       );
     });
     await screen.findByRole('region', { name: 'Игроки онлайн' });
+    await openContainerLogs();
     const socket = FakeLogSocket.instances[0];
     if (!socket) throw new Error('no WebSocket instance opened');
     await act(async () => {

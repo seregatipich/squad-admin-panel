@@ -1,5 +1,13 @@
 'use client';
-import { memo, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  memo,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import {
   AlertDialog,
   Badge,
@@ -57,6 +65,10 @@ interface CatalogLayer {
 
 type PickerMode = 'next' | 'change' | null;
 
+export interface MapWidgetHandle {
+  openChange: () => void;
+}
+
 const NO_LAYERS: CatalogLayer[] = [];
 
 function MapSlot({ label, children }: { label: string; children: ReactNode }) {
@@ -78,9 +90,12 @@ function MapSlot({ label, children }: { label: string; children: ReactNode }) {
 export const MapWidget = memo(function MapWidget({
   serverId,
   canChangeMap,
+  actionsRef,
 }: {
   serverId: string;
   canChangeMap: boolean;
+  /** Шапка матча вызывает смену карты, не монтируя второй виджет. */
+  actionsRef?: RefObject<MapWidgetHandle | null>;
 }) {
   // Изменения карты приходят по live-шине; опрос — резервный.
   const mapResource = useApiResource<MapResponse>(`/api/v1/servers/${serverId}/map`, {
@@ -154,6 +169,8 @@ export const MapWidget = memo(function MapWidget({
     setPickerSelected(null);
     setConfirmDeprecated(false);
   }
+
+  if (actionsRef) actionsRef.current = { openChange: () => openPicker('change') };
 
   async function submitPicker() {
     if (!pickerMode || !pickerSelected || busy) return;

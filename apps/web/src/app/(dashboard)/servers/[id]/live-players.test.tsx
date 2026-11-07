@@ -151,10 +151,23 @@ function bulkPosts(fetchMock: ReturnType<typeof stubRosterFetch>) {
   );
 }
 
+/** Desktop by default: the card list is a separate case. `matches` stays stable for `useSyncExternalStore`. */
+function stubRosterViewport(wide: boolean) {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => ({
+      matches: wide,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    })),
+  );
+}
+
 beforeEach(() => {
   rosterEventHandler = null;
   busState = 'open';
   stubRosterFetch();
+  stubRosterViewport(true);
 });
 
 afterEach(() => {
@@ -248,108 +261,13 @@ describe('LivePlayers', () => {
   );
 
   it(
-    'hides the bulk selection column without any mod:* catalog key',
-    async () => {
-      render(<LivePlayers serverId="srv-1" modPermissions={[]} />);
-      await screen.findByText('Leader');
-      expect(screen.queryByLabelText('Выбрать игрока: Leader')).not.toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'offers a checkbox only for roster rows with a resolved player id',
-    async () => {
-      render(<LivePlayers serverId="srv-1" modPermissions={['mod:kick']} />);
-      await screen.findByText('Leader');
-      expect(screen.getByLabelText('Выбрать игрока: Leader')).toBeEnabled();
-      expect(screen.getByLabelText('Выбрать игрока: Mate')).toBeDisabled();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'reveals the bulk action bar once a player is selected and clears it again',
-    async () => {
-      render(<LivePlayers serverId="srv-1" modPermissions={['mod:kick']} />);
-      await screen.findByText('Leader');
-      expect(screen.queryByRole('button', { name: 'Массовое действие' })).not.toBeInTheDocument();
-
-      fireEvent.click(screen.getByLabelText('Выбрать игрока: Leader'));
-      expect(screen.getByText('Выбрано: 1')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Массовое действие' })).toBeInTheDocument();
-
-      fireEvent.click(screen.getByRole('button', { name: 'Снять выделение' }));
-      expect(screen.queryByRole('button', { name: 'Массовое действие' })).not.toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'selects a whole squad from its header',
+    'does not show roster bulk-selection checkboxes even with mod:* permissions',
     async () => {
       render(<LivePlayers serverId="srv-1" modPermissions={['mod:kick', 'mod:ban_perm']} />);
       await screen.findByText('Leader');
-      expect(screen.queryByLabelText('Выделить всех')).not.toBeInTheDocument();
-      fireEvent.click(screen.getByLabelText(/Выделить отряд: Команда 1 · Отряд 2/));
-      expect(screen.getByText('Выбрано: 1')).toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'opens the bulk moderation modal with the selected targets',
-    async () => {
-      render(<LivePlayers serverId="srv-1" modPermissions={['mod:kick']} />);
-      await screen.findByText('Leader');
-      fireEvent.click(screen.getByLabelText('Выбрать игрока: Leader'));
-      fireEvent.click(screen.getByRole('button', { name: 'Массовое действие' }));
-      expect(await screen.findByText('Выбрано игроков: 1')).toBeInTheDocument();
-      expect(screen.getByLabelText('Действие')).toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'does not silently re-select a player who left and rejoined the server',
-    async () => {
-      // First reload after the selection: Leader has left the server.
-      // Second reload: Leader has reconnected under the same player_id.
-      const rosterWithoutLeader = {
-        ...ROSTER,
-        players: ROSTER.players.filter((player) => player.name !== 'Leader'),
-      };
-      let rosterToServe: unknown = ROSTER;
-      const fetchMock = vi.fn((_url: string) =>
-        Promise.resolve(new Response(JSON.stringify(rosterToServe), { status: 200 })),
-      );
-      vi.stubGlobal('fetch', fetchMock);
-
-      render(<LivePlayers serverId="srv-1" modPermissions={['mod:kick']} />);
-      await screen.findByText('Leader');
-      fireEvent.click(screen.getByLabelText('Выбрать игрока: Leader'));
-      expect(screen.getByText('Выбрано: 1')).toBeInTheDocument();
-
-      // Leader disconnects: the bulk bar must disappear (bulkTargets already
-      // excludes anyone outside the current roster).
-      rosterToServe = rosterWithoutLeader;
-      await act(async () => {
-        rosterEventHandler?.({ data: { server_id: 'srv-1' } });
-      });
-      await waitFor(() =>
-        expect(screen.queryByRole('button', { name: 'Массовое действие' })).not.toBeInTheDocument(),
-      );
-
-      // Leader reconnects with the same player_id. A stale `selected` entry
-      // would silently re-include them in the bulk target set without the
-      // moderator re-checking the box.
-      rosterToServe = ROSTER;
-      await act(async () => {
-        rosterEventHandler?.({ data: { server_id: 'srv-1' } });
-      });
-      await screen.findByText('Leader');
+      expect(screen.queryByLabelText('Выбрать игрока: Leader')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/Выделить отряд:/)).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Массовое действие' })).not.toBeInTheDocument();
-      expect(screen.getByLabelText('Выбрать игрока: Leader')).not.toBeChecked();
     },
     TEST_TIMEOUT_MS,
   );
@@ -358,11 +276,7 @@ describe('LivePlayers', () => {
 describe('LivePlayers — колонки команд и порядок в отряде', () => {
   function namesIn(region: HTMLElement): string[] {
     return Array.from(region.querySelectorAll('tbody tr'))
-      .map(
-        (row) =>
-          row.querySelector('td button.truncate, td > span > span.truncate')?.textContent?.trim() ??
-          '',
-      )
+      .map((row) => row.querySelector('td button')?.textContent?.trim() ?? '')
       .filter((name) => name.length > 0);
   }
 
@@ -382,6 +296,12 @@ describe('LivePlayers — колонки команд и порядок в от�
         'title',
         expect.stringContaining('SteamID64: 76561198000000001'),
       );
+      expect(screen.getByRole('button', { name: 'Leader' })).not.toHaveClass('truncate');
+      expect(screen.getByRole('button', { name: 'Leader' })).not.toHaveClass(
+        '[overflow-wrap:anywhere]',
+      );
+      expect(screen.getByRole('button', { name: 'Leader' })).toHaveClass('min-w-[10rem]');
+      expect(screen.queryByText('Обозначения')).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -394,6 +314,55 @@ describe('LivePlayers — колонки команд и порядок в от�
       const grid = screen.getByRole('region', { name: 'United States Army' }).parentElement;
       // `items-start`: колонка команды с меньшим числом игроков не растягивается до высоты соседней.
       expect(grid).toHaveClass('items-start');
+      // Two columns follow this block's width, not the viewport: a 1300px
+      // window with the sidebar is too narrow for `xl:grid-cols-2`.
+      expect(grid).toHaveClass('@container');
+      expect(grid?.className).toContain('@min-[72rem]:grid-cols-2');
+      expect(grid).not.toHaveClass('xl:grid-cols-2');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'stacks the team card header on narrow widths so the title is not squeezed beside stats',
+    async () => {
+      render(<LivePlayers serverId="srv-1" />);
+      await screen.findByText('Leader');
+      const usa = screen.getByRole('region', { name: 'United States Army' });
+      const header = usa.querySelector('[data-slot="card-header"]');
+      expect(header).toHaveClass('grid-cols-1');
+      expect(header?.className).toContain('min-[501px]:grid-cols-[minmax(0,1fr)_auto]');
+      const title = usa.querySelector('[data-slot="card-title"]');
+      expect(title).toHaveClass('break-words');
+      expect(title).not.toHaveClass('[overflow-wrap:anywhere]');
+      const description = usa.querySelector('[data-slot="card-description"]');
+      expect(description).toHaveTextContent('Команда 1');
+      expect(description).not.toHaveClass('shrink-0');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'renders cards instead of the table on a narrow viewport, with the full nickname',
+    async () => {
+      const longName = 'VeryLongSteamNameWithoutAnySpacesAtAll';
+      stubRosterViewport(false);
+      stubRosterFetch(
+        { applied: 0, failed: 0, results: [] },
+        {
+          ...ROSTER,
+          players: ROSTER.players.map((player) =>
+            player.name === 'Leader' ? { ...player, name: longName } : player,
+          ),
+        },
+      );
+      render(<LivePlayers serverId="srv-1" modPermissions={['mod:warn']} />);
+      const nick = await screen.findByRole('button', { name: longName });
+      expect(nick).not.toHaveClass('truncate');
+      expect(nick).toHaveTextContent(longName);
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
+      expect(screen.queryByText('Обозначения')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: `Предупредить: ${longName}` })).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -427,6 +396,25 @@ describe('LivePlayers — колонки команд и порядок в от�
       expect(lock).toHaveTextContent('Отряд закрыт для входа');
       expect(lock.querySelector('svg')).not.toBeNull();
       expect(screen.getByRole('img', { name: 'Rifleman' })).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'shows an SL badge instead of the English Squad Leader kit name',
+    async () => {
+      stubRosterFetch(undefined, {
+        ...ROSTER,
+        players: ROSTER.players.map((player, index) =>
+          index === 0 ? { ...player, role: 'Squad Leader' } : player,
+        ),
+      });
+      render(<LivePlayers serverId="srv-1" />);
+      await screen.findByText('Leader');
+      const row = screen.getByRole('button', { name: 'Leader' }).closest('tr');
+      expect(row).not.toBeNull();
+      expect(within(row as HTMLElement).getByText('SL')).toBeInTheDocument();
+      expect(within(row as HTMLElement).queryByText('Squad Leader')).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );

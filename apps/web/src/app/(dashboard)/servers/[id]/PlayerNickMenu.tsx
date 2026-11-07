@@ -7,7 +7,7 @@ import type { RosterPlayer } from './roster-format';
 const NOTICE_VISIBLE_MS = 2500;
 
 const NICK_CLASS =
-  'truncate text-left text-[17px] font-medium text-ink transition-colors hover:brightness-125';
+  'min-w-[10rem] flex-1 text-left text-[17px] font-medium break-words text-ink transition-colors hover:brightness-125';
 
 /** The Clipboard API exists only in secure contexts; elsewhere the nickname keeps opening the card. */
 const canCopyToClipboard = () => typeof navigator.clipboard?.writeText === 'function';
