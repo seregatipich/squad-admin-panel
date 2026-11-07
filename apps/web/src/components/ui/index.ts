@@ -13,6 +13,7 @@ export type { AlertDialogTone } from './AlertDialog';
 export { AlertDialog } from './AlertDialog';
 export type { BadgeTone } from './Badge';
 export { Badge } from './Badge';
+export { BottomSheet } from './BottomSheet';
 
 export { Button, ButtonLink, buttonClassName, IconButton } from './Button';
 

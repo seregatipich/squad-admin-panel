@@ -79,6 +79,12 @@ describe('kitLabel', () => {
     expect(kitLabel('INS_Raider_02')).toBe('Raider');
   });
 
+  it('renders every squad-leader role id as SL, including the spaced game name', () => {
+    expect(kitLabel('USA_SquadLeader_01')).toBe('SL');
+    expect(kitLabel('US_Squad_Leader_01')).toBe('SL');
+    expect(kitLabel('Squad Leader')).toBe('SL');
+  });
+
   it('keeps a role without a variant or without a faction readable', () => {
     expect(kitLabel('USA_Recruit')).toBe('Recruit');
     expect(kitLabel('Recruit')).toBe('Recruit');

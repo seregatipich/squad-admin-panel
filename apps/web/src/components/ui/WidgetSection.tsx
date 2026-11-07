@@ -11,9 +11,11 @@ function storageKey(id: string): string {
   return `${STORAGE_PREFIX}${id}`;
 }
 
-function readCollapsed(id: string): boolean {
+function readCollapsed(id: string, fallback: boolean): boolean {
   try {
-    return localStorage.getItem(storageKey(id)) === '1';
+    const raw = localStorage.getItem(storageKey(id));
+    if (raw === null) return fallback;
+    return raw === '1';
   } catch {
     return false;
   }
@@ -45,15 +47,18 @@ export function WidgetSection({
   panelId,
   title,
   children,
+  defaultCollapsed = false,
 }: {
   panelId: string;
   title: string;
   children: ReactNode;
+  /** Когда у панели ещё нет сохранённого состояния. Серверный снимок всё равно «открыт». */
+  defaultCollapsed?: boolean;
 }) {
   const headingId = useId();
   const collapsed = useSyncExternalStore(
     subscribe,
-    () => readCollapsed(panelId),
+    () => readCollapsed(panelId, defaultCollapsed),
     () => false,
   );
   const open = !collapsed;

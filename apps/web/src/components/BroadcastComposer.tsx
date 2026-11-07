@@ -42,10 +42,13 @@ export const BroadcastComposer = memo(function BroadcastComposer({
   serverId,
   serverName,
   canChat,
+  fieldId,
 }: {
   serverId: string;
   serverName: string;
   canChat: boolean;
+  /** Позволяет шапке матча перевести фокус в поле объявления. */
+  fieldId?: string;
 }) {
   // Best-effort: without the template list the free-text input still works.
   const templates =
@@ -55,7 +58,8 @@ export const BroadcastComposer = memo(function BroadcastComposer({
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
-  const inputId = useId();
+  const generatedId = useId();
+  const inputId = fieldId ?? generatedId;
 
   if (!canChat) return null;
 

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const evaluated = vi.hoisted(() => ({
   card: vi.fn(),
@@ -34,6 +34,17 @@ vi.mock('@/components/SquadMessageModal', () => {
 });
 
 import { LivePlayers } from './live-players';
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => ({
+      matches: true,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    })),
+  );
+});
 
 const ROSTER = {
   polled_at: '2026-07-09T10:00:00.000Z',

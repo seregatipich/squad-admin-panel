@@ -64,7 +64,8 @@ import {
 import type { SquadActionRequest } from './SquadActionDialog';
 import { CrownGlyph } from './squad-crown';
 
-const ACTION_BUTTON = 'h-11 justify-start gap-2.5 px-3 text-sm';
+const ACTION_BUTTON =
+  'h-auto min-h-11 min-w-0 justify-start gap-2.5 whitespace-normal! px-3 py-2 text-left text-sm';
 
 interface ProfilePlayer {
   steam_id64: string | null;
@@ -475,7 +476,7 @@ function PlayerCard({
 
         {/* Действия модерации — крупными кнопками сразу под шапкой. */}
         {target && hasActions ? (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div className="grid min-w-0 grid-cols-1 gap-2 min-[480px]:grid-cols-2">
             {abilities.warn ? (
               <Button
                 fullWidth
