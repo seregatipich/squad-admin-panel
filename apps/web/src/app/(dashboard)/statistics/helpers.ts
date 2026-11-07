@@ -47,7 +47,7 @@ export interface StatisticsResponse {
   };
 }
 
-export type RangePreset = 'today' | 'yesterday' | 'week' | 'month' | '30days' | 'custom';
+export type RangePreset = 'today' | 'yesterday' | 'week' | 'month' | '30days' | '90days' | 'custom';
 
 export const RANGE_PRESETS: Array<{ value: RangePreset; label: string }> = [
   { value: 'today', label: 'Сегодня' },
@@ -55,6 +55,7 @@ export const RANGE_PRESETS: Array<{ value: RangePreset; label: string }> = [
   { value: 'week', label: 'Неделя' },
   { value: 'month', label: 'Месяц' },
   { value: '30days', label: '30 дней' },
+  { value: '90days', label: '90 дней' },
   { value: 'custom', label: 'Произвольно' },
 ];
 
@@ -109,6 +110,7 @@ export function presetRange(
     return { from: first.toISOString(), to: now.toISOString() };
   }
   if (preset === '30days') return lastNDays(now, 30);
+  if (preset === '90days') return lastNDays(now, 90);
   if (!DAY_INPUT_RE.test(customFrom) || !DAY_INPUT_RE.test(customTo)) return lastNDays(now, 30);
   return {
     from: `${customFrom}T00:00:00.000Z`,

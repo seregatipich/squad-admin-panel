@@ -3,8 +3,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mockUsePathname = vi.fn(() => '/servers/a1');
+const mockUseSearchParams = vi.fn(() => new URLSearchParams());
 vi.mock('next/navigation', () => ({
   usePathname: () => mockUsePathname(),
+  useSearchParams: () => mockUseSearchParams(),
 }));
 type LiveHandler = (event: { type: string; ts: string; data: Record<string, unknown> }) => void;
 const liveHandlers = new Map<string, LiveHandler>();
@@ -69,6 +71,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   mockUsePathname.mockReturnValue('/servers/a1');
+  mockUseSearchParams.mockReturnValue(new URLSearchParams());
   fetchMock.mockReset();
   liveHandlers.clear();
 });
@@ -124,12 +127,26 @@ describe('ServerBar', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('renders nothing on statistics — server filters live on the page', () => {
+  it('renders nothing on statistics until one server is chosen', () => {
     mockUsePathname.mockReturnValue('/statistics');
     respondWith(SERVERS);
     const { container } = renderBar();
     expect(container).toBeEmptyDOMElement();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps the switcher on statistics and only changes the server', async () => {
+    mockUsePathname.mockReturnValue('/statistics');
+    mockUseSearchParams.mockReturnValue(new URLSearchParams('server=a1&days=7'));
+    respondWith(SERVERS);
+    renderBar();
+
+    expect(await screen.findByRole('button', { name: 'Переключатель серверов' })).toHaveTextContent(
+      'Main #1',
+    );
+    await openSwitcher();
+    expect(menuItem(/Main #1/)).toHaveAttribute('href', '/statistics?server=a1&days=7');
+    expect(menuItem(/Seed #2/)).toHaveAttribute('href', '/statistics?server=b2&days=7');
   });
 
   it('renders nothing on the fleet dashboard', () => {

@@ -48,13 +48,14 @@ function series(): StatisticsSeries {
 }
 
 describe('RANGE_PRESETS', () => {
-  it('offers today, yesterday, week, month, 30 days and a custom range', () => {
+  it('offers today, yesterday, week, month, 30 days, 90 days and a custom range', () => {
     expect(RANGE_PRESETS.map((p) => p.value)).toEqual([
       'today',
       'yesterday',
       'week',
       'month',
       '30days',
+      '90days',
       'custom',
     ]);
   });
@@ -62,7 +63,7 @@ describe('RANGE_PRESETS', () => {
   it('labels every preset in Russian', () => {
     for (const preset of RANGE_PRESETS) expect(preset.label.length).toBeGreaterThan(0);
     expect(RANGE_PRESETS[0]?.label).toBe('Сегодня');
-    expect(RANGE_PRESETS[5]?.label).toBe('Произвольно');
+    expect(RANGE_PRESETS[6]?.label).toBe('Произвольно');
   });
 });
 
@@ -88,8 +89,9 @@ describe('presetRange', () => {
     expect(presetRange('month', NOW, '', '').from).toBe('2026-07-01T00:00:00.000Z');
   });
 
-  it('spans thirty days for "30days", inclusive of today', () => {
+  it('spans thirty days for "30days" and ninety for "90days", inclusive of today', () => {
     expect(presetRange('30days', NOW, '', '').from).toBe('2026-06-16T00:00:00.000Z');
+    expect(presetRange('90days', NOW, '', '').from).toBe('2026-04-17T00:00:00.000Z');
   });
 
   it('uses the supplied day inputs for "custom"', () => {

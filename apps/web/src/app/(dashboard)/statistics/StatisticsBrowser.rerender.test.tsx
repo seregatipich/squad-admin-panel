@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({
-  useRouter: vi.fn(() => ({ push: vi.fn() })),
+  useRouter: vi.fn(() => ({ push: vi.fn(), replace: vi.fn() })),
   usePathname: vi.fn(() => '/statistics'),
   useSearchParams: vi.fn(() => new URLSearchParams()),
 }));
@@ -80,21 +80,7 @@ afterEach(() => {
 });
 
 describe('StatisticsBrowser re-rendering', () => {
-  it('does not re-render the charts when the server dropdown is opened or a checkbox is ticked (#734)', async () => {
-    await act(async () => {
-      render(<StatisticsBrowser />);
-    });
-    await screen.findByText('Население');
-    const rendersAfterLoad = chartRenders.mock.calls.length;
-    expect(rendersAfterLoad).toBeGreaterThan(0);
-
-    fireEvent.click(screen.getByRole('button', { name: /Все серверы/ }));
-    fireEvent.click(screen.getByLabelText('Main'));
-
-    expect(chartRenders.mock.calls.length).toBe(rendersAfterLoad);
-  });
-
-  it('drops the drill-down link once a new selection loads new data (#733)', async () => {
+  it('drops the drill-down link once a newly chosen server loads (#733)', async () => {
     await act(async () => {
       render(<StatisticsBrowser />);
     });
@@ -103,11 +89,8 @@ describe('StatisticsBrowser re-rendering', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'drill' })[0] as HTMLElement);
     expect(screen.getByText('Открыть выбранный срез →')).toBeInTheDocument();
 
-    const toggle = screen.getByRole('button', { name: /Все серверы/ });
-    fireEvent.click(toggle);
-    fireEvent.click(screen.getByLabelText('Main'));
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Серверов: 1/ }));
+      fireEvent.change(screen.getByLabelText('Сервер'), { target: { value: SERVER_A } });
     });
 
     await waitFor(() =>
