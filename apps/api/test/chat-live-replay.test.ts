@@ -6,6 +6,7 @@ import WebSocket from 'ws';
 import diagPlugin from '../src/lib/diag.js';
 import liveBusPlugin, { type LiveEvent } from '../src/plugins/live-bus.js';
 import liveRoutes from '../src/routes/live.js';
+import { waitFor } from './helpers/wait-for.js';
 
 let app: ReturnType<typeof Fastify>;
 let port: number;
@@ -119,11 +120,3 @@ describe('/api/v1/ws/live chat replay buffer', () => {
     await close(second.ws);
   });
 });
-
-async function waitFor(pred: () => boolean, timeoutMs = 2000): Promise<void> {
-  const start = Date.now();
-  while (!pred()) {
-    if (Date.now() - start > timeoutMs) throw new Error('waitFor timeout');
-    await new Promise((r) => setTimeout(r, 10));
-  }
-}

@@ -9,15 +9,8 @@ const RUN = randomUUID();
 const GROUP = `test-group-${RUN}`;
 const log = { warn: vi.fn(), error: vi.fn() };
 
-/** Polls `probe` until it holds; a real Redis offers nothing to await instead. */
-async function waitFor(probe: () => boolean | Promise<boolean>, timeoutMs = 8_000): Promise<void> {
-  await vi.waitFor(
-    async () => {
-      if (!(await probe())) throw new Error('condition not met in time');
-    },
-    { timeout: timeoutMs, interval: 10 },
-  );
-}
+/** Polling options for `vi.waitFor`: a real Redis offers nothing to await instead. */
+const POLL = { timeout: 8_000, interval: 10 };
 
 /** A stream entry's flat `[field, value, ...]` list as a map. */
 function fieldMap(fields: string[]): Map<string, string> {
@@ -94,10 +87,10 @@ describeIfRedis('runStreamConsumer against Redis', () => {
       async (name) => void seen.push(name),
       async () => [stream],
     );
-    await waitFor(() => groupExists(stream));
+    await vi.waitFor(async () => expect(await groupExists(stream)).toBe(true), POLL);
     await redis.xadd(stream, '*', 'k', 'after');
-    await waitFor(() => seen.length === 1);
-    await waitFor(async () => (await pendingCount(stream)) === 0);
+    await vi.waitFor(() => expect(seen).toHaveLength(1), POLL);
+    await vi.waitFor(async () => expect(await pendingCount(stream)).toBe(0), POLL);
     await consumer.stop();
 
     expect(seen).toEqual(['after']);
@@ -114,10 +107,10 @@ describeIfRedis('runStreamConsumer against Redis', () => {
       async () => streams,
       { streamRefreshMs: 30 },
     );
-    await waitFor(() => groupExists(early));
+    await vi.waitFor(async () => expect(await groupExists(early)).toBe(true), POLL);
     await redis.xadd(late, '*', 'k', 'first-ever');
     streams = [early, late];
-    await waitFor(() => seen.includes('first-ever'));
+    await vi.waitFor(() => expect(seen).toContain('first-ever'), POLL);
     await consumer.stop();
 
     expect(seen).toEqual(['first-ever']);
@@ -131,11 +124,11 @@ describeIfRedis('runStreamConsumer against Redis', () => {
       async (name) => void seen.push(name),
       async () => [stream],
     );
-    await waitFor(() => groupExists(stream));
+    await vi.waitFor(async () => expect(await groupExists(stream)).toBe(true), POLL);
     await redis.del(stream);
     await sleep(100);
     await redis.xadd(stream, '*', 'k', 'reborn');
-    await waitFor(() => seen.includes('reborn'), 12_000);
+    await vi.waitFor(() => expect(seen).toContain('reborn'), { ...POLL, timeout: 12_000 });
     await consumer.stop();
 
     expect(seen).toEqual(['reborn']);
@@ -153,10 +146,10 @@ describeIfRedis('runStreamConsumer against Redis', () => {
       async () => [stream],
       { reclaimMinIdleMs: 50, reclaimIntervalMs: 50 },
     );
-    await waitFor(() => groupExists(stream));
+    await vi.waitFor(async () => expect(await groupExists(stream)).toBe(true), POLL);
     await redis.xadd(stream, '*', 'k', 'retry-me');
-    await waitFor(() => attempts >= 2);
-    await waitFor(async () => (await pendingCount(stream)) === 0);
+    await vi.waitFor(() => expect(attempts).toBeGreaterThanOrEqual(2), POLL);
+    await vi.waitFor(async () => expect(await pendingCount(stream)).toBe(0), POLL);
     await consumer.stop();
 
     expect(attempts).toBe(2);
@@ -175,7 +168,7 @@ describeIfRedis('runStreamConsumer against Redis', () => {
       async () => [stream],
       { reclaimMinIdleMs: 20, reclaimIntervalMs: 20, maxDeliveries: 3, deadLetterStream },
     );
-    await waitFor(() => groupExists(stream));
+    await vi.waitFor(async () => expect(await groupExists(stream)).toBe(true), POLL);
     const poisonId = (await redis.xadd(stream, '*', 'k', 'poison')) as string;
     // Entry ids are unique only per stream, so the record is matched on stream and id together.
     const deadLetterRecord = async () =>
@@ -184,8 +177,8 @@ describeIfRedis('runStreamConsumer against Redis', () => {
         .find((record) => record.get('stream') === stream && record.get('entry_id') === poisonId);
     // An entry not yet read is not pending either, so a zero pending count alone would hold
     // before the first delivery; the dead-letter record is the positive signal that it is done.
-    await waitFor(async () => (await deadLetterRecord()) !== undefined);
-    await waitFor(async () => (await pendingCount(stream)) === 0);
+    await vi.waitFor(async () => expect(await deadLetterRecord()).toBeDefined(), POLL);
+    await vi.waitFor(async () => expect(await pendingCount(stream)).toBe(0), POLL);
     await consumer.stop();
 
     expect(attempts).toBe(3);
@@ -203,15 +196,15 @@ describeIfRedis('runStreamConsumer against Redis', () => {
       async () => [stream],
       { dedupKey: (_entry, key, id) => `${key}:${id}` },
     );
-    await waitFor(() => groupExists(stream));
+    await vi.waitFor(async () => expect(await groupExists(stream)).toBe(true), POLL);
 
     // A marker means an earlier delivery handled the entry and only lost its ack.
     const replayedId = `${Date.now() + 1_000_000}-0`;
     await redis.set(`dedup:${GROUP}:${stream}:${replayedId}`, '1', 'EX', 60);
     await redis.xadd(stream, replayedId, 'k', 'replayed');
     const freshId = (await redis.xadd(stream, '*', 'k', 'fresh')) as string;
-    await waitFor(() => handled.includes('fresh'));
-    await waitFor(async () => (await pendingCount(stream)) === 0);
+    await vi.waitFor(() => expect(handled).toContain('fresh'), POLL);
+    await vi.waitFor(async () => expect(await pendingCount(stream)).toBe(0), POLL);
     await consumer.stop();
 
     expect(handled).toEqual(['fresh']);

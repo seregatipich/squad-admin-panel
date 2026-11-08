@@ -19,6 +19,7 @@ import liveBusPlugin from '../src/plugins/live-bus.js';
 import liveRoutes from '../src/routes/live.js';
 import serverInstallRoutes from '../src/routes/server-install.js';
 import serverLogsRoutes from '../src/routes/server-logs.js';
+import { waitFor } from './helpers/wait-for.js';
 
 const testId = '019dbac8-ceb0-77ab-859b-bfa9a282ee2c';
 
@@ -90,14 +91,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
 });
-
-async function waitFor(pred: () => boolean, timeoutMs = 2_000): Promise<void> {
-  const start = Date.now();
-  while (!pred()) {
-    if (Date.now() - start > timeoutMs) throw new Error('waitFor timeout');
-    await new Promise((r) => setTimeout(r, 10));
-  }
-}
 
 describe('Phase A2 Task 14 — WS lifecycle diag emits', () => {
   it('emits ws.connected and ws.disconnected for /api/v1/ws/live', async () => {

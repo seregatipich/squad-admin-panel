@@ -6,6 +6,7 @@ import diagPlugin from '../src/lib/diag.js';
 import liveBusPlugin, { type LiveEvent } from '../src/plugins/live-bus.js';
 import websocketPlugin from '../src/plugins/websocket.js';
 import liveRoutes, { MAX_CLIENT_FRAMES_PER_INTERVAL } from '../src/routes/live.js';
+import { waitFor } from './helpers/wait-for.js';
 import { wsRoundTrip } from './helpers/ws-round-trip.js';
 
 let app: ReturnType<typeof Fastify>;
@@ -117,11 +118,3 @@ describe('/api/v1/ws/live', () => {
     expect(await closed).toBe(1008);
   });
 });
-
-async function waitFor(pred: () => boolean, timeoutMs = 2000): Promise<void> {
-  const start = Date.now();
-  while (!pred()) {
-    if (Date.now() - start > timeoutMs) throw new Error('waitFor timeout');
-    await new Promise((r) => setTimeout(r, 10));
-  }
-}

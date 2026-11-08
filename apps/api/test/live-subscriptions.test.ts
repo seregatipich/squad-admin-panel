@@ -6,6 +6,7 @@ import WebSocket from 'ws';
 import diagPlugin from '../src/lib/diag.js';
 import liveBusPlugin, { type LiveEvent } from '../src/plugins/live-bus.js';
 import liveRoutes from '../src/routes/live.js';
+import { waitFor } from './helpers/wait-for.js';
 
 /**
  * High-volume and consumer-less event types (chat,
@@ -113,14 +114,6 @@ async function flush(sock: { frames: Frame[] }, marker: string): Promise<void> {
 async function close(ws: WebSocket): Promise<void> {
   ws.close();
   await new Promise<void>((resolve) => ws.on('close', () => resolve()));
-}
-
-async function waitFor(pred: () => boolean, timeoutMs = 2000): Promise<void> {
-  const start = Date.now();
-  while (!pred()) {
-    if (Date.now() - start > timeoutMs) throw new Error('waitFor timeout');
-    await new Promise((r) => setTimeout(r, 10));
-  }
 }
 
 const chatIds = (frames: Frame[]) =>

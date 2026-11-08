@@ -18,6 +18,7 @@ import {
   SERVERDATA_RESPONSE_VALUE,
 } from '../../src/rcon/protocol.js';
 import { RconSupervisor, type Target } from '../../src/rcon/supervisor.js';
+import { waitForValue } from '../_shared/wait-for.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -134,16 +135,6 @@ async function sessionRows() {
   return db.select().from(playerSessions).where(eq(playerSessions.serverId, serverId));
 }
 
-async function waitFor<T>(probe: () => Promise<T>, ok: (value: T) => boolean, ms = 8000) {
-  const deadline = Date.now() + ms;
-  let last = await probe();
-  while (Date.now() < deadline && !ok(last)) {
-    await sleep(100);
-    last = await probe();
-  }
-  return last;
-}
-
 describeIfDb('RconSupervisor player_sessions wiring', () => {
   it('opens a session per polled player, closes one who leaves, keeps the rest across stop and closes them when the target is removed', async () => {
     const roster = {
@@ -172,12 +163,12 @@ describeIfDb('RconSupervisor player_sessions wiring', () => {
     try {
       await supervisor.reconcile([liveTarget]);
 
-      const opened = await waitFor(openSessions, (rows) => rows.length === 2);
+      const opened = await waitForValue(openSessions, (rows) => rows.length === 2);
       expect(opened).toHaveLength(2);
 
       // B leaves the roster: its session must close, A's must stay open.
       roster.lines = [playerLine(0, EOS_A, STEAM_A, 'SessionA')];
-      const afterLeave = await waitFor(openSessions, (rows) => rows.length === 1);
+      const afterLeave = await waitForValue(openSessions, (rows) => rows.length === 1);
       expect(afterLeave).toHaveLength(1);
 
       const [playerA] = await db
@@ -201,7 +192,7 @@ describeIfDb('RconSupervisor player_sessions wiring', () => {
       });
       try {
         await restarted.reconcile([liveTarget]);
-        await waitFor(
+        await waitForValue(
           async () => (await sessionRows()).length,
           (count) => count >= 2,
         );
@@ -215,7 +206,7 @@ describeIfDb('RconSupervisor player_sessions wiring', () => {
       } finally {
         await restarted.stop();
       }
-      const all = await waitFor(sessionRows, (rows) =>
+      const all = await waitForValue(sessionRows, (rows) =>
         rows.every((r) => r.disconnectedAt !== null),
       );
       expect(all).toHaveLength(2);
