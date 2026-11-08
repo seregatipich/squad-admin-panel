@@ -499,19 +499,6 @@ export function liveDurationSeconds(startedAt: string, now: Date = new Date()): 
   return Math.max(0, Math.floor((now.getTime() - start) / 1000));
 }
 
-export function formatDateTime(iso: string | null): string {
-  if (!iso) return '—';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString('ru-RU', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 export function winnerLabel(match: Pick<MatchListItem, 'winner' | 'ended_at'>): string {
   if (match.ended_at === null) return '—';
   if (match.winner === 'team1') return 'Команда 1';

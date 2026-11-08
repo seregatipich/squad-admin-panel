@@ -30,12 +30,12 @@ import {
   Td,
 } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
+import { formatDateTimeRu } from '@/lib/format';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { KitBadge } from '../../combat-log/KitBadge';
 import {
   buildMatchCombatLogHref,
   buildMatchDetailHref,
-  formatDateTime,
   formatDuration,
   formatKillDeathStat,
   formatMatchStat,
@@ -233,10 +233,14 @@ export function MatchCard({
 
       <Card>
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <Field label="Начало" value={formatDateTime(match.started_at)} title={match.started_at} />
+          <Field
+            label="Начало"
+            value={formatDateTimeRu(match.started_at)}
+            title={match.started_at}
+          />
           <Field
             label="Конец"
-            value={open ? '—' : formatDateTime(match.ended_at)}
+            value={open ? '—' : formatDateTimeRu(match.ended_at)}
             title={match.ended_at}
           />
           <Field label="Длительность" value={formatDuration(displayedDuration)} />
@@ -337,7 +341,7 @@ function AdjacentRow({
   return (
     <GroupedRow
       label={label}
-      description={match.layer ?? formatDateTime(match.started_at)}
+      description={match.layer ?? formatDateTimeRu(match.started_at)}
       href={buildMatchDetailHref(match.id, backHref)}
     />
   );

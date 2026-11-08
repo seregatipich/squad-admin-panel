@@ -10,7 +10,6 @@ import {
   buildQueryString,
   clearMatchListScroll,
   defaultFilters,
-  formatDateTime,
   formatDuration,
   formatKillDeathStat,
   formatMatchStat,
@@ -489,12 +488,6 @@ describe('open match helpers', () => {
     expect(winnerLabel(makeMatch({ ended_at: null, winner: null }))).toBe('—');
     expect(winnerLabel(makeMatch({ winner: 'team2' }))).toBe('Команда 2');
     expect(winnerLabel(makeMatch({ winner: 'draw' }))).toBe('Ничья');
-  });
-
-  it('formatDateTime returns a dash for null and invalid input', () => {
-    expect(formatDateTime(null)).toBe('—');
-    expect(formatDateTime('not-a-date')).toBe('—');
-    expect(formatDateTime('2026-07-04T10:00:00.000Z')).not.toBe('—');
   });
 });
 
