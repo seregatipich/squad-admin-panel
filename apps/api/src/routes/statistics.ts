@@ -35,7 +35,7 @@ interface SeriesPoint {
 
 /**
  * One plottable metric: a dense per-server breakdown, the stacked totals, and
- * the "Среднее / Максимум / Всего" KPI triple the dashboard prints above each
+ * the "Average / Maximum / Total" KPI triple the dashboard prints above each
  * chart. `kpi.total` is exactly the sum of every per-server point, so a stacked
  * bar chart and its KPI can never disagree.
  */
