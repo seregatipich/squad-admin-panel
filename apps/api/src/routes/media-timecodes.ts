@@ -7,6 +7,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { forbiddenBody } from '../lib/forbidden.js';
 import { idParam } from '../lib/id-param.js';
+import { loadActiveMediaFile } from '../lib/media-files.js';
 import {
   canEditTimecode,
   loadTimecodesByMedia,
@@ -14,7 +15,6 @@ import {
   type TimecodeViewer,
 } from '../lib/media-timecodes.js';
 import { requestUser } from '../lib/request-user.js';
-import { loadActiveMediaFile } from './media.js';
 
 const timecodeParams = z.object({ id: z.guid(), timecodeId: z.guid() });
 
