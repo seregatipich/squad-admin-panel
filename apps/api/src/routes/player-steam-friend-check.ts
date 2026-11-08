@@ -9,7 +9,7 @@ import { fetchSteamFriendCheck } from '../lib/steam-friends.js';
 const playerIdParams = z.object({ playerId: z.guid() });
 const query = z.object({
   other: z.guid(),
-  /** `true` skips the 24-hour cache (the «Перепроверить» button). */
+  /** `true` skips the 24-hour cache (the "Recheck" button). */
   fresh: z.enum(['true', 'false']).optional(),
 });
 

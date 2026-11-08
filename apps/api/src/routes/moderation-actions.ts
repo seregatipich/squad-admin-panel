@@ -652,7 +652,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
   );
 
   /**
-   * The player-card «Сводка» a moderator reads first: how many warns, kicks and
+   * The player-card "Summary" a moderator reads first: how many warns, kicks and
    * bans the player has (all time and the last 30 days), whether a ban is in
    * force now, and the latest of those actions. Reverted rows are not counted,
    * as in the teamkill moderation summary; "banned now" is
