@@ -12333,19 +12333,20 @@
         "files": 3
       },
       "sources": ["A-BR-1", "A-BR-9"],
-      "status": "todo",
+      "status": "done",
       "attempts": 0,
       "sessions": 0,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "54796bf06",
+        "ci_run": "42241597620",
         "verify": null,
         "review": null,
         "commands": [],
         "outputs": []
       },
       "notes": [
-        "the stand bridge binary (/usr/local/bin/panel-host-bridge, built 2026-10-26) and the stand checkout /home/seregatipich/apps/squad-admin-panel (git c048ddcd) are not refreshed by the deploy; a bridge change needs a manual install from an up-to-date checkout (backup the binary and drop-ins first)"
+        "the stand bridge binary (/usr/local/bin/panel-host-bridge, built 2026-10-26) and the stand checkout /home/seregatipich/apps/squad-admin-panel (git c048ddcd) are not refreshed by the deploy; a bridge change needs a manual install from an up-to-date checkout (backup the binary and drop-ins first)",
+        "rolled up from: T09.1, T09.2"
       ]
     },
     {
@@ -12656,12 +12657,12 @@
         "files": 5
       },
       "sources": ["A-BR-1", "A-BR-9"],
-      "status": "in_review",
+      "status": "done",
       "attempts": 0,
       "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
+        "merge_sha": "54796bf06",
+        "ci_run": "42241597620",
         "verify": {
           "taskId": "T09.2",
           "base": "d108f1fa408e05df37928ccb9e06c860944d3ac8",
@@ -14574,28 +14575,207 @@
       "allowed_paths": [
         "apps/workers/src/log-ingest/**",
         "apps/workers/test/log-ingest/**",
-        "docs/components/workers/log-ingest/**"
+        "docs/components/workers/log-ingest/**",
+        "packages/chat-ingest/**",
+        "docs/components/chat-ingest/**"
       ],
-      "protected_exceptions": [],
+      "protected_exceptions": ["apps/workers/test/log-ingest/**"],
       "diff_budget": {
-        "lines": 50,
-        "files": 3
+        "lines": 120,
+        "files": 9
       },
       "sources": ["K-WRK-2"],
-      "status": "todo",
+      "status": "in_review",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
         "merge_sha": null,
         "ci_run": null,
-        "verify": null,
-        "review": null,
+        "verify": {
+          "taskId": "T31.1",
+          "base": "d108f1fa408e05df37928ccb9e06c860944d3ac8",
+          "head": "9b3b06f9cd07f71a7cb6f39d9750b05d3bb03f77",
+          "passed": true,
+          "durationMs": 59636,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/workers/src/log-ingest/**",
+                  "apps/workers/test/log-ingest/**",
+                  "docs/components/workers/log-ingest/**",
+                  "packages/chat-ingest/**",
+                  "docs/components/chat-ingest/**"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": ["apps/workers/test/log-ingest/**"],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [
+                  "apps/workers/test/log-ingest/chat-ingest.test.ts",
+                  "apps/workers/test/log-ingest/chat-parser.test.ts",
+                  "apps/workers/test/log-ingest/alerts-wiring.test.ts",
+                  "apps/workers/test/log-ingest/automation-chat.test.ts",
+                  "apps/workers/test/log-ingest/index-wiring.integration.test.ts",
+                  "apps/workers/test/log-ingest/patterns.test.ts",
+                  "apps/workers/test/log-ingest/resume-context.integration.test.ts"
+                ],
+                "testCases": {
+                  "base": 0,
+                  "head": 0
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "not_applicable",
+              "details": {
+                "reason": "the change adds no test file"
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 120,
+                  "files": 9
+                },
+                "lines": 27,
+                "moved": 0,
+                "productionFiles": [
+                  "apps/workers/src/log-ingest/automation/chat.ts",
+                  "apps/workers/src/log-ingest/chat/dedupe.ts",
+                  "apps/workers/src/log-ingest/chat/rcon-chat.ts",
+                  "apps/workers/src/log-ingest/index.ts",
+                  "apps/workers/src/log-ingest/ingestor-wiring.ts",
+                  "apps/workers/src/log-ingest/parser/chat.ts",
+                  "apps/workers/src/log-ingest/parser/patterns.ts"
+                ],
+                "excluded": {
+                  "apps/workers/test/log-ingest/alerts-wiring.test.ts": "test code",
+                  "apps/workers/test/log-ingest/automation-chat.test.ts": "test code",
+                  "apps/workers/test/log-ingest/chat-flag-detector.test.ts": "test code",
+                  "apps/workers/test/log-ingest/chat-ingest.test.ts": "test code",
+                  "apps/workers/test/log-ingest/chat-log.test.ts": "test code",
+                  "apps/workers/test/log-ingest/chat-parser.test.ts": "test code",
+                  "apps/workers/test/log-ingest/chat-store.test.ts": "test code",
+                  "apps/workers/test/log-ingest/index-wiring.integration.test.ts": "test code",
+                  "apps/workers/test/log-ingest/patterns.test.ts": "test code",
+                  "apps/workers/test/log-ingest/rcon-chat.test.ts": "test code",
+                  "apps/workers/test/log-ingest/resume-context.integration.test.ts": "test code",
+                  "docs/components/workers/log-ingest/README.md": "documentation or migration",
+                  "docs/components/workers/log-ingest/api.md": "documentation or migration",
+                  "docs/components/workers/log-ingest/testing.md": "documentation or migration"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/workers\npnpm exec biome check --no-errors-on-unmatched apps/workers/src/log-ingest/automation/chat.ts apps/workers/src/log-ingest/chat/dedupe.ts apps/workers/src/log-ingest/chat/rcon-chat.ts apps/workers/src/log-ingest/index.ts apps/workers/src/log-ingest/ingestor-wiring.ts apps/workers/src/log-ingest/parser/chat.ts apps/workers/src/log-ingest/parser/ingest.ts apps/workers/src/log-ingest/parser/patterns.ts apps/workers/test/log-ingest/alerts-wiring.test.ts apps/workers/test/log-ingest/automation-chat.test.ts apps/workers/test/log-ingest/chat-flag-detector.test.ts apps/workers/test/log-ingest/chat-log.test.ts apps/workers/test/log-ingest/chat-store.test.ts apps/workers/test/log-ingest/index-wiring.integration.test.ts apps/workers/test/log-ingest/patterns.test.ts apps/workers/test/log-ingest/rcon-chat.test.ts apps/workers/test/log-ingest/resume-context.integration.test.ts",
+              "output": "…db@0.1.0 build /home/seregatipich/wt/merge-queue/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/chat-ingest:build: cache hit, replaying logs 90fca7ce6e975c27\n@squad/chat-ingest:build: \n@squad/chat-ingest:build: > @squad/chat-ingest@0.0.0 build /home/seregatipich/wt/merge-queue/packages/chat-ingest\n@squad/worker-kit:build: cache hit, replaying logs 0039db1fddfc0b4f\n@squad/chat-ingest:build: > tsc -p tsconfig.build.json\n@squad/chat-ingest:build: \n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/merge-queue/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/workers:typecheck: cache hit, replaying logs cb0383cd9be128e6\n@squad/workers:typecheck: \n@squad/workers:typecheck: > @squad/workers@0.1.0 typecheck /home/seregatipich/wt/T31.1/apps/workers\n@squad/workers:typecheck: > tsc -p tsconfig.json\n@squad/workers:typecheck: \n\n Tasks:    9 successful, 9 total\nCached:    9 cached, 9 total\n  Time:    34ms >>> FULL TURBO\n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/workers/src/log-ingest/automation/chat.ts apps/workers/src/log-ingest/chat/dedupe.ts apps/workers/src/log-ingest/chat/rcon-chat.ts apps/workers/src/log-ingest/index.ts apps/workers/src/log-ingest/ingestor-wiring.ts apps/workers/src/log-ingest/parser/chat.ts apps/workers/src/log-ingest/parser/ingest.ts apps/workers/src/log-ingest/parser/patterns.ts apps/workers/test/log-ingest/alerts-wiring.test.ts apps/workers/test/log-ingest/automation-chat.test.ts apps/workers/test/log-ingest/chat-flag-detector.test.ts apps/workers/test/log-ingest/chat-log.test.ts apps/workers/test/log-ingest/chat-store.test.ts apps/workers/test/log-ingest/index-wiring.integration.test.ts apps/workers/test/log-ingest/patterns.test.ts apps/workers/test/log-ingest/rcon-chat.test.ts apps/workers/test/log-ingest/resume-context.integration.test.ts\n[exit 0]\nChecked 17 files in 53ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed d108f1fa408e05df37928ccb9e06c860944d3ac8",
+              "output": "$ /home/seregatipich/wt/verifier/node_modules/.bin/tsx /home/seregatipich/wt/verifier/scripts/quality/ratchet.ts --changed d108f1fa408e05df37928ccb9e06c860944d3ac8\n[exit 0]\nbase d108f1fa408e (d108f1fa408e05df37928ccb9e06c860944d3ac8), 8 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "apps/workers/src/log-ingest/automation/chat.ts",
+                  "apps/workers/src/log-ingest/chat/dedupe.ts",
+                  "apps/workers/src/log-ingest/chat/rcon-chat.ts",
+                  "apps/workers/src/log-ingest/index.ts",
+                  "apps/workers/src/log-ingest/ingestor-wiring.ts",
+                  "apps/workers/src/log-ingest/parser/chat.ts",
+                  "apps/workers/src/log-ingest/parser/ingest.ts",
+                  "apps/workers/src/log-ingest/parser/patterns.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/workers && /home/seregatipich/wt/T31.1/apps/workers/node_modules/.bin/vitest related --run src/log-ingest/automation/chat.ts src/log-ingest/chat/dedupe.ts src/log-ingest/chat/rcon-chat.ts src/log-ingest/index.ts src/log-ingest/ingestor-wiring.ts src/log-ingest/parser/chat.ts src/log-ingest/parser/ingest.ts src/log-ingest/parser/patterns.ts --coverage.enabled --coverage.include=src/log-ingest/automation/chat.ts --coverage.include=src/log-ingest/chat/dedupe.ts --coverage.include=src/log-ingest/chat/rcon-chat.ts --coverage.include=src/log-ingest/index.ts --coverage.include=src/log-ingest/ingestor-wiring.ts --coverage.include=src/log-ingest/parser/chat.ts --coverage.include=src/log-ingest/parser/ingest.ts --coverage.include=src/log-ingest/parser/patterns.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-XjChvK --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "$ (cd apps/workers && /home/seregatipich/wt/T31.1/apps/workers/node_modules/.bin/vitest related --run src/log-ingest/automation/chat.ts src/log-ingest/chat/dedupe.ts src/log-ingest/chat/rcon-chat.ts src/log-ingest/index.ts src/log-ingest/ingestor-wiring.ts src/log-ingest/parser/chat.ts src/log-ingest/parser/ingest.ts src/log-ingest/parser/patterns.ts --coverage.enabled --coverage.include=src/log-ingest/automation/chat.ts --coverage.include=src/log-ingest/chat/dedupe.ts --coverage.include=src/log-ingest/chat/rcon-chat.ts --coverage.include=src/log-ingest/index.ts --coverage.include=src/log-ingest/ingestor-wiring.ts --coverage.include=src/log-ingest/parser/chat.ts --coverage.include=src/log-ingest/parser/ingest.ts --coverage.include=src/log-ingest/parser/patterns.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-XjChvK --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/T31.1/apps/workers\n      Coverage enabled with v8\n\n\n Test Files  32 passed (32)\n      Tests  468 passed (468)\n   Start at  15:29:46\n   Duration  39.64s (tests 78%, import 18%, setup 2%, transform 1%, worker 1%)",
+              "details": {
+                "files": [
+                  "apps/workers/src/log-ingest/automation/chat.ts",
+                  "apps/workers/src/log-ingest/chat/dedupe.ts",
+                  "apps/workers/src/log-ingest/chat/rcon-chat.ts",
+                  "apps/workers/src/log-ingest/index.ts",
+                  "apps/workers/src/log-ingest/ingestor-wiring.ts",
+                  "apps/workers/src/log-ingest/parser/chat.ts",
+                  "apps/workers/src/log-ingest/parser/ingest.ts",
+                  "apps/workers/src/log-ingest/parser/patterns.ts"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts d108f1fa408e05df37928ccb9e06c860944d3ac8..9b3b06f9cd07f71a7cb6f39d9750b05d3bb03f77",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/verifier/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts d108f1fa408e05df37928ccb9e06c860944d3ac8..9b3b06f9cd07f71a7cb6f39d9750b05d3bb03f77\n[exit 0]\n\u001b[90m3:30PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m1 commits scanned.\u001b[0m\n\u001b[90m3:30PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~7168 bytes (7.17 KB) in 231ms\u001b[0m\n\u001b[90m3:30PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
       "notes": [
         "Training check done 2026-10-29 (pre-approved, read-only): 0 ChatMessage lines in all 5 SquadGame*.log of squad2; stand chat_messages: 32112 rows source=rcon, 0 source=log ever. The chat archive dedupe of T07.6 is therefore moot: the path is removed here instead",
-        "pure deletion inside log-ingest; tests of the removed parser go with it and are listed in the brief"
+        "pure deletion inside log-ingest; tests of the removed parser go with it and are listed in the brief",
+        "budget: 120 lines / 9 files: the log-file chat path removed from the parser, the wiring, index.ts and their tests; the RCON chat path keeps its claim for redelivery"
       ]
     },
     {
