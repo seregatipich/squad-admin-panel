@@ -87,10 +87,9 @@ export const PLAYER_DISCONNECT =
 /**
  * Benign engine noise, matched against a parsed line's structural fields —
  * category, verbosity, and the *start* of the message — never the raw line.
- * Player-controlled text (nicknames in `LogNet: Join succeeded: <name>`, chat
- * in `LogSquad: ChatMessage: ... : <text>`) can contain any of these markers,
- * so an unanchored raw-line match would let a player drop their own join or
- * chat line (#930).
+ * Player-controlled text (nicknames in `LogNet: Join succeeded: <name>`) can
+ * contain any of these markers, so an unanchored raw-line match would let a
+ * player drop their own join line (#930).
  */
 interface BenignNoiseRule {
   category: string;

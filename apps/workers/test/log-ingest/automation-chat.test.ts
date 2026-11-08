@@ -9,7 +9,7 @@ import {
   handleAutomationChat,
   invalidateAutomationChatRules,
 } from '../../src/log-ingest/automation/chat.js';
-import { parseChatLine } from '../../src/log-ingest/parser/chat.js';
+import type { ParsedChat } from '../../src/log-ingest/parser/chat.js';
 import type { FakeRconAnswer } from '../_shared/fake-rcon-redis.js';
 import { startFakeRconWorker } from '../_shared/fake-rcon-worker.js';
 
@@ -37,8 +37,17 @@ async function readRconRequests(serverId: string): Promise<{ command: string; ar
   });
 }
 
-function chatLine(sender: string, text: string): string {
-  return `[2026.04.23-11.30.20:485][123]LogSquad: ChatMessage: ${sender} : ChatAll : ${text}`;
+/** A ChatAll line from `sender`, written as `<steamId64> <name>`. */
+function chatLine(sender: string, message: string): ParsedChat {
+  const [steamId64, playerName] = sender.split(' ') as [string, string];
+  return {
+    ts: '2026-04-23T11:30:20.485Z',
+    channel: 'ChatAll',
+    eosId: null,
+    steamId64,
+    playerName,
+    message,
+  };
 }
 
 beforeAll(async () => {
@@ -80,12 +89,11 @@ afterAll(async () => {
 
 describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
   it('fires a matching chat_keyword rule: AdminWarn enqueued + run + audit', async () => {
-    const chat = parseChatLine(chatLine('76561198012345678 Tester', `well ${KEYWORD} indeed`));
-    expect(chat).not.toBeNull();
+    const chat = chatLine('76561198012345678 Tester', `well ${KEYWORD} indeed`);
 
     const drafts = await handleAutomationChat(db, redis, {
       serverId: SERVER_ID,
-      chat: chat as never,
+      chat,
       log,
     });
     expect(drafts.some((d) => d.ruleId === ruleId && d.status === 'executed')).toBe(true);
@@ -108,10 +116,10 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
 
   it('does not fire when the keyword is absent', async () => {
     await redis.del(rconCommandStream(SERVER_ID));
-    const chat = parseChatLine(chatLine('76561198012345678 Tester', 'nothing to trigger here'));
+    const chat = chatLine('76561198012345678 Tester', 'nothing to trigger here');
     const drafts = await handleAutomationChat(db, redis, {
       serverId: SERVER_ID,
-      chat: chat as never,
+      chat,
       log,
     });
     expect(drafts).toHaveLength(0);
@@ -121,14 +129,11 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
 
   it('fires a rule at most once per player per cooldown window, however often the keyword is repeated (#62)', async () => {
     await redis.del(rconCommandStream(SERVER_ID));
-    const chat = parseChatLine(chatLine('76561198012349999 Spammer', `${KEYWORD} ${KEYWORD}`));
-    expect(chat).not.toBeNull();
+    const chat = chatLine('76561198012349999 Spammer', `${KEYWORD} ${KEYWORD}`);
 
     const results = [];
     for (let i = 0; i < 5; i++) {
-      results.push(
-        await handleAutomationChat(db, redis, { serverId: SERVER_ID, chat: chat as never, log }),
-      );
+      results.push(await handleAutomationChat(db, redis, { serverId: SERVER_ID, chat, log }));
     }
 
     expect(results[0]?.some((d) => d.ruleId === ruleId)).toBe(true);
@@ -141,7 +146,7 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
 
   it('reuses the loaded rule set within the TTL and reloads after invalidation (#903)', async () => {
     const lateKeyword = `late-${Date.now()}`;
-    const chat = parseChatLine(chatLine('76561198012340001 Cacher', `${lateKeyword} please`));
+    const chat = chatLine('76561198012340001 Cacher', `${lateKeyword} please`);
     const [late] = await db
       .insert(automationRules)
       .values({
@@ -157,7 +162,7 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
     try {
       const cached = await handleAutomationChat(db, redis, {
         serverId: SERVER_ID,
-        chat: chat as never,
+        chat,
         log,
       });
       expect(cached).toHaveLength(0);
@@ -165,7 +170,7 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
       invalidateAutomationChatRules();
       const reloaded = await handleAutomationChat(db, redis, {
         serverId: SERVER_ID,
-        chat: chat as never,
+        chat,
         log,
       });
       expect(reloaded.some((d) => d.ruleId === late?.id)).toBe(true);
@@ -191,11 +196,11 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
   ])('records a failed run when the command was %s', async (_name, answer, label) => {
     rconAnswer = () => answer;
     const steam = `7656119801235${label === 'rejected' ? '1111' : '2222'}`;
-    const chat = parseChatLine(chatLine(`${steam} Dropped`, `${KEYWORD} please`));
+    const chat = chatLine(`${steam} Dropped`, `${KEYWORD} please`);
 
     const drafts = await handleAutomationChat(db, redis, {
       serverId: SERVER_ID,
-      chat: chat as never,
+      chat,
       log,
     });
 
@@ -215,11 +220,11 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
     'records an executed run, not a failed one, when the command %s',
     async (_name, answer, suffix) => {
       rconAnswer = answer;
-      const chat = parseChatLine(chatLine(`7656119801236000${suffix} Unsure`, `${KEYWORD} now`));
+      const chat = chatLine(`7656119801236000${suffix} Unsure`, `${KEYWORD} now`);
 
       const drafts = await handleAutomationChat(db, redis, {
         serverId: SERVER_ID,
-        chat: chat as never,
+        chat,
         log,
       });
 
@@ -231,14 +236,14 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
   it('records one failed run, not one per repeated keyword, for a command the game rejects', async () => {
     rconAnswer = () => ({ ok: true, response: 'ERROR: Unable to parse argument' });
     const sender = '76561198012370001';
-    const chat = parseChatLine(chatLine(`${sender} Repeater`, `${KEYWORD} again`));
+    const chat = chatLine(`${sender} Repeater`, `${KEYWORD} again`);
     await redis.del(rconCommandStream(SERVER_ID));
 
     const statuses: string[] = [];
     for (let i = 0; i < 3; i++) {
       const drafts = await handleAutomationChat(db, redis, {
         serverId: SERVER_ID,
-        chat: chat as never,
+        chat,
         log,
       });
       statuses.push(...drafts.map((d) => d.status));
@@ -250,10 +255,10 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
   });
 
   it('records a failed run, not executed, when Redis is unavailable (#904)', async () => {
-    const chat = parseChatLine(chatLine('76561198012340002 NoRedis', `${KEYWORD} again`));
+    const chat = chatLine('76561198012340002 NoRedis', `${KEYWORD} again`);
     const drafts = await handleAutomationChat(db, null, {
       serverId: SERVER_ID,
-      chat: chat as never,
+      chat,
       log,
     });
     const draft = drafts.find((d) => d.ruleId === ruleId);
@@ -264,7 +269,7 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
   // A rule saved with a display name before layer ids were required (#260) no longer parses.
   it('skips a matched rule whose action no longer validates and warns once, naming the rule (#260)', async () => {
     const staleKeyword = `stale-${Date.now()}`;
-    const chat = parseChatLine(chatLine('76561198012340003 Stale', `${staleKeyword} now`));
+    const chat = chatLine('76561198012340003 Stale', `${staleKeyword} now`);
     const [stale] = await db
       .insert(automationRules)
       .values({
@@ -283,7 +288,7 @@ describeIfDbAndRedis('handleAutomationChat (AUTO-1 chat_keyword)', () => {
       for (let i = 0; i < 3; i++) {
         const drafts = await handleAutomationChat(db, redis, {
           serverId: SERVER_ID,
-          chat: chat as never,
+          chat,
           log,
         });
         expect(drafts.some((d) => d.ruleId === stale?.id)).toBe(false);
