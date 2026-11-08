@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { deferred } from '@/test-support';
 import DiscordStatusChannelsSection, { statusChannelPreview } from './DiscordStatusChannelsSection';
 
 const ITEMS = [
@@ -177,5 +178,81 @@ describe('DiscordStatusChannelsSection', () => {
     render(<DiscordStatusChannelsSection />);
 
     expect(await screen.findByText(/пример имени \(значения условные\)/)).toBeInTheDocument();
+  });
+
+  it('keeps the rows of the newest reload when the reload of an earlier save answers last', async () => {
+    const slowReload = deferred<Response>();
+    let reads = 0;
+    vi.stubGlobal(
+      'fetch',
+      mockFetch({
+        list: () => {
+          reads += 1;
+          if (reads === 2) return slowReload.promise;
+          const name = reads === 3 ? 'Main #1 (новый)' : 'Main #1';
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ items: [{ ...ITEMS[0], display_name: name }, ITEMS[1]] }),
+              {
+                status: 200,
+              },
+            ),
+          );
+        },
+      }),
+    );
+    render(<DiscordStatusChannelsSection />);
+
+    await screen.findByLabelText('ID статус-канала для Main #2');
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить статус-канал Main #2' }));
+    await waitFor(() => expect(reads).toBe(2));
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить статус-канал Main #1' }));
+    expect(await screen.findByText('Main #1 (новый)')).toBeInTheDocument();
+    slowReload.resolve(
+      new Response(
+        JSON.stringify({ items: [{ ...ITEMS[0], display_name: 'Main #1 (старый)' }, ITEMS[1]] }),
+        { status: 200 },
+      ),
+    );
+    await act(async () => {});
+
+    expect(screen.getByText('Main #1 (новый)')).toBeInTheDocument();
+    expect(screen.queryByText('Main #1 (старый)')).not.toBeInTheDocument();
+  });
+
+  it('does not report the network failure of the reload of an earlier save', async () => {
+    const slowReload = deferred<Response>();
+    let reads = 0;
+    vi.stubGlobal(
+      'fetch',
+      mockFetch({
+        list: () => {
+          reads += 1;
+          if (reads === 2) return slowReload.promise;
+          return Promise.resolve(new Response(JSON.stringify({ items: ITEMS }), { status: 200 }));
+        },
+      }),
+    );
+    render(<DiscordStatusChannelsSection />);
+
+    await screen.findByLabelText('ID статус-канала для Main #2');
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить статус-канал Main #2' }));
+    await waitFor(() => expect(reads).toBe(2));
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить статус-канал Main #1' }));
+    await waitFor(() => expect(reads).toBe(3));
+    slowReload.reject(new Error('offline'));
+    await act(async () => {});
+
+    expect(screen.queryByText('Не удалось загрузить статус-каналы.')).not.toBeInTheDocument();
+  });
+
+  it('reports a list the API refused to serve', async () => {
+    vi.stubGlobal(
+      'fetch',
+      mockFetch({ list: () => Promise.resolve(new Response(null, { status: 500 })) }),
+    );
+    render(<DiscordStatusChannelsSection />);
+
+    expect(await screen.findByText('Не удалось загрузить статус-каналы.')).toBeInTheDocument();
   });
 });

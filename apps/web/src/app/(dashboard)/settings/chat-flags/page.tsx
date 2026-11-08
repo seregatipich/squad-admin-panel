@@ -39,6 +39,7 @@ import {
   summarizeReindex,
 } from '@/lib/chatFlags';
 import { describeLoadError } from '@/lib/load-error';
+import { useLatestRequest } from '@/lib/use-latest-request';
 
 interface DraftForm {
   pattern: string;
@@ -81,24 +82,34 @@ export default function ChatFlagsPage() {
 
   const patternId = useId();
 
-  const loadRules = useCallback(async () => {
-    const body = await apiFetch<{ items: ChatFlagRule[]; can_mutate?: unknown }>(
-      '/api/v1/settings/chat-flag-rules',
-    );
-    setRules(body.items);
-    setCanEdit(Boolean(body.can_mutate));
-  }, []);
+  const startRequest = useLatestRequest();
+  /** Resolves to `false` when a newer read replaced this one, so the caller drops its result too. */
+  const loadRules = useCallback(async (): Promise<boolean> => {
+    const request = startRequest();
+    try {
+      const body = await apiFetch<{ items: ChatFlagRule[]; can_mutate?: unknown }>(
+        '/api/v1/settings/chat-flag-rules',
+        request,
+      );
+      if (request.signal.aborted) return false;
+      setRules(body.items);
+      setCanEdit(Boolean(body.can_mutate));
+      return true;
+    } catch (e) {
+      if (request.signal.aborted) return false;
+      throw e;
+    }
+  }, [startRequest]);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      await loadRules();
+      if (!(await loadRules())) return;
       setMsg(null);
     } catch (e) {
       setMsg({ kind: 'err', text: describeLoadError(e) });
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   }, [loadRules]);
 
   useEffect(() => {

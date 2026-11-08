@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { deferred } from '@/test-support';
 import AltDetectionPage from './page';
 
 const TEST_TIMEOUT_MS = 15_000;
@@ -207,6 +208,181 @@ describe('AltDetectionPage', () => {
     },
     TEST_TIMEOUT_MS,
   );
+
+  it(
+    'keeps the list of the newest reload when the reload of an earlier change answers last',
+    async () => {
+      const { fn } = mockFetch();
+      const slowReload = deferred<Response>();
+      let reads = 0;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          if (!String(input).endsWith('/api/v1/settings/alt-detection') || init?.method) {
+            return fn(input, init);
+          }
+          reads += 1;
+          if (reads === 2) return slowReload.promise;
+          if (reads === 3) {
+            return Promise.resolve(
+              new Response(
+                JSON.stringify({ settings: SETTINGS, ignored_ips: [], can_edit: true }),
+                { status: 200 },
+              ),
+            );
+          }
+          return fn(input, init);
+        }),
+      );
+      render(<AltDetectionPage />);
+      await screen.findByText('10.0.0.0/24');
+
+      fireEvent.change(screen.getByLabelText('IP или CIDR'), { target: { value: '10.1.0.0/24' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить' }));
+      await waitFor(() => expect(reads).toBe(2));
+      fireEvent.click(screen.getByRole('button', { name: 'Удалить' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Удалить исключение' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить исключение' }));
+      await waitFor(() => expect(screen.queryByText('10.0.0.0/24')).toBeNull());
+      slowReload.resolve(
+        new Response(
+          JSON.stringify({
+            ignored_ips: [IGNORED_IP, { ...IGNORED_IP, id: 'ip-2', cidr: '10.1.0.0/24' }],
+          }),
+          { status: 200 },
+        ),
+      );
+      await act(async () => {});
+
+      expect(screen.queryByText('10.0.0.0/24')).toBeNull();
+      expect(screen.queryByText('10.1.0.0/24')).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'does not report the network failure of a reload of an earlier change once a newer one succeeded',
+    async () => {
+      const { fn } = mockFetch();
+      const slowReload = deferred<Response>();
+      let reads = 0;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          if (!String(input).endsWith('/api/v1/settings/alt-detection') || init?.method) {
+            return fn(input, init);
+          }
+          reads += 1;
+          if (reads === 2) return slowReload.promise;
+          return fn(input, init);
+        }),
+      );
+      render(<AltDetectionPage />);
+      await screen.findByText('10.0.0.0/24');
+
+      fireEvent.change(screen.getByLabelText('IP или CIDR'), { target: { value: '10.1.0.0/24' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить' }));
+      await waitFor(() => expect(reads).toBe(2));
+      fireEvent.click(screen.getByRole('button', { name: 'Удалить' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Удалить исключение' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить исключение' }));
+      await screen.findByText('Исключение удалено.');
+      slowReload.reject(new Error('offline'));
+      await act(async () => {});
+
+      expect(screen.queryByText(/Не удалось связаться с сервером/)).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'reports a failed reload of the ignored networks after an addition',
+    async () => {
+      const { fn } = mockFetch();
+      let reads = 0;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          if (String(input).endsWith('/api/v1/settings/alt-detection') && !init?.method) {
+            reads += 1;
+            if (reads === 2) return Promise.resolve(new Response(null, { status: 500 }));
+          }
+          return fn(input, init);
+        }),
+      );
+      render(<AltDetectionPage />);
+      await screen.findByText('10.0.0.0/24');
+
+      fireEvent.change(screen.getByLabelText('IP или CIDR'), { target: { value: '10.1.0.0/24' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить' }));
+
+      expect(await screen.findByText(/Сервер вернул ошибку \(код 500\)/)).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  describe('retrying a failed load twice', () => {
+    function stubRetries() {
+      const { fn } = mockFetch();
+      const slowRetry = deferred<Response>();
+      let reads = 0;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          reads += 1;
+          if (reads === 1) return Promise.resolve(new Response(null, { status: 500 }));
+          if (reads === 2) return slowRetry.promise;
+          return fn(input, init);
+        }),
+      );
+      return slowRetry;
+    }
+
+    it(
+      'keeps the settings of the newest read when an older retry answers last',
+      async () => {
+        const slowRetry = stubRetries();
+        render(<AltDetectionPage />);
+
+        const retry = await screen.findByRole('button', { name: 'Повторить' });
+        fireEvent.click(retry);
+        fireEvent.click(retry);
+        expect(await screen.findByLabelText('Вес: общий IP')).toHaveValue(40);
+        slowRetry.resolve(
+          new Response(
+            JSON.stringify({
+              settings: { ...SETTINGS, weight_shared_ip: 99 },
+              ignored_ips: [],
+              can_edit: true,
+            }),
+            { status: 200 },
+          ),
+        );
+        await act(async () => {});
+
+        expect(screen.getByLabelText('Вес: общий IP')).toHaveValue(40);
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      'does not report the failure of an older retry once a newer read succeeded',
+      async () => {
+        const slowRetry = stubRetries();
+        render(<AltDetectionPage />);
+
+        const retry = await screen.findByRole('button', { name: 'Повторить' });
+        fireEvent.click(retry);
+        fireEvent.click(retry);
+        await screen.findByLabelText('Вес: общий IP');
+        slowRetry.resolve(new Response(null, { status: 500 }));
+        await act(async () => {});
+
+        expect(screen.queryByText(/Сервер вернул ошибку/)).toBeNull();
+      },
+      TEST_TIMEOUT_MS,
+    );
+  });
 
   it(
     'lets a cleared weight be retyped without snapping to a default value',
