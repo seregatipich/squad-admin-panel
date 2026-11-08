@@ -118,7 +118,10 @@ export default defineConfig({
       plainWorker('presence-daily'),
       cloneDbWorker('rcon', { testTimeout: 10_000 }),
       cloneDbWorker('role-expirer'),
-      plainWorker('scheduler'),
+      // `contract.test.ts` boots the real scheduler, whose startup tick dispatches
+      // every due task in its database; on per-slot clones it never sees another
+      // running file's tasks.
+      cloneDbWorker('scheduler'),
       plainWorker('steam-refresh'),
     ],
   },
