@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { json } from '@/test-support';
+import { API_TIMEOUT_MS } from '@/lib/api';
+import { deferred, json } from '@/test-support';
 import { SNAPSHOT_LIST_POLL_MS, useConfigFiles } from './useConfigFiles';
 
 const FILES = [
@@ -165,6 +166,99 @@ describe('useConfigFiles', () => {
         await vi.advanceTimersByTimeAsync(SNAPSHOT_LIST_POLL_MS * 2);
       });
       expect(fetchMock.mock.calls.length).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the list of the new server when the old server answers last', async () => {
+    const OLD_FILES = [{ ...FILES[0], name: 'Old.cfg' }];
+    const slowOld = deferred<Response>();
+    const fetchMock = vi.fn((input: string) =>
+      input.includes('srv-old')
+        ? slowOld.promise
+        : Promise.resolve(json({ items: FILES, read_only: true, snapshot_at: null })),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const { result, rerender } = renderHook(({ id }) => useConfigFiles(id, noop), {
+      initialProps: { id: 'srv-old' },
+    });
+
+    rerender({ id: 'srv-new' });
+    await waitFor(() => expect(result.current.files).toEqual(FILES));
+    await act(async () => slowOld.resolve(json({ items: OLD_FILES })));
+
+    expect(result.current.files).toEqual(FILES);
+    expect(result.current.source).toEqual({ readOnly: true, snapshotAt: null });
+  });
+
+  it('keeps the newer list when two refreshes of one server settle out of order', async () => {
+    const slowFirst = deferred<Response>();
+    const fetchMock = vi
+      .fn<(input: string) => Promise<Response>>()
+      .mockReturnValueOnce(slowFirst.promise)
+      .mockResolvedValue(json({ items: FILES }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { result } = renderHook(() => useConfigFiles('srv-1', noop));
+
+    await act(async () => {
+      await result.current.refreshFiles();
+    });
+    await act(async () => slowFirst.resolve(json({ items: [] })));
+
+    expect(result.current.files).toEqual(FILES);
+  });
+
+  it('does not report the failure of a request that a newer refresh replaced', async () => {
+    const slowFirst = deferred<Response>();
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn<(input: string) => Promise<Response>>()
+        .mockReturnValueOnce(slowFirst.promise)
+        .mockResolvedValue(json({ items: FILES })),
+    );
+    const onError = vi.fn();
+    const { result } = renderHook(() => useConfigFiles('srv-1', onError));
+
+    await act(async () => {
+      await result.current.refreshFiles();
+    });
+    await act(async () => slowFirst.resolve(json({ error: 'boom' }, 500)));
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(result.current.files).toEqual(FILES);
+  });
+
+  it('still fails a hung list read after the default read timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+        const timer = new AbortController();
+        setTimeout(
+          () => timer.abort(new DOMException('The operation timed out.', 'TimeoutError')),
+          ms,
+        );
+        return timer.signal;
+      });
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          (_input: string, init?: RequestInit) =>
+            new Promise((_resolve, reject) => {
+              init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+            }),
+        ),
+      );
+      const onError = vi.fn();
+      renderHook(() => useConfigFiles('srv-1', onError));
+      expect(onError).not.toHaveBeenCalled();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(API_TIMEOUT_MS);
+      });
+
+      expect(onError).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }
