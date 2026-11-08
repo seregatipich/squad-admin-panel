@@ -191,7 +191,7 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['mod:ban_perm'] });
     expect(await countIpRules('203.0.113.201')).toBe(0);
   });
 
@@ -204,7 +204,7 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['mod:ban_perm'] });
     expect(await countNameRules('BanRulePermNick')).toBe(0);
   });
 
@@ -233,9 +233,9 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
     });
 
     expect(ip.statusCode).toBe(403);
-    expect(ip.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
+    expect(ip.json()).toEqual({ error: 'forbidden', required: ['mod:ban_perm'] });
     expect(name.statusCode).toBe(403);
-    expect(name.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
+    expect(name.json()).toEqual({ error: 'forbidden', required: ['mod:ban_perm'] });
     const [nameAfter] = await h.db
       .select()
       .from(bannedNameRules)
@@ -269,7 +269,7 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
       });
 
       expect(res.statusCode).toBe(403);
-      expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:unban' });
+      expect(res.json()).toEqual({ error: 'forbidden', required: ['mod:unban'] });
       expect(
         path === 'banned-ips' ? await countIpRules(pattern) : await countNameRules(pattern),
       ).toBe(1);
@@ -285,7 +285,7 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['mod:ban_perm'] });
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
   });
 
@@ -315,7 +315,7 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
       });
 
       expect(res.statusCode).toBe(403);
-      expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
+      expect(res.json()).toEqual({ error: 'forbidden', required: ['mod:ban_perm'] });
     },
   );
 
@@ -384,7 +384,7 @@ describeIfDb('ban rule routes require the mod:* key of what they do', () => {
       });
 
       expect(res.statusCode, JSON.stringify(body)).toBe(403);
-      expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:unban' });
+      expect(res.json()).toEqual({ error: 'forbidden', required: ['mod:unban'] });
     }
     const [ipAfter] = await h.db
       .select()

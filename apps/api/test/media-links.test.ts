@@ -495,7 +495,7 @@ describe('DELETE /api/v1/media/:id/links', () => {
       headers: { cookie: otherPanelCookie },
     });
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required: 'can_manage_media' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['can_manage_media'] });
 
     const [row] = await h.db
       .select()

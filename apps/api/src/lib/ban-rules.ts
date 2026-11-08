@@ -4,6 +4,7 @@ import { isUniqueViolation, type PermissionKey } from '@squad/shared-config';
 import { and, eq } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { v7 as uuidv7 } from 'uuid';
+import { type ForbiddenBody, forbiddenBody } from './forbidden.js';
 import { requestUser } from './request-user.js';
 
 type NameRuleValues = Omit<typeof bannedNameRules.$inferInsert, 'id'>;
@@ -116,7 +117,7 @@ export function requireUnbanToLift(
   reply: FastifyReply,
   existing: RuleCatch,
   updates: Partial<RuleCatch>,
-): { error: 'forbidden'; required: 'mod:unban' } | null {
+): ForbiddenBody | null {
   const changes = (key: 'pattern' | 'matchType') =>
     updates[key] !== undefined && updates[key] !== existing[key];
   const liftsBan =
@@ -248,7 +249,7 @@ export async function updateNameRuleIfUnchanged(
 /**
  * Gate of a rule write on the `mod:*` key of what it does: `mod:ban_perm` to create or edit a rule
  * (a rule never expires) and `mod:unban` to delete one. It runs in the handler, after the route's
- * `squadPermissions` check, so a caller without Squad `ban` still hears `required: 'ban'` first.
+ * `squadPermissions` check, so a caller without Squad `ban` still hears `required: ['ban']` first.
  * `config.permissions` is not used because its 403 body carries the whole list as `required`.
  *
  * @param req - The request of an authenticated route.
@@ -256,14 +257,14 @@ export async function updateNameRuleIfUnchanged(
  * @param key - The `mod:*` key the route requires.
  * @returns The 403 body (status already set), or `null` when the caller holds the key.
  */
-export function requireBanRuleKey<Key extends Extract<PermissionKey, 'mod:ban_perm' | 'mod:unban'>>(
+export function requireBanRuleKey(
   req: FastifyRequest,
   reply: FastifyReply,
-  key: Key,
-): { error: 'forbidden'; required: Key } | null {
+  key: Extract<PermissionKey, 'mod:ban_perm' | 'mod:unban'>,
+): ForbiddenBody | null {
   if (requestUser(req).permissions.permissions.has(key)) return null;
   reply.code(403);
-  return { error: 'forbidden', required: key };
+  return forbiddenBody([key]);
 }
 
 /**
