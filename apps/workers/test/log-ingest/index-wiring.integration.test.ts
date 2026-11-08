@@ -18,6 +18,7 @@ import Redis from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
 import { LogFeedMonitor } from '../../src/log-ingest/match/log-lost.js';
+import { waitForValue } from '../_shared/wait-for.js';
 
 /**
  * Starts the real log-ingest worker (the spec `index.ts` hands to the worker-kit
@@ -140,21 +141,6 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
     tail.onLine(line);
   };
 
-  async function waitFor<T>(
-    probe: () => Promise<T>,
-    accept: (value: T) => boolean,
-    timeoutMs = 8000,
-  ) {
-    const deadline = performance.now() + timeoutMs;
-    let value = await probe();
-    while (!accept(value)) {
-      if (performance.now() > deadline) throw new Error('condition not met in time');
-      await new Promise((resolve) => setTimeout(resolve, 40));
-      value = await probe();
-    }
-    return value;
-  }
-
   const eventRows = (kind: string) =>
     db
       .select()
@@ -206,7 +192,7 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
     await import('../../src/log-ingest/index.js');
     const spec = vi.mocked(runWorker).mock.calls.at(-1)?.[0] as WorkerSpec;
     await startWorker({ ...spec, log: harness.log as never });
-    await waitFor(
+    await waitForValue(
       async () => tailFor(liveId),
       (tail) => tail !== undefined,
     );
@@ -264,7 +250,7 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
     feed(postLoginLine('2026.04.23-11.29.59:900', 7, eos, steam, '203.0.113.55'));
     feed(`[2026.04.23-11.30.00:000][7]LogNet: Join succeeded: ${playerName}`);
 
-    const persisted = await waitFor(
+    const persisted = await waitForValue(
       () => eventRows('player.connected'),
       (rows) => rows.length === 1,
     );
@@ -275,14 +261,14 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
       ip: '203.0.113.55',
     });
 
-    await waitFor(streamLength, (length) => length === 1);
+    await waitForValue(streamLength, (length) => length === 1);
     const [entry] = await redis.xrange(`events:server:${liveId}`, '-', '+');
     expect(JSON.parse(entry?.[1][1] as string)).toMatchObject({
       type: 'player.connected',
       server_id: liveId,
     });
 
-    await waitFor(
+    await waitForValue(
       async () => hints,
       (received) => received.length >= 1,
     );
@@ -291,7 +277,7 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
       reason: 'player.connected',
     });
 
-    const [player] = await waitFor(
+    const [player] = await waitForValue(
       () =>
         db
           .select()
@@ -319,7 +305,7 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
       '[2026.07.05-18.00.10:000][110]LogGameState: Match State Changed from WaitingToStart to InProgress',
     );
 
-    const [open] = await waitFor(
+    const [open] = await waitForValue(
       () => db.select().from(matches).where(eq(matches.serverId, liveId)),
       (rows) => rows.length === 1,
     );
@@ -329,7 +315,7 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
       '[2026.07.05-18.45.01:000][901]LogGameState: Match State Changed from InProgress to WaitingPostMatch',
     );
 
-    const [closed] = await waitFor(
+    const [closed] = await waitForValue(
       () => db.select().from(matches).where(eq(matches.serverId, liveId)),
       (rows) => rows[0]?.endedAt !== null && rows[0]?.endedAt !== undefined,
     );
@@ -341,7 +327,7 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
   it('keeps ingesting after a line the parser rejects and reports it to diag', async () => {
     feed('[garbled line without the timestamp and category prefix');
 
-    await waitFor(
+    await waitForValue(
       async () => harness.diagEmit.mock.calls.some(([entry]) => entry.kind === 'parser_error'),
       Boolean,
     );
@@ -368,7 +354,7 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
 
     // The ingestor and its canary live for the whole file, so each test counts the events it adds.
     const nextEvents = async (before: number, count = 1) => {
-      const events = await waitFor(
+      const events = await waitForValue(
         async () => lineFamilyEvents(),
         (all) => all.length === before + count,
       );
@@ -494,7 +480,7 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
 
       feed(banLine(new Date(), { eos: bannedEos, steam: bannedSteam }));
 
-      const [observed] = await waitFor(
+      const [observed] = await waitForValue(
         () => eventRows('ban.observed'),
         (rows) => rows.length === 1,
       );
@@ -507,9 +493,9 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
         interval: '4m',
       });
       expect(await eventRows('rcon.admin_command')).toHaveLength(1);
-      await waitFor(streamLength, (length) => length === streamBefore + 2);
+      await waitForValue(streamLength, (length) => length === streamBefore + 2);
 
-      const [linked] = await waitFor(
+      const [linked] = await waitForValue(
         () =>
           db
             .select()
@@ -539,12 +525,12 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
         `[${logStamp(new Date())}][111]LogNet: PreLogin failure: Unable to join, banned from server.`,
       );
 
-      const [refused] = await waitFor(
+      const [refused] = await waitForValue(
         () => eventRows('ban.join_refused'),
         (rows) => rows.length === 1,
       );
       expect(refused?.payload).toEqual({ eos_id: bannedEos });
-      await waitFor(streamLength, (length) => length === streamBefore + 1);
+      await waitForValue(streamLength, (length) => length === streamBefore + 1);
     });
 
     it('still kicks a player with an external ban on join when ban lines surround the join', async () => {
@@ -573,7 +559,7 @@ describeIfDbAndRedis('log-ingest per-server wiring against Postgres and Redis', 
       );
       feed(`[${logStamp(now)}][112]LogNet: Join succeeded: WiredExternal`);
 
-      const [kick] = await waitFor(
+      const [kick] = await waitForValue(
         async () => {
           const [player] = await db
             .select({ id: players.id })

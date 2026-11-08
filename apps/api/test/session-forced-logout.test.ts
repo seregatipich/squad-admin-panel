@@ -28,6 +28,7 @@ import authRoutes from '../src/routes/auth.js';
 import liveRoutes from '../src/routes/live.js';
 import roleMembersRoutes from '../src/routes/role-members.js';
 import { testSteamId } from './helpers/snapshot-restore.js';
+import { waitFor } from './helpers/wait-for.js';
 import { createIsolatedSchema, makeFakeBridge, runMigrations } from './integration/harness.js';
 import { hostRedisUrl } from './integration/isolated-db.js';
 
@@ -143,14 +144,6 @@ async function closeWs(ws: WebSocket): Promise<void> {
   if (ws.readyState === WebSocket.CLOSED) return;
   ws.close();
   await new Promise<void>((resolve) => ws.on('close', () => resolve()));
-}
-
-async function waitFor(pred: () => boolean, timeoutMs = 2000): Promise<void> {
-  const start = Date.now();
-  while (!pred()) {
-    if (Date.now() - start > timeoutMs) throw new Error('waitFor timeout');
-    await new Promise((r) => setTimeout(r, 10));
-  }
 }
 
 describe('WebSocket forced-logout push on server-side revoke (AUTH-4)', () => {
