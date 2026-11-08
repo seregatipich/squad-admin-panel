@@ -120,8 +120,14 @@ export function formatDateOrDash(value: string | null | undefined, fallback = '�
  *
  * @param iso ISO timestamp; `null`, `undefined` or an unparsable value yields `fallback`.
  * @param fallback What to show when there is no valid timestamp; defaults to an em dash.
+ * @param options `seconds: true` appends the seconds (`09.07.2026, 13:05:09`), as the events
+ *   page shows them.
  */
-export function formatDateTimeRu(iso: string | null | undefined, fallback = '—'): string {
+export function formatDateTimeRu(
+  iso: string | null | undefined,
+  fallback = '—',
+  options: { seconds?: boolean } = {},
+): string {
   if (!iso) return fallback;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return fallback;
@@ -131,6 +137,7 @@ export function formatDateTimeRu(iso: string | null | undefined, fallback = '—
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    ...(options.seconds ? { second: '2-digit' } : {}),
   });
 }
 
