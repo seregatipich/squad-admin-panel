@@ -220,20 +220,6 @@ export function kindOptionsFromEvents(
   return Array.from(seen.values());
 }
 
-export function formatDateTime(iso: string | null): string {
-  if (!iso) return '—';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString('ru-RU', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-}
-
 export function kindTone(kind: string): string {
   if (kind.startsWith('server.crashed') || kind.endsWith('.failed')) {
     return 'border-red-900 bg-red-950/50 text-red-300';
