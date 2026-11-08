@@ -1,4 +1,5 @@
 'use client';
+import type { PermissionKey } from '@squad/shared-config/permissions';
 import type { LogSourceSummary } from '@squad/shared-types';
 import Link from 'next/link';
 import { useCallback, useMemo, useState } from 'react';
@@ -118,7 +119,7 @@ const ACTION_LABEL: Record<LifecycleAction, string> = {
 };
 
 /** Право панели на каждое действие жизненного цикла (то же проверяет API). */
-const ACTION_PERMISSION: Record<LifecycleAction, string> = {
+const ACTION_PERMISSION: Record<LifecycleAction, PermissionKey> = {
   start: 'server:start',
   stop: 'server:stop',
   restart: 'server:restart',
@@ -493,7 +494,7 @@ function ServerListCard({
 }: {
   server: Server;
   actingId: string | null;
-  can: (permission: string) => boolean;
+  can: (permission: PermissionKey) => boolean;
   onAction: (server: Server, action: LifecycleAction) => void;
 }) {
   const isLive = server.status === 'running';
@@ -667,7 +668,7 @@ function ActionButtons({
 }: {
   server: Server;
   actingKey: string | null;
-  can: (permission: string) => boolean;
+  can: (permission: PermissionKey) => boolean;
   run: (action: LifecycleAction) => void;
 }) {
   const { id, status } = server;
