@@ -3,9 +3,8 @@
  *
  * Chat is not published to the Redis event stream the automation worker reads,
  * so the `chat_keyword` condition is evaluated here, inline in worker-log-ingest
- * where chat lines are handled (called from `../index.ts`'s `onChat` and
- * `../chat/rcon-chat.ts`). Event-driven conditions (player_count,
- * time_of_day, player_flag) are evaluated in `worker-automation`.
+ * where chat lines are handled (called from `../chat/rcon-chat.ts`).
+ * Event-driven conditions (player_count, time_of_day, player_flag) are evaluated in `worker-automation`.
  *
  * A matching rule executes its action through the shared, pure `runMatch`
  * (`@squad/shared-types`) — enqueuing an RCON command / warn / kick, or logging
@@ -165,7 +164,7 @@ const reportInvalidAction = createInvalidActionReporter();
  * (`automation:chat-cooldown:<rule>:<server>:<player>`, claimed with
  * `SET NX EX`). A matched rule whose action no longer validates is skipped and
  * reported to `log`. Returns the recorded drafts (for tests). Never throws — a
- * failure is the caller's to log, matching the other `onChat` handlers.
+ * failure is the caller's to log, as in `../chat/rcon-chat.ts`.
  */
 export async function handleAutomationChat(
   db: DatabaseClient,

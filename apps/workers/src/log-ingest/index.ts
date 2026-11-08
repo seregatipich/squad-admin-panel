@@ -1,5 +1,5 @@
 import { BridgeClient } from '@squad/bridge-client';
-import { ChatFlagDetector, handleChat, PlayerIdCache } from '@squad/chat-ingest';
+import { PlayerIdCache } from '@squad/chat-ingest';
 import { createMmdbLookup, serverLogSources, serverSettings, servers } from '@squad/db';
 import {
   BRIDGE_SOCKET_DISABLED,
@@ -15,10 +15,8 @@ import type Redis from 'ioredis';
 import { sinkDepsFromEnv } from './alerts/sink.js';
 import { AlertRuleCache, handleAlertEvent } from './alerts/store.js';
 import { runAlertStreamConsumer } from './alerts/stream.js';
-import { handleAutomationChat } from './automation/chat.js';
 import { BannedIpRuleCache } from './banip/rules-cache.js';
 import { BannedNameRuleCache } from './banname/rules-cache.js';
-import { claimChatLine } from './chat/dedupe.js';
 import { runRconChatConsumer } from './chat/rcon-chat.js';
 import { CombatBatcher, flushCombatLines } from './combat/batcher.js';
 import { summarizeDrops } from './combat/drop-summary.js';
@@ -125,10 +123,7 @@ function setup({
   const seedThreshold =
     Number(process.env.MATCH_SEED_ONLINE_THRESHOLD) || DEFAULT_SEED_ONLINE_THRESHOLD;
 
-  const chatFlagDetector = new ChatFlagDetector(db, undefined, (ruleId, reason) =>
-    log.warn({ ruleId, reason }, 'chat flag rule skipped: invalid row'),
-  );
-  // Shared by chat archiving and the combat lookups so a player id is resolved once.
+  // Shared with the combat lookups so a player id is resolved once.
   const playerIds = new PlayerIdCache();
   // Rosters, player ids and open matches reused across combat lines (and shared
   // with chat for ids), so a damage line does not repeat the same lookups.
@@ -239,39 +234,6 @@ function setup({
               ),
             ),
         );
-      },
-      onChat: (chat) => {
-        handleChat(
-          db,
-          redis,
-          {
-            serverId,
-            chat,
-            onArchiveError: (err) =>
-              log.warn({ err: err.message, serverId }, 'chat archive insert failed'),
-            onPublishError: (err) =>
-              log.warn({ err: err.message, serverId }, 'chat live publish failed'),
-            onFlagError: (err) =>
-              log.warn({ err: err.message, serverId }, 'chat flag detection failed'),
-            onUnidentifiedSender: () =>
-              log.warn({ serverId }, 'chat sender has no platform id; not archived'),
-            playerIds,
-          },
-          chatFlagDetector,
-        ).catch((err) => log.error({ err: (err as Error).message }, 'chat handling failed'));
-        // AUTO-1 (#72): fire automation rules whose chat_keyword condition
-        // matches this line (chat is not on the event stream the automation
-        // worker reads, so it is evaluated here).
-        // Squad builds that log chat also deliver it over RCON (see
-        // chat/rcon-chat.ts); the claim keeps each line to one reaction.
-        claimChatLine(redis, serverId, chat)
-          .then((first) => {
-            if (!first) return;
-            handleAutomationChat(db, redis, { serverId, chat, log }).catch((err) =>
-              log.error({ err: (err as Error).message }, 'automation chat handling failed'),
-            );
-          })
-          .catch((err) => log.error({ err: (err as Error).message }, 'chat reaction claim failed'));
       },
       onCombat: (command) => {
         void inFlightWork.track(combatBatcher.add({ type: 'combat', command }));
