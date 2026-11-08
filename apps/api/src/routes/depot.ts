@@ -13,6 +13,7 @@ import { runFreshServerContainer } from '../lib/server-container.js';
 import { sendUnlessStalled } from '../lib/ws-send.js';
 import {
   createStreamLimiter,
+  DEPOT_STREAMS_PER_CALLER,
   streamCallerKey,
   WS_CLOSE_TRY_AGAIN_LATER,
 } from '../lib/ws-stream-limit.js';
@@ -43,8 +44,6 @@ const depotUpdateBody = z
  * keep down.
  */
 const RESTARTABLE_STATUSES = new Set(['running', 'starting']);
-/** Depot progress sockets one caller may hold open at once. */
-export const DEPOT_STREAMS_PER_CALLER = 4;
 /** Depot progress sockets this API process holds open at once. */
 const DEPOT_STREAMS_TOTAL = 32;
 

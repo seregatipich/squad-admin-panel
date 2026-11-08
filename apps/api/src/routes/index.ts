@@ -95,7 +95,7 @@ import vehicleCatalogRoutes from './vehicle-catalog.js';
 import whitelistRoutes from './whitelist.js';
 import whitelistApplicationsRoutes from './whitelist-applications.js';
 
-export async function registerRoutes(app: FastifyInstance): Promise<void> {
+export default async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(authRoutes);
   await app.register(meTokensRoutes);
   await app.register(messageTemplatesRoutes);

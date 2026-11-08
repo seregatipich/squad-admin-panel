@@ -23,11 +23,11 @@ const REVIEWED_SITES: Readonly<Record<string, string>> = {
     'module constant: the column list of the audit-chain verifier',
   'apps/api/src/lib/bounded-count.ts::`SET LOCAL statement_timeout = ${Math.trunc(timeoutMs)}`':
     'timeoutMs is typed number and passes through Math.trunc, so only digits (or NaN, a SQL error) can result',
-  "apps/api/src/routes/public-banlist.ts::`'${unit}'`":
+  "apps/api/src/lib/banlist-rows.ts::`'${unit}'`":
     'unit is a key of the constant BAN_LENGTH_UNIT_MILLISECONDS',
-  'apps/api/src/routes/public-banlist.ts::String(ms)':
+  'apps/api/src/lib/banlist-rows.ts::String(ms)':
     'ms is a value of the constant BAN_LENGTH_UNIT_MILLISECONDS',
-  'apps/api/src/routes/public-banlist.ts::String(BAN_LENGTH_UNIT_MILLISECONDS.d)':
+  'apps/api/src/lib/banlist-rows.ts::String(BAN_LENGTH_UNIT_MILLISECONDS.d)':
     'module constant (a number)',
   "apps/api/src/routes/suspects.ts::descending ? '<' : '>'":
     'one of two literals chosen by a boolean; the cursor values stay bind parameters',

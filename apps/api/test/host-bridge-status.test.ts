@@ -1,7 +1,8 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { afterEach, describe, expect, it } from 'vitest';
-import hostRoutes, { BRIDGE_UNREACHABLE } from '../src/routes/host.js';
+import { BRIDGE_UNREACHABLE } from '../src/lib/host-bridge-status.js';
+import hostRoutes from '../src/routes/host.js';
 
 /**
  * GET /api/v1/host/bridge-status is readable by every `host:view` holder, so

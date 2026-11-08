@@ -44,7 +44,7 @@ import securityHeadersPlugin from './plugins/security-headers.js';
 import sessionPrunePlugin from './plugins/session-prune.js';
 import statusReconcilerPlugin from './plugins/status-reconciler.js';
 import websocketPlugin from './plugins/websocket.js';
-import { registerRoutes } from './routes/index.js';
+import registerRoutes from './routes/index.js';
 
 // Side-effect import: augments the Fastify types with our plugin context.
 import './plugins/types.js';

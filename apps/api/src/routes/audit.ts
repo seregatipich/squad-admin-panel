@@ -9,10 +9,14 @@ import {
   type AuditChainRow,
   AuditChainVerifier,
 } from '../lib/audit-chain.js';
+import {
+  AUDIT_EXACT_COUNT_CAP,
+  AUDIT_MAX_OFFSET,
+  AUDIT_TOTAL_CACHE_KEY,
+  AUDIT_VERIFY_LOCK_KEY,
+} from '../lib/audit-list.js';
 import { canViewIps } from '../lib/ip-visibility.js';
 
-/** Redis key that serialises `GET /api/v1/audit/verify-chain` runs. */
-export const AUDIT_VERIFY_LOCK_KEY = 'audit:verify-chain:lock';
 /** Upper bound on one verification; the lock expires even if the process dies mid-run. */
 const AUDIT_VERIFY_LOCK_TTL_MS = 10 * 60_000;
 const AUDIT_VERIFY_BATCH_SIZE = 5_000;
@@ -22,28 +26,6 @@ const AUDIT_VERIFY_BATCH_SIZE = 5_000;
  */
 const AUDIT_VERIFY_UNLOCK_SCRIPT = `if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end`;
 
-/**
- * Up to this many rows `GET /api/v1/audit` counts exactly; past it `total`
- * is the planner's `pg_class.reltuples` estimate (`total_is_estimate: true`).
- * Counting stops at the cap, so the per-poll cost stays bounded however long
- * the append-only log grows.
- */
-export const AUDIT_EXACT_COUNT_CAP = 10_000;
-
-/**
- * Deepest row (`(page - 1) * page_size`) the OFFSET pagination reaches; a
- * deeper `page` answers 400. Postgres reads and discards every skipped row
- * (0.9 s at an offset of 900 000), and the keyset `cursor` has no such limit.
- */
-export const AUDIT_MAX_OFFSET = 100_000;
-
-/**
- * Redis key holding the last `GET /api/v1/audit` total as `{ total, isEstimate, newestId }`. The list
- * takes no filters, so one total (no user data) is shared by every caller. `newestId` is the
- * `audit_log.id` the total was counted at: the log is append-only, so an entry is valid exactly while
- * that is still the newest row.
- */
-export const AUDIT_TOTAL_CACHE_KEY = 'audit:list:total';
 /** How long a cached total is kept; a new audit row invalidates it sooner. */
 const AUDIT_TOTAL_CACHE_TTL_SECONDS = 30;
 
