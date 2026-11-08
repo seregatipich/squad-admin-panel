@@ -8,9 +8,9 @@ import { revokeAllForPlayer, revokeSession, tokenIdFromToken } from '../lib/sess
 import { HOST_COOKIE_ATTRIBUTES, SESSION_COOKIE } from '../plugins/auth.js';
 
 /**
- * Сколько прошлых ников отдавать. Историю листает человек глазами, а у
- * заметного игрока она набирает сотни строк — без потолка запрос когда-нибудь
- * выльет их все в шапку страницы.
+ * How many past nicknames to return. A person scrolls the history by eye, and a well-known
+ * player's runs to hundreds of rows; without a cap the query would one day dump them all into
+ * the page header.
  */
 const NAME_HISTORY_LIMIT = 50;
 
@@ -90,7 +90,7 @@ const authRoutes: FastifyPluginAsync = async (app) => {
   );
 
   /**
-   * The caller's own role and when it runs out, for the self-service «Мой VIP» page (#252). A
+   * The caller's own role and when it runs out, for the self-service "My VIP" page (#252). A
    * separate route rather than fields of
    * `/api/v1/me`, which every page render reads from the auth cache without a query.
    * `selfService`: the response is the session's own player only.
@@ -119,13 +119,13 @@ const authRoutes: FastifyPluginAsync = async (app) => {
   );
 
   /**
-   * Ники игрока: текущий игровой, ник из Steam и история смен.
+   * The player's nicknames: the current in-game one, the Steam one and the history of changes.
    *
-   * Отдельный маршрут, а не поля в `/api/v1/me`: тот дёргает шапка на каждой
-   * странице панели ради прав доступа, и подшивать к нему список на полсотни
-   * строк ради одного экрана «Аккаунт» — платить историей за каждый переход.
+   * A separate route rather than fields of `/api/v1/me`: the header calls that on every panel
+   * page for permissions, and attaching a list of up to fifty rows to it for the sake of one
+   * "Account" screen would charge every navigation for the history.
    *
-   * Без `selfService`: маршрут panel-only, как и соседний `/me/sessions`.
+   * No `selfService`: the route is panel-only, like the neighbouring `/me/sessions`.
    */
   fast.get('/api/v1/me/names', { config: { audit: false } }, async (req) => {
     const user = requestUser(req);
@@ -159,10 +159,9 @@ const authRoutes: FastifyPluginAsync = async (app) => {
     // Reachable: an API-token caller is authenticated but has no session.
     if (!req.session) return reply.code(401).send({ error: 'unauthenticated' });
     const user = requestUser(req);
-    // Панель называет этот список «активными сессиями» и обещает «устройства,
-    // с которых сейчас открыта панель», поэтому протухшие строки сюда не
-    // попадают: они уже никого не пускают, а кнопка «Завершить» напротив них
-    // предлагает завершить то, что завершилось само.
+    // The panel calls this list "active sessions" and promises "devices the panel is currently
+    // open on", so expired rows are left out: they no longer let anyone in, and the "End" button
+    // next to them would offer to end something that ended by itself.
     const rows = await app.db
       .select()
       .from(sessionsTable)
@@ -170,9 +169,9 @@ const authRoutes: FastifyPluginAsync = async (app) => {
         and(eq(sessionsTable.playerId, user.playerId), gt(sessionsTable.expiresAt, new Date())),
       )
       .orderBy(desc(sessionsTable.lastActivityAt));
-    // Своё устройство — первым: оператор ищет в списке именно его, чтобы не
-    // завершить сессию, из которой смотрит. Сортировка стабильна, поэтому
-    // порядок по последней активности внутри остальных сохраняется.
+    // The caller's own device goes first: the operator looks for exactly that one so as not to end
+    // the session they are looking from. The sort is stable, so the last-activity order is kept
+    // among the rest.
     return rows
       .map((s) => ({
         id: s.id,

@@ -100,7 +100,7 @@ function playerSortColumn(sort: (typeof PLAYER_SORTS)[number]) {
 
 /**
  * For every IP in the player's history: how many other players were seen on it, and the one of
- * them seen there most recently (the profile's «ещё N аккаунт» badge links to that player).
+ * them seen there most recently (the profile's "N more account(s)" badge links to that player).
  * One grouped query over `player_ip_history_ip_idx`.
  *
  * @param playerId The player whose IPs are looked up; their own rows are excluded.
