@@ -9,6 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import Redis from 'ioredis';
 import { afterEach, expect, it } from 'vitest';
 import { describeIfDbAndRedis } from '../../../../packages/db/test/helpers/describe-if.js';
+import { waitFor } from '../_shared/wait-for.js';
 
 const ENTRY_PATH = path.resolve(import.meta.dirname, '../../dist/ban-sync/index.js');
 const HEARTBEAT_KEY = 'worker:heartbeat:ban-sync';
@@ -36,14 +37,10 @@ function isRunning(proc: ChildProcess): boolean {
   return proc.exitCode === null && proc.signalCode === null;
 }
 
-async function waitFor(what: string, proc: ChildProcess, check: () => Promise<boolean>) {
-  const deadline = Date.now() + 30_000;
-  while (Date.now() < deadline) {
-    if (!isRunning(proc)) throw new Error(`worker exited while waiting for ${what}`);
-    if (await check()) return;
-    await sleep(50);
-  }
-  throw new Error(`timed out waiting for ${what}`);
+/** Waits for `check`, failing at once when the worker dies first instead of at the timeout. */
+async function awaitWorker(what: string, proc: ChildProcess, check: () => Promise<boolean>) {
+  await waitFor(async () => !isRunning(proc) || (await check()), 30_000, 50);
+  if (!isRunning(proc)) throw new Error(`worker exited while waiting for ${what}`);
 }
 
 /** XINFO GROUPS returns one flat `[field, value, …]` array per group. */
@@ -92,8 +89,8 @@ describeIfDbAndRedis('ban-sync shutdown', () => {
       worker.once('exit', (code, signal) => resolve({ code, signal }));
     });
 
-    await waitFor('the heartbeat', worker, async () => (await client.ttl(HEARTBEAT_KEY)) > 0);
-    await waitFor(
+    await awaitWorker('the heartbeat', worker, async () => (await client.ttl(HEARTBEAT_KEY)) > 0);
+    await awaitWorker(
       'the manual-queue group',
       worker,
       async () => (await manualGroup(client)) !== null,
@@ -108,7 +105,7 @@ describeIfDbAndRedis('ban-sync shutdown', () => {
       'job',
       JSON.stringify({ source_id: randomUUID(), request_id: randomUUID() }),
     );
-    await waitFor('the manual job to be acknowledged', worker, async () => {
+    await awaitWorker('the manual job to be acknowledged', worker, async () => {
       const group = await manualGroup(client);
       return group?.get('last-delivered-id') === entryId && group?.get('pending') === 0;
     });

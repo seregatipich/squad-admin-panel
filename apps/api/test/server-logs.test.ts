@@ -12,6 +12,7 @@ import WebSocket from 'ws';
 
 import diagPlugin from '../src/lib/diag.js';
 import serverLogsRoutes, { LOG_STREAMS_PER_CALLER } from '../src/routes/server-logs.js';
+import { waitFor } from './helpers/wait-for.js';
 
 const testId = '019dbac8-ceb0-77ab-859b-bfa9a282ee2c';
 
@@ -191,14 +192,6 @@ describe('/api/v1/servers/:id/logs/ws', () => {
     }
   });
 });
-
-async function waitFor(pred: () => boolean, timeoutMs = 2000) {
-  const start = Date.now();
-  while (!pred()) {
-    if (Date.now() - start > timeoutMs) throw new Error('waitFor timeout');
-    await new Promise((r) => setTimeout(r, 10));
-  }
-}
 
 describe('/api/v1/servers/:id/logs/ws stream cap (#1298)', () => {
   it('refuses a caller past its concurrent stream limit with close code 1013', async () => {

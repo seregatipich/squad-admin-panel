@@ -10,6 +10,7 @@ import diagPlugin from '../../src/lib/diag.js';
 import eventsFeedPlugin from '../../src/plugins/events-feed.js';
 import liveBusPlugin, { type LiveEvent } from '../../src/plugins/live-bus.js';
 import liveRoutes from '../../src/routes/live.js';
+import { waitFor } from '../helpers/wait-for.js';
 import { hostDbUrl } from './isolated-db.js';
 
 /**
@@ -89,14 +90,6 @@ async function openSocket(): Promise<{ ws: WebSocket; frames: LiveEvent[] }> {
   return { ws, frames };
 }
 
-async function waitFor(predicate: () => boolean, timeoutMs = 3000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error('condition not met in time');
-    await new Promise((r) => setTimeout(r, 10));
-  }
-}
-
 const appended = (frames: LiveEvent[]) =>
   frames.filter(
     (f): f is Extract<LiveEvent, { type: 'server.events.appended' }> =>
@@ -110,7 +103,7 @@ describe('events feed (NOTIFY → live-bus → WebSocket)', () => {
     const insertedAt = Date.now();
     await insertEvent(serverId, 'player.connected');
 
-    await waitFor(() => appended(frames).length > 0);
+    await waitFor(() => appended(frames).length > 0, 3_000);
     expect(Date.now() - insertedAt).toBeLessThan(1500);
     expect(appended(frames)[0]?.data).toEqual({
       server_id: serverId,
@@ -131,13 +124,13 @@ describe('events feed (NOTIFY → live-bus → WebSocket)', () => {
       [null, 'bansync.completed'],
     ]);
 
-    await waitFor(() => appended(frames).length >= 3);
+    await waitFor(() => appended(frames).length >= 3, 3_000);
     // A burst that failed to coalesce would leave more frames for a, b or the
     // global feed. They flush in order with the next event's frame, so wait
     // for a sentinel server's frame instead of sleeping.
     const sentinel = await makeServer();
     await insertEvent(sentinel, 'match.started');
-    await waitFor(() => appended(frames).some((f) => f.data.server_id === sentinel));
+    await waitFor(() => appended(frames).some((f) => f.data.server_id === sentinel), 3_000);
     const burst = appended(frames).filter((f) => f.data.server_id !== sentinel);
     const byServer = new Map(burst.map((f) => [f.data.server_id, f.data.kinds]));
     expect(burst).toHaveLength(3);

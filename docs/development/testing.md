@@ -102,7 +102,7 @@ Build the integration harness once per file (`buildIntegrationApp()` in `beforeA
 
 Never sleep for a fixed time; wait for the thing itself.
 
-- Something should happen: `vi.waitFor(() => expect(...))` (or `waitFor` from `apps/workers/test/_shared/wait-for.ts`), or await the event.
+- Something should happen: `vi.waitFor(() => expect(...))`, or await the event. When a boolean probe is easier than an assertion, use the shared `waitFor(probe, timeoutMs, intervalMs)`: `test/helpers/wait-for.ts` in `apps/api`, `test/_shared/wait-for.ts` in `apps/workers` (which also has `waitForValue(probe, accept, timeoutMs, intervalMs)` to wait for and return rows). Both throw `condition not met in time` and work under fake timers. Never declare a local `waitFor`; pass the file's timeout as an explicit argument instead, so load-sensitive timing is tuned in one place.
 - Nothing should arrive on a WebSocket: `wsRoundTrip(ws)` (`test/helpers/ws-round-trip.ts`) resolves after the server has flushed queued frames; for several sockets use a broadcast sentinel (`flushLiveBus` in `media-uploaded-live.test.ts`).
 - Nothing should be written to `audit_log`: fire one more audited request and wait for its row (writes are serialised on the hash chain).
 - A request parked on a lock: `waitForBlockedBackendOn(h.url, timeout, count)` in `test/helpers/row-lock.ts` (own connection); `raceAgainstOpenTransaction` takes the same `minBlocked`.

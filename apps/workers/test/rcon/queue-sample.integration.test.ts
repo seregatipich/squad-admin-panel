@@ -19,6 +19,7 @@ import {
   SERVERDATA_RESPONSE_VALUE,
 } from '../../src/rcon/protocol.js';
 import { RconSupervisor, type Target } from '../../src/rcon/supervisor.js';
+import { waitForValue } from '../_shared/wait-for.js';
 
 /**
  * #273: the full RCON poll tallies `ShowServerInfo` `PublicQueue_I` into `server_queue_daily`
@@ -111,16 +112,6 @@ function makeRconServer(info: { queue: number | null }): Promise<{ server: Serve
       resolve({ server, port: (server.address() as AddressInfo).port });
     });
   });
-}
-
-async function waitFor<T>(probe: () => Promise<T>, ok: (value: T) => boolean, ms = 8000) {
-  const deadline = Date.now() + ms;
-  let last = await probe();
-  while (Date.now() < deadline && !ok(last)) {
-    await sleep(100);
-    last = await probe();
-  }
-  return last;
 }
 
 function queueRows() {
@@ -235,7 +226,7 @@ describeIfDb('RconSupervisor queue sampling', () => {
     try {
       await supervisor.reconcile([makeTarget(port)]);
 
-      const sampled = await waitFor(queueRows, (rows) => (rows[0]?.sampleCount ?? 0) >= 3);
+      const sampled = await waitForValue(queueRows, (rows) => (rows[0]?.sampleCount ?? 0) >= 3);
       expect(sampled).toHaveLength(1);
       const [row] = sampled;
       expect(row?.queueSum).toBe((row?.sampleCount ?? 0) * 7);
@@ -283,7 +274,7 @@ describeIfDb('RconSupervisor queue sampling', () => {
     try {
       await supervisor.reconcile([makeTarget(port)]);
 
-      const opened = await waitFor(
+      const opened = await waitForValue(
         () =>
           db
             .select()
@@ -294,7 +285,7 @@ describeIfDb('RconSupervisor queue sampling', () => {
         (rows) => rows.length === 1,
       );
       expect(opened).toHaveLength(1);
-      await waitFor(
+      await waitForValue(
         async () => log.warn.mock.calls.length,
         (count) => count >= 2,
       );
