@@ -18,7 +18,7 @@ import { DEPOT_VOLUME_NAME } from '@squad/shared-config';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { relaunchSidecar } from '../src/lib/rnsquadjs.js';
-import { INSTALL_HEARTBEAT_MS, markServerRunningAndEnqueue } from '../src/routes/server-install.js';
+import { INSTALL_HEARTBEAT_MS, markServerRunningAndEnqueue } from '../src/lib/server-install.js';
 import {
   buildIntegrationApp,
   type FakeBridge,

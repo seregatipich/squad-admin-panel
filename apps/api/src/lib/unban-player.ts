@@ -205,7 +205,7 @@ async function readBansCfg(app: FastifyInstance, path: string): Promise<string |
  * not an empty one, and reverting the ledger then would leave the player
  * banned in game while the panel reports them unbanned.
  *
- * Used by the player-card revert route below; it is the one implementation
+ * Used by the player-card revert route in `routes/moderation-actions.ts`; it is the one implementation
  * of this `Bans.cfg` surgery.
  *
  * @param app - The Fastify instance (`app.db`, `app.redis`, `app.bridge`).

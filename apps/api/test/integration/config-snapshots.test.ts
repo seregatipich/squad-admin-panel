@@ -15,13 +15,13 @@ import {
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
-import { createSession } from '../../src/lib/sessions.js';
 import {
   CONFIG_SNAPSHOT_BODY_LIMIT_BYTES,
   CONFIG_SNAPSHOT_PUSHES_PER_MINUTE,
   CONFIG_SNAPSHOT_RATE_LIMIT_PREFIX,
-} from '../../src/routes/config-snapshots.js';
+} from '../../src/lib/config-snapshots.js';
+import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
+import { createSession } from '../../src/lib/sessions.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   assertAuditRow,

@@ -5,7 +5,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidatePermissionCache } from '../../src/lib/rbac.js';
-import { sidecarStatusKey } from '../../src/routes/server-rnsquadjs.js';
+import { sidecarStatusKey } from '../../src/lib/rnsquadjs.js';
 import { narrowedOwnerHeaders } from '../helpers/narrowed-token.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {

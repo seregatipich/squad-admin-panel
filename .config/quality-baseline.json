@@ -34,14 +34,10 @@
       "apps/api/src/lib/squad-actions.ts:SQUAD_ACTION_CONFIRM_WAIT_MS",
       "apps/api/src/lib/squad-actions.ts:SquadActionOutcome",
       "apps/api/src/lib/squad-actions.ts:TEAM_CHANGE_LOCK_MS",
+      "apps/api/src/lib/unban-player.ts:LedgerOnlyReason",
       "apps/api/src/lib/unmanaged-file-bans.ts:UnmanagedFileBan",
       "apps/api/src/lib/unmanaged-file-bans.ts:UnmanagedFileLine",
       "apps/api/src/plugins/status-reconciler.ts:SETTLED_STATES",
-      "apps/api/src/routes/audit.ts:AUDIT_MAX_OFFSET",
-      "apps/api/src/routes/moderation-actions.ts:LedgerOnlyReason",
-      "apps/api/src/routes/moderation-actions.ts:UnbanPlayerParams",
-      "apps/api/src/routes/moderation-actions.ts:UnbanPlayerResult",
-      "apps/api/src/routes/moderation-actions.ts:unbanPlayerOnServer",
       "apps/web/src/app/(dashboard)/all-players/[id]/presence-chart.ts:DailyPresencePoint",
       "apps/web/src/app/(dashboard)/all-players/[id]/presence.ts:ServerPresence",
       "apps/web/src/app/(dashboard)/all-players/[id]/presence.ts:cellTitle",
@@ -176,9 +172,24 @@
         "score": 60
       },
       {
+        "key": "apps/api/src/lib/server-install.ts::export function rewriteRconCfg(existing: string, opts: { port: number; password: string }): string {",
+        "file": "apps/api/src/lib/server-install.ts",
+        "score": 16
+      },
+      {
+        "key": "apps/api/src/lib/statistics.ts::export function toStatisticsCsv(payload: StatisticsPayload): string {",
+        "file": "apps/api/src/lib/statistics.ts",
+        "score": 16
+      },
+      {
         "key": "apps/api/src/lib/steam-openid.ts::export async function verifyWithSteam(",
         "file": "apps/api/src/lib/steam-openid.ts",
         "score": 16
+      },
+      {
+        "key": "apps/api/src/lib/unban-player.ts::export async function unbanPlayerOnServer(",
+        "file": "apps/api/src/lib/unban-player.ts",
+        "score": 65
       },
       {
         "key": "apps/api/src/lib/unmanaged-file-bans.ts::export async function loadUnmanagedFileBans(",
@@ -371,11 +382,6 @@
         "score": 16
       },
       {
-        "key": "apps/api/src/routes/moderation-actions.ts::export async function unbanPlayerOnServer(",
-        "file": "apps/api/src/routes/moderation-actions.ts",
-        "score": 65
-      },
-      {
         "key": "apps/api/src/routes/moderation-actions.ts::async (req, reply) => {",
         "file": "apps/api/src/routes/moderation-actions.ts",
         "score": 33
@@ -491,11 +497,6 @@
         "score": 16
       },
       {
-        "key": "apps/api/src/routes/server-install.ts::export function rewriteRconCfg(existing: string, opts: { port: number; password: string }): string {",
-        "file": "apps/api/src/routes/server-install.ts",
-        "score": 16
-      },
-      {
         "key": "apps/api/src/routes/server-log-source.ts::const row = await app.db.transaction(async (tx) => {",
         "file": "apps/api/src/routes/server-log-source.ts",
         "score": 20
@@ -584,11 +585,6 @@
         "key": "apps/api/src/routes/settings-chat-flags.ts::async (req, reply) => {",
         "file": "apps/api/src/routes/settings-chat-flags.ts",
         "score": 30
-      },
-      {
-        "key": "apps/api/src/routes/statistics.ts::export function toStatisticsCsv(payload: StatisticsPayload): string {",
-        "file": "apps/api/src/routes/statistics.ts",
-        "score": 16
       },
       {
         "key": "apps/api/src/routes/suspects.ts::async (req, reply) => {",
@@ -1645,9 +1641,9 @@
           "lines": 11
         },
         {
-          "key": "apps/api/src/routes/analytics.ts | apps/api/src/routes/public-stats.ts | bdaa9880ad10c97e",
+          "key": "apps/api/src/routes/analytics.ts | apps/api/src/routes/public-stats.ts | fa69e94c234bac6d",
           "files": ["apps/api/src/routes/analytics.ts", "apps/api/src/routes/public-stats.ts"],
-          "lines": 19
+          "lines": 21
         },
         {
           "key": "apps/api/src/routes/banned-ips.ts | apps/api/src/routes/banned-ips.ts | be9d3978ac727730",
@@ -1928,17 +1924,17 @@
           "lines": 14
         },
         {
-          "key": "apps/api/src/routes/statistics.ts | apps/web/src/app/(dashboard)/statistics/helpers.ts | c457c8628474cb13",
+          "key": "apps/api/src/lib/statistics.ts | apps/web/src/app/(dashboard)/statistics/helpers.ts | c457c8628474cb13",
           "files": [
-            "apps/api/src/routes/statistics.ts",
+            "apps/api/src/lib/statistics.ts",
             "apps/web/src/app/(dashboard)/statistics/helpers.ts"
           ],
           "lines": 35
         },
         {
-          "key": "apps/api/src/routes/statistics.ts | apps/web/src/app/(dashboard)/statistics/helpers.ts | f3db4df61189a3ce",
+          "key": "apps/api/src/lib/statistics.ts | apps/web/src/app/(dashboard)/statistics/helpers.ts | aeff2bd4a7250675",
           "files": [
-            "apps/api/src/routes/statistics.ts",
+            "apps/api/src/lib/statistics.ts",
             "apps/web/src/app/(dashboard)/statistics/helpers.ts"
           ],
           "lines": 20

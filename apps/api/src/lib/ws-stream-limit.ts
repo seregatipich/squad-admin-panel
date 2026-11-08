@@ -57,3 +57,16 @@ export function createStreamLimiter(limits: { perCaller: number; total: number }
 export function streamCallerKey(req: FastifyRequest): string {
   return req.user?.playerId ? `player:${req.user.playerId}` : `ip:${req.ip}`;
 }
+
+/** Depot progress sockets one caller may hold open at once. */
+export const DEPOT_STREAMS_PER_CALLER = 4;
+
+/** Live log sockets one caller may hold open at once. */
+export const LOG_STREAMS_PER_CALLER = 4;
+
+/**
+ * Client frames tolerated per `PING_INTERVAL_MS` in `routes/live.ts`. A well-behaved client
+ * sends one pong per ping; anything far above that is a flood and the socket
+ * is closed with close code 1008 (policy violation) rather than parsed.
+ */
+export const MAX_CLIENT_FRAMES_PER_INTERVAL = 20;

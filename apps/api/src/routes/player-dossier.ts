@@ -17,15 +17,10 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { combatGuard } from '../lib/combat-guard.js';
 import { toIso } from '../lib/iso-date.js';
+import { DOSSIER_VEHICLE_ROWS_LIMIT } from '../lib/player-dossier.js';
 
 const CACHE_PREFIX = 'dossier:';
 const CACHE_TTL_SECONDS = 60;
-/**
- * Most rows returned for each of `vehicles` and `vehicle_kills` (top by kills
- * / destroyed count); bounds the response and its cached copy in Redis.
- */
-export const DOSSIER_VEHICLE_ROWS_LIMIT = 100;
-
 const playerIdParams = z.object({ playerId: z.guid() });
 
 const dossierQuery = z.object({

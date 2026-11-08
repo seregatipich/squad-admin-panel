@@ -11,7 +11,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 
 import diagPlugin from '../src/lib/diag.js';
-import serverLogsRoutes, { LOG_STREAMS_PER_CALLER } from '../src/routes/server-logs.js';
+import { LOG_STREAMS_PER_CALLER } from '../src/lib/ws-stream-limit.js';
+import serverLogsRoutes from '../src/routes/server-logs.js';
 import { waitFor } from './helpers/wait-for.js';
 
 const testId = '019dbac8-ceb0-77ab-859b-bfa9a282ee2c';

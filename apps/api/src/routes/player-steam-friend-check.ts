@@ -5,6 +5,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { requestUser } from '../lib/request-user.js';
 import { fetchSteamFriendCheck } from '../lib/steam-friends.js';
+import { STEAM_FRIEND_CHECK_RATE_LIMIT_PER_MINUTE } from '../lib/steam-rate-limits.js';
 
 const playerIdParams = z.object({ playerId: z.guid() });
 const query = z.object({
@@ -12,15 +13,6 @@ const query = z.object({
   /** `true` skips the 24-hour cache (the "Recheck" button). */
   fresh: z.enum(['true', 'false']).optional(),
 });
-
-/**
- * Checks one user may run per minute. An uncached check costs up to two Steam
- * Web API calls against the operator's shared daily key quota (see
- * `STEAM_REFRESH_RATE_LIMIT_PER_MINUTE` in `player-steam-refresh.ts`), and
- * `fresh=true` makes every check uncached, so the global 1200/min limit alone
- * would let any `player:view` holder drain the key.
- */
-export const STEAM_FRIEND_CHECK_RATE_LIMIT_PER_MINUTE = 20;
 
 /**
  * Steam-friend edge check, gated by panel_access and rate-limited per

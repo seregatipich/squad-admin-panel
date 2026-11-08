@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rewriteRconCfg, rewriteServerCfg } from '../src/routes/server-install.js';
+import { rewriteRconCfg, rewriteServerCfg } from '../src/lib/server-install.js';
 
 describe('rewriteRconCfg', () => {
   it('replaces Port and Password when already present', () => {

@@ -9,6 +9,7 @@ import {
   resolveWindow,
 } from '../lib/analytics-aggregates.js';
 import { csvCell } from '../lib/csv.js';
+import { PUBLIC_STATS_CACHE_TTL_SECONDS, PUBLIC_STATS_RATE_LIMIT } from '../lib/public-stats.js';
 
 const publicStatsQuery = z.object({
   from: z.iso.datetime().optional(),
@@ -53,11 +54,6 @@ function toCsv(payload: PublicStatsPayload): string {
   for (const entry of payload.popular_layers) push('popular_layer', entry.layer, entry.matches);
   return `${lines.join('\r\n')}\r\n`;
 }
-
-/** Seconds a computed public-stats payload is served from Redis. */
-export const PUBLIC_STATS_CACHE_TTL_SECONDS = 300;
-/** Requests per minute per client IP, on each of the two public-stats routes. */
-export const PUBLIC_STATS_RATE_LIMIT = 30;
 
 const HOUR_MS = 60 * 60 * 1000;
 
