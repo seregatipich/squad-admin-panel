@@ -14,6 +14,7 @@ import {
 import { apiFetch } from './api';
 import type { Me } from './dal';
 import { isDeepEqual } from './deep-equal';
+import { useLatestRequest } from './use-latest-request';
 import { useApiResource } from './use-polled-resource';
 
 /** A return to the tab or window refetches `/me` at most this often. */
@@ -49,16 +50,20 @@ export function MeProvider({ initialMe, children }: { initialMe: Me; children: R
   const [me, setMe] = useState<Me>(initialMe);
   const lastRevalidatedAt = useRef(Date.now());
 
+  const startRequest = useLatestRequest();
+
   const refresh = useCallback(async () => {
     lastRevalidatedAt.current = Date.now();
+    const request = startRequest();
     try {
-      const fresh = await apiFetch<Me>('/api/v1/me');
+      const fresh = await apiFetch<Me>('/api/v1/me', request);
+      if (request.signal.aborted) return;
       setMe((current) => (isDeepEqual(current, fresh) ? current : fresh));
     } catch {
       // A failed revalidation keeps the permissions already on screen; an
       // expired session is handled by ForcedLogout and the connection banner.
     }
-  }, []);
+  }, [startRequest]);
 
   useEffect(() => {
     const revalidateIfDue = () => {
