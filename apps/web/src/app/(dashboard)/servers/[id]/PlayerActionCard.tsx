@@ -30,6 +30,7 @@ import {
 } from '@/components/ui';
 import { handleTablistKeyDown } from '@/components/ui/roving-tabs';
 import { apiSend } from '@/lib/api';
+import { formatDateTimeRu } from '@/lib/format';
 import type { PlayerMark } from '@/lib/marks';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useApiResource, useCachedResource } from '@/lib/use-polled-resource';
@@ -105,19 +106,6 @@ function formatPlayedHours(seconds: number): string {
   const h = Math.floor(seconds / 3600);
   const m = Math.round((seconds % 3600) / 60);
   return m > 0 ? `${h}ч ${m}м` : `${h}ч`;
-}
-
-function formatDateTime(iso: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('ru-RU', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 /**
@@ -361,8 +349,8 @@ function PlayerCard({
     },
     { label: 'Локация', value: location ?? '—' },
     { label: 'Прайм-тайм', value: primetime ?? '—' },
-    { label: 'Первый заход', value: formatDateTime(profile?.first_seen_at ?? null) },
-    { label: 'Последний заход', value: formatDateTime(profile?.last_seen_at ?? null) },
+    { label: 'Первый заход', value: formatDateTimeRu(profile?.first_seen_at ?? null) },
+    { label: 'Последний заход', value: formatDateTimeRu(profile?.last_seen_at ?? null) },
   ];
 
   return (
@@ -953,7 +941,7 @@ function MarkCard({
           {mark.comment ? <p className="mt-1 text-xs text-ink-2">{mark.comment}</p> : null}
           <p className="mt-1 text-2xs text-ink-4">
             {mark.created_by_name ? `поставил ${mark.created_by_name} · ` : ''}
-            {formatDateTime(mark.created_at)}
+            {formatDateTimeRu(mark.created_at)}
           </p>
         </>
       ) : null}
@@ -1160,10 +1148,10 @@ function MarksPanel({
                 {mark.comment ? <span className="text-ink-3"> — {mark.comment}</span> : null}
                 <span className="block text-2xs text-ink-4">
                   {mark.created_by_name ? `поставил ${mark.created_by_name} · ` : ''}
-                  {formatDateTime(mark.created_at)}
+                  {formatDateTimeRu(mark.created_at)}
                   {' → '}
                   {mark.cleared_by_name ? `снял ${mark.cleared_by_name} · ` : 'снята · '}
-                  {formatDateTime(mark.cleared_at)}
+                  {formatDateTimeRu(mark.cleared_at)}
                   {mark.clear_reason ? ` · «${mark.clear_reason}»` : ''}
                 </span>
               </li>
