@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { asArray } from '../lib/as-array.js';
 import { boundedCount } from '../lib/bounded-count.js';
 import { int8CursorId, timestampIdCursor } from '../lib/cursor.js';
+import { type ForbiddenBody, forbiddenBody } from '../lib/forbidden.js';
 import { canViewPlayerIds } from '../lib/ip-visibility.js';
 import { playerNameMatch } from '../lib/player-name-search.js';
 import { containsPattern } from '../lib/sql-like.js';
@@ -63,10 +64,10 @@ function directScopeGuard(
   req: FastifyRequest,
   reply: FastifyReply,
   query: CountQuery,
-): { error: string; required: string } | null {
+): ForbiddenBody | null {
   if (canViewPlayerIds(req) || !asArray(query.scope).includes('direct')) return null;
   reply.code(403);
-  return { error: 'forbidden', required: 'player:view' };
+  return forbiddenBody(['player:view']);
 }
 
 const chatRoutes: FastifyPluginAsync = async (app) => {

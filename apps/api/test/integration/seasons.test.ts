@@ -212,7 +212,7 @@ describeIfDb('POST /api/v1/seasons', () => {
   it('rejects a panel user without can_edit_roles with 403', async () => {
     const res = await createSeason(viewerCookie, seasonPayload());
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toMatchObject({ error: 'forbidden', required: 'can_edit_roles' });
+    expect(res.json()).toMatchObject({ error: 'forbidden', required: ['can_edit_roles'] });
   });
 
   it('rejects an anonymous request with 401', async () => {

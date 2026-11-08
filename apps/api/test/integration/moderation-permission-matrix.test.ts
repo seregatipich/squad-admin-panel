@@ -186,7 +186,7 @@ describeIfDb('moderation routes require the mod:* key of the action', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['mod:ban_perm'] });
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
     expect(await ledgerCount()).toBe(before);
   });
@@ -224,7 +224,7 @@ describeIfDb('moderation routes require the mod:* key of the action', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['mod:ban_perm'] });
     expect(await ledgerCount()).toBe(before);
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
   });
@@ -239,7 +239,7 @@ describeIfDb('moderation routes require the mod:* key of the action', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['mod:ban_perm'] });
     expect(await ledgerCount()).toBe(before);
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
   });
@@ -254,7 +254,7 @@ describeIfDb('moderation routes require the mod:* key of the action', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:warn' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['mod:warn'] });
     expect(await ledgerCount()).toBe(before);
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
   });
@@ -308,7 +308,7 @@ describeIfDb('moderation routes require the mod:* key of the action', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required: 'ban' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['ban'] });
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
     expect(await ledgerCount()).toBe(before);
   });
@@ -323,7 +323,7 @@ describeIfDb('moderation routes require the mod:* key of the action', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required: 'kick' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['kick'] });
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
     expect(await ledgerCount()).toBe(before);
   });
@@ -349,7 +349,7 @@ describeIfDb('moderation routes require the mod:* key of the action', () => {
       });
 
       expect(res.statusCode).toBe(403);
-      expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
+      expect(res.json()).toEqual({ error: 'forbidden', required: ['mod:ban_perm'] });
       expect(await ruleCount()).toBe(rulesBefore);
       expect(await ledgerCount()).toBe(ledgerBefore);
       expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
@@ -366,7 +366,7 @@ describeIfDb('moderation routes require the mod:* key of the action', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:kick' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['mod:kick'] });
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
     expect(await ledgerCount()).toBe(before);
   });
@@ -386,7 +386,7 @@ describeIfDb('moderation routes require the mod:* key of the action', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ban_temp' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['mod:ban_temp'] });
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
     expect(await ledgerCount()).toBe(before);
   });
@@ -410,7 +410,7 @@ describeIfDb('moderation routes require the mod:* key of the action', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required: 'mod:ban_temp' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['mod:ban_temp'] });
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
     expect(await ledgerCount()).toBe(before);
   });
@@ -460,7 +460,7 @@ describeIfDb('moderation routes require the mod:* key of the action', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required: 'ban' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['ban'] });
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
     expect(await ledgerCount()).toBe(before);
   });

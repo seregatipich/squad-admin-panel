@@ -468,7 +468,7 @@ describe('LeaderboardsBrowser — ошибка не выглядит как пу
   it(
     'translates forbidden and never shows «Нет данных» beside the error banner',
     async () => {
-      stubLeaderboardAnswer(403, { error: 'forbidden', required: 'leaderboard:view' });
+      stubLeaderboardAnswer(403, { error: 'forbidden', required: ['leaderboard:view'] });
       render(<LeaderboardsBrowser />);
 
       expect(
