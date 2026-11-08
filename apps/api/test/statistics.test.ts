@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_WINDOW_DAYS } from '../src/routes/analytics.js';
+import { MAX_WINDOW_DAYS } from '../src/lib/analytics-aggregates.js';
 import {
   buildSeries,
   dayKeysInWindow,

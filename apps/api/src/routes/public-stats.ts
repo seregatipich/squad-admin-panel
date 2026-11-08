@@ -1,14 +1,14 @@
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { csvCell } from '../lib/csv.js';
 import {
   analyticsAggregatesSchema,
   computeAnalyticsAggregates,
   POPULAR_LIMIT_DEFAULT,
   POPULAR_LIMIT_MAX,
   resolveWindow,
-} from './analytics.js';
+} from '../lib/analytics-aggregates.js';
+import { csvCell } from '../lib/csv.js';
 
 const publicStatsQuery = z.object({
   from: z.iso.datetime().optional(),

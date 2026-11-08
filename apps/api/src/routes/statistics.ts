@@ -2,10 +2,10 @@ import { sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { MAX_WINDOW_DAYS, resolveWindow } from '../lib/analytics-aggregates.js';
 import { csvCell } from '../lib/csv.js';
 import { readThroughJsonCache } from '../lib/redis-json-cache.js';
 import { UUID_RE } from '../lib/uuid.js';
-import { MAX_WINDOW_DAYS, resolveWindow } from './analytics.js';
 
 const DAY_MS = 86_400_000;
 const HOUR_SECONDS = 3600;

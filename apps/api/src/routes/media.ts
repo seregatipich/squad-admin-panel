@@ -1,22 +1,24 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import type { DatabaseClient } from '@squad/db';
-import { type MediaFileRow, mediaFiles } from '@squad/db/schema';
+import { mediaFiles } from '@squad/db/schema';
 import {
   MEDIA_UPLOAD_MIME_TYPES,
-  type MediaFileResponse,
   type MediaUploadMimeType,
   mediaLinkInput,
   mediaUploadMetadata,
 } from '@squad/shared-types';
-import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { forbiddenBody } from '../lib/forbidden.js';
 import { idParam } from '../lib/id-param.js';
-import { insertUploadedMedia, softDeleteMedia } from '../lib/media-files.js';
+import {
+  insertUploadedMedia,
+  loadActiveMediaFile,
+  serializeMediaFile,
+  softDeleteMedia,
+} from '../lib/media-files.js';
 import {
   MediaMagicByteMismatchError,
   MediaSizeLimitExceededError,
@@ -36,36 +38,6 @@ function multipartFieldValue(field: unknown): string | undefined {
     return String((value as { value: unknown }).value);
   }
   return undefined;
-}
-
-export function serializeMediaFile(row: MediaFileRow): MediaFileResponse {
-  return {
-    id: row.id,
-    uploader_player_id: row.uploaderPlayerId,
-    upload_token_id: row.uploadTokenId,
-    kind: row.kind as MediaFileResponse['kind'],
-    original_filename: row.originalFilename,
-    mime_type: row.mimeType,
-    size_bytes: row.sizeBytes,
-    sha256: row.sha256,
-    external_url: row.externalUrl,
-    title: row.title,
-    description: row.description,
-    created_at: row.createdAt.toISOString(),
-    deleted_at: row.deletedAt?.toISOString() ?? null,
-  };
-}
-
-export async function loadActiveMediaFile(
-  db: DatabaseClient,
-  id: string,
-): Promise<MediaFileRow | null> {
-  const rows = await db
-    .select()
-    .from(mediaFiles)
-    .where(and(eq(mediaFiles.id, id), isNull(mediaFiles.deletedAt)))
-    .limit(1);
-  return rows[0] ?? null;
 }
 
 /** Parses a single-range `Range: bytes=start-end` header into byte offsets clamped to `totalSize`. */
