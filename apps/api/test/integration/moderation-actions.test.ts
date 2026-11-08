@@ -399,7 +399,7 @@ describe('POST /api/v1/players/:playerId/moderation-actions', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect((res.json() as { required: string }).required).toBe('ban');
+    expect((res.json() as { required: string[] }).required).toEqual(['ban']);
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
   });
 

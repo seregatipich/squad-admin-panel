@@ -477,7 +477,7 @@ describe('DELETE /api/v1/media/:id', () => {
       headers: { cookie: plainPanelCookie },
     });
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required: 'can_manage_media' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['can_manage_media'] });
 
     const [row] = await h.db.select().from(mediaFiles).where(eq(mediaFiles.id, id)).limit(1);
     expect(row?.deletedAt).toBeNull();

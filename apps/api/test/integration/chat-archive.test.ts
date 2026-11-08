@@ -585,7 +585,7 @@ describeIfDb('GET /api/v1/chat/messages — direct scope needs player:view', () 
     ]) {
       const res = await h.app.inject({ method: 'GET', url, headers: { authorization } });
       expect(res.statusCode, url).toBe(403);
-      expect(res.json(), url).toEqual({ error: 'forbidden', required: 'player:view' });
+      expect(res.json(), url).toEqual({ error: 'forbidden', required: ['player:view'] });
     }
   });
 
