@@ -27,6 +27,7 @@ import { formatDateOrDash } from '@/lib/format';
 import type { LiveEvent } from '@/lib/live-bus';
 import { describeLoadError } from '@/lib/load-error';
 import { useMe } from '@/lib/me-context';
+import { useLatestRequest } from '@/lib/use-latest-request';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { AccountIdentity } from './AccountIdentity';
 import {
@@ -73,25 +74,32 @@ export default function AccountSettings() {
   useLiveSubscription('session.revoked', onSessionRevoked);
 
   // История ников не меняется в пределах визита: грузится один раз.
+  const startProfileRequest = useLatestRequest();
   const loadProfile = useCallback(async () => {
+    const request = startProfileRequest();
     try {
-      setNames(await apiFetch<AccountNames>('/api/v1/me/names'));
+      const loaded = await apiFetch<AccountNames>('/api/v1/me/names', request);
+      if (request.signal.aborted) return;
+      setNames(loaded);
       // Снимается только ошибка ЭТОГО же запроса; «Сессия завершена» опрос не стирает.
       if (lastFailedRef.current === 'profile') {
         lastFailedRef.current = null;
         setMsg((prev) => (prev?.kind === 'err' ? null : prev));
       }
     } catch (e) {
+      if (request.signal.aborted) return;
       lastFailedRef.current = 'profile';
       setMsg({ kind: 'err', text: describeLoadError(e) });
     }
-  }, []);
+  }, [startProfileRequest]);
 
+  const startSessionsRequest = useLatestRequest();
   const loadSessions = useCallback(async () => {
     const revision = sessionsRevisionRef.current;
+    const request = startSessionsRequest();
     try {
-      const data = await apiFetch<ActiveSession[]>('/api/v1/me/sessions');
-      if (sessionsRevisionRef.current !== revision) return;
+      const data = await apiFetch<ActiveSession[]>('/api/v1/me/sessions', request);
+      if (request.signal.aborted || sessionsRevisionRef.current !== revision) return;
       setSessions(data);
       setSessionsLoaded(true);
       if (lastFailedRef.current === 'sessions') {
@@ -99,12 +107,12 @@ export default function AccountSettings() {
         setMsg((prev) => (prev?.kind === 'err' ? null : prev));
       }
     } catch (e) {
-      if (sessionsRevisionRef.current !== revision) return;
+      if (request.signal.aborted || sessionsRevisionRef.current !== revision) return;
       setSessionsLoaded(true);
       lastFailedRef.current = 'sessions';
       setMsg({ kind: 'err', text: describeLoadError(e) });
     }
-  }, []);
+  }, [startSessionsRequest]);
 
   const retry = useCallback(() => {
     if (lastFailedRef.current === 'sessions') void loadSessions();

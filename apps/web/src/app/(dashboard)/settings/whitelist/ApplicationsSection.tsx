@@ -20,6 +20,7 @@ import {
 import { apiFetch, apiResult } from '@/lib/api';
 import { formatDateTimeRu } from '@/lib/format';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
+import { useLatestRequest } from '@/lib/use-latest-request';
 
 interface ApplicationSettings {
   enabled: boolean;
@@ -165,12 +166,15 @@ export function ApplicationsSection({
     }
   }, []);
 
+  const startSettingsRequest = useLatestRequest();
   const loadSettings = useCallback(async () => {
+    const request = startSettingsRequest();
     try {
       const [loaded, rolesRes] = await Promise.all([
-        apiFetch<ApplicationSettings>('/api/v1/whitelist/applications/settings'),
-        apiResult<RoleOption[]>('/api/v1/roles'),
+        apiFetch<ApplicationSettings>('/api/v1/whitelist/applications/settings', request),
+        apiResult<RoleOption[]>('/api/v1/roles', request),
       ]);
+      if (request.signal.aborted) return;
       setSettings(loaded);
       if (!settingsFormInitialised.current) {
         settingsFormInitialised.current = true;
@@ -179,9 +183,10 @@ export function ApplicationsSection({
       }
       if (rolesRes.ok) setRoleOptions(rolesRes.data);
     } catch (e) {
+      if (request.signal.aborted) return;
       setError(`Не удалось загрузить заявки: ${describeLoadError(e)}`);
     }
-  }, []);
+  }, [startSettingsRequest]);
 
   // Настройки портала и роли не зависят от вкладки статуса: их повторная загрузка
   // затирала бы несохранённые правки формы.
