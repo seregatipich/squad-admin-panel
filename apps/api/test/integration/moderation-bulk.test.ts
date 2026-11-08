@@ -861,7 +861,7 @@ describeIfDb('POST /api/v1/moderation-actions/bulk — RBAC', () => {
       },
     });
     expect(ban.statusCode).toBe(403);
-    expect(ban.json()).toMatchObject({ error: 'forbidden', required: 'mod:ban_perm' });
+    expect(ban.json()).toMatchObject({ error: 'forbidden', required: ['mod:ban_perm'] });
 
     const temp = await h.app.inject({
       method: 'POST',
@@ -877,7 +877,7 @@ describeIfDb('POST /api/v1/moderation-actions/bulk — RBAC', () => {
       },
     });
     expect(temp.statusCode).toBe(403);
-    expect(temp.json()).toMatchObject({ error: 'forbidden', required: 'mod:ban_temp' });
+    expect(temp.json()).toMatchObject({ error: 'forbidden', required: ['mod:ban_temp'] });
   });
 
   it('gates a rule ban (nick/ip) on mod:ban_perm, which a role with Squad ban holds', async () => {

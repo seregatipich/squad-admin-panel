@@ -130,7 +130,7 @@ describeIfDb('ban-sources RBAC (can_manage_ban_sources)', () => {
     const { statusCode, body } = await createSource(viewerCookie);
     expect(statusCode).toBe(403);
     expect(body.error).toBe('forbidden');
-    expect(body.required).toBe('can_manage_ban_sources');
+    expect(body.required).toEqual(['can_manage_ban_sources']);
   });
 
   it('rejects a non-http(s) url or discord_url (400)', async () => {

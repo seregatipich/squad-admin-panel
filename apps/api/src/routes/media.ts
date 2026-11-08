@@ -14,6 +14,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
+import { forbiddenBody } from '../lib/forbidden.js';
 import { idParam } from '../lib/id-param.js';
 import { insertUploadedMedia, softDeleteMedia } from '../lib/media-files.js';
 import {
@@ -288,7 +289,7 @@ const mediaRoutes: FastifyPluginAsync = async (app) => {
 
       const isOwnFile = row.uploaderPlayerId === actorId;
       if (!isOwnFile && !requestUser(req).permissions.canManageMedia) {
-        return reply.code(403).send({ error: 'forbidden', required: 'can_manage_media' });
+        return reply.code(403).send(forbiddenBody(['can_manage_media']));
       }
 
       await softDeleteMedia(app.db, app.config.MEDIA_STORAGE_DIR, row);

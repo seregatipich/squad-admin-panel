@@ -11,6 +11,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { forbiddenBody } from '../lib/forbidden.js';
 import { loadTimecodesByMedia } from '../lib/media-timecodes.js';
 import { requestUser } from '../lib/request-user.js';
 import { loadActiveMediaFile, serializeMediaFile } from './media.js';
@@ -159,7 +160,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
 
       const isOwnLink = row.linkedByPlayerId === actorId;
       if (!isOwnLink && !requestUser(req).permissions.canManageMedia) {
-        return reply.code(403).send({ error: 'forbidden', required: 'can_manage_media' });
+        return reply.code(403).send(forbiddenBody(['can_manage_media']));
       }
 
       await app.db.delete(mediaLinks).where(eq(mediaLinks.id, row.id));
