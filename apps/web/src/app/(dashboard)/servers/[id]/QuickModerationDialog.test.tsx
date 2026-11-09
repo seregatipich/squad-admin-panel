@@ -277,10 +277,16 @@ describe('QuickModerationDialog layout and templates', () => {
     updated_at: '2026-01-01T00:00:00Z',
   };
 
-  function stubTemplates() {
+  function stubTemplates(...templates: Array<typeof TEMPLATE>) {
     vi.stubGlobal(
       'fetch',
-      vi.fn(() => Promise.resolve(new Response(JSON.stringify([TEMPLATE]), { status: 200 }))),
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify(templates.length > 0 ? templates : [TEMPLATE]), {
+            status: 200,
+          }),
+        ),
+      ),
     );
   }
 
@@ -313,6 +319,15 @@ describe('QuickModerationDialog layout and templates', () => {
     fireEvent.click(await screen.findByRole('button', { name: /правила/i }));
     expect((screen.getByLabelText(/причина/i) as HTMLTextAreaElement).value).toBe(
       'ProCheater, правила сервера Deadline Training: без читов',
+    );
+  });
+
+  it('puts a multi-line template into the reason as one line, which AdminKick and AdminBan require', async () => {
+    stubTemplates({ ...TEMPLATE, body: '{player}, правила сервера:\r\n  без читов\nбез багов' });
+    renderWithServerName('Deadline Training');
+    fireEvent.click(await screen.findByRole('button', { name: /правила/i }));
+    expect((screen.getByLabelText(/причина/i) as HTMLTextAreaElement).value).toBe(
+      'ProCheater, правила сервера: без читов без багов',
     );
   });
 
