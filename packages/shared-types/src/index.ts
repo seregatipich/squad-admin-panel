@@ -18,6 +18,7 @@ export * from './rcon-commands.js';
 export * from './rcon-journal.js';
 export * from './rcon-outcome.js';
 export * from './rcon-pause.js';
+export * from './roles.js';
 export * from './servers.js';
 export * from './squad-crowns.js';
 export * from './url.js';

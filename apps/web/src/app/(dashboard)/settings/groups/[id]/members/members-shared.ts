@@ -16,13 +16,6 @@ export interface MembersResponse {
   offset: number;
 }
 
-export interface RoleOption {
-  id: string;
-  name: string;
-  color: string;
-  is_system_role: boolean;
-}
-
 export const PAGE_SIZE = 100;
 
 export const NETWORK_ERROR_TEXT = 'сетевая ошибка, проверьте соединение и повторите';
