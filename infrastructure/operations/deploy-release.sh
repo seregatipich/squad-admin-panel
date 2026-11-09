@@ -26,6 +26,11 @@ fatal() {
 src_dir="$(git rev-parse --show-toplevel)"
 head="$(git -C "$src_dir" rev-parse HEAD)"
 [[ "$head" == "$sha" ]] || fatal "the checkout is at '${head}', expected ${sha}"
+# The app directory is a deploy target, not a checkout: the sync below never
+# touches a .git there, so its history and remote drift from the synced tree and
+# git commands in it misreport the release or undo it.
+[[ ! -e "$app_dir/.git" ]] ||
+  fatal "${app_dir} holds a .git directory but is a deploy target, not a checkout; move it aside (mkdir -p ~/backups && mv ${app_dir}/.git ~/backups/) and redeploy"
 
 declare -A images
 for image in api web workers caddy; do

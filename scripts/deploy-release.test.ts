@@ -85,8 +85,12 @@ function setup() {
 const id = (character: string) => `sha256:${character.repeat(64)}`;
 const ALL_IDS = `api=${id('a')} web=${id('b')} workers=${id('c')} caddy=${id('d')}`;
 
-function release(env: { sha?: string; ids?: string }) {
+function release(env: { sha?: string; ids?: string; appGit?: boolean }) {
   const context = setup();
+  if (env.appGit) {
+    mkdirSync(path.join(context.app, '.git'));
+    writeFileSync(path.join(context.app, '.git/HEAD'), 'ref: refs/heads/master\n');
+  }
   const result = spawnSync(
     'bash',
     [path.join(context.src, 'infrastructure/operations/deploy-release.sh')],
@@ -155,6 +159,17 @@ describe('deploy-release.sh', () => {
     assert.notEqual(run.status, 0);
     assert.match(run.output, /the checkout is at/u);
     assert.equal(run.standEnv, '');
+  });
+
+  it('refuses an app directory that holds a .git before touching an image or the stand', () => {
+    const run = release({ appGit: true });
+    assert.notEqual(run.status, 0);
+    assert.match(run.output, /holds a \.git directory/u);
+    assert.match(run.output, /mkdir -p ~\/backups && mv /u);
+    assert.deepEqual(run.docker, []);
+    assert.equal(run.standEnv, '');
+    assert.equal(readFileSync(path.join(run.app, '.git/HEAD'), 'utf8'), 'ref: refs/heads/master\n');
+    assert.equal(readFileSync(path.join(run.app, 'stale-file'), 'utf8'), 'removed by the sync\n');
   });
 
   it('refuses a malformed release commit', () => {
