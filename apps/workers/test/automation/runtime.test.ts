@@ -773,14 +773,14 @@ describeIfRedis(
         const serverId = randomUUID();
         const { deps, ran, acceptNow } = harness([rule]);
         acceptNow();
-        await redis.set(latchKey(rule, serverId), 'retry', 'PX', 1_500);
+        await redis.set(latchKey(rule, serverId), 'retry', 'PX', 300);
 
         expect(await processAutomationEnvelope(deps, poll(serverId, 3))).toEqual([]);
         expect(await processAutomationEnvelope(deps, poll(serverId, 3))).toEqual([]);
 
         expect(ran).toEqual([]);
         expect(await redis.ttl(latchKey(rule, serverId))).toBeLessThanOrEqual(2);
-        await new Promise((resolve) => setTimeout(resolve, 1_700));
+        await new Promise((resolve) => setTimeout(resolve, 350));
         const drafts = await processAutomationEnvelope(deps, poll(serverId, 3));
 
         expect(drafts.map((draft) => draft.status)).toEqual(['executed']);
