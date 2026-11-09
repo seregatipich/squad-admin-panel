@@ -3,13 +3,6 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/navigation', () => ({
-  redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ push: vi.fn(), refresh: vi.fn() })),
-  usePathname: vi.fn(() => '/notes'),
-  useSearchParams: vi.fn(() => new URLSearchParams()),
-}));
-
 import NotesFeedPage from './page';
 
 const NOTE = {

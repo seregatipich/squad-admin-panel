@@ -1,24 +1,9 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PALETTE_OPEN_EVENT } from '@/lib/commandPalette';
 import { NAV_GROUPS } from '@/lib/nav';
-
-const mockUsePathname = vi.fn(() => '/dashboard');
-vi.mock('next/navigation', () => ({
-  usePathname: () => mockUsePathname(),
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
-}));
-// jsdom не реализует ResizeObserver и раскладку: ширины нулевые, и панель считает, что помещается
-// целиком. Переполнение проверяется на чистой функции (`lib/nav-overflow.test.ts`).
-vi.stubGlobal(
-  'ResizeObserver',
-  class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  },
-);
+import { setPathname } from '@/test-navigation';
 
 import { TopNav } from './TopNav';
 import styles from './TopNav.module.css';
@@ -43,9 +28,24 @@ function renderNav(props: Partial<Parameters<typeof TopNav>[0]> = {}) {
   );
 }
 
+// jsdom не реализует ResizeObserver и раскладку: ширины нулевые, и панель считает, что помещается
+// целиком. Переполнение проверяется на чистой функции (`lib/nav-overflow.test.ts`). Заглушку снимаем
+// после теста: файл идёт в общем воркере, и она не должна доживать до следующего файла.
+beforeEach(() => {
+  setPathname('/dashboard');
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+
 afterEach(() => {
   cleanup();
-  mockUsePathname.mockReturnValue('/dashboard');
+  vi.unstubAllGlobals();
 });
 
 describe('TopNav', () => {
@@ -127,7 +127,7 @@ describe('TopNav', () => {
   });
 
   it('marks the owning entry active for a nested page', () => {
-    mockUsePathname.mockReturnValue('/settings/integrations/discord');
+    setPathname('/settings/integrations/discord');
     renderNav();
     // The active section carries the mockup's green frame class; the others only the base one.
     expect(screen.getByRole('button', { name: /^Настройки/ }).classList).toContain(styles.nvOn);
