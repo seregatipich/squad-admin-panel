@@ -36,6 +36,11 @@ describe('readSecretEnv', () => {
     expect(readSecretEnv('REDIS_URL', env)).toBe(value);
   });
 
+  it('drops every trailing newline of the file but keeps the ones inside the value', () => {
+    const env = { SESSION_SECRET_FILE: file('multiline', 'first\nsecond\n\n\n') };
+    expect(readSecretEnv('SESSION_SECRET', env)).toBe('first\nsecond');
+  });
+
   it('does not write the value into the environment it reads', () => {
     const env: NodeJS.ProcessEnv = { SESSION_SECRET_FILE: file('session', 'from-file') };
     readSecretEnv('SESSION_SECRET', env);
@@ -65,6 +70,9 @@ describe('readSecretEnv', () => {
     const absent = path.join(directory, 'absent');
     expect(() => readSecretEnv('DATABASE_URL', { DATABASE_URL_FILE: absent })).toThrow(
       `DATABASE_URL_FILE=${absent} is not a readable file`,
+    );
+    expect(() => readSecretEnv('DATABASE_URL', { DATABASE_URL_FILE: absent })).toThrow(
+      expect.objectContaining({ cause: expect.objectContaining({ code: 'ENOENT' }) }),
     );
 
     const locked = file('locked', 'x');
