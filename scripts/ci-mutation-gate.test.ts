@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
+import { parse } from 'yaml';
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(process.argv[1] ?? process.cwd()), '..');
 const workflow = readFileSync(path.join(REPOSITORY_ROOT, '.github/workflows/ci.yml'), 'utf8');
@@ -185,5 +186,24 @@ describe('ci mutation gate', () => {
       eventName: 'workflow_dispatch',
     });
     assert.equal(run, 'true');
+  });
+});
+
+describe('ci job order', () => {
+  const jobs = (parse(workflow) as { jobs: Record<string, { needs?: string | string[] }> }).jobs;
+
+  // At the start only `checks` and `test` hold the two squad-ci runners, so `test`, the longest
+  // job, never queues behind the shorter ones (#320); a red `checks` also spends no runner on them.
+  for (const job of ['mutation', 'web-e2e-mocked']) {
+    it(`starts ${job} only after checks`, () => {
+      assert.deepEqual([jobs[job]?.needs].flat(), ['checks']);
+    });
+  }
+
+  it('lets checks and test start together', () => {
+    for (const job of ['checks', 'test']) {
+      assert.ok(jobs[job], `the ${job} job is missing`);
+      assert.equal(jobs[job].needs, undefined, job);
+    }
   });
 });
