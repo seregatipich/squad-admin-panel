@@ -759,6 +759,8 @@ describeIfDb('POST /api/v1/players/:playerId/external-bans/:externalBanId/local-
         serverId,
         command: 'AdminBan',
         args: [STEAM_TWO_SOURCES, '30d', 'CBAN3 Trusted: wallhack'],
+        // The request whose audit row records the RCON request id (#185).
+        linkTo: expect.objectContaining({ method: 'POST', routeOptions: expect.anything() }),
       }),
     );
 

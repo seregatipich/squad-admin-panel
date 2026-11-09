@@ -180,6 +180,8 @@ interface ApplyRuleBanParams {
   reason: string;
   actorPlayerId: string;
   extraContext?: Record<string, unknown>;
+  /** The request whose audit row records the RCON request id of the kick. */
+  linkTo: { rconRequestIds?: string[] };
 }
 
 type ApplyRuleBanOutcome =
@@ -245,6 +247,7 @@ async function applyRuleBan(
   if (kickTarget) {
     const kick = await sendRconCommandViaWorker(app.redis, {
       source: 'api:moderation-bulk',
+      linkTo: params.linkTo,
       serverId: params.serverId,
       command: 'AdminKick',
       args: [
@@ -408,6 +411,7 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
               reason,
               actorPlayerId: actor.playerId,
               extraContext: { bulk_group: bulkGroup, bulk_size: bulkSize, bulk_index: index },
+              linkTo: req,
             });
             if (ruleOutcome.ok) gameReply = { kick_outcome: ruleOutcome.kickOutcome };
             result = ruleOutcome.ok
@@ -435,6 +439,7 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
               actorPlayerId: actor.playerId,
               actorName: actor.canonicalName,
               source: 'live_players',
+              linkTo: req,
               extraContext: {
                 bulk_group: bulkGroup,
                 bulk_size: bulkSize,
