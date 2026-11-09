@@ -92,6 +92,8 @@ Module isolation is the other cost of a run: a Vitest worker that gives every fi
 
 A file in a shared worker must leave nothing behind: reset module-level state in `beforeEach`, restore what it patches, and never rely on running first or alone. Module state that cannot be reset (a once-per-process warning, planner statistics) belongs in `LEAKS` with the reason, or the file should mock or reset modules so the pattern isolates it. The config test of each package (`vitest-config.regression.test.ts`, `src/vitest-config.test.ts` in `@squad/web`) fails when a file that mocks a module lands in a shared project, so narrowing a pattern cannot go unnoticed.
 
+In `@squad/web`, `next/navigation` is mocked once for every file by `src/test-setup.ts`, so a test never calls `vi.mock('next/navigation')` (which would send it to the isolated project). It imports `setPathname`, `setSearchParams`, `router` (`push`, `replace`, `refresh`, `back`, `forward`, `prefetch`), `redirect` and `notFound` from `src/test-navigation.ts`: the setters decide what the hooks return, the spies record calls, and everything is reset before each test. `redirect` and `notFound` do nothing until the test gives them an implementation (for example one that throws, like Next's).
+
 ### Vitest settings the suites depend on
 
 - Each config reads `VITEST_MAX_FORKS` into top-level `maxWorkers` (the API config caps it at 8); `VITEST_POOL_ID` is the slot `1..maxWorkers`, and per-slot databases are keyed on it.

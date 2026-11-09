@@ -3,13 +3,6 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { Suspense } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/navigation', () => ({
-  redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ push: vi.fn(), refresh: vi.fn() })),
-  usePathname: vi.fn(() => '/servers/srv-1/schedule'),
-  useSearchParams: vi.fn(() => new URLSearchParams()),
-}));
-
 import SchedulePage from './page';
 
 const TASKS = [
