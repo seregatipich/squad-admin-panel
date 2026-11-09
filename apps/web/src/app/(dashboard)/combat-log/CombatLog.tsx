@@ -27,6 +27,7 @@ import {
   defaultFilters,
   facetLabel,
   hasActiveFilters,
+  hasNonServerFilters,
   liveFeedBlockedByFilters,
   matchesLiveFilters,
   PAGE_LIMIT,
@@ -245,6 +246,7 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
             loading={loading}
             failed={error !== null}
             filtersApplied={hasActiveFilters(filters)}
+            nonServerFiltersApplied={hasNonServerFilters(filters)}
             onReset={resetFilters}
             showServer={!lockedServerId}
             serverNames={serverNames}

@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DownloadLink } from '@/components/DownloadLink';
 import {
+  LogSourceBanner,
   LogSourceEmptyState,
   scopeLogSources,
   toLogSourceServers,
@@ -315,6 +316,7 @@ export function StatisticsBrowser() {
       ) : (
         <div className="space-y-6">
           <p className="text-xs text-ink-3">Данные за период: {effectiveWindowLabel(data)}</p>
+          <LogSourceBanner servers={logSourceServers} />
           <ServerLegend servers={chartServers} knownServerIds={knownServerIds} />
 
           <Block title="Население">

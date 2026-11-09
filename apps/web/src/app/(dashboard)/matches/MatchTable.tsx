@@ -27,6 +27,7 @@ import { formatDateTimeRu } from '@/lib/format';
 import {
   buildMatchDetailHref,
   formatDuration,
+  hasNonServerFilters,
   isOpenMatch,
   liveDurationSeconds,
   type MatchFilters,
@@ -121,7 +122,7 @@ export function MatchTable({
         }
       />
     );
-    return filtersApplied ? (
+    return hasNonServerFilters(filters) ? (
       noMatchesYet
     ) : (
       <LogSourceEmptyState servers={logSourceServers} fallback={noMatchesYet} />
