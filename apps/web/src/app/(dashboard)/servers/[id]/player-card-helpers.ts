@@ -53,6 +53,21 @@ export function formatKd(kd: number | null, deaths: number): string {
   return kd.toFixed(2);
 }
 
+/** Строка игрока из `GET /api/v1/players/:id`, которую читает карточка. */
+export interface ProfilePlayer {
+  steam_id64: string | null;
+  canonical_name: string;
+  first_seen_at: string;
+  last_seen_at: string;
+  total_time_played_seconds: number;
+  avatar_url: string | null;
+  persona_name: string | null;
+  vac_banned: boolean | null;
+  vac_ban_count: number | null;
+  game_ban_count: number | null;
+  steam_playtime_minutes: number | null;
+}
+
 /** «2077ч 50м» — компактная запись часов для плашек статистики. */
 export function formatPlayedHours(seconds: number): string {
   const h = Math.floor(seconds / 3600);
