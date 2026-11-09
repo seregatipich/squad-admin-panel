@@ -129,8 +129,10 @@ jobs:
           done
 
   # Stryker on shared-config, only when the push changed it: the slowest check,
-  # so it gets its own job and time budget instead of extending `checks`.
+  # so it gets its own job and time budget instead of extending `checks`. It waits for
+  # `checks` so that only `checks` and `test` hold the two runners at the start.
   mutation:
+    needs: checks
     runs-on: [self-hosted, squad-ci]
     timeout-minutes: 45
     permissions:
@@ -165,11 +167,14 @@ jobs:
         run: pnpm turbo run test:mutation --filter=@squad/shared-config -- --concurrency 4
 
   # The browser specs of apps/web/e2e/mocked against a stub API: no Postgres, Redis or
-  # build, so it runs beside `test`. Chromium is downloaded once into the runner user's
-  # Playwright cache and reused; the shared libraries come with the host. The first
-  # visit to each page compiles it under `next dev`, hence the long per-test timeout in
-  # playwright.mocked.config.ts. docs/development/ci.md.
+  # build. It waits for `checks` so that `test`, the longest job, never queues behind it
+  # for one of the two runners; it then runs on the runner `checks` freed, beside `test`.
+  # Chromium is downloaded once into the runner user's Playwright cache and reused; the
+  # shared libraries come with the host. The first visit to each page compiles it under
+  # `next dev`, hence the long per-test timeout in playwright.mocked.config.ts.
+  # docs/development/ci.md.
   web-e2e-mocked:
+    needs: checks
     runs-on: [self-hosted, squad-ci]
     timeout-minutes: 20
     steps:
