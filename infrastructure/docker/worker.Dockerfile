@@ -131,10 +131,10 @@ WORKDIR /app/apps/workers
 # GeoLite2 database written by worker-log-ingest (GEOIP_DATA_DIR); owned by the
 # unprivileged user so a named volume mounted here is writable.
 RUN mkdir -p /var/lib/panel-geoip && chown node /var/lib/panel-geoip
-# Exports NAME from the file NAME_FILE names (Docker secrets on the stand) and
-# execs the command; with no NAME_FILE it only execs. See the script.
-COPY --chmod=0755 infrastructure/docker/load-secrets-entrypoint.sh /usr/local/bin/load-secrets
-ENTRYPOINT ["/usr/local/bin/load-secrets"]
+# The services read their secrets from the file <NAME>_FILE names (Docker secrets on the stand)
+# themselves, with readSecretEnv of @squad/shared-config, so no value is in the process
+# environment. infrastructure/operations/deploy-stand.sh refuses a release without this label.
+LABEL panel.secret-files=true
 # Unprivileged by default (#47). Compose gives every worker the panel GID as
 # its primary group (bridge socket, group-readable secrets).
 USER node

@@ -28,6 +28,12 @@ Decryption half of the AES-256-GCM envelope the API writes (`apps/api/src/lib/cr
 - `deserializeBlob(buf)` parses `{ v: 1, kv, iv, tag, ct }` (base64 fields); throws `invalid encrypted blob: ...` for non-JSON, non-object, version other than 1, non-integer `kv`, or non-canonical base64.
 - `decryptString(key, blob)` returns UTF-8 plaintext; throws on unsupported version, IV not 12 bytes, tag not 16 bytes, or failed authentication.
 
+## `secret-env.ts`
+
+Node-only (barrel only). `SECRET_ENV_NAMES` lists the settings a service may receive as a file: `DATABASE_URL`, `REDIS_URL`, `SIDECAR_REDIS_URL`, `APP_ENCRYPTION_KEY`, `SESSION_SECRET`, `PANEL_DB_PASSWORD`.
+
+- `readSecretEnv(name, env = process.env)` returns `env[name]`, or the content of the file `env[`${name}_FILE`]` names when that variable is not blank (Docker secrets on the stand, mounted under `/run/secrets`). The trailing newline is dropped and the value is never written back into `env`, so it is in no process environment. Throws when `<NAME>` and `<NAME>_FILE` are both set or the file is unreadable; returns `undefined` when neither is set. Used by the api configuration, `runWorker`/`requiredEnv` in `@squad/worker-kit`, the workers that read a secret themselves, the `@squad/db` migrator and operator CLIs. See [environment-variables.md](../../operations/environment-variables.md#docker-secrets).
+
 ## `heartbeat.ts`
 
 - `startHeartbeat({ redis, name, intervalMs?, onError?, statusFn?, shouldPublish? })` returns a stop function. Every `HEARTBEAT_INTERVAL_MS` (5 s) it does `SET worker:heartbeat:{name} <json> EX 30` (`HEARTBEAT_TTL_SECONDS`); `heartbeatKey(name)` builds the key. A beat is skipped while `shouldPublish()` returns `false`, so a stuck worker lets the key expire. Payload: `{ name, ts, pid, hostname?, version?, started_at, status? }` (ISO-8601 UTC). `GET /api/v1/health/workers` reads the keys; absent means dead.

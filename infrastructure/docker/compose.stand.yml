@@ -19,10 +19,10 @@ name: squad-admin-panel
 # /run/secrets (bind mounts of ${PANEL_SECRETS_DIR}/<name>, written from
 # .env.stand by infrastructure/operations/deploy-stand.sh) and are named by NAME_FILE variables,
 # so none of them is part of the rendered compose environment or of
-# `docker inspect`. The api and worker images export NAME from NAME_FILE before
-# they start (infrastructure/docker/load-secrets-entrypoint.sh); postgres reads
-# POSTGRES_PASSWORD_FILE itself; redis reads its passwords in its `sh -c`
-# command. `!reset null` drops the inline NAME that infrastructure/docker/compose.base.yml
+# `docker inspect`. The api and the workers read the file themselves
+# (readSecretEnv in packages/shared-config/src/secret-env.ts), so no value is in a
+# process environment either; postgres reads POSTGRES_PASSWORD_FILE itself; redis
+# reads its passwords in its `sh -c` command. `!reset null` drops the inline NAME that infrastructure/docker/compose.base.yml
 # (which an install still uses) defines. Docker bind-mounts the files as they
 # are, so they carry mode 0640 and the panel group, and every reader runs with
 # the panel group as primary group or has a capability that overrides the mode.

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { normalizePlayerName } from '@squad/shared-config';
+import { normalizePlayerName, readSecretEnv } from '@squad/shared-config';
 import postgres from 'postgres';
 import { mintSessionToken } from '../lib/sessions.js';
 
@@ -230,7 +230,7 @@ export async function runMintOwnerSessionCli(
   const options = parseMintOwnerSessionArgs(args);
   if (options.help) return null;
 
-  const databaseUrl = env.DATABASE_URL?.trim();
+  const databaseUrl = readSecretEnv('DATABASE_URL', env)?.trim();
   if (!databaseUrl) throw new Error('DATABASE_URL is required');
 
   return mintOwnerSession({
@@ -257,7 +257,7 @@ const processIo: MintOwnerSessionIo = {
  * `mint-owner-session: <reason>` line to stderr on failure. Never throws.
  *
  * @param argv - Command-line arguments after the script path.
- * @param env - Environment that supplies `DATABASE_URL`.
+ * @param env - Environment that supplies `DATABASE_URL` (or `DATABASE_URL_FILE`).
  * @param io - Destination for the stdout and stderr text.
  * @returns The exit code: 0 on success or help, 1 on any failure.
  */

@@ -1,4 +1,5 @@
 import { pathToFileURL } from 'node:url';
+import { readSecretEnv } from '@squad/shared-config';
 import { resolveDumpPath, runRepairWithDump } from './bleed-out-weapon-backfill-cli.js';
 import {
   NON_VEHICLE_PAWN_DUMP_HEADER,
@@ -56,7 +57,7 @@ export function parseNonVehiclePawnArgs(argv: readonly string[]): NonVehiclePawn
 }
 
 async function main(): Promise<void> {
-  const url = process.env.DATABASE_URL;
+  const url = readSecretEnv('DATABASE_URL');
   if (!url) {
     console.error('DATABASE_URL is required');
     process.exit(1);
