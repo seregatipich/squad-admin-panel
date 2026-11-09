@@ -6,6 +6,7 @@ import {
   createProgressGate,
   DEFAULT_ITERATION_ALLOWANCE_MS,
   DIAG_STREAM_KEY,
+  readSecretEnv,
   startHeartbeat,
 } from '@squad/shared-config';
 import Redis from 'ioredis';
@@ -371,12 +372,12 @@ export async function runFlushLoop(opts: FlushLoopOpts): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const databaseUrl = process.env.DATABASE_URL;
+  const databaseUrl = readSecretEnv('DATABASE_URL');
   if (!databaseUrl) {
     log.fatal('DATABASE_URL is required');
     process.exit(1);
   }
-  const redisUrl = process.env.REDIS_URL;
+  const redisUrl = readSecretEnv('REDIS_URL');
   if (!redisUrl) {
     log.fatal('REDIS_URL is required');
     process.exit(1);

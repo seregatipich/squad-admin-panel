@@ -13,6 +13,7 @@
  * `worker-event-partition` still connects as the owner: it creates and drops
  * partitions, which only the owner of the partitioned tables may do.
  */
+import { readSecretEnv } from '@squad/shared-config';
 import type { Sql } from 'postgres';
 
 /** Tables whose rows may never change once written; the app role gets SELECT and INSERT only. */
@@ -30,18 +31,20 @@ const ROLE_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 const PASSWORD = /^[A-Za-z0-9_-]{16,256}$/;
 
 /**
- * Reads the application role from `PANEL_DB_USER` / `PANEL_DB_PASSWORD`.
+ * Reads the application role from `PANEL_DB_USER` / `PANEL_DB_PASSWORD` (or the file
+ * `PANEL_DB_PASSWORD_FILE` names).
  *
  * @param env - The process environment (or a test stand-in).
  * @returns The role to provision, or `null` when neither variable is set, in
  *   which case the stack keeps connecting as the schema owner.
  * @throws Error when only one of the two is set, the role is not a plain
  *   lowercase identifier, or the password is shorter than 16 characters or
- *   contains a character outside `[A-Za-z0-9_-]`.
+ *   contains a character outside `[A-Za-z0-9_-]`, or when `PANEL_DB_PASSWORD` and its file are both
+ *   set or the file is unreadable.
  */
 export function appRoleFromEnv(env: NodeJS.ProcessEnv): AppRoleOptions | null {
   const role = env.PANEL_DB_USER ?? '';
-  const password = env.PANEL_DB_PASSWORD ?? '';
+  const password = readSecretEnv('PANEL_DB_PASSWORD', env) ?? '';
   if (role === '' && password === '') return null;
   if (role === '') throw new Error('PANEL_DB_PASSWORD is set but PANEL_DB_USER is not');
   if (password === '') throw new Error('PANEL_DB_USER is set but PANEL_DB_PASSWORD is not');

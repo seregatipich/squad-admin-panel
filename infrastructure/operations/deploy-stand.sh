@@ -486,14 +486,15 @@ for i in "${!IMAGE_KEYS[@]}"; do
   echo "==> ${IMAGE_NAMES[$i]}: ${!key}"
 done
 
-# infrastructure/docker/compose.stand.yml hands the secrets over as NAME_FILE variables, which
-# only the images' entrypoint turns into NAME. A release built before that (a
-# rollback to the previous release, which keeps this compose file) would start
-# without a database URL and crash every service, so refuse it here.
+# infrastructure/docker/compose.stand.yml hands the secrets over as NAME_FILE variables. An
+# image reads them itself (the panel.secret-files label), or, if it is from the release before
+# that, through the load-secrets entrypoint that exported them (a rollback to that release keeps
+# this compose file). Anything older would start without a database URL and crash every service,
+# so refuse it here.
 for key in API_IMAGE WORKERS_IMAGE; do
-  entrypoint="$(docker image inspect --format '{{json .Config.Entrypoint}}' "${!key}" 2>/dev/null || true)"
-  [[ "$entrypoint" == *load-secrets* ]] ||
-    fatal "${!key} does not start through /usr/local/bin/load-secrets, which infrastructure/docker/compose.stand.yml needs to read the stand's Docker secrets; redeploy the older commit with 'gh workflow run deploy.yml --ref dev -f sha=<sha>' (it brings that commit's own compose file) instead of rolling back to it here"
+  secret_support="$(docker image inspect --format '{{index .Config.Labels "panel.secret-files"}} {{json .Config.Entrypoint}}' "${!key}" 2>/dev/null || true)"
+  [[ "$secret_support" == true* || "$secret_support" == *load-secrets* ]] ||
+    fatal "${!key} cannot read the stand's Docker secret files, which infrastructure/docker/compose.stand.yml needs; redeploy the older commit with 'gh workflow run deploy.yml --ref dev -f sha=<sha>' (it brings that commit's own compose file) instead of rolling back to it here"
 done
 
 # The two one-shots also run on every `up` (the api waits for them); running

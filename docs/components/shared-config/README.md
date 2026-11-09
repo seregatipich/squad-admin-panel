@@ -1,6 +1,6 @@
 # `shared-config` — invariants pinned at build time
 
-Constants and pure helpers that must match across components, importable as `@squad/shared-config`. It reads no environment variables itself. It depends on `@squad/shared-types` for `parseIpv6Groups` (used by `outbound-url.ts` and `banned-ips.ts`). Details: [api.md](api.md).
+Constants and pure helpers that must match across components, importable as `@squad/shared-config`. It reads no environment variable itself; its one environment helper, `readSecretEnv`, reads the setting it is asked for from the environment it is handed. It depends on `@squad/shared-types` for `parseIpv6Groups` (used by `outbound-url.ts` and `banned-ips.ts`). Details: [api.md](api.md).
 
 ## Export paths
 
@@ -15,7 +15,7 @@ Client components must use the sub-paths: the barrel re-exports `log-stream-sink
 
 ## Source files
 
-[`packages/shared-config/src/`](../../../packages/shared-config/src/): `bridge-methods.ts`, `permissions.ts`, `role-colors.ts`, `encryption.ts`, `heartbeat.ts`, `graceful-shutdown.ts` (one shutdown controller: registers `SIGINT`/`SIGTERM` before the first async startup step, remembers an early signal, runs cleanup once), `log-stream.ts`, `log-stream-sink.ts`, `metrics-pack.ts`, `outbound-url.ts`, `rcon-host.ts`.
+[`packages/shared-config/src/`](../../../packages/shared-config/src/): `bridge-methods.ts`, `permissions.ts`, `role-colors.ts`, `encryption.ts`, `secret-env.ts`, `heartbeat.ts`, `graceful-shutdown.ts` (one shutdown controller: registers `SIGINT`/`SIGTERM` before the first async startup step, remembers an early signal, runs cleanup once), `log-stream.ts`, `log-stream-sink.ts`, `metrics-pack.ts`, `outbound-url.ts`, `rcon-host.ts`.
 
 ## Why these are shared
 

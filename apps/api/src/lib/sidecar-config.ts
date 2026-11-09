@@ -1,5 +1,5 @@
 import type { BridgeClient } from '@squad/bridge-client';
-import { PANEL_CONFIGS_ROOT } from '@squad/shared-config';
+import { PANEL_CONFIGS_ROOT, readSecretEnv } from '@squad/shared-config';
 
 export type RconCfgReader = Pick<BridgeClient, 'fileRead'>;
 
@@ -35,9 +35,10 @@ export async function readRconPassword(
 /**
  * Resolves the Redis URL the sidecar plugin should connect to.
  *
- * @param env - Process environment to read (`SIDECAR_REDIS_URL`).
+ * @param env - Process environment to read (`SIDECAR_REDIS_URL`, or the file `SIDECAR_REDIS_URL_FILE` names).
  * @returns The configured URL, or the loopback default.
+ * @throws Error when `SIDECAR_REDIS_URL_FILE` is unreadable or `SIDECAR_REDIS_URL` is also set.
  */
 export function resolveSidecarRedisUrl(env: NodeJS.ProcessEnv = process.env): string {
-  return env.SIDECAR_REDIS_URL ?? 'redis://127.0.0.1:6379';
+  return readSecretEnv('SIDECAR_REDIS_URL', env) ?? 'redis://127.0.0.1:6379';
 }
