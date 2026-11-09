@@ -1034,7 +1034,13 @@ describe(
       redis: ['REDISCLI_AUTH'],
     };
     const ENVIRONMENT_ONLY_IN_STAND: Record<string, string[]> = {
-      caddy: ['CADDYFILE_SHA', 'CADDY_PROFILE', 'DUCKDNS_TOKEN', 'SQUADCALC_UPSTREAM'],
+      caddy: [
+        'CADDYFILE_SHA',
+        'CADDY_PROFILE',
+        'DUCKDNS_TOKEN',
+        'PUREPATH_UPSTREAM',
+        'SQUADCALC_UPSTREAM',
+      ],
     };
 
     /** The variable names of a service's environment, `NAME_FILE` counted as NAME. */
@@ -1231,11 +1237,13 @@ describe('Caddy', () => {
   );
   const standSite = site('stand-sites', '{$APP_DOMAIN}');
   const calcSite = site('stand-sites', 'calc.{$APP_DOMAIN}');
+  const purepathSite = site('stand-sites', 'purepath.{$APP_DOMAIN}');
 
   it('serves the same panel routes on the panel site of both profiles, and nowhere else', () => {
     assert.match(installSite, /^\t\timport panel$/m);
     assert.match(standSite, /^\t\timport panel$/m);
     assert.doesNotMatch(calcSite, /import panel|api:3000|web:3000/);
+    assert.doesNotMatch(purepathSite, /import panel|api:3000|web:3000/);
     assert.equal(source.match(/^\s*import panel$/gm)?.length, 2);
   });
 
@@ -1271,13 +1279,14 @@ describe('Caddy', () => {
   it('issues install certificates through TLS_ISSUER and stand certificates through DuckDNS', () => {
     assert.match(installSite, /^\t\ttls \{\n\t\t\tissuer \{\$TLS_ISSUER:internal\}\n\t\t\}$/m);
     assert.match(snippet('install-global'), /^\tdefault_sni \{\$APP_DOMAIN:admin\.localhost\}$/m);
-    assert.doesNotMatch(snippet('install-sites'), /duckdns|calc\.|SQUADCALC/);
+    assert.doesNotMatch(snippet('install-sites'), /duckdns|calc\.|SQUADCALC|purepath|PUREPATH/);
     assert.match(
       snippet('duckdns-tls'),
       /^\ttls \{\n\t\tdns duckdns \{env\.DUCKDNS_TOKEN\}\n\t\tresolvers 1\.1\.1\.1 8\.8\.8\.8\n\t\}$/m,
     );
     assert.match(standSite, /^\t\timport duckdns-tls$/m);
     assert.match(calcSite, /^\t\timport duckdns-tls$/m);
+    assert.match(purepathSite, /^\t\timport duckdns-tls$/m);
     assert.equal(snippet('stand-global').trim(), '');
   });
 
@@ -1292,6 +1301,32 @@ describe('Caddy', () => {
       const caddy = stackOf('infrastructure/docker/compose.stand.yml').services.caddy as Service;
       assert.equal(environmentOf(caddy).SQUADCALC_UPSTREAM, 'host.docker.internal:9910');
       assert.deepEqual(caddy.extra_hosts, ['host.docker.internal=host-gateway']);
+    },
+  );
+
+  it(
+    'proxies purepath.APP_DOMAIN on the stand to PUREPATH_UPSTREAM through the host alias, and not on an install',
+    { skip: !COMPOSE_AVAILABLE },
+    () => {
+      assert.match(
+        purepathSite,
+        /^\t\treverse_proxy \{\$PUREPATH_UPSTREAM:host\.docker\.internal:3010\} \{\n\t\t\tflush_interval -1\n\t\t\}$/m,
+      );
+      assert.match(purepathSite, /^\t\tencode zstd gzip$/m);
+      assert.match(purepathSite, /^\t\t\tX-Content-Type-Options nosniff$/m);
+      assert.match(purepathSite, /^\t\t\tReferrer-Policy strict-origin-when-cross-origin$/m);
+      assert.match(purepathSite, /^\t\t\tX-Frame-Options DENY$/m);
+      const siteHeaders = snippet('stand-sites')
+        .split('\n')
+        .filter((line) => /^\tpurepath\..* \{$/.test(line));
+      assert.deepEqual(siteHeaders, ['\tpurepath.{$APP_DOMAIN} {']);
+      const stand = stackOf('infrastructure/docker/compose.stand.yml').services.caddy as Service;
+      assert.equal(environmentOf(stand).PUREPATH_UPSTREAM, 'host.docker.internal:3010');
+      assert.equal(
+        environmentOf(stackOf('infrastructure/docker/compose.yml').services.caddy)
+          .PUREPATH_UPSTREAM,
+        undefined,
+      );
     },
   );
 
@@ -1322,5 +1357,18 @@ describe('Caddy', () => {
     ] as const) {
       assert.equal(redactReferer(referer), expected);
     }
+  });
+
+  it('masks the overlay relay session code in the calc access log', () => {
+    const redactUri = fieldRedaction(calcSite, 'request>uri');
+    for (const [uri, expected] of [
+      ['/relay/ABCD2345?role=page', '/relay/[REDACTED]?role=page'],
+      ['/relay/abcd2345?role=overlay', '/relay/[REDACTED]?role=overlay'],
+      ['/relay/health', '/relay/[REDACTED]'],
+      ['/?map=x', '/?map=x'],
+    ] as const) {
+      assert.equal(redactUri(uri), expected);
+    }
+    assert.match(calcSite, /^\t\t\tformat filter \{\n\t\t\t\twrap json$/m);
   });
 });
