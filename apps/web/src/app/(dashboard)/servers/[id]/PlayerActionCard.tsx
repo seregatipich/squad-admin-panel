@@ -1,32 +1,26 @@
 'use client';
 import type { ReactNode } from 'react';
 import { useId, useState } from 'react';
-import type { BulkModerationTarget } from '@/components/BulkModerationModal';
 import type { DossierSkill } from '@/components/dossier';
 import { RoleIcon, RoleName } from '@/components/RoleIcon';
 import {
-  BanIcon,
   BookIcon,
-  Button,
   buttonClassName,
   CalendarIcon,
   ChatIcon,
   CrosshairIcon,
   FlagIcon,
-  InlineBanner,
-  LogoutIcon,
   Modal,
   SkullIcon,
   SwordsIcon,
   UserIcon,
-  UsersIcon,
-  WarningIcon,
 } from '@/components/ui';
 import { handleTablistKeyDown } from '@/components/ui/roving-tabs';
 import { formatDateTimeRu } from '@/lib/format';
 import type { PlayerMark } from '@/lib/marks';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useCachedResource } from '@/lib/use-polled-resource';
+import { PlayerActions } from './player-card-actions';
 import { PlayerActivity } from './player-card-activity';
 import { BanNotices, UnbanDialog } from './player-card-bans';
 import {
@@ -53,8 +47,6 @@ import {
 import type { SquadActionRequest } from './SquadActionDialog';
 import { CrownGlyph } from './squad-crown';
 import { useUnbanFlow } from './use-unban-flow';
-
-const ACTION_BUTTON = 'h-11 justify-start gap-2.5 px-3 text-sm';
 
 interface DiscordState {
   linked: boolean;
@@ -170,9 +162,6 @@ function PlayerCard({
     live?: { online: boolean; since: string | null };
   }>(playerId && presenceDailyPath(playerId, presenceRange));
 
-  const target: BulkModerationTarget | null = player.player_id
-    ? { playerId: player.player_id, name: player.name }
-    : null;
   const kit = kitLabel(player.role);
   const where =
     player.team_id != null
@@ -201,13 +190,6 @@ function PlayerCard({
   const activeMarks = marks.filter((m) => m.active);
   const showUnban = canUnban && activeBan !== null;
   const canBanNick = panelPermissions.includes('mod:ban_perm');
-  // Действие уходит с командой и отрядом, показанными на карточке; API откажет, если ростер уже другой.
-  const teamId = player.team_id;
-  const squadId = player.squad_id;
-  const canMovePlayer = canSquadActions && onSquadAction !== undefined && teamId !== null;
-  const hasActions =
-    target !== null &&
-    (abilities.warn || abilities.kick || abilities.ban || canChat || showUnban || canMovePlayer);
   const visibleTabs = TABS.filter((t) => {
     if (t.id === 'chat') return canViewEvents;
     if (COMBAT_TABS.has(t.id)) return canViewCombat;
@@ -377,107 +359,19 @@ function PlayerCard({
           </div>
         </div>
 
-        {/* Действия модерации — крупными кнопками сразу под шапкой. */}
-        {target && hasActions ? (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {abilities.warn ? (
-              <Button
-                fullWidth
-                className={ACTION_BUTTON}
-                onClick={() => onQuickAction({ action: 'warn', target })}
-              >
-                <WarningIcon className="size-4 shrink-0" />
-                Предупредить
-              </Button>
-            ) : null}
-            {abilities.kick ? (
-              <Button
-                fullWidth
-                className={ACTION_BUTTON}
-                onClick={() => onQuickAction({ action: 'kick', target })}
-              >
-                <LogoutIcon className="size-4 shrink-0" />
-                Кикнуть
-              </Button>
-            ) : null}
-            {canChat ? (
-              <Button fullWidth className={ACTION_BUTTON} onClick={() => onMessage(player)}>
-                <ChatIcon className="size-4 shrink-0" />
-                Сообщение
-              </Button>
-            ) : null}
-            {abilities.ban ? (
-              <Button
-                variant="destructive"
-                fullWidth
-                className={ACTION_BUTTON}
-                onClick={() => onQuickAction({ action: 'ban', target })}
-              >
-                <BanIcon className="size-4 shrink-0" />
-                Забанить
-              </Button>
-            ) : null}
-            {canBanNick ? (
-              <Button
-                variant="destructive"
-                fullWidth
-                className={ACTION_BUTTON}
-                onClick={() => onQuickAction({ action: 'ban', target, banSubject: 'nick' })}
-              >
-                <BanIcon className="size-4 shrink-0" />
-                Забанить по нику
-              </Button>
-            ) : null}
-            {canMovePlayer ? (
-              <Button
-                fullWidth
-                className={ACTION_BUTTON}
-                onClick={() =>
-                  onSquadAction({
-                    kind: 'team-change',
-                    serverId,
-                    player: { eosId: player.eos_id, name: player.name, teamId },
-                  })
-                }
-              >
-                <UsersIcon className="size-4 shrink-0" />
-                Перекинуть в другую команду
-              </Button>
-            ) : null}
-            {canMovePlayer && squadId !== null ? (
-              <Button
-                fullWidth
-                className={ACTION_BUTTON}
-                onClick={() =>
-                  onSquadAction({
-                    kind: 'remove-from-squad',
-                    serverId,
-                    player: { eosId: player.eos_id, name: player.name, teamId, squadId },
-                  })
-                }
-              >
-                <LogoutIcon className="size-4 shrink-0" />
-                Убрать из отряда
-              </Button>
-            ) : null}
-            {showUnban ? (
-              <Button variant="success" fullWidth className={ACTION_BUTTON} onClick={unban.begin}>
-                <LogoutIcon className="size-4 shrink-0 rotate-180" />
-                Разбанить
-              </Button>
-            ) : null}
-          </div>
-        ) : (
-          <InlineBanner
-            tone="warn"
-            title={target ? 'Нет доступных действий' : 'Действия недоступны'}
-            description={
-              target
-                ? 'У вашей роли нет прав на действия с игроками.'
-                : 'Игрок ещё не сопоставлен с профилем панели.'
-            }
-          />
-        )}
+        <PlayerActions
+          player={player}
+          serverId={serverId}
+          abilities={abilities}
+          canChat={canChat}
+          canBanNick={canBanNick}
+          canSquadActions={canSquadActions}
+          showUnban={showUnban}
+          onSquadAction={onSquadAction}
+          onQuickAction={onQuickAction}
+          onMessage={onMessage}
+          onUnban={unban.begin}
+        />
 
         <BanNotices
           checkFailed={activeBanRead.error !== null}
