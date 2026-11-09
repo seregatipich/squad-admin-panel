@@ -49,12 +49,24 @@ export function plainTemporaryRoot(prefix: string): string {
   return root;
 }
 
-export function copyScript(relativePath: string): { root: string; script: string } {
+/**
+ * Copies the script at RELATIVE_PATH into a fresh temporary root at the same relative path, with
+ * the scripts named in SIBLINGS from its directory (the ones it runs by path).
+ */
+export function copyScript(
+  relativePath: string,
+  siblings: string[] = [],
+): { root: string; script: string } {
   const root = temporaryRoot('squad-operations');
   const script = path.join(root, relativePath);
   mkdirSync(path.dirname(script), { recursive: true });
-  copyFileSync(path.join(REPOSITORY_ROOT, relativePath), script);
-  chmodSync(script, 0o755);
+  for (const file of [
+    relativePath,
+    ...siblings.map((name) => path.join(path.dirname(relativePath), name)),
+  ]) {
+    copyFileSync(path.join(REPOSITORY_ROOT, file), path.join(root, file));
+    chmodSync(path.join(root, file), 0o755);
+  }
   return { root, script };
 }
 
