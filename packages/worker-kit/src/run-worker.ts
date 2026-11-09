@@ -327,11 +327,8 @@ export function runWorker<
  *
  * @param spec - The worker definition.
  * @param runtime - Overrides for the process-level collaborators.
- * @throws Whatever `spec.setup`, a diag emit or a startup pass with
- *   `firstRunFailure: 'fatal'` throws; an `Error` when `DATABASE_URL` or `REDIS_URL` is set both
- *   directly and as `<NAME>_FILE`, or that file is unreadable (see {@link readSecretEnv}); and an
- *   `Error` after `runtime.exit` has been asked to end the process over a missing environment
- *   variable.
+ * @throws Whatever `spec.setup`, a diag emit or a startup pass with `firstRunFailure: 'fatal'`
+ *   throws, what {@link readSecretEnv} throws, and an `Error` after `runtime.exit` (missing URL).
  */
 export async function startWorker<
   const P extends PostgresSpec | undefined = undefined,
