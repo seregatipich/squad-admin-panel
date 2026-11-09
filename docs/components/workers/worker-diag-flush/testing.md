@@ -1,7 +1,7 @@
 # worker-diag-flush — Testing
 
 ```bash
-pnpm --filter @squad/workers exec vitest run --project diag-flush
+pnpm --filter @squad/workers exec vitest run --project 'diag-flush*'
 ```
 
 Tests live in `apps/workers/test/diag-flush/`; tiers and local setup: [testing.md](../../../development/testing.md), [local-test-setup.md](../../../development/local-test-setup.md).

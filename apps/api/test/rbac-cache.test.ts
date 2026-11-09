@@ -1,5 +1,5 @@
 import type { DatabaseClient } from '@squad/db';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   invalidateAllPermissionCaches,
   invalidatePermissionCache,
@@ -11,6 +11,11 @@ import {
 // A player with no role: loadUserPermissions caches the empty context without
 // any further query, so the cache's own bookkeeping is all that is exercised.
 const roleless = { execute: vi.fn().mockResolvedValue([]) } as unknown as DatabaseClient;
+
+// The cache is module state: a file that ran earlier in a shared worker may have left entries.
+beforeEach(() => {
+  invalidateAllPermissionCaches();
+});
 
 afterEach(() => {
   invalidateAllPermissionCaches();

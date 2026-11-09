@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import Redis from 'ioredis';
-import { afterEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfRedis } from '../../../../packages/db/test/helpers/describe-if.js';
 
 const TEST_REDIS_DB = process.env.TEST_REDIS_DB ?? '14';
@@ -110,7 +110,7 @@ export function workerContract(opts: ContractOpts) {
     throw new Error(`heartbeat key ${expectedHeartbeatKey} never appeared\n${stderr}`);
   };
 
-  afterEach(async () => {
+  const stopWorker = async (): Promise<void> => {
     const c = child;
     if (c && isRunning(c)) {
       const exited = waitForExit(c, SHUTDOWN_TIMEOUT_MS);
@@ -125,23 +125,28 @@ export function workerContract(opts: ContractOpts) {
     if (redis) await redis.quit();
     child = null;
     redis = null;
-  });
+  };
 
   // Gated like every Redis suite (#120): skipped locally without REDIS_URL, refused under CI.
   describeIfRedis(`${opts.name} worker contract`, () => {
-    it('publishes heartbeat within 30s of start', async () => {
+    // One boot serves both tests: starting a worker costs 2 to 2.5 CPU-seconds of module loading.
+    let heartbeatTtl: number;
+
+    beforeAll(async () => {
       redis = createRedis(REDIS_URL);
       await redis.del(expectedHeartbeatKey);
-      const spawned = spawnWorker();
-      const ttl = await waitForHeartbeat(spawned);
-      expect(ttl).toBeLessThanOrEqual(30);
+      heartbeatTtl = await waitForHeartbeat(spawnWorker());
     }, 35_000);
 
+    afterAll(stopWorker);
+
+    it('publishes heartbeat within 30s of start', () => {
+      expect(heartbeatTtl).toBeLessThanOrEqual(30);
+    });
+
     it('exits 0 on repeated SIGTERM after publishing readiness', async () => {
-      redis = createRedis(REDIS_URL);
-      await redis.del(expectedHeartbeatKey);
-      const spawned = spawnWorker();
-      await waitForHeartbeat(spawned);
+      const spawned = child;
+      if (!spawned) throw new Error(`worker ${opts.name} was not started`);
 
       const exited = waitForExit(spawned, SHUTDOWN_TIMEOUT_MS);
       spawned.kill('SIGTERM');

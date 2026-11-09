@@ -1,7 +1,7 @@
 # worker-scheduler - Testing
 
 ```bash
-REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/workers exec vitest run --project scheduler
+REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/workers exec vitest run --project 'scheduler*'
 ```
 
 - The tick unit tests (`test/scheduler/scheduled-task-tick.test.ts`, `season-finalize-tick.test.ts`, `stale-list-fetch-tick.test.ts`) use no external services.

@@ -5,7 +5,7 @@ General tiers: [../../../development/testing.md](../../../development/testing.md
 ```bash
 eval "$(bash scripts/new-test-db.sh ban-sync)"
 pnpm --filter @squad/workers build        # contract + shutdown tests spawn dist/ban-sync/index.js
-pnpm --filter @squad/workers exec vitest run --project ban-sync
+pnpm --filter @squad/workers exec vitest run --project 'ban-sync*'
 pnpm --filter @squad/workers exec vitest run test/ban-sync/merge.test.ts   # one file
 ```
 

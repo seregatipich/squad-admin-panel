@@ -3,7 +3,7 @@
 General tiers and DB setup: [../../../development/testing.md](../../../development/testing.md).
 
 ```bash
-pnpm --filter @squad/workers exec vitest run --project log-ingest
+pnpm --filter @squad/workers exec vitest run --project 'log-ingest*'
 pnpm --filter @squad/workers exec vitest run test/log-ingest/<file>.test.ts
 ```
 
