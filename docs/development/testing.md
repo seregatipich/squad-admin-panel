@@ -92,7 +92,7 @@ Database-heavy package suites (`@squad/db` and the workers `automation`, `event-
 
 - Each config reads `VITEST_MAX_FORKS` into top-level `maxWorkers` (the API config caps it at 8); `VITEST_POOL_ID` is the slot `1..maxWorkers`, and per-slot databases are keyed on it.
 - `clearMocks: false` is set explicitly (Vitest 5 defaults it to `true`) because the suites record calls outside test bodies; `@squad/workers` sets it in every worker project of its `vitest.config.ts`. Packages without a `vitest.config.ts` (`@squad/chat-ingest`, `@squad/diag`, `@squad/steam-api`, `panel-bridge`) run on Vitest's defaults, `clearMocks: true` included.
-- `@squad/shared-config` alone pins `vitest` and `@vitest/coverage-v8` to `4.1.11` (with its own `@fast-check/vitest`) because `@stryker-mutator/vitest-runner` 9.6.1 and 10.0.0 kill no mutants on Vitest 5. It is the only package with mutation tests (`pnpm turbo run test:mutation --filter=@squad/shared-config`, score about 75.8, break threshold 70). When a Stryker release supports Vitest 5: bump the Stryker packages, restore `^5.0.3` for both Vitest packages, drop the package's own `@fast-check/vitest`, `pnpm install`, and confirm the score (0 with "Ran 0.00 tests per mutant" means the runner still matches nothing).
+- `@squad/shared-config` is the only package with mutation tests (`pnpm turbo run test:mutation --filter=@squad/shared-config`, score about 72, break threshold 70). `vitest.stryker.config.ts` excludes the tests that cannot run in Stryker's sandbox copy of the package (`test/bridge-go-parity.test.ts` reads `apps/bridge`).
 
 ### Harness lifetime
 
@@ -166,7 +166,7 @@ The result is `{ taskId, base, head, passed, durationMs, gates: [{ id, name, sta
 | 7 typecheck and Biome | `turbo run typecheck` of the touched packages, `typecheck:scripts`, `biome check` of the changed files, or `go vet`/`go test -race` of a changed bridge fails |
 | 8 quality ratchet | `scripts/quality/ratchet.ts --changed <base>` reports a regression (not applicable when no measured source or `package.json` changed) |
 | 9 diff coverage | a changed line, function or branch under `<package>/src/` is not covered by `vitest related` (coverage-final.json against `git diff -U0`), or a changed bridge `.go` line by `go test -coverprofile` |
-| 10 mutation | Stryker, scoped to the changed line ranges, leaves a `Survived` or `NoCoverage` mutant; only `packages/shared-config` (#159: Stryker kills nothing on Vitest 5), otherwise not applicable |
+| 10 mutation | Stryker, scoped to the changed line ranges, leaves a `Survived` or `NoCoverage` mutant; only `packages/shared-config`, the one package with mutation tests, otherwise not applicable |
 | 11 secrets | gitleaks with `.github/gitleaks.toml` finds a secret in `base..head` |
 
 Gate 12 (green `ci` on the promoted sha) is the orchestrator's. Every child process runs without the inherited `GIT_*` variables and `NODE_TEST_CONTEXT`. The fixture tests are `scripts/remediation-verify-task.test.ts`: one violating and one clean fixture repository per gate, with Stryker and the typecheck commands stubbed.

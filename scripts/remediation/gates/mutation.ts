@@ -1,10 +1,8 @@
 /**
  * Gate 10 (plan.md 3.5): no mutant survives on a changed line.
  *
- * Stryker runs only where it works today: `packages/shared-config`, pinned to Vitest 4 because
- * Stryker's Vitest runner kills no mutants on Vitest 5 (#159,
- * https://github.com/stryker-mutator/stryker-js/issues/6210). Every other package is on Vitest 5,
- * so for them the gate is `not_applicable` and gates 3, 4 and 9 carry the test-strength check.
+ * Stryker runs only in `packages/shared-config`, the one package with mutation tests. For every
+ * other package the gate is `not_applicable` and gates 3, 4 and 9 carry the test-strength check.
  * The run is scoped to the changed line ranges (`--mutate src/x.ts:12-20`); a `Survived` or
  * `NoCoverage` mutant in the JSON report fails the gate (a written justification is the
  * reviewer's call, not this script's).
