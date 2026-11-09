@@ -1,4 +1,4 @@
-import { auditLog, servers } from '@squad/db/schema';
+import { auditLog, players, servers } from '@squad/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
@@ -95,6 +95,75 @@ describeIfDb('audit rows carry the RCON request id (#185)', () => {
     expect(audit?.context).toMatchObject({
       rcon_request_ids: [worker.requests[0]?.request_id],
     });
+  });
+
+  it('stores the request id of a moderation action in the audit context (#185)', async () => {
+    worker = await startFakeRconWorker(h.redis, serverId, () => ({
+      kind: 'ok',
+      response: 'Kicked',
+    }));
+    const [target] = await h.db
+      .insert(players)
+      .values({
+        steamId64: testSteamId(189401),
+        canonicalName: 'AuditLinkTarget',
+        canonicalNameNormalized: 'auditlinktarget',
+        eosId: 'eos-audit-link-target',
+      })
+      .returning({ id: players.id });
+    if (!target) throw new Error('target seed failed');
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/players/${target.id}/moderation-actions`,
+      headers: { cookie: await loginAsOwner(h) },
+      payload: { server_id: serverId, action_type: 'kick', reason: 'audit link' },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const [audit] = await waitForAuditRows(
+      h.db,
+      and(eq(auditLog.actionType, 'moderation.action'), eq(auditLog.targetId, target.id)),
+    );
+    expect(audit?.context).toMatchObject({ rcon_request_ids: [worker.requests[0]?.request_id] });
+  });
+
+  it('stores the request ids of a bulk action in the summary audit row (#185)', async () => {
+    worker = await startFakeRconWorker(h.redis, serverId, () => ({
+      kind: 'ok',
+      response: 'Banned',
+    }));
+    const [target] = await h.db
+      .insert(players)
+      .values({
+        steamId64: testSteamId(189402),
+        canonicalName: 'AuditLinkBulkTarget',
+        canonicalNameNormalized: 'auditlinkbulktarget',
+        eosId: 'eos-audit-link-bulk-target',
+      })
+      .returning({ id: players.id });
+    if (!target) throw new Error('target seed failed');
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: '/api/v1/moderation-actions/bulk',
+      headers: { cookie: await loginAsOwner(h) },
+      payload: {
+        server_id: serverId,
+        action_type: 'ban',
+        player_ids: [target.id],
+        reason: 'audit link',
+        ban_length: '1d',
+        confirm_bulk: true,
+      },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const [audit] = await waitForAuditRows(
+      h.db,
+      and(eq(auditLog.actionType, 'moderation.bulk_action'), eq(auditLog.targetId, serverId)),
+    );
+    expect(audit?.context).toMatchObject({ rcon_request_ids: [worker.requests[0]?.request_id] });
   });
 
   it('adds nothing when no command was enqueued', async () => {
