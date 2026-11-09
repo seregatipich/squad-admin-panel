@@ -29,7 +29,7 @@ docker compose --env-file .env.stand --env-file .release.env -f infrastructure/d
 
 1. **Resolve the commit.** A push deploys its SHA; a dispatch's `sha` must be a full 40-hex SHA contained in `dev`.
 2. **Build.** `TAG=<sha> docker buildx bake --file infrastructure/docker/docker-bake.hcl --load release` builds `api`, `web`, `workers` and `caddy` on the bounded `stand-build` BuildKit builder (the step before it runs [`ensure-builder.sh`](../../infrastructure/operations/ensure-builder.sh), which creates it on first use with 4 cores, 5 GB and 3 parallel steps, so a deploy cannot starve the host), so its layer cache stays warm between deploys (the first deploy on this model, api and web cold: 3 min 08 s end to end; the first one on a new `stand-build` builder is cold again).
-3. **Release.** [`infrastructure/operations/deploy-release.sh`](../../infrastructure/operations/deploy-release.sh) re-tags each image by content as `squad-panel/<image>:img-<first 20 hex of the image id>` — an unchanged image keeps its reference, so its containers are not recreated — rsyncs the checkout into `~/apps/squad-admin-panel` (keeping `.env*`, `.release*`, `data`, `.git`, `node_modules`, `.next` and `dist`) and execs that commit's `infrastructure/operations/deploy-stand.sh`.
+3. **Release.** [`infrastructure/operations/deploy-release.sh`](../../infrastructure/operations/deploy-release.sh) re-tags each image by content as `squad-panel/<image>:img-<first 20 hex of the image id>` — an unchanged image keeps its reference, so its containers are not recreated — rsyncs the checkout into `~/apps/squad-admin-panel` (keeping `.env*`, `.release*`, `data`, `node_modules`, `.next` and `dist`; it refuses an app directory that holds a `.git`, since that directory is a deploy target, not a checkout) and execs that commit's `infrastructure/operations/deploy-stand.sh`.
 4. **Deploy.** [`infrastructure/operations/deploy-stand.sh`](../../infrastructure/operations/deploy-stand.sh) compares the release with `.release.env` and touches only what differs:
 
    | Differs from the running release | What the deploy does |
@@ -107,6 +107,7 @@ The `ci` role creates the `gha-ci` system user (home `/var/lib/gha-ci`) and adds
 
 - the `restrict,command="$HOME/bin/panel-deploy" …` line in the stand owner's `~/.ssh/authorized_keys`;
 - `~/bin/panel-deploy` and the fetch checkout `~/apps/squad-admin-panel-src`;
+- a `.git` in `~/apps/squad-admin-panel` left by a first deploy with `git clone`: `mkdir -p ~/backups && mv ~/apps/squad-admin-panel/.git ~/backups/` (the deploy refuses the directory while it is there);
 - the read-only repository deploy key (`~/.ssh/panel_repo_deploy*` on the host and its entry under the repository's Settings → Deploy keys);
 - the `STAND_SSH_TARGET` variable and the `STAND_SSH_KEY` / `STAND_SSH_KNOWN_HOSTS` secrets of the `stand` environment;
 - optionally the `squad-panel-*` packages in GHCR and the `ghcr.io/seregatipich/squad-panel-*` images on the host (`docker image ls 'ghcr.io/seregatipich/*'`).
