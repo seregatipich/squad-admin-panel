@@ -91,6 +91,19 @@ describe('requiredEnv', () => {
     expect(requiredEnv('REDIS_URL', undefined, { REDIS_URL: 'redis://x' })).toBe('redis://x');
   });
 
+  it('reads the value from the file named by <name>_FILE', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'worker-kit-required-env-'));
+    try {
+      const file = path.join(dir, 'redis_url');
+      writeFileSync(file, 'redis://from-file\n');
+      expect(requiredEnv('REDIS_URL', undefined, { REDIS_URL_FILE: file })).toBe(
+        'redis://from-file',
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('reports a missing value through the logger and exits with code 1', () => {
     const exit = vi.spyOn(process, 'exit').mockImplementation(() => {
       throw new Error('exit');

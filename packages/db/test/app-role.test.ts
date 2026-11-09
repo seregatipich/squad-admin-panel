@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { appRoleFromEnv, provisionAppRole } from '../src/app-role.js';
@@ -39,6 +42,20 @@ describe('appRoleFromEnv', () => {
       role: 'panel_app',
       password: PASSWORD,
     });
+  });
+
+  it('reads the password from the file named by PANEL_DB_PASSWORD_FILE', () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'app-role-secret-'));
+    try {
+      const file = path.join(directory, 'panel_db_password');
+      writeFileSync(file, `${PASSWORD}\n`);
+      expect(appRoleFromEnv({ PANEL_DB_USER: 'panel_app', PANEL_DB_PASSWORD_FILE: file })).toEqual({
+        role: 'panel_app',
+        password: PASSWORD,
+      });
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it('refuses a role without a password and a password without a role', () => {

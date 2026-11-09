@@ -6,6 +6,7 @@ import {
   decryptString,
   deserializeBlob,
   loadEncryptionKey,
+  readSecretEnv,
   resolveBridgeSocket,
   tickStaleAfterMs,
 } from '@squad/shared-config';
@@ -78,8 +79,9 @@ function setup({
   // Without the key the worker still tails every panel-hosted container; the
   // external rows are skipped with one warning instead of a crash loop.
   let encryptionKey: Buffer | null = null;
-  if (process.env.APP_ENCRYPTION_KEY) {
-    encryptionKey = loadEncryptionKey(process.env.APP_ENCRYPTION_KEY);
+  const encryptionKeyRaw = readSecretEnv('APP_ENCRYPTION_KEY');
+  if (encryptionKeyRaw) {
+    encryptionKey = loadEncryptionKey(encryptionKeyRaw);
   } else {
     log.warn('APP_ENCRYPTION_KEY is not set — SSH log sources of external servers are disabled');
   }
