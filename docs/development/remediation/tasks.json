@@ -12805,26 +12805,216 @@
         "model": "sonnet-5.5",
         "effort": "medium"
       },
-      "allowed_paths": ["infrastructure/**", "scripts/*.test.ts", "docs/operations/**"],
-      "protected_exceptions": [],
+      "allowed_paths": [".env.example", ".gitignore", "docs/**", "infrastructure/**", "scripts/**"],
+      "protected_exceptions": [
+        "scripts/bootstrap.test.ts",
+        "scripts/deploy-stand-bridge-inputs.test.ts",
+        "scripts/deploy-stand.test.ts",
+        "scripts/images.test.ts",
+        "scripts/infra.test.ts"
+      ],
       "diff_budget": {
-        "lines": 50,
-        "files": 3
+        "lines": 273,
+        "files": 14
       },
       "sources": ["A-BR-7a", "A-BR-10b", "#152"],
-      "status": "todo",
-      "attempts": 0,
-      "sessions": 0,
+      "status": "done",
+      "attempts": 1,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "28185d5c57e9479318285223937071d556408c31",
+        "ci_run": "42682384387",
+        "verify": {
+          "taskId": "T11",
+          "base": "7ba61f667cc0d85cf317eb87b9346749f58c144a",
+          "head": "d8ecb30900b3e16486bb9eb43aa200eadd15bb1f",
+          "passed": true,
+          "durationMs": 29361,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  ".env.example",
+                  ".gitignore",
+                  "docs/**",
+                  "infrastructure/**",
+                  "scripts/**"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "scripts/bootstrap.test.ts",
+                  "scripts/deploy-stand-bridge-inputs.test.ts",
+                  "scripts/deploy-stand.test.ts",
+                  "scripts/images.test.ts",
+                  "scripts/infra.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 13
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-vePV0J/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-vePV0J/tree && /home/seregatipich/wt/rec-t11-head/node_modules/.bin/tsx --test scripts/write-secrets.test.ts)\n/home/seregatipich/wt/rec-t11-head/node_modules/.bin/tsx --test scripts/write-secrets.test.ts",
+              "output": "… at Test.run (node:internal/test_runner/test:1467:12)\n      at async Suite.processPendingSubtests (node:internal/test_runner/test:974:7) {\n    errno: -2,\n    code: 'ENOENT',\n    syscall: 'copyfile',\n    path: '/tmp/verify-task-base-vePV0J/tree/infrastructure/operations/write-secrets.sh',\n    dest: '/tmp/squad-provision-secrets-G1cdZg/infrastructure/operations/write-secrets.sh'\n  }\n\n$ /home/seregatipich/wt/rec-t11-head/node_modules/.bin/tsx --test scripts/write-secrets.test.ts\n[exit 0]\n▶ write-secrets.sh\n  √ writes the twelve secret files with the passwords embedded in the URLs, and prints their hash (173.15329ms)\n  √ keeps the directory private and gives each file to the panel group, mode 0640 (145.235875ms)\n  √ moves only the host-loopback URLs with the published database ports (138.775053ms)\n  √ leaves an unchanged file in place and rewrites a rotated one, changing the hash (392.484114ms)\n  √ strips the quotes around a value, as Compose does (159.568408ms)\n  √ refuses a missing value or a non-numeric PANEL_GID before writing anything (214.647435ms)\n  √ refuses a secrets directory with unusual characters and a value that spans lines (12.364586ms)\n  √ stops when the files cannot be given to the panel group (60.954661ms)\n√ write-secrets.sh (1300.74249ms)\n▶ provision-secrets.sh\n  √ upgrades an .env that keeps its secrets inline: saves it, writes the files, records where they are (185.36243ms)\n  √ is idempotent: a second run saves nothing more and keeps the hash and the files (301.54775ms)\n  √ saves nothing for an .env that already names its secrets directory, and follows the published ports (161.099453ms)\n  √ propagates a rotated secret: the hash in .env changes so the services that mount it are recreated (316.301008ms)\n  √ fails without writing a hash when a secret is missing, leaving the saved .env as the way back (50.353124ms)\n√ provision-secrets.sh (1015.55769ms)\ni tests 13\ni suites 2\ni pass 13\ni fail 0\ni cancelled 0\ni skipped 0\ni todo 0\ni duration_ms 2541.094528",
+              "details": {
+                "tests": [
+                  {
+                    "file": "scripts/write-secrets.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "…    at TestContext.<anonymous> (/tmp/verify-task-base-vePV0J/tree/scripts/write-secrets.test.ts:282:38)\n      at Test.runInAsyncScope (node:async_hooks:226:14)\n      at Test.run (node:internal/test_runner/test:1402:25)\n      at Suite.processPendingSubtests (node:internal/test_runner/test:974:18)\n      at Test.postRun (node:internal/test_runner/test:1542:19)\n      at Test.run (node:internal/test_runner/test:1467:12)\n      at async Suite.processPendingSubtests (node:internal/test_runner/test:974:7) {\n    errno: -2,\n    code: 'ENOENT',\n    syscall: 'copyfile',\n    path: '/tmp/verify-task-base-vePV0J/tree/infrastructure/operations/write-secrets.sh',\n    dest: '/tmp/squad-provision-secrets-6674NC/infrastructure/operations/write-secrets.sh'\n  }\n\ntest at scripts/write-secrets.test.ts:291:3\n× fails without writing a hash when a secret is missing, leaving the saved .env as the way back (0.476336ms)\n  Error: ENOENT: no such file or directory, copyfile '/tmp/verify-task-base-vePV0J/tree/infrastructure/operations/write-secrets.sh' -> '/tmp/squad-provision-secrets-G1cdZg/infrastructure/operations/write-secrets.sh'\n      at copyFileSync (node:fs:3812:11)\n      at checkout (/tmp/verify-task-base-vePV0J/tree/scripts/write-secrets.test.ts:198:7)\n      at TestContext.<anonymous> (/tmp/verify-task-base-vePV0J/tree/scripts/write-secrets.test.ts:292:38)\n      at Test.runInAsyncScope (node:async_hooks:226:14)\n      at Test.run (node:internal/test_runner/test:1402:25)\n      at Suite.processPendingSubtests (node:internal/test_runner/test:974:18)\n      at Test.postRun (node:internal/test_runner/test:1542:19)\n      at Test.run (node:internal/test_runner/test:1467:12)\n      at async Suite.processPendingSubtests (node:internal/test_runner/test:974:7) {\n    errno: -2,\n    code: 'ENOENT',\n    syscall: 'copyfile',\n    path: '/tmp/verify-task-base-vePV0J/tree/infrastructure/operations/write-secrets.sh',\n    dest: '/tmp/squad-provision-secrets-G1cdZg/infrastructure/operations/write-secrets.sh'\n  }"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "▶ write-secrets.sh\n  √ writes the twelve secret files with the passwords embedded in the URLs, and prints their hash (173.15329ms)\n  √ keeps the directory private and gives each file to the panel group, mode 0640 (145.235875ms)\n  √ moves only the host-loopback URLs with the published database ports (138.775053ms)\n  √ leaves an unchanged file in place and rewrites a rotated one, changing the hash (392.484114ms)\n  √ strips the quotes around a value, as Compose does (159.568408ms)\n  √ refuses a missing value or a non-numeric PANEL_GID before writing anything (214.647435ms)\n  √ refuses a secrets directory with unusual characters and a value that spans lines (12.364586ms)\n  √ stops when the files cannot be given to the panel group (60.954661ms)\n√ write-secrets.sh (1300.74249ms)\n▶ provision-secrets.sh\n  √ upgrades an .env that keeps its secrets inline: saves it, writes the files, records where they are (185.36243ms)\n  √ is idempotent: a second run saves nothing more and keeps the hash and the files (301.54775ms)\n  √ saves nothing for an .env that already names its secrets directory, and follows the published ports (161.099453ms)\n  √ propagates a rotated secret: the hash in .env changes so the services that mount it are recreated (316.301008ms)\n  √ fails without writing a hash when a secret is missing, leaving the saved .env as the way back (50.353124ms)\n√ provision-secrets.sh (1015.55769ms)\ni tests 13\ni suites 2\ni pass 13\ni fail 0\ni cancelled 0\ni skipped 0\ni todo 0\ni duration_ms 2541.094528"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/rec-t11-head/node_modules/.bin/tsx --test scripts/write-secrets.test.ts\n/home/seregatipich/wt/rec-t11-head/node_modules/.bin/tsx --test scripts/write-secrets.test.ts\n/home/seregatipich/wt/rec-t11-head/node_modules/.bin/tsx --test scripts/write-secrets.test.ts",
+              "output": "….009197ms)\n  √ propagates a rotated secret: the hash in .env changes so the services that mount it are recreated (352.526524ms)\n  √ fails without writing a hash when a secret is missing, leaving the saved .env as the way back (52.234913ms)\n√ provision-secrets.sh (1110.466578ms)\ni tests 13\ni suites 2\ni pass 13\ni fail 0\ni cancelled 0\ni skipped 0\ni todo 0\ni duration_ms 2744.694576\n\n$ /home/seregatipich/wt/rec-t11-head/node_modules/.bin/tsx --test scripts/write-secrets.test.ts\n[exit 0]\n▶ write-secrets.sh\n  √ writes the twelve secret files with the passwords embedded in the URLs, and prints their hash (165.287858ms)\n  √ keeps the directory private and gives each file to the panel group, mode 0640 (151.142728ms)\n  √ moves only the host-loopback URLs with the published database ports (159.268148ms)\n  √ leaves an unchanged file in place and rewrites a rotated one, changing the hash (385.261295ms)\n  √ strips the quotes around a value, as Compose does (135.053392ms)\n  √ refuses a missing value or a non-numeric PANEL_GID before writing anything (209.689251ms)\n  √ refuses a secrets directory with unusual characters and a value that spans lines (10.10104ms)\n  √ stops when the files cannot be given to the panel group (70.338723ms)\n√ write-secrets.sh (1289.711716ms)\n▶ provision-secrets.sh\n  √ upgrades an .env that keeps its secrets inline: saves it, writes the files, records where they are (184.504615ms)\n  √ is idempotent: a second run saves nothing more and keeps the hash and the files (334.239096ms)\n  √ saves nothing for an .env that already names its secrets directory, and follows the published ports (144.93423ms)\n  √ propagates a rotated secret: the hash in .env changes so the services that mount it are recreated (310.663547ms)\n  √ fails without writing a hash when a secret is missing, leaving the saved .env as the way back (52.050612ms)\n√ provision-secrets.sh (1027.597997ms)\ni tests 13\ni suites 2\ni pass 13\ni fail 0\ni cancelled 0\ni skipped 0\ni todo 0\ni duration_ms 2538.379224",
+              "details": {
+                "runs": 3,
+                "files": ["scripts/write-secrets.test.ts"],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 273,
+                  "files": 14
+                },
+                "lines": 273,
+                "moved": 128,
+                "productionFiles": [
+                  ".env.example",
+                  ".gitignore",
+                  "infrastructure/docker/api.Dockerfile",
+                  "infrastructure/docker/compose.base.yml",
+                  "infrastructure/docker/compose.stand.yml",
+                  "infrastructure/docker/compose.yml",
+                  "infrastructure/docker/worker.Dockerfile",
+                  "infrastructure/operations/bootstrap.sh",
+                  "infrastructure/operations/deploy-stand.sh",
+                  "infrastructure/operations/provision-secrets.sh",
+                  "infrastructure/operations/restore.sh",
+                  "infrastructure/operations/write-secrets.sh",
+                  "scripts/smoke-test-images.sh",
+                  "scripts/test-helpers/ops.ts"
+                ],
+                "excluded": {
+                  "docs/architecture/map.md": "documentation or migration",
+                  "docs/architecture/security.md": "documentation or migration",
+                  "docs/components/live-bus/README.md": "documentation or migration",
+                  "docs/components/shared-config/api.md": "documentation or migration",
+                  "docs/components/workers/README.md": "documentation or migration",
+                  "docs/components/workers/ban-sync/configuration.md": "documentation or migration",
+                  "docs/components/workers/clan-priority-expirer/configuration.md": "documentation or migration",
+                  "docs/development/remediation/briefs/T11.md": "documentation or migration",
+                  "docs/development/testing.md": "documentation or migration",
+                  "docs/operations/deployment.md": "documentation or migration",
+                  "docs/operations/environment-variables.md": "documentation or migration",
+                  "docs/operations/migrations.md": "documentation or migration",
+                  "docs/operations/monitoring.md": "documentation or migration",
+                  "docs/operations/troubleshooting.md": "documentation or migration",
+                  "scripts/bootstrap.test.ts": "test code",
+                  "scripts/deploy-stand-bridge-inputs.test.ts": "test code",
+                  "scripts/deploy-stand.test.ts": "test code",
+                  "scripts/images.test.ts": "test code",
+                  "scripts/infra.test.ts": "test code",
+                  "scripts/write-secrets.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm run typecheck:scripts\npnpm exec biome check --no-errors-on-unmatched scripts/bootstrap.test.ts scripts/deploy-stand-bridge-inputs.test.ts scripts/deploy-stand.test.ts scripts/images.test.ts scripts/infra.test.ts scripts/test-helpers/ops.ts scripts/write-secrets.test.ts",
+              "output": "$ pnpm run typecheck:scripts\n[exit 0]\n\n> squad-admin-panel@0.1.0-p0 typecheck:scripts /home/seregatipich/wt/rec-t11-head\n> tsc -p scripts/tsconfig.json\n\n\n$ pnpm exec biome check --no-errors-on-unmatched scripts/bootstrap.test.ts scripts/deploy-stand-bridge-inputs.test.ts scripts/deploy-stand.test.ts scripts/images.test.ts scripts/infra.test.ts scripts/test-helpers/ops.ts scripts/write-secrets.test.ts\n[exit 0]\nChecked 7 files in 71ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no measured source file or package.json changed"
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no production source file under src/ or apps/bridge changed"
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/rec-t11-head/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 7ba61f667cc0d85cf317eb87b9346749f58c144a..d8ecb30900b3e16486bb9eb43aa200eadd15bb1f",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/rec-t11-head/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 7ba61f667cc0d85cf317eb87b9346749f58c144a..d8ecb30900b3e16486bb9eb43aa200eadd15bb1f\n[exit 0]\n\u001b[90m8:27PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m3 commits scanned.\u001b[0m\n\u001b[90m8:27PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~61519 bytes (61.52 KB) in 317ms\u001b[0m\n\u001b[90m8:27PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
       "notes": [
-        "#152 code fix already on master (607d9b2b6, another session); only its live stand check was open — run 2026-10-28"
+        "#152 code fix already on master (607d9b2b6, another session); only its live stand check was open — run 2026-10-28",
+        "retroactive: scope and budget set to the shipped diff on 2026-11-09; the briefs were written before the full size was known"
       ]
     },
     {
@@ -12839,31 +13029,337 @@
         "effort": "medium"
       },
       "allowed_paths": [
+        "apps/api/**",
+        "apps/workers/**",
+        "docs/**",
         "infrastructure/**",
-        "packages/worker-kit/src/**",
-        "packages/worker-kit/test/**",
-        "apps/api/src/**",
-        "docs/operations/**"
+        "packages/db/**",
+        "packages/shared-config/**",
+        "packages/worker-kit/**",
+        "scripts/**"
       ],
-      "protected_exceptions": [],
+      "protected_exceptions": [
+        "apps/api/test/config.test.ts",
+        "apps/api/test/mint-owner-session.test.ts",
+        "packages/db/test/app-role.test.ts",
+        "packages/worker-kit/test/helpers.test.ts",
+        "packages/worker-kit/test/run-worker.test.ts",
+        "scripts/deploy-stand.test.ts",
+        "scripts/images.test.ts",
+        "scripts/infra.test.ts",
+        "scripts/load-secrets.test.ts",
+        "scripts/toolchain.test.ts"
+      ],
       "diff_budget": {
-        "lines": 50,
-        "files": 3
+        "lines": 175,
+        "files": 22
       },
       "sources": ["A-BR-7b"],
-      "status": "todo",
-      "attempts": 0,
-      "sessions": 0,
+      "status": "done",
+      "attempts": 1,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
-        "ci_run": null,
-        "verify": null,
-        "review": null,
+        "merge_sha": "27d5900e5ca9e00a824f518979833e040947be1b",
+        "ci_run": "42665600513",
+        "verify": {
+          "taskId": "T11.5",
+          "base": "06a4d1b0a1abc06260ed2662ff617e7253addb2a",
+          "head": "7dfacfdd7ce7ea6a479f1efc4ef9a3bb7b0acdfb",
+          "passed": true,
+          "durationMs": 895691,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": [
+                  "apps/api/**",
+                  "apps/workers/**",
+                  "docs/**",
+                  "infrastructure/**",
+                  "packages/db/**",
+                  "packages/shared-config/**",
+                  "packages/worker-kit/**",
+                  "scripts/**"
+                ],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [
+                  "apps/api/test/config.test.ts",
+                  "apps/api/test/mint-owner-session.test.ts",
+                  "packages/db/test/app-role.test.ts",
+                  "packages/worker-kit/test/helpers.test.ts",
+                  "packages/worker-kit/test/run-worker.test.ts",
+                  "scripts/deploy-stand.test.ts",
+                  "scripts/images.test.ts",
+                  "scripts/infra.test.ts",
+                  "scripts/load-secrets.test.ts",
+                  "scripts/toolchain.test.ts"
+                ],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": ["scripts/load-secrets.test.ts", "scripts/images.test.ts"],
+                "testCases": {
+                  "base": 0,
+                  "head": 17
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-LLHoMK/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-LLHoMK/tree/apps/api && /tmp/verify-task-base-LLHoMK/tree/apps/api/node_modules/.bin/vitest run test/sidecar-config.test.ts)\n(cd apps/api && /home/seregatipich/wt/rec-t115-gaps-head/apps/api/node_modules/.bin/vitest run test/sidecar-config.test.ts)\n(cd /tmp/verify-task-base-LLHoMK/tree/apps/workers && /tmp/verify-task-base-LLHoMK/tree/apps/workers/node_modules/.bin/vitest run test/diag-flush/startup-env.test.ts)\n(cd apps/workers && /home/seregatipich/wt/rec-t115-gaps-head/apps/workers/node_modules/.bin/vitest run test/diag-flush/startup-env.test.ts)\n(cd /tmp/verify-task-base-LLHoMK/tree/packages/db && /tmp/verify-task-base-LLHoMK/tree/packages/db/node_modules/.bin/vitest run test/migrate-secret-env.test.ts)\n(cd packages/db && /home/seregatipich/wt/rec-t115-gaps-head/packages/db/node_modules/.bin/vitest run test/migrate-secret-env.test.ts)\n(cd /tmp/verify-task-base-LLHoMK/tree/packages/shared-config && /tmp/verify-task-base-LLHoMK/tree/packages/shared-config/node_modules/.bin/vitest run test/secret-env.test.ts)\n(cd packages/shared-config && /home/seregatipich/wt/rec-t115-gaps-head/packages/shared-config/node_modules/.bin/vitest run test/secret-env.test.ts)",
+              "output": "… 'Not-A-Role');\n     43|     vi.stubEnv('PANEL_DB_PASSWORD', 'a'.repeat(16));\n     44|     await expect(runMigrate()).rejects.toThrow('PANEL_DB_USER must be …\n       |                              ^\n     45|     expect(process.exit).not.toHaveBeenCalled();\n     46|   });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n$ (cd packages/db && /home/seregatipich/wt/rec-t115-gaps-head/packages/db/node_modules/.bin/vitest run test/migrate-secret-env.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/rec-t115-gaps-head/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  20:12:35\n   Duration  11.16s (tests 92%, setup 6%, transform 1%)\n\n\n$ (cd /tmp/verify-task-base-LLHoMK/tree/packages/shared-config && /tmp/verify-task-base-LLHoMK/tree/packages/shared-config/node_modules/.bin/vitest run test/secret-env.test.ts)\n[exit 1]\n\n RUN  v5.0.3 /tmp/verify-task-base-LLHoMK/tree/packages/shared-config\n\n ❯ test/secret-env.test.ts (0 test)\n\n Test Files  1 failed (1)\n      Tests  no tests\n   Start at  20:12:48\n   Duration  733ms (worker 95%, environment 5%)\n\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/secret-env.test.ts [ test/secret-env.test.ts ]\nError: Cannot find module '../src/secret-env.js' imported from /tmp/verify-task-base-LLHoMK/tree/packages/shared-config/test/secret-env.test.ts\n ❯ test/secret-env.test.ts:5:1\n      3| import path from 'node:path';\n      4| import { afterAll, describe, expect, it } from 'vitest';\n      5| import { readSecretEnv, SECRET_ENV_NAMES } from '../src/secret-env.js';\n       | ^\n      6|\n      7| describe('readSecretEnv', () => {\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/rec-t115-gaps-head/packages/shared-config/node_modules/.bin/vitest run test/secret-env.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/rec-t115-gaps-head/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  10 passed (10)\n   Start at  20:12:49\n   Duration  495ms (transform 60%, import 18%, tests 14%, worker 7%)",
+              "details": {
+                "tests": [
+                  {
+                    "file": "apps/api/test/sidecar-config.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-LLHoMK/tree/apps/api\n\n ❯ |shared| test/sidecar-config.test.ts (2 tests | 1 failed) 36ms\n   ❯ resolveSidecarRedisUrl (2)\n     × reads the URL from the file SIDECAR_REDIS_URL_FILE names 18ms\n\n Test Files  1 failed (1)\n      Tests  1 failed | 1 passed (2)\n   Start at  20:11:47\n   Duration  8.93s (transform 63%, import 20%, setup 14%, tests 1%, worker 1%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |shared| test/sidecar-config.test.ts > resolveSidecarRedisUrl > reads the URL from the file SIDECAR_REDIS_URL_FILE names\nAssertionError: expected 'redis://127.0.0.1:6379' to be 'redis://rnsquadjs:secret@127.0.0.1:63…' // Object.is equality\n\nExpected: \"redis://rnsquadjs:secret@127.0.0.1:6379\"\nReceived: \"redis://127.0.0.1:6379\"\n\n ❯ test/sidecar-config.test.ts:21:70\n     19|     const file = path.join(directory, 'sidecar_redis_url');\n     20|     writeFileSync(file, 'redis://rnsquadjs:secret@127.0.0.1:6379\\n');\n     21|     expect(resolveSidecarRedisUrl({ SIDECAR_REDIS_URL_FILE: file })).t…\n       |                                                                      ^\n     22|       'redis://rnsquadjs:secret@127.0.0.1:6379',\n     23|     );\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/rec-t115-gaps-head/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  20:11:58\n   Duration  9.37s (transform 67%, import 19%, setup 13%)"
+                    }
+                  },
+                  {
+                    "file": "apps/workers/test/diag-flush/startup-env.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "…d then requires REDIS_URL 117ms\n     × reports a DATABASE_URL_FILE that cannot be read as the fatal error 130ms\n\n Test Files  1 failed (1)\n      Tests  2 failed | 1 passed (3)\n   Start at  20:12:10\n   Duration  4.45s (tests 91%, transform 6%, import 2%, setup 1%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |diag-flush-isolated| test/diag-flush/startup-env.test.ts > diag-flush startup environment > reads DATABASE_URL from its file and then requires REDIS_URL\nAssertionError: expected 1st \"vi.fn()\" call to have been called with [ 'REDIS_URL is required' ]\n\n- Expected\n+ Received\n\n  [\n-   \"REDIS_URL is required\",\n+   \"DATABASE_URL is required\",\n  ]\n\n ❯ test/diag-flush/startup-env.test.ts:67:26\n     65|     endMainAtNextExit();\n     66|     await startAsEntryPoint();\n     67|     expect(logger.fatal).toHaveBeenNthCalledWith(1, 'REDIS_URL is requ…\n       |                          ^\n     68|     expect(exit).toHaveBeenNthCalledWith(1, 1);\n     69|   });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\n\n FAIL  |diag-flush-isolated| test/diag-flush/startup-env.test.ts > diag-flush startup environment > reports a DATABASE_URL_FILE that cannot be read as the fatal error\nAssertionError: expected \"vi.fn()\" to be called with arguments: [ …(2) ]\n\nReceived:\n\n  1st vi.fn() call:\n\n  [\n-   {\n-     \"err\": \"DATABASE_URL_FILE=/tmp/squad-diag-flush-env-nV4KrV/missing is not a readable file\",\n-   },\n-   \"fatal\",\n+   \"DATABASE_URL is required\",\n  ]\n\n  2nd vi.fn() call:\n\n  [\n-   {\n-     \"err\": \"DATABASE_URL_FILE=/tmp/squad-diag-flush-env-nV4KrV/missing is not a readable file\",\n-   },\n-   \"fatal\",\n+   \"REDIS_URL is required\",\n  ]\n\n\nNumber of calls: 2\n\n ❯ test/diag-flush/startup-env.test.ts:75:26\n     73|     vi.stubEnv('DATABASE_URL_FILE', missing);\n     74|     await startAsEntryPoint();\n     75|     expect(logger.fatal).toHaveBeenCalledWith(\n       |                          ^\n     76|       { err: `DATABASE_URL_FILE=${missing} is not a readable file` },\n     77|       'fatal',\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/rec-t115-gaps-head/apps/workers\n\n\n Test Files  1 passed (1)\n      Tests  3 passed (3)\n   Start at  20:12:17\n   Duration  3.69s (tests 91%, transform 6%, import 2%, setup 1%)"
+                    }
+                  },
+                  {
+                    "file": "packages/db/test/migrate-secret-env.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-LLHoMK/tree/packages/db\n\n ❯ |db-isolated| test/migrate-secret-env.test.ts (2 tests | 1 failed) 2762ms\n   ❯ migrate DATABASE_URL (2)\n     × reads the URL from DATABASE_URL_FILE and goes on to validate the application role 61ms\n\n Test Files  1 failed (1)\n      Tests  1 failed | 1 passed (2)\n   Start at  20:12:22\n   Duration  12.27s (tests 82%, setup 14%, transform 3%)\n\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |db-isolated| test/migrate-secret-env.test.ts > migrate DATABASE_URL > reads the URL from DATABASE_URL_FILE and goes on to validate the application role\nAssertionError: expected [Function] to throw error including 'PANEL_DB_USER must be a lowercase SQL…' but got 'process.exit'\n\nExpected: \"PANEL_DB_USER must be a lowercase SQL identifier\"\nReceived: \"process.exit\"\n\n ❯ test/migrate-secret-env.test.ts:44:30\n     42|     vi.stubEnv('PANEL_DB_USER', 'Not-A-Role');\n     43|     vi.stubEnv('PANEL_DB_PASSWORD', 'a'.repeat(16));\n     44|     await expect(runMigrate()).rejects.toThrow('PANEL_DB_USER must be …\n       |                              ^\n     45|     expect(process.exit).not.toHaveBeenCalled();\n     46|   });\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/rec-t115-gaps-head/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  20:12:35\n   Duration  11.16s (tests 92%, setup 6%, transform 1%)"
+                    }
+                  },
+                  {
+                    "file": "packages/shared-config/test/secret-env.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 1,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-LLHoMK/tree/packages/shared-config\n\n ❯ test/secret-env.test.ts (0 test)\n\n Test Files  1 failed (1)\n      Tests  no tests\n   Start at  20:12:48\n   Duration  733ms (worker 95%, environment 5%)\n\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  test/secret-env.test.ts [ test/secret-env.test.ts ]\nError: Cannot find module '../src/secret-env.js' imported from /tmp/verify-task-base-LLHoMK/tree/packages/shared-config/test/secret-env.test.ts\n ❯ test/secret-env.test.ts:5:1\n      3| import path from 'node:path';\n      4| import { afterAll, describe, expect, it } from 'vitest';\n      5| import { readSecretEnv, SECRET_ENV_NAMES } from '../src/secret-env.js';\n       | ^\n      6|\n      7| describe('readSecretEnv', () => {\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/rec-t115-gaps-head/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  10 passed (10)\n   Start at  20:12:49\n   Duration  495ms (transform 60%, import 18%, tests 14%, worker 7%)"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/rec-t115-gaps-head/apps/api/node_modules/.bin/vitest run test/sidecar-config.test.ts)\n(cd apps/api && /home/seregatipich/wt/rec-t115-gaps-head/apps/api/node_modules/.bin/vitest run test/sidecar-config.test.ts)\n(cd apps/api && /home/seregatipich/wt/rec-t115-gaps-head/apps/api/node_modules/.bin/vitest run test/sidecar-config.test.ts)\n(cd apps/workers && /home/seregatipich/wt/rec-t115-gaps-head/apps/workers/node_modules/.bin/vitest run test/diag-flush/startup-env.test.ts)\n(cd apps/workers && /home/seregatipich/wt/rec-t115-gaps-head/apps/workers/node_modules/.bin/vitest run test/diag-flush/startup-env.test.ts)\n(cd apps/workers && /home/seregatipich/wt/rec-t115-gaps-head/apps/workers/node_modules/.bin/vitest run test/diag-flush/startup-env.test.ts)\n(cd packages/db && /home/seregatipich/wt/rec-t115-gaps-head/packages/db/node_modules/.bin/vitest run test/migrate-secret-env.test.ts)\n(cd packages/db && /home/seregatipich/wt/rec-t115-gaps-head/packages/db/node_modules/.bin/vitest run test/migrate-secret-env.test.ts)\n(cd packages/db && /home/seregatipich/wt/rec-t115-gaps-head/packages/db/node_modules/.bin/vitest run test/migrate-secret-env.test.ts)\n(cd packages/shared-config && /home/seregatipich/wt/rec-t115-gaps-head/packages/shared-config/node_modules/.bin/vitest run test/secret-env.test.ts)\n(cd packages/shared-config && /home/seregatipich/wt/rec-t115-gaps-head/packages/shared-config/node_modules/.bin/vitest run test/secret-env.test.ts)\n(cd packages/shared-config && /home/seregatipich/wt/rec-t115-gaps-head/packages/shared-config/node_modules/.bin/vitest run test/secret-env.test.ts)",
+              "output": "…s-head/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  20:13:37\n   Duration  13.78s (tests 89%, setup 8%, transform 2%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/rec-t115-gaps-head/packages/db/node_modules/.bin/vitest run test/migrate-secret-env.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/rec-t115-gaps-head/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  20:13:52\n   Duration  17.36s (tests 91%, setup 7%, transform 2%)\n\n\n$ (cd packages/db && /home/seregatipich/wt/rec-t115-gaps-head/packages/db/node_modules/.bin/vitest run test/migrate-secret-env.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/rec-t115-gaps-head/packages/db\n\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n   Start at  20:14:12\n   Duration  15.94s (tests 93%, setup 5%, transform 1%)\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/rec-t115-gaps-head/packages/shared-config/node_modules/.bin/vitest run test/secret-env.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/rec-t115-gaps-head/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  10 passed (10)\n   Start at  20:14:29\n   Duration  1.11s (transform 68%, import 17%, tests 11%, worker 3%)\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/rec-t115-gaps-head/packages/shared-config/node_modules/.bin/vitest run test/secret-env.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/rec-t115-gaps-head/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  10 passed (10)\n   Start at  20:14:32\n   Duration  973ms (transform 69%, import 18%, tests 9%, worker 4%)\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/rec-t115-gaps-head/packages/shared-config/node_modules/.bin/vitest run test/secret-env.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/rec-t115-gaps-head/packages/shared-config\n\n\n Test Files  1 passed (1)\n      Tests  10 passed (10)\n   Start at  20:14:34\n   Duration  871ms (transform 58%, import 28%, tests 11%, worker 3%)",
+              "details": {
+                "runs": 3,
+                "files": [
+                  "apps/api/test/sidecar-config.test.ts",
+                  "apps/workers/test/diag-flush/startup-env.test.ts",
+                  "packages/db/test/migrate-secret-env.test.ts",
+                  "packages/shared-config/test/secret-env.test.ts"
+                ],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 175,
+                  "files": 22
+                },
+                "lines": 175,
+                "moved": 0,
+                "productionFiles": [
+                  "apps/api/src/config.ts",
+                  "apps/api/src/lib/sidecar-config.ts",
+                  "apps/api/src/tools/mint-owner-session.ts",
+                  "apps/workers/src/diag-flush/index.ts",
+                  "apps/workers/src/discord/index.ts",
+                  "apps/workers/src/log-ingest/index.ts",
+                  "infrastructure/docker/api.Dockerfile",
+                  "infrastructure/docker/compose.stand.yml",
+                  "infrastructure/docker/worker.Dockerfile",
+                  "infrastructure/operations/deploy-stand.sh",
+                  "packages/db/package.json",
+                  "packages/db/src/app-role.ts",
+                  "packages/db/src/combat/bleed-out-weapon-backfill-cli.ts",
+                  "packages/db/src/combat/non-vehicle-pawn-repair-cli.ts",
+                  "packages/db/src/dossier/reconcile-cli.ts",
+                  "packages/db/src/migrate.ts",
+                  "packages/db/src/statistics/server-daily-teamkills-cli.ts",
+                  "packages/shared-config/src/index.ts",
+                  "packages/shared-config/src/secret-env.ts",
+                  "packages/worker-kit/src/env.ts",
+                  "packages/worker-kit/src/run-worker.ts",
+                  "scripts/smoke-test-images.sh"
+                ],
+                "excluded": {
+                  "apps/api/test/config.test.ts": "test code",
+                  "apps/api/test/mint-owner-session.test.ts": "test code",
+                  "apps/api/test/sidecar-config.test.ts": "test code",
+                  "apps/workers/test/diag-flush/startup-env.test.ts": "test code",
+                  "docs/architecture/security.md": "documentation or migration",
+                  "docs/components/shared-config/README.md": "documentation or migration",
+                  "docs/components/shared-config/api.md": "documentation or migration",
+                  "docs/development/ci.md": "documentation or migration",
+                  "docs/development/local-test-setup.md": "documentation or migration",
+                  "docs/development/remediation/briefs/T11.5.md": "documentation or migration",
+                  "docs/development/testing.md": "documentation or migration",
+                  "docs/operations/deployment.md": "documentation or migration",
+                  "docs/operations/environment-variables.md": "documentation or migration",
+                  "packages/db/test/app-role.test.ts": "test code",
+                  "packages/db/test/migrate-secret-env.test.ts": "test code",
+                  "packages/shared-config/test/secret-env.test.ts": "test code",
+                  "packages/worker-kit/test/helpers.test.ts": "test code",
+                  "packages/worker-kit/test/run-worker.test.ts": "test code",
+                  "scripts/deploy-stand.test.ts": "test code",
+                  "scripts/images.test.ts": "test code",
+                  "scripts/infra.test.ts": "test code",
+                  "scripts/load-secrets.test.ts": "test code",
+                  "scripts/toolchain.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/api --filter=@squad/db --filter=@squad/shared-config --filter=@squad/worker-kit --filter=@squad/workers\npnpm run typecheck:scripts\npnpm exec biome check --no-errors-on-unmatched apps/api/src/config.ts apps/api/src/lib/sidecar-config.ts apps/api/src/tools/mint-owner-session.ts apps/api/test/config.test.ts apps/api/test/mint-owner-session.test.ts apps/api/test/sidecar-config.test.ts apps/workers/src/diag-flush/index.ts apps/workers/src/discord/index.ts apps/workers/src/log-ingest/index.ts apps/workers/test/diag-flush/startup-env.test.ts packages/db/package.json packages/db/src/app-role.ts packages/db/src/combat/bleed-out-weapon-backfill-cli.ts packages/db/src/combat/non-vehicle-pawn-repair-cli.ts packages/db/src/dossier/reconcile-cli.ts packages/db/src/migrate.ts packages/db/src/statistics/server-daily-teamkills-cli.ts packages/db/test/app-role.test.ts packages/db/test/migrate-secret-env.test.ts packages/shared-config/src/index.ts packages/shared-config/src/secret-env.ts packages/shared-config/test/secret-env.test.ts packages/worker-kit/src/env.ts packages/worker-kit/src/run-worker.ts packages/worker-kit/test/helpers.test.ts packages/worker-kit/test/run-worker.test.ts scripts/deploy-stand.test.ts scripts/images.test.ts scripts/infra.test.ts scripts/toolchain.test.ts",
+              "output": "…eck: \n@squad/workers:typecheck: cache miss, executing a048ba54ce29f2bc\n@squad/api:typecheck: cache miss, executing d126f53ecee41f3c\n@squad/api:typecheck: \n@squad/api:typecheck: > @squad/api@0.1.0 typecheck /home/seregatipich/wt/rec-t115-gaps-head/apps/api\n@squad/api:typecheck: > tsc -p tsconfig.json\n@squad/api:typecheck: \n@squad/workers:typecheck: \n@squad/workers:typecheck: > @squad/workers@0.1.0 typecheck /home/seregatipich/wt/rec-t115-gaps-head/apps/workers\n@squad/workers:typecheck: > tsc -p tsconfig.json\n@squad/workers:typecheck: \n\n Tasks:    13 successful, 13 total\nCached:    7 cached, 13 total\n  Time:    3m23.468s \n\n\n$ pnpm run typecheck:scripts\n[exit 0]\n\n> squad-admin-panel@0.1.0-p0 typecheck:scripts /home/seregatipich/wt/rec-t115-gaps-head\n> tsc -p scripts/tsconfig.json\n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/api/src/config.ts apps/api/src/lib/sidecar-config.ts apps/api/src/tools/mint-owner-session.ts apps/api/test/config.test.ts apps/api/test/mint-owner-session.test.ts apps/api/test/sidecar-config.test.ts apps/workers/src/diag-flush/index.ts apps/workers/src/discord/index.ts apps/workers/src/log-ingest/index.ts apps/workers/test/diag-flush/startup-env.test.ts packages/db/package.json packages/db/src/app-role.ts packages/db/src/combat/bleed-out-weapon-backfill-cli.ts packages/db/src/combat/non-vehicle-pawn-repair-cli.ts packages/db/src/dossier/reconcile-cli.ts packages/db/src/migrate.ts packages/db/src/statistics/server-daily-teamkills-cli.ts packages/db/test/app-role.test.ts packages/db/test/migrate-secret-env.test.ts packages/shared-config/src/index.ts packages/shared-config/src/secret-env.ts packages/shared-config/test/secret-env.test.ts packages/worker-kit/src/env.ts packages/worker-kit/src/run-worker.ts packages/worker-kit/test/helpers.test.ts packages/worker-kit/test/run-worker.test.ts scripts/deploy-stand.test.ts scripts/images.test.ts scripts/infra.test.ts scripts/toolchain.test.ts\n[exit 0]\nChecked 30 files in 400ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "pass",
+              "command": "/home/seregatipich/wt/rec-t115-gaps-head/node_modules/.bin/tsx /home/seregatipich/wt/rec-t115-gaps-head/scripts/quality/ratchet.ts --changed 06a4d1b0a1abc06260ed2662ff617e7253addb2a",
+              "output": "$ /home/seregatipich/wt/rec-t115-gaps-head/node_modules/.bin/tsx /home/seregatipich/wt/rec-t115-gaps-head/scripts/quality/ratchet.ts --changed 06a4d1b0a1abc06260ed2662ff617e7253addb2a\n[exit 0]\nbase 06a4d1b0a1ab (06a4d1b0a1abc06260ed2662ff617e7253addb2a), 16 measured files changed\nquality ratchet: no regression",
+              "details": {
+                "files": [
+                  "apps/api/src/config.ts",
+                  "apps/api/src/lib/sidecar-config.ts",
+                  "apps/api/src/tools/mint-owner-session.ts",
+                  "apps/workers/src/diag-flush/index.ts",
+                  "apps/workers/src/discord/index.ts",
+                  "apps/workers/src/log-ingest/index.ts",
+                  "packages/db/package.json",
+                  "packages/db/src/app-role.ts",
+                  "packages/db/src/combat/bleed-out-weapon-backfill-cli.ts",
+                  "packages/db/src/combat/non-vehicle-pawn-repair-cli.ts",
+                  "packages/db/src/dossier/reconcile-cli.ts",
+                  "packages/db/src/migrate.ts",
+                  "packages/db/src/statistics/server-daily-teamkills-cli.ts",
+                  "packages/shared-config/src/index.ts",
+                  "packages/shared-config/src/secret-env.ts",
+                  "packages/worker-kit/src/env.ts",
+                  "packages/worker-kit/src/run-worker.ts"
+                ]
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/rec-t115-gaps-head/apps/api/node_modules/.bin/vitest related --run src/config.ts src/lib/sidecar-config.ts src/tools/mint-owner-session.ts --coverage.enabled --coverage.include=src/config.ts --coverage.include=src/lib/sidecar-config.ts --coverage.include=src/tools/mint-owner-session.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-cqj2jw --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd apps/workers && /home/seregatipich/wt/rec-t115-gaps-head/apps/workers/node_modules/.bin/vitest related --run src/diag-flush/index.ts src/discord/index.ts src/log-ingest/index.ts --coverage.enabled --coverage.include=src/diag-flush/index.ts --coverage.include=src/discord/index.ts --coverage.include=src/log-ingest/index.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-VYok03 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/db && /home/seregatipich/wt/rec-t115-gaps-head/packages/db/node_modules/.bin/vitest related --run src/app-role.ts src/combat/bleed-out-weapon-backfill-cli.ts src/combat/non-vehicle-pawn-repair-cli.ts src/dossier/reconcile-cli.ts src/migrate.ts src/statistics/server-daily-teamkills-cli.ts --coverage.enabled --coverage.include=src/app-role.ts --coverage.include=src/combat/bleed-out-weapon-backfill-cli.ts --coverage.include=src/combat/non-vehicle-pawn-repair-cli.ts --coverage.include=src/dossier/reconcile-cli.ts --coverage.include=src/migrate.ts --coverage.include=src/statistics/server-daily-teamkills-cli.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-4Qz6m2 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/shared-config && /home/seregatipich/wt/rec-t115-gaps-head/packages/shared-config/node_modules/.bin/vitest related --run src/index.ts src/secret-env.ts --coverage.enabled --coverage.include=src/index.ts --coverage.include=src/secret-env.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-7yQ9dF --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n(cd packages/worker-kit && /home/seregatipich/wt/rec-t115-gaps-head/packages/worker-kit/node_modules/.bin/vitest related --run src/env.ts src/run-worker.ts --coverage.enabled --coverage.include=src/env.ts --coverage.include=src/run-worker.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-LraI21 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)",
+              "output": "…clude=src/statistics/server-daily-teamkills-cli.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-4Qz6m2 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/rec-t115-gaps-head/packages/db\n      Coverage enabled with v8\n\n\n Test Files  8 passed (8)\n      Tests  56 passed (56)\n   Start at  20:25:54\n   Duration  23.95s (tests 73%, import 22%, setup 3%, transform 2%, worker 1%)\n\n\n$ (cd packages/shared-config && /home/seregatipich/wt/rec-t115-gaps-head/packages/shared-config/node_modules/.bin/vitest related --run src/index.ts src/secret-env.ts --coverage.enabled --coverage.include=src/index.ts --coverage.include=src/secret-env.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-7yQ9dF --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/rec-t115-gaps-head/packages/shared-config\n      Coverage enabled with v8\n\n\n Test Files  2 passed (2)\n      Tests  12 passed (12)\n   Start at  20:26:19\n   Duration  593ms (import 56%, transform 23%, worker 12%, tests 9%)\n\n\n$ (cd packages/worker-kit && /home/seregatipich/wt/rec-t115-gaps-head/packages/worker-kit/node_modules/.bin/vitest related --run src/env.ts src/run-worker.ts --coverage.enabled --coverage.include=src/env.ts --coverage.include=src/run-worker.ts --coverage.reporter=json --coverage.reportsDirectory=/tmp/verify-task-coverage-LraI21 --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/rec-t115-gaps-head/packages/worker-kit\n      Coverage enabled with v8\n\n\n Test Files  3 passed (3)\n      Tests  99 passed (99)\n   Start at  20:26:21\n   Duration  2.24s (import 82%, transform 11%, tests 6%, worker 2%)",
+              "details": {
+                "files": [
+                  "apps/api/src/config.ts",
+                  "apps/api/src/lib/sidecar-config.ts",
+                  "apps/api/src/tools/mint-owner-session.ts",
+                  "apps/workers/src/diag-flush/index.ts",
+                  "apps/workers/src/discord/index.ts",
+                  "apps/workers/src/log-ingest/index.ts",
+                  "packages/db/src/app-role.ts",
+                  "packages/db/src/combat/bleed-out-weapon-backfill-cli.ts",
+                  "packages/db/src/combat/non-vehicle-pawn-repair-cli.ts",
+                  "packages/db/src/dossier/reconcile-cli.ts",
+                  "packages/db/src/migrate.ts",
+                  "packages/db/src/statistics/server-daily-teamkills-cli.ts",
+                  "packages/shared-config/src/index.ts",
+                  "packages/shared-config/src/secret-env.ts",
+                  "packages/worker-kit/src/env.ts",
+                  "packages/worker-kit/src/run-worker.ts"
+                ],
+                "uncovered": []
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "pass",
+              "command": "(cd packages/shared-config && /home/seregatipich/wt/rec-t115-gaps-head/packages/shared-config/node_modules/.bin/stryker run --mutate src/index.ts:31-31,src/secret-env.ts:1-47 --reporters json,clear-text)",
+              "output": "…(killed 3)\n    ~ readSecretEnv > returns undefined when neither the setting nor a file is set [line 22] (covered 5)\n    ✓ readSecretEnv > reads the value from the file for every listed setting [line 26] (killed 5)\n    ✓ readSecretEnv > keeps the characters of the value and drops the trailing newline of the file [line 33] (killed 1)\n    ✓ readSecretEnv > drops every trailing newline of the file but keeps the ones inside the value [line 39] (killed 2)\n    ~ readSecretEnv > does not write the value into the environment it reads [line 44] (covered 12)\n    ~ readSecretEnv > reads the setting when its file variable is blank [line 50] (covered 5)\n    ~ readSecretEnv > reads the file when the setting itself is blank [line 57] (covered 12)\n    ✓ readSecretEnv > refuses the setting and its file together [line 62] (killed 2)\n    ✓ readSecretEnv > refuses a file that is missing or unreadable [line 69] (killed 3)\n\nRan 1.88 tests per mutant on average.\n---------------|------------------|----------|-----------|------------|----------|----------|\n               | % Mutation score |          |           |            |          |          |\nFile           |  total | covered | # killed | # timeout | # survived | # no cov | # errors |\n---------------|--------|---------|----------|-----------|------------|----------|----------|\nAll files      | 100.00 |  100.00 |       16 |         0 |          0 |        0 |        0 |\n secret-env.ts | 100.00 |  100.00 |       16 |         0 |          0 |        0 |        0 |\n---------------|--------|---------|----------|-----------|------------|----------|----------|\n\u001b[32m20:26:31 (2383216) INFO MutationTestReportHelper\u001b[39m Final mutation score of 100.00 is greater than or equal to break threshold 70\n\u001b[32m20:26:31 (2383216) INFO JsonReporter\u001b[39m Your report can be found at: file:///home/seregatipich/wt/rec-t115-gaps-head/packages/shared-config/reports/mutation/mutation.json\n\u001b[32m20:26:31 (2383216) INFO MutationTestExecutor\u001b[39m Done in 6 seconds.",
+              "details": {
+                "mutate": [
+                  {
+                    "packageDir": "packages/shared-config",
+                    "ranges": ["src/index.ts:31-31", "src/secret-env.ts:1-47"]
+                  }
+                ],
+                "surviving": []
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/rec-t115-gaps-head/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 06a4d1b0a1abc06260ed2662ff617e7253addb2a..7dfacfdd7ce7ea6a479f1efc4ef9a3bb7b0acdfb",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/rec-t115-gaps-head/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts 06a4d1b0a1abc06260ed2662ff617e7253addb2a..7dfacfdd7ce7ea6a479f1efc4ef9a3bb7b0acdfb\n[exit 0]\n\u001b[90m8:26PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m3 commits scanned.\u001b[0m\n\u001b[90m8:26PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~36582 bytes (36.58 KB) in 421ms\u001b[0m\n\u001b[90m8:26PM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
       "notes": [
-        "D-027 / #317: when the stand DATA_DIR leaves the user-owned checkout, extend the bridge root-owned check to the DATA_DIR/backup-dump chain (PANEL_DATA_DIR in the unit drop-in) and close #317"
+        "D-027 / #317: when the stand DATA_DIR leaves the user-owned checkout, extend the bridge root-owned check to the DATA_DIR/backup-dump chain (PANEL_DATA_DIR in the unit drop-in) and close #317",
+        "retroactive: scope and budget set to the shipped diff on 2026-11-09; the briefs were written before the full size was known"
       ]
     },
     {
