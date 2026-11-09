@@ -75,6 +75,23 @@ describe('dependency policy', () => {
   });
 });
 
+describe('database migrator script', () => {
+  it('builds every workspace package migrate.ts imports, so a fresh checkout migrates without a prior build', () => {
+    const imported = [
+      ...read('packages/db/src/migrate.ts').matchAll(/from '(@squad\/[a-z-]+)'/g),
+    ].map((match) => match[1]);
+    const script: string = JSON.parse(read('packages/db/package.json')).scripts.migrate;
+    assert.ok(imported.length > 0, 'migrate.ts imports a workspace package');
+    for (const name of imported) {
+      assert.match(
+        script,
+        new RegExp(`--filter ${name}\\.\\.\\. build( |$)`),
+        `${name} and its dependencies are built first`,
+      );
+    }
+  });
+});
+
 describe('@squad/bridge package scripts', () => {
   const scripts = (
     JSON.parse(read('apps/bridge/package.json')) as { scripts: Record<string, string> }
