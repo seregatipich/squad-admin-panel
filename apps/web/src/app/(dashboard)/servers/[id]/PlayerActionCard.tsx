@@ -2,10 +2,8 @@
 import type { ReactNode } from 'react';
 import { useId, useState } from 'react';
 import type { DossierSkill } from '@/components/dossier';
-import { RoleIcon, RoleName } from '@/components/RoleIcon';
 import {
   BookIcon,
-  buttonClassName,
   CalendarIcon,
   ChatIcon,
   CrosshairIcon,
@@ -13,7 +11,6 @@ import {
   Modal,
   SkullIcon,
   SwordsIcon,
-  UserIcon,
 } from '@/components/ui';
 import { handleTablistKeyDown } from '@/components/ui/roving-tabs';
 import { formatDateTimeRu } from '@/lib/format';
@@ -23,10 +20,10 @@ import { useCachedResource } from '@/lib/use-polled-resource';
 import { PlayerActions } from './player-card-actions';
 import { PlayerActivity } from './player-card-activity';
 import { BanNotices, UnbanDialog } from './player-card-bans';
+import { PlayerHeader } from './player-card-header';
 import {
   formatKd,
   type ModerationActionRow,
-  markToneClass,
   type PresenceDay,
   type PresenceRange,
   type ProfilePlayer,
@@ -36,16 +33,8 @@ import { MarksPanel } from './player-card-marks';
 import { ChatPanel, CombatPanel, HistoryPanel, JoinsPanel } from './player-card-panels';
 import { activeBansPath, PRESENCE_DEFAULT_RANGE, presenceDailyPath } from './player-card-prefetch';
 import type { QuickRequest, quickAbilities } from './QuickModerationDialog';
-import {
-  formatTimeOnServer,
-  kitIconSrc,
-  kitLabel,
-  type RosterPlayer,
-  squadLabel,
-  teamLabel,
-} from './roster-format';
+import { kitIconSrc, kitLabel, type RosterPlayer } from './roster-format';
 import type { SquadActionRequest } from './SquadActionDialog';
-import { CrownGlyph } from './squad-crown';
 import { useUnbanFlow } from './use-unban-flow';
 
 interface DiscordState {
@@ -163,10 +152,6 @@ function PlayerCard({
   }>(playerId && presenceDailyPath(playerId, presenceRange));
 
   const kit = kitLabel(player.role);
-  const where =
-    player.team_id != null
-      ? `Команда ${teamLabel(player.team_id)}${player.squad_id != null ? ` · Отряд ${squadLabel(player.squad_id)}` : ' · без отряда'}`
-      : 'Без команды';
   const marks = marksRead.data?.items ?? [];
   const skill = dossier?.skill ?? null;
   const profile = profileBody?.player ?? null;
@@ -196,7 +181,6 @@ function PlayerCard({
     return true;
   });
 
-  const violations = player.violation_count ?? 0;
   const steamId = profile?.steam_id64 ?? player.steam_id64;
   const kd = skill?.kd ?? null;
 
@@ -261,103 +245,13 @@ function PlayerCard({
       closeLabel="Закрыть"
     >
       <div className="space-y-3">
-        {/* Шапка: аватар/кит, имя с кланом и ролью, статусы под ником. */}
-        <div className="flex items-center gap-3">
-          <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-card border border-line bg-surface text-ink-2">
-            {profile?.avatar_url ? (
-              // biome-ignore lint/performance/noImgElement: external avatar, small thumbnail
-              <img
-                src={profile.avatar_url}
-                alt={player.name}
-                width={64}
-                height={64}
-                className="size-16 object-cover"
-              />
-            ) : kitIconSrc(player.role) ? (
-              // biome-ignore lint/performance/noImgElement: kit icon is a small static asset from public/
-              <img
-                src={kitIconSrc(player.role) ?? ''}
-                alt={kit ?? player.role ?? ''}
-                width={56}
-                height={56}
-                className="size-14 [filter:var(--kit-icon-filter)]"
-              />
-            ) : (
-              <UserIcon className="size-8" />
-            )}
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-baseline gap-x-2">
-              <h3 className="truncate text-lg font-semibold text-ink">{player.name}</h3>
-              {clanTag ? <span className="text-sm text-ink-3">[{clanTag}]</span> : null}
-              {player.panel_role ? (
-                <span className="inline-flex items-center gap-1.5 text-sm font-medium">
-                  <RoleIcon name={player.panel_role.name} color={player.panel_role.color} />
-                  <RoleName name={player.panel_role.name} color={player.panel_role.color} />
-                </span>
-              ) : null}
-            </div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-3">
-              {kit ? <span>{kit}</span> : null}
-              <span>{where}</span>
-              {player.is_leader ? (
-                <span className="inline-flex items-center gap-1 text-ink-2">
-                  <SquadLeaderMark /> командир
-                </span>
-              ) : null}
-              {player.first_seen_at ? (
-                <span className="text-good">
-                  на сервере {formatTimeOnServer(player.first_seen_at, Date.now())}
-                </span>
-              ) : null}
-            </div>
-            {violations > 0 && (
-              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-2xs">
-                <span className="rounded-sm bg-warn/15 px-1.5 py-0.5 font-medium text-warn-ink">
-                  Нарушений: {violations}
-                </span>
-              </div>
-            )}
-          </div>
-          <div className="flex shrink-0 flex-col items-end gap-1.5">
-            {player.player_id ? (
-              // Обычная <a>, а не ButtonLink: next/link внутри нативного
-              // <dialog> не даёт переход — ссылка уходит полной навигацией.
-              <a
-                href={`/all-players/${player.player_id}`}
-                className={buttonClassName({ className: 'no-underline' })}
-              >
-                Профиль
-              </a>
-            ) : null}
-            {/* Активные метки — значки справа; клик ведёт на вкладку «Метки». */}
-            {activeMarks.length > 0 ? (
-              <div className="flex max-w-60 flex-wrap justify-end gap-1">
-                {activeMarks.slice(0, 4).map((mark) => (
-                  <button
-                    key={mark.id}
-                    type="button"
-                    onClick={() => setTab('marks')}
-                    title={mark.comment ?? mark.mark_type.label_ru}
-                    className={`inline-flex items-center gap-1 rounded-sm border border-line border-l-2 bg-raised px-1.5 py-0.5 text-2xs font-medium ${markToneClass(mark.mark_type.severity)}`}
-                  >
-                    <FlagIcon className="size-3 shrink-0" />
-                    {mark.mark_type.label_ru}
-                  </button>
-                ))}
-                {activeMarks.length > 4 ? (
-                  <button
-                    type="button"
-                    onClick={() => setTab('marks')}
-                    className="rounded-sm bg-raised px-1.5 py-0.5 text-2xs text-ink-3"
-                  >
-                    +{activeMarks.length - 4}
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        </div>
+        <PlayerHeader
+          player={player}
+          profile={profile}
+          clanTag={clanTag}
+          activeMarks={activeMarks}
+          onOpenMarks={() => setTab('marks')}
+        />
 
         <PlayerActions
           player={player}
@@ -507,13 +401,5 @@ function PlayerCard({
       </div>
       <UnbanDialog playerName={player.name} activeBan={activeBan} unban={unban} />
     </Modal>
-  );
-}
-
-function SquadLeaderMark() {
-  return (
-    <span role="img" aria-label="Командир отряда" className="inline-flex text-ink-2">
-      <CrownGlyph className="size-4" />
-    </span>
   );
 }
