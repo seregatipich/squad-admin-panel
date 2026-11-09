@@ -899,7 +899,7 @@
       {
         "key": "apps/web/src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx::function PlayerCard({",
         "file": "apps/web/src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx",
-        "score": 108
+        "score": 22
       },
       {
         "key": "apps/web/src/app/(dashboard)/servers/[id]/QuickModerationDialog.tsx::export function QuickModerationDialog({",
@@ -2459,10 +2459,6 @@
       {
         "file": "apps/web/src/app/(dashboard)/matches/helpers.ts",
         "lines": 520
-      },
-      {
-        "file": "apps/web/src/app/(dashboard)/servers/[id]/PlayerActionCard.tsx",
-        "lines": 1209
       },
       {
         "file": "apps/web/src/app/(dashboard)/servers/[id]/RosterTeams.tsx",
