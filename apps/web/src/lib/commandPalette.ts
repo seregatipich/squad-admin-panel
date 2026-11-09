@@ -1,4 +1,4 @@
-import type { PlayerSearchHit } from '@squad/shared-types';
+import type { PlayerSearchHit, ServerListItem } from '@squad/shared-types';
 import { flattenNavItems, type NavGroup, type NavItem } from '@/lib/nav';
 
 /** Minimum query length (inclusive) before triggering a player search request. */
@@ -9,11 +9,7 @@ export type PlayerSearchResult = Pick<
   'id' | 'steam_id64' | 'canonical_name' | 'eos_id' | 'clan_name'
 >;
 
-export interface ServerResult {
-  id: string;
-  display_name: string;
-  slug: string;
-}
+export type ServerResult = Pick<ServerListItem, 'id' | 'display_name' | 'slug'>;
 
 export type PaletteResult =
   | ({ kind: 'page' } & NavItem)
