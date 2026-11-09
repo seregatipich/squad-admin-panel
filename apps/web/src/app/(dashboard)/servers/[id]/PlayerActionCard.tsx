@@ -5,14 +5,12 @@ import type { BulkModerationTarget } from '@/components/BulkModerationModal';
 import type { DossierSkill } from '@/components/dossier';
 import { RoleIcon, RoleName } from '@/components/RoleIcon';
 import {
-  AlertDialog,
   BanIcon,
   BookIcon,
   Button,
   buttonClassName,
   CalendarIcon,
   ChatIcon,
-  Checkbox,
   CrosshairIcon,
   FlagIcon,
   InlineBanner,
@@ -20,7 +18,6 @@ import {
   Modal,
   SkullIcon,
   SwordsIcon,
-  Textarea,
   UserIcon,
   UsersIcon,
   WarningIcon,
@@ -31,6 +28,7 @@ import type { PlayerMark } from '@/lib/marks';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useCachedResource } from '@/lib/use-polled-resource';
 import { PlayerActivity } from './player-card-activity';
+import { BanNotices, UnbanDialog } from './player-card-bans';
 import {
   formatKd,
   type ModerationActionRow,
@@ -39,7 +37,6 @@ import {
   type PresenceRange,
   type ProfilePlayer,
   pickActiveBan,
-  UNBAN_ACKNOWLEDGE_LABEL,
 } from './player-card-helpers';
 import { MarksPanel } from './player-card-marks';
 import { ChatPanel, CombatPanel, HistoryPanel, JoinsPanel } from './player-card-panels';
@@ -482,36 +479,13 @@ function PlayerCard({
           />
         )}
 
-        {/* Активный бан — плашкой с причиной сразу на карточке, чтобы не
-            лезть в журнал за контекстом. */}
-        {activeBanRead.error ? (
-          <InlineBanner
-            tone="warn"
-            title="Не удалось проверить действующие баны"
-            description="Отсутствие плашки бана ниже ничего не значит."
-            action={
-              <Button size="sm" onClick={() => void activeBanRead.refresh()}>
-                Повторить
-              </Button>
-            }
-          />
-        ) : null}
-        {unban.notice ? (
-          <InlineBanner
-            tone="warn"
-            title={unban.notice.title}
-            description={unban.notice.description}
-            onDismiss={unban.dismissNotice}
-            dismissLabel="Скрыть предупреждение"
-          />
-        ) : null}
-        {activeBan ? (
-          <InlineBanner
-            tone="crit"
-            title={`Забанен${activeBan.server_name ? ` на «${activeBan.server_name}»` : ''}`}
-            description={activeBan.reason ?? 'Причина не указана.'}
-          />
-        ) : null}
+        <BanNotices
+          checkFailed={activeBanRead.error !== null}
+          onRetry={() => void activeBanRead.refresh()}
+          notice={unban.notice}
+          onDismissNotice={unban.dismissNotice}
+          activeBan={activeBan}
+        />
 
         {/* Идентификация: две колонки «метка — значение». */}
         <dl className="grid grid-cols-1 gap-x-6 gap-y-1 rounded-card border border-line bg-raised/50 p-3 text-xs sm:grid-cols-2">
@@ -637,43 +611,7 @@ function PlayerCard({
           </div>
         ) : null}
       </div>
-      {/* Разбан — обратимая операция (журнал остаётся), поэтому подтверждение
-          обычное, без ввода-челленджа; причина обязательна схемой API. */}
-      <AlertDialog
-        open={unban.open && activeBan !== null}
-        onClose={unban.close}
-        title="Разбанить игрока"
-        confirmLabel="Разбанить"
-        tone="default"
-        busy={unban.busy}
-        onConfirm={unban.submit}
-        body={
-          <div className="space-y-3">
-            <p>
-              {player.name} — бан
-              {activeBan?.server_name ? ` на «${activeBan.server_name}»` : ''}
-              {activeBan?.reason ? ` (${activeBan.reason})` : ''} будет отменён.
-            </p>
-            <Textarea
-              aria-label="Причина разбана"
-              value={unban.reason}
-              onChange={(e) => unban.setReason(e.target.value)}
-              maxLength={300}
-              rows={2}
-              placeholder="Причина разбана"
-              invalid={unban.error !== null}
-            />
-            {unban.error ? <p className="text-xs text-crit">{unban.error}</p> : null}
-            {unban.acknowledgeNeeded ? (
-              <Checkbox
-                label={UNBAN_ACKNOWLEDGE_LABEL}
-                checked={unban.acknowledged}
-                onChange={(e) => unban.setAcknowledged(e.target.checked)}
-              />
-            ) : null}
-          </div>
-        }
-      />
+      <UnbanDialog playerName={player.name} activeBan={activeBan} unban={unban} />
     </Modal>
   );
 }
