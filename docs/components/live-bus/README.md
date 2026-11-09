@@ -42,7 +42,7 @@ app.liveBus.publish({
 - **Event delivered twice on the originating replica**: by design (local emit, then own Redis subscriber); UI updates are last-writer-wins.
 - **Bridge banner stuck red**: bridge-heartbeat polls every 5 s; check for `recovered after Ns` in the API log, and that the socket itself did not die.
 - **Listener-count warnings**: a consumer subscribed without calling its unsubscribe handle.
-- Inspect traffic: `docker compose exec redis redis-cli SUBSCRIBE live-bus` (or `rcon:status:changed`).
+- Inspect traffic: `docker compose exec redis sh -c 'REDISCLI_AUTH=$(cat /run/secrets/redis_password) redis-cli SUBSCRIBE live-bus'` (or `rcon:status:changed`).
 
 ## Testing
 

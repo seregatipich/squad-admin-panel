@@ -32,7 +32,7 @@ Decryption half of the AES-256-GCM envelope the API writes (`apps/api/src/lib/cr
 
 Node-only (barrel only). `SECRET_ENV_NAMES` lists the settings a service may receive as a file: `DATABASE_URL`, `REDIS_URL`, `SIDECAR_REDIS_URL`, `APP_ENCRYPTION_KEY`, `SESSION_SECRET`, `PANEL_DB_PASSWORD`.
 
-- `readSecretEnv(name, env = process.env)` returns `env[name]`, or the content of the file `env[`${name}_FILE`]` names when that variable is not blank (Docker secrets on the stand, mounted under `/run/secrets`). The trailing newline is dropped and the value is never written back into `env`, so it is in no process environment. Throws when `<NAME>` and `<NAME>_FILE` are both set or the file is unreadable; returns `undefined` when neither is set. Used by the api configuration, `runWorker`/`requiredEnv` in `@squad/worker-kit`, the workers that read a secret themselves, the `@squad/db` migrator and operator CLIs. See [environment-variables.md](../../operations/environment-variables.md#docker-secrets).
+- `readSecretEnv(name, env = process.env)` returns `env[name]`, or the content of the file `env[`${name}_FILE`]` names when that variable is not blank (Docker secrets in both deployments, mounted under `/run/secrets`). The trailing newline is dropped and the value is never written back into `env`, so it is in no process environment. Throws when `<NAME>` and `<NAME>_FILE` are both set or the file is unreadable; returns `undefined` when neither is set. Used by the api configuration, `runWorker`/`requiredEnv` in `@squad/worker-kit`, the workers that read a secret themselves, the `@squad/db` migrator and operator CLIs. See [environment-variables.md](../../operations/environment-variables.md#docker-secrets).
 
 ## `heartbeat.ts`
 

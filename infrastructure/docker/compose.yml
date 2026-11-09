@@ -18,6 +18,14 @@ x-migrated: &migrated
   migrator:
     condition: service_completed_successfully
 
+# The one workers image: every worker service builds the same context and names the same
+# tag, so a build produces it once and each service picks its worker with WORKER
+# (compose.base.yml), as the stand does with the release image. The tag follows the project
+# name, so a second checkout on the machine (COMPOSE_PROJECT_NAME) builds its own.
+x-workers-image: &workers-image
+  image: ${COMPOSE_PROJECT_NAME:-squad-admin-panel}-workers
+  build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile }
+
 services:
   caddy:
     extends: { file: compose.base.yml, service: caddy }
@@ -53,85 +61,85 @@ services:
     extends: { file: compose.base.yml, service: rnsquadjs-permissions }
     build: { context: ../.., dockerfile: infrastructure/docker/api.Dockerfile }
 
-  # One image per worker, picked by the WORKER build argument.
+  # One image for all workers, picked by WORKER at start-up.
   worker-log-ingest:
     extends: { file: compose.base.yml, service: worker-log-ingest }
-    build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile, args: { WORKER: log-ingest } }
+    <<: *workers-image
     depends_on: *migrated
 
   worker-config-sync:
     extends: { file: compose.base.yml, service: worker-config-sync }
-    build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile, args: { WORKER: config-sync } }
+    <<: *workers-image
     depends_on: *migrated
 
   worker-rcon:
     extends: { file: compose.base.yml, service: worker-rcon }
-    build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile, args: { WORKER: rcon } }
+    <<: *workers-image
     depends_on: *migrated
 
   worker-audit-archiver:
     extends: { file: compose.base.yml, service: worker-audit-archiver }
-    build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile, args: { WORKER: audit-archiver } }
+    <<: *workers-image
     depends_on: *migrated
 
   worker-event-partition:
     extends: { file: compose.base.yml, service: worker-event-partition }
-    build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile, args: { WORKER: event-partition } }
+    <<: *workers-image
     depends_on: *migrated
 
   worker-presence-daily:
     extends: { file: compose.base.yml, service: worker-presence-daily }
-    build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile, args: { WORKER: presence-daily } }
+    <<: *workers-image
     depends_on: *migrated
 
   worker-role-expirer:
     extends: { file: compose.base.yml, service: worker-role-expirer }
-    build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile, args: { WORKER: role-expirer } }
+    <<: *workers-image
     depends_on: *migrated
 
   worker-steam-refresh:
     extends: { file: compose.base.yml, service: worker-steam-refresh }
-    build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile, args: { WORKER: steam-refresh } }
+    <<: *workers-image
     depends_on: *migrated
 
   worker-leaderboard-aggregator:
     extends: { file: compose.base.yml, service: worker-leaderboard-aggregator }
-    build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile, args: { WORKER: leaderboard-aggregator } }
+    <<: *workers-image
     depends_on: *migrated
 
   worker-diag-flush:
     extends: { file: compose.base.yml, service: worker-diag-flush }
-    build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile, args: { WORKER: diag-flush } }
+    <<: *workers-image
     depends_on: *migrated
 
   # Redis and the bridge only: it does not wait for the migrator.
   worker-metrics-sampler:
     extends: { file: compose.base.yml, service: worker-metrics-sampler }
-    build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile, args: { WORKER: metrics-sampler } }
+    <<: *workers-image
 
   worker-automation:
     extends: { file: compose.base.yml, service: worker-automation }
-    build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile, args: { WORKER: automation } }
+    <<: *workers-image
     depends_on: *migrated
 
   worker-scheduler:
     extends: { file: compose.base.yml, service: worker-scheduler }
-    build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile, args: { WORKER: scheduler } }
+    <<: *workers-image
     depends_on: *migrated
 
   worker-ban-sync:
     extends: { file: compose.base.yml, service: worker-ban-sync }
-    build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile, args: { WORKER: ban-sync } }
+    <<: *workers-image
     depends_on: *migrated
 
   worker-clan-priority-expirer:
     extends: { file: compose.base.yml, service: worker-clan-priority-expirer }
-    build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile, args: { WORKER: clan-priority-expirer } }
+    <<: *workers-image
     depends_on: *migrated
 
   worker-discord:
     extends: { file: compose.base.yml, service: worker-discord }
-    build: { context: ../.., dockerfile: infrastructure/docker/worker.Dockerfile, args: { WORKER: discord } }
+    <<: *workers-image
     depends_on: *migrated
 
   # worker-rcon runs with network_mode: host and reaches Postgres and Redis on
@@ -145,36 +153,8 @@ services:
     healthcheck:
       start_period: 30s
 
-  # maxmemory stays below the container's mem_limit; noeviction makes a full
-  # Redis reject writes instead of silently dropping stream entries. Every
-  # write goes to the AOF; `--save ''` switches the periodic RDB snapshots off.
   redis:
     extends: { file: compose.base.yml, service: redis }
-    command:
-      - redis-server
-      - --appendonly
-      - 'yes'
-      - --save
-      - ''
-      - --maxmemory
-      - 768mb
-      - --maxmemory-policy
-      - noeviction
-      - --requirepass
-      - '${REDIS_PASSWORD:?REDIS_PASSWORD must be set (see .env.example)}'
-      - --user
-      - rnsquadjs
-      - 'on'
-      - '>${REDIS_SIDECAR_PASSWORD:?REDIS_SIDECAR_PASSWORD must be set (see .env.example)}'
-      - resetchannels
-      - '~events:server:*'
-      - '~rnsquadjs:status:*'
-      - '~worker:heartbeat:rnsquadjs:*'
-      - '+ping'
-      - '+info'
-      - '+xadd'
-      - '+set'
-      - '+quit'
     ports:
       - '127.0.0.1:${REDIS_HOST_PORT:-6379}:6379'
     volumes:
@@ -197,6 +177,35 @@ services:
       # No default: the repository holds full database and Redis dumps, so an
       # empty or well-known password must stop compose rather than encrypt it.
       RESTIC_PASSWORD: ${RESTIC_PASSWORD:?RESTIC_PASSWORD_is_required}
+
+# The Docker secrets of infrastructure/docker/compose.base.yml: files that
+# infrastructure/operations/write-secrets.sh writes from .env into PANEL_SECRETS_DIR
+# (bootstrap.sh sets both). A missing file fails `up` before any container is created.
+secrets:
+  database_url:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/database_url
+  database_url_host:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/database_url_host
+  database_owner_url:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/database_owner_url
+  redis_url:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/redis_url
+  redis_url_host:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/redis_url_host
+  sidecar_redis_url:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/sidecar_redis_url
+  app_encryption_key:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/app_encryption_key
+  session_secret:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/session_secret
+  panel_db_password:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/panel_db_password
+  postgres_password:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/postgres_password
+  redis_password:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/redis_password
+  redis_sidecar_password:
+    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/redis_sidecar_password
 
 # The five networks of infrastructure/docker/compose.base.yml: only the services listed there
 # are attached to each. `app` and `data` are internal (no route out).

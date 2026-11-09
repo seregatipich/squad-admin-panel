@@ -119,7 +119,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends wget ca-certifi
 COPY --from=prod-deps /app /app
 COPY --from=builder /out/api /app
 WORKDIR /app/apps/api
-# The services read their secrets from the file <NAME>_FILE names (Docker secrets on the stand)
+# The services read their secrets from the file <NAME>_FILE names (Docker secrets)
 # themselves, with readSecretEnv of @squad/shared-config, so no value is in the process
 # environment. infrastructure/operations/deploy-stand.sh refuses a release without this label.
 LABEL panel.secret-files=true

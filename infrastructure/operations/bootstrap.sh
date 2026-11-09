@@ -3,7 +3,8 @@
 #
 # Usage: sudo ./infrastructure/operations/bootstrap.sh
 #
-# Idempotent. Re-running only does the missing steps; never rotates secrets.
+# Idempotent. Re-running only does the missing steps; never rotates secrets. The secrets
+# reach the containers as Docker secret files (write-secrets.sh), the way the stand's do.
 
 set -Eeuo pipefail
 
@@ -299,6 +300,7 @@ LOG_LEVEL=info
 PANEL_GID=${PANEL_GID}
 JOURNAL_GID=${JOURNAL_GID}
 DATA_DIR=${DATA_DIR}
+PANEL_SECRETS_DIR=${DATA_DIR}/secrets
 EOF
   chmod 600 "${REPO}/.env"
   chown "${OWNER}:${OWNER}" "${REPO}/.env" 2>/dev/null || true
@@ -311,6 +313,12 @@ EOF
     step_warn "APP_ENCRYPTION_KEY not printed (no TTY) — read it from ${REPO}/.env (mode 600) instead of a log"
   fi
 fi
+
+# The secret values stay in .env (the backup service and restore.sh read them from it); the
+# containers get them as files under /run/secrets. An .env from before is saved first, and the
+# files are made from its values, so nothing is rotated (provision-secrets.sh).
+PROVISIONED=$(bash "${REPO}/infrastructure/operations/provision-secrets.sh" "${REPO}")
+while IFS= read -r line; do step_info "$line"; done <<< "${PROVISIONED}"
 
 APP_DOMAIN=$(awk -F= '/^APP_DOMAIN=/ {print $2}' "${REPO}/.env")
 step_info "APP_DOMAIN = ${APP_DOMAIN}"
