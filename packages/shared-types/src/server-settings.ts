@@ -216,7 +216,7 @@ export type LogSourceState = z.infer<typeof logSourceState>;
 export const logSourceSummary = z.object({
   state: logSourceState,
   last_line_at: z.string().nullable(),
-  /** Plain text, at most 200 characters; set for `error`. */
+  /** A fixed reason (`LOG_SOURCE_ERROR_REASONS` in shared-config), never a raw message; set for `error`. */
   error: z.string().nullable(),
 });
 export type LogSourceSummary = z.infer<typeof logSourceSummary>;

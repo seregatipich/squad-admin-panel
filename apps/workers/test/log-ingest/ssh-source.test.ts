@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createDatabaseClient, serverLogSources, servers } from '@squad/db';
 import type { Diag } from '@squad/diag';
+import { LOG_SOURCE_ERROR_REASONS } from '@squad/shared-config';
 import { eq } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -106,16 +107,18 @@ describe('tailSshSource', () => {
     stop();
   });
 
+  const REFUSED = LOG_SOURCE_ERROR_REASONS.connectionRefused;
+
   it('emits tail.stopped with the error as a warning when the tail is in error', () => {
     const { diagEmit, stop } = start();
-    tailParams.onStatus?.({ state: 'error', error: 'refused', hostKeyFingerprint: null });
+    tailParams.onStatus?.({ state: 'error', error: REFUSED, hostKeyFingerprint: null });
     expect(diagEmit).toHaveBeenCalledWith({
       component: 'worker-log-ingest',
       kind: 'tail.stopped',
       severity: 'warn',
       serverId: 'srv-1',
-      message: 'ssh tail error for squad@203.0.113.7:2222 (refused)',
-      payload: { source: 'ssh', host: '203.0.113.7', port: 2222, error: 'refused' },
+      message: `ssh tail error for squad@203.0.113.7:2222 (${REFUSED})`,
+      payload: { source: 'ssh', host: '203.0.113.7', port: 2222, error: REFUSED },
     });
     stop();
   });

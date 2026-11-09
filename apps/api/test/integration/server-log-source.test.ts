@@ -1,4 +1,5 @@
 import { serverLogSources, servers } from '@squad/db/schema';
+import { LOG_SOURCE_ERROR_REASONS } from '@squad/shared-config';
 import { logSourceStatusKey } from '@squad/shared-types';
 import { eq } from 'drizzle-orm';
 import ssh2 from 'ssh2';
@@ -296,6 +297,33 @@ describe('GET / DELETE /api/v1/servers/:id/log-source', () => {
       configured: true,
       ssh_user: 'squad',
       status: { state: 'connected', lines: 1234 },
+    });
+  });
+
+  it('shows a fixed reason instead of a raw error text left in the status key (#175)', async () => {
+    const cookie = await loginAsOwner(h);
+    const id = await createExternal(cookie);
+    await h.app.inject({
+      method: 'PUT',
+      url: `/api/v1/servers/${id}/log-source`,
+      headers: { cookie },
+      payload: sourceBody,
+    });
+    await h.redis.set(
+      logSourceStatusKey(id),
+      JSON.stringify({
+        state: 'error',
+        ts: '2026-09-07T10:00:00.000Z',
+        error: 'connect ECONNREFUSED 203.0.113.5:22',
+      }),
+    );
+    const res = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/servers/${id}/log-source`,
+      headers: { cookie },
+    });
+    expect(res.json()).toMatchObject({
+      status: { state: 'error', error: LOG_SOURCE_ERROR_REASONS.unknown },
     });
   });
 
