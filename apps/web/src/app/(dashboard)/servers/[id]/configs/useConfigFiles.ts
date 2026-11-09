@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/api';
+import { useLatestRequest } from '@/lib/use-latest-request';
 import {
   type ConfigsUnavailable,
   configsUnavailableReason,
@@ -58,16 +59,20 @@ export function useConfigFiles(serverId: string, onError: (message: string) => v
   const [source, setSource] = useState<ConfigSource>(WRITABLE);
   const [unavailable, setUnavailable] = useState<ConfigsUnavailable | null>(null);
   const filesStoppedRef = useRef(false);
+  const startRequest = useLatestRequest();
 
   const refreshFiles = useCallback(async () => {
+    const request = startRequest();
     try {
-      const j = await apiFetch<ConfigListResponse>(`/api/v1/servers/${serverId}/configs`);
+      const j = await apiFetch<ConfigListResponse>(`/api/v1/servers/${serverId}/configs`, request);
+      if (request.signal.aborted) return;
       setFiles(j.items);
       setSource(
         j.read_only === true ? { readOnly: true, snapshotAt: j.snapshot_at ?? null } : WRITABLE,
       );
       setUnavailable(null);
     } catch (e) {
+      if (request.signal.aborted) return;
       if (isHardFailure(e)) filesStoppedRef.current = true;
       const reason = configsUnavailableReason(e);
       if (reason) {
@@ -76,7 +81,7 @@ export function useConfigFiles(serverId: string, onError: (message: string) => v
       }
       onError(describeConfigError(e));
     }
-  }, [serverId, onError]);
+  }, [serverId, onError, startRequest]);
 
   useEffect(() => {
     filesStoppedRef.current = false;

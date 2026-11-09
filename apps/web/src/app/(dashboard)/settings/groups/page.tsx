@@ -36,6 +36,7 @@ import {
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
+import { useLatestRequest } from '@/lib/use-latest-request';
 import { RolePanelPermissions } from './RolePanelPermissions';
 
 const SAVE_DEBOUNCE_MS = 500;
@@ -135,20 +136,24 @@ export default function GroupsPage() {
   // Растёт при конфликте: правки, сделанные до перезагрузки роли, отбрасываются.
   const conflictGenerationByRole = useRef<Record<string, number>>({});
 
+  const startRequest = useLatestRequest();
   const refresh = useCallback(async () => {
+    const request = startRequest();
     try {
-      const roles = await apiFetch<RoleRow[]>('/api/v1/roles');
+      const roles = await apiFetch<RoleRow[]>('/api/v1/roles', request);
+      if (request.signal.aborted) return;
       for (const role of roles) etagByRole.current[role.id] = role.etag;
       setRows(roles);
       setGlobalErr(null);
     } catch (error) {
+      if (request.signal.aborted) return;
       setGlobalErr(
         error instanceof ApiError
           ? `Не удалось загрузить список ролей: ${error.status}`
           : 'Не удалось загрузить список ролей: ошибка сети.',
       );
     }
-  }, []);
+  }, [startRequest]);
 
   useEffect(() => {
     void refresh();

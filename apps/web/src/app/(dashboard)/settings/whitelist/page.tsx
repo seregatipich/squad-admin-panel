@@ -27,6 +27,7 @@ import {
 import { apiResult } from '@/lib/api';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
+import { useLatestRequest } from '@/lib/use-latest-request';
 import { ApplicationsSection } from './ApplicationsSection';
 
 /** Russian text for the machine codes the whitelist API answers with. */
@@ -108,12 +109,15 @@ export default function WhitelistSettingsPage() {
   // the operator has made since.
   const pickedInitialised = useRef(false);
 
+  const startRequest = useLatestRequest();
   const refresh = useCallback(async () => {
+    const request = startRequest();
     try {
       const [settingsRes, rolesRes] = await Promise.all([
-        apiResult<WhitelistSettings>('/api/v1/whitelist/settings'),
-        apiResult<RoleOption[]>('/api/v1/roles'),
+        apiResult<WhitelistSettings>('/api/v1/whitelist/settings', request),
+        apiResult<RoleOption[]>('/api/v1/roles', request),
       ]);
+      if (request.signal.aborted) return;
       if (settingsRes.ok) {
         const loaded = settingsRes.data;
         setSettings(loaded);
@@ -139,9 +143,10 @@ export default function WhitelistSettingsPage() {
         setErr(`Не удалось загрузить настройки: ${rolesRes.error.status}`);
       }
     } catch (e) {
+      if (request.signal.aborted) return;
       setErr(`Ошибка сети: ${describeLoadError(e)}`);
     }
-  }, []);
+  }, [startRequest]);
 
   useEffect(() => {
     void refresh();

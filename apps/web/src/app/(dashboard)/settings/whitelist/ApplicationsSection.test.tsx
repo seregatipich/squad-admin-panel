@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { deferred } from '@/test-support';
 import { ApplicationsSection } from './ApplicationsSection';
 
 const TEST_TIMEOUT_MS = 15_000;
@@ -437,6 +438,84 @@ describe('ApplicationsSection', () => {
         (c) => c.url.includes('/applications/settings') && c.init?.method !== 'PUT',
       );
       expect(settingsGets).toHaveLength(1);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'keeps the portal settings of the newest read when an older retry answers last',
+    async () => {
+      const { fn } = mockFetch();
+      const slowRetry = deferred<Response>();
+      let settingsReads = 0;
+      let listReads = 0;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          if (url.endsWith('/applications/settings') && init?.method !== 'PUT') {
+            settingsReads += 1;
+            if (settingsReads === 1) return Promise.resolve(new Response(null, { status: 500 }));
+            if (settingsReads === 2) return slowRetry.promise;
+          } else if (url.includes('/applications?')) {
+            listReads += 1;
+            if (listReads === 2) return Promise.resolve(new Response(null, { status: 500 }));
+          }
+          return fn(input, init);
+        }),
+      );
+      render(<ApplicationsSection canEdit={true} canManageRoles={true} />);
+
+      // The first retry leaves its settings read pending while its list read fails, which
+      // brings the banner back; the second retry starts a newer settings read.
+      fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
+      const save = screen.getByRole('button', { name: 'Сохранить настройки портала' });
+      await waitFor(() => expect(save).toBeDisabled());
+      slowRetry.resolve(
+        new Response(JSON.stringify({ enabled: false, default_days: null }), { status: 200 }),
+      );
+      await act(async () => {});
+
+      expect(save).toBeDisabled();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'does not report the failure of an older settings retry once a newer read succeeded',
+    async () => {
+      const { fn } = mockFetch();
+      const slowRetry = deferred<Response>();
+      let settingsReads = 0;
+      let listReads = 0;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          if (url.endsWith('/applications/settings') && init?.method !== 'PUT') {
+            settingsReads += 1;
+            if (settingsReads === 1) return Promise.resolve(new Response(null, { status: 500 }));
+            if (settingsReads === 2) return slowRetry.promise;
+          } else if (url.includes('/applications?')) {
+            listReads += 1;
+            if (listReads === 2) return Promise.resolve(new Response(null, { status: 500 }));
+          }
+          return fn(input, init);
+        }),
+      );
+      render(<ApplicationsSection canEdit={true} canManageRoles={true} />);
+
+      // The first retry leaves its settings read pending while its list read fails, which
+      // brings the banner back; the second retry starts a newer settings read.
+      fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
+      const save = screen.getByRole('button', { name: 'Сохранить настройки портала' });
+      await waitFor(() => expect(save).toBeDisabled());
+      slowRetry.resolve(new Response(null, { status: 500 }));
+      await act(async () => {});
+
+      expect(screen.queryByText(/Не удалось загрузить заявки/)).toBeNull();
     },
     TEST_TIMEOUT_MS,
   );
