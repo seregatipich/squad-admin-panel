@@ -1323,4 +1323,17 @@ describe('Caddy', () => {
       assert.equal(redactReferer(referer), expected);
     }
   });
+
+  it('masks the overlay relay session code in the calc access log', () => {
+    const redactUri = fieldRedaction(calcSite, 'request>uri');
+    for (const [uri, expected] of [
+      ['/relay/ABCD2345?role=page', '/relay/[REDACTED]?role=page'],
+      ['/relay/abcd2345?role=overlay', '/relay/[REDACTED]?role=overlay'],
+      ['/relay/health', '/relay/[REDACTED]'],
+      ['/?map=x', '/?map=x'],
+    ] as const) {
+      assert.equal(redactUri(uri), expected);
+    }
+    assert.match(calcSite, /^\t\t\tformat filter \{\n\t\t\t\twrap json$/m);
+  });
 });

@@ -45,9 +45,14 @@
 		encode zstd gzip
 		import duckdns-tls
 		reverse_proxy {$SQUADCALC_UPSTREAM:host.docker.internal:9910}
+		# The relay session code (/relay/<code>) is the only secret of an overlay link:
+		# mask it like the (panel) snippet masks its URL tokens.
 		log {
 			output stdout
-			format json
+			format filter {
+				wrap json
+				request>uri regexp "(?i)(/relay/)[A-Za-z0-9]+" "$1[REDACTED]"
+			}
 		}
 	}
 }
