@@ -8,23 +8,21 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
 import { buildBanlistEntries, formatRemoteBanList } from '../lib/banlist-publish.js';
+import { loadPublishableBanRows } from '../lib/banlist-rows.js';
 import { hitFixedWindow } from '../lib/fixed-window-rate-limit.js';
 import { computeEtag, ifNoneMatchHits } from '../lib/http-etag.js';
 import { classifyFetchSource } from '../lib/remote-list-fetch-source.js';
 import {
   hashRemoteListToken,
   mintRemoteListToken,
+  REMOTE_LIST_FETCHES_PER_MINUTE,
   REMOTE_LIST_FILES,
+  REMOTE_LIST_RATE_LIMIT_PREFIX,
   type RemoteListFile,
   remoteListUrl,
 } from '../lib/remote-lists.js';
 import { requestUser } from '../lib/request-user.js';
 import { fileWriteForbidden } from '../lib/server-configs/common.js';
-import { loadPublishableBanRows } from './public-banlist.js';
-
-/** Fetches allowed from one IP per minute; a game server polls once every few minutes. */
-export const REMOTE_LIST_FETCHES_PER_MINUTE = 120;
-export const REMOTE_LIST_RATE_LIMIT_PREFIX = 'remote-lists:fetch-rl:';
 
 const REMOTE_LIST_FILE_NAMES = Object.keys(REMOTE_LIST_FILES) as [
   RemoteListFile,

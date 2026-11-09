@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import ssh2 from 'ssh2';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { decryptString, deserialize } from '../../src/lib/crypto.js';
-import { generateSshKeyPair } from '../../src/routes/server-log-source.js';
+import { generateSshKeyPair } from '../../src/lib/ssh-key-pair.js';
 import {
   assertAuditRow,
   buildIntegrationApp,

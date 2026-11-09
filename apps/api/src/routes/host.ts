@@ -2,6 +2,7 @@ import { HOST_METRICS_STREAM } from '@squad/shared-config';
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { BRIDGE_UNREACHABLE } from '../lib/host-bridge-status.js';
 
 /**
  * Query-string boolean: only `true`/`1` and `false`/`0` are accepted.
@@ -51,9 +52,6 @@ async function readHostMetricsHistory(
   }
   return { ts, v };
 }
-
-/** `error` of `GET /api/v1/host/bridge-status` when the bridge ping fails. */
-export const BRIDGE_UNREACHABLE = 'bridge_unreachable';
 
 const hostRoutes: FastifyPluginAsync = async (base) => {
   const app = base.withTypeProvider<ZodTypeProvider>();

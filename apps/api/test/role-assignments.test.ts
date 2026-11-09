@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { describeIfDb } from '../../../packages/db/test/helpers/describe-if.js';
 import { invalidatePermissionCache } from '../src/lib/rbac.js';
-import { ROLE_ASSIGNMENTS_LIMIT_MAX } from '../src/routes/role-assignments.js';
+import { ROLE_ASSIGNMENTS_LIMIT_MAX } from '../src/lib/role-assignments.js';
 import { testSteamId } from './helpers/snapshot-restore.js';
 import {
   buildIntegrationApp,

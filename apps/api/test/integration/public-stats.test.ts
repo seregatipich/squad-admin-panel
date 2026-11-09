@@ -5,11 +5,12 @@ import Fastify from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
-import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
-import publicStatsRoutes, {
+import {
   PUBLIC_STATS_CACHE_TTL_SECONDS,
   PUBLIC_STATS_RATE_LIMIT,
-} from '../../src/routes/public-stats.js';
+} from '../../src/lib/public-stats.js';
+import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
+import publicStatsRoutes from '../../src/routes/public-stats.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import { buildIntegrationApp, type IntegrationHarness, makeFakeBridge } from './harness.js';
 

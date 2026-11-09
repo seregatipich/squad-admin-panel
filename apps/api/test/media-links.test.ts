@@ -9,9 +9,9 @@ import {
 } from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { PLAYER_MEDIA_LIMIT } from '../src/lib/media-links.js';
 import { invalidateAllPermissionCaches, invalidatePermissionCache } from '../src/lib/rbac.js';
 import { createSession } from '../src/lib/sessions.js';
-import { PLAYER_MEDIA_LIMIT } from '../src/routes/media-links.js';
 import { testSteamId } from './helpers/snapshot-restore.js';
 import {
   assertAuditRow,

@@ -11,14 +11,9 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { altEvidenceSnapshot } from '../lib/alt-candidates.js';
+import { PLAYER_LINKS_LIMIT } from '../lib/player-links.js';
 import { auditRequestInTransaction } from '../lib/request-audit.js';
 import { requestUser } from '../lib/request-user.js';
-
-/**
- * Upper bound on the links `GET /players/:playerId/links` returns, newest
- * first; the response sets `truncated` when a player has more.
- */
-export const PLAYER_LINKS_LIMIT = 500;
 
 const playerIdParams = z.object({ playerId: z.guid() });
 const linkIdParams = z.object({ linkId: z.guid() });
