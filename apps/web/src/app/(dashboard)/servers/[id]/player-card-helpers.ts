@@ -68,6 +68,12 @@ export interface ProfilePlayer {
   steam_playtime_minutes: number | null;
 }
 
+/** Привязка Discord из `GET /api/v1/players/:id/discord`. */
+export interface DiscordState {
+  linked: boolean;
+  discord_username: string | null;
+}
+
 /** «2077ч 50м» — компактная запись часов для плашек статистики. */
 export function formatPlayedHours(seconds: number): string {
   const h = Math.floor(seconds / 3600);

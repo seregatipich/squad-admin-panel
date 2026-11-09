@@ -13,7 +13,6 @@ import {
   SwordsIcon,
 } from '@/components/ui';
 import { handleTablistKeyDown } from '@/components/ui/roving-tabs';
-import { formatDateTimeRu } from '@/lib/format';
 import type { PlayerMark } from '@/lib/marks';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useCachedResource } from '@/lib/use-polled-resource';
@@ -22,7 +21,7 @@ import { PlayerActivity } from './player-card-activity';
 import { BanNotices, UnbanDialog } from './player-card-bans';
 import { PlayerHeader } from './player-card-header';
 import {
-  formatKd,
+  type DiscordState,
   type ModerationActionRow,
   type PresenceDay,
   type PresenceRange,
@@ -32,15 +31,11 @@ import {
 import { MarksPanel } from './player-card-marks';
 import { ChatPanel, CombatPanel, HistoryPanel, JoinsPanel } from './player-card-panels';
 import { activeBansPath, PRESENCE_DEFAULT_RANGE, presenceDailyPath } from './player-card-prefetch';
+import { CombatSummary, PlayerIdentity } from './player-card-summary';
 import type { QuickRequest, quickAbilities } from './QuickModerationDialog';
-import { kitIconSrc, kitLabel, type RosterPlayer } from './roster-format';
+import type { RosterPlayer } from './roster-format';
 import type { SquadActionRequest } from './SquadActionDialog';
 import { useUnbanFlow } from './use-unban-flow';
-
-interface DiscordState {
-  linked: boolean;
-  discord_username: string | null;
-}
 
 type CardTab = 'marks' | 'chat' | 'frags' | 'deaths' | 'teamkills' | 'joins' | 'history';
 
@@ -151,7 +146,6 @@ function PlayerCard({
     live?: { online: boolean; since: string | null };
   }>(playerId && presenceDailyPath(playerId, presenceRange));
 
-  const kit = kitLabel(player.role);
   const marks = marksRead.data?.items ?? [];
   const skill = dossier?.skill ?? null;
   const profile = profileBody?.player ?? null;
@@ -181,9 +175,6 @@ function PlayerCard({
     return true;
   });
 
-  const steamId = profile?.steam_id64 ?? player.steam_id64;
-  const kd = skill?.kd ?? null;
-
   function renderPanel(id: CardTab, panelPlayerId: string): ReactNode {
     switch (id) {
       case 'marks':
@@ -212,28 +203,6 @@ function PlayerCard({
         return <CombatPanel playerId={panelPlayerId} kind={id} />;
     }
   }
-
-  const identRows: Array<{ label: string; value: ReactNode; title?: string }> = [
-    { label: 'Steam ID', value: steamId ?? '—', title: steamId ?? undefined },
-    { label: 'EOS', value: player.eos_id || '—', title: player.eos_id || undefined },
-    {
-      label: 'VAC',
-      value:
-        profile?.vac_banned == null
-          ? '—'
-          : profile.vac_banned
-            ? `да${profile.vac_ban_count ? ` ×${profile.vac_ban_count}` : ''}`
-            : 'нет',
-    },
-    {
-      label: 'Discord',
-      value: discord ? (discord.linked ? (discord.discord_username ?? 'привязан') : 'нет') : '—',
-    },
-    { label: 'Локация', value: location ?? '—' },
-    { label: 'Прайм-тайм', value: primetime ?? '—' },
-    { label: 'Первый заход', value: formatDateTimeRu(profile?.first_seen_at ?? null) },
-    { label: 'Последний заход', value: formatDateTimeRu(profile?.last_seen_at ?? null) },
-  ];
 
   return (
     <Modal
@@ -275,17 +244,13 @@ function PlayerCard({
           activeBan={activeBan}
         />
 
-        {/* Идентификация: две колонки «метка — значение». */}
-        <dl className="grid grid-cols-1 gap-x-6 gap-y-1 rounded-card border border-line bg-raised/50 p-3 text-xs sm:grid-cols-2">
-          {identRows.map(({ label, value, title }) => (
-            <div key={label} className="flex items-baseline gap-2">
-              <dt className="w-24 shrink-0 text-ink-3">{label}</dt>
-              <dd className="min-w-0 flex-1 truncate font-mono text-ink-2" title={title}>
-                {value}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <PlayerIdentity
+          player={player}
+          profile={profile}
+          discord={discord}
+          location={location}
+          primetime={primetime}
+        />
 
         {/* Плашки онлайна и график активности — по умолчанию за 30 дней. */}
         <PlayerActivity
@@ -299,41 +264,7 @@ function PlayerCard({
           onRangeChange={(value) => setPresenceRange(value as PresenceRange)}
         />
 
-        {/* Боевая сводка — плитки в одну строку. */}
-        {skill ? (
-          <dl className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-            {(
-              [
-                ['K/D', formatKd(kd, skill.deaths), 'text-accent-ink'],
-                ['Убийства', skill.kills, 'text-ink'],
-                ['Смерти', skill.deaths, 'text-ink'],
-                ['ТК', skill.teamkills, skill.teamkills > 0 ? 'text-crit' : 'text-ink'],
-                [kit ?? 'Кит', kitIconSrc(player.role) ? null : (kit ?? '—'), 'text-ink'],
-              ] as const
-            ).map(([label, value, tone], i) => (
-              <div
-                key={label}
-                className="rounded-ctl border border-line bg-raised px-2.5 py-2 text-center"
-              >
-                <dd className={`text-lg font-semibold tabular-nums ${tone}`}>
-                  {i === 4 && kitIconSrc(player.role) ? (
-                    // biome-ignore lint/performance/noImgElement: kit icon is a small static asset from public/
-                    <img
-                      src={kitIconSrc(player.role) ?? ''}
-                      alt={kit ?? ''}
-                      width={24}
-                      height={24}
-                      className="mx-auto size-6 [filter:var(--kit-icon-filter)]"
-                    />
-                  ) : (
-                    (value ?? '—')
-                  )}
-                </dd>
-                <dt className="text-2xs text-ink-3">{label}</dt>
-              </div>
-            ))}
-          </dl>
-        ) : null}
+        {skill ? <CombatSummary skill={skill} role={player.role} /> : null}
 
         {/* Горизонтальная лента вкладок под общим блоком. */}
         {playerId ? (
