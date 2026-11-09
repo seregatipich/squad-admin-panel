@@ -375,6 +375,30 @@ describeIfDb('handleCombat player resolution edge cases', () => {
     expect(payload.is_teamkill).toBe(false);
   });
 
+  it('stores a self death and a self wound seen through the controller as suicides, never as teamkills (#195 a)', async () => {
+    const selfWound = SELF_DAMAGE_NAME_MISMATCH_LINE.replace(
+      'Die(): Player',
+      'Wound(): Player',
+    ).replace('KillingDamage=-100.000000', 'KillingDamage=100.000000');
+    for (const raw of [selfWound, SELF_DAMAGE_NAME_MISMATCH_LINE]) {
+      const result = await handleCombat(db, makeRedis(ROSTER_SAME_TEAM), command(raw));
+      expect(result.attackerPlayerId).toBe(BOB_ID);
+      expect(result.victimPlayerId).toBe(BOB_ID);
+    }
+
+    for (const [eventType, kind] of [
+      ['death', 'combat_death'],
+      ['wound', 'combat_wound'],
+    ] as const) {
+      const [row] = await combatEventsOfType(eventType);
+      expect(row?.attackerPlayerId).toBe(BOB_ID);
+      expect(row?.victimPlayerId).toBe(BOB_ID);
+      expect(row?.isTeamkill).toBe(false);
+      const [event] = await eventsOfKind(kind);
+      expect(event?.payload).toMatchObject({ is_suicide: true, is_teamkill: false });
+    }
+  });
+
   it('records environmental damage with a null attacker', async () => {
     const result = await handleCombat(db, makeRedis(), command(ENV_LINE));
     expect(result.attackerPlayerId).toBeNull();

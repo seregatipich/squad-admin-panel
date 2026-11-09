@@ -127,6 +127,49 @@ describe('parseCombat edge cases', () => {
   });
 });
 
+describe('parseCombat lines of the public real format (#195)', () => {
+  // The four shapes of the public SquadTS capture
+  // (https://github.com/ambroiseRabier/SquadTS/blob/be7b172d90b85e670a7a92936a5ad930113a0422/src/log-parser/use-log-parser.test.ts,
+  // lines 264, 286, 414, 436) with the ids replaced: the cause is the victim's own pawn with an instance
+  // id, `Die()` spells `Contoller`, `Wound()` spells `Controller`, and `nullptr` has no ids at all.
+  const DIE_BY_PLAYER = `[2026.07.05-12.20.00:000][400]LogSquadTrace: [DedicatedServer]ASQSoldier::Die(): Player:  VictimBob KillingDamage=-300.000000 from BP_PlayerController_C_2131535015 (Online IDs: EOS: ${ALICE_EOS} steam: ${ALICE_STEAM} | Contoller ID: BP_PlayerController_C_2131535015) caused by BP_Soldier_RU_Medic_C_2130417755`;
+  const DIE_FROM_NULLPTR = `[2026.07.05-12.20.01:000][401]LogSquadTrace: [DedicatedServer]ASQSoldier::Die(): Player:VictimBob KillingDamage=-300.000000 from nullptr (Online IDs: INVALID | Contoller ID: None) caused by BP_Soldier_USMC_Rifleman1_C_2143572153`;
+  const WOUND_BY_PLAYER = `[2026.07.05-12.20.02:000][402]LogSquadTrace: [DedicatedServer]ASQSoldier::Wound(): Player: VictimBob KillingDamage=199.097168 from BP_PlayerController_C_2130401015 (Online IDs: EOS: ${ALICE_EOS} steam: ${ALICE_STEAM} | Controller ID: BP_PlayerController_C_2130401015) caused by BP_Soldier_RU_Pilot_C_2130397914`;
+  const WOUND_FROM_NULLPTR = `[2026.07.05-12.20.03:000][403]LogSquadTrace: [DedicatedServer]ASQSoldier::Wound(): Player: VictimBob KillingDamage=0.000000 from nullptr (Online IDs: INVALID | Controller ID: None) caused by BP_Soldier_INS_Rifleman1_C_2095247640`;
+
+  it('reads the damage, the attacker and the pawn cause of a death caused by a player', () => {
+    const parsed = parseCombatDeath(line(DIE_BY_PLAYER)!) as ParsedCombat;
+    expect(parsed.damage).toBeCloseTo(300);
+    expect(parsed.victim.name).toBe('VictimBob');
+    expect(parsed.attacker?.name).toBe('BP_PlayerController_C_2131535015');
+    expect(parsed.attacker?.eosId).toBe(ALICE_EOS);
+    expect(parsed.attacker?.steamId64).toBe(ALICE_STEAM);
+    expect(parsed.weapon).toBe('BP_Soldier_RU_Medic');
+    expect(parsed.isSuicide).toBe(false);
+  });
+
+  it('reads a death from nullptr as a death without an attacker caused by the pawn', () => {
+    const parsed = parseCombatDeath(line(DIE_FROM_NULLPTR)!) as ParsedCombat;
+    expect(parsed.damage).toBeCloseTo(300);
+    expect(parsed.attacker).toBeNull();
+    expect(parsed.weapon).toBe('BP_Soldier_USMC_Rifleman1');
+  });
+
+  it('reads the damage of a wound by a player with a pawn cause', () => {
+    const parsed = parseCombatWound(line(WOUND_BY_PLAYER)!) as ParsedCombat;
+    expect(parsed.damage).toBeCloseTo(199.097168);
+    expect(parsed.attacker?.eosId).toBe(ALICE_EOS);
+    expect(parsed.weapon).toBe('BP_Soldier_RU_Pilot');
+  });
+
+  it('reads a zero-damage wound from nullptr as no attacker with a pawn cause', () => {
+    const parsed = parseCombatWound(line(WOUND_FROM_NULLPTR)!) as ParsedCombat;
+    expect(parsed.damage).toBe(0);
+    expect(parsed.attacker).toBeNull();
+    expect(parsed.weapon).toBe('BP_Soldier_INS_Rifleman1');
+  });
+});
+
 describe('teamkill detection', () => {
   const roster = [
     { eos_id: ALICE_EOS, steam_id64: ALICE_STEAM, name: 'AttackerAlice', team_id: 1 },
