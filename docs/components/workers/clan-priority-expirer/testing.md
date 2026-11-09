@@ -3,7 +3,7 @@
 ```bash
 eval "$(bash scripts/new-test-db.sh clan-priority-expirer)"
 pnpm --filter @squad/workers build     # contract.test.ts spawns dist/clan-priority-expirer/index.js
-pnpm --filter @squad/workers exec vitest run --project clan-priority-expirer
+pnpm --filter @squad/workers exec vitest run --project 'clan-priority-expirer*'
 pnpm --filter @squad/workers exec vitest run test/clan-priority-expirer/tick.test.ts   # no infrastructure
 ```
 
