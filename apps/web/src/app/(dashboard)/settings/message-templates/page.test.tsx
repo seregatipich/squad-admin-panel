@@ -161,6 +161,23 @@ describe('MessageTemplatesPage', () => {
   );
 
   it(
+    'tells the author, while writing, which windows will offer the template',
+    async () => {
+      mockFetch();
+      render(<MessageTemplatesPage />);
+      const body = await screen.findByLabelText(/^Текст/);
+      expect(screen.queryByText(/шаблон подойдёт и для объявления всем/)).not.toBeInTheDocument();
+
+      fireEvent.change(body, { target: { value: '{player}, правила сервера {server}' } });
+      expect(screen.getByText(/в объявлении всем он не предлагается/)).toBeInTheDocument();
+
+      fireEvent.change(body, { target: { value: 'Добро пожаловать на {server}' } });
+      expect(screen.getByText(/шаблон подойдёт и для объявления всем/)).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     'refuses to save a template without a title',
     async () => {
       const { calls } = mockFetch();
