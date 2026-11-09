@@ -108,6 +108,7 @@ export function CombatTable({
   loading,
   failed,
   filtersApplied,
+  nonServerFiltersApplied,
   onReset,
   showServer,
   serverNames,
@@ -121,6 +122,8 @@ export function CombatTable({
   /** The list request failed: an empty table then means "unknown", not "no events". */
   failed: boolean;
   filtersApplied: boolean;
+  /** A filter other than the server filter is set; the log source notice then stays out of the way. */
+  nonServerFiltersApplied: boolean;
   onReset: () => void;
   showServer: boolean;
   serverNames: Map<string, string>;
@@ -160,7 +163,7 @@ export function CombatTable({
     );
     return (
       <Card padding="none">
-        {filtersApplied ? (
+        {nonServerFiltersApplied ? (
           noEventsYet
         ) : (
           <LogSourceEmptyState servers={logSourceServers} fallback={noEventsYet} />
