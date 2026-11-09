@@ -1,18 +1,7 @@
 'use client';
-import type { ReactNode } from 'react';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import type { DossierSkill } from '@/components/dossier';
-import {
-  BookIcon,
-  CalendarIcon,
-  ChatIcon,
-  CrosshairIcon,
-  FlagIcon,
-  Modal,
-  SkullIcon,
-  SwordsIcon,
-} from '@/components/ui';
-import { handleTablistKeyDown } from '@/components/ui/roving-tabs';
+import { Modal } from '@/components/ui';
 import type { PlayerMark } from '@/lib/marks';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useCachedResource } from '@/lib/use-polled-resource';
@@ -28,29 +17,13 @@ import {
   type ProfilePlayer,
   pickActiveBan,
 } from './player-card-helpers';
-import { MarksPanel } from './player-card-marks';
-import { ChatPanel, CombatPanel, HistoryPanel, JoinsPanel } from './player-card-panels';
 import { activeBansPath, PRESENCE_DEFAULT_RANGE, presenceDailyPath } from './player-card-prefetch';
 import { CombatSummary, PlayerIdentity } from './player-card-summary';
+import { type CardTab, PlayerTabs } from './player-card-tabs';
 import type { QuickRequest, quickAbilities } from './QuickModerationDialog';
 import type { RosterPlayer } from './roster-format';
 import type { SquadActionRequest } from './SquadActionDialog';
 import { useUnbanFlow } from './use-unban-flow';
-
-type CardTab = 'marks' | 'chat' | 'frags' | 'deaths' | 'teamkills' | 'joins' | 'history';
-
-const TABS: ReadonlyArray<{ id: CardTab; label: string; icon: typeof ChatIcon }> = [
-  { id: 'marks', label: 'Метки', icon: FlagIcon },
-  { id: 'chat', label: 'Чат', icon: ChatIcon },
-  { id: 'frags', label: 'Фраги', icon: SwordsIcon },
-  { id: 'deaths', label: 'Смерти', icon: SkullIcon },
-  { id: 'teamkills', label: 'Тимкиллы', icon: CrosshairIcon },
-  { id: 'joins', label: 'Заходы', icon: CalendarIcon },
-  { id: 'history', label: 'История', icon: BookIcon },
-];
-
-/** Вкладки, которые API отдаёт только с флагом роли `combat_view`. */
-const COMBAT_TABS: ReadonlySet<CardTab> = new Set<CardTab>(['frags', 'deaths', 'teamkills']);
 
 interface PlayerActionCardProps {
   player: RosterPlayer | null;
@@ -113,7 +86,6 @@ function PlayerCard({
   const [tab, setTab] = useState<CardTab>('history');
   const [presenceRange, setPresenceRange] = useState<PresenceRange>(PRESENCE_DEFAULT_RANGE);
   const [historyVersion, setHistoryVersion] = useState(0);
-  const tabsId = useId();
   const canFlags = panelPermissions.includes('player:set_flags');
   const canViewEvents = panelPermissions.includes('events:view');
   const canUnban = panelPermissions.includes('mod:unban');
@@ -169,40 +141,6 @@ function PlayerCard({
   const activeMarks = marks.filter((m) => m.active);
   const showUnban = canUnban && activeBan !== null;
   const canBanNick = panelPermissions.includes('mod:ban_perm');
-  const visibleTabs = TABS.filter((t) => {
-    if (t.id === 'chat') return canViewEvents;
-    if (COMBAT_TABS.has(t.id)) return canViewCombat;
-    return true;
-  });
-
-  function renderPanel(id: CardTab, panelPlayerId: string): ReactNode {
-    switch (id) {
-      case 'marks':
-        return (
-          <MarksPanel
-            playerId={panelPlayerId}
-            marks={marks}
-            failed={marksRead.error !== null}
-            canEdit={canFlags}
-            onChanged={() => {
-              // Метки изменены действием — свежий ответ не должен прийти из кэша, который грел hover-префетч.
-              invalidateReadCache(`/api/v1/players/${panelPlayerId}/marks`);
-              void marksRead.refresh();
-            }}
-          />
-        );
-      case 'chat':
-        return <ChatPanel playerId={panelPlayerId} />;
-      case 'joins':
-        return <JoinsPanel playerId={panelPlayerId} />;
-      case 'history':
-        return <HistoryPanel playerId={panelPlayerId} reloadToken={historyVersion} />;
-      case 'frags':
-      case 'deaths':
-      case 'teamkills':
-        return <CombatPanel playerId={panelPlayerId} kind={id} />;
-    }
-  }
 
   return (
     <Modal
@@ -266,68 +204,24 @@ function PlayerCard({
 
         {skill ? <CombatSummary skill={skill} role={player.role} /> : null}
 
-        {/* Горизонтальная лента вкладок под общим блоком. */}
         {playerId ? (
-          <div>
-            <div
-              role="tablist"
-              aria-label="Разделы карточки игрока"
-              onKeyDown={(event) =>
-                handleTablistKeyDown(
-                  event,
-                  visibleTabs.map((t) => t.id),
-                  tab,
-                  setTab,
-                )
-              }
-              className="-mx-1 flex gap-1 overflow-x-auto border-b border-line px-1"
-            >
-              {visibleTabs.map(({ id, label, icon: TabIcon }) => {
-                const selected = tab === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    id={`${tabsId}-tab-${id}`}
-                    aria-selected={selected}
-                    aria-controls={`${tabsId}-panel-${id}`}
-                    tabIndex={selected ? 0 : -1}
-                    onClick={() => setTab(id)}
-                    className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition ${
-                      selected
-                        ? 'border-accent text-ink'
-                        : 'border-transparent text-ink-3 hover:text-ink-2'
-                    }`}
-                  >
-                    <TabIcon className="size-3.5" />
-                    {label}
-                    {id === 'marks' && activeMarks.length > 0 ? (
-                      <span className="rounded-sm bg-warn/15 px-1 text-2xs text-warn-ink">
-                        {activeMarks.length}
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Неактивные вкладки остаются смонтированными (hidden): переключение
-                между «фрагами» и «тимкиллами» не должно перезапрашивать API. */}
-            <div className="pt-3">
-              {visibleTabs.map(({ id }) => (
-                <div
-                  key={id}
-                  role="tabpanel"
-                  id={`${tabsId}-panel-${id}`}
-                  aria-labelledby={`${tabsId}-tab-${id}`}
-                  hidden={tab !== id}
-                >
-                  {renderPanel(id, playerId)}
-                </div>
-              ))}
-            </div>
-          </div>
+          <PlayerTabs
+            playerId={playerId}
+            tab={tab}
+            onTabChange={setTab}
+            canViewEvents={canViewEvents}
+            canViewCombat={canViewCombat}
+            canFlags={canFlags}
+            marks={marks}
+            marksFailed={marksRead.error !== null}
+            activeMarkCount={activeMarks.length}
+            onMarksChanged={() => {
+              // Метки изменены действием — свежий ответ не должен прийти из кэша, который грел hover-префетч.
+              invalidateReadCache(`/api/v1/players/${playerId}/marks`);
+              void marksRead.refresh();
+            }}
+            historyVersion={historyVersion}
+          />
         ) : null}
       </div>
       <UnbanDialog playerName={player.name} activeBan={activeBan} unban={unban} />
