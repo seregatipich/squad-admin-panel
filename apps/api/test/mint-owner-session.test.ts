@@ -168,6 +168,26 @@ describe('mint-owner-session operator command', () => {
     expect(result.stderr).toBe('mint-owner-session: DATABASE_URL is required\n');
   });
 
+  it('refuses a DATABASE_URL_FILE that is not readable', async () => {
+    const result = await runCommand(
+      [
+        '--steam-id64',
+        NEW_PLAYER_STEAM_ID,
+        '--confirm-steam-id64',
+        NEW_PLAYER_STEAM_ID,
+        '--name',
+        'Owner',
+      ],
+      { DATABASE_URL_FILE: '/nonexistent/database_url' },
+    );
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toBe(
+      'mint-owner-session: DATABASE_URL_FILE=/nonexistent/database_url is not a readable file\n',
+    );
+  });
+
   it('does not echo database credentials when a connection fails', async () => {
     const credential = `mint-secret-${randomBytes(8).toString('hex')}`;
     const result = await runCommand(

@@ -180,26 +180,16 @@ describe('Dockerfiles', () => {
     assert.deepEqual(copied.sort(), [...closure].sort());
   });
 
-  it('starts the api and worker images through the secret loader, and only those', () => {
+  it('labels the api and worker images as reading their secret files, and starts none through an entrypoint script', () => {
     for (const file of NODE_IMAGES) {
       const runtime = finalStage(read(file));
-      const copied = runtime.some((line) =>
-        line.endsWith(
-          'infrastructure/docker/load-secrets-entrypoint.sh /usr/local/bin/load-secrets',
-        ),
-      );
-      const entrypoint = runtime.find((line) => line.startsWith('ENTRYPOINT'));
-      if (file === 'infrastructure/docker/web.Dockerfile') {
-        assert.equal(copied, false, file);
-        assert.equal(entrypoint, undefined, file);
-        continue;
-      }
-      assert.ok(copied, file);
-      assert.ok(
-        runtime.some((line) => /^COPY --chmod=0?755 /.test(line)),
+      const labelled = runtime.includes('LABEL panel.secret-files=true');
+      assert.equal(labelled, file !== 'infrastructure/docker/web.Dockerfile', file);
+      assert.equal(
+        runtime.find((line) => line.startsWith('ENTRYPOINT')),
+        undefined,
         file,
       );
-      assert.equal(entrypoint, 'ENTRYPOINT ["/usr/local/bin/load-secrets"]', file);
     }
   });
 

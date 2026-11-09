@@ -960,9 +960,10 @@ describe(
       assert.equal(stand.services.redis?.environment?.REDISCLI_AUTH, undefined);
     });
 
-    it('is read by the images through the variables their entrypoint loads', () => {
-      const loader = read('infrastructure/docker/load-secrets-entrypoint.sh');
-      const loaded = (/^for name in (.+); do$/m.exec(loader)?.[1] ?? '').split(' ').sort();
+    it('is read by the images through the variables readSecretEnv resolves from files', () => {
+      const reader = read('packages/shared-config/src/secret-env.ts');
+      const names = /SECRET_ENV_NAMES = \[([^\]]+)\]/.exec(reader)?.[1] ?? '';
+      const loaded = [...names.matchAll(/'([A-Z_]+)'/g)].map((match) => match[1]).sort();
       const used = new Set<string>();
       for (const [name, service] of entries) {
         for (const key of Object.keys(environmentOf(service))) {
