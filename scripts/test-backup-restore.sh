@@ -269,6 +269,7 @@ ok "LOG-3 archived log restored from snapshot"
 # unhealthy once the last successful snapshot is too old.
 step "Rendering the backup service from infrastructure/docker/compose.yml"
 env -i PATH="$PATH" HOME="${HOME:-/tmp}" DATA_DIR=/srv/panel-data PANEL_GID=986 JOURNAL_GID=998 \
+  PANEL_SECRETS_DIR="$TMP/secrets" \
   POSTGRES_PASSWORD=admin APP_ENCRYPTION_KEY=render SESSION_SECRET=render PANEL_DB_USER=panel_app \
   PANEL_DB_PASSWORD=render REDIS_PASSWORD="$REDIS_PW" REDIS_SIDECAR_PASSWORD=render RESTIC_PASSWORD=citest \
   docker compose -f infrastructure/docker/compose.yml --profile backup config --format json > "$TMP/stack.json" \
