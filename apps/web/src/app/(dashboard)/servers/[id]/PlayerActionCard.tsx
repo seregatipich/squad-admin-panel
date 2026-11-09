@@ -1,6 +1,6 @@
 'use client';
 import type { ReactNode } from 'react';
-import { useId, useMemo, useState } from 'react';
+import { useId, useState } from 'react';
 import type { BulkModerationTarget } from '@/components/BulkModerationModal';
 import type { DossierSkill } from '@/components/dossier';
 import { RoleIcon, RoleName } from '@/components/RoleIcon';
@@ -18,7 +18,6 @@ import {
   InlineBanner,
   LogoutIcon,
   Modal,
-  SegmentedControl,
   SkullIcon,
   SwordsIcon,
   Textarea,
@@ -31,16 +30,14 @@ import { formatDateTimeRu } from '@/lib/format';
 import type { PlayerMark } from '@/lib/marks';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useCachedResource } from '@/lib/use-polled-resource';
-import { DailyBarsChart } from '../../all-players/[id]/DailyBarsChart';
+import { PlayerActivity } from './player-card-activity';
 import {
-  fillPresenceDays,
   formatKd,
-  formatPlayedHours,
   type ModerationActionRow,
   markToneClass,
-  PRESENCE_RANGES,
   type PresenceDay,
   type PresenceRange,
+  type ProfilePlayer,
   pickActiveBan,
   UNBAN_ACKNOWLEDGE_LABEL,
 } from './player-card-helpers';
@@ -61,20 +58,6 @@ import { CrownGlyph } from './squad-crown';
 import { useUnbanFlow } from './use-unban-flow';
 
 const ACTION_BUTTON = 'h-11 justify-start gap-2.5 px-3 text-sm';
-
-interface ProfilePlayer {
-  steam_id64: string | null;
-  canonical_name: string;
-  first_seen_at: string;
-  last_seen_at: string;
-  total_time_played_seconds: number;
-  avatar_url: string | null;
-  persona_name: string | null;
-  vac_banned: boolean | null;
-  vac_ban_count: number | null;
-  game_ban_count: number | null;
-  steam_playtime_minutes: number | null;
-}
 
 interface DiscordState {
   linked: boolean;
@@ -543,31 +526,16 @@ function PlayerCard({
         </dl>
 
         {/* Плашки онлайна и график активности — по умолчанию за 30 дней. */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-          <dl className="grid grid-cols-3 gap-2 sm:grid-cols-1">
-            <StatPill
-              label="Онлайн"
-              value={profile ? formatPlayedHours(profile.total_time_played_seconds) : '—'}
-              hint={liveSince ? 'сейчас в игре' : undefined}
-            />
-            <StatPill
-              label="Часы в Steam"
-              value={
-                profile?.steam_playtime_minutes
-                  ? formatPlayedHours(profile.steam_playtime_minutes * 60)
-                  : '—'
-              }
-            />
-            <StatPill label="Матчи" value={skill ? String(skill.matches) : '—'} />
-          </dl>
-          <PresenceChart
-            series={presence}
-            range={presenceRange}
-            failed={presenceRead.error !== null}
-            onRetry={() => void presenceRead.refresh()}
-            onRangeChange={(value) => setPresenceRange(value as PresenceRange)}
-          />
-        </div>
+        <PlayerActivity
+          profile={profile}
+          matches={skill ? skill.matches : null}
+          liveSince={liveSince}
+          series={presence}
+          range={presenceRange}
+          failed={presenceRead.error !== null}
+          onRetry={() => void presenceRead.refresh()}
+          onRangeChange={(value) => setPresenceRange(value as PresenceRange)}
+        />
 
         {/* Боевая сводка — плитки в одну строку. */}
         {skill ? (
@@ -707,109 +675,6 @@ function PlayerCard({
         }
       />
     </Modal>
-  );
-}
-
-function StatPill({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="rounded-ctl border border-line bg-raised px-2.5 py-2 text-center">
-      <dd className="text-lg font-semibold tabular-nums text-ink">{value}</dd>
-      <dt className="text-2xs text-ink-3">
-        {label}
-        {hint ? <span className="ml-1 text-good">· {hint}</span> : null}
-      </dt>
-    </div>
-  );
-}
-
-/**
- * График активности: stacked-бары «онлайн + буст» по дням за выбранный
- * диапазон (30/90/365). Чистый SVG без зависимостей; ось Y — сетка по часам
- * (`niceHourMax` подбирает круглый максимум), наведение на столбец показывает
- * точные часы строкой над графиком — тот же паттерн, что в профиле игрока.
- * Сам график данные не тянет — серию грузит карточка; при её сбое вместо
- * пустых столбцов (они читались бы как «не играл») показывается ошибка с повтором.
- */
-function PresenceChart({
-  series,
-  range,
-  failed,
-  onRetry,
-  onRangeChange,
-}: {
-  series: PresenceDay[];
-  range: PresenceRange;
-  failed: boolean;
-  onRetry: () => void;
-  onRangeChange: (value: string) => void;
-}) {
-  const dayCount = Number(range);
-  const shown = useMemo(() => fillPresenceDays(series, dayCount), [series, dayCount]);
-
-  return (
-    <figure className="flex flex-col rounded-card border border-line bg-raised/50 p-3">
-      <figcaption className="mb-1 flex flex-wrap items-center justify-between gap-2 text-2xs text-ink-3">
-        <span className="inline-flex items-center gap-3">
-          Активность
-          <SegmentedControl
-            items={PRESENCE_RANGES.map((r) => ({ value: r.value, label: r.label }))}
-            value={range}
-            onChange={onRangeChange}
-            size="sm"
-            ariaLabel="Диапазон графика активности"
-          />
-        </span>
-        <span className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1">
-            <i className="inline-block size-2 rounded-[2px] bg-accent" /> онлайн
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <i className="inline-block size-2 rounded-[2px] bg-good" /> буст
-          </span>
-        </span>
-      </figcaption>
-      {failed ? (
-        <div
-          role="alert"
-          className="flex flex-1 flex-col items-center justify-center gap-2 py-8 text-center text-xs text-ink-3"
-        >
-          <p>Не удалось загрузить график активности.</p>
-          <Button size="sm" onClick={onRetry}>
-            Повторить
-          </Button>
-        </div>
-      ) : (
-        <DailyBarsChart
-          days={shown}
-          ariaLabel={`График ежедневной активности за ${dayCount} дней`}
-          segmentsOf={(d) => [
-            { seconds: d.online_seconds, className: 'fill-accent/80' },
-            { seconds: d.boost_seconds, className: 'fill-good/80' },
-          ]}
-          barTitle={(d) =>
-            `${d.day}: онлайн ${formatPlayedHours(d.online_seconds)}${
-              d.boost_seconds > 0 ? `, буст ${formatPlayedHours(d.boost_seconds)}` : ''
-            }`
-          }
-          readout={(active) =>
-            active ? (
-              <span className="tabular-nums text-ink-2">
-                {active.day} ·{' '}
-                <span className="text-accent">{formatPlayedHours(active.online_seconds)}</span>
-                {active.boost_seconds > 0 ? (
-                  <span className="text-good">
-                    {' '}
-                    · буст {formatPlayedHours(active.boost_seconds)}
-                  </span>
-                ) : null}
-              </span>
-            ) : (
-              <span className="text-ink-3">Наведите на столбец или выберите день стрелками</span>
-            )
-          }
-        />
-      )}
-    </figure>
   );
 }
 
