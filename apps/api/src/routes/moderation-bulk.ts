@@ -104,6 +104,31 @@ interface AuditBulkTargetParams {
   reason: string;
   banLength: string;
   result: BulkTargetResult;
+  /** What the game answered, see {@link BulkReplyAudit}; empty when it never did. */
+  reply: BulkReplyAudit;
+}
+
+/**
+ * The game's answer to a target's RCON command as the per-target audit row records it (#182):
+ * `reply_verdict` / `reply_outcome` mirror the ledger context (`kick_reply_*` when the kick of a
+ * remote-list ban found nobody to kick), `kick_outcome` is the label of the kick a nick / IP rule
+ * ban sends. Absent when the command got no answer from the game.
+ */
+type BulkReplyAudit = Partial<
+  Record<
+    'reply_verdict' | 'reply_outcome' | 'kick_reply_verdict' | 'kick_reply_code' | 'kick_outcome',
+    unknown
+  >
+>;
+
+/** The reply keys of a ledger context that the audit row repeats. */
+function replyAuditFromLedgerContext(context: Record<string, unknown>): BulkReplyAudit {
+  const { reply_verdict, reply_outcome, kick_reply_verdict, kick_reply_code } = context;
+  return Object.fromEntries(
+    Object.entries({ reply_verdict, reply_outcome, kick_reply_verdict, kick_reply_code }).filter(
+      ([, value]) => value !== undefined,
+    ),
+  );
 }
 
 /** One `moderation.bulk_action` audit row per reached target; audit failures are logged, never thrown. */
@@ -126,6 +151,7 @@ async function auditBulkTarget(
         ban_length: params.banLength,
         status: params.result.status,
         moderation_action_id: params.result.moderation_action_id ?? null,
+        ...params.reply,
       },
       context: {
         requestId: req.id,
@@ -157,7 +183,13 @@ interface ApplyRuleBanParams {
 }
 
 type ApplyRuleBanOutcome =
-  | { ok: true; actionId: string; ruleId: string; kickEnqueued: boolean }
+  | {
+      ok: true;
+      actionId: string;
+      ruleId: string;
+      kickEnqueued: boolean;
+      kickOutcome: string | null;
+    }
   | { ok: false; detail: string };
 
 /**
@@ -255,7 +287,7 @@ async function applyRuleBan(
     })
     .returning({ id: moderationActions.id });
   if (!action) return { ok: false, detail: 'ledger_insert_failed' };
-  return { ok: true, actionId: action.id, ruleId, kickEnqueued };
+  return { ok: true, actionId: action.id, ruleId, kickEnqueued, kickOutcome };
 }
 
 const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
@@ -364,6 +396,7 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
         }
 
         let result: BulkTargetResult;
+        let gameReply: BulkReplyAudit = {};
         try {
           if (actionType === 'ban' && (banSubject === 'nick' || banSubject === 'ip')) {
             const ruleOutcome = await applyRuleBan(app, {
@@ -376,6 +409,7 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
               actorPlayerId: actor.playerId,
               extraContext: { bulk_group: bulkGroup, bulk_size: bulkSize, bulk_index: index },
             });
+            if (ruleOutcome.ok) gameReply = { kick_outcome: ruleOutcome.kickOutcome };
             result = ruleOutcome.ok
               ? {
                   player_id: playerId,
@@ -409,6 +443,7 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
               },
             });
             if (outcome.ok) {
+              gameReply = replyAuditFromLedgerContext(outcome.context);
               result = {
                 player_id: playerId,
                 status: 'applied',
@@ -419,6 +454,9 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
               // that was not attempted or not ok, but that invariant does not
               // survive the return-type boundary — re-narrow to read `reason`.
               const rcon = outcome.outcome;
+              if (rcon.attempted && !rcon.ok && rcon.reason === 'game_rejected') {
+                gameReply = { reply_verdict: 'rejected', reply_outcome: 'rejected' };
+              }
               const detail = !rcon.attempted || !rcon.ok ? rcon.reason : undefined;
               result = { player_id: playerId, status: 'failed', error: 'rcon_failed', detail };
             }
@@ -446,6 +484,7 @@ const moderationBulkRoutes: FastifyPluginAsync = async (app) => {
           reason,
           banLength,
           result,
+          reply: gameReply,
         });
         return result;
       };
