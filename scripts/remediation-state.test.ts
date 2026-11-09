@@ -536,6 +536,22 @@ describe('tasks.schema.json', () => {
     ]);
   });
 
+  it('rejects a diff budget above the default unless a `budget: <reason>` note records it', () => {
+    const larger = { lines: 175, files: 22 };
+    const errors = checkState(
+      state([
+        task('T01', { diff_budget: larger }),
+        task('T02', { diff_budget: larger, notes: ['retroactive: sized to the diff'] }),
+        task('T03', { diff_budget: larger, notes: ['budget: sized to the shipped diff'] }),
+        task('T04'),
+      ]),
+    );
+    assert.deepEqual(errors, [
+      'T01 has a diff budget above 50 lines / 3 files and no `budget: <reason>` note',
+      'T02 has a diff budget above 50 lines / 3 files and no `budget: <reason>` note',
+    ]);
+  });
+
   it('rejects a dependency cycle', () => {
     const errors = checkState(
       state([task('T01', { depends_on: ['T02'] }), task('T02', { depends_on: ['T01'] })]),
