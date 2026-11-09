@@ -1,15 +1,13 @@
+import type { PlayerSearchHit } from '@squad/shared-types';
 import { flattenNavItems, type NavGroup, type NavItem } from '@/lib/nav';
 
 /** Minimum query length (inclusive) before triggering a player search request. */
 export const PLAYER_SEARCH_MIN_LENGTH = 3;
 
-export interface PlayerSearchResult {
-  id: string;
-  steam_id64: string | null;
-  canonical_name: string;
-  eos_id: string | null;
-  clan_name: string | null;
-}
+export type PlayerSearchResult = Pick<
+  PlayerSearchHit,
+  'id' | 'steam_id64' | 'canonical_name' | 'eos_id' | 'clan_name'
+>;
 
 export interface ServerResult {
   id: string;

@@ -16,13 +16,6 @@ export interface MembersResponse {
   offset: number;
 }
 
-export interface PlayerSearchItem {
-  id: string;
-  steam_id64: string | null;
-  canonical_name: string;
-  last_seen_at: string;
-}
-
 export interface RoleOption {
   id: string;
   name: string;
