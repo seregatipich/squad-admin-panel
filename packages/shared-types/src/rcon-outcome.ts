@@ -21,23 +21,25 @@ export type RconReplyCode =
   | 'squad_not_found'
   | 'player_not_found'
   | 'bad_arguments'
+  | 'layer_not_found'
   | 'unsupported_command';
 
 /**
- * Verdict on the text the game answered with. `accepted` does not exist on purpose: the success
- * wording of the mutating commands was never observed (game v10.6.2), so a reply is either a
- * known rejection or `unknown`, and `unknown` is never evidence that the command took effect.
+ * Verdict on the text the game answered with. `accepted` exists only for the commands whose
+ * success wording was captured on Training (see {@link ACCEPTED_REPLIES}); `unknown` is never
+ * evidence that the command took effect.
  */
 export type RconReplyVerdict =
+  | { verdict: 'accepted' }
   | { verdict: 'rejected'; code: RconReplyCode }
   | { verdict: 'unknown' };
 
 /**
- * Failure texts captured from game v10.6.2 (the squad commands and an unknown command; see
- * `apps/api/test/squad-actions-lib.test.ts`). Every pattern is anchored to the start of a line,
- * with the game's optional `ERROR:` / `Error:` prefix, so a reply that merely echoes operator
- * text (a broadcast, a player name such as "Could not find player") in the middle of a line
- * cannot flip the verdict.
+ * Failure texts captured on Training (`packages/shared-types/test/fixtures/rcon-operator-replies.json`
+ * and `apps/api/test/fixtures/squad-action-replies.json`). Every pattern is anchored to the start
+ * of a line, with the game's optional `ERROR:` / `Error:` prefix, so a reply that merely echoes
+ * operator text (a broadcast, a player name such as "Could not find player") in the middle of a
+ * line cannot flip the verdict.
  */
 const REJECTED_REPLIES: ReadonlyArray<readonly [RegExp, RconReplyCode]> = [
   [/^\s*(?:error:\s*)?Indexed Squad not found/im, 'squad_not_found'],
@@ -46,8 +48,26 @@ const REJECTED_REPLIES: ReadonlyArray<readonly [RegExp, RconReplyCode]> = [
     'player_not_found',
   ],
   [/^\s*(?:error:\s*)?(?:Unable to parse argument|Missing argument)/im, 'bad_arguments'],
+  [
+    /^\s*(?:error:\s*)?Unable to (?:set next|change) layer\s*:\s*layer Not Found/im,
+    'layer_not_found',
+  ],
   [/^\s*(?:error:\s*)?\S+ is not a valid admin command/im, 'unsupported_command'],
 ];
+
+/**
+ * Success wording of the commands whose reply was captured on Training (game v10.6.3, fixture
+ * `rcon-operator-replies.json`). Anchored like the rejections; a rejection always wins. Kick, warn
+ * and ban are absent on purpose: no success reply of them was captured yet (it needs a connected
+ * player), so they stay `unknown`. The patterns do not bind the reply to the arguments sent.
+ */
+const ACCEPTED_REPLIES: Readonly<Partial<Record<RconQueueCommandName, RegExp>>> = {
+  AdminBroadcast: /^\s*Message broadcasted <.*>\s*$/m,
+  AdminChangeLayer: /^\s*Change layer to \S+/m,
+  AdminEndMatch: /^\s*Match ended\s*$/m,
+  AdminReloadServerConfig: /^\s*Reloading server config\.\.\.\s*$/m,
+  AdminSetNextLayer: /^\s*Set next layer to \S+/m,
+};
 
 const PLAYER_ABSENT_REPLY = /^\s*(?:error:\s*)?Unable to find player/im;
 
@@ -68,11 +88,16 @@ export function isPlayerAbsentReply(reply: string): boolean {
  * Reads the text the game answered an RCON command with.
  *
  * @param reply - The `response` worker-rcon stored for the command.
- * @returns `rejected` with a stable code for a known failure text, otherwise `unknown`.
+ * @param command - The command that was sent. Without it only rejections are recognised.
+ * @returns `rejected` with a stable code for a known failure text, `accepted` when the reply is
+ *   the captured success wording of `command`, otherwise `unknown`.
  */
-export function classifyRconReply(reply: string): RconReplyVerdict {
+export function classifyRconReply(reply: string, command?: RconQueueCommandName): RconReplyVerdict {
   for (const [pattern, code] of REJECTED_REPLIES) {
     if (pattern.test(reply)) return { verdict: 'rejected', code };
+  }
+  if (command !== undefined && ACCEPTED_REPLIES[command]?.test(reply)) {
+    return { verdict: 'accepted' };
   }
   return { verdict: 'unknown' };
 }
@@ -80,7 +105,8 @@ export function classifyRconReply(reply: string): RconReplyVerdict {
 /**
  * What the panel claims about a command the game answered.
  * - `confirmed`: the game said it did it in its own, verified wording, or an independent signal
- *   (the roster, the game log) shows the effect. Only the three squad actions earn it today.
+ *   (the roster, the game log) shows the effect. The three squad actions and the commands in
+ *   {@link ACCEPTED_REPLIES} earn it.
  * - `unconfirmed`: the game answered without a known rejection and without wording the panel has
  *   verified. The command may have run, so a caller must not repeat a command that is not
  *   idempotent on this evidence alone.
@@ -89,17 +115,23 @@ export function classifyRconReply(reply: string): RconReplyVerdict {
 export type RconActionOutcome = 'confirmed' | 'unconfirmed' | 'rejected';
 
 /**
- * Outcome of a reply read on its own. Kick, ban, warn, broadcast and the layer commands have no
- * verified success wording (game v10.6.2: the failure texts were captured, the success texts of
- * these commands never were), so a reply that is no known rejection is `unconfirmed`, never
- * `confirmed` and never a failure. The squad actions add their own verified wording and the roster
- * on top of this (`apps/api/src/lib/squad-actions.ts`); a ban is confirmed later, by the game's
- * `ADMIN COMMAND: ... Banned player` log line tied to its ledger row.
+ * Outcome of a reply read on its own. Kick, ban and warn have no captured success wording (it
+ * needs a connected player), so a reply of theirs that is no known rejection is `unconfirmed`,
+ * never `confirmed` and never a failure. The squad actions add their own verified wording and the
+ * roster on top of this (`apps/api/src/lib/squad-actions.ts`); a ban is confirmed later, by the
+ * game's `ADMIN COMMAND: ... Banned player` log line tied to its ledger row.
  *
- * @param reply - From {@link classifyRconReply}.
+ * @param reply - From {@link classifyRconReply}, called with the command that was sent.
  */
 export function rconReplyOutcome(reply: RconReplyVerdict): RconActionOutcome {
-  return reply.verdict === 'rejected' ? 'rejected' : 'unconfirmed';
+  switch (reply.verdict) {
+    case 'accepted':
+      return 'confirmed';
+    case 'rejected':
+      return 'rejected';
+    case 'unknown':
+      return 'unconfirmed';
+  }
 }
 
 /** Why a command provably never reached the game. */
@@ -141,15 +173,17 @@ const INDETERMINATE_ERRORS: ReadonlyArray<readonly [string, RconIndeterminateRea
  * validation before the command could be built, which is `not_sent` as well.
  *
  * @param result - The parsed `rcon:command-result:<id>` payload.
+ * @param command - The command that was sent, to recognise its captured success wording.
  */
 export function classifyRconResult(
   result: Pick<RconCommandResult, 'ok' | 'response' | 'error'>,
+  command?: RconQueueCommandName,
 ): RconOutcome {
   if (result.ok) {
     return {
       stage: 'replied',
       reply: result.response ?? '',
-      ...classifyRconReply(result.response ?? ''),
+      ...classifyRconReply(result.response ?? '', command),
     };
   }
   const error = result.error ?? '';
@@ -304,7 +338,7 @@ export async function dispatchRconCommand(
     if (awaited.status !== 'result') {
       return { status: 'pending', requestId, attempts: attempt + 1 };
     }
-    const outcome = classifyRconResult(awaited.result);
+    const outcome = classifyRconResult(awaited.result, input.command);
     const neverReachedGame = outcome.stage === 'not_sent' && outcome.reason !== 'invalid_request';
     if (neverReachedGame && retryable && attempt < maxRetries) continue;
     return { status: 'done', requestId, attempts: attempt + 1, outcome };
