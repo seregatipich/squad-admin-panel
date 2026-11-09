@@ -165,7 +165,9 @@ function standUnitEnvironment(): string {
 
 /** An app directory with the files the deploy hashes, and host tool shims. */
 function deployFixture(): DeployFixture {
-  const { root, script } = copyScript('infrastructure/operations/deploy-stand.sh');
+  const { root, script } = copyScript('infrastructure/operations/deploy-stand.sh', [
+    'write-secrets.sh',
+  ]);
   writeFileSync(
     path.join(root, '.env.stand'),
     `SAFE_TEST_VALUE=1\nAPP_DOMAIN=stand.example\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=token-value\n${STAND_SECRETS}`,
@@ -670,6 +672,25 @@ describe('the stand host release deploy', { concurrency: true }, () => {
       assert.equal(secret(fixture, 'session_secret'), 'rotated-session-secret');
       assert.notEqual(releaseFile(fixture).SECRETS_SHA, first.SECRETS_SHA);
       assert.ok(dockerCommands(fixture.log).includes(`${COMPOSE}|up|-d|--remove-orphans`));
+    });
+
+    it('writes the files through write-secrets.sh, the writer an install uses, not a copy of it (#152)', () => {
+      const deployScript = readFileSync(
+        path.join(REPOSITORY_ROOT, 'infrastructure/operations/deploy-stand.sh'),
+        'utf8',
+      );
+      assert.match(
+        deployScript,
+        /infrastructure\/operations\/write-secrets\.sh" "\$APP_DIR\/\$ENV_FILE"/,
+      );
+      assert.doesNotMatch(deployScript, /write_secret|chgrp/);
+      assert.match(
+        readFileSync(
+          path.join(REPOSITORY_ROOT, 'infrastructure/operations/provision-secrets.sh'),
+          'utf8',
+        ),
+        /infrastructure\/operations\/write-secrets\.sh/,
+      );
     });
 
     it('refuses a missing required secret or a non-numeric PANEL_GID, before any Docker call', async () => {

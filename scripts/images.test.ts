@@ -193,6 +193,17 @@ describe('Dockerfiles', () => {
     }
   });
 
+  it('builds one workers image for every deployment: the worker is chosen at run time, never by a build argument', () => {
+    const runtime = finalStage(read('infrastructure/docker/worker.Dockerfile'));
+    assert.deepEqual(
+      runtime.filter((line) => /^(ARG|ENV) WORKER\b/.test(line)),
+      [],
+    );
+    assert.ok(
+      runtime.some((line) => line.startsWith('CMD') && line.includes('dist/$WORKER/index.js')),
+    );
+  });
+
   it('the rnsquadjs runtime copies only lib/, node_modules/ and package.json of upstream', () => {
     const copied = finalStage(read('infrastructure/docker/rnsquadjs.Dockerfile'))
       .map((line) => /^COPY --from=upstream (\S+)/.exec(line)?.[1])
