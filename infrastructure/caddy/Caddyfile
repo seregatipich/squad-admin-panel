@@ -55,6 +55,22 @@
 			}
 		}
 	}
+
+	# The Purepath staging stack (purepathai-lab/purepath), also a separate service on the
+	# stand host: this Caddy owns ports 80/443, so it terminates TLS and proxies to it.
+	# PUREPATH_UPSTREAM defaults to port 3010 of the host (host.docker.internal, see compose.stand.yml).
+	purepath.{$APP_DOMAIN} {
+		encode zstd gzip
+		import duckdns-tls
+		header {
+			X-Content-Type-Options nosniff
+			Referrer-Policy strict-origin-when-cross-origin
+			X-Frame-Options DENY
+		}
+		reverse_proxy {$PUREPATH_UPSTREAM:host.docker.internal:3010} {
+			flush_interval -1
+		}
+	}
 }
 
 # The panel itself, the same on every site that serves it.
