@@ -248,7 +248,7 @@ What the gap bucket holds now (snapshot, 2026-10-27: 54 classes, 123 rows) and w
 - **Commander strikes (`BP_Heavy_Mortarround4`, `BP_S8_Proj2`, 29 rows):** the blueprints that fire them are commander actors (`BP_CommandActor_Mortar_Radius`, `BP_CommandActor_SU25_Rockets_Strafe`) that name no HUD texture in the dedicated server build. They show the artillery and launcher glyphs.
 - **Classes the current build no longer has (`BP_M249_Pip_M145`, `BP_M249_Pip_SDO`, 12 rows)** and rounds that different weapons fire (`BP_Konkurs_Proj2`, `BP_40MM_Smoke_Blue_Proj2`). They show their family glyph.
 
-On the stand data of 2026-09-08 to 2026-10-27 (91,018 rows) one class showed nothing: `BP_MTLB_INS` (3 rows). It is a vehicle of the table (`MTLB_AFU`), but its blueprint names no `StaticUIData`; its map symbol comes from an inherited `SQMapIconComponent`, which the export does not read ([#297](https://github.com/seregatipich/squad-admin-panel/issues/297)). `pnpm weapon-icon-coverage --csv scripts/fixtures/weapon-icon-coverage.csv --top 150` prints every remaining gap.
+On the stand data of 2026-09-08 to 2026-10-27 (91,018 rows) one class showed nothing: `BP_MTLB_INS` (3 rows). It is a vehicle of the table (`MTLB_AFU`), but its blueprint names no `StaticUIData`; its map symbol comes from an inherited `SQMapIconComponent`. `exports.py` reads that component as the fallback when `StaticUIData` names no `MapIcon`; the committed tables show it from the next regeneration of the export ([#297](https://github.com/seregatipich/squad-admin-panel/issues/297)). `pnpm weapon-icon-coverage --csv scripts/fixtures/weapon-icon-coverage.csv --top 150` prints every remaining gap.
 
 ### Reproducing the client import
 
@@ -291,10 +291,12 @@ mkdir -p "$CLIENT_ASSETS_WORK"/{out,lists} "$CLIENT_ASSETS_EXPORT"
 ```bash
 for f in "$CLIENT_PAKS"/*.utoc; do "$RETOC" list --path --size "$f" > "$CLIENT_ASSETS_WORK/lists/$(basename "$f" .utoc).txt"; done
 cd scripts/client-assets && ./extract.sh build
-./extract.sh json /paks /out/json '(/BP_[^/]+\.uasset$)|Settings/|Gameplay_Layer_Data|UIStaticDataAssets|MapMarkerDataAssets|DeployableIcons'
+./extract.sh json /paks /out/json '(/Blueprints/[^.]+\.uasset$)|(/Vehicles/[^.]+\.uasset$)|Settings/|Gameplay_Layer_Data|UIStaticDataAssets|MapMarkerDataAssets|DeployableIcons'
 ./extract.sh json /paks /out/json 'LayerTable|Layer_Table|Level_Table|/Coop/Layers/|/Coop/Maps/.*(_Layer|Layers/)|Automation/'
 python3 index.py && python3 texrefs.py          # the compact index and the list of referenced textures
 ```
+
+The `/Vehicles/` pattern also matches assets that are not blueprints (meshes, materials, animations), so the first run with it starts as a dry run: count the `.uasset` files the new pattern matches in the `retoc` listings, compare the count with that of the previous `BP_[^/]+\.uasset` pattern, and extract only when the growth is what the vehicle folders explain.
 
 **2. Decode the textures.** `tex` writes a PNG per texture and `_report.tsv` (path, size, pixel format, sha256 of the decoded pixels):
 
