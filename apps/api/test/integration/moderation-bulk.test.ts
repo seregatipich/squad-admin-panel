@@ -633,6 +633,52 @@ describeIfDb('POST /api/v1/moderation-actions/bulk', () => {
     expect(summary.context).toMatchObject({ bulk_group: body.bulk_group });
   });
 
+  it('records the verdict and outcome of the game reply in each target audit row (#182)', async () => {
+    const cookie = await loginAsOwner(h);
+    // The game rejects the third target; the other four get an answer that is no known rejection.
+    vi.mocked(sendRconCommandViaWorker).mockImplementation(async (_redis, opts) =>
+      opts.args?.[0] === targetEosIds[2]
+        ? ({
+            attempted: true,
+            ok: false,
+            requestId: 'req-bulk-rejected',
+            reason: 'game_rejected',
+            code: 'player_not_found',
+            detail: 'Could not find player x',
+            via: 'worker-rcon',
+          } as WorkerRconCommandOutcome)
+        : okOutcome(),
+    );
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: URL,
+      headers: { cookie },
+      payload: {
+        server_id: serverId,
+        action_type: 'ban',
+        player_ids: targetIds,
+        reason: 'Verdict run',
+        ban_length: '2d',
+        confirm_bulk: true,
+      },
+    });
+    expect(res.statusCode).toBe(200);
+
+    for (const [index, playerId] of targetIds.entries()) {
+      const row = await assertAuditRow(h, {
+        action: 'moderation.bulk_action',
+        resource: 'player',
+        targetId: playerId,
+      });
+      expect(row.afterSnapshot).toMatchObject(
+        index === 2
+          ? { status: 'failed', reply_verdict: 'rejected', reply_outcome: 'rejected' }
+          : { status: 'applied', reply_verdict: 'unknown', reply_outcome: 'unconfirmed' },
+      );
+    }
+  });
+
   it('publishes one moderation.ban event envelope per applied target', async () => {
     const cookie = await loginAsOwner(h);
     await h.app.inject({
@@ -1014,6 +1060,23 @@ describeIfDb('POST /api/v1/moderation-actions/bulk — ban_subject', () => {
       kick_enqueued: true,
       kick_outcome: 'replied',
     });
+  });
+
+  it('audits the outcome of the kick a nick ban sends (#182)', async () => {
+    const res = await h.app.inject({
+      method: 'POST',
+      url: URL,
+      headers: { cookie: await loginAsOwner(h) },
+      payload: banPayload({ ban_subject: 'nick', reason: 'Ник читера' }),
+    });
+    expect(res.statusCode).toBe(200);
+
+    const row = await assertAuditRow(h, {
+      action: 'moderation.bulk_action',
+      resource: 'player',
+      targetId: targetIds[0] as string,
+    });
+    expect(row.afterSnapshot).toMatchObject({ status: 'applied', kick_outcome: 'replied' });
   });
 
   it.each([
