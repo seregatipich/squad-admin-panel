@@ -41,10 +41,14 @@ import {
   describeUnbanError,
   fillPresenceDays,
   formatKd,
+  formatPlayedHours,
   isLedgerOnlyUnbanRefusal,
   isStaleMarkError,
   type ModerationActionRow,
+  markToneClass,
+  PRESENCE_RANGES,
   type PresenceDay,
+  type PresenceRange,
   pickActiveBan,
   sendUnban,
   UNBAN_ACKNOWLEDGE_LABEL,
@@ -100,31 +104,6 @@ const TABS: ReadonlyArray<{ id: CardTab; label: string; icon: typeof ChatIcon }>
 
 /** Вкладки, которые API отдаёт только с флагом роли `combat_view`. */
 const COMBAT_TABS: ReadonlySet<CardTab> = new Set<CardTab>(['frags', 'deaths', 'teamkills']);
-
-/** «2077ч 50м» — компактная запись часов для плашек статистики. */
-function formatPlayedHours(seconds: number): string {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.round((seconds % 3600) / 60);
-  return m > 0 ? `${h}ч ${m}м` : `${h}ч`;
-}
-
-/**
- * Диапазоны графика активности; «год» — 365 дней. Набор совпадает с тем,
- * что принимает `GET /api/v1/players/:id/presence/daily` (`30 | 90 | 365`):
- * любое другое значение API отвергает с 400.
- */
-const PRESENCE_RANGES = [
-  { value: '30', label: '30д' },
-  { value: '90', label: '90д' },
-  { value: '365', label: 'Год' },
-] as const;
-type PresenceRange = (typeof PRESENCE_RANGES)[number]['value'];
-
-function markToneClass(severity: number): string {
-  if (severity >= 3) return 'border-l-crit text-crit-ink';
-  if (severity === 2) return 'border-l-warn text-warn-ink';
-  return 'border-l-accent text-ink';
-}
 
 interface PlayerActionCardProps {
   player: RosterPlayer | null;
