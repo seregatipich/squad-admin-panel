@@ -1,10 +1,10 @@
 'use client';
 
+import type { PlayerSearchHit, PlayerSearchResponse } from '@squad/shared-types';
 import { useEffect, useState } from 'react';
 import { Button, Modal, TextInput } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
-import type { PlayerSearchItem } from './members-shared';
 
 /** Bounds of `/api/v1/players/search`'s `q` parameter (server `searchQuery`). */
 const PLAYER_SEARCH_MIN_LENGTH = 3;
@@ -22,10 +22,10 @@ export function AddMemberModal({
   onAdd,
 }: {
   onClose: () => void;
-  onAdd: (p: PlayerSearchItem) => void | Promise<void>;
+  onAdd: (p: PlayerSearchHit) => void | Promise<void>;
 }) {
   const [q, setQ] = useState('');
-  const [results, setResults] = useState<PlayerSearchItem[]>([]);
+  const [results, setResults] = useState<PlayerSearchHit[]>([]);
   const [searchErr, setSearchErr] = useState<string | null>(null);
   const [addingId, setAddingId] = useState<string | null>(null);
   const trimmed = q.trim();
@@ -41,7 +41,7 @@ export function AddMemberModal({
     const handler = setTimeout(async () => {
       const url = `/api/v1/players/search?q=${encodeURIComponent(trimmed.slice(0, PLAYER_SEARCH_MAX_LENGTH))}`;
       try {
-        const found = await apiFetch<{ items: PlayerSearchItem[] }>(url, {
+        const found = await apiFetch<PlayerSearchResponse>(url, {
           signal: controller.signal,
         });
         setResults(found.items);
@@ -57,7 +57,7 @@ export function AddMemberModal({
     };
   }, [trimmed, queryTooShort]);
 
-  async function add(player: PlayerSearchItem) {
+  async function add(player: PlayerSearchHit) {
     setAddingId(player.id);
     try {
       await onAdd(player);

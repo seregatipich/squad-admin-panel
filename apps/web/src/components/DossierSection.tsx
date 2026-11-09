@@ -1,6 +1,6 @@
 'use client';
 
-import type { LogSourceSummary } from '@squad/shared-types';
+import type { ServerListResponse } from '@squad/shared-types';
 import { useId, useMemo, useState } from 'react';
 import {
   Button,
@@ -27,12 +27,6 @@ import {
   LIFETIME_ONLY_NOTE,
 } from './dossier';
 import { scopeLogSources, toLogSourceServers } from './LogSourceNotice';
-
-interface ServerOption {
-  id: string;
-  display_name: string;
-  log_source?: LogSourceSummary | null;
-}
 
 const TABS: readonly { key: DossierTab; label: string }[] = [
   { key: 'skill', label: 'Скилл' },
@@ -73,9 +67,8 @@ export function DossierSection({
   const { data, hidden, error, refresh } = useSectionResource<DossierResponse>(
     `/api/v1/players/${playerId}/dossier${query}`,
   );
-  const servers = useCachedResource<{ items?: ServerOption[] }>(
-    serverFilter ? '/api/v1/servers' : null,
-  ).data?.items;
+  const servers = useCachedResource<ServerListResponse>(serverFilter ? '/api/v1/servers' : null)
+    .data?.items;
   const logSourceServers = useMemo(
     () => scopeLogSources(toLogSourceServers(servers), serverId === 'all' ? [] : [serverId]),
     [servers, serverId],

@@ -1,5 +1,6 @@
 'use client';
 
+import type { RoleOption } from '@squad/shared-types';
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { RequestErrorBanner } from '@/components/RequestErrorBanner';
@@ -52,13 +53,6 @@ function describeWhitelistError(body: unknown, status: number): string {
 interface WhitelistSettings {
   whitelist_role_id: string | null;
   whitelist_role_name: string | null;
-}
-
-interface RoleOption {
-  id: string;
-  name: string;
-  color: string;
-  is_system_role: boolean;
 }
 
 interface ImportSkippedRow {

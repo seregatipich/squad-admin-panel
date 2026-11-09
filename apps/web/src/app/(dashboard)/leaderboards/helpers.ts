@@ -97,12 +97,6 @@ export interface LeaderboardBody {
   rows: LeaderboardRow[];
 }
 
-export interface ServerOption {
-  id: string;
-  display_name: string | null;
-  slug: string | null;
-}
-
 export type ColumnKey =
   | 'rank'
   | 'player'
