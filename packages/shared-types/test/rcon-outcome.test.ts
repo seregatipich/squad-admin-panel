@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { RCON_QUEUE_COMMANDS } from '../src/rcon-commands.js';
+import { RCON_QUEUE_COMMANDS, type RconQueueCommandName } from '../src/rcon-commands.js';
 import {
   assertRconDispatchDelivered,
   awaitRconCommandResult,
@@ -73,6 +73,110 @@ describe('classifyRconReply', () => {
   });
 });
 
+interface CapturedReply {
+  command: RconQueueCommandName;
+  case: string;
+  reply: string;
+  verdict: 'accepted' | 'rejected';
+  code?: string;
+}
+
+/** Replies captured on the Training server (game v10.6.3), one entry per command and outcome. */
+const captured = (
+  JSON.parse(
+    readFileSync(new URL('./fixtures/rcon-operator-replies.json', import.meta.url), 'utf8'),
+  ) as { replies: CapturedReply[] }
+).replies;
+
+describe('classifyRconReply on the replies captured on Training', () => {
+  it.each(captured.map((entry) => [entry.command, entry.case, entry] as const))(
+    '%s: %s',
+    (_command, _case, entry) => {
+      const expected =
+        entry.verdict === 'rejected'
+          ? { verdict: 'rejected', code: entry.code }
+          : { verdict: 'accepted' };
+
+      expect(classifyRconReply(entry.reply, entry.command)).toEqual(expected);
+    },
+  );
+
+  it('captured every command of issue #285 at least once as accepted or rejected, except kick, warn and ban acceptance', () => {
+    const accepted = new Set(
+      captured.filter((e) => e.verdict === 'accepted').map((e) => e.command),
+    );
+    const rejected = new Set(
+      captured.filter((e) => e.verdict === 'rejected').map((e) => e.command),
+    );
+
+    expect([...accepted].sort()).toEqual([
+      'AdminBroadcast',
+      'AdminChangeLayer',
+      'AdminEndMatch',
+      'AdminReloadServerConfig',
+      'AdminSetNextLayer',
+    ]);
+    expect([...rejected].sort()).toEqual([
+      'AdminBan',
+      'AdminBroadcast',
+      'AdminChangeLayer',
+      'AdminKick',
+      'AdminSetNextLayer',
+      'AdminWarn',
+    ]);
+  });
+
+  it('reads a rejection without the command, as before', () => {
+    expect(
+      classifyRconReply('ERROR: Unable to change layer : layer Not Found : Nowhere_RAAS_v1'),
+    ).toEqual({ verdict: 'rejected', code: 'layer_not_found' });
+  });
+
+  it('never accepts a success wording for another command or without the command', () => {
+    for (const entry of captured.filter((e) => e.verdict === 'accepted')) {
+      expect(classifyRconReply(entry.reply)).toEqual({ verdict: 'unknown' });
+      const others = RCON_QUEUE_COMMANDS.filter((command) => command !== entry.command);
+      for (const other of others) {
+        expect(classifyRconReply(entry.reply, other)).toEqual({ verdict: 'unknown' });
+      }
+    }
+    expect(classifyRconReply('Match ended', 'AdminBroadcast')).toEqual({ verdict: 'unknown' });
+    expect(classifyRconReply('Message broadcasted <x>', 'AdminEndMatch')).toEqual({
+      verdict: 'unknown',
+    });
+  });
+
+  it.each(['AdminKick', 'AdminWarn', 'AdminBan'] as const)(
+    'never accepts a reply to %s: no success wording of it was captured',
+    (command) => {
+      for (const reply of ['', 'Done.', 'Kicked player 3', 'Banned player 3', 'Match ended']) {
+        expect(classifyRconReply(reply, command)).toEqual({ verdict: 'unknown' });
+      }
+    },
+  );
+
+  it('lets operator text echoed in a broadcast neither reject nor spoof an acceptance', () => {
+    expect(
+      classifyRconReply('Message broadcasted <Could not find player Bob>', 'AdminBroadcast'),
+    ).toEqual({ verdict: 'accepted' });
+    expect(
+      classifyRconReply(
+        'ERROR: Unable to set next layer : layer Not Found : Set next layer to X',
+        'AdminSetNextLayer',
+      ),
+    ).toEqual({ verdict: 'rejected', code: 'layer_not_found' });
+    expect(classifyRconReply('Error: Match ended', 'AdminEndMatch')).toEqual({
+      verdict: 'unknown',
+    });
+  });
+
+  it('lets a rejection win over a success wording on another line', () => {
+    expect(
+      classifyRconReply('Match ended\nError: Indexed Squad not found', 'AdminEndMatch'),
+    ).toEqual({ verdict: 'rejected', code: 'squad_not_found' });
+  });
+});
+
 describe('rconReplyOutcome', () => {
   it('reads a known rejection as rejected', () => {
     expect(rconReplyOutcome({ verdict: 'rejected', code: 'player_not_found' })).toBe('rejected');
@@ -84,6 +188,10 @@ describe('rconReplyOutcome', () => {
       expect(rconReplyOutcome(classifyRconReply(reply))).toBe('unconfirmed');
     },
   );
+
+  it('reads the captured success wording of a command as confirmed', () => {
+    expect(rconReplyOutcome(classifyRconReply('Match ended', 'AdminEndMatch'))).toBe('confirmed');
+  });
 });
 
 describe('classifyRconResult', () => {
