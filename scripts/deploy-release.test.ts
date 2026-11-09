@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -11,6 +12,9 @@ const SCRIPT = readFileSync(
   'utf8',
 );
 const roots: string[] = [];
+const CADDYFILE = 'infrastructure/caddy/Caddyfile';
+const TRACKED_CADDYFILE = 'calc.{$APP_DOMAIN} {\n}\n';
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
 after(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });
@@ -59,6 +63,8 @@ function setup() {
     'env | grep -E "^(APP_DIR|RELEASE_SHA|[A-Z]+_IMAGE)=" | sort > "$STAND_ENV"\n',
   );
   writeFileSync(path.join(src, 'README.md'), 'release\n');
+  mkdirSync(path.join(src, 'infrastructure/caddy'), { recursive: true });
+  writeFileSync(path.join(src, CADDYFILE), TRACKED_CADDYFILE);
   git(src, 'init', '--quiet');
   git(src, 'add', '.');
   git(src, 'commit', '--quiet', '-m', 'release');
@@ -85,8 +91,22 @@ function setup() {
 const id = (character: string) => `sha256:${character.repeat(64)}`;
 const ALL_IDS = `api=${id('a')} web=${id('b')} workers=${id('c')} caddy=${id('d')}`;
 
-function release(env: { sha?: string; ids?: string; appGit?: boolean }) {
+function release(env: {
+  sha?: string;
+  ids?: string;
+  appGit?: boolean;
+  /** The Caddyfile on the host and the one the last release recorded. */
+  hostCaddyfile?: { live: string; recorded: string };
+}) {
   const context = setup();
+  if (env.hostCaddyfile) {
+    mkdirSync(path.join(context.app, 'infrastructure/caddy'), { recursive: true });
+    writeFileSync(path.join(context.app, CADDYFILE), env.hostCaddyfile.live);
+    writeFileSync(
+      path.join(context.app, '.release.env'),
+      `RELEASE_SHA=old\nCADDYFILE_SHA=${sha256(env.hostCaddyfile.recorded)}\n`,
+    );
+  }
   if (env.appGit) {
     mkdirSync(path.join(context.app, '.git'));
     writeFileSync(path.join(context.app, '.git/HEAD'), 'ref: refs/heads/master\n');
@@ -183,5 +203,23 @@ describe('deploy-release.sh', () => {
     assert.notEqual(run.status, 0);
     assert.match(run.output, /squad-panel\/workers:[0-9a-f]{40} is not on this host/u);
     assert.equal(run.standEnv, '');
+  });
+
+  it('syncs over a Caddyfile that still matches the one the last release recorded', () => {
+    const run = release({ hostCaddyfile: { live: 'old\n', recorded: 'old\n' } });
+    assert.equal(run.status, 0, run.output);
+    assert.equal(readFileSync(path.join(run.app, CADDYFILE), 'utf8'), TRACKED_CADDYFILE);
+  });
+
+  it('refuses a hand-edited Caddyfile and prints what the sync would have removed', () => {
+    const edited = `${TRACKED_CADDYFILE}purepath.{$APP_DOMAIN} {\n}\n`;
+    const run = release({ hostCaddyfile: { live: edited, recorded: TRACKED_CADDYFILE } });
+    assert.equal(run.status, 1, run.output);
+    assert.match(run.output, /was edited on the host/u);
+    assert.match(run.output, /^\+purepath\.\{\$APP_DOMAIN\} \{$/mu);
+    assert.deepEqual(run.docker, []);
+    assert.equal(run.standEnv, '');
+    assert.equal(readFileSync(path.join(run.app, CADDYFILE), 'utf8'), edited);
+    assert.equal(readFileSync(path.join(run.app, 'stale-file'), 'utf8'), 'removed by the sync\n');
   });
 });

@@ -8,6 +8,7 @@
 # recreates only the containers whose image really changed. The checkout is
 # then synced into the compose project directory (env files, data and the
 # release records stay) and infrastructure/operations/deploy-stand.sh takes over from there.
+# It refuses to sync over a Caddyfile that was edited on the host since the last release.
 #
 # Environment:
 #   RELEASE_SHA     required: the 40-hex commit being released (the checkout's HEAD)
@@ -31,6 +32,20 @@ head="$(git -C "$src_dir" rev-parse HEAD)"
 # git commands in it misreport the release or undo it.
 [[ ! -e "$app_dir/.git" ]] ||
   fatal "${app_dir} holds a .git directory but is a deploy target, not a checkout; move it aside (mkdir -p ~/backups && mv ${app_dir}/.git ~/backups/) and redeploy"
+
+# The sync below replaces the app directory's Caddyfile with the tracked one, so an
+# edit made on the host (a site added by hand) would vanish at the next deploy. The last
+# release recorded the hash of the file it synced; a file that no longer matches it was
+# edited in place, and the edit has to move into git first.
+caddyfile="infrastructure/caddy/Caddyfile"
+recorded_caddyfile_sha="$(sed -n 's/^CADDYFILE_SHA=//p' "$app_dir/.release.env" 2>/dev/null | tail -n 1)"
+if [[ -n "$recorded_caddyfile_sha" && -f "$app_dir/$caddyfile" ]]; then
+  live_caddyfile_sha="$(sha256sum < "$app_dir/$caddyfile" | cut -d' ' -f1)"
+  if [[ "$live_caddyfile_sha" != "$recorded_caddyfile_sha" ]]; then
+    diff -u --label "release ${sha:0:12}" --label "host ${app_dir}/${caddyfile}" "$src_dir/$caddyfile" "$app_dir/$caddyfile" >&2 || true
+    fatal "${app_dir}/${caddyfile} was edited on the host (its hash differs from the CADDYFILE_SHA of the last release); the lines marked + above would be removed by this deploy. Add them to ${caddyfile} in git, or restore the file, and redeploy"
+  fi
+fi
 
 declare -A images
 for image in api web workers caddy; do
