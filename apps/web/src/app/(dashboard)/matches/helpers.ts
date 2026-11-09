@@ -125,6 +125,15 @@ export interface MatchFilters extends PeriodFilters<CommonDatePreset> {
   playerId: string;
 }
 
+/**
+ * Whether a filter other than the server filter narrows the list. A list limited to servers alone
+ * stays those servers' whole match history, so an empty result there still points at their log
+ * source.
+ */
+export function hasNonServerFilters(filters: MatchFilters): boolean {
+  return filters.layer.trim() !== '' || filters.playerId !== '' || filters.preset !== 'all';
+}
+
 export const SORT_COLUMNS: Array<{ value: SortField; label: string }> = [
   { value: 'started_at', label: 'Начало' },
   { value: 'duration_seconds', label: 'Длительность' },

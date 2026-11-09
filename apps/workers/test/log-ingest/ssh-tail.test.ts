@@ -1,6 +1,8 @@
 import { generateKeyPairSync, timingSafeEqual } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
+import { createServer } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { LOG_SOURCE_ERROR_REASONS } from '@squad/shared-config';
 import ssh2 from 'ssh2';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hostKeyFingerprint, tailCommand, tailSshLog } from '../../src/log-ingest/ssh-tail.js';
@@ -15,7 +17,16 @@ function makeLogger() {
     error: vi.fn(),
     debug: vi.fn(),
     child: vi.fn().mockReturnThis(),
-  } as never;
+  };
+}
+
+/** A local port nothing listens on, so connecting to it is refused at once. */
+async function closedPort(): Promise<number> {
+  const probe = createServer();
+  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', () => resolve()));
+  const { port } = probe.address() as AddressInfo;
+  await new Promise<void>((resolve) => probe.close(() => resolve()));
+  return port;
 }
 
 function rsaPem(): string {
@@ -155,7 +166,7 @@ describe('tailSshLog', () => {
         privateKey: CLIENT_KEY,
         logPath: LOG_PATH,
         expectedHostKeyFingerprint: null,
-        log: makeLogger(),
+        log: makeLogger() as never,
         onLine: (line) => lines.push(line),
         onStatus: (s) => statuses.push(s.state),
         onHostKey: (fp) => {
@@ -195,7 +206,7 @@ describe('tailSshLog', () => {
         privateKey: CLIENT_KEY,
         logPath: LOG_PATH,
         expectedHostKeyFingerprint: null,
-        log: makeLogger(),
+        log: makeLogger() as never,
         onLine: (received) => lines.push(received),
         onStatus: () => undefined,
       }),
@@ -209,7 +220,7 @@ describe('tailSshLog', () => {
     const host = await startFakeHost((session) => [`session-${session}`]);
     hosts.push(host);
     const lines: string[] = [];
-    const statuses: Array<{ state: string; error: string | null }> = [];
+    const log = makeLogger();
     stops.push(
       tailSshLog({
         serverId: 'srv-ext',
@@ -219,9 +230,9 @@ describe('tailSshLog', () => {
         privateKey: CLIENT_KEY,
         logPath: LOG_PATH,
         expectedHostKeyFingerprint: host.fingerprint,
-        log: makeLogger(),
+        log: log as never,
         onLine: (line) => lines.push(line),
-        onStatus: (s) => statuses.push({ state: s.state, error: s.error }),
+        onStatus: () => undefined,
         initialBackoffMs: 30,
         maxBackoffMs: 60,
       }),
@@ -229,8 +240,11 @@ describe('tailSshLog', () => {
     await waitFor(() => lines.length >= 2, 6000);
     expect(lines.slice(0, 2)).toEqual(['session-0', 'session-1']);
     expect(host.connections).toBeGreaterThanOrEqual(2);
-    const drop = statuses.find((s) => s.state === 'connecting' && s.error);
-    expect(drop?.error).toMatch(/tail exited|connection closed/);
+    const [{ reason }] = log.warn.mock.calls[0] as [{ reason: string }];
+    expect([
+      LOG_SOURCE_ERROR_REASONS.tailExited,
+      LOG_SOURCE_ERROR_REASONS.connectionClosed,
+    ]).toContain(reason);
   });
 
   it('refuses a host whose key differs from the pinned fingerprint and keeps retrying', async () => {
@@ -248,7 +262,7 @@ describe('tailSshLog', () => {
         privateKey: CLIENT_KEY,
         logPath: LOG_PATH,
         expectedHostKeyFingerprint: 'SHA256:not-the-real-one',
-        log,
+        log: log as never,
         onLine: (line) => lines.push(line),
         onStatus: (s) => {
           if (s.error) errors.push(s.error);
@@ -258,7 +272,8 @@ describe('tailSshLog', () => {
       }),
     );
     await waitFor(() => errors.length >= 2, 6000);
-    expect(errors[0]).toMatch(/host key changed/);
+    expect(errors[0]).toBe(LOG_SOURCE_ERROR_REASONS.hostKeyChanged);
+    expect(errors.join()).not.toContain('SHA256');
     expect(lines).toEqual([]);
     expect(host.execs).toEqual([]);
   });
@@ -277,7 +292,7 @@ describe('tailSshLog', () => {
         privateKey: OTHER_CLIENT_KEY,
         logPath: LOG_PATH,
         expectedHostKeyFingerprint: null,
-        log: makeLogger(),
+        log: makeLogger() as never,
         onLine: (line) => lines.push(line),
         onStatus: (s) => {
           if (s.error) errors.push(s.error);
@@ -287,7 +302,7 @@ describe('tailSshLog', () => {
       }),
     );
     await waitFor(() => errors.length >= 1, 6000);
-    expect(errors[0]).toMatch(/authentication|All configured authentication methods failed/i);
+    expect(errors[0]).toBe(LOG_SOURCE_ERROR_REASONS.authFailed);
     expect(lines).toEqual([]);
   });
 
@@ -304,7 +319,7 @@ describe('tailSshLog', () => {
         privateKey: OTHER_CLIENT_KEY,
         logPath: LOG_PATH,
         expectedHostKeyFingerprint: null,
-        log: makeLogger(),
+        log: makeLogger() as never,
         onLine: () => undefined,
         onStatus: (s) => statuses.push({ state: s.state, error: s.error }),
         initialBackoffMs: 20,
@@ -319,13 +334,14 @@ describe('tailSshLog', () => {
     // ... and no later report clears the reason or falls back to a plain "connecting".
     for (const status of statuses.slice(firstError)) {
       expect(status.state).toBe('error');
-      expect(status.error).toMatch(/authentication|All configured authentication methods failed/i);
+      expect(status.error).toBe(LOG_SOURCE_ERROR_REASONS.authFailed);
     }
   });
 
-  it('keeps the reason of the previous failure while the next attempt is in flight (#175)', async () => {
+  it('reports the first two failures as a plain connecting without a reason (#175)', async () => {
     const host = await startFakeHost(() => ['nope'], { closeAfterLines: false });
     hosts.push(host);
+    const log = makeLogger();
     const statuses: Array<{ state: string; error: string | null }> = [];
     stops.push(
       tailSshLog({
@@ -336,18 +352,85 @@ describe('tailSshLog', () => {
         privateKey: OTHER_CLIENT_KEY,
         logPath: LOG_PATH,
         expectedHostKeyFingerprint: null,
-        log: makeLogger(),
+        log: log as never,
         onLine: () => undefined,
         onStatus: (s) => statuses.push({ state: s.state, error: s.error }),
         initialBackoffMs: 20,
         maxBackoffMs: 40,
       }),
     );
-    await waitFor(() => statuses.length >= 4, 8000);
+    await waitFor(() => statuses.some((s) => s.state === 'error'), 8000);
 
-    // Only the very first attempt starts without a reason.
-    expect(statuses[0]).toEqual({ state: 'connecting', error: null });
-    expect(statuses.slice(1).every((s) => s.error !== null)).toBe(true);
+    // Start, failure 1, retry, failure 2, retry: all `connecting`, none carries a reason.
+    const firstError = statuses.findIndex((s) => s.state === 'error');
+    expect(statuses.slice(0, firstError)).toEqual(
+      Array(5).fill({ state: 'connecting', error: null }),
+    );
+    expect(statuses[firstError]?.error).toBe(LOG_SOURCE_ERROR_REASONS.authFailed);
+    // The reason of the blips is still in the worker log.
+    expect(log.warn.mock.calls[0]?.[0]).toMatchObject({
+      reason: LOG_SOURCE_ERROR_REASONS.authFailed,
+    });
+  });
+
+  it('never puts the host, port or fingerprint of a refused connection into a status (#175)', async () => {
+    const port = await closedPort();
+    const statuses: Array<{ state: string; error: string | null }> = [];
+    stops.push(
+      tailSshLog({
+        serverId: 'srv-ext',
+        host: '127.0.0.1',
+        port,
+        username: 'squad-secret-user',
+        privateKey: CLIENT_KEY,
+        logPath: LOG_PATH,
+        expectedHostKeyFingerprint: null,
+        log: makeLogger() as never,
+        onLine: () => undefined,
+        onStatus: (s) => statuses.push({ state: s.state, error: s.error }),
+        initialBackoffMs: 10,
+        maxBackoffMs: 20,
+      }),
+    );
+    await waitFor(() => statuses.filter((s) => s.state === 'error').length >= 2, 8000);
+
+    const reasons = statuses.flatMap((s) => (s.error ? [s.error] : []));
+    expect(reasons[0]).toBe(LOG_SOURCE_ERROR_REASONS.connectionRefused);
+    const serialized = JSON.stringify(statuses);
+    for (const secret of [
+      '127.0.0.1',
+      String(port),
+      'ECONNREFUSED',
+      'squad-secret-user',
+      LOG_PATH,
+    ]) {
+      expect(serialized).not.toContain(secret);
+    }
+  });
+
+  it('reports an unresolvable host as a fixed reason without the host name (#175)', async () => {
+    const statuses: Array<{ state: string; error: string | null }> = [];
+    stops.push(
+      tailSshLog({
+        serverId: 'srv-ext',
+        host: 'game-host-secret.invalid',
+        port: 22,
+        username: 'squad',
+        privateKey: CLIENT_KEY,
+        logPath: LOG_PATH,
+        expectedHostKeyFingerprint: null,
+        log: makeLogger() as never,
+        onLine: () => undefined,
+        onStatus: (s) => statuses.push({ state: s.state, error: s.error }),
+        initialBackoffMs: 10,
+        maxBackoffMs: 20,
+      }),
+    );
+    await waitFor(() => statuses.some((s) => s.state === 'error'), 8000);
+
+    const error = statuses.find((s) => s.state === 'error')?.error;
+    expect(error).toBe(LOG_SOURCE_ERROR_REASONS.hostNotFound);
+    expect(JSON.stringify(statuses)).not.toContain('game-host-secret');
   });
 
   it('stop() ends the session and suppresses further callbacks', async () => {
@@ -363,7 +446,7 @@ describe('tailSshLog', () => {
       privateKey: CLIENT_KEY,
       logPath: LOG_PATH,
       expectedHostKeyFingerprint: null,
-      log: makeLogger(),
+      log: makeLogger() as never,
       onLine: (line) => lines.push(line),
       onStatus: (s) => statuses.push(s.state),
       initialBackoffMs: 30,
