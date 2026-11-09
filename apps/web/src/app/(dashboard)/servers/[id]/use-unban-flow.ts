@@ -83,3 +83,5 @@ export function useUnbanFlow({ playerId, activeBan, onSettled }: UseUnbanFlowOpt
     submit,
   };
 }
+
+export type UnbanFlow = ReturnType<typeof useUnbanFlow>;
