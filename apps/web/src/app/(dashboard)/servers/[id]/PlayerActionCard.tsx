@@ -38,11 +38,9 @@ import { DailyBarsChart } from '../../all-players/[id]/DailyBarsChart';
 import type { MarkType } from '../../settings/mark-types/helpers';
 import {
   describeMarkError,
-  describeUnbanError,
   fillPresenceDays,
   formatKd,
   formatPlayedHours,
-  isLedgerOnlyUnbanRefusal,
   isStaleMarkError,
   type ModerationActionRow,
   markToneClass,
@@ -50,10 +48,7 @@ import {
   type PresenceDay,
   type PresenceRange,
   pickActiveBan,
-  sendUnban,
   UNBAN_ACKNOWLEDGE_LABEL,
-  UNBAN_ACKNOWLEDGE_REQUIRED_TEXT,
-  type UnbanNotice,
 } from './player-card-helpers';
 import { ChatPanel, CombatPanel, HistoryPanel, JoinsPanel } from './player-card-panels';
 import { activeBansPath, PRESENCE_DEFAULT_RANGE, presenceDailyPath } from './player-card-prefetch';
@@ -68,6 +63,7 @@ import {
 } from './roster-format';
 import type { SquadActionRequest } from './SquadActionDialog';
 import { CrownGlyph } from './squad-crown';
+import { useUnbanFlow } from './use-unban-flow';
 
 const ACTION_BUTTON = 'h-11 justify-start gap-2.5 px-3 text-sm';
 
@@ -166,14 +162,6 @@ function PlayerCard({
   const [tab, setTab] = useState<CardTab>('history');
   const [presenceRange, setPresenceRange] = useState<PresenceRange>(PRESENCE_DEFAULT_RANGE);
   const [historyVersion, setHistoryVersion] = useState(0);
-  const [unbanOpen, setUnbanOpen] = useState(false);
-  const [unbanReason, setUnbanReason] = useState('');
-  const [unbanBusy, setUnbanBusy] = useState(false);
-  const [unbanError, setUnbanError] = useState<string | null>(null);
-  // Отказ «строки бана нет» оператор снимает явным подтверждением; без отказа флажка нет.
-  const [unbanAcknowledgeNeeded, setUnbanAcknowledgeNeeded] = useState(false);
-  const [unbanAcknowledged, setUnbanAcknowledged] = useState(false);
-  const [unbanNotice, setUnbanNotice] = useState<UnbanNotice | null>(null);
   const tabsId = useId();
   const canFlags = panelPermissions.includes('player:set_flags');
   const canViewEvents = panelPermissions.includes('events:view');
@@ -227,6 +215,14 @@ function PlayerCard({
   const presence = presenceRead.data?.series ?? [];
   const liveSince = presenceRead.data?.live?.online ? (presenceRead.data.live.since ?? null) : null;
   const activeBan = pickActiveBan(activeBanRead.data?.actions, serverId);
+  const unban = useUnbanFlow({
+    playerId,
+    activeBan,
+    onSettled: () => {
+      setHistoryVersion((version) => version + 1);
+      void activeBanRead.refresh();
+    },
+  });
   const activeMarks = marks.filter((m) => m.active);
   const showUnban = canUnban && activeBan !== null;
   const canBanNick = panelPermissions.includes('mod:ban_perm');
@@ -246,40 +242,6 @@ function PlayerCard({
   const violations = player.violation_count ?? 0;
   const steamId = profile?.steam_id64 ?? player.steam_id64;
   const kd = skill?.kd ?? null;
-
-  async function submitUnban() {
-    if (!activeBan || unbanBusy) return;
-    const trimmed = unbanReason.trim();
-    if (!trimmed) {
-      setUnbanError('Укажите причину разбана — она попадёт в журнал.');
-      return;
-    }
-    if (unbanAcknowledgeNeeded && !unbanAcknowledged) {
-      setUnbanError(UNBAN_ACKNOWLEDGE_REQUIRED_TEXT);
-      return;
-    }
-    setUnbanBusy(true);
-    setUnbanError(null);
-    // Чтение, стартовавшее посреди разбана, закэшировало бы состояние «до»
-    // на 30 с, поэтому кэш игрока сбрасывается и до запроса, и после него.
-    invalidateReadCache(`/api/v1/players/${playerId}`);
-    try {
-      setUnbanNotice(await sendUnban(activeBan.id, trimmed, unbanAcknowledgeNeeded));
-      setUnbanOpen(false);
-      setUnbanReason('');
-    } catch (unbanErr) {
-      setUnbanAcknowledgeNeeded(isLedgerOnlyUnbanRefusal(unbanErr));
-      setUnbanAcknowledged(false);
-      setUnbanError(describeUnbanError(unbanErr));
-    } finally {
-      // Журнал мог измениться и при отказе (бан уже сняли в другом окне), а у
-      // игрока может остаться второй действующий бан — берём состояние с сервера.
-      invalidateReadCache(`/api/v1/players/${playerId}`);
-      setHistoryVersion((version) => version + 1);
-      void activeBanRead.refresh();
-      setUnbanBusy(false);
-    }
-  }
 
   function renderPanel(id: CardTab, panelPlayerId: string): ReactNode {
     switch (id) {
@@ -524,17 +486,7 @@ function PlayerCard({
               </Button>
             ) : null}
             {showUnban ? (
-              <Button
-                variant="success"
-                fullWidth
-                className={ACTION_BUTTON}
-                onClick={() => {
-                  setUnbanAcknowledgeNeeded(false);
-                  setUnbanAcknowledged(false);
-                  setUnbanNotice(null);
-                  setUnbanOpen(true);
-                }}
-              >
+              <Button variant="success" fullWidth className={ACTION_BUTTON} onClick={unban.begin}>
                 <LogoutIcon className="size-4 shrink-0 rotate-180" />
                 Разбанить
               </Button>
@@ -566,12 +518,12 @@ function PlayerCard({
             }
           />
         ) : null}
-        {unbanNotice ? (
+        {unban.notice ? (
           <InlineBanner
             tone="warn"
-            title={unbanNotice.title}
-            description={unbanNotice.description}
-            onDismiss={() => setUnbanNotice(null)}
+            title={unban.notice.title}
+            description={unban.notice.description}
+            onDismiss={unban.dismissNotice}
             dismissLabel="Скрыть предупреждение"
           />
         ) : null}
@@ -725,13 +677,13 @@ function PlayerCard({
       {/* Разбан — обратимая операция (журнал остаётся), поэтому подтверждение
           обычное, без ввода-челленджа; причина обязательна схемой API. */}
       <AlertDialog
-        open={unbanOpen && activeBan !== null}
-        onClose={() => setUnbanOpen(false)}
+        open={unban.open && activeBan !== null}
+        onClose={unban.close}
         title="Разбанить игрока"
         confirmLabel="Разбанить"
         tone="default"
-        busy={unbanBusy}
-        onConfirm={submitUnban}
+        busy={unban.busy}
+        onConfirm={unban.submit}
         body={
           <div className="space-y-3">
             <p>
@@ -741,19 +693,19 @@ function PlayerCard({
             </p>
             <Textarea
               aria-label="Причина разбана"
-              value={unbanReason}
-              onChange={(e) => setUnbanReason(e.target.value)}
+              value={unban.reason}
+              onChange={(e) => unban.setReason(e.target.value)}
               maxLength={300}
               rows={2}
               placeholder="Причина разбана"
-              invalid={unbanError !== null}
+              invalid={unban.error !== null}
             />
-            {unbanError ? <p className="text-xs text-crit">{unbanError}</p> : null}
-            {unbanAcknowledgeNeeded ? (
+            {unban.error ? <p className="text-xs text-crit">{unban.error}</p> : null}
+            {unban.acknowledgeNeeded ? (
               <Checkbox
                 label={UNBAN_ACKNOWLEDGE_LABEL}
-                checked={unbanAcknowledged}
-                onChange={(e) => setUnbanAcknowledged(e.target.checked)}
+                checked={unban.acknowledged}
+                onChange={(e) => unban.setAcknowledged(e.target.checked)}
               />
             ) : null}
           </div>
