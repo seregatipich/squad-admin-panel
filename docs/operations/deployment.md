@@ -29,7 +29,7 @@ docker compose --env-file .env.stand --env-file .release.env -f infrastructure/d
 
 1. **Resolve the commit.** A push deploys its SHA; a dispatch's `sha` must be a full 40-hex SHA contained in `dev`.
 2. **Build.** `TAG=<sha> docker buildx bake --file infrastructure/docker/docker-bake.hcl --load release` builds `api`, `web`, `workers` and `caddy` on the bounded `stand-build` BuildKit builder (the step before it runs [`ensure-builder.sh`](../../infrastructure/operations/ensure-builder.sh), which creates it on first use with 4 cores, 5 GB and 3 parallel steps, so a deploy cannot starve the host), so its layer cache stays warm between deploys (the first deploy on this model, api and web cold: 3 min 08 s end to end; the first one on a new `stand-build` builder is cold again).
-3. **Release.** [`infrastructure/operations/deploy-release.sh`](../../infrastructure/operations/deploy-release.sh) re-tags each image by content as `squad-panel/<image>:img-<first 20 hex of the image id>` — an unchanged image keeps its reference, so its containers are not recreated — rsyncs the checkout into `~/apps/squad-admin-panel` (keeping `.env*`, `.release*`, `data`, `node_modules`, `.next` and `dist`; it refuses an app directory that holds a `.git`, since that directory is a deploy target, not a checkout) and execs that commit's `infrastructure/operations/deploy-stand.sh`.
+3. **Release.** [`infrastructure/operations/deploy-release.sh`](../../infrastructure/operations/deploy-release.sh) re-tags each image by content as `squad-panel/<image>:img-<first 20 hex of the image id>` — an unchanged image keeps its reference, so its containers are not recreated — rsyncs the checkout into `~/apps/squad-admin-panel` (keeping `.env*`, `.release*`, `data`, `node_modules`, `.next` and `dist`; it refuses an app directory that holds a `.git`, since that directory is a deploy target, not a checkout) and execs that commit's `infrastructure/operations/deploy-stand.sh`. Everything else in the app directory, the Caddyfile included, is a deploy output: each deploy replaces it with the tracked file (`rsync --delete`), so a hand edit on the host is lost at the next push to `dev`. Change it in git, never in place.
 4. **Deploy.** [`infrastructure/operations/deploy-stand.sh`](../../infrastructure/operations/deploy-stand.sh) compares the release with `.release.env` and touches only what differs:
 
    | Differs from the running release | What the deploy does |
@@ -299,6 +299,13 @@ and the same `DUCKDNS_TOKEN` answers the DNS-01 challenge, so no extra DNS recor
 is needed. If nothing listens on the upstream, the subdomain answers `502` and the panel at
 `APP_DOMAIN` is unaffected.
 
+### Purepath staging on the stand host
+
+The same `stand` profile serves `purepath.${APP_DOMAIN}` for the Purepath staging stack
+([`purepathai-lab/purepath`](https://github.com/purepathai-lab/purepath)), which also runs on the stand host outside this
+stack. Caddy owns ports 80/443, so it only terminates TLS and proxies to `PUREPATH_UPSTREAM`
+(default `host.docker.internal:3010`). An install does not load the `stand` sites. The site is tracked in git; a copy that exists only in the host's Caddyfile is removed by the next deploy.
+
 ## First deploy
 
 Preferred path:
@@ -401,7 +408,7 @@ docker compose -f infrastructure/docker/compose.yml config                     #
 docker compose --env-file .env.stand --env-file .release.env -f infrastructure/docker/compose.stand.yml config
 ```
 
-[`infrastructure/caddy/Caddyfile`](../../infrastructure/caddy/Caddyfile) serves both deployments as well: the panel routes live once in its `(panel)` snippet, and `CADDY_PROFILE` (default `install`, `stand` in `infrastructure/docker/compose.stand.yml`) picks the sites that import it — `APP_DOMAIN` and `https://APP_IP` with `TLS_ISSUER` certificates, or `APP_DOMAIN` and `calc.APP_DOMAIN` with DuckDNS DNS-01 certificates, which only the stand's Caddy image (`infrastructure/docker/caddy-duckdns.Dockerfile`) can answer.
+[`infrastructure/caddy/Caddyfile`](../../infrastructure/caddy/Caddyfile) serves both deployments as well: the panel routes live once in its `(panel)` snippet, and `CADDY_PROFILE` (default `install`, `stand` in `infrastructure/docker/compose.stand.yml`) picks the sites that import it — `APP_DOMAIN` and `https://APP_IP` with `TLS_ISSUER` certificates, or `APP_DOMAIN`, `calc.APP_DOMAIN` and `purepath.APP_DOMAIN` with DuckDNS DNS-01 certificates, which only the stand's Caddy image (`infrastructure/docker/caddy-duckdns.Dockerfile`) can answer.
 
 ## Panel update procedure
 
@@ -480,7 +487,7 @@ curl -skI https://${APP_DOMAIN}/api/docs        # API docs UI responds
 
 The `/ready` endpoint returns 503 if Postgres or Redis is unhealthy (a failing bridge alone is `degraded` with HTTP 200). It reports only `ok`/`fail` per check; the reason is in the api log (`readiness check failed`). It is not reachable through Caddy (#47): every request costs a Postgres query, a Redis PING and a bridge RPC.
 
-Caddy's access log (`docker compose logs caddy`) masks the bearer credentials that public flows carry in the URL: the upload token (`?token=` and `/upload/<token>`) is written as `[REDACTED]` in `request.uri` and in the `Referer` header (`format filter` in the `(panel)` snippet of `infrastructure/caddy/Caddyfile`, which both deployments serve; the API masks the same values in its logs and `http.5xx` diagnostic events). A new public route that puts a credential in its URL needs its pattern added there; `scripts/infra.test.ts` pins the current set.
+Caddy's access log (`docker compose logs caddy`) masks the bearer credentials that public flows carry in the URL: the upload token (`?token=` and `/upload/<token>`) is written as `[REDACTED]` in `request.uri` and in the `Referer` header (`format filter` in the `(panel)` snippet of `infrastructure/caddy/Caddyfile`, which both deployments serve; the API masks the same values in its logs and `http.5xx` diagnostic events). On the stand, the `calc.${APP_DOMAIN}` site masks the overlay relay session code the same way (`/relay/[REDACTED]?role=page`; `/relay/health` is masked too). A new public route that puts a credential in its URL needs its pattern added there; `scripts/infra.test.ts` pins the current set.
 
 ## Backup (optional)
 
