@@ -258,6 +258,24 @@ describeIfDb('game-side rejection of operator commands (#182)', () => {
     expect(audit.afterSnapshot).toMatchObject({ outcome: 'unconfirmed' });
   });
 
+  it('marks the broadcast reply captured on Training confirmed in the response and the audit row', async () => {
+    await startWorker('Message broadcasted <hello everyone>');
+    const cookie = await loginAsOwner(h);
+    const since = await auditLogMark(h.db);
+
+    const res = await post(cookie, '/broadcast', { message: 'hello everyone' });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ ok: true, outcome: 'confirmed' });
+    const audit = await assertAuditRow(h, {
+      action: 'server.broadcast',
+      resource: 'server',
+      targetId: serverId,
+      since,
+    });
+    expect(audit.afterSnapshot).toMatchObject({ reply_verdict: 'accepted', outcome: 'confirmed' });
+  });
+
   it('fails a squad message only when every recipient was rejected, and tells which one was', async () => {
     await seedSquad([`${'a'.repeat(30)}01`, `${'a'.repeat(30)}02`]);
     await startWorker(NOT_FOUND);
@@ -337,6 +355,32 @@ describeIfDb('game-side rejection of operator commands (#182)', () => {
     expect(status.next_layer).toBe('Anvil_RAAS_v1');
   });
 
+  it('does not patch next_layer when the game answered that the layer was not found', async () => {
+    await startWorker(`ERROR: Unable to set next layer : layer Not Found : ${LAYER}`);
+    await h.redis.set(
+      `rcon:status:${serverId}`,
+      JSON.stringify({ state: 'connected', next_layer: 'Anvil_RAAS_v1' }),
+      'EX',
+      120,
+    );
+
+    const res = await h.app.inject({
+      method: 'POST',
+      url: `/api/v1/servers/${serverId}/map/next`,
+      headers: { cookie: await loginAsOwner(h) },
+      payload: { layer: LAYER },
+    });
+
+    expect(res.statusCode).toBe(502);
+    expect(res.json()).toMatchObject({
+      error: 'rcon_failed',
+      reason: 'game_rejected',
+      detail: `ERROR: Unable to set next layer : layer Not Found : ${LAYER}`,
+    });
+    const status = JSON.parse((await h.redis.get(`rcon:status:${serverId}`)) ?? '{}');
+    expect(status.next_layer).toBe('Anvil_RAAS_v1');
+  });
+
   it('does not announce a layer change the game rejected', async () => {
     await startWorker('ERROR: Unable to parse argument 1: (LayerName)');
     const since = await auditLogMark(h.db);
@@ -362,6 +406,34 @@ describeIfDb('game-side rejection of operator commands (#182)', () => {
     expect(res.statusCode).toBe(502);
     expect(res.json()).toMatchObject({ error: 'rcon_failed', reason: 'game_rejected' });
   });
+
+  it.each([
+    ['/map/next', { layer: LAYER }, 'server.map.set_next', `Set next layer to ${LAYER}`],
+    ['/map/change', { layer: LAYER }, 'server.map.change', `Change layer to ${LAYER}`],
+    ['/map/end-match', undefined, 'server.map.end_match', 'Match ended'],
+  ] as const)(
+    'marks the reply captured on Training to %s confirmed in the response and the audit row',
+    async (path, payload, action, reply) => {
+      await startWorker(reply);
+      const cookie = await loginAsOwner(h);
+      const since = await auditLogMark(h.db);
+
+      const res = await post(cookie, path, payload);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ ok: true, outcome: 'confirmed' });
+      const audit = await assertAuditRow(h, {
+        action,
+        resource: 'server',
+        targetId: serverId,
+        since,
+      });
+      expect(audit.afterSnapshot).toMatchObject({
+        reply_verdict: 'accepted',
+        outcome: 'confirmed',
+      });
+    },
+  );
 
   it.each([
     ['/map/next', { layer: LAYER }, 'server.map.set_next'],
