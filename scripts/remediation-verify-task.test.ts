@@ -122,7 +122,7 @@ function lines(count: number, prefix = 'line'): string {
 
 const NODE_TEST = "import assert from 'node:assert/strict';\nimport { test } from 'node:test';\n";
 
-// The fixture package borrows the Vitest 4 + coverage-v8 install of shared-config.
+// The fixture package borrows the Vitest + coverage-v8 install of shared-config.
 const linkVitest = (root: string) =>
   symlinkSync(
     path.join(TOOL_ROOT, 'packages/shared-config/node_modules'),
