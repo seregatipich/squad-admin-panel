@@ -1,4 +1,5 @@
 'use client';
+import type { RoleOption } from '@squad/shared-types';
 import { useCallback, useEffect, useId, useState } from 'react';
 import {
   Button,
@@ -46,12 +47,6 @@ export interface RoleSyncStatus {
   reason: string | null;
   message: string | null;
   checked_at: string;
-}
-
-interface RoleOption {
-  id: string;
-  name: string;
-  is_system_role: boolean;
 }
 
 /**

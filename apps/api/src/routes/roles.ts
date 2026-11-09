@@ -11,6 +11,7 @@ import {
   SQUAD_PERMISSIONS,
   uniqueViolationConstraint,
 } from '@squad/shared-config';
+import type { RoleOption } from '@squad/shared-types';
 import { eq, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -111,12 +112,8 @@ const updateBody = z.object({
 });
 
 /** A role as the roles routes return it. */
-interface RoleWithCount {
-  id: string;
-  name: string;
-  color: string;
+interface RoleWithCount extends RoleOption {
   description: string | null;
-  is_system_role: boolean;
   panel_access: boolean;
   can_view_ips: boolean;
   can_assign_roles: boolean;
