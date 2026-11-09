@@ -1,17 +1,9 @@
 // @vitest-environment happy-dom
 import { matchBannedName, validateBannedNamePattern } from '@squad/shared-config/banned-names';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-let mockSearchParams = new URLSearchParams();
-
-vi.mock('next/navigation', () => ({
-  redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ push: vi.fn(), refresh: vi.fn() })),
-  usePathname: vi.fn(() => '/banned-names'),
-  useSearchParams: vi.fn(() => mockSearchParams),
-}));
-
+import { setPathname, setSearchParams } from '@/test-navigation';
 import BannedNamesPage from './page';
 
 const RULE = {
@@ -45,10 +37,13 @@ function mockListFetch() {
   );
 }
 
+beforeEach(() => {
+  setPathname('/banned-names');
+});
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  mockSearchParams = new URLSearchParams();
 });
 
 describe('BannedNamesPage', () => {
@@ -114,7 +109,7 @@ describe('BannedNamesPage', () => {
   });
 
   it('marks the row matching the ?rule= URL param in words, not only in colour', async () => {
-    mockSearchParams = new URLSearchParams('rule=rule-1');
+    setSearchParams('rule=rule-1');
     vi.stubGlobal('fetch', mockListFetch());
     render(<BannedNamesPage />);
     const row = (await screen.findByText('AdolfHitler')).closest('tr');
