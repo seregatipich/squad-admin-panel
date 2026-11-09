@@ -419,6 +419,7 @@ const moderationActionsRoutes: FastifyPluginAsync = async (app) => {
         actorPlayerId: actor.playerId,
         actorName: actor.canonicalName,
         source: req.body.source,
+        linkTo: req,
       });
 
       if (!result.ok) {

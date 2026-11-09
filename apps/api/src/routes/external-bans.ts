@@ -302,6 +302,7 @@ const externalBansRoutes: FastifyPluginAsync = async (app) => {
         actorName: actor.canonicalName,
         source: 'external_ban',
         correlationId: externalBan.id,
+        linkTo: req,
         extraContext: {
           external_ban_id: externalBan.id,
           source_id: externalBan.sourceId,
