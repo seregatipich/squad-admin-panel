@@ -1,6 +1,6 @@
 import type { DatabaseClient } from '@squad/db';
 import { serverLogSources } from '@squad/db/schema';
-import { LOG_SOURCE_STALE_AFTER_MS } from '@squad/shared-config';
+import { LOG_SOURCE_STALE_AFTER_MS, safeLogSourceReason } from '@squad/shared-config';
 import {
   type LogSourceStatus,
   type LogSourceSummary,
@@ -10,9 +10,6 @@ import {
 import { inArray } from 'drizzle-orm';
 import type Redis from 'ioredis';
 import { isExternalRuntime } from '../server-runtime.js';
-
-/** Longest `error` text the summary carries; ssh2 messages can be long and name the game host. */
-const MAX_ERROR_LENGTH = 200;
 
 /** What {@link deriveLogSourceSummary} needs to know about one server. */
 export interface LogSourceFacts {
@@ -26,11 +23,6 @@ export interface LogSourceFacts {
   playerCount: number | null;
   /** Current time in milliseconds. */
   now: number;
-}
-
-function truncate(text: string | null | undefined): string | null {
-  if (!text) return null;
-  return text.length > MAX_ERROR_LENGTH ? `${text.slice(0, MAX_ERROR_LENGTH - 1)}…` : text;
 }
 
 /**
@@ -49,8 +41,9 @@ function isStale(status: LogSourceStatus, playerCount: number | null, now: numbe
  * The log-source state of one server (#175), first matching rule wins: panel-hosted → `null`; no
  * row → `not_configured`; disabled → `disabled`; no status key → `no_report`; `error`, or
  * `connecting` with a reason → `error`; `connecting` → `connecting`; `connected` with players and
- * no line for {@link LOG_SOURCE_STALE_AFTER_MS} → `stale`; otherwise `connected`. Never carries the
- * host, user, path or key of the source.
+ * no line for {@link LOG_SOURCE_STALE_AFTER_MS} → `stale`; otherwise `connected`. `error` is a
+ * fixed reason from `LOG_SOURCE_ERROR_REASONS` (see {@link safeLogSourceReason}), so the summary
+ * never carries the host, user, path or key of the source.
  */
 export function deriveLogSourceSummary(facts: LogSourceFacts): LogSourceSummary | null {
   const { runtime, source, status, playerCount, now } = facts;
@@ -64,7 +57,7 @@ export function deriveLogSourceSummary(facts: LogSourceFacts): LogSourceSummary 
   if (!source.enabled) return { state: 'disabled', last_line_at: null, error: null };
   if (!status) return { state: 'no_report', last_line_at: null, error: null };
   if (status.state === 'error' || (status.state === 'connecting' && status.error)) {
-    return summary('error', truncate(status.error));
+    return summary('error', safeLogSourceReason(status.error));
   }
   if (status.state === 'connecting') return summary('connecting');
   return summary(isStale(status, playerCount, now) ? 'stale' : 'connected');

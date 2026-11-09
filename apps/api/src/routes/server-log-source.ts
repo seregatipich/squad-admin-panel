@@ -1,4 +1,5 @@
 import { serverLogSources, servers } from '@squad/db/schema';
+import { safeLogSourceReason } from '@squad/shared-config';
 import {
   type LogSourceStatus,
   logSourceStatus,
@@ -13,12 +14,15 @@ import { idParam } from '../lib/id-param.js';
 import { isExternalRuntime } from '../lib/server-runtime.js';
 import { generateSshKeyPair } from '../lib/ssh-key-pair.js';
 
+/** The stored status with `error` reduced to a fixed reason, so a key from an older worker never shows a raw ssh2 message. */
 async function readStatus(app: FastifyInstance, serverId: string): Promise<LogSourceStatus | null> {
   const raw = await app.redis.get(logSourceStatusKey(serverId));
   if (!raw) return null;
   try {
     const parsed = logSourceStatus.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
+    return parsed.success
+      ? { ...parsed.data, error: safeLogSourceReason(parsed.data.error) }
+      : null;
   } catch {
     return null;
   }
