@@ -28,8 +28,10 @@ interface OrphanSweepOptions {
  * containers, unused images and build cache, never volumes, and the bridge
  * spares everything labelled `panel.preserve=true` (the squad-server image and
  * so every server container started from it, the sidecars, every panel image).
- * A wrong database therefore cannot widen it. It is skipped (warn log, no audit
- * row) on ticks where the bridge does not answer a ping.
+ * A wrong database therefore cannot widen it. It first runs one interval after
+ * boot, never at boot, and the bridge spares objects younger than an hour (a
+ * CI job on the same daemon may have just made them). It is skipped (warn log,
+ * no audit row) on ticks where the bridge does not answer a ping.
  */
 export default fp<OrphanSweepOptions>(async (app, opts) => {
   const sweepIntervalMs = opts.sweepIntervalMs ?? DEFAULT_SWEEP_INTERVAL_MS;
@@ -102,10 +104,11 @@ export default fp<OrphanSweepOptions>(async (app, opts) => {
     fireAutoPrune(app, 'periodic', null, null);
   };
 
-  // Boot delay so the bridge connection is warm before the first sweep.
+  // Boot delay so the bridge connection is warm before the first sweep. The
+  // first docker prune waits a full interval, so a restart never prunes while
+  // a CI job on the same daemon runs.
   const bootTimer = setTimeout(() => {
     void runOrphanSweep();
-    void runDockerPrune();
     orphanTimer = setInterval(() => void runOrphanSweep(), sweepIntervalMs);
     pruneTimer = setInterval(() => void runDockerPrune(), dockerPruneIntervalMs);
   }, BOOT_DELAY_MS);
