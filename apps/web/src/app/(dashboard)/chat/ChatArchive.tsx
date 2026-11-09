@@ -1,5 +1,6 @@
 'use client';
 
+import type { ServerListResponse, ServerOption } from '@squad/shared-types';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BanNickButton } from '@/components/BannedNameRuleModal';
@@ -64,11 +65,6 @@ interface ChatListResponse {
   next_cursor: string | null;
 }
 
-interface ServerOption {
-  id: string;
-  display_name: string;
-}
-
 /**
  * Тон пилюли канала: `helpers.ts` хранит готовые классы, но это общий модуль, поэтому здесь
  * канал переводится в тон дизайн-системы; смысл несёт подпись.
@@ -102,7 +98,7 @@ export function ChatArchive() {
   const headRefetchFiltersRef = useRef<ChatFilters | null>(null);
   const headRefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const serversResource = useApiResource<{ items?: ServerOption[] }>('/api/v1/servers');
+  const serversResource = useApiResource<ServerListResponse>('/api/v1/servers');
   const servers = serversResource.data?.items ?? NO_SERVERS;
 
   const canBan = canBanNick(useMe().me);

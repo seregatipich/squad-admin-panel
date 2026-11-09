@@ -1,5 +1,6 @@
 'use client';
 
+import type { ServerListResponse } from '@squad/shared-types';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -24,6 +25,7 @@ import {
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { formatDateTimeRu } from '@/lib/format';
+import type { ServerOption } from '@/lib/list-filters';
 import { describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { useUrlFilters } from '@/lib/use-url-filters';
@@ -42,16 +44,6 @@ import {
   teamkillSortLabel,
 } from './helpers';
 
-interface ServerOption {
-  id: string;
-  display_name: string | null;
-  slug: string | null;
-}
-
-interface ServersResponse {
-  items: ServerOption[];
-}
-
 const NO_SERVERS: ServerOption[] = [];
 
 const SORT_DIRECTION_TEXT = { asc: 'по возрастанию', desc: 'по убыванию' } as const;
@@ -59,7 +51,7 @@ const SORT_DIRECTION_TEXT = { asc: 'по возрастанию', desc: 'по у
 export function TeamkillsBrowser() {
   const { filters, navigate } = useUrlFilters(parseTeamkillFilters, buildTeamkillQueryString);
 
-  const serversResource = useApiResource<ServersResponse>('/api/v1/servers');
+  const serversResource = useApiResource<ServerListResponse>('/api/v1/servers');
   const servers = serversResource.data?.items ?? NO_SERVERS;
   const [data, setData] = useState<TeamkillSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);

@@ -1,4 +1,5 @@
 'use client';
+import type { ServerOption } from '@squad/shared-types';
 import {
   Button,
   Card,
@@ -18,12 +19,7 @@ import {
   peakScale,
   WINDOW_PRESETS,
 } from './analytics-data';
-import {
-  type AnalyticsServerOption,
-  AnalyticsToolbar,
-  AXIS_HOURS,
-  useAnalyticsWindow,
-} from './analytics-window';
+import { AnalyticsToolbar, AXIS_HOURS, useAnalyticsWindow } from './analytics-window';
 
 /*
  * Категориальные цвета лишь различают соседние доли диаграммы; смысл несёт подпись в легенде.
@@ -42,7 +38,7 @@ const RANKED_FILL = {
   layers: 'bg-purple-500/80',
 } as const;
 
-export function AnalyticsPanel({ servers }: { servers: AnalyticsServerOption[] }) {
+export function AnalyticsPanel({ servers }: { servers: ServerOption[] }) {
   const state = useAnalyticsWindow<DashboardAnalytics>(
     '/api/v1/analytics/dashboard',
     WINDOW_PRESETS[0].days,

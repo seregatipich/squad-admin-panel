@@ -1,6 +1,6 @@
 'use client';
 
-import type { LogSourceSummary } from '@squad/shared-types';
+import type { ServerListResponse } from '@squad/shared-types';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -37,6 +37,7 @@ import {
   Th,
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
+import type { ServerOption } from '@/lib/list-filters';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { useUrlFilters } from '@/lib/use-url-filters';
 import {
@@ -64,7 +65,6 @@ import {
   periodRangeLabel,
   rankBadgeTone,
   type Season,
-  type ServerOption,
   seasonOptionLabel,
   seasonPeriodStart,
   seasonRangeLabel,
@@ -72,15 +72,6 @@ import {
   sortSeasonsForSelector,
   visibleColumns,
 } from './helpers';
-
-interface ServersResponse {
-  items: Array<{
-    id: string;
-    display_name: string | null;
-    slug: string | null;
-    log_source?: LogSourceSummary | null;
-  }>;
-}
 
 interface SeasonsResponse {
   items: Season[];
@@ -94,7 +85,7 @@ const SORT_DIRECTION_TEXT: Record<SortDirection, string> = {
 export function LeaderboardsBrowser() {
   const { filters, navigate } = useUrlFilters(parseFilters, buildQueryString);
 
-  const serversResource = useApiResource<ServersResponse>('/api/v1/servers');
+  const serversResource = useApiResource<ServerListResponse>('/api/v1/servers');
   const servers = useMemo<ServerOption[]>(() => {
     const items = serversResource.data?.items;
     if (!Array.isArray(items)) return [];

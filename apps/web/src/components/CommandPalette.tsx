@@ -1,6 +1,6 @@
 'use client';
 
-import type { PlayerSearchResponse } from '@squad/shared-types';
+import type { PlayerSearchResponse, ServerListResponse } from '@squad/shared-types';
 import { useRouter } from 'next/navigation';
 import {
   type KeyboardEvent,
@@ -28,10 +28,6 @@ import {
 import { NAV_GROUPS } from '@/lib/nav';
 import { useApiResource } from '@/lib/use-polled-resource';
 
-interface ServersResponse {
-  items: ServerResult[];
-}
-
 const NO_SERVERS: ServerResult[] = [];
 
 const PLAYER_SEARCH_DEBOUNCE_MS = 250;
@@ -53,7 +49,7 @@ export function CommandPalette({ permissions }: { permissions: string[] }) {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [players, setPlayers] = useState<PlayerSearchResult[]>([]);
   const servers =
-    useApiResource<ServersResponse>(open ? '/api/v1/servers' : null).data?.items ?? NO_SERVERS;
+    useApiResource<ServerListResponse>(open ? '/api/v1/servers' : null).data?.items ?? NO_SERVERS;
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
 
