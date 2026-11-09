@@ -8,7 +8,7 @@ Project-wide table: [environment-variables.md](../../operations/environment-vari
 | `REDIS_URL` | yes | `redis://redis:6379` | Redis URL. |
 | `BRIDGE_SOCKET` | no | `/run/panel-host-bridge/bridge.sock` with `NODE_ENV=production`, otherwise `/dev/null/panel-host-bridge-disabled.sock` | Bridge unix socket. Unset or blank outside production resolves to a path that never connects, and the api logs `host bridge disabled` at startup (#209); compose sets it explicitly. |
 | `APP_DOMAIN` | yes | `admin.localhost` | FQDN Caddy serves the panel on; also the comment of generated log-source SSH keys. |
-| `PANEL_PUBLIC_URL` | yes | — | Full public URL. Base of the Steam OpenID `return_to`/`realm` and the trusted `Origin` for cookie-authenticated mutations and WebSocket handshakes (`plugins/csrf.ts`). |
+| `PANEL_PUBLIC_URL` | yes | — | Full public URL. Base of the Steam OpenID `return_to`/`realm` and the trusted `Origin` for cookie-authenticated mutations and WebSocket handshakes (`plugins/csrf.ts`); an `Origin` naming the host the request was sent to (`request.host`, see `TRUST_PROXY`) is accepted too. |
 | `APP_ENCRYPTION_KEY` | yes | — | 32-byte base64 AES-256-GCM key for `server_credentials.*_encrypted` (sensitive). |
 | `SESSION_SECRET` | yes | — | Cookie-signing secret (sensitive). |
 | `EXTERNAL_HOST_PRIVATE_ALLOWLIST` | no | blank | Private LAN networks an external server's RCON host may be in: blank = all, `none` = none, else comma-separated addresses/CIDRs. Violations return `400 rcon_host_private_not_allowed`; a malformed value stops startup. |
