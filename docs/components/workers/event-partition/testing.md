@@ -1,7 +1,7 @@
 # worker-event-partition - Testing
 
 ```bash
-REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/workers exec vitest run --project event-partition
+REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/workers exec vitest run --project 'event-partition*'
 # DB-backed files (partition*.test.ts, default-backed-partition.test.ts) need an isolated migrated database:
 eval "$(bash scripts/new-test-db.sh <slug>)"
 pnpm --filter @squad/workers exec vitest run test/event-partition/partition.test.ts

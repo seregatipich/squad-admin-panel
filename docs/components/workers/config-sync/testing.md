@@ -8,7 +8,7 @@ pnpm --filter @squad/workers exec vitest run test/config-sync/segment.test.ts   
 # contract + integration tests need Redis, Postgres and a dist/ build
 pnpm --filter @squad/workers build
 REDIS_URL=redis://127.0.0.1:6379/14 DATABASE_URL=postgres://admin:$PASS@127.0.0.1:5432/admin \
-  pnpm --filter @squad/workers exec vitest run --project config-sync
+  pnpm --filter @squad/workers exec vitest run --project 'config-sync*'
 ```
 
 Tests live in `apps/workers/test/config-sync/`.
