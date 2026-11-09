@@ -53,6 +53,31 @@ export function formatKd(kd: number | null, deaths: number): string {
   return kd.toFixed(2);
 }
 
+/** «2077ч 50м» — компактная запись часов для плашек статистики. */
+export function formatPlayedHours(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.round((seconds % 3600) / 60);
+  return m > 0 ? `${h}ч ${m}м` : `${h}ч`;
+}
+
+/**
+ * Диапазоны графика активности; «год» — 365 дней. Набор совпадает с тем,
+ * что принимает `GET /api/v1/players/:id/presence/daily` (`30 | 90 | 365`):
+ * любое другое значение API отвергает с 400.
+ */
+export const PRESENCE_RANGES = [
+  { value: '30', label: '30д' },
+  { value: '90', label: '90д' },
+  { value: '365', label: 'Год' },
+] as const;
+export type PresenceRange = (typeof PRESENCE_RANGES)[number]['value'];
+
+export function markToneClass(severity: number): string {
+  if (severity >= 3) return 'border-l-crit text-crit-ink';
+  if (severity === 2) return 'border-l-warn text-warn-ink';
+  return 'border-l-accent text-ink';
+}
+
 export interface ModerationActionRow {
   id: string;
   action_type: string;
