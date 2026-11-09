@@ -5,7 +5,7 @@ The Vitest config provisions a migrated template database once per run and gives
 ```bash
 eval "$(bash scripts/new-test-db.sh role-expirer)"
 pnpm --filter @squad/workers build
-pnpm --filter @squad/workers exec vitest run --project role-expirer
+pnpm --filter @squad/workers exec vitest run --project 'role-expirer*'
 ```
 
 - `tick.test.ts` uses injected dependencies and needs no services.

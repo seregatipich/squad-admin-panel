@@ -5,10 +5,12 @@
 // release the file-level resources, sweep interrupted-run orphans, and bound worker count so parallel clones do
 // not exhaust Postgres connections.
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { describe, expect, it } from 'vitest';
-import vitestConfig from '../vitest.config.js';
+import vitestConfig, { LEAKS } from '../vitest.config.js';
+import { API_ROOT, listApiTestFiles } from '../vitest.test-sets.js';
 import {
   sourceUsesWorkerDatabase,
   testDbUrl,
@@ -26,6 +28,9 @@ const strykerConfig = JSON.parse(
   ),
 ) as { concurrency?: number };
 
+/** What every package must isolate, written out here so narrowing the config's own pattern fails. */
+const MODULE_MOCKING = /vi\.(mock|doMock|unmock|resetModules|hoisted)\(/;
+
 const cfg = (
   vitestConfig as {
     test?: {
@@ -34,6 +39,7 @@ const cfg = (
       maxWorkers?: number;
       globalSetup?: string[];
       setupFiles?: string[];
+      projects?: { test: { name: string; include: string[]; isolate: boolean } }[];
     };
   }
 ).test;
@@ -46,6 +52,25 @@ describe('vitest config invariants', () => {
   it('keeps setup state isolated and releases its resources after file hooks', () => {
     expect(cfg?.isolate).toBe(true);
     expect(cfg?.sequence?.hooks).toBe('stack');
+  });
+
+  it('runs every file that mocks modules or is a known leak in the isolated project, and every file in exactly one project', () => {
+    const projects = new Map(cfg?.projects?.map((project) => [project.test.name, project.test]));
+    const shared = projects.get('shared');
+    const isolated = projects.get('isolated');
+    expect(shared?.isolate).toBe(false);
+    expect(isolated?.isolate).toBe(true);
+
+    const expectedIsolated = listApiTestFiles().filter(
+      (file) =>
+        LEAKS.includes(file) ||
+        MODULE_MOCKING.test(readFileSync(path.join(API_ROOT, file), 'utf8')),
+    );
+    expect(expectedIsolated.length).toBeGreaterThan(0);
+    expect(expectedIsolated.filter((file) => !isolated?.include.includes(file))).toEqual([]);
+    expect([...(shared?.include ?? []), ...(isolated?.include ?? [])].sort()).toEqual(
+      listApiTestFiles(),
+    );
   });
 
   it('worker count is bounded to protect the connection budget', () => {

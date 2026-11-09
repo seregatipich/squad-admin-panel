@@ -2,7 +2,7 @@
 
 ```bash
 REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/workers build   # contract.test.ts spawns dist/automation/index.js
-pnpm --filter @squad/workers exec vitest run --project automation
+pnpm --filter @squad/workers exec vitest run --project 'automation*'
 ```
 
 Tests live in `apps/workers/test/automation/`. Shared setup and tiers: [testing.md](../../../development/testing.md).
