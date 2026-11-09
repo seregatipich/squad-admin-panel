@@ -19,14 +19,14 @@ rows=[]
 for p in sorted(IDX):
     if not p.startswith('/Game/'): continue
     base=p.rsplit('/',1)[1]
-    if not base.startswith('BP_') or not cls_export(p): continue
+    if not cls_export(p): continue
     v,src=prop(p,'HUDSelectedTexture')
     if not v: continue
     texpkg=pk(v['ObjectPath'])
     name,_=prop(p,'DisplayName')
-    wc,_=prop(p,'WeaponConfig')
+    wc,_=prop_struct(p,'WeaponConfig')
     proj=objname(wc.get('ProjectileClass')) if isinstance(wc,dict) and wc.get('ProjectileClass') else None
-    rows.append({'class':base[3:],'pkg':p,'display':ftext(name) or '','tex':texpkg,'texname':texpkg.rsplit('/',1)[1],'src':src,'own':src==p,'proj':pk(proj) if proj else '','extracted':texpkg in tex})
+    rows.append({'class':re.sub(r'^BP_','',base),'pkg':p,'display':ftext(name) or '','tex':texpkg,'texname':texpkg.rsplit('/',1)[1],'src':src,'own':src==p,'proj':pk(proj) if proj else '','extracted':texpkg in tex})
 json.dump(rows,open(WORK+'weapon-rows.json','w'))
 print(len(rows), sum(r['extracted'] for r in rows), len({r['tex'] for r in rows}))
 print([r['tex'] for r in rows if not r['extracted']][:20])
