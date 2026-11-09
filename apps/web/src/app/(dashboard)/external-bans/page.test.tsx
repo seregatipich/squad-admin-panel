@@ -1,17 +1,9 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const replace = vi.fn();
-let mockSearchParams = new URLSearchParams();
-
-vi.mock('next/navigation', () => ({
-  redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ replace, push: vi.fn(), refresh: vi.fn() })),
-  usePathname: vi.fn(() => '/external-bans'),
-  useSearchParams: vi.fn(() => mockSearchParams),
-}));
+import { router, setPathname, setSearchParams } from '@/test-navigation';
 
 import ExternalBansPage from './page';
 
@@ -61,11 +53,13 @@ function stubFetch(opts: { rows?: unknown[]; registryStatus?: number } = {}): st
   return registryUrls;
 }
 
+beforeEach(() => {
+  setPathname('/external-bans');
+});
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  replace.mockReset();
-  mockSearchParams = new URLSearchParams();
 });
 
 describe('ExternalBansPage', () => {
@@ -127,11 +121,13 @@ describe('ExternalBansPage', () => {
 
     await userEvent.type(await screen.findByLabelText('Поиск по реестру'), 'аимбот{Enter}');
 
-    expect(replace).toHaveBeenCalledWith('/external-bans?q=%D0%B0%D0%B8%D0%BC%D0%B1%D0%BE%D1%82');
+    expect(router.replace).toHaveBeenCalledWith(
+      '/external-bans?q=%D0%B0%D0%B8%D0%BC%D0%B1%D0%BE%D1%82',
+    );
   });
 
   it('asks the API for the search from the URL', async () => {
-    mockSearchParams = new URLSearchParams('q=аимбот&permanent_only=true');
+    setSearchParams('q=аимбот&permanent_only=true');
     const urls = stubFetch({ rows: [] });
     render(<ExternalBansPage />);
 

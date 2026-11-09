@@ -3,13 +3,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { Suspense } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/navigation', () => ({
-  redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ push: vi.fn(), refresh: vi.fn() })),
-  usePathname: vi.fn(() => '/clans/x'),
-  useSearchParams: vi.fn(() => new URLSearchParams()),
-}));
-
 import { deferred } from '@/test-support';
 import ClanDetailPage from './page';
 

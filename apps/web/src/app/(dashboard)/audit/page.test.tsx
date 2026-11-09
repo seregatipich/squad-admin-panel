@@ -2,13 +2,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/navigation', () => ({
-  redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ push: vi.fn(), refresh: vi.fn() })),
-  usePathname: vi.fn(() => '/audit'),
-  useSearchParams: vi.fn(() => new URLSearchParams()),
-}));
-
 import AuditPage from './page';
 
 const LIST_ITEM = {
