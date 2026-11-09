@@ -133,6 +133,8 @@ services:
       CADDYFILE_SHA: ${CADDYFILE_SHA:-}
       # Where `calc.${APP_DOMAIN}` is proxied to: the SquadCalc service on the host.
       SQUADCALC_UPSTREAM: ${SQUADCALC_UPSTREAM:-host.docker.internal:9910}
+      # Where `purepath.${APP_DOMAIN}` is proxied to: the Purepath staging stack on the host.
+      PUREPATH_UPSTREAM: ${PUREPATH_UPSTREAM:-host.docker.internal:3010}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
