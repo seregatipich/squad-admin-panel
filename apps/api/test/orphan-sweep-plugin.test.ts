@@ -48,9 +48,11 @@ describe('orphan-sweep plugin', () => {
     expect(fireAutoPrune).not.toHaveBeenCalled();
   });
 
-  it('fires orphan sweep and docker prune after boot delay', async () => {
+  it('does not prune docker at boot, only after a full prune interval', async () => {
     await vi.advanceTimersByTimeAsync(30_001);
     expect(cleanupOrphans).toHaveBeenCalledTimes(1);
+    expect(fireAutoPrune).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
     expect(fireAutoPrune).toHaveBeenCalledTimes(1);
   });
 
@@ -78,10 +80,9 @@ describe('orphan-sweep plugin', () => {
     ping.mockRejectedValue(new Error('connect ENOENT /run/panel-host-bridge/bridge.sock'));
     const warn = vi.spyOn(app.log, 'warn').mockImplementation(() => undefined);
 
-    await vi.advanceTimersByTimeAsync(30_001);
+    await vi.advanceTimersByTimeAsync(30_001 + 24 * 60 * 60_000);
 
     expect(fireAutoPrune).not.toHaveBeenCalled();
-    expect(cleanupOrphans).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
       { err: 'connect ENOENT /run/panel-host-bridge/bridge.sock' },
       'periodic docker prune skipped: bridge unreachable',
@@ -92,7 +93,7 @@ describe('orphan-sweep plugin', () => {
     ping.mockRejectedValueOnce(new Error('connect ENOENT'));
     vi.spyOn(app.log, 'warn').mockImplementation(() => undefined);
 
-    await vi.advanceTimersByTimeAsync(30_001);
+    await vi.advanceTimersByTimeAsync(30_001 + 24 * 60 * 60_000);
     expect(fireAutoPrune).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
