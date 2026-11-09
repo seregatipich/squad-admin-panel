@@ -108,3 +108,54 @@ The Steam ID has no role with `panel_access`. The login itself succeeded — the
 
 The system roles weren't seeded by the DB migration. Verify `SELECT name FROM roles` returns at least `Owner`. If empty, the migration didn't run — run `pnpm db:migrate` against the live database, then retry login.
 
+## Interrupted apt/dpkg run on a host
+
+An `apt-get upgrade` that is killed while a package waits at a debconf prompt (a dropped SSH session, a reboot) leaves dpkg half-configured. On the stand host (tk104) this went unnoticed from 2026-10-27, so no package-list refresh or security update ran ([#311](https://github.com/seregatipich/squad-admin-panel/issues/311)).
+
+**Symptoms**
+
+- `sudo dpkg --audit` lists packages ("unpacked but not yet configured", "half configured", "triggered, trigger processing not done"); a healthy host prints nothing.
+- `sudo apt-get check` fails with `E: dpkg was interrupted, ...`, and so does every `apt-get install`.
+- `/usr/lib/apt/apt.systemd.daily` exits silently when `apt-get check` fails, before the update and `unattended-upgrade`, so the daily jobs finish in the second they start and `/var/log/unattended-upgrades/unattended-upgrades.log` gets no new entries. `unattended-upgrade`'s own `AutoFixInterruptedDpkg` is never reached, so waiting does not repair it.
+- `/var/lib/dpkg/updates/` holds journal files, and `/var/log/apt/history.log` ends with a run that has no `End-Date`.
+
+**Cause.** The upgrade ran from a session without a TTY and without `DEBIAN_FRONTEND=noninteractive`, stopped at the `keyboard-configuration` prompt and was killed by a reboot while it waited.
+
+**Repair** (in a maintenance window with all runners idle: snapd, thermald, open-iscsi and apport restarts and AppArmor reloads can briefly disturb the stand or a CI job)
+
+1. Check that nothing holds dpkg: `sudo fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock` and `pgrep -a 'apt|dpkg|unattended'` print nothing, and every runner is `busy=false` in the GitHub runners API. Keep a second SSH session open and idle.
+2. Save the baseline into a dated directory (`D=/root/dpkg-fix-$(date +%F)`, files `*.before`): `dpkg --audit`, `ip -br a`, `ip r`, `resolvectl status`, `netplan get`, `docker ps` names and status, `systemctl --failed`, the runners API output and `/ready`.
+3. Back up the state the repair changes:
+
+   ```bash
+   sudo tar -C / -czf $D/etc.tgz etc
+   sudo cp -a /var/lib/dpkg $D/var-lib-dpkg
+   sudo cp -a /var/cache/debconf $D/debconf
+   ```
+
+4. Finish the interrupted run non-interactively, detached from the SSH session, and follow `journalctl -fu dpkg-configure-fix` in the second session. Expect `Finished with result: success`:
+
+   ```bash
+   sudo systemd-run --unit=dpkg-configure-fix --wait --collect \
+     -E DEBIAN_FRONTEND=noninteractive -E APT_LISTCHANGES_FRONTEND=none \
+     dpkg --force-confdef --force-confold --configure -a
+   ```
+
+   `noninteractive` makes debconf use its stored answers so nothing can prompt, `--force-confold` keeps modified conffiles, `--force-confdef` takes the default everywhere else, and `systemd-run` keeps the run alive if SSH drops. It is the command `unattended-upgrade` would run. Do not reboot and do not run `netplan apply`.
+5. Verify, saving the output into `$D/*.after` and comparing it with the baseline:
+   - `dpkg --audit` prints nothing and `/var/lib/dpkg/updates/` is empty.
+   - `apt-get check` exits 0 with no `E:` line.
+   - `systemctl --failed` lists 0 units; the `actions-runner-stand-*` services are active and the GitHub runners API shows the runners `online`.
+   - The panel containers match the baseline and are `healthy`, `/ready` inside `squad-admin-panel-api-1` returns postgres, redis and bridge `ok`, and `panel-host-bridge` is active.
+   - The default route, DNS resolution and `netplan get` are unchanged from the baseline.
+6. Run `sudo systemctl start apt-daily.service` and check that `/var/lib/apt/periodic/update-success-stamp` has a new mtime and `unattended-upgrades.log` a new dated entry. `sudo unattended-upgrade --dry-run -d` must run, and `apt-mark showhold` must still list the Docker packages that were held before.
+
+**Stop and roll back**
+
+- Stop on an unexplained postinst failure, a default route or DNS that differs from the baseline, or a container unhealthy or a runner offline for more than 5 minutes.
+- Configuration cannot be undone; the copy of `/var/lib/dpkg` is forensic. If one package's postinst fails, retry that package only and do not reboot.
+- If the network changed, restore `/etc/netplan` from `$D/etc.tgz`, then run `netplan generate && systemctl restart systemd-networkd` from the second session.
+- The replaced packages are not cached on the host; a downgrade needs the packages from Launchpad.
+
+**Rule for agents and operators.** On a host, run apt only with `DEBIAN_FRONTEND=noninteractive` and `-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold`, from a runner that does not depend on a TTY or an SSH session (`systemd-run`); never run `apt-get upgrade` any other way. Never reboot while `fuser /var/lib/dpkg/lock-frontend` shows a holder. Leave the Docker package holds and `linux-firmware` as they are.
+
