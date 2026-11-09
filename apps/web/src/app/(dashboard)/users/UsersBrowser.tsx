@@ -1,5 +1,6 @@
 'use client';
 import type { RoleColor } from '@squad/shared-config/role-colors';
+import type { PlayerSearchHit, PlayerSearchResponse } from '@squad/shared-types';
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { RoleColorDot } from '@/components/RoleColorDot';
@@ -51,11 +52,6 @@ interface RoleOption {
   name: string;
   color: RoleColor;
   is_system_role: boolean;
-}
-interface PlayerHit {
-  id: string;
-  steam_id64: string | null;
-  canonical_name: string;
 }
 
 /** Кого именно оператор попросил лишить роли — заголовок и текст диалога. */
@@ -437,8 +433,8 @@ function AssignModal({ onClose, onAssigned }: { onClose: () => void; onAssigned:
   const expiresInputId = `${uid}-expires`;
   const commentInputId = `${uid}-comment`;
   const [q, setQ] = useState('');
-  const [hits, setHits] = useState<PlayerHit[]>([]);
-  const [picked, setPicked] = useState<PlayerHit | null>(null);
+  const [hits, setHits] = useState<PlayerSearchHit[]>([]);
+  const [picked, setPicked] = useState<PlayerSearchHit | null>(null);
   const [roles, setRoles] = useState<RoleOption[] | null>(null);
   const [roleId, setRoleId] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
@@ -478,7 +474,7 @@ function AssignModal({ onClose, onAssigned }: { onClose: () => void; onAssigned:
     const controller = new AbortController();
     const t = setTimeout(async () => {
       try {
-        const body = await apiFetch<{ items: PlayerHit[] }>(
+        const body = await apiFetch<PlayerSearchResponse>(
           `/api/v1/players?q=${encodeURIComponent(needle)}`,
           { signal: controller.signal },
         );

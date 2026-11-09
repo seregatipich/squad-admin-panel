@@ -11,6 +11,7 @@ export * from './json-boundary.js';
 export * from './live-events.js';
 export * from './media.js';
 export * from './network-host.js';
+export * from './players.js';
 export * from './rcon-cache.js';
 export * from './rcon-chat.js';
 export * from './rcon-commands.js';

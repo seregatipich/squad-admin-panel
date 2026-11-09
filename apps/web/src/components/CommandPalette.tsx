@@ -1,5 +1,6 @@
 'use client';
 
+import type { PlayerSearchResponse } from '@squad/shared-types';
 import { useRouter } from 'next/navigation';
 import {
   type KeyboardEvent,
@@ -26,10 +27,6 @@ import {
 } from '@/lib/commandPalette';
 import { NAV_GROUPS } from '@/lib/nav';
 import { useApiResource } from '@/lib/use-polled-resource';
-
-interface PlayerSearchResponse {
-  items: PlayerSearchResult[];
-}
 
 interface ServersResponse {
   items: ServerResult[];

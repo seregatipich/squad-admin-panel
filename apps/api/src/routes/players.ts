@@ -8,6 +8,7 @@ import {
   roles,
 } from '@squad/db/schema';
 import { isAdminsCfgSingleLineText, normalizePlayerName } from '@squad/shared-config';
+import type { PlayerSearchHit, PlayerSearchResponse } from '@squad/shared-types';
 import { and, asc, count, desc, eq, isNull, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -52,16 +53,6 @@ const listQuery = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 });
 const searchQuery = z.object({ q: z.string().trim().min(3).max(64) });
-
-type PlayerSearchRow = {
-  id: string;
-  steam_id64: string | null;
-  canonical_name: string;
-  eos_id: string | null;
-  last_seen_at: string | null;
-  clan_id: string | null;
-  clan_name: string | null;
-};
 
 interface CountryRow {
   countryCode: string | null;
@@ -185,11 +176,11 @@ const playerRoutes: FastifyPluginAsync = async (app) => {
       schema: { querystring: searchQuery },
       config: { permissions: ['player:view'], audit: false },
     },
-    async (req) => {
+    async (req): Promise<PlayerSearchResponse> => {
       const q = req.query.q.trim();
       const exactMatch = q.toLowerCase();
       const namePattern = containsPattern(normalizePlayerName(q));
-      const rows = await app.db.execute<PlayerSearchRow>(sql`
+      const rows = await app.db.execute<PlayerSearchHit>(sql`
         SELECT p.id, p.steam_id64::text AS steam_id64, p.canonical_name, p.eos_id,
                p.last_seen_at::text AS last_seen_at,
                cm.clan_id, c.name AS clan_name
