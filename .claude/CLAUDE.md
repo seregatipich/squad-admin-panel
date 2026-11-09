@@ -111,7 +111,7 @@ Every issue carries the decided fix, not just the symptom: the root cause found 
 
 ## Commands
 
-Node >=26 (check `node -v`; `~/.local/node26/bin` first on PATH), pnpm 9 with Turbo, never npm or yarn. The full list is in [local-development.md](../docs/development/local-development.md) and [testing.md](../docs/development/testing.md); the ones that are easy to get wrong:
+Node >=26 (`node -v` shows v26: Claude Code shells already have `~/.local/node26/bin` first on PATH, so never `export PATH` in a command; the worktree-isolation guard refuses that form), pnpm 9 with Turbo, never npm or yarn. The full list is in [local-development.md](../docs/development/local-development.md) and [testing.md](../docs/development/testing.md); the ones that are easy to get wrong:
 
 ```bash
 pnpm --filter <pkg> exec vitest run <path>        # one test file; prefer it over `pnpm turbo run test`, which builds every package
