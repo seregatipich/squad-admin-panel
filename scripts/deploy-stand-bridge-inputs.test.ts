@@ -38,7 +38,9 @@ interface Fixture {
  * RELEASE_SHA the mirror would receive.
  */
 function fixture(): Fixture {
-  const { root, script } = copyScript('infrastructure/operations/deploy-stand.sh');
+  const { root, script } = copyScript('infrastructure/operations/deploy-stand.sh', [
+    'write-secrets.sh',
+  ]);
   const checkout = realpathSync(root);
   const files: Record<string, string> = {
     '.env.stand': `APP_DOMAIN=stand.example\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=token\nPANEL_GID=${process.getgid?.() ?? 0}\nPOSTGRES_PASSWORD=pg\nAPP_ENCRYPTION_KEY=key\nSESSION_SECRET=session\n`,
