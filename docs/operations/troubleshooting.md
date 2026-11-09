@@ -67,8 +67,8 @@ If `gid=0`, the bridge will refuse the connection. Apply `user: "0:${PANEL_GID:-
 Sources:
 
 1. The pino multistream sink in api/workers writes lines into `panel:logs` only after `redisPlugin` has registered (api) or after the worker's pino is constructed inside `main()` after Redis (workers). If Redis itself is down the sink writes one stderr warning and silently drops every subsequent line. Check `docker compose logs api worker-rcon worker-log-ingest worker-metrics-sampler --since 2m` for an `[log-stream-sink]` warning.
-2. `docker compose exec redis redis-cli XLEN panel:logs` should be ≥ a few thousand on a healthy panel within a minute of boot. If it's `0` the sink isn't reaching Redis.
-3. `docker compose exec redis redis-cli XLEN host:metrics` confirms `worker-metrics-sampler` is writing too — it's the same sink wiring.
+2. `docker compose exec redis sh -c 'REDISCLI_AUTH=$(cat /run/secrets/redis_password) redis-cli XLEN panel:logs'` (the container's `redis-cli` needs the password from its Docker secret) should be ≥ a few thousand on a healthy panel within a minute of boot. If it's `0` the sink isn't reaching Redis.
+3. `docker compose exec redis sh -c 'REDISCLI_AUTH=$(cat /run/secrets/redis_password) redis-cli XLEN host:metrics'` confirms `worker-metrics-sampler` is writing too — it's the same sink wiring.
 4. The `/logs` page itself filters by `lvl=info` minimum by default; switch to `≥ debug` to see the bridge heartbeat lines that fire every 5 s.
 
 ## Config editor (`/servers/:id/configs`)
@@ -88,7 +88,7 @@ Sources:
 
 ```bash
 docker compose logs worker-rcon --since 5m            # or whichever worker
-docker compose exec redis redis-cli GET worker:heartbeat:rcon   # should be a recent JSON blob
+docker compose exec redis sh -c 'REDISCLI_AUTH=$(cat /run/secrets/redis_password) redis-cli GET worker:heartbeat:rcon'   # should be a recent JSON blob
 docker compose restart worker-rcon
 ```
 

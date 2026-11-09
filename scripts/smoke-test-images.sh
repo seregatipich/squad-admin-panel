@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Smoke-tests the images ci.yml built: the api can load its database client,
-# every worker infrastructure/docker/compose.stand.yml runs is in the workers image, the
+# every worker infrastructure/docker/compose.base.yml runs is in the workers image, the
 # workers image refuses to start without WORKER (exit 64), and neither image holds a secret
-# in its process environment when the secrets are mounted as files (the stand's mode).
+# in its process environment when the secrets are mounted as files (how both deployments run).
 #
 #   bash scripts/smoke-test-images.sh <repository> <tag>   # e.g. squad-ci <sha>
 set -euo pipefail
@@ -15,8 +15,8 @@ cd "$(dirname "$0")/.."
 docker run --rm --entrypoint node "${repo}/api:${tag}" --input-type=module -e "await import('postgres')"
 echo "api: the postgres client loads"
 
-workers=$(sed -n 's/^      WORKER: \([a-z0-9-]*\)$/\1/p' infrastructure/docker/compose.stand.yml)
-[[ -n "$workers" ]] || { echo "no WORKER entries in infrastructure/docker/compose.stand.yml" >&2; exit 1; }
+workers=$(sed -n 's/^      WORKER: \([a-z0-9-]*\)$/\1/p' infrastructure/docker/compose.base.yml)
+[[ -n "$workers" ]] || { echo "no WORKER entries in infrastructure/docker/compose.base.yml" >&2; exit 1; }
 docker run --rm --entrypoint sh -e WORKERS="$workers" "${repo}/workers:${tag}" -c '
   for worker in $WORKERS; do
     test -f "/app/apps/workers/dist/${worker}/index.js" || { echo "missing worker ${worker}" >&2; exit 1; }
@@ -28,7 +28,7 @@ docker run --rm "${repo}/workers:${tag}" >/dev/null 2>&1 || status=$?
 [[ "$status" -eq 64 ]] || { echo "workers image without WORKER exited ${status}, expected 64" >&2; exit 1; }
 echo "workers: exits 64 without WORKER"
 
-# The stand mounts each secret as a file under /run/secrets and names it in <NAME>_FILE. The
+# Every deployment mounts each secret as a file under /run/secrets and names it in <NAME>_FILE. The
 # services read the file themselves, so the value is in no process environment (/proc/1/environ,
 # crash dumps): PID 1 of each image, started through its own entrypoint, carries only the paths.
 secret_names=(DATABASE_URL REDIS_URL SIDECAR_REDIS_URL APP_ENCRYPTION_KEY SESSION_SECRET PANEL_DB_PASSWORD)
