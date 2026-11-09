@@ -26,6 +26,7 @@ import { ApiError, apiFetch } from '@/lib/api';
 import { formatDateTimeRu, formatMatchDuration } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { useMe } from '@/lib/me-context';
+import { useLatestRequest } from '@/lib/use-latest-request';
 import { useApiResource } from '@/lib/use-polled-resource';
 import type { ServerOption } from '../helpers';
 import { priorityBadge } from '../helpers';
@@ -182,15 +183,21 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
   // Latest loadMatches() request; a stale response is dropped so a slow "Показать ещё" cannot overwrite a fresher filter change.
   const matchesRequestIdRef = useRef(0);
 
+  const startClanRequest = useLatestRequest();
   const loadClan = useCallback(async () => {
+    // Started before the guard so a request in flight for the previous id is aborted too.
+    const request = startClanRequest();
     if (!clanIdValid) {
       setErr('Клан не найден.');
       return;
     }
     try {
-      setClan(await apiFetch<ClanDetail>(`/api/v1/clans/${clanId}?include=none`));
+      const loaded = await apiFetch<ClanDetail>(`/api/v1/clans/${clanId}?include=none`, request);
+      if (request.signal.aborted) return;
+      setClan(loaded);
       setErr(null);
     } catch (e) {
+      if (request.signal.aborted) return;
       if (e instanceof ApiError && e.status === 404) {
         setErr('Клан не найден.');
         return;
@@ -199,7 +206,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
         e instanceof ApiError ? `Не удалось загрузить клан (${e.status})` : (e as Error).message,
       );
     }
-  }, [clanId, clanIdValid]);
+  }, [clanId, clanIdValid, startClanRequest]);
 
   const loadMatches = useCallback(
     async (cursor: string | null, serverId: string, replace: boolean) => {

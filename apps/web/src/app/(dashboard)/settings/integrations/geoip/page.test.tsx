@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { deferred } from '@/test-support';
 import GeoipIntegrationPage from './page';
 
 const TEST_TIMEOUT_MS = 15_000;
@@ -82,6 +83,65 @@ describe('GeoipIntegrationPage', () => {
       await screen.findByText('Не удалось загрузить настройки GeoIP');
       fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
       await waitFor(() => expect(fn).toHaveBeenCalledTimes(2));
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'keeps the settings of the newest read when an older retry answers last',
+    async () => {
+      const slowRetry = deferred<Response>();
+      let reads = 0;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => {
+          reads += 1;
+          if (reads === 1) return Promise.resolve(new Response('{}', { status: 500 }));
+          if (reads === 2) return slowRetry.promise;
+          return Promise.resolve(new Response(JSON.stringify(settings()), { status: 200 }));
+        }),
+      );
+      render(<GeoipIntegrationPage />);
+
+      const retry = await screen.findByRole('button', { name: 'Повторить' });
+      fireEvent.click(retry);
+      fireEvent.click(retry);
+      expect(await screen.findByText('Настроен')).toBeInTheDocument();
+      slowRetry.resolve(
+        new Response(JSON.stringify(settings({ license_key_configured: false })), { status: 200 }),
+      );
+      await act(async () => {});
+
+      expect(screen.getByText('Настроен')).toBeInTheDocument();
+      expect(screen.queryByText('Не настроен')).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'does not report the failure of an older retry once a newer read succeeded',
+    async () => {
+      const slowRetry = deferred<Response>();
+      let reads = 0;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => {
+          reads += 1;
+          if (reads === 1) return Promise.resolve(new Response('{}', { status: 500 }));
+          if (reads === 2) return slowRetry.promise;
+          return Promise.resolve(new Response(JSON.stringify(settings()), { status: 200 }));
+        }),
+      );
+      render(<GeoipIntegrationPage />);
+
+      const retry = await screen.findByRole('button', { name: 'Повторить' });
+      fireEvent.click(retry);
+      fireEvent.click(retry);
+      await screen.findByText('Настроен');
+      slowRetry.resolve(new Response('{}', { status: 500 }));
+      await act(async () => {});
+
+      expect(screen.queryByText('Не удалось загрузить настройки GeoIP')).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );

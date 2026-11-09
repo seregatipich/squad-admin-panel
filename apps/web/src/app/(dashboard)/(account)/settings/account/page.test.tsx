@@ -35,6 +35,7 @@ vi.mock('@/components/RecentMatchesSection', () => ({
   ),
 }));
 
+import { deferred } from '@/test-support';
 import AccountPage from './page';
 
 const ME = {
@@ -235,6 +236,82 @@ describe('AccountPage', () => {
 
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
     expect(screen.getByText('10.0.0.1')).toBeInTheDocument();
+  });
+
+  describe('retrying a failed load twice', () => {
+    /** Answers `url` with a 5xx first, then with `slow` (held back), then with `fresh`. */
+    function failThenRace(url: string, fresh: unknown) {
+      const base = installFetch();
+      const slow = deferred<Response>();
+      let reads = 0;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          if (String(input) !== url) return base(input, init);
+          reads += 1;
+          if (reads === 1) return Promise.resolve(new Response('no', { status: 503 }));
+          if (reads === 2) return slow.promise;
+          return Promise.resolve(new Response(JSON.stringify(fresh), { status: 200 }));
+        }),
+      );
+      return slow;
+    }
+
+    async function renderAndRetryTwice() {
+      await act(async () => {
+        render(<AccountPage />);
+      });
+      const retry = await screen.findByRole('button', { name: 'Повторить' });
+      await act(async () => {
+        fireEvent.click(retry);
+        fireEvent.click(retry);
+      });
+    }
+
+    it('keeps the names of the newest read when an older retry answers last', async () => {
+      const slow = failThenRace('/api/v1/me/names', NAMES);
+      await renderAndRetryTwice();
+      expect(await screen.findByTitle('Alpha')).toBeInTheDocument();
+      await act(async () => {
+        slow.resolve(new Response(JSON.stringify({ ...NAMES, canonical_name: 'StaleAlpha' })));
+      });
+
+      expect(screen.getByTitle('Alpha')).toBeInTheDocument();
+      expect(screen.queryByTitle('StaleAlpha')).not.toBeInTheDocument();
+    });
+
+    it('does not report the failure of an older names retry once a newer read succeeded', async () => {
+      const slow = failThenRace('/api/v1/me/names', NAMES);
+      await renderAndRetryTwice();
+      await screen.findByTitle('Alpha');
+      await act(async () => {
+        slow.resolve(new Response('no', { status: 503 }));
+      });
+
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('keeps the sessions of the newest read when an older retry answers last', async () => {
+      const slow = failThenRace('/api/v1/me/sessions', SESSIONS);
+      await renderAndRetryTwice();
+      expect(await screen.findByText('10.0.0.1')).toBeInTheDocument();
+      await act(async () => {
+        slow.resolve(new Response('[]'));
+      });
+
+      expect(screen.getByText('10.0.0.1')).toBeInTheDocument();
+    });
+
+    it('does not report the failure of an older sessions retry once a newer read succeeded', async () => {
+      const slow = failThenRace('/api/v1/me/sessions', SESSIONS);
+      await renderAndRetryTwice();
+      await screen.findByText('10.0.0.1');
+      await act(async () => {
+        slow.resolve(new Response('no', { status: 503 }));
+      });
+
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
   });
 
   it('показывает свою игровую статистику и последние матчи', async () => {
