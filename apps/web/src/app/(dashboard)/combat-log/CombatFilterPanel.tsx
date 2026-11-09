@@ -1,14 +1,11 @@
 'use client';
+import type { PlayersResponse } from '@squad/shared-types';
 import { useEffect, useId, useState } from 'react';
 import { PeriodFields, ServerFilter } from '@/components/ListControls';
 import { Button, FieldRow, TextInput } from '@/components/ui';
 import { apiFetch, nullOnHttpError } from '@/lib/api';
 import type { ServerOption } from '@/lib/list-filters';
 import { type CombatFilters, DATE_PRESETS, hasActiveFilters } from './helpers';
-
-interface PlayersResponse {
-  items: Array<{ id: string; canonical_name: string | null }>;
-}
 
 /** Filter controls of the combat log: players, weapon, server, period and the damage and team-kill switches. */
 export function FilterPanel({

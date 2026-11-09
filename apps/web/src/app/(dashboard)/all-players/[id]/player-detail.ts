@@ -1,16 +1,9 @@
 import type { RoleColor } from '@squad/shared-config/role-colors';
+import type { Player } from '@squad/shared-types';
 import type { PlayerClan } from './ClanWidget';
 import type { SteamSnapshot } from './SteamProfileSection';
 
-interface Player extends SteamSnapshot {
-  id: string;
-  steam_id64: string | null;
-  canonical_name: string;
-  eos_id: string | null;
-  first_seen_at: string;
-  last_seen_at: string;
-  total_time_played_seconds: number;
-}
+interface PlayerWithSteam extends Player, SteamSnapshot {}
 
 export interface NameHistory {
   name: string;
@@ -45,7 +38,7 @@ interface CountryLocation {
 }
 
 export interface PlayerResponse {
-  player: Player;
+  player: PlayerWithSteam;
   clan: PlayerClan | null;
   names: NameHistory[];
   ips: IpHistory[];

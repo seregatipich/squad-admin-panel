@@ -1,5 +1,6 @@
 'use client';
 
+import type { ServerListResponse, ServerOption } from '@squad/shared-types';
 import Link from 'next/link';
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LoadMoreFooter } from '@/components/ListControls';
@@ -28,7 +29,6 @@ import { describeLoadError } from '@/lib/load-error';
 import { useMe } from '@/lib/me-context';
 import { useLatestRequest } from '@/lib/use-latest-request';
 import { useApiResource } from '@/lib/use-polled-resource';
-import type { ServerOption } from '../helpers';
 import { priorityBadge } from '../helpers';
 import { PRIORITY_TONE } from '../priority-tone';
 import ClanSettingsPanel, { type ClanSettingsInitial } from './ClanSettingsPanel';
@@ -166,7 +166,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
     [],
   );
   // Server names are a display nicety only: a failed read leaves the list empty.
-  const { data: serversBody } = useApiResource<{ items: ServerOption[] }>('/api/v1/servers');
+  const { data: serversBody } = useApiResource<ServerListResponse>('/api/v1/servers');
   const allServers = serversBody?.items ?? NO_SERVERS;
   // null until /me answers; RosterPanel waits for it instead of fetching /me itself.
   // A failed read leaves the settings panel hidden.

@@ -1,5 +1,6 @@
 'use client';
 
+import type { RoleOption } from '@squad/shared-types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RequestErrorBanner } from '@/components/RequestErrorBanner';
 import {
@@ -46,12 +47,6 @@ interface ApplicationItem {
   verified: boolean;
   created_at: string;
   decided_at: string | null;
-}
-
-interface RoleOption {
-  id: string;
-  name: string;
-  is_system_role: boolean;
 }
 
 type StatusFilter = 'pending' | 'approved' | 'rejected';

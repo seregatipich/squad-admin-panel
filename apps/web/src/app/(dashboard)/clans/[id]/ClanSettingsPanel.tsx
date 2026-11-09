@@ -1,5 +1,6 @@
 'use client';
 
+import type { ServerOption } from '@squad/shared-types';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -29,11 +30,6 @@ export interface ClanSettingsInitial {
   primary_server_id: string | null;
   is_public: boolean;
   priority_expires_at: string | null;
-}
-
-interface ServerOption {
-  id: string;
-  display_name: string;
 }
 
 const DISBAND_COOLDOWN_MS = 3000;

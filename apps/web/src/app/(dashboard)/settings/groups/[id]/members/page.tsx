@@ -1,5 +1,6 @@
 'use client';
 
+import type { RoleOption } from '@squad/shared-types';
 import Link from 'next/link';
 import { use, useState } from 'react';
 import { RoleColorDot } from '@/components/RoleColorDot';
@@ -20,13 +21,7 @@ import { AddMemberModal } from './AddMemberModal';
 import { ImportModal } from './ImportModal';
 import { MembersTable } from './MembersTable';
 import { MoveModal } from './MoveModal';
-import {
-  actionErrorText,
-  type Member,
-  NETWORK_ERROR_TEXT,
-  PAGE_SIZE,
-  type RoleOption,
-} from './members-shared';
+import { actionErrorText, type Member, NETWORK_ERROR_TEXT, PAGE_SIZE } from './members-shared';
 import { useRoleMembers } from './useRoleMembers';
 
 const PAGINATION_LABELS = {
