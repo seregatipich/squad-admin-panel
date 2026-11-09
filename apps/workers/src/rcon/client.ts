@@ -284,7 +284,9 @@ export class RconClient {
       pending.timer = setTimeout(() => {
         this.pending.delete(probeId);
         this.pending.delete(id);
-        reject(new Error(`rcon exec timeout: ${command}`));
+        // The error reaches HTTP clients (`detail`) and the diagnostic stream, so it names the verb
+        // only: the arguments hold player ids and free text.
+        reject(new Error(`rcon exec timeout: ${command.split(' ', 1)[0]}`));
       }, this.opts.commandTimeoutMs ?? 10_000);
       this.pending.set(probeId, pending);
       // The real command and an empty follow-up probe. We wait for the probe's
