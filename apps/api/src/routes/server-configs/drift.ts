@@ -23,8 +23,8 @@ import {
   readTipVersion,
 } from '../../lib/server-configs/drift.js';
 import { ConfigStaleBaseError, writeVersion } from '../../lib/server-configs/write.js';
+import { depotConfigDir, rewriteRconCfg, rewriteServerCfg } from '../../lib/server-install.js';
 import { isExternalRuntime } from '../../lib/server-runtime.js';
-import { depotConfigDir, rewriteRconCfg, rewriteServerCfg } from '../server-install.js';
 
 /** Config drift detection and resolution, and reset to the depot default. */
 const serverConfigDriftRoutes: FastifyPluginAsync = async (app) => {

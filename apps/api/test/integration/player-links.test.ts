@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import { auditLog, playerIpHistory, playerLinks, players } from '@squad/db/schema';
 import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { PLAYER_LINKS_LIMIT } from '../../src/lib/player-links.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
-import { PLAYER_LINKS_LIMIT } from '../../src/routes/player-links.js';
 import { withFailingAuditInsert } from '../helpers/row-lock.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {

@@ -51,7 +51,9 @@ function importedIdentifiers(): string[] {
 function registeredIdentifiers(): string[] {
   const source = routesIndexSource();
   const bodyMatch =
-    /export async function registerRoutes\([^)]*\): Promise<void> \{([\s\S]*)\n\}/.exec(source);
+    /export default async function registerRoutes\([^)]*\): Promise<void> \{([\s\S]*)\n\}/.exec(
+      source,
+    );
   const body = bodyMatch?.[1] ?? '';
   const names: string[] = [];
   const registerRe = /await app\.register\((\w+)\);/g;

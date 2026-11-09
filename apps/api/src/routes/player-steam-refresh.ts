@@ -5,16 +5,9 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { requestUser } from '../lib/request-user.js';
+import { STEAM_REFRESH_RATE_LIMIT_PER_MINUTE } from '../lib/steam-rate-limits.js';
 
 const playerIdParams = z.object({ playerId: z.guid() });
-
-/**
- * Refreshes one user may trigger per minute. Each uncached player costs up to
- * three Steam Web API calls against the operator's shared daily key quota, so
- * the global 1200/min limit alone would let any `player:view` holder drain it
- * by walking player ids.
- */
-export const STEAM_REFRESH_RATE_LIMIT_PER_MINUTE = 20;
 
 /**
  * on-demand Steam Web API enrichment for a single player.

@@ -9,12 +9,11 @@ import { trackWsLifecycle } from '../lib/ws-diag.js';
 import { sendUnlessStalled } from '../lib/ws-send.js';
 import {
   createStreamLimiter,
+  LOG_STREAMS_PER_CALLER,
   streamCallerKey,
   WS_CLOSE_TRY_AGAIN_LATER,
 } from '../lib/ws-stream-limit.js';
 
-/** Live log sockets one caller may hold open at once. */
-export const LOG_STREAMS_PER_CALLER = 4;
 /** Live log sockets this API process holds open at once. */
 const LOG_STREAMS_TOTAL = 32;
 

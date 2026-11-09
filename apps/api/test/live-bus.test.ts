@@ -3,9 +3,10 @@ import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import diagPlugin from '../src/lib/diag.js';
+import { MAX_CLIENT_FRAMES_PER_INTERVAL } from '../src/lib/ws-stream-limit.js';
 import liveBusPlugin, { type LiveEvent } from '../src/plugins/live-bus.js';
 import websocketPlugin from '../src/plugins/websocket.js';
-import liveRoutes, { MAX_CLIENT_FRAMES_PER_INTERVAL } from '../src/routes/live.js';
+import liveRoutes from '../src/routes/live.js';
 import { waitFor } from './helpers/wait-for.js';
 import { wsRoundTrip } from './helpers/ws-round-trip.js';
 
