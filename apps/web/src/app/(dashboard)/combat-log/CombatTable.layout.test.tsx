@@ -50,6 +50,7 @@ function renderTable() {
       loading={false}
       failed={false}
       filtersApplied={false}
+      nonServerFiltersApplied={false}
       onReset={() => {}}
       showServer={false}
       serverNames={new Map()}
@@ -105,6 +106,7 @@ describe('CombatTable layout', () => {
           loading={false}
           failed={false}
           filtersApplied={false}
+          nonServerFiltersApplied={false}
           onReset={() => {}}
           showServer={false}
           serverNames={new Map()}
@@ -147,6 +149,7 @@ describe('CombatTable layout', () => {
           loading={false}
           failed={false}
           filtersApplied={false}
+          nonServerFiltersApplied={false}
           onReset={() => {}}
           showServer={false}
           serverNames={new Map()}
