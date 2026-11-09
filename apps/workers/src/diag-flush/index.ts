@@ -371,17 +371,16 @@ export async function runFlushLoop(opts: FlushLoopOpts): Promise<void> {
   }
 }
 
+function requireSecretEnv(name: 'DATABASE_URL' | 'REDIS_URL'): string {
+  const value = readSecretEnv(name);
+  if (value) return value;
+  log.fatal(`${name} is required`);
+  return process.exit(1);
+}
+
 async function main(): Promise<void> {
-  const databaseUrl = readSecretEnv('DATABASE_URL');
-  if (!databaseUrl) {
-    log.fatal('DATABASE_URL is required');
-    process.exit(1);
-  }
-  const redisUrl = readSecretEnv('REDIS_URL');
-  if (!redisUrl) {
-    log.fatal('REDIS_URL is required');
-    process.exit(1);
-  }
+  const databaseUrl = requireSecretEnv('DATABASE_URL');
+  const redisUrl = requireSecretEnv('REDIS_URL');
   // The worker session timeouts of @squad/db (WORKER_SESSION_TIMEOUTS), inlined
   // because this sink deliberately does not depend on @squad/db.
   const sql = postgres(databaseUrl, {

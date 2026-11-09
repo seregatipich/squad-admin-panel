@@ -78,11 +78,9 @@ function setup({
   // SSH log sources carry a private key encrypted with APP_ENCRYPTION_KEY.
   // Without the key the worker still tails every panel-hosted container; the
   // external rows are skipped with one warning instead of a crash loop.
-  let encryptionKey: Buffer | null = null;
   const encryptionKeyRaw = readSecretEnv('APP_ENCRYPTION_KEY');
-  if (encryptionKeyRaw) {
-    encryptionKey = loadEncryptionKey(encryptionKeyRaw);
-  } else {
+  const encryptionKey = encryptionKeyRaw ? loadEncryptionKey(encryptionKeyRaw) : null;
+  if (!encryptionKey) {
     log.warn('APP_ENCRYPTION_KEY is not set — SSH log sources of external servers are disabled');
   }
   // GeoIP (#64 finding 1341): country/city for recorded connect IPs. The
