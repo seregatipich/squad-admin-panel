@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import postgres from 'postgres';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 import { describeIfDb } from './helpers/describe-if.js';
@@ -6,6 +8,8 @@ import {
   clonePackageTestDatabase,
   createIsolatedPackageTestDatabase,
   type IsolatedPackageTestDatabase,
+  MIGRATIONS_FOLDER,
+  migrateThrough,
   type PackageTestDatabaseClone,
 } from './helpers/isolated-database.js';
 
@@ -172,4 +176,87 @@ describeIfDb('package test database clones', () => {
       'package test database clone name exceeds PostgreSQL limits',
     );
   });
+});
+
+describeIfDb('throughMigration checkpoints', () => {
+  /** Columns, constraints and indexes of the `public` schema, in a stable order. */
+  async function schemaShape(url: string): Promise<string[]> {
+    const sql = postgres(url, { max: 1, onnotice: () => undefined });
+    try {
+      const rows = await sql<{ line: string }[]>`
+        SELECT format('column %s.%s %s %s %s', table_name, column_name, data_type, is_nullable,
+                      column_default) AS line
+        FROM information_schema.columns WHERE table_schema = 'public'
+        UNION ALL
+        SELECT format('constraint %s %s', conrelid::regclass, pg_get_constraintdef(oid))
+        FROM pg_constraint WHERE connamespace = 'public'::regnamespace
+        UNION ALL
+        SELECT format('index %s', indexdef) FROM pg_indexes WHERE schemaname = 'public'
+        ORDER BY line`;
+      return rows.map(({ line }) => line);
+    } finally {
+      await sql.end();
+    }
+  }
+
+  async function appliedMigrations(url: string): Promise<string[]> {
+    const sql = postgres(url, { max: 1, onnotice: () => undefined });
+    try {
+      const rows = await sql<{ created_at: string }[]>`
+        SELECT created_at FROM drizzle.__drizzle_migrations ORDER BY created_at`;
+      return rows.map((row) => String(row.created_at));
+    } finally {
+      await sql.end();
+    }
+  }
+
+  it('builds the same schema as the plain chain and reuses its checkpoints', async () => {
+    if (!BASE_URL) throw new Error('test database was not configured');
+    const journal = JSON.parse(
+      await readFile(join(MIGRATIONS_FOLDER, 'meta', '_journal.json'), 'utf8'),
+    ) as { entries: Array<{ tag: string; when: number }> };
+    // Past two checkpoints (journal indexes 15 and 31) and between them and the next one.
+    const target = journal.entries[40];
+    if (!target) throw new Error('the journal is shorter than the test assumes');
+    const admin = postgres(maintenanceUrl(BASE_URL), { max: 1, onnotice: () => undefined });
+    const checkpointOids = async () =>
+      admin<{ datname: string; oid: number }[]>`
+        SELECT datname, oid FROM pg_database
+        WHERE datname ~ '^sqsnap_[0-9]{8}_00(15|31)_[0-9a-f]{12}$' ORDER BY datname`;
+    const plain = await createIsolatedPackageTestDatabase(BASE_URL, 'checkpoint_plain', {
+      throughMigration: '0000_init',
+    });
+    let first: IsolatedPackageTestDatabase | undefined;
+    let second: IsolatedPackageTestDatabase | undefined;
+    try {
+      const plainSql = postgres(plain.url, { max: 1, onnotice: () => undefined });
+      try {
+        await migrateThrough(plainSql, target.tag);
+      } finally {
+        await plainSql.end();
+      }
+      first = await createIsolatedPackageTestDatabase(BASE_URL, 'checkpoint_first', {
+        throughMigration: target.tag,
+      });
+      const checkpoints = await checkpointOids();
+      second = await createIsolatedPackageTestDatabase(BASE_URL, 'checkpoint_second', {
+        throughMigration: target.tag,
+      });
+
+      expect(checkpoints.map(({ datname }) => datname.slice(16, 21))).toEqual(['0015_', '0031_']);
+      expect(await checkpointOids()).toEqual(checkpoints);
+      const expected = journal.entries.slice(0, 41).map((entry) => String(entry.when));
+      expect(await appliedMigrations(first.url)).toEqual(expected);
+      expect(await appliedMigrations(second.url)).toEqual(expected);
+      const shape = await schemaShape(plain.url);
+      expect(shape.length).toBeGreaterThan(100);
+      expect(await schemaShape(first.url)).toEqual(shape);
+      expect(await schemaShape(second.url)).toEqual(shape);
+    } finally {
+      await second?.drop();
+      await first?.drop();
+      await plain.drop();
+      await admin.end();
+    }
+  }, 120_000);
 });

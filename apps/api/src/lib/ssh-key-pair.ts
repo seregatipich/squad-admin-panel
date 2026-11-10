@@ -32,6 +32,11 @@ export async function generateSshKeyPair(comment: string): Promise<SshKeyPair> {
     privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
     publicKeyEncoding: { type: 'pkcs1', format: 'pem' },
   });
+  return sshKeyPairFromPem(privateKey, comment);
+}
+
+/** Builds the pair from an RSA PKCS#1 PEM private key: the PEM itself and its `authorized_keys` line. */
+export function sshKeyPairFromPem(privateKey: string, comment: string): SshKeyPair {
   const parsed = sshUtils.parseKey(privateKey);
   if (parsed instanceof Error) throw parsed;
   // The typings only describe a single key, but ssh2 can hand back an array.
