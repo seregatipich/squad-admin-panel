@@ -27,6 +27,13 @@ export const REPOSITORY_ROOT = path.resolve(path.dirname(process.argv[1] ?? proc
 
 const temporaryRoots: string[] = [];
 
+/**
+ * Hang guard for one child process. A script run takes about 2 s alone, but the suites of this
+ * directory run side by side and share the stand host with CI, where the same run was measured
+ * at over 15 s; the guard only has to catch a process that never ends.
+ */
+const COMMAND_TIMEOUT_MS = 60_000;
+
 export interface CommandResult {
   status: number | null;
   stdout: string;
@@ -121,7 +128,7 @@ export function run(
     env: childEnvironment(options.env),
     input: options.input,
     encoding: 'utf8',
-    timeout: 15_000,
+    timeout: COMMAND_TIMEOUT_MS,
   });
   if (result.error) throw result.error;
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
@@ -146,7 +153,7 @@ export async function runAsync(
     stderr += chunk;
   });
   child.stdin.end(options.input);
-  const timeout = setTimeout(() => child.kill('SIGKILL'), 15_000);
+  const timeout = setTimeout(() => child.kill('SIGKILL'), COMMAND_TIMEOUT_MS);
   const [status] = (await once(child, 'close')) as [number | null];
   clearTimeout(timeout);
   return { status, stdout, stderr };
