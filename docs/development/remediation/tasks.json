@@ -13014,7 +13014,7 @@
       },
       "notes": [
         "#152 code fix already on master (607d9b2b6, another session); only its live stand check was open — run 2026-10-28",
-        "retroactive: scope and budget set to the shipped diff on 2026-11-09; the briefs were written before the full size was known"
+        "budget: retroactive, scope and budget set to the shipped diff on 2026-11-09; the briefs were written before the full size was known"
       ]
     },
     {
@@ -13359,7 +13359,7 @@
       },
       "notes": [
         "D-027 / #317: when the stand DATA_DIR leaves the user-owned checkout, extend the bridge root-owned check to the DATA_DIR/backup-dump chain (PANEL_DATA_DIR in the unit drop-in) and close #317",
-        "retroactive: scope and budget set to the shipped diff on 2026-11-09; the briefs were written before the full size was known"
+        "budget: retroactive, scope and budget set to the shipped diff on 2026-11-09; the briefs were written before the full size was known"
       ]
     },
     {
