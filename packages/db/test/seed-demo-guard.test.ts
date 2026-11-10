@@ -1,4 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { DEMO_ADMIN_STEAM_ID, seedDemoRefusal } from '../src/seed-demo.js';
@@ -9,6 +12,7 @@ import { DEMO_ADMIN_STEAM_ID, seedDemoRefusal } from '../src/seed-demo.js';
  */
 
 const PACKAGE_DIR = fileURLToPath(new URL('..', import.meta.url));
+const require = createRequire(import.meta.url);
 const LOCAL_URL = 'postgres://admin:secret@127.0.0.1:5432/admin';
 
 describe('seedDemoRefusal', () => {
@@ -60,16 +64,21 @@ describe('seed-demo script', () => {
   });
 
   it('is left out of the build, so dist/ and the API image never ship it', () => {
-    const files = execFileSync(
-      'pnpm',
-      ['exec', 'tsc', '-p', 'tsconfig.build.json', '--listFilesOnly'],
-      {
-        cwd: PACKAGE_DIR,
-        encoding: 'utf8',
-      },
+    // The build's root files, as tsc resolves the config; a full `--listFilesOnly` program walk
+    // took over 60 s on a loaded host.
+    const { files } = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [require.resolve('typescript/bin/tsc'), '-p', 'tsconfig.build.json', '--showConfig'],
+        { cwd: PACKAGE_DIR, encoding: 'utf8' },
+      ),
+    ) as { files: string[] };
+    expect(files).toContain('./src/index.ts');
+    expect(files.filter((file) => file.includes('seed-demo'))).toEqual([]);
+    // No root file pulls it back into the program through an import.
+    const importers = files.filter((file) =>
+      /from '[./]+seed-demo(\.js)?'/.test(readFileSync(join(PACKAGE_DIR, file), 'utf8')),
     );
-    expect(files).toContain('src/index.ts');
-    expect(files).not.toContain('seed-demo');
-    // Spawns a full tsc program walk, which takes over 20 s on a busy CI runner.
-  }, 60_000);
+    expect(importers).toEqual([]);
+  });
 });

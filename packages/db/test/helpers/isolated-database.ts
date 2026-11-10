@@ -1,5 +1,5 @@
-import { randomBytes } from 'node:crypto';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -96,20 +96,172 @@ async function sweepStalePackageDatabases(sql: SqlClient, namespace: string): Pr
 async function truncatedMigrationsFolder(
   lastTag: string,
 ): Promise<{ folder: string; cleanup: () => Promise<void> }> {
-  const folder = await mkdtemp(join(tmpdir(), 'squad-db-migrations-'));
-  await cp(MIGRATIONS_FOLDER, folder, { recursive: true });
-  const journalPath = join(folder, 'meta', '_journal.json');
-  const journal = JSON.parse(await readFile(journalPath, 'utf8')) as {
-    entries: Array<{ tag: string }>;
-  };
+  const journal = JSON.parse(
+    await readFile(join(MIGRATIONS_FOLDER, 'meta', '_journal.json'), 'utf8'),
+  ) as { entries: Array<{ tag: string }> };
   const lastIndex = journal.entries.findIndex((entry) => entry.tag === lastTag);
-  if (lastIndex === -1) {
-    await rm(folder, { recursive: true, force: true });
-    throw new Error(`migration ${lastTag} is not in the journal`);
-  }
+  if (lastIndex === -1) throw new Error(`migration ${lastTag} is not in the journal`);
   journal.entries = journal.entries.slice(0, lastIndex + 1);
-  await writeFile(journalPath, JSON.stringify(journal));
+
+  // The migrator reads only the journal and the kept `.sql` files; the drizzle-kit snapshots in
+  // `meta/` (14 MB) cost seconds to copy on a loaded host, so the SQL is linked, not copied.
+  const folder = await mkdtemp(join(tmpdir(), 'squad-db-migrations-'));
+  try {
+    await mkdir(join(folder, 'meta'));
+    await writeFile(join(folder, 'meta', '_journal.json'), JSON.stringify(journal));
+    for (const { tag } of journal.entries) {
+      await symlink(join(MIGRATIONS_FOLDER, `${tag}.sql`), join(folder, `${tag}.sql`));
+    }
+  } catch (error) {
+    await rm(folder, { recursive: true, force: true });
+    throw error;
+  }
   return { folder, cleanup: () => rm(folder, { recursive: true, force: true }) };
+}
+
+/** Applies the migrations through `lastTag` (every migration when it is null) to the database at `url`. */
+async function migrateDatabase(url: string, lastTag: string | null): Promise<void> {
+  // Loaded here, not at module scope: every test file's setup imports this module for
+  // clonePackageTestDatabase(), and drizzle's migrator alone costs it about 0.3 s per file.
+  const [{ drizzle }, { migrate }] = await Promise.all([
+    import('drizzle-orm/postgres-js'),
+    import('drizzle-orm/postgres-js/migrator'),
+  ]);
+  const migrationSql = postgres(url, { max: 1, onnotice: () => undefined });
+  const truncated = lastTag ? await truncatedMigrationsFolder(lastTag) : null;
+  try {
+    await migrate(drizzle(migrationSql), {
+      migrationsFolder: truncated?.folder ?? MIGRATIONS_FOLDER,
+    });
+  } finally {
+    await migrationSql.end().catch(() => undefined);
+    await truncated?.cleanup();
+  }
+}
+
+/**
+ * Every this many migrations the chain keeps a migrated copy (a checkpoint), so a database built
+ * `throughMigration` clones the newest checkpoint before it and applies at most this many
+ * migrations instead of the whole chain.
+ */
+const CHECKPOINT_EVERY = 16;
+const CHECKPOINT_PREFIX = 'sqsnap_';
+/**
+ * Held while checkpoints are built, so two workers never build the same one. Below every per-run
+ * key (`advisoryLockKeys`).
+ */
+const CHECKPOINT_LOCK = [ADVISORY_LOCK_NAMESPACE - 1, 0] as const;
+
+interface MigrationChain {
+  tags: string[];
+  /** Per journal index, a hash of every migration up to and including it. */
+  prefixHashes: string[];
+}
+
+let migrationChain: Promise<MigrationChain> | undefined;
+
+/** Hashes each prefix of the migration chain, so a checkpoint is reused only for the migrations it holds. */
+function loadMigrationChain(): Promise<MigrationChain> {
+  migrationChain ??= (async () => {
+    const journal = JSON.parse(
+      await readFile(join(MIGRATIONS_FOLDER, 'meta', '_journal.json'), 'utf8'),
+    ) as { entries: Array<{ tag: string }> };
+    const tags = journal.entries.map((entry) => entry.tag);
+    const hash = createHash('sha256');
+    const prefixHashes: string[] = [];
+    for (const tag of tags) {
+      hash.update(`${tag}\0${await readFile(join(MIGRATIONS_FOLDER, `${tag}.sql`), 'utf8')}\0`);
+      prefixHashes.push(hash.copy().digest('hex').slice(0, 12));
+    }
+    return { tags, prefixHashes };
+  })();
+  return migrationChain;
+}
+
+async function existingCheckpoints(admin: SqlClient): Promise<string[]> {
+  const rows = await admin<{ datname: string }[]>`
+    SELECT datname FROM pg_database WHERE starts_with(datname, ${CHECKPOINT_PREFIX})`;
+  return rows.map(({ datname }) => datname);
+}
+
+/**
+ * Creates `name` migrated through `lastTag`: a copy of the newest checkpoint at or before it
+ * (building the missing checkpoints first), with the remaining migrations applied. Only a build
+ * takes the lock; a finished checkpoint has no connections, so cloning it needs none.
+ *
+ * Migrations create date partitions around `now()`, so a checkpoint is named
+ * `sqsnap_<UTC day>_<index>_<prefix hash>` and serves only the day it was built on; a build drops
+ * the checkpoints of earlier days.
+ */
+async function createThroughMigration(
+  admin: SqlClient,
+  baseUrl: string,
+  name: string,
+  lastTag: string,
+): Promise<void> {
+  const chain = await loadMigrationChain();
+  const lastIndex = chain.tags.indexOf(lastTag);
+  if (lastIndex === -1) throw new Error(`migration ${lastTag} is not in the journal`);
+  const [today] = await admin<{ day: string }[]>`
+    SELECT to_char(timezone('UTC', now()), 'YYYYMMDD') AS day`;
+  if (!today) throw new Error('the server did not return the current day');
+  const { day } = today;
+  const checkpoints: Array<{ name: string; tag: string }> = [];
+  for (let index = CHECKPOINT_EVERY - 1; index <= lastIndex; index += CHECKPOINT_EVERY) {
+    const number = String(index).padStart(4, '0');
+    checkpoints.push({
+      name: `${CHECKPOINT_PREFIX}${day}_${number}_${chain.prefixHashes[index]}`,
+      tag: chain.tags[index] as string,
+    });
+  }
+
+  const present = new Set(await existingCheckpoints(admin));
+  if (checkpoints.some((checkpoint) => !present.has(checkpoint.name))) {
+    await admin`SELECT pg_advisory_lock(${CHECKPOINT_LOCK[0]}, ${CHECKPOINT_LOCK[1]})`;
+    try {
+      const all = await existingCheckpoints(admin);
+      for (const stale of all.filter(
+        (datname) => datname.slice(CHECKPOINT_PREFIX.length, CHECKPOINT_PREFIX.length + 8) < day,
+      )) {
+        await admin.unsafe(`DROP DATABASE IF EXISTS "${stale}" WITH (FORCE)`);
+      }
+      const built = new Set(all);
+      let source: string | null = null;
+      for (const checkpoint of checkpoints) {
+        if (!built.has(checkpoint.name)) {
+          // Built under another name and renamed when complete, so a crashed build is never cloned.
+          const build = `${checkpoint.name}_b`;
+          await admin.unsafe(`DROP DATABASE IF EXISTS "${build}" WITH (FORCE)`);
+          await createDatabase(admin, build, source);
+          await migrateDatabase(databaseUrl(baseUrl, build), checkpoint.tag);
+          await admin.unsafe(`ALTER DATABASE "${build}" RENAME TO "${checkpoint.name}"`);
+        }
+        source = checkpoint.name;
+      }
+    } finally {
+      await admin`SELECT pg_advisory_unlock(${CHECKPOINT_LOCK[0]}, ${CHECKPOINT_LOCK[1]})`;
+    }
+  }
+  await createDatabase(admin, name, checkpoints.at(-1)?.name ?? null);
+  await migrateDatabase(databaseUrl(baseUrl, name), lastTag);
+}
+
+/** `CREATE DATABASE`, as a copy of `template` when one is given, retried while it is in use. */
+async function createDatabase(
+  admin: SqlClient,
+  name: string,
+  template: string | null,
+): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await admin.unsafe(`CREATE DATABASE "${name}"${template ? ` TEMPLATE "${template}"` : ''}`);
+      return;
+    } catch (error) {
+      if ((error as { code?: string }).code !== OBJECT_IN_USE || attempt >= CLONE_ATTEMPTS) {
+        throw error;
+      }
+    }
+  }
 }
 
 /**
@@ -173,26 +325,12 @@ export async function createIsolatedPackageTestDatabase(
     if (!lock?.acquired) throw new Error(`package test database namespace ${runId} is active`);
     lockAcquired = true;
     await sweepStalePackageDatabases(admin, namespace);
-    await admin.unsafe(`CREATE DATABASE "${name}"`);
-
     const url = databaseUrl(baseUrl, name);
-    // Loaded here, not at module scope: every test file's setup imports this module for
-    // clonePackageTestDatabase(), and drizzle's migrator alone costs it about 0.3 s per file.
-    const [{ drizzle }, { migrate }] = await Promise.all([
-      import('drizzle-orm/postgres-js'),
-      import('drizzle-orm/postgres-js/migrator'),
-    ]);
-    const migrationSql = postgres(url, { max: 1, onnotice: () => undefined });
-    const truncated = options.throughMigration
-      ? await truncatedMigrationsFolder(options.throughMigration)
-      : null;
-    try {
-      await migrate(drizzle(migrationSql), {
-        migrationsFolder: truncated?.folder ?? MIGRATIONS_FOLDER,
-      });
-    } finally {
-      await migrationSql.end().catch(() => undefined);
-      await truncated?.cleanup();
+    if (options.throughMigration) {
+      await createThroughMigration(admin, baseUrl, name, options.throughMigration);
+    } else {
+      await admin.unsafe(`CREATE DATABASE "${name}"`);
+      await migrateDatabase(url, null);
     }
 
     let dropped = false;
