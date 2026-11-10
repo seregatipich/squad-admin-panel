@@ -13435,19 +13435,187 @@
         "files": 3
       },
       "sources": [],
-      "status": "todo",
+      "status": "merged",
       "attempts": 0,
-      "sessions": 0,
+      "sessions": 1,
       "evidence": {
-        "merge_sha": null,
+        "merge_sha": "b4d319adb4e78906dd0a81fdefc03bb39ca0cf13",
         "ci_run": null,
-        "verify": null,
-        "review": null,
+        "verify": {
+          "taskId": "T12.1",
+          "base": "d94d33aed347c67cef8c7987c57a92ac365d1b34",
+          "head": "eb624d309f26d163439b376cbb9e7d508efceac4",
+          "passed": true,
+          "durationMs": 540110,
+          "gates": [
+            {
+              "id": 1,
+              "name": "scope",
+              "status": "pass",
+              "details": {
+                "allowedPaths": ["apps/api/test/**"],
+                "outside": []
+              }
+            },
+            {
+              "id": 2,
+              "name": "protected paths",
+              "status": "pass",
+              "details": {
+                "protectedExceptions": [],
+                "touched": [],
+                "coverageThresholdChanges": []
+              }
+            },
+            {
+              "id": 3,
+              "name": "test integrity",
+              "status": "pass",
+              "details": {
+                "violations": [],
+                "excepted": [],
+                "testCases": {
+                  "base": 0,
+                  "head": 32
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "fail before, pass after",
+              "status": "pass",
+              "command": "(cd /tmp/verify-task-base-nUxKOr/tree && pnpm install --frozen-lockfile --ignore-scripts --offline)\n(cd /tmp/verify-task-base-nUxKOr/tree/apps/api && /tmp/verify-task-base-nUxKOr/tree/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-kick.characterization.test.ts)\n(cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-kick.characterization.test.ts)\n(cd /tmp/verify-task-base-nUxKOr/tree/apps/api && /tmp/verify-task-base-nUxKOr/tree/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-messaging.characterization.test.ts)\n(cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-messaging.characterization.test.ts)\n(cd /tmp/verify-task-base-nUxKOr/tree/apps/api && /tmp/verify-task-base-nUxKOr/tree/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-stop-reload.characterization.test.ts)\n(cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-stop-reload.characterization.test.ts)",
+              "output": "…04:33:08\n   Duration  28.50s (transform 43%, tests 36%, import 20%, setup 1%)\n\n\n$ (cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-kick.characterization.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/merge-queue/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  12 passed (12)\n   Start at  04:33:39\n   Duration  34.86s (transform 52%, tests 30%, import 17%, setup 1%)\n\n\n$ (cd /tmp/verify-task-base-nUxKOr/tree/apps/api && /tmp/verify-task-base-nUxKOr/tree/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-messaging.characterization.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /tmp/verify-task-base-nUxKOr/tree/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  21 passed (21)\n   Start at  04:34:15\n   Duration  38.00s (transform 51%, tests 29%, import 18%, setup 2%)\n\n\n$ (cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-messaging.characterization.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/merge-queue/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  21 passed (21)\n   Start at  04:34:57\n   Duration  37.60s (transform 49%, tests 30%, import 20%, setup 1%)\n\n\n$ (cd /tmp/verify-task-base-nUxKOr/tree/apps/api && /tmp/verify-task-base-nUxKOr/tree/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-stop-reload.characterization.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /tmp/verify-task-base-nUxKOr/tree/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  17 passed (17)\n   Start at  04:35:36\n   Duration  32.68s (transform 52%, tests 31%, import 16%, setup 1%)\n\n\n$ (cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-stop-reload.characterization.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/merge-queue/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  17 passed (17)\n   Start at  04:36:10\n   Duration  25.18s (transform 50%, tests 26%, import 23%, setup 2%)",
+              "details": {
+                "tests": [
+                  {
+                    "file": "apps/api/test/integration/rcon-outcome-kick.characterization.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-nUxKOr/tree/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  12 passed (12)\n   Start at  04:33:08\n   Duration  28.50s (transform 43%, tests 36%, import 20%, setup 1%)"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/merge-queue/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  12 passed (12)\n   Start at  04:33:39\n   Duration  34.86s (transform 52%, tests 30%, import 17%, setup 1%)"
+                    }
+                  },
+                  {
+                    "file": "apps/api/test/integration/rcon-outcome-messaging.characterization.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-nUxKOr/tree/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  21 passed (21)\n   Start at  04:34:15\n   Duration  38.00s (transform 51%, tests 29%, import 18%, setup 2%)"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/merge-queue/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  21 passed (21)\n   Start at  04:34:57\n   Duration  37.60s (transform 49%, tests 30%, import 20%, setup 1%)"
+                    }
+                  },
+                  {
+                    "file": "apps/api/test/integration/rcon-outcome-stop-reload.characterization.test.ts",
+                    "ok": true,
+                    "base": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /tmp/verify-task-base-nUxKOr/tree/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  17 passed (17)\n   Start at  04:35:36\n   Duration  32.68s (transform 52%, tests 31%, import 16%, setup 1%)"
+                    },
+                    "head": {
+                      "status": 0,
+                      "output": "RUN  v5.0.3 /home/seregatipich/wt/merge-queue/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  17 passed (17)\n   Start at  04:36:10\n   Duration  25.18s (transform 50%, tests 26%, import 23%, setup 2%)"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": 5,
+              "name": "no flakiness",
+              "status": "pass",
+              "command": "(cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-kick.characterization.test.ts)\n(cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-kick.characterization.test.ts)\n(cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-kick.characterization.test.ts)\n(cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-messaging.characterization.test.ts)\n(cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-messaging.characterization.test.ts)\n(cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-messaging.characterization.test.ts)\n(cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-stop-reload.characterization.test.ts)\n(cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-stop-reload.characterization.test.ts)\n(cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-stop-reload.characterization.test.ts)",
+              "output": "…Files  1 passed (1)\n      Tests  21 passed (21)\n   Start at  04:37:32\n   Duration  19.55s (tests 53%, transform 36%, import 11%, setup 1%)\n\n\n$ (cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-messaging.characterization.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/merge-queue/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  21 passed (21)\n   Start at  04:37:53\n   Duration  28.30s (tests 47%, transform 39%, import 13%, setup 1%)\n\n\n$ (cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-messaging.characterization.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/merge-queue/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  21 passed (21)\n   Start at  04:38:23\n   Duration  47.39s (transform 52%, tests 33%, import 15%, setup 1%)\n\n\n$ (cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-stop-reload.characterization.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/merge-queue/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  17 passed (17)\n   Start at  04:39:13\n   Duration  44.08s (transform 44%, tests 39%, import 15%, setup 1%)\n\n\n$ (cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-stop-reload.characterization.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/merge-queue/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  17 passed (17)\n   Start at  04:40:01\n   Duration  49.97s (transform 56%, import 23%, tests 19%, setup 1%)\n\n\n$ (cd apps/api && /home/seregatipich/wt/merge-queue/apps/api/node_modules/.bin/vitest run test/integration/rcon-outcome-stop-reload.characterization.test.ts)\n[exit 0]\n\n RUN  v5.0.3 /home/seregatipich/wt/merge-queue/apps/api\n\n\n Test Files  1 passed (1)\n      Tests  17 passed (17)\n   Start at  04:40:56\n   Duration  40.13s (transform 49%, tests 26%, import 23%, setup 3%)",
+              "details": {
+                "runs": 3,
+                "files": [
+                  "apps/api/test/integration/rcon-outcome-kick.characterization.test.ts",
+                  "apps/api/test/integration/rcon-outcome-messaging.characterization.test.ts",
+                  "apps/api/test/integration/rcon-outcome-stop-reload.characterization.test.ts"
+                ],
+                "failures": []
+              }
+            },
+            {
+              "id": 6,
+              "name": "diff budget",
+              "status": "pass",
+              "details": {
+                "budget": {
+                  "lines": 50,
+                  "files": 3
+                },
+                "lines": 0,
+                "moved": 0,
+                "productionFiles": [],
+                "excluded": {
+                  "apps/api/test/integration/rcon-outcome-kick.characterization.test.ts": "test code",
+                  "apps/api/test/integration/rcon-outcome-messaging.characterization.test.ts": "test code",
+                  "apps/api/test/integration/rcon-outcome-stop-reload.characterization.test.ts": "test code"
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "typecheck and biome",
+              "status": "pass",
+              "command": "pnpm turbo run typecheck --filter=@squad/api\npnpm exec biome check --no-errors-on-unmatched apps/api/test/integration/rcon-outcome-kick.characterization.test.ts apps/api/test/integration/rcon-outcome-messaging.characterization.test.ts apps/api/test/integration/rcon-outcome-stop-reload.characterization.test.ts",
+              "output": "…/shared-config:build: cache hit, replaying logs e649e68240ebdd76\n@squad/steam-api:build: \n@squad/steam-api:build: > @squad/steam-api@0.1.0 build /home/seregatipich/wt/merge-queue/packages/steam-api\n@squad/steam-api:build: > tsc -p tsconfig.build.json\n@squad/steam-api:build: \n@squad/shared-config:build: \n@squad/shared-config:build: > @squad/shared-config@0.1.0 build /home/seregatipich/wt/merge-queue/packages/shared-config\n@squad/shared-config:build: > tsc -p tsconfig.build.json\n@squad/shared-config:build: \n@squad/db:build: cache hit, replaying logs 406314aa94d2d13c\n@squad/bridge-client:build: cache hit, replaying logs 895aafb9ff80716e\n@squad/db:build: \n@squad/db:build: > @squad/db@0.1.0 build /home/seregatipich/wt/merge-queue/packages/db\n@squad/db:build: > tsc -p tsconfig.build.json\n@squad/db:build: \n@squad/bridge-client:build: \n@squad/bridge-client:build: > @squad/bridge-client@0.1.0 build /home/seregatipich/wt/merge-queue/packages/bridge-client\n@squad/bridge-client:build: > tsc -p tsconfig.build.json\n@squad/bridge-client:build: \n@squad/worker-kit:build: cache hit, replaying logs 433efeb653c5e5e8\n@squad/worker-kit:build: \n@squad/worker-kit:build: > @squad/worker-kit@0.1.0 build /home/seregatipich/wt/merge-queue/packages/worker-kit\n@squad/worker-kit:build: > tsc -p tsconfig.build.json\n@squad/worker-kit:build: \n@squad/api:typecheck: cache hit, replaying logs 410de93c9a73f7cf\n@squad/api:typecheck: \n@squad/api:typecheck: > @squad/api@0.1.0 typecheck /home/seregatipich/wt/merge-queue/apps/api\n@squad/api:typecheck: > tsc -p tsconfig.json\n@squad/api:typecheck: \n\n Tasks:    8 successful, 8 total\nCached:    8 cached, 8 total\n  Time:    1.232s >>> FULL TURBO\n\n\n$ pnpm exec biome check --no-errors-on-unmatched apps/api/test/integration/rcon-outcome-kick.characterization.test.ts apps/api/test/integration/rcon-outcome-messaging.characterization.test.ts apps/api/test/integration/rcon-outcome-stop-reload.characterization.test.ts\n[exit 0]\nChecked 3 files in 336ms. No fixes applied.",
+              "details": {
+                "failed": []
+              }
+            },
+            {
+              "id": 8,
+              "name": "quality ratchet",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no measured source file or package.json changed"
+              }
+            },
+            {
+              "id": 9,
+              "name": "diff coverage",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no production source file under src/ or apps/bridge changed"
+              }
+            },
+            {
+              "id": 10,
+              "name": "mutation",
+              "status": "not_applicable",
+              "details": {
+                "reason": "no changed source line in packages/shared-config; Stryker kills no mutants on Vitest 5 (#159), so the other packages rely on gates 3, 4 and 9"
+              }
+            },
+            {
+              "id": 11,
+              "name": "secrets",
+              "status": "pass",
+              "command": "gitleaks git --config /home/seregatipich/wt/merge-queue/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts d94d33aed347c67cef8c7987c57a92ac365d1b34..eb624d309f26d163439b376cbb9e7d508efceac4",
+              "output": "$ gitleaks git --config /home/seregatipich/wt/merge-queue/.github/gitleaks.toml --no-banner --redact --exit-code 1 --log-opts d94d33aed347c67cef8c7987c57a92ac365d1b34..eb624d309f26d163439b376cbb9e7d508efceac4\n[exit 0]\n\u001b[90m4:41AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1m1 commits scanned.\u001b[0m\n\u001b[90m4:41AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mscanned ~59245 bytes (59.24 KB) in 1.09s\u001b[0m\n\u001b[90m4:41AM\u001b[0m \u001b[32mINF\u001b[0m \u001b[1mno leaks found\u001b[0m"
+            }
+          ]
+        },
+        "review": {
+          "approved": true,
+          "rounds": 0,
+          "findings": []
+        },
         "commands": [],
         "outputs": []
       },
       "notes": [
-        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time"
+        "P2 condition: proven on Training, merged with 0 players on squad1 or 04:00–08:00 Moscow time",
+        "characterization: pins the outcomes of stop, config reload, broadcast and kick as they are today, before T12.2-T12.5 replace the RCON codec, client and outcome decoding; strength shown by a mutation of three production strings (11 new tests failed)"
       ]
     },
     {
