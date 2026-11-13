@@ -6,6 +6,11 @@
  * test files copied in (see `createBaseTree`); both outputs are kept in `details.tests`. A Vitest
  * run that exits 0 without its summary (see `vitestRunUnfinished`) proves neither side, so it fails
  * the file.
+ *
+ * A task noted `characterization: <reason>` adds tests that pin what the code does today before a
+ * refactor replaces it (plan.md section 3.5, "refactors land characterization tests in an earlier
+ * commit"); those pass on the base by construction, so they only have to pass on the head. Their
+ * strength is shown by the orchestrator's mutation check, not by this gate.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -47,9 +52,12 @@ function judge(
   const head = runTestFile(context, log, context.root, headCommand);
   const unfinished =
     vitestRunUnfinished(baseCommand.argv, base) || vitestRunUnfinished(headCommand.argv, head);
+  const characterization = (context.task.notes ?? []).some((note) =>
+    note.startsWith('characterization: '),
+  );
   const reason = unfinished
     ? 'a run exited 0 without a Vitest summary (unfinished, or the file was not collected)'
-    : base.status === 0
+    : base.status === 0 && !characterization
       ? 'passes on base'
       : head.status !== 0
         ? 'fails on head'

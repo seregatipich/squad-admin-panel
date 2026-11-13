@@ -55,6 +55,8 @@ export interface TaskSpec {
   allowed_paths: string[];
   protected_exceptions: string[];
   diff_budget: { lines: number; files: number };
+  /** The orchestrator's recorded decisions; gate 4 reads a `characterization: <reason>` note. */
+  notes?: string[];
 }
 
 /** One path of `git diff --name-status --no-renames`: A(dded), M(odified), D(eleted), T(ype). */
