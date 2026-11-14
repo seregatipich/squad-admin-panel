@@ -100,36 +100,25 @@ Every issue carries the decided fix, not just the symptom: the root cause found 
 
 ## Commands
 
-Node >=26 (enforced: `.npmrc` `engine-strict`, `.nvmrc`, the pre-push checklist; check `node -v` before any local run). pnpm 9 workspace (`apps/*`, `packages/*`, `infrastructure/docker/rnsquadjs/plugins/*`) orchestrated by Turbo; never use npm or yarn. Package names: `@squad/api`, `@squad/web`, `@squad/workers` (every worker), `@squad/db`, `@squad/<package>`, `@squad/bridge` (Go), `panel-bridge` (RNSquadJS sidecar plugin).
+Node >=26 (`node -v` shows v26: Claude Code shells already have `~/.local/node26/bin` first on PATH, so never `export PATH` in a command; the worktree-isolation guard refuses that form), pnpm 9 with Turbo, never npm or yarn. The full list is in [local-development.md](../docs/development/local-development.md) and [testing.md](../docs/development/testing.md); the ones that are easy to get wrong:
 
 ```bash
-pnpm dev:app                                      # api (3001) + web (3000) on the host, hot reload, no build needed; needs .env
-pnpm build                                        # turbo; typecheck depends on ^build
-pnpm turbo run typecheck
-pnpm exec biome check .                           # --write <file> to fix
-pnpm --filter <pkg> exec vitest run <path>        # one test file (add -t '<name>' for one case)
+pnpm --filter <pkg> exec vitest run <path>        # one test file; prefer it over `pnpm turbo run test`, which builds every package
 pnpm turbo run test:unit                          # only the suites that need no Postgres/Redis
-pnpm test:cov                                     # the full JS suite with coverage (what ci's test job runs)
-pnpm test:scripts                                 # every scripts/*.test.ts: ops scripts, compose/Dockerfile/toolchain contracts; needs DB + Redis URLs
+pnpm test:scripts                                 # every scripts/*.test.ts; needs DB + Redis URLs
 bash scripts/test-repo-contracts.sh               # git-harness shell suites (branch guard, commit hygiene, verify-done, pre-push, migration lint); needs gitleaks
-pnpm --filter @squad/api test:e2e                 # live panel only (PANEL_TEST_URL, PANEL_TEST_COOKIE)
-pnpm db:generate <slug> [--custom]                # new migration from a schema edit (or an empty one for hand-written DDL); see docs/operations/migrations.md
-pnpm db:migrate                                   # apply the SQL migrations
+pnpm db:generate <slug> [--custom]                # every migration comes from here (see docs/operations/migrations.md)
 ```
 
-Prefer `vitest run <file>` over `pnpm turbo run test`, which builds every package first. `apps/api` tests use a real Postgres (see "Local test setup" in the Testing policy); e2e tests are excluded from every non-e2e run.
+## Architecture invariants
 
-## Architecture
+A control plane for Squad servers on one Linux host, one Docker Compose stack. Read [map.md](../docs/architecture/map.md) and [data-flow.md](../docs/architecture/data-flow.md) for the structure; these are the rules a change breaks without noticing:
 
-A self-hosted control plane for Squad game servers on **one Linux host**, deployed as one Docker Compose stack. The overview is `docs/architecture/map.md`; install/stop/delete/restore sequences are in `docs/architecture/data-flow.md`.
-
-- **Privilege boundary.** `apps/bridge` (Go, root, systemd) is the only privileged component and the sole holder of the Docker socket. Everything else calls it over the Unix socket `/run/panel-host-bridge/bridge.sock` through `packages/bridge-client`. Its RPC set is a closed allowlist kept in lockstep across `packages/shared-config/src/bridge-methods.ts`, `packages/bridge-client/src/client.ts` and `apps/bridge/internal/handlers/handlers.go`; arguments (paths, images, mounts) are allowlisted in `apps/bridge/internal/validate/`. Bridge-consuming containers run as `user: "<uid>:${PANEL_GID}"` (workers `1000`, only the api `0`) — `group_add` breaks the `SO_PEERCRED` peer check.
-- **API (`apps/api`).** Fastify 5 + Zod type provider. `src/server.ts` registers plugins in a load-bearing order (registration order is hook order), then `registerRoutes()` (a new route file is imported and registered in `src/routes/index.ts`, the single list the server and the test harness share). Authorization and auditing are *data on the route*, enforced by global hooks: `config.permissions` (keys from `packages/shared-config/src/permissions.ts`) and `config.audit` (required on every mutating route — `audit-coverage.test.ts` enforces it). Routes hardcode full `/api/v1/...` paths; business logic lives in `src/lib/`.
-- **Workers (`apps/workers`).** One package, `@squad/workers`: each worker is `src/<worker>/` (entry `src/<worker>/index.ts`, built to `dist/<worker>/index.js`) with its tests in `test/<worker>/` and a Vitest project of the same name in the one `vitest.config.ts`. Independent deployables that share lifecycle code through `@squad/worker-kit` (`createWorkerLog`, `runWorker`: env → postgres/drizzle → ioredis → `createDiag` → heartbeat → shutdown → tick loop). Every worker except `diag-flush` (which deliberately avoids the kit and `@squad/db`) runs on `runWorker`; the kit's `runStreamConsumer` is the one consumer-group loop, and a loop that dies ends the process. Workers do not depend on each other: `test/worker-boundaries.test.ts` fails when `src/<a>/` imports from `src/<b>/`. One `workers` image (`infrastructure/docker/worker.Dockerfile`) holds them all and runs the one named by `WORKER`. Health is Redis-only (`worker:heartbeat:<name>`, TTL 30 s); no worker opens a port. `apps/workers/test/_shared/contract.ts` is the shared heartbeat/SIGTERM contract test.
-- **Messaging.** Redis Streams carry domain events in the `EventEnvelope` from `packages/shared-types` (`events:server:{id}`, `events:global`). Consumers are idempotent through a per-group Redis `dedup:<group>:<event_id>` key (checked before, set after the side effect) and `XACK` only after the side effect commits; `processed_events` is no longer written; the shared reclaim sweep in `@squad/worker-kit` moves an entry whose handler keeps failing to `events:dlq` after 10 deliveries; groups are named `<service>:v<n>`. Live browser updates go over one WebSocket (`/api/v1/ws/live`) fanned out via Redis pub/sub; the `LiveEvent` union lives once, in `packages/shared-types/src/live-events.ts`, and the API and the web client both import it.
-- **Database (`packages/db`).** Drizzle schema in `src/schema/`, forward-only SQL migrations in `drizzle/`. Migrations come from `pnpm db:generate`; Drizzle cannot generate triggers, partitions or guards — put hand-written DDL straight into the migration (`pnpm db:generate <slug> --custom` for a migration that is only DDL). `audit_log` is an append-only SHA-256 hash chain and `config_versions` is append-only, both enforced by DB triggers; `events`/`diagnostic_events` are partitioned and rotated by `worker-event-partition`.
-- **Web (`apps/web`).** Next.js 16 App Router + React 19. No server-state library: pages fetch through `apiFetch`/`apiSend`/`apiResult` and the `usePolledResource`/`useApiResource` hooks (`src/lib/api.ts`, `src/lib/use-polled-resource.ts`); a raw `fetch(` in non-test code is blocked by the ratchet in `src/raw-fetch-ratchet.test.ts` (see docs/development/conventions.md). **The UI is Russian-only** — all user-visible strings are Russian; `src/i18n` holds a single `ru` dictionary covering only the shell.
-- **Config files.** Squad's own `.cfg` files on the host stay the source of truth for live server config; the panel writes them through the bridge and records every write in `config_versions`.
+- `apps/bridge` (Go, root) is the only privileged component; its RPC allowlist stays in lockstep across `packages/shared-config/src/bridge-methods.ts`, `packages/bridge-client/src/client.ts` and `apps/bridge/internal/handlers/handlers.go`, arguments are allowlisted in `apps/bridge/internal/validate/`, and bridge clients run as `user: "<uid>:${PANEL_GID}"` (never `group_add`: it breaks the `SO_PEERCRED` check).
+- API: plugin registration order in `src/server.ts` is hook order; a new route file is registered in `src/routes/index.ts`; every route carries `config.permissions` and every mutating route `config.audit` (`audit-coverage.test.ts`).
+- Workers never import each other (`test/worker-boundaries.test.ts`); stream consumers dedupe through `dedup:<group>:<event_id>` and `XACK` only after the side effect commits.
+- `audit_log` and `config_versions` are append-only (DB triggers); migrations are forward-only and compatible with the previous release.
+- Web: no raw `fetch(` outside tests (`src/raw-fetch-ratchet.test.ts`); every user-visible string is Russian.
 
 ## Where to find more
 
