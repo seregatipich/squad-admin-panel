@@ -33,6 +33,7 @@ import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
 import {
   CATEGORY_LABELS,
+  describeTemplateAudience,
   LOCALE_LABELS,
   MESSAGE_BODY_MAX,
   MESSAGE_TEMPLATE_CATEGORIES,
@@ -208,6 +209,7 @@ export default function MessageTemplatesPage() {
   }
 
   const bodyPreview = substituteTokens(draft.body, sampleContext);
+  const bodyAudience = describeTemplateAudience(draft.body);
 
   return (
     <>
@@ -294,6 +296,7 @@ export default function MessageTemplatesPage() {
                             <span className="text-ink-2">{bodyPreview}</span>
                           </>
                         ) : null}
+                        {bodyAudience ? <span className="block">{bodyAudience}</span> : null}
                       </>
                     }
                   >

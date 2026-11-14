@@ -1,4 +1,5 @@
 'use client';
+import type { ServerListResponse } from '@squad/shared-types';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertDialog,
@@ -31,11 +32,6 @@ const SEND_ERROR_MESSAGES: Record<string, string> = {
   player_not_addressable: 'Игрока нельзя адресовать: неизвестен его идентификатор в игре',
   message_failed: 'Не удалось доставить сообщение на сервер',
 };
-
-interface ServerOption {
-  id: string;
-  display_name: string;
-}
 
 export interface DirectMessageTarget {
   /** Known on the live roster; null on the player card, which then shows a server select. */
@@ -83,8 +79,8 @@ export function DirectMessageModal({
     useApiResource<MessageTemplate[]>(targetKey === null ? null : '/api/v1/message-templates')
       .data ?? [];
   const servers =
-    useApiResource<{ items?: ServerOption[] }>(needsServerPick ? '/api/v1/servers' : null).data
-      ?.items ?? [];
+    useApiResource<ServerListResponse>(needsServerPick ? '/api/v1/servers' : null).data?.items ??
+    [];
 
   useEffect(() => {
     if (targetKey === null) return;

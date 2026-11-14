@@ -39,3 +39,7 @@ export function hashRemoteListToken(raw: string): string {
 export function remoteListUrl(panelPublicUrl: string, file: RemoteListFile, raw: string): string {
   return `${panelPublicUrl.replace(/\/+$/, '')}/api/v1/public/remote-lists/${file}?token=${encodeURIComponent(raw)}`;
 }
+
+/** Fetches allowed from one IP per minute; a game server polls once every few minutes. */
+export const REMOTE_LIST_FETCHES_PER_MINUTE = 120;
+export const REMOTE_LIST_RATE_LIMIT_PREFIX = 'remote-lists:fetch-rl:';

@@ -1,4 +1,4 @@
-import { LOG_SOURCE_STALE_AFTER_MS } from '@squad/shared-config';
+import { LOG_SOURCE_ERROR_REASONS, LOG_SOURCE_STALE_AFTER_MS } from '@squad/shared-config';
 import type { LogSourceStatus } from '@squad/shared-types';
 import { describe, expect, it } from 'vitest';
 import {
@@ -51,13 +51,13 @@ describe('deriveLogSourceSummary', () => {
   it('is error for the error state and keeps the reason', () => {
     const summary = deriveLogSourceSummary(
       facts({
-        status: status({ state: 'error', error: 'All configured authentication methods failed' }),
+        status: status({ state: 'error', error: LOG_SOURCE_ERROR_REASONS.authFailed }),
       }),
     );
     expect(summary).toEqual({
       state: 'error',
       last_line_at: AGO(1_000),
-      error: 'All configured authentication methods failed',
+      error: LOG_SOURCE_ERROR_REASONS.authFailed,
     });
   });
 
@@ -72,11 +72,27 @@ describe('deriveLogSourceSummary', () => {
     expect(state({ status: status({ state: 'connecting' }) })).toBe('connecting');
   });
 
-  it('cuts the error text to 200 characters', () => {
+  it.each([
+    'connect ECONNREFUSED 203.0.113.5:22',
+    'getaddrinfo ENOTFOUND game-host.example',
+    'host key changed: expected SHA256:abc, got SHA256:def',
+    'x'.repeat(500),
+  ])('replaces the unknown error text %j with the generic reason', (raw) => {
     const summary = deriveLogSourceSummary(
-      facts({ status: status({ state: 'error', error: 'x'.repeat(500) }) }),
+      facts({ status: status({ state: 'error', error: raw }) }),
     );
-    expect(summary?.error).toHaveLength(200);
+    expect(summary).toMatchObject({ state: 'error', error: LOG_SOURCE_ERROR_REASONS.unknown });
+  });
+
+  it('keeps every known reason unchanged and reports none for an error without text', () => {
+    for (const reason of Object.values(LOG_SOURCE_ERROR_REASONS)) {
+      const summary = deriveLogSourceSummary(
+        facts({ status: status({ state: 'error', error: reason }) }),
+      );
+      expect(summary?.error).toBe(reason);
+    }
+    const bare = deriveLogSourceSummary(facts({ status: status({ state: 'error', error: null }) }));
+    expect(bare).toMatchObject({ state: 'error', error: null });
   });
 
   describe('stale versus connected', () => {

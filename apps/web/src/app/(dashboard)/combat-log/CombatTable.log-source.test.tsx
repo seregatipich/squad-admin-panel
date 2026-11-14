@@ -47,7 +47,11 @@ function serverIn(state: LogSourceState): LogSourceServer {
   };
 }
 
-function renderTable(rows: CombatApiRow[], servers: LogSourceServer[]) {
+function renderTable(
+  rows: CombatApiRow[],
+  servers: LogSourceServer[],
+  filters: { filtersApplied?: boolean; nonServerFiltersApplied?: boolean } = {},
+) {
   vi.stubGlobal(
     'matchMedia',
     vi.fn(() => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} })),
@@ -57,7 +61,8 @@ function renderTable(rows: CombatApiRow[], servers: LogSourceServer[]) {
       rows={rows}
       loading={false}
       failed={false}
-      filtersApplied={false}
+      filtersApplied={filters.filtersApplied ?? false}
+      nonServerFiltersApplied={filters.nonServerFiltersApplied ?? false}
       onReset={() => {}}
       showServer={false}
       serverNames={new Map()}
@@ -94,6 +99,7 @@ describe('CombatTable — log source notice', () => {
         loading={false}
         failed={false}
         filtersApplied={false}
+        nonServerFiltersApplied={false}
         onReset={() => {}}
         showServer={false}
         serverNames={new Map()}
@@ -120,5 +126,20 @@ describe('CombatTable — log source notice', () => {
     renderTable([ROW], [serverIn('connected')]);
 
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  // Regression: a view filtered to one broken external server showed only «Нет совпадений.».
+  it.each(STATES)('keeps the %s notice when only the server filter is set', (state) => {
+    renderTable([], [serverIn(state)], { filtersApplied: true, nonServerFiltersApplied: false });
+
+    expect(screen.queryByText('Нет совпадений.')).toBeNull();
+    expect(screen.getByText(/Alpha|worker-log-ingest/)).toBeInTheDocument();
+  });
+
+  it('shows «Нет совпадений.» when another filter is set next to the server filter', () => {
+    renderTable([], [serverIn('error')], { filtersApplied: true, nonServerFiltersApplied: true });
+
+    expect(screen.getByText('Нет совпадений.')).toBeInTheDocument();
+    expect(screen.queryByText(/Permission denied/)).toBeNull();
   });
 });

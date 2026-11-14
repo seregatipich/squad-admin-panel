@@ -198,7 +198,7 @@ describeIfDb('combat-events API (COMBAT-3)', () => {
       headers: { cookie: gatedCookie },
     });
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required: 'combat_view' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['combat_view'] });
   });
 
   it('grants access to a role that has combat:view', async () => {

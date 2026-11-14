@@ -4,13 +4,6 @@ import { Suspense } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invalidateReadCache } from '@/lib/read-cache';
 
-vi.mock('next/navigation', () => ({
-  redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ push: vi.fn(), refresh: vi.fn() })),
-  usePathname: vi.fn(() => '/all-players/b1e2c3d4-0000-0000-0000-000000000001'),
-  useSearchParams: vi.fn(() => new URLSearchParams()),
-}));
-
 import PlayerDetailPage from './page';
 
 const PLAYER_ID = 'b1e2c3d4-0000-0000-0000-000000000001';

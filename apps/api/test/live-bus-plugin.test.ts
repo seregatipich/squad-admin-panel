@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import Redis from 'ioredis';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import liveBusPlugin, { type LiveEvent } from '../src/plugins/live-bus.js';
+import { waitFor } from './helpers/wait-for.js';
 import { hostRedisUrl } from './integration/isolated-db.js';
 
 let app: FastifyInstance;
@@ -22,14 +23,6 @@ afterEach(async () => {
   await redis.quit();
   await publisher.quit();
 });
-
-async function waitFor(pred: () => boolean, timeoutMs = 2000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!pred()) {
-    if (Date.now() > deadline) throw new Error('waitFor timeout');
-    await new Promise((r) => setTimeout(r, 10));
-  }
-}
 
 const marker = (serverId: string): LiveEvent => ({
   type: 'rcon.status',

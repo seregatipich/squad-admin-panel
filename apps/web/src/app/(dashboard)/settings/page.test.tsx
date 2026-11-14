@@ -2,13 +2,6 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/navigation', () => ({
-  redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ push: vi.fn(), refresh: vi.fn() })),
-  usePathname: vi.fn(() => '/settings'),
-  useSearchParams: vi.fn(() => new URLSearchParams()),
-}));
-
 import SettingsIndexPage from './page';
 
 /** Права, при которых видна вся витрина. */

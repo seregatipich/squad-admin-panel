@@ -60,13 +60,11 @@ function readChatEntry(stream: string, fields: string[]): RconChatEntry | null {
 /**
  * Reacts to one in-game chat line that worker-rcon received over RCON (#2):
  * fires `chat_keyword` automation rules (AUTO-1). Squad does not write chat to
- * SquadGame.log, so the log tail's `onChat` never sees these lines; this is the
- * same handler it calls, fed from the RCON feed.
+ * SquadGame.log, so this feed is the only way chat reaches log-ingest.
  *
- * A line that also arrives through the log tail is handled once
- * ({@link claimChatLine}). A handler failure is logged and the entry is acked,
- * like the log path: a database error must not replay a rule whose cooldown
- * is already claimed.
+ * A redelivered stream entry is handled once ({@link claimChatLine}). A
+ * handler failure is logged and the entry is acked: a database error must not
+ * replay a rule whose cooldown is already claimed.
  *
  * @param deps - database, Redis and a logger
  * @param entry - the chat line and the server it came from

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  describeTemplateAudience,
   type MessageTemplate,
   pickableTemplates,
   resolvableTemplates,
@@ -21,6 +22,25 @@ function makeTemplate(overrides: Partial<MessageTemplate>): MessageTemplate {
     updated_at: overrides.updated_at ?? '2026-01-01T00:00:00.000Z',
   };
 }
+
+describe('describeTemplateAudience', () => {
+  it('says nothing about an empty text', () => {
+    expect(describeTemplateAudience('')).toBeNull();
+    expect(describeTemplateAudience('  \n ')).toBeNull();
+  });
+
+  it('marks a {player} text as addressed to one player', () => {
+    expect(describeTemplateAudience('{player}, stop on {server}')).toBe(
+      'Есть {player}: шаблон для одного игрока, в объявлении всем он не предлагается.',
+    );
+  });
+
+  it('marks a text without {player} as fit for the announcement to everyone', () => {
+    expect(describeTemplateAudience('Welcome to {server}')).toBe(
+      'Нет {player}: шаблон подойдёт и для объявления всем.',
+    );
+  });
+});
 
 describe('resolvableTemplates', () => {
   const plain = makeTemplate({ id: 'plain', body: 'No tokens here' });

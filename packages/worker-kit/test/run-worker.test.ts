@@ -1,4 +1,7 @@
 import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { DatabaseClient } from '@squad/db';
 import { createDiag } from '@squad/diag';
@@ -302,6 +305,36 @@ describe('startWorker resources', () => {
     expect(h.exit).toHaveBeenCalledWith(1);
     expect(h.createRedis).not.toHaveBeenCalled();
     expect(setup).not.toHaveBeenCalled();
+  });
+
+  it('reads DATABASE_URL and REDIS_URL from the files named by their _FILE variables', async () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'run-worker-secrets-'));
+    try {
+      const h = makeHarness();
+      writeFileSync(path.join(directory, 'database_url'), 'postgres://db/from-file\n');
+      writeFileSync(path.join(directory, 'redis_url'), 'redis://cache/from-file\n');
+      h.runtime.env = {
+        DATABASE_URL_FILE: path.join(directory, 'database_url'),
+        REDIS_URL_FILE: path.join(directory, 'redis_url'),
+      };
+
+      await startWorker(
+        {
+          name: 'role-expirer',
+          log: h.log as unknown as Logger,
+          entrypoint: 'file:///unused.js',
+          postgres: { drizzle: true },
+          setup: () => ({ ticks: [] }),
+        },
+        h.runtime,
+      );
+
+      expect(h.createPostgres.mock.calls[0]?.[0]).toBe('postgres://db/from-file');
+      expect(h.createRedis.mock.calls[0]?.[0]).toBe('redis://cache/from-file');
+      expect(Object.keys(h.runtime.env)).toEqual(['DATABASE_URL_FILE', 'REDIS_URL_FILE']);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it('treats an empty DATABASE_URL as missing', async () => {

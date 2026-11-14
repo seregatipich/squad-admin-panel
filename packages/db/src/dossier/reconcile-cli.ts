@@ -1,4 +1,5 @@
 import { pathToFileURL } from 'node:url';
+import { readSecretEnv } from '@squad/shared-config';
 import { createOperatorSql } from '../operator-sql.js';
 import { type ReconcileOptions, reconcileDossierAggregates } from './aggregate.js';
 
@@ -23,7 +24,7 @@ export function parseReconcileArgs(argv: readonly string[]): ReconcileOptions {
 }
 
 async function main(): Promise<void> {
-  const url = process.env.DATABASE_URL;
+  const url = readSecretEnv('DATABASE_URL');
   if (!url) {
     console.error('DATABASE_URL is required');
     process.exit(1);

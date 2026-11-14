@@ -14,12 +14,13 @@ vi.mock('../src/lib/rnsquadjs.js', async (importOriginal) => ({
   writeSidecarConfig: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { writeSidecarConfig } from '../src/lib/rnsquadjs.js';
-import serverRnsquadjsRoutes, {
+import {
   CUTOVER_TICK_MS,
   RNSQUADJS_CUTOVER_PENDING_KEY,
   sidecarStatusKey,
-} from '../src/routes/server-rnsquadjs.js';
+  writeSidecarConfig,
+} from '../src/lib/rnsquadjs.js';
+import serverRnsquadjsRoutes from '../src/routes/server-rnsquadjs.js';
 
 const SERVER_ID = '0190a000-0000-7000-8000-000000000001';
 const CUTOVER_URL = `/api/v1/servers/${SERVER_ID}/rnsquadjs`;

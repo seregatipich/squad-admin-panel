@@ -190,6 +190,21 @@ describe('RconClient command journal', () => {
     expect(events[1]?.reason ?? null).toBeNull();
   });
 
+  it('names only the verb in the timeout error, never the target or the free text (#182)', async () => {
+    const fake = await makeServer('silent');
+    const client = makeClient(fake.port, collector().journal);
+
+    try {
+      await client.connect();
+      await expect(client.exec('AdminBan 76561198000000001 1d secret words', META)).rejects.toThrow(
+        new Error('rcon exec timeout: AdminBan'),
+      );
+    } finally {
+      await client.close();
+      await closeServer(fake.server);
+    }
+  });
+
   it('tells a close() after the write (client_closed) from a lost socket', async () => {
     const fake = await makeServer('silent');
     const { events, journal } = collector();

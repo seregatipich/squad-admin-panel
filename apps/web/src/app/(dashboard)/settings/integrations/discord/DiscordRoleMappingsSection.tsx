@@ -1,4 +1,5 @@
 'use client';
+import type { RoleOption } from '@squad/shared-types';
 import { useCallback, useEffect, useId, useState } from 'react';
 import {
   Button,
@@ -23,6 +24,7 @@ import {
 } from '@/components/ui';
 import { type ApiError, apiResult } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
+import { useLatestRequest } from '@/lib/use-latest-request';
 
 /**
  * Panel role → Discord role mapping management on `/settings/integrations/discord`.
@@ -45,12 +47,6 @@ export interface RoleSyncStatus {
   reason: string | null;
   message: string | null;
   checked_at: string;
-}
-
-interface RoleOption {
-  id: string;
-  name: string;
-  is_system_role: boolean;
 }
 
 /**
@@ -94,12 +90,15 @@ export default function DiscordRoleMappingsSection() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const startRequest = useLatestRequest();
   const load = useCallback(async () => {
+    const request = startRequest();
     try {
       const [mappingsRes, rolesRes] = await Promise.all([
-        apiResult<{ items: RoleMappingRow[]; status: RoleSyncStatus | null }>(BASE),
-        apiResult<RoleOption[]>('/api/v1/roles'),
+        apiResult<{ items: RoleMappingRow[]; status: RoleSyncStatus | null }>(BASE, request),
+        apiResult<RoleOption[]>('/api/v1/roles', request),
       ]);
+      if (request.signal.aborted) return;
       if (!mappingsRes.ok) {
         if (mappingsRes.error.status === 403) {
           setHidden(true);
@@ -117,11 +116,12 @@ export default function DiscordRoleMappingsSection() {
       setLoadFailed(false);
       setLoaded(true);
     } catch {
+      if (request.signal.aborted) return;
       setError('Не удалось загрузить маппинги ролей');
       setLoadFailed(true);
       setLoaded(true);
     }
-  }, []);
+  }, [startRequest]);
 
   useEffect(() => {
     void load();

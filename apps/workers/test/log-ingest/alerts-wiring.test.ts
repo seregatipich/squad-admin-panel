@@ -52,8 +52,4 @@ describe('log-ingest stream readers (#27, #2)', () => {
     expect(indexSource).toMatch(/runAlertStreamConsumer\([^)]*consumerConnection\(\)/s);
     expect(indexSource).toMatch(/runRconChatConsumer\([^)]*consumerConnection\(\)/s);
   });
-
-  it('claims each chat line before reacting, so both producers cannot react twice', () => {
-    expect(indexSource).toMatch(/claimChatLine\(redis, serverId, chat\)/);
-  });
 });

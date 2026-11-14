@@ -1,7 +1,7 @@
 # worker-rcon — Testing
 
 ```bash
-pnpm --filter @squad/workers exec vitest run --project rcon
+pnpm --filter @squad/workers exec vitest run --project 'rcon*'
 ```
 
 Tests live in `apps/workers/test/rcon/`. General test tiers and local setup: [testing.md](../../../development/testing.md), [local-test-setup.md](../../../development/local-test-setup.md).

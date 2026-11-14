@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import type { ParsedChat } from '../parser/chat.js';
 
 /**
- * How long a handled chat line is remembered. Both producers deliver a line
- * within a second or two of each other; the automation cooldown (60 s) covers
- * a player repeating the line.
+ * How long a handled chat line is remembered. A stream entry is redelivered
+ * within seconds; the automation cooldown (60 s) covers a player repeating the
+ * line.
  */
 export const CHAT_DEDUP_TTL_SECONDS = 15;
 
@@ -30,12 +30,13 @@ async function claim(redis: ChatClaimRedis | null, key: string): Promise<boolean
 }
 
 /**
- * Claims the right to react to one chat line (#2) with an automation. A line can reach worker-log-ingest twice — Squad builds that
- * still log chat deliver it through the log tail and through worker-rcon's RCON
- * feed — and each delivery must not fire again. The first caller
- * claims `chat:handled:<server>:<sender>:<channel>:<hash of the text>`; the
- * timestamp is not part of the key because the two producers date the line
- * differently.
+ * Claims the right to react to one chat line (#2) with an automation. A stream
+ * entry of worker-rcon's RCON chat feed can be delivered more than once (a
+ * redelivery after a consumer crash), and each delivery must not fire again.
+ * The first caller claims
+ * `chat:handled:<server>:<sender>:<channel>:<hash of the text>`; the timestamp
+ * is not part of the key so a redelivery with a different receive time still
+ * matches.
  *
  * @param redis - the connection, or `null` when Redis is unavailable (then every delivery is handled)
  * @param serverId - the server the line came from

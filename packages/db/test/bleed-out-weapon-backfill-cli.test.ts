@@ -95,6 +95,9 @@ describe('db:combat-bleed-out-weapons leaves no file behind when it does not run
 
   beforeAll(() => {
     startedIn = mkdtempSync(join(tmpdir(), 'bleed-out-cli-none-'));
+    // The first spawn compiles the CLI and its imports into tsx's cache: 12 s against 2.5 s for
+    // the next ones on a loaded host. It is paid here, under the hook timeout, not by a case.
+    runCli(['--unknown'], { INIT_CWD: startedIn });
   });
 
   afterAll(() => {

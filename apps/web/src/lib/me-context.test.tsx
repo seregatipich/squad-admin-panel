@@ -2,6 +2,7 @@
 import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { deferred, json } from '@/test-support';
 import type { Me } from './dal';
 import { canBanNick, MeProvider, useCan, useMe } from './me-context';
 
@@ -132,6 +133,30 @@ describe('MeProvider', () => {
     });
 
     expect(result.current.me).toBe(before);
+  });
+
+  it('keeps the newer session when an older revalidation answers last', async () => {
+    const slowOld = deferred<Response>();
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn<() => Promise<Response>>()
+        .mockReturnValueOnce(slowOld.promise)
+        .mockResolvedValue(json(meFixture({ permissions: ['server:view', 'server:delete'] }))),
+    );
+    const { result } = renderHook(() => useMe(), { wrapper: wrapperFor(meFixture()) });
+
+    let firstRefresh: Promise<void> = Promise.resolve();
+    await act(async () => {
+      firstRefresh = result.current.refresh();
+      await result.current.refresh();
+    });
+    await act(async () => {
+      slowOld.resolve(json(meFixture({ permissions: ['server:view'] })));
+      await firstRefresh;
+    });
+
+    expect(result.current.me?.permissions).toEqual(['server:view', 'server:delete']);
   });
 
   it('keeps the permissions on screen when the revalidation fails', async () => {

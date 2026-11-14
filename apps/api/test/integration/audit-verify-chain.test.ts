@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { AUDIT_VERIFY_LOCK_KEY } from '../../src/routes/audit.js';
+import { AUDIT_VERIFY_LOCK_KEY } from '../../src/lib/audit-list.js';
 import { raceAgainstOpenTransaction } from '../helpers/row-lock.js';
 import { buildIntegrationApp, type IntegrationHarness, loginAsOwner } from './harness.js';
 

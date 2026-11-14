@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const VALID_ENV: Record<string, string> = {
@@ -216,6 +219,35 @@ describe('loadConfig', () => {
 
     expect(() => loadConfig()).toThrow('process.exit called');
     expect(exitSpy).toHaveBeenCalledWith(1);
+  });
+
+  it('reads the secrets from their _FILE variables without putting them into process.env', async () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'api-config-secrets-'));
+    try {
+      const secrets = [
+        'DATABASE_URL',
+        'REDIS_URL',
+        'APP_ENCRYPTION_KEY',
+        'SESSION_SECRET',
+      ] as const;
+      Object.assign(process.env, VALID_ENV);
+      for (const name of secrets) {
+        const file = path.join(directory, name);
+        writeFileSync(file, `${VALID_ENV[name]}\n`);
+        delete process.env[name];
+        process.env[`${name}_FILE`] = file;
+      }
+      const loadConfig = await freshLoadConfig();
+
+      const cfg = loadConfig();
+
+      for (const name of secrets) {
+        expect(cfg[name]).toBe(VALID_ENV[name]);
+        expect(process.env[name]).toBeUndefined();
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it('allows a plain-HTTP PANEL_PUBLIC_URL outside production', async () => {

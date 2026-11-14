@@ -14,7 +14,7 @@
 
 `positiveIntEnv` returns the default for an unset or blank variable and throws `<NAME> must be a positive integer, got "<value>"` otherwise; the `BAN_SYNC_*` values are read at module load, so an invalid value stops the worker at startup.
 
-`infrastructure/docker/compose.yml` and `infrastructure/docker/compose.stand.yml` pass `DATABASE_URL`, `REDIS_URL`, `APP_ENCRYPTION_KEY` and `BAN_SYNC_INTERVAL_MS`; the fetch timeout, byte cap and `LOG_LEVEL` keep their defaults unless added to `environment`. Both build `infrastructure/docker/worker.Dockerfile` with `WORKER: ban-sync`.
+`infrastructure/docker/compose.yml` and `infrastructure/docker/compose.stand.yml` pass `DATABASE_URL_FILE`, `REDIS_URL_FILE`, `APP_ENCRYPTION_KEY_FILE` ([Docker secrets](../../../operations/environment-variables.md#docker-secrets)) and `BAN_SYNC_INTERVAL_MS`; the fetch timeout, byte cap and `LOG_LEVEL` keep their defaults unless added to `environment`. Both run the workers image (`infrastructure/docker/worker.Dockerfile`) with `WORKER: ban-sync`.
 
 ## Per-source settings (`external_ban_sources`, set through the API, read every tick)
 

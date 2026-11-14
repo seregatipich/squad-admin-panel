@@ -1,7 +1,7 @@
 # worker-metrics-sampler - Testing
 
 ```bash
-pnpm --filter @squad/workers exec vitest run --project metrics-sampler
+pnpm --filter @squad/workers exec vitest run --project 'metrics-sampler*'
 ```
 
 - `sampler.test.ts` runs `createSampler` passes against a mock bridge and Redis (continues after a bridge error, every `xadd` carries `MAXLEN ~ HOST_METRICS_MAXLEN`, memory check on pass 1 and every 4th). `index.test.ts` loads the entry with the runner mocked and asserts the plan.

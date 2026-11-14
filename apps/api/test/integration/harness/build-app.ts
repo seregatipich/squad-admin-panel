@@ -36,7 +36,7 @@ import orphanSweepPlugin from '../../../src/plugins/orphan-sweep.js';
 import requestContextPlugin, { genRequestId } from '../../../src/plugins/request-context.js';
 import statusReconcilerPlugin from '../../../src/plugins/status-reconciler.js';
 import websocketPlugin from '../../../src/plugins/websocket.js';
-import { registerRoutes } from '../../../src/routes/index.js';
+import registerRoutes from '../../../src/routes/index.js';
 import { createIsolatedSchema, ensureWorkerDatabase, hostRedisUrl } from '../isolated-db.js';
 import { makeFakeBridge } from './fake-bridge.js';
 import type { BuildAppOptions, IntegrationHarness } from './types.js';

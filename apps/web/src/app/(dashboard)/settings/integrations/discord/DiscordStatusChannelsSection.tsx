@@ -12,6 +12,7 @@ import {
   TextInput,
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
+import { useLatestRequest } from '@/lib/use-latest-request';
 
 /**
  * Pick the Discord voice/text channel the worker renames to the live server state. The panel stores only the channel id;
@@ -49,36 +50,44 @@ export default function DiscordStatusChannelsSection() {
    * only its draft is replaced by the stored value, so unsaved edits in the
    * other rows survive.
    */
-  const load = useCallback(async (savedServerId?: string) => {
-    try {
-      const res = await apiResult<{ items: StatusChannelRow[] }>(
-        '/api/v1/integrations/discord/status-channels',
-      );
-      if (!res.ok) {
-        if (res.error.status === 401 || res.error.status === 403) {
-          setHidden(true);
+  const startRequest = useLatestRequest();
+  const load = useCallback(
+    async (savedServerId?: string) => {
+      const request = startRequest();
+      try {
+        const res = await apiResult<{ items: StatusChannelRow[] }>(
+          '/api/v1/integrations/discord/status-channels',
+          request,
+        );
+        if (request.signal.aborted) return;
+        if (!res.ok) {
+          if (res.error.status === 401 || res.error.status === 403) {
+            setHidden(true);
+            return;
+          }
+          setError('Не удалось загрузить статус-каналы.');
           return;
         }
+        const body = res.data;
+        setRows(body.items);
+        setDrafts((previous) =>
+          Object.fromEntries(
+            body.items.map((i) => {
+              const keepEdit = savedServerId !== undefined && i.server_id !== savedServerId;
+              return [
+                i.server_id,
+                keepEdit ? (previous[i.server_id] ?? i.channel_id ?? '') : (i.channel_id ?? ''),
+              ];
+            }),
+          ),
+        );
+      } catch {
+        if (request.signal.aborted) return;
         setError('Не удалось загрузить статус-каналы.');
-        return;
       }
-      const body = res.data;
-      setRows(body.items);
-      setDrafts((previous) =>
-        Object.fromEntries(
-          body.items.map((i) => {
-            const keepEdit = savedServerId !== undefined && i.server_id !== savedServerId;
-            return [
-              i.server_id,
-              keepEdit ? (previous[i.server_id] ?? i.channel_id ?? '') : (i.channel_id ?? ''),
-            ];
-          }),
-        ),
-      );
-    } catch {
-      setError('Не удалось загрузить статус-каналы.');
-    }
-  }, []);
+    },
+    [startRequest],
+  );
 
   useEffect(() => {
     void load();

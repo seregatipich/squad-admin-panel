@@ -1,13 +1,9 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { Suspense } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const pathnameMock = vi.fn(() => '/servers/srv-1');
-vi.mock('next/navigation', () => ({
-  usePathname: () => pathnameMock(),
-}));
-
+import { setPathname } from '@/test-navigation';
 import ServerSectionLayout from './ServerSectionLayout';
 
 const SERVER_ID = 'srv-1';
@@ -39,15 +35,18 @@ async function renderLayout() {
   return result;
 }
 
+beforeEach(() => {
+  setPathname(`/servers/${SERVER_ID}`);
+});
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  pathnameMock.mockReturnValue(`/servers/${SERVER_ID}`);
 });
 
 describe('ServerSectionLayout', () => {
   it('holds the section width itself, so the header and the page share one left edge', async () => {
-    pathnameMock.mockReturnValue(`/servers/${SERVER_ID}/settings`);
+    setPathname(`/servers/${SERVER_ID}/settings`);
     stubServerFetch();
     const { container } = await renderLayout();
 
@@ -112,7 +111,7 @@ describe('ServerSectionLayout', () => {
   });
 
   it('marks the open subsection with aria-current, and only it', async () => {
-    pathnameMock.mockReturnValue(`/servers/${SERVER_ID}/schedule`);
+    setPathname(`/servers/${SERVER_ID}/schedule`);
     stubServerFetch();
     await renderLayout();
 

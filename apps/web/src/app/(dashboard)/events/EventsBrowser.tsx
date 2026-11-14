@@ -1,5 +1,6 @@
 'use client';
 
+import type { ServerListResponse } from '@squad/shared-types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DownloadLink } from '@/components/DownloadLink';
 import { FilterDrawer, LoadMoreFooter } from '@/components/ListControls';
@@ -46,10 +47,6 @@ const MAX_CATCHUP_PAGES = 10;
 /** Верхняя граница длины списка: не даёт долгоживущей вкладке расти вечно. */
 const ITEMS_CAP = 1000;
 
-interface ServersResponse {
-  items: ServerOption[];
-}
-
 const NO_SERVERS: ServerOption[] = [];
 
 const eventId = (event: EventListItem) => event.event_id;
@@ -68,8 +65,8 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const fetchedServers =
-    useApiResource<ServersResponse>('/api/v1/servers', { enabled: !lockedServerId }).data?.items ??
-    NO_SERVERS;
+    useApiResource<ServerListResponse>('/api/v1/servers', { enabled: !lockedServerId }).data
+      ?.items ?? NO_SERVERS;
   const [selected, setSelected] = useState<EventListItem | null>(null);
 
   // Live-refresh bookkeeping. A new first page cancels the pending refresh of the previous query.

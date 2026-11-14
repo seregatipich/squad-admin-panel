@@ -202,7 +202,7 @@ describe('chat-flag-rules mutations', () => {
       pattern_type: 'word',
     });
     expect(res.statusCode).toBe(403);
-    expect((res.json() as { required: string }).required).toBe('can_edit_roles');
+    expect((res.json() as { required: string[] }).required).toEqual(['can_edit_roles']);
   });
 });
 

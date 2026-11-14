@@ -175,14 +175,54 @@ describe('sendRconCommandViaWorker results', () => {
       'AdminReloadServerConfig',
       'AdminSetNextLayer',
       'AdminWarn',
+    ] as const)('never calls an unrecognised reply to %s confirmed', async (command) => {
+      const redis = resultWith({ ok: true, response: 'Done.' });
+
+      expect(await sendCommand(redis, command)).toMatchObject({
+        ok: true,
+        outcome: 'unconfirmed',
+      });
+    });
+
+    it.each([
+      ['AdminBroadcast', 'Message broadcasted <panel capture test, ignore>'],
+      ['AdminChangeLayer', 'Change layer to Chora_RAAS_v1'],
+      ['AdminEndMatch', 'Match ended'],
+      ['AdminReloadServerConfig', 'Reloading server config...'],
+      ['AdminSetNextLayer', 'Set next layer to Gorodok_RAAS_v1'],
     ] as const)(
-      'never calls the reply to %s confirmed: no success wording of it was observed',
-      async (command) => {
-        const redis = resultWith({ ok: true, response: 'Done.' });
+      'calls the success wording captured on Training for %s confirmed',
+      async (command, response) => {
+        const redis = resultWith({ ok: true, response });
 
         expect(await sendCommand(redis, command)).toMatchObject({
           ok: true,
-          outcome: 'unconfirmed',
+          response,
+          reply: { verdict: 'accepted' },
+          outcome: 'confirmed',
+        });
+      },
+    );
+
+    it.each([
+      [
+        'AdminChangeLayer',
+        'ERROR: Unable to change layer : layer Not Found : Nonexistent_Layer_v9',
+      ],
+      [
+        'AdminSetNextLayer',
+        'ERROR: Unable to set next layer : layer Not Found : Nonexistent_Layer_v9',
+      ],
+    ] as const)(
+      'turns the unknown-layer reply to %s into game_rejected',
+      async (command, response) => {
+        const redis = resultWith({ ok: true, response });
+
+        expect(await sendCommand(redis, command)).toMatchObject({
+          ok: false,
+          reason: 'game_rejected',
+          code: 'layer_not_found',
+          detail: response,
         });
       },
     );

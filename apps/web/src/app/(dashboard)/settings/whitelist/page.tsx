@@ -1,5 +1,6 @@
 'use client';
 
+import type { RoleOption } from '@squad/shared-types';
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { RequestErrorBanner } from '@/components/RequestErrorBanner';
@@ -27,6 +28,7 @@ import {
 import { apiResult } from '@/lib/api';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
+import { useLatestRequest } from '@/lib/use-latest-request';
 import { ApplicationsSection } from './ApplicationsSection';
 
 /** Russian text for the machine codes the whitelist API answers with. */
@@ -51,13 +53,6 @@ function describeWhitelistError(body: unknown, status: number): string {
 interface WhitelistSettings {
   whitelist_role_id: string | null;
   whitelist_role_name: string | null;
-}
-
-interface RoleOption {
-  id: string;
-  name: string;
-  color: string;
-  is_system_role: boolean;
 }
 
 interface ImportSkippedRow {
@@ -108,12 +103,15 @@ export default function WhitelistSettingsPage() {
   // the operator has made since.
   const pickedInitialised = useRef(false);
 
+  const startRequest = useLatestRequest();
   const refresh = useCallback(async () => {
+    const request = startRequest();
     try {
       const [settingsRes, rolesRes] = await Promise.all([
-        apiResult<WhitelistSettings>('/api/v1/whitelist/settings'),
-        apiResult<RoleOption[]>('/api/v1/roles'),
+        apiResult<WhitelistSettings>('/api/v1/whitelist/settings', request),
+        apiResult<RoleOption[]>('/api/v1/roles', request),
       ]);
+      if (request.signal.aborted) return;
       if (settingsRes.ok) {
         const loaded = settingsRes.data;
         setSettings(loaded);
@@ -139,9 +137,10 @@ export default function WhitelistSettingsPage() {
         setErr(`Не удалось загрузить настройки: ${rolesRes.error.status}`);
       }
     } catch (e) {
+      if (request.signal.aborted) return;
       setErr(`Ошибка сети: ${describeLoadError(e)}`);
     }
-  }, []);
+  }, [startRequest]);
 
   useEffect(() => {
     void refresh();

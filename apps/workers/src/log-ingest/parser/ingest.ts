@@ -1,7 +1,6 @@
 import type { EventEnvelope } from '@squad/shared-types';
 import { v5 as uuidv5 } from 'uuid';
 import { parseAdminBan, parseBannedPreLogin } from './ban.js';
-import { type ParsedChat, parseChatFromLogLine } from './chat.js';
 import {
   type CombatIdentity,
   type CombatRecordCommand,
@@ -128,7 +127,6 @@ export class LogIngestor {
   private readonly onSquadFatal?: ((report: SquadFatalReport) => void) | undefined;
   private readonly onMatch?: ((command: MatchCommand) => void) | undefined;
   private readonly matchAssembler: MatchAssembler;
-  private readonly onChat?: ((chat: ParsedChat) => void) | undefined;
   private readonly onCombat?: ((command: CombatRecordCommand) => void) | undefined;
   private readonly onVehicle?: ((command: VehicleRecordCommand) => void) | undefined;
   private readonly occupiedSeatByPlayer = new Map<string, OccupiedSeat>();
@@ -164,7 +162,6 @@ export class LogIngestor {
     onParseError?: ((report: ParseErrorReport) => void) | undefined;
     onSquadFatal?: ((report: SquadFatalReport) => void) | undefined;
     onMatch?: ((command: MatchCommand) => void) | undefined;
-    onChat?: ((chat: ParsedChat) => void) | undefined;
     onCombat?: ((command: CombatRecordCommand) => void) | undefined;
     onVehicle?: ((command: VehicleRecordCommand) => void) | undefined;
     /** Receives the seen-versus-matched counts of the possess, seat and vehicle health lines, see `LineFamilyCanary`. */
@@ -181,7 +178,6 @@ export class LogIngestor {
     this.onSquadFatal = params.onSquadFatal;
     this.onMatch = params.onMatch;
     this.matchAssembler = new MatchAssembler(params.serverId);
-    this.onChat = params.onChat;
     this.onCombat = params.onCombat;
     this.onVehicle = params.onVehicle;
     const canary = params.onLineFamily
@@ -214,10 +210,6 @@ export class LogIngestor {
         });
       }
       return [];
-    }
-    if (this.onChat) {
-      const chat = parseChatFromLogLine(parsed);
-      if (chat) this.onChat(chat);
     }
     if (this.onCombat || this.onVehicle) this.handleCombatLine(parsed);
     try {

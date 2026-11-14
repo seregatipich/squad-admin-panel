@@ -32,3 +32,31 @@ export async function waitFor(
     { timeout: timeoutMs, interval: intervalMs },
   );
 }
+
+/**
+ * Like {@link waitFor}, for a probe that reads a value (database rows, a
+ * counter) the test asserts on afterwards: polls `probe` every `intervalMs`
+ * until `accept` approves its result, then returns that result.
+ *
+ * @param probe - Reads the current value; may be async.
+ * @param accept - Returns whether the value is the one awaited.
+ * @param timeoutMs - How long to keep polling before giving up.
+ * @param intervalMs - Delay between two probes.
+ * @returns The first value `accept` approved.
+ * @throws Error `condition not met in time` when the timeout passes first.
+ */
+export async function waitForValue<T>(
+  probe: () => T | Promise<T>,
+  accept: (value: T) => boolean,
+  timeoutMs = 8_000,
+  intervalMs = 50,
+): Promise<T> {
+  return vi.waitFor(
+    async () => {
+      const value = await probe();
+      if (!accept(value)) throw new Error('condition not met in time');
+      return value;
+    },
+    { timeout: timeoutMs, interval: intervalMs },
+  );
+}

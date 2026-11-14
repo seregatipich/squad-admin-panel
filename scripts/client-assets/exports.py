@@ -22,16 +22,16 @@ def enum(v): return v.split('::')[-1] if isinstance(v, str) else ''
 # ---- weapons.tsv
 rows = []
 for p in sorted(IDX):
-    if not p.startswith('/Game/') or not base(p).startswith('BP_') or not cls_export(p): continue
+    if not p.startswith('/Game/') or not cls_export(p): continue
     tex, src = prop(p, 'HUDSelectedTexture')
-    wc, _ = prop(p, 'WeaponConfig')
+    wc, _ = prop_struct(p, 'WeaponConfig')
     proj = objname(wc.get('ProjectileClass')) if isinstance(wc, dict) and wc.get('ProjectileClass') else None
     in_items = p.startswith('/Game/Blueprints/Items/')
     if not (tex or proj or (in_items and prop(p, 'DisplayName')[0])): continue
     dn, _ = prop(p, 'DisplayName')
     texpkg = pk(tex['ObjectPath']) if tex else ''
     source = '' if not tex else ('own' if src == p else 'parent:' + base(src))
-    rows.append([base(p)[3:], name_of(dn), texpkg, source, base(pk(proj))[3:] if proj and base(pk(proj)).startswith('BP_') else (base(pk(proj)) if proj else ''), p])
+    rows.append([re.sub(r'^BP_', '', base(p)), name_of(dn), texpkg, source, base(pk(proj))[3:] if proj and base(pk(proj)).startswith('BP_') else (base(pk(proj)) if proj else ''), p])
 write('weapons.tsv', ['class', 'display_name', 'hud_texture', 'hud_texture_source', 'projectile_class', 'blueprint'], rows)
 
 # ---- vehicles.tsv
@@ -49,6 +49,16 @@ def resolve(raw):
         if len(it) > bl: best, bl, tied = cid, len(it), False
         elif len(it) == bl: tied = True
     return None if tied else best
+def component_map_icon(pkg):
+    """The map symbol of a vehicle whose StaticUIData names none: the texture of the nearest SQMapIconComponent along its chain
+    (the first object property that points into VehicleMapIcons), '' when no class has one."""
+    for q in chain(pkg):
+        for x in IDX[q]['exports']:
+            if x['type'] != 'SQMapIconComponent': continue
+            for v in x['props'].values():
+                target = pk(objname(v)) if isinstance(v, dict) else None
+                if target and '/VehicleMapIcons/' in target: return base(target)
+    return ''
 def squash(s): return re.sub(r'[^a-z0-9]', '', s.lower())
 # Display names that equal the English name of a catalog row where the class name is no prefix of the catalog id (BP_BFV is the M2A3, BP_Ural_375_Logi_* the Ural375).
 DISPLAY_NAME_KEYS = {'M2A3 IFV': 'M2A3', 'Coyote Reconnaissance Vehicle': 'Coyote', 'Ural 375 Logistics Truck': 'Ural375'}
@@ -60,11 +70,13 @@ for p in sorted(IDX):
     name = name_of(ud.get('DisplayName')) if isinstance(ud, dict) else ''
     sui, _ = prop(p, 'StaticUIData')
     suip = pk(objname(sui)) if sui else ''
+    suip = find(suip) or suip
     icon = ''
     if suip and suip in IDX:
         d = cdo(suip) or IDX[suip]['exports'][0]
         mi = d['props'].get('MapIcon')
         icon = base(pk(objname(mi))) if mi else ''
+    if not icon: icon = component_map_icon(p)
     raw = base(p)
     key = resolve(raw) or ''
     how = 'exact' if raw in CATALOG else ('prefix' if key else '')

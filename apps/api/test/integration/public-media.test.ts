@@ -12,12 +12,12 @@ import {
 } from '@squad/db/schema';
 import { eq, gte } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { invalidatePermissionCache } from '../../src/lib/rbac.js';
-import type { LiveEvent } from '../../src/plugins/live-bus.js';
 import {
   PUBLIC_MEDIA_RATE_LIMIT_PREFIX,
   PUBLIC_MEDIA_UPLOADS_PER_HOUR,
-} from '../../src/routes/public-media.js';
+} from '../../src/lib/public-media.js';
+import { invalidatePermissionCache } from '../../src/lib/rbac.js';
+import type { LiveEvent } from '../../src/plugins/live-bus.js';
 import { withFailingAuditInsert } from '../helpers/row-lock.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {

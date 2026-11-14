@@ -1,14 +1,8 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/navigation', () => ({
-  redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() })),
-  usePathname: vi.fn(() => '/events'),
-  useSearchParams: vi.fn(() => new URLSearchParams()),
-}));
-
+import { setPathname } from '@/test-navigation';
 import EventsPage from './page';
 
 function mockFetch() {
@@ -28,6 +22,10 @@ function mockFetch() {
     return Promise.reject(new Error(`unexpected fetch: ${url}`));
   });
 }
+
+beforeEach(() => {
+  setPathname('/events');
+});
 
 afterEach(() => {
   cleanup();

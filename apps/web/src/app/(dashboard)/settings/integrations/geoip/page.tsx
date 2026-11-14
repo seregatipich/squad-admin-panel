@@ -19,6 +19,7 @@ import {
 } from '@/components/ui';
 import { apiFetch, apiSend } from '@/lib/api';
 import { describeKnownError } from '@/lib/api-error-text';
+import { useLatestRequest } from '@/lib/use-latest-request';
 
 interface GeoipSettings {
   account_id: string | null;
@@ -50,19 +51,26 @@ export default function GeoipIntegrationPage() {
 
   // `keepForm` re-reads the status without touching the inputs, so a retry
   // never overwrites what the operator typed.
-  const reload = useCallback(async ({ keepForm = false }: { keepForm?: boolean } = {}) => {
-    try {
-      const data = await apiFetch<GeoipSettings>('/api/v1/integrations/geoip');
-      setSettings(data);
-      if (!keepForm) {
-        setAccountId(data.account_id ?? '');
-        setEnabled(data.enabled);
+  const startRequest = useLatestRequest();
+  const reload = useCallback(
+    async ({ keepForm = false }: { keepForm?: boolean } = {}) => {
+      const request = startRequest();
+      try {
+        const data = await apiFetch<GeoipSettings>('/api/v1/integrations/geoip', request);
+        if (request.signal.aborted) return;
+        setSettings(data);
+        if (!keepForm) {
+          setAccountId(data.account_id ?? '');
+          setEnabled(data.enabled);
+        }
+        setErr(null);
+      } catch (e) {
+        if (request.signal.aborted) return;
+        setErr(describeKnownError(e, GEOIP_ERROR_TEXT));
       }
-      setErr(null);
-    } catch (e) {
-      setErr(describeKnownError(e, GEOIP_ERROR_TEXT));
-    }
-  }, []);
+    },
+    [startRequest],
+  );
 
   useEffect(() => {
     void reload();

@@ -210,6 +210,22 @@ describe('bootstrap and host-bridge preflight boundaries', () => {
     );
   });
 
+  it('bootstrap gives a new .env its secrets directory and makes the Docker secrets before the bridge mirror copies .env (#152)', () => {
+    const bootstrap = readFileSync(
+      path.join(REPOSITORY_ROOT, 'infrastructure/operations/bootstrap.sh'),
+      'utf8',
+    );
+    const heredoc = bootstrap.slice(bootstrap.indexOf('cat > "${REPO}/.env" <<EOF'));
+    assert.match(
+      heredoc.slice(0, heredoc.indexOf('\nEOF\n')),
+      /^PANEL_SECRETS_DIR=\$\{DATA_DIR\}\/secrets$/m,
+    );
+    const provision = bootstrap.indexOf('infrastructure/operations/provision-secrets.sh');
+    const mirror = bootstrap.indexOf('infrastructure/operations/sync-bridge-inputs.sh');
+    const build = bootstrap.indexOf('docker compose build');
+    assert.ok(provision > 0 && provision < mirror && mirror < build, 'provision, mirror, build');
+  });
+
   it('install-host-bridge stops at the first binary install failure', () => {
     const { root, script } = copyScript('infrastructure/operations/install-host-bridge.sh');
     const binary = path.join(root, 'apps/bridge/bin/panel-host-bridge');

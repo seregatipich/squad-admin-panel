@@ -9,9 +9,9 @@ import {
 } from '@squad/db/schema';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { PLAYER_MEDIA_LIMIT } from '../src/lib/media-links.js';
 import { invalidateAllPermissionCaches, invalidatePermissionCache } from '../src/lib/rbac.js';
 import { createSession } from '../src/lib/sessions.js';
-import { PLAYER_MEDIA_LIMIT } from '../src/routes/media-links.js';
 import { testSteamId } from './helpers/snapshot-restore.js';
 import {
   assertAuditRow,
@@ -495,7 +495,7 @@ describe('DELETE /api/v1/media/:id/links', () => {
       headers: { cookie: otherPanelCookie },
     });
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required: 'can_manage_media' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['can_manage_media'] });
 
     const [row] = await h.db
       .select()

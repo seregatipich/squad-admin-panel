@@ -1,6 +1,7 @@
 import { open, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { readSecretEnv } from '@squad/shared-config';
 import type postgres from 'postgres';
 import { createOperatorSql } from '../operator-sql.js';
 import {
@@ -140,7 +141,7 @@ export async function runRepairWithDump(
 }
 
 async function main(): Promise<void> {
-  const url = process.env.DATABASE_URL;
+  const url = readSecretEnv('DATABASE_URL');
   if (!url) {
     console.error('DATABASE_URL is required');
     process.exit(1);

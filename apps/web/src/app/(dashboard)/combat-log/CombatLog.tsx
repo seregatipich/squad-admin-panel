@@ -1,6 +1,6 @@
 'use client';
 
-import type { LogSourceSummary } from '@squad/shared-types';
+import type { ServerListResponse } from '@squad/shared-types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DownloadLink } from '@/components/DownloadLink';
 import { FilterDrawer, LoadMoreFooter } from '@/components/ListControls';
@@ -27,6 +27,7 @@ import {
   defaultFilters,
   facetLabel,
   hasActiveFilters,
+  hasNonServerFilters,
   liveFeedBlockedByFilters,
   matchesLiveFilters,
   PAGE_LIMIT,
@@ -36,10 +37,6 @@ import {
   showsDamageColumn,
   sortRowsByDamage,
 } from './helpers';
-
-interface ServersResponse {
-  items: Array<ServerOption & { log_source?: LogSourceSummary | null }>;
-}
 
 const NO_SERVERS: ServerOption[] = [];
 
@@ -69,7 +66,7 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
    */
   const [liveRows, setLiveRows] = useState<CombatApiRow[]>([]);
   const [approxTotal, setApproxTotal] = useState<number | null>(null);
-  const serversResource = useApiResource<ServersResponse>('/api/v1/servers');
+  const serversResource = useApiResource<ServerListResponse>('/api/v1/servers');
   const servers = serversResource.data?.items ?? NO_SERVERS;
   const logSourceServers = useMemo(
     () =>
@@ -249,6 +246,7 @@ export function CombatLog({ lockedServerId }: { lockedServerId?: string }) {
             loading={loading}
             failed={error !== null}
             filtersApplied={hasActiveFilters(filters)}
+            nonServerFiltersApplied={hasNonServerFilters(filters)}
             onReset={resetFilters}
             showServer={!lockedServerId}
             serverNames={serverNames}

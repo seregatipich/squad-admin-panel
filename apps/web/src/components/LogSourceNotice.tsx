@@ -1,13 +1,18 @@
 'use client';
 
-import type { LogSourceState, LogSourceSummary } from '@squad/shared-types';
+import {
+  type LogSourceState,
+  type LogSourceSummary,
+  logSourceSummary,
+  type ServerListResponse,
+} from '@squad/shared-types';
 import { type ReactNode, useMemo } from 'react';
 import { Badge, type BadgeTone, ButtonLink, EmptyState, InlineBanner } from '@/components/ui';
 import { formatDateTimeRu } from '@/lib/format';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useCachedResource } from '@/lib/use-polled-resource';
 
-/** Longest error text a notice shows; the API already caps it, the limit here is a second guard. */
+/** Longest error text a notice shows; the API only sends fixed reasons, the limit here is a second guard. */
 const MAX_ERROR_LENGTH = 200;
 
 /** Title shared by the empty states that say the SquadGame.log feed is missing. */
@@ -130,35 +135,35 @@ function copyFor(state: LogSourceState): StateCopy | null {
 /** Anchor of the log source section on the server settings page. */
 const settingsHref = (serverId: string) => `/servers/${serverId}/settings#log-source`;
 
-/** The fields of a `GET /api/v1/servers` row that the log source notices read. */
-interface ServerListItem {
+/**
+ * A `GET /api/v1/servers` row as the notices read it: `log_source` stays `unknown` until
+ * {@link toLogSourceServers} has parsed it, so a response of another shape never reaches a
+ * component as a typed summary.
+ */
+interface LogSourceRow {
   id: string;
   display_name?: string | null;
   slug?: string | null;
-  log_source?: LogSourceSummary | null;
+  log_source?: unknown;
 }
 
 /**
  * Turns the `items` of `GET /api/v1/servers` into {@link LogSourceServer}s, dropping the
- * servers without a log source (container servers, or a response that predates the field).
+ * servers without a log source (container servers, or a response that predates the field) and the
+ * ones whose `log_source` does not match the shared `logSourceSummary` schema.
  *
  * @param items Server rows as the page fetched them; anything but an array yields no servers.
  */
 export function toLogSourceServers(
-  items: ReadonlyArray<ServerListItem> | undefined,
+  items: ReadonlyArray<LogSourceRow> | undefined,
 ): LogSourceServer[] {
   if (!Array.isArray(items)) return [];
-  return items.flatMap((item: ServerListItem) =>
-    item.log_source
-      ? [
-          {
-            id: item.id,
-            name: item.display_name ?? item.slug ?? item.id,
-            logSource: item.log_source,
-          },
-        ]
-      : [],
-  );
+  return items.flatMap((item: LogSourceRow) => {
+    const parsed = logSourceSummary.safeParse(item.log_source);
+    return parsed.success
+      ? [{ id: item.id, name: item.display_name ?? item.slug ?? item.id, logSource: parsed.data }]
+      : [];
+  });
 }
 
 /**
@@ -167,9 +172,7 @@ export function toLogSourceServers(
  * Empty until the list arrives, so no notice flashes before the state is known.
  */
 export function useLogSourceServers(): LogSourceServer[] {
-  const { data } = useCachedResource<{ items: Parameters<typeof toLogSourceServers>[0] }>(
-    '/api/v1/servers',
-  );
+  const { data } = useCachedResource<ServerListResponse>('/api/v1/servers');
   return useMemo(() => toLogSourceServers(data?.items), [data]);
 }
 

@@ -1,8 +1,8 @@
 'use client';
 
+import type { RoleOption } from '@squad/shared-types';
 import { useState } from 'react';
 import { Button, Modal, Select } from '@/components/ui';
-import type { RoleOption } from './members-shared';
 
 export function MoveModal({
   count,

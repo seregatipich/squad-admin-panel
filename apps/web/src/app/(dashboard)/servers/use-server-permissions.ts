@@ -1,3 +1,4 @@
+import type { PermissionKey } from '@squad/shared-config/permissions';
 import { useCallback } from 'react';
 import { useMe } from '@/lib/me-context';
 
@@ -9,12 +10,13 @@ import { useMe } from '@/lib/me-context';
  * удалось, кнопки остаются доступными: решает API, и отказ придёт понятной
  * ошибкой — так же поступает мастер восстановления из архива.
  *
- * @returns `can(permission)` — разрешено ли действие, например `server:start`.
+ * @returns `can(permission)` — разрешено ли действие; `permission` — ключ каталога прав
+ * (`PermissionKey`), например `server:start`, поэтому опечатка не пройдёт проверку типов.
  */
-export function useServerPermissions(): { can: (permission: string) => boolean } {
+export function useServerPermissions(): { can: (permission: PermissionKey) => boolean } {
   const { me, loading } = useMe();
   const can = useCallback(
-    (permission: string) => {
+    (permission: PermissionKey) => {
       if (me && Array.isArray(me.permissions)) return me.permissions.includes(permission);
       return !loading;
     },
