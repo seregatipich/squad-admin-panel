@@ -165,7 +165,7 @@ describe('VideoWithTimecodes', () => {
   });
 
   it('shows the API error and keeps the timecode when a delete fails', async () => {
-    stubFetch(() => json({ error: 'forbidden', required: 'can_manage_media' }, 403));
+    stubFetch(() => json({ error: 'forbidden', required: ['can_manage_media'] }, 403));
     render(<VideoWithTimecodes mediaId="media-1" initialTimecodes={[timecode({})]} />);
     await userEvent.click(screen.getByRole('button', { name: 'Удалить' }));
     expect(await screen.findByText(/Не удалось удалить таймкод/)).toBeInTheDocument();

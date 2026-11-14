@@ -14,15 +14,15 @@ declare module 'fastify' {
      * Role capabilities (e.g. `canManageClans`, `panelAccess`) the caller must
      * all hold, for routes gated on a role flag that has no `permissions` key.
      * Enforced by the global hook in `plugins/auth.ts` right after
-     * `permissions`; a miss answers 403 `{ error: 'forbidden', required }`
-     * where `required` is the snake_case flag name.
+     * `permissions`; a miss answers 403 `{ error: 'forbidden', required: [flag] }`
+     * where `flag` is the snake_case flag name.
      */
     roleFlags?: readonly RoleFlagName[];
     /**
      * Live-Squad permissions (`ban`, `kick`, `changemap`, …) the caller's role
      * must all hold; they have no catalogue key. Enforced by the global hook in
      * `plugins/auth.ts` right after `roleFlags`; a miss answers 403
-     * `{ error: 'forbidden', required }` with the missing permission.
+     * `{ error: 'forbidden', required: [permission] }` with the missing permission.
      */
     squadPermissions?: readonly SquadPermissionKey[];
     /**

@@ -61,15 +61,6 @@ export interface MeResponse {
   can_manage_clans: boolean;
 }
 
-export interface SearchCandidate {
-  id: string;
-  steam_id64: string | null;
-  canonical_name: string;
-  eos_id: string | null;
-  clan_id: string | null;
-  clan_name: string | null;
-}
-
 const ROLE_LABELS: Record<string, string> = {
   leader: 'Глава',
   deputy: 'Зам',

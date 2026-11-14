@@ -214,9 +214,13 @@ export function nextTask(file: StateFile): Task | undefined {
   );
 }
 
+/** The diff budget of plan.md gate 6; a larger one is the orchestrator's recorded decision. */
+const DEFAULT_DIFF_BUDGET = { lines: 50, files: 3 };
+
 /**
  * Referential checks the schema cannot express: unique ids, dependencies and parents that exist,
- * and no dependency cycle (so `next` can always make progress).
+ * no dependency cycle (so `next` can always make progress), and a `budget: <reason>` note on every
+ * task whose diff budget exceeds the default.
  *
  * @returns One message per problem; empty when the state is consistent.
  */
@@ -233,6 +237,12 @@ export function checkState(file: StateFile): string[] {
     }
     if (task.parent !== null && !byId.has(task.parent))
       errors.push(`${task.id} has unknown parent ${task.parent}`);
+    const { lines, files } = task.diff_budget;
+    const enlarged = lines > DEFAULT_DIFF_BUDGET.lines || files > DEFAULT_DIFF_BUDGET.files;
+    if (enlarged && !task.notes.some((note) => note.startsWith('budget: ')))
+      errors.push(
+        `${task.id} has a diff budget above ${DEFAULT_DIFF_BUDGET.lines} lines / ${DEFAULT_DIFF_BUDGET.files} files and no \`budget: <reason>\` note`,
+      );
   }
   const visiting = new Set<string>();
   const finished = new Set<string>();

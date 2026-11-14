@@ -24,6 +24,7 @@ import {
 } from '@/components/ui';
 import { apiFetch, apiResult, apiSend } from '@/lib/api';
 import { describeKnownError } from '@/lib/api-error-text';
+import { useLatestRequest } from '@/lib/use-latest-request';
 import {
   type AltDetectionSettingsForm,
   isValidIpOrCidr,
@@ -76,42 +77,63 @@ export default function AltDetectionPage() {
   const cidrInputId = useId();
   const noteInputId = useId();
 
-  const load = useCallback(async () => {
-    const result = await apiResult<{
-      settings: AltDetectionSettingsView;
-      ignored_ips: IgnoredIp[];
-      can_edit: boolean;
-    }>('/api/v1/settings/alt-detection');
-    if (!result.ok) {
-      if (result.error.status === 401 || result.error.status === 403) {
-        setForbidden(true);
-        return;
+  const startLoad = useLatestRequest();
+  const startIgnoredIpsRead = useLatestRequest();
+
+  /** Resolves to `false` when a newer load replaced this one, so `reload` drops its outcome too. */
+  const load = useCallback(async (): Promise<boolean> => {
+    const request = startLoad();
+    try {
+      const result = await apiResult<{
+        settings: AltDetectionSettingsView;
+        ignored_ips: IgnoredIp[];
+        can_edit: boolean;
+      }>('/api/v1/settings/alt-detection', request);
+      if (request.signal.aborted) return false;
+      if (!result.ok) {
+        if (result.error.status === 401 || result.error.status === 403) {
+          setForbidden(true);
+          return true;
+        }
+        throw result.error;
       }
-      throw result.error;
+      setSettings(result.data.settings);
+      setIgnoredIps(result.data.ignored_ips);
+      setCanEdit(result.data.can_edit);
+      return true;
+    } catch (e) {
+      if (request.signal.aborted) return false;
+      throw e;
     }
-    setSettings(result.data.settings);
-    setIgnoredIps(result.data.ignored_ips);
-    setCanEdit(result.data.can_edit);
-  }, []);
+  }, [startLoad]);
 
   // Re-reads only the exclusion list: a full `load()` would replace the weight
   // form and drop the operator's unsaved edits.
   const refreshIgnoredIps = useCallback(async () => {
-    const result = await apiResult<{ ignored_ips: IgnoredIp[] }>('/api/v1/settings/alt-detection');
-    if (!result.ok) throw result.error;
-    setIgnoredIps(result.data.ignored_ips);
-  }, []);
+    const request = startIgnoredIpsRead();
+    try {
+      const result = await apiResult<{ ignored_ips: IgnoredIp[] }>(
+        '/api/v1/settings/alt-detection',
+        request,
+      );
+      if (request.signal.aborted) return;
+      if (!result.ok) throw result.error;
+      setIgnoredIps(result.data.ignored_ips);
+    } catch (e) {
+      if (request.signal.aborted) return;
+      throw e;
+    }
+  }, [startIgnoredIpsRead]);
 
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      await load();
+      if (!(await load())) return;
       setBanner(null);
     } catch (e) {
       setBanner({ kind: 'err', text: describeKnownError(e, ALT_DETECTION_ERROR_TEXT) });
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   }, [load]);
 
   useEffect(() => {

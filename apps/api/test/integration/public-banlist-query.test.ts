@@ -2,7 +2,7 @@ import { moderationActions, players } from '@squad/db/schema';
 import { isBanInForce } from '@squad/shared-config';
 import { eq, like } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { loadPublishableBanRows } from '../../src/routes/public-banlist.js';
+import { loadPublishableBanRows } from '../../src/lib/banlist-rows.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import { buildIntegrationApp, type IntegrationHarness } from './harness.js';
 

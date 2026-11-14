@@ -5,6 +5,7 @@ import {
 } from '@squad/shared-config';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { parseBanLengthToExpiry } from './banlist-publish.js';
+import { type ForbiddenBody, forbiddenBody } from './forbidden.js';
 import type { EnforceActionType } from './moderation-enforce.js';
 import { type RequestUser, requestUser } from './request-user.js';
 
@@ -54,9 +55,6 @@ function requiredModerationPermission(
   return 'mod:ban_temp';
 }
 
-/** The 403 body of a refused moderation write: the missing `mod:*` key or Squad permission. */
-type ModerationRefusal = { error: 'forbidden'; required: PermissionKey | 'ban' | 'kick' };
-
 /**
  * Checks a warn/kick/ban write against the caller's live-Squad permission (`ban` for a ban, `kick`
  * for a warn or kick) and the `mod:*` key of {@link requiredModerationPermission}. `rbac.ts` derives
@@ -77,7 +75,7 @@ export function moderationRefusal(
   permissions: RequestUser['permissions'],
   body: { action_type: EnforceActionType; ban_length: string; ban_subject?: BanSubject },
   order: 'squad-first' | 'key-first',
-): ModerationRefusal | null {
+): ForbiddenBody | null {
   const requiredSquad = body.action_type === 'ban' ? 'ban' : 'kick';
   const requiredKey = requiredModerationPermission(
     body.action_type,
@@ -88,7 +86,7 @@ export function moderationRefusal(
   const missingKey = permissions.permissions.has(requiredKey) ? null : requiredKey;
   const required =
     order === 'squad-first' ? (missingSquad ?? missingKey) : (missingKey ?? missingSquad);
-  return required ? { error: 'forbidden', required } : null;
+  return required ? forbiddenBody([required]) : null;
 }
 
 /**
@@ -105,7 +103,7 @@ export function requireModerationPermission(
   req: FastifyRequest,
   reply: FastifyReply,
   body: { action_type: EnforceActionType; ban_length: string },
-): ModerationRefusal | null {
+): ForbiddenBody | null {
   const refusal = moderationRefusal(requestUser(req).permissions, body, 'squad-first');
   if (refusal) reply.code(403);
   return refusal;

@@ -23,10 +23,11 @@ import {
   Td,
   Th,
 } from '@/components/ui';
+import { formatDateTimeRu } from '@/lib/format';
 import {
   buildMatchDetailHref,
-  formatDateTime,
   formatDuration,
+  hasNonServerFilters,
   isOpenMatch,
   liveDurationSeconds,
   type MatchFilters,
@@ -121,7 +122,7 @@ export function MatchTable({
         }
       />
     );
-    return filtersApplied ? (
+    return hasNonServerFilters(filters) ? (
       noMatchesYet
     ) : (
       <LogSourceEmptyState servers={logSourceServers} fallback={noMatchesYet} />
@@ -216,9 +217,13 @@ const MatchRow = memo(
           </Link>
         </Td>
         <Td>{match.layer ?? '—'}</Td>
-        <Td className="text-xs text-ink-3">{formatDateTime(match.started_at)}</Td>
+        <Td className="text-xs text-ink-3">{formatDateTimeRu(match.started_at)}</Td>
         <Td className="text-xs text-ink-3">
-          {open ? <StatusBadge state="good" label="Идёт" pulse /> : formatDateTime(match.ended_at)}
+          {open ? (
+            <StatusBadge state="good" label="Идёт" pulse />
+          ) : (
+            formatDateTimeRu(match.ended_at)
+          )}
         </Td>
         <Td>
           <TicketBadge

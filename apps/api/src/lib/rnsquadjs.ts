@@ -194,3 +194,33 @@ export async function relaunchSidecar(
   });
   return { containerId: run.container_id, mode };
 }
+
+// One worker-log-ingest reconcile interval (15s) plus a 1s margin. After SADD,
+// the worker drops this server's legacy log tailer on its next tick; we wait a
+// full tick before launching the production sidecar so the legacy tailer and
+// the sidecar never publish to the real stream at the same time (duplicates).
+export const CUTOVER_TICK_MS = 16_000;
+
+/**
+ * Redis hash of in-flight production cutovers (field = server id, value = the
+ * ISO start time). HSETNX on it serialises cutovers per server, and the API
+ * resumes every field on startup, so a cutover interrupted by an API restart
+ * after its SADD still ends with a production sidecar.
+ */
+export const RNSQUADJS_CUTOVER_PENDING_KEY = 'rnsquadjs:cutover:pending';
+
+/**
+ * Redis key the sidecar's own `RedisPublisher` writes its RCON heartbeat to
+ * (`infrastructure/docker/rnsquadjs/plugins/panelBridge/src/redisPublisher.ts`). Shadow-mode
+ * sidecars publish under a `:shadow` suffix so they never clobber a
+ * production-mode sidecar's key; both must be read to tell a healthy shadow
+ * sidecar apart from no sidecar at all.
+ *
+ * @param serverId - Server the sidecar belongs to.
+ * @param mode - Sidecar launch mode whose key is wanted.
+ * @returns The full Redis key (written with `SET ... EX 300` and rewritten
+ *   every 10 s while the sidecar runs, whether or not RCON changed state).
+ */
+export function sidecarStatusKey(serverId: string, mode: 'production' | 'shadow'): string {
+  return `rnsquadjs:status:${serverId}${mode === 'shadow' ? ':shadow' : ''}`;
+}

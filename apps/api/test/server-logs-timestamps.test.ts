@@ -12,6 +12,7 @@ import WebSocket from 'ws';
 
 import diagPlugin from '../src/lib/diag.js';
 import serverLogsRoutes from '../src/routes/server-logs.js';
+import { waitFor } from './helpers/wait-for.js';
 
 const testId = '019dbac8-ceb0-77ab-859b-bfa9a282ee2c';
 
@@ -71,14 +72,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
 });
-
-async function waitFor(pred: () => boolean, timeoutMs = 2000) {
-  const start = Date.now();
-  while (!pred()) {
-    if (Date.now() - start > timeoutMs) throw new Error('waitFor timeout');
-    await new Promise((r) => setTimeout(r, 10));
-  }
-}
 
 async function collectFrames(push: () => void, expected: number) {
   const received: Array<{ ts?: string; message?: string }> = [];

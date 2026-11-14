@@ -1,4 +1,5 @@
 'use client';
+import type { Player, PlayersResponse } from '@squad/shared-types';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
@@ -42,21 +43,6 @@ import {
   type PlayerSortState,
   parsePlayersViewParams,
 } from './helpers';
-
-interface Player {
-  id: string;
-  steam_id64: string | null;
-  canonical_name: string;
-  eos_id: string | null;
-  first_seen_at: string;
-  last_seen_at: string;
-  total_time_played_seconds: number;
-}
-
-interface PlayersResponse {
-  items: Player[];
-  total: number;
-}
 
 type OnlineSort = 'none' | 'online' | 'offline';
 

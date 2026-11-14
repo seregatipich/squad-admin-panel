@@ -3,10 +3,10 @@ import { mintUploadTokenInput, type UploadTokenResponse } from '@squad/shared-ty
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
+import { entityExists } from '../lib/media-links.js';
 import { MEDIA_MAX_UPLOAD_BYTES } from '../lib/media-storage.js';
 import { mintUploadToken, uploadTokenUrl } from '../lib/media-upload-tokens.js';
 import { requestUser } from '../lib/request-user.js';
-import { entityExists } from './media-links.js';
 
 /**
  * Minting half of the delegated-upload flow. Issues a one-time credential that lets an outside

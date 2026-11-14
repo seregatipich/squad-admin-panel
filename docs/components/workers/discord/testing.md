@@ -1,7 +1,7 @@
 # worker-discord — Testing
 
 ```bash
-REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/workers exec vitest run --project discord
+REDIS_URL=redis://127.0.0.1:6379/14 pnpm --filter @squad/workers exec vitest run --project 'discord*'
 ```
 
 Tests live in `apps/workers/test/discord/`; tiers and local setup: [testing.md](../../../development/testing.md), [local-test-setup.md](../../../development/local-test-setup.md). The package joins `pnpm test:cov` and CI.

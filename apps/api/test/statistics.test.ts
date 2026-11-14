@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_WINDOW_DAYS } from '../src/routes/analytics.js';
+import { MAX_WINDOW_DAYS } from '../src/lib/analytics-aggregates.js';
 import {
   buildSeries,
   dayKeysInWindow,
@@ -9,7 +9,7 @@ import {
   toStatisticsCsv,
   WEEKDAY_KEYS,
   weekdayKeyOf,
-} from '../src/routes/statistics.js';
+} from '../src/lib/statistics.js';
 
 const SERVER_A = '019e0000-0000-7000-8000-0000000009a1';
 const SERVER_B = '019e0000-0000-7000-8000-0000000009b2';

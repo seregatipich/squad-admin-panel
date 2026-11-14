@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { deferred } from '@/test-support';
 import WhitelistSettingsPage from './page';
 
 const TEST_TIMEOUT_MS = 15_000;
@@ -126,6 +127,76 @@ describe('WhitelistSettingsPage', () => {
         await screen.findByText(/Ошибка сети: Не удалось связаться с сервером/),
       ).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'keeps the settings of the newest read when an older retry answers last',
+    async () => {
+      const base = mockFetch({ permissions: ['whitelist:view', 'whitelist:edit'] });
+      const slowRetry = deferred<Response>();
+      let reads = 0;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          if (!String(input).endsWith('/api/v1/whitelist/settings') || init?.method === 'PUT') {
+            return base(input, init);
+          }
+          reads += 1;
+          if (reads === 1) return Promise.resolve(new Response(null, { status: 500 }));
+          if (reads === 2) return slowRetry.promise;
+          return base(input, init);
+        }),
+      );
+      render(<WhitelistSettingsPage />);
+
+      const retry = await screen.findByRole('button', { name: 'Повторить' });
+      fireEvent.click(retry);
+      fireEvent.click(retry);
+      expect(await screen.findByText('VIP')).toBeInTheDocument();
+      slowRetry.resolve(
+        new Response(
+          JSON.stringify({ whitelist_role_id: 'role-old', whitelist_role_name: 'Старая роль' }),
+          { status: 200 },
+        ),
+      );
+      await act(async () => {});
+
+      expect(screen.getByText('VIP')).toBeInTheDocument();
+      expect(screen.queryByText('Старая роль')).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'does not report the network failure of an older retry once a newer read succeeded',
+    async () => {
+      const base = mockFetch({ permissions: ['whitelist:view', 'whitelist:edit'] });
+      const slowRetry = deferred<Response>();
+      let reads = 0;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          if (!String(input).endsWith('/api/v1/whitelist/settings') || init?.method === 'PUT') {
+            return base(input, init);
+          }
+          reads += 1;
+          if (reads === 1) return Promise.resolve(new Response(null, { status: 500 }));
+          if (reads === 2) return slowRetry.promise;
+          return base(input, init);
+        }),
+      );
+      render(<WhitelistSettingsPage />);
+
+      const retry = await screen.findByRole('button', { name: 'Повторить' });
+      fireEvent.click(retry);
+      fireEvent.click(retry);
+      await screen.findByText('VIP');
+      slowRetry.reject(new Error('offline'));
+      await act(async () => {});
+
+      expect(screen.queryByText('Не удалось выполнить запрос')).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );

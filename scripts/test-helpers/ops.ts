@@ -27,6 +27,13 @@ export const REPOSITORY_ROOT = path.resolve(path.dirname(process.argv[1] ?? proc
 
 const temporaryRoots: string[] = [];
 
+/**
+ * Hang guard for one child process. A script run takes about 2 s alone, but the suites of this
+ * directory run side by side and share the stand host with CI, where the same run was measured
+ * at over 15 s; the guard only has to catch a process that never ends.
+ */
+const COMMAND_TIMEOUT_MS = 60_000;
+
 export interface CommandResult {
   status: number | null;
   stdout: string;
@@ -49,12 +56,24 @@ export function plainTemporaryRoot(prefix: string): string {
   return root;
 }
 
-export function copyScript(relativePath: string): { root: string; script: string } {
+/**
+ * Copies the script at RELATIVE_PATH into a fresh temporary root at the same relative path, with
+ * the scripts named in SIBLINGS from its directory (the ones it runs by path).
+ */
+export function copyScript(
+  relativePath: string,
+  siblings: string[] = [],
+): { root: string; script: string } {
   const root = temporaryRoot('squad-operations');
   const script = path.join(root, relativePath);
   mkdirSync(path.dirname(script), { recursive: true });
-  copyFileSync(path.join(REPOSITORY_ROOT, relativePath), script);
-  chmodSync(script, 0o755);
+  for (const file of [
+    relativePath,
+    ...siblings.map((name) => path.join(path.dirname(relativePath), name)),
+  ]) {
+    copyFileSync(path.join(REPOSITORY_ROOT, file), path.join(root, file));
+    chmodSync(path.join(root, file), 0o755);
+  }
   return { root, script };
 }
 
@@ -109,7 +128,7 @@ export function run(
     env: childEnvironment(options.env),
     input: options.input,
     encoding: 'utf8',
-    timeout: 15_000,
+    timeout: COMMAND_TIMEOUT_MS,
   });
   if (result.error) throw result.error;
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
@@ -134,7 +153,7 @@ export async function runAsync(
     stderr += chunk;
   });
   child.stdin.end(options.input);
-  const timeout = setTimeout(() => child.kill('SIGKILL'), 15_000);
+  const timeout = setTimeout(() => child.kill('SIGKILL'), COMMAND_TIMEOUT_MS);
   const [status] = (await once(child, 'close')) as [number | null];
   clearTimeout(timeout);
   return { status, stdout, stderr };

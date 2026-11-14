@@ -651,7 +651,7 @@ describeIfDb('POST /api/v1/players/:playerId/external-bans/:externalBanId/local-
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toMatchObject({ error: 'forbidden', required: 'ban' });
+    expect(res.json()).toMatchObject({ error: 'forbidden', required: ['ban'] });
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
   });
 
@@ -716,7 +716,7 @@ describeIfDb('POST /api/v1/players/:playerId/external-bans/:externalBanId/local-
 
     const defaulted = await localBan({});
     expect(defaulted.statusCode).toBe(403);
-    expect(defaulted.json()).toEqual({ error: 'forbidden', required: 'mod:ban_perm' });
+    expect(defaulted.json()).toEqual({ error: 'forbidden', required: ['mod:ban_perm'] });
     expect((await localBan({ ban_length: '0' })).statusCode).toBe(403);
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
 
@@ -759,6 +759,8 @@ describeIfDb('POST /api/v1/players/:playerId/external-bans/:externalBanId/local-
         serverId,
         command: 'AdminBan',
         args: [STEAM_TWO_SOURCES, '30d', 'CBAN3 Trusted: wallhack'],
+        // The request whose audit row records the RCON request id (#185).
+        linkTo: expect.objectContaining({ method: 'POST', routeOptions: expect.anything() }),
       }),
     );
 

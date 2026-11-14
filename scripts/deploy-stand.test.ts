@@ -75,7 +75,10 @@ function hostShims(): string {
       `  *'ps --format'*) printf '%s\\n' "\${DOCKER_HEALTH:-$health}" | tr ',' '\\n' ;;`,
       `  *pg_dump*) printf 'PGDMP' ;;`,
       `  *'{{json .Config.Entrypoint}}'*)`,
-      `    case ",\${DOCKER_NO_LOADER:-}," in *",$last,"*) printf 'null\\n' ;; *) printf '["/usr/local/bin/load-secrets"]\\n' ;; esac ;;`,
+      `    case ",\${DOCKER_NO_SECRET_FILES:-}," in`,
+      `      *",$last,"*) printf ' null\\n' ;;`,
+      `      *) case ",\${DOCKER_LOADER_ONLY:-}," in *",$last,"*) printf ' ["/usr/local/bin/load-secrets"]\\n' ;; *) printf 'true null\\n' ;; esac ;;`,
+      '    esac ;;',
       `  'image inspect'*)`,
       `    if [[ "$*" != *--format* ]]; then case ",\${DOCKER_MISSING:-}," in *",$last,"*) exit 1 ;; esac; exit 0; fi`,
       `    case ",\${DOCKER_PRESENT:-}," in *",$last,"*) ;; *) exit 1 ;; esac`,
@@ -162,7 +165,9 @@ function standUnitEnvironment(): string {
 
 /** An app directory with the files the deploy hashes, and host tool shims. */
 function deployFixture(): DeployFixture {
-  const { root, script } = copyScript('infrastructure/operations/deploy-stand.sh');
+  const { root, script } = copyScript('infrastructure/operations/deploy-stand.sh', [
+    'write-secrets.sh',
+  ]);
   writeFileSync(
     path.join(root, '.env.stand'),
     `SAFE_TEST_VALUE=1\nAPP_DOMAIN=stand.example\nACME_EMAIL=ops@stand.example\nDUCKDNS_TOKEN=token-value\n${STAND_SECRETS}`,
@@ -669,6 +674,25 @@ describe('the stand host release deploy', { concurrency: true }, () => {
       assert.ok(dockerCommands(fixture.log).includes(`${COMPOSE}|up|-d|--remove-orphans`));
     });
 
+    it('writes the files through write-secrets.sh, the writer an install uses, not a copy of it (#152)', () => {
+      const deployScript = readFileSync(
+        path.join(REPOSITORY_ROOT, 'infrastructure/operations/deploy-stand.sh'),
+        'utf8',
+      );
+      assert.match(
+        deployScript,
+        /infrastructure\/operations\/write-secrets\.sh" "\$APP_DIR\/\$ENV_FILE"/,
+      );
+      assert.doesNotMatch(deployScript, /write_secret|chgrp/);
+      assert.match(
+        readFileSync(
+          path.join(REPOSITORY_ROOT, 'infrastructure/operations/provision-secrets.sh'),
+          'utf8',
+        ),
+        /infrastructure\/operations\/write-secrets\.sh/,
+      );
+    });
+
     it('refuses a missing required secret or a non-numeric PANEL_GID, before any Docker call', async () => {
       const cases: Array<[string, RegExp]> = [
         ['POSTGRES_PASSWORD=\n', /POSTGRES_PASSWORD in .*\.env\.stand must be set/],
@@ -833,10 +857,10 @@ describe('the stand host release deploy', { concurrency: true }, () => {
       for (const image of ['API_IMAGE', 'WORKERS_IMAGE']) {
         const fixture = deployFixture();
         const result = await deploy(fixture, {
-          DOCKER_NO_LOADER: releaseImages()[image as ImageKey],
+          DOCKER_NO_SECRET_FILES: releaseImages()[image as ImageKey],
         });
         assert.equal(result.status, 1, image);
-        assert.match(result.stderr, /does not start through \/usr\/local\/bin\/load-secrets/);
+        assert.match(result.stderr, /cannot read the stand's Docker secret files/);
         assert.match(result.stderr, /gh workflow run deploy\.yml --ref dev -f sha=/);
         const commands = dockerCommands(fixture.log);
         assert.equal(
@@ -846,6 +870,14 @@ describe('the stand host release deploy', { concurrency: true }, () => {
         );
         assert.equal(existsSync(path.join(fixture.root, '.release.env')), false, image);
       }
+    });
+
+    it('accepts the previous release, whose images export the secret files through the load-secrets entrypoint', async () => {
+      const fixture = deployFixture();
+      const result = await deploy(fixture, {
+        DOCKER_LOADER_ONLY: [releaseImages().API_IMAGE, releaseImages().WORKERS_IMAGE].join(','),
+      });
+      assert.equal(result.status, 0, result.stderr);
     });
 
     it('runs the api as uid 1000 only on a host whose bridge keeps the sidecar tree writable for the panel group', async () => {
@@ -1020,8 +1052,8 @@ describe('the stand host release deploy', { concurrency: true }, () => {
       'docker|compose|version|--short',
       'docker|version|--format|{{.Server.Version}}',
       ...IMAGES.map(([key]) => `docker|image|inspect|${images[key]}`),
-      `docker|image|inspect|--format|{{json .Config.Entrypoint}}|${images.API_IMAGE}`,
-      `docker|image|inspect|--format|{{json .Config.Entrypoint}}|${images.WORKERS_IMAGE}`,
+      `docker|image|inspect|--format|{{index .Config.Labels "panel.secret-files"}} {{json .Config.Entrypoint}}|${images.API_IMAGE}`,
+      `docker|image|inspect|--format|{{index .Config.Labels "panel.secret-files"}} {{json .Config.Entrypoint}}|${images.WORKERS_IMAGE}`,
       `${COMPOSE}|run|--rm|--no-deps|-T|media-permissions`,
       `${COMPOSE}|run|--rm|--no-deps|-T|rnsquadjs-permissions`,
       `${COMPOSE}|up|-d|postgres`,

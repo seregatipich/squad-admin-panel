@@ -8,6 +8,7 @@ import {
   hashApiToken,
   looksLikeApiToken,
 } from '../lib/api-tokens.js';
+import { forbiddenBody } from '../lib/forbidden.js';
 import { loadAuthContext, narrowToTokenScopes, toSnakeCase } from '../lib/rbac.js';
 import { refreshSessionCache, resolveSession, touchSession } from '../lib/sessions.js';
 
@@ -143,17 +144,17 @@ export default fp(async (app) => {
     const required = req.routeOptions.config.permissions ?? [];
     for (const perm of required) {
       if (!req.user.permissions.permissions.has(perm)) {
-        return reply.code(403).send({ error: 'forbidden', required });
+        return reply.code(403).send(forbiddenBody(required));
       }
     }
     for (const flag of req.routeOptions.config.roleFlags ?? []) {
       if (!req.user.permissions[flag]) {
-        return reply.code(403).send({ error: 'forbidden', required: toSnakeCase(flag) });
+        return reply.code(403).send(forbiddenBody([toSnakeCase(flag)]));
       }
     }
     for (const permission of req.routeOptions.config.squadPermissions ?? []) {
       if (!req.user.permissions.squadPermissions.has(permission)) {
-        return reply.code(403).send({ error: 'forbidden', required: permission });
+        return reply.code(403).send(forbiddenBody([permission]));
       }
     }
   });

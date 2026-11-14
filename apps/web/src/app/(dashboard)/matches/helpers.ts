@@ -125,6 +125,15 @@ export interface MatchFilters extends PeriodFilters<CommonDatePreset> {
   playerId: string;
 }
 
+/**
+ * Whether a filter other than the server filter narrows the list. A list limited to servers alone
+ * stays those servers' whole match history, so an empty result there still points at their log
+ * source.
+ */
+export function hasNonServerFilters(filters: MatchFilters): boolean {
+  return filters.layer.trim() !== '' || filters.playerId !== '' || filters.preset !== 'all';
+}
+
 export const SORT_COLUMNS: Array<{ value: SortField; label: string }> = [
   { value: 'started_at', label: 'Начало' },
   { value: 'duration_seconds', label: 'Длительность' },
@@ -497,19 +506,6 @@ export function liveDurationSeconds(startedAt: string, now: Date = new Date()): 
   const start = new Date(startedAt).getTime();
   if (Number.isNaN(start)) return 0;
   return Math.max(0, Math.floor((now.getTime() - start) / 1000));
-}
-
-export function formatDateTime(iso: string | null): string {
-  if (!iso) return '—';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString('ru-RU', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 export function winnerLabel(match: Pick<MatchListItem, 'winner' | 'ended_at'>): string {

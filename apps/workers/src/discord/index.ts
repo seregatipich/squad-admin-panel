@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import {
   createDiscordRedactingStream,
   loadEncryptionKey,
+  readSecretEnv,
   tickStaleAfterMs,
 } from '@squad/shared-config';
 import { DEFAULT_RECLAIM_MIN_IDLE_MS, type LoopJob, runWorker } from '@squad/worker-kit';
@@ -65,7 +66,7 @@ runWorker({
   redis: { optional: true, commandTimeoutMs: 15_000 },
   lifecycleDiag: false,
   setup: ({ db, redis }) => {
-    const encryptionKeyRaw = process.env.APP_ENCRYPTION_KEY;
+    const encryptionKeyRaw = readSecretEnv('APP_ENCRYPTION_KEY');
     if (!redis || !db || !encryptionKeyRaw) {
       log.info(
         'worker-discord idle — DATABASE_URL/APP_ENCRYPTION_KEY unset, notify, role-sync and status-channel loops disabled',

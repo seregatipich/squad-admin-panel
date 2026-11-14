@@ -25,9 +25,11 @@ import { v7 as uuidv7 } from 'uuid';
  *   RCON connection to the server (#194); `detail` is the ISO deadline. Commands are refused, never
  *   held, so none replays after the pause, and the direct fallbacks must not open a connection of
  *   their own either.
- * - `ok: true` — the game answered and the text is not a known rejection; `reply.verdict` is
- *   `unknown` and `outcome` is `unconfirmed` (no success wording of the mutating commands was ever
- *   observed, so this is not proof the command took effect). The live squad actions are the
+ * - `ok: true` — the game answered and the text is not a known rejection. `reply.verdict` is
+ *   `accepted` and `outcome` is `confirmed` when the text is the captured success wording of the
+ *   command (broadcast, the layer commands, end match, config reload); otherwise `unknown` and
+ *   `unconfirmed` (kick, warn and ban have no captured success wording, so that is not proof the
+ *   command took effect). The live squad actions are the
  *   exception: they keep a `rejected` reply (`outcome: 'rejected'`) here and read it through
  *   `classifySquadActionReply`, which adds the game's verified wording and the roster.
  * - `ok: false` — `timeout` and `worker_rejected` carry a `stage` (`not_sent`: provably never
@@ -202,12 +204,12 @@ export async function sendRconCommandViaWorker(
           via: 'worker-rcon',
         };
       }
-      const outcome = classifyRconResult(parsed.data);
+      const outcome = classifyRconResult(parsed.data, opts.command);
       if (outcome.stage === 'replied') {
         const reply: RconReplyVerdict =
           outcome.verdict === 'rejected'
             ? { verdict: 'rejected', code: outcome.code }
-            : { verdict: 'unknown' };
+            : { verdict: outcome.verdict };
         if (reply.verdict === 'rejected' && !SQUAD_ACTION_COMMANDS.includes(opts.command)) {
           return {
             attempted: true,

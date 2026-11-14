@@ -11,6 +11,7 @@ import { ServerRingBuffer } from '../lib/server-ring-buffer.js';
 import { resolveSession } from '../lib/sessions.js';
 import { trackWsLifecycle } from '../lib/ws-diag.js';
 import { sendUnlessStalled, serialiseOnce, WS_MAX_BUFFERED_BYTES } from '../lib/ws-send.js';
+import { MAX_CLIENT_FRAMES_PER_INTERVAL } from '../lib/ws-stream-limit.js';
 import { SESSION_COOKIE } from '../plugins/auth.js';
 import type { LiveEvent } from '../plugins/live-bus.js';
 
@@ -27,12 +28,6 @@ function jitteredInterval(intervalMs: number): number {
 }
 const CHAT_BUFFER_PER_SERVER = 100;
 const COMBAT_BUFFER_PER_SERVER = 100;
-/**
- * Client frames tolerated per {@link PING_INTERVAL_MS}. A well-behaved client
- * sends one pong per ping; anything far above that is a flood and the socket
- * is closed with {@link WS_CLOSE_POLICY_VIOLATION} rather than parsed.
- */
-export const MAX_CLIENT_FRAMES_PER_INTERVAL = 20;
 /** RFC 6455 close code for a client that breaks the frame-rate policy. */
 const WS_CLOSE_POLICY_VIOLATION = 1008;
 

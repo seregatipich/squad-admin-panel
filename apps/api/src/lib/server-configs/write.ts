@@ -129,7 +129,9 @@ export function keepDiskManagedSegment(
   }
   const stale = findManagedSegment(restored);
   if (!stale) return { content: restored, preserved: false };
-  const after = restored.slice(stale.end).replace(/^\r?\n/, '');
+  // A segment that opens the file is followed by the blank line `spliceManagedSegment` put there.
+  const separator = stale.start === 0 ? /^(\r?\n){1,2}/ : /^\r?\n/;
+  const after = restored.slice(stale.end).replace(separator, '');
   return { content: restored.slice(0, stale.start) + after, preserved: false };
 }
 

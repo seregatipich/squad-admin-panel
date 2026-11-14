@@ -11,9 +11,7 @@ These rules are mandatory for every contributor and every coding agent (Claude C
 
 ## Workflow (every task: issue, fix, feature, module)
 
-The whole loop is: branch, implement with tests, merge into `dev`, push, promote, wait once. Gates are not repeated by hand — the pre-push hook is the local gate and `ci` on `master` is the authoritative one.
-
-**Pushing and promotion happen on the owner's command (owner rule, 2026-11-06).** Until the owner says to push, work stays a local, verified commit on its work branch and the report says it is ready, not done; pushing `dev` (step 3) needs the owner's command, and promoting `master` (step 4) is the owner's separate request. Work branches are not pushed unasked either.
+The loop is: branch, implement with tests, merge into `dev`. Pushing `dev` and promoting to `master` are not part of it: they happen only when the owner asks. Gates are not repeated by hand — the pre-push hook is the local gate and `ci` on `master` is the authoritative one.
 
 1. Sync and branch off `dev`:
    ```bash
@@ -21,25 +19,16 @@ The whole loop is: branch, implement with tests, merge into `dev`, push, promote
    git switch -c feature/<slug> origin/dev
    ```
 2. Implement with tests (see Testing policy). Commit locally as you go; the pre-commit hook runs Biome on what you stage. While iterating, run only the affected test files (`pnpm --filter <pkg> exec vitest run <file>`). Pushing the work branch is optional and gated by nothing.
-3. Merge into `dev` — this repo uses **direct merges, not pull requests**. **Never merge red:** at this point the affected package's tests, `typecheck` and `biome check` must pass, and the push below runs exactly those checks for you:
+3. Merge into `dev` — this repo uses **direct merges, not pull requests**. **Never merge red:** at this point the affected package's tests, `typecheck` and `biome check` must pass:
    ```bash
    git merge origin/dev                  # on the work branch: sync, resolve conflicts
    git switch dev && git pull origin dev
    git merge --no-ff feature/<slug>
-   git push origin dev                   # pre-push checklist runs here, then the stand deploy starts
    ```
-   Do not run `pnpm test:cov`, a full `typecheck` or `biome check .` by hand first: the checklist already covers what changed and `ci` covers the rest. For changes under `apps/bridge`: `go vet ./... && go test -race -count=1 ./...` (Linux only).
-4. **Promote when the owner asks, without waiting for the deploy** — the stand deploy and the `ci` run do not depend on each other, so they run side by side:
-   ```bash
-   git push origin origin/dev:master     # fast-forward only; starts ci
-   bash scripts/verify-done.sh --wait    # one command: waits for the deploy AND ci on this exact tip
-   ```
-   A red deploy or red `ci` is fixed forward on `dev` and promoted again.
-5. Delete the merged work branch.
+   Do not run `pnpm test:cov`, a full `typecheck` or `biome check .` by hand first: the pre-push checklist covers what changed and `ci` covers the rest. For changes under `apps/bridge`: `go vet ./... && go test -race -count=1 ./...` (Linux only).
+4. Delete the merged work branch.
 
 **Commits: few, whole, checked before they exist.** One commit per logical change, made after the affected tests, `typecheck` and Biome pass locally; a follow-up correction to an unpushed commit is `git commit --amend` (or `git reset --soft <base>` and one new commit), never a `fixup!`/`wip` commit. Progress and bookkeeping files ride with the code they describe: at most one state-only commit per push, and never a push of state alone. The `commit-hygiene` pre-push check enforces this ([agent-harness.md](../docs/development/agent-harness.md)).
-
-**Several tasks in one session: batch the promotion.** Once the owner has said to push, merge and push each task to `dev` as it is ready, but promote and run `verify-done.sh --wait` once for the batch — `ci` cancels superseded `master` runs anyway, so a promotion per task only buys cancelled runs. Every task in the batch is done when the verification of the final tip passes.
 
 ## Testing policy (MANDATORY)
 
@@ -52,13 +41,13 @@ The whole loop is: branch, implement with tests, merge into `dev`, push, promote
 
 ## Definition of done
 
-A task — issue, fix, feature, or module — counts as **done** only when ALL of the following hold: the work is merged into `dev`, **pushed to `origin/dev`**, and the `deploy` run for that tip is green; it is **completely covered by tests** (see Testing policy); the tip is promoted to `master` with a green `ci` run (the full suite, not just your tests); `bash scripts/verify-done.sh --wait` exits 0 and the checks below are backed by evidence; and, for issue-originated work, the `Completion evidence — 100% verified` comment is posted ([completion-evidence.md](../docs/development/completion-evidence.md)). Until then the task is in progress: do not report it as complete and do not close the issue.
+A task — issue, fix, feature, or module — counts as **done** only when ALL of the following hold: the work is merged into `dev` and **completely covered by tests** (see Testing policy); once the owner has pushed `dev` and promoted it, the `deploy` run and the `ci` run (the full suite, not just your tests) for that tip are green and `bash scripts/verify-done.sh --wait` exits 0; the checks below are backed by evidence; and, for issue-originated work, the `Completion evidence — 100% verified` comment is posted ([completion-evidence.md](../docs/development/completion-evidence.md)). Until then the task is in progress: do not report it as complete and do not close the issue.
 
 ## Completion verification (MANDATORY)
 
 "Looks right" is not done, but the checks are proportionate to what the change can break:
 
-1. **Mechanical state** — `bash scripts/verify-done.sh --wait` exits 0: clean tree, `dev` pushed, branch model intact (`git-guard doctor`), stand deploy green for the current `dev` tip, and that tip promoted to `master` with a green `ci` run **for that exact SHA**. It covers typecheck, Biome and the full tests — do not re-run them by hand.
+1. **Mechanical state** — once the owner has pushed and promoted, `bash scripts/verify-done.sh --wait` exits 0: clean tree, `dev` pushed, branch model intact (`git-guard doctor`), stand deploy green for the current `dev` tip, and that tip promoted to `master` with a green `ci` run **for that exact SHA**. It covers typecheck, Biome and the full tests — do not re-run them by hand.
 2. **Requirements** — re-read the original task/issue and walk it point by point; nothing silently narrowed, reinterpreted, or dropped. If scope changed, say so instead of claiming done.
 3. **Tests prove the change** — a fix's regression test fails without the fix (revert, watch it fail, restore); a feature's integration tests exercise the real wiring, not mocks of it.
 4. **Diff self-review** — read `git diff origin/dev...HEAD` end to end before merging: no debug leftovers, unrelated or generated files, scope creep, or secrets.
@@ -85,7 +74,7 @@ Task agents of a wave share the stand host with CI. Each agent works only in its
 
 ## Dev stand and promotion
 
-- Every push to `dev` deploys the development stand (nothing is tested on that path); promote by **fast-forwarding `master`** only (`git push origin origin/dev:master`) — never merge commits, cherry-picks, or direct commits onto `master`.
+- Every push to `dev` deploys the development stand (nothing is tested on that path); promotion, which the owner requests, is by **fast-forwarding `master`** only (`git push origin origin/dev:master`) — never merge commits, cherry-picks, or direct commits onto `master`.
 - Roll back or redeploy with `gh workflow run deploy.yml --ref dev -f sha=<sha>`. That never undoes migrations, so every migration must stay compatible with the release before it.
 
 Full procedure: [deployment.md](../docs/operations/deployment.md#dev-stand); CI pipeline and runners: [ci.md](../docs/development/ci.md).

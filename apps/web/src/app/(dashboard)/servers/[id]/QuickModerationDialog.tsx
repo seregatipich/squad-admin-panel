@@ -6,7 +6,7 @@ import { TemplatePicker } from '@/components/TemplatePicker';
 import { AlertDialog, BanIcon, ButtonLink, Checkbox, FieldRow, Textarea } from '@/components/ui';
 import { ApiError, ApiResponseError, apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
-import { type MessageTemplate, pickableTemplates } from '@/lib/messageTemplates';
+import { type MessageTemplate, pickableTemplates, toSingleLine } from '@/lib/messageTemplates';
 import { triggerPermach } from '@/lib/permach';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useApiResource } from '@/lib/use-polled-resource';
@@ -308,7 +308,7 @@ export function QuickModerationDialog({
             <TemplatePicker
               templates={templates}
               context={{ player: target.name, ...(serverName ? { server: serverName } : {}) }}
-              onSelect={(text) => setReason(truncateReason(text))}
+              onSelect={(text) => setReason(truncateReason(toSingleLine(text)))}
             />
           ) : null}
           <p className="text-right">

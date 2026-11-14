@@ -152,6 +152,21 @@ describe('formatDateTimeRu', () => {
       }),
     );
   });
+
+  it('appends the seconds when asked', () => {
+    const iso = '2026-07-09T10:05:07.000Z';
+    expect(formatDateTimeRu(iso, '—', { seconds: true })).toBe(
+      new Date(iso).toLocaleString('ru-RU', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      }),
+    );
+    expect(formatDateTimeRu(null, '—', { seconds: true })).toBe('—');
+  });
 });
 
 describe('formatDateOrDash', () => {

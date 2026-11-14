@@ -11,11 +11,11 @@ import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
-import { createSession } from '../../src/lib/sessions.js';
 import {
   REMOTE_LIST_FETCHES_PER_MINUTE,
   REMOTE_LIST_RATE_LIMIT_PREFIX,
-} from '../../src/routes/remote-lists.js';
+} from '../../src/lib/remote-lists.js';
+import { createSession } from '../../src/lib/sessions.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   assertAuditRow,

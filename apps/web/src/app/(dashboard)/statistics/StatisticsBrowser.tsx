@@ -1,10 +1,11 @@
 'use client';
 
-import type { LogSourceSummary } from '@squad/shared-types';
+import type { ServerListResponse, ServerOption } from '@squad/shared-types';
 import dynamic from 'next/dynamic';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DownloadLink } from '@/components/DownloadLink';
 import {
+  LogSourceBanner,
   LogSourceEmptyState,
   scopeLogSources,
   toLogSourceServers,
@@ -61,17 +62,8 @@ function ChartSkeleton() {
   return <div aria-hidden="true" className="h-[220px] animate-pulse rounded-ctl bg-raised" />;
 }
 
-interface ServerOption {
-  id: string;
-  display_name: string;
-}
-
-interface ServersResponse {
-  items: Array<{ id: string; display_name: string; log_source?: LogSourceSummary | null }>;
-}
-
 export function StatisticsBrowser() {
-  const serversResource = useApiResource<ServersResponse>('/api/v1/servers');
+  const serversResource = useApiResource<ServerListResponse>('/api/v1/servers');
   const servers = useMemo<ServerOption[]>(
     () =>
       (serversResource.data?.items ?? []).map((item) => ({
@@ -324,6 +316,7 @@ export function StatisticsBrowser() {
       ) : (
         <div className="space-y-6">
           <p className="text-xs text-ink-3">Данные за период: {effectiveWindowLabel(data)}</p>
+          <LogSourceBanner servers={logSourceServers} />
           <ServerLegend servers={chartServers} knownServerIds={knownServerIds} />
 
           <Block title="Население">

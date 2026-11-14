@@ -62,6 +62,18 @@ export function resolvableTemplates(
   );
 }
 
+/**
+ * Says which windows will offer a template with this text, so the author sees it while
+ * writing: a `{player}` template names one player and is not offered where there is no
+ * recipient (the announcement to everyone), any other text fits every window.
+ */
+export function describeTemplateAudience(body: string): string | null {
+  if (body.trim() === '') return null;
+  return body.includes('{player}')
+    ? 'Есть {player}: шаблон для одного игрока, в объявлении всем он не предлагается.'
+    : 'Нет {player}: шаблон подойдёт и для объявления всем.';
+}
+
 export function pickableTemplates(templates: MessageTemplate[]): MessageTemplate[] {
   return templates
     .filter((template) => template.is_enabled)

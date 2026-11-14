@@ -1,3 +1,4 @@
+import { readSecretEnv } from '@squad/shared-config';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
@@ -5,7 +6,7 @@ import { appRoleFromEnv, provisionAppRole } from './app-role.js';
 import { migrationSessionTimeouts, sessionTimeoutParameters } from './client.js';
 import { withMigrationLock } from './migration-lock.js';
 
-const url = process.env.DATABASE_URL;
+const url = readSecretEnv('DATABASE_URL');
 if (!url) {
   console.error('DATABASE_URL is required');
   process.exit(1);

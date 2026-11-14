@@ -17,8 +17,8 @@ import { v7 as uuidv7 } from 'uuid';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadModerationBanStates } from '../../src/lib/moderation-ban-state.js';
 import { invalidateAllPermissionCaches, invalidatePermissionCache } from '../../src/lib/rbac.js';
+import { REMOTE_LIST_RATE_LIMIT_PREFIX } from '../../src/lib/remote-lists.js';
 import { createSession } from '../../src/lib/sessions.js';
-import { REMOTE_LIST_RATE_LIMIT_PREFIX } from '../../src/routes/remote-lists.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   assertAuditRow,

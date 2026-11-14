@@ -10,7 +10,6 @@ import {
   type EventListItem,
   eventServer,
   eventsBatchAffectsList,
-  formatDateTime,
   kindLabel,
   kindOptionsFromEvents,
   kindTone,
@@ -158,12 +157,6 @@ describe('events helpers', () => {
         makeEvent({ server_slug: null, server_name: null, server_id: 'abcdefgh1234' }),
       ),
     ).toBe('abcdefgh');
-  });
-
-  it('formats and guards timestamps', () => {
-    expect(formatDateTime(null)).toBe('—');
-    expect(formatDateTime('not-a-date')).toBe('—');
-    expect(formatDateTime('2026-07-02T10:00:00.000Z')).not.toBe('—');
   });
 });
 

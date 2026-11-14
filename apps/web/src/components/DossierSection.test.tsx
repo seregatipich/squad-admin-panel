@@ -421,6 +421,14 @@ describe('DossierSection', () => {
       expect(driven).toHaveAttribute('title', 'MRAP_M2');
       const destroyed = screen.getByText('БТР-82А');
       expect(destroyed).toHaveAttribute('title', 'BTR82A');
+      expect(driven.closest('tr')?.querySelector('img')).toHaveAttribute(
+        'src',
+        '/vehicles/map_jeep_turret.webp',
+      );
+      expect(destroyed.closest('tr')?.querySelector('img')).toHaveAttribute(
+        'src',
+        '/vehicles/map_ifv.webp',
+      );
       // formatDamage groups for ru-RU; testing-library normalises the U+00A0.
       expect(screen.getByText('3 400')).toBeInTheDocument();
     },

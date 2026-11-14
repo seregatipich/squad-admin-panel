@@ -1,5 +1,4 @@
-import type { DatabaseClient } from '@squad/db';
-import { matches, mediaFiles, mediaLinks, moderationActions, players } from '@squad/db/schema';
+import { mediaFiles, mediaLinks, moderationActions } from '@squad/db/schema';
 import { isUniqueViolation } from '@squad/shared-config';
 import {
   type MediaLinkEntityType,
@@ -11,15 +10,11 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { forbiddenBody } from '../lib/forbidden.js';
+import { loadActiveMediaFile, serializeMediaFile } from '../lib/media-files.js';
+import { entityExists, PLAYER_MEDIA_LIMIT } from '../lib/media-links.js';
 import { loadTimecodesByMedia } from '../lib/media-timecodes.js';
 import { requestUser } from '../lib/request-user.js';
-import { loadActiveMediaFile, serializeMediaFile } from './media.js';
-
-/**
- * Most evidence items `GET /api/v1/players/:playerId/media` returns, newest
- * link first; bounds the response for a player with a long moderation history.
- */
-export const PLAYER_MEDIA_LIMIT = 500;
 
 const mediaIdParams = z.object({ id: z.guid() });
 const playerIdParams = z.object({ playerId: z.guid() });
@@ -33,42 +28,6 @@ function serializeMediaLink(row: typeof mediaLinks.$inferSelect): MediaLinkRespo
     linked_by_player_id: row.linkedByPlayerId,
     created_at: row.createdAt.toISOString(),
   };
-}
-
-/** Checks whether the polymorphic target of a `media_links` row exists, per `entity_type`. */
-export async function entityExists(
-  db: DatabaseClient,
-  entityType: MediaLinkEntityType,
-  entityId: string,
-): Promise<boolean> {
-  switch (entityType) {
-    case 'player': {
-      const rows = await db
-        .select({ id: players.id })
-        .from(players)
-        .where(eq(players.id, entityId))
-        .limit(1);
-      return rows.length > 0;
-    }
-    case 'moderation_action': {
-      const rows = await db
-        .select({ id: moderationActions.id })
-        .from(moderationActions)
-        .where(eq(moderationActions.id, entityId))
-        .limit(1);
-      return rows.length > 0;
-    }
-    case 'match': {
-      const rows = await db
-        .select({ id: matches.id })
-        .from(matches)
-        .where(eq(matches.id, entityId))
-        .limit(1);
-      return rows.length > 0;
-    }
-    default:
-      return false;
-  }
 }
 
 const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
@@ -159,7 +118,7 @@ const mediaLinksRoutes: FastifyPluginAsync = async (app) => {
 
       const isOwnLink = row.linkedByPlayerId === actorId;
       if (!isOwnLink && !requestUser(req).permissions.canManageMedia) {
-        return reply.code(403).send({ error: 'forbidden', required: 'can_manage_media' });
+        return reply.code(403).send(forbiddenBody(['can_manage_media']));
       }
 
       await app.db.delete(mediaLinks).where(eq(mediaLinks.id, row.id));

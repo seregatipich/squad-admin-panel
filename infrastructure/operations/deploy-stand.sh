@@ -32,11 +32,12 @@
 #   opt-in profile). With a RESTIC_PASSWORD every compose call enables the
 #   `backup` profile, so `up` reconciles the backup service like any other
 #   (#208); its health (the age of the last snapshot) only warns.
-# - The secrets reach the containers as Docker secrets: one file per secret is
-#   written from .env.stand into SECRETS_DIR (mode 0700, outside the synced
-#   tree; files 0640 in the panel group), and the directory and a hash of the
-#   files are recorded in the release file. Compose mounts them under
-#   /run/secrets (infrastructure/docker/compose.stand.yml); a changed secret changes the hash,
+# - The secrets reach the containers as Docker secrets: write-secrets.sh (the
+#   writer an install uses too) writes one file per secret from .env.stand into
+#   SECRETS_DIR (mode 0700, outside the synced tree; files 0640 in the panel
+#   group), and the directory and a hash of the files are recorded in the
+#   release file. Compose mounts them under /run/secrets
+#   (infrastructure/docker/compose.base.yml); a changed secret changes the hash,
 #   which recreates the services that mount it.
 # - The api runs as uid 1000 only on a host whose bridge keeps the rnsquadjs
 #   tree writable for the panel group (API_UID, see api_uid below); otherwise
@@ -225,63 +226,12 @@ env_value() {
   printf '%s' "${value//[\"\']/}"
 }
 
-panel_gid="$(env_value PANEL_GID)"
-[[ "$panel_gid" =~ ^[0-9]+$ ]] ||
-  fatal "PANEL_GID in $APP_DIR/$ENV_FILE must be the numeric gid of the host's panel group (got '${panel_gid}'); infrastructure/operations/install-host-bridge.sh writes it to .env.stand on a stand checkout"
-[[ "$SECRETS_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] ||
-  fatal "SECRETS_DIR must be an absolute path of plain characters (got '${SECRETS_DIR}')"
-
-# Writes one secret file: NAME's content VALUE, mode 0640, group panel. The
-# files are bind-mounted into the containers as they are, so the group (not the
-# owner) is what lets the unprivileged services read them. An unchanged file is
-# left alone, so a running container keeps seeing the inode it mounted.
-write_secret() {
-  local name="$1" value="$2" target staged
-  target="$SECRETS_DIR/$name"
-  if [[ -z "$value" || "$value" == *$'\n'* ]]; then
-    fatal "the value behind the $name secret in $APP_DIR/$ENV_FILE is empty or spans several lines"
-  fi
-  if [[ ! -f "$target" || "$(cat "$target")" != "$value" ]]; then
-    staged="$(mktemp "$SECRETS_DIR/.$name.XXXXXX")"
-    printf '%s' "$value" > "$staged"
-    mv -f "$staged" "$target"
-  fi
-  chgrp "$panel_gid" "$target" ||
-    fatal "cannot give $target to group $panel_gid: the user running the deploy must be in the panel group"
-  chmod 0640 "$target"
-}
-
-# The secrets mounted by infrastructure/docker/compose.stand.yml, built from .env.stand. The
-# URLs embed the passwords verbatim, as compose used to (so they are URL-safe).
-for required in POSTGRES_PASSWORD APP_ENCRYPTION_KEY SESSION_SECRET; do
-  [[ -n "$(env_value "$required")" ]] || fatal "$required in $APP_DIR/$ENV_FILE must be set (see .env.example)"
-done
-mkdir -p "$SECRETS_DIR"
-chmod 0700 "$SECRETS_DIR"
+# The secrets mounted by infrastructure/docker/compose.base.yml, built from .env.stand by the
+# writer an install uses too; it prints the hash of the files. A failed run stops the deploy
+# here, before any Docker call.
+secrets_sha="$("$APP_DIR/infrastructure/operations/write-secrets.sh" "$APP_DIR/$ENV_FILE" "$SECRETS_DIR")"
 db_user="$(env_value PANEL_DB_USER)"
 db_password="$(env_value PANEL_DB_PASSWORD)"
-postgres_password="$(env_value POSTGRES_PASSWORD)"
-redis_password="$(env_value REDIS_PASSWORD)"
-sidecar_password="$(env_value REDIS_SIDECAR_PASSWORD)"
-write_secret database_url "postgres://${db_user}:${db_password}@postgres:5432/admin"
-write_secret database_url_host "postgres://${db_user}:${db_password}@127.0.0.1:5432/admin"
-write_secret database_owner_url "postgres://admin:${postgres_password}@postgres:5432/admin"
-write_secret redis_url "redis://:${redis_password}@redis:6379"
-write_secret redis_url_host "redis://:${redis_password}@127.0.0.1:6379"
-write_secret sidecar_redis_url "redis://rnsquadjs:${sidecar_password}@127.0.0.1:6379"
-write_secret app_encryption_key "$(env_value APP_ENCRYPTION_KEY)"
-write_secret session_secret "$(env_value SESSION_SECRET)"
-write_secret panel_db_password "$db_password"
-write_secret postgres_password "$postgres_password"
-write_secret redis_password "$redis_password"
-write_secret redis_sidecar_password "$sidecar_password"
-secrets_sha="$(
-  cd "$SECRETS_DIR"
-  for name in $(printf '%s\n' * | LC_ALL=C sort); do
-    printf '%s\0' "$name"
-    cat "$name"
-  done | sha256sum | cut -d' ' -f1
-)"
 # Changes when the login or its password does; the migrator provisions the role
 # before the services that use it are recreated.
 db_role_sha="$(printf '%s:%s' "$db_user" "$db_password" | sha256sum | cut -d' ' -f1)"
@@ -486,14 +436,15 @@ for i in "${!IMAGE_KEYS[@]}"; do
   echo "==> ${IMAGE_NAMES[$i]}: ${!key}"
 done
 
-# infrastructure/docker/compose.stand.yml hands the secrets over as NAME_FILE variables, which
-# only the images' entrypoint turns into NAME. A release built before that (a
-# rollback to the previous release, which keeps this compose file) would start
-# without a database URL and crash every service, so refuse it here.
+# infrastructure/docker/compose.stand.yml hands the secrets over as NAME_FILE variables. An
+# image reads them itself (the panel.secret-files label), or, if it is from the release before
+# that, through the load-secrets entrypoint that exported them (a rollback to that release keeps
+# this compose file). Anything older would start without a database URL and crash every service,
+# so refuse it here.
 for key in API_IMAGE WORKERS_IMAGE; do
-  entrypoint="$(docker image inspect --format '{{json .Config.Entrypoint}}' "${!key}" 2>/dev/null || true)"
-  [[ "$entrypoint" == *load-secrets* ]] ||
-    fatal "${!key} does not start through /usr/local/bin/load-secrets, which infrastructure/docker/compose.stand.yml needs to read the stand's Docker secrets; redeploy the older commit with 'gh workflow run deploy.yml --ref dev -f sha=<sha>' (it brings that commit's own compose file) instead of rolling back to it here"
+  secret_support="$(docker image inspect --format '{{index .Config.Labels "panel.secret-files"}} {{json .Config.Entrypoint}}' "${!key}" 2>/dev/null || true)"
+  [[ "$secret_support" == true* || "$secret_support" == *load-secrets* ]] ||
+    fatal "${!key} cannot read the stand's Docker secret files, which infrastructure/docker/compose.stand.yml needs; redeploy the older commit with 'gh workflow run deploy.yml --ref dev -f sha=<sha>' (it brings that commit's own compose file) instead of rolling back to it here"
 done
 
 # The two one-shots also run on every `up` (the api waits for them); running

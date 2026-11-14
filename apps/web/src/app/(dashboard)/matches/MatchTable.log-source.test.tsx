@@ -3,7 +3,12 @@ import type { LogSourceState } from '@squad/shared-types';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LogSourceServer } from '@/components/LogSourceNotice';
-import { defaultFilters, type MatchListItem } from './helpers';
+import {
+  defaultFilters,
+  hasNonServerFilters,
+  type MatchFilters,
+  type MatchListItem,
+} from './helpers';
 import { MatchTable } from './MatchTable';
 
 vi.mock('@/lib/me-context', async (importOriginal) => ({
@@ -55,14 +60,19 @@ function match(overrides: Partial<MatchListItem> = {}): MatchListItem {
   };
 }
 
-function renderTable(items: MatchListItem[], servers: LogSourceServer[]) {
+function renderTable(
+  items: MatchListItem[],
+  servers: LogSourceServer[],
+  filters: Partial<MatchFilters> = {},
+) {
+  const merged = { ...defaultFilters(), ...filters };
   return render(
     <MatchTable
       items={items}
       loading={false}
       failed={false}
-      filters={defaultFilters()}
-      filtersApplied={false}
+      filters={merged}
+      filtersApplied={hasNonServerFilters(merged) || merged.servers.length > 0}
       logSourceServers={servers}
       now={new Date('2026-10-01T00:00:00.000Z')}
       onSort={() => {}}
@@ -106,4 +116,22 @@ describe('MatchTable — log source notice', () => {
 
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  // Regression: a list filtered to one broken external server showed only «Нет совпадений.».
+  it.each(STATES)('keeps the %s notice when only the server filter is set', (state) => {
+    renderTable([], [serverIn(state)], { servers: ['srv-1'] });
+
+    expect(screen.queryByText('Нет совпадений.')).toBeNull();
+    expect(screen.getByText(/Alpha|worker-log-ingest/)).toBeInTheDocument();
+  });
+
+  it.each([{ layer: 'Gorodok' }, { playerId: 'p-1' }, { preset: 'week' as const }])(
+    'shows «Нет совпадений.» when %j is set next to the server filter',
+    (extra) => {
+      renderTable([], [serverIn('error')], { servers: ['srv-1'], ...extra });
+
+      expect(screen.getByText('Нет совпадений.')).toBeInTheDocument();
+      expect(screen.queryByText(/Permission denied/)).toBeNull();
+    },
+  );
 });

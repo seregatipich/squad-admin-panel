@@ -3,9 +3,8 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { afterEach, describe, expect, it } from 'vitest';
-import playerSteamFriendCheckRoutes, {
-  STEAM_FRIEND_CHECK_RATE_LIMIT_PER_MINUTE,
-} from '../src/routes/player-steam-friend-check.js';
+import { STEAM_FRIEND_CHECK_RATE_LIMIT_PER_MINUTE } from '../src/lib/steam-rate-limits.js';
+import playerSteamFriendCheckRoutes from '../src/routes/player-steam-friend-check.js';
 
 /**
  * GET /players/:id/steam-friend-check spends Steam Web API quota on every

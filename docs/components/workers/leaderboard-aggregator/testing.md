@@ -2,7 +2,7 @@
 
 ```bash
 pnpm --filter @squad/workers build     # contract.test.ts spawns dist/leaderboard-aggregator/index.js
-pnpm --filter @squad/workers exec vitest run --project leaderboard-aggregator
+pnpm --filter @squad/workers exec vitest run --project 'leaderboard-aggregator*'
 pnpm --filter @squad/workers exec vitest run test/leaderboard-aggregator/tick.test.ts
 ```
 

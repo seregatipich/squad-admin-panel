@@ -64,7 +64,7 @@ Measured on 2026-10-28 at `origin/dev` `33d6699c6`. What a custom subagent loads
 | typical brief (plan section 5.1 limit) | first message | | | 1,000 | 1,000 |
 | **Total** | | | | **12,837** | **14,528** |
 
-Update 2026-11-08: `~/.claude/CLAUDE.md` was cut to 117 lines and 12,751 characters (its engineering sections moved to the user skill `engineering-standards`) and `.claude/CLAUDE.md` to 142 lines and 17,759 characters (Commands and Architecture condensed to the rules that break silently, with links). Auto-loaded instructions are now 34,258 characters, about 8,600 to 9,800 tokens, against 44,163 above.
+Update 2026-11-14: `~/.claude/CLAUDE.md` is 117 lines and 12,532 characters (its engineering sections moved to the user skill `engineering-standards`) and `.claude/CLAUDE.md` 131 lines and 16,631 characters (Commands and Architecture condensed to the rules that break silently, with links). With `~/CLAUDE.md` at 4,103 characters, auto-loaded instructions are now 33,266 characters, about 8,300 to 9,500 tokens, against 44,163 above.
 
 Not loaded, checked on the host: `AGENTS.md` (Claude Code reads it only when no CLAUDE.md exists in the working directory or above it), `CLAUDE.local.md` (none), `~/.claude/rules/` and `.claude/rules/` (none), a managed policy file (`/etc/claude-code/` absent); the one `@` token in `.claude/CLAUDE.md` sits in a fenced code block, which import parsing skips.
 

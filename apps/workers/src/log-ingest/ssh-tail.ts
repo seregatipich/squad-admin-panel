@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
-import { LOG_SOURCE_ERROR_AFTER_ATTEMPTS } from '@squad/shared-config';
+import {
+  LOG_SOURCE_ERROR_AFTER_ATTEMPTS,
+  LOG_SOURCE_ERROR_REASONS,
+  type LogSourceErrorReason,
+} from '@squad/shared-config';
 import type { Logger } from 'pino';
 import ssh2, { type ClientChannel, type Client as SshClient } from 'ssh2';
 import { createLineSplitter } from './line-splitter.js';
@@ -13,8 +17,12 @@ type SshTailState = 'connecting' | 'connected' | 'error';
 
 interface SshTailStatus {
   state: SshTailState;
-  /** Human-readable reason for `error`/`connecting` after a drop; null when healthy. */
-  error: string | null;
+  /**
+   * Why the session is down, one of {@link LOG_SOURCE_ERROR_REASONS} (never a raw ssh2 message,
+   * which names the host); set only on `error`, that is from the
+   * {@link LOG_SOURCE_ERROR_AFTER_ATTEMPTS}th consecutive failure. Null otherwise.
+   */
+  error: LogSourceErrorReason | null;
   /** SHA-256 fingerprint of the host key the session was (or was being) opened against. */
   hostKeyFingerprint: string | null;
 }
@@ -99,6 +107,31 @@ export interface SshTailParams {
   readyTimeoutMs?: number;
 }
 
+const SOCKET_CODE_REASONS: Record<string, LogSourceErrorReason> = {
+  ECONNREFUSED: LOG_SOURCE_ERROR_REASONS.connectionRefused,
+  EHOSTUNREACH: LOG_SOURCE_ERROR_REASONS.connectionRefused,
+  ENETUNREACH: LOG_SOURCE_ERROR_REASONS.connectionRefused,
+  ECONNRESET: LOG_SOURCE_ERROR_REASONS.connectionClosed,
+  ENOTFOUND: LOG_SOURCE_ERROR_REASONS.hostNotFound,
+  EAI_AGAIN: LOG_SOURCE_ERROR_REASONS.hostNotFound,
+  ETIMEDOUT: LOG_SOURCE_ERROR_REASONS.timeout,
+};
+
+/**
+ * Maps an error from the ssh2 client or its socket to a fixed reason. The message is dropped on
+ * purpose: Node socket errors read "connect ECONNREFUSED 203.0.113.5:22" and "getaddrinfo ENOTFOUND
+ * host", and ssh2 names the host in its DNS errors, while the status key is served to every user
+ * who can see the server list.
+ */
+function connectionErrorReason(
+  err: Error & { level?: string; code?: string },
+): LogSourceErrorReason {
+  if (err.level === 'client-authentication') return LOG_SOURCE_ERROR_REASONS.authFailed;
+  if (err.level === 'client-timeout') return LOG_SOURCE_ERROR_REASONS.timeout;
+  if (err.level === 'client-dns') return LOG_SOURCE_ERROR_REASONS.hostNotFound;
+  return (err.code && SOCKET_CODE_REASONS[err.code]) || LOG_SOURCE_ERROR_REASONS.unknown;
+}
+
 /** `SHA256:<base64>` in OpenSSH's presentation, over the raw host key blob. */
 export function hostKeyFingerprint(key: Buffer): string {
   return `SHA256:${createHash('sha256').update(key).digest('base64').replace(/=+$/, '')}`;
@@ -152,33 +185,37 @@ export function tailSshLog(params: SshTailParams): () => void {
   let lastFingerprint: string | null = null;
   // Why the previous attempt failed; kept across the next attempt so a persistent failure
   // (a rejected key, a wrong path) stays visible instead of flashing back to "connecting".
-  let lastFailure: string | null = null;
+  let lastFailure: LogSourceErrorReason | null = null;
   const gaps = createGapTracker(onGap);
 
-  const report = (state: SshTailState, error: string | null) => {
+  const report = (state: SshTailState, error: LogSourceErrorReason | null) => {
     if (aborted) return;
     onStatus?.({ state, error, hostKeyFingerprint: lastFingerprint });
   };
 
-  const scheduleReconnect = (reason: string) => {
+  // `error` with the reason once the attempts since the last successful attach reach the
+  // threshold; below it a blip is a plain `connecting` without a reason (the api shows
+  // `connecting` with a reason as an error at once), and a persistent failure (#98: the key
+  // stopped being accepted) is an error.
+  const reportRetry = () => {
+    if (attempt >= LOG_SOURCE_ERROR_AFTER_ATTEMPTS) report('error', lastFailure);
+    else report('connecting', null);
+  };
+
+  const scheduleReconnect = (reason: LogSourceErrorReason, detail: string) => {
     if (aborted) return;
     const delay = Math.min(maxBackoff, initialBackoff * 2 ** Math.min(attempt, 10));
     attempt += 1;
     lastFailure = reason;
-    log.warn({ serverId, host, port, delay, reason }, 'ssh tail dropped → reconnect');
-    report(retryState(), reason);
+    log.warn({ serverId, host, port, delay, reason, detail }, 'ssh tail dropped → reconnect');
+    reportRetry();
     retryTimer = setTimeout(connect, delay);
   };
-
-  // `error` once the attempts since the last successful attach reach the threshold, so a blip
-  // stays `connecting` and a persistent failure (#98: the key stopped being accepted) is an error.
-  const retryState = (): SshTailState =>
-    attempt >= LOG_SOURCE_ERROR_AFTER_ATTEMPTS ? 'error' : 'connecting';
 
   function connect(): void {
     if (aborted) return;
     retryTimer = null;
-    report(attempt === 0 ? 'connecting' : retryState(), attempt === 0 ? null : lastFailure);
+    reportRetry();
     const client = new Client();
     conn = client;
     let settled = false;
@@ -191,18 +228,18 @@ export function tailSshLog(params: SshTailParams): () => void {
     );
     let hostKeyRejected: string | null = null;
 
-    const fail = (reason: string) => {
+    const fail = (reason: LogSourceErrorReason, detail: string) => {
       if (settled) return;
       settled = true;
       client.end();
       if (conn === client) conn = null;
-      scheduleReconnect(reason);
+      scheduleReconnect(reason, detail);
     };
 
     client.on('ready', () => {
       client.exec(command, (err: Error | undefined, stream: ClientChannel) => {
         if (err) {
-          fail(`exec failed: ${err.message}`);
+          fail(LOG_SOURCE_ERROR_REASONS.tailExited, `exec failed: ${err.message}`);
           return;
         }
         attempt = 0;
@@ -221,15 +258,18 @@ export function tailSshLog(params: SshTailParams): () => void {
           log.warn({ serverId, stderr: chunk.toString('utf-8').slice(0, 300) }, 'ssh tail stderr');
         });
         stream.on('close', (code: number | null) => {
-          fail(`tail exited (code ${code ?? 'null'})`);
+          fail(LOG_SOURCE_ERROR_REASONS.tailExited, `tail exited (code ${code ?? 'null'})`);
         });
       });
     });
     client.on('error', (err: Error) => {
-      fail(hostKeyRejected ?? err.message);
+      fail(
+        hostKeyRejected ? LOG_SOURCE_ERROR_REASONS.hostKeyChanged : connectionErrorReason(err),
+        hostKeyRejected ?? err.message,
+      );
     });
     client.on('close', () => {
-      fail('connection closed');
+      fail(LOG_SOURCE_ERROR_REASONS.connectionClosed, 'connection closed');
     });
 
     try {
@@ -257,7 +297,7 @@ export function tailSshLog(params: SshTailParams): () => void {
         },
       });
     } catch (err) {
-      fail(`connect threw: ${(err as Error).message}`);
+      fail(LOG_SOURCE_ERROR_REASONS.unknown, `connect threw: ${(err as Error).message}`);
     }
   }
 

@@ -73,8 +73,8 @@ const serverRosterRoutes: FastifyPluginAsync = async (app) => {
         role: roleName && roleColor ? { name: roleName, color: roleColor } : null,
       }));
 
-      // Не отменённые действия модерации по игроку — веб красит строку в жёлтый,
-      // когда нарушений больше трёх.
+      // The player's moderation actions that were not reverted: the web paints the row yellow
+      // when there are more than three violations.
       const playerIds = identities.map((identity) => identity.id);
       const activity = new Map<string, { violations: number }>();
       if (playerIds.length > 0) {
