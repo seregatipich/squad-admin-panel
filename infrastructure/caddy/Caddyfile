@@ -72,6 +72,14 @@
 		}
 	}
 
+	# The code sandbox of Purepath's test server (purepathai-lab/purepath, docs/test-server-deployment.md):
+	# go-judge over gRPC, published by its own Compose project on port 5052 of docker0. TLS ends here;
+	# h2c carries gRPC on.
+	purepath-sandbox.{$APP_DOMAIN} {
+		import duckdns-tls
+		reverse_proxy h2c://host.docker.internal:5052
+	}
+
 	# Langfuse for Purepath's LLM pipelines (purepathai-lab), a Compose project of its own on the
 	# stand host (/home/seregatipich/apps/langfuse), published on port 3100 of docker0.
 	langfuse.{$APP_DOMAIN} {
