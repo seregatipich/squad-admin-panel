@@ -71,6 +71,31 @@
 			flush_interval -1
 		}
 	}
+
+	# The code sandbox of Purepath's test server (purepathai-lab/purepath, docs/test-server-deployment.md):
+	# go-judge over gRPC, published by its own Compose project on port 5052 of docker0. TLS ends here;
+	# h2c carries gRPC on.
+	purepath-sandbox.{$APP_DOMAIN} {
+		import duckdns-tls
+		reverse_proxy h2c://host.docker.internal:5052
+	}
+
+	# Langfuse for Purepath's LLM pipelines (purepathai-lab), a Compose project of its own on the
+	# stand host (/home/seregatipich/apps/langfuse), published on port 3100 of docker0.
+	langfuse.{$APP_DOMAIN} {
+		encode zstd gzip
+		import duckdns-tls
+		reverse_proxy host.docker.internal:3100
+	}
+
+	# ty-svet, the "ty - svet" starry sky (github.com/seregatipich/ty-svet): a Node service on the
+	# stand host (systemd unit ty-svet.service, port 3011 on docker0, ufw allows docker networks only),
+	# proxied like calc and purepath above.
+	ty-svet.{$APP_DOMAIN} {
+		encode zstd gzip
+		import duckdns-tls
+		reverse_proxy host.docker.internal:3011
+	}
 }
 
 # The panel itself, the same on every site that serves it.
