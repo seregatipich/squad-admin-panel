@@ -87,6 +87,15 @@
 		import duckdns-tls
 		reverse_proxy host.docker.internal:3100
 	}
+
+	# ty-svet, the "ty - svet" starry sky (github.com/seregatipich/ty-svet): a Node service on the
+	# stand host (systemd unit ty-svet.service, port 3011 on docker0, ufw allows docker networks only),
+	# proxied like calc and purepath above.
+	ty-svet.{$APP_DOMAIN} {
+		encode zstd gzip
+		import duckdns-tls
+		reverse_proxy host.docker.internal:3011
+	}
 }
 
 # The panel itself, the same on every site that serves it.
