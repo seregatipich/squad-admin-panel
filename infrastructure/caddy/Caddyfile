@@ -71,6 +71,14 @@
 			flush_interval -1
 		}
 	}
+
+	# Langfuse for Purepath's LLM pipelines (purepathai-lab), a Compose project of its own on the
+	# stand host (/home/seregatipich/apps/langfuse), published on port 3100 of docker0.
+	langfuse.{$APP_DOMAIN} {
+		encode zstd gzip
+		import duckdns-tls
+		reverse_proxy host.docker.internal:3100
+	}
 }
 
 # The panel itself, the same on every site that serves it.
