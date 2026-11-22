@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rewriteServerCfg } from '../src/routes/server-install.js';
+import { rewriteServerCfg } from '../src/lib/server-install.js';
 
 /**
  * `rewriteServerCfg` interpolates displayName unescaped into

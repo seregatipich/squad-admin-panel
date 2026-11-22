@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
-import { parseChatLine } from '../../src/log-ingest/parser/chat.js';
+import type { ParsedChat } from '../../src/log-ingest/parser/chat.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -54,10 +54,14 @@ afterAll(async () => {
 
 describeIfDb('handleChat', () => {
   it('resolves the sender player uuid by identity and emits a chat.message frame', async () => {
-    const chat = parseChatLine(
-      `[2026.04.23-11.30.20:485][123]LogSquad: ChatMessage: ${STEAM} [Online IDs: EOS: ${EOS} steam: ${STEAM}] Alpha Player : ChatAll : hello world`,
-    );
-    if (!chat) throw new Error('fixture chat line failed to parse');
+    const chat: ParsedChat = {
+      ts: '2026-04-23T11:30:20.485Z',
+      channel: 'ChatAll',
+      eosId: EOS,
+      steamId64: STEAM,
+      playerName: 'Alpha Player',
+      message: 'hello world',
+    };
 
     const publisher = makePublisher();
     const frame = await handleChat(db, publisher, { serverId: SERVER_ID, chat });
@@ -80,10 +84,14 @@ describeIfDb('handleChat', () => {
   });
 
   it('never attributes a legacy name-only sender by name, even when a player wears it', async () => {
-    const chat = parseChatLine(
-      '[2026.04.23-11.32.00:000][10]LogChat: ChatMessage: PlainName : ChatSquad : move up',
-    );
-    if (!chat) throw new Error('fixture chat line failed to parse');
+    const chat: ParsedChat = {
+      ts: '2026-04-23T11:32:00.000Z',
+      channel: 'ChatSquad',
+      eosId: null,
+      steamId64: null,
+      playerName: 'PlainName',
+      message: 'move up',
+    };
     const onUnidentifiedSender = vi.fn();
 
     const frame = await handleChat(db, makePublisher(), {
@@ -98,10 +106,14 @@ describeIfDb('handleChat', () => {
   });
 
   it('keeps player_id null for an unknown sender but still emits the message', async () => {
-    const chat = parseChatLine(
-      `[2026.04.23-11.33.00:000][10]LogSquad: ChatMessage: [Online IDs: EOS: cccccccccccccccccccccccccccccccc] Ghost : ChatTeam : anyone there`,
-    );
-    if (!chat) throw new Error('fixture chat line failed to parse');
+    const chat: ParsedChat = {
+      ts: '2026-04-23T11:33:00.000Z',
+      channel: 'ChatTeam',
+      eosId: 'c'.repeat(32),
+      steamId64: null,
+      playerName: 'Ghost',
+      message: 'anyone there',
+    };
 
     const publisher = makePublisher();
     const frame = await handleChat(db, publisher, { serverId: SERVER_ID, chat });
@@ -112,10 +124,14 @@ describeIfDb('handleChat', () => {
   });
 
   it('does not throw when no publisher is provided', async () => {
-    const chat = parseChatLine(
-      `[2026.04.23-11.34.00:000][10]LogSquad: ChatMessage: ${STEAM} [Online IDs: EOS: ${EOS} steam: ${STEAM}] Alpha Player : ChatAll : offline mode`,
-    );
-    if (!chat) throw new Error('fixture chat line failed to parse');
+    const chat: ParsedChat = {
+      ts: '2026-04-23T11:34:00.000Z',
+      channel: 'ChatAll',
+      eosId: EOS,
+      steamId64: STEAM,
+      playerName: 'Alpha Player',
+      message: 'offline mode',
+    };
     const frame = await handleChat(db, null, { serverId: SERVER_ID, chat });
     expect(frame.data.player_id).toBe(PLAYER_ID);
   });

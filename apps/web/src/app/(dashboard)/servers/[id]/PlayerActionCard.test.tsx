@@ -357,7 +357,7 @@ describe('PlayerActionCard — разбан', () => {
   it('отказ API показывает русский текст, а не сырой ответ', async () => {
     stubCardApi([
       banRoute(),
-      ['/revert', () => json({ error: 'forbidden', required: 'ban' }, 403)],
+      ['/revert', () => json({ error: 'forbidden', required: ['ban'] }, 403)],
     ]);
     await renderCard();
 

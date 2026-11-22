@@ -27,6 +27,29 @@ const SERVER_ID = uuidv7();
 const KICK_RULE_ID = uuidv7();
 const ALERT_RULE_ID = uuidv7();
 
+/**
+ * Stores the result worker-rcon would write for an `AdminKick` queued on the RCON stream, so the
+ * kick is answered at once instead of after the result timeout. Other XADDs are ignored.
+ */
+async function storeKickResult(
+  set: (key: string, value: string) => Promise<unknown>,
+  xaddArgs: string[],
+  result: Record<string, unknown>,
+): Promise<void> {
+  if (xaddArgs[0] !== `rcon:commands:${SERVER_ID}`) return;
+  const request = JSON.parse(xaddArgs[xaddArgs.indexOf('request') + 1] ?? '{}');
+  await set(
+    `rcon:command-result:${request.request_id}`,
+    JSON.stringify({
+      server_id: SERVER_ID,
+      request_id: request.request_id,
+      completed_at: new Date().toISOString(),
+      duration_ms: 1,
+      ...result,
+    }),
+  );
+}
+
 function makeRedis() {
   const store = new Map<string, string>();
   const redis = {
@@ -48,7 +71,7 @@ function makeRedis() {
     }),
     expire: vi.fn(async () => 1),
     del: vi.fn(async (key: string) => (store.delete(key) ? 1 : 0)),
-    /** worker-rcon results; empty unless a test stores one, so a kick stays pending. */
+    /** worker-rcon results: `xadd` answers every kick, otherwise it would wait out the result timeout. */
     get: vi.fn(async (key: string) => store.get(key) ?? null),
     /** Queues INCR + EXPIRE so both are sent as one transaction, like ioredis MULTI. */
     multi: vi.fn(() => {
@@ -74,7 +97,10 @@ function makeRedis() {
       return chain;
     }),
     publish: vi.fn(async (_channel: string, _frame: string) => 1),
-    xadd: vi.fn(async (..._args: string[]) => 'stream-id'),
+    xadd: vi.fn(async (...args: string[]) => {
+      await storeKickResult(redis.set, args, { ok: true, response: '' });
+      return 'stream-id';
+    }),
     /** Test-only: simulates the 60s cooldown TTL elapsing without touching the escalation counter. */
     __clearCooldowns: () => {
       for (const key of [...store.keys()]) {
@@ -452,19 +478,7 @@ describeIfDb('handleBannedNameEvent', () => {
     /** Answers every AdminKick queued on the RCON stream with `result` (stored like worker-rcon does). */
     function answerKicks(redis: ReturnType<typeof makeRedis>, result: Record<string, unknown>) {
       redis.xadd.mockImplementation(async (...args: string[]) => {
-        if (args[0] === `rcon:commands:${SERVER_ID}`) {
-          const request = JSON.parse(args[args.indexOf('request') + 1] ?? '{}');
-          await redis.set(
-            `rcon:command-result:${request.request_id}`,
-            JSON.stringify({
-              server_id: SERVER_ID,
-              request_id: request.request_id,
-              completed_at: new Date().toISOString(),
-              duration_ms: 1,
-              ...result,
-            }),
-          );
-        }
+        await storeKickResult(redis.set, args, result);
         return 'stream-id';
       });
     }

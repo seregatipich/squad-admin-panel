@@ -1,3 +1,5 @@
+import { readSecretEnv, type SecretEnvName } from '@squad/shared-config';
+
 /**
  * Reads a positive integer setting from the environment.
  *
@@ -53,21 +55,23 @@ export function integerEnv<Fallback extends number | undefined>(
 }
 
 /**
- * Reads a mandatory setting from the environment. A missing or empty value is reported and ends
- * the process with exit code 1, the way a worker without its database or Redis URL cannot start.
+ * Reads a mandatory secret setting from the environment, or from the file `<name>_FILE` names
+ * (see {@link readSecretEnv}). A missing or empty value is reported and ends the process with exit
+ * code 1, the way a worker without its database or Redis URL cannot start.
  *
- * @param name - Environment variable name.
+ * @param name - The secret setting to read.
  * @param log - Where the failure is reported as `fatal`; without it the message goes to stderr,
  *   for workers that have no logger yet.
  * @param env - Environment to read from; defaults to `process.env`.
  * @returns The non-empty value.
+ * @throws Error when the setting and its `_FILE` variable are both set, or the file is unreadable.
  */
 export function requiredEnv(
-  name: string,
+  name: SecretEnvName,
   log?: { fatal: (message: string) => void },
   env: NodeJS.ProcessEnv = process.env,
 ): string {
-  const value = env[name];
+  const value = readSecretEnv(name, env);
   if (value) return value;
   if (log) log.fatal(`${name} is required`);
   else console.error(`fatal: ${name} is required`);

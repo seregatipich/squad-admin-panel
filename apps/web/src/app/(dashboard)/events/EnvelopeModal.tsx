@@ -1,8 +1,9 @@
 'use client';
 import { InlineBanner, Modal, Skeleton } from '@/components/ui';
+import { formatDateTimeRu } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
-import { type EventEnvelope, type EventListItem, formatDateTime, kindLabel } from './helpers';
+import { type EventEnvelope, type EventListItem, kindLabel } from './helpers';
 
 /** Dialog with the raw envelope of the selected event, loaded when it opens. */
 export function EnvelopeModal({
@@ -25,7 +26,11 @@ export function EnvelopeModal({
       open={event !== null}
       onClose={onClose}
       title={event ? kindLabel(event.kind) : 'Событие'}
-      description={event ? `${formatDateTime(event.occurred_at)} · ${event.event_id}` : undefined}
+      description={
+        event
+          ? `${formatDateTimeRu(event.occurred_at, '—', { seconds: true })} · ${event.event_id}`
+          : undefined
+      }
       size="lg"
       closeLabel="Закрыть"
     >

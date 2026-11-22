@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 const ROOT = path.resolve(__dirname, '../../..');
 const SOURCE_DIRS = ['apps/api/src', 'apps/workers/src'];
 const EXPIRY_KEY_IN_SQL = /->>\s*'(expires_at|ban_length)'/;
-const ALLOWED = new Set(['apps/api/src/routes/public-banlist.ts']);
+const ALLOWED = new Set(['apps/api/src/lib/banlist-rows.ts']);
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -34,10 +34,7 @@ describe('ledger ban expiry rule', () => {
   });
 
   it('still finds the prefilter it allows, so the allowlist cannot go stale', () => {
-    const prefilter = readFileSync(
-      path.join(ROOT, 'apps/api/src/routes/public-banlist.ts'),
-      'utf-8',
-    );
+    const prefilter = readFileSync(path.join(ROOT, 'apps/api/src/lib/banlist-rows.ts'), 'utf-8');
     expect(EXPIRY_KEY_IN_SQL.test(prefilter)).toBe(true);
   });
 });

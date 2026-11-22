@@ -4,7 +4,7 @@
 pnpm --filter @squad/steam-api test
 pnpm --filter @squad/workers typecheck
 pnpm --filter @squad/workers build
-pnpm --filter @squad/workers exec vitest run --project steam-refresh
+pnpm --filter @squad/workers exec vitest run --project 'steam-refresh*'
 ```
 
 - `tick.test.ts` uses injected dependencies: no Postgres or Redis.

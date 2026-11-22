@@ -9,7 +9,7 @@ Stream `panel:logs` (`MAXLEN ~ 100000`): every API, worker and bridge log line t
 - UI: `/logs` (filter by source, level, server, text; live polling).
 - `GET /api/v1/logs`: params `src`, `lvl`, `srv`, `q`, `before`, `after`, `limit` (max 2000); returns `{ entries, cursor }`, tail with `after=<cursor>`; needs `host:view`.
 - `GET /api/v1/logs/export`: gzip bundle (recent entries plus the latest audit slice) for support requests. It takes the same `src`, `lvl`, `srv`, `q` filters (narrowing the panel-log sections; `srv` also limits per-server sections; host metrics and the audit slice are always included) and writes a `logs.export` audit row carrying the filter. It needs `host:view`, `host:metrics`, `audit:view` and `server:download_logs` together (an API token needs all four) because the bundle carries the audit slice and game-server stdout tails with player IPs.
-- Raw: `docker compose exec redis redis-cli XLEN panel:logs` / `XREVRANGE panel:logs + - COUNT 20`.
+- Raw: `docker compose exec redis sh -c 'REDISCLI_AUTH=$(cat /run/secrets/redis_password) redis-cli XLEN panel:logs'` / `XREVRANGE panel:logs + - COUNT 20` (Redis authenticates from its password file, so `redis-cli` inside the container needs `REDISCLI_AUTH` set as shown).
 
 ## Host metrics
 

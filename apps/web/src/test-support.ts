@@ -14,11 +14,13 @@ export function apiError(status: number, body: unknown): ApiError {
   return new ApiError('/api/v1/x', status, typeof body === 'string' ? body : JSON.stringify(body));
 }
 
-/** A promise settled from outside, to hold a request in flight while a test asserts. */
+/** A promise settled from outside, to hold a request in flight while a test asserts or to fail it late. */
 export function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => {
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
     resolve = res;
+    reject = rej;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }

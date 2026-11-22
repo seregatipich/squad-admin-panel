@@ -1,14 +1,7 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Suspense } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('next/navigation', () => ({
-  redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ push: vi.fn(), refresh: vi.fn() })),
-  usePathname: vi.fn(() => '/clans/x'),
-  useSearchParams: vi.fn(() => new URLSearchParams()),
-}));
 
 import { deferred } from '@/test-support';
 import ClanDetailPage from './page';
@@ -350,6 +343,99 @@ describe('ClanDetailPage — ошибки загрузки', () => {
     fireEvent.click(within(banner as HTMLElement).getByRole('button', { name: 'Повторить' }));
     expect(await screen.findByText('RetriedMap')).toBeInTheDocument();
     expect(screen.queryByText('Не удалось загрузить историю матчей')).not.toBeInTheDocument();
+  });
+
+  it('не затирает свежую карточку клана ответом более раннего повтора', async () => {
+    let clanCalls = 0;
+    const staleRetry = deferred<Response>();
+    await renderDetail(
+      detailFetch({
+        [`/api/v1/clans/${CLAN.id}?include=none`]: () => {
+          clanCalls += 1;
+          if (clanCalls === 1) return Promise.resolve(new Response(null, { status: 500 }));
+          if (clanCalls === 2) return staleRetry.promise;
+          return json({ ...CLAN, name: 'Свежее имя' });
+        },
+      }),
+    );
+
+    const banner = (await screen.findByText('Не удалось загрузить клан')).closest('[role]');
+    const retry = within(banner as HTMLElement).getByRole('button', { name: 'Повторить' });
+    await act(async () => {
+      fireEvent.click(retry);
+      fireEvent.click(retry);
+    });
+    expect(await screen.findByRole('heading', { name: 'Свежее имя' })).toBeInTheDocument();
+    await act(async () => {
+      staleRetry.resolve(new Response(JSON.stringify({ ...CLAN, name: 'Старое имя' })));
+    });
+
+    expect(screen.getByRole('heading', { name: 'Свежее имя' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Старое имя' })).not.toBeInTheDocument();
+  });
+
+  it('не показывает ошибку более раннего повтора поверх загруженной карточки', async () => {
+    let clanCalls = 0;
+    const staleRetry = deferred<Response>();
+    await renderDetail(
+      detailFetch({
+        [`/api/v1/clans/${CLAN.id}?include=none`]: () => {
+          clanCalls += 1;
+          if (clanCalls === 1) return Promise.resolve(new Response(null, { status: 500 }));
+          if (clanCalls === 2) return staleRetry.promise;
+          return json(CLAN);
+        },
+      }),
+    );
+
+    const banner = (await screen.findByText('Не удалось загрузить клан')).closest('[role]');
+    const retry = within(banner as HTMLElement).getByRole('button', { name: 'Повторить' });
+    await act(async () => {
+      fireEvent.click(retry);
+      fireEvent.click(retry);
+    });
+    expect(await screen.findByRole('heading', { name: 'Альфа' })).toBeInTheDocument();
+    await act(async () => {
+      staleRetry.resolve(new Response(null, { status: 500 }));
+    });
+
+    expect(screen.queryByText('Не удалось загрузить клан')).not.toBeInTheDocument();
+  });
+
+  it('отменяет запрос карточки клана, когда id становится некорректным', async () => {
+    const base = detailFetch();
+    const clanSignals: (AbortSignal | null | undefined)[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === `/api/v1/clans/${CLAN.id}?include=none`) {
+          clanSignals.push(init?.signal);
+          return deferred<Response>().promise;
+        }
+        return base(input);
+      }),
+    );
+    let view!: ReturnType<typeof render>;
+    await act(async () => {
+      view = render(
+        <Suspense fallback={null}>
+          <ClanDetailPage params={Promise.resolve({ id: CLAN.id })} />
+        </Suspense>,
+      );
+    });
+    await waitFor(() => expect(clanSignals).toHaveLength(1));
+    expect(clanSignals[0]?.aborted).toBe(false);
+
+    await act(async () => {
+      view.rerender(
+        <Suspense fallback={null}>
+          <ClanDetailPage params={Promise.resolve({ id: '../../admin' })} />
+        </Suspense>,
+      );
+    });
+
+    expect(await screen.findByText('Некорректный идентификатор клана.')).toBeInTheDocument();
+    expect(clanSignals[0]?.aborted).toBe(true);
   });
 
   it('не оставляет строки прежнего фильтра и курсор, если смена фильтра не загрузилась', async () => {

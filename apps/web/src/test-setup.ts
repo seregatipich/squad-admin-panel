@@ -9,8 +9,17 @@
  * Динамический импорт jest-dom заодно подключает типы матчеров ко всей программе `tsc`,
  * поэтому файл лежит внутри `src/`.
  */
-import { afterEach } from 'vitest';
+import { afterEach, beforeEach, vi } from 'vitest';
 import { invalidateReadCache } from './lib/read-cache';
+import { resetNavigation } from './test-navigation';
+
+/**
+ * Единственная подмена `next/navigation` для всех файлов: управляется через `src/test-navigation.ts`
+ * и сбрасывается перед каждым тестом. Файлу не нужен свой `vi.mock('next/navigation')`, поэтому он
+ * остаётся в общем проекте Vitest (`shared`), а не уходит в изолированный.
+ */
+vi.mock('next/navigation', () => import('./test-navigation'));
+beforeEach(resetNavigation);
 
 /** `cachedApiGet` держит ответы между маунтами: сбрасываем кэш после каждого теста, чтобы стабы `fetch` не протекали. */
 afterEach(() => invalidateReadCache());

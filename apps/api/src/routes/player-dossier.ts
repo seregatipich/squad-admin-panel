@@ -17,15 +17,10 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { combatGuard } from '../lib/combat-guard.js';
 import { toIso } from '../lib/iso-date.js';
+import { DOSSIER_VEHICLE_ROWS_LIMIT } from '../lib/player-dossier.js';
 
 const CACHE_PREFIX = 'dossier:';
 const CACHE_TTL_SECONDS = 60;
-/**
- * Most rows returned for each of `vehicles` and `vehicle_kills` (top by kills
- * / destroyed count); bounds the response and its cached copy in Redis.
- */
-export const DOSSIER_VEHICLE_ROWS_LIMIT = 100;
-
 const playerIdParams = z.object({ playerId: z.guid() });
 
 const dossierQuery = z.object({
@@ -134,17 +129,16 @@ const playerDossierRoutes: FastifyPluginAsync = async (app) => {
         return reply.send(JSON.parse(cached));
       }
 
-      // Сидовые матчи не считаются игровой статистикой: это разогрев на пустом
-      // сервере, где K/D и винрейт значат не то же самое, что в бою.
+      // Seed matches do not count as gameplay statistics: they are a warm-up on an empty server,
+      // where K/D and win rate do not mean the same as in a real fight.
       const skillConditions: (SQL | undefined)[] = [
         eq(matchPlayers.playerId, playerId),
         eq(matches.isSeed, false),
       ];
       if (serverId !== 'all') skillConditions.push(eq(matches.serverId, serverId));
-      // Границы окна уходят в запрос строками, а не объектами Date: postgres.js
-      // отказывается сериализовать Date, пришедший через шаблон `sql`, и весь
-      // маршрут падал с 500 на любом `?from=`/`?to=` — то есть на каждом
-      // выборе периода, кроме «Всё время».
+      // The window bounds go into the query as strings, not Date objects: postgres.js refuses to
+      // serialize a Date that arrives through an `sql` template, and the whole route used to fail
+      // with 500 on any `?from=`/`?to=`, that is on every period choice except "All time".
       if (from)
         skillConditions.push(sql`${matches.startedAt} >= ${from.toISOString()}::timestamptz`);
       if (to) {
@@ -177,9 +171,9 @@ const playerDossierRoutes: FastifyPluginAsync = async (app) => {
           ? isNull(playerStatPeriods.serverId)
           : eq(playerStatPeriods.serverId, serverId),
       ];
-      // `period_start` — это date, и сравнивать его нужно с датой, а не с
-      // моментом времени: приведение к timestamptz увело бы полуночный `from`
-      // в предыдущий месяц на любом отрицательном смещении сервера.
+      // `period_start` is a date and has to be compared with a date, not with a point in time:
+      // casting to timestamptz would move a midnight `from` into the previous month on any
+      // negative server offset.
       if (from) {
         monthConditions.push(
           sql`${playerStatPeriods.periodStart} >= date_trunc('month', ${from.toISOString()}::date)::date`,
@@ -188,10 +182,10 @@ const playerDossierRoutes: FastifyPluginAsync = async (app) => {
       if (to)
         monthConditions.push(sql`${playerStatPeriods.periodStart} <= ${to.toISOString()}::date`);
 
-      // Тренд считается по тем же матчам, что и сводка, а не по
-      // материализованным строкам `player_stat_periods`: те не отделяют
-      // сидовые матчи, и график расходился бы с цифрами над ним. Месяцы без
-      // матчей сюда не попадают сами — группировка их не создаёт.
+      // The trend is computed from the same matches as the summary, not from the materialized
+      // `player_stat_periods` rows: those do not separate seed matches, so the chart would disagree
+      // with the figures above it. Months without matches do not appear on their own, since the
+      // grouping does not create them.
       const trendMonth = sql`to_char(date_trunc('month', ${matches.startedAt}), 'YYYY-MM-DD')`;
       const trendQuery = app.db
         .select({

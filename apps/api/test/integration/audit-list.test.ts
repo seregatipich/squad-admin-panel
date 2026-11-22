@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { players, roles } from '@squad/db/schema';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { AUDIT_EXACT_COUNT_CAP, AUDIT_TOTAL_CACHE_KEY } from '../../src/lib/audit-list.js';
 import { invalidateAllPermissionCaches } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
-import { AUDIT_EXACT_COUNT_CAP, AUDIT_TOTAL_CACHE_KEY } from '../../src/routes/audit.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import { buildIntegrationApp, type IntegrationHarness, loginAsOwner } from './harness.js';
 

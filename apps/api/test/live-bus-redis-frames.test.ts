@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import Redis from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import liveBusPlugin, { type LiveEvent } from '../src/plugins/live-bus.js';
+import { waitFor } from './helpers/wait-for.js';
 import { hostRedisUrl } from './integration/isolated-db.js';
 
 // Frames on the Redis `live-bus` channel must be validated before reaching subscribers: an
@@ -10,14 +11,6 @@ import { hostRedisUrl } from './integration/isolated-db.js';
 let app: FastifyInstance;
 let publisher: Redis;
 const received: LiveEvent[] = [];
-
-async function waitFor(pred: () => boolean, timeoutMs = 2_000): Promise<void> {
-  const start = Date.now();
-  while (!pred()) {
-    if (Date.now() - start > timeoutMs) throw new Error('waitFor timeout');
-    await new Promise((r) => setTimeout(r, 10));
-  }
-}
 
 describe('live-bus Redis frames', () => {
   beforeAll(async () => {

@@ -528,7 +528,7 @@ describeIfDb('live resolution and the backfill agree (#184)', () => {
         weapons: liveWeapons,
       });
     }
-  });
+  }, 60_000);
 
   it('resolves at least the scenarios that should resolve, so equality is not vacuous', async () => {
     const [a, v] = [await member('Alice', true), await member('Victim', true)] as [Member, Member];

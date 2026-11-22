@@ -32,14 +32,14 @@ vi.mock('../../src/lib/rcon-worker-command.js', async (importOriginal) => ({
   sendRconCommandViaWorker: vi.fn(),
 }));
 
-vi.mock('../../src/routes/server-configs.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/routes/server-configs.js')>();
+vi.mock('../../src/lib/server-configs/write.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/lib/server-configs/write.js')>();
   return { ...actual, writeVersion: vi.fn(actual.writeVersion) };
 });
 
 import type { WorkerRconCommandOutcome } from '../../src/lib/rcon-worker-command.js';
 import { sendRconCommandViaWorker } from '../../src/lib/rcon-worker-command.js';
-import { writeVersion } from '../../src/routes/server-configs.js';
+import { writeVersion } from '../../src/lib/server-configs/write.js';
 
 const OWNER_STEAM_ID = 76561198000000991n;
 
@@ -399,7 +399,7 @@ describe('POST /api/v1/players/:playerId/moderation-actions', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect((res.json() as { required: string }).required).toBe('ban');
+    expect((res.json() as { required: string[] }).required).toEqual(['ban']);
     expect(sendRconCommandViaWorker).not.toHaveBeenCalled();
   });
 
@@ -1748,8 +1748,8 @@ describe('POST /api/v1/moderation-actions/:id/revert — EOS-keyed bans and exte
     const gameLine = `N/A Banned:${gameEos}:0 //appended by the game\n`;
     h.bridge.files.set(bansCfgPath(serverId), Buffer.from(targetLine, 'utf-8'));
     const actionId = await seedBan(targetId, serverId, { ban_length: '0', ban_subject: 'eos' });
-    const actual = await vi.importActual<typeof import('../../src/routes/server-configs.js')>(
-      '../../src/routes/server-configs.js',
+    const actual = await vi.importActual<typeof import('../../src/lib/server-configs/write.js')>(
+      '../../src/lib/server-configs/write.js',
     );
     vi.mocked(writeVersion).mockImplementationOnce(async (...args) => {
       h.bridge.files.set(bansCfgPath(serverId), Buffer.from(targetLine + gameLine, 'utf-8'));
@@ -1774,8 +1774,8 @@ describe('POST /api/v1/moderation-actions/:id/revert — EOS-keyed bans and exte
     const gameLine = `N/A Banned:${EOS}:0 //appended by the game after the write\n`;
     h.bridge.files.set(bansCfgPath(serverId), Buffer.from(`${targetLine}\n`, 'utf-8'));
     const actionId = await seedBan(targetId, serverId, { ban_length: '0', ban_subject: 'eos' });
-    const actual = await vi.importActual<typeof import('../../src/routes/server-configs.js')>(
-      '../../src/routes/server-configs.js',
+    const actual = await vi.importActual<typeof import('../../src/lib/server-configs/write.js')>(
+      '../../src/lib/server-configs/write.js',
     );
     vi.mocked(writeVersion).mockImplementationOnce(async (...args) => {
       const written = await actual.writeVersion(...args);
@@ -1814,8 +1814,8 @@ describe('POST /api/v1/moderation-actions/:id/revert — EOS-keyed bans and exte
     const targetLine = `N/A Banned:${targetEos}:0 //perma\n`;
     h.bridge.files.set(bansCfgPath(serverId), Buffer.from(targetLine, 'utf-8'));
     const actionId = await seedBan(targetId, serverId, { ban_length: '0', ban_subject: 'eos' });
-    const actual = await vi.importActual<typeof import('../../src/routes/server-configs.js')>(
-      '../../src/routes/server-configs.js',
+    const actual = await vi.importActual<typeof import('../../src/lib/server-configs/write.js')>(
+      '../../src/lib/server-configs/write.js',
     );
     let appended = 0;
     vi.mocked(writeVersion).mockImplementation(async (...args) => {

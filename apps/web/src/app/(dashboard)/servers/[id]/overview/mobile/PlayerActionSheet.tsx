@@ -105,7 +105,7 @@ export function PlayerActionSheet({
                   squad({
                     kind: 'team-change',
                     serverId: rowProps.serverId,
-                    player: { eosId: player.eos_id, name: player.name, teamId: teamId as number },
+                    player: { eosId: player.eos_id, name: player.name, teamId: teamId },
                   })
                 }
               >
@@ -122,7 +122,7 @@ export function PlayerActionSheet({
                     player: {
                       eosId: player.eos_id,
                       name: player.name,
-                      teamId: teamId as number,
+                      teamId: teamId,
                       squadId,
                     },
                   })

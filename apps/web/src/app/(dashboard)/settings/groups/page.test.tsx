@@ -12,6 +12,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/components/RoleColorDot', () => ({ RoleColorDot: () => null }));
 
+import { deferred } from '@/test-support';
 import GroupsPage from './page';
 
 interface RoleFixture {
@@ -165,6 +166,74 @@ describe('load failures (#696)', () => {
     render(<GroupsPage />);
     expect(await screen.findByText('Не удалось загрузить список ролей: 403')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+  });
+
+  it('keeps the roles of the newest read when an older retry answers last', async () => {
+    const slowRetry = deferred<Response>();
+    let reads = 0;
+    const newest = [makeRole({ id: 'r-new', name: 'Свежая роль', squad_permissions: [] })];
+    const oldest = [makeRole({ id: 'r-old', name: 'Старая роль', squad_permissions: [] })];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/api/v1/me')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ permissions: ALL_PERMS }), { status: 200 }),
+          );
+        }
+        reads += 1;
+        if (reads === 1) return Promise.resolve(new Response(null, { status: 500 }));
+        if (reads === 2) return slowRetry.promise;
+        return Promise.resolve(new Response(JSON.stringify(newest), { status: 200 }));
+      }),
+    );
+    render(<GroupsPage />);
+
+    const retry = await screen.findByRole('button', { name: 'Повторить' });
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    expect(await screen.findByText('Свежая роль')).toBeInTheDocument();
+    slowRetry.resolve(new Response(JSON.stringify(oldest), { status: 200 }));
+    await act(async () => {});
+
+    expect(screen.getByText('Свежая роль')).toBeInTheDocument();
+    expect(screen.queryByText('Старая роль')).not.toBeInTheDocument();
+  });
+
+  it('does not report the failure of an older retry once a newer read succeeded', async () => {
+    const slowRetry = deferred<Response>();
+    let reads = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith('/api/v1/me')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ permissions: ALL_PERMS }), { status: 200 }),
+          );
+        }
+        reads += 1;
+        if (reads === 1) return Promise.resolve(new Response(null, { status: 500 }));
+        if (reads === 2) return slowRetry.promise;
+        return Promise.resolve(
+          new Response(
+            JSON.stringify([makeRole({ id: 'r-new', name: 'Свежая роль', squad_permissions: [] })]),
+            { status: 200 },
+          ),
+        );
+      }),
+    );
+    render(<GroupsPage />);
+
+    const retry = await screen.findByRole('button', { name: 'Повторить' });
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    await screen.findByText('Свежая роль');
+    slowRetry.resolve(new Response(null, { status: 500 }));
+    await act(async () => {});
+
+    expect(screen.queryByText(/Не удалось загрузить список ролей/)).not.toBeInTheDocument();
   });
 
   it('shows an error banner instead of an unhandled rejection on a network failure', async () => {

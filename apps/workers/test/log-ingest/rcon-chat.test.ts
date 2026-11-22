@@ -208,9 +208,9 @@ describeIfDbAndRedis('chat received over RCON reaches the chat handlers (#2)', (
     ]);
   });
 
-  it('handles a line once when the log tail delivered it first', async () => {
+  it('handles a line once when an earlier delivery already claimed it', async () => {
     const chat = entry(`well ${KEYWORD} indeed`);
-    // What the log tail's onChat does before it reacts.
+    // The earlier delivery claims the line before it reacts.
     expect(
       await claimChatLine(redis, SERVER_ID, {
         ts: chat.ts,
@@ -226,7 +226,7 @@ describeIfDbAndRedis('chat received over RCON reaches the chat handlers (#2)', (
     expect(await requests(SERVER_ID)).toHaveLength(0);
   });
 
-  it('lets the log tail see the line as already handled when the feed was first', async () => {
+  it('reports a repeat as already handled after the feed handled the line', async () => {
     const chat = entry(`well ${KEYWORD} indeed`);
     await feed(SERVER_ID, chat);
     await waitFor(async () => (await requests(SERVER_ID)).length === 1);

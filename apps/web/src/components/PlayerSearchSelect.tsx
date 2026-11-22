@@ -1,5 +1,6 @@
 'use client';
 
+import type { PlayerSearchResponse } from '@squad/shared-types';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { Skeleton, TextInput } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
@@ -7,10 +8,6 @@ import { apiFetch } from '@/lib/api';
 export interface PickedPlayer {
   id: string;
   canonical_name: string;
-}
-
-interface PlayersResponse {
-  items: Array<{ id: string; canonical_name: string }>;
 }
 
 /**
@@ -54,7 +51,7 @@ export function PlayerSearchSelect({
     setLoading(true);
     const timer = setTimeout(async () => {
       try {
-        const data = await apiFetch<PlayersResponse>(
+        const data = await apiFetch<PlayerSearchResponse>(
           `/api/v1/players/search?q=${encodeURIComponent(needle)}`,
           { signal: controller.signal },
         );

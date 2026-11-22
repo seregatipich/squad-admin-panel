@@ -127,3 +127,15 @@ export function configSnapshotInstallSnippet(
     `systemctl start squad-config-push@${instance}.service && journalctl -u squad-config-push@${instance}.service -n 5 --no-pager`,
   ].join('\n');
 }
+
+/** Pushes allowed from one IP per minute; a host pushes each server once every 2 minutes. */
+export const CONFIG_SNAPSHOT_PUSHES_PER_MINUTE = 60;
+export const CONFIG_SNAPSHOT_RATE_LIMIT_PREFIX = 'config-snapshots:push-rl:';
+
+/**
+ * Request body cap of the ingest, in bytes. Every allowlisted file of a real
+ * server together stays far below it; `Bans.cfg` is the only file that grows
+ * with use (one line per ban), and 2 MiB of JSON still holds tens of thousands
+ * of ban lines. A larger push is answered 413 and stores nothing.
+ */
+export const CONFIG_SNAPSHOT_BODY_LIMIT_BYTES = 2 * 1024 * 1024;

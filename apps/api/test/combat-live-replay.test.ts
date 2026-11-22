@@ -5,6 +5,7 @@ import WebSocket from 'ws';
 import diagPlugin from '../src/lib/diag.js';
 import liveBusPlugin, { type LiveEvent } from '../src/plugins/live-bus.js';
 import liveRoutes from '../src/routes/live.js';
+import { waitFor } from './helpers/wait-for.js';
 import { wsRoundTrip } from './helpers/ws-round-trip.js';
 
 let app: FastifyInstance;
@@ -85,14 +86,6 @@ async function connect(combatView?: boolean): Promise<{ ws: WebSocket; received:
 async function close(ws: WebSocket): Promise<void> {
   ws.close();
   await new Promise<void>((resolve) => ws.on('close', () => resolve()));
-}
-
-async function waitFor(pred: () => boolean, timeoutMs = 2000): Promise<void> {
-  const start = Date.now();
-  while (!pred()) {
-    if (Date.now() - start > timeoutMs) throw new Error('waitFor timeout');
-    await new Promise((r) => setTimeout(r, 10));
-  }
 }
 
 /** Connects a socket and records the type of every frame it receives. */

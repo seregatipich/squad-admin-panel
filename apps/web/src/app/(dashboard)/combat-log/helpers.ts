@@ -186,16 +186,24 @@ export function buildQueryString(filters: CombatFilters): string {
   return params.toString();
 }
 
-export function hasActiveFilters(filters: CombatFilters): boolean {
+/**
+ * Whether a filter other than the server filter narrows the log. A view limited to servers alone
+ * stays a view of those servers' whole log, so an empty result there still points at their log
+ * source.
+ */
+export function hasNonServerFilters(filters: CombatFilters): boolean {
   return (
     Boolean(filters.attackerQuery) ||
     Boolean(filters.attackerPlayerId) ||
     Boolean(filters.victimQuery) ||
     Boolean(filters.victimPlayerId) ||
     Boolean(filters.weapon) ||
-    filters.serverIds.length > 0 ||
     filters.preset !== 'all'
   );
+}
+
+export function hasActiveFilters(filters: CombatFilters): boolean {
+  return hasNonServerFilters(filters) || filters.serverIds.length > 0;
 }
 
 export interface ApiQueryOptions {

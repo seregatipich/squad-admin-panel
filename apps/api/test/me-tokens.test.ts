@@ -3,9 +3,9 @@ import { playerApiTokens, players, roles } from '@squad/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { REVOKED_TOKENS_LISTED } from '../src/lib/api-tokens.js';
 import { invalidatePermissionCache } from '../src/lib/rbac.js';
 import { createSession } from '../src/lib/sessions.js';
-import { REVOKED_TOKENS_LISTED } from '../src/routes/me-tokens.js';
 import { auditLogMark, expectAuditRowSince } from './helpers/audit-since.js';
 import {
   assertAuditRow,

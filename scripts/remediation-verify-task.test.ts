@@ -122,7 +122,7 @@ function lines(count: number, prefix = 'line'): string {
 
 const NODE_TEST = "import assert from 'node:assert/strict';\nimport { test } from 'node:test';\n";
 
-// The fixture package borrows the Vitest 4 + coverage-v8 install of shared-config.
+// The fixture package borrows the Vitest + coverage-v8 install of shared-config.
 const linkVitest = (root: string) =>
   symlinkSync(
     path.join(TOOL_ROOT, 'packages/shared-config/node_modules'),
@@ -262,6 +262,30 @@ describe('gate 4: fail before, pass after', () => {
     const [verdict] = result.details?.tests as Array<{ reason: string; base: { status: number } }>;
     assert.equal(verdict?.reason, 'passes on base');
     assert.equal(verdict?.base.status, 0);
+  });
+
+  it('accepts a new test that passes on base for a task noted `characterization:`', () => {
+    const root = fixture(base, {
+      'scripts/math.test.ts': `${NODE_TEST}import { add } from './math.ts';\ntest('add', () => assert.equal(add(1, 2), 3));\n`,
+    });
+    const noted = check(failBeforePassAfterGate, root, {
+      notes: ['characterization: pins what the code does today before T12.2 replaces it'],
+    });
+    assert.equal(noted.status, 'pass', JSON.stringify(noted.details));
+    const unrelated = check(failBeforePassAfterGate, root, { notes: ['budget: larger'] });
+    assert.equal(unrelated.status, 'fail');
+  });
+
+  it('still fails a characterization test that fails on head', () => {
+    const root = fixture(base, {
+      'scripts/math.test.ts': `${NODE_TEST}import { add } from './math.ts';\ntest('add', () => assert.equal(add(1, 2), 4));\n`,
+    });
+    const result = check(failBeforePassAfterGate, root, {
+      notes: ['characterization: pins what the code does today'],
+    });
+    assert.equal(result.status, 'fail');
+    const [verdict] = result.details?.tests as Array<{ reason: string }>;
+    assert.equal(verdict?.reason, 'fails on head');
   });
 
   it('passes a regression test that fails on base, keeps both outputs and removes the base tree', () => {

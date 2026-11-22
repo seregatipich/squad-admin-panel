@@ -129,8 +129,10 @@ jobs:
           done
 
   # Stryker on shared-config, only when the push changed it: the slowest check,
-  # so it gets its own job and time budget instead of extending `checks`.
+  # so it gets its own job and time budget instead of extending `checks`. It waits for
+  # `checks` so that only `checks` and `test` hold the two runners at the start.
   mutation:
+    needs: checks
     runs-on: [self-hosted, squad-ci]
     timeout-minutes: 45
     permissions:
@@ -165,11 +167,15 @@ jobs:
         run: pnpm turbo run test:mutation --filter=@squad/shared-config -- --concurrency 4
 
   # The browser specs of apps/web/e2e/mocked against a stub API: no Postgres, Redis or
-  # build, so it runs beside `test`. Chromium is downloaded once into the runner user's
-  # Playwright cache and reused; the shared libraries come with the host. The first
-  # visit to each page compiles it under `next dev`, hence the long per-test timeout in
-  # playwright.mocked.config.ts. docs/development/ci.md.
+  # build. It waits for `checks` so that `test`, the longest job, never queues behind it
+  # for one of the two runners; it then runs on the runner `checks` freed, beside `test`
+  # (and, in turn, beside `mutation` and `test-scripts`).
+  # Chromium is downloaded once into the runner user's Playwright cache and reused; the
+  # shared libraries come with the host. The first visit to each page compiles it under
+  # `next dev`, hence the long per-test timeout in playwright.mocked.config.ts.
+  # docs/development/ci.md.
   web-e2e-mocked:
+    needs: checks
     runs-on: [self-hosted, squad-ci]
     timeout-minutes: 20
     steps:
@@ -182,11 +188,15 @@ jobs:
       - name: Run the mocked browser specs
         run: pnpm --filter @squad/web test:e2e:mocked
 
-  # Every JS test suite with its coverage thresholds, and the operations-script
-  # contracts, against one throwaway Postgres and Redis.
+  # Every JS test suite with its coverage thresholds against one throwaway Postgres
+  # and Redis. The longest job, so it starts at once and carries nothing that can run
+  # beside it: the operations-script contracts are the `test-scripts` job. On the
+  # loaded stand host `pnpm test:cov` alone took 1300 to 2330+ s after a code change
+  # (the 40-minute budget cancelled it in 4 of 8 master runs on 2026-11-08/09), so the
+  # budget is an hour. docs/development/ci.md.
   test:
     runs-on: [self-hosted, squad-ci]
-    timeout-minutes: 40
+    timeout-minutes: 60
     services:
       postgres:
         image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
@@ -262,6 +272,74 @@ jobs:
         run: |
           bash scripts/ci-pressure-snapshot.sh snapshot "${RUNNER_TEMP}/pressure-after" || true
           bash scripts/ci-pressure-snapshot.sh report "${RUNNER_TEMP}/pressure-before" "${RUNNER_TEMP}/pressure-after" || true
+
+  # The operations-script contracts (`pnpm test:scripts`: 280 to 330 s) against their own
+  # throwaway Postgres and Redis. Once part of `test`, where they added their time to the
+  # longest job; as a job of their own they run on the runner `checks` freed, beside `test`,
+  # and `test` stays the pure suite run. They wait for `checks` for the same reason as
+  # `mutation` and `web-e2e-mocked`: `test` must never queue behind a shorter job. They
+  # stay unconditional and uncached (#294). docs/development/ci.md.
+  test-scripts:
+    needs: checks
+    runs-on: [self-hosted, squad-ci]
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_USER: admin
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: admin
+        ports:
+          - 127.0.0.1::5432
+        # Throwaway data: no fsync, on tmpfs.
+        options: >-
+          --cpus 2 --memory 3g
+          --tmpfs /var/lib/postgresql:rw,size=2g
+          --health-cmd "pg_isready -U admin -d admin"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+      redis:
+        image: redis:8-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
+        ports:
+          - 127.0.0.1::6379
+        options: >-
+          --cpus 1 --memory 512m
+          --tmpfs /data:rw,size=256m
+          --health-cmd "redis-cli ping"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      POSTGRES_PASSWORD: test_password
+    steps:
+      - name: Point the suites at the job's Postgres and Redis
+        env:
+          PG_PORT: ${{ job.services.postgres.ports['5432'] }}
+          REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          {
+            echo "DATABASE_URL=postgres://admin:test_password@127.0.0.1:${PG_PORT}/admin"
+            echo "TEST_DATABASE_URL=postgres://admin:test_password@127.0.0.1:${PG_PORT}/admin"
+            echo "REDIS_URL=redis://127.0.0.1:${REDIS_PORT}"
+            echo "TEST_REDIS_URL=redis://127.0.0.1:${REDIS_PORT}/15"
+          } >> "${GITHUB_ENV}"
+          docker exec "${PG_CONTAINER}" psql -U admin -d admin -v ON_ERROR_STOP=1 \
+            -c 'ALTER SYSTEM SET fsync = off' \
+            -c 'ALTER SYSTEM SET synchronous_commit = off' \
+            -c 'ALTER SYSTEM SET full_page_writes = off' \
+            -c 'SELECT pg_reload_conf()'
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+
+      - name: Apply the migrations
+        run: pnpm --filter @squad/db migrate
+      # Several contracts import `@squad/*` through its built `dist` (the weapon icon
+      # report, the bans drift report), which `test` gets from the `^build` of its suites.
+      # The libraries are normally a Turbo cache hit: `checks` built them for `typecheck`.
+      - name: Build the workspace libraries
+        run: pnpm turbo run build --filter='./packages/*'
       - name: Run the operations-script tests
         run: pnpm test:scripts
       - name: Report the weapon icon coverage

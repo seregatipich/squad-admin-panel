@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { deferred } from '@/test-support';
 import DiscordRoleMappingsSection, { roleSyncStatusText } from './DiscordRoleMappingsSection';
 
 const ROLES = [
@@ -336,5 +337,62 @@ describe('DiscordRoleMappingsSection', () => {
     const options = [...select.options].map((o) => o.textContent);
     expect(options).toContain('Moderator');
     expect(options).not.toContain('Owner');
+  });
+});
+describe('DiscordRoleMappingsSection stale reads', () => {
+  function stubReads() {
+    const slowRetry = deferred<Response>();
+    let reads = 0;
+    vi.stubGlobal(
+      'fetch',
+      mockFetch({
+        list: () => {
+          reads += 1;
+          if (reads === 1) return Promise.resolve(new Response(null, { status: 500 }));
+          if (reads === 2) return slowRetry.promise;
+          return Promise.resolve(
+            new Response(JSON.stringify({ items: [MAPPING], status: null }), { status: 200 }),
+          );
+        },
+      }),
+    );
+    return slowRetry;
+  }
+
+  it('keeps the mappings of the newest read when an older retry answers last', async () => {
+    const slowRetry = stubReads();
+    render(<DiscordRoleMappingsSection />);
+
+    const retry = await screen.findByRole('button', { name: 'Повторить' });
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    expect(await screen.findByText('700000000000000001')).toBeInTheDocument();
+    slowRetry.resolve(
+      new Response(
+        JSON.stringify({
+          items: [{ ...MAPPING, id: 'map-old', discord_role_id: '700000000000000009' }],
+          status: null,
+        }),
+        { status: 200 },
+      ),
+    );
+    await act(async () => {});
+
+    expect(screen.getByText('700000000000000001')).toBeInTheDocument();
+    expect(screen.queryByText('700000000000000009')).not.toBeInTheDocument();
+  });
+
+  it('does not report the network failure of an older retry once a newer read succeeded', async () => {
+    const slowRetry = stubReads();
+    render(<DiscordRoleMappingsSection />);
+
+    const retry = await screen.findByRole('button', { name: 'Повторить' });
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    await screen.findByText('700000000000000001');
+    slowRetry.reject(new Error('offline'));
+    await act(async () => {});
+
+    expect(screen.queryByText('Не удалось загрузить маппинги ролей')).not.toBeInTheDocument();
   });
 });

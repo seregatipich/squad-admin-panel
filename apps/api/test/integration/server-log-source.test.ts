@@ -1,10 +1,12 @@
+import { createPrivateKey } from 'node:crypto';
 import { serverLogSources, servers } from '@squad/db/schema';
+import { LOG_SOURCE_ERROR_REASONS } from '@squad/shared-config';
 import { logSourceStatusKey } from '@squad/shared-types';
 import { eq } from 'drizzle-orm';
 import ssh2 from 'ssh2';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { decryptString, deserialize } from '../../src/lib/crypto.js';
-import { generateSshKeyPair } from '../../src/routes/server-log-source.js';
+import type * as SshKeyPairModule from '../../src/lib/ssh-key-pair.js';
 import {
   assertAuditRow,
   buildIntegrationApp,
@@ -14,6 +16,26 @@ import {
 } from './harness.js';
 
 const sshUtils = ssh2.utils;
+
+// A real RSA-3072 key costs seconds of CPU on a loaded host, and the route cases below generate
+// about ten; they get an RSA-1024 key in the same format instead. The real generator keeps its own
+// case under 'generateSshKeyPair'.
+vi.mock('../../src/lib/ssh-key-pair.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof SshKeyPairModule>();
+  const { generateKeyPairSync } = await import('node:crypto');
+  return {
+    ...actual,
+    generateSshKeyPair: async (comment: string) =>
+      actual.sshKeyPairFromPem(
+        generateKeyPairSync('rsa', {
+          modulusLength: 1024,
+          privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
+          publicKeyEncoding: { type: 'pkcs1', format: 'pem' },
+        }).privateKey,
+        comment,
+      ),
+  };
+});
 
 const OWNER_STEAM_ID = 76561198000000778n;
 
@@ -67,8 +89,12 @@ async function createExternal(cookie: string, slug = externalBody.slug): Promise
 
 describe('generateSshKeyPair', () => {
   it('produces a PKCS#1 PEM ssh2 can dial with and a matching authorized_keys line', async () => {
+    const { generateSshKeyPair } = await vi.importActual<typeof SshKeyPairModule>(
+      '../../src/lib/ssh-key-pair.js',
+    );
     const pair = await generateSshKeyPair('squad-admin-panel@stand.example');
     expect(pair.privateKeyPem).toMatch(/^-----BEGIN RSA PRIVATE KEY-----/);
+    expect(createPrivateKey(pair.privateKeyPem).asymmetricKeyDetails?.modulusLength).toBe(3072);
     const [type, blob, comment] = pair.publicKeyLine.split(' ');
     expect(type).toBe('ssh-rsa');
     expect(comment).toBe('squad-admin-panel@stand.example');
@@ -296,6 +322,33 @@ describe('GET / DELETE /api/v1/servers/:id/log-source', () => {
       configured: true,
       ssh_user: 'squad',
       status: { state: 'connected', lines: 1234 },
+    });
+  });
+
+  it('shows a fixed reason instead of a raw error text left in the status key (#175)', async () => {
+    const cookie = await loginAsOwner(h);
+    const id = await createExternal(cookie);
+    await h.app.inject({
+      method: 'PUT',
+      url: `/api/v1/servers/${id}/log-source`,
+      headers: { cookie },
+      payload: sourceBody,
+    });
+    await h.redis.set(
+      logSourceStatusKey(id),
+      JSON.stringify({
+        state: 'error',
+        ts: '2026-09-07T10:00:00.000Z',
+        error: 'connect ECONNREFUSED 203.0.113.5:22',
+      }),
+    );
+    const res = await h.app.inject({
+      method: 'GET',
+      url: `/api/v1/servers/${id}/log-source`,
+      headers: { cookie },
+    });
+    expect(res.json()).toMatchObject({
+      status: { state: 'error', error: LOG_SOURCE_ERROR_REASONS.unknown },
     });
   });
 

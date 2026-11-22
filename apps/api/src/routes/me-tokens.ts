@@ -4,7 +4,7 @@ import { and, count, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { mintApiToken, validateScopesSubset } from '../lib/api-tokens.js';
+import { mintApiToken, REVOKED_TOKENS_LISTED, validateScopesSubset } from '../lib/api-tokens.js';
 import { requestUser } from '../lib/request-user.js';
 
 const NAME_MIN = 1;
@@ -12,13 +12,6 @@ const NAME_MAX = 100;
 /** Longest permission key in the catalogue is 27 characters. */
 const SCOPE_MAX = 64;
 const MAX_ACTIVE_TOKENS_PER_USER = 25;
-/**
- * Revoked tokens are kept for the audit FK, so a create/revoke loop grows the
- * table without bound; the list returns every active token but only the most
- * recently revoked ones.
- */
-export const REVOKED_TOKENS_LISTED = 50;
-
 /** The token list's columns, shared by its active and revoked halves. */
 const tokenListColumns = {
   id: playerApiTokens.id,

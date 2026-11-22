@@ -4,7 +4,7 @@ import { eq, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
-import { parseChatLine } from '../../src/log-ingest/parser/chat.js';
+import type { ParsedChat } from '../../src/log-ingest/parser/chat.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -22,19 +22,23 @@ const ADMIN_STEAM = '76561199222222222';
 
 const pad = (value: number, width = 2) => String(value).padStart(width, '0');
 
-function squadLogTs(when: Date): string {
-  return (
-    `${when.getUTCFullYear()}.${pad(when.getUTCMonth() + 1)}.${pad(when.getUTCDate())}` +
-    `-${pad(when.getUTCHours())}.${pad(when.getUTCMinutes())}.${pad(when.getUTCSeconds())}` +
-    `:${pad(when.getUTCMilliseconds(), 3)}`
-  );
-}
-
 function currentMonthPartition(when: Date): string {
   return `chat_messages_${when.getUTCFullYear()}_${pad(when.getUTCMonth() + 1)}`;
 }
 
 const NOW = new Date();
+
+function chatFrom(overrides: Partial<ParsedChat>): ParsedChat {
+  return {
+    ts: NOW.toISOString(),
+    channel: 'ChatAll',
+    eosId: IDENTIFIED_EOS,
+    steamId64: IDENTIFIED_STEAM,
+    playerName: 'Alpha Player',
+    message: 'hello world',
+    ...overrides,
+  };
+}
 
 function makePublisher() {
   return { publish: vi.fn().mockResolvedValue(1) };
@@ -90,10 +94,7 @@ beforeEach(async () => {
 
 describeIfDb('chat message persistence', () => {
   it('persists a parsed chat line with the resolved player_id, mapped scope and log source', async () => {
-    const chat = parseChatLine(
-      `[${squadLogTs(NOW)}][123]LogSquad: ChatMessage: ${IDENTIFIED_STEAM} [Online IDs: EOS: ${IDENTIFIED_EOS} steam: ${IDENTIFIED_STEAM}] Alpha Player : ChatAll : hello world`,
-    );
-    if (!chat) throw new Error('fixture chat line failed to parse');
+    const chat = chatFrom({});
 
     const frame = await handleChat(db, makePublisher(), { serverId: SERVER_ID, chat });
     expect(frame.data.player_id).toBe(IDENTIFIED_ID);
@@ -121,10 +122,7 @@ describeIfDb('chat message persistence', () => {
     ];
     for (const [channel, expectedScope] of channelScopes) {
       await db.delete(chatMessages).where(eq(chatMessages.serverId, SERVER_ID));
-      const chat = parseChatLine(
-        `[${squadLogTs(NOW)}][10]LogSquad: ChatMessage: ${IDENTIFIED_STEAM} [Online IDs: EOS: ${IDENTIFIED_EOS} steam: ${IDENTIFIED_STEAM}] Alpha Player : ${channel} : scope check`,
-      );
-      if (!chat) throw new Error(`fixture chat line failed to parse for ${channel}`);
+      const chat = chatFrom({ channel: channel as ParsedChat['channel'], message: 'scope check' });
       await handleChat(db, null, { serverId: SERVER_ID, chat });
 
       const rows = await rowsForServer();
@@ -134,10 +132,13 @@ describeIfDb('chat message persistence', () => {
   });
 
   it('links an EOS-only sender by player_id', async () => {
-    const chat = parseChatLine(
-      `[${squadLogTs(NOW)}][10]LogSquad: ChatMessage: [Online IDs: EOS: ${EOS_ONLY_EOS}] EosGhost : ChatTeam : eos only speaking`,
-    );
-    if (!chat) throw new Error('fixture chat line failed to parse');
+    const chat = chatFrom({
+      channel: 'ChatTeam',
+      eosId: EOS_ONLY_EOS,
+      steamId64: null,
+      playerName: 'EosGhost',
+      message: 'eos only speaking',
+    });
     expect(chat.steamId64).toBeNull();
 
     const frame = await handleChat(db, null, { serverId: SERVER_ID, chat });
@@ -151,10 +152,12 @@ describeIfDb('chat message persistence', () => {
   });
 
   it('does not persist an unresolved sender but still emits the live frame', async () => {
-    const chat = parseChatLine(
-      `[${squadLogTs(NOW)}][10]LogSquad: ChatMessage: [Online IDs: EOS: cccccccccccccccccccccccccccccccc] Nobody : ChatAll : who am i`,
-    );
-    if (!chat) throw new Error('fixture chat line failed to parse');
+    const chat = chatFrom({
+      eosId: 'c'.repeat(32),
+      steamId64: null,
+      playerName: 'Nobody',
+      message: 'who am i',
+    });
 
     const publisher = makePublisher();
     const frame = await handleChat(db, publisher, { serverId: SERVER_ID, chat });
@@ -205,10 +208,7 @@ describeIfDb('chat message persistence', () => {
 
 describeIfDb('LogIngestor → chat persistence guard', () => {
   it('keeps the live frame contract intact when the message is not persistable', async () => {
-    const chat = parseChatLine(
-      `[${squadLogTs(NOW)}][10]LogSquad: ChatMessage: ${IDENTIFIED_STEAM} [Online IDs: EOS: ${IDENTIFIED_EOS} steam: ${IDENTIFIED_STEAM}] Alpha Player : ChatAll : still emits`,
-    );
-    if (!chat) throw new Error('fixture chat line failed to parse');
+    const chat = chatFrom({ message: 'still emits' });
 
     const brokenDb = {
       select: db.select.bind(db),

@@ -295,6 +295,17 @@ describe('helpers', () => {
     expect(servers.map((server) => server.id)).toEqual(['a']);
   });
 
+  it('drops a log_source that does not match the shared schema instead of trusting it', () => {
+    const servers = toLogSourceServers([
+      { id: 'a', log_source: { state: 'exploded', last_line_at: null, error: null } },
+      { id: 'b', log_source: { state: 'error', error: 'no last_line_at' } },
+      { id: 'c', log_source: 'error' },
+      { id: 'd', log_source: { state: 'stale', last_line_at: null, error: null } },
+    ]);
+
+    expect(servers.map((server) => server.id)).toEqual(['d']);
+  });
+
   it('narrows to the scope, and an empty scope means every server', () => {
     const servers = [serverIn('disabled'), { ...serverIn('disabled'), id: 'srv-2' }];
 

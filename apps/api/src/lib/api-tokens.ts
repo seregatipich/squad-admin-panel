@@ -73,3 +73,10 @@ export function extractBearerToken(headerValue: string | string[] | undefined): 
   const match = value.match(/^Bearer\s+(\S+)$/i);
   return match ? (match[1] ?? null) : null;
 }
+
+/**
+ * Revoked tokens are kept for the audit FK, so a create/revoke loop grows the
+ * table without bound; the list returns every active token but only the most
+ * recently revoked ones.
+ */
+export const REVOKED_TOKENS_LISTED = 50;

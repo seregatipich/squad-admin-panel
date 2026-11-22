@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
-import { parseChatLine } from '../../src/log-ingest/parser/chat.js';
+import type { ParsedChat } from '../../src/log-ingest/parser/chat.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 
@@ -17,12 +17,15 @@ const STEAM = '76561198012345690';
 const NEW_RULE_ID = uuidv7();
 const PRESEED_RULE_ID = uuidv7();
 
-function chatLine(message: string): ReturnType<typeof parseChatLine> {
-  const parsed = parseChatLine(
-    `[2026.07.05-11.30.20:485][123]LogSquad: ChatMessage: ${STEAM} [Online IDs: EOS: ${EOS} steam: ${STEAM}] Flagger : ChatAll : ${message}`,
-  );
-  if (!parsed) throw new Error('fixture chat line failed to parse');
-  return parsed;
+function chatLine(message: string): ParsedChat {
+  return {
+    ts: '2026-07-05T11:30:20.485Z',
+    channel: 'ChatAll',
+    eosId: EOS,
+    steamId64: STEAM,
+    playerName: 'Flagger',
+    message,
+  };
 }
 
 async function flagStateFor(
@@ -72,7 +75,7 @@ describeIfDb('ChatFlagDetector + handleChat persistence', () => {
   it('flags a message that matches an active rule and records the matched rule id', async () => {
     const detector = new ChatFlagDetector(db, 0);
     const message = 'that noobcannon spam again';
-    await handleChat(db, null, { serverId: SERVER_ID, chat: chatLine(message)! }, detector);
+    await handleChat(db, null, { serverId: SERVER_ID, chat: chatLine(message) }, detector);
 
     const state = await flagStateFor(message);
     expect(state.isFlagged).toBe(true);
@@ -82,7 +85,7 @@ describeIfDb('ChatFlagDetector + handleChat persistence', () => {
   it('leaves a clean message unflagged', async () => {
     const detector = new ChatFlagDetector(db, 0);
     const message = 'good game everyone well played';
-    await handleChat(db, null, { serverId: SERVER_ID, chat: chatLine(message)! }, detector);
+    await handleChat(db, null, { serverId: SERVER_ID, chat: chatLine(message) }, detector);
 
     const state = await flagStateFor(message);
     expect(state.isFlagged).toBe(false);
@@ -92,7 +95,7 @@ describeIfDb('ChatFlagDetector + handleChat persistence', () => {
   it('flags subsequent messages after a new rule is added, without recreating the detector', async () => {
     const detector = new ChatFlagDetector(db, 0);
     const before = 'zzqqword goes here first';
-    await handleChat(db, null, { serverId: SERVER_ID, chat: chatLine(before)! }, detector);
+    await handleChat(db, null, { serverId: SERVER_ID, chat: chatLine(before) }, detector);
     expect((await flagStateFor(before)).isFlagged).toBe(false);
 
     await db.insert(chatFlagRules).values({
@@ -104,7 +107,7 @@ describeIfDb('ChatFlagDetector + handleChat persistence', () => {
     });
 
     const after = 'zzqqword goes here second';
-    await handleChat(db, null, { serverId: SERVER_ID, chat: chatLine(after)! }, detector);
+    await handleChat(db, null, { serverId: SERVER_ID, chat: chatLine(after) }, detector);
     const state = await flagStateFor(after);
     expect(state.isFlagged).toBe(true);
     expect(state.ruleId).toBe(NEW_RULE_ID);

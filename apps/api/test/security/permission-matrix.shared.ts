@@ -101,8 +101,8 @@ function expectLetThrough(
   if (res.statusCode === 403) {
     // `config.squadPermissions` is checked after `permissions`: a 403 naming a Squad
     // permission means the probe already passed the permission gate.
-    const { required } = JSON.parse(res.body) as { required?: unknown };
-    if (typeof required === 'string' && isSquadPermissionKey(required)) return;
+    const { required } = JSON.parse(res.body) as { required?: string[] };
+    if (required?.length === 1 && isSquadPermissionKey(required[0] ?? '')) return;
   }
   if (res.statusCode === 403 && allowHandlerForbidden) {
     expect(JSON.parse(res.body), detail).toEqual({ error: 'forbidden' });

@@ -66,10 +66,6 @@ function formatLogTime(ts: number): string {
   });
 }
 
-interface ServersResponse {
-  items: Array<{ id: string; display_name: string }>;
-}
-
 /**
  * One log entry (plus its expanded context row). Memoized: a poll prepends a
  * few entries to a list of up to 1000, and only the new rows, or the one whose
@@ -402,5 +398,3 @@ export function LogList(props: {
     </div>
   );
 }
-
-export type { ServersResponse };

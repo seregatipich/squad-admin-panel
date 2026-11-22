@@ -12,7 +12,8 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { type EventListItem, formatDateTime, kindLabel, shortServerName } from './helpers';
+import { formatDateTimeRu } from '@/lib/format';
+import { type EventListItem, kindLabel, shortServerName } from './helpers';
 
 /**
  * Тон пилюли типа события: повторяет разбиение `kindTone` из `helpers.ts`, но выдаёт тон
@@ -95,7 +96,7 @@ export function EventList({
                 onClick={() => onSelect(event)}
                 title={`Показать конверт события ${event.event_id.slice(0, 8)}`}
               >
-                {formatDateTime(event.occurred_at)}
+                {formatDateTimeRu(event.occurred_at, '—', { seconds: true })}
               </Button>
             </Td>
             <Td>

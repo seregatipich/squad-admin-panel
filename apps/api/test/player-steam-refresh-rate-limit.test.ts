@@ -3,9 +3,8 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { afterEach, describe, expect, it } from 'vitest';
-import playerSteamRefreshRoutes, {
-  STEAM_REFRESH_RATE_LIMIT_PER_MINUTE,
-} from '../src/routes/player-steam-refresh.js';
+import { STEAM_REFRESH_RATE_LIMIT_PER_MINUTE } from '../src/lib/steam-rate-limits.js';
+import playerSteamRefreshRoutes from '../src/routes/player-steam-refresh.js';
 
 /**
  * POST /players/:id/steam-refresh spends Steam Web API quota

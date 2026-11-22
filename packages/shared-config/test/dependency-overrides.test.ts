@@ -27,7 +27,9 @@ describe('root pnpm-lock.yaml security-patched transitive versions', () => {
       ...new Set([...LOCKFILE.matchAll(/'@babel\/core@([\d.]+)'/g)].map((m) => m[1])),
     ];
     expect(versions).toHaveLength(1);
-    const [, minor = Number.NaN, patch = Number.NaN] = defined(versions[0]).split('.').map(Number);
-    expect(minor > 29 || (minor === 29 && patch >= 6)).toBe(true);
+    const [major = Number.NaN, minor = Number.NaN, patch = Number.NaN] = defined(versions[0])
+      .split('.')
+      .map(Number);
+    expect(major > 7 || (major === 7 && (minor > 29 || (minor === 29 && patch >= 6)))).toBe(true);
   });
 });

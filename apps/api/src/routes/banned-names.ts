@@ -156,7 +156,7 @@ const bannedNamesRoutes: FastifyPluginAsync = async (app) => {
   );
 
   // Lets any surface (player card, live roster, chat) check whether a nickname matches an active
-  // rule, so a «Ник забанен» badge / «Разбанить ник» action can be offered in place without
+  // rule, so a "Nickname banned" badge / "Unban nickname" action can be offered in place without
   // duplicating the enforcement matcher. Loads active rules in the same `created_at, id` order the
   // log-ingest worker's rule cache uses, so the badge never disagrees with what actually gets kicked.
   fast.get(

@@ -1,17 +1,9 @@
 // @vitest-environment happy-dom
 // The period rail's season mode: a picker over named seasons, closed/finalized ones read-only.
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const replace = vi.fn();
-const push = vi.fn();
-let currentParams = new URLSearchParams();
-
-vi.mock('next/navigation', () => ({
-  usePathname: vi.fn(() => '/leaderboards'),
-  useRouter: vi.fn(() => ({ replace, push })),
-  useSearchParams: vi.fn(() => currentParams),
-}));
+import { router, setPathname, setSearchParams } from '@/test-navigation';
 
 import { LeaderboardsBrowser } from './LeaderboardsBrowser';
 
@@ -85,7 +77,7 @@ async function renderWith(
   params: string,
   opts: { seasons?: unknown[]; seasonsStatus?: number; leaderboard?: Record<string, unknown> } = {},
 ): Promise<{ calls: string[] }> {
-  currentParams = new URLSearchParams(params);
+  setSearchParams(params);
   const stub = stubFetch(opts);
   vi.stubGlobal('fetch', stub.fn);
   render(<LeaderboardsBrowser />);
@@ -93,11 +85,13 @@ async function renderWith(
   return { calls: stub.calls };
 }
 
+beforeEach(() => {
+  setPathname('/leaderboards');
+});
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  replace.mockReset();
-  push.mockReset();
 });
 
 describe('LeaderboardsBrowser season selector', () => {
@@ -190,8 +184,8 @@ describe('LeaderboardsBrowser season selector', () => {
       const picker = await screen.findByLabelText('Сезон');
       fireEvent.change(picker, { target: { value: '2025-12-01' } });
 
-      await waitFor(() => expect(replace).toHaveBeenCalled());
-      expect(replace.mock.calls.at(-1)?.[0]).toContain('start=2025-12-01');
+      await waitFor(() => expect(router.replace).toHaveBeenCalled());
+      expect(router.replace.mock.calls.at(-1)?.[0]).toContain('start=2025-12-01');
     },
     TEST_TIMEOUT_MS,
   );
@@ -232,7 +226,7 @@ describe('LeaderboardsBrowser season selector', () => {
   it(
     'ignores a malformed /api/v1/seasons response instead of crashing',
     async () => {
-      currentParams = new URLSearchParams('period=season');
+      setSearchParams('period=season');
       const fn = vi.fn((input: RequestInfo | URL) => {
         const url = String(input);
         if (url.startsWith('/api/v1/seasons')) {
@@ -264,7 +258,7 @@ describe('LeaderboardsBrowser combat metrics banner', () => {
   it(
     'does not show the combat-unavailable banner before the first load resolves',
     async () => {
-      currentParams = new URLSearchParams('');
+      setSearchParams('');
       let resolveLeaderboard: (value: Response) => void = () => {};
       const fn = vi.fn((input: RequestInfo | URL) => {
         const url = String(input);
@@ -287,7 +281,7 @@ describe('LeaderboardsBrowser combat metrics banner', () => {
   it(
     'keeps the combat banner hidden after a failed load, instead of defaulting to unavailable',
     async () => {
-      currentParams = new URLSearchParams('');
+      setSearchParams('');
       const fn = vi.fn((input: RequestInfo | URL) => {
         const url = String(input);
         if (url.startsWith('/api/v1/seasons') || url.startsWith('/api/v1/servers')) {
@@ -313,7 +307,7 @@ describe('LeaderboardsBrowser error handling', () => {
   it(
     'surfaces the API Russian error message instead of a bare HTTP status',
     async () => {
-      currentParams = new URLSearchParams('');
+      setSearchParams('');
       const fn = vi.fn((input: RequestInfo | URL) => {
         const url = String(input);
         if (url.startsWith('/api/v1/seasons') || url.startsWith('/api/v1/servers')) {
@@ -339,7 +333,7 @@ describe('LeaderboardsBrowser error handling', () => {
   it(
     'clears stale rows once a filter change reload fails',
     async () => {
-      currentParams = new URLSearchParams('');
+      setSearchParams('');
       let call = 0;
       const fn = vi.fn((input: RequestInfo | URL) => {
         const url = String(input);
@@ -386,7 +380,7 @@ describe('LeaderboardsBrowser error handling', () => {
 
       // Simulate the URL changing (e.g. a filter edit): a fresh search params
       // object makes `filters` recompute and the load effect refire.
-      currentParams = new URLSearchParams('server=srv-1');
+      setSearchParams('server=srv-1');
       rerender(<LeaderboardsBrowser />);
 
       await waitFor(() => expect(screen.queryByRole('link', { name: 'Игрок1' })).toBeNull());
@@ -400,7 +394,7 @@ describe('LeaderboardsBrowser — LEAD-572 колонка «Возрождени
   it(
     'показывает число возрождений, а не значение метрики сортировки',
     async () => {
-      currentParams = new URLSearchParams(); // default sort: metric=online
+      setSearchParams(''); // default sort: metric=online
       const row = {
         rank: 1,
         player_id: 'p1',
@@ -452,7 +446,7 @@ describe('LeaderboardsBrowser — LEAD-572 колонка «Возрождени
 
 describe('LeaderboardsBrowser — ошибка не выглядит как пустой результат', () => {
   function stubLeaderboardAnswer(status: number, body: unknown) {
-    currentParams = new URLSearchParams('');
+    setSearchParams('');
     vi.stubGlobal(
       'fetch',
       vi.fn((input: RequestInfo | URL) => {
@@ -468,7 +462,7 @@ describe('LeaderboardsBrowser — ошибка не выглядит как пу
   it(
     'translates forbidden and never shows «Нет данных» beside the error banner',
     async () => {
-      stubLeaderboardAnswer(403, { error: 'forbidden', required: 'leaderboard:view' });
+      stubLeaderboardAnswer(403, { error: 'forbidden', required: ['leaderboard:view'] });
       render(<LeaderboardsBrowser />);
 
       expect(
@@ -505,7 +499,7 @@ describe('LeaderboardsBrowser — ошибка не выглядит как пу
 
 describe('LeaderboardsBrowser — источник логов внешнего сервера', () => {
   function stubWithServer(logSource: unknown) {
-    currentParams = new URLSearchParams('');
+    setSearchParams('');
     vi.stubGlobal(
       'fetch',
       vi.fn((input: RequestInfo | URL) => {

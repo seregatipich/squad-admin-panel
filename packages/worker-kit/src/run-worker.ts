@@ -12,6 +12,7 @@ import {
   createProgressGate,
   type LogSource,
   type ProgressGate,
+  readSecretEnv,
   type ShutdownSignalTarget,
   startHeartbeat,
 } from '@squad/shared-config';
@@ -66,7 +67,7 @@ export type PostgresOptions = postgres.Options<Record<string, postgres.PostgresT
 
 export interface PostgresSpec {
   /**
-   * `false` (default): an unset `DATABASE_URL` is fatal, exit code 1.
+   * `false` (default): an unset `DATABASE_URL` (or `DATABASE_URL_FILE`) is fatal, exit code 1.
    * `true`: the worker runs without a pool and `ctx.sql` is `null`.
    */
   optional?: boolean;
@@ -91,7 +92,7 @@ export interface PostgresSpec {
 
 export interface RedisSpec {
   /**
-   * `false` (default): an unset `REDIS_URL` is fatal, exit code 1.
+   * `false` (default): an unset `REDIS_URL` (or `REDIS_URL_FILE`) is fatal, exit code 1.
    * `true`: the worker runs without Redis: no heartbeat, a no-op `ctx.diag`,
    * and `ctx.redis` is `null`.
    */
@@ -326,9 +327,8 @@ export function runWorker<
  *
  * @param spec - The worker definition.
  * @param runtime - Overrides for the process-level collaborators.
- * @throws Whatever `spec.setup`, a diag emit or a startup pass with
- *   `firstRunFailure: 'fatal'` throws, and an `Error` after `runtime.exit` has
- *   been asked to end the process over a missing environment variable.
+ * @throws Whatever `spec.setup`, a diag emit or a startup pass with `firstRunFailure: 'fatal'`
+ *   throws, what {@link readSecretEnv} throws, and an `Error` after `runtime.exit` (missing URL).
  */
 export async function startWorker<
   const P extends PostgresSpec | undefined = undefined,
@@ -351,7 +351,7 @@ export async function startWorker<
   let sql: postgres.Sql | null = null;
   let db: DatabaseClient | null = null;
   if (spec.postgres) {
-    const url = rt.env.DATABASE_URL;
+    const url = readSecretEnv('DATABASE_URL', rt.env);
     const timeouts = spec.postgres.timeouts ?? WORKER_SESSION_TIMEOUTS;
     if (!url) {
       if (!spec.postgres.optional) failMissing('DATABASE_URL');
@@ -369,7 +369,7 @@ export async function startWorker<
   }
 
   let redis: Redis | null = null;
-  const redisUrl = rt.env.REDIS_URL;
+  const redisUrl = readSecretEnv('REDIS_URL', rt.env);
   if (redisUrl) {
     redis = rt.createRedis(
       redisUrl,

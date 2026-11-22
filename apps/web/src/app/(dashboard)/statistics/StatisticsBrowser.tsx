@@ -1,11 +1,12 @@
 'use client';
 
-import type { LogSourceSummary } from '@squad/shared-types';
+import type { ServerListResponse, ServerOption } from '@squad/shared-types';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DownloadLink } from '@/components/DownloadLink';
 import {
+  LogSourceBanner,
   LogSourceEmptyState,
   scopeLogSources,
   toLogSourceServers,
@@ -68,15 +69,6 @@ function ChartSkeleton() {
   return <Skeleton variant="card" label="Загружаем график" />;
 }
 
-interface ServerOption {
-  id: string;
-  display_name: string;
-}
-
-interface ServersResponse {
-  items: Array<{ id: string; display_name: string; log_source?: LogSourceSummary | null }>;
-}
-
 function presetFromSearch(search: { get(name: string): string | null }): RangePreset {
   const days = search.get('days');
   if (days === '7') return 'week';
@@ -126,7 +118,7 @@ export function StatisticsBrowser({
   const router = useRouter();
   const search = useSearchParams();
   const urlServer = search.get('server') ?? '';
-  const serversResource = useApiResource<ServersResponse>('/api/v1/servers');
+  const serversResource = useApiResource<ServerListResponse>('/api/v1/servers');
   const servers = useMemo<ServerOption[]>(
     () =>
       (serversResource.data?.items ?? []).map((item) => ({
@@ -355,6 +347,7 @@ export function StatisticsBrowser({
         )
       ) : (
         <div className="space-y-4">
+          <LogSourceBanner servers={logSourceServers} />
           <CardGrid cols={4}>
             <StatTile
               size="sm"

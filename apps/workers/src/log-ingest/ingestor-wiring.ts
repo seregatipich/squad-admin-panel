@@ -6,7 +6,7 @@ type IngestorParams = ConstructorParameters<typeof LogIngestor>[0];
 /** What the worker reacts to; the parser's own reports are emitted as diagnostics here. */
 export type IngestorReactions = Pick<
   IngestorParams,
-  'serverId' | 'beaconPort' | 'onMatch' | 'onChat' | 'onCombat' | 'onVehicle'
+  'serverId' | 'beaconPort' | 'onMatch' | 'onCombat' | 'onVehicle'
 >;
 
 /**
@@ -78,7 +78,6 @@ export function createPrimableIngestor(
       });
     }),
     onMatch: live(reactions.onMatch),
-    onChat: live(reactions.onChat),
     onCombat: live(reactions.onCombat),
     onVehicle: live(reactions.onVehicle),
     isPriming: () => priming,

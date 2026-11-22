@@ -1,4 +1,5 @@
 'use client';
+import type { PlayerSearchResponse } from '@squad/shared-types';
 import { useId, useState } from 'react';
 import {
   Button,
@@ -11,7 +12,7 @@ import {
 } from '@/components/ui';
 import { describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
-import { SEARCH_MIN_CHARS, type SearchCandidate } from './roster-model';
+import { SEARCH_MIN_CHARS } from './roster-model';
 
 /**
  * Dialog to add a player to the clan: searches players by name, SteamID64 or
@@ -37,7 +38,7 @@ export function AddMemberModal({
 
   // SearchField already debounces onCommit, so the committed `term` is the resource key.
   const trimmed = term.trim();
-  const search = useApiResource<{ items: SearchCandidate[] }>(
+  const search = useApiResource<PlayerSearchResponse>(
     trimmed.length < SEARCH_MIN_CHARS
       ? null
       : `/api/v1/players/search?q=${encodeURIComponent(trimmed)}`,

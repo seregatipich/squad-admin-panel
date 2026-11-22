@@ -24,6 +24,7 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { forbiddenBody } from '../lib/forbidden.js';
 import { idParam } from '../lib/id-param.js';
 import { requestUser } from '../lib/request-user.js';
 
@@ -230,7 +231,7 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
     },
     async (req, reply) => {
       const required = missingActionRights(req, req.body.action_type, req.body.action);
-      if (required.length > 0) return reply.code(403).send({ error: 'forbidden', required });
+      if (required.length > 0) return reply.code(403).send(forbiddenBody(required));
       if (!(await serverExists(req.body.server_id))) {
         return reply.code(404).send({ error: 'server_not_found' });
       }
@@ -308,7 +309,7 @@ const automationRulesRoutes: FastifyPluginAsync = async (app) => {
         current.actionType,
         req.body.action ?? current.action,
       );
-      if (required.length > 0) return reply.code(403).send({ error: 'forbidden', required });
+      if (required.length > 0) return reply.code(403).send(forbiddenBody(required));
       if (req.body.server_id !== undefined && !(await serverExists(req.body.server_id))) {
         return reply.code(404).send({ error: 'server_not_found' });
       }

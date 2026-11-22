@@ -1,4 +1,5 @@
 'use client';
+import type { ServerOption } from '@squad/shared-types';
 import {
   Button,
   ButtonLink,
@@ -30,7 +31,7 @@ import { AnalyticsToolbar, useAnalyticsWindow } from './analytics-window';
  * outcomes and the top maps and layers. The full breakdown, a custom range
  * and export live on `/statistics`.
  */
-export function AnalyticsPanel({ servers }: { servers: { id: string; display_name: string }[] }) {
+export function AnalyticsPanel({ servers }: { servers: ServerOption[] }) {
   const state = useAnalyticsWindow<DashboardAnalytics>('/api/v1/analytics/dashboard', {
     defaultDays: WINDOW_PRESETS[0].days,
     limit: ANALYTICS_OVERVIEW_LIMIT,

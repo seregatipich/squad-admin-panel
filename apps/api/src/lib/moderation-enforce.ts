@@ -54,6 +54,8 @@ export interface EnforceModerationActionInput {
   extraContext?: Record<string, unknown>;
   /** The EVT-1 envelope's `correlation_id`; is `null` when omitted. */
   correlationId?: string | null;
+  /** The request whose audit row records the RCON request id; see `SendRconCommandViaWorkerOptions.linkTo`. */
+  linkTo?: { rconRequestIds?: string[] };
 }
 
 export type EnforceModerationActionResult =
@@ -151,6 +153,7 @@ export async function enforceModerationAction(
 
   const outcome = await sendRconCommandViaWorker(app.redis, {
     source: 'api:moderation',
+    linkTo: input.linkTo,
     serverId: input.serverId,
     command,
     args,

@@ -1,4 +1,5 @@
 import { pathToFileURL } from 'node:url';
+import { readSecretEnv } from '@squad/shared-config';
 import { createOperatorSql } from '../operator-sql.js';
 import { recomputeServerDailyTeamkills } from './daily.js';
 
@@ -38,7 +39,7 @@ export function parseTeamkillBackfillArgs(argv: readonly string[]): TeamkillBack
 }
 
 async function main(): Promise<void> {
-  const url = process.env.DATABASE_URL;
+  const url = readSecretEnv('DATABASE_URL');
   if (!url) {
     console.error('DATABASE_URL is required');
     process.exit(1);

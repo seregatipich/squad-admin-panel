@@ -1,5 +1,5 @@
 import { serverLogSources, servers } from '@squad/db/schema';
-import { LOG_SOURCE_STALE_AFTER_MS } from '@squad/shared-config';
+import { LOG_SOURCE_ERROR_REASONS, LOG_SOURCE_STALE_AFTER_MS } from '@squad/shared-config';
 import { logSourceStatusKey } from '@squad/shared-types';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -149,9 +149,9 @@ describe('log_source on the server list and detail (#175)', () => {
     await setStatus(id, { state: 'connecting', error: null });
     expect((await listLogSource(id)).logSource).toMatchObject({ state: 'connecting' });
 
-    await setStatus(id, { state: 'error', error: 'All configured authentication methods failed' });
+    await setStatus(id, { state: 'error', error: LOG_SOURCE_ERROR_REASONS.authFailed });
     expect(await detailLogSource(id)).toMatchObject({
-      logSource: { state: 'error', error: 'All configured authentication methods failed' },
+      logSource: { state: 'error', error: LOG_SOURCE_ERROR_REASONS.authFailed },
     });
 
     await setStatus(id, { state: 'connected', last_line_at: recent });
@@ -177,6 +177,28 @@ describe('log_source on the server list and detail (#175)', () => {
     await setPlayers(id, 0);
     expect((await listLogSource(id)).logSource).toMatchObject({ state: 'connected' });
     await h.redis.del(`rcon:status:${id}`);
+  });
+
+  it('never exposes the host, user or path from a raw error text in the status key', async () => {
+    const id = await seedServer('external');
+    await addSource(id);
+    const raw = [
+      `connect ECONNREFUSED ${SECRET_HOST}:22`,
+      'squad-secret-user@game-host-secret.example: permission denied',
+      `tail: cannot open '${SECRET_PATH}'`,
+    ];
+    for (const error of raw) {
+      await setStatus(id, { state: 'error', error });
+      for (const { body, logSource } of [await listLogSource(id), await detailLogSource(id)]) {
+        expect(logSource).toMatchObject({
+          state: 'error',
+          error: LOG_SOURCE_ERROR_REASONS.unknown,
+        });
+        for (const secret of [SECRET_HOST, 'squad-secret-user', 'game-host-secret', SECRET_PATH]) {
+          expect(body).not.toContain(secret);
+        }
+      }
+    }
   });
 
   it('never exposes the host, user, path or key of the source', async () => {

@@ -13,9 +13,20 @@
  *
  * Projects do not inherit the root `test` options (no `extends: true`, whose merge
  * would concatenate `include` and `setupFiles`), so each one is spelled out below.
+ *
+ * Each worker is two projects: `<name>` runs the files that mock no module and leave no
+ * process-wide state behind with `isolate: false`, so a Vitest worker imports the shared code
+ * once instead of once per file; `<name>-isolated` runs the rest with a fresh module graph per
+ * file (see `NODE_ISOLATION`). `--project '<name>*'` selects both.
+ *
  * Coverage is global; per-worker thresholds are keyed by the worker's `src` glob.
  */
 import { defineConfig, type TestProjectInlineConfiguration } from 'vitest/config';
+import {
+  listTestFiles,
+  NODE_ISOLATION,
+  partitionByIsolation,
+} from '../../.config/vitest.shared.js';
 
 // Every worker slot holds its own database clone, Redis database and connection
 // pools, so the slot count is what a run costs the shared servers; CI lowers it
@@ -28,28 +39,48 @@ const REDIS_PER_WORKER = 'test/_shared/redis-per-worker.ts';
 const GLOBAL_SETUP = 'test/_shared/global-setup.ts';
 const CLONE_PER_WORKER = '../../packages/db/test/helpers/clone-per-worker.ts';
 const DATABASE_ISOLATION_TEST = 'test/_shared/database-isolation.regression.test.ts';
-const TEST_FILES = '**/*.{test,spec}.?(c|m)[jt]s?(x)';
 
 type ProjectTestOptions = NonNullable<TestProjectInlineConfiguration['test']>;
 
+const ALL_TEST_FILES = listTestFiles(__dirname, ['dist/']);
+
 /**
- * A project running `test/<name>/` with the options every worker suite shares.
+ * The projects running `test/<name>/` with the options every worker suite shares: one for the
+ * files that may share a Vitest worker, one for the files that may not.
  *
  * @param name - The worker's directory under `src/` and `test/`.
  * @param options - Options added to (or replacing) the shared ones.
- * @returns The inline project configuration.
+ * @param extraFiles - Package-relative files run in addition to `test/<name>/`.
+ * @returns The inline project configurations; a set without files is left out. A worker whose
+ *   options say `isolate: true` stays one project, so its files are never split across two.
  */
-function workerProject(name: string, options: ProjectTestOptions): TestProjectInlineConfiguration {
-  return {
+function workerProject(
+  name: string,
+  options: ProjectTestOptions,
+  extraFiles: readonly string[] = [],
+): TestProjectInlineConfiguration[] {
+  const files = [
+    ...ALL_TEST_FILES.filter((file) => file.startsWith(`test/${name}/`)),
+    ...extraFiles,
+  ];
+  const { shared, isolated } =
+    options.isolate === true
+      ? { shared: files, isolated: [] }
+      : partitionByIsolation(__dirname, files, NODE_ISOLATION);
+  const project = (suffix: string, include: string[], isolate: boolean) => ({
     test: {
-      name,
-      include: [`test/${name}/${TEST_FILES}`],
+      name: `${name}${suffix}`,
+      include,
       exclude: ['**/node_modules/**', '**/dist/**'],
       clearMocks: false,
       testTimeout: 40_000,
+      isolate,
       ...options,
     },
-  };
+  });
+  return [project('', shared, false), project('-isolated', isolated, true)].filter(
+    (candidate) => candidate.test.include.length > 0,
+  );
 }
 
 /** A worker whose suite needs only the repo `.env` defaults. */
@@ -59,16 +90,19 @@ function plainWorker(name: string, options: ProjectTestOptions = {}) {
 
 /** A worker whose files run on per-slot clones of a migrated template database. */
 function cloneDbWorker(name: string, options: ProjectTestOptions = {}) {
-  return workerProject(name, {
-    include: [`test/${name}/${TEST_FILES}`, DATABASE_ISOLATION_TEST],
-    pool: 'forks',
-    maxWorkers,
-    globalSetup: [GLOBAL_SETUP],
-    hookTimeout: 120_000,
-    setupFiles: [LOAD_ENV, CLONE_PER_WORKER, REDIS_PER_WORKER],
-    sequence: { concurrent: false },
-    ...options,
-  });
+  return workerProject(
+    name,
+    {
+      pool: 'forks',
+      maxWorkers,
+      globalSetup: [GLOBAL_SETUP],
+      hookTimeout: 120_000,
+      setupFiles: [LOAD_ENV, CLONE_PER_WORKER, REDIS_PER_WORKER],
+      sequence: { concurrent: false },
+      ...options,
+    },
+    [DATABASE_ISOLATION_TEST],
+  );
 }
 
 /** Coverage options of the workers that enforce thresholds, per `src/<worker>/**` glob. */
@@ -92,34 +126,37 @@ export default defineConfig({
     projects: [
       // Package-wide checks such as test/worker-boundaries.test.ts.
       { test: { name: 'layout', include: ['test/*.test.ts'] } },
-      plainWorker('audit-archiver'),
-      cloneDbWorker('automation'),
+      ...plainWorker('audit-archiver'),
+      ...cloneDbWorker('automation'),
       // Each worker slot gets its own Redis database: `contract.test.ts` and
       // `shutdown.regression.test.ts` both spawn the worker, which shares one
       // heartbeat key and one manual-queue stream across processes.
-      workerProject('ban-sync', {
+      ...workerProject('ban-sync', {
         pool: 'forks',
         maxWorkers,
         setupFiles: [LOAD_ENV, REDIS_PER_WORKER],
       }),
       // The integration files share one database: a tick enqueues a sync for
       // every active server, which races another file deleting its server.
-      plainWorker('clan-priority-expirer', { fileParallelism: false }),
-      plainWorker('config-sync'),
-      plainWorker('diag-flush'),
-      plainWorker('discord'),
+      ...plainWorker('clan-priority-expirer', { fileParallelism: false, isolate: true }),
+      ...plainWorker('config-sync'),
+      ...plainWorker('diag-flush'),
+      ...plainWorker('discord'),
       // `contract.test.ts` boots the real worker, whose startup partition tick
       // recreates the partitions `partition.test.ts` drops and asserts on; on
       // per-slot clones the two only meet one after another in the same slot.
-      cloneDbWorker('event-partition'),
-      plainWorker('leaderboard-aggregator'),
-      cloneDbWorker('log-ingest', { testTimeout: 10_000 }),
-      plainWorker('metrics-sampler', { testTimeout: 10_000 }),
-      plainWorker('presence-daily'),
-      cloneDbWorker('rcon', { testTimeout: 10_000 }),
-      cloneDbWorker('role-expirer'),
-      plainWorker('scheduler'),
-      plainWorker('steam-refresh'),
+      ...cloneDbWorker('event-partition'),
+      ...plainWorker('leaderboard-aggregator'),
+      ...cloneDbWorker('log-ingest', { testTimeout: 10_000 }),
+      ...plainWorker('metrics-sampler', { testTimeout: 10_000 }),
+      ...plainWorker('presence-daily'),
+      ...cloneDbWorker('rcon', { testTimeout: 10_000 }),
+      ...cloneDbWorker('role-expirer'),
+      // `contract.test.ts` boots the real scheduler, whose startup tick dispatches
+      // every due task in its database; on per-slot clones it never sees another
+      // running file's tasks.
+      ...cloneDbWorker('scheduler'),
+      ...plainWorker('steam-refresh'),
     ],
   },
 });

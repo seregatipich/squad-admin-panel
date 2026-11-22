@@ -2,13 +2,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/navigation', () => ({
-  redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ push: vi.fn(), refresh: vi.fn() })),
-  usePathname: vi.fn(() => '/settings/remote-lists'),
-  useSearchParams: vi.fn(() => new URLSearchParams()),
-}));
-
 import RemoteListsPage from './page';
 
 const ME = {

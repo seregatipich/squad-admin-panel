@@ -163,7 +163,7 @@ Destroys all data.
 docker compose stop api web caddy worker-rcon worker-log-ingest \
                     worker-event-partition worker-audit-archiver worker-metrics-sampler
 docker compose exec -T postgres psql -U admin postgres -c 'DROP DATABASE IF EXISTS admin; CREATE DATABASE admin;'
-docker compose exec -T redis redis-cli FLUSHALL
+docker compose exec -T redis sh -c 'REDISCLI_AUTH=$(cat /run/secrets/redis_password) redis-cli FLUSHALL'
 docker compose run --rm migrator
 docker compose up -d
 ```

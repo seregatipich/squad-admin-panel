@@ -22,11 +22,10 @@ import {
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { describeIfDb } from '../../../../packages/db/test/helpers/describe-if.js';
+import { DOSSIER_VEHICLE_ROWS_LIMIT } from '../../src/lib/player-dossier.js';
 import { invalidatePermissionCache } from '../../src/lib/rbac.js';
 import { createSession } from '../../src/lib/sessions.js';
-import playerDossierRoutes, {
-  DOSSIER_VEHICLE_ROWS_LIMIT,
-} from '../../src/routes/player-dossier.js';
+import playerDossierRoutes from '../../src/routes/player-dossier.js';
 import { testSteamId } from '../helpers/snapshot-restore.js';
 import {
   buildIntegrationApp,

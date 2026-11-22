@@ -1,5 +1,6 @@
 'use client';
 
+import type { ServerListResponse, ServerOption } from '@squad/shared-types';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -34,7 +35,7 @@ import { ApiError, apiFetch, apiResult } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 import { useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
-import type { ClanSortField, ServerOption, SortOrder } from './helpers';
+import type { ClanSortField, SortOrder } from './helpers';
 import { clanErrorReason, priorityBadge } from './helpers';
 import { PRIORITY_TONE } from './priority-tone';
 
@@ -67,7 +68,7 @@ export default function ClansPage() {
   const router = useRouter();
   const [data, setData] = useState<ClansResponse | null>(null);
   // Server names are a display nicety only, and a failed /me read leaves the create button hidden.
-  const serversResource = useApiResource<{ items: ServerOption[] }>('/api/v1/servers');
+  const serversResource = useApiResource<ServerListResponse>('/api/v1/servers');
   const servers = serversResource.data?.items ?? NO_SERVERS;
   const canManageClans = useMe().me?.can_manage_clans ?? false;
   const [err, setErr] = useState<string | null>(null);
