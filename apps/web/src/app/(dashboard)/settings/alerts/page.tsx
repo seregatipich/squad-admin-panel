@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { RuleRowControls } from '@/components/RuleRowControls';
-import { EntitySheet } from '@/components/templates';
+import { EntitySheet, ResponsiveList } from '@/components/templates';
 import {
   AlertDialog,
   Badge,
@@ -398,61 +398,99 @@ export default function AlertsPage() {
                 description="Здесь появятся события, поднятые правилами, — вместе с тем, ушло ли по ним оповещение."
               />
             ) : (
-              <Table ariaLabel="История срабатываний правил">
-                <TableHead>
-                  <tr>
-                    <Th>Время</Th>
-                    <Th>Правило</Th>
-                    <Th>Важность</Th>
-                    <Th>Доставлено</Th>
-                    <Th>Данные</Th>
-                  </tr>
-                </TableHead>
-                <TableBody>
-                  {events.map((event) => {
-                    const severity = severityBadge(event.severity);
-                    return (
-                      <TableRow key={event.id}>
-                        <Td className="whitespace-nowrap text-xs text-ink-2">
-                          {formatDateOrDash(event.triggered_at)}
-                        </Td>
-                        <Td>
+              // На телефоне — карточки (Recheck П5): таблица в пять колонок не помещалась.
+              <ResponsiveList
+                label="История срабатываний правил"
+                framed={false}
+                items={events}
+                getKey={(event) => event.id}
+                renderCard={(event) => {
+                  const severity = severityBadge(event.severity);
+                  return (
+                    <div className="space-y-1 px-3 py-2.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="truncate text-[13px] font-medium text-ink">
                           {event.rule_name ?? '—'}
-                          {event.rule_type ? (
-                            <span className="ml-1 text-xs text-ink-3">
-                              ({typeLabel(event.rule_type)})
-                            </span>
-                          ) : null}
-                        </Td>
-                        <Td>
-                          <Badge tone={severity.tone} size="sm">
-                            {severity.label}
-                          </Badge>
-                        </Td>
-                        <Td>
-                          <Badge tone={event.delivered ? 'good' : 'neutral'} size="sm">
-                            {event.delivered ? 'да' : 'нет'}
-                          </Badge>
-                        </Td>
-                        <Td>
-                          <span className="text-xs text-ink-2">
-                            {describeAlertPayload(event.payload)}
-                          </span>
-                          {/* Исходные данные — по запросу, а не вместо описания (§2.G). */}
-                          <details className="mt-0.5 text-2xs text-ink-4">
-                            <summary className="cursor-pointer select-none pointer-coarse:min-h-10 pointer-coarse:py-3">
-                              JSON
-                            </summary>
-                            <code className="break-all font-mono text-ink-3">
-                              {JSON.stringify(event.payload)}
-                            </code>
-                          </details>
-                        </Td>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+                        </span>
+                        <Badge tone={severity.tone} size="sm">
+                          {severity.label}
+                        </Badge>
+                      </div>
+                      <div className="flex flex-wrap gap-x-3 font-mono text-[11px] text-ink-3">
+                        <span>{formatDateOrDash(event.triggered_at)}</span>
+                        {event.rule_type ? <span>{typeLabel(event.rule_type)}</span> : null}
+                        <span>доставлено: {event.delivered ? 'да' : 'нет'}</span>
+                      </div>
+                      <p className="text-xs text-ink-2">{describeAlertPayload(event.payload)}</p>
+                      <details className="text-2xs text-ink-4">
+                        <summary className="cursor-pointer select-none pointer-coarse:min-h-10 pointer-coarse:py-3">
+                          JSON
+                        </summary>
+                        <code className="break-all font-mono text-ink-3">
+                          {JSON.stringify(event.payload)}
+                        </code>
+                      </details>
+                    </div>
+                  );
+                }}
+                table={
+                  <Table ariaLabel="История срабатываний правил">
+                    <TableHead>
+                      <tr>
+                        <Th>Время</Th>
+                        <Th>Правило</Th>
+                        <Th>Важность</Th>
+                        <Th>Доставлено</Th>
+                        <Th>Данные</Th>
+                      </tr>
+                    </TableHead>
+                    <TableBody>
+                      {events.map((event) => {
+                        const severity = severityBadge(event.severity);
+                        return (
+                          <TableRow key={event.id}>
+                            <Td className="whitespace-nowrap text-xs text-ink-2">
+                              {formatDateOrDash(event.triggered_at)}
+                            </Td>
+                            <Td>
+                              {event.rule_name ?? '—'}
+                              {event.rule_type ? (
+                                <span className="ml-1 text-xs text-ink-3">
+                                  ({typeLabel(event.rule_type)})
+                                </span>
+                              ) : null}
+                            </Td>
+                            <Td>
+                              <Badge tone={severity.tone} size="sm">
+                                {severity.label}
+                              </Badge>
+                            </Td>
+                            <Td>
+                              <Badge tone={event.delivered ? 'good' : 'neutral'} size="sm">
+                                {event.delivered ? 'да' : 'нет'}
+                              </Badge>
+                            </Td>
+                            <Td>
+                              <span className="text-xs text-ink-2">
+                                {describeAlertPayload(event.payload)}
+                              </span>
+                              {/* Исходные данные — по запросу, а не вместо описания (§2.G). */}
+                              <details className="mt-0.5 text-2xs text-ink-4">
+                                <summary className="cursor-pointer select-none pointer-coarse:min-h-10 pointer-coarse:py-3">
+                                  JSON
+                                </summary>
+                                <code className="break-all font-mono text-ink-3">
+                                  {JSON.stringify(event.payload)}
+                                </code>
+                              </details>
+                            </Td>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                }
+              />
             )}
           </Card>
         </>
