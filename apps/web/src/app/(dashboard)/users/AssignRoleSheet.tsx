@@ -231,7 +231,7 @@ export function AssignRoleSheet({
                 setPicked(null);
                 setQ('');
               }}
-              className="ml-auto grid size-6 shrink-0 place-items-center rounded-ctl text-ink-3 hover:bg-raised hover:text-ink"
+              className="ml-auto grid size-6 shrink-0 place-items-center rounded-ctl text-ink-3 hover:bg-raised hover:text-ink pointer-coarse:-my-2 pointer-coarse:size-10"
             >
               <CloseIcon aria-hidden className="size-3.5" />
             </button>
@@ -319,6 +319,7 @@ export function AssignRoleSheet({
         </p>
         <SegmentedControl
           ariaLabel="Срок действия"
+          fill
           items={DURATIONS}
           value={duration}
           onChange={(value) => setDuration(value as QuickDuration)}
