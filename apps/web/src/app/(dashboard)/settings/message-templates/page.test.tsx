@@ -64,7 +64,7 @@ describe('MessageTemplatesPage', () => {
   });
 
   it(
-    'lists the stored templates in a table',
+    'lists the stored templates grouped by category',
     async () => {
       mockFetch();
       render(<MessageTemplatesPage />);
@@ -72,7 +72,7 @@ describe('MessageTemplatesPage', () => {
       expect(
         await screen.findByRole('heading', { level: 1, name: 'Шаблоны сообщений' }),
       ).toBeVisible();
-      const table = await screen.findByRole('table', { name: 'Шаблоны сообщений' });
+      const table = await screen.findByRole('navigation', { name: 'Шаблоны сообщений' });
       expect(within(table).getByText('Освободить технику')).toBeInTheDocument();
       expect(within(table).getByText('включён')).toBeInTheDocument();
     },
@@ -96,7 +96,7 @@ describe('MessageTemplatesPage', () => {
       mockFetch({ permissions: [] });
       render(<MessageTemplatesPage />);
 
-      await screen.findByRole('table', { name: 'Шаблоны сообщений' });
+      await screen.findByRole('navigation', { name: 'Шаблоны сообщений' });
       expect(screen.queryByRole('button', { name: 'Изменить' })).not.toBeInTheDocument();
       expect(screen.queryByLabelText('Название')).not.toBeInTheDocument();
     },
@@ -171,14 +171,16 @@ describe('MessageTemplatesPage', () => {
       mockFetch();
       render(<MessageTemplatesPage />);
       await openCreateForm();
-      const body = await screen.findByLabelText(/^Текст/);
-      expect(screen.queryByText(/шаблон подойдёт и для объявления всем/)).not.toBeInTheDocument();
+      // Подсказка в окне редактора; у выбранного шаблона справа своя такая же строка.
+      const editor = within(screen.getByRole('dialog', { name: 'Новый шаблон' }));
+      const body = editor.getByLabelText(/^Текст/);
+      expect(editor.queryByText(/шаблон подойдёт и для объявления всем/)).not.toBeInTheDocument();
 
       fireEvent.change(body, { target: { value: '{player}, правила сервера {server}' } });
-      expect(screen.getByText(/в объявлении всем он не предлагается/)).toBeInTheDocument();
+      expect(editor.getByText(/в объявлении всем он не предлагается/)).toBeInTheDocument();
 
       fireEvent.change(body, { target: { value: 'Добро пожаловать на {server}' } });
-      expect(screen.getByText(/шаблон подойдёт и для объявления всем/)).toBeInTheDocument();
+      expect(editor.getByText(/шаблон подойдёт и для объявления всем/)).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );

@@ -17,14 +17,8 @@ import {
   Select,
   Skeleton,
   Switch,
-  Table,
-  TableBody,
-  TableHead,
-  TableRow,
-  Td,
   Textarea,
   TextInput,
-  Th,
   TrashIcon,
 } from '@/components/ui';
 import { apiFetch, apiSend } from '@/lib/api';
@@ -89,6 +83,7 @@ export default function MessageTemplatesPage() {
   const [composed, setComposed] = useState('');
   const [pendingDelete, setPendingDelete] = useState<MessageTemplate | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const formId = useId();
 
   const canEdit = hasPermission(me, 'message_template:manage');
@@ -219,6 +214,8 @@ export default function MessageTemplatesPage() {
     }
   }
 
+  /** Выбранный в списке шаблон; по умолчанию — первый, пока выбор не сделан или шаблон удалён. */
+  const selected = templates.find((template) => template.id === selectedId) ?? templates[0] ?? null;
   const bodyPreview = substituteTokens(draft.body, sampleContext);
   const bodyAudience = describeTemplateAudience(draft.body);
 
@@ -252,122 +249,166 @@ export default function MessageTemplatesPage() {
         </Card>
       ) : (
         <>
-          <Card padding="none" as="section">
-            <CardHeader
-              title="Шаблоны"
-              count={templates.length > 0 ? templates.length : undefined}
-            />
-            {templates.length === 0 ? (
-              <EmptyState
-                title="Шаблонов пока нет"
-                description={
-                  canEdit
-                    ? 'Создайте первый шаблон кнопкой «Новый шаблон» — он сразу появится в композере.'
-                    : 'Шаблоны создаёт администратор с правом изменения ролей.'
-                }
+          {/* Split-view (§2.G): слева список по категориям, справа выбранный шаблон с превью и композер. */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
+            <Card padding="none" as="section">
+              <CardHeader
+                title="Шаблоны"
+                count={templates.length > 0 ? templates.length : undefined}
               />
-            ) : (
-              <Table ariaLabel="Шаблоны сообщений">
-                <TableHead>
-                  <tr>
-                    <Th>Название</Th>
-                    <Th>Категория</Th>
-                    <Th>Язык</Th>
-                    <Th>Текст</Th>
-                    <Th align="right">Порядок</Th>
-                    <Th>Состояние</Th>
-                    {canEdit ? <Th align="right">Действия</Th> : null}
-                  </tr>
-                </TableHead>
-                <TableBody>
-                  {templates.map((template) => (
-                    <TableRow key={template.id}>
-                      <Td>{template.title}</Td>
-                      <Td className="text-ink-2">{CATEGORY_LABELS[template.category]}</Td>
-                      <Td className="text-ink-2">{LOCALE_LABELS[template.locale]}</Td>
-                      <Td className="max-w-md text-ink-2">
-                        {/* Одна строка вместо 5–8 (§2.G): полный текст — в подсказке и в редакторе. */}
-                        <span className="block truncate" title={template.body}>
-                          {template.body}
-                        </span>
-                      </Td>
-                      <Td numeric className="text-ink-3">
-                        {template.sort_order}
-                      </Td>
-                      <Td>
-                        <Badge tone={template.is_enabled ? 'good' : 'neutral'} size="sm">
-                          {template.is_enabled ? 'включён' : 'отключён'}
-                        </Badge>
-                      </Td>
-                      {canEdit ? (
-                        <Td align="right">
-                          <div className="flex items-center justify-end gap-2">
-                            <Switch
-                              label={`Включить шаблон ${template.title}`}
-                              checked={template.is_enabled}
-                              disabled={busy}
-                              onChange={(next) => void setTemplateEnabled(template, next)}
-                            />
-                            <Button size="sm" disabled={busy} onClick={() => startEdit(template)}>
-                              Изменить
-                            </Button>
-                            <IconButton
-                              icon={<TrashIcon />}
-                              label={`Удалить шаблон ${template.title}`}
-                              size="sm"
-                              tone="destructive"
-                              disabled={busy}
-                              onClick={() => setPendingDelete(template)}
-                            />
-                          </div>
-                        </Td>
-                      ) : null}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </Card>
+              {templates.length === 0 ? (
+                <EmptyState
+                  title="Шаблонов пока нет"
+                  description={
+                    canEdit
+                      ? 'Создайте первый шаблон кнопкой «Новый шаблон» — он сразу появится в композере.'
+                      : 'Шаблоны создаёт администратор с правом изменения ролей.'
+                  }
+                />
+              ) : (
+                <nav aria-label="Шаблоны сообщений" className="pb-2">
+                  {MESSAGE_TEMPLATE_CATEGORIES.map((category) => {
+                    const group = templates.filter((template) => template.category === category);
+                    if (group.length === 0) return null;
+                    return (
+                      <section key={category} aria-label={CATEGORY_LABELS[category]}>
+                        <h3 className="px-4 pt-3 pb-1 text-2xs font-medium uppercase tracking-wide text-ink-3">
+                          {CATEGORY_LABELS[category]}
+                        </h3>
+                        <ul>
+                          {group.map((template) => {
+                            const active = template.id === selected?.id;
+                            return (
+                              <li key={template.id}>
+                                <button
+                                  type="button"
+                                  aria-pressed={active}
+                                  onClick={() => setSelectedId(template.id)}
+                                  className={`flex w-full items-center gap-3 px-4 py-2 text-left transition-colors duration-150 hover:bg-raised pointer-coarse:min-h-11 ${
+                                    active
+                                      ? 'bg-raised shadow-[inset_2px_0_0_var(--color-accent)]'
+                                      : ''
+                                  }`}
+                                >
+                                  <span className="min-w-0 flex-1">
+                                    <span className="block truncate text-sm text-ink">
+                                      {template.title}
+                                    </span>
+                                    <span
+                                      className="block truncate text-xs text-ink-3"
+                                      title={template.body}
+                                    >
+                                      {template.body.split('\n')[0]}
+                                    </span>
+                                  </span>
+                                  <span className="shrink-0 text-2xs text-ink-3">
+                                    {LOCALE_LABELS[template.locale]}
+                                  </span>
+                                  <Badge tone={template.is_enabled ? 'good' : 'neutral'} size="sm">
+                                    {template.is_enabled ? 'включён' : 'отключён'}
+                                  </Badge>
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </section>
+                    );
+                  })}
+                </nav>
+              )}
+            </Card>
 
-          <Card padding="none" as="section">
-            <CardHeader
-              title="Пробный композер"
-              description="Выбор шаблона подставляет токены и заполняет поле. Отключённые шаблоны здесь не показываются."
-            />
-            <CardBody className="space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <FieldRow label="Имя игрока — {player}">
-                  <TextInput
-                    value={samplePlayer}
-                    onChange={(e) => setSamplePlayer(e.target.value)}
+            <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-[calc(var(--chrome-h,48px)+1rem)]">
+              {selected ? (
+                <Card padding="none" as="section" aria-label="Выбранный шаблон">
+                  <CardHeader
+                    title={selected.title}
+                    description={`${CATEGORY_LABELS[selected.category]} · ${LOCALE_LABELS[selected.locale]} · порядок ${selected.sort_order}`}
+                    actions={
+                      canEdit ? (
+                        <div className="flex items-center gap-2">
+                          <Switch
+                            label={`Включить шаблон ${selected.title}`}
+                            checked={selected.is_enabled}
+                            disabled={busy}
+                            onChange={(next) => void setTemplateEnabled(selected, next)}
+                          />
+                          <Button size="sm" disabled={busy} onClick={() => startEdit(selected)}>
+                            Изменить
+                          </Button>
+                          <IconButton
+                            icon={<TrashIcon />}
+                            label={`Удалить шаблон ${selected.title}`}
+                            size="sm"
+                            tone="destructive"
+                            disabled={busy}
+                            onClick={() => setPendingDelete(selected)}
+                          />
+                        </div>
+                      ) : undefined
+                    }
                   />
-                </FieldRow>
-                <FieldRow label="Название сервера — {server}">
-                  <TextInput
-                    value={sampleServer}
-                    onChange={(e) => setSampleServer(e.target.value)}
-                  />
-                </FieldRow>
-              </div>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div className="max-h-80 overflow-y-auto pr-1">
-                  <TemplatePicker
-                    templates={templates}
-                    context={sampleContext}
-                    onSelect={setComposed}
-                  />
-                </div>
-                <FieldRow label="Итоговое сообщение">
-                  <Textarea
-                    value={composed}
-                    onChange={(e) => setComposed(e.target.value)}
-                    rows={6}
-                    placeholder="Выберите шаблон слева…"
-                  />
-                </FieldRow>
-              </div>
-            </CardBody>
-          </Card>
+                  <CardBody className="space-y-3">
+                    <p className="whitespace-pre-wrap break-words text-sm text-ink-2">
+                      {selected.body}
+                    </p>
+                    <div className="rounded-ctl border border-line bg-raised px-3 py-2">
+                      <p className="text-2xs uppercase tracking-wide text-ink-3">Предпросмотр</p>
+                      <p className="mt-1 whitespace-pre-wrap break-words text-sm text-ink">
+                        {substituteTokens(selected.body, sampleContext)}
+                      </p>
+                      {describeTemplateAudience(selected.body) ? (
+                        <p className="mt-1 text-xs text-ink-3">
+                          {describeTemplateAudience(selected.body)}
+                        </p>
+                      ) : null}
+                    </div>
+                  </CardBody>
+                </Card>
+              ) : null}
+
+              <Card padding="none" as="section">
+                <CardHeader
+                  title="Пробный композер"
+                  description="Выбор шаблона подставляет токены и заполняет поле. Отключённые шаблоны здесь не показываются."
+                />
+                <CardBody className="space-y-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <FieldRow label="Имя игрока — {player}">
+                      <TextInput
+                        value={samplePlayer}
+                        onChange={(e) => setSamplePlayer(e.target.value)}
+                      />
+                    </FieldRow>
+                    <FieldRow label="Название сервера — {server}">
+                      <TextInput
+                        value={sampleServer}
+                        onChange={(e) => setSampleServer(e.target.value)}
+                      />
+                    </FieldRow>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div className="max-h-80 overflow-y-auto pr-1">
+                      <TemplatePicker
+                        templates={templates}
+                        context={sampleContext}
+                        onSelect={setComposed}
+                      />
+                    </div>
+                    <FieldRow label="Итоговое сообщение">
+                      <Textarea
+                        value={composed}
+                        onChange={(e) => setComposed(e.target.value)}
+                        rows={6}
+                        placeholder="Выберите шаблон слева…"
+                      />
+                    </FieldRow>
+                  </div>
+                </CardBody>
+              </Card>
+            </div>
+          </div>
         </>
       )}
 
