@@ -1,12 +1,6 @@
 import { useState } from 'react';
-import {
-  Button,
-  formatClock,
-  GroupedList,
-  GroupedRow,
-  InlineBanner,
-  Select,
-} from '@/components/ui';
+import { SettingRow, SettingsCard } from '@/components/templates';
+import { Button, formatClock, InlineBanner, Select } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { describeSettingsError } from './helpers';
@@ -66,32 +60,29 @@ export function RconPauseSection({ serverId }: { serverId: string }) {
           description="Возобновить можно на странице сервера."
         />
       ) : null}
-      <GroupedList
+      <SettingsCard
         title="Пауза RCON"
-        footnote="Панель отключается от сервера и не подключается заново до конца паузы. Чат за это время не архивируется, список игроков пуст, команды из панели не отправляются."
+        description="Панель отключается от сервера и не подключается заново до конца паузы. Чат за это время не архивируется, список игроков пуст, команды из панели не отправляются."
       >
-        <GroupedRow
-          label="Приостановить на"
-          control={
-            <div className="flex items-center gap-2">
-              <Select
-                aria-label="Длительность паузы RCON"
-                value={String(minutes)}
-                onChange={(e) => setMinutes(Number(e.target.value))}
-              >
-                {PAUSE_OPTIONS.map((option) => (
-                  <option key={option.minutes} value={option.minutes}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-              <Button variant="primary" loading={busy} onClick={() => void pause()}>
-                Приостановить RCON
-              </Button>
-            </div>
-          }
-        />
-      </GroupedList>
+        <SettingRow label="Приостановить на">
+          <div className="flex items-center gap-2">
+            <Select
+              aria-label="Длительность паузы RCON"
+              value={String(minutes)}
+              onChange={(e) => setMinutes(Number(e.target.value))}
+            >
+              {PAUSE_OPTIONS.map((option) => (
+                <option key={option.minutes} value={option.minutes}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+            <Button variant="primary" loading={busy} onClick={() => void pause()}>
+              Приостановить RCON
+            </Button>
+          </div>
+        </SettingRow>
+      </SettingsCard>
     </div>
   );
 }

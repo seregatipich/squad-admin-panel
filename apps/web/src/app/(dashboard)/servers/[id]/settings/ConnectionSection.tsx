@@ -1,6 +1,7 @@
 import { type ExternalConnectionResponse, externalConnectionResponse } from '@squad/shared-types';
 import { useState } from 'react';
-import { Button, GroupedList, GroupedRow, InlineBanner, TextInput } from '@/components/ui';
+import { SettingRow, SettingsCard } from '@/components/templates';
+import { Button, InlineBanner, TextInput } from '@/components/ui';
 import { parseWholeNumber } from '../../form-numbers';
 import { describeSettingsError, fetchValidated } from './helpers';
 import { useSavedFlag } from './useSavedFlag';
@@ -85,99 +86,79 @@ export function ConnectionSection({
     <div className="space-y-3">
       {connectionErr ? <InlineBanner tone="crit" title={connectionErr} /> : null}
       {connectionSaved ? <InlineBanner tone="good" title="Подключение сохранено" /> : null}
-      <GroupedList
+      <SettingsCard
         title="RCON-подключение"
-        footnote="Внешний сервер: панель не управляет его процессом, а подключается по этим параметрам. worker-rcon переподключится в течение 15 секунд после сохранения."
+        description="Внешний сервер: панель не управляет его процессом, а подключается по этим параметрам. worker-rcon переподключится в течение 15 секунд после сохранения."
       >
-        <GroupedRow
-          label="Адрес RCON"
-          description="Имя хоста или IP"
-          control={
-            <div className="w-56">
-              <TextInput
-                aria-label="Адрес RCON"
-                value={connectionDraft.rcon_host ?? rconHost ?? ''}
-                onChange={(e) => {
-                  setConnectionDraft((prev) => ({ ...prev, rcon_host: e.target.value.trim() }));
-                  clearConnectionSaved();
-                }}
-                autoComplete="off"
-              />
-            </div>
-          }
-        />
-        <GroupedRow
-          label="Порт RCON"
-          description="TCP"
-          control={
-            <div className="w-28">
-              <TextInput
-                type="number"
-                aria-label="Порт RCON"
-                value={portDraft.rcon_port ?? String(rconPort)}
-                onChange={(e) => setPort('rcon_port', e.target.value)}
-                min={1}
-                max={65535}
-              />
-            </div>
-          }
-        />
-        <GroupedRow
-          label="Пароль RCON"
-          description="Пустое поле — оставить сохранённый"
-          control={
-            <div className="w-56">
-              <TextInput
-                type="password"
-                aria-label="Пароль RCON"
-                value={connectionDraft.rcon_password ?? ''}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setConnectionDraft((prev) => {
-                    const { rcon_password: _drop, ...rest } = prev;
-                    return next === '' ? rest : { ...rest, rcon_password: next };
-                  });
-                  clearConnectionSaved();
-                }}
-                autoComplete="new-password"
-                placeholder="••••••••  (сохранён)"
-              />
-            </div>
-          }
-        />
-        <GroupedRow
-          label="Порт запросов"
-          description="UDP, A2S"
-          control={
-            <div className="w-28">
-              <TextInput
-                type="number"
-                aria-label="Порт запросов"
-                value={portDraft.query_port ?? String(queryPort)}
-                onChange={(e) => setPort('query_port', e.target.value)}
-                min={1}
-                max={65535}
-              />
-            </div>
-          }
-        />
-        <GroupedRow
-          label="Игровой порт"
-          description="UDP"
-          control={
-            <div className="w-28">
-              <TextInput
-                type="number"
-                aria-label="Игровой порт"
-                value={portDraft.game_port ?? String(gamePort)}
-                onChange={(e) => setPort('game_port', e.target.value)}
-                min={1}
-                max={65535}
-              />
-            </div>
-          }
-        />
-      </GroupedList>
+        <SettingRow label="Адрес RCON" description="Имя хоста или IP">
+          <div className="w-56">
+            <TextInput
+              aria-label="Адрес RCON"
+              value={connectionDraft.rcon_host ?? rconHost ?? ''}
+              onChange={(e) => {
+                setConnectionDraft((prev) => ({ ...prev, rcon_host: e.target.value.trim() }));
+                clearConnectionSaved();
+              }}
+              autoComplete="off"
+            />
+          </div>
+        </SettingRow>
+        <SettingRow label="Порт RCON" description="TCP">
+          <div className="w-28">
+            <TextInput
+              type="number"
+              aria-label="Порт RCON"
+              value={portDraft.rcon_port ?? String(rconPort)}
+              onChange={(e) => setPort('rcon_port', e.target.value)}
+              min={1}
+              max={65535}
+            />
+          </div>
+        </SettingRow>
+        <SettingRow label="Пароль RCON" description="Пустое поле — оставить сохранённый">
+          <div className="w-56">
+            <TextInput
+              type="password"
+              aria-label="Пароль RCON"
+              value={connectionDraft.rcon_password ?? ''}
+              onChange={(e) => {
+                const next = e.target.value;
+                setConnectionDraft((prev) => {
+                  const { rcon_password: _drop, ...rest } = prev;
+                  return next === '' ? rest : { ...rest, rcon_password: next };
+                });
+                clearConnectionSaved();
+              }}
+              autoComplete="new-password"
+              placeholder="••••••••  (сохранён)"
+            />
+          </div>
+        </SettingRow>
+        <SettingRow label="Порт запросов" description="UDP, A2S">
+          <div className="w-28">
+            <TextInput
+              type="number"
+              aria-label="Порт запросов"
+              value={portDraft.query_port ?? String(queryPort)}
+              onChange={(e) => setPort('query_port', e.target.value)}
+              min={1}
+              max={65535}
+            />
+          </div>
+        </SettingRow>
+        <SettingRow label="Игровой порт" description="UDP">
+          <div className="w-28">
+            <TextInput
+              type="number"
+              aria-label="Игровой порт"
+              value={portDraft.game_port ?? String(gamePort)}
+              onChange={(e) => setPort('game_port', e.target.value)}
+              min={1}
+              max={65535}
+            />
+          </div>
+        </SettingRow>
+      </SettingsCard>
       <div className="flex justify-end">
         <Button
           variant="primary"
