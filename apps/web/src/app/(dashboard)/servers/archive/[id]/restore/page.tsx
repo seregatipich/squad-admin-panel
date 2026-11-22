@@ -475,10 +475,10 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
           <Card as="section" className="h-fit">
             <CardHeader title="Что произойдёт" />
             <ol className="list-decimal space-y-2 px-4 pb-4 pl-7 text-sm text-ink-2">
-              <li>POST создаёт новый сервер со статусом «ожидает».</li>
-              <li>Установка файлов игры и контейнера по WebSocket.</li>
-              <li>Наложение .cfg из архива (кроме License.cfg и Rcon.cfg).</li>
-              <li>Перезапуск, чтобы подхватить восстановленные конфиги.</li>
+              <li>Панель создаёт запись сервера со статусом «ожидает».</li>
+              <li>Ставит игру и контейнер.</li>
+              <li>Накладывает конфиги из архива (кроме License.cfg и Rcon.cfg).</li>
+              <li>Перезапускает сервер.</li>
             </ol>
           </Card>
         </div>
