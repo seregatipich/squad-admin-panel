@@ -34,10 +34,12 @@ describe('roleTextColor', () => {
     expect(roleTextColor('amber')).toEqual({ color: 'var(--color-role-amber-ink)' });
   });
 
-  it('mixes the role hue with white for readable text on the panel background', () => {
+  it('keeps the custom hue and sets the lightness per theme: L 0.86 dark, L 0.40 light (§1.10)', () => {
     const style = roleTextColor('#8B008B');
 
-    expect(style.color).toMatch(/^color-mix\(in srgb, #[0-9a-f]{6} 65%, white\)$/i);
+    expect(style.color).toMatch(
+      /^light-dark\(oklch\(from #[0-9a-f]{6} 0\.4 c h\), oklch\(from #[0-9a-f]{6} 0\.86 c h\)\)$/i,
+    );
     expect(style).not.toHaveProperty('textShadow');
   });
 });
