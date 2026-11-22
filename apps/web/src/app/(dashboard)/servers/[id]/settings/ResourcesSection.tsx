@@ -7,7 +7,8 @@ import {
   serverSettingsView,
 } from '@squad/shared-types';
 import { useState } from 'react';
-import { Button, GroupedList, GroupedRow, InlineBanner, TextInput } from '@/components/ui';
+import { SettingRow, SettingsCard } from '@/components/templates';
+import { Button, InlineBanner, TextInput } from '@/components/ui';
 import { parseWholeNumber } from '../../form-numbers';
 import { describeSettingsError, fetchValidated } from './helpers';
 import { useSavedFlag } from './useSavedFlag';
@@ -113,37 +114,32 @@ export function ResourcesSection({ serverId, limits, onSaved }: ResourcesSection
     <div className="space-y-3">
       {err ? <InlineBanner tone="crit" title={err} /> : null}
       {saved ? <InlineBanner tone="good" title="Сохранено" /> : null}
-      <GroupedList
+      <SettingsCard
         title="Ресурсы"
-        footnote="Пустое поле — без ограничения. Лимиты применяются при следующем запуске или перезапуске сервера. Если сервер превысит лимит памяти, система завершит его процесс, а Docker перезапустит контейнер."
+        description="Пустое поле — без ограничения. Лимиты применяются при следующем запуске или перезапуске сервера. Если сервер превысит лимит памяти, система завершит его процесс, а Docker перезапустит контейнер."
       >
         {LIMIT_KEYS.map((key) => {
           const { label, description, min, max } = LIMIT_SPECS[key];
           return (
-            <GroupedRow
-              key={key}
-              label={label}
-              description={description}
-              control={
-                <div className="w-40">
-                  <TextInput
-                    type="number"
-                    aria-label={label}
-                    placeholder="Без ограничения"
-                    value={shown(key)}
-                    onChange={(e) => {
-                      setDraft((prev) => ({ ...prev, [key]: e.target.value }));
-                      clearSaved();
-                    }}
-                    min={min}
-                    max={max}
-                  />
-                </div>
-              }
-            />
+            <SettingRow key={key} label={label} description={description}>
+              <div className="w-40">
+                <TextInput
+                  type="number"
+                  aria-label={label}
+                  placeholder="Без ограничения"
+                  value={shown(key)}
+                  onChange={(e) => {
+                    setDraft((prev) => ({ ...prev, [key]: e.target.value }));
+                    clearSaved();
+                  }}
+                  min={min}
+                  max={max}
+                />
+              </div>
+            </SettingRow>
           );
         })}
-      </GroupedList>
+      </SettingsCard>
       <div className="flex justify-end">
         <Button
           variant="primary"

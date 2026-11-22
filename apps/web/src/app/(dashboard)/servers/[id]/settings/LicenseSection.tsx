@@ -1,14 +1,7 @@
 import type { ServerLicenseState } from '@squad/shared-types';
 import { useEffect, useState } from 'react';
-import {
-  AlertDialog,
-  Badge,
-  Button,
-  GroupedList,
-  GroupedRow,
-  InlineBanner,
-  TextInput,
-} from '@/components/ui';
+import { SettingRow, SettingsCard } from '@/components/templates';
+import { AlertDialog, Badge, Button, InlineBanner, TextInput } from '@/components/ui';
 import { apiSend } from '@/lib/api';
 import { describeSettingsError, licenseRestartRequired } from './helpers';
 import { useSavedFlag } from './useSavedFlag';
@@ -67,9 +60,9 @@ export function LicenseSection({ serverId, license, container, onChanged }: Lice
     <div className="space-y-3">
       {licenseErr ? <InlineBanner tone="crit" title={licenseErr} /> : null}
       {licenseSaved ? <InlineBanner tone="good" title="Сохранено" /> : null}
-      <GroupedList
+      <SettingsCard
         title="Лицензия"
-        footnote={
+        description={
           restartRequired
             ? 'Лицензия сохранена и применится после перезапуска сервера.'
             : license?.configured
@@ -78,40 +71,35 @@ export function LicenseSection({ serverId, license, container, onChanged }: Lice
         }
       >
         {restartRequired ? (
-          <GroupedRow
+          <SettingRow
             label="Нужен перезапуск"
             description="Лицензия сохранена и применится после перезапуска сервера"
-            control={<Badge tone="warn">рестарт</Badge>}
-          />
+          >
+            <Badge tone="warn">рестарт</Badge>
+          </SettingRow>
         ) : null}
-        <GroupedRow
-          label="ID лицензии"
-          control={
-            <div className="w-56">
-              <TextInput
-                aria-label="ID лицензии"
-                value={licenseId}
-                onChange={(e) => setLicenseId(e.target.value)}
-                placeholder="Не указан"
-              />
-            </div>
-          }
-        />
-        <GroupedRow
-          label="Ключ лицензии"
-          control={
-            <div className="w-56">
-              <TextInput
-                type="password"
-                aria-label="Ключ лицензии"
-                value={licenseKey}
-                onChange={(e) => setLicenseKey(e.target.value)}
-                placeholder={license?.configured ? '••••••••  (сохранён)' : 'Не указан'}
-              />
-            </div>
-          }
-        />
-      </GroupedList>
+        <SettingRow label="ID лицензии">
+          <div className="w-56">
+            <TextInput
+              aria-label="ID лицензии"
+              value={licenseId}
+              onChange={(e) => setLicenseId(e.target.value)}
+              placeholder="Не указан"
+            />
+          </div>
+        </SettingRow>
+        <SettingRow label="Ключ лицензии">
+          <div className="w-56">
+            <TextInput
+              type="password"
+              aria-label="Ключ лицензии"
+              value={licenseKey}
+              onChange={(e) => setLicenseKey(e.target.value)}
+              placeholder={license?.configured ? '••••••••  (сохранён)' : 'Не указан'}
+            />
+          </div>
+        </SettingRow>
+      </SettingsCard>
       <AlertDialog
         open={detachOpen}
         onClose={() => setDetachOpen(false)}

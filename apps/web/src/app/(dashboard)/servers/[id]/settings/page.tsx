@@ -16,8 +16,6 @@ import {
   Badge,
   type BadgeTone,
   Button,
-  GroupedList,
-  GroupedRow,
   InlineBanner,
   PageContainer,
   Skeleton,
@@ -301,7 +299,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
 
       <ServerControls serverId={id} />
 
-      <GroupedList title="Теги" footnote="Теги помогают фильтровать серверы в списке.">
+      <SettingsCard title="Теги" description="Теги помогают фильтровать серверы в списке.">
         <div className="px-4 py-3">
           {readOnly ? (
             <div className="flex flex-wrap gap-1">
@@ -334,7 +332,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
             />
           )}
         </div>
-      </GroupedList>
+      </SettingsCard>
 
       {external ? (
         <>
@@ -410,42 +408,30 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
       )}
 
       {sidecar ? (
-        <GroupedList
+        <SettingsCard
           title="Интеграция SquadJS"
-          footnote="Переключение режима выполняется отдельным правом server:stop; эта секция только показывает состояние."
+          description="Переключение режима выполняется отдельным правом server:stop; эта секция только показывает состояние."
         >
-          <GroupedRow
-            label="Движок сайдкара"
-            control={<Badge>{sidecarEngineLabel(sidecar.mode)}</Badge>}
-          />
-          <GroupedRow
-            label="Источник событий"
-            description={sidecarModeLabel(sidecar.mode).hint}
-            control={<Badge>{sidecarModeLabel(sidecar.mode).title}</Badge>}
-          />
-          <GroupedRow
-            label="Связь сайдкара"
-            control={
-              <Badge tone={SIDECAR_PILL_TONE[sidecarStatusPill(sidecar.status).tone]}>
-                {sidecarStatusPill(sidecar.status).text}
-              </Badge>
-            }
-          />
-          <GroupedRow
-            label="Переключён на сайдкар"
-            control={<span className="text-[13px] text-ink">{sidecar.cutover ? 'Да' : 'Нет'}</span>}
-          />
-          <GroupedRow
-            label="Последнее изменение связи"
-            control={
-              <span className="text-[13px] tabular-nums text-ink">
-                {sidecar.status
-                  ? new Date(sidecar.status.last_change).toLocaleString('ru-RU')
-                  : '—'}
-              </span>
-            }
-          />
-        </GroupedList>
+          <SettingRow label="Движок сайдкара">
+            <Badge>{sidecarEngineLabel(sidecar.mode)}</Badge>
+          </SettingRow>
+          <SettingRow label="Источник событий" description={sidecarModeLabel(sidecar.mode).hint}>
+            <Badge>{sidecarModeLabel(sidecar.mode).title}</Badge>
+          </SettingRow>
+          <SettingRow label="Связь сайдкара">
+            <Badge tone={SIDECAR_PILL_TONE[sidecarStatusPill(sidecar.status).tone]}>
+              {sidecarStatusPill(sidecar.status).text}
+            </Badge>
+          </SettingRow>
+          <SettingRow label="Переключён на сайдкар">
+            <span className="text-[13px] text-ink">{sidecar.cutover ? 'Да' : 'Нет'}</span>
+          </SettingRow>
+          <SettingRow label="Последнее изменение связи">
+            <span className="text-[13px] tabular-nums text-ink">
+              {sidecar.status ? new Date(sidecar.status.last_change).toLocaleString('ru-RU') : '—'}
+            </span>
+          </SettingRow>
+        </SettingsCard>
       ) : null}
 
       {external ? null : (

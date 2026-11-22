@@ -1,13 +1,12 @@
 import { type LogSourceView, logSourceView } from '@squad/shared-types';
 import { useEffect, useState } from 'react';
+import { SettingRow, SettingsCard } from '@/components/templates';
 import {
   AlertDialog,
   Badge,
   type BadgeTone,
   Button,
   FieldRow,
-  GroupedList,
-  GroupedRow,
   InlineBanner,
   Switch,
   Textarea,
@@ -144,12 +143,12 @@ export function LogSourceSection({ serverId }: { serverId: string }) {
     <div id="log-source" className="space-y-3">
       {logSourceErr ? <InlineBanner tone="crit" title={logSourceErr} /> : null}
       {logSourceSaved ? <InlineBanner tone="good" title="Источник логов сохранён" /> : null}
-      <GroupedList
+      <SettingsCard
         title="Источник логов (SSH)"
-        footnote="worker-log-ingest подключается к игровому хосту по SSH и читает SquadGame.log командой tail -F — так же, как бот соперника читает консоль в screen. Бой, ранения, коннекты и матчи появятся после того, как публичный ключ панели добавят в ~/.ssh/authorized_keys пользователя на хосте."
+        description="worker-log-ingest подключается к игровому хосту по SSH и читает SquadGame.log командой tail -F — так же, как бот соперника читает консоль в screen. Бой, ранения, коннекты и матчи появятся после того, как публичный ключ панели добавят в ~/.ssh/authorized_keys пользователя на хосте."
       >
         {logSource?.configured ? (
-          <GroupedRow
+          <SettingRow
             label="Состояние"
             description={
               logSource.status?.error
@@ -158,55 +157,44 @@ export function LogSourceSection({ serverId }: { serverId: string }) {
                   ? `Последняя строка: ${new Date(logSource.status.last_line_at).toLocaleString('ru-RU')}`
                   : 'worker-log-ingest ещё не отчитался'
             }
-            control={
-              <Badge tone={LOG_SOURCE_STATE[logSource.status?.state ?? '']?.tone ?? 'neutral'}>
-                {LOG_SOURCE_STATE[logSource.status?.state ?? '']?.label ?? 'нет данных'}
-              </Badge>
-            }
-          />
+          >
+            <Badge tone={LOG_SOURCE_STATE[logSource.status?.state ?? '']?.tone ?? 'neutral'}>
+              {LOG_SOURCE_STATE[logSource.status?.state ?? '']?.label ?? 'нет данных'}
+            </Badge>
+          </SettingRow>
         ) : null}
-        <GroupedRow
-          label="Хост SSH"
-          description="Имя хоста или IP игрового сервера"
-          control={
-            <div className="w-56">
-              <TextInput
-                aria-label="Хост SSH"
-                value={logSourceDraft.ssh_host}
-                onChange={(e) => setLogSourceField('ssh_host', e.target.value.trim())}
-                autoComplete="off"
-              />
-            </div>
-          }
-        />
-        <GroupedRow
-          label="Порт SSH"
-          control={
-            <div className="w-28">
-              <TextInput
-                type="number"
-                aria-label="Порт SSH"
-                value={logSourceDraft.ssh_port}
-                onChange={(e) => setLogSourceField('ssh_port', e.target.value)}
-                min={1}
-                max={65535}
-              />
-            </div>
-          }
-        />
-        <GroupedRow
-          label="Пользователь SSH"
-          control={
-            <div className="w-56">
-              <TextInput
-                aria-label="Пользователь SSH"
-                value={logSourceDraft.ssh_user}
-                onChange={(e) => setLogSourceField('ssh_user', e.target.value.trim())}
-                autoComplete="off"
-              />
-            </div>
-          }
-        />
+        <SettingRow label="Хост SSH" description="Имя хоста или IP игрового сервера">
+          <div className="w-56">
+            <TextInput
+              aria-label="Хост SSH"
+              value={logSourceDraft.ssh_host}
+              onChange={(e) => setLogSourceField('ssh_host', e.target.value.trim())}
+              autoComplete="off"
+            />
+          </div>
+        </SettingRow>
+        <SettingRow label="Порт SSH">
+          <div className="w-28">
+            <TextInput
+              type="number"
+              aria-label="Порт SSH"
+              value={logSourceDraft.ssh_port}
+              onChange={(e) => setLogSourceField('ssh_port', e.target.value)}
+              min={1}
+              max={65535}
+            />
+          </div>
+        </SettingRow>
+        <SettingRow label="Пользователь SSH">
+          <div className="w-56">
+            <TextInput
+              aria-label="Пользователь SSH"
+              value={logSourceDraft.ssh_user}
+              onChange={(e) => setLogSourceField('ssh_user', e.target.value.trim())}
+              autoComplete="off"
+            />
+          </div>
+        </SettingRow>
         <div className="px-4 py-3">
           <FieldRow
             label="Путь к SquadGame.log"
@@ -219,17 +207,16 @@ export function LogSourceSection({ serverId }: { serverId: string }) {
             />
           </FieldRow>
         </div>
-        <GroupedRow
+        <SettingRow
           label="Читать логи"
           description="Выключите, чтобы остановить хвост, не удаляя настройки"
-          control={
-            <Switch
-              checked={logSourceDraft.enabled}
-              onChange={(next) => setLogSourceField('enabled', next)}
-              label="Читать логи"
-            />
-          }
-        />
+        >
+          <Switch
+            checked={logSourceDraft.enabled}
+            onChange={(next) => setLogSourceField('enabled', next)}
+            label="Читать логи"
+          />
+        </SettingRow>
         {logSource?.configured && logSource.public_key ? (
           <div className="px-4 py-3">
             <FieldRow
@@ -245,7 +232,7 @@ export function LogSourceSection({ serverId }: { serverId: string }) {
             </FieldRow>
           </div>
         ) : null}
-      </GroupedList>
+      </SettingsCard>
       <AlertDialog
         open={logSourceConfirm !== null}
         onClose={() => setLogSourceConfirm(null)}

@@ -1,6 +1,7 @@
 import { type SeedingSettingsResponse, seedingSettingsResponse } from '@squad/shared-types';
 import { useState } from 'react';
-import { Button, GroupedList, GroupedRow, InlineBanner, TextInput } from '@/components/ui';
+import { SettingRow, SettingsCard } from '@/components/templates';
+import { Button, InlineBanner, TextInput } from '@/components/ui';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { parseWholeNumber } from '../../form-numbers';
 import { describeSettingsError, fetchValidated } from './helpers';
@@ -84,55 +85,47 @@ export function SeedingSection({
     <div className="space-y-3">
       {seedingErr ? <InlineBanner tone="crit" title={seedingErr} /> : null}
       {seedingSaved ? <InlineBanner tone="good" title="Сохранено" /> : null}
-      <GroupedList
+      <SettingsCard
         title="Пороги сидинга"
-        footnote="Сервер считается «живым», когда игроков не меньше порога; гистерезис не даёт состоянию дрожать у границы."
+        description="Сервер считается «живым», когда игроков не меньше порога; гистерезис не даёт состоянию дрожать у границы."
       >
-        <GroupedRow
-          label="Порог live"
-          description="Игроков"
-          control={
-            <div className="w-28">
-              <TextInput
-                type="number"
-                aria-label="Порог live (игроков)"
-                value={seedingDraft.seed_live_at ?? String(seedLiveAt)}
-                onChange={(e) => {
-                  setSeedingDraft((prev) => ({
-                    ...prev,
-                    seed_live_at: e.target.value,
-                  }));
-                  clearSeedingSaved();
-                }}
-                min={1}
-                max={200}
-              />
-            </div>
-          }
-        />
-        <GroupedRow
-          label="Гистерезис"
-          description="Игроков"
-          control={
-            <div className="w-28">
-              <TextInput
-                type="number"
-                aria-label="Гистерезис (игроков)"
-                value={seedingDraft.seed_hysteresis ?? String(seedHysteresis)}
-                onChange={(e) => {
-                  setSeedingDraft((prev) => ({
-                    ...prev,
-                    seed_hysteresis: e.target.value,
-                  }));
-                  clearSeedingSaved();
-                }}
-                min={0}
-                max={50}
-              />
-            </div>
-          }
-        />
-      </GroupedList>
+        <SettingRow label="Порог live" description="Игроков">
+          <div className="w-28">
+            <TextInput
+              type="number"
+              aria-label="Порог live (игроков)"
+              value={seedingDraft.seed_live_at ?? String(seedLiveAt)}
+              onChange={(e) => {
+                setSeedingDraft((prev) => ({
+                  ...prev,
+                  seed_live_at: e.target.value,
+                }));
+                clearSeedingSaved();
+              }}
+              min={1}
+              max={200}
+            />
+          </div>
+        </SettingRow>
+        <SettingRow label="Гистерезис" description="Игроков">
+          <div className="w-28">
+            <TextInput
+              type="number"
+              aria-label="Гистерезис (игроков)"
+              value={seedingDraft.seed_hysteresis ?? String(seedHysteresis)}
+              onChange={(e) => {
+                setSeedingDraft((prev) => ({
+                  ...prev,
+                  seed_hysteresis: e.target.value,
+                }));
+                clearSeedingSaved();
+              }}
+              min={0}
+              max={50}
+            />
+          </div>
+        </SettingRow>
+      </SettingsCard>
       <div className="flex justify-end">
         <Button
           variant="primary"
