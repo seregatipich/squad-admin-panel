@@ -110,7 +110,12 @@ export function EntitySheet({
 
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
-      <SheetContent side="right" className="w-[440px] gap-0 data-[side=right]:sm:max-w-[440px]">
+      <SheetContent
+        side="right"
+        className="w-[440px] gap-0 data-[side=right]:sm:max-w-[440px]"
+        // §1.5: затемнение 50% без размытия — таблица под панелью должна оставаться читаемой.
+        overlayClassName="bg-black/50 supports-backdrop-filter:backdrop-blur-none"
+      >
         <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-col">
           <SheetHeader className="border-b border-line">
             <SheetTitle>{title}</SheetTitle>
