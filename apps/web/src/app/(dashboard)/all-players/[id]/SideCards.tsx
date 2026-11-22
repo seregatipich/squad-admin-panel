@@ -33,16 +33,30 @@ function useCopyFlash(): [boolean, (text: string) => void] {
   ];
 }
 
-function CopyChip({ value, label }: { value: string; label: string }) {
+/** Длинный ID обрезается посередине: `e0500…0001` (§1.2); полное значение — в `title` и копии. */
+function middleTruncate(value: string, head = 5, tail = 4): string {
+  return value.length > head + tail + 1 ? `${value.slice(0, head)}…${value.slice(-tail)}` : value;
+}
+
+function CopyChip({
+  value,
+  label,
+  truncate = false,
+}: {
+  value: string;
+  label: string;
+  truncate?: boolean;
+}) {
   const [copied, copy] = useCopyFlash();
   return (
     <button
       className={`${s.chip}${copied ? ` ${s.ok}` : ''}`}
       type="button"
       aria-label={`Копировать ${label}`}
+      title={truncate ? value : undefined}
       onClick={() => copy(value)}
     >
-      <span>{value}</span>
+      <span>{truncate ? middleTruncate(value) : value}</span>
       {copied ? <CheckGlyph /> : <CopyGlyph />}
     </button>
   );
@@ -172,7 +186,11 @@ export function IdentityCard({
         <div className={s.kvr}>
           <dt>EOS ID</dt>
           <dd>
-            {eosId ? <CopyChip value={eosId} label="EOS ID" /> : <span className={s.nil}>—</span>}
+            {eosId ? (
+              <CopyChip value={eosId} label="EOS ID" truncate />
+            ) : (
+              <span className={s.nil}>—</span>
+            )}
           </dd>
         </div>
         <div className={s.kvr}>
