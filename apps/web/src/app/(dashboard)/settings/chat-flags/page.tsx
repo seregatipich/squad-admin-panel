@@ -7,8 +7,6 @@ import {
   Badge,
   Button,
   Card,
-  CardBody,
-  CardHeader,
   EmptyState,
   FieldRow,
   InlineBanner,
@@ -489,29 +487,41 @@ export default function ChatFlagsPage() {
       ) : null}
 
       {canEdit && !loading ? (
-        <Card padding="none">
-          <CardHeader
-            title="Переиндексация"
-            description="Пере-помечает уже сохранённые сообщения за выбранный период по текущим правилам. Удаление, отключение или смена паттерна правила сразу снимает его прежние пометки, а новое или изменённое правило применяется к истории только после переиндексации. Операция идемпотентна; одновременно выполняется только одна переиндексация."
-          />
-          <CardBody>
-            <div className="flex flex-wrap items-end gap-3">
-              <FieldRow label="Дней назад" htmlFor={`${patternId}-days`} className="w-28">
-                <TextInput
-                  id={`${patternId}-days`}
-                  type="number"
-                  min={1}
-                  max={365}
-                  value={reindexDaysInput}
-                  onChange={(e) => setReindexDaysInput(e.target.value)}
-                  onBlur={() => setReindexDaysInput(String(clampReindexDays(reindexDaysInput)))}
-                />
-              </FieldRow>
+        // Компактная строка-карточка (§2.G, review-pkg3 W9): «Дней назад [ n ] [Переиндексировать]»,
+        // длинное объяснение свёрнуто в «Как это работает».
+        <Card>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <h2 className="text-sm font-medium text-ink">Переиндексация</h2>
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <label htmlFor={`${patternId}-days`} className="text-xs text-ink-3">
+                Дней назад
+              </label>
+              <TextInput
+                id={`${patternId}-days`}
+                type="number"
+                min={1}
+                max={365}
+                className="w-20"
+                value={reindexDaysInput}
+                onChange={(e) => setReindexDaysInput(e.target.value)}
+                onBlur={() => setReindexDaysInput(String(clampReindexDays(reindexDaysInput)))}
+              />
               <Button loading={busy} onClick={() => void runReindex()}>
                 Переиндексировать
               </Button>
             </div>
-          </CardBody>
+          </div>
+          <details className="mt-2 text-xs text-ink-3">
+            <summary className="cursor-pointer text-accent pointer-coarse:py-3">
+              Как это работает
+            </summary>
+            <p className="mt-1.5 text-sm text-ink-2">
+              Пере-помечает уже сохранённые сообщения за выбранный период по текущим правилам.
+              Удаление, отключение или смена паттерна правила сразу снимает его прежние пометки, а
+              новое или изменённое правило применяется к истории только после переиндексации.
+              Операция идемпотентна; одновременно выполняется только одна переиндексация.
+            </p>
+          </details>
         </Card>
       ) : null}
 
