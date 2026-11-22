@@ -487,5 +487,6 @@ function scrubToDay(
   if (rect.width <= 0) return;
   const ratio = (event.clientX - rect.left) / rect.width;
   const index = Math.min(chart.length - 1, Math.max(0, Math.floor(ratio * chart.length)));
-  onHover(chart[index].day);
+  const point = chart[index];
+  if (point) onHover(point.day);
 }
