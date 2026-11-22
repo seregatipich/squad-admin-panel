@@ -70,36 +70,40 @@ export function DossierSkillTab({
         }))}
       />
 
+      {/* Без матчей — один Empty, без нулевых плиток и пустых графиков: нули рядом с «данных нет»
+          читаются как «у вас ноль» (§1.6, §2.G, ревью П5 B4). */}
       {skill.matches === 0 ? (
         <EmptyState
           title="Боевой статистики пока нет."
           description="Панель ещё не получила ни одного завершённого матча."
         />
-      ) : null}
-
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-        <StatTile size="sm" label="K/D" value={skill.kd.toFixed(2)} />
-        <StatTile size="sm" label="Винрейт" value={formatWinrate(skill.winrate)} />
-        <StatTile size="sm" label="Матчи" value={String(skill.matches)} />
-        <StatTile size="sm" label="Победы" value={String(skill.wins)} />
-        <StatTile size="sm" label="Поражения" value={String(skill.losses)} />
-        <StatTile size="sm" label="Ничьи" value={String(skill.draws)} />
-        <StatTile size="sm" label="Убийства" value={String(skill.kills)} />
-        <StatTile size="sm" label="Смерти" value={String(skill.deaths)} />
-        <StatTile size="sm" label="Поднятия" value={String(skill.revives)} />
-        <StatTile size="sm" label="Тимкиллы" value={String(skill.teamkills)} />
-        {/* Пояснение стоит текстом под значением, а не подсказкой при наведении:
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            <StatTile size="sm" label="K/D" value={skill.kd.toFixed(2)} />
+            <StatTile size="sm" label="Винрейт" value={formatWinrate(skill.winrate)} />
+            <StatTile size="sm" label="Матчи" value={String(skill.matches)} />
+            <StatTile size="sm" label="Победы" value={String(skill.wins)} />
+            <StatTile size="sm" label="Поражения" value={String(skill.losses)} />
+            <StatTile size="sm" label="Ничьи" value={String(skill.draws)} />
+            <StatTile size="sm" label="Убийства" value={String(skill.kills)} />
+            <StatTile size="sm" label="Смерти" value={String(skill.deaths)} />
+            <StatTile size="sm" label="Поднятия" value={String(skill.revives)} />
+            <StatTile size="sm" label="Тимкиллы" value={String(skill.teamkills)} />
+            {/* Пояснение стоит текстом под значением, а не подсказкой при наведении:
             «—» без причины читается как ноль (§5, §8). */}
-        <StatTile
-          size="sm"
-          label="Урон"
-          value={formatDamage(skill.damage_dealt)}
-          hint={DAMAGE_UNAVAILABLE_HINT}
-        />
-        <StatTile size="sm" label="Онлайн" value={formatPlayTime(skill.online_seconds)} />
-      </div>
+            <StatTile
+              size="sm"
+              label="Урон"
+              value={formatDamage(skill.damage_dealt)}
+              hint={DAMAGE_UNAVAILABLE_HINT}
+            />
+            <StatTile size="sm" label="Онлайн" value={formatPlayTime(skill.online_seconds)} />
+          </div>
 
-      <Chart kills={skill.kills} deaths={skill.deaths} trend={trend} />
+          <Chart kills={skill.kills} deaths={skill.deaths} trend={trend} />
+        </>
+      )}
 
       <Card as="section" padding="none">
         <CardHeader
