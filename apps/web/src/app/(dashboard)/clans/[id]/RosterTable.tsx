@@ -1,5 +1,7 @@
 'use client';
 import { SortableTh, Table, TableBody, TableHead, TableRow, Th } from '@/components/ui';
+import { useMediaQuery } from '@/lib/use-media-query';
+import { RosterCards } from './RosterCards';
 import { RosterRow } from './RosterRow';
 import {
   type Capabilities,
@@ -42,6 +44,26 @@ export function RosterTable({
   onTransfer: (member: RosterMember) => void;
   onTogglePriority: (member: RosterMember, enabled: boolean) => void;
 }) {
+  // Ниже md — карточки с ролью в Drawer, без горизонтальной прокрутки (§2.H Mobile, ревью П6 B1).
+  // Без matchMedia (SSR, тесты) — таблица, как раньше.
+  const wide = useMediaQuery('(min-width: 768px)', true);
+  if (!wide) {
+    return (
+      <RosterCards
+        members={members}
+        caps={caps}
+        sort={sort}
+        order={order}
+        onSort={onSort}
+        busyPlayerIds={busyPlayerIds}
+        lockedPlayerIds={lockedPlayerIds}
+        onChangeRole={onChangeRole}
+        onRemove={onRemove}
+        onTransfer={onTransfer}
+        onTogglePriority={onTogglePriority}
+      />
+    );
+  }
   return (
     <Table ariaLabel="Участники клана">
       <TableHead>
