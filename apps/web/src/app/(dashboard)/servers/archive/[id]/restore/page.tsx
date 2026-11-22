@@ -18,6 +18,7 @@ import {
   TextInput,
 } from '@/components/ui';
 import { apiFetch, apiResult, describeHttpError } from '@/lib/api';
+import { useDetailCrumb } from '@/lib/detail-crumb';
 import { useMe } from '@/lib/me-context';
 import { parseWholeNumber } from '../../../form-numbers';
 import { serverErrorMessage } from '../../../server-errors';
@@ -134,6 +135,8 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
   const { id } = use(params);
   const router = useRouter();
   const [archive, setArchive] = useState<ArchiveDetail | null>(null);
+  // Крошка «Серверы / Архив / <имя сервера>»; что это восстановление — в заголовке (ревью П6 W7).
+  useDetailCrumb(`/servers/archive/${id}/restore`, archive?.server.display_name);
   const [stage, setStage] = useState<WizardStage>('form');
   const [slug, setSlug] = useState('');
   const [displayName, setDisplayName] = useState('');

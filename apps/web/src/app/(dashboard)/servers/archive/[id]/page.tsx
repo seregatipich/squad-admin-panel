@@ -23,6 +23,7 @@ import {
   StatusDot,
 } from '@/components/ui';
 import { apiFetch, describeHttpError } from '@/lib/api';
+import { useDetailCrumb } from '@/lib/detail-crumb';
 import { useApiResource } from '@/lib/use-polled-resource';
 
 interface ArchiveServer {
@@ -105,6 +106,8 @@ export default function ArchiveDetailPage({ params }: { params: Promise<{ id: st
   }
 
   const server = data?.server;
+  // Крошка «Серверы / Архив / <имя сервера>», как у клана (ревью П6 W7).
+  useDetailCrumb(`/servers/archive/${id}`, server?.display_name);
   const settings = data?.settings ?? null;
   const backups = data?.backups ?? [];
   const hasBackupMarker = Boolean(server?.deletion_backup_marker_id);
