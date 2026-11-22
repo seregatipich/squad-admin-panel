@@ -94,6 +94,10 @@ async function renderPage(opts: StubOpts = {}) {
 }
 
 function fillForm(values: { name?: string; start?: string; end?: string }) {
+  // Форма живёт в диалоге (§2.G): новый сезон открывается кнопкой в шапке.
+  if (!screen.queryByLabelText(/Название/)) {
+    fireEvent.click(screen.getByRole('button', { name: 'Новый сезон' }));
+  }
   if (values.name !== undefined) {
     fireEvent.change(screen.getByLabelText(/Название/), { target: { value: values.name } });
   }
