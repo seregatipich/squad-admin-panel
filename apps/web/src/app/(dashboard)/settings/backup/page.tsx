@@ -153,11 +153,20 @@ export default function BackupPage() {
               renderCard={(s) => (
                 <ListCard
                   title={formatDateOrDash(s.time, s.time)}
+                  // Карточки одной высоты: строка «id · хост» и строка тегов есть всегда и не переносятся
+                  // (длинные теги обрезаются, полный список — в подсказке), иначе два тега давали третью строку.
                   meta={
                     <>
-                      <span>{s.short_id}</span>
-                      <span>{s.hostname}</span>
-                      {s.tags.length > 0 ? <span>{s.tags.join(', ')}</span> : null}
+                      <span className="w-full truncate">
+                        {s.short_id} · {s.hostname}
+                      </span>
+                      {s.tags.length > 0 ? (
+                        <span className="w-full truncate" title={s.tags.join(', ')}>
+                          {s.tags.join(', ')}
+                        </span>
+                      ) : (
+                        <span className="w-full truncate text-ink-4">без тегов</span>
+                      )}
                     </>
                   }
                   actions={
