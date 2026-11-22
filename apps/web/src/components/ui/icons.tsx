@@ -15,6 +15,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronsUpDown,
   ChevronUp,
   ClipboardList,
   Coins,
@@ -105,6 +106,8 @@ export const SearchIcon = createIcon(Search);
 export const RefreshIcon = createIcon(RefreshCw);
 export const PlusIcon = createIcon(Plus);
 export const CheckIcon = createIcon(Check);
+/** Переключатель-селект (сервер в сайдбаре): раскрывается и вверх, и вниз. */
+export const ChevronsUpDownIcon = createIcon(ChevronsUpDown);
 
 /** Направление сортировки не задано: обе стрелки приглушены. */
 export const SortIcon = createIcon(ArrowUpDown);

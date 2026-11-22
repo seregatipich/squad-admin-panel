@@ -78,6 +78,7 @@ import { shellHeaderHeight } from '@/lib/shell-layout';
 import { type ShellCrumb, shellTrail } from '@/lib/shell-trail';
 import { persistSidebarOpen } from '@/lib/sidebar-state';
 import type { PanelTheme } from '@/lib/theme';
+import { SidebarServerSwitcher } from './SidebarServerSwitcher';
 import { useJournalsOpen } from './shell/journals-open';
 import { BOTTOM_NAV_HEIGHT, BottomNav, MoreSheet, showsBottomNav } from './shell/MobileNav';
 import { ShellStateProvider, useShellState } from './shell/shell-state';
@@ -521,6 +522,7 @@ function AppSidebar({
           className="text-sidebar-foreground/70"
         />
       </div>
+      <SidebarServerSwitcher permissions={permissions} />
       <SidebarContent>
         <NavSections groups={groups} permissions={permissions} pathname={pathname} />
       </SidebarContent>
