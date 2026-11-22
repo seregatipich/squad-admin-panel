@@ -107,7 +107,8 @@ describe('SquadActionDialog — неподтверждённая команда'
     expect(onDone).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /^перекинуть$/i })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /^закрыть$/i }));
+    // Крестик AlertDialog тоже «Закрыть» — жмём кнопку в подвале (последнюю).
+    fireEvent.click(screen.getAllByRole('button', { name: /^закрыть$/i }).at(-1) as HTMLElement);
 
     expect(onDone).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledTimes(1);

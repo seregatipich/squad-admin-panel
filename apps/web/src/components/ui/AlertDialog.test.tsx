@@ -38,9 +38,12 @@ function renderAlert(props: Partial<Props> = {}) {
   return { ...view, onClose, onConfirm };
 }
 
-/** Крестик и «Отмена» — один и тот же выход, поэтому и подпись у них одна. */
+/** Крестик («Закрыть») и «Отмена» — один и тот же выход; подписи разные, чтобы не звучали дважды. */
 function exits() {
-  return screen.getAllByRole('button', { name: 'Отмена' });
+  return [
+    screen.getByRole('button', { name: 'Закрыть' }),
+    screen.getByRole('button', { name: 'Отмена' }),
+  ];
 }
 
 function confirmButton() {

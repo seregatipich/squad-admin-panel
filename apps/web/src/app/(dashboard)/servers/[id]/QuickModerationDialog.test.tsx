@@ -236,7 +236,8 @@ describe('QuickModerationDialog — несколько видов бана', () 
     // The retry button is gone: sending again would re-apply the subject that already went through.
     expect(screen.queryByRole('button', { name: /^забанить$/i })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /^закрыть$/i }));
+    // Крестик AlertDialog тоже «Закрыть» — жмём кнопку в подвале (последнюю).
+    fireEvent.click(screen.getAllByRole('button', { name: /^закрыть$/i }).at(-1) as HTMLElement);
     expect(onApplied).toHaveBeenCalledTimes(1);
   });
 
