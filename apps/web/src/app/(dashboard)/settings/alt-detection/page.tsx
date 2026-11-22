@@ -1,6 +1,13 @@
 'use client';
 import { useCallback, useEffect, useId, useState } from 'react';
 import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
+} from '@/components/shadcn/input-group';
+import { ListCard, ResponsiveList, RowActions } from '@/components/templates';
+import {
   AlertDialog,
   Button,
   Card,
@@ -300,38 +307,81 @@ export default function AltDetectionPage() {
             description="Каждый адрес из этого списка перестаёт добавлять очки кандидату в альты."
           />
         ) : (
-          <Table ariaLabel="Игнорируемые IP и подсети">
-            <TableHead>
-              <tr>
-                <Th>CIDR</Th>
-                <Th>Заметка</Th>
-                <Th>Кто добавил</Th>
-                <Th>Добавлено</Th>
-                <Th align="right">
-                  <span className="sr-only">Действия</span>
-                </Th>
-              </tr>
-            </TableHead>
-            <TableBody>
-              {ignoredIps.map((row) => (
-                <TableRow key={row.id}>
-                  <Td className="font-mono text-xs">{row.cidr}</Td>
-                  <Td className="text-ink-2">{row.note ?? '—'}</Td>
-                  <Td className="text-ink-3">{row.author_name ?? 'Система'}</Td>
-                  <Td className="whitespace-nowrap text-ink-3">
-                    {new Date(row.created_at).toLocaleString('ru-RU')}
-                  </Td>
-                  <Td align="right">
-                    {canEdit ? (
-                      <Button size="sm" disabled={deleting} onClick={() => setPendingDelete(row)}>
-                        Удалить
-                      </Button>
-                    ) : null}
-                  </Td>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          // На телефоне — карточки (§1.3, ревью П5 W21): «Удалить…» в «⋯», а не за краем таблицы.
+          <ResponsiveList
+            label="Игнорируемые IP и подсети"
+            framed={false}
+            items={ignoredIps}
+            getKey={(row) => row.id}
+            renderCard={(row) => (
+              <ListCard
+                title={<span className="font-mono">{row.cidr}</span>}
+                subtitle={
+                  row.note ? <span className="text-xs text-ink-2">{row.note}</span> : undefined
+                }
+                meta={
+                  <>
+                    <span>{row.author_name ?? 'Система'}</span>
+                    <span>{new Date(row.created_at).toLocaleString('ru-RU')}</span>
+                  </>
+                }
+                actions={
+                  canEdit && !deleting ? (
+                    <RowActions
+                      label={`Действия: ${row.cidr}`}
+                      title={row.cidr}
+                      cancelLabel="Отмена"
+                      actions={[
+                        {
+                          label: 'Удалить…',
+                          destructive: true,
+                          onSelect: () => setPendingDelete(row),
+                        },
+                      ]}
+                    />
+                  ) : undefined
+                }
+              />
+            )}
+            table={
+              <Table ariaLabel="Игнорируемые IP и подсети">
+                <TableHead>
+                  <tr>
+                    <Th>CIDR</Th>
+                    <Th>Заметка</Th>
+                    <Th>Кто добавил</Th>
+                    <Th>Добавлено</Th>
+                    <Th align="right">
+                      <span className="sr-only">Действия</span>
+                    </Th>
+                  </tr>
+                </TableHead>
+                <TableBody>
+                  {ignoredIps.map((row) => (
+                    <TableRow key={row.id}>
+                      <Td className="font-mono text-xs">{row.cidr}</Td>
+                      <Td className="text-ink-2">{row.note ?? '—'}</Td>
+                      <Td className="text-ink-3">{row.author_name ?? 'Система'}</Td>
+                      <Td className="whitespace-nowrap text-ink-3">
+                        {new Date(row.created_at).toLocaleString('ru-RU')}
+                      </Td>
+                      <Td align="right">
+                        {canEdit ? (
+                          <Button
+                            size="sm"
+                            disabled={deleting}
+                            onClick={() => setPendingDelete(row)}
+                          >
+                            Удалить
+                          </Button>
+                        ) : null}
+                      </Td>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            }
+          />
         )}
         {canEdit ? (
           <form onSubmit={addIgnoredIp}>
@@ -520,19 +570,22 @@ function NumberField(props: {
           {props.hint}
         </p>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
-        <TextInput
+      {/* Узкое поле с единицей внутри (§1.5, ревью П5 W11): `InputGroup` + `InputGroupAddon`. */}
+      <InputGroup className="h-9 w-36 shrink-0 pointer-coarse:h-10">
+        <InputGroupInput
           id={id}
           type="number"
           min={0}
-          className="w-28 text-right tabular-nums"
+          className="text-right tabular-nums"
           aria-describedby={hintId}
           disabled={props.disabled}
           value={props.value}
           onChange={(e) => props.onChange(e.target.value)}
         />
-        <span className="w-8 text-xs text-ink-3">{props.unit}</span>
-      </div>
+        <InputGroupAddon align="inline-end">
+          <InputGroupText className="text-xs text-ink-3">{props.unit}</InputGroupText>
+        </InputGroupAddon>
+      </InputGroup>
     </div>
   );
 }
