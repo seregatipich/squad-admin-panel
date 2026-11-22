@@ -131,6 +131,9 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
         permissions={me?.permissions ?? []}
         canBanNick={canBanNick(me)}
         canUnban={hasPermission(me, 'mod:unban')}
+        canMessage={
+          (me?.squad_permissions?.includes('chat') ?? false) && hasPermission(me, 'server:message')
+        }
         onModerationChanged={() => void actions.refresh()}
       />
       <div className={s.mn}>

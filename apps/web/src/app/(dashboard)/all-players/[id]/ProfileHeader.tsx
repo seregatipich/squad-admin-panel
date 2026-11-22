@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { TARGET_ERROR_LABEL } from '@/components/BulkModerationModal';
+import { DirectMessageModal } from '@/components/DirectMessageModal';
 import { PlayerIdLine } from '@/components/PlayerIdentityCell';
 import { ApiError, apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
@@ -121,6 +122,7 @@ export function ProfileHeader({
   permissions,
   canBanNick,
   canUnban,
+  canMessage = false,
   onModerationChanged,
 }: {
   playerId: string;
@@ -136,6 +138,11 @@ export function ProfileHeader({
   permissions: readonly string[];
   canBanNick: boolean;
   canUnban: boolean;
+  /**
+   * «Сообщение» (§2.C): то же адресное `AdminWarn`, что и в живом составе (`DirectMessageModal`);
+   * сервер выбирается в самой модалке. Нужны `server:message` и игровое право `chat`.
+   */
+  canMessage?: boolean;
   /** Called after any moderation change so the page reloads the journal. */
   onModerationChanged: () => void;
 }) {
@@ -150,6 +157,7 @@ export function ProfileHeader({
   } | null>(null);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [dmOpen, setDmOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [banTerm, setBanTerm] = useState<string>(banTerms[0]?.value ?? '0');
   const [popError, setPopError] = useState<string | null>(null);
@@ -440,6 +448,11 @@ export function ProfileHeader({
       </div>
       <div className={s.spacer} />
       <div className={s.actions} ref={actionsRef}>
+        {canMessage ? (
+          <button className={s.b} type="button" onClick={() => setDmOpen(true)}>
+            Сообщение
+          </button>
+        ) : null}
         {abilities.warn ? (
           <button className={s.b} type="button" onClick={() => void openWarn()}>
             Предупредить
@@ -619,6 +632,12 @@ export function ProfileHeader({
             setWarnDialog(null);
             onModerationChanged();
           }}
+        />
+      ) : null}
+      {canMessage ? (
+        <DirectMessageModal
+          target={dmOpen ? { serverId: null, playerId, playerName: name } : null}
+          onOpenChange={setDmOpen}
         />
       ) : null}
     </header>
