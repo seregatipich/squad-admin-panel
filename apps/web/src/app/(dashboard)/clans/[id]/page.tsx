@@ -394,7 +394,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
                         <Td>
                           <Link
                             href={`/all-players/${member.player_id}`}
-                            className="text-accent no-underline hover:brightness-110"
+                            className="inline-flex items-center text-accent no-underline hover:brightness-110 pointer-coarse:min-h-10"
                           >
                             {member.name}
                           </Link>
@@ -567,7 +567,7 @@ function MatchHistoryRow({
           <div className="flex items-center gap-2">
             <Link
               href={`/matches/${match.id}`}
-              className="text-accent no-underline hover:brightness-110"
+              className="inline-flex items-center text-accent no-underline hover:brightness-110 pointer-coarse:min-h-10"
             >
               {mapLabel}
             </Link>
@@ -623,7 +623,7 @@ function MatchHistoryRow({
                 <Link
                   key={participant.player_id}
                   href={`/all-players/${participant.player_id}`}
-                  className="inline-flex items-center gap-1 rounded-sm border border-line bg-raised px-2 py-0.5 text-xs text-accent no-underline hover:bg-line-2"
+                  className="inline-flex items-center gap-1 rounded-sm border border-line bg-raised px-2 py-0.5 text-xs text-accent no-underline hover:bg-line-2 pointer-coarse:min-h-10"
                 >
                   {participant.name}
                   <span className="text-ink-3">
