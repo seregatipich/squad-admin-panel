@@ -106,12 +106,7 @@ export function NowPlayingCard({
           <span aria-hidden="true" className={s.liveDot} />
           Сейчас в игре <span className={s.sub}>{fmtHm(elapsed)}</span>
         </h2>
-        <button
-          className={s.b}
-          type="button"
-          style={{ minHeight: 30 }}
-          onClick={() => copy(command)}
-        >
+        <button className={`${s.b} ${s.bSm}`} type="button" onClick={() => copy(command)}>
           {copied ? 'Скопировано' : 'Копировать телепорт'}
         </button>
       </div>
