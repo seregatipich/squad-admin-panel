@@ -373,7 +373,7 @@ function UserMenu({ displayName }: { displayName: string }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`${t('nav.userMenu')}: ${displayName}`}
-        className="flex h-8 max-w-48 shrink-0 items-center gap-2 rounded-md px-1 text-left text-sm outline-none hover:bg-muted"
+        className="flex h-8 max-w-48 shrink-0 items-center gap-2 rounded-md px-1 text-left text-sm outline-none hover:bg-muted pointer-coarse:h-10 pointer-coarse:min-w-10 pointer-coarse:justify-center"
       >
         <Avatar size="sm">
           <AvatarFallback>{initial}</AvatarFallback>
@@ -567,7 +567,7 @@ function PanelSearch() {
     <Button
       variant="outline"
       size="icon"
-      className="size-8 shrink-0 font-normal text-muted-foreground md:w-44 md:justify-start md:px-2.5 lg:w-60 lg:justify-between"
+      className="size-8 shrink-0 font-normal text-muted-foreground pointer-coarse:size-10 md:w-44 pointer-coarse:md:w-44 md:justify-start md:px-2.5 lg:w-60 lg:justify-between"
       onClick={openCommandPalette}
       aria-label={t('nav.search')}
     >
