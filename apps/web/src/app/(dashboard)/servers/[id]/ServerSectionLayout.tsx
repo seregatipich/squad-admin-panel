@@ -14,6 +14,7 @@ import {
   PageHeader,
   SegmentedNav,
   type SegmentedNavItem,
+  Skeleton,
 } from '@/components/ui';
 import { isSegmentActive } from '@/components/ui/SegmentedNav';
 import { useApiResource } from '@/lib/use-polled-resource';
@@ -72,7 +73,9 @@ export default function ServerSectionLayout({
   const [sectionsOpen, setSectionsOpen] = useState(false);
   // Имя — украшение шапки: при ошибке запроса остаётся запасной заголовок, а
   // содержимое подраздела грузится независимо и само сообщит об ошибке.
-  const { data: serverBody } = useApiResource<Partial<ServerNameResponse>>(`/api/v1/servers/${id}`);
+  const { data: serverBody, error: serverError } = useApiResource<Partial<ServerNameResponse>>(
+    `/api/v1/servers/${id}`,
+  );
   const named = typeof serverBody?.server?.display_name === 'string' ? serverBody.server : null;
   const name = named?.display_name ?? null;
   const runtime = named ? (named.runtime ?? 'container') : null;
@@ -89,6 +92,13 @@ export default function ServerSectionLayout({
         isSegmentActive(pathname, `/servers/${id}${path}`),
       ) ?? null)
     : null;
+  // Пока тип неизвестен, контейнерный подраздел не монтируется: иначе он успел бы запросить
+  // метрики внешнего сервера и получить 409 (хвост BUG-3, ревью W5). Если сервер не загрузился
+  // вовсе, подраздел показывается как раньше и сам сообщает об ошибке.
+  const awaitingRuntime =
+    runtime === null &&
+    !serverError &&
+    [...CONTAINER_ONLY_PATHS].some((path) => isSegmentActive(pathname, `/servers/${id}${path}`));
   const items: SegmentedNavItem[] = SECTIONS.filter(
     (section) =>
       showContainerSections ||
@@ -148,7 +158,13 @@ export default function ServerSectionLayout({
           <SegmentedNav items={items} pathname={pathname} ariaLabel="Разделы сервера" />
         </div>
       </div>
-      {unavailablePath ? <ContainerOnlyEmpty serverId={id} serverName={name} /> : children}
+      {unavailablePath ? (
+        <ContainerOnlyEmpty serverId={id} serverName={name} />
+      ) : awaitingRuntime ? (
+        <Skeleton variant="card" count={2} label="Загрузка раздела" />
+      ) : (
+        children
+      )}
     </PageContainer>
   );
 }
