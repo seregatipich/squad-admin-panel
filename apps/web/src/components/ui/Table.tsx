@@ -241,6 +241,7 @@ export function Table({
     >
       <table
         aria-label={ariaLabel}
+        data-slot="table"
         className={classes(
           'w-full text-[13px]',
           layout === 'fixed' ? 'table-fixed' : 'table-auto',
