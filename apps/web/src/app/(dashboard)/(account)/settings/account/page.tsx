@@ -1,7 +1,9 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DossierSection } from '@/components/DossierSection';
+import { LoadMoreFooter } from '@/components/ListControls';
 import { RecentMatchesSection } from '@/components/RecentMatchesSection';
+import { ListCard, ResponsiveList } from '@/components/templates';
 import {
   AlertDialog,
   Badge,
@@ -56,6 +58,8 @@ type PendingRevoke = { kind: 'one'; id: string } | { kind: 'all' };
 
 type AccountTab = 'stats' | 'profile';
 
+const SESSIONS_PAGE = 20;
+
 export default function AccountSettings() {
   const [tab, setTab] = useState<AccountTab>('stats');
   const [permsOpen, setPermsOpen] = useState(false);
@@ -63,6 +67,8 @@ export default function AccountSettings() {
   const [names, setNames] = useState<AccountNames | null>(null);
   const [sessions, setSessions] = useState<ActiveSession[]>([]);
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
+  // Список уже загружен целиком; показываем его порциями, текущая сессия всегда первой (§1.3).
+  const [sessionLimit, setSessionLimit] = useState(SESSIONS_PAGE);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [revokingAll, setRevokingAll] = useState(false);
   const [pendingRevoke, setPendingRevoke] = useState<PendingRevoke | null>(null);
@@ -168,6 +174,12 @@ export default function AccountSettings() {
   }
 
   const revokeBusy = pendingRevoke?.kind === 'all' ? revokingAll : busyId !== null;
+
+  const orderedSessions = [
+    ...sessions.filter((session) => session.current),
+    ...sessions.filter((session) => !session.current),
+  ];
+  const visibleSessions = orderedSessions.slice(0, sessionLimit);
 
   return (
     <>
@@ -298,48 +310,99 @@ export default function AccountSettings() {
                 <SkeletonTable rows={3} cols={5} label="Загрузка списка сессий" />
               </div>
             ) : (
-              <Table ariaLabel="Активные сессии">
-                <TableHead>
-                  <tr>
-                    <Th>IP</Th>
-                    <Th>Устройство</Th>
-                    <Th>Последнее действие</Th>
-                    <Th>Истекает</Th>
-                    <Th align="right" width="9rem">
-                      Действие
-                    </Th>
-                  </tr>
-                </TableHead>
-                <TableBody>
-                  {sessions.map((s) => (
-                    <TableRow key={s.id} interactive>
-                      <Td className="font-mono text-xs">{s.ip ?? '—'}</Td>
-                      <Td className="text-xs text-ink-3">{describeDevice(s.user_agent)}</Td>
-                      <Td className="text-xs text-ink-3">{formatDateOrDash(s.last_activity_at)}</Td>
-                      <Td className="text-xs text-ink-3">
-                        {formatDateOrDash(s.expires_at)}{' '}
-                        <span className="text-ink-4">({formatRelative(s.expires_at)})</span>
-                      </Td>
-                      <Td align="right">
-                        {s.current ? (
-                          <Badge tone="good" size="sm">
-                            текущая
-                          </Badge>
-                        ) : (
-                          <Button
-                            size="sm"
-                            loading={busyId === s.id}
-                            onClick={() => setPendingRevoke({ kind: 'one', id: s.id })}
-                          >
-                            Завершить
-                          </Button>
-                        )}
-                      </Td>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              // На телефоне сессии — карточками (§1.3): устройство, IP и сроки, справа действие.
+              <ResponsiveList
+                label="Активные сессии"
+                framed={false}
+                items={visibleSessions}
+                getKey={(s) => s.id}
+                renderCard={(s) => (
+                  <ListCard
+                    title={describeDevice(s.user_agent)}
+                    status={
+                      s.current ? (
+                        <Badge tone="good" size="sm">
+                          текущая
+                        </Badge>
+                      ) : undefined
+                    }
+                    subtitle={
+                      <span className="font-mono text-[11px] text-ink-3">{s.ip ?? '—'}</span>
+                    }
+                    meta={
+                      <>
+                        <span>{`активна: ${formatDateOrDash(s.last_activity_at)}`}</span>
+                        <span>{`срок: ${formatRelative(s.expires_at)}`}</span>
+                      </>
+                    }
+                    actions={
+                      s.current ? undefined : (
+                        <Button
+                          size="sm"
+                          loading={busyId === s.id}
+                          onClick={() => setPendingRevoke({ kind: 'one', id: s.id })}
+                        >
+                          Завершить
+                        </Button>
+                      )
+                    }
+                  />
+                )}
+                table={
+                  <Table ariaLabel="Активные сессии">
+                    <TableHead>
+                      <tr>
+                        <Th>IP</Th>
+                        <Th>Устройство</Th>
+                        <Th>Последнее действие</Th>
+                        <Th>Истекает</Th>
+                        <Th align="right" width="9rem">
+                          Действие
+                        </Th>
+                      </tr>
+                    </TableHead>
+                    <TableBody>
+                      {visibleSessions.map((s) => (
+                        <TableRow key={s.id} interactive>
+                          <Td className="font-mono text-xs">{s.ip ?? '—'}</Td>
+                          <Td className="text-xs text-ink-3">{describeDevice(s.user_agent)}</Td>
+                          <Td className="text-xs text-ink-3">
+                            {formatDateOrDash(s.last_activity_at)}
+                          </Td>
+                          <Td className="text-xs text-ink-3">
+                            {formatDateOrDash(s.expires_at)}{' '}
+                            <span className="text-ink-4">({formatRelative(s.expires_at)})</span>
+                          </Td>
+                          <Td align="right">
+                            {s.current ? (
+                              <Badge tone="good" size="sm">
+                                текущая
+                              </Badge>
+                            ) : (
+                              <Button
+                                size="sm"
+                                loading={busyId === s.id}
+                                onClick={() => setPendingRevoke({ kind: 'one', id: s.id })}
+                              >
+                                Завершить
+                              </Button>
+                            )}
+                          </Td>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                }
+              />
             )}
+            {sessionsLoaded ? (
+              <LoadMoreFooter
+                bordered
+                hasMore={orderedSessions.length > visibleSessions.length}
+                loadingMore={false}
+                onLoadMore={() => setSessionLimit((n) => n + SESSIONS_PAGE)}
+              />
+            ) : null}
           </Card>
         </div>
       </PageContainer>
