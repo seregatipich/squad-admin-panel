@@ -256,6 +256,9 @@ export function Switch({
       onClick={() => onChange(!checked)}
       className={cx(
         'inline-flex h-6 w-10 shrink-0 items-center rounded-ctl transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40',
+        // Решение 4a: цель касания ≥40px при `pointer: coarse` — невидимая зона
+        // вокруг трека, строка таблицы и сам переключатель не растут.
+        'relative pointer-coarse:after:absolute pointer-coarse:after:-inset-2',
         checked ? 'bg-accent' : 'bg-line-2',
         className,
       )}
