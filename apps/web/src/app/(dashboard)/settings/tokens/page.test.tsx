@@ -101,6 +101,14 @@ describe('TokensPage', () => {
     expect(screen.queryByRole('table', { name: 'API-токены' })).not.toBeInTheDocument();
   });
 
+  it('leads the empty state to the create form (§1.6)', async () => {
+    tokens = [];
+    await renderPage();
+    await screen.findByText('Токенов пока нет');
+    fireEvent.click(await screen.findByRole('button', { name: 'Новый токен' }));
+    expect(screen.getByLabelText('Имя')).toHaveFocus();
+  });
+
   it('creates a token with the selected scopes and shows the secret once', async () => {
     tokens = [];
     const fetchMock = await renderPage();
