@@ -36,6 +36,23 @@ function kindGlyph(kind: string): string | null {
   return null;
 }
 
+/**
+ * Время события в ленте коротко — «22.11 15:44» (§1.2, ревью П5 W17); полное значение с секундами —
+ * в подсказке.
+ */
+function shortStamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date
+    .toLocaleString('ru-RU', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+    .replace(',', '');
+}
+
 /** Table of the loaded events with its loading and empty states. */
 export function EventList({
   items,
@@ -93,7 +110,12 @@ export function EventList({
                 onClick={() => onSelect(event)}
                 title={`Показать конверт события ${event.event_id.slice(0, 8)}`}
               >
-                {formatDateTimeRu(event.occurred_at, '—', { seconds: true })}
+                <time
+                  dateTime={event.occurred_at}
+                  title={formatDateTimeRu(event.occurred_at, '—', { seconds: true })}
+                >
+                  {shortStamp(event.occurred_at)}
+                </time>
               </button>
               <Badge
                 size="sm"
@@ -145,7 +167,12 @@ export function EventList({
                 onClick={() => onSelect(event)}
                 title={`Показать конверт события ${event.event_id.slice(0, 8)}`}
               >
-                {formatDateTimeRu(event.occurred_at, '—', { seconds: true })}
+                <time
+                  dateTime={event.occurred_at}
+                  title={formatDateTimeRu(event.occurred_at, '—', { seconds: true })}
+                >
+                  {shortStamp(event.occurred_at)}
+                </time>
               </button>
             </Td>
             <Td>
