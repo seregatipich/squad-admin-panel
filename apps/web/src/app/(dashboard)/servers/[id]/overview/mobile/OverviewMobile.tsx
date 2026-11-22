@@ -28,7 +28,9 @@ export function OverviewMobile({ model }: { model: ServerOverviewReady }) {
   }
 
   return (
-    <div className="space-y-3 pb-16">
+    // Низ страницы = высота нижней панели вкладок (h-12 + 1px рамки) + safe area: форма объявления
+    // и счётчик «0/300» не уходят под панель.
+    <div className="space-y-3 pb-[calc(3rem+1px+env(safe-area-inset-bottom))]">
       <MobileMatchHeader
         currentMap={model.currentMap}
         playerCount={model.rconStatus.player_count}
