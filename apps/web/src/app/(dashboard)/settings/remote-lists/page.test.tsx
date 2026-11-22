@@ -118,6 +118,11 @@ afterEach(() => {
   deleteStatus = 204;
 });
 
+/** Создание — в диалоге «Новая ссылка» (§2.G): открыть его перед заполнением формы. */
+function openCreateForm() {
+  fireEvent.click(screen.getByRole('button', { name: 'Новая ссылка' }));
+}
+
 describe('RemoteListsPage', () => {
   it('lists each token with its kind, label, last fetch and revoked state', async () => {
     await renderPage();
@@ -155,6 +160,7 @@ describe('RemoteListsPage', () => {
     tokens = [];
     const fetchMock = await renderPage();
     await screen.findByText('Токенов пока нет');
+    openCreateForm();
 
     fireEvent.change(screen.getByLabelText('Список'), { target: { value: 'bans' } });
     fireEvent.change(screen.getByLabelText('Подпись'), { target: { value: '  Main server ' } });
@@ -178,6 +184,7 @@ describe('RemoteListsPage', () => {
     tokens = [];
     const fetchMock = await renderPage();
     await screen.findByText('Токенов пока нет');
+    openCreateForm();
     const select = screen.getByLabelText('Сервер');
     expect(
       within(select).getByRole('option', { name: 'Все серверы (общий список)' }),
@@ -209,6 +216,7 @@ describe('RemoteListsPage', () => {
   it('names the config file the URL goes into', async () => {
     await renderPage();
     await screen.findByRole('table', { name: 'Токены списков' });
+    openCreateForm();
     fireEvent.change(screen.getByLabelText('Подпись'), { target: { value: 'Training' } });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Создать токен' }));
@@ -222,6 +230,7 @@ describe('RemoteListsPage', () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
     await renderPage();
     await screen.findByRole('table', { name: 'Токены списков' });
+    openCreateForm();
     fireEvent.change(screen.getByLabelText('Подпись'), { target: { value: 'Training' } });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Создать токен' }));
@@ -241,6 +250,7 @@ describe('RemoteListsPage', () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
     await renderPage();
     await screen.findByRole('table', { name: 'Токены списков' });
+    openCreateForm();
     fireEvent.change(screen.getByLabelText('Подпись'), { target: { value: 'Training' } });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Создать токен' }));
@@ -258,6 +268,7 @@ describe('RemoteListsPage', () => {
   it('forgets the URL once it is dismissed', async () => {
     await renderPage();
     await screen.findByRole('table', { name: 'Токены списков' });
+    openCreateForm();
     fireEvent.change(screen.getByLabelText('Подпись'), { target: { value: 'Training' } });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Создать токен' }));
@@ -273,6 +284,7 @@ describe('RemoteListsPage', () => {
   it('refuses to create a token without a label and does not call the API', async () => {
     const fetchMock = await renderPage();
     await screen.findByRole('table', { name: 'Токены списков' });
+    openCreateForm();
     fireEvent.change(screen.getByLabelText('Подпись'), { target: { value: '   ' } });
 
     await act(async () => {
