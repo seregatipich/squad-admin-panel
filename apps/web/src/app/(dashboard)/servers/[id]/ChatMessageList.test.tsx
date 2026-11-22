@@ -65,7 +65,7 @@ describe('ChatMessageList render', () => {
     expect(html).toContain('need medic');
     expect(html).toContain('server restart in 5');
 
-    expect(html).toContain('Все');
+    expect(html).toContain('Общий');
     expect(html).toContain('Команда');
     expect(html).toContain('Админ');
 

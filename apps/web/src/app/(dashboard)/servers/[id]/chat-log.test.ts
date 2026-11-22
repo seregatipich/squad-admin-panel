@@ -74,7 +74,7 @@ describe('appendChatMessage', () => {
 
 describe('channelMeta', () => {
   it('maps every known channel to a Russian label and badge', () => {
-    expect(channelMeta('ChatAll').label).toBe('Все');
+    expect(channelMeta('ChatAll').label).toBe('Общий');
     expect(channelMeta('ChatTeam').label).toBe('Команда');
     expect(channelMeta('ChatSquad').label).toBe('Отряд');
     expect(channelMeta('ChatAdmin').label).toBe('Админ');

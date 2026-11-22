@@ -23,7 +23,7 @@ interface ChannelMeta {
 }
 
 const CHANNEL_META: Record<ChatChannel, ChannelMeta> = {
-  ChatAll: { label: 'Все', tone: 'accent' },
+  ChatAll: { label: 'Общий', tone: 'accent' },
   ChatTeam: { label: 'Команда', tone: 'good' },
   ChatSquad: { label: 'Отряд', tone: 'warn' },
   ChatAdmin: { label: 'Админ', tone: 'crit' },
