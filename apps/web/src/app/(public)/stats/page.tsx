@@ -15,6 +15,8 @@ import {
   Td,
   Th,
 } from '@/components/ui';
+import { pluralize } from '../../(dashboard)/dashboard/shared';
+import { PublicBars } from '../PublicBars';
 import { formatDurationRu, formatHour, formatHours, getPublicStats, peakScale } from './stats-data';
 
 export const metadata: Metadata = {
@@ -42,7 +44,8 @@ export default async function PublicStatsPage() {
         ).toLocaleDateString('ru-RU')}`}
       />
 
-      <CardGrid cols={4}>
+      {/* На телефоне KPI 2×2, а не по одному на экран (§2.H). */}
+      <CardGrid cols={4} className="max-sm:grid-cols-2 max-sm:gap-3">
         <StatTile label="Матчей" value={stats.summary.total_matches} />
         <StatTile label="Игроков" value={stats.summary.unique_players} />
         <StatTile label="Наиграно часов" value={formatHours(stats.summary.total_online_hours)} />
@@ -55,18 +58,17 @@ export default async function PublicStatsPage() {
       <Card padding="none">
         <CardHeader title="Пиковый онлайн по часам" />
         <CardBody>
-          {/* Столбики — иллюстрация распределения: число за каждым часом живёт в
-              подсказке, поэтому программе чтения с экрана полоса не нужна. */}
-          <div aria-hidden="true" className="flex h-28 items-end gap-1">
-            {stats.peak_by_hour.map((entry) => (
-              <div
-                key={entry.hour}
-                className="flex-1 rounded-t bg-accent"
-                title={`${formatHour(entry.hour)} · ${entry.peak_players} игроков`}
-                style={{ height: `${Math.max(2, (entry.peak_players / scale) * 100)}%` }}
-              />
-            ))}
-          </div>
+          <PublicBars
+            max={scale}
+            yLabel={`${scale} ${pluralize(scale, 'игрок', 'игрока', 'игроков')}`}
+            caption="По горизонтали — час суток, по вертикали — пик игроков онлайн."
+            bars={stats.peak_by_hour.map((entry) => ({
+              key: String(entry.hour),
+              value: entry.peak_players,
+              title: `${formatHour(entry.hour)} · ${entry.peak_players} игроков`,
+              tick: entry.hour % 6 === 0 ? formatHour(entry.hour) : null,
+            }))}
+          />
         </CardBody>
       </Card>
 

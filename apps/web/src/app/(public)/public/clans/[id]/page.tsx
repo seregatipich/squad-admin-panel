@@ -17,6 +17,7 @@ import {
   Td,
   Th,
 } from '@/components/ui';
+import { PublicBars } from '../../../PublicBars';
 import { formatOnlineHours, getPublicClan } from '../clan-data';
 
 export const dynamic = 'force-dynamic';
@@ -64,7 +65,8 @@ export default async function PublicClanPage({ params }: PublicClanPageProps) {
         ))}
       />
 
-      <CardGrid cols={4}>
+      {/* На телефоне KPI 2×2, а не по одному на экран (§2.H). */}
+      <CardGrid cols={4} className="max-sm:grid-cols-2 max-sm:gap-3">
         <StatTile label="Участников" value={clan.stats.roster_size} />
         <StatTile label="Матчей" value={clan.stats.matches_total} />
         <StatTile label="Онлайн за 30 дней" value={formatOnlineHours(clan.stats.online_seconds)} />
@@ -90,7 +92,7 @@ export default async function PublicClanPage({ params }: PublicClanPageProps) {
               {clan.roster.map((member, index) => (
                 <TableRow key={`${member.nickname}-${index}`}>
                   <Td>{member.nickname}</Td>
-                  <Td className="text-ink-3">{member.role}</Td>
+                  <Td className="text-ink-3">{roleLabel(member.role)}</Td>
                 </TableRow>
               ))}
             </TableBody>
@@ -101,18 +103,18 @@ export default async function PublicClanPage({ params }: PublicClanPageProps) {
       <Card padding="none">
         <CardHeader title="Активность" description="Онлайн клана по дням за последний месяц." />
         <CardBody>
-          {/* Столбики — иллюстрация распределения: число за каждый день живёт в
-              подсказке, поэтому программе чтения с экрана полоса не нужна. */}
-          <div aria-hidden="true" className="flex h-28 items-end gap-1">
-            {clan.activity.map((point) => (
-              <div
-                key={point.day}
-                className="flex-1 rounded-t bg-accent"
-                title={`${point.day} · ${formatOnlineHours(point.online_seconds)}`}
-                style={{ height: `${Math.max(2, (point.online_seconds / activityPeak) * 100)}%` }}
-              />
-            ))}
-          </div>
+          <PublicBars
+            max={activityPeak}
+            yLabel={formatOnlineHours(activityPeak)}
+            caption="По горизонтали — день, по вертикали — часы онлайна клана."
+            bars={clan.activity.map((point, index) => ({
+              key: point.day,
+              value: point.online_seconds,
+              title: `${point.day} · ${formatOnlineHours(point.online_seconds)}`,
+              // Подписи — у первого дня и дальше раз в неделю, иначе 30 дат слипаются.
+              tick: index % 7 === 0 ? shortDay(point.day) : null,
+            }))}
+          />
         </CardBody>
       </Card>
 
@@ -139,7 +141,7 @@ export default async function PublicClanPage({ params }: PublicClanPageProps) {
                   <Td>{new Date(match.started_at).toLocaleDateString('ru-RU')}</Td>
                   <Td>{match.map ?? '—'}</Td>
                   <Td className="font-mono text-xs">{match.layer ?? '—'}</Td>
-                  <Td>{match.winner ?? '—'}</Td>
+                  <Td>{winnerLabel(match.winner)}</Td>
                 </TableRow>
               ))}
             </TableBody>
@@ -148,4 +150,29 @@ export default async function PublicClanPage({ params }: PublicClanPageProps) {
       </Card>
     </PageContainer>
   );
+}
+
+/** Роли ростера по-русски (§2.H); незнакомое значение показывается как есть. */
+const ROLE_LABEL: Record<string, string> = {
+  leader: 'Лидер',
+  deputy: 'Заместитель',
+  member: 'Участник',
+};
+
+function roleLabel(role: string): string {
+  return ROLE_LABEL[role] ?? role;
+}
+
+/** Итог матча словами: «Победа команды 1», «Ничья». */
+function winnerLabel(winner: string | null): string {
+  if (winner === 'team1') return 'Победа команды 1';
+  if (winner === 'team2') return 'Победа команды 2';
+  if (winner === 'draw') return 'Ничья';
+  return winner ?? '—';
+}
+
+/** `2026-11-22` → `22.11` для подписи оси. */
+function shortDay(day: string): string {
+  const [, month, date] = day.split('-');
+  return month && date ? `${date}.${month}` : day;
 }
