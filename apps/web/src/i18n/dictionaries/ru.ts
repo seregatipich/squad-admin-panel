@@ -114,6 +114,7 @@ export const ru = {
   'nav.hint.discord': 'вебхуки и роли',
   'nav.hint.geoip': 'база геолокации',
   'nav.mainNav': 'Основная навигация',
+  'nav.toggleSidebar': 'Свернуть или развернуть боковую панель',
   'nav.openMenu': 'Открыть меню',
   'nav.breadcrumb': 'Вы здесь',
   'nav.search': 'Поиск по панели',
