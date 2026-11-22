@@ -12,7 +12,10 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/components/AdminsCfgDriftBanner', () => ({ AdminsCfgDriftBanner: () => null }));
 vi.mock('@/components/LogConsole', () => ({ LogConsole: () => null }));
 vi.mock('@/components/ServerLogFiles', () => ({ ServerLogFiles: () => null }));
-vi.mock('./ChatPanel', () => ({ ChatPanel: () => <section aria-label="Чат сервера" /> }));
+vi.mock('./ChatPanel', () => ({
+  broadcastFieldId: (serverId: string) => `server-broadcast-${serverId}`,
+  ChatPanel: () => <section aria-label="Чат сервера" />,
+}));
 vi.mock('./live-players', () => ({
   LivePlayers: () => <section aria-label="Игроки онлайн" />,
 }));
