@@ -51,7 +51,8 @@ describe('MarkTypesPage', () => {
       expect(await screen.findByText('ghost_peek')).toBeInTheDocument();
       expect(screen.getByRole('columnheader', { name: 'Идентификатор' })).toBeInTheDocument();
       expect(screen.getByLabelText('Идентификатор (лат.)')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Деактивировать' })).toBeInTheDocument();
+      // Изменение и (де)активация — в меню «⋯» строки (ревью B4).
+      expect(screen.getByRole('button', { name: 'Действия: ghost_peek' })).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
