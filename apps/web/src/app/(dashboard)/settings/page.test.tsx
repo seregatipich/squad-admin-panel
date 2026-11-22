@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import SettingsIndexPage from './page';
@@ -78,5 +78,24 @@ describe('SettingsIndexPage', () => {
     // «Игра» держит только страницы без гейта, а вот «Модерация» без прав
     // теряет не все пункты — проверяем колонку, гейт которой снимает всё.
     expect(screen.queryByRole('link', { name: /GeoIP/ })).not.toBeInTheDocument();
+  });
+
+  it('filters pages by name and hint, and «/» focuses the search', async () => {
+    stubMe(ALL_PERMISSIONS);
+    render(<SettingsIndexPage />);
+    await screen.findByRole('link', { name: /Аккаунт/ });
+
+    const search = screen.getByRole('searchbox', { name: 'Найти настройку' });
+    fireEvent.keyDown(document.body, { key: '/' });
+    expect(search).toHaveFocus();
+
+    fireEvent.change(search, { target: { value: 'discord' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(await screen.findByRole('link', { name: /Discord/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Аккаунт/ })).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: 'нет такой настройки' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(await screen.findByText('Ничего не нашлось')).toBeInTheDocument();
   });
 });
