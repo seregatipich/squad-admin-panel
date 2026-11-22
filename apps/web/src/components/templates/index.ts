@@ -6,6 +6,16 @@
 export { BulkActionsBar } from './BulkActionsBar';
 export { DetailHeader } from './DetailHeader';
 export { EntitySheet } from './EntitySheet';
+export type { FeedDayGroup } from './Feed';
+export {
+  FeedAvatar,
+  FeedCard,
+  FeedDay,
+  feedDayKey,
+  feedDayLabel,
+  feedInitials,
+  groupByDay,
+} from './Feed';
 export { ListCard, ResponsiveList } from './ResponsiveList';
 export type { RowAction } from './RowActions';
 export { RowActions } from './RowActions';
