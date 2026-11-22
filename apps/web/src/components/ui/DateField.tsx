@@ -1,7 +1,11 @@
 'use client';
 
+import { cn } from 'cn';
 import { type InputHTMLAttributes, type KeyboardEvent, useState } from 'react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/shadcn/popover';
+import { Calendar } from './Calendar';
 import { TextInput } from './Field';
+import { CalendarIcon } from './icons';
 
 /** `2026-11-22` → `22.11.2026`; пустое и неполное значение — пустая строка. */
 export function isoToRuDate(iso: string): string {
@@ -46,11 +50,14 @@ export type DateFieldProps = Omit<
  * языка браузера и в русском интерфейсе показывал `mm/dd/yyyy`. Значение наружу — тот же
  * `YYYY-MM-DD`, что отдавал нативный контрол, поэтому запросы и фильтры не меняются. Набранное
  * применяется по Enter и при уходе из поля; несуществующая дата подсвечивается и не применяется.
+ * Кнопка-календарь справа открывает месячную сетку (review-pkg3 W4); выбор дня — то же `onChange`.
+ * `className` (ширина) — у обёртки, поле занимает её целиком.
  */
 export function DateField({ value, onChange, size = 'md', className, ...rest }: DateFieldProps) {
   const [draft, setDraft] = useState(() => isoToRuDate(value));
   const [seen, setSeen] = useState(value);
   const [invalid, setInvalid] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   if (seen !== value) {
     setSeen(value);
     setDraft(isoToRuDate(value));
@@ -68,29 +75,50 @@ export function DateField({ value, onChange, size = 'md', className, ...rest }: 
     if (iso !== value) onChange(iso);
   };
 
+  const pick = (iso: string) => {
+    setCalendarOpen(false);
+    setInvalid(false);
+    setDraft(isoToRuDate(iso));
+    if (iso !== value) onChange(iso);
+  };
+
   return (
-    <TextInput
-      {...rest}
-      type="text"
-      inputMode="numeric"
-      autoComplete="off"
-      placeholder={rest.placeholder ?? 'дд.мм.гггг'}
-      size={size}
-      invalid={invalid}
-      value={draft}
-      maxLength={10}
-      onChange={(event) => {
-        setDraft(event.target.value);
-        if (invalid) setInvalid(false);
-      }}
-      onBlur={commit}
-      onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          commit();
-        }
-      }}
-      className={className}
-    />
+    <span className={cn('relative inline-flex w-full', className)}>
+      <TextInput
+        {...rest}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        placeholder={rest.placeholder ?? 'дд.мм.гггг'}
+        size={size}
+        invalid={invalid}
+        value={draft}
+        maxLength={10}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          if (invalid) setInvalid(false);
+        }}
+        onBlur={commit}
+        onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            commit();
+          }
+        }}
+        className="pr-8 pointer-coarse:pr-10"
+      />
+      <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+        <PopoverTrigger
+          disabled={rest.disabled}
+          aria-label="Выбрать дату в календаре"
+          className="absolute inset-y-0 right-0 grid w-8 place-items-center rounded-r-ctl text-ink-3 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 pointer-coarse:w-10"
+        >
+          <CalendarIcon className="size-4" />
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-64">
+          <Calendar value={value} onSelect={pick} />
+        </PopoverContent>
+      </Popover>
+    </span>
   );
 }
