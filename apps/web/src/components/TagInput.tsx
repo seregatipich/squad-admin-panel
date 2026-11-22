@@ -102,7 +102,7 @@ export function TagInput({
           }}
           placeholder={tags.length === 0 ? 'Введите тег и нажмите Enter' : ''}
           aria-describedby={hint ? hintId : undefined}
-          className="h-7 min-w-[80px] flex-1 border-none bg-transparent text-xs text-ink outline-none placeholder:text-ink-3"
+          className="h-7 min-w-[80px] flex-1 border-none pointer-coarse:h-10 bg-transparent text-xs text-ink outline-none placeholder:text-ink-3"
         />
       </div>
       {hint ? (

@@ -95,7 +95,9 @@ function SwitchRow({
         <div className="space-y-1">
           <div className="text-sm text-ink">{switchLabel}</div>
           <details className="text-xs text-ink-3">
-            <summary className="cursor-pointer text-accent">Как это работает</summary>
+            <summary className="cursor-pointer text-accent pointer-coarse:py-3">
+              Как это работает
+            </summary>
             <p className="mt-1">{description}</p>
           </details>
         </div>

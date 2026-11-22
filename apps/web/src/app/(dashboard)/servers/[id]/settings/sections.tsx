@@ -190,7 +190,9 @@ export function HowItWorks({ summary, children }: { summary: ReactNode; children
     <div className="space-y-1">
       <p className="text-sm text-ink-2">{summary}</p>
       <details className="text-xs text-ink-3">
-        <summary className="cursor-pointer text-accent">Как это работает</summary>
+        <summary className="cursor-pointer text-accent pointer-coarse:py-3">
+          Как это работает
+        </summary>
         <div className="mt-1.5 space-y-1.5 text-sm text-ink-2">{children}</div>
       </details>
     </div>
