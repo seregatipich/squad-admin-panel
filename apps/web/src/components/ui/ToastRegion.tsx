@@ -12,12 +12,15 @@ import type { ReactNode } from 'react';
  * Область не перехватывает указатель (`pointer-events-none`), иначе невидимая
  * колонка накрыла бы правый край страницы; каждое уведомление возвращает
  * перехват себе через `pointer-events-auto`.
+ *
+ * Над нижней навигацией телефона область поднимается на её высоту и безопасную зону: `--toast-offset`
+ * объявлен в `globals.css`, пока в документе есть `[data-slot="bottom-nav"]` (§3.3, ревью W13).
  */
 export function ToastRegion({ children }: { children: ReactNode }) {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-end gap-2 px-4"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--toast-offset,0px)+1rem)] z-50 flex flex-col items-end gap-2 px-4"
     >
       {children}
     </div>
