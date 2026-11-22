@@ -61,7 +61,10 @@ function PlayerLink({ player }: { player: CombatPlayer | null }) {
   const label = playerLabel(player);
   if (href) {
     return (
-      <Link href={href} className="font-medium text-accent no-underline hover:brightness-110">
+      <Link
+        href={href}
+        className="touch-hit font-medium text-accent no-underline hover:brightness-110"
+      >
         {label}
       </Link>
     );

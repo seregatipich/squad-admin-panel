@@ -335,7 +335,7 @@ export default function NotesFeedPage() {
                           <span className="sr-only">об игроке</span>
                           <Link
                             href={`/all-players/${note.player_id}#notes`}
-                            className="text-accent no-underline hover:brightness-110"
+                            className="touch-hit text-accent no-underline hover:brightness-110"
                           >
                             {note.target.name}
                           </Link>

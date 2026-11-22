@@ -588,7 +588,10 @@ function ChatLine({
       </div>
       <p className="min-w-0 flex-1 wrap-anywhere">
         {href ? (
-          <Link href={href} className="font-medium text-accent no-underline hover:brightness-110">
+          <Link
+            href={href}
+            className="touch-hit font-medium text-accent no-underline hover:brightness-110"
+          >
             {row.nickname}
           </Link>
         ) : (
