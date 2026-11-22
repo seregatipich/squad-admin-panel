@@ -38,6 +38,8 @@ const PHONE = '(max-width: 767px)';
  * @param onSubmit Отправка формы.
  * @param submitting Идёт сохранение: кнопка в `loading`, ширина не меняется.
  * @param submitDisabled Форма ещё не готова к отправке.
+ * @param dismissible `false` — Esc, щелчок мимо и свайп не закрывают лист (в форме набранная
+ *   работа); закрывают «Отмена» и ✕.
  */
 export function EntitySheet({
   open,
@@ -49,6 +51,7 @@ export function EntitySheet({
   onSubmit,
   submitting = false,
   submitDisabled = false,
+  dismissible = true,
   children,
 }: {
   open: boolean;
@@ -60,16 +63,26 @@ export function EntitySheet({
   onSubmit: () => void;
   submitting?: boolean;
   submitDisabled?: boolean;
+  dismissible?: boolean;
   children: ReactNode;
 }) {
   const phone = useMediaQuery(PHONE, false);
+  const handleOpenChange = (next: boolean, details?: { reason?: string }) => {
+    if (!next && !dismissible && details?.reason !== 'close-press') return;
+    onOpenChange(next);
+  };
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!submitting && !submitDisabled) onSubmit();
   };
   const footer = (
     <>
-      <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
+      <Button
+        type="button"
+        variant="secondary"
+        onClick={() => onOpenChange(false)}
+        disabled={submitting}
+      >
         {cancelLabel}
       </Button>
       <Button type="submit" variant="primary" loading={submitting} disabled={submitDisabled}>
@@ -80,7 +93,7 @@ export function EntitySheet({
 
   if (phone) {
     return (
-      <Drawer open={open} onOpenChange={onOpenChange}>
+      <Drawer open={open} onOpenChange={handleOpenChange}>
         <DrawerContent className="max-h-[92dvh]">
           <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
             <DrawerHeader>
@@ -96,7 +109,7 @@ export function EntitySheet({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent side="right" className="w-[440px] gap-0 data-[side=right]:sm:max-w-[440px]">
         <form onSubmit={handleSubmit} className="flex h-full min-h-0 flex-col">
           <SheetHeader className="border-b border-line">

@@ -28,6 +28,7 @@ import {
   Gauge,
   Globe,
   Heart,
+  Hourglass,
   Key,
   Layers,
   LayoutDashboard,
@@ -65,6 +66,7 @@ import {
   TriangleAlert,
   Trophy,
   User,
+  UserPlus,
   Users,
   Wrench,
   X,
@@ -111,6 +113,8 @@ export const SortDescIcon = createIcon(ArrowDown);
 
 export const WarningIcon = createIcon(TriangleAlert);
 export const LockIcon = createIcon(Lock);
+export const HourglassIcon = createIcon(Hourglass);
+export const UserPlusIcon = createIcon(UserPlus);
 export const CopyIcon = createIcon(Copy);
 export const TrashIcon = createIcon(Trash2);
 
