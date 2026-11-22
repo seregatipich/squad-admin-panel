@@ -632,16 +632,6 @@ export function ProfileHeader({
           </button>
           {openPop === 'more' ? (
             <div className={`${s.pop} ${s.popMenu}`} role="menu" aria-label="Ещё действия">
-              {canBanNick ? (
-                <button
-                  className={`${s.mi} ${s.miDanger}`}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => togglePop('nick')}
-                >
-                  Забанить ник…
-                </button>
-              ) : null}
               {steamHref ? (
                 <a
                   className={s.mi}
@@ -664,6 +654,17 @@ export function ProfileHeader({
               >
                 {linkCopied ? 'Ссылка скопирована' : 'Копировать ссылку на профиль'}
               </button>
+              {/* Карающее — последним (§1.2), как в мобильном Drawer. */}
+              {canBanNick ? (
+                <button
+                  className={`${s.mi} ${s.miDanger}`}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => togglePop('nick')}
+                >
+                  Забанить ник…
+                </button>
+              ) : null}
             </div>
           ) : null}
           {compact ? (
