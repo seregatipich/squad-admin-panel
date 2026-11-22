@@ -151,10 +151,12 @@ export function customRangeProblem(customFrom: string, customTo: string): string
  * requested one.
  *
  * @param response Statistics answer carrying the effective `from`/`to` instants.
- * @returns «ГГГГ-ММ-ДД — ГГГГ-ММ-ДД (UTC)».
+ * @returns «ДД.ММ.ГГГГ — ДД.ММ.ГГГГ (UTC)» (§1.2: даты по-русски, пояс подписан).
  */
 export function effectiveWindowLabel(response: Pick<StatisticsResponse, 'from' | 'to'>): string {
-  return `${response.from.slice(0, 10)} — ${response.to.slice(0, 10)} (UTC)`;
+  // Без импорта `isoToRuDate`: тот живёт в клиентском модуле, а helpers читает и сервер.
+  const ru = (iso: string) => iso.slice(0, 10).split('-').reverse().join('.');
+  return `${ru(response.from)} — ${ru(response.to)} (UTC)`;
 }
 
 /** Russian text for a failed statistics request. */

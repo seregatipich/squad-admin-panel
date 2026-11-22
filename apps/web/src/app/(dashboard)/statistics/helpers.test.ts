@@ -286,7 +286,7 @@ describe('effectiveWindowLabel', () => {
   it('prints the served window as UTC days', () => {
     expect(
       effectiveWindowLabel({ from: '2026-04-01T09:00:00.000Z', to: '2026-07-01T09:00:00.000Z' }),
-    ).toBe('2026-04-01 — 2026-07-01 (UTC)');
+    ).toBe('01.04.2026 — 01.07.2026 (UTC)');
   });
 });
 

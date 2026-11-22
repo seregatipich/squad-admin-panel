@@ -260,7 +260,7 @@ describe('StatisticsBrowser — branch coverage', () => {
     await mount(<StatisticsBrowser />);
 
     expect(
-      await screen.findByText('Данные за период: 2026-07-01 — 2026-07-02 (UTC)'),
+      await screen.findByText('Данные за период: 01.07.2026 — 02.07.2026 (UTC)'),
     ).toBeInTheDocument();
   });
 
