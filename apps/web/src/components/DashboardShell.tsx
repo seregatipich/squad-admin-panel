@@ -46,6 +46,7 @@ import {
   SidebarMenuSubItem,
   SidebarProvider,
   SidebarRail,
+  SidebarTrigger,
   useSidebar,
 } from '@/components/shadcn/sidebar';
 import { TooltipProvider } from '@/components/shadcn/tooltip';
@@ -509,6 +510,17 @@ function AppSidebar({
 
   return (
     <Sidebar collapsible="icon">
+      {/* Видимый переключатель вместо одного Ctrl+B и невидимой рейки (§2.A, ревью W2). */}
+      <div
+        data-slot="sidebar-toggle"
+        className="hidden justify-end p-2 pb-0 md:flex group-data-[collapsible=icon]:justify-center"
+      >
+        <SidebarTrigger
+          title={`${t('nav.toggleSidebar')} (Ctrl+B)`}
+          aria-label={t('nav.toggleSidebar')}
+          className="text-sidebar-foreground/70"
+        />
+      </div>
       <SidebarContent>
         <NavSections groups={groups} permissions={permissions} pathname={pathname} />
       </SidebarContent>
