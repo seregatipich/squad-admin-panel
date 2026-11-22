@@ -30,6 +30,23 @@ const SERVER_SECTION_LABEL: Record<string, TranslationKey> = {
   settings: 'nav.server.settings',
 };
 
+/**
+ * Tabs of the phone overview (`/servers/:id?tab=…`). Below 1024px the overview is these tabs,
+ * so the crumb names the open one instead of «Обзор». `players` is the default and has no `?tab=`.
+ */
+const OVERVIEW_TAB_LABEL: Record<string, TranslationKey> = {
+  chat: 'nav.server.tab.chat',
+  map: 'nav.server.tab.map',
+  logs: 'nav.server.tab.logs',
+};
+
+/** Label of the phone overview tab named by `search`, or `null` for the default one. */
+export function overviewTabLabel(search: string): string | null {
+  const tab = new URLSearchParams(search.replace(/^\?/, '')).get('tab');
+  const key = tab ? OVERVIEW_TAB_LABEL[tab] : undefined;
+  return key ? t(key) : null;
+}
+
 const RESERVED_SERVER_SEGMENTS = new Set(['new', 'archive']);
 
 export interface ShellCrumb {
@@ -110,9 +127,18 @@ function matchNav(pathname: string, groups: readonly NavGroup[]): NavMatch | nul
   return best;
 }
 
-function sectionLabel(pathname: string, serverId: string): string | null {
+function sectionLabel(
+  pathname: string,
+  serverId: string,
+  search: string,
+  phoneOverview: boolean,
+): string | null {
   const rest = pathname.slice(`/servers/${serverId}`.length);
   const segment = rest.split('/').filter(Boolean)[0] ?? '';
+  if (segment === '' && phoneOverview) {
+    const tab = overviewTabLabel(search);
+    if (tab) return tab;
+  }
   const key = SERVER_SECTION_LABEL[segment];
   return key ? t(key) : null;
 }
@@ -123,16 +149,19 @@ function sectionLabel(pathname: string, serverId: string): string | null {
  * `search` is the query string (`server`, without a leading `?`): on
  * `/statistics` a chosen server replaces the tools trail with
  * «Серверы / сервер / Статистика».
+ * `phoneOverview` — the header is narrow (<1024px), where the server overview is split into
+ * tabs: the last crumb then names the open tab («Чат»), not «Обзор».
  */
 export function shellTrail(
   pathname: string,
   groups: readonly NavGroup[] = NAV_ALL,
   search = '',
+  phoneOverview = false,
 ): ShellTrail {
   const pathServerId = serverIdFromPath(pathname);
   if (pathServerId) {
     const servers = groups.find((group) => group.labelKey === 'nav.group.servers');
-    const section = sectionLabel(pathname, pathServerId);
+    const section = sectionLabel(pathname, pathServerId, search, phoneOverview);
     return {
       leading: [{ label: servers?.label ?? t('nav.group.servers'), href: '/servers' }],
       trailing: section ? [{ label: section }] : [],

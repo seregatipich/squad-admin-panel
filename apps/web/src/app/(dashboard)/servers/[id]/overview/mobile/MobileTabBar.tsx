@@ -1,12 +1,14 @@
 'use client';
 
+import { t } from '@/i18n/translate';
 import type { OverviewTab } from './overview-tabs';
 
+/** Те же подписи, что у крошки шапки и кнопки «Раздел: Обзор · …» (`nav.server.tab.*`). */
 const TABS: ReadonlyArray<{ id: OverviewTab; label: string }> = [
-  { id: 'players', label: 'Игроки' },
-  { id: 'chat', label: 'Чат' },
-  { id: 'map', label: 'Карта' },
-  { id: 'logs', label: 'Логи' },
+  { id: 'players', label: t('nav.server.tab.players') },
+  { id: 'chat', label: t('nav.server.tab.chat') },
+  { id: 'map', label: t('nav.server.tab.map') },
+  { id: 'logs', label: t('nav.server.tab.logs') },
 ];
 
 /** Нижняя панель вкладок обзора. «Логи» есть только у своего сервера с правом на журнал. */
