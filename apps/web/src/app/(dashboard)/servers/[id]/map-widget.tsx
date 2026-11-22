@@ -67,6 +67,8 @@ type PickerMode = 'next' | 'change' | null;
 
 export interface MapWidgetHandle {
   openChange: () => void;
+  /** Тот же диалог «Завершить матч?», что у кнопки в карточке «Карта» (для desktop MatchBar). */
+  openEndMatch: () => void;
 }
 
 const NO_LAYERS: CatalogLayer[] = [];
@@ -173,7 +175,12 @@ export const MapWidget = memo(function MapWidget({
     setConfirmDeprecated(false);
   }
 
-  if (actionsRef) actionsRef.current = { openChange: () => openPicker('change') };
+  if (actionsRef) {
+    actionsRef.current = {
+      openChange: () => openPicker('change'),
+      openEndMatch: () => setEndMatchConfirmOpen(true),
+    };
+  }
 
   async function submitPicker() {
     if (!pickerMode || !pickerSelected || busy) return;
@@ -362,17 +369,20 @@ export const MapWidget = memo(function MapWidget({
 
   if (!showChrome) {
     return (
-      <div className="sr-only">
-        {feedback ? (
-          <InlineBanner
-            tone={feedback.kind === 'ok' ? 'good' : 'crit'}
-            title={feedback.text}
-            onDismiss={() => setFeedback(null)}
-            dismissLabel="Скрыть сообщение"
-          />
-        ) : null}
+      <>
+        <div className="sr-only">
+          {feedback ? (
+            <InlineBanner
+              tone={feedback.kind === 'ok' ? 'good' : 'crit'}
+              title={feedback.text}
+              onDismiss={() => setFeedback(null)}
+              dismissLabel="Скрыть сообщение"
+            />
+          ) : null}
+        </div>
+        {/* Диалоги вне `sr-only`: иначе они наследуют `white-space: nowrap` и текст обрезается. */}
         {dialogs}
-      </div>
+      </>
     );
   }
 

@@ -29,6 +29,7 @@ export function OverviewDesktop({ model }: { model: ServerOverviewReady }) {
           canChangeMap={model.canChangeMap}
           canBroadcast={model.canChat}
           onChangeMap={() => mapActions.current?.openChange()}
+          onEndMatch={() => mapActions.current?.openEndMatch()}
           broadcastFieldId={broadcastFieldId(server.id)}
         />
         <div className="min-h-0 flex-1">

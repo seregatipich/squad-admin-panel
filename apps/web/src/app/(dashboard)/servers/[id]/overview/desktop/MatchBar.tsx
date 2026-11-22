@@ -27,6 +27,7 @@ export function MatchBar({
   canChangeMap,
   canBroadcast,
   onChangeMap,
+  onEndMatch,
   broadcastFieldId,
 }: {
   currentMap: string | null;
@@ -37,6 +38,8 @@ export function MatchBar({
   canChangeMap: boolean;
   canBroadcast: boolean;
   onChangeMap: () => void;
+  /** «Завершить матч…» — то же действие и то же право `changemap`, что на телефоне (ревью П6 W6). */
+  onEndMatch?: () => void;
   broadcastFieldId: string;
 }) {
   const rcon = RCON_VIEW[rconState];
@@ -87,6 +90,12 @@ export function MatchBar({
           {canChangeMap ? (
             <Button size="sm" onClick={onChangeMap}>
               Сменить карту
+            </Button>
+          ) : null}
+          {canChangeMap && onEndMatch ? (
+            // Разрушительное: красный текст в outline, заливка — только в подтверждении (§2.B, 4a.3).
+            <Button size="sm" variant="destructive" onClick={onEndMatch}>
+              Завершить матч…
             </Button>
           ) : null}
           {canBroadcast ? (
