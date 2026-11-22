@@ -424,7 +424,9 @@
     overflow-x: clip;
   }
 
-  main table {
+  /* Таблицы компонента <Table> прокручиваются в своей обёртке и остаются таблицами: с
+     `display: block` узкая таблица не растягивалась на ширину карточки (ревью П6 W14). */
+  main table:not([data-slot="table"]) {
     display: block;
     max-width: 100%;
     overflow-x: auto;
